@@ -22,7 +22,7 @@
 <rect class="new" x="336" y="190" width="298" height="72" rx="8"/><text class="n" x="350" y="214">核对：该补多少 − 已记多少</text><text class="t" x="350" y="234">没记过就记「应补」，退多了就记「冲回」</text><text class="t" x="350" y="250">先锁这一单的明细，差额为 0 不写</text>
 <rect class="new" x="336" y="294" width="298" height="72" rx="8"/><text class="n" x="350" y="318">补贴明细 pmt_platform_subsidy</text><text class="t" x="350" y="338">只增不改；冲回是负数</text><text class="t" x="350" y="354">待送 → 已送；线下单标「不随结算单」</text>
 <rect class="dep" x="702" y="190" width="238" height="72" rx="8"/><text class="n" x="716" y="214">结算单里的「平台补贴」一项</text><text class="t" x="716" y="234">与收款、退款同一批汇总</text><text class="t" x="716" y="250">负数在下一张单里扣</text>
-<rect class="dep" x="702" y="294" width="238" height="72" rx="8"/><text class="n" x="716" y="318">待清分项，按明细号防重</text><text class="t" x="716" y="338">不收通道费、不收佣金（待确认）</text>
+<rect class="dep" x="702" y="294" width="238" height="72" rx="8"/><text class="n" x="716" y="318">待清分项，按明细号防重</text><text class="t" x="716" y="338">不收手续费、不收佣金</text>
 <path class="ar" d="M154 158V188" marker-end="url(#ar)"/><path class="ar" d="M268 226H334" marker-end="url(#ar)"/>
 <path class="ar" d="M268 330H300V250H334" marker-end="url(#ar)"/><path class="ar" d="M485 142V188" marker-end="url(#ar)"/>
 <path class="ar" d="M485 262V292" marker-end="url(#ar)"/><path class="ar" d="M634 330H700" marker-end="url(#ar)"/><path class="ar" d="M821 294V264" marker-end="url(#ar)"/>

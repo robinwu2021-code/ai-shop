@@ -51,7 +51,7 @@ ai-shop 一侧的设计与规则见 [TDD-平台补贴随结算单补给商家](T
 | `source_no` | `entryNo`，现有唯一键 `(source_type, source_no)` 直接防重 |
 | `merchant_no`、`store_no`、`account_no`、`funds_path` | 取自原收款的清算项（按 `payGroupNo` 找到支付单） |
 | `gross_minor`、`net_minor` | 都等于 `amount`（可为负） |
-| `fee_minor`、`commission_minor` | 0：补贴没经过通道，也不收佣金（待用户确认，见 §7） |
+| `fee_minor`、`commission_minor` | 0：补贴没经过通道，也不收佣金（用户 2026-12-23 定） |
 | `out_trade_no`、`channel_trade_no` | 空，不参加渠道对账 |
 | `occurred_at` / `settleable_at` | `occurredAt` / `occurredAt` + 现有的结算延迟 |
 
@@ -101,7 +101,8 @@ ai-shop 一侧的设计与规则见 [TDD-平台补贴随结算单补给商家](T
 ## 7 等用户确认
 
 1. `DIRECT` 路径的补贴打款走哪条渠道、多久一次。全额另外打款已定；建议每期结算单放行后打一次，渠道由财务定。
-2. 补贴收不收佣金。建议不收。定为要收时，由 ai-shop 在接口里另给佣金金额，near-pay 不自己算。
+
+已定：补贴不收手续费和佣金（用户 2026-12-23）。
 
 ## 8 验收
 
