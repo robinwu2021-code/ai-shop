@@ -1,0 +1,165 @@
+# TDD-运营端门店订单与异常收款页面
+
+状态：草稿
+关联需求：`docs/technical/零售-任务清单.md` T1.7；`docs/technical/零售-功能清单.md` RTL-E14、RTL-F02；`docs/technical/零售-节点清单与流程.md` R39、R60
+创建：2026-12-22 · 最后更新：2026-12-22
+
+运营端给三个已有的只读接口补页面：门店订单、终端收款、异常收款。接口一个都不改，新增的契约只有三个菜单功能点和三语词条。
+
+## 验收标准
+
+需求文档里没有这三页的验收条目，按 T1.7 原文补：
+
+- AC1：有 `pay:order:view` 的运营登录后，「订单中心」下看得到「门店订单」「终端收款」「异常收款」三条菜单；没有这个码的看不到。
+- AC2：门店订单页能按商家、门店、付款状态、订单类型、收款入口、单号、结帐日期筛选，上一页、下一页翻页；点一行能看到这张单的商品、每次收款尝试、收款流水、退款和状态记录。
+- AC3：终端收款页能切「待退回 / 已退回」，每行看得到门店、门店订单号、支付单号、终端、金额、卡号末四码和最近一次退回申请；点门店订单号能打开那张门店订单的详情。
+- AC4：异常收款页能切「待退回 / 已退回」，每行看得到原因（重复、多收、晚到）、到账金额、应退金额、处理状态；已退回的看得到退款号、退回时间、经办人。
+- AC5：三页都只读，页面上没有任何会改数据的按钮；`POST /ops/abnormal-payments/return` 不接。
+- AC6：简体、繁体、英文三种语言下，菜单名与页面文字都是对应语言。
+- AC7：界面清单 `docs/technical/design/ui-catalog.json` 里有这三条。
+
+不做：
+
+- 异常收款在运营端确认退回（接口已有，本次不接，页面只看）。
+- 给终端收款、异常收款两个接口加门店、时间、单号筛选和服务端翻页（见 §1「接口现状」）。
+- 把这三页放进支付中心页签。
+
+## §0 对账一 · 需求 → 设计
+
+| AC | 需求原文（一句话） | 落点 |
+|---|---|---|
+| AC1 | 三条菜单，按 `pay:order:view` 显示 | `ops-web/lib/nav.ts` 三个叶子；`lib/platform-nav.ts` 订单中心；功能点迁移 `V777`；现场脚本 `27-ops-store-order-menu.sql` |
+| AC2 | 门店订单列表与详情 | `ops-web/app/store-orders/orders-tab.tsx`、`order-detail.tsx`；`GET /ops/store-orders`、`POST /ops/store-order/detail` |
+| AC3 | 终端收款列表，能跳门店订单 | `ops-web/app/store-orders/terminal-tab.tsx`；`GET /ops/terminal-payments` |
+| AC4 | 异常收款列表，看原因与处理状态 | `ops-web/app/store-orders/abnormal-tab.tsx`；`GET /ops/abnormal-payments` |
+| AC5 | 只读 | 三个页签不引任何写接口；契约里不加 `return` |
+| AC6 | 三语 | `app/store-orders/copy.ts`（简体与英文，繁体由简体转换）；`lib/i18n/nav-labels.ts`、`lib/i18n/nav-zh-TW.ts` |
+| AC7 | 界面清单 | `python3 scripts/gen-ui-catalog.py` 重新生成 |
+
+**孤立项**：没有。
+
+## §1 现状与影响面
+
+### 接口现状（2026-12-22 核对，提交 `99c84df30`）
+
+| 接口 | 权限码 | 筛选 | 翻页 | 详情 |
+|---|---|---|---|---|
+| `GET /ops/store-orders` | `pay:order:view` | 商家、门店、付款状态、订单类型、收款入口、单号（完整的订单号或支付单号；选了门店再认本地单号）、结帐日期起止 | 游标，每页 1–100 | `POST /ops/store-order/detail`：商品、收款尝试、收款流水、退款、状态记录 |
+| `GET /ops/terminal-payments` | `pay:order:view` | 只有状态：`EXCEPTION` 待退回、`RETURNED` 已退回 | 没有，最多 200 条，最近的在前 | 没有单独的详情，行上字段已经是全部 |
+| `GET /ops/abnormal-payments` | `pay:order:view` | 只有状态：`PENDING` 待退回、`RETURNED` 已退回 | 没有，最多 200 条 | 没有单独的详情，行上字段已经是全部 |
+
+三个接口都在 `backend/shop-core/.../trade/api/ops/`，查询按登录人的数据域给。
+
+终端收款这个接口只给**核对不过、没记进订单**的刷卡收款，不是全部终端收款；页面说明里写清。
+
+后两个接口没有门店、时间、单号筛选，也不翻页。本次不加：它们列的是「钱收了但没记进订单」的待办，量本来就小，接口实现里也按这个前提写（按状态走索引取最近 200 条）。页面在取回的这批里按门店号、单号做本地筛选和本地翻页，取满 200 条时提示「只显示最近 200 条」。要加服务端筛选得改交易域的两个服务，那批文件别的会话正在改，另立任务。
+
+### 与此前约定的关系
+
+`ops-web/known-orphan-endpoints.txt` 12-17 的登记写「重复付款与门店订单两页做在 near-pay 的 ops-web，本仓库的运营端不再做支付类页面」。之后 near-pay 的运营页面已经搬进本仓库 `ops-web/app/payment-center/`，`../near-pay/ops-web` 里也查不到这几个接口的调用；T1.7（2026-12-22）定在本仓库补。那四条登记连同 12-14 的 `GET /ops/terminal-payments` 随本次删除，留下 `POST /ops/abnormal-payments/return`（本次不接）。
+
+### 为什么不放进支付中心页签
+
+`app/payment-center/module.ts` 的规矩是只列 near-pay v2 有接口的页面，模块内不调本仓库别的接口。这三个接口在 ai-shop，与电子发票同样处理：单独一个路由。
+
+- 相关现有模块：`ops-web/lib/nav.ts`（菜单）、`lib/platform-nav.ts`（一级入口的编排）、`lib/api/`（接口封装）、`app/e-invoices/page.tsx`（同类只读页签页的写法）、`app/mall/platform-order-list.tsx`（游标翻页的写法）。
+- 可直接复用：`TabHeader`、`DataTable`、`Pagination`、`Drawer`、`DrawerSection`、`Field`、`StatusBadge`、`HelpNote`、`useNavTabs`、`usePageTab`、`useCopy`、`money`、`fmtTime`。
+- 会被改到的：订单中心菜单多三条；`订单履约` 的路径归属多一个 `/store-orders`。
+- 明确不受影响的：后端全部 Java 代码；`/orders` 订单管理页；支付中心；商家端与 Pocket。
+
+## §2 方案
+
+### 契约变更
+
+- 端点：不变。
+- 库表 / 字段：不变，**不带 DDL**。
+- 功能点数据（`sys_function_point`、`sys_role_point`，只新增行）：
+
+| 功能点码 | 所属功能 | 名称 | 分组 | 地址 | 权限码 | 排序 |
+|---|---|---|---|---|---|---|
+| `OPS_FINANCE__STORE_ORDERS` | `OPS_ORDER` | 门店订单 | 门店订单 | `/store-orders` | `pay:order:view` | 25 |
+| `OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL` | `OPS_ORDER` | 终端收款 | 门店订单 | `/store-orders?tab=terminal` | `pay:order:view` | 26 |
+| `OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL` | `OPS_ORDER` | 异常收款 | 门店订单 | `/store-orders?tab=abnormal` | `pay:order:view` | 27 |
+
+  授权：超管，以及库里已经持有任一 `pay:order:view` 功能点的角色（按 `sys_role_point` 实际数据）。这些角色本来就调得通这三个接口，只是没有入口；不新增能力，所以不是「新增能力默认不授予」那种情况。
+  - 迁移 `backend/shop-app/src/main/resources/db/migration/V777__ops_store_order_menu.sql`（菜单对账测试读这条链）。
+  - 现场脚本 `deploy/ume/n-base-four-domains/27-ops-store-order-menu.sql`（平台基础库 `n_base`，内容同上，可重复执行）。应用不会自己跑它，要有人在现场执行。
+- 权限码：不新增，复用 `pay:order:view`。
+- i18n 词条：
+  - 菜单（`lib/i18n/nav-labels.ts` 英文、`lib/i18n/nav-zh-TW.ts` 繁体）：
+
+| 简体 | 繁体 | 英文 |
+|---|---|---|
+| 门店订单 | 門店訂單 | Store orders |
+| 终端收款 | 終端收款 | Terminal payments |
+| 异常收款 | 異常收款 | Abnormal payments |
+
+  - 页面文案 `app/store-orders/copy.ts`：简体与英文各一份，键一致；繁体由简体经 `lib/i18n/zh-tw.ts` 转换（运营端页面文案的统一做法）。
+- 配置项：不变。
+
+### 模块设计
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `ops-web/app/store-orders/page.tsx` | 一个路由三个页签：默认门店订单，`?tab=terminal` 终端收款，`?tab=abnormal` 异常收款；页签名取自菜单 |
+| 新增 | `ops-web/app/store-orders/orders-tab.tsx` | 门店订单列表：筛选表单、游标翻页 |
+| 新增 | `ops-web/app/store-orders/order-detail.tsx` | 门店订单详情抽屉；终端收款、异常收款两页点订单号也开它 |
+| 新增 | `ops-web/app/store-orders/terminal-tab.tsx` | 终端收款列表与详情 |
+| 新增 | `ops-web/app/store-orders/abnormal-tab.tsx` | 异常收款列表与详情 |
+| 新增 | `ops-web/app/store-orders/copy.ts` | 页面文案 |
+| 新增 | `ops-web/lib/api/contracts/store-order.ts` | `StoreOrderApi` 与返回结构（照后端 `OrderPageQueryService`、`StoreTerminalRefundService.ExceptionCase`、`AbnormalPaymentService.Item`） |
+| 新增 | `ops-web/lib/api/https/store-order.ts` | 四个查询 |
+| 新增 | `ops-web/lib/api/mocks/store-order.ts` | 演示数据 |
+| 新增 | `ops-web/lib/store-orders-page.test.ts` | 见 §5 |
+| 修改 | `ops-web/lib/api/contract.ts`、`http.ts`、`mock.ts` | 组合进 `Api` |
+| 修改 | `ops-web/lib/nav.ts` | `订单履约` 加三个叶子，路径归属加 `/store-orders` |
+| 修改 | `ops-web/lib/platform-nav.ts` | 订单中心加「门店订单」一组 |
+| 修改 | `ops-web/lib/point-codes.ts` | 生成器追加三行 |
+| 修改 | `ops-web/lib/i18n/nav-labels.ts`、`nav-zh-TW.ts` | 三条菜单名 |
+| 修改 | `ops-web/lib/nav.test.ts`、`nav-migration.test.ts` | 登记新增的三条 |
+| 修改 | `ops-web/known-orphan-endpoints.txt` | 删已接上的 4 条 |
+| 新增 | `backend/shop-app/src/main/resources/db/migration/V777__ops_store_order_menu.sql` | 功能点与授权 |
+| 新增 | `deploy/ume/n-base-four-domains/27-ops-store-order-menu.sql` | 现场脚本 |
+| 重新生成 | `docs/technical/design/ui-catalog.json` | 界面清单 |
+
+### 关键接口
+
+```ts
+interface StoreOrderApi {
+  listStoreOrders(q: StoreOrderQ): Promise<{ items: StoreOrderOpsRow[]; nextCursor?: string | null }>;
+  getStoreOrder(storeOrderNo: string): Promise<StoreOrderDetail>;
+  listTerminalPaymentExceptions(q: { status: "EXCEPTION" | "RETURNED"; limit?: number }): Promise<TerminalPaymentException[]>;
+  listAbnormalPayments(q: { status: "PENDING" | "RETURNED"; limit?: number }): Promise<AbnormalPayment[]>;
+}
+```
+
+## §5 对账三 · 实现 → 需求（测试）
+
+实现完再填输出。
+
+| AC | 验证 |
+|---|---|
+| AC1 | `lib/nav.test.ts`（可见性基线、功能点冻结表）、`lib/nav-migration.test.ts`（迁移里的功能点与菜单逐条对上）、`lib/store-orders-page.test.ts#only roles holding pay:order:view see the three leaves` |
+| AC2–AC4 | 本机起后端与运营端，三页实际打开查数据（见 §7） |
+| AC5 | `lib/store-orders-page.test.ts#the pages call no write endpoint` |
+| AC6 | `lib/page-copy.test.ts`（简体与英文键齐、英文无汉字、页面无裸中文）、`lib/store-orders-page.test.ts#menu labels exist in all three languages` |
+| AC7 | `python3 scripts/gen-ui-catalog.py --check` |
+
+## §6 对账二 · 设计 → 实现
+
+实现完再填。
+
+## §7 确认与完成
+
+| 日期 | 事件 |
+|---|---|
+| 2026-12-22 | 按 T1.7 开工 |
+
+
+## 8. 实现记录与偏差（2026-12-22，以本节为准）
+
+- **功能点归属改到 `OPS_FINANCE`**（正文里写「订单履约 / OPS_ORDER、排序 25/26/27」的地方作废）：`nav.test.ts` 要求叶子权限码前缀属于所在分区的模块，`pay:order:view` 只在「经营财务」分区里成立。三个点码 `OPS_FINANCE__STORE_ORDERS`、`…__TAB_TERMINAL`、`…__TAB_ABNORMAL`，排序 142 / 144 / 146，分组「门店订单」；一级导航仍投影在「订单中心」（`lib/platform-nav.ts`）。
+- 迁移 `V777__ops_store_order_menu.sql` 与现场脚本 `deploy/ume/n-base-four-domains/27-ops-store-order-menu.sql`：只新增行，不带 DDL，可重复执行。现场脚本未对着现场库结构核对，需人工执行。
+- 新增 `app/store-orders/kit.tsx`（状态标签、本地筛选分页）、`lib/store-orders-page.test.ts`；两份测试建库脚本与界面清单为生成器重出。
+- 已跑：`npx tsc --noEmit` 通过；`npx vitest run` 168 个文件 1509 条全过（之后新增的 3 条守护测试单独跑通过）；`check-ops-orphan.mjs --check`、`gen-ui-catalog.py --check`、`gen-mysql-test-schema.py --check` 通过；后端 `mvn -o -pl shop-app -am test-compile` 通过（在加迁移之前跑的，迁移只是数据）。
+- **未做：本机起后端 + 运营端的真实界面验证**（额度用尽中断）。三页只在类型检查与单元测试层面验证过，没有在浏览器里对着真实接口打开过；`SchemaDriftTest` 未重跑。
