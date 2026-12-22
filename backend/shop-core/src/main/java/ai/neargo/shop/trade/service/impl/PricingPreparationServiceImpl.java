@@ -83,6 +83,14 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
     }
 
     @Override
+    public boolean configured(Scope scope, String sourceSystem) {
+        if (scope == null || sourceSystem == null || sourceSystem.isBlank())
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        return industries.find(sourceSystem)
+                .filter(source -> rules.active(scope, source.industryCode())).isPresent();
+    }
+
+    @Override
     public Prepared staff(Scope scope, PricingSourceRef source) {
         return prepare(source, () -> sources.staff(scope, source));
     }

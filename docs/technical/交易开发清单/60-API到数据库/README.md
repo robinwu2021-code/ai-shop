@@ -6,19 +6,19 @@
 
 ## 1 统计
 
-- 端点 **2743** 个，触达库表 **1806** 个；触达门店交易库 **919** 个，其中交易库表全走生成 Mapper **196** 个、仍有旧 Mapper **723** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
-- 被触达的表 **372** 张；其中设计表（n_trade_full）**36** / 61 张。
-- 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **8** 个（[legacy.tsv](legacy.tsv)）。
+- 端点 **2695** 个，触达库表 **1764** 个；触达门店交易库 **881** 个，其中交易库表全走生成 Mapper **191** 个、仍有旧 Mapper **690** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
+- 被触达的表 **364** 张；其中设计表（n_trade_full）**36** / 61 张。
+- 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **6** 个（[legacy.tsv](legacy.tsv)）。
 - 判定口径：Mapper 定义在 `shop-store-mybatis` 的 `store` 包 = 生成；方法上带 `@Select/@Update/...` = 手写 SQL；其余实体 Mapper = 旧。调用经端口（Port/Facade）跨模块的只记端口名，不再展开。
 
 ## 2 按端统计
 
 | 端 | 端点 | 触达门店交易库 | 交易库全走新 Mapper | 交易库仍有旧 Mapper |
 |---|---:|---:|---:|---:|
-| B端 | 1314 | 460 | 116 | 344 |
+| B端 | 1300 | 448 | 116 | 332 |
 | 运营端 | 604 | 112 | 46 | 66 |
-| 内部 | 577 | 242 | 26 | 216 |
-| C端 | 220 | 101 | 8 | 93 |
+| 内部 | 549 | 218 | 21 | 197 |
+| C端 | 214 | 99 | 8 | 91 |
 | device | 6 | 0 | 0 | 0 |
 | 回调 | 5 | 2 | 0 | 2 |
 | public | 5 | 2 | 0 | 2 |
@@ -41,56 +41,56 @@
 | `chn_resource_mapping` |  |  | 0 |
 | `cmt_arrival_batch` |  |  | 0 |
 | `cmt_period` |  |  | 0 |
-| `cmt_pickup_point` |  | ✓ | 140 |
-| `ord_after_sale` |  | ✓ | 81 |
+| `cmt_pickup_point` |  | ✓ | 110 |
+| `ord_after_sale` |  | ✓ | 70 |
 | `ord_after_sale_item` |  | ✓ | 25 |
 | `ord_business_day` |  |  | 0 |
 | `ord_cart` |  |  | 0 |
-| `ord_cart_item` |  | ✓ | 20 |
+| `ord_cart_item` |  | ✓ | 11 |
 | `ord_execution` |  |  | 0 |
 | `ord_fulfillment` |  |  | 1 |
 | `ord_fulfillment_unit` |  |  | 0 |
-| `ord_item` |  | ✓ | 141 |
+| `ord_item` |  | ✓ | 126 |
 | `ord_item_component` |  |  | 0 |
 | `ord_offline_draft` | ✓ |  | 12 |
-| `ord_pay_group` |  | ✓ | 91 |
-| `ord_payment` |  |  | 37 |
+| `ord_pay_group` |  | ✓ | 76 |
+| `ord_payment` |  |  | 35 |
 | `ord_payment_redemption_item` |  |  | 0 |
 | `ord_price_quote` |  |  | 6 |
 | `ord_price_quote_allocation` |  |  | 8 |
 | `ord_price_quote_line` |  |  | 0 |
 | `ord_pricing_definition` |  |  | 0 |
-| `ord_refund_obligation` |  |  | 28 |
+| `ord_refund_obligation` |  |  | 20 |
 | `ord_split_plan` | ✓ |  | 3 |
 | `ord_split_share` | ✓ |  | 3 |
-| `ord_store_order` |  | ✓ | 195 |
-| `ord_terminal_payment` | ✓ |  | 34 |
+| `ord_store_order` |  | ✓ | 174 |
+| `ord_terminal_payment` | ✓ |  | 32 |
 | `ord_terminal_refund` | ✓ |  | 9 |
 | `ord_visit` |  |  | 0 |
 | `ord_visit_attendee` |  |  | 0 |
 | `ord_visit_line` |  |  | 0 |
 | `prd_bundle_choice` |  |  | 0 |
 | `prd_bundle_group` |  |  | 0 |
-| `prd_catalog_item` | ✓ |  | 50 |
+| `prd_catalog_item` | ✓ |  | 41 |
 | `prd_catalog_item_sku` |  |  | 0 |
 | `prd_catalog_schedule` |  |  | 0 |
-| `prd_category` | ✓ |  | 135 |
+| `prd_category` | ✓ |  | 126 |
 | `prd_fulfillment_requirement` | ✓ |  | 4 |
-| `prd_goods` | ✓ |  | 279 |
+| `prd_goods` | ✓ |  | 268 |
 | `prd_goods_revision` | ✓ |  | 28 |
 | `prd_sales_quota` |  |  | 0 |
 | `prd_sellable_rule` | ✓ |  | 9 |
 | `prd_service_definition` | ✓ | ✓ | 24 |
-| `prd_sku` | ✓ | ✓ | 194 |
+| `prd_sku` | ✓ | ✓ | 177 |
 | `prd_sku_barcode` |  |  | 0 |
 | `prd_spec_dim` | ✓ |  | 52 |
 | `prd_spec_usage` | ✓ |  | 26 |
 | `prd_spec_value` | ✓ |  | 50 |
 | `prd_standard_goods` | ✓ |  | 10 |
-| `prd_stock_lock` |  | ✓ | 47 |
-| `prd_store_catalog` | ✓ |  | 15 |
+| `prd_stock_lock` |  | ✓ | 34 |
+| `prd_store_catalog` | ✓ |  | 4 |
 | `prd_store_category` | ✓ |  | 34 |
-| `prd_store_sku` | ✓ | ✓ | 133 |
+| `prd_store_sku` | ✓ | ✓ | 118 |
 | `rfq_quote` |  |  | 2 |
 | `rfq_request` |  |  | 2 |
 | `rfq_request_interest` |  |  | 0 |
@@ -100,10 +100,8 @@
 | 旧类型 | 生产使用类数 |
 |---|---:|
 | 退役实体 PrdStoreStockSync | 5 |
-| 退役 Mapper ExecutionRetentionMapper | 2 |
-| 退役 Mapper StockRestoreMapper | 2 |
 | 退役 Mapper StoreStockSyncMapper | 2 |
-| 退役实体 PrdExecutionRetention | 2 |
+| 退役 Mapper StockRestoreMapper | 1 |
 | 退役 Mapper StockSyncLogMapper | 1 |
 | 退役实体 PrdStockRestore | 1 |
 | 退役实体 PrdStockSyncLog | 1 |

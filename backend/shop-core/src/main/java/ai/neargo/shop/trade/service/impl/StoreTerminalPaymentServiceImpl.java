@@ -386,7 +386,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             return Outcome.EXCEPTION;
         }
         return unscoped(() -> writes.execute(tx -> {
-            // 锁序与发起一致：先子单、后尝试
+            // 锁序：合并支付单（行业先付单才有）→ 子单 → 尝试；下面入账要锁合并支付单，后锁会与现金收款、关单互等
+            settlements.lockPayGroup(row.getStoreOrderNo());
             OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                     .eq("store_order_no", row.getStoreOrderNo()).last("LIMIT 1 FOR UPDATE"));
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()

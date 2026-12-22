@@ -3332,6 +3332,11 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
      * 各写一遍的话，漏掉的那一项会让库存或券一直占着，而没有任何报错。
      */
     boolean closeOne(OrdOrder order, String reason) {
+        return closeOne(order, reason, null);
+    }
+
+    /** @param operatorNo 主动取消的操作人；空 = 到点或对账关单 */
+    private boolean closeOne(OrdOrder order, String reason, String operatorNo) {
         if(subOrders(order.getPayGroupNo()).stream().anyMatch(sub -> Integer.valueOf(3)
                 .equals(sub.getInventoryLifecycleVersion()))) return false;
         if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
@@ -3372,11 +3377,13 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
                 continue;
             }
-            statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, null, reason + "，订单关闭",
+            if (operatorNo == null) statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, null, reason + "，订单关闭",
                     OrderContext.authorizedOnly());
+            else statusWriter.order(sub, OrderEvent.CANCEL, Actor.MERCHANT, operatorNo, reason,
+                    OrderContext.authorizedOnly().withCollectionPending(false));
             // 餐饮点餐 M9 步骤 5：超时取消也发取消事件（同一事务进发件箱），行业靠它收尾；店员取消发的是 CANCEL
             eventBus.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(), sub.getPayGroupNo(),
-                    sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), "TIMEOUT", reason));
+                    sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), operatorNo == null ? "TIMEOUT" : "CANCEL", reason));
         }
         // 幂等：release 只作用于 LOCKED 的锁定行，重复跑不会把库存加两遍
         stockPort.release(order.getPayGroupNo());
@@ -3415,12 +3422,18 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     private ObjectProvider<ai.neargo.shop.trade.service.StoreTerminalPaymentService> counterAttempts;
 
     /**
-     * 餐饮点餐 M9 步骤 7c：餐饮先付单正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点也不关 ——
+     * 行业先付单（餐饮点餐 M9 步骤 7c；美业）正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点也不关 ——
      * 关了会把收到的钱晾在已取消的单上。等收齐（转已付）或店员处理；下一轮再看。
      */
     private boolean counterCollecting(OrdOrder order) {
-        var subs = subOrders(order.getPayGroupNo()).stream().filter(StoreOrderGate::foodPrepay).toList();
+        var subs = subOrders(order.getPayGroupNo()).stream().filter(StoreOrderGate::industryPrepay).toList();
         if (subs.isEmpty()) return false;
+        // 先按收款的锁序锁住再看：看完之后才记上的部分款会留在已取消的单上，没有出口可退。
+        // 锁之前不要先查一遍：同一事务里 MyBatis 会把那次的结果缓存下来，锁住后看到的还是旧数
+        orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo, order.getTenantNo())
+                .eq(OrdOrder::getPayGroupNo, order.getPayGroupNo()).last("LIMIT 1 FOR UPDATE"));
+        subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo, order.getTenantNo())
+                .eq(OrdSubOrder::getPayGroupNo, order.getPayGroupNo()).orderByAsc(OrdSubOrder::getId).last("FOR UPDATE"));
         var attempts = counterAttempts == null ? null : counterAttempts.getIfAvailable();
         var settled = storeSettlements == null ? null : storeSettlements.getIfAvailable();
         return subs.stream().anyMatch(sub -> attempts != null && attempts.hasActive(sub.getStoreOrderNo())
@@ -3432,13 +3445,23 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public void closeUnpaid(String orderNo, String reason) {
+        closeUnpaidOrder(orderNo, reason, null);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
+    public void cancelUnpaid(String orderNo, String reason, String operatorNo) {
+        closeUnpaidOrder(orderNo, reason, java.util.Objects.requireNonNull(operatorNo));
+    }
+
+    private void closeUnpaidOrder(String orderNo, String reason, String operatorNo) {
         OrdOrder order = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
                 .eq(OrdOrder::getPayGroupNo, orderNo).last("limit 1"));
         if (order == null || !(OrdOrder.WAIT_PAY.equals(order.getStatus())
                 || OrdOrder.POINTS_PENDING.equals(order.getStatus()))) {
             return;
         }
-        closeOne(order, reason);
+        closeOne(order, reason, operatorNo);
     }
 
     @Override

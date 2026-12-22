@@ -62,11 +62,11 @@ class IndustryStoreOrderPortImplTest {
 
     @Test
     void cancelDelegatesToStoreOrderCancel() {
-        when(orders.cancel(any(), eq("OS1"), eq("APPOINTMENT_CHANGED"))).thenReturn(view("CANCELLED"));
+        when(orders.cancelForIndustry(any(), eq("OS1"), eq("APPOINTMENT_CHANGED"))).thenReturn(view("CANCELLED"));
         var result = port.cancel("E1", "S1", "SYSTEM", "OS1", "APPOINTMENT_CHANGED");
         assertThat(List.of(result.storeOrderNo(), result.status())).containsExactly("OS1", "CANCELLED");
         var scope = ArgumentCaptor.forClass(StoreOrderService.Scope.class);
-        verify(orders).cancel(scope.capture(), eq("OS1"), eq("APPOINTMENT_CHANGED"));
+        verify(orders).cancelForIndustry(scope.capture(), eq("OS1"), eq("APPOINTMENT_CHANGED"));
         assertThat(scope.getValue()).isEqualTo(new StoreOrderService.Scope("E1", "S1", "SYSTEM", false, false));
     }
 }

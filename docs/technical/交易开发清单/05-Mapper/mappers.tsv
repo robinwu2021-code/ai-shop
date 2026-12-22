@@ -14,14 +14,11 @@ beauty.mapper.BeautyMappers.AppointmentMapper	shop-industry-beauty/beauty-core	�
 beauty.mapper.BeautyMappers.ArrivalChallengeMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_arrival_challenge			
 beauty.mapper.BeautyMappers.GuestClaimReceiptMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_guest_claim_receipt			
 beauty.mapper.BeautyMappers.ReceptionOperationMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_reception_operation,bty_work_order			
-beauty.mapper.BeautyMappers.ServiceExecutionFenceMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_service_execution_fence			
-beauty.mapper.BeautyMappers.ServiceExecutionStockIntentMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_service_execution_stock_intent			
 beauty.mapper.BeautyMappers.ServiceParticipationMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_service_task,bty_work_order,ind_assignment			
 beauty.mapper.BeautyMappers.ServiceStepMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_service_step,bty_service_task,bty_work_order			
 beauty.mapper.BeautyMappers.ServiceSubmissionMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_service_submission,bty_work_order			
 beauty.mapper.BeautyMappers.ServiceTaskMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_service_step,bty_service_task,bty_trade_binding,bty_work_order			
-beauty.mapper.BeautyMappers.SourceAllocationGuardMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_service_submission,bty_service_task,bty_source_allocation_guard,bty_source_observation,bty_trade_binding,bty_work_order			
-beauty.mapper.BeautyMappers.SourceObservationMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_source_allocation_guard,bty_source_observation,bty_trade_binding			
+beauty.mapper.BeautyMappers.SourceAllocationGuardMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_source_allocation_guard			
 beauty.mapper.BeautyMappers.StorePolicyMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	ind_config_revision,ind_store_policy			
 beauty.mapper.BeautyMappers.StorePolicyVersionMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	ind_config_revision			
 beauty.mapper.BeautyMappers.TradeBindingMapper	shop-industry-beauty/beauty-core	美业	industry	n_industry	bty_service_submission,bty_service_task,bty_trade_binding,bty_work_order			
@@ -113,12 +110,15 @@ food.mapper.FoodMappers.MenuScheduleMapper	shop-industry-food/food-core	餐饮	t
 food.mapper.FoodMappers.MenuStoreMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_menu,fnb_menu_store	fnb_menu,fnb_menu_store	F1	fnb_menu→?; fnb_menu_store→?
 food.mapper.FoodMappers.ModifierComponentMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_modifier_component	fnb_modifier_component	F1	fnb_modifier_component→?
 food.mapper.FoodMappers.ModifierMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_modifier	fnb_modifier	F1	fnb_modifier→?
+food.mapper.FoodMappers.NoticeDeliveryMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_notice_delivery			
+food.mapper.FoodMappers.NoticeRuleMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_notice_rule			
 food.mapper.FoodMappers.OptionGroupItemMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_option_group_item	fnb_option_group_item	F1	fnb_option_group_item→?
 food.mapper.FoodMappers.OptionGroupMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_option_group	fnb_option_group	F1	fnb_option_group→?
 food.mapper.FoodMappers.OrderBatchMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_order_batch	fnb_order_batch		fnb_order_batch→?
 food.mapper.FoodMappers.OrderComponentMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_order_component	fnb_order_component	F4	fnb_order_component→ord_item_component
 food.mapper.FoodMappers.OrderLineMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_order_batch,fnb_order_line	fnb_order_batch,fnb_order_line	F4	fnb_order_batch→?; fnb_order_line→?
 food.mapper.FoodMappers.OrderModifierMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_order_modifier	fnb_order_modifier	F4	fnb_order_modifier→?
+food.mapper.FoodMappers.PrintFactMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_print_fact			
 food.mapper.FoodMappers.ProductionConsumptionLineMapper	shop-industry-food/food-core	餐饮	main	n_base	fnb_production_consumption_line	fnb_production_consumption_line		fnb_production_consumption_line→?
 food.mapper.FoodMappers.ProductionConsumptionMapper	shop-industry-food/food-core	餐饮	main	n_base	fnb_production_consumption,fnb_production_consumption_line	fnb_production_consumption,fnb_production_consumption_line		fnb_production_consumption→?; fnb_production_consumption_line→?
 food.mapper.FoodMappers.QueueTicketMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_queue_ticket			
@@ -128,7 +128,7 @@ food.mapper.FoodMappers.RecipeMapper	shop-industry-food/food-core	餐饮	main	n_
 food.mapper.FoodMappers.ReservationMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_reservation			
 food.mapper.FoodMappers.ReturnItemMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_return,fnb_return_item	fnb_return,fnb_return_item		fnb_return→?; fnb_return_item→?
 food.mapper.FoodMappers.ReturnMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_return	fnb_return		fnb_return→?
-food.mapper.FoodMappers.SalesQuotaClaimMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_sales_quota_claim	fnb_sales_quota_claim	F1	fnb_sales_quota_claim→?
+food.mapper.FoodMappers.SalesQuotaClaimMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_order_batch,fnb_sales_quota_claim	fnb_order_batch,fnb_sales_quota_claim	F1	fnb_order_batch→?; fnb_sales_quota_claim→?
 food.mapper.FoodMappers.SalesRestrictionMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_sales_restriction	fnb_sales_restriction	F1	fnb_sales_restriction→prd_sales_quota
 food.mapper.FoodMappers.SeatMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_seat	fnb_seat		fnb_seat→?
 food.mapper.FoodMappers.ServiceCalendarMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_service_calendar			
@@ -153,8 +153,6 @@ fulfillment.mapper.FulfillmentMappers.ShipmentTraceMapper	shop-core	基座	main	
 fulfillment.mapper.FulfillmentMappers.ShortageReportMapper	shop-core	基座	main	n_base	ful_shortage_report	ful_shortage_report	R3	ful_shortage_report→ord_after_sale
 fulfillment.mapper.FulfillmentMappers.VerifyLogMapper	shop-core	基座	trade	n_trade_full	ful_verify_log	ful_verify_log	R4	ful_verify_log→ord_fulfillment
 idem.SysIdempotentMapper	shop-store-mybatis	基座	main	n_base	sys_idempotent	sys_idempotent		sys_idempotent→?
-invbridge.mapper.ExecutionRetentionMirrorMapper	shop-gateway	基座	main	n_base	sys_outbox		H1	句柄库 n_base ≠ 设计库 n_common
-invbridge.mapper.ExecutionRetentionRouteMapper	shop-gateway	基座	main	n_base	prd_execution_retention_route	prd_execution_retention_route	R2f	prd_execution_retention_route→两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
 invoice.mapper.InvoiceApplicationMappers.ApplicationMapper	invoice	基座	invoice	n_service	ivc_invoice_application			
 invoice.mapper.InvoiceApplicationMappers.RevisionMapper	invoice	基座	invoice	n_service	ivc_invoice_application_revision			
 invoice.mapper.InvoiceMappers.AllowanceMapper	invoice	基座	invoice	n_service	ivc_allowance			
@@ -262,7 +260,6 @@ print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper	print	基座	ma
 print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper	print	基座	main	n_base	prn_scene_policy		H1	句柄库 n_base ≠ 设计库 n_service
 print.core.persistence.mapper.PrnTableMappers.TemplateCatalogMapper	print	基座	main	n_base	prn_template_catalog		H1	句柄库 n_base ≠ 设计库 n_service
 product.favorite.mapper.FavoriteMappers.GoodsFavoriteMapper	shop-core	基座	memberMarketing	n_member	mbr_favorite			
-product.legacy.LegacyStockMappers.ExecutionRetentionMapper	shop-core	基座	main	n_base	prd_execution_retention	prd_execution_retention	R2f	prd_execution_retention→两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
 product.legacy.LegacyStockMappers.StockSyncLogMapper	shop-core	基座	main	n_base	prd_stock_sync_log	prd_stock_sync_log	R2f	prd_stock_sync_log→两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
 product.legacy.LegacyStockMappers.StoreStockSyncMapper	shop-core	基座	main	n_base	prd_store_stock_sync	prd_store_stock_sync	R2f	prd_store_stock_sync→两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
 product.legacy.StockRestoreMapper	shop-core	基座	main	n_base	prd_stock_restore	prd_stock_restore	R2f	prd_stock_restore→两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
@@ -280,6 +277,13 @@ product.review.mapper.ReviewMappers.ReviewLikeMapper	shop-core	基座	memberMark
 product.review.mapper.ReviewMappers.ReviewMapper	shop-core	基座	memberMarketing	n_member	rvw_review		H1	句柄库 n_member ≠ 设计库 n_member-待迁出
 product.topic.mapper.TopicMappers.TopicGoodsMapper	shop-core	基座	memberMarketing	n_member	prd_topic_goods		H1,R2f	句柄库 n_member ≠ 设计库 n_member-待迁出
 product.topic.mapper.TopicMappers.TopicMapper	shop-core	基座	memberMarketing	n_member	prd_topic		H1,R2f	句柄库 n_member ≠ 设计库 n_member-待迁出
+promotion.mapper.EntGrantMapper	shop-core	基座	memberMarketing	n_member	ent_grant			
+promotion.mapper.EntInstanceMapper	shop-core	基座	memberMarketing	n_member	ent_grant,ent_instance			
+promotion.mapper.EntIssueBatchMapper	shop-core	基座	memberMarketing	n_member	ent_issue_batch			
+promotion.mapper.EntLedgerMapper	shop-core	基座	memberMarketing	n_member	ent_ledger			
+promotion.mapper.EntTemplateMapper	shop-core	基座	memberMarketing	n_member	ent_template			
+promotion.mapper.EntUsageMapper	shop-core	基座	memberMarketing	n_member	ent_grant,ent_instance,ent_template,ent_usage			
+promotion.mapper.EntUseIntentMapper	shop-core	基座	memberMarketing	n_member	ent_use_intent			
 promotion.mapper.LegacyCouponSourceCommitMapper	shop-core	基座	main	n_base	pmt_migration_decision,pmt_migration_source	pmt_migration_decision,pmt_migration_source		pmt_migration_decision→?; pmt_migration_source→?
 promotion.mapper.MemberCommandDedupMapper	shop-core	基座	memberMarketing	n_member	pmt_command_dedup			
 promotion.mapper.PmtActivityBudgetMapper	shop-core	基座	memberMarketing	n_member	pmt_quota			
@@ -287,7 +291,6 @@ promotion.mapper.PmtActivityParticipantMapper	shop-core	基座	memberMarketing	n
 promotion.mapper.PmtActivityReservationMapper	shop-core	基座	memberMarketing	n_member	pmt_reservation			
 promotion.mapper.PmtActivityScopeMapper	shop-core	基座	memberMarketing	n_member	pmt_activity,pmt_activity_scope,pmt_enrollment_goods	pmt_enrollment_goods		pmt_enrollment_goods→?
 promotion.mapper.PmtActivityVersionMapper	shop-core	基座	memberMarketing	n_member	pmt_activity,pmt_activity_version			
-promotion.mapper.PmtCommandDedupMapper	shop-core	基座	main	n_base	pmt_command_dedup		H1	句柄库 n_base ≠ 设计库 n_member
 promotion.mapper.PmtEffectProjectionMapper	shop-core	基座	main	n_base	pmt_apply,pmt_effect_projection	pmt_apply,pmt_effect_projection		pmt_apply→?; pmt_effect_projection→?
 promotion.mapper.PmtPayCouponProjectionMapper	shop-core	基座	main	n_base	mkt_coupon,mkt_user_coupon,pmt_coupon,pmt_pay_coupon_projection,pmt_user_coupon	mkt_coupon,mkt_user_coupon,pmt_coupon,pmt_pay_coupon_projection,pmt_user_coupon	R2f	mkt_coupon→?; mkt_user_coupon→?; pmt_coupon→?; pmt_pay_coupon_projection→?; pmt_user_coupon→ent_instance
 promotion.mapper.PmtPresetTemplateMapper	shop-core	基座	memberMarketing	n_member	pmt_preset_template	pmt_preset_template		pmt_preset_template→pmt_preset_template
@@ -305,6 +308,7 @@ promotion.mapper.PromotionMappers.InviteMapper	shop-core	基座	memberMarketing	
 promotion.mapper.PromotionMappers.PeriodMapper	shop-core	基座	trade	n_trade_full	pmt_period	pmt_period	R6	pmt_period→cmt_period
 promotion.mapper.PromotionMappers.UserCouponMapper	shop-core	基座	main	n_base	pmt_user_coupon	pmt_user_coupon	R2f	pmt_user_coupon→ent_instance
 promotion.mapper.UnifiedActivityManagementMapper	shop-core	基座	main	n_base	pmt_activity		H1	句柄库 n_base ≠ 设计库 n_member
+realtime.core.mapper.RtInboxMapper	notify-realtime	基座	main	n_base	rt_inbox		H1	句柄库 n_base ≠ 设计库 n_service
 retail.commerce.mapper.RetailChannelMappers.ImportGuardMapper	shop-retail-commerce/src	基座	trade	n_trade_full	retail_channel_import_guard	retail_channel_import_guard		retail_channel_import_guard→?
 retail.commerce.mapper.RetailChannelMappers.OrderSourceMapper	shop-retail-commerce/src	基座	trade	n_trade_full	retail_channel_order_source	retail_channel_order_source		retail_channel_order_source→?
 retail.commerce.mapper.RetailChannelMappers.PartyMapper	shop-retail-commerce/src	基座	trade	n_trade_full	retail_channel_party	retail_channel_party		retail_channel_party→?
@@ -356,6 +360,7 @@ store.mapper.PaymentMappers.SplitPlanMapper	shop-store-mybatis	基座	trade	n_tr
 store.mapper.PaymentMappers.SplitShareMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_split_share		T2	
 store.mapper.PaymentMappers.TerminalPaymentMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_terminal_payment			
 store.mapper.PaymentMappers.TerminalRefundMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_terminal_refund			
+store.mapper.PrintFactMappers.PrintFactMapper	shop-store-mybatis	基座	trade	n_trade_full	biz_print_fact			
 store.mapper.QuoteMappers.PriceQuoteAllocationMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_price_quote_allocation		T0	
 store.mapper.QuoteMappers.PriceQuoteLineMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_price_quote_line		T0	
 store.mapper.QuoteMappers.PriceQuoteMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_price_quote		T0	
@@ -372,21 +377,15 @@ store.mapper.VisitMappers.VisitMapper	shop-store-mybatis	基座	trade	n_trade_fu
 trade.mapper.ChannelAfterSaleMappers.CaseMapper	shop-core	基座	main	n_base	ord_channel_after_sale	ord_channel_after_sale	R3	ord_channel_after_sale→ord_after_sale
 trade.mapper.ChannelAfterSaleMappers.LineMapper	shop-core	基座	main	n_base	ord_channel_after_sale_line	ord_channel_after_sale_line	R3	ord_channel_after_sale_line→ord_after_sale_item
 trade.mapper.ChannelFulfillmentEvidenceMapper	shop-core	基座	main	n_base	ord_channel_fulfillment_evidence	ord_channel_fulfillment_evidence	R4	ord_channel_fulfillment_evidence→ord_fulfillment
-trade.mapper.CheckoutMappers.ConfirmationMapper	shop-core	基座	main	n_base	ord_checkout_confirmation	ord_checkout_confirmation	R2c	ord_checkout_confirmation→不建表（下单结账的防重由应用层做）
-trade.mapper.CheckoutMappers.LineMapper	shop-core	基座	main	n_base	ord_checkout_line	ord_checkout_line	R2c	ord_checkout_line→ord_item
-trade.mapper.CheckoutMappers.OperationMapper	shop-core	基座	main	n_base	ord_checkout_operation	ord_checkout_operation	R2c	ord_checkout_operation→不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
-trade.mapper.CheckoutMappers.PaymentRequestMapper	shop-core	基座	main	n_base	ord_checkout_payment_request	ord_checkout_payment_request	R2c	ord_checkout_payment_request→ord_payment
-trade.mapper.CheckoutMappers.QuoteMapper	shop-core	基座	main	n_base	ord_checkout_quote	ord_checkout_quote	R2c	ord_checkout_quote→ord_price_quote
 trade.mapper.CourierTaskMapper	shop-core	基座	trade	n_trade_full	ord_fulfillment,ord_store_order		T3	
 trade.mapper.EntitlementOrderUseMapper	shop-core	基座	trade	n_trade_full	ord_ent_order_use	ord_ent_order_use	R2d	ord_ent_order_use→ord_price_quote_allocation
 trade.mapper.EntitlementPaymentSealMapper	shop-core	基座	trade	n_trade_full	ord_ent_payment_seal	ord_ent_payment_seal	R3	ord_ent_payment_seal→ord_order
 trade.mapper.EntitlementServiceOrderMapper	shop-core	基座	trade	n_trade_full	ord_ent_service_order	ord_ent_service_order	R3	ord_ent_service_order→ord_sub_order
 trade.mapper.ExternalCertificateUseMapper	shop-core	基座	main	n_base	ord_external_certificate_use	ord_external_certificate_use	R3	ord_external_certificate_use→ord_payment
+trade.mapper.HistoricalManualReceiptMapper	shop-core	基座	trade	n_trade_full	ord_create_intent,ord_manual_service_admission,ord_pay_group,ord_store_order	ord_create_intent,ord_manual_service_admission	R2c,R4	ord_create_intent→不建表（下单结账的防重由应用层做）（下单结账操作）; ord_manual_service_admission→ord_execution
 trade.mapper.IndustryFulfillmentMapper	shop-core	基座	trade	n_trade_full	ord_industry_fulfillment	ord_industry_fulfillment	R4	ord_industry_fulfillment→ord_fulfillment
 trade.mapper.IndustryPartialFulfillmentMapper	shop-core	基座	main	n_base	ord_industry_amendment,ord_industry_amendment_line,ord_industry_fulfillment,ord_industry_fulfillment_progress	ord_industry_amendment,ord_industry_amendment_line,ord_industry_fulfillment,ord_industry_fulfillment_progress	R3,R4	ord_industry_amendment→ord_after_sale; ord_industry_amendment_line→ord_after_sale_item; ord_industry_fulfillment→ord_fulfillment; ord_industry_fulfillment_progress→ord_fulfillment_unit
 trade.mapper.LegacyCouponCheckoutMapper	shop-core	基座	trade	n_trade_full	mkt_coupon,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_legacy_coupon_checkout,pmt_coupon,pmt_user_coupon	mkt_coupon,mkt_user_coupon,ord_legacy_coupon_checkout,pmt_coupon,pmt_user_coupon	R2f,T4	mkt_coupon→?; mkt_user_coupon→?; ord_legacy_coupon_checkout→券迁入卡券的过渡表，迁完退役; pmt_coupon→?; pmt_user_coupon→ent_instance
-trade.mapper.ManualAdmissionMapper	shop-core	基座	trade	n_trade_full	ord_after_sale,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_create_intent,ord_manual_service_admission,ord_pay_group,ord_payment,ord_payment_resolution,ord_store_order,ord_terminal_payment	ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_create_intent,ord_manual_service_admission,ord_payment_resolution	R2c,R3,R4,T2,T4	ord_checkout_line→ord_item; ord_checkout_operation→不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）; ord_checkout_payment_request→ord_payment; ord_create_intent→不建表（下单结账的防重由应用层做）（下单结账操作）; ord_manual_service_admission→ord_execution; ord_payment_resolution→ord_payment
-trade.mapper.ManualAdmissionMapper.ActionMapper	shop-core	基座	trade	n_trade_full	ord_manual_service_admission_action	ord_manual_service_admission_action		ord_manual_service_admission_action→基础能力库统一审计
 trade.mapper.MoneySummaryMapper	shop-core	基座	trade	n_trade_full	ord_after_sale,ord_payment,ord_store_order		T2,T4	
 trade.mapper.OfflinePaymentMapper	shop-core	基座	trade	n_trade_full	ord_payment,ord_store_order,ord_terminal_payment		T2	
 trade.mapper.OpsStoreOrderMapper	shop-core	基座	trade	n_trade_full	ord_item,ord_payment,ord_refund_obligation,ord_status_log,ord_terminal_payment,ord_terminal_refund	ord_status_log	T1,T2,T4	ord_status_log→基础能力库统一审计
@@ -394,10 +393,7 @@ trade.mapper.PosActivitySaleMapper	shop-core	基座	trade	n_trade_full	ord_after
 trade.mapper.PosHoldMapper	shop-core	基座	trade	n_trade_full	ord_pos_hold	ord_pos_hold		ord_pos_hold→?
 trade.mapper.PricingManualMappers.AdjustmentMapper	shop-core	基座	trade	n_trade_full	ord_manual_price_adjustment	ord_manual_price_adjustment	R2d	ord_manual_price_adjustment→ord_price_quote_allocation
 trade.mapper.PricingManualMappers.PolicyMapper	shop-core	基座	main	n_base	ord_manual_price_policy	ord_manual_price_policy	R2e	ord_manual_price_policy→ord_pricing_definition
-trade.mapper.ServiceExecutionMapper	shop-core	基座	trade	n_trade_full	ord_checkout_line,ord_checkout_operation,ord_service_execution,ord_service_execution_action,ord_service_execution_unit	ord_checkout_line,ord_checkout_operation,ord_service_execution,ord_service_execution_action,ord_service_execution_unit	R2c,R4	ord_checkout_line→ord_item; ord_checkout_operation→不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）; ord_service_execution→ord_execution; ord_service_execution_action→基础能力库统一审计; ord_service_execution_unit→ord_fulfillment_unit
-trade.mapper.ServiceExecutionMapper.ActionMapper	shop-core	基座	main	n_base	ord_service_execution_action	ord_service_execution_action		ord_service_execution_action→基础能力库统一审计
-trade.mapper.ServiceExecutionMapper.UnitMapper	shop-core	基座	trade	n_trade_full	ord_service_execution_unit	ord_service_execution_unit	R4	ord_service_execution_unit→ord_fulfillment_unit
-trade.mapper.StoreOrderRefundMapper	shop-core	基座	trade	n_trade_full	ord_payment,ord_refund_obligation,ord_store_order,ord_terminal_refund		T2,T4	
+trade.mapper.StoreOrderRefundMapper	shop-core	基座	trade	n_trade_full	ord_item,ord_payment,ord_refund_obligation,ord_store_order,ord_terminal_refund		T1,T2,T4	
 trade.mapper.TradeMappers.AfterSaleMapper	shop-core	基座	trade	n_trade_full	ord_after_sale		T4	
 trade.mapper.TradeMappers.CardSaleSnapshotMapper	shop-core	基座	trade	n_trade_full	ord_card_sale_snapshot,ord_pay_group	ord_card_sale_snapshot	R3	ord_card_sale_snapshot→ord_item
 trade.mapper.TradeMappers.CartItemMapper	shop-core	基座	trade	n_trade_full	ord_cart_item		T1	
