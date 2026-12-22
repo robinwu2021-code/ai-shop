@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 600 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 616 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -16,35 +16,35 @@
 
 | 权限点 | 含义 | 端点数 | OWNER | MANAGER | CLERK | PICKER | COURIER | CS |
 |---|---|---|---|---|---|---|---|---|
-| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 119 | ✅ | — | — | — | — | — |
-| `STOCK` | 改库存（含门店库存） | 52 | ✅ | — | — | ✅ | — | — |
+| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 122 | ✅ | — | — | — | — | — |
+| `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | — | — | — | — | — |
-| `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | — | — | — | — | — |
+| `CAMPAIGN` | 营销活动、开团、报价 | 41 | ✅ | — | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | — | — | — | — | — |
-| `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
+| `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 28 | ✅ | — | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 20 | ✅ | — | — | — | — | — |
 | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
 | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `PRINT_READ` | 外部收款更正与作废，不含退款 | 15 | ✅ | — | — | — | — | — |
+| `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 15 | ✅ | — | — | — | — | — |
 | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
 | `AFTERSALE` | 售后同意/驳回/收货 | 13 | ✅ | — | — | — | — | — |
-| `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | — | — | — | — | — |
 | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 12 | ✅ | — | — | — | — | — |
 | `SHIP` | 发货、标记自送送达 | 10 | ✅ | — | — | — | — | — |
 | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 9 | ✅ | — | — | — | — | — |
+| `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 8 | ✅ | — | — | — | — | — |
 | `RECEIVE` | 到货登记、分拣单、短少上报 | 7 | ✅ | — | — | ✅ | — | — |
 | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 7 | ✅ | — | — | — | — | — |
-| `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 7 | ✅ | — | — | — | — | — |
 | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
 | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read, draf | 5 | ✅ | — | — | — | — | — |
 | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 5 | ✅ | — | ✅ | — | — | — |
 | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 5 | ✅ | — | — | — | — | — |
+| `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 4 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_READ` | Shared pricing configuration: read, draf | 4 | ✅ | — | — | — | — | — |
 | `ENT_READ` | 查看主体级权益目录，不授予变更能力 | 4 | ✅ | — | — | — | — | — |
 | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | — | — | — | — | — |
-| `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 3 | ✅ | — | — | — | — | — |
 | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 3 | ✅ | — | ✅ | — | — | — |
 | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `PRINT_EXPORT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
@@ -75,7 +75,7 @@
 | `SERVICE_TASK_CLOSE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 | `SV_REFUND` | 装置软件更新 | 0 | ✅ | — | — | — | — | — |
 
-**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`GOODS`、`CAMPAIGN`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`PRINT_CONFIG`、`AFTERSALE`、`INVOICE_SETUP`、`PRINT_RESOLVE`、`SHIP`、`SV_RECHARGE_CREATE`、`SV_ACCOUNT_READ`、`INVOICE_ISSUE`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`INVOICE_VOID`、`PRICING_TAX_UPDATE`、`ENT_USE`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`PRINT_REPRINT`、`PRINT_SIMULATE`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRINT_SUBMIT`、`PRINT_EXTRA`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`、`SV_REFUND`
+**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`GOODS`、`CAMPAIGN`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`INVOICE_SETUP`、`PRINT_CONFIG`、`AFTERSALE`、`PRINT_RESOLVE`、`SHIP`、`SV_RECHARGE_CREATE`、`INVOICE_ISSUE`、`SV_ACCOUNT_READ`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`INVOICE_VOID`、`ENT_USE`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`PRINT_REPRINT`、`PRINT_SIMULATE`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRINT_SUBMIT`、`PRINT_EXTRA`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`、`SV_REFUND`
 —— 它们是「能把钱和人改掉」的那几组，连店长都不下放。
 
 ## 二、每个权限点覆盖的端点
@@ -85,6 +85,7 @@
 - `/biz/auth/pos-pin/policy`
 - `/biz/inventory/locations/{id}/source`
 - `/biz/member-settings`
+- `/biz/member-settings/update`
 - `/biz/personnel`
 - `/biz/personnel/account-links`
 - `/biz/personnel/assignments`
@@ -127,12 +128,14 @@
 - `/biz/store/default`
 - `/biz/store/entity`
 - `/biz/store/entity/relink-check`
+- `/biz/store/pay-setting/update`
 - `/biz/store/payment`
 - `/biz/store/photo/preview`
 - `/biz/store/photos`
 - `/biz/store/rename`
 - `/biz/store/settings/basic`
 - `/biz/store/settings/contact`
+- `/biz/store/ship-setting/update`
 - `/biz/store/slug`
 - `/biz/store/status`
 - `/biz/store/{storeNo}/entity`
@@ -237,6 +240,7 @@
 - `/biz/inventory/outbounds/{no}/void`
 - `/biz/inventory/pickable`
 - `/biz/inventory/safety-stock`
+- `/biz/inventory/safety-stock/update`
 - `/biz/inventory/summary`
 - `/biz/inventory/suppliers`
 - `/biz/inventory/suppliers/{no}`
@@ -344,6 +348,9 @@
 - `/biz/pricing-manual-adjustments/{no}`
 - `/biz/pricing-manual-adjustments/{no}:quote`
 - `/biz/quote/{quoteNo}/revise`
+- `/biz/unified-activities`
+- `/biz/unified-activity`
+- `/biz/unified-activity/status/update`
 
 ### `CUSTOMER`　（OWNER）
 
@@ -393,6 +400,7 @@
 - `/biz/store/announcement/recent/remove`
 - `/biz/store/categories`
 - `/biz/store/fulfillment`
+- `/biz/store/fulfillment/update`
 - `/biz/store/pay-setting`
 - `/biz/store/poster`
 - `/biz/store/qrcode`
@@ -507,6 +515,24 @@
 - `/biz/print/requests/{requestNo}`
 - `/biz/print/scenes`
 
+### `INVOICE_SETUP`　（OWNER）
+
+- `/biz/invoice-applications/{applicationNo}/cancellations`
+- `/biz/invoice-applications/{applicationNo}/rejections`
+- `/biz/invoice-channel-accounts/{accountNo}/credentials`
+- `/biz/invoice-channel-accounts/{accountNo}/verification`
+- `/biz/invoice-channel-requests`
+- `/biz/invoice-channel-requests/{requestNo}/cancellation`
+- `/biz/invoice-channel-routes/activations`
+- `/biz/invoice-channel-routes/activations/check`
+- `/biz/invoice-setup/profile/update`
+- `/biz/invoice-setup/provider-ranges`
+- `/biz/invoice-setup/provider-tracks`
+- `/biz/invoice-setup/provider-verification`
+- `/biz/invoice-setup/ranges`
+- `/biz/invoice-setup/store-items/{storeItemNo}`
+- `/biz/invoice-setup/store-settings/update`
+
 ### `PRINT_CONFIG`　（OWNER）
 
 - `/biz/print/routes`
@@ -539,22 +565,6 @@
 - `/biz/x/commerce/after-sales/{caseNo}`
 - `/biz/x/commerce/after-sales/{caseNo}:apply-decision`
 - `/biz/x/commerce/stores/{storeNo}/after-sales`
-
-### `INVOICE_SETUP`　（OWNER）
-
-- `/biz/invoice-applications/{applicationNo}/cancellations`
-- `/biz/invoice-applications/{applicationNo}/rejections`
-- `/biz/invoice-channel-accounts/{accountNo}/credentials`
-- `/biz/invoice-channel-accounts/{accountNo}/verification`
-- `/biz/invoice-channel-requests`
-- `/biz/invoice-channel-requests/{requestNo}/cancellation`
-- `/biz/invoice-channel-routes/activations`
-- `/biz/invoice-channel-routes/activations/check`
-- `/biz/invoice-setup/provider-ranges`
-- `/biz/invoice-setup/provider-tracks`
-- `/biz/invoice-setup/provider-verification`
-- `/biz/invoice-setup/ranges`
-- `/biz/invoice-setup/store-items/{storeItemNo}`
 
 ### `PRINT_RESOLVE`　（OWNER）
 
@@ -596,6 +606,17 @@
 - `/biz/stored-value/recharges/{rechargeNo}/cancel`
 - `/biz/stored-value/recharges/{rechargeNo}/submit`
 
+### `INVOICE_ISSUE`　（OWNER）
+
+- `/biz/invoice-applications/{applicationNo}/issuances`
+- `/biz/invoices/buyer-preferences`
+- `/biz/invoices/buyer-preferences/update`
+- `/biz/invoices/{invoiceNo}/deliveries/{deliveryNo}/resends`
+- `/biz/invoices/{invoiceNo}/provider-checks`
+- `/biz/invoices/{invoiceNo}/reissue`
+- `/biz/invoices/{invoiceNo}/retransmissions`
+- `/biz/store-orders/{storeOrderNo}/invoice-data`
+
 ### `RECEIVE`　（OWNER、PICKER）
 
 - `/biz/order/{subOrderNo}/confirm-offline-pay`
@@ -615,16 +636,6 @@
 - `/biz/stored-value/records/{recordNo}`
 - `/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts`
 - `/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records`
-
-### `INVOICE_ISSUE`　（OWNER）
-
-- `/biz/invoice-applications/{applicationNo}/issuances`
-- `/biz/invoices/buyer-preferences`
-- `/biz/invoices/{invoiceNo}/deliveries/{deliveryNo}/resends`
-- `/biz/invoices/{invoiceNo}/provider-checks`
-- `/biz/invoices/{invoiceNo}/reissue`
-- `/biz/invoices/{invoiceNo}/retransmissions`
-- `/biz/store-orders/{storeOrderNo}/invoice-data`
 
 ### `REVIEW`　（OWNER、CS）
 
@@ -668,6 +679,13 @@
 - `/biz/stored-value/consumptions/preview`
 - `/biz/stored-value/consumptions/resolve`
 
+### `PRICING_TAX_UPDATE`　（OWNER）
+
+- `/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy`
+- `/biz/pricing-tax-settings`
+- `/biz/pricing-tax-settings/reset`
+- `/biz/pricing-tax-settings/update`
+
 ### `PRICING_CONFIG_READ`　（OWNER）
 
 - `/biz/pricing-configs/{no}/draft`
@@ -688,12 +706,6 @@
 - `/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void`
 - `/biz/invoices/{invoiceNo}/revocation`
 - `/biz/invoices/{invoiceNo}/void`
-
-### `PRICING_TAX_UPDATE`　（OWNER）
-
-- `/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy`
-- `/biz/pricing-tax-settings`
-- `/biz/pricing-tax-settings/reset`
 
 ### `CASH_RECEIVE`　（OWNER、CLERK）
 
