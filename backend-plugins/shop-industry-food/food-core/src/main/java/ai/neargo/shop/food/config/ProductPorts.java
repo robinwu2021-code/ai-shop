@@ -3,16 +3,20 @@ package ai.neargo.shop.food.config;
 import ai.neargo.shop.food.service.support.LazyPort;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import org.springframework.beans.factory.ObjectProvider;
 
 /** 商品模块给行业用的写端口，首次调用时才取。 */
 public final class ProductPorts {
     private final IndustryGoodsPort goods;
     private final OptionSpecPort options;
+    private final StationRoutePort routes;
 
-    ProductPorts(ObjectProvider<IndustryGoodsPort> goods, ObjectProvider<OptionSpecPort> options) {
+    ProductPorts(ObjectProvider<IndustryGoodsPort> goods, ObjectProvider<OptionSpecPort> options,
+            ObjectProvider<StationRoutePort> routes) {
         this.goods = LazyPort.of(IndustryGoodsPort.class, goods);
         this.options = LazyPort.of(OptionSpecPort.class, options);
+        this.routes = LazyPort.of(StationRoutePort.class, routes);
     }
 
     IndustryGoodsPort goods() {
@@ -21,5 +25,9 @@ public final class ProductPorts {
 
     OptionSpecPort options() {
         return options;
+    }
+
+    StationRoutePort routes() {
+        return routes;
     }
 }

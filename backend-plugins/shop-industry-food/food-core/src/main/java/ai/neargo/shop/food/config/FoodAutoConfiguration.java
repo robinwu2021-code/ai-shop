@@ -113,7 +113,6 @@ import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.impl.StationServiceImpl;
 import ai.neargo.shop.food.service.impl.SalesRestrictionServiceImpl;
 import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SkuStationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.food.service.MenuService;
 import ai.neargo.shop.food.service.impl.MenuServiceImpl;
@@ -235,7 +234,7 @@ public class FoodAutoConfiguration {
             ai.neargo.shop.food.spi.FoodMaterialSource materialCatalog,
             @Value("${shop.food.recipe-publication-enabled:false}") boolean recipePublicationEnabled,
             ObjectProvider<MenuWorkingDefinitionAccess> workingMenus, DishProfiles dishes,
-            MenuChannelBindingMapper channelBindings, StationMapper stationHeads, SkuStationMapper stationRoutes,
+            MenuChannelBindingMapper channelBindings, StationMapper stationHeads,
             ObjectProvider<MenuChannelAuthorityPort> channelAuthority,
             @Value("${shop.food.menu-publication-enabled:false}") boolean menuPublicationEnabled,
             @Value("${shop.food.station-publication-enabled:false}") boolean stationPublicationEnabled,
@@ -263,7 +262,7 @@ public class FoodAutoConfiguration {
                     }
                 }, dishes, ports.options(), channelBindings, json) : null,
                 stationPublicationEnabled
-                        ? new StationPublicationSource(stationHeads, stationRoutes, () -> true) : null,
+                        ? new StationPublicationSource(stationHeads, ports.routes(), () -> true) : null,
                 channelAuthority::getIfAvailable, channelBindings, currencies).withMenuStores(menuStores)
                 .withProductTransactions(productManager);
     }
@@ -286,11 +285,13 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(StationService.class)
-    StationService stationService(StationMapper stations, SkuStationMapper routes, ActionLogMapper actions,
+    StationService stationService(StationMapper stations, ProductPorts ports, ActionLogMapper actions,
             RequestIdempotencyPort idem, ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager productManager,
             ObjectProvider<GoodsCatalogQueryPort> goods) {
-        return new StationServiceImpl(stations, routes, actions, idem, json, manager, lazyGoods(goods));
+        return new StationServiceImpl(stations, ports.routes(), actions, ReleasingIdempotency.wrap(idem), json,
+                manager, productManager, lazyGoods(goods));
     }
 
     @Bean

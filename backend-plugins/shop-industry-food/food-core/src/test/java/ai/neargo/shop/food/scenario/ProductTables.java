@@ -2,10 +2,13 @@ package ai.neargo.shop.food.scenario;
 
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.product.mapper.IndustryCatalogSqlMapper;
+import ai.neargo.shop.product.mapper.StationRouteSqlMapper;
 import ai.neargo.shop.product.port.industry.IndustryGoodsPortImpl;
 import ai.neargo.shop.product.port.industry.OptionSpecPortImpl;
+import ai.neargo.shop.product.port.industry.StationRoutePortImpl;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
@@ -27,7 +30,8 @@ import tools.jackson.databind.ObjectMapper;
 public final class ProductTables {
     /** 由正式 DDL 生成的测试建表，H2 与 MySQL 都能执行。 */
     private static final Path SCHEMA = Path.of("../../../backend/shop-app/src/test/resources/schema-product-test.sql");
-    private static final String[] TABLES = {"prd_goods", "prd_spec_dim", "prd_spec_value", "prd_spec_usage"};
+    private static final String[] TABLES = {"prd_goods", "prd_spec_dim", "prd_spec_value", "prd_spec_usage",
+        "prd_fulfillment_requirement"};
 
     private ProductTables() { }
 
@@ -112,6 +116,10 @@ public final class ProductTables {
         @Bean IndustryGoodsPort industryGoodsPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
                 ObjectMapper json) {
             return goods(template, json);
+        }
+
+        @Bean StationRoutePort stationRoutePort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
+            return new StationRoutePortImpl(mapper(template, StationRouteSqlMapper.class));
         }
 
         @Bean DishProfiles dishProfiles(IndustryGoodsPort goods, ObjectMapper json) {

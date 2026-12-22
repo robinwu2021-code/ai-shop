@@ -32,7 +32,6 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
-import ai.neargo.shop.food.entity.FnbSkuStation;
 import ai.neargo.shop.food.entity.FnbSalesRestriction;
 import ai.neargo.shop.food.entity.FnbSalesQuotaClaim;
 import ai.neargo.shop.food.entity.FnbReturn;
@@ -416,26 +415,6 @@ public final class FoodMappers {
                 + "AND store_no=#{store} AND industry_code='FNB' AND deleted=0 ORDER BY id FOR UPDATE")
         List<Long> lockStore(@Param("entity") String entity, @Param("store") String store);
     }
-    public interface SkuStationMapper extends TradeTableMapper<FnbSkuStation> {
-        @Select("SELECT * FROM fnb_sku_station WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND sku_no=#{sku} ORDER BY id FOR UPDATE")
-        List<FnbSkuStation> lockRoutes(@Param("entity") String entity, @Param("store") String store,
-                @Param("sku") String sku);
-        @Select("SELECT * FROM fnb_sku_station WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND sku_no=#{sku} ORDER BY id")
-        List<FnbSkuStation> readRoutes(@Param("entity") String entity, @Param("store") String store,
-                @Param("sku") String sku);
-        @Update("UPDATE fnb_sku_station SET route_version=#{next},deleted=#{deleted},version=version+1 "
-                + "WHERE entity_no=#{entity} AND store_no=#{store} AND sku_no=#{sku} AND id=#{id}")
-        int retainRoute(@Param("entity") String entity, @Param("store") String store,
-                @Param("sku") String sku, @Param("id") Long id, @Param("next") long next,
-                @Param("deleted") int deleted);
-        @Select("SELECT * FROM fnb_sku_station WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND station_no=#{station} AND deleted=0 ORDER BY sku_no,task_role")
-        List<FnbSkuStation> stationRoutes(@Param("entity") String entity, @Param("store") String store,
-                @Param("station") String station);
-    }
-
     public interface SalesRestrictionMapper extends TradeTableMapper<FnbSalesRestriction> { }
     public interface SalesQuotaClaimMapper extends TradeTableMapper<FnbSalesQuotaClaim> {
         /** 只读批次表：已经有结果（受理、取消、失败）而名下还有「已占」占用的批次。 */

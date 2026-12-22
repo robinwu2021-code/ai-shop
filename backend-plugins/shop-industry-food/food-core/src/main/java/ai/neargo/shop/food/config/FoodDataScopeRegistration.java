@@ -37,7 +37,6 @@ public final class FoodDataScopeRegistration implements DataScopeRegistrar {
         registry.register("fnb_check_cart", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_check_cart_item", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_station", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_sku_station", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_sales_restriction", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_menu_context", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_menu_channel_binding", Map.of(ScopeDim.MERCHANT, "entity_no"));

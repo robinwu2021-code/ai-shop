@@ -35,7 +35,7 @@ class FoodProductTableGuardTest {
             "MenuItemMapper", "MenuItemOptionGroupMapper", "MenuItemSkuMapper", "MenuMapper",
             "MenuScheduleMapper", "MenuStoreMapper", "ModifierComponentMapper", "ModifierMapper",
             "RecipeAdjustmentMapper", "RecipeLineMapper",
-            "RecipeMapper", "SalesQuotaClaimMapper", "SalesRestrictionMapper", "SkuStationMapper");
+            "RecipeMapper", "SalesQuotaClaimMapper", "SalesRestrictionMapper");
 
     private static final Pattern MAPPER_DECL = Pattern.compile("interface\\s+(\\w+Mapper)\\s+extends");
 

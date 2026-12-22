@@ -93,7 +93,8 @@ public final class FoodIndustryTables {
      * 私有迁移仍会建，主库里可能还留着，校验器不再要求、也不当作未知表。
      */
     public static final Set<String> MOVED_TO_PRODUCT =
-            Set.of("fnb_dish", "fnb_option_group", "fnb_option_group_item", "fnb_dish_option_group");
+            Set.of("fnb_dish", "fnb_option_group", "fnb_option_group_item", "fnb_dish_option_group",
+                    "fnb_sku_station");
 
     /** 主库里不再要求的旧表：改名的、合并掉的、并入商品模块的与直接退役的。 */
     public static Set<String> retired() {

@@ -747,8 +747,8 @@ final class FoodComplexDishNativeScenario {
                 assertThat((BigDecimal) task.get("qty")).isEqualByComparingTo(qty);
                 assertThat(
                                 f.sql.queryForObject(
-                                        "SELECT COUNT(*) FROM fnb_sku_station WHERE"
-                                            + " entity_no='M0001' AND sku_no=? AND station_no=?",
+                                        "SELECT COUNT(*) FROM prd_fulfillment_requirement WHERE"
+                                            + " requirement_type='STATION' AND deleted=0 AND entity_no='M0001' AND sku_no=? AND station_no=?",
                                         Integer.class,
                                         sku,
                                         task.get("station_no")))

@@ -53,6 +53,5 @@ FoodMappers.java#SalesRestrictionMapper
 FoodMappers.java#SeatMapper
 FoodMappers.java#SettlementItemMapper
 FoodMappers.java#SettlementMapper
-FoodMappers.java#SkuStationMapper
 FoodMappers.java#TableTokenMapper
 FoodReturnAmendmentMapper.java#FoodReturnAmendmentMapper
