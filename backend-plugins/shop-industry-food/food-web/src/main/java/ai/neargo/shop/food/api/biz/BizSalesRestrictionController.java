@@ -62,7 +62,7 @@ public class BizSalesRestrictionController {
     }
     /** Paginates effective restriction status without publishing physical inventory. */
     @GetMapping("/biz/x/food/stores/{storeNo}/sales-restrictions")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.GOODS + "','" + BizPerms.ORDER_VIEW + "')")
     public PageData<SalesRestrictionVO> list(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @Valid @ModelAttribute SalesRestrictionQuery query, HttpServletRequest request) {
         queryFields(request, Set.of("page", "size", "skuNo", "status"));

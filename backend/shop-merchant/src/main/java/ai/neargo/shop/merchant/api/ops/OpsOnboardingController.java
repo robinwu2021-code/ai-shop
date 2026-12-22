@@ -1,8 +1,11 @@
 package ai.neargo.shop.merchant.api.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.merchant.dto.PaymentApplymentVO;
+import ai.neargo.shop.merchant.paymerchant.CollectingMerchants;
 import ai.neargo.shop.merchant.service.MerchantGovernService;
 import ai.neargo.shop.merchant.service.MerchantPaymentService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
@@ -23,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 就是<b>钱收不到</b>，而今天进件状态只有商家自己点「刷新」才推进（无回调、无触达）。
  * 运营在这里一眼看清「谁卡在收款上」，并能替他点一次回查。
  *
- * <p><b>刻意不碰通道</b>：看板读 {@code mch_payment_merchant}，回查转调已有的
+ * <p><b>刻意不碰通道</b>：看板读 {@link CollectingMerchants}（支付服务没有跨主体列表时报「暂不可用」），回查转调已有的
  * {@code MerchantPaymentService.refresh}（它内部才去问通道）。通道接通与否
  * （另属支付方案会话）都不影响本看板 —— stub 下照样显示 APPLYING/REJECTED/ACTIVE。
  *
@@ -38,13 +41,16 @@ public class OpsOnboardingController {
     private final MerchantGovernService governService;
     private final MerchantPaymentService paymentService;
     private final AuditLogPort auditLogPort;
+    private final CollectingMerchants collectingMerchants;
 
     public OpsOnboardingController(MerchantGovernService governService,
                                    MerchantPaymentService paymentService,
-                                   AuditLogPort auditLogPort) {
+                                   AuditLogPort auditLogPort,
+                                   CollectingMerchants collectingMerchants) {
         this.governService = governService;
         this.paymentService = paymentService;
         this.auditLogPort = auditLogPort;
+        this.collectingMerchants = collectingMerchants;
     }
 
     /**
@@ -73,6 +79,9 @@ public class OpsOnboardingController {
     @PostMapping("/ops/onboarding/refresh")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_ADMISSION_UPDATE + "')")
     public PaymentApplymentVO refresh(@RequestBody RefreshReq req) {
+        if (!collectingMerchants.managedHere()) {
+            throw BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE, "进件人工回查");
+        }
         String storeNo = req.storeNo() == null ? "" : req.storeNo();
         PaymentApplymentVO vo = paymentService.refresh(req.merchantNo(), req.payChannel(), storeNo);
         auditLogPort.record("ONBOARDING_REFRESH", req.merchantNo() + ":" + req.payChannel(),

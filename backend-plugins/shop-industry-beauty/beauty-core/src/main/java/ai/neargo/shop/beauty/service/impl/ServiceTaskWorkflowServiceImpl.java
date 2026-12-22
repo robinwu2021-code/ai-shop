@@ -211,6 +211,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                         current.identity().actorNo(), now) == 1);
                 return null;
             });
+            if (COMPLETE.equals(action)) checkout.recordCompletion(entity, store, workOrder, taskNo);
         }
         return detail(entity, store, workOrder);
     }

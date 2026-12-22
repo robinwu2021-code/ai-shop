@@ -93,8 +93,8 @@ export interface Merchant extends Archivable {
   qualifications?: string[];
   /** 信用档案：毁约次数（P-11.1.5 / ADR-003） */
   breachCount: number;
-  /** 分账接收方报备状态（P-12.1.1，ADR-002） */
-  settleAccountReady: boolean;
+  /** 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 */
+  settleAccountReady: boolean | null;
   /** 入驻申请提交时间 */
   createdAt: string;
   /** 最近一次审核意见（驳回原因/补交项） */

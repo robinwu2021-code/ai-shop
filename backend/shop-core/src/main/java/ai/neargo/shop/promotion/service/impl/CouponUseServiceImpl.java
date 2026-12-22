@@ -119,16 +119,6 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     }
 
     @Override
-    public void requireOrdinary(String userNo, String userCouponNo) {
-        EntInstance i = find(userNo, userCouponNo);
-        CouponRule r = payable(i);
-        if (!PmtCoupon.SCOPE_ALL.equals(r.scopeType()) || i.getTotalUnits() != 1
-                || r.minQty() != null && r.minQty() != 0) {
-            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-        }
-    }
-
-    @Override
     public List<String> usable(String userNo) {
         LocalDateTime now = now();
         return DataScopeContext.executeWithoutScope(() -> instances.selectList(Wrappers.<EntInstance>lambdaQuery()

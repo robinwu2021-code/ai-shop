@@ -3,8 +3,6 @@ package ai.neargo.shop.product.port;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
@@ -12,7 +10,6 @@ import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.impl.GoodsServiceImpl;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
-import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CustomerParty;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
@@ -272,46 +269,18 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
 
     @Override
     public Map<String, SkuSnapshot> snapshot(List<String> skuNos, Map<String, String> storeByEntity) {
-        return snapshots(null, skuNos, storeByEntity);
-    }
-
-    @Override
-    public Map<String, SkuSnapshot> snapshotFor(
-            String buyerNo, List<String> skuNos, Map<String, String> storeByEntity) {
-        if (buyerNo == null || buyerNo.isBlank()) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        return snapshots(buyerNo, skuNos, storeByEntity);
-    }
-
-    @Override
-    public Map<String, SkuSnapshot> snapshotForCounter(
-            CustomerParty party, List<String> skuNos, Map<String, String> storeByEntity) {
-        if (party == null) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        return snapshots(party.userNo(), skuNos, storeByEntity, party);
-    }
-
-    private Map<String, SkuSnapshot> snapshots(
-            String buyerNo, List<String> skuNos, Map<String, String> storeByEntity) {
-        return snapshots(buyerNo, skuNos, storeByEntity, null);
-    }
-
-    private Map<String, SkuSnapshot> snapshots(String buyerNo, List<String> skuNos,
-            Map<String, String> storeByEntity, CustomerParty party) {
-        return snapshots(buyerNo, skuNos, storeByEntity, party, null);
+        return snapshots(skuNos, storeByEntity, null);
     }
 
     @Override
     public SkuSnapshot bookingSnapshot(String entity, String store, String sku) {
-        return snapshots(null, List.of(sku), Map.of(entity, store), null, new BookingScope(entity, store)).get(sku);
+        return snapshots(List.of(sku), Map.of(entity, store), new BookingScope(entity, store)).get(sku);
     }
 
     private record BookingScope(String entity, String store) { }
 
-    private Map<String, SkuSnapshot> snapshots(String buyerNo, List<String> skuNos,
-            Map<String, String> storeByEntity, CustomerParty party, BookingScope booking) {
+    private Map<String, SkuSnapshot> snapshots(List<String> skuNos, Map<String, String> storeByEntity,
+            BookingScope booking) {
         if (skuNos == null || skuNos.isEmpty()) {
             return Map.of();
         }
@@ -346,8 +315,8 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
          */
         /*
          * 多规格商品**不套用**商品级特价：活动价只有一个，套上去会把
-         * 20 斤装拉到 10 斤装的价。这是防御历史数据 —— 新建活动已经在
-         * CampaignService 里拦住了，但库里可能已经有这种活动。
+         * 20 斤装拉到 10 斤装的价。这是防御历史数据 —— 旧活动的建活动入口
+         * 当年拦过（入口已下线），但库里可能已经有这种活动。
          *
          * 宁可「特价不生效」也不能「按错的价卖」：前者商家会来问，后者没人会发现。
          */
@@ -358,11 +327,8 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
                 return Map.of();
             }
             flash = new HashMap<>(campaignPort.bookingFlashOffers(booking.entity(), booking.store(), goodsNos));
-        } else if (party != null) {
-            flash = new HashMap<>();
         } else {
-            flash = new HashMap<>(buyerNo == null ? campaignPort.flashOffers(goodsNos)
-                    : campaignPort.flashOffersFor(buyerNo, goodsNos));
+            flash = new HashMap<>(campaignPort.flashOffers(goodsNos));
         }
         flash.keySet().removeIf(no -> counts.getOrDefault(no, 1) > 1);
 

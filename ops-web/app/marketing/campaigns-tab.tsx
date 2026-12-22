@@ -1,117 +1,117 @@
 "use client";
 
-// 活动（矩阵 P-7.2）：**商家自建的店铺活动**，不是平台投放场次（后端还没有那个对象）。
+// 活动（矩阵 P-7.2）：**商家自建的活动**，读的是结算时实际算价的那一套（pmt_activity）。
 //
-// 五类活动（秒杀/限时/满减/买赠/新人礼包）合成**一张表**用 type 区分：字段结构一致，
-// 拆五张表会让「同一时段有哪些活动在跑」这个最常问的问题查不出来（TDD-ops-营销与评价 §2.1）。
-import { useState } from "react";
+// 这一页此前读的是旧表 mkt_campaign —— 算价早就不看它了，运营在这里看到的、停掉的，
+// 都不是顾客结算时真正生效的活动（TDD-旧活动接口下线）。现在与「活动敞口」读同一个接口，
+// 两页只是看法不同：这里按「有哪些活动、什么时候、哪些商品」看，敞口按「哪些会失控」看。
+//
+// 平台对商家活动只有一个动作：强制停止。停了就是终态，不能恢复 —— 所以没有「暂停 / 恢复」；
+// 也没有「归档」：归档会让算价跳过这场活动，等于一次不留原因的停止。
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useI18n } from "@/lib/i18n";
 import { notify } from "@/lib/notify";
-import { usePaging } from "@/lib/use-paging";
+import { fill } from "@/lib/use-copy";
 import { fmtTime } from "@/lib/utils";
-import type { MerchantCampaign } from "@/lib/types";
-import { useMerchantCampaignStatusMap, useMerchantCampaignTypeMap } from "@/components/status";
-import { ARCHIVE_LABEL_KEY, ShowArchivedToggle, UNARCHIVE_LABEL_KEY, archiveConfirm, archivedRowClass, unarchiveConfirm } from "@/components/archive";
-import { Button } from "@/components/ui/button";
+import type { OpsPromoActivity } from "@/lib/types";
+import { opsActivityTypeOf } from "@/lib/ops-activity-type";
+import { useOpsActivityScheduleMap, useOpsActivityStatusMap, useOpsActivityTypeMap } from "@/components/status";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { type Column } from "@/components/ui/data-table";
+import { DataTable, type Column } from "@/components/ui/data-table";
 import { RowActions } from "@/components/ui/dropdown-menu";
 import { FilterSelect } from "@/components/ui/filter-select";
-import { PagedTable } from "@/components/ui/paged-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Toolbar } from "@/components/ui/toolbar";
 import type { MarketingCopy } from "./copy";
 
-export function CampaignsTab({ c, canEdit }: { c: MarketingCopy; canEdit: boolean }) {
+export function CampaignsTab({ c, canStop }: { c: MarketingCopy; canStop: boolean }) {
   const qc = useQueryClient();
-  const { t } = useI18n();
   const { confirm, dialog } = useConfirm();
-  // 商家活动，不是平台场次 —— 两套枚举不能混用
-  const typeMap = useMerchantCampaignTypeMap();
-  const statusMap = useMerchantCampaignStatusMap();
+  const typeMap = useOpsActivityTypeMap();
+  const statusMap = useOpsActivityStatusMap();
+  const scheduleMap = useOpsActivityScheduleMap();
   const [keyword, setKeyword] = useState("");
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
-  const { page, setPage, size, setSize } = usePaging();
 
-  const q = { keyword, type, status, showArchived, page, size };
-  const list = useQuery({ queryKey: ["campaigns", q], queryFn: () => api.listCampaigns(q) });
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["campaigns"] });
+  // 与「活动敞口」同一个 queryKey：在哪一页停掉的，另一页都跟着刷新
+  const list = useQuery({ queryKey: ["ops-promo-activities"], queryFn: () => api.listOpsPromoActivities() });
 
-  const toggle = useMutation({
-    mutationFn: (v: { campaignNo: string; running: boolean; reason: string }) =>
-      api.toggleCampaign(v.campaignNo, v.running, v.reason),
-    onSuccess: () => { invalidate(); notify.success(c.toastCampaignToggled); },
-  });
-  const archiveMut = useMutation<unknown, Error, { no: string; restore: boolean }>({
-    mutationFn: (v) => (v.restore ? api.unarchiveCampaign(v.no) : api.archiveCampaign(v.no)),
-    onSuccess: invalidate,
+  const stop = useMutation({
+    mutationFn: (v: { no: string; reason: string }) => api.stopOpsActivity(v.no, v.reason),
+    onSuccess: () => {
+      notify.success(c.exposureStopDone);
+      void qc.invalidateQueries({ queryKey: ["ops-promo-activities"] });
+    },
+    onError: (e: Error) => notify.error(e.message),
   });
 
-  /** 停 / 启商家活动。与停券同一套：理由必填，写进审计 */
-  const askToggle = (x: MerchantCampaign, running: boolean) =>
-    confirm({
-      title: running ? c.resumeCampaignTitle : c.pauseCampaignTitle,
-      desc: `${x.name}（${x.merchantNo}）`,
-      danger: !running,
-      requireReason: true,
-      action: (reason) => toggle.mutateAsync({ campaignNo: x.campaignNo, running, reason }),
-    });
+  /** 原因必填且商家看得见；后端同样要求至少四个字，这里先挡一次免得白跑一趟 */
+  const askStop = (x: OpsPromoActivity) => void confirm({
+    title: fill(c.exposureStopTitle, { name: x.name }),
+    desc: x.entityName,
+    danger: true, confirmText: c.exposureStop,
+    requireReason: true, reasonHint: c.exposureStopReason,
+    action: (reason) => {
+      if (reason.length < 4) { notify.error(c.exposureStopReason); return Promise.reject(new Error(c.exposureStopReason)); }
+      return stop.mutateAsync({ no: x.activityNo, reason });
+    },
+  });
 
-  /*
-   * 没有「位置」列 —— 那是场次专属的；商品数取 goodsNos 的长度，
-   * 后端 CampaignVO 里一直有这个字段，此前因为类型对不上而恒为空。
-   */
-  const columns: Column<MerchantCampaign>[] = [
+  // 接口一次给全量（不分页），筛选在页面里做
+  const rows = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    return (list.data ?? []).filter((x) =>
+      (!kw || [x.documentNo, x.activityNo, x.name, x.entityName].some((s) => s?.toLowerCase().includes(kw)))
+      && (!type || opsActivityTypeOf(x) === type)
+      && (!status || x.status === status));
+  }, [list.data, keyword, type, status]);
+
+  /** 圈了商品就说几件，圈了类目就说几个类目，都没圈 = 全部商品 */
+  const scope = (x: OpsPromoActivity) => {
+    const parts = [
+      x.goodsCount ? fill(c.scopeGoodsCount, { n: x.goodsCount }) : "",
+      x.categoryCount ? fill(c.scopeCategoryCount, { n: x.categoryCount }) : "",
+    ].filter(Boolean);
+    return parts.length ? parts.join(" · ") : c.scopeAllGoods;
+  };
+
+  const columns: Column<OpsPromoActivity>[] = [
     { header: c.colCampaignNo, cell: (x) => x.documentNo ?? "—", numeric: true, align: "start" },
     { header: c.colName, cell: (x) => x.name },
-    { header: c.colMerchant, cell: (x) => x.merchantNo },
-    { header: c.colType, cell: (x) => <StatusBadge map={typeMap} value={x.type} /> },
-    { header: c.colRange, cell: (x) => `${fmtTime(x.startAt)} ~ ${fmtTime(x.endAt)}` },
-    { header: c.colSkuCount, cell: (x) => x.goodsNos?.length ?? 0, numeric: true },
+    { header: c.colMerchant, cell: (x) => x.entityName },
+    { header: c.colType, cell: (x) => {
+      const k = opsActivityTypeOf(x);
+      return k ? <StatusBadge map={typeMap} value={k} /> : "—";
+    } },
+    // 长期、周期活动没有起止时间，显示排期方式
+    { header: c.colRange, cell: (x) => (x.startAt || x.endAt
+      ? `${fmtTime(x.startAt)} ~ ${fmtTime(x.endAt)}`
+      : <StatusBadge map={scheduleMap} value={x.scheduleType} />) },
+    { header: c.colScope, cell: scope },
     { header: c.colStatus, cell: (x) => <StatusBadge map={statusMap} value={x.status} /> },
     {
       header: c.colActions,
-      /*
-       * 平台对商家活动的**全部**能力就是这一个开关：看得见、能停。
-       * 不能建也不能改内容 —— 那是商家自己的经营决定。
-       * ENDED 的不给按钮：已经结束的活动没有「停」这回事。
-       */
-      cell: (x) => (canEdit ? (
-        <div className="flex flex-nowrap items-center gap-2">
-          {!x.archivedAt && x.status === "PAUSED" && (
-            <Button size="sm" variant="outline" onClick={() => askToggle(x, true)}>{c.btnResume}</Button>
-          )}
-          <RowActions actions={[
-            !x.archivedAt && x.status === "RUNNING" && { label: c.btnPause, danger: true, onSelect: () => void askToggle(x, false) },
-            x.archivedAt
-              ? {
-                  label: t(UNARCHIVE_LABEL_KEY),
-                  onSelect: () => void confirm(unarchiveConfirm(c.entityCampaign, x.name, () => archiveMut.mutateAsync({ no: x.campaignNo, restore: true }))),
-                }
-              : {
-                  label: t(ARCHIVE_LABEL_KEY), danger: true,
-                  onSelect: () => void confirm(archiveConfirm(c.entityCampaign, x.name, x.campaignNo, () => archiveMut.mutateAsync({ no: x.campaignNo, restore: false }))),
-                },
-          ]} />
-        </div>
-      ) : <span className="text-muted-foreground">—</span>),
+      // 草稿还没生效、已结束的没有「停」这回事：只有进行中与商家自己暂停的能停
+      cell: (x) => (
+        <RowActions actions={[
+          canStop && (x.status === "RUNNING" || x.status === "PAUSED")
+            && { label: c.exposureStop, danger: true, onSelect: () => askStop(x) },
+        ]} />
+      ),
     },
   ];
 
   return (
     <>
-      <Toolbar search={keyword} onSearch={(v) => { setKeyword(v); setPage(1); }} searchPlaceholder={c.searchCampaigns}>
-        <FilterSelect aria-label={c.filterCampaignType} value={type} onChange={(v) => { setType(v); setPage(1); }} options={typeMap} allLabel={c.filterCampaignTypeAll} />
-        <FilterSelect aria-label={c.filterStatus} value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={statusMap} allLabel={c.filterStatusAll} />
-        <ShowArchivedToggle checked={showArchived} onChange={(v) => { setShowArchived(v); setPage(1); }} />
+      <Toolbar search={keyword} onSearch={setKeyword} searchPlaceholder={c.searchCampaigns}>
+        <FilterSelect aria-label={c.filterCampaignType} value={type} onChange={setType} options={typeMap} allLabel={c.filterCampaignTypeAll} />
+        <FilterSelect aria-label={c.filterStatus} value={status} onChange={setStatus} options={statusMap} allLabel={c.filterStatusAll} />
       </Toolbar>
-      <PagedTable
-        query={list} page={page} size={size} onPage={setPage} onSize={setSize} loading={list.isLoading}
-        columns={columns} rowKey={(x) => x.campaignNo} rowClassName={archivedRowClass} empty={c.emptyCampaigns}
+      <DataTable
+        columns={columns} rows={rows} rowKey={(x) => x.activityNo}
+        loading={list.isLoading} error={list.error} onRetry={() => list.refetch()} empty={c.emptyCampaigns}
       />
       {dialog}
     </>

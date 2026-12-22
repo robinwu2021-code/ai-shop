@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -20,6 +21,8 @@ public class FnbReturn extends BaseEntity {
     public static final String CANCEL_PENDING = "CANCEL_PENDING";
     public static final String NOT_REQUESTED = "NOT_REQUESTED";
     public static final String WAIT_KITCHEN = "WAIT_KITCHEN";
+    /** 还没定案的退菜：待审、批准中、批准结果未知。 */
+    public static final List<String> UNSETTLED = List.of(BUSINESS_REQUESTED, APPROVAL_PENDING, APPROVAL_UNKNOWN);
     /** Recovery lease; only the recovery scanner moves it, entity write-back never does (C2). */
     @TableField(updateStrategy = FieldStrategy.NEVER)
     private LocalDateTime nextRecoveryAt;

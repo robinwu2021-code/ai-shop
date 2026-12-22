@@ -68,7 +68,7 @@ export function CreditTab({ c }: { c: MerchantsCopy }) {
     },
     {
       header: c.colSettleReady,
-      cell: (m) => (m.settleAccountReady ? c.settleReady : <Badge tone="warning">{c.settleNotReady}</Badge>),
+      cell: (m) => (m.settleAccountReady == null ? c.settleUnknown : m.settleAccountReady ? c.settleReady : <Badge tone="warning">{c.settleNotReady}</Badge>),
     },
     {
       header: c.colActions,

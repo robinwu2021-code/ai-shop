@@ -10,7 +10,6 @@ import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
-import ai.neargo.shop.trade.order.mapper.ShipmentMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.auth.BizContext;
@@ -83,7 +82,7 @@ class GenericIndustryFulfillmentGuardTest {
     @Test void sourceBuyerConfirmationNeedsOriginalReceiptButLegacyPaidContractIsUnchanged() {
         var payments=mock(PaymentMapper.class); var parent=new OrdOrder(); parent.setStatus(OrdOrder.PAID);
         when(payments.selectOne(any())).thenReturn(parent);
-        var read=new MybatisReceiptReadStore(mock(StatusCasMapper.class),mock(ShipmentMapper.class),
+        var read=new MybatisReceiptReadStore(mock(StatusCasMapper.class),
                 mock(OrderItemMapper.class),payments,mock(OrderStatusLogMapper.class),mock(AfterSaleMapper.class),subs);
         var sub=child();
         assertThat(read.parentPaid(sub)).isTrue(); // legacy PAID without paidAt or a source binding

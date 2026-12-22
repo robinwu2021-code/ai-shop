@@ -355,9 +355,6 @@
   - SkuMapper.selectList → prd_sku
   - SkuRetirementPreflight#check
   - StockLockSqlMapper#lockSkuOriginalsCurrent
-  - ExecutionStockRetentionGuard#checkLocked
-  - ExecutionStockRetentionSchemaVerifier#installation
-  - ExecutionRetentionMapper#lockOriginalLinks
   - SkuSqlMapper#lockGoodsSkusCurrent
   - StoreSkuSqlMapper#lockSkuStoresCurrent
   - Sku#skuNo
@@ -1057,9 +1054,6 @@
   - GoodsSkuWriter#save
   - SkuRetirementPreflight#check
   - StockLockSqlMapper#lockSkuOriginalsCurrent
-  - ExecutionStockRetentionGuard#checkLocked
-  - ExecutionStockRetentionSchemaVerifier#installation
-  - ExecutionRetentionMapper#lockOriginalLinks
   - SkuSqlMapper#lockGoodsSkusCurrent
   - StoreSkuSqlMapper#lockSkuStoresCurrent
   - Sku#skuNo
@@ -2583,7 +2577,6 @@
   - GoodsSkuWriter#save
   - SkuRetirementPreflight#check
   - StockLockSqlMapper#lockSkuOriginalsCurrent
-  - ExecutionStockRetentionGuard#checkLocked
   - SkuSqlMapper#lockGoodsSkusCurrent
   - StoreSkuSqlMapper#lockSkuStoresCurrent
   - Sku#skuNo

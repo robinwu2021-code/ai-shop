@@ -429,6 +429,7 @@ F04	點菜	GET	/biz/x/commerce/store/connections	（后端没有）	GET	/biz/x/c
 F04	點菜	GET	/biz/x/commerce/store/orders	（后端没有）	GET	/biz/x/commerce/store/orders（建议）		渠道对接	后端缺
 F04	點菜	GET	/biz/x/commerce/store/resource-mappings	（后端没有）	GET	/biz/x/commerce/store/resource-mappings（建议）		渠道对接	后端缺
 F04	點菜	GET	/biz/x/food/batch/custody-receipts	（后端没有）	GET	/biz/x/food/batch/custody-receipts（建议）		餐饮	后端缺
+F04	點菜	GET	/biz/x/food/business-return	（后端没有）	GET	/biz/x/food/business-return（建议）		餐饮	后端缺
 F04	點菜	GET	/biz/x/food/check/lines	（后端没有）	GET	/biz/x/food/check/lines（建议）		餐饮	后端缺
 F04	點菜	GET	/biz/x/food/reservation	（后端没有）	GET	/biz/x/food/reservation（建议）		餐饮	后端缺
 F04	點菜	GET	/biz/x/food/store/batches	（后端没有）	GET	/biz/x/food/store/batches（建议）		餐饮	后端缺
@@ -443,6 +444,7 @@ F04	點菜	POST	/biz/store/end-sessions	（后端没有）	POST	/biz/store/end-s
 F04	點菜	POST	/biz/x/food/batch/custody-receipt/list	/biz/x/food/batch/custody-receipt/list	POST	/biz/x/food/batch/custody-receipt/list		餐饮	否
 F04	點菜	POST	/biz/x/food/batch/list	/biz/x/food/batch/list	POST	/biz/x/food/batch/list		餐饮	否
 F04	點菜	POST	/biz/x/food/batch/place	/biz/x/food/batch/place	POST	/biz/x/food/batch/place		餐饮	否
+F04	點菜	POST	/biz/x/food/business-return/approve	（后端没有）	POST	/biz/x/food/business-return/approve（建议）		餐饮	后端缺
 F04	點菜	POST	/biz/x/food/cart/archive	/biz/x/food/cart/archive	POST	/biz/x/food/cart/archive		餐饮	否
 F04	點菜	POST	/biz/x/food/cart/create	/biz/x/food/cart/create	POST	/biz/x/food/cart/create		餐饮	否
 F04	點菜	POST	/biz/x/food/cart/replace-line	/biz/x/food/cart/replace-line	POST	/biz/x/food/cart/replace-line		餐饮	否
@@ -733,6 +735,7 @@ F19	分開付	GET	/biz/x/commerce/store/connections	（后端没有）	GET	/biz/
 F19	分開付	GET	/biz/x/commerce/store/orders	（后端没有）	GET	/biz/x/commerce/store/orders（建议）		渠道对接	后端缺
 F19	分開付	GET	/biz/x/commerce/store/resource-mappings	（后端没有）	GET	/biz/x/commerce/store/resource-mappings（建议）		渠道对接	后端缺
 F19	分開付	GET	/biz/x/food/batch/custody-receipts	（后端没有）	GET	/biz/x/food/batch/custody-receipts（建议）		餐饮	后端缺
+F19	分開付	GET	/biz/x/food/business-return	（后端没有）	GET	/biz/x/food/business-return（建议）		餐饮	后端缺
 F19	分開付	GET	/biz/x/food/check/lines	（后端没有）	GET	/biz/x/food/check/lines（建议）		餐饮	后端缺
 F19	分開付	GET	/biz/x/food/reservation	（后端没有）	GET	/biz/x/food/reservation（建议）		餐饮	后端缺
 F19	分開付	GET	/biz/x/food/settlement	（后端没有）	GET	/biz/x/food/settlement（建议）		餐饮	后端缺
@@ -751,6 +754,7 @@ F19	分開付	POST	/biz/store-orders/split-plans/get	/biz/store-orders/split-pla
 F19	分開付	POST	/biz/store/end-sessions	（后端没有）	POST	/biz/store/end-sessions（建议）		门店	后端缺
 F19	分開付	POST	/biz/x/food/batch/custody-receipt/list	/biz/x/food/batch/custody-receipt/list	POST	/biz/x/food/batch/custody-receipt/list		餐饮	否
 F19	分開付	POST	/biz/x/food/batch/list	/biz/x/food/batch/list	POST	/biz/x/food/batch/list		餐饮	否
+F19	分開付	POST	/biz/x/food/business-return/approve	（后端没有）	POST	/biz/x/food/business-return/approve（建议）		餐饮	后端缺
 F19	分開付	POST	/biz/x/food/check/get	/biz/x/food/check/get	POST	/biz/x/food/check/get		餐饮	否
 F19	分開付	POST	/biz/x/food/check/list	/biz/x/food/check/list	POST	/biz/x/food/check/list		餐饮	否
 F19	分開付	POST	/biz/x/food/checks/checkout	/biz/x/food/checks/checkout	POST	/biz/x/food/checks/checkout		餐饮	否
@@ -775,6 +779,7 @@ F21	帳單	GET	/biz/x/commerce/store/connections	（后端没有）	GET	/biz/x/c
 F21	帳單	GET	/biz/x/commerce/store/orders	（后端没有）	GET	/biz/x/commerce/store/orders（建议）		渠道对接	后端缺
 F21	帳單	GET	/biz/x/commerce/store/resource-mappings	（后端没有）	GET	/biz/x/commerce/store/resource-mappings（建议）		渠道对接	后端缺
 F21	帳單	GET	/biz/x/food/batch/custody-receipts	（后端没有）	GET	/biz/x/food/batch/custody-receipts（建议）		餐饮	后端缺
+F21	帳單	GET	/biz/x/food/business-return	（后端没有）	GET	/biz/x/food/business-return（建议）		餐饮	后端缺
 F21	帳單	GET	/biz/x/food/check/lines	（后端没有）	GET	/biz/x/food/check/lines（建议）		餐饮	后端缺
 F21	帳單	GET	/biz/x/food/reservation	（后端没有）	GET	/biz/x/food/reservation（建议）		餐饮	后端缺
 F21	帳單	GET	/biz/x/food/settlement	（后端没有）	GET	/biz/x/food/settlement（建议）		餐饮	后端缺
@@ -793,6 +798,7 @@ F21	帳單	POST	/biz/store-orders/split-plans/get	/biz/store-orders/split-plans/
 F21	帳單	POST	/biz/store/end-sessions	（后端没有）	POST	/biz/store/end-sessions（建议）		门店	后端缺
 F21	帳單	POST	/biz/x/food/batch/custody-receipt/list	/biz/x/food/batch/custody-receipt/list	POST	/biz/x/food/batch/custody-receipt/list		餐饮	否
 F21	帳單	POST	/biz/x/food/batch/list	/biz/x/food/batch/list	POST	/biz/x/food/batch/list		餐饮	否
+F21	帳單	POST	/biz/x/food/business-return/approve	（后端没有）	POST	/biz/x/food/business-return/approve（建议）		餐饮	后端缺
 F21	帳單	POST	/biz/x/food/check/get	/biz/x/food/check/get	POST	/biz/x/food/check/get		餐饮	否
 F21	帳單	POST	/biz/x/food/check/list	/biz/x/food/check/list	POST	/biz/x/food/check/list		餐饮	否
 F21	帳單	POST	/biz/x/food/check/print	/biz/x/food/check/print	POST	/biz/x/food/check/print		餐饮	否
@@ -810,6 +816,7 @@ F23	先付單	GET	/biz/x/commerce/store/connections	（后端没有）	GET	/biz/
 F23	先付單	GET	/biz/x/commerce/store/orders	（后端没有）	GET	/biz/x/commerce/store/orders（建议）		渠道对接	后端缺
 F23	先付單	GET	/biz/x/commerce/store/resource-mappings	（后端没有）	GET	/biz/x/commerce/store/resource-mappings（建议）		渠道对接	后端缺
 F23	先付單	GET	/biz/x/food/batch/custody-receipts	（后端没有）	GET	/biz/x/food/batch/custody-receipts（建议）		餐饮	后端缺
+F23	先付單	GET	/biz/x/food/business-return	（后端没有）	GET	/biz/x/food/business-return（建议）		餐饮	后端缺
 F23	先付單	GET	/biz/x/food/check/lines	（后端没有）	GET	/biz/x/food/check/lines（建议）		餐饮	后端缺
 F23	先付單	GET	/biz/x/food/reservation	（后端没有）	GET	/biz/x/food/reservation（建议）		餐饮	后端缺
 F23	先付單	GET	/biz/x/food/store/batches	（后端没有）	GET	/biz/x/food/store/batches（建议）		餐饮	后端缺
@@ -825,6 +832,7 @@ F23	先付單	POST	/biz/x/food/batch/cancel	/biz/x/food/batch/cancel	POST	/biz/x
 F23	先付單	POST	/biz/x/food/batch/custody-receipt/list	/biz/x/food/batch/custody-receipt/list	POST	/biz/x/food/batch/custody-receipt/list		餐饮	否
 F23	先付單	POST	/biz/x/food/batch/get	/biz/x/food/batch/get	POST	/biz/x/food/batch/get		餐饮	否
 F23	先付單	POST	/biz/x/food/batch/list	/biz/x/food/batch/list	POST	/biz/x/food/batch/list		餐饮	否
+F23	先付單	POST	/biz/x/food/business-return/approve	（后端没有）	POST	/biz/x/food/business-return/approve（建议）		餐饮	后端缺
 F23	先付單	POST	/biz/x/food/cart/get	/biz/x/food/cart/get	POST	/biz/x/food/cart/get		餐饮	否
 F23	先付單	POST	/biz/x/food/check/get	/biz/x/food/check/get	POST	/biz/x/food/check/get		餐饮	否
 F23	先付單	POST	/biz/x/food/check/list	/biz/x/food/check/list	POST	/biz/x/food/check/list		餐饮	否

@@ -38,10 +38,8 @@ class OrderReceiptWiringFlowTest {
     void realBuyerReceiptCompletesDispatchedCreatedPackageExactlyOnce() throws Exception {
         Buyer buyer = buyer();
         String sub = OrderReceiptFixture.seed(jdbc, buyer.no());
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
-        assertThat(packageStatus(shipment)).isEqualTo("CREATED");
+        OrderReceiptFixture.ship(shipping, sub);
         assertThat(confirm(sub, buyer.token())).isZero();
-        assertThat(packageStatus(shipment)).isEqualTo("RECEIVED");
         assertThat(orderStatus(sub)).isEqualTo("COMPLETED");
         assertThat(confirm(sub, buyer.token())).isZero();
         assertThat(completionLogs(sub)).isEqualTo(1);
@@ -51,9 +49,8 @@ class OrderReceiptWiringFlowTest {
     void unrelatedBuyerCannotConfirmPackage() throws Exception {
         Buyer buyer = buyer();
         String sub = OrderReceiptFixture.seed(jdbc, buyer.no());
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         assertThat(confirm(sub, buyer().token())).isNotZero();
-        assertThat(packageStatus(shipment)).isEqualTo("CREATED");
         assertThat(orderStatus(sub)).isEqualTo("FULFILLING");
     }
 
@@ -83,14 +80,13 @@ class OrderReceiptWiringFlowTest {
     void completionLogFailureRollsBackPackageAndChild() throws Exception {
         Buyer buyer = buyer();
         String sub = OrderReceiptFixture.seed(jdbc, buyer.no());
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         jdbc.execute("ALTER TABLE ord_status_log ADD CONSTRAINT receipt_log_failure CHECK (sub_order_no <> '"
                 + sub + "' OR aggregate_type IS NULL OR aggregate_type <> 'ORDER' "
                 + "OR event IS NULL OR event <> 'RECEIPT_CONFIRMED')");
         try {
             assertThat(confirm(sub, buyer.token())).isNotZero();
             assertThat(orderStatus(sub)).isEqualTo("FULFILLING");
-            assertThat(packageStatus(shipment)).isEqualTo("CREATED");
             assertThat(completionLogs(sub)).isZero();
             assertThat(jdbc.queryForObject("SELECT completed_at FROM ord_store_order WHERE store_order_no=?",
                     Long.class, sub)).isNull();
@@ -114,9 +110,6 @@ class OrderReceiptWiringFlowTest {
     }
 
     private MockMvc mvc() { return MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build(); }
-    private String packageStatus(String no) {
-        return jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, no);
-    }
     private String orderStatus(String no) {
         return jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, no);
     }

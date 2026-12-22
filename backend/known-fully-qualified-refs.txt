@@ -22,7 +22,6 @@ shop-core/src/main/java/ai/neargo/shop/fulfillment/service/impl/PickupServiceImp
 shop-core/src/main/java/ai/neargo/shop/marketing/attribution/api/ops/OpsGrowthController.java 1
 shop-core/src/main/java/ai/neargo/shop/marketing/attribution/impl/FissionInviteServiceImpl.java 1
 shop-core/src/main/java/ai/neargo/shop/marketing/attribution/impl/FissionServiceImpl.java 1
-shop-core/src/main/java/ai/neargo/shop/marketing/campaign/impl/CampaignServiceImpl.java 4
 shop-core/src/main/java/ai/neargo/shop/marketing/coupon/impl/CouponServiceImpl.java 6
 shop-core/src/main/java/ai/neargo/shop/marketing/group/impl/GroupServiceImpl.java 10
 shop-core/src/main/java/ai/neargo/shop/marketing/group/port/GroupJoinPortImpl.java 1

@@ -136,6 +136,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         requireStep(cmd.amountMinor(), market.currency(), market);
+        if (cmd.splitShareNo() != null && cmd.orderNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
         String requestHash = requestHash(scope, cmd);
         OrdOfflineRecord prior = findKey(scope, keyHash);
@@ -147,14 +148,13 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         Instant receivedAt = (cmd.receivedAt() == null ? now : cmd.receivedAt()).truncatedTo(ChronoUnit.SECONDS);
         requireReceivedAt(receivedAt, now, market);
         String parentOrder = cmd.orderNo() == null ? null : requireOwnOrder(scope, cmd.orderNo());
-        if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo());
+        if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo(), cmd.splitShareNo());
         OrdOfflineRecord row;
         try {
             row = writes.execute(tx -> {
                 OrdOfflineRecord inserted = insert(scope, cmd, keyHash, requestHash, receivedAt, now, parentOrder);
                 if (cmd.orderNo() != null) {
-                    storeSettlements.afterOfflineRecorded(scope.entityNo(), scope.storeNo(), cmd.orderNo(),
-                            cmd.currency(), receivedAt);
+                    storeSettlements.afterOfflineRecorded(inserted, cmd.splitShareNo(), receivedAt);
                 }
                 return inserted;
             });
@@ -456,9 +456,9 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
      * 收现金前先撤回本单待付的收款码 / 付款链接（与刷卡发起前同一规则，ADR-071 Q2），否则现金和扫码会各收一次。
      * 要调支付服务，放在事务外；撤不掉说明顾客可能正在付款，不收。撤回之后又出的码由订单锁内的占用检查拦住。
      */
-    private void revokeOpenCollection(Scope scope, String storeOrderNo) {
+    private void revokeOpenCollection(Scope scope, String storeOrderNo, String shareNo) {
         var attempts = collectionAttempts == null ? null : collectionAttempts.getIfAvailable();
-        if (attempts != null && !attempts.revokeActive(scope.storeNo(), storeOrderNo, scope.actorNo())) {
+        if (attempts != null && !attempts.revokeFor(scope.storeNo(), storeOrderNo, shareNo, scope.actorNo())) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
         }
     }
@@ -495,7 +495,8 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
                 Objects.toString(cmd.note(), ""),
                 cmd.receivedAt() == null ? "" : Long.toString(cmd.receivedAt().toEpochMilli()))
                 // 只在带了业务单号时追加：不带的请求与加字段前算出的摘要一致，旧幂等键照常重放
-                + (cmd.bizNo() == null ? "" : "\u0001biz:" + cmd.bizNo()));
+                + (cmd.bizNo() == null ? "" : "\u0001biz:" + cmd.bizNo())
+                + (cmd.splitShareNo() == null ? "" : "\u0001share:" + cmd.splitShareNo()));
     }
 
     private static LocalDate[] range(LocalDate from, LocalDate to, ZoneId zone) {

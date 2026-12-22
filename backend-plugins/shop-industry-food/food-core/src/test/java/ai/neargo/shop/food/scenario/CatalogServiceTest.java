@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.policy.CatalogPolicy;
+import ai.neargo.shop.food.dto.CatalogBundleSkuVO;
 import ai.neargo.shop.food.dto.CatalogQuery;
 import ai.neargo.shop.food.dto.ConfigRevisionContentVO;
 import ai.neargo.shop.food.dto.ConfigRevisionVO;
@@ -171,6 +173,9 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             var original = mock(GoodsCatalogQueryPort.class);
             when(original.getGoods(anyString(), anyString(), anyString())).thenAnswer(a -> {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                if ("ADDG".equals(a.getArgument(2)))
+                    return new GoodsFact("ADDG", "E", "A", "可乐", null, true, "APPROVED", 0,
+                            List.of(new SkuFact("ADD", "大杯", 0)));
                 return snapshots.get("M1").goodsFacts().getFirst();
             });
             var offers = new AtomicReference<>(List.of(new DishOfferQueryPort.Offer("S", "G", "E", "A", 100L,
@@ -201,6 +206,19 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(result.items().getFirst().dish().presentation().displayName()).isEqualTo("Frozen display");
             c.f.sql().update("UPDATE fnb_menu SET status='DISABLED' WHERE menu_no='M1'");
             assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items()).hasSize(1);
+        });
+    }
+    @Test void taiwanDollarOriginalPriceIsReadableAndSellable() {
+        run(c -> {
+            c.offers.set(List.of(new DishOfferQueryPort.Offer("S", "G", "E", "A", 100L, "TWD", "KNOWN", 2,
+                    "KNOWN", true)));
+            var query = new CatalogQuery("POS", "DINE_IN", null);
+            var result = c.service.read("E", "A", query);
+            var sku = result.items().getFirst().skus().getFirst();
+            assertThat(sku.currency()).isEqualTo("TWD");
+            assertThat(sku.priceMinor()).isEqualTo(100);
+            assertThat(sku.transactable()).isTrue();
+            CatalogPolicy.receipt(result, "A", query);
         });
     }
     @Test void unknownStockPriceAndOffsaleNeverBecomeZeroPriceOrAvailable() {
@@ -408,6 +426,14 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(sku.reason()).isEqualTo("BUNDLE_QUOTE_REQUIRED");
             assertThat(result.menus().getFirst().dependencies().getFirst().bundle().data().choices().getFirst().skuNo())
                     .isEqualTo("ADD");
+            // 可选的菜带名称与规格；没有报价时价格为空，不编造
+            assertThat(result.menus().getFirst().dependencies().getFirst().bundleSkus()).singleElement()
+                    .isEqualTo(new CatalogBundleSkuVO("ADD", "ADDG", "可乐", "大杯", null, null, false, false));
+            c.offers.set(List.of(c.offers.get().getFirst(), new DishOfferQueryPort.Offer("ADD", "ADDG", "E", "A", 300L,
+                    "CNY", "KNOWN", 4, "KNOWN", true)));
+            assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).menus().getFirst()
+                    .dependencies().getFirst().bundleSkus()).singleElement()
+                    .isEqualTo(new CatalogBundleSkuVO("ADD", "ADDG", "可乐", "大杯", 300L, "CNY", true, false));
         });
     }
     @Test void guestRequiresOriginalHashedCredentialBuyerScopeAndStoreAndForcesQrDineIn() {

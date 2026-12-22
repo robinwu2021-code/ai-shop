@@ -1,5 +1,6 @@
 package ai.neargo.shop.logistics.registration;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.OutboxConsumer;
@@ -72,7 +73,7 @@ public class ShipmentRegistrar implements OutboxConsumer {
     }
 
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public void consume(SysOutbox event) {
         JsonNode p = json.readTree(event.getPayload());
         if (!Fulfillments.EXPRESS.equals(text(p, "fulfillment"))) {

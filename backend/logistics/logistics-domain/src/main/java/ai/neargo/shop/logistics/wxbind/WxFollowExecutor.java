@@ -1,5 +1,6 @@
 package ai.neargo.shop.logistics.wxbind;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.event.outbox.OutboxLease;
 import ai.neargo.shop.event.OutboxConsumer;
@@ -72,7 +73,7 @@ public class WxFollowExecutor implements OutboxConsumer {
     @Override public boolean supports(String type) { return WxFollowRequested.TYPE.equals(type); }
 
     @Override
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER, propagation = Propagation.NOT_SUPPORTED)
     public void consume(SysOutbox event) {
         var payload = json.readTree(event.getPayload());
         String shipmentNo = payload.path("shipmentNo").asString("");
@@ -86,7 +87,7 @@ public class WxFollowExecutor implements OutboxConsumer {
         }
     }
 
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER, propagation = Propagation.NOT_SUPPORTED)
     public ChannelOutcome followNow(String shipmentNo) {
         LgsWaybill waybill = waybills.selectOne(Wrappers.<LgsWaybill>query()
                 .eq("shipment_no", shipmentNo).last("LIMIT 1"));

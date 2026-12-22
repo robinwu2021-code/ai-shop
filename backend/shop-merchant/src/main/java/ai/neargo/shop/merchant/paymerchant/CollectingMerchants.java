@@ -4,19 +4,22 @@ import ai.neargo.shop.merchant.paymerchant.entity.MchPaymentMerchant;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * 商户核心读写「收款商户」的唯一入口。
  *
- * <p>为什么要有它：收款商户（钱进哪个户）现在有三份 —— 商户域的旧表、进程内支付域的新模型、
- * 独立支付服务 near-pay 的。以谁为准还没定（商户域设计方案评审 R8）。商户核心原来有 17 处直接读写旧表，
- * 定下来那天要一处处改；收到这里之后，只换这个接口的实现。
- *
- * <p>本接口<b>不改变任何行为</b>：每个方法就是原来那一处查询，条件、排序、取第一条的规则逐字保留。
+ * <p>收款商户以支付服务 near-pay 为准（商户域设计方案评审 R8），线上实现是 {@code RemoteCollectingMerchants}；
+ * 正式库没有旧表 {@code mch_payment_merchant}（TDD-订单售后与收款商户读对库 §1.3）。
  * 数据域（运营只看某商家）照旧由调用方决定是否绕过：除了 {@link #pageForOps}，其余方法都不碰数据域。
  */
 public interface CollectingMerchants {
+
+    /**
+     * 进件与额度是不是由本应用管。支付服务管时为 false：开店不建占位、不累加额度、没有额度可列。
+     */
+    boolean managedHere();
 
     /** 主体下所有收款记录（任意状态、任意门店），按主键。 */
     List<MchPaymentMerchant> all(String entityNo);
@@ -27,8 +30,27 @@ public interface CollectingMerchants {
     /** 主体下已开通（ACTIVE）的收款记录。 */
     List<MchPaymentMerchant> active(String entityNo);
 
-    /** 主体是否有任何一条已开通的收款记录 —— 「能不能收钱」。 */
-    boolean hasActive(String entityNo);
+    /** 一批主体各自已开通的收款记录。<b>查不到的主体不在结果里</b>，不等于「没有」。 */
+    Map<String, List<MchPaymentMerchant>> activeOf(Collection<String> entityNos);
+
+    /** 主体名下的收款号，去重。 */
+    default List<String> payMerchantNos(String entityNo) {
+        return all(entityNo).stream().map(MchPaymentMerchant::getPayMerchantNo)
+                .filter(no -> no != null && !no.isBlank()).distinct().toList();
+    }
+
+    /** 已开通的记录里，这家店能用的收款号：先本店的，没有再取主体级。 */
+    static Optional<String> usableBy(List<MchPaymentMerchant> active, String storeNo) {
+        return forStore(active, storeNo).map(MchPaymentMerchant::getPayMerchantNo);
+    }
+
+    /** 先本店的，没有再取主体级；{@code storeNo} 为空只取主体级。 */
+    static Optional<MchPaymentMerchant> forStore(List<MchPaymentMerchant> rows, String storeNo) {
+        Optional<MchPaymentMerchant> own = storeNo == null || storeNo.isBlank() ? Optional.empty()
+                : rows.stream().filter(r -> storeNo.equals(r.getStoreNo())).findFirst();
+        return own.isPresent() ? own
+                : rows.stream().filter(r -> r.getStoreNo() == null || r.getStoreNo().isEmpty()).findFirst();
+    }
 
     /** 主体是否有任何收款记录（任意状态）。 */
     boolean exists(String entityNo);

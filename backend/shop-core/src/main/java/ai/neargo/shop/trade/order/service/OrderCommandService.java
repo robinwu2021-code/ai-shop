@@ -9,7 +9,7 @@ import ai.neargo.shop.trade.order.contract.UnifiedOrderVO;
  * 订单<b>写命令</b>（下单/支付/发货/收货/取消）。
  *
  * <p><b>本阶段只定接口，不提供实现</b>（strangler 第一步）。写路径实现落在后续阶段：
- * 下单按门店拆、发货建发货单（ord_shipment）、行级退款，均依赖领域假设①~⑥定稿与迁移，
+ * 下单按门店拆、发货记订单行与单号、行级退款，均依赖领域假设①~⑥定稿与迁移，
  * 且会替换现有写入 → 需灰度。届时实现类接 {@code OrderTransitions}（唯一写入门）。
  */
 public interface OrderCommandService {

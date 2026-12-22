@@ -23,7 +23,7 @@ class IndustryStoreOrderPortImplTest {
     private final IndustryStoreOrderPortImpl port = new IndustryStoreOrderPortImpl(orders);
 
     private static StoreSaleView view(String status) {
-        return new StoreSaleView("OS1", "BTSU-1", status, "TWD", 80000, 0, null, List.of(), null, List.of(), "NORMAL", null);
+        return new StoreSaleView("OS1", "BTSU-1", status, "TWD", 80000, 80000, 30000, null, List.of(), null, List.of(), "NORMAL", null);
     }
 
     @Test
@@ -60,13 +60,21 @@ class IndustryStoreOrderPortImplTest {
         assertThat(wire).isEqualTo(food);
     }
 
+    /** 部分退款后行业要能算净收 */
+    @Test
+    void getTellsHowMuchWasRefunded() {
+        when(orders.get(any(), eq("OS1"))).thenReturn(view("PAID"));
+        var seen = port.get("E1", "S1", "OS1");
+        assertThat(List.of(seen.paidMinor(), seen.refundedMinor())).containsExactly(80000L, 30000L);
+    }
+
     @Test
     void cancelDelegatesToStoreOrderCancel() {
-        when(orders.cancel(any(), eq("OS1"), eq("APPOINTMENT_CHANGED"))).thenReturn(view("CANCELLED"));
+        when(orders.cancelForIndustry(any(), eq("OS1"), eq("APPOINTMENT_CHANGED"))).thenReturn(view("CANCELLED"));
         var result = port.cancel("E1", "S1", "SYSTEM", "OS1", "APPOINTMENT_CHANGED");
         assertThat(List.of(result.storeOrderNo(), result.status())).containsExactly("OS1", "CANCELLED");
         var scope = ArgumentCaptor.forClass(StoreOrderService.Scope.class);
-        verify(orders).cancel(scope.capture(), eq("OS1"), eq("APPOINTMENT_CHANGED"));
+        verify(orders).cancelForIndustry(scope.capture(), eq("OS1"), eq("APPOINTMENT_CHANGED"));
         assertThat(scope.getValue()).isEqualTo(new StoreOrderService.Scope("E1", "S1", "SYSTEM", false, false));
     }
 }

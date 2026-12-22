@@ -18,6 +18,11 @@ public class InternalPricingCheckoutEndpoint {
     private final String token;
     public InternalPricingCheckoutEndpoint(PricingCheckoutPort port,
             @Value("${shop.services.internal-token:}") String token) { this.port = port; this.token = token; }
+    @PostMapping(PricingCheckoutInternalApi.ROOT + "/configured")
+    public ResponseEntity<?> configured(@RequestBody PricingCheckoutInternalApi.Configured r,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> port.configured(r.scope(), r.sourceSystem()));
+    }
     @PostMapping(PricingCheckoutInternalApi.ROOT + "/staff/quote")
     public ResponseEntity<?> quoteStaff(@RequestBody PricingCheckoutInternalApi.StaffQuote r,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {

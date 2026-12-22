@@ -158,26 +158,6 @@ export const marketingMock: MarketingApi = {
   archiveCoupon: async (no) => wait(db.archiveRow(db.coupons, "couponNo", no), 400),
   unarchiveCoupon: async (no) => wait(db.unarchiveRow(db.coupons, "couponNo", no), 400),
 
-  listCampaigns: (q = {}) =>
-    wait(
-      db.paginate(db.merchantCampaigns, q.page, q.size, (c) =>
-        db.liveHit(c, q.showArchived) &&
-        db.eqHit(q.type, c.type) &&
-        db.eqHit(q.status, c.status) &&
-        // 按商家号也能搜到 —— 平台治理时最常见的问法是「这家店在跑什么活动」
-        db.kwHit(q.keyword, c.campaignNo, c.name, c.merchantNo),
-      ),
-    ),
-
-  toggleCampaign: async (no, running, reason) => {
-    if (!reason?.trim()) fail("请说明原因", "A reason is required");
-    const row = db.merchantCampaigns.find((c) => c.campaignNo === no);
-    if (!row) fail("活动不存在", "Campaign not found");
-    // 平台只改「还跑不跑」，不动活动内容 —— 那是商家自己的经营决定
-    row!.status = running ? "RUNNING" : "PAUSED";
-    return wait(row!, 400);
-  },
-
   /*
    * 这里曾有 saveCampaign（平台投放场次）。**2026-08-12 随契约一起删**：
    * 后端不做这个对象，而页面上从来没有调用方 —— 三层都写着、零个消费方。
@@ -189,8 +169,6 @@ export const marketingMock: MarketingApi = {
    *      跨位置重叠是合法的（首页与频道页可以同时跑）。
    * 完整设计见 docs/technical/design/TDD-ops-平台场次.md。
    */
-  archiveCampaign: async (no) => wait(db.archiveRow(db.merchantCampaigns, "campaignNo", no), 400),
-  unarchiveCampaign: async (no) => wait(db.unarchiveRow(db.merchantCampaigns, "campaignNo", no), 400),
 
   listContentSlots: (q = {}) =>
     wait(

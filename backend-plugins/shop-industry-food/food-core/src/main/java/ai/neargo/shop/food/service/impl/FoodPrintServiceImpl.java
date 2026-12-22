@@ -26,6 +26,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
+import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.print.api.BusinessPrintFactReady;
 import ai.neargo.shop.print.api.PrintFactRef;
@@ -44,10 +45,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Currency;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.springframework.dao.DuplicateKeyException;
@@ -185,8 +188,10 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 item.put("title", title(line, titles));
                 item.put("quantity", quantity(task.getQty()));
                 item.put("unit", unit(line));
+                describe(item, line);
                 printed.add(item);
             }
+            orderNote(printed.getFirst(), lines.get(tasks.getFirst().getFoodLineNo()));
             rows.add(fact(entity, store, original == null ? KITCHEN_RELEASE : KITCHEN_ADDITION, batchNo, station,
                     at, fields, Map.of("lines", printed)));
         });
@@ -259,6 +264,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         item.put("title", title(line, titles));
         item.put("quantity", quantity(qty == null ? task.getQty() : qty));
         item.put("unit", unit(line));
+        describe(item, line);
         return announce(save(entity, List.of(fact(entity, store, type, eventNo, station, Instant.now(), fields,
                 Map.of("lines", List.of(item))))));
     }
@@ -315,6 +321,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 item.put("title", title(line, titles));
                 item.put("quantity", quantity(remaining(task)));
                 item.put("unit", unit(line));
+                describe(item, line);
                 printed.add(item);
             }
             rows.add(fact(entity, store, FOOD_TABLE_TRANSFER, transferNo, station, at, fields,
@@ -401,20 +408,27 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         var sold = new ArrayList<IndustryStoreOrderPort.Line>();
         for (var node : frozen.path("lines")) sold.add(json.treeToValue(node, IndustryStoreOrderPort.Line.class));
         var sources = new HashMap<String, FnbOrderLine>();
+        // 同一批里同一商品选得不一样时，合并后分不清是哪一份，选项就不印
+        var variants = new HashMap<String, Set<String>>();
         for (var line : orderLines(settlement.getEntityNo(),
-                sold.stream().map(IndustryStoreOrderPort.Line::sourceBatchNo).distinct().toList()))
-            sources.putIfAbsent(line.getBatchNo() + "|" + line.getSkuNo(), line);
+                sold.stream().map(IndustryStoreOrderPort.Line::sourceBatchNo).distinct().toList())) {
+            String key = line.getBatchNo() + "|" + line.getSkuNo();
+            sources.putIfAbsent(key, line);
+            variants.computeIfAbsent(key, ignored -> new HashSet<>()).add(display(line).optionText());
+        }
         var titles = titles(settlement.getEntityNo(), settlement.getStoreNo(),
                 sources.values().stream().map(FnbOrderLine::getGoodsNo).toList());
         var printed = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < sold.size(); i++) {
             var line = sold.get(i);
-            var source = sources.get(line.sourceBatchNo() + "|" + line.skuNo());
+            var source = sources.get(key(line));
             var item = new TreeMap<String, Object>();
             item.put("lineRef", line.sourceBatchNo() + ":" + (i + 1));
             item.put("title", line.name() != null && !line.name().isBlank() ? line.name() : title(source, titles));
             item.put("quantity", String.valueOf(line.quantity()));
             item.put("unit", unit(source));
+            if (variants.getOrDefault(key(line), Set.of()).size() == 1)
+                putText(item, "variant", variants.get(key(line)).iterator().next());
             item.put("lineAmount", money(line.amountMinor(), currency));
             printed.add(item);
         }
@@ -554,6 +568,33 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         String title = line.getGoodsNo() == null ? null : titles.get(line.getGoodsNo());
         if (title != null && !title.isBlank()) return title;
         return Objects.requireNonNullElse(line.getGoodsNo(), Objects.requireNonNullElse(line.getSkuNo(), "餐饮"));
+    }
+
+    private static String key(IndustryStoreOrderPort.Line line) {
+        return line.sourceBatchNo() + "|" + line.skuNo();
+    }
+
+    private OrderLineDisplay display(FnbOrderLine line) {
+        return OrderLineDisplay.read(json, line == null ? null : line.getDisplaySnapshot());
+    }
+
+    /** 厨房看的一行：选了什么印在菜名后，菜的备注印在下一行（打印约定的 variant、preparationNote）。 */
+    private void describe(Map<String, Object> item, FnbOrderLine line) {
+        var display = display(line);
+        putText(item, "variant", display.optionText());
+        putText(item, "preparationNote", display.note());
+    }
+
+    /** 整单备注没有单独的栏位，印在每张单第一道菜的备注里。 */
+    private void orderNote(Map<String, Object> first, FnbOrderLine line) {
+        var display = display(line);
+        if (display.orderNote() == null) return;
+        first.put("preparationNote", (display.note() == null ? "" : display.note() + "；")
+                + "整单：" + display.orderNote());
+    }
+
+    private static void putText(Map<String, Object> item, String field, String value) {
+        if (value != null && !value.isBlank()) item.put(field, value);
     }
 
     private static String unit(FnbOrderLine line) {
