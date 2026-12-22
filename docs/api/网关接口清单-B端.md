@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1336** 个入口：支付 243、零售 707、餐饮 258、服务业 36、库存 46、平台与通用 46。
+共 **1341** 个入口：支付 243、零售 712、餐饮 258、服务业 36、库存 46、平台与通用 46。
 
 ## 支付（243）
 
@@ -347,9 +347,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（707）
+## 零售（712）
 
-网关判权：能提前判 442、只要求登录 183、留给入口判 82。构建：默认构建 639、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 296。
+网关判权：能提前判 447、只要求登录 183、留给入口判 82。构建：默认构建 644、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 301。
 
 ### activities（6）
 
@@ -1061,7 +1061,7 @@
 | POST | `/biz/pricing-tax-settings/reset` | `@perm.canBiz('biz:pricing:tax:update')` | 能提前判 | 默认构建 | 已入网关 | BizPricingTaxSettingController |
 | POST | `/biz/pricing-tax-settings/update` | `@perm.canBiz('biz:pricing:tax:update')` | 能提前判 | 默认构建 | 未部署 | BizPricingTaxSettingController |
 
-### print（66）
+### print（70）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1131,6 +1131,10 @@
 | PUT | `/biz/print/templates/{templateNo}/versions/{versionNo}` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 未部署 | BizPrintTemplateController |
 | POST | `/biz/print/templates/{templateNo}/versions/{versionNo}/preview` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 未部署 | BizPrintTemplateController |
 | POST | `/biz/print/templates/{templateNo}/versions/{versionNo}/publish` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 未部署 | BizPrintTemplateController |
+| GET | `/biz/print/ticket/list` | `@perm.canBiz('biz:print:read')` | 能提前判 | 默认构建 | 未部署 | BizPrintTicketController |
+| POST | `/biz/print/ticket/local/report` | `@perm.canBiz('biz:print:submit')` | 能提前判 | 默认构建 | 未部署 | BizPrintTicketController |
+| POST | `/biz/print/ticket/print` | `@perm.canBiz('biz:print:submit')` | 能提前判 | 默认构建 | 未部署 | BizPrintTicketController |
+| POST | `/biz/print/ticket/reprint` | `@perm.canBiz('biz:print:reprint')` | 能提前判 | 默认构建 | 未部署 | BizPrintTicketController |
 
 ### push-token（2）
 
@@ -1466,19 +1470,15 @@
 | GET | `/biz/stores/{storeNo}/receivables/{bizNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizReceivableController |
 | GET | `/biz/stores/{storeNo}/subscription` | `@perm.memberOfSelectedStore(#storeNo)` | 留给入口判 | 默认构建 | 已入网关 | BizFoundationController |
 
-### unified-activities（2）
+### unified-activity（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/unified-activities` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
-| POST | `/biz/unified-activities` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
-
-### unified-activity（2）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/biz/unified-activity` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| GET | `/biz/unified-activity/get` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| GET | `/biz/unified-activity/list` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| POST | `/biz/unified-activity/publish` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
 | POST | `/biz/unified-activity/status/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| POST | `/biz/unified-activity/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
 
 ### x/commerce/account-operations（4）
 
