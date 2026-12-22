@@ -27,8 +27,9 @@ from url_naming import ACTIONS, MAX_SEGMENTS, SYNONYMS, in_scope, is_plural, seg
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SRC = os.path.join(ROOT, 'docs/technical/零售-接口评审明细.tsv')
 OUT = os.path.join(ROOT, 'docs/technical/零售-接口改名对照.tsv')
+PAIRS = os.path.join(ROOT, 'backend/shop-app/src/test/resources/retail-method-pairs.tsv')
 
-from retail_url_rename_rules import GOVERNANCE_FEATURE, GOVERNANCE_FROM, GOVERNANCE_TO, LIST_HANDLERS, MERGE, NOUN_VERB, OVERRIDE, PREFIX, SINGLETON_PLURAL  # noqa: E402
+from retail_url_rename_rules import GOVERNANCE_FEATURE, GOVERNANCE_FROM, GOVERNANCE_TO, LIST_HANDLERS, MERGE, NOUN_VERB, OVERRIDE, PREFIX, REMOVED, SINGLETON_PLURAL  # noqa: E402
 
 
 def remap_prefix(path):
@@ -117,7 +118,33 @@ def derive(method, url, handlers, by_id):
 
 
 def load():
-    return list(csv.DictReader(open(SRC, encoding='utf-8'), delimiter='\t'))
+    rows = list(csv.DictReader(open(SRC, encoding='utf-8'), delimiter='\t'))
+    return [r for r in rows if (r['固定URL方法'], r['固定URL']) not in REMOVED]
+
+
+def load_pairs():
+    """方法合规留下的新旧写法对照：[(旧方法, 旧地址), (新方法, 新地址)]。一对是同一个接口，目标必须相同。"""
+    out = []
+    for line in open(PAIRS, encoding='utf-8'):
+        if not line.strip() or line.startswith('#'):
+            continue
+        c = line.rstrip('\n').split('\t')
+        out.append(((c[0], c[1].split('?')[0]), (c[2], c[3])))
+    return out
+
+
+def same_interface(keys, pairs):
+    """这几个现固定 URL 是不是靠新旧写法对照连成一个接口。"""
+    keys = set(keys)
+    group = {next(iter(keys))}
+    grew = True
+    while grew:
+        grew = False
+        for a, b in pairs:
+            if (a in group) != (b in group) and a in keys and b in keys:
+                group |= {a, b}
+                grew = True
+    return group == keys
 
 
 def build():
@@ -191,7 +218,17 @@ def stats(built):
         by_target[(tm, tu)].add((method, url))
         if in_scope(tu) and violations(tm, tu):
             self_bad.append((tm, tu, violations(tm, tu)))
-    clashes = {k: v for k, v in by_target.items() if len(v) > 1 and f'{k[0]} {k[1]}' not in MERGE}
+    pairs = load_pairs()
+    clashes = {k: v for k, v in by_target.items()
+               if len(v) > 1 and f'{k[0]} {k[1]}' not in MERGE and not same_interface(v, pairs)}
+    # 一对新旧写法的目标必须相同（新模型靠查询串分流的那几对，旧地址上还挂着旧模型，另算）
+    target_of = collections.defaultdict(set)
+    for r, tm, tu in built:
+        target_of[(r['固定URL方法'], r['固定URL'])].add((tm, tu))
+    for a, b in pairs:
+        if a in target_of and b in target_of and not (target_of[a] & target_of[b]):
+            clashes[('新旧写法目标不同', f'{a} / {b}')] = target_of[a] | target_of[b]
+    c['新旧写法成对'] = sum(1 for a, b in pairs if a in target_of and b in target_of)
     return c, clashes, self_bad, len(by_target)
 
 

@@ -305,7 +305,6 @@
 ① GET /ops/business-ends
 ① GET /ops/business-ends/deployment-options
 ① GET /ops/business-types
-① GET /ops/campaigns
 ① GET /ops/categories
 ① GET /ops/category-pay-modes
 ① GET /ops/category-specs
@@ -949,7 +948,6 @@
 ② GET /biz/brand
 ② GET /biz/brands
 ② GET /biz/business-types
-② GET /biz/campaign
 ② GET /biz/card-product-presets
 ② GET /biz/chain
 ② GET /biz/chains
@@ -1080,7 +1078,6 @@
 ② GET /ops/brands
 ② GET /ops/business-ends
 ② GET /ops/business-types
-② GET /ops/campaigns
 ② GET /ops/captcha
 ② GET /ops/categories
 ② GET /ops/category-pay-modes
@@ -1190,8 +1187,6 @@
 ② POST /biz/brand/stored-value/issuer
 ② POST /biz/brand/stored-value/issuer/activation
 ② POST /biz/brands
-② POST /biz/campaign
-② POST /biz/campaign/toggle
 ② POST /biz/card-product-bindings
 ② POST /biz/chain/dispatches
 ② POST /biz/chain/franchise-invitations
@@ -1708,8 +1703,6 @@
 ② POST /ops/business-ends
 ② POST /ops/business-type/plan-publications
 ② POST /ops/business-types
-② POST /ops/campaign/toggle
-② POST /ops/campaign/unarchive
 ② POST /ops/categories
 ② POST /ops/category-pay-mode
 ② POST /ops/category-spec

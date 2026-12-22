@@ -124,8 +124,11 @@ NOUN_VERB = {
 # 储值按功能模块分成两个前缀：门店日常（J06 加值与纪录、D07 消费）留在 /biz/stored-value，
 # 品牌与管理空间的治理（发卡方、政策、结算、活动审批）进 /biz/stored-value-governance。
 # 判定：功能列是这一类的行，目标前缀整体换掉。
-GOVERNANCE_FEATURE = 'X-品牌储值与营销治理'
+GOVERNANCE_FEATURE = 'J09'
 GOVERNANCE_FROM, GOVERNANCE_TO = '/biz/stored-value/', '/biz/stored-value-governance/'
+
+# 评审明细里还列着、代码里已经删掉的接口（v2 删旧活动接口时删的）。不出目标，也不计数。
+REMOVED = {('GET', '/biz/campaign'), ('POST', '/biz/campaign'), ('POST', '/biz/campaign/toggle')}
 
 # 两个处理方法做的是同一件事（一个按路径取编号、一个按请求体取），目标合成一个地址。
 MERGE = {
@@ -235,6 +238,11 @@ OVERRIDE = {
     ('GET', '/biz/store/stored-value/issuers'): 'GET /biz/stored-value/issuer-option/list',
     ('GET', '/biz/stored-value/brand-capability'): 'GET /biz/stored-value-governance/brand-capability',
     ('GET', '/biz/stored-value/governance-capability'): 'GET /biz/stored-value-governance/capability',
+    # ── 方法合规已经给出新写法的，目标与旧写法那一行相同 ──
+    ('POST', '/biz/space/grant/delete'): 'POST /biz/space/grant/revoke',
+    ('GET', '/biz/store-orders/refund'): 'GET /biz/store-order/refund/get',
+    ('GET', '/biz/store-orders/split-plan'): 'GET /biz/store-order/split-plan/get',
+    ('POST', '/biz/payment/qr-code/disabled/update'): 'POST /biz/pay-qr-code/status/update',
     # ── K 营销 ──
     ('GET', '/biz/activities', 'BizVersionedActivityController'): 'GET /biz/unified-activity/list',
     ('POST', '/biz/activities', 'BizVersionedActivityController'): 'POST /biz/unified-activity/update',
