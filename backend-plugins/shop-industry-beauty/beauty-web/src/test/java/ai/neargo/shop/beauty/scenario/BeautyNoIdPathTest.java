@@ -16,20 +16,25 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.api.biz.BizAppointmentController;
+import ai.neargo.shop.beauty.api.biz.BizScheduleExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
 import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
 import ai.neargo.shop.beauty.api.biz.BizStoreResourceController;
 import ai.neargo.shop.beauty.api.biz.BizTradeExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderController;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
+import ai.neargo.shop.beauty.dto.AffectedAppointmentQuery;
+import ai.neargo.shop.beauty.dto.AffectedAppointmentVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
+import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
@@ -41,6 +46,8 @@ import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,6 +60,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /** 美业路径不放编号（TDD-美业接口路径不放编号）：新路径从查询串 / body 取编号，旧的带编号路径已删除。 */
@@ -65,6 +73,7 @@ class BeautyNoIdPathTest {
     private final WorkOrderItemService items = mock(WorkOrderItemService.class);
     private final StoreResourceService resources = mock(StoreResourceService.class);
     private final TradeExceptionService tradeExceptions = mock(TradeExceptionService.class);
+    private final ScheduleExceptionService scheduleExceptions = mock(ScheduleExceptionService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -81,6 +90,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("items", items);
         beans.registerSingleton("resources", resources);
         beans.registerSingleton("tradeExceptions", tradeExceptions);
+        beans.registerSingleton("scheduleExceptions", scheduleExceptions);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -89,6 +99,8 @@ class BeautyNoIdPathTest {
                         new BizAppointmentController(beans.getBeanProvider(AppointmentService.class), stores),
                         workOrderController,
                         new BizStoreResourceController(beans.getBeanProvider(StoreResourceService.class), stores),
+                        new BizScheduleExceptionController(beans.getBeanProvider(ScheduleExceptionService.class),
+                                stores),
                         new BizTradeExceptionController(beans.getBeanProvider(TradeExceptionService.class), stores),
                         new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
                         new BizServiceOperationController(beans.getBeanProvider(ServiceOperationQueryService.class),
@@ -208,6 +220,61 @@ class BeautyNoIdPathTest {
         verifyNoMoreInteractions(resources);
     }
 
+    /** 请假、停约（TDD-美业请假与停用技师）：设与撤要店铺管理，门店只取当前认证上下文。 */
+    @Test void schedule_exceptions_are_set_by_store_managers() throws Exception {
+        for (String method : List.of("list", "create", "cancel"))
+            assertThat(Arrays.stream(BizScheduleExceptionController.class.getMethods())
+                    .filter(m -> m.getName().equals(method)).findFirst().orElseThrow()
+                    .getAnnotation(PreAuthorize.class).value()).isEqualTo("@perm.canBiz('biz:store')");
+        var day = LocalDate.parse("2026-12-25");
+        perform(get("/biz/x/beauty/schedule-exception/list")).andExpect(status().isOk());
+        verify(scheduleExceptions).list("E", "S");
+        perform(json("/biz/x/beauty/schedule-exception/create", "{\"personnelNo\":\"P1\",\"startDate\":\"2026-12-25\","
+                + "\"endDate\":\"2026-12-25\",\"start\":\"00:00\",\"end\":\"00:00\",\"reason\":\"請假\"}"))
+                .andExpect(status().isOk());
+        verify(scheduleExceptions).create("E", "S", "U",
+                new CreateScheduleExceptionReq("P1", day, day, "00:00", "00:00", "請假"), "K1");
+        perform(json("/biz/x/beauty/schedule-exception/cancel", "{\"exceptionNo\":\"X1\"}")).andExpect(status().isOk());
+        verify(scheduleExceptions).cancel("E", "S", "X1");
+
+        // 末日早于首日、超过 366 天、没写原因、时刻不在五分钟格上、缺日期
+        String body = "{\"startDate\":\"%s\",\"endDate\":\"%s\",\"start\":\"%s\",\"end\":\"00:00\",\"reason\":\"%s\"}";
+        for (String bad : List.of(body.formatted("2026-12-25", "2026-12-24", "00:00", "盤點"),
+                body.formatted("2026-12-25", "2027-12-26", "00:00", "盤點"),
+                body.formatted("2026-12-25", "2026-12-25", "00:00", " "),
+                body.formatted("2026-12-25", "2026-12-25", "00:03", "盤點"),
+                "{\"start\":\"00:00\",\"end\":\"00:00\",\"reason\":\"r\"}"))
+            perform(json("/biz/x/beauty/schedule-exception/create", bad)).andExpect(jsonPath("$.code").value(10400));
+        perform(json("/biz/x/beauty/schedule-exception/cancel", "{}")).andExpect(jsonPath("$.code").value(10400));
+        perform(json("/biz/x/beauty/schedule-exception/cancel", "{\"exceptionNo\":\"X1\"}")
+                .header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
+        verifyNoMoreInteractions(scheduleExceptions);
+    }
+
+    /** 受影响的预约：三种查法都从查询串取；日期时刻要么四个都给，要么都不给。权限在服务层判。 */
+    @Test void affected_appointments_are_queried_three_ways() throws Exception {
+        var day = LocalDate.parse("2026-12-25");
+        when(scheduleExceptions.affected("E", "S", "U", new AffectedAppointmentQuery(null, null, null, null, null)))
+                .thenReturn(List.of(new AffectedAppointmentVO("A1", null, "CONFIRMED",
+                        Instant.parse("2026-12-25T10:00:00Z"), Instant.parse("2026-12-25T10:20:00Z"), "P1",
+                        AffectedAppointmentVO.STAFF_LEAVE)));
+        String path = "/biz/x/beauty/affected-appointment/list";
+        perform(get(path)).andExpect(jsonPath("$[0].appointmentNo").value("A1"))
+                .andExpect(jsonPath("$[0].startAt").value("2026-12-25T10:00:00Z"))
+                .andExpect(jsonPath("$[0].cause").value("STAFF_LEAVE"));
+        perform(get(path).param("personnelNo", "P1")).andExpect(status().isOk());
+        verify(scheduleExceptions).affected("E", "S", "U", new AffectedAppointmentQuery("P1", null, null, null, null));
+        perform(get(path).param("startDate", "2026-12-25").param("endDate", "2026-12-25").param("start", "10:00")
+                .param("end", "12:00")).andExpect(status().isOk());
+        verify(scheduleExceptions).affected("E", "S", "U",
+                new AffectedAppointmentQuery(null, day, day, "10:00", "12:00"));
+        perform(get(path).param("startDate", "2026-12-25")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).param("startDate", "2026-12-25").param("endDate", "2026-12-24").param("start", "10:00")
+                .param("end", "12:00")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
+    }
+
     @Test void legacy_paths_are_gone() throws Exception {
         perform(get("/biz/x/beauty/appointments/A1")).andExpect(status().isNotFound());
         perform(json("/biz/x/beauty/appointments/A1/cancellations", "{\"expectedRevision\":3,\"reason\":\"r\"}"))
@@ -226,7 +293,7 @@ class BeautyNoIdPathTest {
         verifyNoInteractions(workOrders, submissions);
     }
 
-    private static RequestBuilder json(String path, String body) {
+    private static MockHttpServletRequestBuilder json(String path, String body) {
         return post(path).contentType("application/json").header("Idempotency-Key", "K1").content(body);
     }
 

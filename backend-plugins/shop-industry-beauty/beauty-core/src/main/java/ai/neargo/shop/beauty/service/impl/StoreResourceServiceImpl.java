@@ -53,7 +53,6 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
     /** 10409 明细：班表与这位技师在别的门店的班表重叠（或时刻落在夏令时切换上），预约引擎展不开。 */
     public static final String SCHEDULE_OVERLAP = "SCHEDULE_OVERLAP";
     private static final String STAFF = BeautyBooking.Type.STAFF.name();
-    private static final String WEEKLY = "WEEKLY";
     /** 到点还没开工的预约（顾客迟到）也算未完成：往回看这么久。 */
     private static final Duration LATE = Duration.ofDays(1);
     /** 引擎一次最多展开这么长的班表。 */
@@ -193,6 +192,8 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
 
     /**
      * 未完成预约占着的时段里，班表没有盖住的。用引擎自己的展开来算；{@code strict} 时展不开即冲突，否则当作一段都没盖住。
+     *
+     * <p>请假与停约不扣：扣了的话，那天的预约会被当成本来就没盖住，这道保护就漏了。
      */
     private Set<LocalDateTime> uncovered(String entity, String store, RsvResource row, List<LocalDateTime> booked,
             boolean strict) {
@@ -204,7 +205,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
         var result = new HashSet<>(booked);
         try {
             for (var at = from; at.isBefore(until); at = at.plus(CHUNK)) {
-                for (var window : db.booking.windows(scope, Set.of(row.getResourceNo()), at, min(until,
+                for (var window : db.booking.rosterWindows(scope, Set.of(row.getResourceNo()), at, min(until,
                         at.plus(CHUNK)))) {
                     result.removeIf(slot -> !instant(slot).isBefore(window.startAt())
                             && !instant(slot).plus(Duration.ofMinutes(5)).isAfter(window.endAt()));
@@ -224,7 +225,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
         value.setTenantNo(BeautyTenant.NO);
         value.setEntityNo(row.getEntityNo());
         value.setRuleNo(BizKey.next("BTWR"));
-        value.setRuleType(WEEKLY);
+        value.setRuleType(RsvScheduleRule.WEEKLY);
         value.setResourceNo(row.getResourceNo());
         value.setStoreNo(store);
         value.setTimezone(zone.getId());
@@ -237,12 +238,13 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
         rules.insert(value);
     }
 
-    /** 这个资源在本店在用的每周规则，按开始时刻排；日期例外不在这里维护。 */
+    /** 这个资源在本店在用的每周规则，按开始时刻排；请假与停约见 {@link ScheduleExceptionServiceImpl}。 */
     private List<RsvScheduleRule> weekly(String entity, String store, RsvResource row) {
         return rules.selectList(Wrappers.<RsvScheduleRule>lambdaQuery()
                 .eq(RsvScheduleRule::getTenantNo, BeautyTenant.NO).eq(RsvScheduleRule::getEntityNo, entity)
                 .eq(RsvScheduleRule::getStoreNo, store).eq(RsvScheduleRule::getResourceNo, row.getResourceNo())
-                .eq(RsvScheduleRule::getRuleType, WEEKLY).eq(RsvScheduleRule::getStatus, RsvScheduleRule.ACTIVE)
+                .eq(RsvScheduleRule::getRuleType, RsvScheduleRule.WEEKLY)
+                .eq(RsvScheduleRule::getStatus, RsvScheduleRule.ACTIVE)
                 .orderByAsc(RsvScheduleRule::getStartMinute, RsvScheduleRule::getId));
     }
 

@@ -34779,6 +34779,12 @@
           "ar": "انتهى التسجيل أو لا يستوفي المتجر الشروط"
         },
         {
+          "key": "err.marketing.enrollment_not_open",
+          "zh-CN": "平台活动报名暂未开放",
+          "en": "Enrollment for platform campaigns is not open yet",
+          "ar": "التسجيل في حملات المنصة غير متاح بعد"
+        },
+        {
           "key": "err.marketing.enrollment_over_budget",
           "zh-CN": "通过这份报名会超出平台预算",
           "en": "Approving this enrollment would exceed the platform budget",
@@ -36348,6 +36354,13 @@
     },
     {
       "table": "cmt_period",
+      "class": "PmtPeriod",
+      "zh": "社区集单的一期：一个集单活动在一个截单日的全部订单（ADR-024）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "cmt_period",
       "class": "CmtPeriod",
       "zh": "团购周期：截单时间、提货日 表 cmt_period（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
@@ -36984,46 +36997,11 @@
       "package": "ai.neargo.shop.marketing.campaign.entity"
     },
     {
-      "table": "mkt_content_slot",
-      "class": "MktContentSlot",
-      "zh": "内容位：运营配的首页楼层 / 轮播 / 频道。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.slot.entity"
-    },
-    {
-      "table": "mkt_quote",
-      "class": "MktQuote",
-      "zh": "商家报价。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
-    },
-    {
-      "table": "mkt_quote_revision",
-      "class": "MktQuoteRevision",
-      "zh": "改价留痕。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
-    },
-    {
-      "table": "mkt_request",
-      "class": "MktRequest",
-      "zh": "邻里求团需求单（C-8.2）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
-    },
-    {
-      "table": "mkt_request_interest",
-      "class": "MktRequestInterest",
-      "zh": "求团 +1。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
-    },
-    {
       "table": "mkt_store_visit",
       "class": "MktStoreVisit",
       "zh": "门店访问埋点（append-only）：扫码落地那一刻记一行，不要求登录。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.visit.entity"
+      "package": "ai.neargo.shop.promotion.entity"
     },
     {
       "table": "msg_faq",
@@ -37656,9 +37634,9 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
-      "table": "pmt_period",
-      "class": "PmtPeriod",
-      "zh": "社区集单的一期：一个集单活动在一个截单日的全部订单（ADR-024）。",
+      "table": "pmt_platform_subsidy",
+      "class": "PmtPlatformSubsidy",
+      "zh": "平台补贴明细：平台在一单里出了多少，要随结算单补给商家（会员营销库，TDD-平台补贴随结算单补给商家）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -37868,16 +37846,16 @@
     {
       "table": "prd_topic",
       "class": "PrdTopic",
-      "zh": "主题分类（陈列）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.topic.entity"
+      "zh": "专题与运营位：主题专题、榜单、首页楼层、轮播、频道 表 prd_topic（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_topic_goods",
       "class": "PrdTopicGoods",
-      "zh": "主题 × 商品，多对多。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.topic.entity"
+      "zh": "专题下的商品：有序，按商品或按规格挑选 表 prd_topic_goods（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prn_agent",
@@ -37951,10 +37929,38 @@
     },
     {
       "table": "rfq_quote",
+      "class": "MktQuote",
+      "zh": "商家报价。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.rfq.entity"
+    },
+    {
+      "table": "rfq_quote",
       "class": "RfqQuote",
       "zh": "报价回复：商家对求购给出的价格 表 rfq_quote（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rfq_quote_revision",
+      "class": "MktQuoteRevision",
+      "zh": "改价留痕。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.rfq.entity"
+    },
+    {
+      "table": "rfq_quote_revision",
+      "class": "RfqQuoteRevision",
+      "zh": "报价修订：每次改价留一行，C 端公示涨价 表 rfq_quote_revision（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rfq_request",
+      "class": "MktRequest",
+      "zh": "邻里求团需求单（C-8.2）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.rfq.entity"
     },
     {
       "table": "rfq_request",
@@ -37962,6 +37968,13 @@
       "zh": "求购：买家发布想买什么 表 rfq_request（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rfq_request_interest",
+      "class": "MktRequestInterest",
+      "zh": "求团 +1。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.rfq.entity"
     },
     {
       "table": "rfq_request_interest",
@@ -39216,7 +39229,7 @@
         "host": "BizKey",
         "name": "SCOPE_MEMBER",
         "value": "MSM",
-        "zh": "",
+        "zh": "品牌、门店范围会员的旧号，不再发（新号用 MEMBER）。",
         "module": "shop-base"
       },
       {
@@ -39230,7 +39243,7 @@
         "host": "BizKey",
         "name": "MEMBER_SCOPE_LINK",
         "value": "MSL",
-        "zh": "",
+        "zh": "旧对照表的号，不再发",
         "module": "shop-base"
       },
       {
@@ -39335,7 +39348,7 @@
         "host": "BizKey",
         "name": "PROMO_PERIOD",
         "value": "PD",
-        "zh": "集单的一期（pmt_period）",
+        "zh": "集单的一期（cmt_period）",
         "module": "shop-base"
       },
       {
@@ -39343,6 +39356,13 @@
         "name": "PROMO_ENROLLMENT",
         "value": "PE",
         "zh": "平台活动报名单（pmt_enrollment）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "PROMO_SUBSIDY",
+        "value": "PSB",
+        "zh": "平台补贴明细（pmt_platform_subsidy），也是送支付服务的幂等键",
         "module": "shop-base"
       },
       {
@@ -40655,6 +40675,48 @@
         "module": "shop-base"
       },
       {
+        "host": "Benefit",
+        "name": "AUTO",
+        "value": "AUTO",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Benefit",
+        "name": "EXPLICIT",
+        "value": "EXPLICIT",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Benefit",
+        "name": "NONE",
+        "value": "NONE",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Discount",
+        "name": "ACTIVITY",
+        "value": "ACTIVITY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Discount",
+        "name": "COUPON",
+        "value": "COUPON",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Discount",
+        "name": "MANUAL",
+        "value": "MANUAL",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "host": "View",
         "name": "AWAITING_PAYMENT",
         "value": "AWAITING_PAYMENT",
@@ -41429,83 +41491,6 @@
         "name": "ENDED",
         "value": "ENDED",
         "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktQuote",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "报价有效。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktQuote",
-        "name": "WITHDRAWN",
-        "value": "WITHDRAWN",
-        "zh": "商家自行撤回。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktQuote",
-        "name": "BREACH",
-        "value": "BREACH",
-        "zh": "平台判定毁约（P-8.2.5）。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "COLLECTING",
-        "value": "COLLECTING",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "QUOTED",
-        "value": "QUOTED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "LOCKED",
-        "value": "LOCKED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "CONFIRMED",
-        "value": "CONFIRMED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "CLOSED",
-        "value": "CLOSED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktContentSlot",
-        "name": "HOME_FLOOR",
-        "value": "HOME_FLOOR",
-        "zh": "首页楼层：一组有序商品。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktContentSlot",
-        "name": "BANNER",
-        "value": "BANNER",
-        "zh": "轮播图。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktContentSlot",
-        "name": "CHANNEL",
-        "value": "CHANNEL",
-        "zh": "频道入口。",
         "module": "shop-core"
       },
       {
@@ -43210,6 +43195,48 @@
         "module": "shop-core"
       },
       {
+        "host": "TopicTypes",
+        "name": "TOPIC",
+        "value": "TOPIC",
+        "zh": "主题专题",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "HOME_FLOOR",
+        "value": "HOME_FLOOR",
+        "zh": "首页楼层：一组有序商品。",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "BANNER",
+        "value": "BANNER",
+        "zh": "轮播图。",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "CHANNEL",
+        "value": "CHANNEL",
+        "zh": "频道入口。",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "ARCHIVED",
+        "value": "ARCHIVED",
+        "zh": "归档不删：C 端历史链接还指着它",
+        "module": "shop-core"
+      },
+      {
         "host": "RvwAppeal",
         "name": "PENDING",
         "value": "PENDING",
@@ -43249,13 +43276,6 @@
         "name": "REJECTED",
         "value": "REJECTED",
         "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdTopic",
-        "name": "TYPE_TOPIC",
-        "value": "TOPIC",
-        "zh": "主题专题。",
         "module": "shop-core"
       },
       {
@@ -44088,14 +44108,14 @@
         "host": "PmtInvite",
         "name": "INVITED",
         "value": "INVITED",
-        "zh": "已邀请：落了行，奖励还没发出（发奖失败时看 rewardError）",
+        "zh": "已邀请：好友已登记，还没有付清的单",
         "module": "shop-core"
       },
       {
         "host": "PmtInvite",
         "name": "QUALIFIED",
         "value": "QUALIFIED",
-        "zh": "已达成：被邀请人有了首单（预留。",
+        "zh": "已达成：好友首单已付清，等满期限后发奖（发奖失败仍停在这里，原因看 rewardError）",
         "module": "shop-core"
       },
       {
@@ -44109,7 +44129,7 @@
         "host": "PmtInvite",
         "name": "INVALID",
         "value": "INVALID",
-        "zh": "无效：非新客等，照样落行让运营看得见，但不发奖",
+        "zh": "无效：非新客、首单整单退掉等，照样留行让运营看得见，但不发奖",
         "module": "shop-core"
       },
       {
@@ -44117,6 +44137,27 @@
         "name": "NOT_NEW_USER",
         "value": "NOT_NEW_USER",
         "zh": "无效原因：设备或手机号后四位已出现过",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "FIRST_ORDER_REFUNDED",
+        "value": "FIRST_ORDER_REFUNDED",
+        "zh": "无效原因：首单在期限内整单退掉",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "REWARD_ON_REGISTER",
+        "value": "REGISTER",
+        "zh": "发奖时机：好友登记时（2026-12-22 之前登记的行，奖励当时就发过，不再补发）",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "REWARD_ON_FIRST_PAID",
+        "value": "FIRST_PAID",
+        "zh": "发奖时机：好友首单付清满期限后",
         "module": "shop-core"
       },
       {
@@ -44152,6 +44193,55 @@
         "name": "BY_SYSTEM",
         "value": "SYSTEM",
         "zh": "超时自动取消时写进 decided_by 的值：与人工处理区分开，商家问「谁取消的」要答得上",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "ACCRUAL",
+        "value": "ACCRUAL",
+        "zh": "应补：付清时平台出的那份",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "REVERSAL",
+        "value": "REVERSAL",
+        "zh": "冲回：退款或取消，金额为负",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "SOURCE_ACTIVITY",
+        "value": "ACTIVITY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "SOURCE_COUPON",
+        "value": "COUPON",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "待送支付服务",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "SENT",
+        "value": "SENT",
+        "zh": "支付服务已收下",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "HELD",
+        "value": "HELD",
+        "zh": "线下收款，不随结算单，留给人处理",
         "module": "shop-core"
       },
       {
@@ -45327,6 +45417,62 @@
         "host": "PricingManualPlanCompiler",
         "name": "OWNER",
         "value": "SHOP_MANUAL",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktQuote",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "报价有效。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktQuote",
+        "name": "WITHDRAWN",
+        "value": "WITHDRAWN",
+        "zh": "商家自行撤回。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktQuote",
+        "name": "BREACH",
+        "value": "BREACH",
+        "zh": "平台判定毁约（P-8.2.5）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "COLLECTING",
+        "value": "COLLECTING",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "QUOTED",
+        "value": "QUOTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "LOCKED",
+        "value": "LOCKED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "CONFIRMED",
+        "value": "CONFIRMED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "CLOSED",
+        "value": "CLOSED",
         "zh": "",
         "module": "shop-core"
       },
@@ -48007,6 +48153,7 @@
           "ACTIVITY_CHOICE_UNAVAILABLE",
           "ENROLLMENT_CLOSED",
           "ENROLLMENT_OVER_BUDGET",
+          "ENROLLMENT_NOT_OPEN",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
@@ -48627,8 +48774,7 @@
         "name": "Kind",
         "values": [
           "PICKUP",
-          "COMMUNITY",
-          "CONTENT_SLOT"
+          "COMMUNITY"
         ],
         "zh": "可归档的实体。",
         "module": "shop-store-mybatis"
@@ -56811,6 +56957,14 @@
       "module": "shop-base"
     },
     {
+      "host": "InternalServiceResponses",
+      "name": "ERROR_CODE_HEADER",
+      "type": "String",
+      "value": "\"X-Internal-Error-Code\"",
+      "zh": "业务拒绝的错误码名。",
+      "module": "shop-base"
+    },
+    {
       "host": "AbstractTokenAuthFilter",
       "name": "TOKEN_EXPIRED_ATTR",
       "type": "String",
@@ -59712,6 +59866,22 @@
       "type": "String",
       "value": "\"\"",
       "zh": "主体池（不分店的那一档库存）在 prd_store_sku.store_no 上存空串：MySQL 上唯一键也不为空",
+      "module": "shop-core"
+    },
+    {
+      "host": "TopicTypes",
+      "name": "SLOTS",
+      "type": "Set<String>",
+      "value": "Set.of(HOME_FLOOR, BANNER, CHANNEL)",
+      "zh": "运营位的三种形态",
+      "module": "shop-core"
+    },
+    {
+      "host": "MktAttribution",
+      "name": "NO_ENTITY",
+      "type": "String",
+      "value": "\"\"",
+      "zh": "线索里没有商家（只带邀请人或渠道）时的主体号：平台级归因，一人一条。",
       "module": "shop-core"
     },
     {

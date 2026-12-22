@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1359** 个入口：支付 229、零售 733、餐饮 259、服务业 46、库存 46、平台与通用 46。
+共 **1364** 个入口：支付 230、零售 733、餐饮 259、服务业 50、库存 46、平台与通用 46。
 
-## 支付（229）
+## 支付（230）
 
-网关判权：能提前判 111、只要求登录 99、留给入口判 19。构建：默认构建 229。生产：已入网关 165、未部署 64。
+网关判权：能提前判 112、只要求登录 99、留给入口判 19。构建：默认构建 230。生产：已入网关 165、未部署 65。
 
 ### deposit（2）
 
@@ -213,6 +213,12 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/payout-account` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizPayoutAccountController |
 | POST | `/biz/payout-account` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizPayoutAccountController |
+
+### platform-subsidy（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/platform-subsidy/list` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizPlatformSubsidyController |
 
 ### pricing-manual-adjustments（1）
 
@@ -2133,9 +2139,15 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（46）
+## 服务业（50）
 
-网关判权：只要求登录 34、能提前判 12。构建：插件 shop-industry-beauty 46。生产：未部署 46。
+网关判权：只要求登录 35、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 50。生产：未部署 50。
+
+### x/beauty/affected-appointment（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/affected-appointment/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizScheduleExceptionController |
 
 ### x/beauty/appointment（6）
 
@@ -2219,6 +2231,14 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/schedule/get` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStoreResourceController |
 | POST | `/biz/x/beauty/schedule/update` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStoreResourceController |
+
+### x/beauty/schedule-exception（3）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/beauty/schedule-exception/cancel` | ?MANAGE | 留给入口判 | 插件 shop-industry-beauty | 未部署 | BizScheduleExceptionController |
+| POST | `/biz/x/beauty/schedule-exception/create` | ?MANAGE | 留给入口判 | 插件 shop-industry-beauty | 未部署 | BizScheduleExceptionController |
+| GET | `/biz/x/beauty/schedule-exception/list` | ?MANAGE | 留给入口判 | 插件 shop-industry-beauty | 未部署 | BizScheduleExceptionController |
 
 ### x/beauty/service（1）
 

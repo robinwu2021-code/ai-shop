@@ -65,6 +65,8 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
         @Override public Instant instant() { return clockAt == null ? Instant.now() : clockAt; }
     };
     boolean customerAllowed = true;
+    /** 平台回答的主体、门店与任职；要让人停用或离职的用例换掉它。 */
+    StaffEmploymentFactsPort employments = BookingSeed.platform();
     String catalogEntity = "E";
     String catalogStatus = "ACTIVE";
     boolean guestClaimed;
@@ -113,7 +115,7 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
         return runner().withUserConfiguration(BeautyCatalogConfiguration.class, BeautyAppointmentConfiguration.class,
                         BeautyWriteGuardConfiguration.class)
                 .withBean(ObjectMapper.class, () -> json)
-                .withBean(StaffEmploymentFactsPort.class, BookingSeed::platform)
+                .withBean(StaffEmploymentFactsPort.class, () -> employments)
                 .withBean(CustomerIdentityPort.class, () -> new CustomerIdentityPort() {
                     @Override public ResolvedCustomer resolveReference(
                             EntitlementContext context, ReferenceQuery q) {

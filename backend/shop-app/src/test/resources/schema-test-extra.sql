@@ -519,7 +519,7 @@ ALTER TABLE mbr_member MODIFY COLUMN source varchar(16) NULL;
 ALTER TABLE mbr_member DROP CONSTRAINT IF EXISTS uk_mbr_member_person;
 ALTER TABLE mbr_member ADD CONSTRAINT IF NOT EXISTS uk_mbr_member_scope_person UNIQUE (tenant_no, scope_type, scope_no, person_no);
 ALTER TABLE mbr_member ADD CONSTRAINT IF NOT EXISTS ck_mbr_member_scope CHECK ((scope_type = 'ENTITY' AND entity_no IS NOT NULL AND entity_no = scope_no) OR (scope_type <> 'ENTITY' AND entity_no IS NULL));
--- 会员营销库 V20：平台补贴明细（平台迁移里没有，只在 db/n_member）
+-- 会员营销库 V8：平台补贴明细（平台迁移里没有，只在 db/n_member）
 CREATE TABLE IF NOT EXISTS pmt_platform_subsidy (
   id bigint NOT NULL AUTO_INCREMENT,
   tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',

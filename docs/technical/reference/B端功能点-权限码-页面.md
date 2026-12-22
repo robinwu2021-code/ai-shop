@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 581 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 582 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -27,7 +27,7 @@
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 42 | ✅ | — | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 31 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
-| `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 18 | ✅ | — | — | — | — | — |
+| `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 19 | ✅ | — | — | — | — | — |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
 | `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
@@ -466,6 +466,7 @@
 | 为门店单独开通收款 | POST | `/biz/merchant/payment/store/:storeNo` | `mOpenStorePayment` | payment |
 | 我的收款账户 | GET | `/biz/payout-account` | `mPayoutAccounts` | home、payout-account |
 | 提交收款账户 | POST | `/biz/payout-account` | `mSubmitPayoutAccount` | payout-account |
+| —（b-app 未接） | — | `/biz/platform-subsidy/list` | — | — |
 | —（b-app 未接） | — | `/biz/merchant/pay-service/apply` | — | — |
 | —（b-app 未接） | — | `/biz/merchant/onboarding` | — | — |
 | —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims` | — | — |
@@ -1139,6 +1140,7 @@
 | `/biz/plan/purchases/{}/evidence` | `biz:store:admin` | 老板 |
 | `/biz/plan/purchases/{}/evidence/content` | `biz:store:admin` | 老板 |
 | `/biz/plan/purchases/{}/evidence/url` | `biz:store:admin` | 老板 |
+| `/biz/platform-subsidy/list` | `biz:finance` | 老板 |
 | `/biz/pricing-configs/initialize` | `biz:pricing:config:publish` | 老板 |
 | `/biz/pricing-configs/{}/draft` | `biz:pricing:config:read` | 老板 |
 | `/biz/pricing-configs/{}/preview` | `biz:pricing:config:read` | 老板 |

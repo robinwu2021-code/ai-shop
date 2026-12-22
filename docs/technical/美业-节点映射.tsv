@@ -4,8 +4,8 @@ N102	上架服务项目	已有	零售 POST /biz/goods/save；零售 POST /biz/st
 N103	发布服务定义	已有	GET /biz/x/beauty/service-definitions；POST /biz/x/beauty/service-definitions/versions；GET /biz/x/beauty/service	服务定义					平台 ServiceDefinitionPort.publish	Pocket	
 N104	登记技师	已有	平台 POST /biz/personnel；平台 POST /biz/personnel/account-links	人员						Pocket	
 N105	维护房间、班表与技能	已有	GET /biz/x/beauty/resource/list；POST /biz/x/beauty/resource/create；POST /biz/x/beauty/resource/update；GET /biz/x/beauty/schedule/get；POST /biz/x/beauty/schedule/update；GET /biz/x/beauty/skill/list；POST /biz/x/beauty/skill/update	资源		rsv_resource rsv_schedule_rule rsv_personnel_skill rsv_resource_bucket				Pocket	
-N106	停用技师	已有	平台 POST /biz/personnel/status-changes	人员						Pocket	规则=缺=Q12
-N107	临时停约	待建		营业规则		ind_store_policy ind_config_revision				Pocket	接口=缺=Q09；写表=缺=Q09
+N106	停用技师	已有	平台 POST /biz/personnel/status-changes；GET /biz/x/beauty/affected-appointment/list	人员						Pocket	
+N107	临时停约与技师请假	已有	GET /biz/x/beauty/schedule-exception/list；POST /biz/x/beauty/schedule-exception/create；POST /biz/x/beauty/schedule-exception/cancel；GET /biz/x/beauty/affected-appointment/list	资源		rsv_schedule_rule		bty_appointment rsv_booking rsv_booking_unit rsv_resource		Pocket	
 N201	登记散客或找会员	已有	POST /biz/x/beauty/guest-registrations；平台 GET /biz/members	散客登记					平台 GuestRegistrationPort.register	Pocket	归属=不符=Q08
 N202	查可约时段	已有	POST /biz/x/beauty/availability/queries；POST /mp/x/beauty/availability/queries	资源、资源占用				rsv_resource rsv_schedule_rule rsv_personnel_skill rsv_resource_bucket		Pocket H5	H5=未接=Q15
 N203	试排	已有	POST /biz/x/beauty/appointments/previews；POST /mp/x/beauty/appointments/previews	预约	版本:DRAFT	bty_appointment_revision		rsv_resource		Pocket H5	H5=未接=Q15

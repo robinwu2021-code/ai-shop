@@ -136,7 +136,7 @@ class MemberEnrollFlowTest {
     void scanningAnotherStoreLaterDoesNotHideTheFirstScan() {
         String p = person();
         String first = entity();
-        String later = entity();
+        String later = first + "-B";
         String u = "U-SCAN2-" + seq;
         attributionService.report(u, new AttributionService.Clue(first, null, null));
         attributionService.report(u, new AttributionService.Clue(later, null, null));

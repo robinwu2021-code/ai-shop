@@ -7,7 +7,7 @@
 -- 2026-12-22：去掉 ent_use_reversal（退回记在 ent_usage 里）；ent_usage 补唯一键与按来源订单查的索引；补 ent_issue_batch.audience_snapshot、
 --   pmt_activity_scope.rule_snapshot；租户列非空的都给默认值 MAIN（会员营销任务清单 库-02、库-03、库-13）。
 -- 2026-12-22：mbr_member.scope_type 非空默认 ENTITY、pmt_activity_scope 补现场已有的 4 条检查约束（库-01）。
--- 2026-12-22：新增 pmt_platform_subsidy（模块迁移 V20，TDD-平台补贴随结算单补给商家）。
+-- 2026-12-22：新增 pmt_platform_subsidy（模块迁移 V8，TDD-平台补贴随结算单补给商家）。
 -- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
 -- 连锁（连锁-交接 §3.1 D11、§3.3 D9、D10、D14）的列与注释已按 .61 实际结构补进本文件（2026-11-29，平台换表会话）；
 -- 本文件由 ai-shop-slim 字段数据生成，这几处还要回补到 slim 生成源，否则下次重新生成会丢。
