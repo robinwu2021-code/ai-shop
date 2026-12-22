@@ -17,6 +17,7 @@ import ai.neargo.shop.food.dto.CancelDiningOrderReq;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningOrderReq;
 import ai.neargo.shop.food.dto.CreateStaffDiningOrderReq;
+import ai.neargo.shop.food.dto.DiningIdentityContracts.StaffPartyReq;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.dto.DiningPriceFacts;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
@@ -48,6 +49,7 @@ import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
+import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.KitchenTaskService;
@@ -421,9 +423,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         CartInputPolicy.key(actor);
         CartInputPolicy.replayKey(key);
         if (req == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        if ((req.buyerNo() == null) == (req.partyNo() == null))
+        if (req.buyerNo() != null && req.partyNo() != null)
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        CartInputPolicy.key(req.buyerNo() == null ? req.partyNo() : req.buyerNo());
+        // 顾客与代客方都没给：散客桌，下面核对过购物车之后由服务端按桌单建一个代客方
+        final boolean anonymous = req.buyerNo() == null && req.partyNo() == null;
+        if (!anonymous) CartInputPolicy.key(req.buyerNo() == null ? req.partyNo() : req.buyerNo());
         request(req.order());
         // 员工代客先付只收堂食、不挂预点单（TDD-餐饮先付堂食 第 5 步）；桌号可不选，后付不收桌号
         final boolean prepay = "PREPAY".equals(req.payMode());
@@ -447,6 +451,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 || req.partyNo() != null
                         && (!req.partyNo().equals(cart.getSessionNo())
                                 || cart.getBuyerNo() != null)) throw unsupported();
+        if (anonymous && (prepay || !"DINE_IN".equals(cart.getFulfillment()) || cart.getSessionNo() != null))
+            throw BizException.of(ErrorCode.BAD_REQUEST);
         String requestKey =
                 PricingSnapshotHash.of(List.of("FOOD_STAFF_PLACEMENT_KEY_V1", actor, key));
         String hash =
@@ -498,6 +504,9 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                     .map(u -> u.skuNo())
                                     .distinct()
                                     .toList());
+            // 代客方在它自己的事务里建、按本次送单的键幂等；只记在批次上，不写回购物车，所以已确认的报价不变
+            final String party = anonymous
+                    ? tableParty(entity, store, actor, cart.getCheckNo(), requestKey) : req.partyNo();
             batch =
                     staged(cart, req.version(), actor, key, () -> prepare(
                                                             cart,
@@ -506,6 +515,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                             hash,
                                                             actor,
                                                             req.buyerNo(),
+                                                            party,
                                                             "MERCHANT",
                                                             new Frozen(
                                                                     2, evidence, quote, policy,
@@ -901,6 +911,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                             hash,
                                                             principal,
                                                             access.buyerNo(),
+                                                            cart.getSessionNo(),
                                                             "CONSUMER",
                                                             new Frozen(
                                                                     2,
@@ -1111,17 +1122,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             String key,
             String hash,
             String actor,
-            Frozen frozen) {
-        return prepare(original, req, key, hash, actor, actor, "CONSUMER", frozen);
-    }
-
-    private FnbOrderBatch prepare(
-            FnbCheckCart original,
-            CreateDiningOrderReq req,
-            String key,
-            String hash,
-            String actor,
             String buyer,
+            String party,
             String realm,
             Frozen frozen) {
         if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", original.getEntityNo(), original.getStoreNo());
@@ -1159,8 +1161,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         batch.setBuyerNo(buyer);
         batch.setOperatorNo(actor);
         if (buyer == null) {
-            CartInputPolicy.key(cart.getSessionNo());
-            batch.setPartyNo(cart.getSessionNo());
+            CartInputPolicy.key(party);
+            batch.setPartyNo(party);
         }
         batch.setScheduledAt(cart.getScheduledAt());
         batch.setStatus("PREPARED");
@@ -1541,6 +1543,24 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         sql(() -> write.execute(tx -> quotas.release(entity, store, number)));
         carts.unlockPlacement(entity, store, batch.getCartNo(), "SYSTEM");
         return true;
+    }
+
+    /** 服务端给散客桌建的代客方只在送单时核对，时效取身份模块允许的上限，够结果不明时用原键重试。 */
+    private static final int TABLE_PARTY_SECONDS = 86400;
+
+    private Supplier<DiningIdentityService> identities = () -> null;
+
+    /** 装上后店员可以给没有顾客、也没有代客方的桌单送单；不装时这种送单被拒绝。 */
+    public DiningOrderServiceImpl withIdentities(Supplier<DiningIdentityService> identities) {
+        this.identities = identities;
+        return this;
+    }
+
+    private String tableParty(String entity, String store, String actor, String check, String requestKey) {
+        var service = identities.get();
+        if (service == null) throw unsupported();
+        return service.createStaffParty(entity, store, actor,
+                new StaffPartyReq(check, check, TABLE_PARTY_SECONDS), requestKey).party().sessionNo();
     }
 
     private Supplier<DiningCheckoutService> settlements = () -> null;

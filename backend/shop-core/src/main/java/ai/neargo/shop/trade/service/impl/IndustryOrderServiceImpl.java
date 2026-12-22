@@ -20,6 +20,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.StockPort;
@@ -1129,7 +1130,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : OrdSubOrder.TRAFFIC_MERCHANT_OWNED;
         if (!Set.of(OrdSubOrder.TRAFFIC_MERCHANT_OWNED, OrdSubOrder.TRAFFIC_PLATFORM)
                 .contains(traffic)) throw unsupported();
-        if (!"CNY".equals(quote.currency())
+        if (!entityCurrency(identity.entityNo()).equals(quote.currency())
                 || quote.totals().discountMinor() < 0
                 || quote.totals().discountMinor() > quote.totals().goodsMinor()
                 || mode == Mode.PREPAY && quote.totals().discountMinor() != 0
@@ -1147,6 +1148,20 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 party,
                 delivery,
                 deliveryOrigin);
+    }
+
+    private MarketPort markets;
+
+    @Autowired(required = false)
+    public void setMarkets(MarketPort markets) {
+        this.markets = markets;
+    }
+
+    /** 订单币别只能是主体所在市场的币别；没装市场主数据的部署只有人民币。 */
+    private String entityCurrency(String entityNo) {
+        if (markets == null) return "CNY";
+        return markets.find(merchants.marketOf(entityNo)).map(MarketPort.MarketBrief::currency)
+                .orElseThrow(IndustryOrderServiceImpl::unsupported);
     }
 
     private long paidToday(Identity identity) {

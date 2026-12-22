@@ -8,14 +8,17 @@ import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.StoreStockReader;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
@@ -33,6 +36,21 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
     @Value("${shop.merchant.default-market:CN}")
     void setHomeMarket(String market) {
         this.homeMarket = market.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private MarketPort markets;
+
+    @Autowired(required = false)
+    void setMarkets(MarketPort markets) {
+        this.markets = markets;
+    }
+
+    /** 价格取的是本市场那一行，币别就是本市场的币别；市场主数据里没有这个市场时报错，不冒充人民币。 */
+    private String homeCurrency() {
+        if (markets == null && "CN".equals(homeMarket)) return "CNY";
+        return Optional.ofNullable(markets).flatMap(port -> port.find(homeMarket))
+                .map(MarketPort.MarketBrief::currency)
+                .orElseThrow(() -> new IllegalStateException("Unknown home market currency: " + homeMarket));
     }
 
     private final SkuMapper skus;
@@ -78,6 +96,7 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
                 .filter(n -> variants.getOrDefault(n, 0L) == 1L).toList() : List.<String>of();
         var quantities = safeStock.isEmpty() ? Map.<String,Integer>of() : stock.available(safeStock, store);
         if (quantities == null) throw new IllegalStateException("Missing original stock response");
+        String currency = homeCurrency();
         var result = new ArrayList<Offer>();
         for (String number : authorized) {
             var source = bySku.get(number);
@@ -93,7 +112,7 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
             Integer available = safeStock.contains(number) ? quantities.get(number) : null;
             if (available != null && available < 0) throw new IllegalStateException("Invalid original stock quantity");
             result.add(new Offer(number, source.getGoodsNo(), entity, store,
-                    knownPrice ? snapshot.price() : null, knownPrice ? "CNY" : null,
+                    knownPrice ? snapshot.price() : null, knownPrice ? currency : null,
                     knownPrice ? "KNOWN" : "UNAVAILABLE", available, available == null ? "UNKNOWN" : "KNOWN", true));
         }
         return List.copyOf(result);

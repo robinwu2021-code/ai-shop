@@ -20,7 +20,8 @@ public final class DishOfferFacts {
                 || !numbers.contains(offer.skuNo()) || !entity.equals(offer.entityNo())
                 || !store.equals(offer.storeNo())) return false;
         boolean price = "KNOWN".equals(offer.pricingStatus())
-                ? offer.priceMinor() != null && offer.priceMinor() >= 0 && "CNY".equals(offer.currency())
+                ? offer.priceMinor() != null && offer.priceMinor() >= 0
+                        && offer.currency() != null && offer.currency().matches("[A-Z]{3}")
                 : ("UNKNOWN".equals(offer.pricingStatus()) || "UNAVAILABLE".equals(offer.pricingStatus()))
                         && offer.priceMinor() == null && offer.currency() == null;
         boolean stock = "KNOWN".equals(offer.stockStatus())

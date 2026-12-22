@@ -225,7 +225,10 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
         for (var unit : units) {
             amount = Math.addExact(amount, unit.amountMinor());
         }
-        new MoneyMinor("CNY", amount).requireNonNegative().requireJsonSafe();
+        var currencies = live.values().stream().map(Offer::currency).distinct().toList();
+        if (currencies.size() != 1) throw blocked();
+        String currency = currencies.getFirst();
+        new MoneyMinor(currency, amount).requireNonNegative().requireJsonSafe();
         var payload =
                 new Payload(
                         entity,
@@ -267,7 +270,7 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
                                                 Comparator.comparing(
                                                         i -> i.menuNo() + ":" + i.menuItemNo()))
                                         .toList()),
-                        "CNY",
+                        currency,
                         amount,
                         delivery(cart, entity));
         var base =

@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.service.impl.CatalogCurrencyServiceImpl;
@@ -44,6 +47,7 @@ import ai.neargo.shop.food.policy.BundlePublicationSource;
 import ai.neargo.shop.food.policy.RecipePublicationSource;
 import ai.neargo.shop.food.service.BundleService;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
+import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.service.impl.DiningBatchQueryServiceImpl;
 import ai.neargo.shop.food.mapper.DiningBatchQueryMapper;
 import ai.neargo.shop.food.service.BusinessShareService;
@@ -150,6 +154,8 @@ import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.SpecValueCatalogQueryPort;
+import java.util.Optional;
+import java.util.Locale;
 import java.time.Clock;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
@@ -177,9 +183,19 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(CatalogCurrencyService.class)
     CatalogCurrencyService catalogCurrencyService(ObjectProvider<GoodsCatalogQueryPort> goods,
             ObjectProvider<CatalogPriceSourcePort> markets,
+            ObjectProvider<MarketPort> homeMarkets,
+            @Value("${shop.merchant.default-market:CN}") String homeMarket,
             @Value("${shop.food.commerce.catalog-currency.enabled:false}") boolean enabled) {
         return new CatalogCurrencyServiceImpl(new LazyGoodsCatalogQueryPortImpl(goods), markets::getIfAvailable,
-                enabled, Clock.systemUTC());
+                enabled, Clock.systemUTC()).withLocalCurrency(() -> homeCurrency(homeMarkets.getIfAvailable(),
+                        homeMarket.trim().toUpperCase(Locale.ROOT)));
+    }
+
+    private static String homeCurrency(MarketPort markets, String market) {
+        if (markets == null && "CN".equals(market)) return "CNY";
+        return Optional.ofNullable(markets).flatMap(port -> port.find(market))
+                .map(MarketPort.MarketBrief::currency)
+                .orElseThrow(() -> BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED));
     }
 
     @Bean
@@ -530,10 +546,11 @@ public class FoodAutoConfiguration {
             ObjectProvider<IndustryOrderPort> orders,
             ObjectProvider<PricingCheckoutPort> pricing, ObjectMapper json, @Qualifier("transactionManager") PlatformTransactionManager manager,
             KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
-            ObjectProvider<DiningCheckoutService> checkout) {
+            ObjectProvider<DiningCheckoutService> checkout, ObjectProvider<DiningIdentityService> identities) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
                 bindings, lines, allocations, orders::getIfUnique, pricing::getIfUnique, json, Clock.systemUTC(), manager,
-                kitchen, publisher, components, modifiers, actions).withSettlements(checkout::getIfAvailable);
+                kitchen, publisher, components, modifiers, actions).withSettlements(checkout::getIfAvailable)
+                .withIdentities(identities::getIfAvailable);
     }
 
     @Bean

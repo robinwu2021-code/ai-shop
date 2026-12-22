@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.policy.CatalogPolicy;
 import ai.neargo.shop.food.dto.CatalogQuery;
 import ai.neargo.shop.food.dto.ConfigRevisionContentVO;
 import ai.neargo.shop.food.dto.ConfigRevisionVO;
@@ -201,6 +202,19 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(result.items().getFirst().dish().presentation().displayName()).isEqualTo("Frozen display");
             c.f.sql().update("UPDATE fnb_menu SET status='DISABLED' WHERE menu_no='M1'");
             assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items()).hasSize(1);
+        });
+    }
+    @Test void taiwanDollarOriginalPriceIsReadableAndSellable() {
+        run(c -> {
+            c.offers.set(List.of(new DishOfferQueryPort.Offer("S", "G", "E", "A", 100L, "TWD", "KNOWN", 2,
+                    "KNOWN", true)));
+            var query = new CatalogQuery("POS", "DINE_IN", null);
+            var result = c.service.read("E", "A", query);
+            var sku = result.items().getFirst().skus().getFirst();
+            assertThat(sku.currency()).isEqualTo("TWD");
+            assertThat(sku.priceMinor()).isEqualTo(100);
+            assertThat(sku.transactable()).isTrue();
+            CatalogPolicy.receipt(result, "A", query);
         });
     }
     @Test void unknownStockPriceAndOffsaleNeverBecomeZeroPriceOrAvailable() {

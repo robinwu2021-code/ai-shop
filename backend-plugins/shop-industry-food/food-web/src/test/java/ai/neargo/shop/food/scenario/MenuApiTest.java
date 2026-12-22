@@ -162,7 +162,7 @@ class MenuApiTest {
                         String menu, String actor, ReplaceMenuCompositionReq req, String key) {
                     assertThat(actor).isEqualTo("staff"); assertThat(menu).isEqualTo("M1");
                     return new MenuCompositionResultVO(view(entity, store, 1),
-                            MenuCompositionDefinitions.normalize(req));
+                            MenuCompositionDefinitions.normalizeStructure(req));
                 }
                 @Override public MenuContextsResultVO replaceContexts(String e, String st, String menu,
                         String actor, ReplaceMenuContextsReq req, String key) {
