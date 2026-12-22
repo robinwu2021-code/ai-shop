@@ -2,7 +2,6 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.service.ship.MybatisShipmentReadStore;
 import ai.neargo.shop.trade.service.MerchantOrderService;
@@ -41,28 +40,15 @@ class OrderShippingConcurrencyFlowTest {
     private static final String MERCHANT = "SHIPPING-RACE-MERCHANT";
     private static final String STORE = "SHIPPING-RACE-STORE";
 
+    /** 先查后写：同一瞬间录同一个号不再由唯一索引挡（TDD-快递发货改写运单 §3），先后录的照样挡 */
     @Test
-    void differentOrdersPastLookupCannotClaimSameNormalizedWaybill() throws Exception {
-        String first = seed();
-        String second = seed();
+    void anotherOrderCannotReuseNormalizedWaybill() {
         String waybill = "SF" + System.nanoTime();
-        CyclicBarrier lookups = new CyclicBarrier(2);
-        doAnswer(invocation -> {
-            OrdShipment result = (OrdShipment) invocation.callRealMethod();
-            assertThat(result).as("both actual lookups must see an unclaimed waybill").isNull();
-            lookups.await(10, TimeUnit.SECONDS);
-            return result;
-        }).when(read).findActiveWaybill("SF", waybill);
-        try (var pool = Executors.newFixedThreadPool(2)) {
-            var one = pool.submit(() -> ship(first, waybill));
-            var two = pool.submit(() -> ship(second, "  " + waybill.toLowerCase() + "  "));
-            ErrorCode[] results = {one.get(20, TimeUnit.SECONDS), two.get(20, TimeUnit.SECONDS)};
-            assertThat(Arrays.stream(results).filter(r -> r == null).count()).isEqualTo(1);
-            assertThat(Arrays.stream(results).filter(r -> r != null).toList())
-                    .containsExactly(ErrorCode.WAYBILL_DUPLICATED);
-        }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE carrier='SF' AND waybill_no=? "
-                + "AND status <> 'VOIDED'", Long.class, waybill)).isEqualTo(1);
+        assertThat(ship(seed(), waybill)).isNull();
+        String second = seed();
+        assertThat(ship(second, "  " + waybill.toLowerCase() + "  ")).isEqualTo(ErrorCode.WAYBILL_DUPLICATED);
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
+                String.class, second)).isEqualTo("WAIT_FULFILL");
     }
 
     @Test
@@ -84,7 +70,8 @@ class OrderShippingConcurrencyFlowTest {
             assertThat(one.get(20, TimeUnit.SECONDS)).isNull();
             assertThat(two.get(20, TimeUnit.SECONDS)).isNull();
         }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE sub_order_no=?", Long.class, sub))
+        assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT shipment_no) FROM ord_item WHERE store_order_no=?",
+                Long.class, sub))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE aggregate_id=? "
                 + "AND event_type='SUB_ORDER_SHIPPED'", Long.class, sub)).isEqualTo(1);

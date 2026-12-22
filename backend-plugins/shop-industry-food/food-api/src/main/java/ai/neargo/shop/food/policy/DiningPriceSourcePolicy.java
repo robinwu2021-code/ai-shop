@@ -273,7 +273,6 @@ public final class DiningPriceSourcePolicy {
         if (offer == null
                 || offer.priceMinor() == null
                 || !"KNOWN".equals(offer.pricingStatus())
-                || !"CNY".equals(offer.currency())
                 || !offer.onSale()) throw blocked();
         return offer;
     }

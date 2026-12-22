@@ -189,7 +189,9 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
         }
         var result = merchantMapper.selectPage(
                 com.baomidou.mybatisplus.extension.plugins.pagination.Page.of(Math.max(1, page), size), w);
-        List<MerchantProfileVO> pageRows = result.getRecords().stream().map(this::toVO).toList();
+        var collecting = collectingOf(result.getRecords().stream().map(MchEntity::getEntityNo).toList());
+        List<MerchantProfileVO> pageRows = result.getRecords().stream()
+                .map(m -> toVO(m, settleReady(collecting, m.getEntityNo()))).toList();
         return ai.neargo.shop.common.PageData.of(pageRows, result.getTotal(), page, size);
     }
 
@@ -852,7 +854,23 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
                         .isNotNull(ai.neargo.shop.merchant.entity.MchServiceArea::getStoreNo));
     }
 
+    /** 一批主体在支付服务的可收款账户；查不到的主体不在结果里 */
+    private Map<String, List<MchPaymentMerchant>> collectingOf(List<String> entityNos) {
+        return entityNos.isEmpty() ? Map.of()
+                : DataScopeContext.executeWithoutScope(() -> collectingMerchants.activeOf(entityNos));
+    }
+
+    /** 能不能收钱；{@code null} = 支付服务此刻查不到，不能说成「没有」 */
+    private static Boolean settleReady(Map<String, List<MchPaymentMerchant>> collecting, String entityNo) {
+        var rows = collecting.get(entityNo);
+        return rows == null ? null : !rows.isEmpty();
+    }
+
     private MerchantProfileVO toVO(MchEntity m) {
+        return toVO(m, settleReady(collectingOf(List.of(m.getEntityNo())), m.getEntityNo()));
+    }
+
+    private MerchantProfileVO toVO(MchEntity m, Boolean settleReady) {
         // 名下各门店基础覆盖面纳入的小区（主体层不再有覆盖）
         List<String> communities = DataScopeContext.executeWithoutScope(() -> serviceAreaMapper.selectList(
                         Wrappers.<ai.neargo.shop.merchant.entity.MchServiceArea>lambdaQuery()
@@ -862,10 +880,6 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
                                 .eq(ai.neargo.shop.merchant.entity.MchServiceArea::getMode, ai.neargo.shop.merchant.entity.MchServiceArea.MODE_INCLUDE)
                                 .orderByAsc(ai.neargo.shop.merchant.entity.MchServiceArea::getId)))
                 .stream().map(ai.neargo.shop.merchant.entity.MchServiceArea::getRefCode).distinct().toList();
-
-        // 「能不能收钱」看进件是否开通 —— 与 B 端工作台那张卡同一个判断
-        boolean settleReady = DataScopeContext.executeWithoutScope(() ->
-                collectingMerchants.hasActive(m.getEntityNo()));
 
         // 只取仍然有效的：过期/吊销的资质拿来比对授权，等于让已经失效的证继续开门
         List<String> quals = DataScopeContext.executeWithoutScope(() ->
@@ -1026,10 +1040,19 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
         var exposure = exposurePort.selfOperatedExposure(
                 selfOperated.stream().map(MchStore::getEntityNo).distinct().toList());
 
+        // 有照主体才需要看收款号；一次批量问完，不逐店问
+        List<String> licensed = selfOperated.stream().map(MchStore::getEntityNo).distinct()
+                .filter(no -> masterDataPort.needLicense(candidates.get(no).getLegalForm())).toList();
+        var collecting = collectingOf(licensed);
+        if (!collecting.keySet().containsAll(licensed)) {
+            // 查不到就当成「没有收款号」会把该处理的店从清单里抹掉
+            throw BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE, "收款账户查询");
+        }
+
         return selfOperated.stream()
                 .map(st -> {
                     MchEntity m = candidates.get(st.getEntityNo());
-                    String riskType = riskTypeOf(m, st);
+                    String riskType = riskTypeOf(m, st, collecting);
                     if (riskType == null) {
                         return null;
                     }
@@ -1051,7 +1074,8 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
      * 这家自营门店属于哪一档风险，{@code null} = 不进清单
      *（TDD-门店经营模式与结算口径 §7）。
      */
-    private String riskTypeOf(MchEntity entity, MchStore store) {
+    private String riskTypeOf(MchEntity entity, MchStore store,
+                              Map<String, List<MchPaymentMerchant>> collecting) {
         if (!masterDataPort.needLicense(entity.getLegalForm())) {
             return UNLICENSED_SELF_OPERATED;   // 税那一档，与本次改动之前逐字一致
         }
@@ -1062,7 +1086,8 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
          * 当场拒掉（PAY_MERCHANT_REQUIRED），列出来运营也处理不了，只会把清单稀释成噪声。
          * 等它进件拿到收款号，自然就出现在这张表上。
          */
-        return activePayMerchantNo(store) == null ? null : MODE_NOT_SET;
+        return CollectingMerchants.usableBy(collecting.getOrDefault(entity.getEntityNo(), List.of()), store.getStoreNo())
+                .isEmpty() ? null : MODE_NOT_SET;
     }
 
     /** 无照主体 + 自营门店：税前扣除那一档 */

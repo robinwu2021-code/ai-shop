@@ -799,8 +799,7 @@ class StoreScopedDailyRoutesFlowTest {
             assertNotEquals(70006, r.path("code").asInt(), path + " → " + r);
         }
         for (String path : new String[] {"/biz/x/beauty/appointments", "/biz/x/beauty/arrivals",
-                "/biz/x/beauty/work-order/task-preparations", "/biz/personnel/P1/assignments",
-                "/biz/appointment-slots/SL1/close"}) {
+                "/biz/personnel/P1/assignments", "/biz/appointment-slots/SL1/close"}) {
             String body = mvc.perform(post(path).header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andReturn().getResponse().getContentAsString();

@@ -11,16 +11,22 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
+import ai.neargo.shop.beauty.port.BeautyPricingSourceFactsPort;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
+import ai.neargo.shop.beauty.service.impl.PricedCheckout;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.beauty.service.impl.TaskTradeAdmission;
 import ai.neargo.shop.beauty.service.impl.WorkOrderBillServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
+import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -95,6 +101,36 @@ public class BeautySourceConfiguration {
                 db, orders, contexts, tasks, receptions, submissions, definitions);
     }
 
+    @Bean
+    StorePrices storePrices(
+            ObjectProvider<ServiceProductFactsPort> products,
+            ObjectProvider<MerchantQueryPort> merchants,
+            ObjectProvider<MarketPort> markets) {
+        return new StorePrices(products, merchants, markets);
+    }
+
+    /** 启用了定价配置的门店：试算、按试算建单、记履约（TDD-美业接零售试算与记履约）。 */
+    @Bean
+    PricedCheckout pricedCheckout(
+            AppointmentPersistence db,
+            BeautyMappers.WorkOrderMapper orders,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.ServiceSubmissionMapper submissions,
+            BeautyMappers.TradeBindingMapper bindings,
+            StorePrices prices,
+            ObjectProvider<PricingCheckoutPort> pricing,
+            ObjectProvider<IndustryOrderPort> industryOrders,
+            ObjectProvider<IndustryFulfillmentPort> fulfillments) {
+        return new PricedCheckout(db, orders, tasks, submissions, bindings, prices, pricing, industryOrders,
+                fulfillments);
+    }
+
+    /** 向零售登记的定价来源；零售收集所有行业的来源 bean。 */
+    @Bean
+    BeautyPricingSourceFactsPort beautyPricingSourceFactsPort(PricedCheckout checkout) {
+        return new BeautyPricingSourceFactsPort(checkout);
+    }
+
     /**
      * 送审即建零售门店销售单（TDD-美业结账改走零售门店订单 S3）。零售门店订单、商品门店价、主体市场都是宿主的端口：
      * 嵌入部署直接用宿主的 bean；独立部署的远程门店订单客户端可后补（TDD 模块设计「可后补」一行）。
@@ -109,13 +145,12 @@ public class BeautySourceConfiguration {
             BeautyMappers.TradeBindingMapper bindings,
             BeautyMappers.SourceAllocationGuardMapper guards,
             ObjectProvider<IndustryStoreOrderPort> storeOrders,
-            ObjectProvider<ServiceProductFactsPort> products,
-            ObjectProvider<MerchantQueryPort> merchants,
-            ObjectProvider<MarketPort> markets,
+            StorePrices prices,
+            PricedCheckout priced,
             ObjectProvider<StoreOrderCollectionPort> collections,
             @Qualifier("beautyReceptionClock") Clock clock) {
-        return new StoreSaleCheckout(db, query, orders, tasks, submissions, bindings, guards, storeOrders, products,
-                merchants, markets, collections, clock);
+        return new StoreSaleCheckout(db, query, orders, tasks, submissions, bindings, guards, storeOrders, prices,
+                priced, collections, clock);
     }
 
     /** 零售门店订单已付、取消、退款 → 送审行与任务（S4）；提交后通知型，恢复任务兜底。 */
@@ -137,7 +172,7 @@ public class BeautySourceConfiguration {
     @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
     JobDeclaration beautyStoreSaleRecoveryDeclaration() {
         return new JobDeclaration("beauty-store-sale-recovery", "美业门店订单送审恢复",
-                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新", "beauty-core",
+                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新、补记没记完的履约", "beauty-core",
                 "*/30 * * * * *", true, 120, 120, true, false);
     }
 
@@ -152,7 +187,8 @@ public class BeautySourceConfiguration {
             @Qualifier("beautyReceptionClock") Clock clock,
             WorkOrderPreparation preparation,
             BeautyMappers.TradeBindingMapper bindings,
-            StoreSaleCheckout storeSaleCheckout) {
+            StoreSaleCheckout storeSaleCheckout,
+            PricedCheckout pricedCheckout) {
         return new ServiceSubmissionServiceImpl(
                 db,
                 access,
@@ -163,7 +199,8 @@ public class BeautySourceConfiguration {
                 bindings,
                 clock,
                 preparation,
-                storeSaleCheckout);
+                storeSaleCheckout,
+                pricedCheckout);
     }
 
     @Bean

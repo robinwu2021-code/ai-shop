@@ -48,6 +48,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOperationMapper;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.policy.TableOccupancyPolicy;
 import ai.neargo.shop.food.policy.TableResourceLocks;
@@ -540,8 +541,9 @@ public class CheckServiceImpl implements CheckService {
                 check.getVersion(),
                 rows.stream()
                         .map(
-                                row ->
-                                        new ai.neargo.shop.food.dto.CheckLinesVO.CheckLineVO(
+                                row -> {
+                                        var display = OrderLineDisplay.read(json, row.displaySnapshot());
+                                        return new ai.neargo.shop.food.dto.CheckLinesVO.CheckLineVO(
                                                 row.foodLineNo(),
                                                 row.batchNo(),
                                                 row.batchStatus(),
@@ -559,7 +561,11 @@ public class CheckServiceImpl implements CheckService {
                                                 row.orderedAt() == null
                                                         ? null
                                                         : row.orderedAt().toInstant(ZoneOffset.UTC),
-                                                lineTasks(tasks, row.foodLineNo())))
+                                                lineTasks(tasks, row.foodLineNo()),
+                                                display.options(),
+                                                display.note(),
+                                                display.orderNote());
+                                })
                         .toList());
     }
 

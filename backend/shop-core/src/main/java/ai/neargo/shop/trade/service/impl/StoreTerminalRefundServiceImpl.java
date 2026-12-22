@@ -541,7 +541,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {
         OrdSubOrder order = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .apply(StoreOrderGate.COLLECTABLE).eq("store_order_no", storeOrderNo));
+                .apply(StoreOrderGate.REFUNDABLE).eq("store_order_no", storeOrderNo));
         if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return order;
     }

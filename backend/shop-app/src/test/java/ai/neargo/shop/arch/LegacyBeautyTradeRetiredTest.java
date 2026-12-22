@@ -18,17 +18,20 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 宿主不再有旧美业交易链（ADR-072）：柜台报价下单、确认结账、线下收据、人工受理、服务执行、耗料留存。
- * 美业收款走门店零售单，执行授权在行业库；宿主里再长出同名类、旧端点、旧表读写或旧端口实现就红。
+ * 美业收款走门店零售单，执行授权在行业库；端口定义与编解码也已删除，
+ * 宿主里再长出同名类、旧端点、旧表读写就红。
  */
 class LegacyBeautyTradeRetiredTest {
 
     private static final Path BACKEND = Path.of(System.getProperty("user.dir")).getParent();
-    private static final List<String> HOST = List.of("shop-core", "shop-gateway", "shop-app", "shop-inventory");
+    private static final List<String> HOST = List.of("shop-base", "shop-base-auth", "shop-core", "shop-gateway", "shop-app", "shop-inventory");
 
     private static final Pattern TYPE = Pattern.compile("(?:(?:Internal|Biz|Mp|Remote)?(?:Checkout(?:Service|Payment"
             + "|OrderWriter|Quote|AccessPolicy|Clock|Mappers|Controller)|CounterOrder|CounterEconomic|CounterPurchase"
             + "|CounterQuote|CounterCustomerOwner|ManualServiceAdmission|ManualAdmission|ManualExecution|OfflineReceipt"
-            + "|ServiceExecution|ExecutionStock|ExecutionRetention|InventoryExecutionStock)|BeautyStoreOrderPaid)\\w*\\.java");
+            + "|ServiceExecution|ExecutionStock|ExecutionRetention|InventoryExecutionStock|CheckoutPort|CheckoutInternalApi"
+            + "|ExecutionReference|ExecutionOriginal|ExecutionEvidence|ExecutionPreparation|ExecutionRemote"
+            + "|PlatformExecutionStock|CounterCampaign(?:Rules|Contract))|BeautyStoreOrderPaid)\\w*\\.java");
     private static final Pattern ENDPOINT = Pattern.compile(
             "/biz/service-orders|/offline-receipts|/mp/checkout|/internal/trade/(?:checkout|manual-service-admission|service-execution)");
     private static final Pattern PORT_IMPL = Pattern.compile("implements[^{]*\\b(?:CheckoutPort|ManualServiceAdmissionPort"

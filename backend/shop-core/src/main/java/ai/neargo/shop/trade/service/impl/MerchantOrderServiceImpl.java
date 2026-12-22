@@ -42,6 +42,7 @@ import ai.neargo.shop.trade.order.service.OrderShippingService;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.service.MerchantOrderService;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.order.policy.LegacyOrderStateCompatibility;
@@ -257,7 +258,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         }
 
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
-        if (main != null && main.getOfflineConfirmedAt() != null) {
+        if (StoreOrderGate.servicePrepay(sub) && main != null && main.getPayTradeNo() != null
+                && main.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) {
+            // 当面收的到店服务单可以分几笔收，明细在收款流水里；合并支付单上只有一个汇总渠道
+            payments.addAll(storeSaleDetail.payments(sub));
+        } else if (main != null && main.getOfflineConfirmedAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("OFFLINE", main.getPayChannel(), nz(sub.getPayAmount()),
                     main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy()));
         } else if (main != null && main.getPaidAt() != null) {
@@ -313,8 +318,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         var tracked = logisticsPort.track(LogisticsPort.TrackQuery.subOrder(sub.getStoreOrderNo(), "BIZ", refresh));
         if (refresh && shipmentConverger != null) {
             logisticsPort.shipmentSnapshotOf(sub.getStoreOrderNo()).ifPresent(snapshot ->
-                    shipmentConverger.converge(snapshot.sourceShipmentNo(), snapshot.sourceShipmentVersion(),
-                            snapshot.waybillNo(), snapshot.status(), snapshot.signedAt(),
+                    shipmentConverger.converge(sub.getStoreOrderNo(), snapshot.sourceShipmentNo(),
+                            snapshot.sourceShipmentVersion(), snapshot.waybillNo(), snapshot.status(),
                             snapshot.signedNodeAt(), snapshot.firstTraceAt(), snapshot.source()));
         }
         return tracked

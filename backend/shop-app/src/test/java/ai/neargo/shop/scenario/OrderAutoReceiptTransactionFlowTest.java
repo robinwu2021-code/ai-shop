@@ -115,8 +115,6 @@ class OrderAutoReceiptTransactionFlowTest {
         Throwable failure = catchThrowable(() -> new OrderAutoReceiptJob(orders, jobs, 15, 0).run(null));
 
         assertThat(status(bad)).as("状态与流水必须在同一单事务中回滚").isEqualTo("FULFILLING");
-        assertThat(jdbc.queryForObject("select status from ord_shipment where sub_order_no = ?",
-                String.class, bad)).isEqualTo("CREATED");
         assertThat(jdbc.queryForObject("select completed_at from ord_store_order where store_order_no = ?",
                 Long.class, bad)).isNull();
         assertThat(jdbc.queryForObject("select count(*) from ord_status_log where sub_order_no = ? "

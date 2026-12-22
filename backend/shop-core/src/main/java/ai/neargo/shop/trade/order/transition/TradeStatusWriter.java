@@ -10,11 +10,7 @@ import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleMachine;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
-import ai.neargo.shop.trade.order.machine.shipment.ShipmentContext;
-import ai.neargo.shop.trade.order.machine.shipment.ShipmentEvent;
-import ai.neargo.shop.trade.order.machine.shipment.ShipmentMachine;
-import ai.neargo.shop.trade.order.machine.shipment.ShipmentStatus;
+import ai.neargo.shop.trade.order.service.ship.OrderDispatch;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -211,15 +207,12 @@ public class TradeStatusWriter {
         return fired;
     }
 
-    /** Package corrections share the same CAS/log gate as parent and child order writes. */
-    public Fired<ShipmentStatus, ShipmentEvent> shipment(OrdShipment shipment, ShipmentEvent event, Actor actor,
-                                                        String operatorNo, String reason, ShipmentContext ctx) {
-        Fired<ShipmentStatus, ShipmentEvent> fired = gate.apply(ShipmentMachine.MACHINE, ShipmentStatus.class,
-                new Command<>(Aggregate.SHIPMENT, shipment.getShipmentNo(), shipment.getSubOrderNo(), event,
-                        actor, operatorNo, reason, ctx));
-        sync(shipment, fired.changed());
-        shipment.setStatus(fired.to().name());
-        return fired;
+    /** 改单号：发货单没有自己的状态行，旧的那次发货只留这条流水。label 列 64 字，旧单号放前面保证不被截掉。 */
+    public void waybillCorrected(OrderDispatch old, Actor actor, String operatorNo, String reason) {
+        String label = "更正运单（原 " + old.waybillNo() + "）" + reason;
+        new StatusLogStore(channelLogs).append(new TransitionLog.Entry(Aggregate.SHIPMENT, old.shipmentNo(),
+                old.subOrderNo(), "CORRECT_WAYBILL", "SHIPPED", "VOIDED", actor, operatorNo,
+                label.length() <= 64 ? label : label.substring(0, 64)));
     }
 
     /** 售后单迁移（步 5.6）。流水锚在子单号上（进订单时间线），取代手写的 setStatus + appendLog */

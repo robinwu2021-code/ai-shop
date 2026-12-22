@@ -668,10 +668,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Override
     public StoreSaleView get(Scope scope, String storeOrderNo) {
-        // 看单与收款认同一类单（含美业柜台单）；取消、补开票资料仍只认门店销售单
+        // 看单与统一退款认同一类单（含到店服务的行业先付单）；取消、补开票资料仍只认门店销售单
         var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .apply(StoreOrderGate.COLLECTABLE).eq("store_order_no", storeOrderNo)));
+                .apply(StoreOrderGate.REFUNDABLE).eq("store_order_no", storeOrderNo)));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return view(scope, sub);
     }
@@ -709,7 +709,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     done.map(InvoicePort.RefundAdjustment::allowanceNo).orElse(null));
         }).toList();
         return new StoreSaleView(sub.getStoreOrderNo(), sub.getClientOrderNo(), status(sub),
-                sub.getCurrency(), sub.getPayAmount(), paidMinor, sub.getInvoiceTiming(), lineViews, readiness,
+                sub.getCurrency(), sub.getPayAmount(), paidMinor,
+                sub.getRefundedMinor() == null ? 0 : sub.getRefundedMinor(), sub.getInvoiceTiming(), lineViews, readiness,
                 refunds, sub.getOrderKind(), sub.getRemark());
     }
 
@@ -824,19 +825,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @Override
     public StoreSaleView cancel(Scope scope, String storeOrderNo, String reason) {
         var order = unscoped(() -> requireOrder(scope, storeOrderNo));
-        // 订单改造 C6：先作废本单还开着的收款码 / 付款链接（调支付服务，放在事务外）。作废不了或已收了钱就不取消；
-        // 作废后取消没成（比如这时被付清）也无妨：收款单作废了，再出一组码即可
-        if (OrdSubOrder.WAIT_PAY.equals(order.getStatus())) {
-            // ADR-071：收款尝试表里待付的收款码 / 付款链接先撤回（放开占用），再整单作废其余还开着的收款单
-            var attempts = collectionAttempts == null ? null : collectionAttempts.getIfAvailable();
-            if (attempts != null && !attempts.revokeActive(order.getStoreNo(), order.getStoreOrderNo(), scope.operatorNo())) {
-                throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
-            }
-            var open = openCollections == null ? null : openCollections.getIfAvailable();
-            if (open != null && !open.voidOpen(order.getStoreNo(), order.getStoreOrderNo(), scope.operatorNo())) {
-                throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
-            }
-        }
+        voidCollections(scope, order);
         unscoped(() -> writes.execute(tx -> {
             var sub = lockSub(order);
             if (OrdSubOrder.CANCELLED.equals(sub.getStatus())) return null;
@@ -883,6 +872,54 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     private OrdSubOrder byClientNo(Scope scope, String clientOrderNo) {
         return subOrders.selectOne(storeOrders(scope).eq("client_order_no", clientOrderNo));
+    }
+
+    /**
+     * 订单改造 C6：取消前先作废本单还开着的收款码 / 付款链接（调支付服务，放在事务外）。作废不了或已收了钱就不取消；
+     * 作废后取消没成（比如这时被付清）也无妨：收款单作废了，再出一组码即可。
+     */
+    private void voidCollections(Scope scope, OrdSubOrder order) {
+        if (!OrdSubOrder.WAIT_PAY.equals(order.getStatus())) return;
+        // ADR-071：收款尝试表里待付的收款码 / 付款链接先撤回（放开占用），再整单作废其余还开着的收款单
+        var attempts = collectionAttempts == null ? null : collectionAttempts.getIfAvailable();
+        if (attempts != null && !attempts.revokeActive(order.getStoreNo(), order.getStoreOrderNo(), scope.operatorNo())) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
+        }
+        var open = openCollections == null ? null : openCollections.getIfAvailable();
+        if (open != null && !open.voidOpen(order.getStoreNo(), order.getStoreOrderNo(), scope.operatorNo())) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
+        }
+    }
+
+    /** 整单关闭走商城关单那一处：券、活动名额、在线支付单都在那里归还 */
+    @Autowired(required = false)
+    private ObjectProvider<ai.neargo.shop.trade.service.OrderService> unpaidCloser;
+
+    @Override
+    public StoreSaleView cancelForIndustry(Scope scope, String storeOrderNo, String reason) {
+        var order = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
+                .apply(StoreOrderGate.REFUNDABLE).eq("store_order_no", storeOrderNo)));
+        if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (!StoreOrderGate.servicePrepay(order)) return cancel(scope, storeOrderNo, reason);
+        if (reason == null || reason.isBlank() || reason.length() > 64 || scope.operatorNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        voidCollections(scope, order);
+        if (OrdSubOrder.WAIT_PAY.equals(order.getStatus())) {
+            var terminal = terminalPayments.getIfAvailable();
+            if (terminal != null && terminal.hasActive(storeOrderNo)) {
+                throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+            }
+            var closer = unpaidCloser == null ? null : unpaidCloser.getIfAvailable();
+            if (closer == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+            unscoped(() -> {
+                closer.cancelUnpaid(order.getPayGroupNo(), reason, scope.operatorNo());
+                return null;
+            });
+        }
+        // 关单锁住后再判一次收款，收了钱就不关：以关完之后的状态为准
+        var after = unscoped(() -> subOrders.selectById(order.getId()));
+        if (!OrdSubOrder.CANCELLED.equals(after.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        return view(scope, after);
     }
 
     private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {

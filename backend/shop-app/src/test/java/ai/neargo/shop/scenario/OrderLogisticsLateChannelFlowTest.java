@@ -71,8 +71,8 @@ class OrderLogisticsLateChannelFlowTest {
             assertThat(view.nodes()).isEmpty();
             assertThat(jdbc.queryForObject("SELECT signed_at FROM lgs_waybill WHERE biz_ref=?",
                     Long.class, sub)).isNull();
-            assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE sub_order_no=? AND status<>'VOIDED'",
-                    String.class, sub)).isEqualTo("CREATED");
+            assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
+                    String.class, sub)).isEqualTo("FULFILLING");
         } finally {
             released.countDown();
             query.get(10, TimeUnit.SECONDS);

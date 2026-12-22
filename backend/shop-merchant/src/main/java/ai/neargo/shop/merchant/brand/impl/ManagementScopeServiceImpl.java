@@ -14,6 +14,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.brand.ManagementModels;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
+import ai.neargo.shop.merchant.paymerchant.CollectingMerchants;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashSet;
@@ -28,6 +29,8 @@ import org.springframework.stereotype.Service;
 @Service("managementScopeService")
 public class ManagementScopeServiceImpl implements ManagementScopeService {
  final ManagementRepository db;
+ private final CollectingMerchants collecting;
+ private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(ManagementScopeServiceImpl.class);
  private static final Map<String,Set<String>> PERMISSIONS=Map.of(
   "SPACE",Set.of("management.enter","management.resource.read","management.grant.manage","brand.manage","chain.manage","brand.change.read","brand.change.decide","sv.policy.read","sv.policy.manage","sv.store.activity.approve","sv.store.report.all"),
   "BRAND",Set.of("promotion.activity.read","promotion.activity.manage","promotion.activity.publish","promotion.coupon.read","promotion.coupon.manage","promotion.coupon.issue","promotion.cost.rule.manage","brand.read","brand.manage","brand.audit.read","brand.change.read","brand.change.decide","sv.issuer.read","sv.issuer.configure","sv.policy.read","sv.policy.manage","sv.brand.activity.read","sv.brand.activity.manage","sv.brand.activity.publish","sv.brand.activity.approve","sv.brand.report","sv.activity.report"),
@@ -38,7 +41,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
   "STORE_GROUP",Set.of("promotion.participate","store.read","store.brand.change","sv.issuer.read","sv.issuer.configure","sv.policy.read","sv.policy.manage","sv.store.activity.read","sv.store.activity.manage","sv.store.activity.publish","sv.store.report","sv.activity.report"),
   "ENTITY",Set.of("promotion.sponsor.authorize","promotion.cost.read","promotion.cost.authorize","promotion.cost.confirm","entity.read","payment.merchant.read","sv.issuer.settlement.authorize","sv.issuer.collection.confirm","sv.settlement.read","sv.settlement.generate","sv.settlement.reconcile","sv.settlement.dispute","sv.settlement.dispute.resolve","sv.settlement.adjust","sv.settlement.payment.register","sv.settlement.receipt.confirm","sv.settlement.payment.void","sv.settlement.audit"),
   "PAYMENT_MERCHANT",Set.of("payment.merchant.read"));
- public ManagementScopeServiceImpl(ManagementRepository db){this.db=db;}
+ public ManagementScopeServiceImpl(ManagementRepository db,CollectingMerchants collecting){this.db=db;this.collecting=collecting;}
  public Map<String,Object> space(Actor a,String m){return db.one("SELECT * FROM mch_group WHERE tenant_no=? AND management_no=? AND deleted=0",a.tenantNo(),m);}
  public Map<String,Object> resolve(Actor a,String m){
   var space=space(a,m);if(space==null||!"ACTIVE".equals(str(space,"status"))||!can(a,m,"SPACE",m,"management.enter"))throw BizException.of(ErrorCode.NOT_FOUND);
@@ -97,12 +100,27 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
   return chain||"BRAND".equals(type)&&db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND brand_no=? AND deleted=0",a.tenantNo(),m,no)!=null;
  }
  public String resourceEntity(Actor a,String type,String no){
+  if("PAYMENT_MERCHANT".equals(type))return paymentMerchantEntity(a,no);
   Map<String,Object> row=switch(type){
    case "ENTITY" -> db.one("SELECT entity_no FROM mch_entity WHERE tenant_no=? AND entity_no=? AND deleted=0",a.tenantNo(),no);
    case "STORE" -> db.one("SELECT entity_no FROM mch_store WHERE tenant_no=? AND store_no=? AND deleted=0",a.tenantNo(),no);
-   case "PAYMENT_MERCHANT" -> db.one("SELECT entity_no FROM mch_payment_merchant WHERE tenant_no=? AND pay_merchant_no=? AND deleted=0",a.tenantNo(),no);
    default -> null;
   };return row==null?"":str(row,"entity_no");
+ }
+ /**
+  * 收款号属于哪个主体：支付服务只能按主体查，所以先列出可能的主体（本人名下的，加上授权过这个号的老板的），再逐个核对名下有没有它。
+  * 查不到支付服务时抛出，不当成「不属于」。
+  */
+ private String paymentMerchantEntity(Actor a,String no){
+  var entities=new java.util.LinkedHashSet<String>();for(var owner:ownerAccounts(a))entities.add(str(owner,"entity_no"));
+  for(var row:db.rows("SELECT DISTINCT ac.entity_no FROM mch_grant g JOIN mch_account ac ON ac.tenant_no=g.tenant_no AND ac.mch_account_no=g.authority_source_no AND ac.deleted=0 WHERE g.grant_kind='PERMISSION' AND g.tenant_no=? AND g.resource_type='PAYMENT_MERCHANT' AND g.resource_no=? AND g.authority_source_type='OWNER_ACCOUNT' AND g.deleted=0",a.tenantNo(),no))entities.add(str(row,"entity_no"));
+  for(String entity:entities)if(entity!=null&&collecting.payMerchantNos(entity).contains(no))return entity;
+  return "";
+ }
+ /** 建集团页要列的收款号；支付服务查不到时不列，不挡住整页 */
+ private List<Map<String,Object>> paymentMerchants(String entity){
+  try{return collecting.payMerchantNos(entity).stream().map(no->Map.<String,Object>of("payMerchantNo",no)).toList();}
+  catch(RuntimeException e){LOG.warn("[management] 问不到主体 {} 的收款号：{}",entity,e.toString());return List.of();}
  }
  public void require(Actor a,String m,String type,String no,String permission){if(!can(a,m,type,no,permission))throw BizException.of(ErrorCode.FORBIDDEN);}
  public List<Map<String,Object>> ownerAccounts(Actor a){
@@ -113,7 +131,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
   var spaces=db.rows("SELECT DISTINCT s.* FROM mch_group s WHERE s.tenant_no=? AND s.status='ACTIVE' AND s.deleted=0 AND (s.owner_actor_no=? OR EXISTS (SELECT 1 FROM mch_grant g WHERE g.grant_kind='PERMISSION' AND g.tenant_no=s.tenant_no AND g.management_no=s.management_no AND g.actor_no=? AND g.status='ACTIVE' AND g.deleted=0)) ORDER BY s.id DESC",a.tenantNo(),a.actorKey(),a.actorKey()).stream()
    .filter(s->can(a,str(s,"management_no"),"SPACE",str(s,"management_no"),"management.enter"))
    .map(s->{var v=db.view(s);v.put("actions",PERMISSIONS.get("SPACE").stream().filter(p->can(a,str(s,"management_no"),"SPACE",str(s,"management_no"),p)).sorted().toList());return v;}).toList();
-  return Map.of("actorKey",a.actorKey(),"spaces",spaces,"canBootstrap",!ownerAccounts(a).isEmpty(),"bootstrapSources",ownerAccounts(a).stream().map(x->{var entity=db.one("SELECT name FROM mch_entity WHERE tenant_no=? AND entity_no=? AND deleted=0",a.tenantNo(),str(x,"entity_no"));return Map.of("accountNo",str(x,"mch_account_no"),"entityNo",str(x,"entity_no"),"entityName",entity==null?"—":str(entity,"name"),"stores",db.rows("SELECT store_no AS storeNo,name FROM mch_store WHERE tenant_no=? AND entity_no=? AND deleted=0",a.tenantNo(),str(x,"entity_no")),"paymentMerchants",db.rows("SELECT pay_merchant_no AS payMerchantNo FROM mch_payment_merchant WHERE tenant_no=? AND entity_no=? AND deleted=0",a.tenantNo(),str(x,"entity_no")));}).toList());
+  return Map.of("actorKey",a.actorKey(),"spaces",spaces,"canBootstrap",!ownerAccounts(a).isEmpty(),"bootstrapSources",ownerAccounts(a).stream().map(x->{var entity=db.one("SELECT name FROM mch_entity WHERE tenant_no=? AND entity_no=? AND deleted=0",a.tenantNo(),str(x,"entity_no"));return Map.of("accountNo",str(x,"mch_account_no"),"entityNo",str(x,"entity_no"),"entityName",entity==null?"—":str(entity,"name"),"stores",db.rows("SELECT store_no AS storeNo,name FROM mch_store WHERE tenant_no=? AND entity_no=? AND deleted=0",a.tenantNo(),str(x,"entity_no")),"paymentMerchants",paymentMerchants(str(x,"entity_no")));}).toList());
  }
  public Map<String,Object> create(Actor a,String name,String source,String key){
   name=text(name,64);key=text(key,64);final String n=name,k=key;

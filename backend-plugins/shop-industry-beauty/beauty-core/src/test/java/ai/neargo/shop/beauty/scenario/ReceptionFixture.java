@@ -122,6 +122,10 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                     @Override public ResolvedCustomer verifyConsumerProof(EntitlementContext context, String code) {
                         outside(); return new ResolvedCustomer(proofUser);
                     }
+                    @Override public ResolvedCustomer resolveCounterReference(
+                            EntitlementContext context, CounterReferenceQuery q) {
+                        outside(); return new ResolvedCustomer("USR1");
+                    }
                     @Override public ResolvedCustomer resolveClaimReference(
                             EntitlementContext context, ReferenceQuery q) {
                         outside(); return new ResolvedCustomer("USR1");

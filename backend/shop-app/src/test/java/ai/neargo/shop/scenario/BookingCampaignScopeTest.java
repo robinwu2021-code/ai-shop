@@ -10,7 +10,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import tools.jackson.databind.json.JsonMapper;
 import ai.neargo.shop.spi.marketing.CampaignPort.PriceOffer;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,7 +35,7 @@ class BookingCampaignScopeTest {
                   ('MAIN','E',NULL,'MERCHANT','PRICE','ENDED',0)
                 """);
         var promotion = mock(ActivityPricingService.class);
-        var router = new CampaignPortRouter(promotion, JsonMapper.builder().build());
+        var router = new CampaignPortRouter(promotion);
         router.setBookingCampaigns(new MemberBookingCampaigns(source));
         assertEquals(Map.of(), router.catalogFlashPrices(List.of("G", "G2"), List.of("E", "E2", "E")));
         jdbc.execute("INSERT INTO pmt_activity VALUES ('MAIN','E2','other-store','MERCHANT','PRICE','RUNNING',0)");
@@ -55,8 +54,8 @@ class BookingCampaignScopeTest {
     void ordinaryCatalogTakesFlashPricesFromTheActivityModelOnly() {
         var promotion = mock(ActivityPricingService.class);
         var goods = List.of("G");
-        when(promotion.flashOffers(null, goods, Map.of(), false)).thenReturn(Map.of("G", new PriceOffer("ACT1", 50L)));
-        assertEquals(Map.of("G", 50L), new CampaignPortRouter(promotion, JsonMapper.builder().build())
+        when(promotion.flashOffers(null, goods)).thenReturn(Map.of("G", new PriceOffer("ACT1", 50L)));
+        assertEquals(Map.of("G", 50L), new CampaignPortRouter(promotion)
                 .catalogFlashPrices(goods, List.of("E")));
     }
 
@@ -71,7 +70,7 @@ class BookingCampaignScopeTest {
                 """);
         jdbc.execute("INSERT INTO pmt_activity VALUES ('MAIN','other','other','MERCHANT','PRICE','RUNNING',0)");
         var promotion = mock(ActivityPricingService.class);
-        var router = new CampaignPortRouter(promotion, JsonMapper.builder().build());
+        var router = new CampaignPortRouter(promotion);
         router.setBookingCampaigns(new MemberBookingCampaigns(source));
         assertTrue(router.bookingFlashOffers("E", "S", List.of("G")).isEmpty());
         jdbc.execute("INSERT INTO pmt_activity VALUES ('MAIN','E',NULL,'MERCHANT','PRICE','RUNNING',0)");

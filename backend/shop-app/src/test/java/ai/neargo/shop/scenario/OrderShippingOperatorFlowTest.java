@@ -52,7 +52,7 @@ class OrderShippingOperatorFlowTest {
         ship(mvc, token, scope.store(), sub, "SF20000002");
         assertThat(jdbc.queryForList("SELECT operator_no FROM ord_status_log WHERE sub_order_no=? ORDER BY id",
                 String.class, sub)).containsExactly(staff, staff);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE sub_order_no=? AND status='VOIDED'",
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_status_log WHERE sub_order_no=? AND status='VOIDED'",
                 Long.class, sub)).isEqualTo(1);
     }
 
