@@ -16,6 +16,8 @@ import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -61,11 +63,19 @@ public class BizStoreOrderSplitController {
                 body.persons(), body.amounts(), body.reason()));
     }
 
-    /** 当前已确认的方案；没有回 null */
+    /** 当前已确认的方案；没有回 null。{@code GET /biz/store-orders/split-plan?storeOrderNo=} */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @GetMapping("/biz/store-orders/split-plan")
+    public PlanView find(@Valid @ModelAttribute GetBody query) {
+        return splits.current(scope(), query.storeOrderNo());
+    }
+
+    /** @deprecated 用 {@code GET /biz/store-orders/split-plan}，参数放查询串（TDD-零售接口方法合规） */
+    @Deprecated
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
     @PostMapping("/biz/store-orders/split-plans/get")
     public PlanView get(@RequestBody @Valid GetBody body) {
-        return splits.current(scope(), body.storeOrderNo());
+        return find(body);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")

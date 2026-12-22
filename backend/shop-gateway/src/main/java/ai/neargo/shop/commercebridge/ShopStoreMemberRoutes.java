@@ -258,7 +258,18 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/issuer-records/" + ID),
             HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/issuers"),
             HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/recharge-options"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/store-summary"));
+            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/store-summary"),
+            // —— 方法合规（TDD-零售接口方法合规 §2）：原来 PUT 的 POST 写法、POST 查询的 GET 写法、活动新模型的独立地址。
+            // 与各自的旧写法同一判法（RetailMethodPairsTest 逐对核对）；落在上面按族登记里的（/biz/payment、/biz/inventory、
+            // /biz/invoices）不重复登记。/biz/store/ 下的两条第二段是资源名不是门店号，用 storeless
+            HostRoute.storeless("POST", "/biz/store/(?:ship-setting|fulfillment)/update"),
+            HostRoute.of("POST", "/biz/invoice-setup/(?:profile|store-settings)/update"),
+            HostRoute.of("POST", "/biz/member-settings/update"),
+            HostRoute.of("POST", "/biz/notify/(?:setting|sms-phones|email|wecom)/update"),
+            HostRoute.of("GET", "/biz/store-orders/(?:refund|split-plan)"),
+            HostRoute.of("GET,POST", "/biz/unified-activities"),
+            HostRoute.of("GET", "/biz/unified-activity"),
+            HostRoute.of("POST", "/biz/unified-activity/status/update"));
 
     private ShopStoreMemberRoutes() {
     }

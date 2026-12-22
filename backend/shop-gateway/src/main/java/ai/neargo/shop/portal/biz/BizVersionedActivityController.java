@@ -32,7 +32,13 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Explicit model selection keeps historical request/response shapes intact on the same activity resource. */
+/**
+ * 活动新模型（带版本）。固定地址在 {@code /biz/unified-activities}、{@code /biz/unified-activity} 下
+ * （TDD-零售接口方法合规 §2.4）。
+ *
+ * <p>早先与旧模型共用 {@code /biz/activities}，靠查询串 {@code model=unified} 分流；那四个写法还留着，已标弃用。
+ * 分流条件只看查询串：{@code model} 放进 JSON 请求体会落到旧模型的处理器，所以新地址不再依赖它。
+ */
 @Profile("api")
 @Validated
 @RestController
@@ -42,23 +48,59 @@ public class BizVersionedActivityController {
     public BizVersionedActivityController(ActivityVersionService activities) { this.activities = activities; }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
-    @GetMapping(value = "/biz/activities", params = "model=unified")
-    public PageData<ActivityView> list(@RequestParam(required = false) String scene,
+    @GetMapping("/biz/unified-activities")
+    public PageData<ActivityView> find(@RequestParam(required = false) String scene,
             @RequestParam(required = false) String status, @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         return activities.list(actor(), scene, status, page, size);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
-    @GetMapping(value = "/biz/activities/{activityNo}", params = "model=unified")
-    public ActivityView detail(@PathVariable String activityNo) { return activities.get(actor(), activityNo); }
+    @GetMapping("/biz/unified-activity")
+    public ActivityView get(@RequestParam @NotBlank @Size(max = 64) String activityNo) {
+        return activities.get(actor(), activityNo);
+    }
 
+    @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
+    @PostMapping("/biz/unified-activities")
+    public ActivityView saveDraft(@RequestBody @Valid DraftRequest command,
+                                 @RequestHeader("Idempotency-Key") String key) {
+        return activities.saveDraft(actor(), new SaveDraft(command.activityNo(), command.expectedRevision(),
+                command.definition()), key);
+    }
+
+    /** 启停，活动号在请求体。 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
+    @PostMapping("/biz/unified-activity/status/update")
+    public ActivityView updateStatus(@RequestBody @Valid StatusUpdate command,
+                                    @RequestHeader("Idempotency-Key") String key) {
+        return activities.changeStatus(actor(), command.activityNo(), command.expectedRevision(),
+                command.status(), command.reason(), key);
+    }
+
+    /** @deprecated 用 {@code GET /biz/unified-activities}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
+    @GetMapping(value = "/biz/activities", params = "model=unified")
+    public PageData<ActivityView> list(@RequestParam(required = false) String scene,
+            @RequestParam(required = false) String status, @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "20") long size) {
+        return find(scene, status, page, size);
+    }
+
+    /** @deprecated 用 {@code GET /biz/unified-activity?activityNo=}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
+    @GetMapping(value = "/biz/activities/{activityNo}", params = "model=unified")
+    public ActivityView detail(@PathVariable String activityNo) { return get(activityNo); }
+
+    /** @deprecated 用 {@code POST /biz/unified-activities}（TDD-零售接口方法合规） */
+    @Deprecated
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PostMapping(value = "/biz/activities", params = "model=unified")
     public ActivityView save(@RequestBody @Valid DraftRequest command,
                             @RequestHeader("Idempotency-Key") String key) {
-        return activities.saveDraft(actor(), new SaveDraft(command.activityNo(), command.expectedRevision(),
-                command.definition()), key);
+        return saveDraft(command, key);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
@@ -68,6 +110,8 @@ public class BizVersionedActivityController {
         return activities.publish(actor(), activityNo, command.expectedRevision(), key);
     }
 
+    /** @deprecated 用 {@code POST /biz/unified-activity/status/update}，活动号放请求体（TDD-零售接口方法合规） */
+    @Deprecated
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PutMapping(value = "/biz/activities/{activityNo}/status", params = "model=unified")
     public ActivityView status(@PathVariable String activityNo, @RequestBody @Valid StatusRequest command,
@@ -99,4 +143,9 @@ public class BizVersionedActivityController {
     public record StatusRequest(@NotNull @PositiveOrZero Long expectedRevision,
                                 @NotBlank @Pattern(regexp = "RUNNING|PAUSED|ENDED") String status,
                                 @NotBlank @Size(max = 500) String reason) { }
+    /** {@link StatusRequest} 加上活动号。 */
+    public record StatusUpdate(@NotBlank @Size(max = 64) String activityNo,
+                               @NotNull @PositiveOrZero Long expectedRevision,
+                               @NotBlank @Pattern(regexp = "RUNNING|PAUSED|ENDED") String status,
+                               @NotBlank @Size(max = 500) String reason) { }
 }

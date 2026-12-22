@@ -46,6 +46,7 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>新路径只有两种写法（TDD-接口路径不带参数-全量）：查询用 GET + 查询串，写操作用 POST + JSON body。
  * 别名表第 4 列写现有端点的方法（{@code PUT}、{@code DELETE}…），与新路径不同时连方法一起改写；
+ * 现有端点本来就没有路径参数、只是方法不合规的，模板不带 {@code {名}}，这一行只改方法，body 原样往下传；
  * 第 5 列写现有请求体自己也声明的编号字段（逗号隔开），这些字段取到后留在 body 里。
  * POST 改写到 GET 时，body 里剩下的顶层字段变成查询参数（如 {@code refresh}），body 丢弃；应答加
  * {@code Cache-Control: no-store}，查询类 POST 不被缓存。
@@ -92,7 +93,9 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
                 if (line.isBlank() || line.startsWith("#")) continue;
                 String[] c = line.split("\t");
                 String target = c.length > 3 ? c[3] : c[0];
-                if (c.length < 3 || c.length > 5 || c[1].contains("{") || !VAR.matcher(c[2]).find()
+                // 模板不带参数的行只准用来改方法（TDD-零售接口方法合规 §1：POST …/update → 原来的 PUT）
+                boolean plain = !VAR.matcher(c[2]).find();
+                if (c.length < 3 || c.length > 5 || c[1].contains("{") || plain && (c[0].equals(target) || c.length == 5)
                         || !METHODS.contains(c[0]) || !METHODS.contains(target))
                     throw new IllegalStateException("别名表格式不对：" + line);
                 out.add(new Alias(c[0], c[1], c[2], target,

@@ -55,9 +55,17 @@ public class BizInvoiceSetupController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
+    @PostMapping("/biz/invoice-setup/profile/update")
+    public RegimeProfileVO updateProfile(@Valid @RequestBody RegimeProfileReq req) {
+        return setup.saveProfile(BizInvoiceScope.current(), req);
+    }
+
+    /** @deprecated 用 {@code POST /biz/invoice-setup/profile/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
     @PutMapping("/biz/invoice-setup/profile")
     public RegimeProfileVO saveProfile(@Valid @RequestBody RegimeProfileReq req) {
-        return setup.saveProfile(BizInvoiceScope.current(), req);
+        return updateProfile(req);
     }
 
     /** 某市场商家可选的开票供应商（默认的排第一）；不传市场取系统默认市场。 */

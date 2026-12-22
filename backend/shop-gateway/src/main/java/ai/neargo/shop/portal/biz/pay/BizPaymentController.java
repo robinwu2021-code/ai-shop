@@ -160,9 +160,17 @@ public class BizPaymentController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
+    @PostMapping("/biz/payment/store-method/update")
+    public StoreMethods updateStoreMethods(@Valid @RequestBody StoreMethodReq req) {
+        return app.saveStoreMethods(BizContext.requireStoreNo(), req.requestNo(), req.expectedVersion(), req.enabledProductCodes());
+    }
+
+    /** @deprecated 用 {@code POST /biz/payment/store-method/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
     @PutMapping("/biz/payment/store-method")
     public StoreMethods saveStoreMethods(@Valid @RequestBody StoreMethodReq req) {
-        return app.saveStoreMethods(BizContext.requireStoreNo(), req.requestNo(), req.expectedVersion(), req.enabledProductCodes());
+        return updateStoreMethods(req);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
@@ -171,9 +179,17 @@ public class BizPaymentController {
         return app.methodPreferences(BizContext.requireStoreNo());
     }
 
+    /** @deprecated 用 {@code POST /biz/payment/store-method-preference/update}（TDD-零售接口方法合规） */
+    @Deprecated
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
     @PutMapping("/biz/payment/store-method-preference")
     public PayBizInternalApi.MethodPreferences saveMethodPreferences(@Valid @RequestBody MethodPreferencesReq req) {
+        return updateMethodPreferences(req);
+    }
+
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
+    @PostMapping("/biz/payment/store-method-preference/update")
+    public PayBizInternalApi.MethodPreferences updateMethodPreferences(@Valid @RequestBody MethodPreferencesReq req) {
         var choices = req.enabledMethods().stream()
                 .map(choice -> new PayBizInternalApi.MethodChoice(choice.paymentMethodCode(), choice.test())).toList();
         return app.saveMethodPreferences(BizContext.requireStoreNo(), req.requestNo(), req.expectedVersion(),
@@ -194,9 +210,17 @@ public class BizPaymentController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_QR + "')")
+    @PostMapping("/biz/payment/qr-code/disabled/update")
+    public void updateQrCodeDisabled(@RequestBody @Valid QrRefReq req) {
+        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode(), Boolean.TRUE.equals(req.voidUnpaid()));
+    }
+
+    /** @deprecated 用 {@code POST /biz/payment/qr-code/disabled/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_QR + "')")
     @PutMapping("/biz/payment/qr-code/disabled")
     public void disableQrCode(@RequestBody @Valid QrRefReq req) {
-        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode(), Boolean.TRUE.equals(req.voidUnpaid()));
+        updateQrCodeDisabled(req);
     }
 
     /** 订单领域 N7：属于门店订单的付款只能在订单里退。各端都改用订单退款后再打开，默认关 */

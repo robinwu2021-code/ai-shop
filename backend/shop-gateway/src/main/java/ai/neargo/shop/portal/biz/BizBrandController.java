@@ -17,11 +17,15 @@ public class BizBrandController {
  @GetMapping("/biz/brands") public Page list(@RequestParam(required=false) String managementNo,@RequestParam(required=false) String status,@RequestParam(required=false) String keyword,@RequestParam(required=false) String cursor,@RequestParam(defaultValue="20") int size){var a=access.actor();return queries.list(a,resolver.group(a,managementNo),"BRAND",null,keyword,status,cursor,size);}
  @PostMapping("/biz/brands") public Map<String,Object> create(@RequestBody BrandCreate c,@RequestHeader("Idempotency-Key") String key){return brands.create(access.actor(),c,key);}
  @GetMapping("/biz/brand") public Map<String,Object> detail(@RequestParam String brandNo){return brands.detail(access.actor(),brandNo);}
- @PutMapping("/biz/brand") public Map<String,Object> edit(@Valid @RequestBody BrandEditBody c,@RequestHeader("Idempotency-Key") String key){return brands.edit(access.actor(),c.brandNo(),c.edit(),key);}
+ @PostMapping("/biz/brand/update") public Map<String,Object> update(@Valid @RequestBody BrandEditBody c,@RequestHeader("Idempotency-Key") String key){return brands.edit(access.actor(),c.brandNo(),c.edit(),key);}
+ /** @deprecated 用 {@code POST /biz/brand/update}（TDD-零售接口方法合规） */
+ @Deprecated @PutMapping("/biz/brand") public Map<String,Object> edit(@Valid @RequestBody BrandEditBody c,@RequestHeader("Idempotency-Key") String key){return brands.edit(access.actor(),c.brandNo(),c.edit(),key);}
  @GetMapping("/biz/brand/commands") public Map<String,Object> editResult(@RequestParam String brandNo,@RequestParam String operationId){return brands.editResult(access.actor(),brandNo,operationId);}
  @GetMapping("/biz/brand/audit-events") public Page audit(@RequestParam String brandNo,@RequestParam(required=false) String cursor,@RequestParam(defaultValue="20") int size){return queries.audit(access.actor(),brandNo,cursor,size);}
  @PostMapping("/biz/brand/status-changes") public Map<String,Object> status(@Valid @RequestBody BrandStatusBody c,@RequestHeader("Idempotency-Key") String key){return brands.status(access.actor(),c.brandNo(),c.change(),key);}
- @PutMapping("/biz/brand/legal-entity") public Map<String,Object> bindLegalEntity(@Valid @RequestBody BrandLegalEntityBody c,@RequestHeader("Idempotency-Key")String key){return brands.bindLegalEntity(access.actor(),c.brandNo(),c.holder(),key);}
+ @PostMapping("/biz/brand/legal-entity/update") public Map<String,Object> updateLegalEntity(@Valid @RequestBody BrandLegalEntityBody c,@RequestHeader("Idempotency-Key")String key){return brands.bindLegalEntity(access.actor(),c.brandNo(),c.holder(),key);}
+ /** @deprecated 用 {@code POST /biz/brand/legal-entity/update}（TDD-零售接口方法合规） */
+ @Deprecated @PutMapping("/biz/brand/legal-entity") public Map<String,Object> bindLegalEntity(@Valid @RequestBody BrandLegalEntityBody c,@RequestHeader("Idempotency-Key")String key){return brands.bindLegalEntity(access.actor(),c.brandNo(),c.holder(),key);}
  @GetMapping("/biz/brand/legal-entity-candidates") public List<Map<String,Object>> legalEntityCandidates(@RequestParam String brandNo){return brands.legalEntityCandidates(access.actor(),brandNo);}
  @GetMapping("/biz/brand/legal-entity/commands") public Map<String,Object> legalEntityResult(@RequestParam String brandNo,@RequestParam String operationId){return brands.legalEntityResult(access.actor(),brandNo,operationId);}
 }
