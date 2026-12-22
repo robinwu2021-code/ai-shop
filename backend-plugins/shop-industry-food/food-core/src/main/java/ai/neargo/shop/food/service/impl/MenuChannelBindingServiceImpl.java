@@ -9,17 +9,15 @@ import ai.neargo.shop.food.dto.CreateMenuChannelBindingReq;
 import ai.neargo.shop.food.dto.MenuChannelBindingVO;
 import ai.neargo.shop.food.dto.UpdateMenuChannelBindingReq;
 import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbMenu;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
-import ai.neargo.shop.food.entity.FnbMenuStore;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.policy.MenuDrafts;
 import ai.neargo.shop.food.service.MenuChannelBindingService;
 import ai.neargo.shop.food.spi.MenuChannelAuthorityPort;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.util.Optional;
@@ -36,18 +34,17 @@ import tools.jackson.databind.ObjectMapper;
 /** Serializes owner-menu invalidation locally; actual account authority is queried outside the local transaction. */
 public class MenuChannelBindingServiceImpl implements MenuChannelBindingService {
     private final MenuChannelBindingMapper bindings;
-    private final MenuMapper menus;
-    private final MenuStoreMapper stores;
+    private final MenuDrafts menus;
     private final ActionLogMapper actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final Supplier<MenuChannelAuthorityPort> authority;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
-    public MenuChannelBindingServiceImpl(MenuChannelBindingMapper bindings,MenuMapper menus,MenuStoreMapper stores,
+    public MenuChannelBindingServiceImpl(MenuChannelBindingMapper bindings,StoreMenuPort menus,
             ActionLogMapper actions,RequestIdempotencyPort idem,ObjectMapper json,
             PlatformTransactionManager manager,Supplier<MenuChannelAuthorityPort> authority) {
-        this.bindings=bindings; this.menus=menus; this.stores=stores; this.actions=actions;
+        this.bindings=bindings; this.menus=new MenuDrafts(menus,json); this.actions=actions;
         this.idem=idem; this.json=json; this.authority=authority;
         write=new TransactionTemplate(manager); write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         read=new TransactionTemplate(manager); read.setReadOnly(true);
@@ -65,7 +62,7 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
             var row=new FnbMenuChannelBinding(); row.setEntityNo(entity); row.setStoreNo(store);
             row.setBindingNo(BizKey.next("FMCB")); row.setMenuNo(req.menuNo()); row.setProvider(req.provider());
             row.setChannelAccountRef(req.channelAccountRef()); row.setExternalStoreRef(req.externalStoreRef());
-            row.setStatus("DRAFT"); row.setVersion(0L); bindings.insert(row); invalidate(menu);
+            row.setStatus("DRAFT"); row.setVersion(0L); bindings.insert(row); invalidate(menu,actor);
             var after=view(row); record(entity,store,actor,key,"CREATE_MENU_CHANNEL_BINDING",null,after); return after;
         });
     }
@@ -90,7 +87,7 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
             var row=row(entity,store,number,true); var before=view(row);
             if(!captured.equals(before) || !req.version().equals(row.getVersion())) conflict();
             row.setExternalStoreRef(req.externalStoreRef()); row.setStatus(req.status());
-            if(bindings.updateById(row)!=1) conflict(); invalidate(menu);
+            if(bindings.updateById(row)!=1) conflict(); invalidate(menu,actor);
             var after=view(row);
             record(entity,store,actor,key,"UPDATE_MENU_CHANNEL_BINDING",before,after); return after;
         });
@@ -115,27 +112,14 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
                     result.getTotal(),page,size);
         }));
     }
-    private FnbMenu owner(String entity,String store,String menu,boolean lock) {
-        var q=Wrappers.<FnbMenu>lambdaQuery().eq(FnbMenu::getEntityNo,entity).eq(FnbMenu::getMenuNo,menu);
-        if(lock) q.last("FOR UPDATE"); var row=menus.selectOne(q);
+    private MenuDrafts.Menu owner(String entity,String store,String menu,boolean lock) {
+        var row=menus.find(entity,store,menu,lock);
         if(row==null) throw BizException.of(ErrorCode.NOT_FOUND);
-        var associations=Wrappers.<FnbMenuStore>lambdaQuery().eq(FnbMenuStore::getEntityNo,entity)
-                .eq(FnbMenuStore::getMenuNo,menu).orderByAsc(FnbMenuStore::getStoreNo);
-        if(lock) associations.last("FOR UPDATE");
-        var all=stores.selectList(associations);
-        if(all.stream().noneMatch(binding -> store.equals(binding.getStoreNo()))) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
-        if(all.size()!=1 || all.getFirst().getOverrideRevisionNo()!=null
-                || !Set.of("DRAFT","PUBLISHED").contains(row.getStatus()==null?"":row.getStatus())
-                || row.getVersion()==null || row.getVersion()<0 || row.getVersion()==Long.MAX_VALUE
-                || row.getConfigVersion()==null || row.getConfigVersion()<0
-                || row.getConfigVersion()==Long.MAX_VALUE) conflict();
+        if(row.disabled() || row.version()==Long.MAX_VALUE || row.configVersion()==Long.MAX_VALUE) conflict();
         return row;
     }
-    private void invalidate(FnbMenu menu) {
-        menu.setConfigVersion(menu.getConfigVersion()+1); menu.setStatus("DRAFT");
-        if(menus.updateById(menu)!=1) conflict();
+    private void invalidate(MenuDrafts.Menu menu,String actor) {
+        if(!menus.update(menu.edited(),actor)) conflict();
     }
     private FnbMenuChannelBinding row(String entity,String store,String number,boolean lock) {
         var q=Wrappers.<FnbMenuChannelBinding>lambdaQuery().eq(FnbMenuChannelBinding::getEntityNo,entity)

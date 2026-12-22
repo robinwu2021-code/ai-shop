@@ -535,8 +535,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         String revision = published.path("publication").path("revisionNo").asString();
         String item =
                 sql.queryForObject(
-                        "SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c ON"
-                                + " i.category_no=c.category_no WHERE c.menu_no=? LIMIT 1",
+                        "SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c ON"
+                                + " i.category_no=c.category_no WHERE c.catalog_no=? LIMIT 1",
                         String.class,
                         menu);
         var draft = cart(token, check);
@@ -2020,8 +2020,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         .asString();
         String menuItem =
                 sql.queryForObject(
-                        "SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c ON"
-                                + " i.category_no=c.category_no WHERE c.menu_no=?",
+                        "SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c ON"
+                                + " i.category_no=c.category_no WHERE c.catalog_no=?",
                         String.class,
                         menu);
         var cart = cart(token, check);

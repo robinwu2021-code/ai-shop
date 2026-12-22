@@ -122,17 +122,8 @@ import ai.neargo.shop.food.policy.MenuWorkingDefinitionAccess;
 import ai.neargo.shop.food.dto.MenuConfigResultVO;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
 import ai.neargo.shop.food.policy.MenuCompositionSource;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuItemOptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuItemSkuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuContextMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
 import ai.neargo.shop.food.spi.MenuChannelAuthorityPort;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuCategoryMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuScheduleMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuExceptionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
 import ai.neargo.shop.food.service.ReservationService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
@@ -238,7 +229,7 @@ public class FoodAutoConfiguration {
             ObjectProvider<MenuChannelAuthorityPort> channelAuthority,
             @Value("${shop.food.menu-publication-enabled:false}") boolean menuPublicationEnabled,
             @Value("${shop.food.station-publication-enabled:false}") boolean stationPublicationEnabled,
-            CatalogCurrencyService currencies, MenuStoreMapper menuStores,
+            CatalogCurrencyService currencies,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager productManager) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(goods);
         return new ConfigRevisionServiceImpl(revisions, modifiers, components, ports.options(), actions, idem,
@@ -263,20 +254,20 @@ public class FoodAutoConfiguration {
                 }, dishes, ports.options(), channelBindings, json) : null,
                 stationPublicationEnabled
                         ? new StationPublicationSource(stationHeads, ports.routes(), () -> true) : null,
-                channelAuthority::getIfAvailable, channelBindings, currencies).withMenuStores(menuStores)
+                channelAuthority::getIfAvailable, channelBindings, currencies).withStoreMenus(ports.menus())
                 .withProductTransactions(productManager);
     }
 
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(CatalogService.class)
-    CatalogService catalogService(MenuMapper menus, MenuStoreMapper bindings, ServiceCalendarMapper calendars,
+    CatalogService catalogService(ProductPorts ports, ServiceCalendarMapper calendars,
             GuestSessionMapper sessions, ConfigRevisionService revisions, StoreOperationService operation,
             SalesRestrictionService restrictions, ObjectProvider<StoreCardQueryPort> stores,
             ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<DishOfferQueryPort> offers, ObjectMapper json,
             @Qualifier("transactionManager") PlatformTransactionManager manager) {
         GoodsCatalogQueryPort catalog = new LazyGoodsMetadataQueryPortImpl(goods);
-        return new CatalogServiceImpl(menus, bindings, calendars, sessions, revisions, operation, restrictions,
+        return new CatalogServiceImpl(ports.menus(), calendars, sessions, revisions, operation, restrictions,
                 numbers -> stores.getObject().cards(numbers), catalog,
                 (entity, store, numbers) -> offers.getObject().getOffers(entity, store, numbers),
                 json, manager, Clock.systemUTC());
@@ -318,31 +309,28 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(MenuChannelBindingService.class)
-    MenuChannelBindingService menuChannelBindingService(MenuChannelBindingMapper bindings, MenuMapper menus,
-            MenuStoreMapper stores, ActionLogMapper actions, RequestIdempotencyPort idem,
+    MenuChannelBindingService menuChannelBindingService(MenuChannelBindingMapper bindings, ProductPorts ports,
+            ActionLogMapper actions, RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<MenuChannelAuthorityPort> authority) {
-        return new MenuChannelBindingServiceImpl(bindings, menus, stores, actions, idem, json, manager,
-                authority::getIfAvailable);
+        return new MenuChannelBindingServiceImpl(bindings, ports.menus(), actions, ReleasingIdempotency.wrap(idem),
+                json, manager, authority::getIfAvailable);
     }
 
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(MenuService.class)
-    MenuServiceImpl menuService(MenuMapper heads, MenuStoreMapper bindings, StorePolicyMapper policies,
-            MenuScheduleMapper weeks, MenuExceptionMapper exceptions,
-            MenuCategoryMapper categories, MenuItemMapper items, MenuItemSkuMapper skus,
-            MenuItemOptionGroupMapper itemGroups, ProductPorts ports, ObjectProvider<GoodsCatalogQueryPort> goods,
-            MenuContextMapper contexts, MenuChannelBindingMapper channels,
+    MenuServiceImpl menuService(StorePolicyMapper policies, ProductPorts ports,
+            ObjectProvider<GoodsCatalogQueryPort> goods, MenuChannelBindingMapper channels,
             ObjectProvider<MenuChannelAuthorityPort> channelAuthority,
             ActionLogMapper actions, RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
             CatalogCurrencyService currencies) {
-        return new MenuServiceImpl(heads, bindings, policies, actions, idem, publisher, json, manager,
-                Clock.systemUTC(), weeks, exceptions, new MenuCompositionSource(categories, items, skus, itemGroups,
-                        new LazyGoodsMetadataQueryPortImpl(goods), ports.options()), contexts, channels,
+        return new MenuServiceImpl(ports.menus(), policies, actions, ReleasingIdempotency.wrap(idem), publisher, json,
+                manager, Clock.systemUTC(), new MenuCompositionSource(ports.menus(),
+                        new LazyGoodsMetadataQueryPortImpl(goods), ports.options()), channels,
                 channelAuthority::getIfAvailable, currencies);
     }
 

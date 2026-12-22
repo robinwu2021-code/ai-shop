@@ -247,8 +247,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     }
 
     Map<String, Object> line(String ref) {
-        String item = sql.queryForObject("SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c"
-                + " ON i.category_no=c.category_no WHERE c.menu_no=?", String.class, menu.number());
+        String item = sql.queryForObject("SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c"
+                + " ON i.category_no=c.category_no WHERE c.catalog_no=?", String.class, menu.number());
         String goods = sql.queryForObject("SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
                 String.class, menu.skuNo());
         return Map.ofEntries(Map.entry("sourceLineRef", ref), Map.entry("menuNo", menu.number()),

@@ -294,8 +294,8 @@ final class FoodComplexDishNativeScenario {
                         .asString();
         String itemNo =
                 f.sql.queryForObject(
-                        "SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c ON"
-                                + " i.category_no=c.category_no WHERE c.menu_no=? AND i.goods_no=?",
+                        "SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c ON"
+                                + " i.category_no=c.category_no WHERE c.catalog_no=? AND i.goods_no=?",
                         String.class,
                         menu,
                         root.goods());

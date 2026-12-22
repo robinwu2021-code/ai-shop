@@ -2,6 +2,7 @@ package ai.neargo.shop.food.policy;
 
 import java.util.Set;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -10,52 +11,27 @@ import ai.neargo.shop.food.dto.MenuCompositionVO;
 import ai.neargo.shop.food.dto.MenuItemInput;
 import ai.neargo.shop.food.dto.MenuSkuPriceInput;
 import ai.neargo.shop.food.dto.MenuSkuRecipeInput;
-import ai.neargo.shop.food.entity.FnbMenuCategory;
-import ai.neargo.shop.food.entity.FnbMenuItem;
-import ai.neargo.shop.food.entity.FnbMenuItemOptionGroup;
-import ai.neargo.shop.food.entity.FnbMenuItemSku;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuCategoryMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuItemOptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuItemSkuMapper;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.GoodsFact;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-
-import tools.jackson.databind.ObjectMapper;
-
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Only the locked working definition is replaceable; external product facts are loaded before that
  * transaction.
  */
 public final class MenuCompositionSource {
-    private final ObjectMapper json = new ObjectMapper();
-    private final MenuCategoryMapper categories;
-    private final MenuItemMapper items;
-    private final MenuItemSkuMapper skus;
-    private final MenuItemOptionGroupMapper groups;
+    private final StoreMenuPort menus;
     private final GoodsCatalogQueryPort goods;
     private final OptionSpecPort options;
 
-    public MenuCompositionSource(
-            MenuCategoryMapper categories,
-            MenuItemMapper items,
-            MenuItemSkuMapper skus,
-            MenuItemOptionGroupMapper groups,
-            GoodsCatalogQueryPort goods,
-            OptionSpecPort options) {
-        this.categories = categories;
-        this.items = items;
-        this.skus = skus;
-        this.groups = groups;
+    public MenuCompositionSource(StoreMenuPort menus, GoodsCatalogQueryPort goods, OptionSpecPort options) {
+        this.menus = menus;
         this.goods = goods;
         this.options = options;
     }
@@ -113,129 +89,46 @@ public final class MenuCompositionSource {
     }
 
     /** Only structural interpretation is allowed during an owning publication transaction. */
-    public MenuCompositionVO readStructure(String entity, String number) {
-        return read(entity, number, null);
+    public MenuCompositionVO readStructure(MenuDrafts.Menu menu) {
+        return read(menu, null);
     }
 
-    public MenuCompositionVO read(String entity, String number, String currency) {
-        var categoryRows =
-                categories.selectList(
-                        Wrappers.<FnbMenuCategory>lambdaQuery()
-                                .eq(FnbMenuCategory::getEntityNo, entity)
-                                .eq(FnbMenuCategory::getMenuNo, number)
-                                .orderByAsc(
-                                        FnbMenuCategory::getSortNo,
-                                        FnbMenuCategory::getCategoryNo));
-        if (categoryRows.isEmpty()) return new MenuCompositionVO(List.of());
-        var categoryNos = categoryRows.stream().map(FnbMenuCategory::getCategoryNo).toList();
-        var itemRows =
-                items.selectList(
-                        Wrappers.<FnbMenuItem>lambdaQuery()
-                                .eq(FnbMenuItem::getEntityNo, entity)
-                                .in(FnbMenuItem::getCategoryNo, categoryNos)
-                                .orderByAsc(FnbMenuItem::getSortNo, FnbMenuItem::getMenuItemNo));
-        var itemNos = itemRows.stream().map(FnbMenuItem::getMenuItemNo).toList();
-        var skuRows =
-                itemNos.isEmpty()
-                        ? List.<FnbMenuItemSku>of()
-                        : skus.selectList(
-                                Wrappers.<FnbMenuItemSku>lambdaQuery()
-                                        .eq(FnbMenuItemSku::getEntityNo, entity)
-                                        .in(FnbMenuItemSku::getMenuItemNo, itemNos)
-                                        .orderByAsc(FnbMenuItemSku::getSkuNo));
-        var groupRows =
-                itemNos.isEmpty()
-                        ? List.<FnbMenuItemOptionGroup>of()
-                        : groups.selectList(
-                                Wrappers.<FnbMenuItemOptionGroup>lambdaQuery()
-                                        .eq(FnbMenuItemOptionGroup::getEntityNo, entity)
-                                        .in(FnbMenuItemOptionGroup::getMenuItemNo, itemNos)
-                                        .orderByAsc(FnbMenuItemOptionGroup::getSortNo));
-        var output =
-                categoryRows.stream()
-                        .map(
-                                category ->
-                                        new MenuCategoryInput(
-                                                category.getCategoryNo(),
-                                                category.getName(),
-                                                category.getSortNo(),
-                                                itemRows.stream()
-                                                        .filter(
-                                                                i ->
-                                                                        category.getCategoryNo()
-                                                                                .equals(
-                                                                                        i
-                                                                                                .getCategoryNo()))
-                                                        .map(
-                                                                item -> {
-                                                                    var selected =
-                                                                            skuRows.stream()
-                                                                                    .filter(
-                                                                                            s ->
-                                                                                                    item.getMenuItemNo()
-                                                                                                            .equals(
-                                                                                                                    s
-                                                                                                                            .getMenuItemNo()))
-                                                                                    .toList();
-                                                                    return new MenuItemInput(
-                                                                            item.getMenuItemNo(),
-                                                                            item.getGoodsNo(),
-                                                                            item.getSortNo(),
-                                                                            item.getEnabled(),
-                                                                            item.getSkuScope(),
-                                                                            selected.stream()
-                                                                                    .map(
-                                                                                            FnbMenuItemSku
-                                                                                                    ::getSkuNo)
-                                                                                    .toList(),
-                                                                            item.getOptionMode(),
-                                                                            groupRows.stream()
-                                                                                    .filter(
-                                                                                            g ->
-                                                                                                    item.getMenuItemNo()
-                                                                                                            .equals(
-                                                                                                                    g
-                                                                                                                            .getMenuItemNo()))
-                                                                                    .map(
-                                                                                            FnbMenuItemOptionGroup
-                                                                                                    ::getGroupNo)
-                                                                                    .toList(),
-                                                                            selected.stream()
-                                                                                    .filter(
-                                                                                            s ->
-                                                                                                    s
-                                                                                                                    .getRecipeNo()
-                                                                                                            != null)
-                                                                                    .map(
-                                                                                            s ->
-                                                                                                    new MenuSkuRecipeInput(
-                                                                                                            s
-                                                                                                                    .getSkuNo(),
-                                                                                                            s
-                                                                                                                    .getRecipeNo()))
-                                                                                    .toList(),
-                                                                            item.getPriceOverrides()
-                                                                                            == null
-                                                                                    ? null
-                                                                                    : json
-                                                                                            .readValue(
-                                                                                                    item
-                                                                                                            .getPriceOverrides(),
-                                                                                                    json.getTypeFactory()
-                                                                                                            .constructCollectionType(
-                                                                                                                    List
-                                                                                                                            .class,
-                                                                                                                    MenuSkuPriceInput
-                                                                                                                            .class)));
-                                                                })
-                                                        .toList()))
-                        .toList();
+    public MenuCompositionVO read(MenuDrafts.Menu menu, String currency) {
+        var output = menus.categories(menu.entityNo(), menu.menuNo()).stream()
+                .map(category -> new MenuCategoryInput(category.categoryNo(), category.name(), category.sortNo(),
+                        category.items().stream().map(item -> input(item,
+                                menu.priceCurrencies().getOrDefault(item.itemNo(), Map.of()))).toList()))
+                .toList();
         try {
             return currency == null ? MenuCompositionDefinitions.normalizeStructure(new MenuCompositionVO(output))
                     : MenuCompositionDefinitions.normalizeForCurrency(new MenuCompositionVO(output), currency);
         } catch (RuntimeException invalid) {
             throw new IllegalStateException("Invalid stored menu composition", invalid);
         }
+    }
+
+    private static MenuItemInput input(StoreMenuPort.Item item, Map<String, String> currencies) {
+        var selected = item.skus().stream().filter(StoreMenuPort.Sku::selected).toList();
+        return new MenuItemInput(item.itemNo(), item.goodsNo(), item.sortNo(), item.enabled(), item.skuScope(),
+                selected.stream().map(StoreMenuPort.Sku::skuNo).toList(), item.optionMode(), item.optionGroupNos(),
+                selected.stream().filter(sku -> sku.recipeNo() != null)
+                        .map(sku -> new MenuSkuRecipeInput(sku.skuNo(), sku.recipeNo())).toList(),
+                item.skus().stream().filter(sku -> sku.price() != null).map(sku -> new MenuSkuPriceInput(
+                        sku.skuNo(), sku.price(), currencies.get(sku.skuNo()))).toList());
+    }
+
+    /** 草稿行要存的改价币别：条目号 → SKU → 币别。 */
+    public static Map<String, Map<String, String>> priceCurrencies(MenuCompositionVO definition) {
+        var result = new TreeMap<String, Map<String, String>>();
+        for (var category : definition.categories()) {
+            for (var item : category.items()) {
+                if (item.skuPrices() != null) {
+                    item.skuPrices().forEach(price -> result.computeIfAbsent(item.menuItemNo(),
+                            number -> new TreeMap<>()).put(price.skuNo(), price.currency()));
+                }
+            }
+        }
+        return result;
     }
 
     public MenuCompositionVO replace(
@@ -273,78 +166,39 @@ public final class MenuCompositionSource {
                 }
             }
         }
-        groups.replaceDraftRows(entity, menu);
-        skus.replaceDraftRows(entity, menu);
-        items.replaceDraftRows(entity, menu);
-        categories.replaceDraftRows(entity, menu);
-        var result = new ArrayList<MenuCategoryInput>();
-        for (var category : definition.categories()) {
-            var row = new FnbMenuCategory();
-            row.setEntityNo(entity);
-            row.setMenuNo(menu);
-            row.setCategoryNo(
-                    category.categoryNo() == null ? BizKey.next("FMCA") : category.categoryNo());
-            row.setName(category.name());
-            row.setSortNo(category.sortNo());
-            categories.insert(row);
-            var children = new ArrayList<MenuItemInput>();
-            for (var item : category.items()) {
-                var dish = new FnbMenuItem();
-                dish.setEntityNo(entity);
-                dish.setCategoryNo(row.getCategoryNo());
-                dish.setMenuItemNo(
-                        item.menuItemNo() == null ? BizKey.next("FMIT") : item.menuItemNo());
-                dish.setGoodsNo(item.goodsNo());
-                dish.setEnabled(item.enabled());
-                dish.setSkuScope(item.skuScope());
-                dish.setOptionMode(item.optionMode());
-                dish.setSortNo(item.sortNo());
-                dish.setPriceOverrides(
-                        item.skuPrices() == null
-                                ? null
-                                : json.writeValueAsString(item.skuPrices()));
-                items.insert(dish);
-                for (String sku : item.skuNos()) {
-                    var selected = new FnbMenuItemSku();
-                    selected.setEntityNo(entity);
-                    selected.setMenuItemNo(dish.getMenuItemNo());
-                    selected.setSkuNo(sku);
-                    selected.setSelectionMode("EXPLICIT");
-                    selected.setRecipeNo(
-                            item.skuRecipes().stream()
-                                    .filter(r -> sku.equals(r.skuNo()))
-                                    .map(MenuSkuRecipeInput::recipeNo)
-                                    .findFirst()
-                                    .orElse(null));
-                    skus.insert(selected);
-                }
-                int order = 0;
-                for (String group : item.optionGroupNos()) {
-                    var selected = new FnbMenuItemOptionGroup();
-                    selected.setEntityNo(entity);
-                    selected.setMenuItemNo(dish.getMenuItemNo());
-                    selected.setGroupNo(group);
-                    selected.setSortNo(order++);
-                    groups.insert(selected);
-                }
-                children.add(
-                        new MenuItemInput(
-                                dish.getMenuItemNo(),
-                                item.goodsNo(),
-                                item.sortNo(),
-                                item.enabled(),
-                                item.skuScope(),
-                                item.skuNos(),
-                                item.optionMode(),
-                                item.optionGroupNos(),
-                                item.skuRecipes(),
-                                item.skuPrices()));
-            }
-            result.add(
-                    new MenuCategoryInput(
-                            row.getCategoryNo(), category.name(), category.sortNo(), children));
+        var numbered = new MenuCompositionVO(definition.categories().stream()
+                .map(category -> new MenuCategoryInput(
+                        category.categoryNo() == null ? BizKey.next("FMCA") : category.categoryNo(),
+                        category.name(), category.sortNo(), category.items().stream()
+                                .map(item -> new MenuItemInput(
+                                        item.menuItemNo() == null ? BizKey.next("FMIT") : item.menuItemNo(),
+                                        item.goodsNo(), item.sortNo(), item.enabled(), item.skuScope(),
+                                        item.skuNos(), item.optionMode(), item.optionGroupNos(), item.skuRecipes(),
+                                        item.skuPrices())).toList())).toList());
+        menus.replaceCategories(entity, store, menu, numbered.categories().stream()
+                .map(category -> new StoreMenuPort.Category(category.categoryNo(), category.name(),
+                        category.sortNo(), category.items().stream().map(MenuCompositionSource::row).toList()))
+                .toList());
+        return numbered;
+    }
+
+    private static StoreMenuPort.Item row(MenuItemInput item) {
+        var skus = new TreeMap<String, StoreMenuPort.Sku>();
+        for (String sku : item.skuNos()) {
+            skus.put(sku, new StoreMenuPort.Sku(sku, true, null, item.skuRecipes().stream()
+                    .filter(recipe -> sku.equals(recipe.skuNo())).map(MenuSkuRecipeInput::recipeNo)
+                    .findFirst().orElse(null)));
         }
-        return new MenuCompositionVO(result);
+        if (item.skuPrices() != null) {
+            for (var price : item.skuPrices()) {
+                var selected = skus.get(price.skuNo());
+                skus.put(price.skuNo(), new StoreMenuPort.Sku(price.skuNo(), selected != null, price.priceMinor(),
+                        selected == null ? null : selected.recipeNo()));
+            }
+        }
+        return new StoreMenuPort.Item(item.menuItemNo(), item.goodsNo(), item.sortNo(),
+                Boolean.TRUE.equals(item.enabled()), item.skuScope(), item.optionMode(), item.optionGroupNos(),
+                List.copyOf(skus.values()));
     }
 
     private static IllegalStateException invalidAuthority() {

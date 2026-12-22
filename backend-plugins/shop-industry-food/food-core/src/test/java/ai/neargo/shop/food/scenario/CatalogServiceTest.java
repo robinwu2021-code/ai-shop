@@ -40,8 +40,6 @@ import java.math.BigDecimal;
 import ai.neargo.shop.food.dto.WeekScheduleInput;
 import ai.neargo.shop.food.dto.SalesRestrictionEvaluationVO;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ServiceCalendarMapper;
 import ai.neargo.shop.food.policy.MenuPublicationDocuments;
@@ -136,12 +134,7 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
                     + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-            f.sql().execute("CREATE TABLE fnb_menu (" + common + "menu_no VARCHAR(32),name VARCHAR(64),"
-                    + "menu_type VARCHAR(16),timezone VARCHAR(64),valid_from DATE,valid_to DATE,priority INT,"
-                    + "exclusive_group VARCHAR(32),status VARCHAR(16),config_version BIGINT,published_revision" +
-                            "_no VARCHAR(32))");
-            f.sql().execute("CREATE TABLE fnb_menu_store (" + common + "menu_no VARCHAR(32),store_no VARCHAR(32),"
-                    + "override_revision_no VARCHAR(32))");
+            ProductTables.create(f.sql());
             f.sql().execute("CREATE TABLE fnb_service_calendar (" + common +
                     "calendar_no VARCHAR(32),store_no VARCHAR(32),"
                     + "local_date DATE,mode VARCHAR(16),intervals VARCHAR(255),policy_no VARCHAR(32))");
@@ -149,11 +142,10 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
                     + "buyer_no VARCHAR(32),device_no VARCHAR(32),token_hash BINARY(32),expires_at DATETIME(3),"
                     + "scope VARCHAR(255),store_no VARCHAR(32),table_no VARCHAR(32),revoked_at DATETIME(3))");
             for (String menu : List.of("M1", "M2")) {
-                f.sql().update("INSERT INTO fnb_menu(entity_no,menu_no,status,version) VALUES('E',?,'DRAFT',1)", menu);
-                f.sql().update("INSERT INTO fnb_menu_store(entity_no,menu_no,store_no) VALUES('E',?,'A')", menu);
+                ProductTables.menu(f.sql(), "E", "A", menu, "DRAFT");
             }
             var template = c.getBean(SqlSessionTemplate.class);
-            for (var type : List.of(MenuMapper.class, MenuStoreMapper.class, GuestSessionMapper.class,
+            for (var type : List.of(GuestSessionMapper.class,
                     ServiceCalendarMapper.class)) template.getConfiguration().addMapper(type);
             var snapshots = new HashMap<String, MenuPublicationSnapshot>();
             snapshots.put("M1", snapshot("M1", "POS", 0, null)); snapshots.put("M2", snapshot("M2", "POS", 0, null));
@@ -192,8 +184,7 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             var limits = new AtomicReference<>(new SalesRestrictionEvaluationVO(false, null, false, NOW, List.of()));
             when(restrictions.evaluate(anyString(), anyString(), anyString(), anyString(), anyString()))
                     .thenAnswer(a -> limits.get());
-            var service = new CatalogServiceImpl(template.getMapper(MenuMapper.class),
-                    template.getMapper(MenuStoreMapper.class),
+            var service = new CatalogServiceImpl(ProductTables.menus(template, json),
                     template.getMapper(ServiceCalendarMapper.class), template.getMapper(GuestSessionMapper.class),
                     revisions, operation, restrictions, stores, original, offerPort, json,
                     c.getBean(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
@@ -207,7 +198,7 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(result.items()).extracting(i -> i.menuItemNo()).containsExactly("IM1", "IM2");
             assertThat(result.items().getFirst().skus().getFirst().transactable()).isTrue();
             assertThat(result.items().getFirst().dish().presentation().displayName()).isEqualTo("Frozen display");
-            c.f.sql().update("UPDATE fnb_menu SET status='DISABLED' WHERE menu_no='M1'");
+            c.f.sql().update("UPDATE prd_store_catalog SET status='DISABLED' WHERE catalog_no='M1'");
             assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items()).hasSize(1);
         });
     }
@@ -411,7 +402,7 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
                                 PublicationDocuments.hash(json, doc), doc)), List.of());
         c.snapshots.put("M1", new MenuPublicationSnapshot(4, "MENU", "M1", 0, captured, base.skuFacts(),
                 base.goodsFacts(), null));
-        c.f.sql().update("UPDATE fnb_menu SET status='DISABLED' WHERE menu_no='M2'");
+        c.f.sql().update("UPDATE prd_store_catalog SET status='DISABLED' WHERE catalog_no='M2'");
     }
     @Test void prepaidStoreHidesAddonsButKeepsFlavorsAndRevisionIdentity() {
         var query = new CatalogQuery("POS", "DINE_IN", null);

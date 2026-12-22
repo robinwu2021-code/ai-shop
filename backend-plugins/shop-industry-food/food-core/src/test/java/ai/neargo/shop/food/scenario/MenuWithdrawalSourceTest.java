@@ -6,15 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.shop.food.dto.MenuVO;
 import ai.neargo.shop.food.dto.MenuWithdrawalSourceContracts;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
-import ai.neargo.shop.food.entity.FnbMenu;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.service.impl.MenuWithdrawalSourceServiceImpl;
@@ -39,22 +37,10 @@ class MenuWithdrawalSourceTest {
                 .run(
                         (context, fixture) -> {
                             var json = context.getBean(ObjectMapper.class);
-                            var menus = mock(MenuMapper.class);
-                            var stores = mock(MenuStoreMapper.class);
+                            var menus = mock(StoreMenuPort.class);
                             var revisions = mock(ConfigRevisionMapper.class);
                             var actions = mock(ActionLogMapper.class);
-                            var head = new FnbMenu();
-                            head.setEntityNo("E");
-                            head.setMenuNo("M");
-                            head.setName("Menu");
-                            head.setMenuType("TIME");
-                            head.setTimezone("UTC");
-                            head.setPriority(0);
-                            head.setStatus("DISABLED");
-                            head.setVersion(2L);
-                            head.setConfigVersion(1L);
-                            when(menus.selectOne(any())).thenReturn(head);
-                            when(stores.selectCount(any())).thenReturn(1L);
+                            when(menus.menu("E", "A", "M", false)).thenReturn(head("DISABLED"));
                             var publication = new FnbConfigRevision();
                             publication.setConfigKind("MENU");
                             publication.setConfigNo("M");
@@ -91,7 +77,6 @@ class MenuWithdrawalSourceTest {
                             var service =
                                     new MenuWithdrawalSourceServiceImpl(
                                             menus,
-                                            stores,
                                             revisions,
                                             actions,
                                             json,
@@ -102,9 +87,7 @@ class MenuWithdrawalSourceTest {
                             action.accept(
                                     new Fixture(
                                             service,
-                                            head,
                                             menus,
-                                            stores,
                                             revisions,
                                             actions,
                                             publication));
@@ -113,12 +96,15 @@ class MenuWithdrawalSourceTest {
 
     record Fixture(
             MenuWithdrawalSourceServiceImpl service,
-            FnbMenu head,
-            MenuMapper menus,
-            MenuStoreMapper stores,
+            StoreMenuPort menus,
             ConfigRevisionMapper revisions,
             ActionLogMapper actions,
             FnbConfigRevision publication) {}
+
+    private static StoreMenuPort.Head head(String status) {
+        return new StoreMenuPort.Head("E", "A", "M", "Menu", "TIME", "UTC", null, null, 0, null, status, List.of(),
+                List.of(), "{\"configVersion\":1,\"contexts\":[],\"priceCurrencies\":{}}", 2);
+    }
 
     MenuWithdrawalSourceContracts.Query query() {
         return new MenuWithdrawalSourceContracts.Query("E", "A", "M", "R1");
@@ -133,7 +119,7 @@ class MenuWithdrawalSourceTest {
                     assertThat(proof.data().previousContentHash())
                             .isEqualTo(f.publication().getContentHash());
                     assertThat(f.service().disposition(query()).headStatus()).isEqualTo("DISABLED");
-                    f.head().setStatus("DRAFT");
+                    when(f.menus().menu("E", "A", "M", false)).thenReturn(head("DRAFT"));
                     assertThat(f.service().disposition(query()).withdrawal()).isNull();
                     assertThatThrownBy(() -> f.service().capture(query()))
                             .isInstanceOf(RuntimeException.class);
@@ -158,14 +144,14 @@ class MenuWithdrawalSourceTest {
     void missingScopeUnknownStatusAndCorruptHistoricalPublicationNeverBecomeEmpty() {
         run(
                 f -> {
-                    f.head().setStatus("UNKNOWN");
+                    when(f.menus().menu("E", "A", "M", false)).thenReturn(head("UNKNOWN"));
                     assertThatThrownBy(() -> f.service().disposition(query()))
                             .isInstanceOf(RuntimeException.class);
-                    f.head().setStatus("DISABLED");
-                    when(f.stores().selectCount(any())).thenReturn(0L);
+                    when(f.menus().menu("E", "A", "M", false)).thenReturn(head("DISABLED"));
+                    when(f.menus().menu("E", "A", "M", false)).thenReturn(null);
                     assertThatThrownBy(() -> f.service().capture(query()))
                             .isInstanceOf(RuntimeException.class);
-                    when(f.stores().selectCount(any())).thenReturn(1L);
+                    when(f.menus().menu("E", "A", "M", false)).thenReturn(head("DISABLED"));
                     f.publication().setContentHash("f".repeat(64));
                     assertThatThrownBy(() -> f.service().capture(query()))
                             .isInstanceOf(RuntimeException.class);

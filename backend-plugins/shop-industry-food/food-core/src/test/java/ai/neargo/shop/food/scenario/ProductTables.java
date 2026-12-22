@@ -3,12 +3,20 @@ package ai.neargo.shop.food.scenario;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.product.mapper.IndustryCatalogSqlMapper;
 import ai.neargo.shop.product.mapper.StationRouteSqlMapper;
+import ai.neargo.shop.product.mapper.StoreMenuSqlMapper;
 import ai.neargo.shop.product.port.industry.IndustryGoodsPortImpl;
 import ai.neargo.shop.product.port.industry.OptionSpecPortImpl;
 import ai.neargo.shop.product.port.industry.StationRoutePortImpl;
+import ai.neargo.shop.product.port.industry.StoreMenuPortImpl;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.spi.product.industry.StationRoutePort;
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
+import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemSkuMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.CatalogScheduleMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.StoreCategoryMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
@@ -17,6 +25,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.regex.Pattern;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -31,7 +40,8 @@ public final class ProductTables {
     /** 由正式 DDL 生成的测试建表，H2 与 MySQL 都能执行。 */
     private static final Path SCHEMA = Path.of("../../../backend/shop-app/src/test/resources/schema-product-test.sql");
     private static final String[] TABLES = {"prd_goods", "prd_spec_dim", "prd_spec_value", "prd_spec_usage",
-        "prd_fulfillment_requirement"};
+        "prd_fulfillment_requirement", "prd_store_catalog", "prd_store_category", "prd_catalog_item",
+        "prd_catalog_item_sku", "prd_catalog_schedule"};
 
     private ProductTables() { }
 
@@ -87,6 +97,23 @@ public final class ProductTables {
                 + "VALUES(?,'GOODS',?,?,'OPTION','',?)", entity, goods, group, sort);
     }
 
+    /** 直接塞一份餐牌草稿；status 取 DRAFT、PUBLISHED、DISABLED。 */
+    public static void menu(JdbcTemplate sql, String entity, String store, String menu, String status) {
+        sql.update("INSERT INTO prd_store_catalog(entity_no,store_no,catalog_no,catalog_version_no,stage,name,"
+                + "catalog_type,timezone,priority,order_sources,fulfillments,status,published_at,frozen_content) "
+                + "VALUES(?,?,?,?,'DRAFT','Menu','TIME','UTC',0,'[]','[]',?,?,?)", entity, store, menu, "D-" + menu,
+                "DISABLED".equals(status) ? status : "ENABLED",
+                "PUBLISHED".equals(status) ? LocalDateTime.of(2026, 10, 1, 0, 0) : null,
+                "{\"configVersion\":0,\"contexts\":[],\"priceCurrencies\":{}}");
+    }
+
+    public static StoreMenuPort menus(SqlSessionTemplate template, ObjectMapper json) {
+        return new StoreMenuPortImpl(mapper(template, StoreCatalogMapper.class),
+                mapper(template, StoreCategoryMapper.class), mapper(template, CatalogItemMapper.class),
+                mapper(template, CatalogItemSkuMapper.class), mapper(template, CatalogScheduleMapper.class),
+                mapper(template, StoreMenuSqlMapper.class), json);
+    }
+
     public static OptionSpecPort options(SqlSessionTemplate template, ObjectMapper json) {
         return new OptionSpecPortImpl(mapper(template, SpecDimMapper.class), mapper(template, SpecValueMapper.class),
                 mapper(template, SpecUsageMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json);
@@ -120,6 +147,11 @@ public final class ProductTables {
 
         @Bean StationRoutePort stationRoutePort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
             return new StationRoutePortImpl(mapper(template, StationRouteSqlMapper.class));
+        }
+
+        @Bean StoreMenuPort storeMenuPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
+                ObjectMapper json) {
+            return menus(template, json);
         }
 
         @Bean DishProfiles dishProfiles(IndustryGoodsPort goods, ObjectMapper json) {

@@ -185,10 +185,11 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
     }
-    /** 这家店目录的最新一版（不论生效与否）：目录号与当前版本号取它 */
+    /** 这家店目录的最新一版（不论生效与否）：目录号与当前版本号取它。有 catalog_type 的是行业餐牌，不算 */
     private PrdStoreCatalog latest(String entity, String store) {
         return catalogs.selectOne(Wrappers.<PrdStoreCatalog>lambdaQuery().eq(PrdStoreCatalog::getTenantNo, "MAIN")
                 .eq(PrdStoreCatalog::getEntityNo, entity).eq(PrdStoreCatalog::getStoreNo, store)
+                .isNull(PrdStoreCatalog::getCatalogType)
                 .orderByDesc(PrdStoreCatalog::getVersionNo).last("LIMIT 1"));
     }
 

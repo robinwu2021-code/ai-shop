@@ -288,7 +288,9 @@ final class FoodChannelVerticalMenuFixture {
                                 "section",
                                 "COMPOSITION",
                                 "version",
-                                f.sql.queryForObject("SELECT version FROM fnb_menu WHERE menu_no=?", Long.class, menu),
+                                f.sql.queryForObject("SELECT version FROM prd_store_catalog "
+                                                + "WHERE catalog_no=? AND stage='DRAFT'",
+                                        Long.class, menu),
                                 "categories",
                                 List.of(
                                         Map.of(

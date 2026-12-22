@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -25,13 +26,9 @@ import ai.neargo.shop.food.dto.PublicationSnapshot;
 import ai.neargo.shop.food.dto.RecipePublicationSnapshot;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbGuestSession;
-import ai.neargo.shop.food.entity.FnbMenu;
-import ai.neargo.shop.food.entity.FnbMenuStore;
 import ai.neargo.shop.food.entity.FnbServiceCalendar;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ServiceCalendarMapper;
 import ai.neargo.shop.food.policy.CatalogPolicy;
 import ai.neargo.shop.food.policy.DiningMeasurementPolicy;
@@ -90,8 +87,7 @@ import java.util.stream.Stream;
  * again.
  */
 public class CatalogServiceImpl implements CatalogService {
-    private final MenuMapper menus;
-    private final MenuStoreMapper bindings;
+    private final StoreMenuPort menus;
     private final ServiceCalendarMapper calendars;
     private final GuestSessionMapper sessions;
     private final ConfigRevisionService revisions;
@@ -145,8 +141,7 @@ public class CatalogServiceImpl implements CatalogService {
     private record Selected(ConfigRevisionContentVO revision, MenuPublicationSnapshot body) {}
 
     public CatalogServiceImpl(
-            MenuMapper menus,
-            MenuStoreMapper bindings,
+            StoreMenuPort menus,
             ServiceCalendarMapper calendars,
             GuestSessionMapper sessions,
             ConfigRevisionService revisions,
@@ -159,7 +154,6 @@ public class CatalogServiceImpl implements CatalogService {
             PlatformTransactionManager manager,
             Clock clock) {
         this.menus = menus;
-        this.bindings = bindings;
         this.calendars = calendars;
         this.sessions = sessions;
         this.revisions = revisions;
@@ -179,8 +173,7 @@ public class CatalogServiceImpl implements CatalogService {
      * Embedded callers can use their existing full directory without a duplicate implementation.
      */
     public CatalogServiceImpl(
-            MenuMapper menus,
-            MenuStoreMapper bindings,
+            StoreMenuPort menus,
             ServiceCalendarMapper calendars,
             GuestSessionMapper sessions,
             ConfigRevisionService revisions,
@@ -194,7 +187,6 @@ public class CatalogServiceImpl implements CatalogService {
             Clock clock) {
         this(
                 menus,
-                bindings,
                 calendars,
                 sessions,
                 revisions,
@@ -319,45 +311,8 @@ public class CatalogServiceImpl implements CatalogService {
             return new CatalogVO(
                     store, query.orderSource(), query.fulfillment(), at, List.of(), List.of());
         }
-        var heads =
-                DataScopeContext.executeWithoutScope(
-                        () ->
-                                read.execute(
-                                        tx -> {
-                                            var bound =
-                                                    bindings.selectList(
-                                                            Wrappers.<FnbMenuStore>lambdaQuery()
-                                                                    .eq(
-                                                                            FnbMenuStore
-                                                                                    ::getEntityNo,
-                                                                            entity)
-                                                                    .eq(
-                                                                            FnbMenuStore
-                                                                                    ::getStoreNo,
-                                                                            store));
-                                            if (bound.stream()
-                                                    .anyMatch(
-                                                            b ->
-                                                                    b.getOverrideRevisionNo()
-                                                                            != null)) {
-                                                throw BizException.of(ErrorCode.CONFLICT);
-                                            }
-                                            if (bound.isEmpty()) return List.<FnbMenu>of();
-                                            return menus.selectList(
-                                                    Wrappers.<FnbMenu>lambdaQuery()
-                                                            .eq(FnbMenu::getEntityNo, entity)
-                                                            .in(
-                                                                    FnbMenu::getMenuNo,
-                                                                    bound.stream()
-                                                                            .map(
-                                                                                    FnbMenuStore
-                                                                                            ::getMenuNo)
-                                                                            .toList())
-                                                            .ne(FnbMenu::getStatus, "DISABLED")
-                                                            .orderByAsc(FnbMenu::getMenuNo));
-                                        }));
         var selected = new ArrayList<Selected>();
-        for (var head : heads) {
+        for (String menuNo : menus.activeMenuNos(entity, store)) {
             ConfigRevisionContentVO revision;
             try {
                 revision =
@@ -365,7 +320,7 @@ public class CatalogServiceImpl implements CatalogService {
                                 entity,
                                 store,
                                 "MENU",
-                                head.getMenuNo(),
+                                menuNo,
                                 at.atOffset(ZoneOffset.UTC));
             } catch (BizException missing) {
                 if (missing.errorCode() == ErrorCode.NOT_FOUND) continue;
@@ -374,7 +329,7 @@ public class CatalogServiceImpl implements CatalogService {
             if (revision == null
                     || revision.publication() == null
                     || !"MENU".equals(revision.publication().configKind())
-                    || !head.getMenuNo().equals(revision.publication().configNo())
+                    || !menuNo.equals(revision.publication().configNo())
                     || !"EFFECTIVE".equals(revision.publication().status())
                     || revision.publication().revision() < 1
                     || revision.publication().effectiveAt() == null
@@ -384,7 +339,7 @@ public class CatalogServiceImpl implements CatalogService {
                 throw new IllegalStateException("Invalid effective menu revision");
             }
             MenuPublicationDocuments.validate(
-                    json, head.getMenuNo(), revision.definitionSnapshot());
+                    json, menuNo, revision.definitionSnapshot());
             var body = json.readValue(revision.definitionSnapshot(), MenuPublicationSnapshot.class);
             var frozen = body.menu();
             var definition = frozen.definition();

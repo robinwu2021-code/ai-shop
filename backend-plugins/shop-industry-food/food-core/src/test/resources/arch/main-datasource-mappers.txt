@@ -25,16 +25,7 @@ FoodMappers.java#CloseRunMapper
 FoodMappers.java#CoreLineAllocationMapper
 FoodMappers.java#CoreOrderBindingMapper
 FoodMappers.java#GuestSessionMapper
-FoodMappers.java#MenuCategoryMapper
 FoodMappers.java#MenuChannelBindingMapper
-FoodMappers.java#MenuContextMapper
-FoodMappers.java#MenuExceptionMapper
-FoodMappers.java#MenuItemMapper
-FoodMappers.java#MenuItemOptionGroupMapper
-FoodMappers.java#MenuItemSkuMapper
-FoodMappers.java#MenuMapper
-FoodMappers.java#MenuScheduleMapper
-FoodMappers.java#MenuStoreMapper
 FoodMappers.java#ModifierComponentMapper
 FoodMappers.java#ModifierMapper
 FoodMappers.java#OrderBatchMapper

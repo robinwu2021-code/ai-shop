@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.food.dto.PublicationMarketContext;
@@ -122,10 +123,10 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     private final Supplier<MenuChannelAuthorityPort> channelAuthority;
     private final MenuChannelBindingMapper channelBindings;
     /** 门店上架的菜单（交易库）；排他菜单冲突检查先取菜单号再查行业库的发布修订。 */
-    private ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper menuStores;
+    private StoreMenuPort storeMenus;
 
-    public ConfigRevisionServiceImpl withMenuStores(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper menuStores) {
-        this.menuStores = menuStores;
+    public ConfigRevisionServiceImpl withStoreMenus(StoreMenuPort storeMenus) {
+        this.storeMenus = storeMenus;
         return this;
     }
 
@@ -496,7 +497,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
             OffsetDateTime effective) {
         var candidate = json.readValue(document, MenuPublicationSnapshot.class).menu();
         if (candidate.definition().config().exclusiveGroup() == null) return;
-        var menus = menuStores.activeMenuNos(entity, store);
+        var menus = storeMenus.activeMenuNos(entity, store);
         var timeline = menus.isEmpty() ? List.<FnbConfigRevision>of()
                 : revisions.menuTimeline(entity, menus).stream().filter(r -> inStore(r, store)).toList();
         if (timeline.size() > 10000) throw BizException.of(ErrorCode.CONFLICT);

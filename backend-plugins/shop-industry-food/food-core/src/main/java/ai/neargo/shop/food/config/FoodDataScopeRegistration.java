@@ -38,16 +38,7 @@ public final class FoodDataScopeRegistration implements DataScopeRegistrar {
         registry.register("fnb_check_cart_item", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_station", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_sales_restriction", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_menu_context", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_menu_channel_binding", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_menu_category", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_menu_item", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_menu_item_sku", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_menu_item_option_group", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_menu", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_menu_store", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_menu_schedule", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("fnb_menu_exception", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_bundle", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_bundle_group", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("fnb_bundle_choice", Map.of(ScopeDim.MERCHANT, "entity_no"));

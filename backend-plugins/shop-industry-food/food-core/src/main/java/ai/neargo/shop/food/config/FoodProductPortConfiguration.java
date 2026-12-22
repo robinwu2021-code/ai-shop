@@ -4,6 +4,7 @@ import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.spi.product.industry.StationRoutePort;
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -19,8 +20,8 @@ import tools.jackson.databind.ObjectMapper;
 class FoodProductPortConfiguration {
     @Bean
     ProductPorts productPorts(ObjectProvider<IndustryGoodsPort> goods, ObjectProvider<OptionSpecPort> options,
-            ObjectProvider<StationRoutePort> routes) {
-        return new ProductPorts(goods, options, routes);
+            ObjectProvider<StationRoutePort> routes, ObjectProvider<StoreMenuPort> menus) {
+        return new ProductPorts(goods, options, routes, menus);
     }
 
     @Bean
