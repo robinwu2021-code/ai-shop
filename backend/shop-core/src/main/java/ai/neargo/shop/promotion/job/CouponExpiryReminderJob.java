@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Component;
 
 /**
- * 券到期提醒，由任务系统触发，默认停用。调度和租约由 JobRunner 承担。
+ * 券与次卡到期提醒，由任务系统触发，默认停用。调度和租约由 JobRunner 承担。
  *
  * <p>功能开关在运行时判，不放进 {@code @ConditionalOnProperty}：排期已经进了库，
  * 关掉功能时如果连 bean 都没有，调度器会每天报一次「找不到任务」。
@@ -39,7 +39,7 @@ public class CouponExpiryReminderJob implements JobHandler {
     /** 生产进程是 UTC：2 点就是台北上午 10 点。这条会响手机，不能排在夜里 */
     @Bean
     public JobDeclaration couponExpiryReminderDeclaration() {
-        return new JobDeclaration(name(), "券到期提醒", "到期前几天给持券会员发站内消息；漏跑的下一轮补上",
+        return new JobDeclaration(name(), "券与次卡到期提醒", "到期前几天给持券、持次卡的会员发站内消息；漏跑的下一轮补上",
                 "shop-core", "0 0 2 * * *", false, 600, 900, true, true);
     }
 
