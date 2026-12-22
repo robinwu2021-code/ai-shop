@@ -632,7 +632,6 @@ GET	/biz/brand/marketing/cost-rules	/biz/management/brands/{brandNo}/marketing/c
 GET	/biz/brand/marketing/cost-statements	/biz/management/brands/{brandNo}/marketing/cost-statements
 GET	/biz/brand/marketing/coupon-issues	/biz/management/brands/{brandNo}/marketing/coupon-issues
 GET	/biz/brand/marketing/coupons	/biz/management/brands/{brandNo}/marketing/coupons
-POST	/biz/campaign/toggle	/biz/campaign/{campaignNo}/toggle
 GET	/biz/coupon	/biz/coupons/{couponNo}
 GET	/biz/coupon-redeem	/biz/coupon-redeem/{redeemCode}
 GET	/biz/group	/biz/group/{groupNo}
@@ -651,9 +650,6 @@ POST	/mp/group-request/confirm	/mp/group-request/{requestNo}/confirm
 GET	/mp/group-request/detail	/mp/group-request/{requestNo}
 POST	/mp/group-request/interest	/mp/group-request/{requestNo}/interest
 GET	/mp/group-request/price-history	/mp/group-request/{requestNo}/price-history
-POST	/ops/campaign/archive	/ops/campaigns/{campaignNo}/archive
-POST	/ops/campaign/toggle	/ops/campaigns/{campaignNo}/toggle
-POST	/ops/campaign/unarchive	/ops/campaigns/{campaignNo}/unarchive
 POST	/ops/coupon/archive	/ops/coupons/{couponNo}/archive
 POST	/ops/coupon/budget	/ops/coupons/{couponNo}/budget
 POST	/ops/coupon/issue	/ops/coupons/{couponNo}/issue

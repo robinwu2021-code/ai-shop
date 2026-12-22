@@ -166,6 +166,38 @@ export interface OpsPromoCoupon {
   status: string;
   /** 风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见 */
   flags: string[];
+  /** 只对这家门店生效；空 = 全主体 */
+  storeNo?: string | null;
+  /** 开始时间（毫秒）；长期活动为空 */
+  startAt?: number | null;
+  /** 结束时间（毫秒）；长期活动为空 */
+  endAt?: number | null;
+  /** 圈定的商品条数 */
+  goodsCount?: number;
+  /** 圈定的类目条数。与 `goodsCount` 都为 0 = 不限商品 */
+  categoryCount?: number;
+}
+
+/**
+ * 运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4）。
+ * 认不出的组合回 `null`，页面显示原值。
+ */
+export type OpsActivityType =
+  | "FULL_CUT" | "QTY_CUT" | "DIRECT_CUT" | "FLASH" | "BUY_GIFT"
+  | "COUPON" | "GROUP" | "CUTOFF" | "COMBO" | "FISSION";
+
+export function opsActivityTypeOf(a: Pick<OpsPromoActivity, "triggerType" | "benefitType">): OpsActivityType | null {
+  if (a.triggerType === "GROUP") return "GROUP";
+  if (a.triggerType === "CUTOFF") return "CUTOFF";
+  if (a.triggerType === "FISSION") return "FISSION";
+  if (a.triggerType === "COMBO" || a.benefitType === "COMBO") return "COMBO";
+  if (a.benefitType === "COUPON") return "COUPON";
+  if (a.benefitType === "GIFT") return "BUY_GIFT";
+  if (a.benefitType === "PRICE") return "FLASH";
+  if (a.benefitType === "CUT") {
+    return a.triggerType === "AMOUNT" ? "FULL_CUT" : a.triggerType === "QTY" ? "QTY_CUT" : "DIRECT_CUT";
+  }
+  return null;
 }
 
 /** 平台活动的报名门槛（原型 s29「报名门槛」「类目」「城市」） */
@@ -295,6 +327,8 @@ export interface OpsEnrollment {
 export interface OpsPromoActivity {
   /** 活动号 */
   activityNo: string;
+  /** 给人看的单号；历史数据可能没有 */
+  documentNo?: string | null;
   /** 所属商家 */
   entityNo: string;
   /** 商家名 */
@@ -328,6 +362,14 @@ export interface OpsPromoActivity {
   endedReason: string | null;
   /** 风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见 */
   flags: string[];
+  /** 只在这家门店生效；空 = 这个商家的全部门店 */
+  storeNo?: string | null;
+  /** 起止时间（毫秒）。长期、周期活动没有 */
+  startAt?: number | null;
+  endAt?: number | null;
+  /** 圈了几件商品、几个类目；都是 0 = 全部商品 */
+  goodsCount?: number;
+  categoryCount?: number;
 }
 
 export type { EarningContext, EarningRule, EarningRulePage, EarningChange, EarningCalculation, OrderEarningInspection, EarningCategory } from "../points-earning";

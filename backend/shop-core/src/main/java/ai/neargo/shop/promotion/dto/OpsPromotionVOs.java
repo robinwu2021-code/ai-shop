@@ -39,20 +39,18 @@ public final class OpsPromotionVOs {
      *                      {@code ALWAYS_ON_FREE_CUT} 常驻 + 无门槛 + 直减（每一单都减，最容易被薅，置顶）
      * @param quotaReleased 被关单退回的份数（P4）。{@code quotaUsed} 已经不含它们 ——
      *                      这个数让运营知道「真实卖出」与「曾经被占过」差多少
+     * @param storeNo       只对这家门店生效；空 = 全主体
+     * @param startAt       开始时间（毫秒）；长期活动为空
+     * @param endAt         结束时间（毫秒）；长期活动为空
+     * @param goodsCount    圈定的商品条数
+     * @param categoryCount 圈定的类目条数。与 {@code goodsCount} 都为 0 = 不限商品
      */
     public record OpsActivityVO(String activityNo, String entityNo, String entityName,
                                 String name, String triggerType, String benefitType,
                                 String scheduleType, Integer quota, int quotaUsed,
                                 Long budgetMinor, long budgetUsedMinor, int audienceCount,
                                 String status, String endedReason, List<String> flags,
-                                int quotaReleased, String documentNo) {
-        public OpsActivityVO(String activityNo, String entityNo, String entityName,
-                                String name, String triggerType, String benefitType,
-                                String scheduleType, Integer quota, int quotaUsed,
-                                Long budgetMinor, long budgetUsedMinor, int audienceCount,
-                                String status, String endedReason, List<String> flags,
-                                int quotaReleased) { this(activityNo, entityNo, entityName, name, triggerType, benefitType, scheduleType, quota, quotaUsed, budgetMinor, budgetUsedMinor, audienceCount, status, endedReason, flags, quotaReleased, null); }
-        public OpsActivityVO withDocumentNo(String number) { return new OpsActivityVO(activityNo, entityNo, entityName, name, triggerType, benefitType, scheduleType, quota, quotaUsed, budgetMinor, budgetUsedMinor, audienceCount, status, endedReason, flags, quotaReleased, number); }
-
+                                int quotaReleased, String storeNo, Long startAt, Long endAt,
+                                int goodsCount, int categoryCount, String documentNo) {
     }
 }
