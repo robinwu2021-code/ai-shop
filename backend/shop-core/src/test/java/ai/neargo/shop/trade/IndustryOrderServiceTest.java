@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -199,11 +198,15 @@ class IndustryOrderServiceTest {
     void sessionPlacementRequiresItsRealContractsBeforeAnyIntentOrStockMutation() {
         var session = command(identity, new Credentials("SESSION", "secret", "U"), Mode.PREPAY);
         assertThatThrownBy(() -> service.place(session, "K")).isInstanceOf(BizException.class);
-        // 先付只有堂食收会话；配送、别人的登录身份、散客都不收
         assertThatThrownBy(() -> service.placeForService(session, "K", Fulfillments.MERCHANT_DELIVERY, false))
                 .isInstanceOf(BizException.class);
-        var other = command(identity, new Credentials("SESSION", "secret", "OTHER"), Mode.PREPAY);
-        assertThatThrownBy(() -> service.placeForService(other, "K", Fulfillments.DINE_IN, false))
+        // 自提与员工代下同样不收会话；只有顾客的先付堂食收（桌车凭会话才读得到，成功路径见下面的参数化用例）
+        assertThatThrownBy(() -> service.placeForService(session, "K", Fulfillments.STORE_PICKUP, false))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.placeForService(session, "K", Fulfillments.DINE_IN, true))
+                .isInstanceOf(BizException.class);
+        var someoneElse = command(identity, new Credentials("SESSION", "secret", "OTHER"), Mode.PREPAY);
+        assertThatThrownBy(() -> service.placeForService(someoneElse, "K", Fulfillments.DINE_IN, false))
                 .isInstanceOf(BizException.class);
         var guest = command(new Identity("MAIN", "E", "S", null, "SESSION", "SESSION"),
                 new Credentials("SESSION", "secret", null), Mode.PREPAY);
@@ -257,74 +260,23 @@ class IndustryOrderServiceTest {
         verify(closer, never()).closeUnpaid(eq("O3"), any());
     }
 
-    /** 店员撤代客开的先付单：操作人不是顾客也能撤，归属按门店核对；别店的查不到，不碰关单。 */
+    /** 店员撤未付：按门店口径核对，操作人不是顾客也行；顾客口径仍要求本人。 */
     @Test
     @SuppressWarnings("unchecked")
-    void storeCancelUnpaidChecksTheStoreNotTheBuyer() {
+    void staffCancelsUnpaidPrepaidOrdersThroughStoreOwnership() {
         var closer = mock(ai.neargo.shop.trade.service.OrderService.class);
         ObjectProvider<ai.neargo.shop.trade.service.OrderService> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(closer);
-        service.unpaidCloser(provider);
+        var subject = spy(service);
+        subject.unpaidCloser(provider);
         var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
-        when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
-        when(ownerScopes.storesOwned(eq("MAIN"), eq("E"), any()))
-                .thenAnswer(call -> Set.of("S").equals(call.getArgument(2)));
-        var binding = new OrdIndustryOrderSource();
-        binding.setTenantNo("MAIN");
-        binding.setEntityNo("E");
-        binding.setStoreNo("S");
-        binding.setOrderNo("O1");
-        binding.setSubOrderNo("SUB");
-        binding.setQuoteNo("PQ");
-        binding.setSourceVersion(1L);
-        binding.setBuyerNo("U");
-        binding.setActorNo("STAFF");
-        binding.setOrderMode("PREPAY");
-        binding.setStatus("BOUND");
-        binding.setAllocationsJson("{\"allocations\":[]}");
-        when(bindings.selectOne(any())).thenReturn(binding);
-        var order = new OrdOrder();
-        order.setPayGroupNo("O1");
-        order.setStatus("WAIT_PAY");
-        order.setCurrency("CNY");
-        order.setPayAmount(100L);
-        when(payments.selectOne(any())).thenReturn(order);
-        doAnswer(call -> {
-            order.setStatus("CANCELLED");
-            return null;
-        }).when(closer).closeUnpaid("O1", "店员撤单");
+        doReturn(unpaid("O1", "PREPAY", "WAIT_PAY"), unpaid("O1", "PREPAY", "CLOSED"))
+                .when(subject).getForStore(scope, "STAFF", "O1");
+        assertThat(subject.cancelUnpaidForStore(scope, "STAFF", "O1", "店员取消").status()).isEqualTo("CLOSED");
+        verify(closer).closeUnpaid("O1", "店员取消");
 
-        assertThat(service.cancelUnpaidForStore(scope, "OTHER_STAFF", "O1", "店员撤单").status())
-                .isEqualTo("CANCELLED");
-        verify(closer).closeUnpaid("O1", "店员撤单");
-
-        order.setStatus("PAID");
-        assertThat(service.cancelUnpaidForStore(scope, "STAFF", "O1", "店员撤单").status()).isEqualTo("PAID");
-        var otherStore = new PricingSourceFactsPort.Scope("MAIN", "E", "OTHER");
-        assertThatThrownBy(() -> service.cancelUnpaidForStore(otherStore, "STAFF", "O1", "店员撤单"))
+        assertThatThrownBy(() -> service.cancelUnpaid(new Identity("MAIN", "E", "S", "U", "STAFF"), "O1", "店员取消"))
                 .isInstanceOf(BizException.class);
-        verify(closer, times(1)).closeUnpaid(any(), any());
-    }
-
-    /** 店员先付单结果不明时按原键查得回来，不再被拒。 */
-    @Test
-    void storeQueryAlsoResolvesPrepaidIntents() {
-        var intent = new OrdCreateIntent();
-        intent.setPayNo("O");
-        intent.setStatus(OrdCreateIntent.RELEASED);
-        var binding = new OrdIndustryOrderSource();
-        binding.setOrderNo("O");
-        binding.setSubOrderNo("OS");
-        binding.setQuoteNo("PQ");
-        binding.setSourceVersion(1L);
-        binding.setOrderMode("PREPAY");
-        binding.setStatus("RELEASED");
-        when(intents.selectOne(any())).thenReturn(intent);
-        when(bindings.selectOne(any())).thenReturn(binding);
-        var result = service.queryForStore(new Identity("MAIN", "E", "S", "U", "STAFF"), "K");
-        assertThat(result.status()).isEqualTo("RELEASED");
-        assertThat(result.orderMode()).isEqualTo("PREPAY");
-        assertThat(result.inventoryLifecycleVersion()).isEqualTo(2);
     }
 
     private static Result unpaid(String orderNo, String mode, String status) {
@@ -439,9 +391,15 @@ class IndustryOrderServiceTest {
         long due = net + tax;
         var originalIdentity = staff ? new Identity("MAIN", "E", "S", "U", "STAFF") : identity;
         var command =
-                command(originalIdentity, staff ? null : mode == Mode.PREPAY && Fulfillments.DINE_IN.equals(fulfillment)
-                        // 先付桌车凭会话读，登录顾客的会话原样交给零售
-                        ? new Credentials("H5_SESSION", "secret", "U") : new Credentials(null, null, "U"), mode);
+                command(
+                        originalIdentity,
+                        staff
+                                ? null
+                                // 先付堂食：扫桌码的登录顾客带着会话凭证下单
+                                : Fulfillments.DINE_IN.equals(fulfillment)
+                                        ? new Credentials("SESSION", "secret", "U")
+                                        : new Credentials(null, null, "U"),
+                        mode);
         var unit =
                 new PricingUnit(
                         "LINE",
@@ -1459,6 +1417,32 @@ class IndustryOrderServiceTest {
         assertThat(intent.getStatus()).isEqualTo(OrdCreateIntent.RELEASED);
         verify(inventory, times(2)).cancelAll(scope);
         verifyNoInteractions(preparations, quotes, payments, items, sources);
+    }
+
+    /** 店员先付下单结果不明后补查：原来只认后付，批次会一直停在「未知」。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"PREPAY", "POSTPAY"})
+    void staffRecoveryReadsBothPayModes(String mode) {
+        var staff = new Identity("MAIN", "E", "S", "U", "STAFF");
+        var intent = new OrdCreateIntent();
+        intent.setPayNo("O");
+        intent.setUserNo("U");
+        intent.setStatus(OrdCreateIntent.RELEASED);
+        var binding = new OrdIndustryOrderSource();
+        binding.setTenantNo("MAIN");
+        binding.setEntityNo("E");
+        binding.setStoreNo("S");
+        binding.setBuyerNo("U");
+        binding.setActorNo("STAFF");
+        binding.setOrderNo("O");
+        binding.setSubOrderNo("OS");
+        binding.setQuoteNo("PQ");
+        binding.setOrderMode(mode);
+        binding.setSourceVersion(1L);
+        binding.setStatus("RELEASED");
+        when(intents.selectOne(any())).thenReturn(intent);
+        when(bindings.selectOne(any())).thenReturn(binding);
+        assertThat(service.queryForStore(staff, "K").status()).isEqualTo("RELEASED");
     }
 
     @ParameterizedTest

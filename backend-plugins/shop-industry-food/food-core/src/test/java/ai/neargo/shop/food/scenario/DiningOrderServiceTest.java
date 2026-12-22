@@ -90,7 +90,6 @@ import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.SkuIdentityFact;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
-import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -1772,56 +1771,6 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 店员撤单走门店口径：交给零售的是门店与操作人，不是顾客身份。 */
-    private static void retailCancelsForStore(Context c) {
-        var db = c.fixture.sql();
-        when(c.core.cancelUnpaidForStore(any(), anyString(), anyString(), anyString())).thenAnswer(call -> {
-            outside();
-            db.update("UPDATE core_owner_document_fixture SET receipt=REPLACE(receipt,"
-                    + "'\"status\":\"WAIT_PAY\"','\"status\":\"CANCELLED\"') WHERE order_no=?",
-                    call.getArgument(2, String.class));
-            return new ObjectMapper().readValue(db.queryForObject(
-                    "SELECT receipt FROM core_owner_document_fixture WHERE order_no=?", String.class,
-                    call.getArgument(2, String.class)), IndustryOrderPort.Result.class);
-        });
-    }
-
-    /** 自提车绑定时已关：撤单后批次作废、限量放回，车不重开。 */
-    @Test
-    void customerCancelsOwnUnpaidPickupAndTheQuotaComesBack() {
-        run(c -> {
-            var batch = c.service.customerPlace("A", BUYER, request(), "PICKUP-CANCEL").batchNo();
-            retailCancels(c, new AtomicReference<>());
-
-            assertThat(c.service.customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
-
-            var db = c.fixture.sql();
-            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("CANCELLED");
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
-                    .isEqualByComparingTo("0");
-            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("CLOSED");
-        });
-    }
-
-    /** 没人撤、零售到期自己关了单：轮询把自提批次也收掉。 */
-    @Test
-    void unpaidPickupIsVoidedByTheSweepAfterRetailClosesIt() {
-        run(c -> {
-            var chain = chain(c);
-            c.service.customerPlace("A", BUYER, request(), "PICKUP-EXPIRE");
-            var db = c.fixture.sql();
-            db.update("UPDATE core_owner_document_fixture SET receipt=REPLACE(receipt,"
-                    + "'\"status\":\"WAIT_PAY\"','\"status\":\"CANCELLED\"')");
-            db.update("UPDATE fnb_order_batch SET updated_at='2026-10-23 11:00:00'");
-
-            chain.recovery().recoverDue(10);
-
-            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("CANCELLED");
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
-                    .isEqualByComparingTo("0");
-        });
-    }
-
     /** 同桌别人建的车：报价按提交人的会话认，不按建车人的。 */
     @Test
     void prepayTableCartIsPlacedByAnotherGuestOfTheTableUnderTheirOwnSession() {
@@ -1888,6 +1837,55 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(c.service.recoverOriginal("E", "A", number).status()).isEqualTo("CANCELLED");
             assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
                     .isEqualByComparingTo("0");
+        });
+    }
+
+    @Test
+    void unpaidPrepayPickupIsVoidedOnceRetailClosedAndItsQuotaReturnsWhileTheCartStaysClosed() {
+        run(c -> {
+            var chain = chain(c);
+            var db = c.fixture().sql();
+            var batch = c.service.customerPlace("A", BUYER, request(), "PICKUP-EXP").batchNo();
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("CLOSED");
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("2");
+            assertThat(c.service.unpaidPrepay("E", "A", batch).closed()).isFalse();
+
+            db.update("UPDATE core_owner_document_fixture SET receipt=REPLACE(receipt,"
+                    + "'\"status\":\"WAIT_PAY\"','\"status\":\"CANCELLED\"')");
+            db.update("UPDATE fnb_order_batch SET updated_at='2000-01-01 00:00:00'");
+            chain.recovery().recoverDue(10);
+
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("0");
+            // 自提的车绑定时已关，作废不重开
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("CLOSED");
+        });
+    }
+
+    @Test
+    void paidPrepayPickupIsLeftToItsSettlementBecauseStockMayStillBeHeld() {
+        run(c -> {
+            var chain = chain(c);
+            var db = c.fixture().sql();
+            var batch = c.service.customerPlace("A", BUYER, request(), "PICKUP-PAID").batchNo();
+            retailCounterCollected(c);
+            assertThat(c.service.unpaidPrepay("E", "A", batch)).isNull();
+            assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", null)).isZero();
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("BOUND");
+        });
+    }
+
+    @Test
+    void customerCancelsOwnUnpaidPrepayPickup() {
+        run(c -> {
+            var batch = c.service.customerPlace("A", BUYER, request(), "PICKUP-CANCEL").batchNo();
+            retailCancels(c, new AtomicReference<>());
+            assertThat(c.service.customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
+            assertThat(c.fixture.sql().queryForObject("SELECT reserved_qty FROM fnb_sales_restriction",
+                    BigDecimal.class)).isEqualByComparingTo("0");
+            assertThat(c.service.customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
         });
     }
 
@@ -2011,14 +2009,22 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             var db = c.fixture.sql();
             db.update("UPDATE fnb_check_cart SET fulfillment='DINE_IN'");
             var placed = c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "SC-1");
-            retailCancelsForStore(c);
+            var receipt = c.receipt().get();
+            when(c.core.cancelUnpaidForStore(any(), anyString(), anyString(), anyString())).thenAnswer(call -> {
+                outside();
+                return new IndustryOrderPort.Result(receipt.orderNo(), receipt.subOrderNo(), receipt.quoteNo(),
+                        "CANCELLED", receipt.currency(), receipt.payAmountMinor(), receipt.sourceVersion(),
+                        receipt.inventoryLifecycleVersion(), receipt.allocations());
+            });
             long version = db.queryForObject("SELECT version FROM fnb_order_batch", Long.class);
 
             var cancelled = c.service.staffCancel("E", "A", "STAFF", placed.batchNo(),
                     new CancelDiningOrderReq(version, "guest left"), "SC-CANCEL");
 
             assertThat(cancelled.status()).isEqualTo("CANCELLED");
-            verify(c.core).cancelUnpaidForStore(new Scope("MAIN", "E", "A"), "STAFF", "ORDER", "FOOD_STAFF_CANCEL");
+            // 零售的顾客口径要求操作人就是顾客，店员撤单走门店口径
+            verify(c.core).cancelUnpaidForStore(eq(new PricingSourceFactsPort.Scope("MAIN", "E", "A")), eq("STAFF"),
+                    eq("ORDER"), eq("FOOD_STAFF_CANCEL"));
             verify(c.core, never()).cancelUnpaid(any(), anyString(), anyString());
             verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
         });

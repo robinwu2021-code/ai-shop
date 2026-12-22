@@ -25,7 +25,6 @@ public interface IndustryOrderService {
     Result get(Identity identity, String orderNo);
 
     Result cancelUnpaid(Identity identity, String orderNo, String reason);
-
     Result cancelUnpaidForStore(Scope scope, String actorNo, String orderNo, String reason);
     Result getForStore(Scope scope, String actorNo, String orderNo);
 }

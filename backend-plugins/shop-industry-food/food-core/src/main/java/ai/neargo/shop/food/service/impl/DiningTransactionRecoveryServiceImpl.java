@@ -197,16 +197,16 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     }
 
     /**
-     * 先付堂食待付批次收尾（TDD-餐饮先付堂食 第 3a、5 步）：绑定后超过五分钟还待付的批次，逐个读零售一次——
+     * 先付待付批次收尾，堂食与自提（TDD-餐饮先付堂食 第 3a、5 步）：绑定后超过五分钟还待付的批次，逐个读零售一次——
      * 已关单的先取消结帐单（结帐模块），再作废批次、放限量、解锁车（下单模块）；已付的（店员当面收、顾客扫店员出的码，
-     * 没有结帐单走受理）由结帐模块受理、关车。一个没做成不挡后面的，下一轮重来。
+     * 没有结帐单走受理）由结帐模块受理、关车；自提付清的仍走结帐单，这里不管。一个没做成不挡后面的，下一轮重来。
      */
     private void reconcilePrepaid(LocalDateTime now) {
         try {
             for (var batch : sql(() -> batches.unpaidPrepaid(now.minus(CART_SUBMISSION_TIMEOUT), 50)))
                 reconcile(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "EXPIRED");
         } catch (RuntimeException unavailable) {
-            LOG.warn("FOOD prepaid dine-in reconcile skipped: {}", unavailable.toString());
+            LOG.warn("FOOD prepaid reconcile skipped: {}", unavailable.toString());
         }
     }
 
@@ -249,7 +249,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             checkout.cancelClosedUnpaid(entity, store, retail.paymentRootNo());
             return orders.expirePrepaid(entity, store, batchNo, action);
         } catch (RuntimeException later) {
-            LOG.warn("FOOD prepaid dine-in reconcile deferred: {} {}", batchNo, later.toString());
+            LOG.warn("FOOD prepaid reconcile deferred: {} {}", batchNo, later.toString());
             return false;
         }
     }

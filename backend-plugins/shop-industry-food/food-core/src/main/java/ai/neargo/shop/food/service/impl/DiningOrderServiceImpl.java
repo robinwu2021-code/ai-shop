@@ -1069,8 +1069,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if ("RELEASED".equals(result.status())) {
             if ("MERCHANT".equals(original.getActorRealm())
                     && (!original.getPayMode().equals(result.orderMode())
-                            || result.inventoryLifecycleVersion() != (prepaid(original) ? 2 : 3)))
-                throw conflict();
+                            || result.inventoryLifecycleVersion()
+                                    != ("POSTPAY".equals(original.getPayMode()) ? 3 : 2))) throw conflict();
             if (!Objects.equals(original.getQuoteRef(), result.quoteNo())
                     || original.getCartVersion() == null
                     || original.getCartVersion() != result.sourceVersion()
@@ -1500,12 +1500,20 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         var bound = binding(batch);
         if (bound == null) return null;
         var result = prepayRetail(batch, bound);
+        // 顾客自提付清由结帐单收尾（要等零售扣到库存才受理）；店员代下的外带没有结帐单，当面收清就从这里受理
+        if (result != null && "PAID".equals(result.status()) && !prepaidDineIn(batch)
+                && !"MERCHANT".equals(batch.getActorRealm())) return null;
         return result == null ? null
                 : new UnpaidPrepay(result.status(), bound.getPaymentRootNo(), bound.getStoreOrderNo());
     }
 
+    /** 零售订单建好了、还没付的先付单，堂食与自提都算。 */
     private static boolean unpaidPrepaid(FnbOrderBatch batch) {
-        return "BOUND".equals(batch.getStatus()) && prepaid(batch) && batch.getCheckNo() == null;
+        return "BOUND".equals(batch.getStatus()) && prepaid(batch);
+    }
+
+    private static boolean prepaid(FnbOrderBatch batch) {
+        return "PREPAY".equals(batch.getPayMode()) && batch.getCheckNo() == null;
     }
 
     /** 按下单时的身份读零售：员工代下的用门店口径，顾客下的用顾客（或匿名方）口径。 */
@@ -1522,8 +1530,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     }
 
     /**
-     * 没付的先付堂食、自提单作废（TDD-餐饮先付堂食 第 3a、3b 步）：批次 BOUND → CANCELLED 与 {@code DINING_ORDER_PLACED} 同一个事务；
-     * 提交后放限量（限量自己的事务）、解锁购物车；自提车绑定时已关，不重开，顾客重新点。没放成、没解成由各自的超时补做按批次状态收尾。
+     * 没付的先付单作废，堂食与自提（TDD-餐饮先付堂食 第 3a、3b 步）：批次 BOUND → CANCELLED 与 {@code DINING_ORDER_PLACED} 同一个事务；
+     * 提交后放限量（限量自己的事务）、解锁购物车；自提的车绑定时已关，不重开，预约时段的名额由时段补做按「车已关」放回。没放成、没解成由各自的超时补做按批次状态收尾。
      * 零售订单已关由调用方先读过；结帐单由结帐模块先取消。
      */
     @Override
@@ -1585,7 +1593,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         outside();
         buyer(access);
         CartInputPolicy.key(number);
-        // 只有下单的顾客本人能撤；先付堂食要求登录买家，所以按买家找
+        // 只有下单的顾客本人能撤；先付都要求登录买家，所以按买家找
         if (access.buyerNo() == null) throw missing();
         var batch = sql(() -> batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
                 .eq(FnbOrderBatch::getTenantNo, "MAIN")
@@ -1597,7 +1605,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     }
 
     /**
-     * 撤掉没付的先付堂食、自提单（第 3b 步）：零售先取消（关单、放库存与权益、发 {@code STORE_ORDER_CANCELLED}），
+     * 撤掉没付的先付单，堂食与自提（第 3b 步）：零售先取消（关单、放库存与权益、发 {@code STORE_ORDER_CANCELLED}），
      * 再取消结帐单（结帐模块）、作废批次（本模块）。零售已付就拒；已撤过的原样返回。
      */
     private DiningOrderBatchVO cancelUnpaidPrepay(FnbOrderBatch batch, String reason) {
@@ -1605,6 +1613,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (!unpaidPrepaid(batch)) throw conflict();
         var bound = binding(batch);
         if (bound == null) throw conflict();
+        // 员工代下的按门店口径撤：零售的顾客口径要求操作人就是顾客
         var result = "MERCHANT".equals(batch.getActorRealm())
                 ? orders().cancelUnpaidForStore(new Scope("MAIN", batch.getEntityNo(), batch.getStoreNo()),
                         batch.getOperatorNo(), bound.getPaymentRootNo(), reason)
@@ -1634,12 +1643,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         return cartSession == null ? access.buyerNo() : cartSession;
     }
 
-    private static boolean prepaid(FnbOrderBatch batch) {
-        return "PREPAY".equals(batch.getPayMode());
-    }
-
     private static boolean prepaidDineIn(FnbOrderBatch batch) {
-        return prepaid(batch) && "DINE_IN".equals(batch.getFulfillment());
+        return "PREPAY".equals(batch.getPayMode()) && "DINE_IN".equals(batch.getFulfillment());
     }
 
     private void validateDiningRoomFrozen(FnbOrderBatch batch, FnbCheckCart cart, Frozen frozen) {

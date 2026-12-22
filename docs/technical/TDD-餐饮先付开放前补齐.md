@@ -1,6 +1,6 @@
 # TDD-餐饮先付开放前补齐（T12）
 
-状态：已确认，开发中
+状态：已实现
 关联需求：[餐饮系统功能清单与代码对齐](design/餐饮系统-功能清单与代码对齐.md) §6 的 T12、[先付后吃流程核对](design/餐饮先付后吃-流程核对-2026-12-22.md) G1–G10
 上游设计：[TDD-餐饮先付堂食](TDD-餐饮先付堂食.md)、[TDD-餐饮付款后退菜退款](TDD-餐饮付款后退菜退款.md)
 创建：2026-12-22 · 最后更新：2026-12-22
@@ -43,12 +43,12 @@
 | `POST /ops/x/food/store-capability/get` | `SYSTEM_INDUSTRY_READ` | 新增。入参 `entityNo`、`storeNo` |
 | `POST /ops/x/food/store-capability/save` | `SYSTEM_INDUSTRY_UPDATE`，要 `Idempotency-Key` | 新增。入参再加 `prepayDineIn`、`prepayDiningMinutes`（1–1440）、`postpayDeferRetailOrder`、`version` |
 | `POST /biz/x/food/batch/create` | 不变 | 先付店可以送外带车；不收 `tableNo` |
-| `POST /biz/x/food/batch/list`、`/get`，顾客端批次返回 | 不变 | 多 `tableNo`、`amountMinor`、`currency`、`items[{title, quantity}]`；没有就不带 |
+| `POST /biz/x/food/batch/list`、`/get`，顾客端批次返回 | 不变 | 多 `tableNo`、`items[{title, quantity}]`；列表另多 `quotedAmountMinor`、`currency`，是下单时的金额，不是还欠多少。没有就不带 |
 
-两个平台端点都返回当前三项设定与 `version`。门店还没有营业设定时回 404：时区、日切这些要商家先设，平台不代填。
+两个平台端点都返回当前三项设定、商家设的 `payPolicy`（只读）与 `version`。门店还没有营业设定时回 404：时区、日切这些要商家先设，平台不代填。
 
 **错误码、权限码、库表、配置**：不变。能力仍存在 `ind_store_policy.capabilities`。
-**内部接口**：`/internal/trade/industry-orders` 增加顾客撤未付与店员撤未付；餐饮内部增加平台保存能力。
+**内部接口**：`/internal/trade/industry-orders` 增加顾客撤未付与店员撤未付；餐饮内部增加平台保存能力（`/internal/food/store-policy/trading-options/save`）。
 
 ### 零售：谁能带会话
 
@@ -65,7 +65,7 @@
 
 ### 自提未付
 
-撤单、超时扫描、店员当面收款后的受理，都从「先付堂食」改成「先付堂食或自提」。
+撤单、超时扫描都从「先付堂食」改成「先付堂食或自提」。店员代下的外带当面收清后从同一条补做受理；顾客自己下的自提付清后仍由结帐单收尾，因为要等零售扣到库存。
 自提车在下单成功时已经关了，作废后**不重新打开**，顾客重新点。堂食桌车照旧解锁。
 
 ### 先付店的菜单
@@ -106,3 +106,27 @@
 | AC10 | `DiningBatchQueryServiceTest`、`DiningBatchQueryApiTest`、`PocketContractShapeTest` |
 
 只跑上面这些和架构检查，不跑全量。
+
+## §6 对账二 · 设计 → 实现
+
+开发期间，v2 先合进了同样三处修正（`a33c567f6`：扫桌码放行会话、店员撤未付单、自提未付放限量）。合并时以那份为准，去掉重复的测试，只保留它没有的部分：店员外带先付、同桌别人提交、店员外带当面收清后受理。
+
+| 设计 | 实现 |
+|---|---|
+| 平台开关 | `OpsStoreCapabilityController`、`OpsStoreScope`（和异常单查询共用范围核对）、`StoreOperationServiceImpl#saveTradingOptions`、内部端点与远端客户端 |
+| 商家与平台各管各的能力 | `StoreTradingOptions#owns`、`StoreOperationServiceImpl#publish` |
+| 先付店菜单 | `PrepayCatalog`、`CatalogServiceImpl#readAt` |
+| 列表与详情字段 | `OrderedSummary`、`DiningBatchItemVO`、两个批次 VO、`DiningBatchQueryMapper` |
+| 店员外带先付 | `DiningOrderServiceImpl#staffPlace`、`IndustryOrderServiceImpl#placeForStore` |
+
+**偏差**：列表金额叫 `quotedAmountMinor`，不叫 `amountMinor`。列表读的是下单时冻结的内容，叫应收会被当成现在还欠的钱。
+
+**测试结果**（只跑直接相关的类，没跑全量）：
+
+- 宿主（MySQL）：`IndustryOrderServiceTest` 39 条、`InternalDiningRoomOrderEndpointTest` 与 `FoodPrepayCounterCollectionTest` 8 条，全部通过。
+- 餐饮：food-core 117 条、food-channel 3 条、food-web 63 条，全部通过，跳过 3 条；food-server 的内部接口测试通过。
+- `FoodArchitectureTest` 有 1 条没过，指的是 `DiningPostpayCheckout`，这次没改它，之前就这样。
+
+**没有验证**：接真零售从下单到出品的整条流程（宿主内嵌测试编不过，F5）、真实付款、真机打印。
+
+**还剩**：顾客自己下的自提单若由店员当面收款，批次不会受理（流程核对 G11）；运营端页面没做。

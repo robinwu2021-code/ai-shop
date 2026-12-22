@@ -142,10 +142,9 @@ public final class FoodMappers {
         List<FnbOrderBatch> acceptedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
                 @Param("limit") int limit);
 
-        /** 绑定了零售订单、还没付的先付堂食、自提批次（超时作废的候选），最久没动的在前。 */
+        /** 绑定了零售订单、还没付的先付批次，堂食与自提（超时作废的候选），最久没动的在前。 */
         @Select("SELECT entity_no,store_no,batch_no FROM fnb_order_batch WHERE status='BOUND' AND deleted=0 "
-                + "AND pay_mode='PREPAY' AND fulfillment IN ('DINE_IN','PICKUP') AND check_no IS NULL "
-                + "AND updated_at<#{before} "
+                + "AND pay_mode='PREPAY' AND check_no IS NULL AND updated_at<#{before} "
                 + "ORDER BY updated_at,id LIMIT #{limit}")
         List<FnbOrderBatch> unpaidPrepaid(@Param("before") LocalDateTime before, @Param("limit") int limit);
 
