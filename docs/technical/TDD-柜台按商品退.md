@@ -1,6 +1,6 @@
 # TDD-柜台按商品退
 
-状态：草稿
+状态：已实现，在分支 `claude/retail-c1-line-refund-24eef2`，未合入、未部署；Pocket 未接
 关联：[零售-任务清单](零售-任务清单.md) §3 T2.3、§23.3「按报价建的单整单退款后退券」；[TDD-零售柜台服务端算价](TDD-零售柜台服务端算价.md)；[TDD-订单改造C8-统一退款](TDD-订单改造C8-统一退款.md)
 创建：2026-12-22 · 最后更新：2026-12-22
 
@@ -152,8 +152,82 @@
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-实现后回填。
+带库测试连本机 MySQL 9（127.0.0.1:3306），2026-12-22 实跑。
+
+| AC | 测试方法 | 结果 |
+|---|---|---|
+| AC1、AC2、AC3 | `StoreOrderMysqlTest#t23LineRefundTakesTheLinesShareRestoresThoseUnitsAndTheRestCanFollow`：3 件 7000，分三次退 2300、2300、2400；每次只还一件；重放不多退不多还；金额给错回 `20011` | 通过 |
+| AC3 | `StoreOrderMysqlTest#t23RefundingTheRestByAmountAfterALineRefundRestoresOnlyWhatIsLeft`：按行退一件后按金额退完，整单归还只还剩下的一件 | 通过 |
+| AC2、AC3 | `StoreOrderRefundStockMysqlTest#lineRefundPutsBackThoseUnitsAtOnceAndTheFullRefundOnlyTheRest`：真实本地库存，可售 7 → 8 → 9 → 10 | 通过 |
+| AC2、AC3 | `StoreOrderRefundRemoteStockMysqlTest#lineRefundAsksTheServiceToRestoreThoseUnitsOfTheOriginalOrder`：向进销存客户端按原单回补一件，来源号带退款号；退完再补剩下的一件 | 通过 |
+| AC4 | `StoreOrderMysqlTest#t23LineRefundRefusesBadLinesAndQuantities`：别的单的行、件数 0、同一行两次回 `10400`；超过剩余、金额对不上回 `20011`；没付清回 `20024`；都不留退款记录、不动库存 | 通过 |
+| AC5 | 原有的 `StoreOrderMysqlTest#cashRefundsInPartsThenInFullRestoresStockAndReplaysByKey`，`StoreOrderRefundStockMysqlTest` 另三条，`StoreOrderRefundRemoteStockMysqlTest#fullRefundAsksTheServiceToRestoreTheOriginalOrder`：一行没改，照旧通过 | 通过 |
+| AC6 | `StoreOrderMysqlTest#t23LineRefundOnACardPaymentCountsAndRestoresOnlyWhenTheTerminalRefundSucceeds`：到终端执行期间件数为 0、库存没动、在途的一件占着；终端退成后记件数并归还 | 通过 |
+| AC7、AC8 | `StoreOrderMysqlTest#t23QuotedOrderGivesTheCouponBackOnlyWhenTheWholeOrderIsRefunded`：部分退后券仍被占，整单退完券退回，新报价带得上同一张券并建单 | 通过 |
+
+实现前这七条新测试先跑过一遍，都是红的：`StoreOrderMysqlTest` 的五条里零售单带行回 `10400`、预览不回行；两条库存测试在同一次运行里因写错筛选没跑到，实现后才第一次跑（没有单独的红）。
+
+**各测试类条数**（本分支）：
+
+| 测试类 | 条数 | 结果 |
+|---|---|---|
+| `StoreOrderMysqlTest` | 126（新增 5） | 全过 |
+| `StoreOrderRefundStockMysqlTest` | 4（新增 1） | 全过 |
+| `StoreOrderRefundRemoteStockMysqlTest` | 2（新增 1） | 全过 |
+| `IndustryServiceOrderMysqlTest` | 19 | 全过 |
+| `FoodPrepayCounterCollectionTest` | 5 | 全过 |
+| `StoreOrderSplitFlowTest` | 3 | 全过 |
+| `StoreOrderServiceImplIndustryCallerTest` | 6 | 全过 |
+| `BizEndpointPermTest` | 13 | 全过 |
+| `ArchitectureTest` | 35 | 2 条红，v2 上已知（`implsMustLiveInDedicatedPackage`、`serviceMustBeInterface`） |
+| `CoreIndustryNeutralTest` | 2 | 1 条红，v2 上已知 |
+| `FoodPaidOrderRefundTest` | 9 | 6 条红 |
+| `StoreOrderSplitCollectionTest` | 12 | 1 条红 |
+| `MerchantP0Test` | 6 | 1 条红 |
+
+`FoodPrepayCounterCollectionTest`、`StoreOrderSplitFlowTest`、`StoreOrderServiceImplIndustryCallerTest`、`CoreIndustryNeutralTest` 与最后三类是在把四个全限定类名改成 import 之前跑的（那次 `ArchitectureTest#noFullyQualifiedReferences` 多红一条，改后消掉）；改 import 之后重跑了前五类与 `IndustryServiceOrderMysqlTest`、`ArchitectureTest`。
+
+最后三类的红在未改动的 v2（`0011921ca`）上单跑结果相同，不是本次带来的：`FoodPaidOrderRefundTest` 是 H2 上 `StoreOrderRefundMapper#mark` 的数值越界，`StoreOrderSplitCollectionTest#byLineCoversDishesServiceChargeAndDiscount` 是 JSON 反序列化，`MerchantP0Test#saleCannotDownloadMemberRoster` 期望 `BIZ_ROLE_FORBIDDEN` 得到 `NOT_FOUND`。
+
+**没验证的**
+
+- 行业插件（美业、餐饮）的测试没跑：它们取本机仓库里已装的 `shop-core`，这次不 `mvn install`。主干里对行业单的闸门结果没变（`IndustryServiceOrderMysqlTest` 19 条全过）。
+- 进销存服务收到分次回补后的入帐没验（测试里服务客户端是替身）。读过服务端 `OriginalReservationRestoreServiceImpl`：按来源号去重、按原单累计不超过可回补量，支持分次。
+- 退券只用券的替身验过「何时调、调的是哪张单」；真实的券服务退回（`CouponUseService#giveBack`）没在这条链上跑。
+- 平台开关 `refund.return-coupon` 关掉时不退券，没写测试。
+- 刷卡退款失败或过期后的余额抵扣、订单已退款之后才记上件数不再归还，这两条沿用或新加的分支没有零售的专门用例。
+- 没起服务从接口走一遍；Pocket 没改。
 
 ## §6 对账二 · 设计 → 实现
 
-实现后回填。
+提交：`d8d93246a`（TDD）→ `452750371`（实现）→ `ee121d950`（测试）→ 文档与生成物。
+
+```
+ .../shop/trade/StoreOrderMysqlTest.java            | 162 +++++
+ .../StoreOrderRefundRemoteStockMysqlTest.java      |  24 +
+ .../shop/trade/StoreOrderRefundStockMysqlTest.java |  31 +
+ .../trade/api/biz/BizStoreOrderRefundController.java |   2 +-
+ .../shop/trade/service/StoreOrderRefundService.java  |   5 +-
+ .../trade/service/impl/CounterQuoteCoupons.java    |  30 +
+ .../shop/trade/service/impl/ServiceLineRefunds.java |  29 +-
+ .../shop/trade/service/impl/StoreOrderGate.java    |  11 +-
+ .../service/impl/StoreOrderRefundServiceImpl.java  |   2 +-
+ .../trade/service/impl/StoreOrderServiceImpl.java  |   3 +-
+ .../impl/StoreOrderSettlementServiceImpl.java      | 107 ++-
+```
+
+与 §2 模块设计逐行对得上，多出两处：`StoreOrderRefundServiceImpl` 改了一行注释；`CounterQuoteCoupons` 与结算服务用到报价 Mapper，生成物 `docs/technical/design/旧库调用清单.md` 跟着多一行、改一行，`docs/technical/README.md` 多登记这份 TDD。
+
+**偏差说明**
+
+- `CounterQuoteCoupons` 做成静态方法，不是 Spring 组件：`StoreOrderServiceImpl` 有多处测试手工装配，加一个必填的组件要逐个补；静态方法只用它已有的报价 Mapper 与券端口。
+- 结算服务里券端口、平台开关、报价 Mapper 用可缺省的注入：别的测试手工构造这个类时可以没有，没有就不退券。
+- 没有新接口，所以 `BizEndpointPermTest`、`ShopStoreMemberRoutes`、`docs/api/响应格式规范.md` 都没动。
+- 订单已是已退款之后才记上的件数不再归还（§2 第 3 点）是实现时补的，开工前的计划里没有。
+
+**遗留，没在这次做**
+
+- 同一张零售单既走过售后退货入库、又用统一退款退完时，整单归还不认售后已经还过的件数，会多还。这是原有行为，这次没改。
+- 整单退完不归还活动用量（取消会归还）。任务只说到券，没动。
+- 提交后退券失败只留错误日志，没有补做。
+- 按重量卖的行不能按件退；预览的 `lines` 里没有标出哪些行不能按件退。
