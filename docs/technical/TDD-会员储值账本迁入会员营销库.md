@@ -43,7 +43,7 @@ Q1、Q2、Q4、Q5、Q6 影响表和接口，要在开工前定。Q8、Q9 最晚�
 | AC18 | 查询 | `StoredValueQueryService` |
 | AC19 | 台湾可用 | 不再有 CNY 限制；金额按整元校验 |
 | AC20 | 餐饮、美业共用 | 只认门店订单，不认行业；行业不加接口 |
-| AC21 | 对账 | `StoredValueReconcileJob`；§2.7 |
+| AC21 | 对账 | `StoredValueReconcileJob`；§2.7、§2.11 |
 | AC22 | 撤销没用过的充值 | `recharge/reverse`；待 Q6 |
 
 **孤立项**：没有落点的 AC 无；挂不上 AC 的设计无。
@@ -131,9 +131,9 @@ Q1、Q2、Q4、Q5、Q6 影响表和接口，要在开工前定。Q8、Q9 最晚�
 
 | 表 | 第一期 | 结论 |
 |---|---|---|
-| `sv_account` | 建 | 改唯一键，见下 |
+| `sv_account` | 建 | 改唯一键，见下；加 `checked_at`、`check_status`，记最近一次对账（§2.11） |
 | `sv_lot` | 建 | 够用。去掉品牌列，加原始本金、原始赠金：按比例扣要用当初的比例，不能用剩余的 |
-| `sv_recharge` | 建 | 加 `payment_record_no`（对应 `ord_payment.record_no`）；去掉品牌、活动、额度列 |
+| `sv_recharge` | 建 | 加 `payment_record_no`（对应 `ord_payment.record_no`）；去掉品牌、活动、额度列；加索引 `(tenant_no, status, updated_at)` 给恢复任务用 |
 | `sv_voucher` | 建 | 加 `store_no`、`order_no`、`title`、`operator_no`、`currency`。它就是流水列表，不加就要跨库去拼 |
 | `sv_entry` | 建 | 不改 |
 | `sv_hold_allocation` | 建 | 只留意图号、批次、本金、赠金。[清理清单](./清理清单-不用的表-2026-12-15.md) 33 行把它列为不用的表，**要从那份清单移出** |
@@ -197,7 +197,7 @@ Flyway 按号顺序执行。如果 V10 先上线，再加 V8 会被拒绝或跳�
 - `/biz/payment/offline-records/…/correct`、`/void`、`/refund` 要**拒绝**这种行，否则钱作废了、余额还在。
 - 从收款记录开发票的入口（`OfflineRecordInvoiceSourcePortImpl`）要拒绝这种行（Q9）。
 
-**撤销**（Q6）：条件是这一批没有冻结、没用过。先在 n_member 扣回余额并写 `RECHARGE_REVERSE` 凭证，再在 n_trade 记冲正。
+**撤销**（Q6）：条件是这一批没有冻结、没用过。先在 n_member 扣回余额并写 `RECHARGE_REVERSE` 凭证，状态改为 `REVERSING`；再在 n_trade 记冲正，改为 `REVERSED`。中断由恢复任务补后一半。
 
 ### 2.5 储值付款与顾客确认
 
@@ -219,7 +219,7 @@ Flyway 按号顺序执行。如果 V10 先上线，再加 V8 会被拒绝或跳�
 
 | 出了什么事 | 结果 |
 |---|---|
-| ① 之后断了 | 恢复任务每 30 秒找占用超过 30 秒的意图，重做 ② |
+| ① 之后断了 | 恢复任务每 30 秒找停住超过 30 秒的意图，重做 ②（§2.11） |
 | ② 做成了，没收到回复 | 重做 ②，按收款尝试号查到已记，返回「收下」 |
 | 顾客连点两次 | 第二次看到意图不是待确认，直接返回当前结果 |
 | 两台收银机同时用一个账户 | 账户行锁排队，后一个余额不足就失败 |
@@ -262,7 +262,7 @@ Flyway 按号顺序执行。如果 V10 先上线，再加 V8 会被拒绝或跳�
 
 - **权限码不新增**，沿用 `pay:sv:*` 七个和 `biz:sv:refund`（`BizPerms` 110–116、232 行），在服务内判。名字里的 `pay` 不改，改了要重新授权。运营端的 `pay:stored-value:view`（`Perms` 238 行）删除。
 - **两个开关**，默认都关：`shop.stored-value.recharge-enabled` 管办理充值，`shop.stored-value.payment-enabled` 管付款。查询和退回不受开关影响。
-- **对账任务**每天一次，只报警不自动改：账户、批次、凭证三者相等；每行储值 `ord_payment` 对应一张扣款凭证；每张充值凭证对应一行收款；占用超过 10 分钟的。
+- **对账任务**每天一次，只报警不自动改：账户、批次、凭证三者相等；每行储值 `ord_payment` 对应一张扣款凭证；每张充值凭证对应一行收款。占用太久没做完的，由恢复任务随时报（§2.11）。
 
 ### 2.8 旧数据
 
@@ -355,20 +355,91 @@ POST /mp/stored-value/payment/confirm
 |---|---|---|---|---|
 | **1 清旧接口** | 删 93 个接口和它们独用的远程客户端、契约、端口；连锁模块去掉储值影响检查 | 删 `BizBrandStoredValueActivityController`、`BizBrandFinancialChangeController`、`BizStoredValue{Activity,BrandActivation,GovernanceCapability,Issuer,IssuerOperations,Migration,Policy,Report,Settlement,Wallet}Controller`；改 `BizStoredValueController`、`BizMemberScopeController`、`Chain*Impl`、`ShopStoreMemberRoutes` | Q2 | 还原提交 |
 | **2 建表和方案** | 6 张表、`ent_use_intent` 两处改动、方案 4 个接口 | 新增 `db/n_member/V8`、`V9`；`storedvalue/{entity,mapper}`、`StoredValuePlanService`；改 `ddl-target/07-n_member.sql` | Q1、Q4、Q5、Q6 | 空表留着，不影响旧功能 |
-| **3 充值** | 建单、收款、入账、撤销、恢复；人档合并时余额跟着走 | 新增 `StoredValueRechargeService`、`StoredValuePostingService`；改 `OfflineRecordServiceImpl`、`OfflinePaymentMapper`、`OfflineRecordInvoiceSourcePortImpl` | 2 | 关充值开关 |
+| **3 充值** | 建单、收款、入账、撤销、恢复；人档合并时余额跟着走 | 新增 `StoredValueRechargeService`、`StoredValuePostingService`、`StoredValueRecoveryJob`；改 `OfflineRecordServiceImpl`、`OfflinePaymentMapper`、`OfflineRecordInvoiceSourcePortImpl` | 2 | 关充值开关 |
 | **4 查询** | B 端 4 个、顾客端 3 个 | 新增 `StoredValueQueryService` | 3 | 还原提交 |
-| **5 付款** | 发起、确认、撤回、恢复；付清判断加储值来源 | 新增 `StoredValuePaymentService`、`StoredValueAllocationPolicy`、`StoredValueTenderPortImpl`；改 `StoreOrderSettlementServiceImpl`、`CollectionEntry`、`CollectionAttemptsImpl`、`ord_*` 列注释 | 3 | 关付款开关 |
+| **5 付款** | 发起、确认、撤回、恢复；付清判断加储值来源 | 新增 `StoredValuePaymentService`、`StoredValueAllocationPolicy`、`StoredValueTenderPortImpl`、`StoredValueConfirmExpireJob`；改 `StoreOrderSettlementServiceImpl`、`CollectionEntry`、`CollectionAttemptsImpl`、`ord_*` 列注释 | 3 | 关付款开关 |
 | **6 退回** | 退款加储值腿；未付清退回 | 新增 `StoredValueReturnPortImpl`；改 `StoreOrderRefundServiceImpl`、`OfflinePaymentMapper#refundSources`、`BizStoreOrderRefundController` | 5 | **不单独退回**，见下 |
-| **7 对账与收尾** | 对账任务；删余下的旧接口、旧端口、服务单里的储值分支、`pay-api` 储值契约；旧数据按 §2.8 处理 | 新增 `StoredValueReconcileJob`；改 `EntitlementServiceOrderServiceImpl`、`Perms` | 6、Q8 | 还原提交 |
+| **7 对账与收尾** | 对账任务；删三个旧任务（§2.11）、余下的旧接口、旧端口、服务单里的储值分支、`pay-api` 储值契约；旧数据按 §2.8 处理 | 新增 `StoredValueReconcileJob`；改 `EntitlementServiceOrderServiceImpl`、`Perms` | 6、Q8 | 还原提交 |
 | **8 界面** | Pocket：方案、充值、付款、退回（功能-18）；H5：确认页、余额页 | `ai-shop-bapp`；功能-13 所在的 H5 | 7、功能-13 | 隐藏入口 |
 
 - **第 1 步与账本无关**，Q2 定了就能先做，后面的改动会少很多。
 - **第 5、6 步必须一起上线**，不能出现能扣不能退。
 - 功能-19（餐饮、美业用储值）没有单独的后端步骤，第 8 步做完后逐个行业走一遍即可。
 
-**上线顺序**：现场核对（§2.8）→ 备份 → 有权限的账号建表 → 发后端，开关全关 → 需要时搬旧余额 → 对账通过 → 选一家店打开充值和付款 → 看几天对账 → 其他门店。
+**上线顺序**：现场核对（§2.8）→ 备份 → 有权限的账号建表 → 发后端，开关全关 → 启用定时任务（§2.11）→ 需要时搬旧余额 → 对账通过 → 选一家店打开充值和付款 → 看几天对账 → 其他门店。
 
 **有了真实余额以后怎么退回**：只能关掉充值开关，不能退回旧版本，旧版本不认识这些余额。**付款、退回和查询要一直开着**，否则顾客的钱用不了。这是整个方案的不可逆点，就在第一笔真实充值。
+
+### 2.11 定时任务
+
+用户 12-22 定：定时跑的都做成独立任务，由任务系统（`backend/job/`）按时间调 `POST /internal/job/{任务名}/run`。
+储值照此做：只写 `JobHandler` 和 `JobDeclaration`，**不加 `@Scheduled`，不自己起线程**。样例是 `OrderPointsRecoveryJob`。
+
+**新增三个，都归会员营销**
+
+| | `stored-value-recovery` | `stored-value-confirm-expire` | `stored-value-reconcile` |
+|---|---|---|---|
+| 做什么 | 把停在中间的充值、撤销充值、付款做完 | 顾客超时没确认的付款改为已过期 | 核对余额与凭证、凭证与收款，只报不改 |
+| 时间 | 每 30 秒，`0/30 * * * * *` | 每分钟，`45 * * * * *` | 每天 05:00，`0 0 5 * * *` |
+| 一次上限 | 充值、付款各 100 笔 | 200 笔 | 2000 个账户 |
+| 超时 / 持锁 | 60 秒 / 120 秒 | 50 秒 / 180 秒 | 600 秒 / 900 秒 |
+| 处理位置 | `n_member`：`sv_recharge.status`、`ent_use_intent.status`，按 `updated_at` 从旧到新 | `n_trade`：`ord_terminal_payment.status`、`expire_at` | `n_member`：`sv_account.checked_at`（新加） |
+| 日志 | 只记失败和状态变化 | 只记失败和状态变化 | 每次都记 |
+| 不跑会怎样 | **最严重**：顾客付了钱没到余额；余额一直冻着；订单已付清而余额没扣 | 不会错账。没人再碰的订单一直显示「等顾客确认」 | 账错了没人知道 |
+
+时间按东八区。处理位置就是业务行自己的状态和时间，不另建进度表，也不记在内存里；停几轮再跑，会从最旧的接着做。
+
+**`stored-value-recovery`**
+
+- 挑这几种，且 `updated_at` 已过 30 秒：充值单 `SUBMITTED`（重做记真钱和入账）、`REVERSING`（余额已扣回，补记收款冲正）；`source_type=STORED_VALUE_PAY` 且 `HELD` 的意图（重做 §2.5 的 ②③）。
+- 每笔单独做。失败就只更新这一行的 `updated_at`，让它排到后面，坏的一笔不会堵住别的。
+- 充值单收款确认已过 10 分钟、或意图过了有效期 10 分钟还没做完，本轮返回 `FAILED` 并写明笔数，运营端任务页会变红。**不等每天的对账才报**。
+- 和正在进行的请求撞上也没关系：两边抢同一行锁，后到的看到状态已变就返回。
+
+**`stored-value-confirm-expire`**
+
+- 只挑 `entry=STORED_VALUE`、`PENDING`、`expire_at` 已过的。先在订单锁内把收款尝试改成 `EXPIRED`，再把 `PREVIEWED` 的意图改成 `RELEASED`。
+- 意图已经是 `HELD` 的不在这里解冻：尝试过期后 ② 会答「不收」，由恢复任务放开。解冻只有一个地方做。
+- 改完尝试就断了，留下的意图没有冻结余额，确认时又会查有效期，所以无害。
+- **到期不靠这个任务才生效**。确认、发起新收款、取消订单时都先看 `expire_at`，过期的当场改掉。所以任务停了，收银员仍能换方式收款。
+- 现有的 `store-terminal-payment-recon` 只处理刷卡和收款码两种入口，不会碰储值。
+
+**`stored-value-reconcile`**
+
+- **账户**：挑 `checked_at` 早于今天的，从旧到新。一次读出余额、各批之和、凭证净额，比完写 `checked_at` 和 `check_status`（`OK` / `MISMATCH`）。一天做不完的，第二天先做剩下的；账户超过 2000 个再把时间改密。
+- **收款**：最近 7 天（到昨天为止），按门店、日期、业务类型，比较 `ord_payment` 和 `sv_voucher` 的笔数与金额。不等时再按单号逐笔找，跨零点的那种会在这一步消掉。这段每次整段重算，不需要记位置。
+- 有任何一处不一致就返回 `FAILED`，说明里写处数和前几个单号，明细进程序日志。账户不一致会每天报到改好为止；收款不一致报 7 天。停超过 7 天要手动触发，用参数 `days` 指定范围。
+- 不自动改账，也不因此停用账户。
+
+**不做成任务的**
+
+| 事 | 为什么 |
+|---|---|
+| 充值单建了没收款 | 没收钱，也没动余额，店员可以取消 |
+| 储值退回中断 | 退款腿存在 `ord_refund_obligation`（`state`、`next_attempt_at`），由交易域的 `store-terminal-payment-recon` 重做，一次 200 笔。**第 6 步起储值依赖它**，它停了储值退款会卡住 |
+| 余额到期 | 第一期余额不过期 |
+
+`store-terminal-payment-recon` 现在自己起线程每 30 秒跑，也能被任务系统调。它同样不合「只由任务系统触发」的口径，但归交易域，不在储值里改。
+统一时要先在任务系统里启用它，再去掉自带的线程；反过来会让刷卡、扫码和退款都没人补。
+
+**现有三个任务**
+
+| 任务 | 现在管什么 | 去向 | 归谁 |
+|---|---|---|---|
+| `stored-value-notification` | 每分钟发 `notify_stored_value_task` 里的微信订阅消息，来源是支付侧的旧事件 | **删**，先不启用。旧事件不会再来，第一期也不做消息。表按目标形态并入 `notify_message`、`notify_delivery` | 储值第 7 步删任务和写入方；表和以后的储值消息归通知，不再单设储值任务 |
+| `entitlement-recovery` | 四类加一类：充值、服务单退款、服务单使用、订单使用；活动送权益 B 线正在删 | **删**。充值、付款由 `stored-value-recovery` 接替，旧表不迁。其余几类也是调支付侧已删的代码，恢复不了 | 储值第 7 步。活动送权益归 B 线；次卡重做时自带恢复，归 K 线 |
+| `entitlement-target-refund` | 只管服务单退款，与上一个是同一段扫描，靠 `ord_service_refund_recovery_owner` 决定谁来做 | **删**，连同那张归属表。储值退回改走统一退款 | 储值第 7 步 |
+
+三个都把旧 `@Scheduled` 一起删掉，不必先改造。删之前在现场只读查一次未完成的旧单（`pmt_recharge_intent`、`ord_ent_service_order`、`ord_ent_order_use`），
+有就随 §2.8 逐笔处理，不能直接删任务了事。后两个任务的处理位置记在内存里，重启就从头扫，新任务不沿用。
+
+**上线**
+
+1. 三个新任务随第 3、5、7 步各自合入。任务首次登记时默认停用，要在运营端手动打开。
+2. 打开充值和付款开关**之前**，三个新任务和 `store-terminal-payment-recon` 都要手动跑通一次并启用。任务系统没部署好，储值就不能开放。
+3. 关掉充值、付款开关时，任务**不停**，已经开始的要做完。
+
+任务系统本身的部署（任务库、令牌、调度进程）不归储值，见会员营销任务清单 §9.5（代码-17）。
 
 ## §3 选型
 
@@ -420,7 +491,9 @@ POST /mp/stored-value/payment/confirm
 | AC21 | `StoredValueReconcileJobTest#reports_mismatch_without_fixing` | 单元 |
 | AC22 | `StoredValueRechargeServiceTest#reverse_only_untouched_lot` | 单元 |
 
-另外四条不对应 AC，但必须有：
+另外八条不对应 AC，但必须有：
+`StoredValueRecoveryJobTest#failed_row_moves_to_back_and_does_not_block_others`、`#reports_failed_when_stuck_over_ten_minutes`、
+`StoredValueConfirmExpireJobTest#expires_pending_and_leaves_held_to_recovery`、`StoredValueReconcileJobTest#continues_from_oldest_checked_account`、
 `StoredValuePaymentMysqlTest#recovery_finishes_each_interrupted_step`（三步各断一次）、
 `StoredValueAccountMysqlTest#person_merge_moves_lots_and_keeps_total`、
 `StoredValueAllocationPolicyTest#fifo_and_original_ratio_with_rounding`、
