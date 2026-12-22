@@ -11,5 +11,7 @@ public interface UnifiedOrderActivityPricingService {
     List<CampaignPort.AppliedActivity> candidates(String userNo, List<CampaignPort.MerchantAmount> groups);
     boolean commit(String userNo, String orderNo, CampaignPort.AppliedActivity selected);
     boolean commitPos(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String currency);
+    /** 柜台试算：这一组此刻能减多少，只读；不可用为 0。判据与 {@link #commitPos} 相同，只是不读订单、不占额度 */
+    long quotePos(String userNo, String activityNo, CampaignPort.MerchantAmount group, String currency);
     boolean release(PmtApply row);
 }

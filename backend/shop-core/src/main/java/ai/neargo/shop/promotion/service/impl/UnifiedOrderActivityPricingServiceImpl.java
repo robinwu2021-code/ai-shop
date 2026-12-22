@@ -109,6 +109,20 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
         return commit(userNo, orderNo, selected, currency);
     }
 
+    @Override
+    public long quotePos(String userNo, String activityNo, CampaignPort.MerchantAmount group, String currency) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            var head = head(activityNo, false);
+            if (head == null || head.getDraftSnapshot() == null || userNo == null || !flags.getActivity().isEnabled()
+                    || !"RUNNING".equals(head.getStatus()) || head.getArchivedAt() != null
+                    || !"ORDER".equals(head.getScene())
+                    || !participates(head, group.merchantNo(), group.storeNo())) return 0L;
+            var snapshot = snapshot(head);
+            long off = discount(snapshot.definition(), group, Instant.now(), currency);
+            return off > 0 && audience(snapshot, head.getEntityNo(), userNo) && capacity(head, userNo, off) ? off : 0L;
+        });
+    }
+
     private boolean commit(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String posCurrency) {
         return DataScopeContext.executeWithoutScope(() -> {
             var preflight = head(selected.activityNo(), false);

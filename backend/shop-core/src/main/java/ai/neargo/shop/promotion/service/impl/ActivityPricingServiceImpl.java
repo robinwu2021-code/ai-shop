@@ -95,14 +95,52 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             return new Use(applied.getApplyNo(), applied.getActivityVersionNo(),
                     lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), l.quantity())).toArray(), true);
         }
+        var eval = posEvaluate(head, entity, store, userNo, currency, lines);
+        if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
+        var market = eval.market(); var audience = eval.audience(); var goodsScopes = eval.goodsScopes();
+        var rules = eval.rules(); long[] weights = eval.weights(); long off = eval.off(); boolean itemOffer = eval.itemOffer();
+        String snapshot = counterJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
+                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
+                currency,goodsScopes.stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),rules,
+                head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),market.timeZone(),
+                entity,head.getStoreNo(),head.getQuota(),head.getBudgetMinor(),
+                audience.stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
+        var row = new PmtApply();
+        row.setTenantNo(tenant); row.setApplyNo(BizKey.next(BizKey.PROMO_APPLY)); row.setPromoType(PmtApply.ACTIVITY);
+        row.setPromoNo(activityNo); row.setActivityVersionNo(ActivityCommandDeduplicator.hash(snapshot)); row.setPosRuleSnapshot(snapshot);
+        row.setUserNo(userNo); row.setEntityNo(entity); row.setStoreNo(store); row.setOrderNo(orderNo);
+        row.setSubOrderNo(subOrderNo); row.setRedeemMode("POS_ORDER"); row.setAmountMinor(off);
+        row.setFunder(PmtCoupon.BY_MERCHANT); row.setAppliedAt(System.currentTimeMillis());
+        head.setQuotaUsed(Math.addExact(nz(head.getQuotaUsed()),1)); head.setBudgetUsedMinor(Math.addExact(nz(head.getBudgetUsedMinor()),off));
+        if (!head.hasQuotaLeft() || !head.hasBudgetLeft()) {
+            head.setStatus(PmtActivity.ENDED);
+            head.setEndedReason(!head.hasQuotaLeft() ? PmtActivity.ENDED_QUOTA : PmtActivity.ENDED_BUDGET);
+        }
+        if (activityMapper.updateById(head) != 1 || applyMapper.insert(row) != 1) throw posUnavailable();
+        posEffects.recordOrderDiscount(tenant,activityNo,row.getApplyNo(),entity,store,off,currency,Instant.ofEpochMilli(row.getAppliedAt()));
+        return new Use(row.getApplyNo(),row.getActivityVersionNo(),weights,!itemOffer);
+    }
+
+    private static BizException posUnavailable() { return BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE); }
+
+    /** 柜台求值的结果与留痕要用的规则事实 */
+    private record PosEval(long off, long[] weights, boolean itemOffer, MarketPort.MarketBrief market,
+            List<PmtActivityAudience> audience, List<PmtActivityGoods> goodsScopes,
+            List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> rules) {}
+
+    /** 商家活动在这一车上减多少：{@link #apply}（扣量）与 {@link #evaluate}（只读）共用。不可用返回 null */
+    private PosEval posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
+            List<Line> lines) {
+        String activityNo = head.getActivityNo();
         var market = posMarkets.find(posMerchants.marketOf(entity)).filter(m -> m.enabled() && currency.equals(m.currency()))
-                .orElseThrow(ActivityPricingServiceImpl::posUnavailable);
+                .orElse(null);
+        if (market == null) return null;
         var audience = scopes.audience(List.of(activityNo));
         if (!entity.equals(head.getEntityNo()) || head.getStoreNo() != null && !store.equals(head.getStoreNo())
                 || !PmtActivity.OWNER_MERCHANT.equals(head.getOwner())
                 || !head.isActiveAt(System.currentTimeMillis(), ZoneId.of(market.timeZone()))
-                || !head.hasQuotaLeft() || head.budgetLeft() < expectedMinor || !audienceHits(audience, entity, userNo)) {
-            throw posUnavailable();
+                || !head.hasQuotaLeft() || !audienceHits(audience, entity, userNo)) {
+            return null;
         }
         var goodsScopes = scopes.goods(List.of(activityNo));
         var rules = scopes.rules(activityNo).stream().map(ActivityServiceImpl::readParams).toList();
@@ -138,31 +176,40 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         else if ("COMBO".equals(head.getBenefitType())) {
             var combo = comboHit(head,group);
             off = combo == null || combo.points() != 0 ? 0 : combo.off();
-        } else throw posUnavailable();
-        if (expectedMinor != off) throw posUnavailable();
-        String snapshot = counterJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
-                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
-                currency,goodsScopes.stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),rules,
-                head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),market.timeZone(),
-                entity,head.getStoreNo(),head.getQuota(),head.getBudgetMinor(),
-                audience.stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
-        var row = new PmtApply();
-        row.setTenantNo(tenant); row.setApplyNo(BizKey.next(BizKey.PROMO_APPLY)); row.setPromoType(PmtApply.ACTIVITY);
-        row.setPromoNo(activityNo); row.setActivityVersionNo(ActivityCommandDeduplicator.hash(snapshot)); row.setPosRuleSnapshot(snapshot);
-        row.setUserNo(userNo); row.setEntityNo(entity); row.setStoreNo(store); row.setOrderNo(orderNo);
-        row.setSubOrderNo(subOrderNo); row.setRedeemMode("POS_ORDER"); row.setAmountMinor(off);
-        row.setFunder(PmtCoupon.BY_MERCHANT); row.setAppliedAt(System.currentTimeMillis());
-        head.setQuotaUsed(Math.addExact(nz(head.getQuotaUsed()),1)); head.setBudgetUsedMinor(Math.addExact(nz(head.getBudgetUsedMinor()),off));
-        if (!head.hasQuotaLeft() || !head.hasBudgetLeft()) {
-            head.setStatus(PmtActivity.ENDED);
-            head.setEndedReason(!head.hasQuotaLeft() ? PmtActivity.ENDED_QUOTA : PmtActivity.ENDED_BUDGET);
-        }
-        if (activityMapper.updateById(head) != 1 || applyMapper.insert(row) != 1) throw posUnavailable();
-        posEffects.recordOrderDiscount(tenant,activityNo,row.getApplyNo(),entity,store,off,currency,Instant.ofEpochMilli(row.getAppliedAt()));
-        return new Use(row.getApplyNo(),row.getActivityVersionNo(),weights,!itemOffer);
+        } else return null;
+        // 预算不够这一单减的，等同不可用（建单时期望金额 = off，与原来「预算 < 期望金额」同判）
+        if (head.budgetLeft() < off) return null;
+        return new PosEval(off, weights, itemOffer, market, audience, goodsScopes, rules);
     }
 
-    private static BizException posUnavailable() { return BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE); }
+    @Override
+    public ai.neargo.shop.spi.marketing.PosActivityPort.Offer evaluate(String tenant, String entity, String store,
+            String userNo, String currency, String activityNo, List<Line> lines) {
+        var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+                .eq(PmtActivity::getTenantNo, tenant).eq(PmtActivity::getActivityNo, activityNo));
+        if (head == null || head.getArchivedAt() != null) return null;
+        if (head.getDraftSnapshot() != null) {
+            // 新模型的整单活动：按整单商品额算，与单品活动不同用（建单时同判，见 apply）
+            if (lines.stream().anyMatch(l -> l.quantity() == 0)) return null;
+            long[] amounts = lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), l.quantity())).toArray();
+            long off = unifiedOrders.quotePos(userNo, activityNo, new CampaignPort.MerchantAmount(entity,
+                    java.util.Arrays.stream(amounts).sum(), lines.stream().mapToInt(Line::quantity).sum(), store), currency);
+            return off <= 0 ? null : new ai.neargo.shop.spi.marketing.PosActivityPort.Offer(activityNo, head.getName(),
+                    off, amounts, true);
+        }
+        var eval = posEvaluate(head, entity, store, userNo, currency, lines);
+        return eval == null || eval.off() <= 0 ? null : new ai.neargo.shop.spi.marketing.PosActivityPort.Offer(
+                activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer());
+    }
+
+    @Override
+    public List<String> running(String tenant, String entity, String store) {
+        return activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery().eq(PmtActivity::getTenantNo, tenant)
+                .eq(PmtActivity::getEntityNo, entity).eq(PmtActivity::getStatus, PmtActivity.RUNNING)
+                .isNull(PmtActivity::getArchivedAt)
+                .and(w -> w.isNull(PmtActivity::getStoreNo).or().eq(PmtActivity::getStoreNo, store))
+                .orderByAsc(PmtActivity::getActivityNo)).stream().map(PmtActivity::getActivityNo).toList();
+    }
 
     private void currentCounterReads() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()

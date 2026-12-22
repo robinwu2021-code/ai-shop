@@ -21,6 +21,12 @@ import java.util.Map;
  */
 public interface ActivityPricingService {
     Set<String> itemOffers(String tenant, List<String> activityNos);
+    /** 柜台试算的只读求值，见 {@link ai.neargo.shop.spi.marketing.PosActivityPort#evaluate} */
+    ai.neargo.shop.spi.marketing.PosActivityPort.Offer evaluate(String tenant, String entity, String store,
+            String userNo, String currency, String activityNo,
+            List<ai.neargo.shop.spi.marketing.PosActivityPort.Line> lines);
+    /** 本店进行中的活动号，见 {@link ai.neargo.shop.spi.marketing.PosActivityPort#running} */
+    List<String> running(String tenant, String entity, String store);
     Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo,
             String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines);
 
