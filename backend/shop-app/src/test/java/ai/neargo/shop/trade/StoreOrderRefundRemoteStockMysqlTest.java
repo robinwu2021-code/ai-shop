@@ -80,6 +80,18 @@ class StoreOrderRefundRemoteStockMysqlTest {
                 "SRF" + order, order, List.of(new InventoryReservationApi.Line(null, null, "SKU-A", "S1", 1, null)))));
     }
 
+    /** 离线补传的单没向服务占过库存，服务上没有原单可回补：按行退、退完都不去要 */
+    @Test
+    void offlineImportedOrderAsksTheServiceForNothing() {
+        String order = StoreOrderRefundStockMysqlTest.offlineSale(orders, "G26-REMOTE", 2);
+        StoreOrderRefundStockMysqlTest.pay(cash, order, 5000);
+        StoreOrderRefundStockMysqlTest.refundLine(refunds, jdbc, order, 1, "G26-REMOTE-0001");
+        StoreOrderRefundStockMysqlTest.refund(refunds, order, null, "G26-REMOTE-0002");
+        assertEquals("REFUNDED|5000", StoreOrderRefundStockMysqlTest.state(jdbc, order));
+        verify(service, never()).reserve(anyString(), anyString(), anyString(), any());
+        verify(service, never()).restore(anyString(), anyString(), anyString(), any());
+    }
+
     @Test
     void fullRefundAsksTheServiceToRestoreTheOriginalOrder() {
         String order = StoreOrderRefundStockMysqlTest.sale(orders, "T11-REMOTE", 2);
