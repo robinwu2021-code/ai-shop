@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.spi.FoodCustomerCalled;
 import ai.neargo.shop.realtime.RealtimeBiz;
 import ai.neargo.shop.realtime.RealtimeClients;
 import ai.neargo.shop.realtime.RealtimeNotice;
@@ -187,6 +188,8 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                 .eq(FnbNoticeRule::getAction, action)
                 .eq(FnbNoticeRule::getEnabled, 1)
                 .orderByAsc(FnbNoticeRule::getId));
+        if (matched.isEmpty() && FoodCustomerCalled.TYPE.equals(event.eventType()))
+            matched = defaultCallRule(entity, store, action);
         if (matched.isEmpty()) return 0;
         var fields = fields(entity, payload);
         int created = 0;
@@ -196,7 +199,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             row.setEntityNo(entity);
             row.setDeliveryNo(BizKey.next("FNTC"));
             row.setStoreNo(store);
-            row.setSourceEventNo(event.eventNo());
+            row.setSourceEventNo(source(event));
             row.setTargetKind(rule.getTargetKind());
             row.setTargetRef(rule.getTargetRef());
             row.setText(render(rule.getTemplate(), fields));
@@ -216,6 +219,37 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             }
         }
         return created;
+    }
+
+    private static final Map<String, String> CALL_TEXT = Map.of("SERVICE", "{tableLabel} 桌呼叫服务员",
+            "URGE", "{tableLabel} 桌催菜", "BILL", "{tableLabel} 桌请求结账");
+
+    /** 顾客叫人不能没人听见：门店没设过这一种的规则时，播给任一台点单屏；设过又停用的照它的。 */
+    private List<FnbNoticeRule> defaultCallRule(String entity, String store, String action) {
+        String text = CALL_TEXT.get(action);
+        if (text == null || rules.selectCount(Wrappers.<FnbNoticeRule>lambdaQuery()
+                .eq(FnbNoticeRule::getEntityNo, entity)
+                .eq(FnbNoticeRule::getStoreNo, store)
+                .eq(FnbNoticeRule::getEventType, FoodCustomerCalled.TYPE)
+                .eq(FnbNoticeRule::getAction, action)) > 0) return List.of();
+        var rule = new FnbNoticeRule();
+        rule.setTargetKind("WAITER");
+        rule.setTargetRef("");
+        rule.setTemplate(text);
+        rule.setVoice(1);
+        return List.of(rule);
+    }
+
+    /** 来源事件号带上事件类型（{@code 类型:编号}），领取时告诉设备是哪种通知；列宽 64，放不下就只存编号。 */
+    private static String source(OutboxEnvelope event) {
+        String typed = event.eventType() + ":" + event.eventNo();
+        return typed.length() > 64 ? event.eventNo() : typed;
+    }
+
+    private static String eventType(String source) {
+        int colon = source == null ? -1 : source.indexOf(':');
+        String type = colon < 0 ? null : source.substring(0, colon);
+        return type != null && NoticeContracts.EVENT_TYPES.contains(type) ? type : null;
     }
 
     @Override
@@ -337,7 +371,10 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                     .eq(FnbOrderBatch::getBatchNo, out.get("batchNo")));
             if (batch != null) check = batch.getCheckNo();
         }
-        out.put("tableLabel", check == null ? "" : tableLabel(entity, check));
+        String table = out.get("tableNo");
+        // 先付、还没开单的桌没有预点单，按事件里的桌号
+        out.put("tableLabel", check != null ? tableLabel(entity, check)
+                : table != null ? codes(entity, List.of(table)) : "");
         return out;
     }
 
@@ -348,7 +385,10 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                         .isNull(FnbTableOccupancy::getEndedAt)
                         .orderByAsc(FnbTableOccupancy::getId))
                 .stream().map(FnbTableOccupancy::getTableNo).distinct().toList();
-        if (tableNos.isEmpty()) return "";
+        return tableNos.isEmpty() ? "" : codes(entity, tableNos);
+    }
+
+    private String codes(String entity, List<String> tableNos) {
         var codes = new LinkedHashMap<String, String>();
         tableNos.forEach(no -> codes.put(no, no));
         places.tables().selectList(Wrappers.<FnbTable>lambdaQuery()
@@ -376,7 +416,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     private static NoticeVO notice(FnbNoticeDelivery d) {
         return new NoticeVO(d.getDeliveryNo(), d.getTargetKind(), d.getTargetRef(), d.getText(),
                 Integer.valueOf(1).equals(d.getVoice()), d.getStatus(), d.getLeaseToken(), iso(d.getLeaseUntil()),
-                iso(d.getExpiresAt()));
+                iso(d.getExpiresAt()), eventType(d.getSourceEventNo()));
     }
 
     private static String text(JsonNode node, String field) {

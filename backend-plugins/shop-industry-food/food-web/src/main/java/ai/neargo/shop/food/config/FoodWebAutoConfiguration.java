@@ -52,6 +52,7 @@ import ai.neargo.shop.food.api.mp.MpDiningPricingController;
 import ai.neargo.shop.food.api.mp.MpDiningReturnController;
 import ai.neargo.shop.food.api.mp.MpDiningSessionController;
 import ai.neargo.shop.food.api.mp.MpOrderBatchController;
+import ai.neargo.shop.food.api.mp.MpServiceCallController;
 import ai.neargo.shop.food.api.mp.MpSettlementController;
 import ai.neargo.shop.food.event.CheckClosedSessionConsumer;
 import ai.neargo.shop.food.event.DiningKitchenAcceptedConsumer;
@@ -86,6 +87,7 @@ import ai.neargo.shop.food.service.DiningReportService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.DishService;
+import ai.neargo.shop.food.service.FoodServiceCallService;
 import ai.neargo.shop.food.service.KitchenReturnService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.MenuChannelBindingService;
@@ -738,6 +740,14 @@ public class FoodWebAutoConfiguration {
     BizCheckPrintController bizCheckPrintController(
             ObjectProvider<FoodPrintService> prints, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
         return new BizCheckPrintController(prints, stores, scope);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnMissingBean(MpServiceCallController.class)
+    MpServiceCallController mpServiceCallController(ObjectProvider<FoodServiceCallService> calls) {
+        return new MpServiceCallController(calls);
     }
 
     /** 门店通知（TDD-餐饮点餐事件与旁路 P4）：实现只在嵌入部署有，没有时端点回依赖不可用。 */
