@@ -32927,48 +32927,6 @@
           "ar": null
         },
         {
-          "key": "merchantCampaignStatus.ENDED",
-          "zh-CN": "已结束",
-          "en": "Ended",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignStatus.PAUSED",
-          "zh-CN": "已停用",
-          "en": "Paused",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignStatus.RUNNING",
-          "zh-CN": "进行中",
-          "en": "Running",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.BUY_GIFT",
-          "zh-CN": "买赠",
-          "en": "Buy & gift",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.COUPON",
-          "zh-CN": "发券",
-          "en": "Coupon",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.FLASH",
-          "zh-CN": "限时特价",
-          "en": "Flash price",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.FULL_CUT",
-          "zh-CN": "满减",
-          "en": "Spend & save",
-          "ar": null
-        },
-        {
           "key": "merchantStatus.ACTIVE",
           "zh-CN": "正常经营",
           "en": "Active",
@@ -33098,6 +33056,108 @@
           "key": "nav.switchSystem",
           "zh-CN": "切换系统",
           "en": "Switch system",
+          "ar": null
+        },
+        {
+          "key": "opsActivitySchedule.ALWAYS_ON",
+          "zh-CN": "长期",
+          "en": "Always on",
+          "ar": null
+        },
+        {
+          "key": "opsActivitySchedule.ONE_OFF",
+          "zh-CN": "短期",
+          "en": "One-off",
+          "ar": null
+        },
+        {
+          "key": "opsActivitySchedule.RECURRING",
+          "zh-CN": "周期",
+          "en": "Recurring",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.DRAFT",
+          "zh-CN": "草稿",
+          "en": "Draft",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.ENDED",
+          "zh-CN": "已结束",
+          "en": "Ended",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.PAUSED",
+          "zh-CN": "已暂停",
+          "en": "Paused",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.RUNNING",
+          "zh-CN": "进行中",
+          "en": "Running",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.BUY_GIFT",
+          "zh-CN": "买赠",
+          "en": "Buy & gift",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.COMBO",
+          "zh-CN": "组合优惠",
+          "en": "Bundle deal",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.COUPON",
+          "zh-CN": "发券",
+          "en": "Coupon",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.CUTOFF",
+          "zh-CN": "截单预售",
+          "en": "Pre-order cutoff",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.DIRECT_CUT",
+          "zh-CN": "直减",
+          "en": "Instant discount",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.FISSION",
+          "zh-CN": "裂变",
+          "en": "Referral",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.FLASH",
+          "zh-CN": "限时特价",
+          "en": "Flash price",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.FULL_CUT",
+          "zh-CN": "满减",
+          "en": "Spend & save",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.GROUP",
+          "zh-CN": "团购",
+          "en": "Group buy",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.QTY_CUT",
+          "zh-CN": "满件减",
+          "en": "Buy more, save",
           "ar": null
         },
         {
@@ -48391,7 +48451,6 @@
         "values": [
           "COUPON",
           "PICKUP",
-          "CAMPAIGN",
           "COMMUNITY",
           "CONTENT_SLOT"
         ],
@@ -51824,17 +51883,6 @@
         "zh": "入驻申请的审核状态。"
       },
       {
-        "name": "MerchantCampaignType",
-        "client": "ops-web",
-        "values": [
-          "COUPON",
-          "FULL_CUT",
-          "FLASH",
-          "BUY_GIFT"
-        ],
-        "zh": "商家能建的活动类型。"
-      },
-      {
         "name": "MerchantChainStuck",
         "client": "ops-web",
         "values": [
@@ -52060,6 +52108,23 @@
           "FROZEN"
         ],
         "zh": "进件（收款开户）状态：占位 / 审核中 / 已开通 / 被拒 / 冻结。"
+      },
+      {
+        "name": "OpsActivityType",
+        "client": "ops-web",
+        "values": [
+          "FULL_CUT",
+          "QTY_CUT",
+          "DIRECT_CUT",
+          "FLASH",
+          "BUY_GIFT",
+          "COUPON",
+          "GROUP",
+          "CUTOFF",
+          "COMBO",
+          "FISSION"
+        ],
+        "zh": "运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4）。"
       },
       {
         "name": "OpsApiKeyAccess",

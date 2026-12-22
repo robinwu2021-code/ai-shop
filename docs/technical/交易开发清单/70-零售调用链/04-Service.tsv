@@ -386,6 +386,7 @@ member.port.MemberQueryPortImpl#matchesRule	member.port.MemberQueryPortImpl	3	4	
 member.port.MemberQueryPortImpl#resolve	member.port.MemberQueryPortImpl	1	1	
 member.port.MemberQueryPortImpl#segmentSnapshot	member.port.MemberQueryPortImpl	2	3	
 member.service.MemberScopeRepository#member	member.service.MemberScopeRepository	1	1	
+member.service.MemberScopeRepository#scopeTablesPresent	member.service.MemberScopeRepository	1	1	
 member.service.impl.AudienceResolver#Candidates	member.service.impl.AudienceResolver	4	3	
 member.service.impl.AudienceResolver#candidates	member.service.impl.AudienceResolver	4	3	
 member.service.impl.AudienceResolver#lastSentAt	member.service.impl.AudienceResolver	4	3	member.mapper.MemberMappers.ReachLogMapper#selectOne
@@ -405,6 +406,7 @@ member.service.impl.MemberReachServiceImpl#sift	member.service.impl.MemberReachS
 member.service.impl.MemberReachServiceImpl#skips	member.service.impl.MemberReachServiceImpl	2	1	
 member.service.impl.MemberReachServiceImpl#withDevice	member.service.impl.MemberReachServiceImpl	2	1	
 member.service.impl.MemberReachServiceImpl#writeTask	member.service.impl.MemberReachServiceImpl	1	1	member.mapper.MemberMappers.ReachTaskMapper#insert
+member.service.impl.MemberScopeServiceImpl#available	member.service.impl.MemberScopeServiceImpl	1	1	
 member.service.impl.MemberScopeServiceImpl#enroll	member.service.impl.MemberScopeServiceImpl	1	1	
 member.service.impl.MemberScopeServiceImpl#enrollInternal	member.service.impl.MemberScopeServiceImpl	1	1	
 member.service.impl.MemberScopeServiceImpl#identity	member.service.impl.MemberScopeServiceImpl	1	1	
@@ -436,6 +438,7 @@ member.service.impl.MemberServiceImpl#match	member.service.impl.MemberServiceImp
 member.service.impl.MemberServiceImpl#matchReachable	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#selectList
 member.service.impl.MemberServiceImpl#nz	member.service.impl.MemberServiceImpl	3	9	
 member.service.impl.MemberServiceImpl#recordSource	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberSourceMapper#insert
+member.service.impl.MemberServiceImpl#scopeSyncOff	member.service.impl.MemberServiceImpl	1	1	
 member.service.impl.MemberServiceImpl#syncScope	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#selectById
 member.service.impl.MemberServiceImpl#vo	member.service.impl.MemberServiceImpl	3	9	member.mapper.MemberMappers.MemberStoreMapper#selectOne
 member.service.impl.MemberServiceImpl#withTagNames	member.service.impl.MemberServiceImpl	1	3	member.mapper.MemberMappers.MemberTagMapper#selectList

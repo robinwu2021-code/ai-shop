@@ -174,7 +174,7 @@ POST /biz/member-segments	2	feature/members/NewSegmentScreen；feature/members/S
 POST /biz/member-segments/preview	1	feature/members/NewSegmentScreen	portal.biz.BizMemberController#previewSegment	10	4	mbr_member,mbr_member_tag,mbr_reach_log,mbr_store_profile	
 POST /biz/member-tag/merge	1	feature/members/MemberTagsScreen	portal.biz.BizMemberController#mergeTag	40	20	mbr_member_tag,mbr_segment,mbr_tag,pmt_activity,pmt_activity_scope,pmt_activity_version,sys_audit_log	网关别名 → POST /biz/member-tags/{}/merge
 POST /biz/member-tags	1	feature/members/MemberTagsScreen	portal.biz.BizMemberController#createTag	6	5	mbr_member_tag,mbr_tag	
-POST /biz/members	1	feature/members/MemberFormScreen	portal.biz.BizMemberController#enroll	36	20	mbr_member,mbr_member_source,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag,mch_entity,mch_store,usr_person	
+POST /biz/members	1	feature/members/MemberFormScreen	portal.biz.BizMemberController#enroll	39	20	mbr_member,mbr_member_source,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag,mch_entity,mch_store,usr_person	
 POST /biz/members/tags	1	feature/members/MemberDetailScreen	portal.biz.BizMemberController#tag	6	6	mbr_member,mbr_member_tag,mbr_tag	
 POST /biz/merchant/payment/refresh	1	feature/onboarding/ProgressScreen	portal.biz.BizMerchantController#refreshPayment	10	0		网关别名 → POST /biz/merchant/payment/{}/refresh
 POST /biz/merchant/store-openings	1	feature/store/NewStoreScreen	portal.biz.BizMerchantController#openStore	102	35	mch_account,mch_entity,mch_entity_plan,mch_service_area_cell,mch_store,mch_store_service_area,ord_store_order,prd_category,prd_goods,prd_store_category,sys_merchant_plan_def	

@@ -47,7 +47,7 @@ ent_grant	会员营销库（旧表）		是	是	2	EntGrantMapper, EntUsageMapper
 ent_instance	会员营销库（旧表）		是	是	19	EntInstanceMapper, EntUsageMapper
 ent_issue_batch	会员营销库（旧表）		是		4	EntIssueBatchMapper
 ent_ledger	会员营销库（旧表）		是		2	EntLedgerMapper
-ent_template	会员营销库（旧表）		是	是	22	EntTemplateMapper, EntUsageMapper
+ent_template	会员营销库（旧表）		是	是	20	EntTemplateMapper, EntUsageMapper
 ent_usage	会员营销库（旧表）		是	是	14	EntUsageMapper
 file_export	主库（旧表）		是		16	FileExportMapper
 fnb_action_log	主库（旧表）		是		145	ActionLogMapper
@@ -179,7 +179,7 @@ mch_debt_txn	主库（旧表）		是		4	DebtTxnMapper
 mch_deposit	主库（旧表）		是		10	DepositMapper
 mch_deposit_txn	主库（旧表）		是		4	DepositTxnMapper
 mch_device_binding	平台基础库（旧表）		是		6	DeviceBindingMapper
-mch_entity	平台基础库（旧表）		是	是	411	MchEntityMapper, MchStoreMapper, OperatorAccessMapper, OpsChainMapper, PersonnelMapper, PersonnelStoreMapper
+mch_entity	平台基础库（旧表）		是	是	412	MchEntityMapper, MchStoreMapper, OperatorAccessMapper, OpsChainMapper, PersonnelMapper, PersonnelStoreMapper
 mch_entity_apply	主库（旧表）		是		25	MerchantApplyMapper
 mch_entity_plan	主库（旧表）		是		18	EntityPlanMapper
 mch_grant	平台基础库（旧表）			是	5	OperatorAccessMapper
@@ -208,9 +208,9 @@ mch_violation	主库（旧表）		是		4	ViolationMapper
 mkt_attribution	会员营销库（旧表）		是		5	AttributionMapper
 mkt_attribution_log	会员营销库（旧表）		是		6	AttributionLogMapper
 mkt_attribution_rule	会员营销库（旧表）		是		8	AttributionRuleMapper
-mkt_campaign	主库（旧表）		是		28	CampaignMapper
+mkt_campaign	主库（旧表）		是		23	CampaignMapper
 mkt_content_slot	主库（旧表）		是		5	ContentSlotMapper
-mkt_coupon	主库（旧表）		是		28	CouponMapper
+mkt_coupon	主库（旧表）		是		26	CouponMapper
 mkt_quote	门店交易库（旧表）		是		17	QuoteMapper
 mkt_quote_revision	主库（旧表）		是		14	QuoteRevisionMapper
 mkt_request	门店交易库（旧表）		是		13	RequestMapper
@@ -276,9 +276,9 @@ ord_store_pricing_revision	主库（旧表）		是		8	StorePricingRevisionMapper
 ord_terminal_payment	设计（n_trade_full）	是		是	36	OfflinePaymentMapper, OpsStoreOrderMapper, TerminalPaymentMapper
 ord_terminal_refund	设计（n_trade_full）	是		是	10	OpsStoreOrderMapper, StoreOrderRefundMapper, TerminalRefundMapper
 pmt_activity	会员营销库（旧表）		是	是	85	ActivityMapper, PmtActivityScopeMapper, UnifiedActivityManagementMapper
-pmt_activity_scope	会员营销库（旧表）		是	是	62	PmtActivityScopeMapper
+pmt_activity_scope	会员营销库（旧表）		是	是	61	PmtActivityScopeMapper
 pmt_activity_version	会员营销库（旧表）		是		16	PmtActivityVersionMapper
-pmt_apply	主库（旧表）		是		11	ApplyMapper
+pmt_apply	主库（旧表）		是		12	ApplyMapper
 pmt_effect_projection	主库（旧表）			是	7	PmtEffectProjectionMapper
 pmt_enrollment	会员营销库（旧表）		是		9	EnrollmentMapper
 pmt_enrollment_goods	会员营销库（旧表）		是	是	6	EnrollmentGoodsMapper, PmtActivityScopeMapper
@@ -287,18 +287,18 @@ pmt_group_member	会员营销库（旧表）		是		20	GroupMemberMapper
 pmt_invite	会员营销库（旧表）		是		6	InviteMapper
 pmt_period	门店交易库（旧表）		是		33	PeriodMapper
 pmt_preset_template	会员营销库（旧表）			是	18	PmtPresetTemplateMapper
-pmt_quota	会员营销库（旧表）		是	是	31	PmtActivityBudgetMapper, UnifiedOrderActivityAccountingMapper
+pmt_quota	会员营销库（旧表）		是	是	29	PmtActivityBudgetMapper, UnifiedOrderActivityAccountingMapper
 pmt_recharge_tier	主库（旧表）		是		6	PmtRechargeTierMapper
 pmt_reservation	会员营销库（旧表）			是	2	PmtActivityReservationMapper
 pmt_user_coupon	主库（旧表）		是		7	UserCouponMapper
 prd_catalog_item	设计（n_trade_full）	是			41	CatalogItemMapper
 prd_category	设计（n_trade_full）	是			128	CategoryMapper
 prd_fulfillment_requirement	设计（n_trade_full）	是			4	FulfillmentRequirementMapper
-prd_goods	设计（n_trade_full）	是			271	GoodsMapper
+prd_goods	设计（n_trade_full）	是			270	GoodsMapper
 prd_goods_revision	设计（n_trade_full）	是		是	28	GoodsRevisionMapper, GoodsRevisionSqlMapper
 prd_sellable_rule	设计（n_trade_full）	是			9	SellableRuleMapper
 prd_service_definition	设计（n_trade_full）	是	是	是	24	ServiceDefinitionMapper, ServiceDefinitionSqlMapper
-prd_sku	设计（n_trade_full）	是	是	是	178	SkuMapper, SkuSqlMapper
+prd_sku	设计（n_trade_full）	是	是	是	177	SkuMapper, SkuSqlMapper
 prd_spec_dim	设计（n_trade_full）	是			52	SpecDimMapper
 prd_spec_usage	设计（n_trade_full）	是		是	26	SpecUsageMapper, SpecUsageSqlMapper
 prd_spec_value	设计（n_trade_full）	是			50	SpecValueMapper
@@ -330,11 +330,11 @@ risk_event	其他		是		2	RiskEventMapper
 risk_rule	其他		是		2	RiskRuleMapper
 rt_inbox	主库（旧表）		是	是	3	RtInboxMapper
 rvw_appeal	会员营销库（旧表）		是		11	AppealMapper
-rvw_review	会员营销库（旧表）		是		138	MerchantReviewRatingMapper, ReviewMapper
+rvw_review	会员营销库（旧表）		是		139	MerchantReviewRatingMapper, ReviewMapper
 rvw_review_like	会员营销库（旧表）		是		4	ReviewLikeMapper
 sec_master_key	主库（旧表）		是		5	MasterKeyMapper
 sys_app_version	主库（旧表）		是		3	AppVersionMapper
-sys_audit_log	基础能力库（旧表）		是		346	AuditLogMapper, AuditRecordMapper
+sys_audit_log	基础能力库（旧表）		是		345	AuditLogMapper, AuditRecordMapper
 sys_auth_code	主库（旧表）		是		6	SysAuthCodeMapper
 sys_banned_word	其他		是		6	BannedWordMapper
 sys_event_consumed	主库（旧表）		是		2	SysEventConsumedMapper

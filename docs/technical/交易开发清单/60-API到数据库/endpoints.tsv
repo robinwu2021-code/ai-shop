@@ -74,9 +74,6 @@ B端	POST	/biz/brands	BizBrandController#create	sys_audit_log			AuditLogMapper.i
 B端	GET	/biz/business-types	BizFoundationController#types						
 B端	GET	/biz/business-types/{typeCode}/feature-matrix	BizStoreFeatureController#matrix						
 B端	GET	/biz/business-types/{typeCode}/plans	BizFoundationController#plans						
-B端	GET	/biz/campaign	BizCampaignController#list	mkt_campaign			CampaignMapper.selectList		
-B端	POST	/biz/campaign	BizCampaignController#save	ent_template, mkt_campaign, pmt_activity_scope, pmt_quota, prd_goods, prd_sku	GoodsMapper.selectCount, SkuMapper.selectList		CampaignMapper.selectOne, CampaignMapper.updateById, EntTemplateMapper.insert, EntTemplateMapper.updateById, PmtActivityBudgetMapper.insert, PmtActivityBudgetMapper.update, PmtActivityScopeMapper.insert	EntTemplateMapper.current, EntTemplateMapper.latest, PmtActivityBudgetMapper.lockTemplate	
-B端	POST	/biz/campaign/{campaignNo}/toggle	BizCampaignController#toggle	ent_template, mkt_campaign, pmt_activity_scope, pmt_quota			CampaignMapper.selectOne, CampaignMapper.updateById, EntTemplateMapper.insert, EntTemplateMapper.updateById, PmtActivityBudgetMapper.insert, PmtActivityBudgetMapper.update, PmtActivityScopeMapper.insert	EntTemplateMapper.current, EntTemplateMapper.latest, PmtActivityBudgetMapper.lockTemplate	
 B端	POST	/biz/card-product-bindings	BizCardProductBindingController#bind						
 B端	GET	/biz/card-product-presets	BizActivityPresetController#products	pmt_preset_template				PmtPresetTemplateMapper.catalog	
 B端	GET	/biz/category/tree	BizGoodsQueryController#categoryTree	prd_category	CategoryMapper.selectList				
@@ -2228,10 +2225,6 @@ s	GET	/s/{code}	StoreShortLinkController#resolve	mch_entity, mch_store			MchEnti
 运营端	POST	/ops/business-types	CommerceCatalogHttpController#createType						
 运营端	PUT	/ops/business-types/{typeCode}	CommerceCatalogHttpController#updateType						
 运营端	POST	/ops/business-types/{typeCode}/plan-publications	CommerceCatalogHttpController#publish						
-运营端	GET	/ops/campaigns	OpsMarketingController#campaigns	mkt_campaign			CampaignMapper.selectList		
-运营端	POST	/ops/campaigns/{campaignNo}/archive	OpsMarketingController#archiveCampaign	mkt_coupon			CouponMapper.selectList		
-运营端	POST	/ops/campaigns/{campaignNo}/toggle	OpsMarketingController#toggleCampaign	mkt_campaign, sys_audit_log			AuditLogMapper.insert, AuditRecordMapper.insert, CampaignMapper.selectOne, CampaignMapper.updateById		
-运营端	POST	/ops/campaigns/{campaignNo}/unarchive	OpsMarketingController#unarchiveCampaign	mkt_coupon			CouponMapper.selectList		
 运营端	GET	/ops/captcha	OpsNotifyLogController#captcha						
 运营端	GET	/ops/categories	OpsCategoryController#list	prd_category, prd_goods	CategoryMapper.selectList, GoodsMapper.selectList				
 运营端	POST	/ops/categories	OpsCategoryController#save	prd_category, prd_goods, sys_audit_log	CategoryMapper.insert, CategoryMapper.selectOne, CategoryMapper.updateById, GoodsMapper.selectCount		AuditLogMapper.insert, AuditRecordMapper.insert		
@@ -2584,7 +2577,7 @@ s	GET	/s/{code}	StoreShortLinkController#resolve	mch_entity, mch_store			MchEnti
 运营端	GET	/ops/product/policy	OpsProductPolicyController#policy						
 运营端	POST	/ops/product/policy	OpsProductPolicyController#save	sys_audit_log, sys_setting			AuditLogMapper.insert, AuditRecordMapper.insert, SettingMapper.insert, SettingMapper.selectOne, SettingMapper.update		
 运营端	GET	/ops/product/stats	OpsProductStatsController#stats	prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, sys_audit_log	CategoryMapper.selectCount, GoodsMapper.selectMaps, SkuMapper.selectMaps, SpecDimMapper.selectCount, SpecUsageMapper.selectMaps		AuditLogMapper.selectCount, AuditRecordMapper.selectCount		
-运营端	GET	/ops/promotion/activities	OpsPromotionController#activities	pmt_activity			ActivityMapper.selectList		
+运营端	GET	/ops/promotion/activities	OpsPromotionController#activities	mch_entity, pmt_activity, pmt_activity_scope, pmt_apply, rvw_review			ActivityMapper.selectList, ApplyMapper.releasedCount, MchEntityMapper.selectList, MerchantReviewRatingMapper.selectList	PmtActivityScopeMapper.currentMerchantScopes	
 运营端	GET	/ops/promotion/activities	OpsVersionedActivityController#list	pmt_activity			ActivityMapper.selectList		
 运营端	POST	/ops/promotion/activities/{activityNo}/stop	OpsPromotionController#stop	mch_entity, pmt_activity, pmt_activity_scope, pmt_apply, rvw_review, sys_audit_log			ActivityMapper.selectOne, ActivityMapper.updateById, ApplyMapper.releasedCount, AuditLogMapper.insert, AuditRecordMapper.insert, MchEntityMapper.selectList, MerchantReviewRatingMapper.selectList	PmtActivityScopeMapper.currentMerchantScopes	
 运营端	POST	/ops/promotion/activities/{activityNo}/stop	OpsVersionedActivityController#stop	pmt_activity, sys_audit_log			ActivityMapper.selectOne, AuditLogMapper.insert, AuditRecordMapper.insert	UnifiedActivityManagementMapper.update	
