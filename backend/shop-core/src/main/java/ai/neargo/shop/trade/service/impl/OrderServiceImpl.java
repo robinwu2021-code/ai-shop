@@ -3119,6 +3119,10 @@ public class OrderServiceImpl implements OrderService {
             }
             order = current;
         }
+        // 与逾期关单同一个判断；那边跳过等下一轮，这里有人在等结果，要明确拒绝
+        if (OrdOrder.WAIT_PAY.equals(order.getStatus()) && counterCollecting(order)) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
+        }
         boolean pointsIntegrated = Boolean.TRUE.equals(order.getPointsIntegrated());
         boolean offlinePay = OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus());
         statusWriter.payment(order, PaymentEvent.CANCEL, actor, operatorNo, label,
@@ -3319,8 +3323,8 @@ public class OrderServiceImpl implements OrderService {
     private ObjectProvider<ai.neargo.shop.trade.service.StoreTerminalPaymentService> counterAttempts;
 
     /**
-     * 行业先付单（餐饮点餐 M9 步骤 7c；美业）正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点也不关 ——
-     * 关了会把收到的钱晾在已取消的单上。等收齐（转已付）或店员处理；下一轮再看。
+     * 行业先付单（餐饮点餐 M9 步骤 7c；美业）正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点不关，买家、平台也不能取消 ——
+     * 关了会把收到的钱晾在已取消的单上。等收齐（转已付）或店员处理；逾期关单下一轮再看。
      */
     private boolean counterCollecting(OrdOrder order) {
         var subs = subOrders(order.getPayGroupNo()).stream().filter(StoreOrderGate::industryPrepay).toList();

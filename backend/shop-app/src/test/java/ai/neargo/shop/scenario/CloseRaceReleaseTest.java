@@ -1,6 +1,7 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -280,6 +281,29 @@ class CloseRaceReleaseTest {
         cancelAs(token, payNo, "不想要了");
 
         assertThat(paymentStatus(payNo)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    @DisplayName("★★★ 买家取消行业先付单：店员已当面收了部分款就拒绝，支付单不关、券不释放")
+    void buyerCannotCancelWhileTheCounterHasTakenMoney() throws Exception {
+        String token = TestLogin.consumer(mvc(), json, otpStore, "13400152020");
+        String payNo = placeOrderAs(token, "cancel-counter-partial");
+        startPay(token, payNo);
+        jdbc.update("update ord_store_order set caller = 'FOOD', admission_kind = 'LEGACY_FUNDED', order_kind = 'NORMAL'"
+                + " where pay_group_no = ?", payNo);
+        jdbc.update("INSERT INTO ord_payment (tenant_no, entity_no, store_no, record_no, amount_minor, currency,"
+                + " pay_group_no, store_order_no, biz_type, biz_no, source, purpose, status, pay_order_no, pay_channel,"
+                + " received_at) SELECT 'MAIN', entity_no, store_no, ?, 1, currency, pay_group_no, store_order_no,"
+                + " 'SUB_ORDER', store_order_no, 'STORE_COLLECT', 'PAY', 'CONFIRMED', ?, 'LINEPAY', CURRENT_TIMESTAMP"
+                + " FROM ord_store_order WHERE pay_group_no = ?", "R" + payNo, "P" + payNo, payNo);
+
+        mvc().perform(post("/mp/order/" + payNo + "/cancel").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"不想要了\"}"))
+                .andExpect(jsonPath("$.code").value(ErrorCode.STORE_ORDER_COLLECTION_PENDING.code()));
+
+        assertThat(paymentStatus(payNo)).isEqualTo("WAIT_PAY");
+        verify(couponPort, never()).release(payNo);
+        verifyPayOrderUntouched(payNo);
     }
 
     private void verifyPayOrderClosed(String payNo, String bizType, String reason) {
