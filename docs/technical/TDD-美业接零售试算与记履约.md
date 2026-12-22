@@ -1,6 +1,6 @@
 # TDD-美业接零售试算与记履约
 
-状态：美业侧已实现（单测 254 条全过；IT 295 条，只有既有失败 `BeautyStandaloneEndToEndIT`），等 E1 合入后联调
+状态：美业侧已实现（单测 254 条全过；IT 295 条，只有既有失败 `BeautyStandaloneEndToEndIT`），E1 已合入，未与真实零售联调
 档位：2（加请求字段、行业库加列、跨零售交易）
 关联：[TDD-美业与零售隔离](TDD-美业与零售隔离.md) §2.1（约定，任务 E2）· [TDD-零售行业端口放开](TDD-零售行业端口放开.md) · [TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md)（没启用试算的门店仍以它为准）· [美业-任务清单](美业-任务清单.md) 1.10、1.15
 创建：2026-12-22 · 基线 `61423b43a`
@@ -139,7 +139,7 @@
 
 E1 已回复（2026-12-22，代码在 `claude/iso-host-retire-442684`，当时未提交）：上面几项都已做；`get` 的 `paidMinor` 是收进来的合计，退款后不减，判断退款只看 `status` 与退款事件；付清后子单直接是 `FULFILLING`；单已建成时同键重放直接回原单。没做的：应付为 0 的单、建单中途失败留下的占位行。
 
-**部分退款在工单账单里看不出来**（两种单都有，原来就有）：`IndustryStoreOrderPort.View` 没有已退金额，账单的 `refundedMinor` 记 0、`netReceivedMinor` 等于已收。要零售在 `View` 上加已退金额，美业才能算净收。E1 不做，留到两边合并后一起改（会动到美业构造 `View` 的代码）。
+**部分退款的账单金额**：E1、E2 合并后已补。零售 `IndustryStoreOrderPort.View` 加 `refundedMinor`，账单 `refundedMinor` 取它、`netReceivedMinor` = 已收 − 已退。用例 `partialRefundReducesNetReceived`、`getTellsHowMuchWasRefunded`。
 
 **门店启用前要具备**：正式交易库`n_trade_full` 要先补齐五张表：`ord_industry_fulfillment`、`ord_industry_fulfillment_progress`、`ord_store_pricing_config`、`ord_industry_amendment`、`ord_points_refund_execution`（E1 按 2026-12-22 的全库表清单核的），`ord_industry_order_source` 与 `ord_create_intent` 现场有、列够不够用还没核；见 [零售行业端口放开](TDD-零售行业端口放开.md) 的门店条件；另加本篇 V3 已执行、E1 已合入。
 

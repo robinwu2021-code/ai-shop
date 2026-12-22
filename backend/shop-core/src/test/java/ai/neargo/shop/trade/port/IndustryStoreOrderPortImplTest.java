@@ -23,7 +23,7 @@ class IndustryStoreOrderPortImplTest {
     private final IndustryStoreOrderPortImpl port = new IndustryStoreOrderPortImpl(orders);
 
     private static StoreSaleView view(String status) {
-        return new StoreSaleView("OS1", "BTSU-1", status, "TWD", 80000, 0, null, List.of(), null, List.of(), "NORMAL", null);
+        return new StoreSaleView("OS1", "BTSU-1", status, "TWD", 80000, 80000, 30000, null, List.of(), null, List.of(), "NORMAL", null);
     }
 
     @Test
@@ -58,6 +58,14 @@ class IndustryStoreOrderPortImplTest {
                  "lines":[{"sourceBatchNo":"B1","skuNo":null,"name":"其他","quantity":1,"amountMinor":100}],
                  "discountMinor":0}""", CreateCommand.class);
         assertThat(wire).isEqualTo(food);
+    }
+
+    /** 部分退款后行业要能算净收 */
+    @Test
+    void getTellsHowMuchWasRefunded() {
+        when(orders.get(any(), eq("OS1"))).thenReturn(view("PAID"));
+        var seen = port.get("E1", "S1", "OS1");
+        assertThat(List.of(seen.paidMinor(), seen.refundedMinor())).containsExactly(80000L, 30000L);
     }
 
     @Test

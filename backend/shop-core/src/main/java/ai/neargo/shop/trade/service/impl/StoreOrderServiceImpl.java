@@ -709,7 +709,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     done.map(InvoicePort.RefundAdjustment::allowanceNo).orElse(null));
         }).toList();
         return new StoreSaleView(sub.getStoreOrderNo(), sub.getClientOrderNo(), status(sub),
-                sub.getCurrency(), sub.getPayAmount(), paidMinor, sub.getInvoiceTiming(), lineViews, readiness,
+                sub.getCurrency(), sub.getPayAmount(), paidMinor,
+                sub.getRefundedMinor() == null ? 0 : sub.getRefundedMinor(), sub.getInvoiceTiming(), lineViews, readiness,
                 refunds, sub.getOrderKind(), sub.getRemark());
     }
 

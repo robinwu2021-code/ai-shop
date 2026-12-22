@@ -172,10 +172,10 @@ public interface StoreOrderService {
     /**
      * 对外视图（POS 契约，TDD §2「关键数据结构」）。{@code status}：AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED。
      * {@code paidMinor}：已挂收款合计（未作废的现金记录 + 已成功的收款码 / 付款链接，同币别），付清后可大于
-     * {@code totalMinor}（多收，POS 找零）；{@code invoiceTiming}：本单开票时机，null = 跟门店设定。
+     * {@code totalMinor}（多收，POS 找零），退款不减；{@code refundedMinor}：退成的累计；{@code invoiceTiming}：本单开票时机，null = 跟门店设定。
      */
     record StoreSaleView(String storeOrderNo, String clientOrderNo, String status, String currency,
-            long totalMinor, long paidMinor, String invoiceTiming, List<LineView> lines,
+            long totalMinor, long paidMinor, long refundedMinor, String invoiceTiming, List<LineView> lines,
             InvoiceReadinessView invoiceReadiness, List<RefundView> refunds, String orderKind, String remark) {}
 
     /**

@@ -311,8 +311,8 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
             due = order.totalMinor();
             // 零售的已收是收进来的合计，退款后不减；部分退款的金额端口不给，这里仍记 0。全额退款按订单总额记
             received = refunded ? order.totalMinor() : order.paidMinor();
-            refundedMinor = refunded ? order.totalMinor() : 0L;
-            net = refunded ? 0L : order.paidMinor();
+            refundedMinor = refunded ? order.totalMinor() : order.refundedMinor();
+            net = refunded ? 0L : order.paidMinor() - order.refundedMinor();
             outstanding = refunded ? 0L : Math.max(0L, order.totalMinor() - order.paidMinor());
         }
         return new SourceBillVO(

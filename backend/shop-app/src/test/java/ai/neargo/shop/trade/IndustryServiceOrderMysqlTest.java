@@ -229,6 +229,7 @@ class IndustryServiceOrderMysqlTest {
         settleCardRefunds(order);
         assertEquals("1|3300", refundedLine(a));
         assertEquals("PARTIAL", progress(order));
+        assertEquals(3_300, store.get("E1", "S1", order.subOrderNo()).refundedMinor(), "行业账单靠它算净收");
         assertEquals(1, eventsOf(order, "STORE_ORDER_REFUNDED").size());
         same(order, eventsOf(order, "STORE_ORDER_REFUNDED").getFirst());
 
@@ -248,6 +249,7 @@ class IndustryServiceOrderMysqlTest {
         var seen = store.get("E1", "S1", order.subOrderNo());
         assertEquals("REFUNDED|" + TOTAL + "|" + TOTAL, seen.status() + "|" + seen.totalMinor() + "|" + seen.paidMinor(),
                 "paidMinor 是收进来的合计，退款不减");
+        assertEquals(TOTAL, seen.refundedMinor());
         assertEquals("3|10050", refundedLine(a), "行上记的是这一行实付的金额");
         assertEquals("1|20050", refundedLine(b));
         assertTrue(stock.calls.isEmpty(), "服务单从头到尾不碰库存：" + stock.calls);

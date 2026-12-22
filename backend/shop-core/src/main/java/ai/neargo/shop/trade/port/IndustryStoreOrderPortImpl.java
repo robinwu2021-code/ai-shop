@@ -53,6 +53,7 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
     }
 
     private static View view(StoreOrderService.StoreSaleView v) {
-        return new View(v.storeOrderNo(), v.clientOrderNo(), v.status(), v.currency(), v.totalMinor(), v.paidMinor());
+        return new View(v.storeOrderNo(), v.clientOrderNo(), v.status(), v.currency(), v.totalMinor(), v.paidMinor(),
+                v.refundedMinor());
     }
 }
