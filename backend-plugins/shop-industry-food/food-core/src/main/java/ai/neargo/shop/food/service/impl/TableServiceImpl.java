@@ -30,8 +30,10 @@ import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.service.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -381,6 +383,37 @@ public class TableServiceImpl implements TableService {
             tableChanged(row, actorNo, "SET_STATUS_TABLE", reason, before, key);
             return new TableResultVO(tableView(row));
         });
+    }
+
+    @Override
+    public TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
+            long version, String key) {
+        identifier(tableNo);
+        version(version);
+        String hash = FoodCommandFingerprint.hash("clean-table:v1", tableNo, Long.toString(version));
+        var result = tableWrite("CLEAN_TABLE", entityNo, currentStoreNo, actorNo, key, hash, TableResultVO.class,
+                () -> {
+            var row = lockedTable(entityNo, currentStoreNo, tableNo, null, false, version);
+            if (!FnbTable.TO_CLEAN.equals(row.getTurnoverState()) || tables.liveOccupancies(entityNo, tableNo) > 0) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+            var before = tableView(row);
+            row.setTurnoverState("IDLE");
+            updateTable(row);
+            tableChanged(row, actorNo, "CLEAN_TABLE", null, before, key);
+            return new TableResultVO(tableView(row));
+        });
+        var carts = prepayCarts.get();
+        if (carts != null) carts.closeOpen(entityNo, currentStoreNo, tableNo, actorNo);
+        return result;
+    }
+
+    private Supplier<PrepayTableCarts> prepayCarts = () -> null;
+
+    /** 上一桌客人留下的先付车，清台时一起关掉；购物车没装时跳过。 */
+    @Autowired(required = false)
+    public void setPrepayCarts(ObjectProvider<PrepayTableCarts> carts) {
+        this.prepayCarts = carts::getIfAvailable;
     }
 
     @Override

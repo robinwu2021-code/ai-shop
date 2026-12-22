@@ -91,6 +91,12 @@ public class RemoteTableService implements TableService {
                 entityNo, currentStoreNo, tableNo, actorNo, key, req)));
     }
     @Override
+    public TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
+            long version, String key) {
+        return invoke(() -> api.cleanTable(new TableInternalApi.TableCleanCommand(
+                entityNo, currentStoreNo, tableNo, actorNo, key, version)));
+    }
+    @Override
     public OperationResultVO archiveTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             ArchiveTableReq req, String key) {
         return invoke(() -> api.archiveTable(new TableInternalApi.TableArchiveCommand(

@@ -138,6 +138,9 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             var f=fixture(c);var t=table(c);var s=c.getBean(DiningSessionService.class);
             var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
             var req=new StartDiningSessionReq(token.token(),null);
+            f.sql().update("UPDATE fnb_table SET turnover_state='TO_CLEAN'");
+            code(() -> s.startSession("E","A","buyer",req,"dirty"),ErrorCode.CONFLICT);
+            f.sql().update("UPDATE fnb_table SET turnover_state='IDLE'");
             var session=s.startSession("E","A","buyer",req,"start");
             assertThat(session.checkNo()).isNull();assertThat(session.expiresAt()).isBefore(EXPIRY);
             assertThat(f.sql().queryForObject("SELECT scope FROM fnb_guest_session",String.class)).contains("TABLE_MENU");

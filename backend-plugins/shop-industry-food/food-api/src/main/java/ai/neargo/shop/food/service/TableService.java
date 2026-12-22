@@ -33,6 +33,11 @@ public interface TableService {
             String idempotencyKey);
     TableResultVO setStatusTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             SetStatusTableReq req, String idempotencyKey);
+    /** 店员确认已清台：待清 → 空闲；不是待清、版本不对或还有人占着都回冲突。 */
+    default TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
+            long version, String idempotencyKey) {
+        throw new UnsupportedOperationException("Table cleaning is not installed");
+    }
     OperationResultVO archiveTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             ArchiveTableReq req, String idempotencyKey);
 }

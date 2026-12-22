@@ -86,6 +86,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import tools.jackson.databind.ObjectMapper;
 
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -515,6 +516,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     && (!policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)
                     || req.tableNo() != null && !carts.activeTable(entity, store, req.tableNo())))
                 throw unsupported();
+            if (prepay) requireReady(entity, store, req.tableNo());
             var routes =
                     kitchen.freezeRoutes(
                             entity,
@@ -909,6 +911,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                             cart.getEntityNo(), store, new GetPolicyQuery(clock.instant()));
             if (!req.payMode().equals(policy.payPolicy())) throw conflict();
             prepayDineIn(cart, table, req.payMode(), policy);
+            requireReady(cart.getEntityNo(), store, table);
             var routes =
                     kitchen == null
                             ? null
@@ -1589,6 +1592,23 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (service == null) throw unsupported();
         return service.createStaffParty(entity, store, actor,
                 new StaffPartyReq(check, check, TABLE_PARTY_SECONDS), requestKey).party().sessionNo();
+    }
+
+    private Supplier<TableOccupancyOperations> tableOps = () -> null;
+
+    /** 装上后先付单不能下到待清的桌子。 */
+    public DiningOrderServiceImpl withTables(Supplier<TableOccupancyOperations> tableOps) {
+        this.tableOps = tableOps;
+        return this;
+    }
+
+    private void requireReady(String entity, String store, String tableNo) {
+        var tables = tableOps.get();
+        if (tableNo != null && tables != null)
+            sql(() -> {
+                tables.requireReady(entity, store, tableNo);
+                return null;
+            });
     }
 
     private Supplier<DiningCheckoutService> settlements = () -> null;

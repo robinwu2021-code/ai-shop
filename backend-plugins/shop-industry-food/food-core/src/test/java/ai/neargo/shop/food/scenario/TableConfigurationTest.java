@@ -2,6 +2,8 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -16,7 +18,10 @@ import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.policy.TableOccupancyPolicy;
+import ai.neargo.shop.food.service.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.food.service.impl.TableServiceImpl;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -35,8 +40,10 @@ import org.apache.ibatis.session.RowBounds;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ContextConsumer;
+import org.springframework.test.util.AopTestUtils;
 
 class TableConfigurationTest extends FoodWriteGuardFixture {
     Fixture fixture(AssertableApplicationContext c) {
@@ -104,6 +111,28 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
                     .containsExactlyElementsOf(expected);
         });
     }
+    /** 店员点「已清台」：待清 → 空闲，顺手关掉上一桌的先付车；不是待清、版本旧了、还有人占着都回冲突。 */
+    @Test void cleaningReturnsAToCleanTableToIdleExactlyOnce() {
+        run(c -> {
+            var f=fixture(c);var s=c.getBean(TableService.class);var created=create(s,"T1");
+            var closed=new ArrayList<String>();
+            ObjectProvider<PrepayTableCarts> carts=mock(ObjectProvider.class);
+            when(carts.getIfAvailable()).thenReturn((entity,store,table,actor) -> closed.add(table));
+            TableServiceImpl impl=AopTestUtils.getUltimateTargetObject(s);impl.setPrepayCarts(carts);
+            assertThatThrownBy(() -> s.cleanTable("E","A",created.tableNo(),"actor",created.version(),"idle"))
+                    .isInstanceOf(BizException.class);
+            f.sql().update("UPDATE fnb_table SET turnover_state='TO_CLEAN' WHERE table_no=?",created.tableNo());
+            assertThatThrownBy(() -> s.cleanTable("E","A",created.tableNo(),"actor",created.version()+1,"stale"))
+                    .isInstanceOf(BizException.class);
+            assertThat(closed).isEmpty();
+            var cleaned=s.cleanTable("E","A",created.tableNo(),"actor",created.version(),"clean");
+            assertThat(cleaned.table().turnoverState()).isEqualTo("IDLE");
+            assertThat(cleaned.table().version()).isEqualTo(created.version()+1);
+            assertThat(s.cleanTable("E","A",created.tableNo(),"actor",created.version(),"clean")).isEqualTo(cleaned);
+            assertThat(closed).containsOnly(created.tableNo());
+        });
+    }
+
     /** 待清台用设计短值 TO_CLEAN（零售域状态短值换值表；行业库列宽 varchar(10)）。 */
     @Test void toCleanIsTheShortTurnoverStateAndBlocksSeating() {
         run(c -> {

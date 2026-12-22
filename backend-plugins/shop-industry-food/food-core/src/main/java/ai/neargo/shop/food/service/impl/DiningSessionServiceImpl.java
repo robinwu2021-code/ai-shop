@@ -253,7 +253,9 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         var joined=new AtomicReference<String>();var result0=new AtomicReference<String>();
         var result=command("START_DINING_SESSION",entity,store,actor,key,
                 FoodCommandFingerprint.hash(req.tableToken(),buyer==null ? "":buyer), () -> {
-                    tableAt(entity,store,target.tableNo(),null,true);
+                    // 待清的桌子还没准备好，等店员确认已清台再让客人入桌
+                    if(FnbTable.TO_CLEAN.equals(tableAt(entity,store,target.tableNo(),null,true).getTurnoverState()))
+                        throw BizException.of(ErrorCode.CONFLICT);
                     var token=validToken(req.tableToken(),true);
                     if(!token.getEntityNo().equals(entity) || !token.getTableNo().equals(target.tableNo()))
                         throw BizException.of(ErrorCode.NOT_FOUND);

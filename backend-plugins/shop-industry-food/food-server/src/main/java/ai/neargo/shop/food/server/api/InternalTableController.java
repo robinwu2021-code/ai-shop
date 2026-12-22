@@ -48,6 +48,11 @@ public class InternalTableController {
         return service.setStatusTable(c.entityNo(), c.storeNo(), c.tableNo(), c.actorNo(),
                 c.table(), c.idempotencyKey());
     }
+    @PostMapping(TableInternalApi.TABLE_CLEAN_PATH)
+    public TableResultVO cleanTable(@Valid @RequestBody TableInternalApi.TableCleanCommand c) {
+        return service.cleanTable(c.entityNo(), c.storeNo(), c.tableNo(), c.actorNo(), c.version(),
+                c.idempotencyKey());
+    }
     @PostMapping(TableInternalApi.TABLE_ARCHIVE_PATH)
     public OperationResultVO archiveTable(@Valid @RequestBody TableInternalApi.TableArchiveCommand c) {
         return service.archiveTable(c.entityNo(), c.storeNo(), c.tableNo(), c.actorNo(),

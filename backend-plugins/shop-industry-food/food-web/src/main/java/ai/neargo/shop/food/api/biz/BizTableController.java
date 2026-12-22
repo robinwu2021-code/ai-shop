@@ -107,6 +107,16 @@ public class BizTableController {
                 SecurityUtils.currentUserNo(), req.change(), key);
     }
 
+    /** 店员确认已清台：待清 → 空闲。服务员就能点，不需要桌台配置权限。 */
+    @PostMapping("/biz/x/food/table/clean")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    public TableResultVO cleanTable(@Valid @RequestBody TableCommands.TableClean req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.cleanTable(context.merchantNo(), context.currentStoreNo(), req.tableNo(),
+                SecurityUtils.currentUserNo(), req.version(), key);
+    }
+
     /** The authoritative core checks version and occupancy before changing configuration. */
     @PostMapping("/biz/x/food/table/archive")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")

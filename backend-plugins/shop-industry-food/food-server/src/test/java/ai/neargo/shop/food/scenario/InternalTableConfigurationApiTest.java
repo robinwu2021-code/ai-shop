@@ -59,6 +59,7 @@ class InternalTableConfigurationApiTest {
                     new String[]{TableInternalApi.TABLE_CREATE_PATH,"{"+scope+actor+",\"table\":{\"areaNo\":\"AREA1\",\"code\":\"T1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0}}","$.table.capacity"},
                     new String[]{TableInternalApi.TABLE_SAVE_PATH,"{"+scope+id+actor+",\"table\":{\"areaNo\":\"AREA1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0,\"version\":0}}","$.table.capacity"},
                     new String[]{TableInternalApi.TABLE_STATUS_PATH,"{"+scope+id+actor+",\"table\":{\"status\":\"DISABLED\",\"reason\":\"调整\",\"version\":0}}","$.table.capacity"},
+                    new String[]{TableInternalApi.TABLE_CLEAN_PATH,"{"+scope+id+actor+",\"version\":0}","$.table.version"},
                     new String[]{TableInternalApi.TABLE_ARCHIVE_PATH,"{"+scope+id+actor+",\"table\":{\"reason\":\"调整\",\"version\":0}}","$.operation.version"})) {
                 mvc.perform(post(spec[0]).header(InternalHttp.TOKEN_HEADER,"table-test").with(ai.neargo.shop.food.scope.FoodScopeTestSigning.system())
                                 .contentType(MediaType.APPLICATION_JSON).content(spec[1]))
@@ -107,6 +108,9 @@ class InternalTableConfigurationApiTest {
                     actor(a,k);return table(e,s,n);
                 }
                 public TableResultVO setStatusTable(String e,String s,String n,String a,SetStatusTableReq r,String k) {
+                    actor(a,k);return table(e,s,n);
+                }
+                public TableResultVO cleanTable(String e,String s,String n,String a,long version,String k) {
                     actor(a,k);return table(e,s,n);
                 }
                 public OperationResultVO archiveTable(String e,String s,String n,String a,ArchiveTableReq r,String k) {

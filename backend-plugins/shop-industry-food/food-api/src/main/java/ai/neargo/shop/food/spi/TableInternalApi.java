@@ -18,6 +18,7 @@ import ai.neargo.shop.food.dto.TableVO;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.service.annotation.PostExchange;
@@ -64,6 +65,9 @@ public interface TableInternalApi {
     String TABLE_STATUS_PATH = "/internal/food/tables/set-status";
     @PostExchange(TABLE_STATUS_PATH)
     TableResultVO setStatusTable(@RequestBody TableStatusCommand request);
+    String TABLE_CLEAN_PATH = "/internal/food/tables/clean";
+    @PostExchange(TABLE_CLEAN_PATH)
+    TableResultVO cleanTable(@RequestBody TableCleanCommand request);
     String TABLE_ARCHIVE_PATH = "/internal/food/tables/archive";
     @PostExchange(TABLE_ARCHIVE_PATH)
     OperationResultVO archiveTable(@RequestBody TableArchiveCommand request);
@@ -83,6 +87,9 @@ public interface TableInternalApi {
             @NotBlank @Size(max=32) String tableNo, @NotBlank @Size(max=32) String actorNo,
             @NotBlank @Size(max=128) String idempotencyKey,
             @Valid @NotNull SetStatusTableReq table) { }
+    record TableCleanCommand(@NotBlank @Size(max=32) String entityNo, @NotBlank @Size(max=32) String storeNo,
+            @NotBlank @Size(max=32) String tableNo, @NotBlank @Size(max=32) String actorNo,
+            @NotBlank @Size(max=128) String idempotencyKey, @PositiveOrZero long version) { }
     record TableArchiveCommand(@NotBlank @Size(max=32) String entityNo, @NotBlank @Size(max=32) String storeNo,
             @NotBlank @Size(max=32) String tableNo, @NotBlank @Size(max=32) String actorNo,
             @NotBlank @Size(max=128) String idempotencyKey,

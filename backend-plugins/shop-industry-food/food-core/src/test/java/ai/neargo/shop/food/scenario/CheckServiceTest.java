@@ -192,7 +192,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(impl.recoverClosings(100)).isEqualTo(1);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL",Integer.class,done.checkNo())).isZero();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL",Integer.class,live.checkNo())).isOne();
-            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table WHERE table_no=?",String.class,t1.tableNo())).isEqualTo("IDLE");
+            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table WHERE table_no=?",String.class,t1.tableNo())).isEqualTo("TO_CLEAN");
             assertThat(impl.recoverClosings(100)).isZero();
         });
     }
@@ -210,7 +210,9 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var ops=tableOps(c,(entity,store,table,actor) -> vacated.add(table));
             ops.release("E","A",check.checkNo(),"actor");
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE ended_at IS NULL",Integer.class)).isZero();
-            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("IDLE");
+            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("TO_CLEAN");
+            DiningSessionTest.code(() -> s.openCheck("E","A","actor",open(c.getBean(TableService.class)
+                    .getTable("E","A",t.tableNo()).table(),2,"EXCLUSIVE"),"again"),ErrorCode.CONFLICT);
             assertThat(vacated).containsExactly(t.tableNo());
             long version=f.sql().queryForObject("SELECT version FROM fnb_table",Long.class);
             ops.release("E","A",check.checkNo(),"actor");
@@ -287,7 +289,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             DiningSessionTest.code(() -> s.getTableOperation("E","B",result.operationNo()),ErrorCode.NOT_FOUND);
             var otherOcc=s.getCheck("E","A",two.checkNo()).occupancies().getFirst();
             s.clearCheck("E","A",two.checkNo(),"actor",new ClearCheckReq(0L,"已清洁",null,List.of(otherOcc.occupancyNo())),"two-clear");
-            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("IDLE");
+            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("TO_CLEAN");
         });
     }
     @Test void tradeFactsAndDraftsBlockClearAndSeatEditsWithoutMutatingHistory() {
@@ -658,7 +660,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             f.sql().update("DELETE FROM sys_idempotent");
             s.clearCheck("E","A",check.checkNo(),"actor",req,"clear");
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE ended_at IS NULL",Integer.class)).isZero();
-            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("IDLE");
+            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("TO_CLEAN");
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_operation",Integer.class)).isOne();
         });
     }

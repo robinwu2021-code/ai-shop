@@ -62,6 +62,8 @@ public final class TableOccupancyOperations {
         void accept(String entityNo, String storeNo, String tableNo, String actor);
     }
 
+    private static final String IDLE = "IDLE";
+
     private final TableMapper tables;
     private final TableOccupancyMapper occupancies;
     private final TableOperationMapper operations;
@@ -122,6 +124,14 @@ public final class TableOccupancyOperations {
                 .eq(FnbTable::getEntityNo, entity)
                 .eq(FnbTable::getStoreNo, store)
                 .in(FnbTable::getTableNo, numbers));
+    }
+
+    /** 待清的桌子还没准备好，不接新客人（扫码、先付下单）；开台、入座在分配座位时挡。 */
+    public void requireReady(String entity, String store, String tableNo) {
+        var rows = tableRows(entity, store, List.of(tableNo));
+        if (rows.size() == 1 && FnbTable.TO_CLEAN.equals(rows.getFirst().getTurnoverState())) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
     }
 
     /** 这张预点单上外部占用或还没落地的桌台操作数；大于零时不许再动它的桌台。 */
@@ -195,7 +205,7 @@ public final class TableOccupancyOperations {
             var allocation =
                     allocation(owner.entityNo(), locked, owner.partySize(), sharingMode, null, reservedUntil);
             occupy(owner, allocation, sharingMode, actor);
-            touch(owner.entityNo(), locked, actor);
+            touch(owner.entityNo(), locked, actor, IDLE);
             if (action.equals("SHARE_TABLE") && !recorded(owner.entityNo(), operationNo)) {
                 record(owner, 0L, operationNo, action, key, hash, Map.of("tableVersions", versions), actor,
                         "独立拼桌", "APPLIED");
@@ -219,7 +229,7 @@ public final class TableOccupancyOperations {
                 return;
             }
             endOccupancies(occupancies.activeForCheck(entity, checkNo));
-            touch(entity, locked, actor);
+            touch(entity, locked, actor, IDLE);
         });
     }
 
@@ -264,7 +274,7 @@ public final class TableOccupancyOperations {
                 }
                 var locked = locks.lock(entity, store, tableNos(still), null, false);
                 endOccupancies(still);
-                touch(entity, locked, "SYSTEM");
+                touch(entity, locked, "SYSTEM", FnbTable.TO_CLEAN);
             });
             ended++;
         }
@@ -292,7 +302,7 @@ public final class TableOccupancyOperations {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
             }
-            touch(entity, locked, actor);
+            touch(entity, locked, actor, IDLE);
         });
     }
 
@@ -348,7 +358,7 @@ public final class TableOccupancyOperations {
         var allocation = allocation(entity, targetRows, owner.partySize(), mode, owner.checkNo(), null);
         occupy(owner, allocation, mode, actor);
         endOccupancies(active);
-        touch(entity, locked, actor);
+        touch(entity, locked, actor, FnbTable.TO_CLEAN);
         record(owner, resultVersion, operationNo, action, key, hash, expected, actor, reason, "RECOVERING");
     }
 
@@ -381,7 +391,7 @@ public final class TableOccupancyOperations {
             }
         }
         endOccupancies(live.stream().filter(row -> occupancyNos.contains(row.getOccupancyNo())).toList());
-        touch(entity, locked, actor);
+        touch(entity, locked, actor, FnbTable.TO_CLEAN);
         record(owner, resultVersion, operationNo, "CLEAR", key, hash, expected, actor, reason, "RECOVERING");
     }
 
@@ -398,7 +408,7 @@ public final class TableOccupancyOperations {
         var still = active(owner.entityNo(), owner.checkNo());
         var locked = locks.lock(owner.entityNo(), owner.storeNo(), tableNos(still), null, false);
         endOccupancies(still);
-        touch(owner.entityNo(), locked, actor);
+        touch(owner.entityNo(), locked, actor, FnbTable.TO_CLEAN);
         record(owner, resultVersion, operationNo, "CLEAR", key, hash, expected, actor, reason, "APPLIED");
     }
 
@@ -414,7 +424,7 @@ public final class TableOccupancyOperations {
             }
             var locked = locks.lock(entity, store, tableNos(still), null, false);
             endOccupancies(active(entity, checkNo));
-            touch(entity, locked, actor);
+            touch(entity, locked, actor, FnbTable.TO_CLEAN);
         });
     }
 
@@ -492,10 +502,15 @@ public final class TableOccupancyOperations {
         }
     }
 
-    private void touch(String entity, List<FnbTable> locked, String actor) {
+    /** 按占台更新翻台。空出来的桌落 vacant：客人用过的待清，开台没成功的直接空闲；已经待清的留着等店员确认。 */
+    private void touch(String entity, List<FnbTable> locked, String actor, String vacant) {
         for (var table : locked) {
             boolean empty = occupancies.activeForTable(entity, table.getTableNo()).isEmpty();
-            table.setTurnoverState(empty ? "IDLE" : "IN_USE");
+            if (!empty) {
+                table.setTurnoverState("IN_USE");
+            } else if (!FnbTable.TO_CLEAN.equals(table.getTurnoverState())) {
+                table.setTurnoverState(vacant);
+            }
             if (table.getVersion() == Long.MAX_VALUE || tables.updateById(table) != 1) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }

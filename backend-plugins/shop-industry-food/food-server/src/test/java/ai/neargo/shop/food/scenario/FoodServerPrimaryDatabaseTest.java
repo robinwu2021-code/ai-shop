@@ -1056,7 +1056,7 @@ class FoodServerPrimaryDatabaseTest {
                                                                 + " WHERE table_no=?",
                                                             String.class,
                                                             target))
-                                            .isEqualTo("IDLE");
+                                            .isEqualTo("TO_CLEAN");
                                 sql.update(
                                         "INSERT INTO"
                                             + " fnb_reservation(entity_no,created_at,created_by,updated_at,updated_by,reservation_no,store_no,contact_ref,party_size,start_at,end_at,status)"
