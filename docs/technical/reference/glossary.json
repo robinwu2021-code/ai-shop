@@ -45489,6 +45489,27 @@
         "module": "shop-core"
       },
       {
+        "host": "PosHoldStatus",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "待取：已挂出，等收银员认领",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
+        "name": "CLAIMED",
+        "value": "CLAIMED",
+        "zh": "已认领：一位收银员领走，租约内只有他能收款或放回",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
+        "name": "PAID",
+        "value": "PAID",
+        "zh": "已收款：已建门店订单并记了现金",
+        "module": "shop-core"
+      },
+      {
         "host": "IndustryStockOwnerPolicy",
         "name": "LEGACY",
         "value": "LEGACY_INVENTORY",
