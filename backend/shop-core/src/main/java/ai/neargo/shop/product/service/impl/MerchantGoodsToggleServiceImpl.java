@@ -1,5 +1,7 @@
 package ai.neargo.shop.product.service.impl;
 
+import static ai.neargo.shop.product.policy.GoodsKinds.APPROVED;
+
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -16,8 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MerchantGoodsToggleServiceImpl implements MerchantGoodsToggleService {
-
-    private static final String APPROVED = "APPROVED";
 
     private final GoodsWriteSupport writes;
     private final ListingGate gate;

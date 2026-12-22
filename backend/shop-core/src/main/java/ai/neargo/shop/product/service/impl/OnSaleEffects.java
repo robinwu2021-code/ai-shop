@@ -1,5 +1,7 @@
 package ai.neargo.shop.product.service.impl;
 
+import static ai.neargo.shop.product.policy.GoodsKinds.APPROVED;
+
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.product.ProductEvents.GoodsOnSaleChanged;
@@ -15,8 +17,6 @@ import org.springframework.stereotype.Component;
 /** 主体级上下架之后的三件事（与旧 {@code onSaleSideEffects} 同口径）：播齐门店行、发上下架事件、首次开售通知一次。 */
 @Component
 public class OnSaleEffects {
-
-    private static final String APPROVED = "APPROVED";
 
     private final StoreShelfRows shelf;
     private final SkuMapper skus;

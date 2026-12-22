@@ -1,5 +1,8 @@
 package ai.neargo.shop.product.service.impl;
 
+import static ai.neargo.shop.product.policy.CategoryStates.ACTIVE;
+import static ai.neargo.shop.product.policy.CategoryStates.ARCHIVED;
+
 import ai.neargo.shop.product.policy.SpecUsages;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -42,9 +45,6 @@ public class CategoryServiceImpl implements CategoryService {
      * 判据没变，只是范围从「叶菜」扩到「蔬菜」—— 两者要的本来就是同一张食品经营许可证。
      */
     private static final int MAX_LEVEL = 2;
-
-    private static final String ACTIVE = "ACTIVE";
-    private static final String ARCHIVED = "ARCHIVED";
 
     private final CategoryMapper categoryMapper;
     private final GoodsMapper goodsMapper;
