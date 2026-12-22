@@ -666,7 +666,7 @@ public class ManualExecutionSourceIT {
         private BeautyBooking recording(BeautyBooking real) {
             return (BeautyBooking) Proxy.newProxyInstance(BeautyBooking.class.getClassLoader(),
                     new Class<?>[] {BeautyBooking.class}, (proxy, method, args) -> {
-                        if (!List.of("start", "end").contains(method.getName())) {
+                        if (!List.of("start", "end", "finish").contains(method.getName())) {
                             try { return method.invoke(real, args); }
                             catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
                         }
@@ -793,7 +793,7 @@ public class ManualExecutionSourceIT {
                 assertThat(finished.tasks().getFirst().doneQty()).isEqualByComparingTo(BigDecimal.ONE);
                 assertThat(finished.tasks().getFirst().participations().getFirst().endedAt()).isNotNull();
                 assertThat(sql.queryForObject("SELECT scope_frozen FROM bty_work_order", Integer.class)).isOne();
-                assertThat(bookingCalls).containsExactly("start", "end");
+                assertThat(bookingCalls).containsExactly("start", "end", "finish");
 
                 long orderVersion = finished.workOrder().revision();
                 assertThat(code(() -> as("300", () -> flow.closeWorkOrder("E", "S", "300", "WO",

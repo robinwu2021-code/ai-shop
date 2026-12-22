@@ -125,6 +125,7 @@ public final class StoreSaleCheckout {
     private final ObjectProvider<MarketPort> markets;
     private final ObjectProvider<StoreOrderCollectionPort> collections;
     private final Clock clock;
+    private final ServiceCompletion completion;
 
     public StoreSaleCheckout(
             AppointmentPersistence db,
@@ -153,6 +154,7 @@ public final class StoreSaleCheckout {
         this.markets = markets;
         this.collections = collections;
         this.clock = clock;
+        this.completion = new ServiceCompletion(db, orders, tasks);
     }
 
     /**
@@ -348,8 +350,9 @@ public final class StoreSaleCheckout {
     /**
      * 规则 7：{@code STORE_ORDER_REFUNDED}。部分退款只记零售已收的观察值（向零售查一次）。全额退款：送审行前进到
      * {@code REFUNDED}（付款事件丢了的先补记 {@code PAID}）；绑定这张单、未开工的任务作废；工单因此没有剩余任务时取消
-     * 预约、释放资源占用（BTY-N02）。预约线上付的送审行还没到店（没有工单）时直接取消预约、释放占用。已开工的任务不动
-     * （部分退款与已做部分归售后，第二期）。仲裁行同 {@link #onCancelled} 留作历史。重复事件不前进，什么都不做。
+     * 预约、释放资源占用，工单一起作废（BTY-N02）；还有别的任务时，作废的项目立即释放自己的占用；其余任务
+     * 都已完工的，工单随即服务完成、占用收掉。预约线上付的送审行还没到店（没有工单）时直接取消预约、释放占用。已开工的
+     * 任务不动（部分退款与已做部分归售后，第二期）。仲裁行同 {@link #onCancelled} 留作历史。重复事件不前进，什么都不做。
      * 必须在事务外调用。
      */
     public void onRefunded(String entityNo, String storeOrderNo, boolean full) {
@@ -385,23 +388,27 @@ public final class StoreSaleCheckout {
             }
             var root = orders.selectScopedForUpdate(entityNo, store, row.getWorkOrderNo());
             if (root == null) return null;
-            boolean voided = false;
+            var voided = new ArrayList<BtyServiceTask>();
             for (var task : lockBoundTasks(row)) {
                 if (!unstarted(task)) continue;
                 if (tasks.voidUnstarted(entityNo, store, task.getTaskNo(), task.getVersion(),
                         task.getBindingRevision(), SYSTEM, now()) == 1) {
-                    voided = true;
+                    voided.add(task);
                 } else {
                     log.warn("[beauty-store-sale] 门店订单 {} 已全额退款，任务 {} 所在工单已冻结或已结束，未作废",
                             storeOrderNo, task.getTaskNo());
                 }
             }
-            // 工单没有剩余任务（全部作废，从没开过工）：预约取消、占用释放。有已完工的由开工完工那条链收口
-            if (voided && appointment != null && BtyAppointment.ARRIVED.equals(appointment.getStatus())
-                    && tasks.selectForWorkOrder(entityNo, store, root.getWorkOrderNo()).stream()
-                            .allMatch(task -> BtyServiceTask.VOIDED.equals(task.getStatus()))) {
-                cancelAppointment(appointment);
+            if (voided.isEmpty()) return null;
+            if (tasks.selectForWorkOrder(entityNo, store, root.getWorkOrderNo()).stream()
+                    .allMatch(task -> BtyServiceTask.VOIDED.equals(task.getStatus()))) {
+                voidWorkOrder(root, appointment);
+                return null;
             }
+            // 还有别的任务：作废的项目立即放掉自己的时段
+            if (appointment != null) releaseItems(appointment, voided);
+            // 其余任务都已完工：作废的是最后一个了结的，工单在这里收尾（还有在做的由它完工时收尾）
+            if (completion.finishIfSettled(root, SYSTEM, now()) && appointment != null) finishHold(appointment);
             return null;
         });
     }
@@ -1039,24 +1046,81 @@ public final class StoreSaleCheckout {
      * 调用者已锁预约单：释放它当前的资源占用，取消预约项目与预约单（与取消预约落地同一组写法）。占用不是当前的、已开始
      * 使用（引擎不放）就只记日志、不取消预约，交给门店处理，退款照样记下。
      */
-    private void cancelAppointment(BtyAppointment root) {
+    private boolean cancelAppointment(BtyAppointment root) {
         var scope = AppointmentPersistence.scope(root);
         var hold = root.getHoldNo() == null ? null : db.booking.hold(scope, root.getHoldNo()).orElse(null);
         if (hold == null || !hold.current() || hold.startedAt() != null) {
             log.warn("[beauty-store-sale] 预约 {} 已全额退款，但占用 {} 不能释放，预约保持原状", root.getAppointmentNo(),
                     root.getHoldNo());
-            return;
+            return false;
         }
         var released = db.booking.release(scope, AppointmentPersistence.source(root),
                 new BeautyBooking.Target(hold.holdNo(), hold.version()), REFUND_RELEASE);
         if (!released.succeeded()) {
             log.warn("[beauty-store-sale] 预约 {} 退款后释放占用 {} 被拒：{}，预约保持原状", root.getAppointmentNo(),
                     hold.holdNo(), released.rejection());
-            return;
+            return false;
         }
         db.items.cancelConfirmed(root.getEntityNo(), root.getAppointmentNo());
         root.setStatus(BtyAppointment.CANCELLED);
         AppointmentPersistence.require(db.roots.updateById(root) == 1);
+        return true;
+    }
+
+    /**
+     * 任务全部作废、从没开过工：预约取消、占用整单释放，工单作废，两边一起。预约因占用不能释放而保持原状时，工单也不动，
+     * 交给门店处理。没有预约的现场单只作废工单。
+     */
+    private void voidWorkOrder(BtyWorkOrder order, BtyAppointment appointment) {
+        if (!BtyWorkOrder.OPEN.equals(order.getStatus()) || order.getStartedAt() != null || appointment != null
+                && !(BtyAppointment.ARRIVED.equals(appointment.getStatus()) && cancelAppointment(appointment))) {
+            log.warn("[beauty-store-sale] 工单 {} 的任务已全部退款作废，但工单或预约不能作废，保持原状，由门店处理",
+                    order.getWorkOrderNo());
+            return;
+        }
+        AppointmentPersistence.require(orders.voidUnstarted(order.getEntityNo(), order.getStoreNo(),
+                order.getWorkOrderNo(), order.getVersion(), SYSTEM, now()) == 1);
+    }
+
+    /**
+     * 调用者已锁预约单与任务：作废的任务对应的预约项目立即释放占用；到店加项没有预约项目，跳过。占用不是当前的或释放
+     * 被拒，与 {@link #cancelAppointment} 一样只记日志，退款照样记下。
+     */
+    private void releaseItems(BtyAppointment root, List<BtyServiceTask> voided) {
+        var hold = currentHold(root);
+        if (hold == null) return;
+        for (var task : voided) {
+            if (task.getAppointmentItemNo() == null) continue;
+            var released = db.booking.releaseItem(AppointmentPersistence.scope(root),
+                    AppointmentPersistence.source(root),
+                    new BeautyBooking.Target(hold.holdNo(), hold.version()), task.getAppointmentItemNo());
+            if (!released.succeeded()) {
+                log.warn("[beauty-store-sale] 预约 {} 退款作废的项目 {} 释放占用 {} 被拒：{}", root.getAppointmentNo(),
+                        task.getAppointmentItemNo(), hold.holdNo(), released.rejection());
+            }
+        }
+    }
+
+    /** 工单因退款作废而收尾后收掉整张占用；占用不是当前的或被拒，同样只记日志，工单照样收尾。 */
+    private void finishHold(BtyAppointment root) {
+        var hold = currentHold(root);
+        if (hold == null) return;
+        var finished = db.booking.finish(AppointmentPersistence.scope(root), AppointmentPersistence.source(root),
+                new BeautyBooking.Target(hold.holdNo(), hold.version()));
+        if (!finished.succeeded()) {
+            log.warn("[beauty-store-sale] 预约 {} 退款后工单已收尾，但收掉占用 {} 被拒：{}", root.getAppointmentNo(),
+                    hold.holdNo(), finished.rejection());
+        }
+    }
+
+    /** 预约当前的占用；缺失或已不是当前的记日志、回空。 */
+    private BeautyBooking.Hold currentHold(BtyAppointment root) {
+        var hold = root.getHoldNo() == null ? null
+                : db.booking.hold(AppointmentPersistence.scope(root), root.getHoldNo()).orElse(null);
+        if (hold != null && hold.current()) return hold;
+        log.warn("[beauty-store-sale] 预约 {} 有项目退款作废，但占用 {} 不是当前的，占用未动", root.getAppointmentNo(),
+                root.getHoldNo());
+        return null;
     }
 
     /** 「取消中」的单再向零售取消一次；仍在收款或结果不明就留给刷新与下一轮。 */

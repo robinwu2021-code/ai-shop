@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13">
   <title>美业送审行 trade_state：逆向与恢复（阶段一）</title>
-  <desc>送审行的交易状态只前进不后退：PLACING 建单成功到 AWAITING_PAYMENT，调用异常或超时到 UNKNOWN，恢复时用同一 clientOrderNo 重调零售拿回原单；AWAITING_PAYMENT 收到已付到 PAID、收到取消到 CANCELLED；PAID 收到全额退款到 REFUNDED。取消时未开工任务回到未结可再送审；全额退款时未开工任务作废并释放资源。推动者有三个：零售事件、开工时按需查询、恢复任务。旧 V4 单按绑定种类继续走原链路。</desc>
+  <desc>送审行的交易状态只前进不后退：PLACING 建单成功到 AWAITING_PAYMENT，调用异常或超时到 UNKNOWN，恢复时用同一 clientOrderNo 重调零售拿回原单；AWAITING_PAYMENT 收到已付到 PAID、收到取消到 CANCELLED；PAID 收到全额退款到 REFUNDED。取消时未开工任务回到未结可再送审；全额退款时未开工任务作废并释放资源，没有剩余任务的预约取消、工单作废。推动者有三个：零售事件、开工时按需查询、恢复任务。旧 V4 单按绑定种类继续走原链路。</desc>
   <defs>
     <marker id="a-old" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
     <marker id="a-new" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
@@ -57,7 +57,7 @@
   <rect x="390" y="364" width="340" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
   <text x="400" y="386" font-size="13" fill="#0f172a" font-weight="600">REFUNDED（全额）</text>
   <text x="400" y="405" font-size="12" fill="#334155">未开工任务作废，释放房间、人员占用</text>
-  <text x="400" y="424" font-size="12" fill="#334155">工单没有剩余任务 → 预约取消（N52）</text>
+  <text x="400" y="424" font-size="12" fill="#334155">没有剩余任务 → 预约取消、工单作废（N52）</text>
   <text x="400" y="443" font-size="12" fill="#334155">已开工的不动，账单标出；售后放第二期</text>
   <rect x="756" y="364" width="340" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
   <text x="766" y="386" font-size="13" fill="#0f172a" font-weight="600">PAID</text>

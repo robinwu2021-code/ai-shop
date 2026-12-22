@@ -26,6 +26,7 @@ class CapacityProjectionTest {
     private final List<UnitRow> units = new ArrayList<>();
     private final List<RsvResourceBucket> buckets = new ArrayList<>();
     private final List<SegmentRow> segments = new ArrayList<>();
+    private LocalDateTime expectedEnd = START.plusHours(1);
 
     @Test
     void heldAndConfirmedFromAnotherStoreAndLiveSegmentsShareStaffCapacity() {
@@ -39,7 +40,7 @@ class CapacityProjectionTest {
         segments.add(new SegmentRow("U", 1, START.minusHours(2), null, null, null));
         segments.add(new SegmentRow("F", 1, START.minusHours(2), START.minusHours(1), START.minusHours(1), null));
         assertEquals(4, used());
-        assertEquals(2L, CapacityProjection.actualUsed(segmentRows(), START).get("R"));
+        assertEquals(2L, CapacityProjection.actualUsed(segmentRows(), START, START).get("R"));
     }
 
     @Test
@@ -51,6 +52,28 @@ class CapacityProjectionTest {
         assertEquals(0, used());
     }
 
+    /** 没结束的段占到预计结束；超时了占到此刻所在的一格（此刻是 START），不占更晚的时段。 */
+    @Test
+    void openSegmentOccupiesUntilItsExpectedEndOrNow() {
+        booking("U", "IN_USE");
+        segments.add(new SegmentRow("U", 1, START.minusHours(1), null, null, null));
+        expectedEnd = START.plusMinutes(10);
+        assertEquals(List.of(1, 1, 0), usedFrom(START, 3));
+        expectedEnd = START.minusMinutes(20);
+        assertEquals(List.of(1, 0, 0), usedFrom(START, 3));
+        assertEquals(Map.of("R", 1L), CapacityProjection.inUse(segmentRows(), START));
+    }
+
+    /** 刚结束的段还算在它那一格里，但此刻已经不占资源。 */
+    @Test
+    void endedSegmentNoLongerUsesTheResourceNow() {
+        booking("U", "IN_USE");
+        segments.add(new SegmentRow("U", 1, START.minusHours(1), START.plusMinutes(2), null, null));
+        assertEquals(1, used());
+        assertEquals(Map.of("R", 1L), CapacityProjection.inUse(segmentRows(), START.plusMinutes(1)));
+        assertEquals(Map.of(), CapacityProjection.inUse(segmentRows(), START.plusMinutes(2)));
+    }
+
     @Test
     void partialWindowCoversWholeBucketWithoutDoubleCountingSameSegment() {
         booking("F", "FINISHED");
@@ -58,7 +81,7 @@ class CapacityProjectionTest {
         bucket(0, 0, 2, 2, "OPEN");
         var window = CapacityProjection.window(START.toInstant(ZoneOffset.UTC),
                 START.plusMinutes(1).toInstant(ZoneOffset.UTC), 1);
-        var capacity = CapacityProjection.project(List.of(STAFF), window, buckets, unitRows(), segmentRows(), null)
+        var capacity = CapacityProjection.project(List.of(STAFF), window, buckets, unitRows(), segmentRows(), null, START)
                 .getFirst();
         assertEquals(2, capacity.used());
         assertEquals(START.plusMinutes(5).toInstant(ZoneOffset.UTC), capacity.to());
@@ -109,7 +132,7 @@ class CapacityProjectionTest {
         var occupied = new Fact("R", Type.STAFF, null, "P", "Staff", 6, true, 0);
         var window = CapacityProjection.window(START.toInstant(ZoneOffset.UTC),
                 START.plusMinutes(10).toInstant(ZoneOffset.UTC), 1);
-        var rows = CapacityProjection.project(List.of(occupied), window, buckets, unitRows(), segmentRows(), null);
+        var rows = CapacityProjection.project(List.of(occupied), window, buckets, unitRows(), segmentRows(), null, START);
         assertEquals(List.of(6, 6), rows.stream().map(r -> r.used()).toList());
     }
 
@@ -143,8 +166,15 @@ class CapacityProjectionTest {
     }
 
     private List<SegmentUsageRow> segmentRows() {
-        return segments.stream().map(s -> new SegmentUsageRow("R", s.qty(), s.start(), s.end(), s.cleaning(),
-                s.cleaned(), bookings.get(s.hold()))).toList();
+        return segments.stream().map(s -> new SegmentUsageRow("R", s.qty(), s.start(), s.end(), expectedEnd, s.cleaning(),
+                s.cleaned(), s.hold(), bookings.get(s.hold()))).toList();
+    }
+
+    private List<Integer> usedFrom(LocalDateTime from, int slots) {
+        var window = CapacityProjection.window(from.toInstant(ZoneOffset.UTC),
+                from.plusMinutes(slots * 5L).toInstant(ZoneOffset.UTC), 1);
+        return CapacityProjection.project(List.of(STAFF), window, buckets, unitRows(), segmentRows(), null, START)
+                .stream().map(r -> r.used()).toList();
     }
 
     private int used() {
@@ -154,7 +184,7 @@ class CapacityProjectionTest {
     private int used(String credited) {
         var window = CapacityProjection.window(START.toInstant(ZoneOffset.UTC),
                 START.plusMinutes(5).toInstant(ZoneOffset.UTC), 1);
-        return CapacityProjection.project(List.of(STAFF), window, buckets, unitRows(), segmentRows(), credited)
+        return CapacityProjection.project(List.of(STAFF), window, buckets, unitRows(), segmentRows(), credited, START)
                 .getFirst().used();
     }
 

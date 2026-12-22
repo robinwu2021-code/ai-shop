@@ -36,14 +36,27 @@ public interface BeautyBooking {
     /** 取消、爽约、作废：释放 HELD 或 CONFIRMED 占用，{@code reason} 记到 termination_reason。 */
     Outcome release(Scope scope, Source source, Target target, String reason);
 
+    /**
+     * 一个预约项目作废：立即放掉它还没开始的确认单元，别的项目与占用状态不动。占用须是 CONFIRMED 或 IN_USE；
+     * 项目已经放过或已经开始时没有可放的，什么都不写。
+     */
+    Outcome releaseItem(Scope scope, Source source, Target target, String itemNo);
+
     /** 预留过期释放（LOCAL_TTL / 恢复任务）：只放 HELD 且 expires_at 已过的占用，否则拒绝 {@code HOLD_NOT_EXPIRED}。 */
     Outcome expire(Scope scope, Source source, Target target);
 
-    /** 到店开始：此刻须落在冻结计划的任一段内；整张预约一起消耗确认单元，写实际使用段，占用进 IN_USE。 */
-    Outcome start(Scope scope, Source source, Target target, String frozenPlan);
+    /**
+     * 一个预约项目开始使用资源：只消耗这个项目的确认单元、只开它自己的实际使用段，别的项目仍按预约时段占着。
+     * 第一个开始的项目让占用进 IN_USE，此刻须落在预约的任一段内；之后的项目不看时段（前一项超时、提前做完都照常）。
+     * 要用的资源此刻必须空着，提前开始还不能占到别人约好的时段，否则拒绝 {@code CAPACITY_UNAVAILABLE}。
+     */
+    Outcome start(Scope scope, Source source, Target target, String frozenPlan, String itemNo);
 
-    /** 服务结束：结束实际使用段，占用进 FINISHED。 */
-    Outcome end(Scope scope, Source source, Target target, String frozenPlan);
+    /** 一个预约项目做完：结束它的实际使用段，资源立即可用；占用仍是 IN_USE。 */
+    Outcome end(Scope scope, Source source, Target target, String frozenPlan, String itemNo);
+
+    /** 整单做完：占用进 FINISHED；还有没开始、也没经 {@link #releaseItem} 放掉的单元，一并释放。已开始的项目须都已 {@link #end}。 */
+    Outcome finish(Scope scope, Source source, Target target);
 
     /** 按占用号读当前状态；不存在为空。 */
     Optional<Hold> hold(Scope scope, String holdNo);

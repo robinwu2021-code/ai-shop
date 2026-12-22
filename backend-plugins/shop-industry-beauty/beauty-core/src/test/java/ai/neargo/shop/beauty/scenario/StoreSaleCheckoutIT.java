@@ -37,14 +37,18 @@ import ai.neargo.shop.beauty.dto.PreviewMyAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
 import ai.neargo.shop.beauty.dto.SourceBillVO;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.service.WorkOrderBillService;
+import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 
@@ -430,7 +434,7 @@ class StoreSaleCheckoutIT extends SourceFixture {
 
     @Test
     void fullRefundVoidsUnstartedTasksAndReleasesResources() {
-        business().run(context -> {
+        withTechnician().run(context -> {
             var appointment = create(context);
             login(LoginUser.merchant("A", "operator"));
             var arrival = context.getBean(ReceptionService.class).checkIn("E", "S", "A",
@@ -456,14 +460,73 @@ class StoreSaleCheckoutIT extends SourceFixture {
                     appointment.appointmentNo())).isEqualTo("CANCELLED");
             assertThat(sql.queryForObject("SELECT status FROM rsv_booking WHERE hold_no=?", String.class, hold))
                     .isEqualTo("RELEASED");
+            assertVoided(context, opened, order);
+
+            // 开单同键重放：照旧回原工单
+            assertThat(context.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A",
+                    appointment.appointmentNo(), new OpenAppointmentWorkOrderReq(arrival.revision(), List.of()), "OPEN")
+                    .workOrderNo()).isEqualTo(opened.workOrderNo());
 
             // 重复投递：幂等
+            long orderVersion = workOrderRevision(opened);
             long version = sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class,
                     appointment.appointmentNo());
             refundedInFull(context, order, 1000);
             assertThat(sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class,
                     appointment.appointmentNo())).isEqualTo(version);
+            assertThat(workOrderRevision(opened)).isEqualTo(orderVersion);
         });
+    }
+
+    /** 没有预约的现场单整单退款：工单同样作废；分两张单付的，退完最后一张才作废。 */
+    @Test
+    void refundingEverySaleOfAnUnstartedWalkInVoidsTheWorkOrder() {
+        withTechnician().run(context -> {
+            var root = open(context, 2, "OPEN");
+            String first = resubmit(context, root.workOrderNo(), "SALE1", List.of(root.taskNos().getFirst()))
+                    .storeOrder().storeOrderNo();
+            paid(context, first, 1000);
+            refundedInFull(context, first, 1000);
+            // 还有未结的任务
+            assertThat(workOrderStatus(root)).isEqualTo("OPEN");
+
+            String second = resubmit(context, root.workOrderNo(), "SALE2", List.of(root.taskNos().getLast()))
+                    .storeOrder().storeOrderNo();
+            paid(context, second, 1000);
+            refundedInFull(context, second, 1000);
+            assertVoided(context, root, second);
+            long revision = workOrderRevision(root);
+            refundedInFull(context, second, 1000);
+            assertThat(workOrderRevision(root)).isEqualTo(revision);
+        });
+    }
+
+    /** 工单已作废：范围冻结；开工、送审、关单都被拒；详情、账单、追踪、我的任务照常能读。 */
+    void assertVoided(ApplicationContext context, WorkOrderVO opened, String storeOrderNo) {
+        assertThat(workOrderStatus(opened)).isEqualTo("VOIDED");
+        assertThat(count("SELECT COUNT(*) FROM bty_work_order WHERE work_order_no=? AND scope_frozen=1"
+                + " AND started_at IS NULL AND finished_at IS NULL AND closed_at IS NULL", opened.workOrderNo())).isOne();
+        login(LoginUser.merchant("A", "operator"));
+        String task = opened.taskNos().getFirst();
+        long revision = workOrderRevision(opened);
+        assertThatThrownBy(() -> context.getBean(ServiceTaskWorkflowService.class).startTask("E", "S", "A",
+                opened.workOrderNo(), task, taskRevision(task), "K-VOID-START"))
+                .isInstanceOf(BizException.class);
+        int sales = creates.size();
+        assertThatThrownBy(() -> resubmit(context, opened.workOrderNo(), "VOID-SALE", List.of(task)))
+                .isInstanceOf(BizException.class);
+        assertThat(creates).hasSize(sales);
+        assertThatThrownBy(() -> context.getBean(ServiceTaskWorkflowService.class).closeWorkOrder("E", "S", "A",
+                opened.workOrderNo(), new CloseWorkOrderReq(revision), "K-VOID-CLOSE")).isInstanceOf(BizException.class);
+        assertThat(workOrderStatus(opened)).isEqualTo("VOIDED");
+        assertThat(workOrderRevision(opened)).isEqualTo(revision);
+
+        assertThat(context.getBean(WorkOrderService.class).getWorkOrder("E", "S", "A", opened.workOrderNo())
+                .workOrder().status()).isEqualTo("VOIDED");
+        assertThat(context.getBean(ServiceTaskWorkflowService.class).myTasks("E", "S", "A")).isEmpty();
+        var bills = context.getBean(WorkOrderBillService.class);
+        assertThat(bills.getBill("E", "S", "A", opened.workOrderNo())).isNotNull();
+        assertThat(bills.getTrace("E", "S", "A", storeOrderNo)).isNotNull();
     }
 
     @Test
@@ -1028,6 +1091,9 @@ class StoreSaleCheckoutIT extends SourceFixture {
             startAt(context, opened.workOrderNo(), first, 1);
             assertThat(taskStatus(first)).isEqualTo("IN_SERVICE");
             assertThat(holdStatus()).isEqualTo("IN_USE");
+            // 只消耗第一项，第二项还按预约时段占着
+            assertThat(unitStatuses(first)).containsExactly("CONSUMED");
+            assertThat(unitStatuses(second)).containsExactly("CONFIRMED");
             finishAt(context, opened.workOrderNo(), first, 20);
             assertThat(holdStatus()).isEqualTo("IN_USE");
 
@@ -1037,6 +1103,197 @@ class StoreSaleCheckoutIT extends SourceFixture {
             assertThat(List.of(taskStatus(first), taskStatus(second))).containsOnly("DONE");
             assertThat(holdStatus()).isEqualTo("FINISHED");
         });
+    }
+
+    /** 第一项超时到第二项时段之后：第二项照常开工。 */
+    @Test
+    void secondItemStartsLateAfterFirstOverruns() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, booked.payment().storeOrderNo(), 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            finishAt(context, opened.workOrderNo(), taskAt(1), 60);
+            startAt(context, opened.workOrderNo(), taskAt(2), 61);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("IN_SERVICE");
+        });
+    }
+
+    /** 第一项做着时整单退款，没开工的第二项作废：它的时段立刻放出来、别人能约；第一项照常做完、工单收尾。 */
+    @Test
+    void voidedItemIsReleasedAtOnceWhileTheOtherIsInService() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+
+            refundedInFull(context, order, 2000);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("VOIDED");
+            assertThat(unitStatuses(taskAt(2))).containsExactly("RELEASED");
+            assertThat(unitStatuses(taskAt(1))).containsExactly("CONSUMED");
+            assertThat(reserved()).isZero();
+            assertThat(workOrderStatus(opened)).isEqualTo("IN_SERVICE");
+            assertThat(holdStatus()).isEqualTo("IN_USE");
+            // 重复的退款事件：不再动占用
+            refundedInFull(context, order, 2000);
+            assertThat(reserved()).isZero();
+
+            // 同一技师放出来的时段，别的预约马上能约
+            var next = book(context, 1, CreateMyAppointmentReq.ONLINE, "NEXT", start.plusMinutes(30));
+            assertThat(next.status()).isEqualTo("CONFIRMED");
+            assertThat(reserved()).isPositive();
+        });
+    }
+
+    /** 还没开工，两项分两张单付，先退第一张：只作废、只放第一项，另一项照常开工做完。 */
+    @Test
+    void voidingOneItemBeforeAnyStartLeavesTheOtherStartable() {
+        withTechnician().run(context -> {
+            var split = splitOrders(context);
+            refundedInFull(context, split.first(), 2000);
+            assertThat(taskStatus(split.bound())).isEqualTo("VOIDED");
+            assertThat(unitStatuses(split.bound())).containsExactly("RELEASED");
+            assertThat(unitStatuses(split.other())).containsExactly("CONFIRMED");
+            assertThat(holdStatus()).isEqualTo("CONFIRMED");
+            assertThat(appointmentStatus(split.appointmentNo())).isEqualTo("ARRIVED");
+            assertThat(workOrderStatus(split.opened())).isEqualTo("OPEN");
+
+            int minute = split.other().equals(taskAt(1)) ? 1 : 31;
+            startAt(context, split.opened().workOrderNo(), split.other(), minute);
+            assertThat(taskStatus(split.other())).isEqualTo("IN_SERVICE");
+            finishAt(context, split.opened().workOrderNo(), split.other(), minute + 15);
+            assertThat(workOrderStatus(split.opened())).isEqualTo("FINISHED");
+            assertThat(holdStatus()).isEqualTo("FINISHED");
+            assertThat(reserved()).isZero();
+        });
+    }
+
+    /** 两张单先后全额退款：第一张只放一项，第二张之后全部作废，仍走整单释放、预约取消，不重复扣。 */
+    @Test
+    void voidingItemsOneByOneStillReleasesTheWholeBooking() {
+        withTechnician().run(context -> {
+            var split = splitOrders(context);
+            refundedInFull(context, split.first(), 2000);
+            refundedInFull(context, split.second(), 1000);
+            assertThat(tradeState(split.second())).isEqualTo(TradeState.REFUNDED);
+            assertThat(appointmentStatus(split.appointmentNo())).isEqualTo("CANCELLED");
+            assertThat(workOrderStatus(split.opened())).isEqualTo("VOIDED");
+            assertThat(holdStatus()).isEqualTo("RELEASED");
+            assertThat(unitStatuses(split.other())).containsExactly("RELEASED");
+            assertThat(reserved()).isZero();
+        });
+    }
+
+    /** 同一预约的两项分在两张已付的单上：{@code bound} 用预约那张 {@code first}，{@code other} 用柜台那张 {@code second}。 */
+    record Split(String appointmentNo, WorkOrderVO opened, String first, String bound, String second, String other) {}
+
+    Split splitOrders(ApplicationContext context) {
+        var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+        String first = booked.payment().storeOrderNo();
+        paid(context, first, 2000);
+        var opened = arriveWithOneOfTwo(context, booked);
+        String bound = sql.queryForObject("SELECT task_no FROM bty_service_task WHERE binding_revision=1",
+                String.class);
+        String other = opened.taskNos().stream().filter(task -> !task.equals(bound)).findFirst().orElseThrow();
+        String second = resubmit(context, opened.workOrderNo(), "SALE", List.of(other)).storeOrder().storeOrderNo();
+        paid(context, second, 1000);
+        return new Split(booked.appointmentNo(), opened, first, bound, second, other);
+    }
+
+    /** 各时段桶里还约着的份数合计。 */
+    int reserved() {
+        return count("SELECT COALESCE(SUM(held_qty+confirmed_qty),0) FROM rsv_resource_bucket");
+    }
+
+    /** 第一项已完工、第二项还没开工时整单退款：作废第二项的同时工单收尾，能关单；重复的退款事件不再动它。 */
+    @Test
+    void refundAfterTheRestIsDoneFinishesTheWorkOrder() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            finishAt(context, opened.workOrderNo(), taskAt(1), 20);
+            assertThat(workOrderStatus(opened)).isEqualTo("IN_SERVICE");
+
+            refundedInFull(context, order, 2000);
+            assertThat(List.of(taskStatus(taskAt(1)), taskStatus(taskAt(2)))).containsExactly("DONE", "VOIDED");
+            assertServiceFinished(opened);
+            long revision = workOrderRevision(opened);
+            refundedInFull(context, order, 2000);
+            assertThat(workOrderRevision(opened)).isEqualTo(revision);
+
+            login(LoginUser.merchant("A", "operator"));
+            context.getBean(ServiceTaskWorkflowService.class).closeWorkOrder("E", "S", "A", opened.workOrderNo(),
+                    new CloseWorkOrderReq(revision), "K-CLOSE");
+            assertThat(workOrderStatus(opened)).isEqualTo("CLOSED");
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("COMPLETED");
+        });
+    }
+
+    /** 占用已经不在或不是当前的：退款照记，工单照样收尾，占用留给门店处理；没开工的工单则与预约一起保持原状。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"deleted=1", "is_current=0"})
+    void refundIsRecordedEvenWhenTheHoldIsGone(String broken) {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            finishAt(context, opened.workOrderNo(), taskAt(1), 20);
+            sql.update("UPDATE rsv_booking SET " + broken);
+
+            refundedInFull(context, order, 2000);
+            assertThat(tradeState(order)).isEqualTo(TradeState.REFUNDED);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("VOIDED");
+            assertThat(workOrderStatus(opened)).isEqualTo("FINISHED");
+        });
+    }
+
+    @Test
+    void unstartedWorkOrderStaysWithItsAppointmentWhenTheHoldCannotBeReleased() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            sql.update("UPDATE rsv_booking SET is_current=0");
+
+            refundedInFull(context, order, 2000);
+            assertThat(tradeState(order)).isEqualTo(TradeState.REFUNDED);
+            assertThat(taskStatus(taskAt(1))).isEqualTo("VOIDED");
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("ARRIVED");
+            assertThat(workOrderStatus(opened)).isEqualTo("OPEN");
+        });
+    }
+
+    /** 工单服务完成；占用收掉，没开始的第二项的时段放出来。 */
+    void assertServiceFinished(WorkOrderVO opened) {
+        assertThat(workOrderStatus(opened)).isEqualTo("FINISHED");
+        assertThat(holdStatus()).isEqualTo("FINISHED");
+        assertThat(unitStatuses(taskAt(2))).containsExactly("RELEASED");
+        assertThat(reserved()).isZero();
+    }
+
+    String workOrderStatus(WorkOrderVO opened) {
+        return sql.queryForObject("SELECT status FROM bty_work_order WHERE work_order_no=?", String.class,
+                opened.workOrderNo());
+    }
+
+    long workOrderRevision(WorkOrderVO opened) {
+        return sql.queryForObject("SELECT version FROM bty_work_order WHERE work_order_no=?", Long.class,
+                opened.workOrderNo());
+    }
+
+    /** 任务所属预约项目的占用单元现在的状态（去重）。 */
+    List<String> unitStatuses(String task) {
+        return sql.queryForList("SELECT DISTINCT u.status FROM rsv_booking_unit u JOIN bty_service_task t"
+                + " ON u.source_line_ref LIKE CONCAT(t.appointment_item_no, ':%') WHERE t.task_no=?", String.class,
+                task);
     }
 
     /** 预约里第 {@code n} 项（按服务先后）对应的任务。 */
