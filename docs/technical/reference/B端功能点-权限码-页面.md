@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 577 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 581 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -31,7 +31,7 @@
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
 | `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
-| `biz:print:read` | `PRINT_READ` | 外部收款更正与作废，不含退款 | 15 | ✅ | — | — | — | — | — |
+| `biz:print:read` | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
 | `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 15 | ✅ | — | — | — | — | — |
 | `biz:print:config` | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | — | — | — | — | — |
@@ -51,18 +51,18 @@
 | `pay:sv:recharge:create` | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `pay:sv:consume:create` | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `pay:ent:use` | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
+| `biz:print:submit` | `PRINT_SUBMIT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
+| `biz:print:reprint` | `PRINT_REPRINT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `biz:print:export` | `PRINT_EXPORT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:read` | `PRICING_CONFIG_READ` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:update` | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:read` | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:manage` | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
-| `biz:print:reprint` | `PRINT_REPRINT` | 外部收款更正与作废，不含退款 | 2 | ✅ | — | — | — | — | — |
 | `biz:print:simulate` | `PRINT_SIMULATE` | 外部收款更正与作废，不含退款 | 2 | ✅ | — | — | — | — | — |
 | `biz:delivery:self` | `DELIVERY_SELF` | 装置软件更新 | 2 | ✅ | — | — | — | ✅ | — |
 | `pay:ent:issue` | `ENT_ISSUE` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
 | `pay:ent:template:write` | `ENT_TEMPLATE_WRITE` | 编辑权益草稿，不能发布 | 1 | ✅ | — | — | — | — | — |
-| `biz:print:submit` | `PRINT_SUBMIT` | 外部收款更正与作废，不含退款 | 1 | ✅ | — | — | — | — | — |
 | `biz:print:extra` | `PRINT_EXTRA` | 外部收款更正与作废，不含退款 | 1 | ✅ | — | — | — | — | — |
 | `biz:pricing:tax:read` | `PRICING_TAX_READ` | 查看当前授权商家的有效税配置 | 0 | ✅ | — | — | — | — | — |
 | `biz:order:reprice` | `ORDER_REPRICE` | 建门店零售单时按不同于商品价的成交价卖（改价） | 0 | ✅ | — | — | — | — | — |
@@ -563,6 +563,7 @@
 | —（b-app 未接） | — | `/biz/print/invoices/{}/proof-history` | — | — |
 | —（b-app 未接） | — | `/biz/print/printers` | — | — |
 | —（b-app 未接） | — | `/biz/print/printers/{}` | — | — |
+| —（b-app 未接） | — | `/biz/print/ticket/list` | — | — |
 | —（b-app 未接） | — | `/biz/print/requests` | — | — |
 | —（b-app 未接） | — | `/biz/print/requests/{}` | — | — |
 | —（b-app 未接） | — | `/biz/print/scenes` | — | — |
@@ -827,6 +828,26 @@
 | —（b-app 未接） | — | `/biz/entitlement-uses` | — | — |
 | —（b-app 未接） | — | `/biz/entitlement-uses/{}/cancel` | — | — |
 
+### `biz:print:submit`　外部收款更正与作废，不含退款
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/print/jobs/{}/cancellations` | — | — |
+| —（b-app 未接） | — | `/biz/print/ticket/print` | — | — |
+| —（b-app 未接） | — | `/biz/print/ticket/local/report` | — | — |
+
+### `biz:print:reprint`　外部收款更正与作废，不含退款
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/print/jobs/{}/reprints` | — | — |
+| —（b-app 未接） | — | `/biz/print/reprints` | — | — |
+| —（b-app 未接） | — | `/biz/print/ticket/reprint` | — | — |
+
 ### `biz:print:export`　外部收款更正与作废，不含退款
 
 **可用角色**：老板
@@ -883,15 +904,6 @@
 | 独立储值进度 | GET | `/biz/stored-value/plan-recharges/{rechargeNo}` | `mSvRecharge` | stored-value-recharge |
 | —（b-app 未接） | — | `/biz/stored-value/recharges/{}` | — | — |
 
-### `biz:print:reprint`　外部收款更正与作废，不含退款
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/print/jobs/{}/reprints` | — | — |
-| —（b-app 未接） | — | `/biz/print/reprints` | — | — |
-
 ### `biz:print:simulate`　外部收款更正与作废，不含退款
 
 **可用角色**：老板
@@ -925,14 +937,6 @@
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
 | —（b-app 未接） | — | `/biz/entitlement-templates` | — | — |
-
-### `biz:print:submit`　外部收款更正与作废，不含退款
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/print/jobs/{}/cancellations` | — | — |
 
 ### `biz:print:extra`　外部收款更正与作废，不含退款
 
@@ -1232,6 +1236,10 @@
 | `/biz/print/templates/{}/versions/{}` | `biz:print:config` | 老板 |
 | `/biz/print/templates/{}/versions/{}/preview` | `biz:print:config` | 老板 |
 | `/biz/print/templates/{}/versions/{}/publish` | `biz:print:config` | 老板 |
+| `/biz/print/ticket/list` | `biz:print:read` | 老板 |
+| `/biz/print/ticket/local/report` | `biz:print:submit` | 老板 |
+| `/biz/print/ticket/print` | `biz:print:submit` | 老板 |
+| `/biz/print/ticket/reprint` | `biz:print:reprint` | 老板 |
 | `/biz/quote/{}/revise` | `biz:campaign` | 老板 |
 | `/biz/realtime/ack` | `biz:receive` | 老板、理货员 |
 | `/biz/realtime/stream` | `biz:receive` | 老板、理货员 |

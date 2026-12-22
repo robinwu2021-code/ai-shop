@@ -41,7 +41,7 @@
 | 端点 | 权限 | 说明 |
 |---|---|---|
 | `POST /ops/x/food/store-capability/get` | `SYSTEM_INDUSTRY_READ` | 新增。入参 `entityNo`、`storeNo` |
-| `POST /ops/x/food/store-capability/save` | `SYSTEM_INDUSTRY_UPDATE`，要 `Idempotency-Key` | 新增。入参再加 `prepayDineIn`、`prepayDiningMinutes`（1–1440）、`postpayDeferRetailOrder`、`version` |
+| `POST /ops/x/food/store-capability/update` | `SYSTEM_INDUSTRY_UPDATE`，要 `Idempotency-Key` | 新增。入参再加 `prepayDineIn`、`prepayDiningMinutes`（1–1440）、`postpayDeferRetailOrder`、`version` |
 | `POST /biz/x/food/batch/create` | 不变 | 先付店可以送外带车；不收 `tableNo` |
 | `POST /biz/x/food/batch/list`、`/get`，顾客端批次返回 | 不变 | 多 `tableNo`、`items[{title, quantity}]`；列表另多 `quotedAmountMinor`、`currency`，是下单时的金额，不是还欠多少。没有就不带 |
 
