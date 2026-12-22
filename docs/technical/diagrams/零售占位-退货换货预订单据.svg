@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="470" viewBox="0 0 980 470" role="img" font-family="system-ui,-apple-system,'PingFang SC',sans-serif">
+<title>无单据退货、换货、预订与订金：各自落成什么单据，钱、货、发票怎么走</title>
+<desc>三列分别是三件事的建议单据形态。无单据退货没有原单，落成一张独立的退货单，钱从钱箱付现并记班次现金流水，货走进销存退货入库，不动发票。换货是原单的一次按行退加一张新门店订单，由一个换货号连起来，退回的金额抵到新单上，钱只收付差额，原发票开折让、新单另开票。预订是一张门店订单分两次收款，订金是第一笔收款，取货时收尾款并扣库存，预订的到货状态放在扩展表里。</desc>
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="#8A94A2" stroke-width="1.4" stroke-linecap="round"/></marker>
+<style>
+.h{font-size:13px;font-weight:700;fill:#161A21}
+.s{font-size:10.5px;fill:#8A94A2}
+.n{font-size:12px;font-weight:600;fill:#161A21}
+.t{font-size:10.5px;fill:#5A6472}
+.zone{fill:#FBFCFD;stroke:#DDE2E9;stroke-width:1.2}
+.new{fill:#FDF6EC;stroke:#E0B27A;stroke-width:1.5}
+.old{fill:#F2F8F4;stroke:#7FB894;stroke-width:1.5}
+.dep{fill:#EEF4FC;stroke:#7FA2CC;stroke-width:1.3}
+.ar{stroke:#8A94A2;stroke-width:1.3;fill:none}
+.k{font-size:10px;fill:#8A94A2;letter-spacing:.1em}
+</style></defs>
+
+<!-- 图例 -->
+<rect class="new" x="24" y="14" width="14" height="14" rx="3"/><text class="t" x="44" y="25">要新建</text>
+<rect class="old" x="104" y="14" width="14" height="14" rx="3"/><text class="t" x="124" y="25">已有，沿用</text>
+<rect class="dep" x="204" y="14" width="14" height="14" rx="3"/><text class="t" x="224" y="25">别的任务或别的服务提供</text>
+
+<!-- 列一：无单据退货 -->
+<rect class="zone" x="24" y="42" width="296" height="412" rx="10"/>
+<text class="h" x="40" y="68">无单据退货</text>
+<text class="s" x="40" y="86">没有原单，不是「退款」，是「收回货、付现」</text>
+
+<rect class="new" x="40" y="104" width="264" height="70" rx="8"/>
+<text class="n" x="54" y="126">退货单（独立单据）</text>
+<text class="t" x="54" y="145">商品行、金额、原因、经办人、授权人</text>
+<text class="t" x="54" y="162">交易库 n_trade_full</text>
+
+<text class="k" x="40" y="204">钱</text>
+<rect class="dep" x="40" y="212" width="264" height="50" rx="8"/>
+<text class="n" x="54" y="233">班次现金流水：支出一笔</text>
+<text class="t" x="54" y="250">班次上服务端之后（T2.4）</text>
+
+<text class="k" x="40" y="290">货</text>
+<rect class="dep" x="40" y="298" width="264" height="50" rx="8"/>
+<text class="n" x="54" y="319">进销存：退货入库或报损</text>
+<text class="t" x="54" y="336">店员选「可再卖」还是「不可再卖」</text>
+
+<text class="k" x="40" y="376">发票</text>
+<rect class="old" x="40" y="384" width="264" height="50" rx="8"/>
+<text class="n" x="54" y="405">不动</text>
+<text class="t" x="54" y="422">没有原发票可折让；报表单列</text>
+
+<!-- 列二：换货 -->
+<rect class="zone" x="342" y="42" width="296" height="412" rx="10"/>
+<text class="h" x="358" y="68">换货</text>
+<text class="s" x="358" y="86">单据两张，柜台一次办完，钱只走差额</text>
+
+<rect class="dep" x="358" y="104" width="124" height="70" rx="8"/>
+<text class="n" x="370" y="126">原单：按行退</text>
+<text class="t" x="370" y="145">统一退款扩展</text>
+<text class="t" x="370" y="162">（T2.3）</text>
+<rect class="old" x="498" y="104" width="124" height="70" rx="8"/>
+<text class="n" x="510" y="126">新门店订单</text>
+<text class="t" x="510" y="145">换成的商品</text>
+<text class="t" x="510" y="162">正常算价</text>
+<path class="ar" d="M482 139H498" marker-end="url(#ar)"/>
+
+<text class="k" x="358" y="204">钱</text>
+<rect class="new" x="358" y="212" width="264" height="50" rx="8"/>
+<text class="n" x="372" y="233">退回金额抵到新单（一笔「换货抵付」）</text>
+<text class="t" x="372" y="250">不够：顾客补差；有剩：按原路退差</text>
+
+<text class="k" x="358" y="290">货</text>
+<rect class="old" x="358" y="298" width="264" height="50" rx="8"/>
+<text class="n" x="372" y="319">退回的归还库存，新的付清时扣</text>
+<text class="t" x="372" y="336">沿用退完归还与付清扣减两条现有路</text>
+
+<text class="k" x="358" y="376">发票</text>
+<rect class="old" x="358" y="384" width="264" height="50" rx="8"/>
+<text class="n" x="372" y="405">原发票开折让，新单另开一张</text>
+<text class="t" x="372" y="422">退款接口已能记作废或折让的结果</text>
+
+<!-- 列三：预订与订金 -->
+<rect class="zone" x="660" y="42" width="296" height="412" rx="10"/>
+<text class="h" x="676" y="68">预订与订金</text>
+<text class="s" x="676" y="86">一张门店订单，分两次收款</text>
+
+<rect class="old" x="676" y="104" width="124" height="70" rx="8"/>
+<text class="n" x="688" y="126">门店订单</text>
+<text class="t" x="688" y="145">订单类型加</text>
+<text class="t" x="688" y="162">「预订」一种</text>
+<rect class="new" x="816" y="104" width="124" height="70" rx="8"/>
+<text class="n" x="828" y="126">预订扩展信息</text>
+<text class="t" x="828" y="145">预计取货日、</text>
+<text class="t" x="828" y="162">到货、联络人</text>
+<path class="ar" d="M800 139H816" marker-end="url(#ar)"/>
+
+<text class="k" x="676" y="204">钱</text>
+<rect class="old" x="676" y="212" width="264" height="50" rx="8"/>
+<text class="n" x="690" y="233">订金 = 第一笔收款，尾款 = 第二笔</text>
+<text class="t" x="690" y="250">服务端按收款加总判付清，一单可多笔</text>
+
+<text class="k" x="676" y="290">货</text>
+<rect class="old" x="676" y="298" width="264" height="50" rx="8"/>
+<text class="n" x="690" y="319">付清（取货）时才扣库存</text>
+<text class="t" x="690" y="336">预订期间不占库存；到货后预留以后再做</text>
+
+<text class="k" x="676" y="376">发票</text>
+<rect class="new" x="676" y="384" width="264" height="50" rx="8"/>
+<text class="n" x="690" y="405">订金、尾款各在收款时开一张</text>
+<text class="t" x="690" y="422">按预收货款处理；请会计确认</text>
+</svg>
