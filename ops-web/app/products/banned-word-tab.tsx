@@ -14,7 +14,12 @@ import type { BannedWord, ProductPolicy } from "@/lib/types";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { HelpNote } from "@/components/ui/help-note";
 import { Toolbar } from "@/components/ui/toolbar";
+import { Drawer } from "@/components/ui/drawer";
+import { RowActions } from "@/components/ui/dropdown-menu";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/ui/notice";
 import { CheckboxField } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -27,24 +32,11 @@ export function BannedWordTab({ c }: { c: ProductsCopy }) {
   const canEdit = allow("product:category:update");
   const qc = useQueryClient();
   const { confirm, dialog } = useConfirm();
-  const [word, setWord] = useState("");
-  const [reason, setReason] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [policyOpen, setPolicyOpen] = useState(false);
 
   const list = useQuery({ queryKey: ["banned-words"], queryFn: () => api.bannedWords() });
   const policy = useQuery({ queryKey: ["product-policy"], queryFn: () => api.productPolicy() });
-  const savePolicy = useMutation({
-    mutationFn: (v: ProductPolicy) => api.saveProductPolicy(v),
-    onSuccess: (v) => { qc.setQueryData(["product-policy"], v); notify.success(c.bpSaved); },
-  });
-
-  const add = useMutation({
-    mutationFn: () => api.addBannedWord({ word: word.trim(), reason: reason.trim() || undefined }),
-    onSuccess: (rows) => {
-      qc.setQueryData(["banned-words"], rows);
-      setWord(""); setReason("");
-      notify.success(c.bwAdded);
-    },
-  });
   const remove = useMutation({
     mutationFn: (id: number) => api.removeBannedWord(id),
     onSuccess: (rows) => qc.setQueryData(["banned-words"], rows),
@@ -58,12 +50,15 @@ export function BannedWordTab({ c }: { c: ProductsCopy }) {
     {
       header: c.bwAction,
       cell: (w) => (canEdit ? (
-        <Button size="sm" variant="ghost" disabled={remove.isPending}
-          onClick={() => void confirm({
+        <RowActions actions={[{
+          label: c.bwRemove, danger: true, disabled: remove.isPending,
+          onSelect: () => void confirm({
             title: c.bwRemoveTitle.replace("{w}", w.word),
             desc: c.bwRemoveDesc,
+            danger: true, confirmText: c.bwRemove,
             action: () => remove.mutateAsync(w.id),
-          })}>{c.bwRemove}</Button>
+          }),
+        }]} />
       ) : <span className="text-muted-foreground">—</span>),
     },
   ];
@@ -73,67 +68,109 @@ export function BannedWordTab({ c }: { c: ProductsCopy }) {
       {dialog}
       <HelpNote title={c.bwHelpTitle}>{c.bwHelp}</HelpNote>
 
-      {/*
-        * 三条约束（商品①）。**默认全关，等于今天的行为** ——
-        * 一旦打开，命中的存量商品下次提审全会被拦，而平台上正有 194 件在审。
-        * 所以这一段旁边就写着「开之前先看看会拦下多少」，而不是让人先开了再说。
-        */}
-      {policy.data && (
-        <div className="mb-4 rounded-card border p-3">
-          <div className="mb-2 txt-body font-medium">{c.bpTitle}</div>
-          <p className="mb-3 txt-caption text-muted-foreground">{c.bpWarn}</p>
-          <div className="flex flex-wrap items-end gap-4">
-            <CheckboxField label={c.bpRequireCover} checked={policy.data.requireCover}
-              disabled={!canEdit || savePolicy.isPending}
-              onChange={(v) => savePolicy.mutate({ ...policy.data!, requireCover: v === true })} />
-            <NumField label={c.bpTitleMin} value={policy.data.titleMinLength} disabled={!canEdit}
-              onCommit={(n) => savePolicy.mutate({ ...policy.data!, titleMinLength: n })} />
-            <NumField label={c.bpTitleMax} value={policy.data.titleMaxLength} disabled={!canEdit}
-              onCommit={(n) => savePolicy.mutate({ ...policy.data!, titleMaxLength: n })} />
-            <span className="txt-caption text-muted-foreground">{c.bpZeroMeansOff}</span>
-          </div>
-        </div>
-      )}
       {!canEdit && <ReadOnlyNotice what={c.bwReadOnly} perm="product:category:update" className="mb-3" />}
 
-      {canEdit && (
-        <Toolbar>
-          <Input value={word} onChange={(e) => setWord(e.target.value)}
-                 placeholder={c.bwWordPh} className="w-48" />
-          {/* 理由不是可选的装饰：它会原样出现在商家看到的报错里 */}
-          <Input value={reason} onChange={(e) => setReason(e.target.value)}
-                 placeholder={c.bwReasonPh} className="w-72" />
-          <Button disabled={!word.trim() || add.isPending} onClick={() => add.mutate()}>
-            {c.bwAdd}
-          </Button>
-        </Toolbar>
-      )}
+      <Toolbar onAdd={() => setAdding(true)} addLabel={c.bwNew} canAdd={canEdit}>
+        {policy.data && (
+          <Button size="sm" variant="secondary" className="ms-auto" onClick={() => setPolicyOpen(true)}>{c.bpTitle}</Button>
+        )}
+      </Toolbar>
 
       <DataTable rows={list.data} columns={columns} loading={list.isPending}
         error={list.error} onRetry={() => void list.refetch()}
         rowKey={(w) => String(w.id)} empty={c.bwEmpty} />
+
+      {adding && <AddWordDialog c={c} onClose={() => setAdding(false)} />}
+      {policyOpen && policy.data && (
+        <PolicyDrawer c={c} policy={policy.data} canEdit={canEdit} onClose={() => setPolicyOpen(false)} />
+      )}
     </>
   );
 }
 
-/**
- * 数字输入，**失焦才提交**。每敲一个字就存的话，把「60」改成「8」的中间态是「6」，
- * 而那一瞬间的规则会真的生效 —— 一个只存在半秒的规则拦下的提交，谁也查不出原因。
- */
-function NumField({ label, value, disabled, onCommit }: {
-  label: string; value: number; disabled?: boolean; onCommit: (n: number) => void;
-}) {
-  const [v, setV] = useState(String(value));
+/** 新增一个禁售词 */
+function AddWordDialog({ c, onClose }: { c: ProductsCopy; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [word, setWord] = useState("");
+  const [reason, setReason] = useState("");
+  const add = useMutation({
+    mutationFn: () => api.addBannedWord({ word: word.trim(), reason: reason.trim() || undefined }),
+    onSuccess: (rows) => {
+      qc.setQueryData(["banned-words"], rows);
+      notify.success(c.bwAdded);
+      onClose();
+    },
+  });
   return (
-    <label className="flex items-center gap-2 txt-body">
-      <span className="text-muted-foreground">{label}</span>
-      <Input type="number" min={0} value={v} disabled={disabled} className="w-24"
-        onChange={(e) => setV(e.target.value)}
-        onBlur={() => {
-          const n = Math.max(0, Math.floor(Number(v) || 0));
-          setV(String(n));
-          if (n !== value) onCommit(n);
-        }} />
-    </label>
+    <FormDialog open title={c.bwNew} onClose={onClose} submitText={c.bwAdd}
+      disabled={!word.trim()} submitting={add.isPending} onSubmit={() => add.mutate()}>
+      <div className="space-y-1">
+        <Label htmlFor="bw-word" required>{c.bwWord}</Label>
+        <Input id="bw-word" className="w-full" value={word} placeholder={c.bwWordPh}
+          onChange={(e) => setWord(e.target.value)} />
+      </div>
+      {/* 理由不是可选的装饰：它会原样出现在商家看到的报错里 */}
+      <div className="space-y-1">
+        <Label htmlFor="bw-reason">{c.bwReason}</Label>
+        <Input id="bw-reason" className="w-full" value={reason} placeholder={c.bwReasonPh}
+          onChange={(e) => setReason(e.target.value)} />
+      </div>
+    </FormDialog>
+  );
+}
+
+/**
+ * 三条约束（商品①）。**默认全关，等于今天的行为** ——
+ * 一旦打开，命中的存量商品下次提审全会被拦，而平台上正有 194 件在审。
+ * 所以抽屉第一行就写着「开之前先看看会拦下多少」，而不是让人先开了再说。
+ *
+ * 填完点保存才生效：边改边存的话，把「60」改成「8」的中间态是「6」，
+ * 那一瞬间的规则会真的拦下提交，谁也查不出原因。
+ */
+function PolicyDrawer({ c, policy, canEdit, onClose }: {
+  c: ProductsCopy; policy: ProductPolicy; canEdit: boolean; onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState({
+    requireCover: policy.requireCover,
+    titleMin: String(policy.titleMinLength),
+    titleMax: String(policy.titleMaxLength),
+  });
+  const len = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
+  const save = useMutation({
+    mutationFn: () => api.saveProductPolicy({
+      ...policy, requireCover: form.requireCover, titleMinLength: len(form.titleMin), titleMaxLength: len(form.titleMax),
+    }),
+    onSuccess: (v) => {
+      qc.setQueryData(["product-policy"], v);
+      notify.success(c.bpSaved);
+      onClose();
+    },
+  });
+  return (
+    <Drawer open onOpenChange={(o) => !o && onClose()} title={c.bpTitle}
+      footer={canEdit ? (
+        <>
+          <Button variant="outline" onClick={onClose}>{c.cancel}</Button>
+          <Button loading={save.isPending} onClick={() => save.mutate()}>{c.save}</Button>
+        </>
+      ) : null}>
+      <div className="space-y-4">
+        <Notice tone="warning">{c.bpWarn}</Notice>
+        <CheckboxField label={c.bpRequireCover} checked={form.requireCover} disabled={!canEdit}
+          onChange={(v) => setForm((p) => ({ ...p, requireCover: v === true }))} />
+        <div className="space-y-1">
+          <Label htmlFor="bp-min">{c.bpTitleMin}</Label>
+          <Input id="bp-min" type="number" min={0} className="w-full" disabled={!canEdit} value={form.titleMin}
+            onChange={(e) => setForm((p) => ({ ...p, titleMin: e.target.value }))} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="bp-max">{c.bpTitleMax}</Label>
+          <Input id="bp-max" type="number" min={0} className="w-full" disabled={!canEdit} value={form.titleMax}
+            onChange={(e) => setForm((p) => ({ ...p, titleMax: e.target.value }))} />
+        </div>
+        <p className="txt-caption text-muted-foreground">{c.bpZeroMeansOff}</p>
+      </div>
+    </Drawer>
   );
 }

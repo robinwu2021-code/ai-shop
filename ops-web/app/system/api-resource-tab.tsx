@@ -22,6 +22,7 @@ import { HelpNote } from "@/components/ui/help-note";
 import { Notice } from "@/components/ui/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { FormDrawer, type FieldDef } from "@/components/ui/form-drawer";
 import { Pagination } from "@/components/ui/misc";
@@ -154,18 +155,16 @@ export function ApiResourceTab({ c, canWrite }: { c: SystemCopy; canWrite: boole
       header: c.arColActions,
       // 停用与调规则分开锁：没注解的入口不让停（扫描分不出哪条是登录），但不是会话外壳就可以调规则
       cell: (r: ApiResource) => (
-        <span className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-2">
+          {r.adjustable && (
+            <Button size="sm" variant="ghost" onClick={() => openAdjust(r)}>{c.arAdjustAct}</Button>
+          )}
           {r.locked && r.status === "ENABLED"
             ? <span className="txt-caption text-muted-foreground">{c.arLocked}</span>
-            : (
-              <Button size="sm" variant="outline" onClick={() => toggle(r)}>
-                {r.status === "ENABLED" ? c.arDisableAct : c.arEnableAct}
-              </Button>
-            )}
-          {r.adjustable && (
-            <Button size="sm" variant="outline" onClick={() => openAdjust(r)}>{c.arAdjustAct}</Button>
-          )}
-        </span>
+            : <RowActions actions={[r.status === "ENABLED"
+              ? { label: c.arDisableAct, danger: true, onSelect: () => void toggle(r) }
+              : { label: c.arEnableAct, onSelect: () => void toggle(r) }]} />}
+        </div>
       ),
     }] : []),
   ];

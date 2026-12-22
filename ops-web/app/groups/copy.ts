@@ -19,7 +19,6 @@ const zh = {
   colEndAt: "截止",
   colStatus: "状态",
   colActions: "操作",
-  actionAudit: "审核",
 
   colDemandNo: "需求单号",
   colDemand: "需求",
@@ -35,8 +34,6 @@ const zh = {
   ariaNewPrice: "新单价（元）",
   ariaPriceReason: "改价原因",
   priceReasonPlaceholder: "改价原因（会公示）",
-  save: "存",
-  cancel: "取消",
   colMinQty: "起订量",
   colPriceChanges: "改价次数",
   /** `{n}` 是改价次数 */
@@ -50,6 +47,8 @@ const zh = {
   confirmBreachDesc: "毁约会计入商家信用档案，累计达到上限后该商家将无法再对新需求报价。这一步不可撤销。",
   confirmBreachOk: "记毁约",
   actionBreach: "记毁约",
+  actionChangePrice: "改价",
+  confirmChangePrice: "改价并公示",
 
   readOnlyAuditWhat: "团模板审核",
   readOnlyAuditNote: "不能通过或驳回",
@@ -71,11 +70,13 @@ const zh = {
 
   btnReject: "驳回",
   btnPass: "通过",
+  /** `{name}` 是商家 · 商品 */
+  passTitle: "通过「{name}」？",
+  rejectTitle: "驳回「{name}」？",
+  rejectReasonHint: "驳回原因（商家会原样看到）",
   fieldMinCount: "起团人数",
   fieldEndAt: "截止时间",
   auditHint: "通过前系统会再校验两条硬规则：起团人数至少 2（1 个人不叫团）、团购价必须低于原价（否则「团购」是假的）。",
-  fieldRejectReason: "驳回原因",
-  rejectPlaceholder: "驳回时必填，商家会原样看到",
 
   /** `{title}` 是需求标题 */
   assignTitle: "为「{title}」指派报价",
@@ -105,7 +106,6 @@ const en: typeof zh = {
   colEndAt: "Closes",
   colStatus: "Status",
   colActions: "Actions",
-  actionAudit: "Review",
 
   colDemandNo: "Request no.",
   colDemand: "Request",
@@ -121,8 +121,6 @@ const en: typeof zh = {
   ariaNewPrice: "New unit price (CNY)",
   ariaPriceReason: "Reason for the change",
   priceReasonPlaceholder: "Reason (made public)",
-  save: "Save",
-  cancel: "Cancel",
   colMinQty: "Min. order",
   colPriceChanges: "Price changes",
   priceLocked: "{n} (locked)",
@@ -135,6 +133,8 @@ const en: typeof zh = {
     "A breach goes on the merchant's credit record; past the limit they can no longer quote on new requests. This cannot be undone.",
   confirmBreachOk: "Log breach",
   actionBreach: "Log breach",
+  actionChangePrice: "Change price",
+  confirmChangePrice: "Change and publish",
 
   readOnlyAuditWhat: "group-buy template review",
   readOnlyAuditNote: "cannot approve or reject",
@@ -155,12 +155,13 @@ const en: typeof zh = {
 
   btnReject: "Reject",
   btnPass: "Approve",
+  passTitle: "Approve {name}?",
+  rejectTitle: "Reject {name}?",
+  rejectReasonHint: "Rejection reason (the merchant sees it verbatim)",
   fieldMinCount: "Minimum headcount",
   fieldEndAt: "Closing time",
   auditHint:
     "Two hard rules are re-checked on approval: at least 2 people (one person is not a group), and the group price must be below the list price (otherwise it is not a group buy).",
-  fieldRejectReason: "Rejection reason",
-  rejectPlaceholder: "Required when rejecting — the merchant sees it verbatim",
 
   assignTitle: "Assign a quote for “{title}”",
   assignDesc: "{community} · {n} people +1'd",
@@ -172,3 +173,6 @@ const en: typeof zh = {
 };
 
 export const GROUPS_COPY: PageCopy<typeof zh> = { zh, en };
+
+/** 拆出去的 tab 组件靠它接文案。 */
+export type GroupsCopy = typeof zh;

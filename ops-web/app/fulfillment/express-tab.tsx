@@ -6,7 +6,7 @@
 // 页面上没有「手工加一条轨迹」——那样做出来的轨迹是平台自己写的故事，
 // 一旦与承运商的记录不一致，纠纷时反而站不住。
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
@@ -21,12 +21,12 @@ import { Toolbar } from "@/components/ui/toolbar";
 import { HelpNote } from "@/components/ui/help-note";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input, Select } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { PagedTable } from "@/components/ui/paged-table";
+import { RowActions } from "@/components/ui/dropdown-menu";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { IdCell } from "@/components/ui/misc";
 import { traceStepIndex } from "@/lib/trace-step";
+import { ResubscribeDialog, WaybillDialog } from "./express-dialogs";
 import type { FulfillmentCopy } from "./copy";
 
 const useShipStatusMap = (c: FulfillmentCopy): StatusMap<ShipmentStatus> => ({
@@ -85,43 +85,34 @@ export function ExpressTab({ c, canEdit, canReplay }: { c: FulfillmentCopy; canE
   const [profile, setProfile] = useState("");
   const { page, setPage, size, setSize } = usePaging();
   const [current, setCurrent] = useState<Shipment | null>(null);
-  const [form, setForm] = useState({ waybillNo: "", reason: "" });
-  const [replayChannel, setReplayChannel] = useState("");
+  /** 写动作的弹窗：从操作列或轨迹抽屉底栏打开，一次只开一个 */
+  const [action, setAction] = useState<{ kind: "waybill" | "resubscribe"; shipment: Shipment } | null>(null);
   const [channelsOpen, setChannelsOpen] = useState(false);
 
   const q = { keyword, status, carrier, subState, profile, page, size };
   const list = useQuery({ queryKey: ["shipments", q], queryFn: () => api.listShipments(q) });
-  // 渠道总览只在抽屉打开时拉；重放下拉也用它（只列订阅可用的渠道）
+  // 渠道总览只在抽屉打开时拉
   const channels = useQuery({
     queryKey: ["logistics-channels"],
     queryFn: () => api.listLogisticsChannels(),
-    enabled: channelsOpen || !!current,
+    enabled: channelsOpen,
   });
-  const subscribable = (channels.data ?? []).filter((ch) =>
-    ch.capabilities.some((cap) => cap.capability === "SUBSCRIBE" && cap.available));
+  const terminal = (s: Shipment) => s.status === "DELIVERED" || s.status === "CANCELLED";
 
-  const replay = useMutation({
-    mutationFn: (action: "SUBSCRIBE" | "WX_BIND") => api.replayShipment({
-      shipmentNo: current!.shipmentNo, action, channel: action === "SUBSCRIBE" && replayChannel ? replayChannel : undefined,
-    }),
-    onSuccess: () => {
+  /** 重新换 token 没有要填的，确认一下即可 */
+  const { confirm, dialog } = useConfirm();
+  const rebind = (s: Shipment) => void confirm({
+    title: c.btnReplayBind, desc: s.shipmentNo,
+    action: async () => {
+      await api.replayShipment({ shipmentNo: s.shipmentNo, action: "WX_BIND" });
       qc.invalidateQueries({ queryKey: ["shipments"] });
       setCurrent(null);
       notify.success(c.toastReplayAccepted);
     },
   });
-  const terminal = (s: Shipment) => s.status === "DELIVERED" || s.status === "CANCELLED";
 
-  const save = useMutation({
-    mutationFn: () => api.updateWaybill({ shipmentNo: current!.shipmentNo, ...form }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["shipments"] });
-      setCurrent(null);
-      notify.success(c.toastWaybillSaved);
-    },
-  });
-
-  const open = (s: Shipment) => { setCurrent(s); setForm({ waybillNo: s.waybillNo, reason: "" }); setReplayChannel(""); };
+  const editable = (s: Shipment) => canEdit && !terminal(s);
+  const replayable = (s: Shipment) => canReplay && !terminal(s) && !!s.subState;
 
   const columns: Column<Shipment>[] = [
     { header: c.colShipmentNo, cell: (s) => <IdCell value={s.shipmentNo} />, numeric: true, align: "start" },
@@ -142,7 +133,16 @@ export function ExpressTab({ c, canEdit, canReplay }: { c: FulfillmentCopy; canE
     {
       header: c.colActions,
       cell: (s) => (
-        <Button size="sm" variant="outline" onClick={() => open(s)}>{c.actionTrace}</Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setCurrent(s)}>{c.actionTrace}</Button>
+          {editable(s) && (
+            <Button size="sm" variant="ghost" onClick={() => setAction({ kind: "waybill", shipment: s })}>{c.actionEditWaybill}</Button>
+          )}
+          <RowActions actions={[
+            replayable(s) && { label: c.btnReplaySubscribe, onSelect: () => setAction({ kind: "resubscribe", shipment: s }) },
+            replayable(s) && s.profile === "WX" && { label: c.btnReplayBind, onSelect: () => rebind(s) },
+          ]} />
+        </div>
       ),
     },
   ];
@@ -182,8 +182,18 @@ export function ExpressTab({ c, canEdit, canReplay }: { c: FulfillmentCopy; canE
         desc={current ? statusMap[current.status].label : undefined}
         width="w-[520px]"
         footer={
-          current && canEdit && !terminal(current) ? (
-            <Button loading={save.isPending} onClick={() => save.mutate()}>{c.btnSaveWaybill}</Button>
+          current && (editable(current) || replayable(current)) ? (
+            <>
+              {replayable(current) && current.profile === "WX" && (
+                <Button variant="outline" onClick={() => rebind(current)}>{c.btnReplayBind}</Button>
+              )}
+              {replayable(current) && (
+                <Button variant="outline" onClick={() => setAction({ kind: "resubscribe", shipment: current })}>{c.btnReplaySubscribe}</Button>
+              )}
+              {editable(current) && (
+                <Button onClick={() => setAction({ kind: "waybill", shipment: current })}>{c.actionEditWaybill}</Button>
+              )}
+            </>
           ) : null
         }
       >
@@ -193,6 +203,7 @@ export function ExpressTab({ c, canEdit, canReplay }: { c: FulfillmentCopy; canE
               <FieldGrid>
                 <Field className="mb-3" label={c.colOrderNo}>{current.orderNo}</Field>
                 <Field className="mb-3" label={c.colCarrier}>{carrierMap[current.carrier].label}</Field>
+                <Field className="mb-3" label={c.colWaybill}>{current.waybillNo}</Field>
                 <Field className="mb-3" label={c.colReceiver}>{current.receiver}</Field>
                 <Field className="mb-3" label={c.colRegion}>{current.region}</Field>
                 {current.receiverPhoneLast4 ? (
@@ -244,42 +255,8 @@ export function ExpressTab({ c, canEdit, canReplay }: { c: FulfillmentCopy; canE
                   <p className="mb-2 txt-caption text-destructive">{c.fieldBindError}：{current.bindError}</p>
                 ) : null}
                 {current.atLocker ? <p className="mb-2 txt-caption">{c.fieldAtLocker}</p> : null}
-                {canReplay && !terminal(current) && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <Select aria-label={c.replayChannel} value={replayChannel}
-                      onChange={(e) => setReplayChannel(e.target.value)}>
-                      <option value="">{c.replayChannelAuto}</option>
-                      {subscribable.map((ch) => <option key={ch.name} value={ch.name}>{ch.name}</option>)}
-                    </Select>
-                    <Button size="sm" variant="outline" loading={replay.isPending && replay.variables === "SUBSCRIBE"}
-                      onClick={() => replay.mutate("SUBSCRIBE")}>{c.btnReplaySubscribe}</Button>
-                    {current.profile === "WX" && (
-                      <Button size="sm" variant="outline" loading={replay.isPending && replay.variables === "WX_BIND"}
-                        onClick={() => replay.mutate("WX_BIND")}>{c.btnReplayBind}</Button>
-                    )}
-                  </div>
-                )}
               </DrawerSection>
             )}
-
-            <DrawerSection title={c.secWaybill}>
-              <div className="mb-3 space-y-1">
-                <Label htmlFor="sh-waybill" required>{c.colWaybill}</Label>
-                <Input id="sh-waybill" className="w-full" value={form.waybillNo}
-                  disabled={!canEdit || terminal(current)}
-                  onChange={(e) => setForm((p) => ({ ...p, waybillNo: e.target.value }))} />
-                <p className="txt-caption text-muted-foreground">
-                  {terminal(current) ? c.waybillLockedHint : c.waybillHint}
-                </p>
-              </div>
-              {!terminal(current) && (
-                <Field className="mb-0" label={c.fieldWaybillReason}>
-                  <Textarea value={form.reason} disabled={!canEdit}
-                    onChange={(v) => setForm((p) => ({ ...p, reason: v }))}
-                    placeholder={c.waybillReasonPlaceholder} rows={2} />
-                </Field>
-              )}
-            </DrawerSection>
 
             <DrawerSection title={c.secTraces}>
               {/*
@@ -330,6 +307,14 @@ export function ExpressTab({ c, canEdit, canReplay }: { c: FulfillmentCopy; canE
           </div>
         )}
       </Drawer>
+
+      {action?.kind === "waybill" && (
+        <WaybillDialog c={c} shipment={action.shipment} onClose={() => setAction(null)} onDone={() => { setAction(null); setCurrent(null); }} />
+      )}
+      {action?.kind === "resubscribe" && (
+        <ResubscribeDialog c={c} shipment={action.shipment} onClose={() => setAction(null)} onDone={() => { setAction(null); setCurrent(null); }} />
+      )}
+      {dialog}
 
       {/* 渠道总览（O4）：哪家渠道哪种能力能不能用、为什么不能用 —— 订阅判死时先来这里看 */}
       <Drawer open={channelsOpen} onOpenChange={setChannelsOpen} title={c.channelsTitle} desc={c.channelsDesc} width="w-[520px]">

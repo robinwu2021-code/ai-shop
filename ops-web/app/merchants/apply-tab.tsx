@@ -16,7 +16,6 @@ import { useCodeLabel } from "@/lib/api/master-data";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { fmtTime } from "@/lib/utils";
-import { fill } from "@/lib/use-copy";
 import type { AdmissionEntry, ApplyStatus, MerchantApply } from "@/lib/types";
 import { SelfOperatedDetails } from "./self-operated-details";
 import { usePaging } from "@/lib/use-paging";
@@ -29,9 +28,7 @@ import { Toolbar } from "@/components/ui/toolbar";
 import { Notice } from "@/components/ui/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CheckboxField } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { ApplyApproveDialog, ApplyRejectDialog } from "./apply-decide-dialogs";
 import type { MerchantsCopy } from "./copy";
 import { useI18n } from "@/lib/i18n";
 
@@ -69,27 +66,14 @@ export function ApplyTab({ c, canAudit, canSelfOp=false, canViewApplications=tru
   const { page, setPage, size, setSize } = usePaging();
 
   const [current, setCurrent] = useState<MerchantApply | null>(null);
-  useEffect(()=>{setCurrent(null);setSelfCurrent(null);},[canAudit,canSelfOp,canViewApplications,onBehalfOnly]);
-  const [reason, setReason] = useState("");
-  const [scope, setScope] = useState("COMMUNITY");
-  const [communityNos, setCommunityNos] = useState<string[]>([]);
-  /** 通过时授予的经营类目码。与通过同一次提交 —— 分两步会留下「批了但没授码」的店 */
-  const [grantCodes, setGrantCodes] = useState<string[]>([]);
+  useEffect(()=>{setCurrent(null);setSelfCurrent(null);setDeciding(null);},[canAudit,canSelfOp,canViewApplications,onBehalfOnly]);
+  /** 叠在详情上的决定弹窗：通过与驳回要填的东西完全不同，各一个 */
+  const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
 
   const subscription=useQuery({queryKey:["mall-subscription",current?.storeNo],queryFn:()=>api.mallSubscription(current!.storeNo!),enabled:!!current?.storeNo && canReadSubscription});
   const q = { keyword, status, page, size };
   const list = useQuery({ queryKey: ["applies", onBehalfOnly ? "on-behalf" : "review", q], queryFn: () => onBehalfOnly ? api.listOnBehalfApplies(q) : api.listApplies(q),enabled:!unified });
   const management = useQuery({queryKey:["applies","management",canAudit,canSelfOp,canViewApplications,onBehalfOnly,{...q,type}],queryFn:()=>api.listAdmissions({...q,type:type||undefined,status:status||undefined}),enabled:unified});
-
-  // 社区目录：通过时要从这里挑。只取启用中的 —— 归档的小区不该还能被指派
-  const communities = useQuery({
-    queryKey: ["communities", "for-audit"],
-    queryFn: () => api.listCommunities({ page: 1, size: 200 }),
-    enabled: canAudit,
-  });
-
-  // 授权码字典：通过时在同一屏里勾。只有启用的会下发
-  const authCodes = useQuery({ queryKey: ["auth-codes"], queryFn: () => api.listAuthCodes(), enabled: canAudit });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["applies"] });
 
@@ -98,34 +82,11 @@ export function ApplyTab({ c, canAudit, canSelfOp=false, canViewApplications=tru
     onSuccess: () => { invalidate(); notify.success(c.toastAccepted); },
   });
 
-  const audit = useMutation({
-    mutationFn: (v: { approved: boolean }) =>
-      api.auditApply(current!.applyNo, v.approved, reason, scope, communityNos, grantCodes),
-    onSuccess: (result, v) => {
-      invalidate();
-      setCurrent(v.approved ? result : null);
-      notify.success(v.approved ? c.toastApproved : c.toastRejected);
-    },
-  });
-
   function open(a: MerchantApply) {
+    setDeciding(null);
     setCurrent(a);
-    setReason("");
-    setScope(a.serviceScope || "COMMUNITY");
-    setCommunityNos([...(a.communityNos ?? [])]);
-    // 上一轮审核已经定过就沿用，别让运营重勾一遍 —— 重勾只会多出「这次忘了勾」
-    setGrantCodes([...(a.categoryCodes ?? [])]);
   }
 
-  function toggleCommunity(no: string) {
-    setCommunityNos((prev) => (prev.includes(no) ? prev.filter((x) => x !== no) : [...prev, no]));
-  }
-
-  /**
-   * 「仅本社区」却一个都没选 = 通过之后对谁都不可见。
-   * 后端也会拒，这里先拦是为了给出人话原因，而不是一个 400。
-   */
-  const scopeReady = scope !== "COMMUNITY" || communityNos.length > 0;
   const decided = current?.status === "APPROVED" || current?.status === "REJECTED";
 
   const columns: Column<MerchantApply>[] = [
@@ -218,22 +179,9 @@ export function ApplyTab({ c, canAudit, canSelfOp=false, canViewApplications=tru
         width="w-[560px]"
         footer={canAudit && current && !decided ? (
           <>
-            <Button
-              variant="destructive"
-              // 驳回必须写理由 —— 不写就等于让对方猜着改，而重来的人有一部分不会回来
-              disabled={!reason.trim() || audit.isPending}
-              onClick={() => audit.mutate({ approved: false })}
-            >
-              {c.applyActionReject}
-            </Button>
+            <Button variant="destructive" onClick={() => setDeciding("reject")}>{c.applyActionReject}</Button>
             <Button variant="outline" onClick={() => setCurrent(null)}>{i18n.t("common.cancel")}</Button>
-            <Button
-              disabled={!scopeReady}
-              loading={audit.isPending}
-              onClick={() => audit.mutate({ approved: true })}
-            >
-              {c.applyActionApprove}
-            </Button>
+            <Button onClick={() => setDeciding("approve")}>{c.applyActionApprove}</Button>
           </>
         ) : null}
       >
@@ -245,7 +193,7 @@ export function ApplyTab({ c, canAudit, canSelfOp=false, canViewApplications=tru
                 <Field label={c.applyMarket}>{current.marketCode??"—"}</Field>
                 <Field label={c.applyOwner} wide>{current.ownerUserNo??"—"}</Field>
                 <Field label={c.colCreatedAt}>{fmtTime(new Date(current.createdAt).toISOString())}</Field>
-                {(decided || !canAudit) && <Field label={c.applyColScope}>{scopeLabel(c, current.serviceScope)}{current.communityNos?.length ? ` · ${current.communityNos.length}` : ""}</Field>}
+                <Field label={c.applyColScope}>{scopeLabel(c, current.serviceScope)}{current.communityNos?.length ? ` · ${current.communityNos.length}` : ""}</Field>
               </FieldGrid>
               {current.onBehalf && (
                 <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -347,85 +295,17 @@ export function ApplyTab({ c, canAudit, canSelfOp=false, canViewApplications=tru
               </DrawerSection>
             )}
 
-            {canAudit && !decided && (
-              <DrawerSection title={c.applySectionDecide}>
-                {/*
-                  服务范围放在审核动作**上面**：它是通过的前置条件，不是附属选项。
-                  放下面的话运营会先点通过再发现被拦，而拦截原因在视线之外。
-                */}
-                <Label>{c.applyScopeLabel}</Label>
-                <FilterSelect
-                  className="mt-2 w-full"
-                  aria-label={c.applyScopeLabel}
-                  value={scope}
-                  onChange={setScope}
-                  options={[
-                    { value: "COMMUNITY", label: c.applyScopeCommunity },
-                    { value: "CITY", label: c.applyScopeCity },
-                    { value: "PLATFORM", label: c.applyScopePlatform },
-                  ]}
-                />
-
-                {scope === "COMMUNITY" && (
-                  <div className="mt-3">
-                    <Label>{c.applyCommunities}</Label>
-                    <div className="mt-2 flex flex-wrap gap-3">
-                      {(communities.data?.records ?? []).map((cm) => (
-                        <CheckboxField
-                          key={cm.communityNo}
-                          checked={communityNos.includes(cm.communityNo)}
-                          onChange={() => toggleCommunity(cm.communityNo)}
-                          label={cm.name}
-                        />
-                      ))}
-                    </div>
-                    {!scopeReady && (
-                      <Notice tone="warning" className="mt-2">{c.applyScopeNeedCommunity}</Notice>
-                    )}
-                  </div>
-                )}
-
-                {/*
-                  经营类目授权：**与通过同一次提交**。
-                  分两步做会留下一个状态 —— 通过了，但一个码都没授：商家收到通过通知、
-                  进去建品、上架被拒，而错误说的是「你还没有资质授权」，去哪申请没人告诉他。
-                  一个都不勾是合法的：只卖无门槛类目的商家不需要任何码。
-                */}
-                <div className="mt-3">
-                  <Label>{c.applyGrantLabel}</Label>
-                  <p className="mt-1 txt-caption text-muted-foreground">
-                    {fill(c.applyGrantSaid, { s: current.category || "—" })}
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-3">
-                    {(authCodes.data ?? []).map((a) => (
-                      <CheckboxField
-                        key={a.code}
-                        checked={grantCodes.includes(a.code)}
-                        onChange={() =>
-                          setGrantCodes((p) =>
-                            p.includes(a.code) ? p.filter((x) => x !== a.code) : [...p, a.code],
-                          )
-                        }
-                        label={a.name}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <Label>{c.applyReasonLabel}</Label>
-                  <Textarea
-                    value={reason}
-                    onChange={(v) => setReason(v)}
-                    placeholder={c.applyReasonPh}
-                  />
-                </div>
-
-              </DrawerSection>
-            )}
           </>
         )}
       </Drawer>
+
+      {current && deciding === "approve" && (
+        // 通过后留在详情里：商家号与门店号是服务端刚生成的，运营要当场抄走
+        <ApplyApproveDialog c={c} apply={current} onClose={() => setDeciding(null)} onDone={(r) => { setDeciding(null); setCurrent(r); }} />
+      )}
+      {current && deciding === "reject" && (
+        <ApplyRejectDialog c={c} apply={current} onClose={() => setDeciding(null)} onDone={() => { setDeciding(null); setCurrent(null); }} />
+      )}
     </>
   );
 }

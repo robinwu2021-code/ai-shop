@@ -258,11 +258,7 @@ class FoodPrimaryDatabaseTest {
                                                     "SELECT COUNT(*) FROM fnb_kitchen_event",
                                                     Integer.class))
                                     .isOne();
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM sys_outbox_delivery",
-                                                    Integer.class))
-                                    .isEqualTo(1);
+                            assertServiceEvents(1);
                             assertThatThrownBy(
                                             () ->
                                                     kitchen.act(
@@ -293,12 +289,18 @@ class FoodPrimaryDatabaseTest {
                             var ready = kitchen.queue("E", "S", null, "B").getFirst();
                             assertThat(ready.readyQty()).isEqualByComparingTo("1");
                             assertThat(ready.makingQty()).isEqualByComparingTo("1");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM sys_outbox_delivery",
-                                                    Integer.class))
-                                    .isEqualTo(2);
+                            assertServiceEvents(2);
                         });
+    }
+
+    /** 每个出品动作只发一次事件，每个登记的下游各得一条投递 */
+    private void assertServiceEvents(int actions) {
+        var targets = ai.neargo.shop.spi.food.FoodOutboxRouting.DELIVERY_TARGETS.get("DINING_SERVICE_EVENT").keySet();
+        var deliveries = new java.util.HashMap<String, Integer>();
+        sql.query("SELECT handler_id, COUNT(*) FROM sys_outbox_delivery GROUP BY handler_id",
+                row -> { deliveries.put(row.getString(1), row.getInt(2)); });
+        assertThat(deliveries).containsOnlyKeys(targets);
+        assertThat(deliveries.values()).containsOnly(actions);
     }
 
     @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)

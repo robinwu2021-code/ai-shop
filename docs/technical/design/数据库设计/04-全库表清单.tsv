@@ -1,0 +1,1262 @@
+库	状态	表	中文名	模块	在14库设计中	代码引用文件数	估计行数	列数	备注	差异数	差异摘要
+n_base	在用	agr_agreement_consent	同意记录	登录与账号	是	0	0	21		5	空值约束1；公共列类型4
+n_base	在用	agr_agreement_version	协议版本	登录与账号	是	0	0	21		7	空值约束1；状态列1；公共列类型5
+n_base	在用	auth_ticket	一次性票据	登录与账号	是	7	1	32		8	空值约束1；业务时间2；公共列类型5
+n_base	在用	commerce_event_inbox			否	1	58	16		13	公共列类型1；默认值6；状态列1；业务时间2；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	commerce_outbox			否	0	91	20		14	公共列类型1；默认值6；状态列1；业务时间3；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_catalog_change			否	0	11	12		8	缺公共列4；公共列类型1；默认值1；缺表注释1；缺字段注释1
+n_base	在用	mall_category	商城类目	套餐与平台商城	是	0	3	15		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_end_entitlement			否	0	4	20		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_fulfillment_task	履约任务	套餐与平台商城	是	0	0	20		12	公共列类型1；默认值6；状态列1；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_offline_evidence	线下付款凭证	套餐与平台商城	是	0	0	14		7	公共列类型1；默认值4；缺表注释1；缺字段注释1
+n_base	在用	mall_offline_payment	线下付款	套餐与平台商城	是	1	0	24		10	公共列类型2；默认值4；业务时间2；缺表注释1；缺字段注释1
+n_base	在用	mall_order	商城订单	套餐与平台商城	是	0	0	43		19	公共列类型4；默认值6；业务时间4；状态列2；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_order_component	订单行的组成	套餐与平台商城	是	0	0	20		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_order_item	商城订单行	套餐与平台商城	是	0	0	18		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_payment_ref	商城订单收款记录	套餐与平台商城	是	0	0	21		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_product	商城商品	套餐与平台商城	是	0	7	17		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_recovery_cursor	商城恢复调度游标	套餐与平台商城	是	0	0	3		6	缺公共列4；默认值2
+n_base	在用	mall_refund	退款单	套餐与平台商城	是	1	0	25		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_refund_item	退款行	套餐与平台商城	是	0	0	18		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_shipment	发货	套餐与平台商城	是	0	0	16		12	公共列类型1；默认值6；业务时间2；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_shipment_item	发货明细	套餐与平台商城	是	0	0	18		11	默认值6；公共列类型1；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_sku	商城 SKU	套餐与平台商城	是	0	17	14		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_sku_component	SKU 的组成	套餐与平台商城	是	0	19	21		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_sku_version	SKU 的版本	套餐与平台商城	是	0	18	20		13	公共列类型2；默认值6；状态列1；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_store_writer			否	0	4	7		10	缺公共列3；默认值1；公共列类型1；状态列1；空值约束1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_store_writer_change			否	0	0	10		10	缺公共列3；公共列类型2；默认值1；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mall_store_writer_ticket			否	0	0	6		9	缺公共列4；默认值1；公共列类型1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_account	B 端账号	员工与权限	是	47	782	24		6	状态列1；公共列类型5
+n_base	在用	mch_attendance	打卡记录	员工与权限	是	0	0	18		5	业务时间1；公共列类型4
+n_base	在用	mch_brand	品牌	商户与门店	是	12	0	17		5	状态列2；公共列类型3
+n_base	在用	mch_brand_financial_change	å‚¨å€¼å¼€é€šåŽçš„é—¨åº—å…¥é€€è¿žé”ï¼šä¸Žæ”¯ä»˜ä¾§ä¸¤é˜¶æ®µå˜æ›´æˆå‘˜çš„ä¸­é—´çŠ¶æ€ä¸Žå›žæ‰§		否	4	0	20		4	状态列1；公共列类型3
+n_base	在用	mch_category_license	商家的类目授权	商户与门店	是	5	0	19		6	空值约束1；状态列1；公共列类型4
+n_base	在用	mch_chain	è¿žé”ï¼šç”¨ä¸€ä¸ªå“ç‰Œã€æŒ‚ä¸€ä¸ªç»è¥ä¸»ä½“æ”¶æ¬¾ç»“ç®—ã€ç»Ÿä¸€ç»è¥çš„ä¸€ç»„é—¨åº—		否	29	0	17		6	默认值1；状态列2；公共列类型3
+n_base	在用	mch_chain_franchise	åŠ ç›Ÿåˆçº¦ï¼šåªç”¨äºŽè·¨é›†å›¢åŠ ç›Ÿçš„é—¨åº—ï¼›é‚€è¯·ã€æŽ¥å—ã€ç»“æŸéƒ½åœ¨è¿™ä¸€è¡Œ		否	2	0	21		5	默认值1；状态列1；公共列类型3
+n_base	在用	mch_chain_store	è¿žé”æˆå‘˜ï¼šå“ªå®¶åº—ä»Žä½•æ—¶åˆ°ä½•æ—¶å±žäºŽå“ªä¸ªè¿žé”ï¼Œä¸€åº—åŒæ—¶åªå±žäºŽä¸€ä¸ªè¿žé”		否	21	0	19		4	状态列1；公共列类型3
+n_base	在用	mch_device_binding	è®¾å¤‡å½“å‰é—¨åº—ï¼šä¸€å°è®¾å¤‡ä¸€è¡Œï¼Œè®°å®ƒçŽ°åœ¨ç»‘åœ¨å“ªå®¶åº—ã€è°ç»‘çš„		否	1	89	18		4	状态列1；公共列类型3
+n_base	在用	mch_end_schedule_event			否	0	27	19		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_entity	经营主体	商户与门店	是	91	771	50		10	业务时间3；状态列2；公共列类型5
+n_base	在用	mch_entity_apply	入驻申请：审核通过时创建 mch_entity 并回填 entity_no（幂等判据应按本表，不按人）		否	13	16	37		12	公共列类型4；状态列1；业务时间2；默认值3；表排序规则1；缺字段注释1
+n_base	在用	mch_entity_creation_request	新建主体申请	商户与门店	否	1	1	9		10	缺公共列4；默认值2；公共列类型2；缺表注释1；缺字段注释1
+n_base	在用	mch_entity_plan	主体的增值包订阅		否	7	22	21		13	公共列类型4；状态列1；业务时间3；默认值3；表排序规则1；缺字段注释1
+n_base	在用	mch_grant	B 端授权	员工与权限	是	22	36	23		4	状态列1；公共列类型3
+n_base	在用	mch_group	商户集团	商户与门店	是	15	751	14		4	状态列1；公共列类型3
+n_base	在用	mch_hq_release	总部下发	连锁	是	3	0	24		6	业务时间2；状态列1；公共列类型3
+n_base	在用	mch_hq_release_store	下发的门店	连锁	是	1	0	15		7	状态列1；业务时间3；公共列类型3
+n_base	在用	mch_login	商家登录人：能登录商家端的人。老板为全局登录人，员工按主体各一个；与会员帐号 usr_account 无关		是	21	778	20		6	状态列1；公共列类型5
+n_base	在用	mch_login_credential	商家登录凭证：每个登录人手机、Email、密码各至多一行；手机 / Email 在 scope_key 内唯一。不做逻辑删除（删即物理删，变更记统一审计）		是	1	1513	13		5	公共列类型5
+n_base	在用	mch_login_log	B 端登录日志	登录与账号	是	5	377	16		4	公共列类型4
+n_base	在用	mch_manager_grant	店长授权单	员工与权限	是	2	0	17		5	缺公共列3；公共列类型2
+n_base	在用	mch_operating_entity	ç»è¥ä¸»ä½“ï¼šè´¦å·åä¸‹çš„ç»è¥å•ä½ï¼Œå¯é€‰æŒ‚è¯ç…§ä¸»ä½“		否	2	0	14		4	状态列1；公共列类型3
+n_base	在用	mch_personnel	业务人员	员工与权限	是	4	3	16		7	空值约束1；状态列1；公共列类型5
+n_base	在用	mch_personnel_position	任职的岗位	员工与权限	是	3	3	13		6	状态列1；公共列类型5
+n_base	在用	mch_personnel_store	门店任职	员工与权限	是	4	3	18		6	状态列1；公共列类型5
+n_base	在用	mch_pos_staff_pin	收银员 PIN	员工与权限	是	3	1	16		4	公共列类型4
+n_base	在用	mch_qualification	主体资质	商户与门店	是	19	0	16		7	业务时间1；状态列1；公共列类型5
+n_base	在用	mch_role	B 端角色	员工与权限	是	7	46	20		6	公共列类型5；缺字段注释1
+n_base	在用	mch_role_change_log			否	1	16	12		6	缺公共列3；默认值1；缺表注释1；缺字段注释1
+n_base	在用	mch_role_local			否	3	763	3		8	缺公共列5；默认值1；缺表注释1；缺字段注释1
+n_base	在用	mch_role_point	B 端角色权限码	员工与权限	是	6	398	10		5	空值约束1；公共列类型4
+n_base	在用	mch_role_template			否	1	13	11		7	缺公共列3；默认值1；空值约束1；缺表注释1；缺字段注释1
+n_base	在用	mch_role_template_point			否	1	23	4		8	缺公共列5；默认值1；缺表注释1；缺字段注释1
+n_base	在用	mch_role_template_rev			否	1	15	8		8	缺公共列4；默认值1；空值约束1；缺表注释1；缺字段注释1
+n_base	在用	mch_role_template_scope			否	1	1	3		8	缺公共列5；默认值1；缺表注释1；缺字段注释1
+n_base	在用	mch_service_area	商家的地理覆盖项：一行一条，可跨粒度组合		否	7	0	17		11	公共列类型5；状态列1；默认值3；表排序规则1；缺字段注释1
+n_base	在用	mch_service_area_cell	é—¨åº—æœåŠ¡èŒƒå›´çš„å¤šè¾¹å½¢ç½‘æ ¼ï¼šç”±å¤šè¾¹å½¢èŒƒå›´è¡Œæ´¾ç”Ÿï¼Œå¯è¾¾åˆ¤å®šæŒ‰ç½‘æ ¼å‘½ä¸­		否	6	0	16		5	公共列类型5
+n_base	在用	mch_session	B 端会话	登录与账号	是	3	347	16		8	业务时间4；公共列类型4
+n_base	在用	mch_settlement_designation	结算指定：连锁或发行方统一结算到哪个主体，带版本与主体确认		是	4	0	18		7	默认值1；状态列1；公共列类型5
+n_base	在用	mch_store	门店	商户与门店	是	79	835	75		12	状态列2；业务时间5；公共列类型5
+n_base	在用	mch_store_audit	店招与公告人审队列	商户与门店	否	4	0	21		12	公共列类型5；状态列1；业务时间2；默认值3；缺字段注释1
+n_base	在用	mch_store_code	门店码	商户与门店	是	0	0	20		6	状态列1；公共列类型5
+n_base	在用	mch_store_end_grant	门店开通的端	套餐与平台商城	是	2	33	26		7	空值约束1；业务时间3；状态列1；公共列类型2
+n_base	在用	mch_store_end_grant_revision	门店每项权益已应用的排期版本：空排期没有开通段可记版本，靠这一行挡住迟到的旧任务		否	1	0	5		6	缺公共列5；默认值1
+n_base	在用	mch_store_entity_claim	门店换主体认领	商户与门店	否	1	0	25		9	缺公共列2；公共列类型3；JSON列1；默认值1；缺表注释1；缺字段注释1
+n_base	在用	mch_store_fulfillment	门店履约方式	商户与门店	是	8	0	15		5	公共列类型5
+n_base	在用	mch_store_group	é—¨åº—åˆ†ç»„ï¼šåªåœ¨è¿žé”å†…ï¼Œç”¨äºŽä¸‹å‘èŒƒå›´ä¸ŽåŒºåŸŸè§’è‰²		否	7	0	13		4	默认值1；公共列类型3
+n_base	在用	mch_store_group_member	é—¨åº—åˆ†ç»„æˆå‘˜ï¼ˆæ•´ç»„è¦†ç›–ä¿å­˜ï¼Œä¸ç•™åŽ†å²ï¼‰		否	4	0	6		4	缺公共列2；默认值1；公共列类型1
+n_base	在用	mch_store_opening_request			否	1	3	7		12	缺公共列4；默认值2；公共列类型3；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_store_qrcode_print	门店码印制记录	商户与门店	否	2	0	11		9	缺公共列3；公共列类型4；默认值1；缺字段注释1
+n_base	在用	mch_store_service_area	门店服务范围	商户与门店	是	7	0	20		7	空值约束1；状态列1；公共列类型5
+n_base	在用	mch_store_setting	门店设置	门店设置与设备	是	0	0	15		5	公共列类型5
+n_base	在用	mch_subscription_account			否	0	29	15		12	公共列类型3；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_subscription_conversion			否	0	0	20		15	公共列类型3；默认值6；业务时间2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_subscription_conversion_item			否	0	3	14		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_subscription_credit_account			否	0	0	12		12	公共列类型3；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_subscription_credit_ledger			否	0	2	21		12	公共列类型3；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_subscription_credit_lot			否	0	0	18		13	公共列类型3；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_subscription_migration_map			否	0	0	18		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_subscription_period			否	0	34	37		18	公共列类型4；默认值6；业务时间5；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_subscription_reservation			否	0	12	19		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	mch_trusted_device	受信任装置	登录与账号	是	0	0	17		10	状态列1；业务时间4；公共列类型5
+n_base	在用	mch_violation	商户违规记录	商户与门店	否	5	0	16		9	公共列类型5；默认值3；缺字段注释1
+n_base	在用	mkt_coupon	优惠券模板		否	14	0	30		13	公共列类型4；业务时间3；状态列1；默认值3；表排序规则1；缺字段注释1
+n_base	在用	nf_bak_designation			否	0	0	2	技术/备份表	0	
+n_base	在用	nf_bak_entity			否	0	759	1	技术/备份表	0	
+n_base	在用	nf_bak_grant			否	0	20	2	技术/备份表	0	
+n_base	在用	nf_bak_setting			否	0	0	1	技术/备份表	0	
+n_base	在用	nf_bak_store			否	0	835	2	技术/备份表	0	
+n_base	在用	nf_bak_sys_sequence_20261203			否	0	62	10	技术/备份表	0	
+n_base	在用	ops_login_log	运营端登录日志	运营后台	是	2	472	12		4	公共列类型4
+n_base	在用	ops_session	运营端会话	运营后台	是	1	436	13		8	业务时间4；公共列类型4
+n_base	在用	ops_staff	运营账号	运营后台	是	13	25	20		7	状态列1；业务时间1；公共列类型5
+n_base	在用	payment_collection_receipt			否	4	55	10		12	缺公共列4；公共列类型3；默认值1；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	payment_collection_source			否	3	6	8		10	缺公共列5；公共列类型2；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	shedlock	定时任务分布式锁（ShedLock 规定的表结构，勿改列名）		否	0	7	4		6	缺公共列5；业务时间1
+n_base	在用	sys_api_action_rule			否	1	96	11		11	公共列类型5；状态列1；空值约束2；默认值1；缺表注释1；缺字段注释1
+n_base	在用	sys_api_resource	接口资源	运营后台	是	1	1917	21		6	状态列1；业务时间1；公共列类型4
+n_base	在用	sys_api_resource_point	接口权限码	运营后台	是	1	1473	7		4	公共列类型4
+n_base	在用	sys_app_version	App 版本策略（最新版 / 最低支持版 / 更新说明 / 商店地址）		否	1	0	14		7	公共列类型3；默认值3；缺字段注释1
+n_base	在用	sys_approval	轻量审批	公共能力	是	4	0	32		7	空值约束1；默认值1；状态列1；公共列类型4
+n_base	在用	sys_audit_log	统一审计	公共能力	是	6	5574	34		8	空值约束1；默认值1；公共列类型5；缺字段注释1
+n_base	在用	sys_auth_captcha_rate			否	1	0	3		8	缺公共列5；业务时间1；缺表注释1；缺字段注释1
+n_base	在用	sys_auth_captcha_state			否	1	0	4		8	缺公共列5；业务时间1；缺表注释1；缺字段注释1
+n_base	在用	sys_auth_code	授权码	商户与门店	否	6	0	14		7	公共列类型3；默认值3；缺字段注释1
+n_base	在用	sys_dict_item	统一字典	公共能力	是	11	88	24		10	空值约束1；默认值1；状态列2；公共列类型5；缺字段注释1
+n_base	在用	sys_document_number	单据号登记	公共能力	是	2	220	12		6	空值约束1；默认值1；公共列类型4
+n_base	在用	sys_event_consumed	消费去重	公共能力	是	4	303	4		8	缺公共列4；公共列类型1；业务时间1；表排序规则1；缺字段注释1
+n_base	在用	sys_function	功能	运营后台	是	3	18	15		6	默认值1；公共列类型5
+n_base	在用	sys_function_point	功能点	运营后台	是	9	429	23		7	状态列1；默认值1；公共列类型5
+n_base	在用	sys_grant	授权	运营后台	是	1	32	21		9	状态列1；业务时间2；默认值1；公共列类型5
+n_base	在用	sys_idempotent	幂等记录：下单/支付/退款/核销必接		否	7	106	8		10	缺公共列3；公共列类型2；JSON列1；默认值1；业务时间1；表排序规则1；缺字段注释1
+n_base	在用	sys_industry_plan			否	0	17	29		13	公共列类型1；默认值6；状态列2；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	sys_job_run	任务运行记录（每次一行）	公共能力	否	2	3	11		8	缺公共列2；公共列类型3；业务时间1；状态列1；缺字段注释1
+n_base	在用	sys_media_purge_batch	媒体清理批次	公共能力	否	1	0	13		12	缺公共列2；公共列类型3；状态列1；业务时间2；默认值3；缺字段注释1
+n_base	在用	sys_merchant_plan_def	增值包档位定义		否	2	3	16		8	公共列类型3；默认值3；表排序规则1；缺字段注释1
+n_base	在用	sys_open_app	开放应用	公共能力	是	0	3	42		12	状态列1；业务时间2；空值约束3；默认值4；公共列类型1；缺字段注释1
+n_base	在用	sys_open_app_grant	应用授权	公共能力	是	0	0	25		10	公共列类型2；空值约束3；默认值4；缺字段注释1
+n_base	在用	sys_outbox	事件	公共能力	是	21	5550	31		11	空值约束1；默认值1；业务时间4；状态列1；公共列类型4
+n_base	在用	sys_outbox_attempt	投递尝试	公共能力	是	0	0	18		6	状态列1；公共列类型5
+n_base	在用	sys_outbox_delivery	事件投递记录	公共能力	是	4	4730	34		11	状态列2；业务时间5；公共列类型4
+n_base	在用	sys_outbox_operation	投递的人工操作	公共能力	是	2	100	19		8	业务时间2；状态列2；公共列类型4
+n_base	在用	sys_outbox_stream	事件流序号	公共能力	是	2	1041	7		4	公共列类型4
+n_base	在用	sys_plan_version_end			否	0	18	12		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_base	在用	sys_role	运营端角色	运营后台	是	2	19	15		6	默认值1；公共列类型5
+n_base	在用	sys_role_point	角色功能点	运营后台	是	7	717	12		6	默认值1；公共列类型5
+n_base	在用	sys_sequence	发号	公共能力	是	5	109	12		7	空值约束1；默认值1；公共列类型4；缺字段注释1
+n_base	在用	sys_setting	系统设置	公共能力	是	24	2	13		8	空值约束1；默认值1；公共列类型5；缺字段注释1
+n_base	在用	usr_account	消费者账号	登录与账号	是	29	764	28		7	状态列1；业务时间1；公共列类型5
+n_base	在用	usr_account_change_log	账号凭证变更记录	登录与账号	否	1	0	12		9	缺公共列2；公共列类型4；默认值1；缺表注释1；缺字段注释1
+n_base	在用	usr_guest_session	顾客临时会话	登录与账号	是	0	0	26		7	空值约束1；状态列1；公共列类型5
+n_base	在用	usr_identity	登录凭证	登录与账号	是	19	1509	13		6	业务时间1；公共列类型5
+n_base	在用	usr_login_log	C 端登录日志	登录与账号	是	1	11	12		4	公共列类型4
+n_base	在用	usr_otp_test_phone	测试手机号（联调期）	登录与账号	否	3	0	12		7	公共列类型3；默认值3；缺字段注释1
+n_base	在用	usr_person	平台人档	登录与账号	是	5	9	15		6	状态列1；公共列类型5
+n_base	在用	usr_person_merge_log	人档合并记录（换手机号）	登录与账号	否	2	0	14		8	公共列类型3；业务时间1；默认值3；缺字段注释1
+n_base	在用	usr_session	C 端会话	登录与账号	是	3	0	14		8	业务时间4；公共列类型4
+n_base	在用	usr_store_favorite	收藏的店		否	4	0	11		10	公共列类型5；默认值3；表排序规则1；缺字段注释1
+n_base	在用	usr_test_identity	测试身份白名单（联调期）	登录与账号	否	2	0	12		7	公共列类型3；默认值3；缺字段注释1
+n_common	已并入n_base	flyway_schema_history			否	6	11	10	技术/备份表	0	
+n_common	已并入n_base	pay_form_mapping_version			否	0	156	18		7	缺公共列2；公共列类型3；缺表注释1；缺字段注释1
+n_common	已并入n_base	pay_platform_product			否	0	5	4		7	缺公共列2；公共列类型3；缺表注释1；缺字段注释1
+n_common	已并入n_base	sys_api_nonce			否	0	0	6		8	缺公共列5；默认值1；缺表注释1；缺字段注释1
+n_common	已并入n_base	sys_api_resource	接口资源	运营后台	是	1	668	21		6	状态列1；业务时间1；公共列类型4
+n_common	已并入n_base	sys_api_resource_point	接口权限码	运营后台	是	1	665	7		4	公共列类型4
+n_common	已并入n_base	sys_approval	轻量审批	公共能力	是	4	0	31		7	空值约束1；默认值1；状态列1；公共列类型4
+n_common	已并入n_base	sys_audit_log	统一审计	公共能力	是	6	389	34		8	空值约束1；默认值1；公共列类型5；缺字段注释1
+n_common	已并入n_base	sys_dict_item	统一字典	公共能力	是	11	88	24		10	空值约束1；默认值1；状态列2；公共列类型5；缺字段注释1
+n_common	已并入n_base	sys_document_number	单据号登记	公共能力	是	2	75	12		6	空值约束1；默认值1；公共列类型4
+n_common	已并入n_base	sys_event_consumed	消费去重	公共能力	是	4	0	8		5	业务时间1；公共列类型4
+n_common	已并入n_base	sys_function	功能	运营后台	是	3	18	15		6	默认值1；公共列类型5
+n_common	已并入n_base	sys_function_point	功能点	运营后台	是	9	361	23		7	状态列1；默认值1；公共列类型5
+n_common	已并入n_base	sys_grant	授权	运营后台	是	1	32	21		9	状态列1；业务时间2；默认值1；公共列类型5
+n_common	已并入n_base	sys_open_app	开放应用	公共能力	是	0	3	42		12	状态列1；业务时间2；空值约束3；默认值4；公共列类型1；缺字段注释1
+n_common	已并入n_base	sys_open_app_grant	应用授权	公共能力	是	0	0	25		10	公共列类型2；空值约束3；默认值4；缺字段注释1
+n_common	已并入n_base	sys_opskit_cutover_inventory			否	0	0	7		9	缺公共列5；默认值1；表排序规则1；缺表注释1；缺字段注释1
+n_common	已并入n_base	sys_opskit_delivery_receipt			否	0	0	17		9	缺公共列2；默认值4；表排序规则1；缺表注释1；缺字段注释1
+n_common	已并入n_base	sys_opskit_webhook_receipt			否	0	0	4		9	缺公共列5；默认值1；表排序规则1；缺表注释1；缺字段注释1
+n_common	已并入n_base	sys_outbox	事件	公共能力	是	21	3778	31		11	空值约束1；默认值1；业务时间4；状态列1；公共列类型4
+n_common	已并入n_base	sys_outbox_attempt	投递尝试	公共能力	是	0	0	18		6	状态列1；公共列类型5
+n_common	已并入n_base	sys_outbox_delivery	事件投递记录	公共能力	是	4	2798	34		11	状态列2；业务时间5；公共列类型4
+n_common	已并入n_base	sys_outbox_operation	投递的人工操作	公共能力	是	2	100	19		8	业务时间2；状态列2；公共列类型4
+n_common	已并入n_base	sys_outbox_stream	事件流序号	公共能力	是	2	936	7		4	公共列类型4
+n_common	已并入n_base	sys_role	运营端角色	运营后台	是	2	19	15		6	默认值1；公共列类型5
+n_common	已并入n_base	sys_role_point	角色功能点	运营后台	是	7	715	12		6	默认值1；公共列类型5
+n_common	已并入n_base	sys_sequence	发号	公共能力	是	5	58	12		7	空值约束1；默认值1；公共列类型4；缺字段注释1
+n_common	已并入n_base	sys_setting	系统设置	公共能力	是	24	2	13		8	空值约束1；默认值1；公共列类型5；缺字段注释1
+n_common	已并入n_base	sys_subject_contact			否	0	5	7		7	缺公共列4；空值约束1；缺表注释1；缺字段注释1
+n_common	已并入n_base	sys_subject_material_revision			否	0	54	12		7	缺公共列4；公共列类型1；缺表注释1；缺字段注释1
+n_common	已并入n_base	sys_subject_material_workspace			否	0	8	15		8	缺公共列3；公共列类型1；默认值1；空值约束1；缺表注释1；缺字段注释1
+n_common	已并入n_base	sys_wallet_domain			否	0	2	6		9	缺公共列5；默认值1；状态列1；缺表注释1；缺字段注释1
+n_common	已并入n_base	sys_wallet_identity			否	0	0	11		9	缺公共列4；公共列类型1；默认值1；状态列1；缺表注释1；缺字段注释1
+n_industry	在用	bty_appointment	预约单	预约与服务	是	8	0	33		3	状态列2；公共列类型1
+n_industry	在用	bty_appointment_item	预约内容	预约与服务	是	4	0	23		1	状态列1
+n_industry	在用	bty_appointment_revision	预约修订	预约与服务	是	7	0	35		1	状态列1
+n_industry	在用	bty_arrival_challenge			是	3	0	18		7	公共列类型2；默认值3；表排序规则1；缺表注释1
+n_industry	在用	bty_guest_claim_receipt			是	4	0	15		7	公共列类型2；默认值3；表排序规则1；缺表注释1
+n_industry	在用	bty_reception_operation			是	6	6	30		7	公共列类型2；默认值3；表排序规则1；缺表注释1
+n_industry	在用	bty_service_execution_fence	Permanent beauty manual execution source fence		是	5	2	55		11	公共列类型2；默认值4；状态列2；JSON列1；表排序规则1；缺字段注释1
+n_industry	在用	bty_service_execution_stock_intent	Permanent execution stock original and observation companion		是	5	0	39		13	公共列类型2；默认值4；JSON列4；状态列1；表排序规则1；缺字段注释1
+n_industry	在用	bty_service_step	服务步骤	预约与服务	是	4	4	17		1	状态列1
+n_industry	在用	bty_service_submission	ä¸šåŠ¡æäº¤ä¸Žè·¨åŸŸæ¢å¤æ„å›¾		是	5	2	24		8	公共列类型2；默认值3；状态列2；表排序规则1
+n_industry	在用	bty_service_task	å¯ç‹¬ç«‹æ‰§è¡ŒæœåŠ¡ä»»åŠ¡		是	4	6	26		7	公共列类型2；默认值3；状态列1；表排序规则1
+n_industry	在用	bty_source_allocation_guard	æ¥æºè¡ŒæœåŠ¡åˆ†é…ä»²è£		是	4	0	25		7	公共列类型2；默认值3；表排序规则1；缺字段注释1
+n_industry	在用	bty_source_observation			是	4	0	42		11	公共列类型2；默认值3；状态列3；表排序规则1；缺表注释1；缺字段注释1
+n_industry	在用	bty_trade_binding	æœåŠ¡æ¥æºè¡Œæ•°é‡åˆ†é…		是	4	1	28		7	公共列类型2；默认值3；表排序规则1；缺字段注释1
+n_industry	在用	bty_work_order	å¹¶å…¥åŽŸå·¥å•ä¸Šä¸‹æ–‡ bty_work_order_contextï¼ˆä¸€å¯¹ä¸€ï¼‰ï¼›æœåŠ¡å·¥å•		是	7	6	26		7	公共列类型2；默认值3；状态列1；表排序规则1
+n_industry	在用	fnb_banquet_attendance_confirmation	宴会到场确认	餐饮堂食	是	3	0	20		0	
+n_industry	在用	fnb_banquet_plan	宴会方案	餐饮堂食	是	1	0	17		1	状态列1
+n_industry	在用	fnb_capacity_claim			是	3	0	16		3	状态列1；缺表注释1；缺字段注释1
+n_industry	在用	fnb_course	上菜道次	餐饮堂食	是	3	0	14		1	状态列1
+n_industry	在用	fnb_custody	é¡¾å®¢å¯„å­˜ï¼šå­˜äº†ä»€ä¹ˆã€å‰©å¤šå°‘ã€ä½•æ—¶è¿‡æœŸ		是	3	0	22		1	状态列1
+n_industry	在用	fnb_custody_movement	å¯„å­˜æµæ°´ï¼šå­˜å…¥ã€å–ç”¨ã€è¿‡æœŸå¤„ç†		是	3	0	24		1	空值约束1
+n_industry	在用	fnb_kds_subscription	厨显订阅	餐饮堂食	是	3	0	11		0	
+n_industry	在用	fnb_kds_voice_command			是	3	0	18		8	缺公共列4；状态列1；默认值1；缺表注释1；缺字段注释1
+n_industry	在用	fnb_kitchen_event	åŽ¨æˆ¿äº‹ä»¶ï¼šåŽ¨æˆ¿åŠ¨ä½œçš„äº‹å®žï¼ˆå¼€å§‹ã€å‡ºå“ã€ä¸Šèœã€å«åœã€å‚¬èœã€åˆ’èœã€æŸè€—ã€äº¤æŽ¥ï¼‰ï¼ŒæŠ¥è¡¨ã€è€—æ–™ã€æ—¥ç»“ã€é€€è´§å›žåº“éƒ½è¯»å®ƒ		是	7	0	19		0	
+n_industry	在用	fnb_kitchen_task	å·¥ä½åˆ¶ä½œä»»åŠ¡		是	8	0	23		1	状态列1
+n_industry	在用	fnb_kitchen_ticket	出品单	餐饮堂食	是	8	0	20		2	空值约束1；状态列1
+n_industry	在用	fnb_notice_delivery	餐饮门店待播通知：设备领取、播完确认，过期不播		是	2	0	22		1	状态列1
+n_industry	在用	fnb_notice_rule	餐饮门店通知规则：哪些事件播给谁、用什么文案		是	2	0	17		0	
+n_industry	在用	fnb_print_fact	餐饮打印事实：出品单、加菜单、结帐单、预结单冻结的打印文档，打印中心按它出纸与补印		是	4	0	20		0	
+n_industry	在用	fnb_queue_ticket	æŽ’é˜Ÿå·ï¼šå–å·ã€å«å·ã€è¿‡å·ï¼Œå…¥åº§åŽå…³è”åˆ°åº—å•		是	5	0	26		1	状态列1
+n_industry	在用	fnb_reservation	é¢„çº¦		是	6	0	22		1	缺字段注释1
+n_industry	在用	fnb_reservation_table	FOOD local bounded table reservation membership		是	5	0	12		1	缺字段注释1
+n_industry	在用	fnb_service_calendar	é¤é¥®æŽ¥å•æ—¥åŽ†ä¾‹å¤–		是	3	0	15		0	
+n_industry	在用	fnb_service_entitlement	人头权益	餐饮堂食	是	4	0	29		2	空值约束1；状态列1
+n_industry	在用	fnb_service_entitlement_event	权益消耗事件	餐饮堂食	是	4	0	20		0	
+n_industry	在用	fnb_service_slot			是	3	0	20		3	状态列1；缺表注释1；缺字段注释1
+n_industry	在用	fnb_station	工位	餐饮堂食	是	7	0	16		2	状态列1；缺字段注释1
+n_industry	在用	fnb_table	桌台	餐饮堂食	是	6	0	19		2	状态列2
+n_industry	在用	fnb_table_area	区域	餐饮堂食	是	4	0	15		1	状态列1
+n_industry	在用	fnb_table_occupancy	å æ¡Œå…³ç³»		是	7	0	17		0	
+n_industry	在用	fnb_table_operation	æ¡Œå°åä½œæ“ä½œæ„å›¾ Table operation		是	4	0	21		0	
+n_industry	在用	ind_assignment	äººå‘˜æŒ‡æ´¾ä¸Žäº¤æŽ¥ï¼šè°åœ¨è´Ÿè´£è¿™å¼ åˆ°åº—å•ã€è¿™ä¸ªæœåŠ¡ä»»åŠ¡ï¼›ç¾Žä¸šæœåŠ¡å‚ä¸Žã€é¤é¥®æœåŠ¡äº¤æŽ¥ä¸Žè´£ä»»éƒ½è®°åœ¨è¿™é‡Œï¼Œäº¤æŽ¥å°±æ˜¯æ¢ä¸€æ¡		是	9	2	32		3	空值约束1；默认值1；状态列1
+n_industry	在用	ind_commission_rule	ææˆè§„åˆ™ï¼šæŒ‰ä»€ä¹ˆç®—ã€å¤šå°‘ï¼›æ¯è¡Œä¸€ç‰ˆï¼Œå¸¦ç”Ÿæ•ˆèµ·æ­¢ï¼ŒææˆæŒ‰å½“æ—¶é‚£ä¸€ç‰ˆç®—ã€‚ææˆåœ¨è¡Œä¸šåº“è®¡æï¼Œä¸è¿›è´¦åŠ¡ç»“ç®—åº“ï¼ˆåªç®¡æ”¯ä»˜æ”¶æ¬¾ï¼‰		是	0	0	27		3	空值约束1；默认值1；状态列1
+n_industry	在用	ind_config_revision	行业配置的修订	餐饮堂食	是	11	1	28		3	空值约束1；默认值1；状态列1
+n_industry	在用	ind_store_device	é—¨åº—è®¾å¤‡ï¼šç‚¹é¤å±ã€åŽ¨æ˜¾ã€å«å·å±ã€ç¦»çº¿æ”¶é“¶çš„ç™»è®°ä¸ŽçŠ¶æ€ï¼›å±ç”¨åº—å‘˜è´¦å·ç™»å½•ï¼Œè®¾å¤‡åœ¨å†Œä¸”åœ¨ç”¨æ‰èƒ½è¿ž		是	6	0	31		1	状态列1
+n_industry	在用	ind_store_policy	门店的行业经营策略	餐饮堂食	是	11	1	18		3	空值约束1；默认值1；状态列1
+n_industry	在用	rsv_booking	一次预约占用	预约与服务	是	6	0	26		1	状态列1
+n_industry	在用	rsv_booking_segment	预约的分段	预约与服务	是	3	0	26		2	默认值1；JSON列1
+n_industry	在用	rsv_booking_unit	占用的资源时段单元	预约与服务	是	3	0	21		1	状态列1
+n_industry	在用	rsv_personnel_skill	服务资格	预约与服务	是	5	0	19		2	默认值1；状态列1
+n_industry	在用	rsv_resource	资源	预约与服务	是	3	2	17		2	默认值1；状态列1
+n_industry	在用	rsv_resource_bucket	时段容量	预约与服务	是	3	0	23		1	状态列1
+n_industry	在用	rsv_schedule_rule	班表	预约与服务	是	3	1	25		1	状态列1
+n_inventory	目标库未接	inv_daily_snapshot	日快照	库存	是	2	0	15		4	公共列类型4
+n_inventory	目标库未接	inv_demand_leaf	需求明细	库存	是	1	0	22		5	公共列类型5
+n_inventory	目标库未接	inv_demand_plan	需求计划	库存	是	2	0	13		6	状态列1；业务时间1；公共列类型4
+n_inventory	目标库未接	inv_dispatch_claim	分发认领	库存	是	1	0	14		6	状态列1；业务时间1；公共列类型4
+n_inventory	目标库未接	inv_dispatch_item	分发项	库存	是	1	0	20		5	状态列1；公共列类型4
+n_inventory	目标库未接	inv_document	库存单据	库存	是	0	0	41		13	状态列2；公共列类型5；业务时间6
+n_inventory	目标库未接	inv_document_line	单据行	库存	是	0	0	28		4	公共列类型4
+n_inventory	目标库未接	inv_document_serial	单据序列号	库存	是	1	0	15		4	公共列类型4
+n_inventory	目标库未接	inv_document_target	单据往来对象	库存	是	1	0	12		4	公共列类型4
+n_inventory	目标库未接	inv_item	物料	库存	是	2	0	31		6	业务时间1；状态列1；公共列类型4
+n_inventory	目标库未接	inv_item_ref	物料外部对应	库存	是	1	0	9		4	公共列类型4
+n_inventory	目标库未接	inv_ledger	库存流水	库存	是	2	0	20		5	业务时间1；公共列类型4
+n_inventory	目标库未接	inv_location	库位	库存	是	3	2	16		6	状态列1；业务时间1；公共列类型4
+n_inventory	目标库未接	inv_owner	货主	库存	是	10	0	15		5	状态列1；公共列类型4
+n_inventory	目标库未接	inv_recipe	配方	库存	是	1	0	21		8	默认值1；状态列1；公共列类型6
+n_inventory	目标库未接	inv_recipe_adjustment	配方选配增减	库存	是	1	0	18		6	默认值1；公共列类型5
+n_inventory	目标库未接	inv_recipe_line	配方行	库存	是	1	0	18		6	默认值1；公共列类型5
+n_inventory	目标库未接	inv_reservation	库存占用	库存	是	1	0	23		8	状态列1；业务时间3；公共列类型4
+n_inventory	目标库未接	inv_reservation_line	占用行	库存	是	3	0	18		5	业务时间1；公共列类型4
+n_inventory	目标库未接	inv_serial	序列号	库存	是	2	0	11		4	公共列类型4
+n_inventory	目标库未接	inv_stock_balance	库存余额	库存	是	4	0	14		6	业务时间1；公共列类型5
+n_inventory	目标库未接	inv_stock_episode	序列号在库经历	库存	是	1	0	17		7	状态列1；业务时间2；公共列类型4
+n_inventory	目标库未接	inv_stock_lot	批次	库存	是	2	0	16		5	公共列类型5
+n_inventory	目标库未接	inv_supplier	供应商	库存	是	4	0	14		5	状态列1；公共列类型4
+n_inventory	目标库未接	inv_target_ref	往来对象	库存	是	1	0	16		5	状态列1；公共列类型4
+n_inventory_svc	在用	inv_audit	写动作审计（只追加）		否	1	6	13		6	缺公共列3；公共列类型2；缺字段注释1
+n_inventory_svc	在用	inv_business_profile	业态档案（只追加）		否	1	14	8		8	缺公共列2；公共列类型3；默认值1；空值约束1；缺字段注释1
+n_inventory_svc	在用	inv_client_system	调用系统登记		否	6	3	6		6	缺公共列2；公共列类型2；状态列1；缺字段注释1
+n_inventory_svc	在用	inv_command	写命令幂等与结果		否	1	12	10		7	缺公共列3；公共列类型2；状态列1；缺字段注释1
+n_inventory_svc	在用	inv_count_scan	盘点 SN 实扫		否	1	0	9		5	缺公共列2；公共列类型2；缺字段注释1
+n_inventory_svc	在用	inv_daily_snapshot	日快照	库存	是	2	0	15		5	公共列类型3；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_demand_leaf	需求明细	库存	是	1	0	20		8	缺公共列2；公共列类型3；空值约束1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_demand_operation			否	3	0	12		7	缺公共列2；公共列类型2；空值约束1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_demand_plan	需求计划	库存	是	2	0	12		8	缺公共列1；公共列类型3；业务时间1；空值约束1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_dispatch_adjust	出库池调整与撤回快照		否	1	0	9		5	缺公共列2；公共列类型2；缺字段注释1
+n_inventory_svc	在用	inv_dispatch_claim	分发认领	库存	是	1	0	15		6	公共列类型3；状态列1；业务时间1；缺字段注释1
+n_inventory_svc	在用	inv_dispatch_item	分发项	库存	是	1	0	20		5	公共列类型3；状态列1；缺字段注释1
+n_inventory_svc	在用	inv_dispatch_target	出库池记录的当前目标		否	1	0	10		4	公共列类型3；缺字段注释1
+n_inventory_svc	在用	inv_document_serial	单据序列号	库存	是	1	0	12		5	缺公共列2；公共列类型2；缺字段注释1
+n_inventory_svc	在用	inv_document_target	单据往来对象	库存	是	1	0	9		5	缺公共列2；公共列类型2；缺字段注释1
+n_inventory_svc	在用	inv_event_consumed			否	2	0	4		8	缺公共列4；公共列类型1；业务时间1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_event_log	事件日志（宿主拉取）		否	1	0	12		7	缺公共列4；业务时间1；公共列类型1；缺字段注释1
+n_inventory_svc	在用	inv_event_pending	待排序事件		否	1	0	11		7	缺公共列4；公共列类型1；业务时间1；缺字段注释1
+n_inventory_svc	在用	inv_event_subscription	事件订阅与游标		否	1	0	7		6	缺公共列2；公共列类型3；缺字段注释1
+n_inventory_svc	在用	inv_execution_retention	Permanent native Inventory execution retention identity		否	3	0	60		17	公共列类型1；JSON列8；状态列1；默认值3；空值约束2；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_execution_retention_claim	Permanent native Inventory execution retention identity		否	3	0	47		17	公共列类型1；JSON列8；状态列1；默认值3；空值约束2；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_flyway_history			否	2	27	10	技术/备份表	0	
+n_inventory_svc	在用	inv_food_stock_projection			否	1	0	25		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_food_stock_sync_receipt			否	1	0	18		13	公共列类型4；默认值3；空值约束2；JSON列1；表排序规则1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_food_stock_sync_session			否	1	0	15		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_inbound_line	入库单行		否	2	7	15		5	公共列类型3；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_inbound_order	入库单：方向恒为正		否	2	4	23		9	公共列类型3；状态列1；业务时间3；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_item	物料	库存	是	2	5	31		7	公共列类型3；业务时间1；状态列1；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_item_ref	物料外部对应	库存	是	1	0	7		6	缺公共列2；公共列类型2；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_item_valuation_history			否	1	0	10	技术/备份表	0	
+n_inventory_svc	在用	inv_ledger	库存流水	库存	是	2	11	18		7	缺公共列2；公共列类型2；业务时间1；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_location	库位	库存	是	3	5	16		7	公共列类型3；状态列1；业务时间1；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_open_credential	Open API 凭证：服务端到服务端，不复用给人用的令牌		否	1	0	16		8	公共列类型3；状态列1；业务时间2；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_outbound_line	出库单行		否	2	5	14		5	公共列类型3；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_outbound_order	出库单：方向恒为负，不带售价		否	3	6	24		9	公共列类型3；状态列1；业务时间3；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_outbox	领域事件出站：投递侧将来换 MQ，写入侧不动		否	2	8	24		9	公共列类型3；状态列1；业务时间3；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_outbox_delivery			否	0	0	20		14	缺公共列3；公共列类型2；状态列1；业务时间5；默认值1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_outbox_operation			否	0	0	16		12	缺公共列3；公共列类型2；业务时间2；状态列2；默认值1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_outbox_stream			否	0	0	2		7	缺公共列5；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_owner	货主	库存	是	10	14	13		6	公共列类型3；状态列1；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_paired_transfer	跨账本成对单据：发货方出库与收货方入库的关联		否	1	0	17		7	公共列类型3；状态列1；业务时间2；缺字段注释1
+n_inventory_svc	在用	inv_production_operation			否	2	0	12		7	缺公共列2；公共列类型2；空值约束1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_recipe	配方	库存	是	1	0	19		7	公共列类型4；状态列1；空值约束1；缺字段注释1
+n_inventory_svc	在用	inv_recipe_adjustment	配方选配增减	库存	是	1	0	12		6	缺公共列2；公共列类型2；空值约束1；缺字段注释1
+n_inventory_svc	在用	inv_recipe_line	配方行	库存	是	1	0	13		6	缺公共列2；公共列类型2；空值约束1；缺字段注释1
+n_inventory_svc	在用	inv_refund_restore	原出库行退款恢复数量声明，与退货入库同事务		否	2	0	6		6	缺公共列2；公共列类型2；空值约束1；缺字段注释1
+n_inventory_svc	在用	inv_reservation	库存占用	库存	是	1	0	17		9	公共列类型3；状态列1；业务时间3；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_reservation_line	占用行	库存	是	3	0	18		6	公共列类型3；业务时间1；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_return_receipt	退货实收与质量分流凭证，独立于退款执行		否	3	0	16		6	缺公共列2；公共列类型2；空值约束1；缺字段注释1
+n_inventory_svc	在用	inv_serial	序列号	库存	是	2	0	11		4	公共列类型3；缺字段注释1
+n_inventory_svc	在用	inv_stock_balance	库存余额	库存	是	4	5	14		6	公共列类型3；业务时间1；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_stock_count	盘点单：盘点自己不改余额，盈亏各生成一张单		否	1	0	22		8	公共列类型3；状态列1；业务时间2；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_stock_count_line	盘点单行		否	1	0	13		5	公共列类型3；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_stock_count_operation	Idempotency markers for retryable stock count adjustments		否	1	0	8		7	缺公共列2；公共列类型3；状态列1；缺字段注释1
+n_inventory_svc	在用	inv_stock_episode	序列号在库经历	库存	是	1	0	17		7	公共列类型3；状态列1；业务时间2；缺字段注释1
+n_inventory_svc	在用	inv_stock_hold	多原因冻结（解除不删行）		否	1	0	17		7	公共列类型3；状态列1；业务时间1；空值约束1；缺字段注释1
+n_inventory_svc	在用	inv_stock_lot	批次	库存	是	2	0	14		8	缺公共列2；公共列类型3；空值约束1；缺表注释1；缺字段注释1
+n_inventory_svc	在用	inv_supplier	供应商	库存	是	4	0	14		6	公共列类型3；状态列1；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_target_ref	往来对象	库存	是	1	0	16		5	公共列类型3；状态列1；缺字段注释1
+n_inventory_svc	在用	inv_transfer_order	调拨单：编排一出一入，中间停在 TRANSIT		否	1	0	19		8	公共列类型3；状态列1；业务时间2；表排序规则1；缺字段注释1
+n_inventory_svc	在用	inv_uom	计量单位字典		否	1	8	9		5	公共列类型3；表排序规则1；缺字段注释1
+n_job	目标库未接	job_cursor	任务游标	公共能力	是	4	0	20		8	空值约束1；默认值1；状态列1；公共列类型5
+n_job	目标库未接	job_definition	任务定义	公共能力	是	18	4	22		6	业务时间2；公共列类型4
+n_job	目标库未接	job_log	运行记录	公共能力	是	7	0	32		10	空值约束1；默认值1；业务时间2；状态列2；公共列类型4
+n_job	目标库未接	job_run	任务现状	公共能力	是	8	0	19		7	业务时间2；状态列1；公共列类型4
+n_mall	在用	commerce_event_inbox			否	1	58	16		13	公共列类型1；默认值6；状态列1；业务时间2；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	commerce_outbox			否	0	91	20		14	公共列类型1；默认值6；状态列1；业务时间3；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_catalog_change			否	0	11	12		8	缺公共列4；公共列类型1；默认值1；缺表注释1；缺字段注释1
+n_mall	在用	mall_catalog_schema_history			否	0	0	10	技术/备份表	0	
+n_mall	在用	mall_category	商城类目	套餐与平台商城	是	0	3	15		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_end_entitlement			否	0	4	20		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_event_schema_history			否	0	1	10	技术/备份表	0	
+n_mall	在用	mall_fulfillment_schema_history			否	0	1	10	技术/备份表	0	
+n_mall	在用	mall_fulfillment_task	履约任务	套餐与平台商城	是	0	0	20		12	公共列类型1；默认值6；状态列1；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_offline_evidence	线下付款凭证	套餐与平台商城	是	0	0	14		7	公共列类型1；默认值4；缺表注释1；缺字段注释1
+n_mall	在用	mall_offline_payment	线下付款	套餐与平台商城	是	1	0	24		10	公共列类型2；默认值4；业务时间2；缺表注释1；缺字段注释1
+n_mall	在用	mall_offline_schema_history			否	0	1	10	技术/备份表	0	
+n_mall	在用	mall_order	商城订单	套餐与平台商城	是	0	0	43		19	公共列类型4；默认值6；业务时间4；状态列2；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_order_component	订单行的组成	套餐与平台商城	是	0	0	20		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_order_item	商城订单行	套餐与平台商城	是	0	0	18		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_order_schema_history			否	0	3	10	技术/备份表	0	
+n_mall	在用	mall_payment_ref	商城订单收款记录	套餐与平台商城	是	0	0	21		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_product	商城商品	套餐与平台商城	是	0	7	17		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_refund	退款单	套餐与平台商城	是	1	0	25		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_refund_item	退款行	套餐与平台商城	是	0	0	18		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_refund_schema_history			否	0	1	10	技术/备份表	0	
+n_mall	在用	mall_shipment	发货	套餐与平台商城	是	0	0	16		12	公共列类型1；默认值6；业务时间2；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_shipment_item	发货明细	套餐与平台商城	是	0	0	18		11	默认值6；公共列类型1；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_sku	商城 SKU	套餐与平台商城	是	0	17	14		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_sku_component	SKU 的组成	套餐与平台商城	是	0	22	21		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_sku_version	SKU 的版本	套餐与平台商城	是	0	18	20		13	公共列类型2；默认值6；状态列1；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_store_writer			否	0	23	7		10	缺公共列3；默认值1；公共列类型1；状态列1；空值约束1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_store_writer_change			否	0	0	10		10	缺公共列3；公共列类型2；默认值1；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_store_writer_ticket			否	0	0	6		9	缺公共列4；默认值1；公共列类型1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mall_subscription_schema_history			否	0	1	10	技术/备份表	0	
+n_mall	在用	mch_subscription_account			否	0	23	15		12	公共列类型3；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mch_subscription_conversion			否	0	0	20		15	公共列类型3；默认值6；业务时间2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mch_subscription_conversion_item			否	0	3	14		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mch_subscription_credit_account			否	0	0	12		12	公共列类型3；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mch_subscription_credit_ledger			否	0	2	21		12	公共列类型3；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mch_subscription_credit_lot			否	0	0	18		13	公共列类型3；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mch_subscription_period			否	0	32	37		18	公共列类型4；默认值6；业务时间5；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	mch_subscription_reservation			否	0	12	19		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	sys_industry_plan			否	0	17	29		13	公共列类型1；默认值6；状态列2；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_mall	在用	sys_plan_version_end			否	0	20	12		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_mall_archive	存档	mall_category	商城类目	套餐与平台商城	是	0	3	15		7	默认值1；状态列1；公共列类型5
+n_mall_archive	存档	mall_fulfillment_task	履约任务	套餐与平台商城	是	0	0	20		8	默认值1；状态列1；业务时间1；公共列类型5
+n_mall_archive	存档	mall_offline_evidence	线下付款凭证	套餐与平台商城	是	0	0	12		5	默认值1；公共列类型4
+n_mall_archive	存档	mall_offline_payment	线下付款	套餐与平台商城	是	1	0	22		10	空值约束1；默认值1；公共列类型5；业务时间2；状态列1
+n_mall_archive	存档	mall_order	商城订单	套餐与平台商城	是	0	1	43		14	空值约束1；默认值1；公共列类型5；业务时间4；状态列2；缺字段注释1
+n_mall_archive	存档	mall_order_component	订单行的组成	套餐与平台商城	是	0	1	20		5	默认值1；状态列1；公共列类型3
+n_mall_archive	存档	mall_order_item	商城订单行	套餐与平台商城	是	0	1	18		4	默认值1；公共列类型3
+n_mall_archive	存档	mall_payment_ref	商城订单收款记录	套餐与平台商城	是	0	1	21		9	默认值1；公共列类型6；状态列1；业务时间1
+n_mall_archive	存档	mall_product	商城商品	套餐与平台商城	是	0	6	17		7	默认值1；状态列1；公共列类型5
+n_mall_archive	存档	mall_refund	退款单	套餐与平台商城	是	1	0	25		9	空值约束1；默认值1；状态列1；业务时间1；公共列类型5
+n_mall_archive	存档	mall_refund_item	退款行	套餐与平台商城	是	0	0	18		7	默认值1；状态列1；公共列类型5
+n_mall_archive	存档	mall_shipment	发货	套餐与平台商城	是	0	0	17		9	默认值1；状态列1；业务时间2；公共列类型5
+n_mall_archive	存档	mall_shipment_item	发货明细	套餐与平台商城	是	0	0	15		5	状态列1；公共列类型4
+n_mall_archive	存档	mall_sku	商城 SKU	套餐与平台商城	是	0	14	14		7	默认值1；状态列1；公共列类型5
+n_mall_archive	存档	mall_sku_component	SKU 的组成	套餐与平台商城	是	0	19	21		6	默认值1；公共列类型5
+n_mall_archive	存档	mall_sku_version	SKU 的版本	套餐与平台商城	是	0	15	20		9	默认值1；状态列1；公共列类型6；业务时间1
+n_mall_archive	存档	mall_store_writer			否	0	0	7		10	缺公共列3；默认值1；公共列类型1；状态列1；空值约束1；表排序规则1；缺表注释1；缺字段注释1
+n_mall_archive	存档	mall_store_writer_change			否	0	0	10		10	缺公共列3；公共列类型2；默认值1；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_mall_archive	存档	mall_store_writer_ticket			否	0	0	6		9	缺公共列4；默认值1；公共列类型1；表排序规则1；缺表注释1；缺字段注释1
+n_mall_archive	存档	plan_end_entitlement	端权益定义	套餐与平台商城	是	0	4	20		7	默认值1；状态列1；公共列类型5
+n_mall_archive	存档	plan_industry_plan	plan	套餐与平台商城	是	0	15	29		10	空值约束1；默认值1；状态列2；业务时间1；公共列类型5
+n_mall_archive	存档	plan_version_end	plan 包含的端	套餐与平台商城	是	0	15	12		6	默认值1；公共列类型5
+n_mall_archive	存档	sub_account	订阅账户	套餐与平台商城	是	0	3	15		5	默认值1；公共列类型4
+n_mall_archive	存档	sub_conversion	订阅折算	套餐与平台商城	是	0	0	20		10	默认值1；业务时间2；公共列类型6；状态列1
+n_mall_archive	存档	sub_conversion_item	折算明细	套餐与平台商城	是	0	0	14		6	默认值1；公共列类型5
+n_mall_archive	存档	sub_credit_account	订阅额度账户	套餐与平台商城	是	0	0	12		7	默认值1；公共列类型6
+n_mall_archive	存档	sub_credit_ledger	额度流水	套餐与平台商城	是	0	0	21		7	默认值1；公共列类型6
+n_mall_archive	存档	sub_credit_lot	额度批次	套餐与平台商城	是	0	0	18		8	默认值1；公共列类型6；业务时间1
+n_mall_archive	存档	sub_period	订阅周期	套餐与平台商城	是	0	6	37		13	默认值1；业务时间5；公共列类型6；状态列1
+n_mall_archive	存档	sub_reservation	订阅预留	套餐与平台商城	是	0	1	19		6	默认值1；业务时间1；状态列1；公共列类型3
+n_member	在用	cnt_content	内容	评价与内容	是	0	0	34		10	业务时间2；状态列1；空值约束1；默认值1；公共列类型5
+n_member	在用	ent_code_token	核销码	卡券与储值	否	1	0	18		7	默认值1；状态列1；公共列类型5
+n_member	在用	ent_grant	发放记录	卡券与储值	是	6	0	48		9	空值约束1；默认值1；公共列类型6；状态列1
+n_member	在用	ent_instance	持有的卡券	卡券与储值	是	9	0	37		9	空值约束1；默认值1；状态列1；公共列类型6
+n_member	在用	ent_issue_batch	批量发放	卡券与储值	是	5	0	27		9	空值约束1；默认值1；公共列类型6；状态列1
+n_member	在用	ent_ledger	卡券流水	卡券与储值	是	2	0	25		8	空值约束1；默认值1；公共列类型6
+n_member	在用	ent_template	卡券模板	卡券与储值	是	10	0	54		10	空值约束1；默认值1；状态列2；公共列类型6
+n_member	在用	ent_template_scope	卡券适用范围	卡券与储值	否	0	0	11		4	公共列类型4
+n_member	在用	ent_usage	使用记录	卡券与储值	是	5	0	38		9	空值约束1；默认值1；公共列类型6；状态列1
+n_member	在用	ent_use_allocation	核销分摊	卡券与储值	否	0	0	21		8	空值约束1；默认值1；公共列类型6
+n_member	在用	ent_use_intent	使用意向	卡券与储值	是	3	0	32		9	空值约束1；默认值1；公共列类型6；状态列1
+n_member	在用	mbr_brand_audience_snapshot	品牌人群快照	会员	是	1	0	22		7	默认值1；业务时间1；公共列类型5
+n_member	在用	mbr_customer_profile	顾客档案	会员	是	0	0	24		8	状态列1；空值约束1；默认值1；公共列类型5
+n_member	在用	mbr_favorite	收藏	会员	是	3	0	13		7	空值约束1；默认值1；公共列类型5
+n_member	在用	mbr_guest_registration	访客登记	会员	是	3	16	24		8	空值约束1；默认值1；状态列1；公共列类型5
+n_member	在用	mbr_level_rule	会员等级规则	会员	是	2	0	23		9	状态列1；公共列类型6；空值约束1；默认值1
+n_member	在用	mbr_member	会员	会员	是	8	5	34		12	状态列1；业务时间4；空值约束1；默认值1；公共列类型5
+n_member	在用	mbr_member_source	会员来源	会员	是	4	4	21		7	业务时间1；默认值1；公共列类型5
+n_member	在用	mbr_member_tag	会员标签	会员	是	3	0	14		7	业务时间1；默认值1；公共列类型5
+n_member	在用	mbr_organization	单位客户	会员	是	0	0	16		7	默认值1；状态列1；公共列类型5
+n_member	在用	mbr_reach_log	è§¦è¾¾æ˜Žç»†ï¼šåŒä¸€ä»»åŠ¡ä¸‹æ¯ä¸ªä¼šå‘˜ä¸€è¡Œï¼Œç™»è®°å¾…å¤„ç†ã€è·³è¿‡æˆ–æŠ•é€’ç»“æžœï¼Œä»¥åŠæ˜¯å¦æ‰“å¼€ã€æ˜¯å¦ä¸‹å•ã€‚æ¢å¤æ‰«ææŒ‰ä»»åŠ¡å·ã€ç»“æžœã€ä¼šå‘˜å·ç»­è·‘ã€‚å¸æ”¶åŽŸ mbr_reach_recipientï¼ˆ2026-12-03ï¼‰ã€‚æœªæŠ•é€’çš„è¡Œ sent_atã€æ¸ é“å¯ç©ºã€‚		是	5	0	21		10	公共列类型6；业务时间3；默认值1
+n_member	在用	mbr_reach_task	触达任务	活动与营销	是	2	0	31		10	状态列1；业务时间2；JSON列1；默认值1；公共列类型5
+n_member	在用	mbr_segment	分群	会员	是	3	1	17		8	JSON列1；业务时间1；默认值1；公共列类型5
+n_member	在用	mbr_setting	ä¼šå‘˜è®¾ç½®ï¼šä¼šå‘˜èŒƒå›´ã€ä¸‹å•æ˜¯å¦è‡ªåŠ¨å…¥ä¼š		是	2	0	11		7	公共列类型6；默认值1
+n_member	在用	mbr_store_profile	门店档案	会员	是	7	3	26		8	默认值1；业务时间2；公共列类型5
+n_member	在用	mbr_store_view	到店记录	会员	否	0	0	18		9	业务时间2；空值约束1；默认值1；公共列类型5
+n_member	在用	mbr_tag	标签	会员	是	2	0	14		7	状态列1；默认值1；公共列类型5
+n_member	在用	mkt_attribution	归因关系	活动与营销	是	1	0	15		7	业务时间1；默认值1；公共列类型5
+n_member	在用	mkt_attribution_log	å½’å› ç•™ç—•ï¼šæ¯æ¬¡å½’å› åˆ¤å®šä¸€è¡Œï¼ˆå«ä¿ç•™åŽŸå½’å±žçš„ï¼‰ï¼Œè¿è¥ç«¯å½’å› è½¨è¿¹ä¸Žé—¨åº—èŽ·å®¢çœ‹æ¿ç”±æ­¤è®¡ç®—		是	6	0	19		8	缺公共列3；公共列类型4；默认值1
+n_member	在用	mkt_attribution_rule	归因规则	活动与营销	是	1	0	17		7	状态列1；默认值1；公共列类型5
+n_member	在用	pmt_activity	活动	活动与营销	是	27	5	54		11	业务时间3；状态列1；空值约束1；默认值1；公共列类型5
+n_member	在用	pmt_activity_scope	活动范围	活动与营销	是	8	2	22		7	空值约束1；默认值1；公共列类型5
+n_member	在用	pmt_activity_version	活动的版本	活动与营销	是	5	5	21		8	空值约束1；默认值1；公共列类型6
+n_member	在用	pmt_brand_cost_rule	分摊规则	活动与营销	是	1	0	20		8	空值约束1；默认值1；状态列1；公共列类型5
+n_member	在用	pmt_brand_cost_source	分摊依据	活动与营销	是	2	0	17		5	默认值1；公共列类型4
+n_member	在用	pmt_command_dedup	æŒ‡ä»¤é˜²é‡ï¼šæ´»åŠ¨ç‰ˆæœ¬å‘å¸ƒä¸Žæ²»ç†çš„å¹‚ç­‰è®°å½•		是	3	0	14		7	默认值4；空值约束2；缺字段注释1
+n_member	在用	pmt_enrollment	活动报名	活动与营销	是	5	0	21		8	状态列1；业务时间1；默认值1；公共列类型5
+n_member	在用	pmt_group	团	活动与营销	是	6	0	24		9	状态列1；业务时间2；默认值1；公共列类型5
+n_member	在用	pmt_group_member	团成员	活动与营销	是	2	0	13		7	业务时间1；默认值1；公共列类型5
+n_member	在用	pmt_invite	裂变邀请	活动与营销	是	3	0	25		6	状态列1；公共列类型5
+n_member	在用	pmt_preset_template	活动预设模板	活动与营销	否	2	1	17		6	默认值1；公共列类型5
+n_member	在用	pmt_quota	额度	活动与营销	是	6	0	31		8	空值约束1；默认值1；公共列类型6
+n_member	在用	pmt_reservation	预留	活动与营销	是	2	0	33		9	空值约束1；默认值1；公共列类型6；状态列1
+n_member	在用	pmt_topic	专题与运营位	活动与营销	否	0	0	21		10	业务时间2；状态列1；空值约束1；默认值1；公共列类型5
+n_member	在用	pmt_topic_goods	专题商品	活动与营销	否	0	0	13		6	默认值1；公共列类型5
+n_member	在用	prd_topic	专题与运营位：主题专题、榜单、首页楼层、轮播、频道		是	2	0	21		1	状态列1
+n_member	在用	prd_topic_goods	专题下的商品：有序，按商品或按规格挑选		是	2	0	13		1	公共列类型1
+n_member	在用	rvw_appeal	评价申诉	评价与内容	是	3	0	19		9	状态列1；业务时间2；默认值1；公共列类型5
+n_member	在用	rvw_review	评价	评价与内容	是	9	2	33		8	业务时间1；状态列1；默认值1；公共列类型5
+n_member	在用	rvw_review_like	评价点赞	评价与内容	是	1	0	10		6	默认值1；公共列类型5
+n_member	在用	sv_issuer	储值发行方	卡券与储值	是	0	0	28		9	空值约束1；默认值1；状态列1；公共列类型6
+n_member	在用	sv_issuer_store_access	发行方门店范围	卡券与储值	是	0	0	21		8	空值约束1；默认值1；状态列1；公共列类型5
+n_pay	已停用	flyway_schema_history			否	6	34	10	技术/备份表	0	
+n_pay	已停用	pay_attempt_inquiry			否	0	62	6		7	缺公共列3；公共列类型1；默认值1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_biz_notify			否	0	0	25		9	缺公共列3；公共列类型1；状态列1；默认值1；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_biz_notify_attempt			否	0	0	8		9	缺公共列4；公共列类型1；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_callback_environment			否	0	759	6		8	缺公共列4；默认值1；公共列类型1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_cash_entry	现金收支	交班与日结	是	0	0	24		7	空值约束1；默认值1；公共列类型5
+n_pay	已停用	pay_cash_shift	收银班次	交班与日结	是	0	0	25		8	空值约束1；默认值1；状态列1；公共列类型5
+n_pay	已停用	pay_channel_balance_snapshot	渠道余额快照	收款与退款	是	0	0	15		6	状态列1；公共列类型5
+n_pay	已停用	pay_channel_bill	渠道账单	收款与退款	是	0	0	38		7	空值约束1；默认值1；状态列1；公共列类型4
+n_pay	已停用	pay_channel_bill_line	渠道账单行	收款与退款	是	0	0	27		7	空值约束1；默认值1；状态列1；公共列类型4
+n_pay	已停用	pay_channel_call_log	渠道往来日志	收款与退款	是	2	2763	86		9	空值约束1；默认值1；状态列2；公共列类型4；缺字段注释1
+n_pay	已停用	pay_channel_execution_ownership			否	0	53	2		7	缺公共列5；缺表注释1；缺字段注释1
+n_pay	已停用	pay_channel_inquiry_request			否	0	0	10		8	缺公共列2；默认值4；缺表注释1；缺字段注释1
+n_pay	已停用	pay_channel_observation	渠道观测	收款与退款	是	0	177	40		8	默认值1；状态列3；公共列类型4
+n_pay	已停用	pay_channel_operation_intent	渠道操作	收款与退款	是	0	54	59		9	默认值1；状态列3；公共列类型4；缺字段注释1
+n_pay	已停用	pay_channel_return_ref	回跳凭据	收款与退款	是	0	52	21		5	默认值1；公共列类型4
+n_pay	已停用	pay_channel_transaction_context	渠道交易上下文	收款与退款	是	0	52	78		8	默认值1；状态列2；公共列类型4；缺字段注释1
+n_pay	已停用	pay_checkout_session	收银台会话	收款与退款	是	0	73	18		5	状态列1；公共列类型4
+n_pay	已停用	pay_collection_entry	收款入口	收款与退款	是	0	28	43		7	空值约束1；默认值1；公共列类型3；状态列1；缺字段注释1
+n_pay	已停用	pay_collection_entry_command			否	0	50	7		8	缺公共列4；默认值2；缺表注释1；缺字段注释1
+n_pay	已停用	pay_collection_policy	收款策略	收款与退款	是	0	5	28		6	空值约束1；默认值1；状态列1；公共列类型2；缺字段注释1
+n_pay	已停用	pay_collection_policy_item	收款策略项	收款与退款	是	0	35	18		5	空值约束1；默认值1；状态列1；公共列类型1；缺字段注释1
+n_pay	已停用	pay_document_number			否	0	78	9		10	缺公共列4；公共列类型2；默认值1；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_document_sequence			否	0	16	4		8	缺公共列4；公共列类型1；默认值1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_exception	支付异常	收款与退款	是	0	0	30		8	空值约束1；默认值1；状态列1；公共列类型4；缺字段注释1
+n_pay	已停用	pay_legacy_attempt_evidence			否	0	38	11		8	缺公共列4；公共列类型1；默认值1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_legacy_channel_log_evidence			否	0	0	9		7	缺公共列4；默认值1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_legacy_followup_receipt			否	0	24	7		9	缺公共列4；公共列类型2；默认值1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_ops_order_action			否	0	0	12		7	缺公共列3；默认值1；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_order	支付订单	收款与退款	是	4	106	65		7	状态列1；JSON列1；公共列类型4；缺字段注释1
+n_pay	已停用	pay_platform_collection_head	平台代收配置	收款与退款	是	0	0	16		8	空值约束1；默认值1；JSON列1；状态列1；公共列类型4
+n_pay	已停用	pay_pos_action			否	0	0	26		7	缺公共列2；公共列类型1；默认值1；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_pos_command_receipt			否	0	0	19		9	缺公共列2；公共列类型2；默认值2；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_pos_execution			否	0	0	44		10	缺公共列2；公共列类型3；默认值2；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_pos_identifier			否	0	0	9		8	缺公共列2；公共列类型1；状态列1；默认值1；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_pos_observation			否	0	0	29		11	缺公共列2；公共列类型2；默认值2；状态列2；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_product_capability	支付产品的能力	收款与退款	是	0	77	20		7	公共列类型6；缺字段注释1
+n_pay	已停用	pay_raw_payload	原文留存	收款与退款	是	1	0	25		8	空值约束1；默认值1；公共列类型5；缺字段注释1
+n_pay	已停用	pay_refund	退款	收款与退款	是	1	4	39		6	状态列1；公共列类型4；缺字段注释1
+n_pay	已停用	pay_refund_review_rule	退款审核规则	收款与退款	是	0	0	26		6	状态列1；公共列类型5
+n_pay	已停用	pay_source_command			否	0	58	12		9	缺公共列3；公共列类型2；默认值1；表排序规则1；缺表注释1；缺字段注释1
+n_pay	已停用	pay_subscription	订阅扣款	收款与退款	是	0	0	33		9	默认值1；状态列3；公共列类型5
+n_pay	已停用	pay_subscription_bill	订阅账单	收款与退款	是	0	0	19		6	状态列1；公共列类型5
+n_pay	已停用	pay_transaction	交易流水	收款与退款	是	0	91	83		26	空值约束1；默认值1；公共列类型6；状态列5；JSON列5；业务时间7；缺字段注释1
+n_pay	已停用	pay_wallet_authorization			否	0	0	20		10	缺公共列2；默认值4；状态列2；缺表注释1；缺字段注释1
+n_pay	已停用	pay_wallet_authorization_intent			否	0	0	22		7	缺公共列3；默认值2；缺表注释1；缺字段注释1
+n_pay	已停用	pay_wallet_interaction			否	0	0	14		8	缺公共列2；默认值4；缺表注释1；缺字段注释1
+n_pay_acquiring	near-pay	acq_channel_message	渠道报文（出站调用、回调、回跳、入站请求；回跳凭据见 acq_return_ref）（事实表·只追加）		否	0	42049	41		6	缺公共列3；公共列类型1；默认值1；状态列1
+n_pay_acquiring	near-pay	acq_channel_observation	渠道观察（回执/回调/查单/设备事件，不可变；处理状态回写一次）（事实表·只追加）		否	0	132	37		8	缺公共列3；公共列类型1；默认值1；状态列3
+n_pay_acquiring	near-pay	acq_channel_operation	渠道操作意图（执行权；补查、取消派发、POS 动作并入）（根表）		否	0	78	37		7	缺公共列2；公共列类型2；默认值1；状态列2
+n_pay_acquiring	near-pay	acq_checkout_session	收银会话（根表）		否	0	64	11		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	acq_entry_daily_usage	收款入口日用量（先锁行再核限额）（根表）		否	0	4	9		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	acq_exception	支付异常（迟到/重复/金额不符/币种不符）（根表）		否	0	0	18		7	缺公共列2；公共列类型2；默认值1；状态列2
+n_pay_acquiring	near-pay	acq_manager_grant	店长一次授权（退款/撤销）（根表）		否	0	0	19		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	acq_outbox_delivery	事件投递尝试（根表）		否	0	141	13		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	acq_outbox_event	结果事件（与支付事实同事务写入）（事实表·只追加）		否	0	141	10		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	acq_pay_order	支付单（调用方要收的一笔钱，不是业务订单）（根表）		否	1	91	36		8	缺公共列2；公共列类型3；默认值1；状态列2
+n_pay_acquiring	near-pay	acq_payment	支付尝试（一次向渠道下单的执行意图）（根表）		否	0	76	31		7	缺公共列2；公共列类型2；默认值1；状态列2
+n_pay_acquiring	near-pay	acq_payment_route	支付尝试的冻结路由（与 acq_payment 1:1，冻结后只读）（事实表·只追加）		否	0	68	44		6	缺公共列3；公共列类型2；默认值1
+n_pay_acquiring	near-pay	acq_pricing_snapshot	计费快照（成功时写一次）（事实表·只追加）		否	0	0	17		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	acq_raw_payload	渠道原文（信封加密、单独权限、按期清理；库内或对象存储二选一）（事实表·只追加）		否	0	0	17		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	acq_refund	退款（根表）		否	0	7	36		10	缺公共列2；公共列类型3；默认值1；状态列4
+n_pay_acquiring	near-pay	acq_refund_prepare	预建退款（ai-shop 预建、终端执行；15 号方案 N-3）：预建时已预占额度、冻结路由，终端执行时才发往渠道；过期未执行释放预占（根表）		否	0	1	14		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	acq_refund_review_rule	退款复核规则（门店级 > 市场级）（修订表）		否	0	3	16		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	acq_refund_route	退款的冻结路由（与 acq_refund 1:1，冻结后只读）（事实表·只追加）		否	0	7	35		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	acq_return_ref	回跳凭据（一次性消费、过期、限定域名）（根表）		否	0	49	15		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	acq_subscription	订阅（网关周期扣款计划）（根表）		否	0	0	18		8	缺公共列2；公共列类型3；默认值1；状态列2
+n_pay_acquiring	near-pay	acq_subscription_bill	订阅每期账单（每期一张支付单）（根表）		否	0	0	10		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	acq_terminal_day_close	终端日结核对（不是结算）（根表）		否	0	0	14		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_account_candidate	账户候选（进件通过的产物，交给渠道账户）（根表）		否	0	0	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_account_claim	商户自带渠道商户号认领（N2）（根表）		否	0	0	16		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_account_claim_file	账户认领附件（密文，过期清理）（根表）		否	0	0	17		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_account_product	账户已开通产品（根表）		否	0	8	13		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_account_transfer	渠道账户转移申请（账户改挂平台商户的范围、前后快照与执行结果）（根表）		否	0	0	28		4	公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_app_store_grant	第三方应用门店授权（改动作 = 结束旧行 + 新行）（关系表）		否	0	0	15		6	缺公共列2；公共列类型3；默认值1
+n_pay_acquiring	near-pay	mer_association_change	门店归属变更申请（换主体）（根表）		否	0	0	16		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_association_repair	来源归属修复申请（范围、前后快照与执行结果）（根表）		否	0	0	30		4	公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_beneficiary	结算受益人（出款账户，仅 AGGREGATED）（修订表）		否	0	0	18		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_binding_change	门店绑定换绑申请（登记 → 审批 → 执行；撤回）（根表）		否	0	0	18		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_channel_account	渠道账户（渠道商户号）（根表）		否	0	4	28		7	缺公共列2；公共列类型2；默认值1；状态列2
+n_pay_acquiring	near-pay	mer_channel_account_credential	商户渠道账户密钥（暂时明文；每次变更插一行修订）（修订表）		否	0	5	16		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_channel_account_setting	渠道账户配置修订（钱包商户身份、验证域名、账户资料；每次变更插一行）（修订表）		否	0	0	16		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_channel_catalog	渠道目录（实例级；沙箱看渠道账户 test_mode，目录不分测试渠道）（根表）		否	0	6	28		5	缺公共列1；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_channel_endpoint	渠道端点（按测试/正式、协议族；结束写 valid_to）（关系表）		否	0	8	15		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_collection_entry	收款入口（H5/API/APP/POS/静态码/桌码/虚拟账户）（根表）		否	0	5	23		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_collection_entry_product	收款入口可用产品（根表）		否	0	3	7		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_collection_policy	收款策略（商户默认或门店）（根表）		否	0	0	9		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_collection_policy_item	收款策略产品项（有效区间）（关系表）		否	0	0	11		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_collection_policy_method	门店策略选定的付款方式（门店自选方式时；产品集合仍在策略项）（根表）		否	0	0	8		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_command	商户模块写命令回执与操作留痕（与业务写同事务）（事实表·只追加）		否	0	22	13		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	mer_entity_consent	主体送审同意记录（台湾 P0 S7a；送审与追加渠道各一行，与提交同事务）（事实表·只追加）		否	0	0	13		6	缺公共列3；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_file_content	材料文件密文（平台文件服务接入前的过渡存储；文件数据键封在 n_secret）（事实表·只追加）		否	0	0	7		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	mer_form_mapping	支付形态映射（只追加，不改不删；平台产品为代码枚举）（事实表·只追加）		否	0	67	18		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	mer_material	材料引用（资料修订、进件版本、N2 认领、账户、终端共用）（事实表·只追加）		否	2	0	15		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	mer_membership	商户成员（支付委托）（根表）		否	0	0	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_membership_store	成员门店范围（LISTED 时；移出门店 = 写 valid_to）（关系表）		否	0	0	10		6	缺公共列2；公共列类型3；默认值1
+n_pay_acquiring	near-pay	mer_onboarding	法币进件（商户级）（根表）		否	1	0	18		9	缺公共列2；公共列类型3；默认值1；状态列3
+n_pay_acquiring	near-pay	mer_onboarding_change	进件通过后的渠道资料变更申请（登记 → 审批 → 送渠道；同一进件同时只有一张在途）（根表）		否	0	0	20		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_onboarding_version	进件提交版本（每次提交一版）（修订表）		否	0	0	40		8	缺公共列1；公共列类型2；默认值1；状态列3；空值约束1
+n_pay_acquiring	near-pay	mer_ops_scope_grant	运营数据范围授权（根表）		否	0	0	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_ops_scope_item	运营数据范围明细（调整 = 结束旧行 + 新行）（关系表）		否	0	0	11		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_permission_mapping	权限映射（宿主角色×端×资源→动作）（根表）		否	0	0	14		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_platform_merchant	平台商户：near-pay 侧稳定商户身份（根表）		否	0	0	13		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_price_assignment	价目指派（全局/商户/门店）（关系表）		否	0	0	14		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_price_plan	价目（渠道成本/商户费率/平台佣金；P1-10：实例级配置，tenant_no 固定 MAIN）（根表）		否	0	0	9		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_price_rate	价目费率行（修订发布后不改；product_code='*' 为该渠道兜底）（事实表·只追加）		否	0	0	14		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	mer_price_revision	价目修订（一次调价：一组费率行；某渠道×产品取 t 时已生效、含该行的最新修订）（修订表）		否	0	0	14		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_product_capability	产品能力（支付方式/接入方式→渠道方法/开户方式；不物理删，结束写 valid_to）（关系表）		否	0	45	14		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_product_catalog	产品目录（渠道 × 交易模式；方式/接入/开户方式/币种在关系表）（根表）		否	0	12	19		5	缺公共列1；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_product_currency	产品币种与单笔限额（结束写 valid_to）（关系表）		否	0	12	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_profile_draft	资料草稿（每商户每用途一份，可改）（根表）		否	0	0	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_profile_revision	资料修订（提交后不可变）（修订表）		否	0	0	23		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_source_control	来源实体控制行（门店同步、来源关联、修复在收单库事务里锁它）（根表）		否	0	1591	10		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_source_event	来源事件：每次 apply/sync/claim 受理记录（事实表·只追加）		否	0	1544	14		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	mer_source_link	来源映射：来源主体 → 平台商户（根表）		否	0	1	18		7	缺公共列2；公共列类型2；默认值1；状态列2
+n_pay_acquiring	near-pay	mer_staff_credential	终端员工登录密码（每个成员至多一份；只存 BCrypt 摘要）（根表）		否	0	0	13		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_store	门店投影（来源门店在本实例的最小支付事实）（根表）		否	0	827	19		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_store_association	门店归属平台商户（有效区间）（关系表）		否	0	2	14		6	缺公共列2；公共列类型3；默认值1
+n_pay_acquiring	near-pay	mer_store_binding	门店绑定渠道账户（槽位=门店×渠道×场景×测试）（关系表）		否	0	15	18		6	缺公共列2；公共列类型3；默认值1
+n_pay_acquiring	near-pay	mer_store_claim	占位门店认领（N1 持久预留）（根表）		否	0	0	21		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_terminal	终端（POS 支付侧身份、配置与设备运行状态）（根表）		否	0	6	44		9	缺公共列2；公共列类型3；默认值1；状态列3
+n_pay_acquiring	near-pay	mer_terminal_acceptance	终端验收批次（根表）		否	0	0	19		6	缺公共列1；公共列类型2；默认值1；状态列1；空值约束1
+n_pay_acquiring	near-pay	mer_terminal_acceptance_case	终端验收用例记录（只追加，同用例以最新一条为准）（事实表·只追加）		否	0	0	11		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	mer_terminal_channel_config	终端渠道执行配置修订（整台终端一份，适用全部获准产品）（修订表）		否	0	6	30		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	mer_terminal_credential	终端激活码与员工会话（只存摘要）（根表）		否	0	0	17		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_terminal_product	终端获准产品（根表）		否	0	6	7		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	mer_terminal_retired_key	终端作废签名密钥（重置、挂失时移入；只用于验签后识别 TERMINAL_RESET / TERMINAL_DISABLED，不放行请求，保留 7 天）（事实表·只追加）		否	0	0	8		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	pts_account	积分户（数量）（根表）		否	0	0	12		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	pts_agreement	门店积分受理协议（修订表）		否	0	0	14		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_entry	积分数量分录（合计为零）（事实表·只追加）		否	0	0	8		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	pts_fund_balance	积分资金池余额（U 未分配 / C 已承诺 / D 可兑付 / B 退款预留 / R 应收，按种类）（根表）		否	0	0	10		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	pts_fund_evidence	资金证据	积分	是	0	0	12		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	pts_grant	发放头寸（每子单一个）（根表）		否	0	0	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_payout_ticket	兑付付款单（根表）		否	0	0	14		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_pool_request	资金池申请（备款/提取/U 转 B/调账）（根表）		否	0	0	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_receivable	积分应收 R（待追回）（根表）		否	0	0	11		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_receivable_alloc	应收分配（付款单抵销）（根表）		否	0	0	9		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_redemption	核销头寸（每子单一个）（根表）		否	0	0	16		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_refund_prepare	积分退款准备单（根表）		否	0	0	11		7	缺公共列2；公共列类型2；默认值1；状态列2
+n_pay_acquiring	near-pay	pts_refund_reserve	退款预留（B 额度，D13）（根表）		否	0	0	10		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_statement	门店积分账单（逻辑单）（根表）		否	0	0	12		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_statement_line	门店积分账单行（按修订）（事实表·只追加）		否	0	0	9		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	pts_type	积分种类（区域同时一个 ACTIVE/DRAINING）（根表）		否	0	0	12		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_acquiring	near-pay	pts_voucher	积分数量凭证（事实表·只追加）		否	0	0	8		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	sys_approval	轻量审批	公共能力	是	4	0	18		5	缺公共列2；公共列类型2；默认值1
+n_pay_acquiring	near-pay	sys_operation_audit	运营操作审计（只追加；不存 token / 密钥 / 完整卡号与银行账号）（事实表·只追加）		否	0	1652	18		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	sys_pending_action	待处理动作（运营提交、复核后执行）（根表）		否	0	0	18		8	缺公共列2；公共列类型2；默认值1；JSON列2；状态列1
+n_pay_acquiring	near-pay	sys_plain_secret	敏感材料（明文存放，库级访问控制）（事实表·只追加）		否	0	9	7		5	缺公共列3；公共列类型1；默认值1
+n_pay_acquiring	near-pay	sys_sequence	发号	公共能力	是	5	16	7		5	缺公共列2；公共列类型2；默认值1
+n_pay_merchant	已停用	flyway_schema_history			否	6	16	10	技术/备份表	0	
+n_pay_merchant	已停用	pay_admission_policy	准入规则	支付开通与进件	是	0	0	22		8	空值约束1；默认值1；状态列1；公共列类型5
+n_pay_merchant	已停用	pay_data_scope_grant	支付数据范围授权	运营后台	是	0	7	30		6	默认值1；状态列1；公共列类型3；缺字段注释1
+n_pay_merchant	已停用	pay_fee_tier	费率档	支付开通与进件	是	0	0	22		8	空值约束1；默认值1；状态列1；公共列类型5
+n_pay_merchant	已停用	pay_fee_tier_rate	费率档明细	支付开通与进件	是	0	0	19		4	公共列类型4
+n_pay_merchant	已停用	pay_merchant	渠道商户号	支付开通与进件	是	4	1607	57		7	空值约束1；默认值1；状态列1；公共列类型3；缺字段注释1
+n_pay_merchant	已停用	pay_merchant_product	商户支付产品	支付开通与进件	是	0	1779	26		4	公共列类型3；缺字段注释1
+n_pay_merchant	已停用	pay_merchant_product_qualification			否	0	23	28		12	缺公共列2；公共列类型2；默认值4；JSON列1；状态列1；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_merchant_source_link	来源映射	支付开通与进件	是	0	736	30		8	空值约束1；默认值1；状态列2；公共列类型3；缺字段注释1
+n_pay_merchant	已停用	pay_merchant_store_link	门店收款商户	支付开通与进件	是	0	858	37		7	空值约束1；默认值1；公共列类型4；缺字段注释1
+n_pay_merchant	已停用	pay_onboarding	进件申请	支付开通与进件	是	1	13	46		9	空值约束1；默认值1；状态列2；公共列类型4；缺字段注释1
+n_pay_merchant	已停用	pay_onboarding_material	进件资料项	支付开通与进件	是	2	71	23		6	状态列1；公共列类型4；缺字段注释1
+n_pay_merchant	已停用	pay_onboarding_version	进件的版本	支付开通与进件	是	0	73	103		10	公共列类型4；空值约束1；默认值1；状态列2；业务时间1；缺字段注释1
+n_pay_merchant	已停用	pay_payout_account	出款账户	支付开通与进件	是	0	0	21		8	默认值1；状态列1；业务时间1；公共列类型5
+n_pay_merchant	已停用	pay_permission_mapping	支付权限映射	运营后台	是	0	0	21		6	默认值1；状态列1；公共列类型3；缺字段注释1
+n_pay_merchant	已停用	pay_platform_merchant	平台商户	支付开通与进件	是	0	757	23		8	默认值1；公共列类型5；状态列1；缺字段注释1
+n_pay_merchant	已停用	pay_pos_acceptance_case			否	0	0	10		8	缺公共列4；公共列类型1；表排序规则1；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_pos_acceptance_command			否	0	0	6		10	缺公共列4；公共列类型1；默认值2；表排序规则1；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_pos_acceptance_run			否	0	0	17		12	缺公共列2；公共列类型1；默认值4；状态列1；空值约束1；表排序规则1；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_pos_configuration	终端配置	支付开通与进件	是	0	0	19		9	空值约束1；默认值1；状态列1；公共列类型5；缺字段注释1
+n_pay_merchant	已停用	pay_pos_configuration_audit			否	0	0	12		11	缺公共列3；公共列类型2；默认值2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_pos_configuration_command			否	0	0	7		10	缺公共列4；公共列类型1；默认值2；表排序规则1；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_pos_configuration_profile	终端配置明细	支付开通与进件	是	0	0	18		5	公共列类型4；缺字段注释1
+n_pay_merchant	已停用	pay_pos_management_lock			否	0	0	2		9	缺公共列5；公共列类型1；默认值1；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_source_association_repair	来源归属修复申请（N5 / ADR-060）：范围、前后快照与执行结果，只追加不删		否	0	0	30		6	公共列类型1；默认值4；状态列1
+n_pay_merchant	已停用	pay_source_control			否	0	1594	6		8	缺公共列5；默认值1；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_source_event_receipt			否	0	3142	24		9	公共列类型3；默认值4；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_source_store_claim			否	0	0	16		11	缺公共列3；默认值4；公共列类型1；状态列1；缺表注释1；缺字段注释1
+n_pay_merchant	已停用	pay_store_fee_tier	门店费率档	支付开通与进件	是	0	0	21		8	空值约束1；默认值1；状态列1；公共列类型5
+n_pay_merchant	已停用	pay_store_projection	门店投影	支付开通与进件	是	0	813	32		7	默认值1；状态列1；公共列类型4；缺字段注释1
+n_pay_merchant	已停用	pay_terminal_payment_binding	终端渠道绑定	支付开通与进件	是	0	0	40		9	空值约束1；默认值1；公共列类型5；状态列1；缺字段注释1
+n_pay_settle	near-pay	led_account_code	科目（DEC09 待定，先示意）（根表）		否	0	0	10		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	led_balance	余额写模型（余额模式与积分资金桶）（根表）		否	0	0	11		5	缺公共列2；公共列类型2；默认值1
+n_pay_settle	near-pay	led_entry	分录	结算与对账	是	0	44	13		6	缺公共列3；公共列类型2；默认值1
+n_pay_settle	near-pay	led_voucher	凭证	结算与对账	是	0	19	11		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	pts_account	积分户（数量）（根表）		否	0	0	12		5	缺公共列2；公共列类型2；默认值1
+n_pay_settle	near-pay	pts_agreement	门店积分受理协议（修订表）		否	0	0	14		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_settle	near-pay	pts_entry	积分数量分录（合计为零）（事实表·只追加）		否	0	0	8		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	pts_fund_evidence	资金证据	积分	是	0	0	12		5	缺公共列2；公共列类型2；默认值1
+n_pay_settle	near-pay	pts_grant	发放头寸（每子单一个）（根表）		否	0	0	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	pts_payout_ticket	兑付付款单（根表）		否	0	0	14		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	pts_pool_request	资金池申请（备款/提取/U 转 B/调账）（根表）		否	0	0	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	pts_receivable	积分应收 R（待追回）（根表）		否	0	0	11		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_settle	near-pay	pts_receivable_alloc	应收分配（付款单抵销）（根表）		否	0	0	9		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	pts_redemption	核销头寸（每子单一个）（根表）		否	0	0	16		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_settle	near-pay	pts_refund_prepare	积分退款准备单（根表）		否	0	0	11		7	缺公共列2；公共列类型2；默认值1；状态列2
+n_pay_settle	near-pay	pts_refund_reserve	退款预留（B 额度，D13）（根表）		否	0	0	10		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	pts_statement	门店积分账单（逻辑单）（根表）		否	0	0	12		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_settle	near-pay	pts_statement_line	门店积分账单行（按修订）（事实表·只追加）		否	0	0	9		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	pts_type	积分种类（区域同时一个 ACTIVE/DRAINING）（根表）		否	0	0	12		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	pts_voucher	积分数量凭证（事实表·只追加）		否	0	0	8		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	rec_channel_balance_snapshot	渠道账户余额快照（对账依据；如 YitePay 可用余额）（事实表·只追加）		否	0	0	13		6	缺公共列3；公共列类型1；默认值1；状态列1
+n_pay_settle	near-pay	rec_difference	对账差异（根表）		否	0	0	19		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	rec_run	对账任务（根表）		否	0	0	11		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	rec_statement	渠道账单文件（不可变，修订出新版本）（事实表·只追加）		否	0	0	12		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	rec_statement_line	渠道账单行（事实表·只追加）		否	0	0	12		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	stl_bank_receipt	银行回执（到账/退汇）（事实表·只追加）		否	0	0	10		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	stl_bill	结算单（单币种，锁定后不改）（根表）		否	9	0	16		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	stl_clearing_item	清算项（每个来源事实只纳入一次）（根表）		否	0	19	24		7	缺公共列2；公共列类型3；默认值1；状态列1
+n_pay_settle	near-pay	stl_command	结算侧命令回执（调账、出款审批、差异处置）（事实表·只追加）		否	0	0	13		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	stl_inbox	事件消费去重（与过账同事务）（事实表·只追加）		否	0	48	9		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	stl_outbox_delivery	结算侧事件投递尝试（根表）		否	0	0	13		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	stl_outbox_event	结算侧结果事件（与结算事实同一结算库事务写入；如分账回退结果 → 收单）（事实表·只追加）		否	0	0	10		5	缺公共列3；公共列类型1；默认值1
+n_pay_settle	near-pay	stl_payout	出款	结算与对账	是	2	0	22		10	缺公共列2；公共列类型2；默认值1；状态列5
+n_pay_settle	near-pay	stl_payout_item	出款对应结算单（根表）		否	0	0	10		5	缺公共列2；公共列类型2；默认值1
+n_pay_settle	near-pay	stl_receivable	平台费应收（DIRECT）（根表）		否	0	0	11		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_pay_settle	near-pay	stl_split	分账与分账回退（根表）		否	0	0	15		6	缺公共列2；公共列类型2；默认值1；状态列1
+n_platform	已并入n_base	agr_agreement_consent	同意记录	登录与账号	是	0	0	21		5	空值约束1；公共列类型4
+n_platform	已并入n_base	agr_agreement_version	协议版本	登录与账号	是	0	0	21		7	空值约束1；状态列1；公共列类型5
+n_platform	已并入n_base	auth_ticket	一次性票据	登录与账号	是	7	2	32		8	空值约束1；业务时间2；公共列类型5
+n_platform	已并入n_base	commerce_event_inbox			否	1	58	16		13	公共列类型1；默认值6；状态列1；业务时间2；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	commerce_outbox			否	0	91	20		14	公共列类型1；默认值6；状态列1；业务时间3；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mall_catalog_change			否	0	0	12		8	缺公共列4；公共列类型1；默认值1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mall_category	商城类目	套餐与平台商城	是	0	3	15		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mall_end_entitlement			否	0	4	20		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mall_product	商城商品	套餐与平台商城	是	0	6	17		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mall_sku	商城 SKU	套餐与平台商城	是	0	14	14		11	公共列类型1；默认值6；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mall_sku_component	SKU 的组成	套餐与平台商城	是	0	19	21		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mall_sku_version	SKU 的版本	套餐与平台商城	是	0	15	20		13	公共列类型2；默认值6；状态列1；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_account	B 端账号	员工与权限	是	47	781	19		6	状态列1；公共列类型5
+n_platform	已并入n_base	mch_attendance	打卡记录	员工与权限	是	0	0	18		5	业务时间1；公共列类型4
+n_platform	已并入n_base	mch_brand	品牌	商户与门店	是	12	0	17		5	状态列2；公共列类型3
+n_platform	已并入n_base	mch_brand_financial_change	å‚¨å€¼å¼€é€šåŽçš„é—¨åº—å…¥é€€è¿žé”ï¼šä¸Žæ”¯ä»˜ä¾§ä¸¤é˜¶æ®µå˜æ›´æˆå‘˜çš„ä¸­é—´çŠ¶æ€ä¸Žå›žæ‰§		否	4	0	20		4	状态列1；公共列类型3
+n_platform	已并入n_base	mch_brand_store_binding	品牌与门店的归属	商户与门店	是	0	0	18		4	状态列1；公共列类型3
+n_platform	已并入n_base	mch_category_license	商家的类目授权	商户与门店	是	5	0	18		6	空值约束1；状态列1；公共列类型4
+n_platform	已并入n_base	mch_end_schedule_event			否	0	27	19		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_entity	经营主体	商户与门店	是	91	763	47		11	空值约束1；业务时间3；状态列2；公共列类型5
+n_platform	已并入n_base	mch_entity_apply	入驻申请：审核通过时创建 mch_entity 并回填 entity_no（幂等判据应按本表，不按人）		否	13	16	36		12	公共列类型4；状态列1；业务时间2；默认值3；表排序规则1；缺字段注释1
+n_platform	已并入n_base	mch_entity_plan	主体的增值包订阅		否	7	22	21		13	公共列类型4；状态列1；业务时间3；默认值3；表排序规则1；缺字段注释1
+n_platform	已并入n_base	mch_grant	B 端授权	员工与权限	是	22	20	23		5	空值约束1；状态列1；公共列类型3
+n_platform	已并入n_base	mch_group	商户集团	商户与门店	是	15	4	14		4	状态列1；公共列类型3
+n_platform	已并入n_base	mch_hq_release	总部下发	连锁	是	3	0	19		8	业务时间2；状态列1；公共列类型5
+n_platform	已并入n_base	mch_hq_release_store	下发的门店	连锁	是	1	0	13		8	状态列1；业务时间2；公共列类型5
+n_platform	已并入n_base	mch_login_log	B 端登录日志	登录与账号	是	5	34	12		4	公共列类型4
+n_platform	已并入n_base	mch_operating_entity	ç»è¥ä¸»ä½“ï¼šè´¦å·åä¸‹çš„ç»è¥å•ä½ï¼Œå¯é€‰æŒ‚è¯ç…§ä¸»ä½“		否	2	0	14		4	状态列1；公共列类型3
+n_platform	已并入n_base	mch_personnel	业务人员	员工与权限	是	4	2	16		7	空值约束1；状态列1；公共列类型5
+n_platform	已并入n_base	mch_personnel_position	任职的岗位	员工与权限	是	3	2	13		6	状态列1；公共列类型5
+n_platform	已并入n_base	mch_personnel_store	门店任职	员工与权限	是	4	2	18		6	状态列1；公共列类型5
+n_platform	已并入n_base	mch_pos_staff_pin	收银员 PIN	员工与权限	是	3	1	13		4	公共列类型4
+n_platform	已并入n_base	mch_qualification	主体资质	商户与门店	是	19	1	16		7	业务时间1；状态列1；公共列类型5
+n_platform	已并入n_base	mch_role	B 端角色	员工与权限	是	7	14	12		5	公共列类型5
+n_platform	已并入n_base	mch_role_point	B 端角色权限码	员工与权限	是	6	112	10		5	空值约束1；公共列类型4
+n_platform	已并入n_base	mch_service_area	商家的地理覆盖项：一行一条，可跨粒度组合		否	7	0	17		11	公共列类型5；状态列1；默认值3；表排序规则1；缺字段注释1
+n_platform	已并入n_base	mch_service_area_cell	é—¨åº—æœåŠ¡èŒƒå›´çš„å¤šè¾¹å½¢ç½‘æ ¼ï¼šç”±å¤šè¾¹å½¢èŒƒå›´è¡Œæ´¾ç”Ÿï¼Œå¯è¾¾åˆ¤å®šæŒ‰ç½‘æ ¼å‘½ä¸­		否	6	0	16		5	公共列类型5
+n_platform	已并入n_base	mch_session	B 端会话	登录与账号	是	3	11	16		8	业务时间4；公共列类型4
+n_platform	已并入n_base	mch_settlement_designation	结算指定：连锁或发行方统一结算到哪个主体，带版本与主体确认		是	4	0	17		7	默认值1；状态列1；公共列类型5
+n_platform	已并入n_base	mch_store	门店	商户与门店	是	79	835	67		12	空值约束1；状态列1；业务时间5；公共列类型5
+n_platform	已并入n_base	mch_store_code	门店码	商户与门店	是	0	0	19		6	状态列1；公共列类型5
+n_platform	已并入n_base	mch_store_device	门店设备	门店设置与设备	否	0	0	33		7	空值约束1；状态列1；公共列类型5
+n_platform	已并入n_base	mch_store_end_grant	门店开通的端	套餐与平台商城	是	2	28	25		9	空值约束1；业务时间3；状态列1；公共列类型4
+n_platform	已并入n_base	mch_store_fulfillment	门店履约方式	商户与门店	是	8	0	15		5	公共列类型5
+n_platform	已并入n_base	mch_store_opening_request			否	1	2	7		12	缺公共列4；默认值2；公共列类型3；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_store_service_area	门店服务范围	商户与门店	是	7	0	20		7	空值约束1；状态列1；公共列类型5
+n_platform	已并入n_base	mch_store_setting	门店设置	门店设置与设备	是	0	0	15		5	公共列类型5
+n_platform	已并入n_base	mch_subscription_account			否	0	20	15		12	公共列类型3；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_subscription_conversion			否	0	0	20		15	公共列类型3；默认值6；业务时间2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_subscription_conversion_item			否	0	3	14		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_subscription_credit_account			否	0	0	12		12	公共列类型3；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_subscription_credit_ledger			否	0	2	21		12	公共列类型3；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_subscription_credit_lot			否	0	0	18		13	公共列类型3；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_subscription_migration_map			否	0	0	18		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_subscription_period			否	0	29	37		18	公共列类型4；默认值6；业务时间5；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_subscription_reservation			否	0	12	19		12	公共列类型2；默认值6；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	mch_trusted_device	受信任装置	登录与账号	是	0	0	17		10	状态列1；业务时间4；公共列类型5
+n_platform	已并入n_base	mkt_coupon	优惠券模板		否	14	0	30		13	公共列类型4；业务时间3；状态列1；默认值3；表排序规则1；缺字段注释1
+n_platform	已并入n_base	ops_login_log	运营端登录日志	运营后台	是	2	464	12		4	公共列类型4
+n_platform	已并入n_base	ops_session	运营端会话	运营后台	是	1	414	13		8	业务时间4；公共列类型4
+n_platform	已并入n_base	ops_staff	运营账号	运营后台	是	13	24	20		7	状态列1；业务时间1；公共列类型5
+n_platform	已并入n_base	payment_collection_receipt			否	4	28	10		12	缺公共列4；公共列类型3；默认值1；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	payment_collection_source			否	3	6	8		10	缺公共列5；公共列类型2；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	sys_app_version	App 版本策略（最新版 / 最低支持版 / 更新说明 / 商店地址）		否	1	0	14		7	公共列类型3；默认值3；缺字段注释1
+n_platform	已并入n_base	sys_auth_captcha_rate			否	1	0	3		8	缺公共列5；业务时间1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	sys_auth_captcha_state			否	1	0	4		8	缺公共列5；业务时间1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	sys_event_consumed	消费去重	公共能力	是	4	76	4		8	缺公共列4；公共列类型1；业务时间1；表排序规则1；缺字段注释1
+n_platform	已并入n_base	sys_idempotent	幂等记录：下单/支付/退款/核销必接		否	7	54	8		10	缺公共列3；公共列类型2；JSON列1；默认值1；业务时间1；表排序规则1；缺字段注释1
+n_platform	已并入n_base	sys_industry_plan			否	0	13	29		13	公共列类型1；默认值6；状态列2；业务时间1；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	sys_merchant_plan_def	增值包档位定义		否	2	3	16		8	公共列类型3；默认值3；表排序规则1；缺字段注释1
+n_platform	已并入n_base	sys_plan_version_end			否	0	15	12		10	公共列类型1；默认值6；表排序规则1；缺表注释1；缺字段注释1
+n_platform	已并入n_base	usr_account	消费者账号	登录与账号	是	29	764	27		7	状态列1；业务时间1；公共列类型5
+n_platform	已并入n_base	usr_guest_session	顾客临时会话	登录与账号	是	0	0	26		7	空值约束1；状态列1；公共列类型5
+n_platform	已并入n_base	usr_identity	登录凭证	登录与账号	是	19	1509	13		6	业务时间1；公共列类型5
+n_platform	已并入n_base	usr_login_log	C 端登录日志	登录与账号	是	1	10	12		4	公共列类型4
+n_platform	已并入n_base	usr_person	平台人档	登录与账号	是	5	9	15		6	状态列1；公共列类型5
+n_platform	已并入n_base	usr_session	C 端会话	登录与账号	是	3	1	14		8	业务时间4；公共列类型4
+n_platform	已并入n_base	usr_store_favorite	收藏的店		否	4	0	11		10	公共列类型5；默认值3；表排序规则1；缺字段注释1
+n_report	目标库未接	rpt_build_batch	构建记录	报表	是	2	0	31		10	空值约束1；默认值1；状态列1；业务时间3；公共列类型4
+n_report	目标库未接	rpt_daily_expectation	应出的日报	报表	是	0	0	18		6	默认值1；状态列1；公共列类型4
+n_report	目标库未接	rpt_day_publication	日报发布头	报表	是	2	0	20		9	空值约束1；默认值1；状态列1；业务时间2；公共列类型4
+n_report	目标库未接	rpt_dirty_day	待重算日	报表	是	2	0	19		7	空值约束1；默认值1；公共列类型5
+n_report	目标库未接	rpt_event	摄入事件	报表	是	0	0	25		7	空值约束1；默认值1；公共列类型5
+n_report	目标库未接	rpt_funds_daily_refund	资金日报退款明细	报表	是	0	0	12		5	公共列类型5
+n_report	目标库未接	rpt_metric_daily	每日指标	报表	是	0	0	41		7	空值约束1；默认值1；公共列类型5
+n_report	目标库未接	rpt_metric_definition	指标定义	报表	是	0	0	21		7	默认值1；状态列1；公共列类型5
+n_report	目标库未接	rpt_publication_revision	发布版本	报表	是	0	0	13		5	业务时间1；公共列类型4
+n_report	目标库未接	rpt_scope_cursor	构建范围	报表	是	2	0	16		6	默认值1；公共列类型5
+n_report	目标库未接	rpt_source_checkpoint	摄入位点	报表	是	0	0	15		7	空值约束1；默认值1；业务时间1；公共列类型4
+n_report	目标库未接	rpt_source_manifest	来源清单	报表	是	2	0	20		6	默认值1；业务时间1；公共列类型4
+n_secret	在用	flyway_schema_history			否	6	5	10	技术/备份表	0	
+n_secret	在用	pay_channel_env_credential			否	0	3	16		9	缺公共列2；公共列类型2；默认值2；状态列1；缺表注释1；缺字段注释1
+n_secret	在用	pay_channel_env_credential_version			否	0	3	23		9	缺公共列2；公共列类型2；默认值2；状态列1；缺表注释1；缺字段注释1
+n_secret	在用	sec_access_log	密钥访问记录	公共能力	是	4	2	19		4	公共列类型4
+n_secret	在用	sec_key	密钥	公共能力	是	12	1147	30		7	空值约束1；默认值1；状态列1；公共列类型4
+n_secret	在用	sec_key_event	密钥事件	公共能力	是	3	4624	16		4	公共列类型4
+n_secret	在用	sec_key_policy	密钥策略	公共能力	是	3	9	16		4	公共列类型4
+n_secret	在用	sec_key_version	密钥的版本	公共能力	是	9	1113	36		5	状态列1；公共列类型4
+n_secret	在用	sec_master_key	主密钥	公共能力	是	10	3	16		4	公共列类型4
+n_secret	在用	sec_secret_blob	密文	公共能力	是	7	1274	22		7	空值约束1；默认值1；状态列1；公共列类型4
+n_service	在用	file_export	导出文件	公共能力	是	3	54	41		7	空值约束1；默认值1；状态列1；公共列类型4
+n_service	在用	file_media_asset	图片记账	公共能力	是	0	0	22		8	状态列1；业务时间3；公共列类型4
+n_service	在用	file_short_link	短链	公共能力	是	0	0	14		7	默认值1；业务时间1；公共列类型5
+n_service	在用	flyway_schema_history			否	6	3	10	技术/备份表	0	
+n_service	在用	geo_community	小区	公共能力	是	0	0	26		8	默认值1；状态列1；业务时间1；公共列类型5
+n_service	在用	geo_place	地址库	公共能力	是	2	0	20		8	默认值1；业务时间2；公共列类型5
+n_service	在用	geo_poi_cache	地点缓存	公共能力	是	1	0	15		7	默认值1；业务时间1；公共列类型5
+n_service	在用	ivc_allowance	折让	发票	是	1	0	20		6	默认值1；状态列1；公共列类型4
+n_service	在用	ivc_buyer_preference	买方开票偏好	发票	是	1	0	14		5	默认值1；公共列类型4
+n_service	在用	ivc_channel_account	开票通道账户	发票	是	3	1	18		6	默认值1；状态列1；公共列类型4
+n_service	在用	ivc_channel_request	发票开通代办	发票	是	2	0	20		6	默认值1；状态列1；公共列类型4
+n_service	在用	ivc_invoice	发票	发票	是	2	24	62		7	默认值1；状态列1；业务时间1；公共列类型4
+n_service	在用	ivc_invoice_application	开票申请	发票	是	2	17	19		7	空值约束1；默认值1；状态列1；公共列类型4
+n_service	在用	ivc_invoice_application_revision	开票申请的版本	发票	是	1	15	22		5	默认值1；公共列类型4
+n_service	在用	ivc_invoice_line	发票明细	发票	是	2	27	15		5	默认值1；公共列类型4
+n_service	在用	ivc_number_range	发票号段	发票	是	4	4	22		7	默认值1；状态列1；业务时间1；公共列类型4
+n_service	在用	ivc_regime_profile	主体开通的税制	发票	是	4	1	26		7	空值约束1；默认值1；状态列1；公共列类型4
+n_service	在用	ivc_store_item	门店常用品项	发票	是	1	0	13		5	默认值1；公共列类型4
+n_service	在用	ivc_store_setting	é—¨åº—å¼€ç¥¨è®¾ç½®ï¼šé»˜è®¤è¯¾ç¨Žåˆ«ä¸Žå¼€ç¥¨æ—¶æœº		是	4	2	14		5	默认值1；公共列类型4
+n_service	在用	ivc_transmission	上传任务	发票	是	6	44	24		6	默认值1；状态列1；公共列类型4
+n_service	在用	ivc_transmission_attempt	上传尝试	发票	是	1	66	22		5	默认值1；公共列类型4
+n_service	在用	ivc_user_carrier	买家常用载具	发票	是	1	0	12		5	默认值1；公共列类型4
+n_service	在用	lgs_carrier	承运商	线上订单与履约	是	1	0	20		6	默认值1；公共列类型5
+n_service	在用	lgs_carrier_code	承运商在各物流渠道的编码	线上订单与履约	是	6	0	8		4	公共列类型4
+n_service	在用	lgs_waybill	运单	线上订单与履约	是	5	0	74		22	空值约束1；默认值1；状态列5；业务时间10；公共列类型5
+n_service	在用	lgs_waybill_node	运单轨迹	线上订单与履约	是	3	0	15		5	默认值1；公共列类型4
+n_service	在用	notify_channel	触达渠道	通知	是	4	0	18		7	默认值1；JSON列1；公共列类型5
+n_service	在用	notify_delivery	发送记录	通知	是	3	9	31		11	空值约束1；默认值1；状态列1；业务时间4；公共列类型4
+n_service	在用	notify_faq	常见问题	通知	是	0	0	14		6	默认值1；公共列类型5
+n_service	在用	notify_message	一条通知	通知	是	11	248	27		9	空值约束1；默认值1；业务时间2；公共列类型5
+n_service	在用	notify_push_task	批量推送任务	通知	是	1	0	20		9	默认值1；业务时间2；状态列1；公共列类型5
+n_service	在用	notify_push_token	推送令牌	通知	是	2	0	13		6	默认值1；公共列类型5
+n_service	在用	notify_scene_channel	场景与渠道的开关	通知	是	4	2	13		6	默认值1；公共列类型5
+n_service	在用	notify_store_recipient	门店通知的接收地址	通知	是	0	0	12		6	默认值1；公共列类型5
+n_service	在用	notify_store_setting	门店通知开关	通知	是	0	0	12		6	默认值1；公共列类型5
+n_service	在用	notify_subscribe	微信订阅消息授权	通知	是	5	0	13		6	默认值1；公共列类型5
+n_service	在用	notify_template	通知模板	通知	是	7	0	15		6	默认值1；公共列类型5
+n_service	在用	prn_agent	打印代理	打印	是	6	0	22		8	空值约束1；默认值1；状态列1；公共列类型5
+n_service	在用	prn_attempt	打印投递记录	打印	是	4	0	49		9	空值约束1；默认值1；状态列2；公共列类型5
+n_service	在用	prn_batch	打印批次	打印	是	2	0	26		8	默认值1；状态列2；公共列类型5
+n_service	在用	prn_device_log	设备日志	打印	是	2	0	26		8	默认值1；状态列2；公共列类型5
+n_service	在用	prn_job	打印任务	打印	是	5	0	59		8	默认值1；状态列2；公共列类型5
+n_service	在用	prn_print_fact	打印事实：业务到达终态时冻结的一份凭证内容（如已付款的订单小票），之后补打都用这一份，不按当前数据重算		否	0	0	25		6	空值约束1；默认值1；公共列类型4
+n_service	在用	prn_printer	打印机	打印	是	8	0	37		9	空值约束1；默认值1；状态列2；公共列类型5
+n_service	在用	prn_request	打印请求	打印	是	5	67	40		8	空值约束1；默认值1；状态列1；公共列类型5
+n_service	在用	prn_route_catalog	打印路由	打印	是	4	0	18		8	空值约束1；默认值1；状态列1；公共列类型5
+n_service	在用	prn_route_rule	路由规则：一版路由里的每条规则，按顺序：什么条件、打到哪台、用哪个模板、几份。取代原来版本行上那一段规则内容		否	0	0	15		4	公共列类型4
+n_service	在用	prn_scene_policy	场景策略	打印	是	2	0	23		7	空值约束1；默认值1；公共列类型5
+n_service	在用	prn_template_catalog	打印模板	打印	是	4	0	27		8	空值约束1；默认值1；状态列1；公共列类型5
+n_service	在用	risk_banned_word	禁售词	风控与告警	是	2	0	11		6	默认值1；公共列类型5
+n_service	在用	risk_blacklist	黑名单	风控与告警	是	1	0	18		8	默认值1；业务时间1；状态列1；公共列类型5
+n_service	在用	risk_event	风险事件	风控与告警	是	1	0	48		5	空值约束1；默认值1；状态列1；公共列类型1；缺字段注释1
+n_service	在用	risk_rule	风控规则	风控与告警	是	1	6	36		5	空值约束1；默认值1；状态列1；公共列类型1；缺字段注释1
+n_service	在用	risk_signal_hit	信号命中	风控与告警	是	2	0	17		7	默认值1；业务时间1；公共列类型5
+n_service	在用	rt_inbox	实时通知收件箱	通知	是	3	0	27		6	状态列1；公共列类型5
+n_service	在用	svc_subject_evidence_file			否	0	36	15		7	缺公共列4；公共列类型1；缺表注释1；缺字段注释1
+n_settle	目标库未接	led_account	账户	结算与对账	是	0	0	26		9	空值约束1；默认值1；公共列类型6；状态列1
+n_settle	目标库未接	led_entry	分录	结算与对账	是	0	0	23		7	空值约束1；默认值1；公共列类型5
+n_settle	目标库未接	led_voucher	凭证	结算与对账	是	0	0	22		7	空值约束1；默认值1；公共列类型5
+n_settle	目标库未接	pts_fund_evidence	资金证据	积分	是	0	0	15		8	空值约束1；默认值1；公共列类型6
+n_settle	目标库未接	pts_funds_authority	渠道资金授权	积分	是	0	0	11		5	状态列1；公共列类型4
+n_settle	目标库未接	pts_point_type	积分类型	积分	是	0	0	19		10	空值约束1；默认值1；公共列类型6；状态列1；JSON列1
+n_settle	目标库未接	pts_position	积分头寸	积分	是	0	0	22		10	空值约束1；默认值1；状态列1；公共列类型6；JSON列1
+n_settle	目标库未接	pts_record	积分的配置与事实	积分	是	0	0	29		9	空值约束1；默认值1；状态列1；JSON列1；公共列类型5
+n_settle	目标库未接	stl_fee_rule	平台佣金率规则	结算与对账	是	0	0	17		7	默认值1；状态列1；公共列类型5
+n_settle	目标库未接	stl_payout	出款	结算与对账	是	2	0	45		9	空值约束1；默认值1；公共列类型6；状态列1
+n_settle	目标库未接	stl_purchase_invoice	进项票登记	结算与对账	是	2	0	25		8	默认值1；状态列1；业务时间1；公共列类型5
+n_settle	目标库未接	stl_recon_diff	对账差异	结算与对账	是	0	0	35		9	空值约束1；默认值1；状态列1；业务时间1；公共列类型5
+n_settle	目标库未接	stl_settle_invoice	结算开票申请	结算与对账	是	1	0	23		9	默认值1；状态列1；业务时间2；公共列类型5
+n_settle	目标库未接	stl_settlement	结算单	结算与对账	是	0	0	49		9	空值约束1；默认值1；公共列类型6；状态列1
+n_settle	目标库未接	stl_settlement_line	结算明细	结算与对账	是	0	0	75		9	空值约束1；默认值1；公共列类型5；状态列2
+n_trade	旧交易库	chn_account	渠道账号	外卖与团购渠道	是	3	0	18		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	chn_catalog_scope	同步范围	外卖与团购渠道	是	2	0	29		10	空值约束1；默认值1；JSON列2；状态列1；公共列类型5
+n_trade	旧交易库	chn_connection	渠道连接	外卖与团购渠道	是	2	0	27		9	空值约束1；默认值1；状态列1；公共列类型6
+n_trade	旧交易库	chn_order	渠道订单	外卖与团购渠道	是	3	0	45		15	空值约束1；默认值1；状态列7；公共列类型6
+n_trade	旧交易库	chn_resource_mapping	资源映射	外卖与团购渠道	是	2	0	20		9	空值约束1；默认值1；JSON列1；状态列1；公共列类型5
+n_trade	旧交易库	cmt_arrival_batch	到货批次	社区团购	是	2	0	18		9	默认值1；业务时间2；状态列1；公共列类型5
+n_trade	旧交易库	cmt_period	团购周期	社区团购	是	2	0	18		9	默认值1；业务时间2；状态列1；公共列类型5
+n_trade	旧交易库	cmt_pickup_point	自提点	社区团购	是	9	0	29		8	默认值1；状态列1；业务时间1；公共列类型5
+n_trade	旧交易库	ord_address	收货地址	线上订单与履约	否	0	0	26		6	默认值1；公共列类型5
+n_trade	旧交易库	ord_after_sale	售后单	订单与售后	是	27	0	55		14	状态列4；业务时间2；空值约束1；默认值1；公共列类型6
+n_trade	旧交易库	ord_after_sale_item	售后行	订单与售后	是	7	0	25		8	空值约束1；默认值1；公共列类型5；缺字段注释1
+n_trade	旧交易库	ord_appointment	预约单：时间、顾客、人数、订金、状态；资源占用走平台基础的预约		否	2	10	31		10	空值约束1；默认值1；状态列2；公共列类型6
+n_trade	旧交易库	ord_appointment_item	预约内容：预约的内容		否	0	12	23		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_appointment_revision	预约修订：每次改约一行，记当时的时间、人数、内容和对应的占用；未确认的草稿也是一版		否	0	12	26		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_assignment	指派	预约与服务	否	0	0	27		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_business_day	营业日	交班与日结	是	2	0	17		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_cart	购物车	收银与下单	是	2	0	25		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_cart_item	购物车行	收银与下单	是	6	0	20		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	ord_commission_rule	提成规则	预约与服务	否	0	0	27		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_custody	顾客寄存	餐饮堂食	否	0	0	22		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_custody_movement	寄存流水	餐饮堂食	否	0	0	22		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	ord_execution	执行	预约与服务	是	3	0	32		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_fulfillment	履约单	线上订单与履约	是	3	0	37		9	空值约束1；默认值1；状态列1；JSON列1；公共列类型5
+n_trade	旧交易库	ord_fulfillment_unit	履约单元	线上订单与履约	是	2	0	39		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_item	订单行	收银与下单	是	30	32	46		8	空值约束1；默认值1；公共列类型5；缺字段注释1
+n_trade	旧交易库	ord_item_component	订单行组成	收银与下单	是	3	0	19		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	ord_offline_draft	离线草稿单	收银与下单	是	2	0	24		9	空值约束1；默认值1；JSON列1；状态列1；公共列类型5
+n_trade	旧交易库	ord_order	支付单	收银与下单	否	15	31	44		14	公共列类型6；状态列1；业务时间4；空值约束1；默认值1；缺字段注释1
+n_trade	旧交易库	ord_payment	订单收款记录	收银与下单	是	20	34	42		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_payment_redemption_item	外部凭证核销明细	收银与下单	是	2	0	16		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_price_quote	报价	收银与下单	是	10	0	58		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_price_quote_allocation	报价分摊	收银与下单	是	4	0	43		9	空值约束1；默认值1；状态列2；公共列类型5
+n_trade	旧交易库	ord_price_quote_line	报价行	收银与下单	是	6	0	39		6	默认值1；公共列类型5
+n_trade	旧交易库	ord_pricing_definition	计价定义	收银与下单	是	3	0	34		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_queue_ticket	排队号	餐饮堂食	否	0	0	23		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_refund_obligation	退款义务	订单与售后	是	9	0	22		11	公共列类型5；JSON列2；状态列1；业务时间3
+n_trade	旧交易库	ord_split_plan	分摊方案	收银与下单	是	3	0	26		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_split_share	分摊份额	收银与下单	是	3	0	23		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_sub_order	商家订单	收银与下单	否	25	31	85		12	状态列1；空值约束1；默认值1；业务时间4；公共列类型5
+n_trade	旧交易库	ord_visit	到店单	餐饮堂食	是	4	0	43		9	空值约束1；默认值1；状态列2；公共列类型5
+n_trade	旧交易库	ord_visit_attendee	同行人	餐饮堂食	是	2	0	21		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	ord_visit_line	到店单行归属	餐饮堂食	是	2	0	20		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	prd_bundle_choice	套餐可选项	商品	是	2	0	18		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	prd_bundle_group	套餐分组	商品	是	2	0	16		6	默认值1；公共列类型5
+n_trade	旧交易库	prd_catalog_item	目录条目	门店目录与可售	是	5	6	21		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	prd_catalog_item_sku	目录条目的 SKU	门店目录与可售	是	2	0	14		6	默认值1；公共列类型5
+n_trade	旧交易库	prd_catalog_schedule	目录的生效时段	门店目录与可售	是	2	0	18		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	prd_category	平台类目	商品	是	14	6	21		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	prd_fulfillment_requirement	交付要求	商品	是	3	0	25		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	prd_goods	商品	商品	是	36	5	53		10	空值约束1；默认值1；状态列1；业务时间2；公共列类型5
+n_trade	旧交易库	prd_goods_revision	商品修订	商品	是	8	10	22		9	空值约束1；默认值1；状态列1；业务时间1；公共列类型5
+n_trade	旧交易库	prd_sales_quota	限量与估清	门店目录与可售	是	2	0	23		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	prd_sellable_rule	可售量规则	门店目录与可售	是	3	0	13		6	默认值1；公共列类型5
+n_trade	旧交易库	prd_sku	SKU	商品	是	26	5	34		10	空值约束1；默认值1；业务时间2；状态列1；公共列类型5
+n_trade	旧交易库	prd_sku_barcode	SKU 条码	商品	是	2	0	17		7	空值约束1；默认值1；状态列1；公共列类型4
+n_trade	旧交易库	prd_spec_dim	规格维度	商品	是	3	2	23		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	prd_spec_usage	规格维度的使用范围	商品	是	7	0	20		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	prd_spec_value	规格值	商品	是	5	5	25		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	prd_spec_value_usage	规格值使用范围	商品	否	1	0	16		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	prd_standard_goods	标准品	商品	是	4	0	21		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	prd_stock_lock	下单锁量	门店目录与可售	是	5	2	26		10	空值约束1；默认值1；状态列1；业务时间2；公共列类型5
+n_trade	旧交易库	prd_store_catalog	门店目录	门店目录与可售	是	4	1	28		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	prd_store_category	门店展示分类	商品	是	8	9	17		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	prd_store_sku	门店 SKU	门店目录与可售	是	14	12	17		7	空值约束1；默认值1；公共列类型5
+n_trade	旧交易库	rfq_quote	报价回复	询价求购	是	3	0	18		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	rfq_request	求购	询价求购	是	3	0	22		8	默认值1；状态列1；业务时间1；公共列类型5
+n_trade	旧交易库	rfq_request_interest	求购的关注	询价求购	是	2	0	11		6	默认值1；公共列类型5
+n_trade	旧交易库	rsv_booking	一次预约占用	预约与服务	是	6	12	25		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	rsv_booking_segment	预约的分段	预约与服务	是	3	0	26		7	默认值1；JSON列1；公共列类型5
+n_trade	旧交易库	rsv_booking_unit	占用的资源时段单元	预约与服务	是	3	72	21		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	rsv_personnel_skill	服务资格	预约与服务	是	5	1	19		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	rsv_resource	资源	预约与服务	是	3	3	17		7	默认值1；状态列1；公共列类型5
+n_trade	旧交易库	rsv_resource_bucket	时段容量	预约与服务	是	3	42	23		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade	旧交易库	rsv_schedule_rule	班表	预约与服务	是	3	3	25		8	空值约束1；默认值1；状态列1；公共列类型5
+n_trade_beauty	旧交易库	chn_account	渠道账号	外卖与团购渠道	是	3	0	18		2	默认值1；状态列1
+n_trade_beauty	旧交易库	chn_catalog_scope	同步范围	外卖与团购渠道	是	2	0	29		5	空值约束1；默认值1；JSON列2；状态列1
+n_trade_beauty	旧交易库	chn_connection	渠道连接	外卖与团购渠道	是	2	0	27		4	空值约束1；默认值1；状态列1；公共列类型1
+n_trade_beauty	旧交易库	chn_order	渠道订单	外卖与团购渠道	是	3	0	45		10	空值约束1；默认值1；状态列7；公共列类型1
+n_trade_beauty	旧交易库	chn_resource_mapping	资源映射	外卖与团购渠道	是	2	0	20		4	空值约束1；默认值1；JSON列1；状态列1
+n_trade_beauty	旧交易库	cmt_arrival_batch	到货批次	社区团购	是	2	0	18		4	默认值1；业务时间2；状态列1
+n_trade_beauty	旧交易库	cmt_period	团购周期	社区团购	是	2	0	18		3	业务时间2；状态列1
+n_trade_beauty	旧交易库	cmt_pickup_point	自提点	社区团购	是	9	0	29		2	状态列1；业务时间1
+n_trade_beauty	旧交易库	ord_after_sale	售后单	订单与售后	是	27	0	55		7	状态列4；业务时间2；公共列类型1
+n_trade_beauty	旧交易库	ord_after_sale_item	售后行	订单与售后	是	7	0	25		2	空值约束1；默认值1
+n_trade_beauty	旧交易库	ord_appointment	é¢„çº¦å•ï¼šæ—¶é—´ã€é¡¾å®¢ã€äººæ•°ã€è®¢é‡‘ã€çŠ¶æ€ï¼›èµ„æºå ç”¨èµ°å¹³å°åŸºç¡€çš„é¢„çº¦		否	2	7	33		5	空值约束1；默认值1；状态列2；公共列类型1
+n_trade_beauty	旧交易库	ord_appointment_command	é¢„çº¦çš„èµ„æºå‘½ä»¤ï¼šä¸€æ¬¡é¢„çº¦å˜æ›´å‘ç»™èµ„æºæ–¹çš„æ¯æ¡å‘½ä»¤ä¸€è¡Œï¼Œè®°å—ç†è¯·æ±‚ã€å›žæ‰§ã€è®¸å¯ä¸Žç»ˆæ€ï¼›è®¸å¯ä¸€ç»å†™å…¥ä¸å†æ”¹		否	0	16	28		1	状态列1
+n_trade_beauty	旧交易库	ord_appointment_item	é¢„çº¦å†…å®¹ï¼šé¢„çº¦çš„å†…å®¹		否	0	8	23		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	ord_appointment_revision	é¢„çº¦ä¿®è®¢ï¼šæ¯æ¬¡æ”¹çº¦ä¸€è¡Œï¼Œè®°å½“æ—¶çš„æ—¶é—´ã€äººæ•°ã€å†…å®¹å’Œå¯¹åº”çš„å ç”¨ï¼›æœªç¡®è®¤çš„è‰ç¨¿ä¹Ÿæ˜¯ä¸€ç‰ˆ		否	0	9	35		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	ord_business_day	营业日	交班与日结	是	2	0	17		2	默认值1；状态列1
+n_trade_beauty	旧交易库	ord_cart	购物车	收银与下单	是	2	0	25		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	ord_cart_item	购物车行	收银与下单	是	6	0	20		2	空值约束1；默认值1
+n_trade_beauty	旧交易库	ord_execution	执行	预约与服务	是	3	0	34		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	ord_fulfillment	履约单	线上订单与履约	是	3	0	38		4	空值约束1；默认值1；状态列1；JSON列1
+n_trade_beauty	旧交易库	ord_fulfillment_unit	履约单元	线上订单与履约	是	2	0	39		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	ord_item	订单行	收银与下单	是	30	0	45		0	
+n_trade_beauty	旧交易库	ord_item_component	订单行组成	收银与下单	是	3	0	19		2	空值约束1；默认值1
+n_trade_beauty	旧交易库	ord_offline_draft	离线草稿单	收银与下单	是	2	0	24		4	空值约束1；默认值1；JSON列1；状态列1
+n_trade_beauty	旧交易库	ord_order	支付单	收银与下单	否	15	0	41		6	公共列类型1；状态列1；业务时间4
+n_trade_beauty	旧交易库	ord_payment	订单收款记录	收银与下单	是	20	0	45		1	状态列1
+n_trade_beauty	旧交易库	ord_payment_redemption_item	外部凭证核销明细	收银与下单	是	2	0	16		2	默认值1；状态列1
+n_trade_beauty	旧交易库	ord_price_quote	报价	收银与下单	是	10	0	61		1	状态列1
+n_trade_beauty	旧交易库	ord_price_quote_allocation	报价分摊	收银与下单	是	4	0	44		2	状态列2
+n_trade_beauty	旧交易库	ord_price_quote_line	报价行	收银与下单	是	6	0	39		0	
+n_trade_beauty	旧交易库	ord_pricing_definition	计价定义	收银与下单	是	3	0	34		1	状态列1
+n_trade_beauty	旧交易库	ord_refund_obligation	退款义务	订单与售后	是	9	0	23		7	公共列类型1；JSON列2；状态列1；业务时间3
+n_trade_beauty	旧交易库	ord_split_plan	分摊方案	收银与下单	是	3	0	26		2	默认值1；状态列1
+n_trade_beauty	旧交易库	ord_split_share	分摊份额	收银与下单	是	3	0	23		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	ord_sub_order	商家订单	收银与下单	否	25	0	85		5	状态列1；业务时间4
+n_trade_beauty	旧交易库	ord_visit	到店单	餐饮堂食	是	4	0	43		4	空值约束1；默认值1；状态列2
+n_trade_beauty	旧交易库	ord_visit_attendee	同行人	餐饮堂食	是	2	0	21		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	ord_visit_line	到店单行归属	餐饮堂食	是	2	0	20		2	空值约束1；默认值1
+n_trade_beauty	旧交易库	prd_bundle_choice	套餐可选项	商品	是	2	0	18		2	空值约束1；默认值1
+n_trade_beauty	旧交易库	prd_bundle_group	套餐分组	商品	是	2	0	16		1	默认值1
+n_trade_beauty	旧交易库	prd_catalog_item	目录条目	门店目录与可售	是	5	0	21		2	空值约束1；默认值1
+n_trade_beauty	旧交易库	prd_catalog_item_sku	目录条目的 SKU	门店目录与可售	是	2	0	14		1	默认值1
+n_trade_beauty	旧交易库	prd_catalog_schedule	目录的生效时段	门店目录与可售	是	2	0	18		2	空值约束1；默认值1
+n_trade_beauty	旧交易库	prd_category	平台类目	商品	是	14	2	21		1	状态列1
+n_trade_beauty	旧交易库	prd_fulfillment_requirement	交付要求	商品	是	3	3	26		2	空值约束1；默认值1
+n_trade_beauty	旧交易库	prd_goods	商品	商品	是	36	0	57		3	状态列1；业务时间2
+n_trade_beauty	旧交易库	prd_goods_revision	商品修订	商品	是	8	0	22		2	状态列1；业务时间1
+n_trade_beauty	旧交易库	prd_sales_quota	限量与估清	门店目录与可售	是	2	0	23		2	默认值1；状态列1
+n_trade_beauty	旧交易库	prd_sellable_rule	可售量规则	门店目录与可售	是	3	0	13		0	
+n_trade_beauty	旧交易库	prd_service_definition	æœåŠ¡å®šä¹‰ï¼šæœåŠ¡åšè¿™ä¸€æ¡£è¦å¤šä¹…ã€å‰åŽç¼“å†²ã€æ­¥éª¤ã€æ³¨æ„äº‹é¡¹ï¼›å•†å“é»˜è®¤è¡ŒåŠ æŒ‰ SKU çš„è¦†ç›–è¡Œï¼Œæœ‰è‡ªå·±çš„ç‰ˆæœ¬å·ï¼Œä¸Žå•†å“ä¿®è®¢è„±é’©		是	4	3	24		1	状态列1
+n_trade_beauty	旧交易库	prd_sku	SKU	商品	是	26	0	34		3	业务时间2；状态列1
+n_trade_beauty	旧交易库	prd_sku_barcode	SKU 条码	商品	是	2	0	17		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	prd_spec_dim	规格维度	商品	是	3	0	23		1	状态列1
+n_trade_beauty	旧交易库	prd_spec_usage	规格维度的使用范围	商品	是	7	0	20		1	状态列1
+n_trade_beauty	旧交易库	prd_spec_value	规格值	商品	是	5	0	25		1	状态列1
+n_trade_beauty	旧交易库	prd_standard_goods	标准品	商品	是	4	0	21		1	状态列1
+n_trade_beauty	旧交易库	prd_stock_lock	下单锁量	门店目录与可售	是	5	0	26		3	状态列1；业务时间2
+n_trade_beauty	旧交易库	prd_store_catalog	门店目录	门店目录与可售	是	4	0	28		1	状态列1
+n_trade_beauty	旧交易库	prd_store_category	门店展示分类	商品	是	8	0	17		2	空值约束1；默认值1
+n_trade_beauty	旧交易库	prd_store_sku	门店 SKU	门店目录与可售	是	14	0	17		0	
+n_trade_beauty	旧交易库	rfq_quote	报价回复	询价求购	是	3	0	18		2	默认值1；状态列1
+n_trade_beauty	旧交易库	rfq_request	求购	询价求购	是	3	0	22		3	默认值1；状态列1；业务时间1
+n_trade_beauty	旧交易库	rfq_request_interest	求购的关注	询价求购	是	2	0	11		1	默认值1
+n_trade_beauty	旧交易库	rsv_booking	一次预约占用	预约与服务	是	6	8	26		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	rsv_booking_segment	预约的分段	预约与服务	是	3	0	26		2	默认值1；JSON列1
+n_trade_beauty	旧交易库	rsv_booking_unit	占用的资源时段单元	预约与服务	是	3	48	21		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	rsv_personnel_skill	服务资格	预约与服务	是	5	0	19		2	默认值1；状态列1
+n_trade_beauty	旧交易库	rsv_resource	资源	预约与服务	是	3	2	17		2	默认值1；状态列1
+n_trade_beauty	旧交易库	rsv_resource_bucket	时段容量	预约与服务	是	3	48	23		3	空值约束1；默认值1；状态列1
+n_trade_beauty	旧交易库	rsv_schedule_rule	班表	预约与服务	是	3	0	25		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	biz_print_fact	打印事实	打印	是	8	39	27		0	
+n_trade_full	在用	bty_appointment_operation			否	0	0	25		8	公共列类型2；默认值3；状态列1；表排序规则1；缺表注释1
+n_trade_full	在用	chn_account	渠道账号	外卖与团购渠道	是	3	0	18		2	默认值1；状态列1
+n_trade_full	在用	chn_catalog_scope	同步范围	外卖与团购渠道	是	2	0	29		5	空值约束1；默认值1；JSON列2；状态列1
+n_trade_full	在用	chn_connection	渠道连接	外卖与团购渠道	是	2	0	27		4	空值约束1；默认值1；状态列1；公共列类型1
+n_trade_full	在用	chn_order	渠道订单	外卖与团购渠道	是	3	0	45		10	空值约束1；默认值1；状态列7；公共列类型1
+n_trade_full	在用	chn_resource_mapping	资源映射	外卖与团购渠道	是	2	0	20		4	空值约束1；默认值1；JSON列1；状态列1
+n_trade_full	在用	cmt_arrival_batch	到货批次	社区团购	是	2	0	18		4	默认值1；业务时间2；状态列1
+n_trade_full	在用	cmt_period	团购周期	社区团购	是	2	0	18		3	业务时间2；状态列1
+n_trade_full	在用	cmt_pickup_point	自提点	社区团购	是	9	1	29		2	状态列1；业务时间1
+n_trade_full	在用	ful_verify_log	核销日志（append-only）		否	4	2	10		7	缺公共列3；公共列类型2；默认值1；缺字段注释1
+n_trade_full	在用	ord_after_sale	售后单	订单与售后	是	27	0	57		6	业务时间2；状态列3；公共列类型1
+n_trade_full	在用	ord_after_sale_item	售后行	订单与售后	是	7	0	25		2	空值约束1；默认值1
+n_trade_full	在用	ord_appointment	é¢„çº¦å•ï¼šæ—¶é—´ã€é¡¾å®¢ã€äººæ•°ã€è®¢é‡‘ã€çŠ¶æ€ï¼›èµ„æºå ç”¨èµ°å¹³å°åŸºç¡€çš„é¢„çº¦		否	2	9	33		5	空值约束1；默认值1；状态列2；公共列类型1
+n_trade_full	在用	ord_appointment_command	é¢„çº¦çš„èµ„æºå‘½ä»¤ï¼šä¸€æ¬¡é¢„çº¦å˜æ›´å‘ç»™èµ„æºæ–¹çš„æ¯æ¡å‘½ä»¤ä¸€è¡Œï¼Œè®°å—ç†è¯·æ±‚ã€å›žæ‰§ã€è®¸å¯ä¸Žç»ˆæ€ï¼›è®¸å¯ä¸€ç»å†™å…¥ä¸å†æ”¹		否	0	20	28		1	状态列1
+n_trade_full	在用	ord_appointment_item	é¢„çº¦å†…å®¹ï¼šé¢„çº¦çš„å†…å®¹		否	0	10	23		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	ord_appointment_revision	é¢„çº¦ä¿®è®¢ï¼šæ¯æ¬¡æ”¹çº¦ä¸€è¡Œï¼Œè®°å½“æ—¶çš„æ—¶é—´ã€äººæ•°ã€å†…å®¹å’Œå¯¹åº”çš„å ç”¨ï¼›æœªç¡®è®¤çš„è‰ç¨¿ä¹Ÿæ˜¯ä¸€ç‰ˆ		否	0	11	35		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	ord_business_day	营业日	交班与日结	是	2	0	17		2	默认值1；状态列1
+n_trade_full	在用	ord_cart	购物车	收银与下单	是	2	0	25		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	ord_cart_item	购物车行	收银与下单	是	6	0	20		2	空值约束1；默认值1
+n_trade_full	在用	ord_checkout_confirmation	Current consumer consent bound to one quote and purchase		否	3	0	38		9	公共列类型3；状态列1；默认值4；缺字段注释1
+n_trade_full	在用	ord_checkout_line	Stable public source identity written with the actual order item		否	3	0	18		7	公共列类型2；默认值4；缺字段注释1
+n_trade_full	在用	ord_checkout_operation	Durable ordinary checkout identity and order reference		否	6	0	41		8	公共列类型2；JSON列1；默认值4；缺字段注释1
+n_trade_full	在用	ord_checkout_payment_request	Permanent checkout payment request identity, no cash balance		否	3	0	25		9	公共列类型2；JSON列2；默认值4；缺字段注释1
+n_trade_full	在用	ord_checkout_quote	Immutable observed ordinary economic quote		否	2	0	16		9	公共列类型2；JSON列1；状态列1；默认值4；缺字段注释1
+n_trade_full	在用	ord_create_intent			否	4	0	37		13	公共列类型3；状态列2；业务时间1；默认值3；JSON列2；缺表注释1；缺字段注释1
+n_trade_full	在用	ord_execution	执行	预约与服务	是	3	0	34		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	ord_fulfillment	履约单	线上订单与履约	是	3	2	38		4	空值约束1；默认值1；状态列1；JSON列1
+n_trade_full	在用	ord_fulfillment_unit	履约单元	线上订单与履约	是	2	0	39		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	ord_industry_order_source			否	8	0	42		16	公共列类型3；默认值4；状态列2；JSON列3；业务时间2；缺表注释1；缺字段注释1
+n_trade_full	在用	ord_item	订单行	收银与下单	是	30	95	47		0	
+n_trade_full	在用	ord_item_component	订单行组成	收银与下单	是	3	0	19		2	空值约束1；默认值1
+n_trade_full	在用	ord_manual_service_admission	One merchant receipt declaration on the common service order; no Pay or money ledger		否	2	0	47		9	公共列类型3；JSON列1；默认值4；缺字段注释1
+n_trade_full	在用	ord_manual_service_admission_action	Append-only original manual receipt and admission action evidence		否	1	0	18		8	公共列类型2；JSON列1；默认值4；缺字段注释1
+n_trade_full	在用	ord_offline_draft	离线草稿单	收银与下单	是	2	0	24		4	空值约束1；默认值1；JSON列1；状态列1
+n_trade_full	在用	ord_pay_group	æ”¯ä»˜å•ï¼šä¸€æ¬¡ç»“è´¦ä»˜çš„ä¸€ç¬”é’±ï¼Œè®°æ€»é‡‘é¢ã€æ”¯ä»˜æ¸ é“ã€æ”¯ä»˜æµæ°´		是	26	57	42		5	公共列类型1；业务时间4
+n_trade_full	在用	ord_payment	订单收款记录	收银与下单	是	20	67	46		1	状态列1
+n_trade_full	在用	ord_payment_redemption_item	外部凭证核销明细	收银与下单	是	2	0	16		2	默认值1；状态列1
+n_trade_full	在用	ord_payment_resolution			否	2	0	22		10	公共列类型4；状态列1；默认值3；缺表注释1；缺字段注释1
+n_trade_full	在用	ord_pos_hold			否	1	2	19		7	缺公共列1；默认值1；状态列1；空值约束1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_full	在用	ord_price_quote	报价	收银与下单	是	10	0	63		1	状态列1
+n_trade_full	在用	ord_price_quote_allocation	报价分摊	收银与下单	是	4	0	44		2	状态列2
+n_trade_full	在用	ord_price_quote_line	报价行	收银与下单	是	6	0	39		0	
+n_trade_full	在用	ord_pricing_definition	计价定义	收银与下单	是	3	0	34		1	状态列1
+n_trade_full	在用	ord_refund_obligation	退款义务	订单与售后	是	9	4	26		7	公共列类型1；JSON列2；状态列1；业务时间3
+n_trade_full	在用	ord_split_plan	分摊方案	收银与下单	是	3	0	28		2	默认值1；状态列1
+n_trade_full	在用	ord_split_share	分摊份额	收银与下单	是	3	0	24		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	ord_status_log	订单状态时间线（append-only）		否	8	41	13		7	缺公共列3；公共列类型2；默认值1；缺字段注释1
+n_trade_full	在用	ord_store_order	å•†å®¶è®¢å•ï¼šå±žäºŽæŸä¸ªå•†å®¶çš„é‚£éƒ¨åˆ†ï¼Œè®°é‡‘é¢ã€ä¼˜æƒ ã€å±¥çº¦æ–¹å¼ã€çŠ¶æ€ã€æ¥æºï¼ˆè‡ªæœ‰ã€æ¸ é“åŠå¤–éƒ¨å•å·ï¼‰		是	35	97	105		10	状态列1；公共列类型1；业务时间8
+n_trade_full	在用	ord_terminal_payment	门店终端收款尝试	收银与下单	是	13	53	40		1	状态列1
+n_trade_full	在用	ord_terminal_refund	门店终端退款尝试	收银与下单	是	6	1	31		1	状态列1
+n_trade_full	在用	ord_visit	到店单	餐饮堂食	是	4	0	43		4	空值约束1；默认值1；状态列2
+n_trade_full	在用	ord_visit_attendee	同行人	餐饮堂食	是	2	0	22		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	ord_visit_line	到店单行归属	餐饮堂食	是	2	0	20		2	空值约束1；默认值1
+n_trade_full	在用	prd_bundle_choice	套餐可选项	商品	是	2	0	18		2	空值约束1；默认值1
+n_trade_full	在用	prd_bundle_group	套餐分组	商品	是	2	0	16		1	默认值1
+n_trade_full	在用	prd_catalog_item	目录条目	门店目录与可售	是	5	6	21		2	空值约束1；默认值1
+n_trade_full	在用	prd_catalog_item_sku	目录条目的 SKU	门店目录与可售	是	2	0	14		1	默认值1
+n_trade_full	在用	prd_catalog_schedule	目录的生效时段	门店目录与可售	是	2	0	18		2	空值约束1；默认值1
+n_trade_full	在用	prd_category	平台类目	商品	是	14	6	21		1	状态列1
+n_trade_full	在用	prd_fulfillment_requirement	交付要求	商品	是	3	3	26		2	空值约束1；默认值1
+n_trade_full	在用	prd_goods	商品	商品	是	36	4	57		3	状态列1；业务时间2
+n_trade_full	在用	prd_goods_revision	商品修订	商品	是	8	3	22		2	状态列1；业务时间1
+n_trade_full	在用	prd_sales_quota	限量与估清	门店目录与可售	是	2	0	23		2	默认值1；状态列1
+n_trade_full	在用	prd_sellable_rule	可售量规则	门店目录与可售	是	3	0	13		0	
+n_trade_full	在用	prd_service_definition	æœåŠ¡å®šä¹‰ï¼šæœåŠ¡åšè¿™ä¸€æ¡£è¦å¤šä¹…ã€å‰åŽç¼“å†²ã€æ­¥éª¤ã€æ³¨æ„äº‹é¡¹ï¼›å•†å“é»˜è®¤è¡ŒåŠ æŒ‰ SKU çš„è¦†ç›–è¡Œï¼Œæœ‰è‡ªå·±çš„ç‰ˆæœ¬å·ï¼Œä¸Žå•†å“ä¿®è®¢è„±é’©		是	4	3	24		1	状态列1
+n_trade_full	在用	prd_sku	SKU	商品	是	26	5	34		3	业务时间2；状态列1
+n_trade_full	在用	prd_sku_barcode	SKU 条码	商品	是	2	0	18		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	prd_spec_dim	规格维度	商品	是	3	1	23		1	状态列1
+n_trade_full	在用	prd_spec_usage	规格维度的使用范围	商品	是	7	0	20		1	状态列1
+n_trade_full	在用	prd_spec_value	规格值	商品	是	5	5	25		1	状态列1
+n_trade_full	在用	prd_standard_goods	标准品	商品	是	4	0	21		1	状态列1
+n_trade_full	在用	prd_stock_lock	下单锁量	门店目录与可售	是	5	5	26		3	状态列1；业务时间2
+n_trade_full	在用	prd_store_catalog	门店目录	门店目录与可售	是	4	0	28		1	状态列1
+n_trade_full	在用	prd_store_category	门店展示分类	商品	是	8	3	17		2	空值约束1；默认值1
+n_trade_full	在用	prd_store_sku	门店 SKU	门店目录与可售	是	14	4	17		0	
+n_trade_full	在用	rfq_quote	报价回复	询价求购	是	3	0	18		2	默认值1；状态列1
+n_trade_full	在用	rfq_request	求购	询价求购	是	3	0	22		3	默认值1；状态列1；业务时间1
+n_trade_full	在用	rfq_request_interest	求购的关注	询价求购	是	2	0	11		1	默认值1
+n_trade_full	在用	rsv_booking	一次预约占用	预约与服务	是	6	9	26		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	rsv_booking_segment	预约的分段	预约与服务	是	3	0	26		2	默认值1；JSON列1
+n_trade_full	在用	rsv_booking_unit	占用的资源时段单元	预约与服务	是	3	60	21		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	rsv_personnel_skill	服务资格	预约与服务	是	5	0	19		2	默认值1；状态列1
+n_trade_full	在用	rsv_resource	资源	预约与服务	是	3	2	17		2	默认值1；状态列1
+n_trade_full	在用	rsv_resource_bucket	时段容量	预约与服务	是	3	60	23		3	空值约束1；默认值1；状态列1
+n_trade_full	在用	rsv_schedule_rule	班表	预约与服务	是	3	0	25		3	空值约束1；默认值1；状态列1
+n_trade_retail	旧交易库	ord_after_sale	售后单	订单与售后	是	27	0	55		7	状态列4；业务时间2；公共列类型1
+n_trade_retail	旧交易库	ord_after_sale_item	售后行	订单与售后	是	7	0	25		2	空值约束1；默认值1
+n_trade_retail	旧交易库	ord_cart	购物车	收银与下单	是	2	0	25		3	空值约束1；默认值1；状态列1
+n_trade_retail	旧交易库	ord_cart_item	购物车行	收银与下单	是	6	0	20		2	空值约束1；默认值1
+n_trade_retail	旧交易库	ord_fulfillment	履约单	线上订单与履约	是	3	0	38		4	空值约束1；默认值1；状态列1；JSON列1
+n_trade_retail	旧交易库	ord_item	订单行	收银与下单	是	30	0	45		0	
+n_trade_retail	旧交易库	ord_order	支付单	收银与下单	否	15	0	41		6	公共列类型1；状态列1；业务时间4
+n_trade_retail	旧交易库	ord_payment	订单收款记录	收银与下单	是	20	0	45		1	状态列1
+n_trade_retail	旧交易库	ord_price_quote	报价	收银与下单	是	10	0	61		1	状态列1
+n_trade_retail	旧交易库	ord_price_quote_allocation	报价分摊	收银与下单	是	4	0	44		2	状态列2
+n_trade_retail	旧交易库	ord_price_quote_line	报价行	收银与下单	是	6	0	39		0	
+n_trade_retail	旧交易库	ord_pricing_definition	计价定义	收银与下单	是	3	0	34		1	状态列1
+n_trade_retail	旧交易库	ord_refund_obligation	退款义务	订单与售后	是	9	0	23		7	公共列类型1；JSON列2；状态列1；业务时间3
+n_trade_retail	旧交易库	ord_sub_order	商家订单	收银与下单	否	25	0	85		5	状态列1；业务时间4
+n_trade_retail	旧交易库	prd_catalog_item	目录条目	门店目录与可售	是	5	0	21		2	空值约束1；默认值1
+n_trade_retail	旧交易库	prd_goods	商品	商品	是	36	0	57		3	状态列1；业务时间2
+n_trade_retail	旧交易库	prd_goods_revision	商品修订	商品	是	8	0	22		2	状态列1；业务时间1
+n_trade_retail	旧交易库	prd_sellable_rule	可售量规则	门店目录与可售	是	3	0	13		0	
+n_trade_retail	旧交易库	prd_sku	SKU	商品	是	26	0	34		3	业务时间2；状态列1
+n_trade_retail	旧交易库	prd_sku_barcode	SKU 条码	商品	是	2	0	17		3	空值约束1；默认值1；状态列1
+n_trade_retail	旧交易库	prd_stock_lock	下单锁量	门店目录与可售	是	5	0	26		3	状态列1；业务时间2
+n_trade_retail	旧交易库	prd_store_catalog	门店目录	门店目录与可售	是	4	0	28		1	状态列1
+n_trade_retail	旧交易库	prd_store_category	门店展示分类	商品	是	8	0	17		2	空值约束1；默认值1
+n_trade_retail	旧交易库	prd_store_sku	门店 SKU	门店目录与可售	是	14	0	17		0	
+n_trade_v2	旧交易库	bty_appointment_operation			否	0	0	25		8	公共列类型2；默认值3；状态列1；表排序规则1；缺表注释1
+n_trade_v2	旧交易库	chn_account	渠道账号	外卖与团购渠道	是	3	0	18		2	默认值1；状态列1
+n_trade_v2	旧交易库	chn_catalog_scope	同步范围	外卖与团购渠道	是	2	0	29		5	空值约束1；默认值1；JSON列2；状态列1
+n_trade_v2	旧交易库	chn_connection	渠道连接	外卖与团购渠道	是	2	0	27		4	空值约束1；默认值1；状态列1；公共列类型1
+n_trade_v2	旧交易库	chn_order	渠道订单	外卖与团购渠道	是	3	0	45		10	空值约束1；默认值1；状态列7；公共列类型1
+n_trade_v2	旧交易库	chn_resource_mapping	资源映射	外卖与团购渠道	是	2	0	20		4	空值约束1；默认值1；JSON列1；状态列1
+n_trade_v2	旧交易库	cmt_arrival_batch	到货批次	社区团购	是	2	0	18		4	默认值1；业务时间2；状态列1
+n_trade_v2	旧交易库	cmt_period	团购周期	社区团购	是	2	0	18		3	业务时间2；状态列1
+n_trade_v2	旧交易库	cmt_pickup_point	自提点	社区团购	是	9	0	29		2	状态列1；业务时间1
+n_trade_v2	旧交易库	fnb_action_log	操作审计		否	3	0	19		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_bundle	套餐规格 Bundle SKU		否	2	0	13		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_bundle_choice	套餐可选项 Bundle choice		否	3	0	18		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_bundle_group	套餐选购组 Bundle group		否	3	0	16		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_business_command			否	2	0	7		8	缺公共列3；公共列类型1；默认值1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_business_day	营业日		否	2	0	17		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_business_organization			否	2	0	15		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_business_share_plan	Business responsibility plan, no settlement authority		否	4	0	29		12	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_cart_delivery			否	3	0	18		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_cash_count	现金实盘		否	1	0	17		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_cash_entry	非销售现金事实		否	1	0	17		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_cash_payment_link	现金流水归班		否	1	0	14		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_cash_shift	钱箱班次		否	1	0	18		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_channel_import_guard			否	4	0	17		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_channel_order_source			否	6	0	39		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_channel_party			否	2	0	16		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_charge_intent	资金命令跟踪		否	2	0	18		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_check	就餐台账		否	6	0	20		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_check_batch_membership	台账批次展示归属 Check batch membership		否	6	0	15		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_check_cart	就餐购物车		否	6	0	18		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_check_cart_item	购物车行		否	3	0	19		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_check_freeze			否	2	0	16		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_check_line_membership			否	7	0	21		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_check_relation	合拆台关系		否	1	0	15		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_close_adjustment	关账后更正		否	3	0	16		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_close_balance	关账核对快照		否	2	0	15		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_close_exception	关账异常与移交		否	3	0	21		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_close_run	日结运行版本		否	3	0	19		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_core_line_allocation	餐饮到核心行分配		否	3	0	18		11	公共列类型4；默认值3；空值约束2；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_core_order_binding	核心单绑定		否	6	0	14		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_custody_entry	寄存变动		否	1	0	15		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_dining_device			否	3	0	15		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_dish	餐饮菜品 Dish		否	5	0	16		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_dish_option_group	菜品选配绑定 Dish options		否	3	0	12		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_edge_lease	边缘写入租约		否	1	0	16		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_external_mapping	外部编号映射		否	1	0	16		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_fee_contract_claim			否	2	0	12		6	缺公共列3；公共列类型1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_fee_source_binding			否	2	0	22		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_flyway_history			否	5	38	10	技术/备份表	0	
+n_trade_v2	旧交易库	fnb_guest_session	桌台顾客会话		否	2	0	19		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_identity_authorization			否	3	0	18		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_identity_operation			否	3	0	16		13	公共列类型4；默认值3；空值约束2；JSON列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_integration_exception	接入异常		否	1	0	17		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_menu	餐牌 Menu		否	5	0	20		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_menu_category	餐牌分类 Menu category		否	6	0	13		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_menu_channel_binding	餐牌渠道绑定 Menu channel binding		否	3	0	16		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_menu_context	餐牌入口 Menu context		否	4	0	16		11	公共列类型4；默认值3；空值约束2；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_menu_exception	餐牌例外日 Menu exception		否	3	0	16		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_menu_item	餐牌菜品 Menu item		否	7	0	17		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_menu_item_option_group	餐牌菜项选配 Menu item options		否	4	0	12		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_menu_item_sku	餐牌可售规格 Menu SKU		否	4	0	13		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_menu_schedule	餐牌时段 Menu schedule		否	3	0	15		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_menu_store	餐牌门店 Menu stores		否	4	0	12		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_metric_definition	餐饮指标字典		否	1	0	15		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_modifier	口味与配料 Modifier		否	3	0	16		12	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_modifier_component	配料组合明细 Modifier component		否	3	0	13		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_offline_audit			否	2	0	20		14	公共列类型4；默认值3；空值约束2；状态列1；JSON列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_offline_challenge			否	2	0	17		13	公共列类型4；默认值3；空值约束2；JSON列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_offline_draft			否	3	0	27		14	公共列类型4；默认值3；空值约束2；JSON列1；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_offline_line			否	2	0	15		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_offline_signer			否	2	0	15		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_offline_writer			否	3	0	17		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_operation_case			否	2	0	20		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_option_group	选配组 Option group		否	3	0	16		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_option_group_item	组内选项 Group option		否	4	0	18		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_order_batch	提交意图及批次		否	15	0	34		11	公共列类型4；默认值3；空值约束2；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_order_component	套餐组件快照		否	5	0	17		11	公共列类型4；默认值3；空值约束2；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_order_line	餐饮源行快照		否	10	0	21		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_order_modifier	口味配料快照		否	2	0	16		11	公共列类型4；默认值3；空值约束2；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_production_consumption	制作耗用意图 Production consumption		否	5	0	24		12	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_production_consumption_line	制作耗用明细 Consumption line		否	4	0	21		12	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_queue_notice			否	2	0	17		12	公共列类型3；状态列1；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_recipe	SKU配方工作头 SKU recipe		否	3	0	18		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_recipe_adjustment	选配配方调整 Recipe selection adjustment		否	3	0	18		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_recipe_line	配方物料行 Recipe material line		否	3	0	18		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_report_run	餐饮投影水位		否	1	0	16		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_reservation_preorder			否	2	0	23		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_return	退餐申请		否	6	0	24		11	公共列类型4；默认值3；空值约束2；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_return_amendment			否	4	0	25		14	公共列类型6；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_return_item	退餐明细		否	5	0	16		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_return_stock_disposition			否	1	0	24		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_room_charge_intent	房账转挂		否	1	0	16		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_sales_quota_claim	批次销售额度预占 Quota claim		否	3	0	14		11	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1
+n_trade_v2	旧交易库	fnb_sales_restriction	门店可售限制 Sales restriction		否	3	0	23		12	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_seat	台账座位		否	4	0	13		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_service_attendee			否	2	0	17		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_service_form			否	4	0	32		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_service_form_batch			否	2	0	13		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_settlement	结账编排		否	5	0	23		11	公共列类型4；默认值3；空值约束2；表排序规则1；缺字段注释1
+n_trade_v2	旧交易库	fnb_settlement_item	结账范围		否	5	0	18		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_sku_station	规格工位路由 SKU routing		否	4	0	14		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_stock_balance			否	1	0	16		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_command			否	1	0	17		14	公共列类型4；默认值3；空值约束2；状态列1；JSON列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_item			否	1	0	17		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_movement			否	1	0	25		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_reservation			否	1	0	22		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_reservation_item			否	1	0	25		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_sync_config			否	1	0	19		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_sync_delivery			否	1	0	23		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_sync_difference			否	1	0	20		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_sync_item_state			否	1	0	13		12	公共列类型4；默认值3；空值约束2；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_sync_mapping			否	1	0	19		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_stock_sync_reconciliation			否	1	0	23		13	公共列类型4；默认值3；空值约束2；状态列1；表排序规则1；缺表注释1；缺字段注释1
+n_trade_v2	旧交易库	fnb_sync_batch	恢复同步批次		否	1	0	17		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	fnb_table_token	桌码凭证		否	2	0	15		10	公共列类型4；默认值3；空值约束2；表排序规则1
+n_trade_v2	旧交易库	ord_after_sale	售后单	订单与售后	是	27	0	55		7	状态列4；业务时间2；公共列类型1
+n_trade_v2	旧交易库	ord_after_sale_item	售后行	订单与售后	是	7	0	25		2	空值约束1；默认值1
+n_trade_v2	旧交易库	ord_appointment	é¢„çº¦å•ï¼šæ—¶é—´ã€é¡¾å®¢ã€äººæ•°ã€è®¢é‡‘ã€çŠ¶æ€ï¼›èµ„æºå ç”¨èµ°å¹³å°åŸºç¡€çš„é¢„çº¦		否	2	10	33		5	空值约束1；默认值1；状态列2；公共列类型1
+n_trade_v2	旧交易库	ord_appointment_command	é¢„çº¦çš„èµ„æºå‘½ä»¤ï¼šä¸€æ¬¡é¢„çº¦å˜æ›´å‘ç»™èµ„æºæ–¹çš„æ¯æ¡å‘½ä»¤ä¸€è¡Œï¼Œè®°å—ç†è¯·æ±‚ã€å›žæ‰§ã€è®¸å¯ä¸Žç»ˆæ€ï¼›è®¸å¯ä¸€ç»å†™å…¥ä¸å†æ”¹		否	0	0	28		1	状态列1
+n_trade_v2	旧交易库	ord_appointment_item	é¢„çº¦å†…å®¹ï¼šé¢„çº¦çš„å†…å®¹		否	0	12	23		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	ord_appointment_revision	é¢„çº¦ä¿®è®¢ï¼šæ¯æ¬¡æ”¹çº¦ä¸€è¡Œï¼Œè®°å½“æ—¶çš„æ—¶é—´ã€äººæ•°ã€å†…å®¹å’Œå¯¹åº”çš„å ç”¨ï¼›æœªç¡®è®¤çš„è‰ç¨¿ä¹Ÿæ˜¯ä¸€ç‰ˆ		否	0	12	35		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	ord_business_day	营业日	交班与日结	是	2	0	17		2	默认值1；状态列1
+n_trade_v2	旧交易库	ord_cart	购物车	收银与下单	是	2	0	25		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	ord_cart_item	购物车行	收银与下单	是	6	0	20		2	空值约束1；默认值1
+n_trade_v2	旧交易库	ord_execution	执行	预约与服务	是	3	0	34		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	ord_fulfillment	履约单	线上订单与履约	是	3	0	38		4	空值约束1；默认值1；状态列1；JSON列1
+n_trade_v2	旧交易库	ord_fulfillment_unit	履约单元	线上订单与履约	是	2	0	39		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	ord_item	订单行	收银与下单	是	30	32	45		0	
+n_trade_v2	旧交易库	ord_item_component	订单行组成	收银与下单	是	3	0	19		2	空值约束1；默认值1
+n_trade_v2	旧交易库	ord_offline_draft	离线草稿单	收银与下单	是	2	0	24		4	空值约束1；默认值1；JSON列1；状态列1
+n_trade_v2	旧交易库	ord_order	支付单	收银与下单	否	15	34	41		6	公共列类型1；状态列1；业务时间4
+n_trade_v2	旧交易库	ord_payment	订单收款记录	收银与下单	是	20	36	45		1	状态列1
+n_trade_v2	旧交易库	ord_payment_redemption_item	外部凭证核销明细	收银与下单	是	2	0	16		2	默认值1；状态列1
+n_trade_v2	旧交易库	ord_price_quote	报价	收银与下单	是	10	0	61		1	状态列1
+n_trade_v2	旧交易库	ord_price_quote_allocation	报价分摊	收银与下单	是	4	0	44		2	状态列2
+n_trade_v2	旧交易库	ord_price_quote_line	报价行	收银与下单	是	6	0	39		0	
+n_trade_v2	旧交易库	ord_pricing_definition	计价定义	收银与下单	是	3	0	34		1	状态列1
+n_trade_v2	旧交易库	ord_refund_obligation	退款义务	订单与售后	是	9	0	23		7	公共列类型1；JSON列2；状态列1；业务时间3
+n_trade_v2	旧交易库	ord_split_plan	分摊方案	收银与下单	是	3	0	26		2	默认值1；状态列1
+n_trade_v2	旧交易库	ord_split_share	分摊份额	收银与下单	是	3	0	23		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	ord_sub_order	商家订单	收银与下单	否	25	34	85		5	状态列1；业务时间4
+n_trade_v2	旧交易库	ord_visit	到店单	餐饮堂食	是	4	0	43		4	空值约束1；默认值1；状态列2
+n_trade_v2	旧交易库	ord_visit_attendee	同行人	餐饮堂食	是	2	0	21		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	ord_visit_line	到店单行归属	餐饮堂食	是	2	0	20		2	空值约束1；默认值1
+n_trade_v2	旧交易库	prd_bundle_choice	套餐可选项	商品	是	2	0	18		2	空值约束1；默认值1
+n_trade_v2	旧交易库	prd_bundle_group	套餐分组	商品	是	2	0	16		1	默认值1
+n_trade_v2	旧交易库	prd_catalog_item	目录条目	门店目录与可售	是	5	6	21		2	空值约束1；默认值1
+n_trade_v2	旧交易库	prd_catalog_item_sku	目录条目的 SKU	门店目录与可售	是	2	0	14		1	默认值1
+n_trade_v2	旧交易库	prd_catalog_schedule	目录的生效时段	门店目录与可售	是	2	0	18		2	空值约束1；默认值1
+n_trade_v2	旧交易库	prd_category	平台类目	商品	是	14	6	21		1	状态列1
+n_trade_v2	旧交易库	prd_fulfillment_requirement	交付要求	商品	是	3	0	26		2	空值约束1；默认值1
+n_trade_v2	旧交易库	prd_goods	商品	商品	是	36	5	57		3	状态列1；业务时间2
+n_trade_v2	旧交易库	prd_goods_revision	商品修订	商品	是	8	10	22		2	状态列1；业务时间1
+n_trade_v2	旧交易库	prd_sales_quota	限量与估清	门店目录与可售	是	2	0	23		2	默认值1；状态列1
+n_trade_v2	旧交易库	prd_sellable_rule	可售量规则	门店目录与可售	是	3	0	13		0	
+n_trade_v2	旧交易库	prd_service_definition	æœåŠ¡å®šä¹‰ï¼šæœåŠ¡åšè¿™ä¸€æ¡£è¦å¤šä¹…ã€å‰åŽç¼“å†²ã€æ­¥éª¤ã€æ³¨æ„äº‹é¡¹ï¼›å•†å“é»˜è®¤è¡ŒåŠ æŒ‰ SKU çš„è¦†ç›–è¡Œï¼Œæœ‰è‡ªå·±çš„ç‰ˆæœ¬å·ï¼Œä¸Žå•†å“ä¿®è®¢è„±é’©		是	4	0	24		1	状态列1
+n_trade_v2	旧交易库	prd_sku	SKU	商品	是	26	5	34		3	业务时间2；状态列1
+n_trade_v2	旧交易库	prd_sku_barcode	SKU 条码	商品	是	2	0	17		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	prd_spec_dim	规格维度	商品	是	3	2	23		1	状态列1
+n_trade_v2	旧交易库	prd_spec_usage	规格维度的使用范围	商品	是	7	0	20		1	状态列1
+n_trade_v2	旧交易库	prd_spec_value	规格值	商品	是	5	5	25		1	状态列1
+n_trade_v2	旧交易库	prd_standard_goods	标准品	商品	是	4	0	21		1	状态列1
+n_trade_v2	旧交易库	prd_stock_lock	下单锁量	门店目录与可售	是	5	2	26		3	状态列1；业务时间2
+n_trade_v2	旧交易库	prd_store_catalog	门店目录	门店目录与可售	是	4	0	28		1	状态列1
+n_trade_v2	旧交易库	prd_store_category	门店展示分类	商品	是	8	9	17		2	空值约束1；默认值1
+n_trade_v2	旧交易库	prd_store_sku	门店 SKU	门店目录与可售	是	14	12	17		0	
+n_trade_v2	旧交易库	rfq_quote	报价回复	询价求购	是	3	0	18		2	默认值1；状态列1
+n_trade_v2	旧交易库	rfq_request	求购	询价求购	是	3	0	22		3	默认值1；状态列1；业务时间1
+n_trade_v2	旧交易库	rfq_request_interest	求购的关注	询价求购	是	2	0	11		1	默认值1
+n_trade_v2	旧交易库	rsv_booking	一次预约占用	预约与服务	是	6	12	26		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	rsv_booking_segment	预约的分段	预约与服务	是	3	0	26		2	默认值1；JSON列1
+n_trade_v2	旧交易库	rsv_booking_unit	占用的资源时段单元	预约与服务	是	3	72	21		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	rsv_personnel_skill	服务资格	预约与服务	是	5	0	19		2	默认值1；状态列1
+n_trade_v2	旧交易库	rsv_resource	资源	预约与服务	是	3	3	17		2	默认值1；状态列1
+n_trade_v2	旧交易库	rsv_resource_bucket	时段容量	预约与服务	是	3	42	23		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	rsv_schedule_rule	班表	预约与服务	是	3	3	25		3	空值约束1；默认值1；状态列1
+n_trade_v2	旧交易库	sys_idempotent	幂等记录：下单/支付/退款/核销必接		否	7	0	8		10	缺公共列3；公共列类型2；JSON列1；默认值1；业务时间1；表排序规则1；缺字段注释1

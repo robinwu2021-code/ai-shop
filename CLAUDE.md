@@ -56,6 +56,11 @@ cd b-app && npx vue-tsc --noEmit    # c-app 同理；两端加起来不到 5 秒
 没有这个字段 —— 说明文字被静默丢掉（盘点看不到差异件数、收货看不到数量和去向），
 而页面照跑、H5 照构建、零报错。
 
+## 正式数据库只有一份清单
+
+写新表、改结构、配数据源之前先看 [正式数据库清单](docs/technical/reference/正式数据库清单.md)，不在表里的库不要连。
+最容易错的两个：库存是 `n_inventory_svc`（不是 `n_inventory`），交易是 `n_trade_full`（不是 `n_trade`、`n_trade_v2`）。
+
 ## 进销存服务不在这个仓库
 
 `backend/inventory/` 已整目录迁到独立仓库 **`../inventory`**（codeup `p2027/inventory`，TDD-进销存独立服务与多业态 §2.37）。

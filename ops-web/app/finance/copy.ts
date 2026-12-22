@@ -66,7 +66,6 @@ const zh = {
   precheckHint: "余额取的是申请那一刻的快照，不是实时值 —— 审批看的是「他申请时能提多少」。",
   secWdRemark: "说明",
   fieldReviewNote: "复核说明",
-  fieldRejectReason: "驳回原因",
   reviewNotePlaceholder: "例：已与商家电话核对账户，录音存档 #2026-0804",
   rejectReasonPlaceholder: "例：账户户名与主体不一致，请更正后重新申请",
   reviewNoteHint: "金额超过 {n} 元，通过前必须写复核说明。",
@@ -98,7 +97,7 @@ const zh = {
   titlePersonal: "个人",
   actionIssue: "开票",
   emptyInvoice: "没有符合条件的开票申请。商家在 B 端申请开票后会出现在这里。",
-  invoiceTitle: "开票 {no}",
+  invoiceTitle: "开票申请 {no}",
   secIvOverview: "申请概况",
   warnOverSettled: "申请金额超过该周期已结算金额，超出部分没有真实交易对应，不能开。",
   warnMissingTaxNo: "企业抬头缺纳税人识别号，请让商家补填后再开。",
@@ -292,7 +291,6 @@ const zh = {
   sbBlockedTitle: "待处置的挂起批次",
   sbUnitBill: "笔",
   sbExpireHint: "超时未处置将自动放行：",
-  sbRemarkLabel: "处置原因（必填）",
   sbRemarkPh: "写清凭什么放行或继续挂起 —— 事后要能回答这个问题",
   sbRelease: "放行",
   sbHold: "继续挂起",
@@ -458,7 +456,6 @@ const zh = {
   paApprove: "通过",
   paReject: "驳回",
   paRejectPlaceholder: "驳回原因",
-  paRejectConfirm: "确认驳回",
   paHolderHint: "户名与营业执照主体名不一致的，后端在提交时就拒了 —— 能走到这里的都已经对上。",
   payoutStatus_PENDING: "待审核",
   payoutStatus_ACTIVE: "生效中",
@@ -480,7 +477,6 @@ const zh = {
   // 去满足一个会把它扔掉的校验。等后端真的存了，这里要换成运营手填。
   pyNoInvoiceReason: "无票供应商",
   pyPay: "登记付款",
-  pyConfirmPay: "确认",
   pyRefPlaceholder: "网银流水号",
   payNeedConfirm: "先确认对账",
   payNeedInvoice: "票还没到",
@@ -538,6 +534,11 @@ const zh = {
   confirm: "确认",
   cancel: "取消",
 
+  invoiceRejectTitle: "驳回开票 {no}",
+  brRejectTitle: "驳回开票申请",
+  piRejectTitle: "驳回进项票",
+  paApproveTitle: "通过收款账户（将停用同主体原账户）",
+  paRejectTitle: "驳回收款账户",
 };
 
 const en: typeof zh = {
@@ -605,7 +606,6 @@ const en: typeof zh = {
   precheckHint: "The balance is the snapshot taken when the request was raised, not a live figure — approval judges what they could withdraw at that moment.",
   secWdRemark: "Note",
   fieldReviewNote: "Review note",
-  fieldRejectReason: "Rejection reason",
   reviewNotePlaceholder: "e.g. Account confirmed with the merchant by phone, recording #2026-0804",
   rejectReasonPlaceholder: "e.g. Account holder does not match the registered entity; correct it and reapply",
   reviewNoteHint: "Above ¥{n}, a review note is required before approving.",
@@ -820,7 +820,6 @@ const en: typeof zh = {
   sbBlockedTitle: "Held batches awaiting a decision",
   sbUnitBill: "bills",
   sbExpireHint: "Auto-released if not handled by:",
-  sbRemarkLabel: "Reason (required)",
   sbRemarkPh: "Say why you are releasing or holding — this must answer for itself later",
   sbRelease: "Release",
   sbHold: "Keep holding",
@@ -981,7 +980,6 @@ const en: typeof zh = {
   paApprove: "Approve",
   paReject: "Reject",
   paRejectPlaceholder: "Reason for rejection",
-  paRejectConfirm: "Confirm rejection",
   paHolderHint: "Accounts whose holder name does not match the business license are rejected at submission — everything here already matches.",
   payoutStatus_PENDING: "Awaiting review",
   payoutStatus_ACTIVE: "Active",
@@ -998,7 +996,6 @@ const en: typeof zh = {
   pyNoInvoice: "Mark invoice-exempt",
   pyNoInvoiceReason: "Invoice-exempt supplier",
   pyPay: "Log payment",
-  pyConfirmPay: "Confirm",
   pyRefPlaceholder: "Bank reference no.",
   payNeedConfirm: "Reconcile first",
   payNeedInvoice: "Invoice not received",
@@ -1054,6 +1051,11 @@ const en: typeof zh = {
   confirm: "Confirm",
   cancel: "Cancel",
 
+  invoiceRejectTitle: "Reject invoice request {no}",
+  brRejectTitle: "Reject invoice request",
+  piRejectTitle: "Reject purchase invoice",
+  paApproveTitle: "Approve payout account (replaces the entity's current one)",
+  paRejectTitle: "Reject payout account",
 };
 
 export const FINANCE_COPY: PageCopy<typeof zh> = { zh, en };

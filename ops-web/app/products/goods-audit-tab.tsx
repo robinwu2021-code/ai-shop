@@ -11,8 +11,10 @@ import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { usePaging } from "@/lib/use-paging";
 import type { GoodsAudit } from "@/lib/types";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { Pagination } from "@/components/ui/misc";
 import { HelpNote } from "@/components/ui/help-note";
 import { Notice } from "@/components/ui/notice";
@@ -25,7 +27,9 @@ export function GoodsAuditTab({ c, canAudit }: { c: ProductsCopy; canAudit: bool
   const qc = useQueryClient();
   const { page, setPage, size, setSize } = usePaging();
   const [current, setCurrent] = useState<GoodsAudit | null>(null);
-  const [reason, setReason] = useState("");
+  /** 正在填「通过」弹窗；驳回只有一句理由，走确认框 */
+  const [approving, setApproving] = useState(false);
+  const { confirm, dialog } = useConfirm();
 
   const q = { page, size };
   const list = useQuery({
@@ -33,13 +37,19 @@ export function GoodsAuditTab({ c, canAudit }: { c: ProductsCopy; canAudit: bool
     queryFn: () => api.listGoodsAuditQueue(q),
   });
 
-  const audit = useMutation({
-    mutationFn: (v: { approved: boolean }) =>
-      api.auditGoods(current!.goodsNo, v.approved, reason),
-    onSuccess: (_, v) => {
-      qc.invalidateQueries({ queryKey: ["goods-audit"] });
-      setCurrent(null);
-      notify.success(v.approved ? c.gaApproved : c.gaRejected);
+  const done = (toast: string) => {
+    qc.invalidateQueries({ queryKey: ["goods-audit"] });
+    setApproving(false);
+    setCurrent(null);
+    notify.success(toast);
+  };
+  const reject = (g: GoodsAudit) => void confirm({
+    title: c.gaRejectTitle, desc: `${g.title} · ${g.goodsNo}`,
+    danger: true, requireReason: true, reasonHint: c.gaReasonPh,
+    confirmText: c.gaRejectConfirm,
+    action: async (reason) => {
+      await api.auditGoods(g.goodsNo, false, reason);
+      done(c.gaRejected);
     },
   });
 
@@ -68,8 +78,9 @@ export function GoodsAuditTab({ c, canAudit }: { c: ProductsCopy; canAudit: bool
     {
       header: c.gaColActions,
       cell: (g) => (
-        <Button size="sm" variant="outline" onClick={() => { setCurrent(g); setReason(""); }}>
-          {c.gaAction}
+        // 行内只给「审核」不给快捷通过：没看过草稿差异就批，批的是自己没看过的版本
+        <Button size="sm" variant="ghost" onClick={() => setCurrent(g)}>
+          {canAudit ? c.gaAction : c.actionView}
         </Button>
       ),
     },
@@ -98,10 +109,20 @@ export function GoodsAuditTab({ c, canAudit }: { c: ProductsCopy; canAudit: bool
         onSize={(v) => { setSize(v); setPage(1); }}
       />
 
-      <Drawer open={!!current} onOpenChange={(o) => !o && setCurrent(null)} title={current?.title ?? ""}>
+      <Drawer
+        open={!!current}
+        onOpenChange={(o) => !o && setCurrent(null)}
+        title={current?.title ?? ""}
+        footer={current && canAudit ? (
+          <>
+            <Button variant="outline" onClick={() => reject(current)}>{c.gaReject}</Button>
+            <Button onClick={() => setApproving(true)}>{c.gaApprove}</Button>
+          </>
+        ) : null}
+      >
         {current && (
           <>
-            <DrawerSection title={c.gaSectionInfo}>
+            <DrawerSection first title={c.gaSectionInfo}>
               <FieldGrid>
                 <Field label={c.gaColNo}>{current.goodsNo}</Field>
                 <Field label={c.gaColType}>{current.type}</Field>
@@ -141,31 +162,34 @@ export function GoodsAuditTab({ c, canAudit }: { c: ProductsCopy; canAudit: bool
               </DrawerSection>
             )}
 
-            {canAudit && (
-              <DrawerSection title={c.gaSectionDecide}>
-                <Label>{c.gaReasonLabel}</Label>
-                <Textarea
-                  value={reason}
-                  onChange={(v) => setReason(v)}
-                  placeholder={c.gaReasonPh}
-                />
-                <div className="mt-4 flex gap-2">
-                  <Button disabled={audit.isPending} onClick={() => audit.mutate({ approved: true })}>
-                    {c.gaApprove}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={!reason.trim() || audit.isPending}
-                    onClick={() => audit.mutate({ approved: false })}
-                  >
-                    {c.gaReject}
-                  </Button>
-                </div>
-              </DrawerSection>
-            )}
           </>
         )}
       </Drawer>
+
+      {current && approving && (
+        <ApproveDialog c={c} goods={current} onClose={() => setApproving(false)} onDone={() => done(c.gaApproved)} />
+      )}
+      {dialog}
     </>
+  );
+}
+
+/** 通过：意见可空，写了会一并留档 */
+function ApproveDialog({ c, goods, onClose, onDone }: {
+  c: ProductsCopy; goods: GoodsAudit; onClose: () => void; onDone: () => void;
+}) {
+  const [note, setNote] = useState("");
+  const approve = useMutation({
+    mutationFn: () => api.auditGoods(goods.goodsNo, true, note),
+    onSuccess: onDone,
+  });
+  return (
+    <FormDialog open title={c.gaApproveTitle} desc={`${goods.title} · ${goods.goodsNo}`} onClose={onClose}
+      submitText={c.gaApproveConfirm} submitting={approve.isPending} onSubmit={() => approve.mutate()}>
+      <div className="space-y-1">
+        <Label htmlFor="ga-note">{c.gaNoteLabel}</Label>
+        <Textarea id="ga-note" value={note} onChange={setNote} />
+      </div>
+    </FormDialog>
   );
 }

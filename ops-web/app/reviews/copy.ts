@@ -22,9 +22,7 @@ const zh = {
   colTime: "时间",
   colStatus: "状态",
   colActions: "操作",
-  actionAudit: "审核",
   actionView: "查看",
-  actionDecide: "裁决",
 
   colAppealNo: "申诉单号",
   colRelatedReview: "关联评价",
@@ -90,6 +88,10 @@ const zh = {
   evidenceCount: "{n} 项",
   fieldVerdict: "裁决说明",
   verdictPlaceholder: "支持与驳回都要写：商家会原样看到。「已读不处理」不是一种结果",
+
+  passTitle: "通过评价 {no}",
+  takeDownTitle: "下架评价 {no}",
+  actionUphold: "申诉成立",
 };
 
 const en: typeof zh = {
@@ -112,9 +114,7 @@ const en: typeof zh = {
   colTime: "Time",
   colStatus: "Status",
   colActions: "Actions",
-  actionAudit: "Review",
   actionView: "View",
-  actionDecide: "Decide",
 
   colAppealNo: "Appeal no.",
   colRelatedReview: "Review",
@@ -172,6 +172,13 @@ const en: typeof zh = {
   evidenceCount: "{n} item(s)",
   fieldVerdict: "Decision note",
   verdictPlaceholder: "Write one either way — the merchant sees it verbatim. “Read and ignored” is not an outcome",
+
+  passTitle: "Approve review {no}",
+  takeDownTitle: "Take down review {no}",
+  actionUphold: "Uphold appeal",
 };
 
 export const REVIEWS_COPY: PageCopy<typeof zh> = { zh, en };
+
+/** 拆出去的 tab 组件靠它接文案。 */
+export type ReviewsCopy = typeof zh;

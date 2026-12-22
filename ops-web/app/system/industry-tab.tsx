@@ -6,46 +6,56 @@
 // 微信的小微白名单按行业给，判错一次商家就是进件被拒 ——
 // 而那时他已经开完店、上完架，回头改主体要重走一遍开户。
 //
-// 所以这一页的每个开关都要说清"关掉之后谁会受影响"，而不是一排裸开关。
+// 所以这一页的每个开关都是单独的动作，弹窗里说清影响，而不是一排裸开关。
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import type { Industry } from "@/lib/types";
-import { DataTable, type Column } from "@/components/ui/data-table";
-import { HelpNote } from "@/components/ui/help-note";
-import { Notice } from "@/components/ui/notice";
+import { fill } from "@/lib/use-copy";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { RowActions } from "@/components/ui/dropdown-menu";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { HelpNote } from "@/components/ui/help-note";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { SystemCopy } from "./copy";
 
+type Channel = "WECHAT" | "ALIPAY";
+
+const microAllowed = (i: Industry, ch: Channel) => (ch === "WECHAT" ? i.wechatMicroAllowed : i.alipayMicroAllowed);
+const microLabel = (c: SystemCopy, i: Industry, ch: Channel) => (ch === "WECHAT"
+  ? (i.wechatMicroAllowed ? c.indWechatOff : c.indWechatOn)
+  : (i.alipayMicroAllowed ? c.indAlipayOff : c.indAlipayOn));
+
 export function IndustryTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean }) {
   const qc = useQueryClient();
-  const [current, setCurrent] = useState<Industry | null>(null);
-  const [remark, setRemark] = useState("");
+  const { confirm, dialog } = useConfirm();
+  const [micro, setMicro] = useState<{ row: Industry; channel: Channel } | null>(null);
 
   const list = useQuery({ queryKey: ["industries"], queryFn: () => api.listIndustries() });
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["industries"] });
-
-  const micro = useMutation({
-    mutationFn: (v: { industry: string; payChannel: string; allowed: boolean }) =>
-      api.setIndustryMicroAllowed(v.industry, v.payChannel, v.allowed, remark),
-    onSuccess: (row) => { invalidate(); setCurrent(row); notify.success(c.indSaved); },
-  });
+  const done = () => { qc.invalidateQueries({ queryKey: ["industries"] }); notify.success(c.indSaved); };
 
   const enabled = useMutation({
-    mutationFn: (v: { industry: string; enabled: boolean }) =>
-      api.setIndustryEnabled(v.industry, v.enabled),
-    onSuccess: (row) => { invalidate(); setCurrent(row); notify.success(c.indSaved); },
+    mutationFn: (v: { industry: string; enabled: boolean }) => api.setIndustryEnabled(v.industry, v.enabled),
+    onSuccess: done,
+  });
+  const points = useMutation({
+    mutationFn: (v: { industry: string; forced: boolean }) => api.setIndustryPointsForced(v.industry, v.forced),
+    onSuccess: done,
   });
 
-  const points = useMutation({
-    mutationFn: (v: { industry: string; forced: boolean }) =>
-      api.setIndustryPointsForced(v.industry, v.forced),
-    onSuccess: (row) => { invalidate(); setCurrent(row); notify.success(c.indSaved); },
+  const togglePoints = (i: Industry) => void confirm({
+    title: `${i.pointsForced ? c.indPointsOff : c.indPointsOn} · ${i.name}`, desc: c.indPointsNote,
+    action: () => points.mutateAsync({ industry: i.industry, forced: !i.pointsForced }),
+  });
+  // 停用不影响存量：不说清楚的话，没人敢点这个按钮
+  const toggleEnabled = (i: Industry) => void confirm({
+    title: fill(i.enabled ? c.disableTitle : c.enableTitle, { name: i.name }),
+    desc: i.enabled ? c.indDisableNote : c.indEnableNote, danger: i.enabled,
+    action: () => enabled.mutateAsync({ industry: i.industry, enabled: !i.enabled }),
   });
 
   const yesNo = (v: boolean) =>
@@ -54,27 +64,28 @@ export function IndustryTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean 
   const columns: Column<Industry>[] = [
     { header: c.indColCode, cell: (i) => i.industry, numeric: true, align: "start" },
     { header: c.indColName, cell: (i) => i.name },
+    { header: c.indSort, cell: (i) => i.sort, numeric: true },
     { header: c.indColEnabled, cell: (i) => (i.enabled ? <Badge tone="success">{c.indEnabled}</Badge> : <Badge>{c.indDisabled}</Badge>) },
     { header: c.indColWechat, cell: (i) => yesNo(i.wechatMicroAllowed) },
     { header: c.indColAlipay, cell: (i) => yesNo(i.alipayMicroAllowed) },
     { header: c.indColPoints, cell: (i) => (i.pointsForced ? <Badge tone="warning">{c.indForced}</Badge> : "—") },
     { header: c.indColRemark, cell: (i) => i.remark ?? "—" },
-    {
+    ...(canWrite ? [{
       header: c.indColActions,
-      cell: (i) => (
-        <Button size="sm" variant="outline" onClick={() => { setCurrent(i); setRemark(i.remark ?? ""); }}>
-          {c.indConfigure}
-        </Button>
+      cell: (i: Industry) => (
+        <RowActions actions={[
+          { label: microLabel(c, i, "WECHAT"), onSelect: () => setMicro({ row: i, channel: "WECHAT" }) },
+          { label: microLabel(c, i, "ALIPAY"), onSelect: () => setMicro({ row: i, channel: "ALIPAY" }) },
+          { label: i.pointsForced ? c.indPointsOff : c.indPointsOn, onSelect: () => togglePoints(i) },
+          { label: i.enabled ? c.indDisableAct : c.indEnableAct, danger: i.enabled, onSelect: () => toggleEnabled(i) },
+        ]} />
       ),
-    },
+    }] : []),
   ];
 
   return (
     <>
-      <HelpNote className="mb-3">
-        {c.indNotice}
-      </HelpNote>
-
+      <HelpNote className="mb-3">{c.indNotice}</HelpNote>
       <DataTable
         columns={columns}
         rows={list.data}
@@ -84,71 +95,33 @@ export function IndustryTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean 
         rowKey={(i) => i.industry}
         empty={c.indEmpty}
       />
-
-      <Drawer open={!!current} onOpenChange={(o) => !o && setCurrent(null)} title={current?.name ?? ""}>
-        {current && (
-          <>
-            <DrawerSection title={c.indSectionNow}>
-              <FieldGrid>
-                <Field label={c.indColCode}>{current.industry}</Field>
-                <Field label={c.indSort}>{current.sort}</Field>
-                <Field label={c.indColEnabled}>{current.enabled ? c.indYes : c.indNo}</Field>
-                <Field label={c.indColPoints}>{current.pointsForced ? c.indYes : c.indNo}</Field>
-              </FieldGrid>
-            </DrawerSection>
-
-            {canWrite && (
-              <DrawerSection title={c.indSectionEdit}>
-                {/* 备注放在开关**上面**：改完再补备注，多半就不补了 */}
-                <Label>{c.indRemarkLabel}</Label>
-                <Textarea
-                  value={remark}
-                  onChange={(v) => setRemark(v)}
-                  placeholder={c.indRemarkPh}
-                />
-
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => micro.mutate({
-                      industry: current.industry, payChannel: "WECHAT",
-                      allowed: !current.wechatMicroAllowed,
-                    })}
-                  >
-                    {current.wechatMicroAllowed ? c.indWechatOff : c.indWechatOn}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => micro.mutate({
-                      industry: current.industry, payChannel: "ALIPAY",
-                      allowed: !current.alipayMicroAllowed,
-                    })}
-                  >
-                    {current.alipayMicroAllowed ? c.indAlipayOff : c.indAlipayOn}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => points.mutate({ industry: current.industry, forced: !current.pointsForced })}
-                  >
-                    {current.pointsForced ? c.indPointsOff : c.indPointsOn}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => enabled.mutate({ industry: current.industry, enabled: !current.enabled })}
-                  >
-                    {current.enabled ? c.indDisableAct : c.indEnableAct}
-                  </Button>
-                </div>
-
-                {/* 停用不影响存量：不说清楚的话，没人敢点这个按钮 */}
-                <Notice className="mt-3">
-                  {c.indDisableNote}
-                </Notice>
-              </DrawerSection>
-            )}
-          </>
-        )}
-      </Drawer>
+      {micro && (
+        <MicroDialog c={c} row={micro.row} channel={micro.channel}
+          onClose={() => setMicro(null)} onDone={() => { setMicro(null); done(); }} />
+      )}
+      {dialog}
     </>
+  );
+}
+
+/** 开关某个通道的小微准入。备注是整行共用的一条，所以预填现有的 —— 空着打开会让人把旧依据覆盖掉 */
+function MicroDialog({ c, row, channel, onClose, onDone }: {
+  c: SystemCopy; row: Industry; channel: Channel; onClose: () => void; onDone: () => void;
+}) {
+  const [remark, setRemark] = useState(row.remark ?? "");
+  const allowed = microAllowed(row, channel);
+  const save = useMutation({
+    mutationFn: () => api.setIndustryMicroAllowed(row.industry, channel, !allowed, remark),
+    onSuccess: onDone,
+  });
+  const title = microLabel(c, row, channel);
+  return (
+    <FormDialog open title={title} desc={`${row.name} · ${row.industry}`} onClose={onClose}
+      submitText={title} submitting={save.isPending} onSubmit={() => save.mutate()}>
+      <div className="space-y-1">
+        <Label htmlFor="ind-remark">{c.indRemarkLabel}</Label>
+        <Textarea id="ind-remark" value={remark} onChange={setRemark} placeholder={c.indRemarkPh} />
+      </div>
+    </FormDialog>
   );
 }

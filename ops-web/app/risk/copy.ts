@@ -24,7 +24,6 @@ const zh = {
   colFoundAt: "发现时间",
   colStatus: "状态",
   colActions: "操作",
-  actionHandle: "处置",
   actionView: "查看",
 
   colBlackNo: "记录号",
@@ -34,7 +33,6 @@ const zh = {
   colActive: "生效中",
   yes: "是",
   no: "否",
-  actionDecideAppeal: "裁决申诉",
 
   readOnlyWhat: "风险处置与黑名单",
   readOnlyNote: "不能确认事件、拉黑或裁决申诉",
@@ -63,12 +61,9 @@ const zh = {
   filterActiveAll: "全部记录",
   emptyBlacklist: "黑名单是空的。这是好事，不是数据缺失 —— 拉黑必须带原因与到期时间。",
 
-  rulesTitle: "拦截规则",
   rulesReadOnlyWhat: "拦截规则配置",
   rulesNotice:
     "阈值必须大于 0（0 等于全量拦截）。自动拦截关掉时只记事件不动人 —— 新规则上线建议先只记录，观察一段时间再开自动。",
-  /** `{time}` 是时间 */
-  ruleUpdatedAt: "上次修改 {time}",
   fieldThreshold: "触发阈值",
   /** `{type}` 是规则类型 */
   ariaAutoBlock: "{type} 自动拦截",
@@ -93,13 +88,18 @@ const zh = {
   fieldUntil: "到期时间（ISO）",
   untilHint: "不允许无期限拉黑 —— 没有申诉出口的封禁是产品事故。",
 
-  /** `{subject}` 是主体标识 */
-  appealTitle: "{subject} 的解禁申诉",
   btnRejectAppeal: "驳回申诉",
   btnAcceptAppeal: "申诉成立（解除拉黑）",
   fieldAppealReason: "申诉理由",
   fieldAppealVerdict: "裁决说明",
   appealVerdictPlaceholder: "成立与驳回都要写：被拉黑者会看到这段话",
+
+  blackDetailTitle: "{subject} 的拉黑记录",
+  actionAcceptAppeal: "申诉成立",
+  actionEdit: "编辑",
+  ruleEditTitle: "编辑拦截规则",
+  colRuleUpdatedAt: "最近修改",
+  emptyRules: "没有读到拦截规则。规则按风险类型内置，每类一条，这里为空请刷新重试或联系技术核对。",
 };
 
 const en: typeof zh = {
@@ -124,7 +124,6 @@ const en: typeof zh = {
   colFoundAt: "Detected at",
   colStatus: "Status",
   colActions: "Actions",
-  actionHandle: "Handle",
   actionView: "View",
 
   colBlackNo: "Record no.",
@@ -134,7 +133,6 @@ const en: typeof zh = {
   colActive: "In force",
   yes: "Yes",
   no: "No",
-  actionDecideAppeal: "Decide appeal",
 
   readOnlyWhat: "risk handling & blacklist",
   readOnlyNote: "cannot confirm events, block subjects or decide appeals",
@@ -163,11 +161,9 @@ const en: typeof zh = {
   filterActiveAll: "All records",
   emptyBlacklist: "The blacklist is empty. That is good news, not missing data — a block always needs a reason and an expiry.",
 
-  rulesTitle: "Interception rules",
   rulesReadOnlyWhat: "interception rule configuration",
   rulesNotice:
     "Thresholds must be above 0 (0 means intercept everything). With auto-block off, events are recorded but nobody is acted on — for a new rule, record only at first and watch it for a while before switching auto-block on.",
-  ruleUpdatedAt: "Last changed {time}",
   fieldThreshold: "Trigger threshold",
   ariaAutoBlock: "Auto-block for {type}",
   autoBlock: "Auto-block",
@@ -191,12 +187,21 @@ const en: typeof zh = {
   fieldUntil: "Expires at (ISO)",
   untilHint: "Open-ended blocks are not allowed — a ban with no route to appeal is a product failure.",
 
-  appealTitle: "Unblock appeal from {subject}",
   btnRejectAppeal: "Reject appeal",
   btnAcceptAppeal: "Uphold appeal (lift the block)",
   fieldAppealReason: "Grounds for appeal",
   fieldAppealVerdict: "Decision note",
   appealVerdictPlaceholder: "Write one either way — the blocked party sees this text",
+
+  blackDetailTitle: "Block record for {subject}",
+  actionAcceptAppeal: "Uphold appeal",
+  actionEdit: "Edit",
+  ruleEditTitle: "Edit interception rule",
+  colRuleUpdatedAt: "Last changed",
+  emptyRules: "No interception rules were returned. There is one built-in rule per risk type — refresh, or ask engineering to check.",
 };
 
 export const RISK_COPY: PageCopy<typeof zh> = { zh, en };
+
+/** 拆出去的 tab 组件靠它接文案。 */
+export type RiskCopy = typeof zh;

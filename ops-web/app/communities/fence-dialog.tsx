@@ -13,9 +13,9 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { Community } from "@/lib/types";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { Drawer } from "@/components/ui/drawer";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { Label } from "@/components/ui/label";
 import type { COMMUNITIES_COPY } from "./copy";
 import { fill } from "@/lib/use-copy";
 
@@ -52,51 +52,33 @@ export function FenceDialog({
   const delta = impact ? impact.previewInside - impact.currentInside : 0;
 
   return (
-    /*
-      **用库里的 Drawer，不自己搭浮层。**
-      第一版我手写了一个满屏定位的遮罩，自带写死的 z 值与库外的阴影档位 ——
-      （那几个类名不写在这儿：界面纪律那道闸是**扫源码文本**的，
-       解释规则的这句话本身也得能通过规则，否则它自己就是一条违规。）
-      界面纪律那道闸当场报了三条：写死的 z 值、库外的阴影档位、自己搭弹层。
-      三条指的是同一件事：这一屏会和别的浮层叠在一起，而层级一旦各写各的，
-      谁压住谁就变成了「谁先渲染」，那不是能推理的东西。
-    */
-    <Drawer
-      open
-      onOpenChange={(o) => { if (!o) onClose(); }}
-      title={fill(c.fenceTitle, { name: community.name })}
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>{c.cancel}</Button>
-          <Button disabled={!valid || saving} onClick={() => onSave(radius)}>{c.save}</Button>
-        </>
-      }
-    >
+    <FormDialog open title={fill(c.fenceTitle, { name: community.name })} onClose={onClose}
+      submitText={c.save} disabled={!valid} submitting={saving} onSubmit={() => onSave(radius)}>
       {/*
         没标点的聚落算不出任何圈。**说出来，而不是显示一个 0** ——
         0 读起来像「这一带没人住」，运营会据此把半径调小，而真相是这个聚落还没标点。
       */}
       {!located && <Notice tone="warning">{c.fenceNoCoords}</Notice>}
 
-      <label className="mt-4 block txt-body text-muted-foreground" htmlFor="fence-radius">
-        {c.fenceRadiusLabel}
-      </label>
-      <Input id="fence-radius" className="mt-1" value={text} inputMode="numeric"
-             onChange={(e) => setText(e.target.value)} />
-      {!valid && <div className="mt-1 txt-caption text-destructive">{c.fenceMustBePositive}</div>}
+      <div className="space-y-1">
+        <Label htmlFor="fence-radius" required>{c.fenceRadiusLabel}</Label>
+        <Input id="fence-radius" className="w-full" value={text} inputMode="numeric"
+               onChange={(e) => setText(e.target.value)} />
+        {!valid && <div className="txt-caption text-destructive">{c.fenceMustBePositive}</div>}
+      </div>
 
       {/*
         **预览拿不到就要说出来。**
-        第一版这里只有 `impact &&`：接口 404 时整块不渲染，抽屉看起来一切正常，
+        第一版这里只有 `impact &&`：接口 404 时整块不渲染，弹窗看起来一切正常，
         运营照样能存 —— 而他以为自己看过影响了。浏览器上第一次打开就是这个样子
         （后端还没重启，端点 404），什么提示都没有。
       */}
       {located && valid && isError && (
-        <Notice tone="warning" className="mt-4">{c.fenceImpactFailed}</Notice>
+        <Notice tone="warning">{c.fenceImpactFailed}</Notice>
       )}
 
       {located && impact && valid && (
-        <div className="mt-4 rounded-card border border-border bg-muted/40 p-3 txt-body">
+        <div className="rounded-card border border-border bg-muted/40 p-3 txt-body">
           <div className="flex items-baseline justify-between">
             <span className="text-muted-foreground">{c.fenceImpactLabel}</span>
             <span className="tabular-nums">
@@ -116,6 +98,6 @@ export function FenceDialog({
           </div>
         </div>
       )}
-    </Drawer>
+    </FormDialog>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-// 商家的人员与门店授权（**只读**）。挂在商家档案抽屉的最后一段。
+// 商家的人员与门店授权（**只读**）。由商家档案操作列「人员与授权」打开的抽屉承载，标题在抽屉上。
 //
 // 为什么运营要看得到：客服接到「我们店的配送员看不到订单」这类电话时，
 // 在此之前只能让老板自己截图 —— 而问题往往正是「他以为授了、其实没授」，
@@ -13,7 +13,6 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useCopy } from "@/lib/use-copy";
 import { Badge } from "@/components/ui/badge";
-import { Field } from "@/components/ui/drawer";
 import { MERCHANTS_COPY } from "./copy";
 
 export function StaffBlock({ merchantNo }: { merchantNo: string }) {
@@ -31,10 +30,10 @@ export function StaffBlock({ merchantNo }: { merchantNo: string }) {
    */
   const roleName = (code: string) => (c as Record<string, string>)[`role${code}`] ?? code;
 
-  if (isLoading) return <Field label={c.fieldStaff}>…</Field>;
+  if (isLoading) return <p>…</p>;
 
   return (
-    <Field label={c.fieldStaff}>
+    <div>
       {data.length === 0 ? (
         <span className="text-muted-foreground">-</span>
       ) : (
@@ -57,6 +56,6 @@ export function StaffBlock({ merchantNo }: { merchantNo: string }) {
           ))}
         </ul>
       )}
-    </Field>
+    </div>
   );
 }
