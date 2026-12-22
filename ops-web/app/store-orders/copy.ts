@@ -18,7 +18,7 @@ const zh = {
   localFilterHint: "在已取回的这批记录里筛选",
 
   // 门店订单
-  ordersDesc: "全平台的门店订单（业务单、快捷支付、堂食点菜单），按你的数据范围显示。",
+  ordersDesc: "全平台的门店订单（业务单、快捷支付、堂食点餐单），按你的数据范围显示。",
   ordersHelp: "单号要填完整的门店订单号或支付单号；选了门店后还可以填本地单号。日期按结帐时间筛，列表按建单先后排。",
   merchantNo: "商家编号",
   storeNo: "门店编号",
@@ -49,7 +49,7 @@ const zh = {
   payState_PLATFORM_PAID: "平台已付",
   orderKind_NORMAL: "业务单",
   orderKind_QUICK_PAY: "快捷支付",
-  orderKind_DINE_BATCH: "堂食点菜单",
+  orderKind_DINE_BATCH: "堂食点餐单",
   entry_CASH: "现金",
   entry_TERMINAL_READER: "终端刷卡",
   entry_TERMINAL_WALLET_QR: "终端扫码",

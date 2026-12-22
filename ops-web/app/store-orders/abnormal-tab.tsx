@@ -70,7 +70,7 @@ export function AbnormalTab({ c }: { c: StoreOrdersCopy }) {
           <Field className="mb-3" label={c.cChannel}>{selected.payChannel ?? c.none}</Field>
           <Field className="mb-3" label={c.colReceivedAt}>{fmtTime(selected.receivedAt)}</Field>
           <Field className="mb-3" label={c.fRefundNo}>{selected.refundNo ? <IdCell value={selected.refundNo} /> : c.none}</Field>
-          <Field className="mb-3" label={c.fReturnedAt}>{fmtTime(selected.returnedAt)}</Field>
+          <Field className="mb-3" label={c.fReturnedAt}>{selected.returnedAt ? fmtTime(selected.returnedAt) : "—"}</Field>
           <Field className="mb-3" label={c.fReturnedBy}>{selected.returnedBy ?? c.none}</Field>
         </FieldGrid>
         <DrawerFooter><Button variant="outline" onClick={() => openOrder(selected.storeOrderNo)}>{c.viewOrder}</Button></DrawerFooter>
