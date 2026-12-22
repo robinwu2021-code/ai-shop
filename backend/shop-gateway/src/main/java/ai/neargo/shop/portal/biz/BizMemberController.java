@@ -278,14 +278,12 @@ public class BizMemberController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PostMapping("/biz/member-reach/send")
-    public MemberReachService.ReachResult sendReach(@RequestBody ReachReq req) {
-        return noScope(() -> {
-            return req.hasAudiences()
-                    ? reachService.send(BizContext.requireMerchantNo(), req.audiences(), req.audienceDesc(),
-                            req.scene(), req.title(), req.body(), SecurityUtils.currentUserNo())
-                    : reachService.send(BizContext.requireMerchantNo(), req.segmentNo(), req.scene(),
-                            req.title(), req.body(), SecurityUtils.currentUserNo());
-        });
+    public MemberReachService.ReachResult sendReach(@RequestBody ReachReq req,
+            @RequestHeader(value = "Idempotency-Key", required = false)
+            @Pattern(regexp = "\\S(?:.{0,62}\\S)?") String key) {
+        return noScope(() -> reachService.send(BizContext.requireMerchantNo(),
+                req.hasAudiences() ? req.audiences() : MemberReachService.legacyAudience(req.segmentNo()),
+                req.audienceDesc(), req.scene(), req.title(), req.body(), SecurityUtils.currentUserNo(), key));
     }
 
     /**

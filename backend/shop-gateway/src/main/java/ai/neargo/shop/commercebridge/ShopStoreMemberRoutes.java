@@ -196,6 +196,7 @@ final class ShopStoreMemberRoutes {
             // 优惠券与核销、门店积分
             HostRoute.of("GET,POST,PUT", "/biz/coupons(?:/.*)?"),
             HostRoute.of("GET", "/biz/coupon-issues"),
+            HostRoute.of("GET", "/biz/coupon/usage/list"),
             HostRoute.of("GET,POST", "/biz/coupon-redeem(?:/.*)?"),
             HostRoute.of("GET,POST", "/biz/points/store-[a-z-]+(?:/[a-z-]+)?"),
             // 团购 / 接龙 / 报价、账期

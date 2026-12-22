@@ -100,14 +100,27 @@ class UnifiedOrderActivityTransactionTest {
         assertThat(summary.summarize(fixture.actor(),null,"A-OTHER",from,to).metrics()).isEmpty();
     }
 
-    private Fixture activity() {
+    @Test void currencyIsCheckedWhenPublishingAndActivitiesPublishedWithTheOldLabelKeepWorking() {
+        assertThatThrownBy(()->activity("CNY")).isInstanceOf(BizException.class);
+        var fixture=activity();
+        jdbc.update("UPDATE pmt_activity_version SET rule_snapshot=REPLACE(rule_snapshot,'\"TWD\"','\"CNY\"') WHERE activity_no=?",fixture.activity());
+        jdbc.update("UPDATE pmt_quota SET currency='CNY' WHERE activity_no=?",fixture.activity());
+        String order=order(fixture,"U-TX");
+        var discount=pricing.autoDiscount("U-TX",basket(fixture));
+        assertThat(discount.total()).isEqualTo(100);
+        tx().executeWithoutResult(status->pricing.commit("U-TX",order,discount));
+        assertUsage(fixture,1,100,1);
+    }
+
+    private Fixture activity() { return activity("TWD"); }
+    private Fixture activity(String currency) {
         jdbc.update("UPDATE pmt_preset_template SET enabled=1 WHERE tenant_no='MAIN' AND template_code='AP009'");
         var actor=new ActivityActor("MAIN","M-TX-"+UUID.randomUUID(),"OP-TX",null);
         String store="S-TX-"+UUID.randomUUID();
         var definition=new UnifiedActivityDefinition("满额优惠","ORDER","AP009",1,new RedemptionScope("STORES",List.of(store)),null,
                 new UnifiedActivityDefinition.Schedule("ONE_OFF",Instant.now().minusSeconds(30),Instant.now().plusSeconds(3600),"UTC",List.of(),null,null),
                 new UnifiedActivityDefinition.Rule(1,new UnifiedActivityDefinition.Trigger("AMOUNT",1000L,null),
-                        List.of(new UnifiedActivityDefinition.Benefit("CUT",100L,null,null,null)),List.of()),10L,1000L,1,"CNY");
+                        List.of(new UnifiedActivityDefinition.Benefit("CUT",100L,null,null,null)),List.of()),10L,1000L,1,currency);
         var draft=versions.saveDraft(actor,new SaveDraft(null,null,definition),key());
         var published=versions.publish(actor,draft.activityNo(),draft.revision(),key());
         return new Fixture(actor,store,draft.activityNo(),published.versionNo());

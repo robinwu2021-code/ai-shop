@@ -63,6 +63,8 @@ public interface MemberQueryPort {
         public static final String SEGMENT = "SEGMENT";
         public static final String SOURCE = "SOURCE";
         public static final String NON_MEMBER = "NON_MEMBER";
+        /** 单个会员，{@code value} 是会员号。发消息、发券用；活动不接受 —— 活动按条件判人，不点名 */
+        public static final String MEMBER = "MEMBER";
     }
 
     /**

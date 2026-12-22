@@ -119,7 +119,7 @@ public class CustomerReportingServiceImpl implements CustomerReportingService {
     var rows=jdbc.query("SELECT m.member_no,m.entity_no,m.status,m.joined_at,m.source,m.first_store_no FROM mbr_member m WHERE m.person_no=:person AND "+memberWhere(s,"m")+" ORDER BY m.joined_at,m.id",p,
       (r,n)->new Row(r.getString("member_no"),r.getString("entity_no"),r.getString("status"),r.getLong("joined_at"),r.getString("source"),r.getString("first_store_no")));
     var entityNames=platform.entityNames(s.tenantNo(),rows.stream().map(Row::entityNo).filter(Objects::nonNull).distinct().toList());
-    var srcRows=jdbc.query("SELECT src.source_no,src.member_no,src.source_type,src.store_no,src.occurred_at,src.is_first FROM mbr_member_source src JOIN mbr_member m ON m.tenant_no=src.tenant_no AND m.member_no=src.member_no AND m.entity_no=src.entity_no WHERE m.person_no=:person AND "+memberWhere(s,"m")+" AND src.deleted=0 ORDER BY src.occurred_at,src.id",p,
+    var srcRows=jdbc.query("SELECT src.source_no,src.member_no,src.source_type,src.store_no,src.occurred_at,src.is_first FROM mbr_member_source src JOIN mbr_member m ON m.tenant_no=src.tenant_no AND m.member_no=src.member_no AND m.entity_no=src.entity_no WHERE m.person_no=:person AND "+memberWhere(s,"m")+" AND src.deleted=0 AND src."+MemberRows.REAL_SOURCE_SQL+" ORDER BY src.occurred_at,src.id",p,
       (r,n)->new Source(r.getString("source_no"),r.getString("member_no"),r.getString("source_type"),r.getString("store_no"),null,r.getLong("occurred_at"),r.getBoolean("is_first")));
     var named=new HashSet<String>();rows.forEach(m->{if(m.firstStoreNo()!=null)named.add(m.firstStoreNo());});srcRows.forEach(x->{if(x.storeNo()!=null)named.add(x.storeNo());});
     var storeNames=platform.storeNames(ps,named);

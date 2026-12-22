@@ -65,12 +65,13 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     private final PersonPort people;
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
+    private final MarketingCurrency currencies;
     private final TransactionTemplate memberTx;
     private final TransactionTemplate ownTx;
 
     public CouponUseServiceImpl(EntInstanceMapper instances, EntUseIntentMapper intents, EntUsageMapper usages,
             EntLedgerMapper ledger, ActivityOrderFactsPort orders, PersonPort people, StoreOwnershipWritePort ownership,
-            ObjectMapper json,
+            ObjectMapper json, MarketingCurrency currencies,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.instances = instances;
         this.intents = intents;
@@ -80,6 +81,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         this.people = people;
         this.ownership = ownership;
         this.json = json;
+        this.currencies = currencies;
         this.memberTx = new TransactionTemplate(memberTx);
         this.ownTx = new TransactionTemplate(memberTx);
         this.ownTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -149,7 +151,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             intent.setInstanceNo(userCouponNo);
             intent.setPeriodKey("NONE");
             intent.setUnits(1);
-            intent.setCurrency(CouponTemplateServiceImpl.CURRENCY);
+            intent.setCurrency(currency(i, rule(i)));
             intent.setDiscountMinor(allocation.totalDiscount());
             intent.setReversedUnits(0);
             intent.setReversedDiscountMinor(0L);
@@ -410,7 +412,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         u.setTitle(r.title());
         u.setRedeemMode(r.redeemMode());
         u.setUnits(1);
-        u.setCurrency(CouponTemplateServiceImpl.CURRENCY);
+        u.setCurrency(currency(i, r));
         u.setFunder(r.funder());
         u.setStatus(EntUsage.COMMITTED);
         u.setOccurredAt(now);
@@ -432,6 +434,10 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
 
     private CouponRule rule(EntInstance i) {
         return json.readValue(i.getRuleSnapshot(), CouponRule.class);
+    }
+
+    private String currency(EntInstance i, CouponRule r) {
+        return r.currency() != null ? r.currency() : currencies.of(i.getEntityNo());
     }
 
     private EntInstance find(String userNo, String userCouponNo) {

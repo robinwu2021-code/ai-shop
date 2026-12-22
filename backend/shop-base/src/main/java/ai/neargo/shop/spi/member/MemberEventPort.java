@@ -13,6 +13,16 @@ public interface MemberEventPort {
     void onOrderPaid(OrderPaid event);
 
     /**
+     * trade → member：已计入的一单退了钱。
+     *
+     * <p><b>实现必须幂等</b>（按 {@code refundNo} 去重）。这一单当初没有计进会员
+     * （买家没绑手机号）时什么都不做 —— 没加过的不能减。
+     *
+     * @return 这一次有没有真的冲减
+     */
+    boolean onOrderRefunded(OrderRefunded event);
+
+    /**
      * user → member：这份人档刚绑上账号。
      *
      * <p>会员域据此把它名下所有线索会员转正 —— <b>一次绑定，几家商家的会员同时生效</b>。
@@ -31,5 +41,15 @@ public interface MemberEventPort {
      */
     record OrderPaid(String subOrderNo, String userNo, String personNo,
                      String entityNo, String storeNo, long amountMinor, long paidAt) {
+    }
+
+    /**
+     * @param refundNo    这一次退款的号，去重用；同一单退两次是两个号
+     * @param subOrderNo  付款时传进来的那个单号
+     * @param amountMinor 这一次退了多少（分），不是累计
+     * @param orderVoided 退完这一次，整单是不是都退掉了。是的话单数也减一
+     */
+    record OrderRefunded(String refundNo, String subOrderNo, String entityNo, long amountMinor,
+                         boolean orderVoided) {
     }
 }

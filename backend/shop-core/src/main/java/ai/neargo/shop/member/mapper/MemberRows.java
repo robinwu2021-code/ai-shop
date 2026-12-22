@@ -1,6 +1,7 @@
 package ai.neargo.shop.member.mapper;
 
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.entity.MbrMemberSource;
 import ai.neargo.shop.spi.org.ScopeCodes;
 import ai.neargo.shop.spi.org.ScopeRef;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -23,6 +24,10 @@ public final class MemberRows {
 
     /** 手写 SQL 用的主体范围条件；表有别名时前面自己加 {@code m.} */
     public static final String ENTITY_SQL = "scope_type = '" + ENTITY + "'";
+
+    /** 手写 SQL 列来源时的条件：退款冲减也记在来源台账里，但不是来源。前面自己加别名 */
+    public static final String REAL_SOURCE_SQL = "source_type NOT IN ('" + MbrMemberSource.REFUND + "', '"
+            + MbrMemberSource.ORDER_VOID + "')";
 
     private MemberRows() {
     }

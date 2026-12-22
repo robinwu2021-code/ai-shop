@@ -60,7 +60,7 @@ class UnifiedActivityManagementFlowTest {
                 new Schedule(permanent ? "ALWAYS_ON" : "ONE_OFF", Instant.now().minusSeconds(30),
                         permanent ? null : Instant.now().plusSeconds(3600), "UTC", List.of(), null, null),
                 new Rule(1, new Trigger("AMOUNT", 1000L, null),
-                        List.of(new Benefit("CUT", 100L, null, null, null)), List.of()), 10L, 1000L, 1, "CNY");
+                        List.of(new Benefit("CUT", 100L, null, null, null)), List.of()), 10L, 1000L, 1, "TWD");
     }
     @Test void draftNullClearPublishPauseResumeAndEndPersistAndReplay() {
         var draft = service.saveDraft(actor, new SaveDraft(null, null, definition(false)), key());

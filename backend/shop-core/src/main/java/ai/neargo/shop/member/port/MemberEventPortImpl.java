@@ -26,4 +26,10 @@ public class MemberEventPortImpl implements MemberEventPort {
         memberService.onOrderPaid(e.subOrderNo(), e.userNo(), e.personNo(),
                 e.entityNo(), e.storeNo(), e.amountMinor(), e.paidAt());
     }
+
+    @Override
+    public boolean onOrderRefunded(OrderRefunded e) {
+        return memberService.onOrderRefunded(e.refundNo(), e.subOrderNo(), e.entityNo(), e.amountMinor(),
+                e.orderVoided());
+    }
 }

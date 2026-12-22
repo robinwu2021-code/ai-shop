@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 581 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 582 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -24,7 +24,7 @@
 | `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 99 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | — | — | — | — | — |
-| `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 41 | ✅ | — | — | — | — | — |
+| `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 42 | ✅ | — | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 18 | ✅ | — | — | — | — | — |
@@ -352,6 +352,7 @@
 | 报名平台活动（审核前可改） | POST | `/biz/platform-activity/:activityNo/enrollment` | `mEnroll` | platform-activity-apply |
 | 撤回待审的报名 | POST | `/biz/platform-activity/:activityNo/withdraw` | `mWithdrawEnrollment` | platform-activity-apply |
 | —（b-app 未接） | — | `/biz/quote/{}/revise` | — | — |
+| —（b-app 未接） | — | `/biz/coupon/usage/list` | — | — |
 | —（b-app 未接） | — | `/biz/activity-presets` | — | — |
 | —（b-app 未接） | — | `/biz/marketing-summary` | — | — |
 | —（b-app 未接） | — | `/biz/activities/{}/effect` | — | — |
@@ -1077,6 +1078,7 @@
 | `/biz/chain/store-dispatch` | `biz:goods` | 老板 |
 | `/biz/chain/store-dispatches` | `biz:goods` | 老板 |
 | `/biz/chain/store-dispatches/apply` | `biz:goods` | 老板 |
+| `/biz/coupon/usage/list` | `biz:campaign` | 老板 |
 | `/biz/day-close/create` | `undefined` | 老板 |
 | `/biz/day-close/get` | `undefined` | 老板 |
 | `/biz/day-close/list` | `undefined` | 老板 |

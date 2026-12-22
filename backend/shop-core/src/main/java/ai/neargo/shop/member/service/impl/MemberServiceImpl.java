@@ -213,6 +213,70 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    public boolean onOrderRefunded(String refundNo, String subOrderNo, String entityNo, long amountMinor,
+                                   boolean orderVoided) {
+        // 绕开数据域的理由同 onOrderPaid：退款可能由买家、店员或任务触发
+        return DataScopeContext.executeWithoutScope(() ->
+                doOnOrderRefunded(refundNo, subOrderNo, entityNo, amountMinor, orderVoided));
+    }
+
+    private boolean doOnOrderRefunded(String refundNo, String subOrderNo, String entityNo, long amountMinor,
+                                      boolean orderVoided) {
+        MbrMemberSource paid = sourceMapper.selectOne(Wrappers.<MbrMemberSource>lambdaQuery()
+                .eq(MbrMemberSource::getEntityNo, entityNo)
+                .eq(MbrMemberSource::getRefNo, subOrderNo)
+                .eq(MbrMemberSource::getSourceType, MbrMember.SOURCE_ORDER));
+        if (paid == null) {
+            return false;   // 这一单没计进过会员，没加过的不能减
+        }
+        // 先锁会员行再判重：同一笔退款的两次通知在这里排队
+        MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
+                .eq(MbrMember::getMemberNo, paid.getMemberNo()).last("FOR UPDATE"));
+        if (alreadyCounted(entityNo, refundNo)) {
+            return false;
+        }
+        int orders = orderVoided ? 1 : 0;
+        long now = System.currentTimeMillis();
+        boolean recent = paid.getOccurredAt() >= now - D90;
+        m.setOrderCount(m.getOrderCount() - orders);
+        m.setTotalSpentMinor(m.getTotalSpentMinor() - amountMinor);
+        if (recent) {
+            // 近 90 天单数每天按窗口重算，可能已经比累计小
+            m.setD90OrderCount(Math.max(nz(m.getD90OrderCount()) - orders, 0));
+            m.setD90SpentMinor(Math.max(nz(m.getD90SpentMinor()) - amountMinor, 0));
+        }
+        m.setLevel(levelService.policy().levelOf(nz(m.getD90OrderCount()), m.getLastOrderAt(), now));
+        if (memberMapper.updateById(m) != 1) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        refundStore(m, paid.getStoreNo(), orders, amountMinor, recent, now);
+        recordSource(m, orderVoided ? MbrMemberSource.ORDER_VOID : MbrMemberSource.REFUND, paid.getStoreNo(), false,
+                paid.getOccurredAt(), null, null, null, null, refundNo);
+        reachAttribution.onRefunded(entityNo, subOrderNo, amountMinor, orderVoided);
+        return true;
+    }
+
+    private void refundStore(MbrMember m, String storeNo, int orders, long amountMinor, boolean recent, long now) {
+        if (storeNo == null || storeNo.isBlank()) {
+            return;
+        }
+        MbrMemberStore s = storeMapper.selectOne(Wrappers.<MbrMemberStore>lambdaQuery()
+                .eq(MbrMemberStore::getMemberNo, m.getMemberNo())
+                .eq(MbrMemberStore::getStoreNo, storeNo).last("FOR UPDATE"));
+        s.setOrderCount(s.getOrderCount() - orders);
+        s.setTotalSpentMinor(s.getTotalSpentMinor() - amountMinor);
+        if (recent) {
+            s.setD90OrderCount(Math.max(nz(s.getD90OrderCount()) - orders, 0));
+            s.setD90SpentMinor(Math.max(nz(s.getD90SpentMinor()) - amountMinor, 0));
+        }
+        s.setLevel(levelService.policy().levelOf(nz(s.getD90OrderCount()), s.getLastOrderAt(), now));
+        if (storeMapper.updateById(s) != 1) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    @Override
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MbrMember join(String entityNo, String personNo, String storeNo) {
         if (personNo == null || personNo.isBlank()) {
             // 端上据此弹一次手机号授权 —— 这不是报错，是引导
@@ -692,6 +756,7 @@ public class MemberServiceImpl implements MemberService {
                 .toList();
         List<MemberSourceVO> sources = sourceMapper.selectList(Wrappers.<MbrMemberSource>lambdaQuery()
                         .eq(MbrMemberSource::getMemberNo, memberNo)
+                        .notIn(MbrMemberSource::getSourceType, MbrMemberSource.REFUND, MbrMemberSource.ORDER_VOID)
                         .orderByDesc(MbrMemberSource::getOccurredAt)).stream()
                 .map(s -> new MemberSourceVO(s.getSourceType(), s.getStoreNo(), s.getLinkNo(),
                         s.getInviterUserNo(), s.getInviterRole(), s.getOperatorNo(),

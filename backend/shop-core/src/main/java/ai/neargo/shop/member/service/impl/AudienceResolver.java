@@ -130,6 +130,11 @@ public class AudienceResolver {
         return candidates(entityNo, items, true).members();
     }
 
+    /** 立即发送用：命中的会员号。受众有错当场报出来，不像预约那样容忍已删除的人群 */
+    Set<String> candidates(String entityNo, List<AudienceItem> items) {
+        return candidates(entityNo, items, false).members();
+    }
+
     private Candidates candidates(String entityNo, List<AudienceItem> items, boolean scheduled) {
         List<AudienceItem> clean = items == null ? List.of() : items.stream()
                 .filter(i -> i != null && i.type() != null && !i.type().isBlank())
@@ -179,6 +184,8 @@ public class AudienceResolver {
             case AudienceItem.SOURCE -> memberService.match(entityNo, query(null, v, List.of()));
             case AudienceItem.TAG -> memberService.match(entityNo, query(null, null, List.of(v)));
             case AudienceItem.SEGMENT -> segmentService.matchAll(entityNo, v);
+            case AudienceItem.MEMBER -> memberMapper.exists(MemberRows.ofEntity(entityNo)
+                    .eq(MbrMember::getMemberNo, v)) ? List.of(v) : List.of();
             default -> {
                 // 未知类型不当成「全部」：那是发券场景里最贵的一个默认值
                 log.warn("[受众] 不认识的受众项 type={} value={}，按空处理", it.type(), v);

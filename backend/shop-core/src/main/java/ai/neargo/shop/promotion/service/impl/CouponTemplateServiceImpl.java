@@ -47,7 +47,6 @@ import tools.jackson.databind.ObjectMapper;
 public class CouponTemplateServiceImpl implements CouponTemplateService {
 
     private static final String TENANT = "MAIN";
-    static final String CURRENCY = "CNY";
     static final String SCOPE_OWNER = "ENT_TEMPLATE";
 
     private record Policy(String scopeDesc) { }
@@ -59,11 +58,12 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     private final CoreMarketingDocumentNumbers documentNumbers;
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
+    private final MarketingCurrency currencies;
     private final TransactionTemplate memberTx;
 
     public CouponTemplateServiceImpl(EntTemplateMapper templates, PmtActivityBudgetMapper quotas,
             PmtActivityScopeMapper scopes, EntUsageMapper usages, CoreMarketingDocumentNumbers documentNumbers,
-            StoreOwnershipWritePort ownership, ObjectMapper json,
+            StoreOwnershipWritePort ownership, ObjectMapper json, MarketingCurrency currencies,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.templates = templates;
         this.quotas = quotas;
@@ -72,6 +72,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         this.documentNumbers = documentNumbers;
         this.ownership = ownership;
         this.json = json;
+        this.currencies = currencies;
         this.memberTx = new TransactionTemplate(memberTx);
     }
 
@@ -215,7 +216,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 row.getTemplateNo(), templates::insert, EntTemplate::setDocumentNo));
         PmtActivityBudget quota = PmtActivityBudget.forTemplate(row.getTemplateNo());
         quota.setTenantNo(TENANT);
-        quota.setCurrency(CURRENCY);
+        quota.setCurrency(row.getCurrency());
         quota.setQuotaLimit(c.totalCount() == null ? null : c.totalCount().longValue());
         quota.setBudgetLimitMinor(budget(c));
         quota.setPerUserLimit(c.perUserLimit());
@@ -246,6 +247,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 .eq(PmtActivityBudget::getId, quota.getId())
                 .set(PmtActivityBudget::getQuotaLimit, c.totalCount() == null ? null : c.totalCount().longValue())
                 .set(PmtActivityBudget::getBudgetLimitMinor, budget(c))
+                .set(PmtActivityBudget::getCurrency, row.getCurrency())
                 .set(PmtActivityBudget::getPerUserLimit, c.perUserLimit())));
         saveScopes(row, c);
         return require(entityNo, row.getTemplateNo());
@@ -263,7 +265,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         t.setEntityNo(entityNo);
         t.setTitle(c.title());
         t.setFunder(PmtActivity.PLATFORM_ENTITY.equals(entityNo) ? PmtCoupon.BY_PLATFORM : PmtCoupon.BY_MERCHANT);
-        t.setCurrency(CURRENCY);
+        t.setCurrency(currencies.of(entityNo));
         t.setBenefitMode(c.benefitMode());
         t.setBenefitValue(c.benefitValue());
         t.setBenefitCapMinor(c.benefitCapMinor());

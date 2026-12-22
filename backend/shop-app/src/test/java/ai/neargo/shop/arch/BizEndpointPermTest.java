@@ -740,6 +740,7 @@ class BizEndpointPermTest {
                     put("/biz/coupons/{couponNo}/status", BizPerms.CAMPAIGN);
                     put("/biz/coupons/{couponNo}/issue", BizPerms.CAMPAIGN);
                     put("/biz/coupon-issues", BizPerms.CAMPAIGN);
+                    put("/biz/coupon/usage/list", BizPerms.CAMPAIGN);
                     // 核销的人是收银台前的店员，不是建券的老板 —— 与自提核销同一个码
                     put("/biz/coupon-redeem/{code}", BizPerms.VERIFY);
                     put("/biz/coupon-redeem", BizPerms.VERIFY);

@@ -112,6 +112,15 @@ class MemberAudienceFlowTest {
                 List.of(new CampaignPort.MerchantAmount(e, 9_000, 1, null))).total();
     }
 
+    @Test
+    @DisplayName("活动不接受点名某个会员：存下去就是一场谁也享受不到的活动")
+    void activityRejectsNamedMember() {
+        String e = entity();
+        Buyer b = buyer(e);
+        assertThatThrownBy(() -> cut(e, List.of(new AudienceItem(MemberQueryPort.AudienceItem.MEMBER, b.memberNo()))))
+                .isInstanceOf(BizException.class).hasMessage(ErrorCode.BAD_REQUEST.name());
+    }
+
     // ------------------------------------------------------------------ 打标签
 
     @Test

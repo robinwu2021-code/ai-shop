@@ -86,7 +86,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
                 for (var head : candidates) {
                     if(!seen.add(head.getActivityNo()) || !participates(head,group.merchantNo(),group.storeNo()))continue;
                     var snapshot = snapshot(head);
-                    long off = discount(snapshot.definition(), group, Instant.now());
+                    long off = discount(snapshot.definition(), group, Instant.now(), null);
                     if (off > 0 && audience(snapshot, head.getEntityNo(), userNo) && capacity(head, userNo, off)) {
                         result.add(new CampaignPort.AppliedActivity(head.getActivityNo(), group.merchantNo(),
                                 off, 1, 0L, null, snapshot.definition().name()).atStore(group.storeNo()));
@@ -138,7 +138,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
                     || head.getArchivedAt()!=null) unavailable();
             if (sub==null || !"WAIT_PAY".equals(sub.status()) || (posCurrency == null ? !Objects.equals(userNo,sub.userNo()) : userNo == null)) unavailable();
             long off=discount(snapshot.definition(), new CampaignPort.MerchantAmount(selected.merchantNo(),
-                    sub.goodsAmountMinor(),sub.goodsQuantity(),selected.storeNo()),Instant.now(),posCurrency == null ? "CNY" : posCurrency);
+                    sub.goodsAmountMinor(),sub.goodsQuantity(),selected.storeNo()),Instant.now(),posCurrency);
             if (off<=0 || off!=selected.amountMinor() || !audienceMatches) unavailable();
             // Capacity is taken in the member-marketing library under its own transaction and ledger (ActivityOrderQuota);
             // it rolls back with the order when they share a transaction, and is released by completion otherwise.
@@ -215,30 +215,26 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
                 .eq(PmtActivityParticipant::getUserNo,user));
         return p==null || b.getPerUserLimit()-p.getQuotaHeld()-p.getQuotaUsed()>0;
     }
-    /** Existing checkout has no currency context; only its actual CNY fixed-cut contract is executable. */
     private boolean participates(PmtActivity head,String entity,String store){
         if(!"BRAND".equals(head.getOwner()))return Objects.equals(head.getEntityNo(),entity);
         var owner=brandOwners==null?null:brandOwners.getIfAvailable();return owner!=null&&owner.participates(head,entity,store);
     }
 
-    public static boolean supportsDefinition(UnifiedActivityDefinition definition) {
-        return supportsDefinition(definition, "CNY");
-    }
-
-    private static boolean supportsDefinition(UnifiedActivityDefinition definition, String currency) {
+    static boolean supportsDefinition(UnifiedActivityDefinition definition, String currency) {
         return "ORDER".equals(definition.scene()) && currency.equals(definition.currency())
                 && definition.rule().tiers().isEmpty() && !definition.rule().benefits().isEmpty()
                 && definition.rule().benefits().stream().allMatch(benefit -> "CUT".equals(benefit.kind()))
                 && List.of("NONE", "AMOUNT", "QTY").contains(definition.rule().trigger().type());
     }
 
-    /** Fixed cuts are the only unified effect this adapter owns; no flash/gift/group widening. */
-    static long discount(UnifiedActivityDefinition d,CampaignPort.MerchantAmount group,Instant now) {
-        return discount(d, group, now, "CNY");
-    }
-
-    private static long discount(UnifiedActivityDefinition d, CampaignPort.MerchantAmount group, Instant now, String currency) {
-        if (!supportsDefinition(d, currency) || group.goodsAmount()<=0 || group.storeNo()==null) return 0;
+    /**
+     * Fixed cuts are the only unified effect this adapter owns; no flash/gift/group widening.
+     *
+     * @param saleCurrency 柜台收款的币种，与活动对不上就不减。线上下单没有这个事实，传空：币种在发布时已经核对过，
+     *                     2026-12-22 之前发布的一律标成 CNY，按标签拦会让它们全部停掉
+     */
+    static long discount(UnifiedActivityDefinition d, CampaignPort.MerchantAmount group, Instant now, String saleCurrency) {
+        if (!supportsDefinition(d, saleCurrency == null ? d.currency() : saleCurrency) || group.goodsAmount()<=0 || group.storeNo()==null) return 0;
         var scope=d.storeParticipationScope();
         if (!"ALL".equals(scope.mode()) && !("STORES".equals(scope.mode()) && scope.refs().contains(group.storeNo()))) return 0;
         var schedule=d.schedule();

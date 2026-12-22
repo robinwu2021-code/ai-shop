@@ -101,6 +101,17 @@ public class ReachAttribution {
                 .isNull(MbrReachLog::getOrderedAt));
     }
 
+    /** 归到某次触达的那一单退了：部分退减成交额，整单退撤销成单。没归过的单影响 0 行 */
+    void onRefunded(String entityNo, String orderNo, long amountMinor, boolean orderVoided) {
+        var change = Wrappers.<MbrReachLog>lambdaUpdate()
+                .eq(MbrReachLog::getEntityNo, entityNo)
+                .eq(MbrReachLog::getOrderedRef, orderNo);
+        reachMapper.update(null, orderVoided
+                ? change.set(MbrReachLog::getOrderedAt, null).set(MbrReachLog::getOrderedAmountMinor, null)
+                        .set(MbrReachLog::getOrderedRef, null)
+                : change.setSql("ordered_amount_minor = ordered_amount_minor - {0}", amountMinor));
+    }
+
     /** 归因窗口（毫秒）。配错了按默认，不该变成「永远算」或「永远不算」 */
     long windowMillis() {
         String raw = settingPort.get(KEY_WINDOW_DAYS, String.valueOf(DEFAULT_WINDOW_DAYS));

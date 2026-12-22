@@ -49,7 +49,7 @@ class ActivityVersionManagementTest {
                 mock(PmtActivityScopeMapper.class), mock(PmtRechargeTierMapper.class), presets, commands,
                 new ActivityRuleValidator(), mock(EntitlementScopeValidationService.class), catalog,
                 mock(ProductScopeFactsPort.class), mock(MemberQueryPort.class), new PromotionFeatureGate(props),
-                evidence, new ObjectMapper(), mock(org.springframework.transaction.PlatformTransactionManager.class));
+                evidence, new ObjectMapper(), mock(MarketingCurrency.class), mock(org.springframework.transaction.PlatformTransactionManager.class));
         var coordinator = mock(ai.neargo.shop.numbering.store.DocumentNumberCoordinator.class);
         when(coordinator.transaction(anyMap(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
         when(coordinator.findAll(any(), anyCollection())).thenReturn(Map.of());

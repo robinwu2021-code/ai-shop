@@ -81,6 +81,9 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     private final PromotionFeatureGate features;
     private final ObjectProvider<ActivityCapabilityEvidence> evidence;
     private final ObjectMapper json;
+    private final MarketingCurrency currencies;
+    /** 品牌活动连着品牌分摊规则，两边入参都还固定人民币，随品牌券迁移一起改 */
+    private static final String BRAND_CURRENCY = "CNY";
     private final org.springframework.transaction.support.TransactionTemplate memberTx;
 
     public ActivityVersionServiceImpl(ActivityMapper heads, UnifiedActivityManagementMapper writes, PmtActivityVersionMapper versions,
@@ -88,14 +91,14 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             PmtPresetTemplateMapper presets, MemberActivityCommandDeduplicator commands, ActivityRuleValidator validator,
             EntitlementScopeValidationService scopeValidation, ObjectProvider<EntitlementCatalogPort> catalog,
             ProductScopeFactsPort products, MemberQueryPort members, PromotionFeatureGate features,
-            ObjectProvider<ActivityCapabilityEvidence> evidence, ObjectMapper json,
+            ObjectProvider<ActivityCapabilityEvidence> evidence, ObjectMapper json, MarketingCurrency currencies,
             @org.springframework.beans.factory.annotation.Qualifier(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
             org.springframework.transaction.PlatformTransactionManager memberTx) {
         this.memberTx = new org.springframework.transaction.support.TransactionTemplate(memberTx);
         this.heads = heads; this.writes = writes; this.versions = versions; this.budgets = budgets; this.scopes = scopes;
         this.tiers = tiers; this.presets = presets; this.commands = commands; this.validator = validator;
         this.scopeValidation = scopeValidation; this.catalog = catalog; this.products = products;
-        this.members = members; this.features = features; this.evidence = evidence; this.json = json;
+        this.members = members; this.features = features; this.evidence = evidence; this.json = json; this.currencies = currencies;
     }
 
     @Override
@@ -306,11 +309,12 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
 
     private void requireReady(ActivityActor actor, UnifiedActivityDefinition d) {
         var preset = preset(actor, d);
-        if (!new ActivityPresetExecutionPolicy().missing(actor, d).isEmpty()) {
+        String currency = actor.brandNo() == null ? currencies.of(actor.entityNo()) : BRAND_CURRENCY;
+        if (!new ActivityPresetExecutionPolicy().missing(actor, d, currency).isEmpty()) {
             throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
         }
         // Phase one does not publish rules for executors which have not implemented this schema.
-        if ("ORDER".equals(d.scene()) && !UnifiedOrderActivityPricingServiceImpl.supportsDefinition(d)) {
+        if ("ORDER".equals(d.scene()) && !UnifiedOrderActivityPricingServiceImpl.supportsDefinition(d, currency)) {
             throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
         }
         Set<ActivityCapability> ready = new HashSet<>();

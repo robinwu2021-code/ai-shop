@@ -144,6 +144,23 @@ public final class CouponVOs {
     }
 
     /**
+     * 一笔核销：谁、哪天、用了哪张券、减了多少。
+     *
+     * @param documentNo   券号，与顾客券包里看到的一致
+     * @param phoneMasked  顾客手机号（脱敏）；没留过手机号为空
+     * @param storeNo      到店核销的门店；下单抵扣的没有记门店，为空
+     * @param operatorNo   到店核销的店员；下单抵扣为空
+     * @param amountMinor  减了多少（分）。到店兑换给的是东西，为 0
+     * @param orderNo      下单抵扣的订单；到店核销为空
+     * @param revertedAt   订单取消、券退回的时刻；没退回为空
+     */
+    public record CouponUsageVO(String usageNo, String couponNo, String title, String userCouponNo,
+                                String documentNo, String phoneMasked, String redeemMode, String storeNo,
+                                String operatorNo, int times, long amountMinor, String currency, String orderNo,
+                                long usedAt, Long revertedAt) {
+    }
+
+    /**
      * 顾客手里的一张券（下单可抵扣的那种）。
      *
      * @param expireAt 到期时刻（领取时就算好落库的那个）

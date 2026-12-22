@@ -494,6 +494,7 @@ export const marketingMock: Pick<MerchantApi,
       pushed: plan.pushable,
       skipped: plan.matched - plan.reachable,
       skips: plan.skips,
+      pending: 0,
     });
   },
 

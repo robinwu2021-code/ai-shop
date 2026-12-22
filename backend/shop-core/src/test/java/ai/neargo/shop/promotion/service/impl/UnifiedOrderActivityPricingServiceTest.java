@@ -19,9 +19,9 @@ class UnifiedOrderActivityPricingServiceTest {
     }
     @Test void quantityTriggerAndRecurringBoundaryAreEnforced() {
         var d=definition("ORDER","QTY",null,3,"CUT",100L,List.of("S1"));
-        assertEquals(0,UnifiedOrderActivityPricingServiceImpl.discount(d,new CampaignPort.MerchantAmount("M1",1000,2,"S1"),NOW));
+        assertEquals(0,UnifiedOrderActivityPricingServiceImpl.discount(d,new CampaignPort.MerchantAmount("M1",1000,2,"S1"),NOW,"CNY"));
         assertEquals(100,price(d,1000,"S1"));
-        assertEquals(0,UnifiedOrderActivityPricingServiceImpl.discount(d,new CampaignPort.MerchantAmount("M1",1000,3,"S1"),NOW.plusSeconds(3600)));
+        assertEquals(0,UnifiedOrderActivityPricingServiceImpl.discount(d,new CampaignPort.MerchantAmount("M1",1000,3,"S1"),NOW.plusSeconds(3600),"CNY"));
     }
     @Test void entitlementAndUnimplementedEffectsCannotLeakIntoOrderPricing() {
         assertEquals(0,price(definition("RECHARGE","NONE",null,null,"CUT",100L,List.of("S1")),1000,"S1"));
@@ -29,7 +29,7 @@ class UnifiedOrderActivityPricingServiceTest {
         assertEquals(0,price(definition("ORDER","GOODS",null,null,"CUT",100L,List.of("S1")),1000,"S1"));
     }
     private static long price(UnifiedActivityDefinition d,long amount,String store) {
-        return UnifiedOrderActivityPricingServiceImpl.discount(d,new CampaignPort.MerchantAmount("M1",amount,3,store),NOW);
+        return UnifiedOrderActivityPricingServiceImpl.discount(d,new CampaignPort.MerchantAmount("M1",amount,3,store),NOW,"CNY");
     }
     private static UnifiedActivityDefinition definition(String scene,String trigger,Long threshold,Integer qty,
             String benefit,Long amount,List<String> stores) {

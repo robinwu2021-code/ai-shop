@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1342** 个入口：支付 243、零售 712、餐饮 259、服务业 36、库存 46、平台与通用 46。
+共 **1343** 个入口：支付 243、零售 713、餐饮 259、服务业 36、库存 46、平台与通用 46。
 
 ## 支付（243）
 
@@ -347,9 +347,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（712）
+## 零售（713）
 
-网关判权：能提前判 447、只要求登录 183、留给入口判 82。构建：默认构建 644、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 301。
+网关判权：能提前判 448、只要求登录 183、留给入口判 82。构建：默认构建 645、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 302。
 
 ### activities（6）
 
@@ -532,6 +532,12 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/context` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizPickupController |
+
+### coupon（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/coupon/usage/list` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizCouponController |
 
 ### coupon-issues（1）
 

@@ -263,6 +263,8 @@ export interface ReachResult {
   skipped: number;
   /** 发不出去的人按原因分类。**必须显示** —— 商家选了 30 个人实发 8 个，只说「发送成功」他会以为 30 个都收到了 */
   skips: Array<{ reason: string; count: number }>;
+  /** 还没轮到的人数：人多时一次请求发不完，后台接着发。通常是 0 */
+  pending: number;
 }
 /**
  * 「我是这家店的会员」（C 端，P7）。

@@ -215,9 +215,11 @@ public class MemberLevelServiceImpl implements MemberLevelService {
     private Map<String, Integer> countOrders(String entityNo, long since, String groupBy) {
         boolean byStore = groupBy.contains("store_no");
         QueryWrapper<MbrMemberSource> q = new QueryWrapper<MbrMemberSource>()
-                .select(groupBy + ", COUNT(*) AS n")
+                // 整单退掉的那一笔记的是原订单的付款时间，在同一个窗口里抵掉
+                .select(groupBy + ", SUM(CASE WHEN source_type = '" + MbrMember.SOURCE_ORDER
+                        + "' THEN 1 ELSE -1 END) AS n")
                 .eq("entity_no", entityNo)
-                .eq("source_type", MbrMember.SOURCE_ORDER)
+                .in("source_type", MbrMember.SOURCE_ORDER, MbrMemberSource.ORDER_VOID)
                 .ge("occurred_at", since)
                 .groupBy(groupBy);
         if (byStore) {

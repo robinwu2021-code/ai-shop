@@ -3,14 +3,17 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
+import ai.neargo.shop.promotion.dto.CouponVOs.CouponUsageVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
 import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
+import ai.neargo.shop.promotion.service.CouponUsageService;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,6 +25,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestHeader;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,12 +49,14 @@ public class BizCouponController {
     private final CouponGrantService grants;
     /** 到店核销：仍是旧券链，P3 迁走 */
     private final CouponRedeemService redeemService;
+    private final CouponUsageService usages;
 
     public BizCouponController(CouponTemplateService templates, CouponGrantService grants,
-                               CouponRedeemService redeemService) {
+                               CouponRedeemService redeemService, CouponUsageService usages) {
         this.templates = templates;
         this.grants = grants;
         this.redeemService = redeemService;
+        this.usages = usages;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
@@ -103,6 +110,19 @@ public class BizCouponController {
     @GetMapping("/biz/coupon-issues")
     public List<CouponIssueVO> issues(@RequestParam(required = false) String couponNo) {
         return grants.issues(BizContext.requireMerchantNo(), couponNo);
+    }
+
+    /** 核销记录：每一笔用券，下单抵扣和到店核销都在。券详情页上只有合计 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
+    @GetMapping("/biz/coupon/usage/list")
+    public PageData<CouponUsageVO> usages(@RequestParam(required = false) String couponNo,
+                                          @RequestParam(required = false) String storeNo,
+                                          @RequestParam(required = false) Long from,
+                                          @RequestParam(required = false) Long to,
+                                          @RequestParam(defaultValue = "1") @Min(1) long page,
+                                          @RequestParam(defaultValue = "20") @Min(1) @Max(100) long size) {
+        return usages.list(BizContext.requireMerchantNo(), couponNo,
+                storeNo == null ? null : BizContext.requireStoreAccess(storeNo), from, to, page, size);
     }
 
     // ------------------------------------------------------------------ 到店核销（P6）
