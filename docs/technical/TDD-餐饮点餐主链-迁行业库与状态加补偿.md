@@ -380,6 +380,21 @@ M2 就搬归属表，这十来条联查要先拆成两次查询，到 M5 批次�
 **M2 代码部分到此做完**。留给后面的：桌空出来撤未入单会话的回调（M3）；挪批次、挪行拆事务（M4 之后）；
 建表、换库、迁数据、动作日志补写（M5）。
 
+#### 桌台改动前的业务守卫改用自己的短事务（12-22 修缺陷，已实现）
+
+- 原状：换台、并台、部分清台、改人数的桌台一步在行业库事务里调 `CheckBusinessGuardService#assertMutable`，
+  而守卫要求调用方已有交易库事务（`MANDATORY`）。行业库单独部署时没有，四个接口都回 `10500`；两库同一数据源时碰巧能过。
+- 现在：守卫新增 `admitTableChange(entity, store, check, partyChange)`，同送厨的 `admitPlacement`，
+  在预点单自己的短事务里锁行、读完放锁；先问守卫再读预点单，版本比对看到的是放行后的值。没有跨库事务。
+- 放行到预点单那一步之间预点单才被结帐或关掉的，照旧由那一步的状态复核拒绝、`recoverTableOperations` 收尾。
+- 为什么没测出来：`FoodCrossDomainDatabaseTest` 的容器没开声明式事务，守卫的 `MANDATORY` 不生效。现已打开，
+  并加三条：换台、改人数加部分清台、预点单冻结时三种改动都拒绝且两库不留痕迹；原有并台用例在修复前也变红。
+- 验证：`FoodCrossDomainDatabaseTest` 14/14；food-core 900 条（带一次性 MySQL，1 跳过）、food-web 289 条，
+  只剩 2 条失败，未改动的 v2 上同样失败，平时因缺库被跳过：
+  `FoodPrimaryDatabaseTest#nativeKitchenUsesOriginalFrozenRoutesAndDurableTransactionalServiceEvents`、
+  `DiningOrderServiceTest#nativeCartEditWinsRowLockAndStalePlacementCannotStageQuotaOrCallCore`。
+  本机整机（主库、行业库分开）先付、后付各走一遍换台、并台、部分清台、全部清台，先付另改人数，全部成功。
+
 ### M3 入桌（后端已实现，12-21 用户确认分三步）
 
 | 步 | 内容 | 状态 |
