@@ -1009,7 +1009,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (printReceiptFacts != null && sub != null && sub.getStoreNo()!=null && !sub.getStoreNo().isBlank())
             printReceiptFacts.recordPointsRefund(as,sub,receiptPlan,pointsRefundSource.inspect(as.getAfterSaleNo()));
         eventBus.publish(new OrderEvents.AfterSaleRefunded(as.getAfterSaleNo(), as.getStoreOrderNo(),
-                as.getUserNo(), cashMinor));
+                as.getUserNo(), cashMinor, sub == null ? null : sub.getEntityNo(), sub == null ? null : sub.getStoreNo(),
+                fullyRefunded, sub == null ? null : sub.getCurrency(),
+                sub == null ? null : sub.getPayAmount(), sub == null ? null : sub.getPaidAt()));
     }
 
     /** Coupons return only after all children are refunded or cancelled; points use per-refund confirmation. */

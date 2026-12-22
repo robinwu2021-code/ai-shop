@@ -16,7 +16,7 @@ GET/DELETE 的编号走查询串，写操作走 JSON body；作用域编号（�
 | AC | 内容 | 落点 |
 |---|---|---|
 | AC1 | pocket 在调、带编号的 99 个接口都有新路径，新路径与 [API 清单](API清单/README.md) 一致 | 别名表 `biz-noid-aliases.tsv`（104 行，含同一接口的两种 pocket 写法） |
-| AC2 | GET 编号取查询串；写操作取 JSON body 顶层字段（也认查询串）；`storeNo`、`entityNo` 不传取 `X-Store-No`、`X-Entity-No` | `NoIdPathAliasFilter` |
+| AC2 | GET 编号取查询串；写操作取 JSON body 顶层字段（也认查询串——12-22 已收紧成一个编号只认一处，见 [TDD-网关改写取参顺序](TDD-网关改写取参顺序.md)）；`storeNo`、`entityNo` 不传取 `X-Store-No`、`X-Entity-No` | `NoIdPathAliasFilter` |
 | AC3 | 新旧路径行为一致：认证、门店准入（路由登记、路径门店核对）、权限码、业务结果都相同；别家门店照旧拒绝 | 改写发生在安全链之前，后面看到的就是现有端点 |
 | AC4 | 缺编号或编号不合形状回 400，不往下传；`../`、`%` 进不了路径 | 编号只认 `[A-Za-z0-9_.:-]{1,64}` |
 | AC5 | 旧路径照常可用（pocket 旧版、b-app 不受影响） | 控制器一行没改 |

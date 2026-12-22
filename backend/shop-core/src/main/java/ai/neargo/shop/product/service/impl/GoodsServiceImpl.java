@@ -2,6 +2,7 @@ package ai.neargo.shop.product.service.impl;
 
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.product.service.GoodsService;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -155,7 +156,7 @@ public class GoodsServiceImpl implements GoodsService {
         }
         LambdaQueryWrapper<PrdGoods> w = Wrappers.<PrdGoods>lambdaQuery()
                 .eq(PrdGoods::getOnSale, true)
-                .eq(PrdGoods::getAuditStatus, "APPROVED");
+                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED);
         onShelf(null).accept(w);
 
         // 与 list() 同一条规矩：这里没有门店服务的商品不该出现 —— 用户看到也买不到
@@ -200,7 +201,7 @@ public class GoodsServiceImpl implements GoodsService {
         List<PrdGoods> rows = DataScopeContext.executeWithoutScope(() ->
                 goodsMapper.selectList(Wrappers.<PrdGoods>lambdaQuery()
                         .eq(PrdGoods::getOnSale, true)
-                        .eq(PrdGoods::getAuditStatus, "APPROVED")
+                        .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)
                         .in(PrdGoods::getGoodsNo, goodsNos)
                         .func(shelf)));
         if (rows.isEmpty()) {
@@ -320,7 +321,7 @@ public class GoodsServiceImpl implements GoodsService {
     public PageData<GoodsVO> list(GoodsQuery q) {
         LambdaQueryWrapper<PrdGoods> w = Wrappers.<PrdGoods>lambdaQuery()
                 .eq(PrdGoods::getOnSale, true)
-                .eq(PrdGoods::getAuditStatus, "APPROVED");
+                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED);
         onShelf(q.merchantNo()).accept(w);
 
         if (q.merchantNo() != null && !q.merchantNo().isBlank()) {
@@ -437,7 +438,7 @@ public class GoodsServiceImpl implements GoodsService {
         PrdGoods g = DataScopeContext.executeWithoutScope(() -> goodsMapper.selectOne(
                 Wrappers.<PrdGoods>lambdaQuery().select(PrdGoods::getAuditStatus)
                         .eq(PrdGoods::getGoodsNo, goodsNo).last("limit 1")));
-        if (g == null || !"APPROVED".equals(g.getAuditStatus())) {
+        if (g == null || !GoodsKinds.APPROVED.equals(g.getAuditStatus())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
     }
@@ -733,7 +734,7 @@ public class GoodsServiceImpl implements GoodsService {
         return DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
                         Wrappers.<PrdGoods>lambdaQuery()
                                 .eq(PrdGoods::getOnSale, true)
-                                .eq(PrdGoods::getAuditStatus, "APPROVED")
+                                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)
                                 .func(shelf)
                                 .like(PrdGoods::getTitle, keyword)
                                 .orderByDesc(PrdGoods::getSales)
@@ -750,7 +751,7 @@ public class GoodsServiceImpl implements GoodsService {
         return DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
                         Wrappers.<PrdGoods>lambdaQuery()
                                 .eq(PrdGoods::getOnSale, true)
-                                .eq(PrdGoods::getAuditStatus, "APPROVED")
+                                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)
                                 .func(shelf)
                                 .orderByDesc(PrdGoods::getSales)
                                 .orderByDesc(PrdGoods::getId)

@@ -305,11 +305,11 @@
         "rule_no",
         "version_no"
       ],
-      "ent_use_reversal": [
-        "reverse_no"
-      ],
       "mbr_reach_log": [
         "reach_no"
+      ],
+      "ent_usage": [
+        "usage_no"
       ]
     },
     "n_report": {
@@ -785,41 +785,6 @@
               "entity_no"
             ],
             "why": "一个主体一行，查不到就插入、靠它兜底；V224 已有"
-          }
-        ]
-      },
-      "ent_use_reversal": {
-        "add": [
-          {
-            "kind": "UNIQUE KEY",
-            "name": "uk_ent_use_reversal",
-            "columns": [
-              "tenant_no",
-              "reverse_no"
-            ],
-            "why": "按冲回号取、加锁；V492 已有"
-          },
-          {
-            "kind": "UNIQUE KEY",
-            "name": "uk_ent_use_reversal_source",
-            "columns": [
-              "tenant_no",
-              "source_type",
-              "source_no",
-              "origin_operation_no",
-              "instance_no",
-              "source_stage"
-            ],
-            "why": "同一来源同一阶段对同一张券只冲回一次；V719 已有"
-          },
-          {
-            "kind": "KEY",
-            "name": "idx_ent_use_reversal_usage",
-            "columns": [
-              "tenant_no",
-              "usage_no"
-            ],
-            "why": "按使用记录看冲回；V711 已有"
           }
         ]
       },

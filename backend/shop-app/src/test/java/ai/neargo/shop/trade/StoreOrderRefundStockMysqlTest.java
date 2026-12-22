@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.mock;
 
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
@@ -15,6 +16,7 @@ import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -22,7 +24,10 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -77,6 +82,117 @@ class StoreOrderRefundStockMysqlTest {
         refund(refunds, order, null, "T11-ONE-0001");
         assertEquals("REFUNDED|7500", state(jdbc, order));
         assertEquals("10|0", balance("S1"), "退完后可售回到建单前");
+    }
+
+    /** T2.3：按行退成的那几件当场归还；剩下的按金额退完时只还剩下的，合计回到建单前 */
+    @Test
+    void lineRefundPutsBackThoseUnitsAtOnceAndTheFullRefundOnlyTheRest() {
+        seed("S1", 10);
+        String order = sale(orders, "T23-LINE", 3);
+        pay(cash, order, 7500);
+        assertEquals("7|0", balance("S1"));
+
+        refundLine(refunds, jdbc, order, 1, "T23-LINE-0001");
+        assertEquals("COMPLETED|2500", state(jdbc, order));
+        assertEquals("8|0", balance("S1"), "按行退一件：只还这一件");
+
+        refundLine(refunds, jdbc, order, 1, "T23-LINE-0002");
+        assertEquals("COMPLETED|5000", state(jdbc, order));
+        assertEquals("9|0", balance("S1"));
+
+        refund(refunds, order, null, "T23-LINE-0003");
+        assertEquals("REFUNDED|7500", state(jdbc, order));
+        assertEquals("10|0", balance("S1"), "退完：只还剩下的一件，合计不多还");
+        assertEquals(List.of("CONFIRMED|3"), locks(order), "归还不改原锁");
+    }
+
+    /** 离线补传的单建单时没锁、付清时没扣（货已拿走，收银机另报线下卖出）：退多少都不去加库存，件数照记 */
+    @Test
+    void offlineImportedOrderNeverTookStockSoRefundsGiveNoneBack() {
+        seed("S1", 10);
+        String order = offlineSale(orders, "G26-OFFLINE", 3);
+        pay(cash, order, 7500);
+        assertEquals("10|0", balance("S1"), "补传：没扣过核心库存");
+        assertEquals(List.of(), locks(order));
+
+        refundLine(refunds, jdbc, order, 1, "G26-OFFLINE-0001");
+        assertEquals(1, jdbc.queryForObject("SELECT refunded_qty FROM ord_item WHERE store_order_no=?", Integer.class,
+                order));
+        assertEquals("10|0", balance("S1"), "按行退：没扣过就不还");
+
+        refund(refunds, order, null, "G26-OFFLINE-0002");
+        assertEquals("REFUNDED|7500", state(jdbc, order));
+        assertEquals("10|0", balance("S1"), "退完：没扣过就不还");
+    }
+
+    /*
+     * 下面三条记的是现状，不是对的结果（TDD-退款后归还补全 §2.5）：本地归还没有看这张单当初从哪里扣的。
+     * 改 StockPortImpl 时把断言换成注释里写的数。
+     */
+
+    /** 现状：占预售额度的单退完加到了现货上。对的结果：现货仍是 1，已售额度回到 0 */
+    @Test
+    void knownGapPresaleQuotaComesBackAsStockOnHand() {
+        presaleColumns();
+        jdbc.update("UPDATE prd_sku SET presale_quota=5,sold_count=0 WHERE sku_no='SKU-A'");
+        try {
+            seed("", 1);
+            String order = sale(orders, "G26-PRESALE", 3);
+            pay(cash, order, 7500);
+            assertEquals("1|0", balance(""), "现货不够，占的是预售额度");
+            assertEquals(3, soldCount());
+
+            refund(refunds, order, null, "G26-PRESALE-0001");
+            assertEquals("REFUNDED|7500", state(jdbc, order));
+            assertEquals("4|0", balance(""), "现状：多出 3 件并不存在的现货（应为 1|0）");
+            assertEquals(3, soldCount(), "现状：预售额度没退回（应为 0）");
+        } finally {
+            jdbc.update("UPDATE prd_sku SET presale_quota=0,sold_count=0 WHERE sku_no='SKU-A'");
+        }
+    }
+
+    /** 现状：从主体库存池卖出、之后启用分店库存，退完加到了分店那一行。对的结果：池子回到 10，分店仍是 5 */
+    @Test
+    void knownGapStockSoldFromThePoolComesBackToTheStoreOnceStoreStockIsOn() {
+        seed("", 10);
+        String order = sale(orders, "G26-SWITCH", 2);
+        pay(cash, order, 5000);
+        assertEquals("8|0", balance(""));
+        seed("S1", 5);
+
+        refund(refunds, order, null, "G26-SWITCH-0001");
+        assertEquals("REFUNDED|5000", state(jdbc, order));
+        assertEquals("8|0", balance(""), "现状：池子没补回（应为 10|0）");
+        assertEquals("7|0", balance("S1"), "现状：分店多了 2 件（应为 5|0）");
+    }
+
+    /** 现状：要还的那一行库存已经没了，写 0 行也当还成了。对的结果：同样不回滚退款，但要记「归还库存失败，待人工」 */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void knownGapRestoringToAMissingStockRowIsSilent(CapturedOutput output) {
+        seed("S1", 10);
+        seed("S2", 5);
+        String order = sale(orders, "G26-GONE", 2);
+        pay(cash, order, 5000);
+        jdbc.update("DELETE FROM prd_store_sku WHERE store_no='S1'");
+
+        refund(refunds, order, null, "G26-GONE-0001");
+        assertEquals("REFUNDED|5000", state(jdbc, order));
+        assertEquals("5|0", balance("S2"), "别的店不受影响");
+        assertFalse(output.getAll().contains(order + " 已退完，归还库存失败"), "现状：2 件没还到任何地方，也没有告警（应有告警）");
+    }
+
+    private int soldCount() {
+        return jdbc.queryForObject("SELECT sold_count FROM prd_sku WHERE sku_no='SKU-A'", Integer.class);
+    }
+
+    /** 装配里的 prd_sku 只有定价用到的列，这里补上预售的三列 */
+    private void presaleColumns() {
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
+                + " AND table_name='prd_sku' AND column_name='presale_quota'", Integer.class) == 0) {
+            jdbc.execute("ALTER TABLE prd_sku ADD COLUMN presale_quota INT NOT NULL DEFAULT 0,"
+                    + " ADD COLUMN sold_count INT NOT NULL DEFAULT 0, ADD COLUMN cutoff_at DATETIME NULL");
+        }
     }
 
     private void refundInPartsThenInFull(String balanceStore) {
@@ -142,6 +258,13 @@ class StoreOrderRefundStockMysqlTest {
                 null, null)).storeOrderNo();
     }
 
+    /** 断网时卖的 SKU-A（单价 2500）qty 件，联网后补传 */
+    static String offlineSale(StoreOrderService orders, String tag, int qty) {
+        return orders.importOffline(StoreOrderMysqlTest.CLERK, new StoreOrderService.OfflineImportCmd("K-" + tag,
+                "POS-" + tag, "L-" + tag, "DEV-1", "STAFF-9", Instant.now(), "TWD", 2500L * qty, null, false, null,
+                List.of(new StoreOrderService.OfflineLine("SKU-A", "紙巾", qty, 2500, 0, false, null)))).subOrderNo();
+    }
+
     static void pay(OfflineRecordService cash, String order, long amount) {
         cash.record(new OfflineRecordService.Scope("E1", "S1", "U1"), new OfflineRecordService.RecordCmd(
                 "CASH-" + UUID.randomUUID(), amount, "TWD", "CASH", order, null, null, null));
@@ -151,6 +274,15 @@ class StoreOrderRefundStockMysqlTest {
     static void refund(StoreOrderRefundService refunds, String order, Long amount, String key) {
         refunds.refund(new StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 new StoreOrderRefundService.RefundCmd(order, amount, "客人退货", key));
+    }
+
+    /** 按行退这张单（只有一行）的 qty 件，金额由后端算 */
+    static StoreOrderRefundService.RefundResult refundLine(StoreOrderRefundService refunds, JdbcTemplate jdbc,
+            String order, int qty, String key) {
+        long item = jdbc.queryForObject("SELECT id FROM ord_item WHERE store_order_no=?", Long.class, order);
+        return refunds.refund(new StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
+                new StoreOrderRefundService.RefundCmd(order, null, "客人退货", key,
+                        List.of(new StoreOrderRefundService.LineQty(item, qty))));
     }
 
     /** 订单状态|已退金额 */

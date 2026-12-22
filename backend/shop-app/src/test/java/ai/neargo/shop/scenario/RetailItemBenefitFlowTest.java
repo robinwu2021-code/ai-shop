@@ -109,9 +109,9 @@ class RetailItemBenefitFlowTest {
                 Long.class, order)).isEqualTo(900);
         assertThat(jdbc.queryForObject("select price from ord_item where pay_group_no=?", Long.class, order))
                 .isEqualTo(700);
-        assertThat(jdbc.queryForObject("select amount_minor from pmt_apply where order_no=? and promo_no=?",
+        assertThat(jdbc.queryForObject("select amount_minor from ent_usage where source_order_no=? and activity_no=?",
                 Long.class, order, act)).isZero();
-        assertThat(jdbc.queryForObject("select budget_minor from pmt_apply where order_no=? and promo_no=?",
+        assertThat(jdbc.queryForObject("select budget_minor from pmt_reservation where source_no=? and activity_no=?",
                 Long.class, order, act)).isEqualTo(900);
         campaigns.commitItemBenefits("U-R01", order,
                 List.of(new CampaignPort.ItemBenefitUse(goods, "M0001", false, act, 900)));

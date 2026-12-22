@@ -191,14 +191,14 @@ public final class WorkOrderCoordinator {
                         full,
                         canonicalHash);
         if (succeeded(op)) { return result(op); }
-        if (op != null && "REJECTED".equals(op.getPhase())) { throw BizException.of(ErrorCode.CONFLICT); }
+        if (op != null && BtyReceptionOperation.REJECTED.equals(op.getPhase())) { throw BizException.of(ErrorCode.CONFLICT); }
         if (op == null) {
             PreparedWorkOrderScope prepared;
             BtyAppointment observed;
             try {
                 observed = scoped(entity, store, number);
                 AppointmentPersistence.require(observed.getVersion().equals(req.expectedRevision())
-                        && "ARRIVED".equals(observed.getStatus()) && observed.getCheckedInAt() != null);
+                        && BtyAppointment.ARRIVED.equals(observed.getStatus()) && observed.getCheckedInAt() != null);
                 prepared = preparation.fromAppointment(observed);
             } catch (BizException stale) {
                 return completedOpenOrThrow(
@@ -485,7 +485,7 @@ public final class WorkOrderCoordinator {
         AppointmentPersistence.require("OPEN_WORK_ORDER".equals(op.getAction())
                 && List.of("BAPI-052", "BAPI-054").contains(op.getEndpoint()));
         if (succeeded(op)) { return result(op); }
-        AppointmentPersistence.require(!"REJECTED".equals(op.getPhase()));
+        AppointmentPersistence.require(!BtyReceptionOperation.REJECTED.equals(op.getPhase()));
         try {
             if (op.getAppointmentNo() != null) {
                 return resumeAppointment(entity, store, actor, op.getAppointmentNo(), op);
@@ -515,12 +515,12 @@ public final class WorkOrderCoordinator {
         return openPrepared(observed, actor, op, prepared, original.openingRevision());
     }
     /**
-     * 开工单分三步（ADR-068：预约在门店交易库；工单、服务执行与接待操作在行业库）。
+     * 开工单分三步，三个事务先后提交（预约、工单、接待操作都在行业库）。
      * <ol>
-     *   <li>行业事务：在接待操作上预留工单号（只做一次），并预检这些预约明细上没有孤儿任务；</li>
-     *   <li>交易事务：锁预约、校验，把预留的号记到预约上；已经记过就跳过校验。走入单在这一步之后越过
+     *   <li>在接待操作上预留工单号（只做一次），并预检这些预约明细上没有孤儿任务；</li>
+     *   <li>锁预约、校验，把预留的号记到预约上；已经记过就跳过校验。走入单在这一步之后越过
      *       服务开始时间的，撤销预约上的标记，接待操作记成「需要重新排期」；</li>
-     *   <li>行业事务：按这个号建工单、任务、上下文、开单提交，并把接待操作记成成功——同一个事务。</li>
+     *   <li>按这个号建工单、任务、上下文、开单提交，并把接待操作记成成功——同一个事务。</li>
      * </ol>
      * 任何一步失败都可以重跑本方法：接待操作带着预留的号，预约上的标记与它一致就直接补第三步；
      * 工单表一预约一张的唯一约束兜住重复。
@@ -532,7 +532,7 @@ public final class WorkOrderCoordinator {
         var reserved = steps.update(op, locked -> {
             AppointmentPersistence.require(sameOperation(op, locked));
             if (succeeded(locked)) { return new Claim(result(locked), null); }
-            AppointmentPersistence.require(!"REJECTED".equals(locked.getPhase()));
+            AppointmentPersistence.require(!BtyReceptionOperation.REJECTED.equals(locked.getPhase()));
             if (locked.getWorkOrderNo() == null) {
                 var items = prepared.frozen().items().stream().map(item -> item.appointmentItemNo())
                         .filter(Objects::nonNull).distinct().toList();
@@ -557,7 +557,7 @@ public final class WorkOrderCoordinator {
     /** 第一步的结果：要么已经有最终结果，要么拿到了预留的工单号。 */
     private record Claim(WorkOrderVO done, String workOrderNo) { }
     private enum Mark { MARKED, RESCHEDULE }
-    /** 第二步：交易事务里只碰预约；接待操作在行业库，这里只读不写。 */
+    /** 第二步：只写预约；接待操作这里只读不写。 */
     private Mark markAppointment(BtyAppointment observed, String actor, BtyReceptionOperation op,
             PreparedWorkOrderScope prepared, long revision, String workOrderNo) {
         boolean walkIn = "RECEIVE_WALK_IN".equals(op.getAction());
@@ -618,7 +618,7 @@ public final class WorkOrderCoordinator {
         var root = db.lock(observed);
         var evidence = prepared.frozen().holdEvidence();
         AppointmentPersistence.require(root != null
-                && root.getVersion() == revision && "ARRIVED".equals(root.getStatus())
+                && root.getVersion() == revision && BtyAppointment.ARRIVED.equals(root.getStatus())
                 && root.getCheckedInAt() != null && (walkIn || now().isBefore(root.getEndAt()))
                 && Objects.equals(root.getHoldNo(), observed.getHoldNo())
                 && Objects.equals(root.getStartAt(), observed.getStartAt())
@@ -666,7 +666,7 @@ public final class WorkOrderCoordinator {
         var root = new BtyWorkOrder(); root.setEntityNo(scope.entityNo()); root.setStoreNo(scope.storeNo());
         root.setWorkOrderNo(op.getWorkOrderNo()); root.setAppointmentNo(op.getAppointmentNo());
         root.setCustomerRef(prepared.identity().kind() + ":" + prepared.identity().reference());
-        root.setStatus("OPEN");
+        root.setStatus(BtyWorkOrder.OPEN);
         root.setScopeRevision(1L); root.setScopeFrozen(false); orders.insert(root);
         List<TaskReference> refs = new ArrayList<>();
         for (int i = 0; i < prepared.frozen().items().size(); i++) {
@@ -696,18 +696,18 @@ public final class WorkOrderCoordinator {
         submission.setStoreNo(scope.storeNo()); submission.setWorkOrderNo(root.getWorkOrderNo());
         submission.setSubmissionNo(BizKey.next("BTSU"));
         submission.setAction("OPEN");
-        submission.setStatus("RECEIVED");
+        submission.setStatus(BtyServiceSubmission.STATUS_RECEIVED);
         submission.setRequestKeyHash(op.getDerivedKeyHash());
         String draft = db.json.writeValueAsString(new OpenSubmissionDraft(1, 1, hash, prepared.identity(), refs));
         submission.setFrozenCommand(draft); submission.setPayloadHash(IdempotencyScope.requestHash(draft));
         submissions.insert(submission);
-        var result = new WorkOrderVO(root.getWorkOrderNo(), root.getAppointmentNo(), 1, "OPEN",
-                submission.getSubmissionNo(), "UNBOUND", op.getOperationNo(), "SUCCEEDED",
+        var result = new WorkOrderVO(root.getWorkOrderNo(), root.getAppointmentNo(), 1, BtyWorkOrder.OPEN,
+                submission.getSubmissionNo(), "UNBOUND", op.getOperationNo(), BtyReceptionOperation.SUCCEEDED,
                 refs.stream().map(TaskReference::taskNo).toList(), prepared.frozen().items()
                         .getFirst().serviceStartAt());
-        op.setPhase("SUCCEEDED"); op.setWorkOrderNo(root.getWorkOrderNo());
+        op.setPhase(BtyReceptionOperation.SUCCEEDED); op.setWorkOrderNo(root.getWorkOrderNo());
         op.setResult(db.json.writeValueAsString("RECEIVE_WALK_IN".equals(op.getAction())
-                ? new WalkInVO(op.getOperationNo(), "SUCCEEDED", op.getAppointmentNo(), result,
+                ? new WalkInVO(op.getOperationNo(), BtyReceptionOperation.SUCCEEDED, op.getAppointmentNo(), result,
                         db.json.readValue(op.getFrozenPayload(), WalkInPayload.class).selectedStartAt(), null)
                 : result));
         steps.save(op);
@@ -844,7 +844,7 @@ public final class WorkOrderCoordinator {
         }
     }
 
-    private boolean succeeded(BtyReceptionOperation op) { return op != null && "SUCCEEDED".equals(op.getPhase()); }
+    private boolean succeeded(BtyReceptionOperation op) { return op != null && BtyReceptionOperation.SUCCEEDED.equals(op.getPhase()); }
     private WorkOrderVO result(BtyReceptionOperation op) {
         if ("RECEIVE_WALK_IN".equals(op.getAction())) {
             return db.json.readValue(op.getResult(), WalkInVO.class).workOrder();
@@ -867,7 +867,7 @@ public final class WorkOrderCoordinator {
     }
     private void reject(BtyReceptionOperation op) {
         steps.update(op, row -> {
-            row.setPhase("REJECTED");
+            row.setPhase(BtyReceptionOperation.REJECTED);
             row.setFailureCode("CONFLICT");
             steps.save(row);
             return null;

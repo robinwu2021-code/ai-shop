@@ -11,6 +11,11 @@ import lombok.Setter;
 @Setter
 @TableName("rsv_booking_unit")
 public class RsvBookingUnit extends BaseEntity {
+    /** 单元状态：预留 → 确认 → 开工时消耗；没消耗的释放。 */
+    public static final String HELD = "HELD";
+    public static final String CONFIRMED = "CONFIRMED";
+    public static final String CONSUMED = "CONSUMED";
+    public static final String RELEASED = "RELEASED";
     private String entityNo;
     private String unitNo;
     private String holdNo;

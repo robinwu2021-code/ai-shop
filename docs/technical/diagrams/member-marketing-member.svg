@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1230 464" width="1230" height="464" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
 <title>S1 S2 S5 顾客成为会员，付款后更新档案</title>
-<desc>线上订单付款后会入会并累计消费。到店门店订单付清只发事件，会员模块没有订阅，所以到店消费不进档案。退款两条线都不冲减。</desc>
+<desc>线上、柜台、餐饮、美业付清都发同一个事件，会员由同一个消费者入会并累计；门店退款和售后退款冲减。</desc>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker></defs>
 <rect width="1230" height="464" fill="#ffffff"/>
 <text x="16" y="26" font-size="15" font-weight="600" fill="#1b1f27">S1 S2 S5 顾客成为会员，付款后更新档案</text>
@@ -30,14 +30,14 @@
 <path d="M1111 139 L1111 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
 <path d="M191 231 L191 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
 <path d="M559 231 L559 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
-<path d="M743 231 L743 261" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
-<path d="M927 231 L927 261" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M743 231 L743 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M927 231 L927 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
 <path d="M1111 231 L1111 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
 <path d="M375 231 L375 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
 <path d="M296 302 L283 302 L283 384 L270 384" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
 <path d="M191 323 L191 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
 <path d="M559 323 L559 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
-<path d="M743 323 L743 353" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M743 323 L743 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
 <path d="M1111 323 L1111 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
 <rect x="112" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="191.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">店员录入手机号</text>
@@ -63,14 +63,14 @@
 <text x="375.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">member-code/resolve</text>
 <text x="375.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">识别不等于授权扣款</text>
 <rect x="480" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
-<text x="559.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">MemberEventPort</text>
-<text x="559.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">onOrderPaid</text>
-<rect x="664" y="169" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="559.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">STORE_ORDER_PAID</text>
+<text x="559.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">和到店单同一个事件</text>
+<rect x="664" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="743.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">STORE_ORDER_PAID</text>
-<text x="743.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">事件里没有会员号</text>
-<rect x="848" y="169" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="743.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">带顾客号、付款时间</text>
+<rect x="848" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="927.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">退款事件</text>
-<text x="927.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">门店与售后各发一个</text>
+<text x="927.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">带付清信息，先到也行</text>
 <rect x="1032" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="1111.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">guest-registration</text>
 <text x="1111.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">内部接口</text>
@@ -83,12 +83,12 @@
 <rect x="480" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="559.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">入会并累计</text>
 <text x="559.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">按订单号只计一次</text>
-<rect x="664" y="261" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<rect x="664" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="743.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">到店消费入档</text>
-<text x="743.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">没有订阅方</text>
-<rect x="848" y="261" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="743.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">同一个消费者</text>
+<rect x="848" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="927.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">冲减消费</text>
-<text x="927.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">没有代码</text>
+<text x="927.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">按退款单号只冲一次</text>
 <rect x="1032" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="1111.0" y="297" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">临客认领转会员</text>
 <rect x="112" y="353" width="158" height="62" rx="8" fill="#E8F0FB" stroke="#2F5F9E" stroke-width="1"/>

@@ -35,6 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationContext;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -624,6 +625,36 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
         });
     }
 
+    /** 到店绑定失败、钱已经付了：恢复任务补绑，补不上的隔 5 分钟再试；绑上之后柜台收不了第二次。 */
+    @Test
+    void recoveryBindsThePaidOrderThatFailedToBindAtArrival() {
+        business().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String submission = creates.getFirst().clientOrderNo();
+            paid(context, "SO1", 2000);
+            String frozen = sql.queryForObject("SELECT frozen_command FROM bty_service_submission", String.class);
+            sql.update("UPDATE bty_service_submission SET frozen_command='[]'");
+            var opened = arrive(context, booked.appointmentNo());
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isZero();
+
+            observedAgo(submission, Duration.ofMinutes(6));
+            runRecoveryJob(context);
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isZero();
+            sql.update("UPDATE bty_service_submission SET frozen_command=? WHERE submission_no=?", frozen, submission);
+            // 刚试过，这一轮不挑
+            runRecoveryJob(context);
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isZero();
+
+            observedAgo(submission, Duration.ofMinutes(6));
+            runRecoveryJob(context);
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding WHERE submission_no=? AND binding_revision=1",
+                    submission)).isEqualTo(2);
+            assertThatThrownBy(() -> resubmit(context, opened.workOrderNo(), "SALE", opened.taskNos()))
+                    .isInstanceOf(BizException.class);
+            assertThat(creates).hasSize(1);
+        });
+    }
+
     @Test
     void arrivalBindsOnlyMatchingItems() {
         business().run(context -> {
@@ -982,11 +1013,6 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
         return new Split(booked.appointmentNo(), opened, first, bound, second, other);
     }
 
-    /** 各时段桶里还约着的份数合计。 */
-    int reserved() {
-        return count("SELECT COALESCE(SUM(held_qty+confirmed_qty),0) FROM rsv_resource_bucket");
-    }
-
     /** 第一项已完工、第二项还没开工时整单退款：作废第二项的同时工单收尾，能关单；重复的退款事件不再动它。 */
     @Test
     void refundAfterTheRestIsDoneFinishesTheWorkOrder() {
@@ -1112,6 +1138,55 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
             refundLookupFailure = new IllegalStateException("retail down");
             startAt(context, opened.workOrderNo(), taskAt(1), 1);
             assertThat(taskStatus(taskAt(1))).isEqualTo("IN_SERVICE");
+        });
+    }
+
+    /** 通知比零售记份数早到（刷卡退款抢先回报）：恢复任务 5 分钟后复查，退掉的那项作废、时段放出。 */
+    @Test
+    void recoveryVoidsTheLineWhoseNoticeCameBeforeItsQuantity() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            String submission = creates.getFirst().clientOrderNo();
+            paid(context, order, 2000);
+            arrive(context, booked.appointmentNo());
+            partRefundNotice(context, order, 2000);
+            retailRefundsPieceOf(order, taskAt(2));
+            assertThat(taskStatus(taskAt(2))).isEqualTo("PENDING");
+
+            observedAgo(submission, Duration.ofMinutes(6));
+            refundLookupFailure = new IllegalStateException("retail down");
+            runRecoveryJob(context);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("PENDING");
+            refundLookupFailure = null;
+            // 刚查过，这一轮不挑
+            runRecoveryJob(context);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("PENDING");
+
+            observedAgo(submission, Duration.ofMinutes(6));
+            runRecoveryJob(context);
+            assertThat(List.of(taskStatus(taskAt(1)), taskStatus(taskAt(2)))).containsExactly("PENDING", "VOIDED");
+            assertThat(unitStatuses(taskAt(2))).containsExactly("RELEASED");
+            assertThat(tradeState(order)).isEqualTo(TradeState.PAID);
+        });
+    }
+
+    /** 退款通知丢了、其余都已做完的门店现价单：恢复任务作废退掉的那项，工单随之收尾。 */
+    @Test
+    void recoveryFinishesTheWorkOrderWhenTheRefundNoticeIsLost() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            finishAt(context, opened.workOrderNo(), taskAt(1), 20);
+            retailRefundsPieceOf(order, taskAt(2));
+
+            observedAgo(creates.getFirst().clientOrderNo(), Duration.ofMinutes(6));
+            runRecoveryJob(context);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("VOIDED");
+            assertServiceFinished(opened);
         });
     }
 

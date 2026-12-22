@@ -305,7 +305,7 @@
 | 设计 | 实现 | 偏差 |
 |---|---|---|
 | §2.2 `mbr_member` 范围两列 | `V779__mbr_member_scope.sql`（加列、回填）；两份测试库重出；`MbrMember#scopeType/scopeNo` | 旧主链里 `scope_no` 还是可空（回填后非空、加唯一键是 §2.7 第 6 步） |
-| §2.7 第 1 步现场脚本 | `deploy/ume/v2-166-release/64-member-scope-expand.sql`，README 登记为未执行 | 面向按设计 DDL 建的库（两列已在），所以是回填加改列，不是加列；列不在时的备用语句在文末 |
+| §2.7 第 1 步现场脚本 | `deploy/ume/v2-166-release/64-member-scope-expand.sql`，`.61` 已于 2026-12-22 执行 | 面向按设计 DDL 建的库（两列已在），所以是回填加改列，不是加列；列不在时的备用语句在文末 |
 | §2.4 `MemberRows` | `member/mapper/MemberRows.java`：`ofEntity`、`entityRows`、`ofScope`、`everyScope`、`updateOfEntity`、`updateEveryScope`、`entityNos`、`ENTITY`、`ENTITY_SQL` | 多一个 `entityNos()`（定级任务取有会员的主体号） |
 | §2.4 逐处清单 | `MemberServiceImpl`、`MemberQueryPortImpl`、`AudienceResolver`、`MemberTagServiceImpl`、`MemberReachServiceImpl`、`ReachAttribution`、`MemberLevelServiceImpl`、`MemberCodeResolveServiceImpl`、`OpsMemberServiceImpl` 全部改用 `MemberRows`；`MemberMappers` 两条注解 SQL、`CustomerReportingServiceImpl#memberWhere`、`MemberScopeServiceImpl` 三处手写 SQL 加 `ENTITY_SQL` | `MemberScopeServiceImpl#linkLegacy` 按号读旧会员那一处也加了主体条件（清单里原来只列了两处）；`CustomerReportingServiceImpl#relatedStores` 的三条语句改成各自直接带 `memberWhere`，好让守卫逐条认得出 |
 | §2.4 `create` 写范围 | `MemberServiceImpl#create` 写 `ENTITY` 与 `scope_no=entityNo` | — |

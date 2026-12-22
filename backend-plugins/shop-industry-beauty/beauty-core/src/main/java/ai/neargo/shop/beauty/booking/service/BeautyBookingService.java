@@ -64,9 +64,9 @@ import tools.jackson.databind.ObjectMapper;
  */
 public class BeautyBookingService implements BeautyBooking {
     private static final Duration HOLD_TTL = Duration.ofSeconds(900);
-    private static final Set<String> STATUS_RELEASABLE = Set.of("HELD", "CONFIRMED");
+    private static final Set<String> STATUS_RELEASABLE = Set.of(RsvBooking.HELD, RsvBooking.CONFIRMED);
     /** 已确认、还没整单结束：可以单独放掉或追加一个项目。 */
-    private static final Set<String> STATUS_WORKING = Set.of("CONFIRMED", "IN_USE");
+    private static final Set<String> STATUS_WORKING = Set.of(RsvBooking.CONFIRMED, RsvBooking.IN_USE);
 
     private final BookingTables tables;
     private final RsvPlatformJoin platform;
@@ -105,7 +105,7 @@ public class BeautyBookingService implements BeautyBooking {
             rejectPast(frozen, now);
             var facts = lockRoots(scope, Set.of(), resourcesOf(frozen), true);
             var admitted = admit(scope, frozen, facts, null, true);
-            insertHold(scope, source, facts, admitted, now, holdNo, "HELD", null);
+            insertHold(scope, source, facts, admitted, now, holdNo, RsvBooking.HELD, null);
             return success(scope, holdNo);
         });
     }
@@ -117,14 +117,14 @@ public class BeautyBookingService implements BeautyBooking {
             var frozen = ResourcePlanCodec.decode(frozenPlan);
             Instant now = clock.instant();
             var held = lockTarget(scope, source, target.holdNo());
-            if (!"HELD".equals(held.getStatus()) || !current(held) || held.getExecutionStartedAt() != null
+            if (!RsvBooking.HELD.equals(held.getStatus()) || !current(held) || held.getExecutionStartedAt() != null
                     || held.getExpiresAt() == null || !held.getExpiresAt().isAfter(utc(now))) {
                 throw new Rejected("HOLD_NOT_LIVE");
             }
             requireVersion(held, target);
             var facts = lockRoots(scope, Set.of(), resourcesOf(frozen), true);
             var plan = admit(scope, frozen, facts, null, false);
-            verifyUnits(scope, held.getHoldNo(), plan, "HELD");
+            verifyUnits(scope, held.getHoldNo(), plan, RsvBookingUnit.HELD);
             for (var demand : plan.buckets()) {
                 var bucket = one(tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
                         utc(demand.startAt())));
@@ -150,16 +150,16 @@ public class BeautyBookingService implements BeautyBooking {
             Instant now = clock.instant();
             rejectPast(frozen, now);
             var old = lockTarget(scope, source, previous.holdNo());
-            if (!"CONFIRMED".equals(old.getStatus()) || !current(old) || old.getExecutionStartedAt() != null) {
+            if (!RsvBooking.CONFIRMED.equals(old.getStatus()) || !current(old) || old.getExecutionStartedAt() != null) {
                 throw unavailable();
             }
             requireVersion(old, previous);
-            var oldUnits = liveUnits(scope, old.getHoldNo(), "CONFIRMED");
+            var oldUnits = liveUnits(scope, old.getHoldNo(), RsvBookingUnit.CONFIRMED);
             var facts = lockRoots(scope, resourcesOfUnits(oldUnits), resourcesOf(frozen), true);
             // 平台先释放再按真实余量判；这里把旧占用自己的确认量记回来试算，拒绝时一行未写
             var plan = admit(scope, frozen, facts, old.getHoldNo(), true);
-            releaseHold(scope, source, old, oldUnits, "RELEASED", "RESCHEDULED", holdNo, now);
-            insertHold(scope, source, facts, plan, now, holdNo, "CONFIRMED", old.getHoldNo());
+            releaseHold(scope, source, old, oldUnits, RsvBooking.RELEASED, "RESCHEDULED", holdNo, now);
+            insertHold(scope, source, facts, plan, now, holdNo, RsvBooking.CONFIRMED, old.getHoldNo());
             return success(scope, holdNo);
         });
     }
@@ -176,7 +176,7 @@ public class BeautyBookingService implements BeautyBooking {
             }
             requireVersion(hold, target);
             var facts = lockRoots(scope, Set.of(), resourcesOf(added), true);
-            insertUnits(scope, facts, admit(scope, added, facts, null, true), hold.getHoldNo(), "CONFIRMED");
+            insertUnits(scope, facts, admit(scope, added, facts, null, true), hold.getHoldNo(), RsvBookingUnit.CONFIRMED);
             return success(scope, hold.getHoldNo());
         });
     }
@@ -194,7 +194,7 @@ public class BeautyBookingService implements BeautyBooking {
             requireVersion(hold, target);
             var units = liveUnits(scope, hold.getHoldNo(), hold.getStatus());
             lockRoots(scope, resourcesOfUnits(units), Set.of(), false);
-            releaseHold(scope, source, hold, units, "RELEASED", reason, null, clock.instant());
+            releaseHold(scope, source, hold, units, RsvBooking.RELEASED, reason, null, clock.instant());
             return success(scope, hold.getHoldNo());
         });
     }
@@ -222,14 +222,14 @@ public class BeautyBookingService implements BeautyBooking {
             requireTarget(target);
             Instant now = clock.instant();
             var hold = lockTarget(scope, source, target.holdNo());
-            if (!"HELD".equals(hold.getStatus()) || !current(hold) || hold.getExecutionStartedAt() != null
+            if (!RsvBooking.HELD.equals(hold.getStatus()) || !current(hold) || hold.getExecutionStartedAt() != null
                     || hold.getExpiresAt() == null || hold.getExpiresAt().isAfter(utc(now))) {
                 throw new Rejected("HOLD_NOT_EXPIRED");
             }
             requireVersion(hold, target);
-            var units = liveUnits(scope, hold.getHoldNo(), "HELD");
+            var units = liveUnits(scope, hold.getHoldNo(), RsvBookingUnit.HELD);
             lockRoots(scope, resourcesOfUnits(units), Set.of(), false);
-            releaseHold(scope, source, hold, units, "EXPIRED", "EXPIRED", null, now);
+            releaseHold(scope, source, hold, units, RsvBooking.EXPIRED, "EXPIRED", null, now);
             return success(scope, hold.getHoldNo());
         });
     }
@@ -242,8 +242,8 @@ public class BeautyBookingService implements BeautyBooking {
             var frozen = ResourcePlanCodec.decode(frozenPlan);
             var item = itemOf(frozen, itemNo);
             var hold = lockTarget(scope, source, target.holdNo());
-            boolean first = "CONFIRMED".equals(hold.getStatus()) && hold.getExecutionStartedAt() == null;
-            if (!first && !"IN_USE".equals(hold.getStatus()) || !current(hold)) {
+            boolean first = RsvBooking.CONFIRMED.equals(hold.getStatus()) && hold.getExecutionStartedAt() == null;
+            if (!first && !RsvBooking.IN_USE.equals(hold.getStatus()) || !current(hold)) {
                 throw unavailable();
             }
             requireVersion(hold, target);
@@ -260,7 +260,7 @@ public class BeautyBookingService implements BeautyBooking {
                             .min(Instant::compareTo).orElseThrow(),
                     plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
                             .max(Instant::compareTo).orElseThrow());
-            verifyUnits(scope, hold.getHoldNo(), plan, "CONFIRMED");
+            verifyUnits(scope, hold.getHoldNo(), plan, RsvBookingUnit.CONFIRMED);
             requireFree(scope, hold.getHoldNo(), item, plan, facts, now);
             for (var demand : plan.buckets()) {
                 if (!isOpen(scope, demand.resourceNo(), demand.startAt())) {
@@ -570,7 +570,7 @@ public class BeautyBookingService implements BeautyBooking {
             if (!required.contains(resource)) {
                 continue;
             }
-            if (!exact || active && (!"ACTIVE".equals(rows.getFirst().getStatus())
+            if (!exact || active && (!RsvResource.ACTIVE.equals(rows.getFirst().getStatus())
                     || rows.getFirst().getOpenOccupationNo() != null)) {
                 throw new Rejected("RESOURCE_UNAVAILABLE");
             }
@@ -590,7 +590,7 @@ public class BeautyBookingService implements BeautyBooking {
 
     private RsvBooking lockInUse(Scope scope, Source source, Target target) {
         var hold = lockTarget(scope, source, target.holdNo());
-        if (!"IN_USE".equals(hold.getStatus()) || !current(hold)) {
+        if (!RsvBooking.IN_USE.equals(hold.getStatus()) || !current(hold)) {
             throw unavailable();
         }
         requireVersion(hold, target);
@@ -625,7 +625,7 @@ public class BeautyBookingService implements BeautyBooking {
     /** 计划计入时段桶并逐条写占用单元；{@code status} 是 HELD 或 CONFIRMED。 */
     private void insertUnits(Scope scope, Map<String, Fact> facts, Plan plan, String holdNo, String status) {
         Map<Slot, String> bucketNos = new HashMap<>();
-        boolean held = "HELD".equals(status);
+        boolean held = RsvBookingUnit.HELD.equals(status);
         for (var demand : plan.buckets()) {
             var slot = new Slot(demand.resourceNo(), demand.startAt());
             var fact = facts.get(slot.resource());
@@ -681,13 +681,13 @@ public class BeautyBookingService implements BeautyBooking {
 
     private List<RsvBookingUnit> confirmedUnits(Scope scope, String holdNo) {
         return tables.units().selectByHold(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo).stream()
-                .filter(unit -> "CONFIRMED".equals(unit.getStatus())).toList();
+                .filter(unit -> RsvBookingUnit.CONFIRMED.equals(unit.getStatus())).toList();
     }
 
     /** 放掉占用里没开始的确认单元（占用本身的状态不动）；锁占用行之后再锁资源根。 */
     private void releaseUnstarted(Scope scope, String holdNo, List<RsvBookingUnit> units, LocalDateTime at) {
         lockRoots(scope, resourcesOfUnits(units), Set.of(), false);
-        releaseUnits(scope, holdNo, "CONFIRMED", units, at);
+        releaseUnits(scope, holdNo, RsvBookingUnit.CONFIRMED, units, at);
     }
 
     /** 桶按（资源、桶号）排序逐个扣，单元置 RELEASED；{@code status} 是这些单元现在的状态。 */
@@ -702,7 +702,7 @@ public class BeautyBookingService implements BeautyBooking {
             buckets.merge(new BucketKey(unit.getResourceNo(), unit.getBucketNo()), (long) unit.getQty(),
                     Math::addExact);
         }
-        boolean held = "HELD".equals(status);
+        boolean held = RsvBookingUnit.HELD.equals(status);
         for (var bucket : buckets.entrySet()) {
             one(tables.buckets().release(scope.tenantNo(), scope.entityNo(), bucket.getKey().resource(),
                     bucket.getKey().number(), bucket.getValue(), held, status));
@@ -720,7 +720,7 @@ public class BeautyBookingService implements BeautyBooking {
         if (rows.isEmpty() || rows.size() > CapacityProjection.MAX_ROWS) {
             throw unavailable();
         }
-        var live = rows.stream().filter(row -> !"RELEASED".equals(row.getStatus()) || row.getReleasedAt() == null)
+        var live = rows.stream().filter(row -> !RsvBookingUnit.RELEASED.equals(row.getStatus()) || row.getReleasedAt() == null)
                 .toList();
         for (var row : live) {
             if (!status.equals(row.getStatus()) || row.getReleasedAt() != null || row.getConsumedAt() != null
@@ -799,7 +799,7 @@ public class BeautyBookingService implements BeautyBooking {
 
     private boolean isOpen(Scope scope, String resource, Instant start) {
         return tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), resource, utc(start)).stream()
-                .map(RsvResourceBucket::getStatus).toList().equals(List.of("OPEN"));
+                .map(RsvResourceBucket::getStatus).toList().equals(List.of(RsvResourceBucket.OPEN));
     }
 
     // ---------------------------------------------------------------- 读表

@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.service.impl;
 
 import static ai.neargo.shop.product.policy.GoodsKinds.APPROVED;
+import static ai.neargo.shop.product.policy.GoodsKinds.REJECTED;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -23,8 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 /** 平台处置（与旧 {@code forceOff / platformSuspendGoods / platformOfflineStore / platformRestoreStore} 同口径）。 */
 @Service
 public class OpsGoodsGovernServiceImpl implements OpsGoodsGovernService {
-
-    private static final String REJECTED = "REJECTED";
 
     private final GoodsWriteSupport writes;
     private final GoodsMapper goods;

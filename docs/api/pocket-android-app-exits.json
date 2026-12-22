@@ -182,6 +182,16 @@
           "/biz/payment/terminal-profile"
         ]
       ]
+    },
+    {
+      "commit": "2060f6c6769bdb60f923c815f8afa86085e466d5",
+      "source": "android/feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineRealtime.kt",
+      "endpoints": [
+        [
+          "POST",
+          "/biz/realtime/stream"
+        ]
+      ]
     }
   ]
 }

@@ -53,11 +53,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
     /** 10409 明细：班表与这位技师在别的门店的班表重叠（或时刻落在夏令时切换上），预约引擎展不开。 */
     public static final String SCHEDULE_OVERLAP = "SCHEDULE_OVERLAP";
     private static final String STAFF = BeautyBooking.Type.STAFF.name();
-    private static final String ACTIVE = "ACTIVE";
-    private static final String INACTIVE = "INACTIVE";
     private static final String WEEKLY = "WEEKLY";
-    private static final String VERIFIED = "VERIFIED";
-    private static final String REVOKED = "REVOKED";
     /** 到点还没开工的预约（顾客迟到）也算未完成：往回看这么久。 */
     private static final Duration LATE = Duration.ofDays(1);
     /** 引擎一次最多展开这么长的班表。 */
@@ -135,7 +131,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
             var row = lockPhysical(entity, store, request.resourceNo());
             AppointmentPersistence.require(row.getVersion() == request.expectedRevision());
             var since = liveSince();
-            int allowed = ACTIVE.equals(request.status()) ? request.capacity() : 0;
+            int allowed = RsvResource.ACTIVE.equals(request.status()) ? request.capacity() : 0;
             // 已约的最高一格加上正在用的，宁可多拦：开工时两者可能碰在一起
             if (buckets.peakReserved(BeautyTenant.NO, entity, row.getResourceNo(), since)
                     + segments.openQuantity(BeautyTenant.NO, entity, row.getResourceNo()) > allowed) {
@@ -183,7 +179,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
             var booked = units.liveSlots(BeautyTenant.NO, entity, store, row.getResourceNo(), liveSince());
             var before = uncovered(entity, store, row, booked, false);
             for (var old : weekly(entity, store, row)) {
-                old.setStatus(INACTIVE);
+                old.setStatus(RsvScheduleRule.INACTIVE);
                 AppointmentPersistence.require(rules.updateById(old) == 1);
             }
             request.rules().forEach(rule -> insertRule(row, store, zone, rule));
@@ -237,7 +233,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
         value.setEndMinute(end);
         value.setEndDayOffset(end > start ? 0 : 1);
         value.setValidFrom(LocalDate.ofInstant(clock.instant(), zone).minusDays(1));
-        value.setStatus(ACTIVE);
+        value.setStatus(RsvScheduleRule.ACTIVE);
         rules.insert(value);
     }
 
@@ -246,7 +242,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
         return rules.selectList(Wrappers.<RsvScheduleRule>lambdaQuery()
                 .eq(RsvScheduleRule::getTenantNo, BeautyTenant.NO).eq(RsvScheduleRule::getEntityNo, entity)
                 .eq(RsvScheduleRule::getStoreNo, store).eq(RsvScheduleRule::getResourceNo, row.getResourceNo())
-                .eq(RsvScheduleRule::getRuleType, WEEKLY).eq(RsvScheduleRule::getStatus, ACTIVE)
+                .eq(RsvScheduleRule::getRuleType, WEEKLY).eq(RsvScheduleRule::getStatus, RsvScheduleRule.ACTIVE)
                 .orderByAsc(RsvScheduleRule::getStartMinute, RsvScheduleRule::getId));
     }
 
@@ -282,7 +278,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
                     throw conflict(BOOKINGS_AFFECTED);
                 }
                 for (var skill : removed) {
-                    skill.setStatus(REVOKED);
+                    skill.setStatus(RsvPersonnelSkill.REVOKED);
                     AppointmentPersistence.require(skills.updateById(skill) == 1);
                 }
             }
@@ -297,7 +293,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
                 skill.setStoreNo(store);
                 skill.setGoodsNo(goods);
                 skill.setValidFrom(utcNow());
-                skill.setStatus(VERIFIED);
+                skill.setStatus(RsvPersonnelSkill.VERIFIED);
                 skill.setVerifiedBy(actor);
                 skills.insert(skill);
             }
@@ -345,7 +341,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
         row.setResourceType(type);
         row.setName(name);
         row.setCapacity(capacity);
-        row.setStatus(ACTIVE);
+        row.setStatus(RsvResource.ACTIVE);
         row.setVersion(0L);
         return row;
     }

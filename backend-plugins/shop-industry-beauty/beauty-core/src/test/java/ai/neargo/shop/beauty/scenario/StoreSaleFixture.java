@@ -384,4 +384,26 @@ abstract class StoreSaleFixture extends SourceFixture {
                 "K-STEP-" + minute);
         flow.completeTask("E", "S", "A", workOrderNo, task, taskRevision(task), "K-DONE-" + minute);
     }
+
+    /** 时段容量账被改坏：占用引擎放时段时报错。 */
+    void breakSlots() {
+        sql.update("UPDATE rsv_resource_bucket SET held_qty=held_qty+100, confirmed_qty=confirmed_qty-100"
+                + " WHERE confirmed_qty>0");
+    }
+
+    void repairSlots() {
+        sql.update("UPDATE rsv_resource_bucket SET held_qty=held_qty-100, confirmed_qty=confirmed_qty+100"
+                + " WHERE held_qty>=100");
+    }
+
+    /** 资源容量上还占着多少。 */
+    int reserved() {
+        return count("SELECT COALESCE(SUM(held_qty+confirmed_qty),0) FROM rsv_resource_bucket");
+    }
+
+    /** 还占着时段的单元按服务项数。 */
+    int reservedUnits() {
+        return count("SELECT COUNT(DISTINCT SUBSTRING_INDEX(source_line_ref,':',1)) FROM rsv_booking_unit"
+                + " WHERE released_at IS NULL");
+    }
 }

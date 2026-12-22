@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "零售任务 T2.6：后端已合入，由 Pocket 收银机接入（零售任务清单 §23.4），本仓库的旧 b-app 不接。",
+  "plan": "docs/technical/TDD-零售小票并入打印任务.md",
+  "contract": "docs/api/print-ticket.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/零售-任务清单.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/print/ticket/list",
+      "task": "T2.6"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/print/ticket/print",
+      "task": "T2.6"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/print/ticket/reprint",
+      "task": "T2.6"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/print/ticket/local/report",
+      "task": "T2.6"
+    }
+  ]
+}

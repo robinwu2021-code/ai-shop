@@ -52,7 +52,7 @@ public interface ActivityPricingService {
 
     /**
      * 这一单当时用上了哪些优惠（订单详情要显示依据）。
-     * **读 `pmt_apply` 那几行，不按现在的规则重算** —— 规则可能早就改了。
+     * **读使用记录（`ent_usage`）那几行，不按现在的规则重算** —— 规则可能早就改了。
      */
     java.util.List<CampaignPort.AppliedDiscount> appliedOf(String orderNo);
 
@@ -82,7 +82,7 @@ public interface ActivityPricingService {
      * {@code hasQuotaLeft} 也就永远为真 —— 「限量 100 份」等于不限。
      *
      * <p>与 {@link #commit} 同一口径：<b>带条件的累加</b>（{@code quota_used + qty <= quota}），抢不到不抛、
-     * 照样记一行标 {@code QUOTA_OVERRUN}；扣中的每一份记一行 {@code pmt_apply}（金额 0 —— 优惠在价里，
+     * 照样记一行标 {@code QUOTA_OVERRUN}；扣中的记一行 {@code ent_usage}（份数照实记、金额 0 —— 优惠在价里，
      * 不进订单优惠额），取消订单时 {@link #release} 按行退。同一单同一活动重复调用不重复扣。
      *
      * @param qty 份数。份 = 单（「份数」的界面口径），调用方一单一个活动传 1

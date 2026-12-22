@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade;
 
+import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
@@ -67,6 +69,23 @@ class GenericIndustryFulfillmentGuardTest {
                 mock(UserQueryPort.class),bus); service.setStatusWriter(writer);
         assertThatThrownBy(() -> service.complete("SUB","actor","已核销")).isInstanceOf(BizException.class);
         verifyNoInteractions(writer,bus);
+    }
+    /** 核销台凭 serviceStoreNo 放行服务单；行业单给了它，扫码会从「找不到」变成抛错，批量里还会连累别的单 */
+    @Test void onlyRetailStoreVerifyOrdersNameTheirServiceStore() {
+        var service=new FulfillmentQueryPortImpl(subs,mock(OrderItemMapper.class),mock(OrderStatusLogMapper.class),
+                mock(UserQueryPort.class),bus);
+        var sub=child(); sub.setFulfillment(Fulfillments.STORE_VERIFY);
+        when(subs.selectOne(any())).thenReturn(sub);
+        for (String caller : new String[]{null, Caller.RETAIL}) {
+            sub.setCaller(caller);
+            assertThat(service.findByVerifyCode("246810").orElseThrow().serviceStoreNo()).isEqualTo("S");
+        }
+        for (String caller : new String[]{Caller.BEAUTY, Caller.FOOD}) {
+            sub.setCaller(caller);
+            assertThat(service.findByVerifyCode("246810").orElseThrow().serviceStoreNo()).isNull();
+        }
+        sub.setCaller(Caller.RETAIL); sub.setFulfillment(Fulfillments.EXPRESS);
+        assertThat(service.findByVerifyCode("246810").orElseThrow().serviceStoreNo()).isNull();
     }
     @Test void legacyPickupWithoutSourceKeepsExistingCompletionBehavior() {
         var sub=child(); sub.setInventoryLifecycleVersion(2); sub.setRequireBuyerConfirm(0);

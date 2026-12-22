@@ -68,8 +68,6 @@ class PlatformActivityFlowTest {
         for (String no : made) {
             jdbc.update("delete from pmt_activity_scope where owner_type='ENROLLMENT' and owner_no in "
                     + "(select enrollment_no from pmt_enrollment where activity_no=?)", no);
-            jdbc.update("delete from pmt_enrollment_goods where enrollment_no in "
-                    + "(select enrollment_no from pmt_enrollment where activity_no=?)", no);
             jdbc.update("delete from pmt_enrollment where activity_no=?", no);
             jdbc.update("delete from pmt_activity where activity_no=?", no);
         }
@@ -79,7 +77,7 @@ class PlatformActivityFlowTest {
     // ---------------------------------------------------------------- 用例
 
     @Test
-    @DisplayName("★★★ 报名 → 通过占预算 → 买家下单：满减照减，平台那一半落进 discount_platform，pmt_apply 按出资方两行（AC-16）")
+    @DisplayName("★★★ 报名 → 通过占预算 → 买家下单：满减照减，平台那一半落进 discount_platform，使用记录按出资方两行（AC-16）")
     void platformShareIsBookedToPlatform() throws Exception {
         PlatformActivityVO a = publish(5000, 100_000L);
         var e = service.enroll(ENTITY, a.activityNo(), new EnrollCommand(List.of(GOODS), 2));
@@ -90,8 +88,10 @@ class PlatformActivityFlowTest {
         assertThat(jdbc.queryForObject("select enroll_reserved_minor from pmt_activity where activity_no=?",
                 Long.class, a.activityNo())).as("通过即占预算").isEqualTo(2000L);
 
-        // A versioned submission must keep pricing the original goods even if the legacy copy drifts.
-        jdbc.update("UPDATE pmt_enrollment_goods SET goods_no=? WHERE enrollment_no=?", "STALE", e.enrollmentNo());
+        assertThat(jdbc.queryForList("select ref_no from pmt_activity_scope where owner_type='ENROLLMENT' and owner_no=?",
+                String.class, e.enrollmentNo())).as("报名的商品只记在范围表").containsExactly(GOODS);
+        assertThat(jdbc.queryForObject("select count(*) from pmt_enrollment_goods where enrollment_no=?", Integer.class,
+                e.enrollmentNo())).isZero();
         startNow(a.activityNo());
         String orderNo = buy(login(phone()), GOODS, SKU, 3);   // 3 × 49.80 = 149.40，满 100 减 20
         Map<String, Object> sub = subOf(orderNo);
@@ -101,7 +101,7 @@ class PlatformActivityFlowTest {
         assertThat(((Number) sub.get("discount_merchant")).longValue()).isEqualTo(1000L);
 
         List<Map<String, Object>> applies = jdbc.queryForList(
-                "select funder, amount_minor from pmt_apply where order_no=? and promo_no=? order by funder",
+                "select funder, amount_minor from ent_usage where source_order_no=? and activity_no=? order by funder",
                 orderNo, a.activityNo());
         assertThat(applies).hasSize(2);
         assertThat(applies.get(0).get("funder")).isEqualTo("MERCHANT");
@@ -118,11 +118,10 @@ class PlatformActivityFlowTest {
         service.review(e.enrollmentNo(), true, null, "OP-1");
         startNow(a.activityNo());
 
-        jdbc.update("UPDATE pmt_enrollment SET scope_version_no=NULL WHERE enrollment_no=?", e.enrollmentNo());
         String orderNo = buy(login(phone()), GOODS, SKU, 1);   // 49.80 < 100，报名的货不够门槛
         assertThat(((Number) subOf(orderNo).get("discount_platform")).longValue())
                 .as("★ 报名的货只有 49.8 元，不该凑别的货去够满 100").isZero();
-        assertThat(jdbc.queryForObject("select count(*) from pmt_apply where order_no=? and promo_no=?",
+        assertThat(jdbc.queryForObject("select count(*) from ent_usage where source_order_no=? and activity_no=?",
                 Integer.class, orderNo, a.activityNo())).isZero();
         String qualifyingOrder = buy(login(phone()), GOODS, SKU, 3);
         assertThat(((Number) subOf(qualifyingOrder).get("discount_platform")).longValue()).isEqualTo(1000L);

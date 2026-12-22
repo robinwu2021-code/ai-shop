@@ -10,7 +10,7 @@ CREATE TABLE `mbr_member` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `member_no` varchar(32) NOT NULL COMMENT '会员号，会员关系的业务唯一编号',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '所属商家主体号；同一人在同一主体下各门店算一个会员',
-  `scope_type` varchar(16) NOT NULL COMMENT '会员范围类型：ENTITY 按主体 / BRAND 按品牌 / STORE 按门店（某店自己的往来与分层）',
+  `scope_type` varchar(16) NOT NULL DEFAULT 'ENTITY' COMMENT '会员范围类型：ENTITY 按主体 / BRAND 按品牌 / STORE 按门店（某店自己的往来与分层）',
   `scope_no` varchar(32) NOT NULL COMMENT '范围对象编号：主体号、品牌号或门店号，与 scope_type 对应',
   `person_no` varchar(32) NOT NULL COMMENT '平台人档号（平台基础库）；不存 user_no 与手机号，需要时从人档取',
   `status` varchar(10) DEFAULT NULL COMMENT '会员状态：LEAD 线索（不可触达、不进受众）/ ACTIVE 正常 / BLOCKED 被商家拉黑',
@@ -65,7 +65,7 @@ CREATE TABLE `mbr_member_source` (
   `activity_no` varchar(32) DEFAULT NULL COMMENT '因哪场活动进来的（含裂变活动）',
   `is_first` tinyint NOT NULL COMMENT '是否为该会员的首次来源',
   `occurred_at` datetime(3) NOT NULL COMMENT '发生时间',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -84,7 +84,7 @@ CREATE TABLE `mbr_member_source` (
 
 CREATE TABLE `mbr_store_profile` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `store_profile_no` varchar(32) NOT NULL COMMENT '门店档案号',
   `customer_no` varchar(32) NOT NULL COMMENT '顾客的可信人档号',
   `store_no` varchar(32) NOT NULL COMMENT '门店号',
@@ -155,7 +155,7 @@ CREATE TABLE `mbr_tag` (
   `tag_type` varchar(8) NOT NULL COMMENT '标签类型：SYS 系统计算（不可改名、合并、手打）/ MCH 商家自建',
   `status` varchar(10) NOT NULL COMMENT '状态：ACTIVE 启用 / DISABLED 停用 / MERGED 已并入别的标签',
   `merged_into` varchar(64) DEFAULT NULL COMMENT 'MERGED 时指向的目标标签号',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -176,7 +176,7 @@ CREATE TABLE `mbr_member_tag` (
   `tag_type` varchar(8) NOT NULL COMMENT '标签类型：SYS 系统 / MCH 商家',
   `tagged_by` varchar(32) DEFAULT NULL COMMENT '打标签的人，SYS 标签为空',
   `tagged_at` datetime(3) NOT NULL COMMENT '打标签时间',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -199,7 +199,7 @@ CREATE TABLE `mbr_segment` (
   `is_current` tinyint DEFAULT 1 COMMENT '当前版本为 1，历史版本为空（空值不进唯一键）',
   `last_count` int NOT NULL COMMENT '上次算出的人数，仅作展示，发券与触达前当场重算',
   `counted_at` datetime(3) DEFAULT NULL COMMENT '上次计数时间',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -214,7 +214,7 @@ CREATE TABLE `mbr_segment` (
 
 CREATE TABLE `mbr_brand_audience_snapshot` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `snapshot_no` varchar(32) NOT NULL COMMENT '人群快照号',
   `management_no` varchar(32) NOT NULL COMMENT '商户集团号（mch_group），连锁所属的集团',
   `brand_no` varchar(32) NOT NULL COMMENT '品牌号',
@@ -241,7 +241,7 @@ CREATE TABLE `mbr_brand_audience_snapshot` (
 
 CREATE TABLE `pmt_command_dedup` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `operation_kind` varchar(64) NOT NULL COMMENT '指令类型，如 ACTIVITY_PUBLISH、ACTIVITY_STATUS、ACTIVITY_OPS_STOP',
   `request_key` varchar(64) NOT NULL COMMENT '调用方重试键',
   `payload_hash` char(64) NOT NULL COMMENT '同键请求内容校验',
@@ -282,7 +282,7 @@ CREATE TABLE `mbr_setting` (
   `entity_no` varchar(64) NOT NULL COMMENT '商家主体号',
   `member_scope` varchar(16) DEFAULT NULL COMMENT '会员经营口径：ENTITY 按主体（默认）/ STORE 按门店，只改展示与分层口径，可随时切换',
   `auto_join_on_order` tinyint DEFAULT NULL COMMENT '下单是否自动入会',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -426,6 +426,7 @@ CREATE TABLE `pmt_activity_scope` (
   `included` tinyint NOT NULL DEFAULT 1 COMMENT '1 纳入；卡券模板范围可取 0 排除',
   `sort_no` int NOT NULL DEFAULT 0 COMMENT '同一对象版本内的展示顺序',
   `audience_fact_ref` varchar(64) DEFAULT NULL COMMENT '仅 SEGMENT：人群快照号（mbr_brand_audience_snapshot），不再内嵌分群条件快照',
+  `rule_snapshot` json NULL COMMENT '发布当时的人群规则快照，仅 AUDIENCE 维度有值',
   `activity_version_no` varchar(64) DEFAULT NULL COMMENT '报名当时可核实的平台活动发布版本，其他所属类型为空',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
@@ -435,8 +436,12 @@ CREATE TABLE `pmt_activity_scope` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_owner_scope` (`tenant_no`, `owner_type`, `owner_no`, `version_no`, `scope_dimension`, `scope_kind`, `ref_no`),
-  KEY `ix_scope_target` (`tenant_no`, `scope_dimension`, `scope_kind`, `ref_no`, `owner_type`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='适用范围：活动、卡券模板、活动报名共用（.61 另留过渡列 activity_no/enrollment_no/entity_no/rule_snapshot，待 contract）';
+  KEY `ix_scope_target` (`tenant_no`, `scope_dimension`, `scope_kind`, `ref_no`, `owner_type`),
+  CONSTRAINT `ck_scope_activity_version` CHECK (`activity_version_no` IS NULL OR `owner_type` = 'ENROLLMENT'),
+  CONSTRAINT `ck_scope_all` CHECK (`scope_kind` <> 'ALL' OR `ref_no` = '*'),
+  CONSTRAINT `ck_scope_included` CHECK (`included` = 1 OR (`owner_type` = 'ENT_TEMPLATE' AND `included` = 0)),
+  CONSTRAINT `ck_scope_owner` CHECK ((`owner_type` = 'ACTIVITY' AND ((`scope_dimension` = 'TARGET' AND `scope_kind` IN ('ALL', 'STORE', 'CATEGORY', 'GOODS')) OR (`scope_dimension` = 'AUDIENCE' AND `scope_kind` IN ('TAG', 'LEVEL', 'SOURCE', 'SEGMENT', 'NON_MEMBER')))) OR (`owner_type` = 'ENT_TEMPLATE' AND `scope_dimension` = 'TARGET' AND `scope_kind` IN ('ALL', 'STORE', 'BRAND_STORES', 'CATEGORY', 'GOODS', 'SKU')) OR (`owner_type` = 'ENROLLMENT' AND `scope_dimension` = 'TARGET' AND `scope_kind` = 'GOODS'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='适用范围：活动、卡券模板、活动报名共用（.61 另留过渡列 activity_no/enrollment_no/entity_no，待 contract）';
 
 CREATE TABLE `pmt_enrollment` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -453,7 +458,7 @@ CREATE TABLE `pmt_enrollment` (
   `reviewed_at` datetime(3) DEFAULT NULL COMMENT '审核结论时间',
   `reject_reason` varchar(255) DEFAULT NULL COMMENT '驳回原因',
   `scope_version_no` varchar(64) DEFAULT NULL COMMENT '选品对应的报名提交修订号',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -484,7 +489,7 @@ CREATE TABLE `pmt_group` (
   `pickup_no` varchar(32) DEFAULT NULL COMMENT '成团范围：自提点',
   `initiator_user_no` varchar(32) DEFAULT NULL COMMENT 'C 端发起人；为空表示商家开的团',
   `notified_at` datetime(3) DEFAULT NULL COMMENT '成团或失败通知发送时间，空 = 未发',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -505,7 +510,7 @@ CREATE TABLE `pmt_group_member` (
   `nickname` varchar(64) DEFAULT NULL COMMENT '参团时的昵称快照',
   `joined_at` datetime(3) NOT NULL COMMENT '参团时间',
   `sub_order_no` varchar(32) DEFAULT NULL COMMENT '参团付款的子订单号，付款成功才落行',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -558,16 +563,16 @@ CREATE TABLE `pmt_reservation` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `reservation_no` varchar(32) NOT NULL COMMENT '预留号',
-  `reservation_type` varchar(16) DEFAULT NULL COMMENT '预留类型：ACTIVITY 活动参与 / SV_ISSUE 储值发行额度 / ENT_SALE 付费卡券售卖',
+  `reservation_type` varchar(16) DEFAULT NULL COMMENT '预留类型：ACTIVITY 活动参与 / ORDER_ACT 订单用活动 / SV_ISSUE 储值发行额度 / ENT_SALE 付费卡券售卖',
   `source_type` varchar(24) DEFAULT NULL COMMENT '来源业务类型：ORDER 订单 / RECHARGE 充值 / CLAIM 领取',
   `source_no` varchar(32) DEFAULT NULL COMMENT '来源业务单号（订单号、充值单号等）',
-  `source_snapshot` json NULL COMMENT '来源身份快照（订单行、单件序号等）',
+  `source_snapshot` json NULL COMMENT '来源身份快照（订单行、单件序号等）；ORDER_ACT 存柜台算价当时的活动规则',
   `activity_no` varchar(32) DEFAULT NULL COMMENT '活动号',
   `version_no` varchar(32) DEFAULT NULL COMMENT '活动规则版本号',
   `template_no` varchar(32) DEFAULT NULL COMMENT '卡券模板号，ENT_SALE 时有值；取消先到时可为空',
   `template_version_no` varchar(32) DEFAULT NULL COMMENT '卡券模板版本号',
   `tier_no` varchar(32) DEFAULT NULL COMMENT '储值档位（储值卡模板版本）',
-  `quota_no` varchar(32) DEFAULT NULL COMMENT '占用的额度号（pmt_quota）',
+  `quota_no` varchar(32) DEFAULT NULL COMMENT '占用的额度号（pmt_quota）；ORDER_ACT 的旧模型活动存活动号，平台活动存报名号，超发没占额度为空串',
   `user_no` varchar(32) DEFAULT NULL COMMENT '受益用户',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '商家主体号',
   `store_no` varchar(32) DEFAULT NULL COMMENT '参与门店',
@@ -664,6 +669,7 @@ CREATE TABLE `ent_issue_batch` (
   `activity_ref` varchar(64) DEFAULT NULL COMMENT '因哪场活动发的（活动号）',
   `segment_no` varchar(32) DEFAULT NULL COMMENT '发给哪个人群',
   `audience_fact_ref` varchar(64) DEFAULT NULL COMMENT '可信受众快照号（mbr_brand_audience_snapshot 等）',
+  `audience_snapshot` json NULL COMMENT '定向发放当时的受众条件快照',
   `planned_count` int DEFAULT NULL COMMENT '计划发放数',
   `issued_count` int DEFAULT NULL COMMENT '已发放数',
   `skipped_count` int DEFAULT NULL COMMENT '资格跳过数（已达上限、线索会员、已退订、券已发完）',
@@ -857,14 +863,14 @@ CREATE TABLE `ent_use_intent` (
 
 CREATE TABLE `ent_usage` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `usage_no` varchar(32) DEFAULT NULL COMMENT '使用记录号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `usage_no` varchar(32) NOT NULL COMMENT '使用记录号',
   `usage_type` varchar(16) DEFAULT NULL COMMENT '记录类型：USE 使用 / REVERSAL 回补（订单取消或售后恢复）',
   `promo_type` varchar(16) DEFAULT NULL COMMENT '优惠来源：ACTIVITY 活动优惠 / ENTITLEMENT 卡券（券、次卡、储值）',
   `activity_no` varchar(32) DEFAULT NULL COMMENT '命中的活动号，ACTIVITY 时有值',
   `activity_version_no` varchar(32) DEFAULT NULL COMMENT '命中的活动版本号',
   `instance_no` varchar(32) DEFAULT NULL COMMENT '使用的卡券实例号，ENTITLEMENT 时有值',
-  `operation_no` varchar(32) DEFAULT NULL COMMENT '原使用意图号',
+  `operation_no` varchar(32) DEFAULT NULL COMMENT '原使用意图号；ACTIVITY 时是预留号（pmt_reservation）',
   `origin_usage_no` varchar(32) DEFAULT NULL COMMENT 'REVERSAL 时指向的原使用记录',
   `after_sale_no` varchar(32) DEFAULT NULL COMMENT 'REVERSAL 时对应的售后单号',
   `user_no` varchar(32) DEFAULT NULL COMMENT '使用人',
@@ -873,7 +879,7 @@ CREATE TABLE `ent_usage` (
   `store_name` varchar(100) DEFAULT NULL COMMENT '发生时的门店名快照',
   `asset_kind` varchar(24) DEFAULT NULL COMMENT '资产类别：ORDER_COUPON / STORE_EXCHANGE / PAID_CARD / STORED_VALUE，活动优惠为空',
   `title` varchar(100) DEFAULT NULL COMMENT '项目摘要',
-  `redeem_mode` varchar(16) DEFAULT NULL COMMENT '使用方式：ORDER 下单抵扣 / STORE_CODE 到店核销',
+  `redeem_mode` varchar(16) DEFAULT NULL COMMENT '使用方式：ORDER 下单抵扣 / POS_ORDER 柜台抵扣 / STORE_CODE 到店核销 / QUOTA_OVERRUN 名额已满仍成交',
   `units` int DEFAULT NULL COMMENT '核销次数（回补为恢复次数）',
   `amount` bigint DEFAULT NULL COMMENT '抵扣金额：储值支付额或优惠额，兑换类为 0',
   `currency` varchar(8) DEFAULT NULL COMMENT '金额币种',
@@ -894,39 +900,12 @@ CREATE TABLE `ent_usage` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_usage` (`tenant_no`, `usage_no`),
+  KEY `ix_usage_order` (`tenant_no`, `source_order_no`),
   KEY `ix_store_usage` (`tenant_no`, `entity_no`, `store_no`, `occurred_at`),
   KEY `ix_usage_legacy_instance` (`tenant_no`, `user_no`, `legacy_instance_no`, `occurred_at`, `usage_no`),
   KEY `ix_user_usage` (`tenant_no`, `user_no`, `store_no`, `asset_kind`, `occurred_at`, `usage_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='使用记录：这一单用了哪项优惠或哪张卡券、抵了多少';
-
-CREATE TABLE `ent_use_reversal` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户',
-  `reverse_no` varchar(64) NOT NULL COMMENT '反向操作号',
-  `usage_no` varchar(64) DEFAULT NULL COMMENT '原成功使用明细',
-  `payload_hash` char(64) DEFAULT NULL COMMENT '原命令摘要',
-  `command_snapshot` json DEFAULT NULL COMMENT '不可变回补来源与决策',
-  `origin_operation_no` varchar(64) DEFAULT NULL COMMENT '原成功使用',
-  `instance_no` varchar(64) DEFAULT NULL COMMENT '原用户券',
-  `source_type` varchar(16) DEFAULT NULL COMMENT '来源类型 ORDER_CANCEL / AFTER_SALE',
-  `source_no` varchar(64) DEFAULT NULL COMMENT '订单取消取订单号，售后退款取售后号',
-  `source_stage` varchar(16) DEFAULT NULL COMMENT '通常为 RETURN；同一售后先记金额、后整单退结时另记 CLOSURE，保留原金额凭证',
-  `after_sale_no` varchar(64) DEFAULT NULL COMMENT '权威售后号，订单取消时为空',
-  `source_decision_no` varchar(64) DEFAULT NULL COMMENT '源补偿决策',
-  `units` int DEFAULT NULL COMMENT '本次恢复使用次数',
-  `discount_amount` bigint DEFAULT NULL COMMENT '原优惠的本次回补归属',
-  `occurred_at` datetime(3) DEFAULT NULL COMMENT '实际应用时间',
-  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_ent_use_reversal` (`tenant_no`, `reverse_no`),
-  UNIQUE KEY `uk_ent_use_reversal_source` (`tenant_no`, `source_type`, `source_no`, `origin_operation_no`, `instance_no`, `source_stage`),
-  KEY `idx_ent_use_reversal_usage` (`tenant_no`, `usage_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单券逐笔冲回。部分冲回先累计折扣，累计达到原分摊金额时才恢复剩余可恢复次数。';
 
 CREATE TABLE `sv_issuer` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -1012,7 +991,7 @@ CREATE TABLE `mbr_reach_task` (
   `sent_at` datetime(3) NOT NULL COMMENT '发送时间',
   `stats_until` datetime(3) NOT NULL COMMENT '统计截止时间（发送时间 + 归因窗口），过后数字不再变',
   `operator_no` varchar(32) DEFAULT NULL COMMENT '发起人',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -1040,7 +1019,7 @@ CREATE TABLE `mbr_reach_log` (
   `ordered_at` datetime(3) DEFAULT NULL COMMENT '收到后 7 天内首次下单时间',
   `ordered_amount` bigint DEFAULT NULL COMMENT '归到这次触达的那一单的实付',
   `ordered_ref` varchar(64) DEFAULT NULL COMMENT '归到这次触达的订单号',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -1063,7 +1042,7 @@ CREATE TABLE `mkt_attribution` (
   `source` varchar(16) NOT NULL COMMENT '来源：SHARE 分享 / SCAN 扫码 / SEARCH 搜索 等',
   `rule_version_no` varchar(32) DEFAULT NULL COMMENT '判定时使用的归因规则版本号',
   `expire_at` datetime(3) NOT NULL COMMENT '归因窗口结束时间，默认 30 天',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -1108,9 +1087,9 @@ CREATE TABLE `mkt_attribution_rule` (
   `window_days` int NOT NULL DEFAULT 30 COMMENT '归属有效天数',
   `conflict_policy` varchar(16) NOT NULL DEFAULT 'OVERWRITE' COMMENT '冲突策略：KEEP_FIRST / OVERWRITE / ASK_USER',
   `new_user_factors` varchar(32) NOT NULL DEFAULT 'DEVICE,PHONE' COMMENT '新用户判定因子，逗号分隔',
-  `created_at` datetime NOT NULL COMMENT '创建时间',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
-  `updated_at` datetime NOT NULL COMMENT '更新时间',
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 正常 / 1 已删除',
@@ -1145,7 +1124,7 @@ CREATE TABLE `pmt_brand_cost_rule` (
 
 CREATE TABLE `pmt_brand_cost_source` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `source_type` varchar(16) NOT NULL COMMENT '来源类型：ACTIVITY 品牌活动优惠 / COUPON 品牌券核销',
   `source_no` varchar(32) NOT NULL COMMENT '来源编号（使用记录号或活动号）',
   `resource_version` varchar(32) NOT NULL COMMENT '来源资源（活动或券模板）的版本',
@@ -1168,7 +1147,7 @@ CREATE TABLE `pmt_brand_cost_source` (
 
 CREATE TABLE `sv_account` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `account_no` varchar(64) NOT NULL COMMENT '稳定账户号',
   `user_no` varchar(64) DEFAULT NULL COMMENT '已绑定用户引用，可空',
   `customer_no` varchar(64) DEFAULT NULL COMMENT '储值顾客引用，可空以兼容旧账户',
@@ -1199,7 +1178,7 @@ CREATE TABLE `sv_account` (
 
 CREATE TABLE `sv_lot` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `lot_no` varchar(64) NOT NULL COMMENT '批次号',
   `account_no` varchar(64) NOT NULL COMMENT '储值账户号',
   `recharge_no` varchar(64) DEFAULT NULL COMMENT '来源充值号',
@@ -1232,7 +1211,7 @@ CREATE TABLE `sv_lot` (
 
 CREATE TABLE `sv_recharge` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `recharge_no` varchar(64) NOT NULL COMMENT '充值号',
   `request_id` varchar(64) DEFAULT NULL COMMENT '创建幂等键',
   `payload_hash` char(64) DEFAULT NULL COMMENT '校验重复请求内容',
@@ -1292,7 +1271,7 @@ CREATE TABLE `sv_recharge` (
 
 CREATE TABLE `sv_voucher` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `voucher_no` varchar(64) NOT NULL COMMENT '凭证号',
   `account_no` varchar(64) NOT NULL COMMENT '所属账户',
   `account_seq` bigint NOT NULL COMMENT '账户内账序',
@@ -1324,7 +1303,7 @@ CREATE TABLE `sv_voucher` (
 
 CREATE TABLE `sv_entry` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `voucher_no` varchar(64) NOT NULL COMMENT '所属入账凭证',
   `lot_no` varchar(64) NOT NULL COMMENT '对应余额批次',
   `principal_delta_amount` bigint DEFAULT NULL COMMENT '该批次本金变化',
@@ -1342,7 +1321,7 @@ CREATE TABLE `sv_entry` (
 
 CREATE TABLE `sv_hold_allocation` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `operation_no` varchar(64) NOT NULL COMMENT '统一使用意向号',
   `lot_no` varchar(64) NOT NULL COMMENT '原充值批次号',
   `principal_amount` bigint DEFAULT NULL COMMENT '本次冻结本金',
@@ -1364,7 +1343,7 @@ CREATE TABLE `sv_hold_allocation` (
 
 CREATE TABLE `sv_posting_line` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `voucher_no` varchar(64) NOT NULL COMMENT '储值凭证号',
   `line_no` int NOT NULL COMMENT '凭证内稳定行号',
   `pool` varchar(16) DEFAULT NULL COMMENT '本金 PRINCIPAL 或赠金 BONUS',

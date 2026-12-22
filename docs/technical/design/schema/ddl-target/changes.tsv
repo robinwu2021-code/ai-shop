@@ -417,9 +417,6 @@ n_member	ent_instance	uk_grant_unit	T7.4	名为 uk_ 的普通索引改成唯一�
 n_member	ent_instance	uk_instance	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, instance_no)
 n_member	ent_ledger	uk_asset_seq	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, instance_no, asset_seq)
 n_member	ent_ledger	uk_ent_entry	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entry_no)
-n_member	ent_use_reversal	uk_ent_use_reversal	T7.4	补唯一键		UNIQUE KEY (tenant_no, reverse_no)；按冲回号取、加锁；V492 已有
-n_member	ent_use_reversal	uk_ent_use_reversal_source	T7.4	补唯一键		UNIQUE KEY (tenant_no, source_type, source_no, origin_operation_no, instance_no, source_stage)；同一来源同一阶段对同一张券只冲回一次；V719 已有
-n_member	ent_use_reversal	idx_ent_use_reversal_usage	T7.4	补索引		KEY (tenant_no, usage_no)；按使用记录看冲回；V711 已有
 n_member	sv_issuer	uk_sv_issuer_version	T7.4	补唯一键		UNIQUE KEY (tenant_no, issuer_no, version_no)；一个发行方的每一版一行；按发行方取各版也走它
 n_member	sv_issuer	uk_sv_issuer_version_no	T7.4	补唯一键		UNIQUE KEY (tenant_no, version_no)；批次、账户上只存版本号时按它取
 n_member	sv_issuer	idx_sv_issuer_scope	T7.4	补索引		KEY (tenant_no, scope_type, scope_no, status)；按经营范围找发行方
@@ -477,10 +474,10 @@ n_member	sv_issuer	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) 
 n_member	mbr_level_rule	rule_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	mbr_level_rule	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	mbr_level_rule	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	ent_use_reversal	reverse_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
 n_member	mbr_reach_log	reach_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	ent_usage	usage_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	ent_usage	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
 n_member	mbr_member	tenant_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	mbr_member	scope_type	T7.4	键列改非空	varchar(16) DEFAULT NULL	varchar(16) NOT NULL
 n_member	mbr_member	scope_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	mbr_member	person_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	sv_lot	account_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
@@ -537,7 +534,6 @@ n_member	ent_instance	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	dateti
 n_member	ent_ledger	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	ent_use_intent	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	ent_usage	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	ent_use_reversal	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	sv_issuer	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	sv_issuer_store_access	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mbr_reach_task	scheduled_at	T7.2	毫秒数 bigint 改 datetime(3)	scheduled_at bigint	scheduled_at datetime(3)
@@ -599,7 +595,6 @@ n_member	ent_ledger	after_bonus_minor	T7.3	_minor 改 _amount	after_bonus_minor	
 n_member	ent_use_intent	discount_minor	T7.3	_minor 改 _amount	discount_minor	discount_amount
 n_member	ent_use_intent	reversed_discount_minor	T7.3	_minor 改 _amount	reversed_discount_minor	reversed_discount_amount
 n_member	ent_usage	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
-n_member	ent_use_reversal	discount_minor	T7.3	_minor 改 _amount	discount_minor	discount_amount
 n_member	mbr_reach_log	ordered_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	ordered_amount_minor	ordered_amount
 n_member	pmt_brand_cost_source	total_minor	T7.3	_minor 改 _amount	total_minor	total_amount
 n_member	sv_account	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
