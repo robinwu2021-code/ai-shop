@@ -11,10 +11,7 @@ import ai.neargo.shop.beauty.entity.BtyServiceParticipation;
 import ai.neargo.shop.beauty.entity.BtyServiceStep;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
-import ai.neargo.shop.beauty.entity.BtyServiceExecutionFence;
-import ai.neargo.shop.beauty.entity.BtyServiceExecutionStockIntent;
 import ai.neargo.shop.beauty.entity.BtySourceAllocationGuard;
-import ai.neargo.shop.beauty.entity.BtySourceObservation;
 import ai.neargo.shop.beauty.entity.BtyStorePolicy;
 import ai.neargo.shop.beauty.entity.BtyStorePolicyVersion;
 import ai.neargo.shop.beauty.entity.BtyTradeBinding;
@@ -24,7 +21,6 @@ import ai.neargo.shop.beauty.entity.BtyWorkOrderContext;
 import ai.neargo.shop.common.config.IndustryTableMapper;
 import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 
-import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -914,44 +910,9 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
 
     /** 提交与恢复意图；外部权威结果由业务Service验证，不持锁调用外部。 */
     public interface ServiceSubmissionMapper extends IndustryTableMapper<BtyServiceSubmission> {
-        /** START has its own discriminator and CAS; legacy schema2/3 recovery never consumes it. */
-        @Update(
-                """
-                UPDATE bty_service_submission SET status=#{status},failure_code=#{reason},next_retry_at=#{retryAt},
-                  version=version+1,updated_at=#{now},updated_by=#{actor}
-                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
-                  AND submission_no=#{submissionNo} AND version=#{expectedVersion} AND deleted=0
-                  AND action='START' AND payload_hash=#{payloadHash}
-                  AND JSON_UNQUOTE(JSON_EXTRACT(frozen_command,'$.schema'))='START_MANUAL_V1'
-                  AND JSON_UNQUOTE(JSON_EXTRACT(frozen_command,'$.intent.binding.executionNo'))=#{executionNo}
-                  AND JSON_UNQUOTE(JSON_EXTRACT(frozen_command,'$.bindingHash'))=#{bindingHash}
-                  AND status IN ('${@ai.neargo.shop.beauty.entity.BtyServiceTask@EXECUTION_PENDING}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@EXECUTION_PREPARED}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@EXECUTION_SUSPENDED}')
-                """)
-        int completeExecutionOriginal(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("submissionNo") String submissionNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("executionNo") String executionNo,
-                @Param("bindingHash") String bindingHash,
-                @Param("payloadHash") String payloadHash,
-                @Param("status") String status,
-                @Param("reason") String reason,
-                @Param("retryAt") LocalDateTime retryAt,
-                @Param("now") LocalDateTime now,
-                @Param("actor") String actor);
-
-        /** A completed contradiction suspends the exact START in the observation transaction. */
-        default int suspendExecutionOriginal(String entityNo, String storeNo, String submissionNo,
-                long expectedVersion, String executionNo, String bindingHash, String payloadHash,
-                String reason, LocalDateTime now, String actor) {
-            return completeExecutionOriginal(entityNo, storeNo, submissionNo, expectedVersion, executionNo,
-                    bindingHash, payloadHash, BtyServiceTask.EXECUTION_SUSPENDED, reason, now, now, actor);
-        }
-
         /**
-         * Keyset traversal stays inside one read-only RR manifest up to its captured maximum. 账单清单含零售门店订单送审
-         * （{@code Action.TRADE}，TDD-美业结账改走零售门店订单 S6），由账单按动作分支读。
+         * Keyset traversal stays inside one read-only RR manifest up to its captured maximum. 账单只收零售门店订单送审
+         * （{@code Action.TRADE}，TDD-美业结账改走零售门店订单 S6）。
          */
         @Select(
                 """
@@ -960,7 +921,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                   AND w.work_order_no=s.work_order_no AND w.deleted=0
                 WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                   AND s.work_order_no=#{workOrderNo} AND s.deleted=0
-                  AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE',${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                  AND s.action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
                 """)
         long sourceMaximum(
                 @Param("entityNo") String entityNo,
@@ -975,7 +936,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                   AND w.work_order_no=s.work_order_no AND w.deleted=0
                 WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                   AND s.work_order_no=#{workOrderNo} AND s.deleted=0
-                  AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE',${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                  AND s.action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
                   AND s.id &gt; #{afterId} AND s.id &lt;= #{maxId}
                 ORDER BY s.id LIMIT 100
                 </script>
@@ -988,84 +949,21 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("maxId") long maxId);
 
         /**
-         * The root lock serializes pending selection overlap checks before any owner write. 零售门店订单送审
-         * （{@code BtyServiceSubmission.Action}）交易进度仍占着任务的（{@code TradeState.ACTIVE}）也算在内（R7）。
+         * The root lock serializes pending selection overlap checks before any owner write. 交易进度仍占着任务的
+         * （{@code TradeState.ACTIVE}）零售门店订单送审（R7）。
          */
         @Select(
                 """
                 SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND store_no=#{storeNo} AND work_order_no=#{workOrderNo} AND deleted=0
-                  AND ((action IN ('SUBMIT_SOURCE','ADD_SOURCE') AND status IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','RECOVERING'))
-                    OR (action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
-                      AND trade_state IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@ACTIVE_SQL})))
+                  AND action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                  AND trade_state IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@ACTIVE_SQL})
                 ORDER BY id
                 """)
         List<BtyServiceSubmission> selectActiveForWorkOrder(
                 @Param("entityNo") String entityNo,
                 @Param("storeNo") String storeNo,
                 @Param("workOrderNo") String workOrderNo);
-
-        /**
-         * A short lease fences local completion; it never grants an owner or consumer permission.
-         */
-        @Update(
-"""
-UPDATE bty_service_submission s SET status='RECOVERING',next_retry_at=#{leaseUntil},
-  version=version+1,updated_by=#{actorNo},updated_at=#{now}
-WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
-  AND s.submission_no=#{submissionNo} AND s.deleted=0 AND s.version=#{expectedVersion}
-  AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
-  AND (JSON_EXTRACT(s.frozen_command,'$.schemaVersion')=2 OR
-    (JSON_EXTRACT(s.frozen_command,'$.schemaVersion')=3
-     AND JSON_UNQUOTE(JSON_EXTRACT(s.frozen_command,'$.admissionKind'))='MANUAL_OFFLINE'
-     AND JSON_UNQUOTE(JSON_EXTRACT(s.frozen_command,'$.sourceMode')) IN ('MANUAL_PREPARE','MANUAL_EXISTING')
-     AND JSON_UNQUOTE(JSON_EXTRACT(s.frozen_command,'$.party.kind')) IN ('USER','GUEST')))
-  AND (s.status IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}') OR
-    (s.status='RECOVERING' AND s.next_retry_at<=#{now}))
-  AND #{leaseUntil}>#{now}
-  AND EXISTS (SELECT 1 FROM bty_work_order w WHERE w.tenant_no=s.tenant_no
-    AND w.entity_no=s.entity_no AND w.store_no=s.store_no AND w.work_order_no=s.work_order_no
-    AND w.deleted=0)
-""")
-        int claimSourceRecovery(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("submissionNo") String submissionNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("now") LocalDateTime now,
-                @Param("leaseUntil") LocalDateTime leaseUntil,
-                @Param("actorNo") String actorNo);
-
-        /** Explicit null assignments clear retry/failure fields on one exact leased completion. */
-        @Update(
-"""
-UPDATE bty_service_submission s SET status=#{targetStatus},failure_code=#{failureCode},
-  next_retry_at=#{nextRetryAt},version=version+1,updated_by=#{actorNo},updated_at=#{now}
-WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
-  AND s.submission_no=#{submissionNo} AND s.deleted=0 AND s.version=#{leaseVersion}
-  AND s.status='RECOVERING' AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
-  AND (JSON_EXTRACT(s.frozen_command,'$.schemaVersion')=2 OR
-    (JSON_EXTRACT(s.frozen_command,'$.schemaVersion')=3
-     AND JSON_UNQUOTE(JSON_EXTRACT(s.frozen_command,'$.admissionKind'))='MANUAL_OFFLINE'
-     AND JSON_UNQUOTE(JSON_EXTRACT(s.frozen_command,'$.sourceMode')) IN ('MANUAL_PREPARE','MANUAL_EXISTING')
-     AND JSON_UNQUOTE(JSON_EXTRACT(s.frozen_command,'$.party.kind')) IN ('USER','GUEST')))
-  AND ((#{targetStatus}='${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}' AND #{nextRetryAt}>#{now} AND #{failureCode} IS NOT NULL)
-    OR (#{targetStatus}='BOUND' AND #{nextRetryAt} IS NULL AND #{failureCode} IS NULL)
-    OR (#{targetStatus}='REJECTED' AND #{nextRetryAt} IS NULL AND #{failureCode} IS NOT NULL))
-  AND EXISTS (SELECT 1 FROM bty_work_order w WHERE w.tenant_no=s.tenant_no
-    AND w.entity_no=s.entity_no AND w.store_no=s.store_no AND w.work_order_no=s.work_order_no
-    AND w.deleted=0)
-""")
-        int finishSourceRecovery(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("submissionNo") String submissionNo,
-                @Param("leaseVersion") long leaseVersion,
-                @Param("targetStatus") String targetStatus,
-                @Param("failureCode") String failureCode,
-                @Param("nextRetryAt") LocalDateTime nextRetryAt,
-                @Param("now") LocalDateTime now,
-                @Param("actorNo") String actorNo);
 
         @Select(
                 """
@@ -1136,64 +1034,6 @@ WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{
                 @Param("entityNo") String entityNo,
                 @Param("storeNo") String storeNo,
                 @Param("submissionNo") String submissionNo);
-
-        /** 只读取已授权本地事实；不存在的行不提供创建互斥。旧的恢复扫描：不收零售门店订单送审（R7），它们由交易进度推动。 */
-        @Select(
-                """
-                <script>
-                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
-                AND store_no=#{storeNo} AND deleted=0 AND status IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','RECOVERING')
-                AND action NOT IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
-                AND next_retry_at IS NOT NULL AND next_retry_at &lt;= #{now}
-                AND (work_order_no IS NULL OR EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
-                AND w.work_order_no=bty_service_submission.work_order_no))
-                ORDER BY next_retry_at, id
-                LIMIT <choose><when test="limit &gt; 0 and limit &lt;=
-                100">#{limit}</when><otherwise>0</otherwise></choose>
-                FOR UPDATE SKIP LOCKED
-                </script>
-                """)
-        List<BtyServiceSubmission> selectDueForUpdate(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("now") LocalDateTime now,
-                @Param("limit") int limit);
-
-        /** 范围或版本不符返回0；标量SQL显式写审计，Service须检查结果与外部证明。 */
-        @Update(
-                """
-                UPDATE bty_service_submission SET status=#{targetStatus}, next_retry_at=#{nextRetryAt},
-                failure_code=#{failureCode}, version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
-                AND submission_no=#{submissionNo} AND version=#{expectedVersion} AND status=#{expectedStatus}
-                AND ((status='RECEIVED' AND #{targetStatus} IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','REJECTED'))
-                OR (status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}' AND #{targetStatus} IN
-                ('${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','RECOVERING','BOUND','REJECTED'))
-                OR (status='RECOVERING' AND #{targetStatus} IN
-                ('RECOVERING','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','BOUND','REJECTED')))
-                AND ((#{targetStatus} IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','RECOVERING') AND
-                CAST(#{nextRetryAt} AS DATETIME(3))>CAST(#{updatedAt} AS DATETIME(3)))
-                OR (#{targetStatus} IN ('BOUND','REJECTED') AND #{nextRetryAt} IS NULL))
-                AND (#{targetStatus}<>'REJECTED' OR (#{failureCode} IS NOT NULL AND
-                LENGTH(TRIM(#{failureCode}))>0))
-                AND (#{targetStatus}<>'BOUND' OR #{failureCode} IS NULL)
-                AND (work_order_no IS NULL OR EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
-                AND w.work_order_no=bty_service_submission.work_order_no))
-                AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                """)
-        int advanceProgress(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("submissionNo") String submissionNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("expectedStatus") String expectedStatus,
-                @Param("targetStatus") String targetStatus,
-                @Param("nextRetryAt") LocalDateTime nextRetryAt,
-                @Param("failureCode") String failureCode,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
 
         // ---- 零售门店订单送审（TDD-美业结账改走零售门店订单 R7、R8）：交易进度只看 trade_state ----
 
@@ -1483,73 +1323,6 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
 
-        @Update(
-"""
-UPDATE bty_source_allocation_guard g SET allocated_qty=allocated_qty+#{incrementQty},
-  version=version+1,updated_by=#{actorNo},updated_at=#{updatedAt}
-WHERE g.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND g.entity_no=#{entityNo} AND g.guard_no=#{guardNo} AND g.deleted=0
-  AND g.version=#{expectedVersion} AND g.manual_source_revision=#{sourceRevision}
-  AND g.manual_source_hash=#{sourceHash} AND g.source_kind='STORE_ORDER' AND g.uom='COUNT'
-  AND #{incrementQty}>0 AND #{incrementQty}=ROUND(#{incrementQty},0)
-  AND g.allocated_qty+#{incrementQty}<=g.source_qty
-  AND g.allocated_qty+#{incrementQty}<=#{netQuantity}
-  AND EXISTS (SELECT 1 FROM bty_source_observation o WHERE o.tenant_no=g.tenant_no
-    AND o.entity_no=g.entity_no AND o.store_no=#{storeNo} AND o.source_kind=g.source_kind
-AND o.source_no=g.source_no AND o.deleted=0 AND o.admission_kind='MANUAL_OFFLINE' AND
-    g.admission_kind='MANUAL_OFFLINE' AND o.manual_state='READY'
-    AND o.customer_kind=g.customer_kind AND o.buyer_no <=> g.buyer_no AND o.guest_no <=> g.guest_no
-    AND o.identity_revision <=> g.identity_revision
-    AND o.manual_epoch=#{epoch} AND o.manual_revision=#{sourceRevision}
-    AND o.manual_hash=#{sourceHash} AND o.manual_verified_revision=o.manual_revision
-    AND o.manual_verified_hash=o.manual_hash)
-""")
-        int allocateManualObservedQuantity(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("guardNo") String guardNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("sourceRevision") long sourceRevision,
-                @Param("sourceHash") String sourceHash,
-                @Param("epoch") long epoch,
-                @Param("incrementQty") BigDecimal incrementQty,
-                @Param("netQuantity") BigDecimal netQuantity,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-
-        /**
-         * The already locked observation fences the net quantity ceiling without erasing held
-         * history.
-         */
-        @Update(
-"""
-UPDATE bty_source_allocation_guard g SET allocated_qty=allocated_qty+#{incrementQty},
-  version=version+1,updated_by=#{actorNo},updated_at=#{updatedAt}
-WHERE g.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND g.entity_no=#{entityNo} AND g.guard_no=#{guardNo} AND g.deleted=0
-  AND g.admission_kind='LEGACY_FUNDED' AND g.version=#{expectedVersion} AND g.source_revision=#{sourceRevision}
-  AND g.source_hash=#{sourceHash} AND g.source_kind='STORE_ORDER' AND g.uom='COUNT'
-  AND #{incrementQty}>0 AND #{incrementQty}=ROUND(#{incrementQty},0)
-  AND g.allocated_qty+#{incrementQty}<=g.source_qty
-  AND g.allocated_qty+#{incrementQty}<=#{netQuantity}
-  AND EXISTS (SELECT 1 FROM bty_source_observation o WHERE o.tenant_no=g.tenant_no
-    AND o.entity_no=g.entity_no AND o.store_no=#{storeNo} AND o.source_kind=g.source_kind
-    AND o.source_no=g.source_no AND o.deleted=0 AND o.admission_kind='LEGACY_FUNDED' AND o.state='READY'
-    AND o.observation_epoch=#{epoch} AND o.source_revision=#{sourceRevision}
-    AND o.source_hash=#{sourceHash} AND o.verified_revision=o.source_revision
-    AND o.verified_hash=o.source_hash)
-""")
-        int allocateObservedQuantity(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("guardNo") String guardNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("sourceRevision") long sourceRevision,
-                @Param("sourceHash") String sourceHash,
-                @Param("epoch") long epoch,
-                @Param("incrementQty") BigDecimal incrementQty,
-                @Param("netQuantity") BigDecimal netQuantity,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-
         /** 只读取已授权本地事实；不存在的行不提供创建互斥。 */
         @Select(
                 """
@@ -1562,111 +1335,6 @@ WHERE g.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND g.entity_no=#{
                 @Param("sourceKind") String sourceKind,
                 @Param("sourceNo") String sourceNo,
                 @Param("sourceLineRef") String sourceLineRef);
-
-        /** 范围或版本不符返回0；标量SQL显式写审计，Service须检查结果与外部证明。 */
-        @Update(
-"""
-UPDATE bty_source_allocation_guard SET allocated_qty=allocated_qty+#{incrementQty},
-version=version+1,
-updated_by=#{actorNo}, updated_at=#{updatedAt}
-WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
-AND admission_kind='LEGACY_FUNDED' AND version=#{expectedVersion} AND source_revision=#{expectedSourceRevision}
-AND #{incrementQty}>0 AND #{incrementQty}=ROUND(#{incrementQty},6)
-AND allocated_qty+#{incrementQty}<=source_qty
-AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-""")
-        int allocateQuantity(
-                @Param("entityNo") String entityNo,
-                @Param("guardNo") String guardNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("expectedSourceRevision") long expectedSourceRevision,
-                @Param("incrementQty") BigDecimal incrementQty,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-
-        /** 范围或版本不符返回0；标量SQL显式写审计，Service须检查结果与外部证明。 */
-        @Update(
-                """
-                UPDATE bty_source_allocation_guard SET allocated_qty=allocated_qty-#{releaseQty},
-                version=version+1,
-                updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
-                AND version=#{expectedVersion} AND #{releaseQty}>0 AND #{releaseQty}=ROUND(#{releaseQty},6)
-                AND #{releaseQty}<=allocated_qty
-                AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b
-                LEFT JOIN bty_service_task t ON t.tenant_no=b.tenant_no AND t.entity_no=b.entity_no AND
-                t.task_no=b.task_no
-                LEFT JOIN bty_work_order w ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no
-                AND w.work_order_no=t.work_order_no
-                LEFT JOIN bty_service_submission s ON s.tenant_no=b.tenant_no AND s.entity_no=b.entity_no
-                AND s.submission_no=b.submission_no
-                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.guard_no=#{guardNo}
-                AND (t.id IS NULL OR w.id IS NULL OR s.id IS NULL OR t.deleted<>0 OR w.deleted<>0 OR s.deleted<>0
-                OR b.source_kind<>bty_source_allocation_guard.source_kind
-                OR b.source_no<>bty_source_allocation_guard.source_no
-                OR b.source_line_ref<>bty_source_allocation_guard.source_line_ref OR
-                b.uom<>bty_source_allocation_guard.uom
-                OR b.source_revision>bty_source_allocation_guard.source_revision
-                OR w.store_no<>s.store_no OR (s.work_order_no IS NOT NULL AND s.work_order_no<>w.work_order_no)
-                OR t.status<>'VOIDED' OR t.done_qty<>0 OR t.voided_qty<>t.qty OR t.started_at IS NOT NULL
-                OR s.status NOT IN ('BOUND','REJECTED')))
-                AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                """)
-        int releaseUnconsumedQuantity(
-                @Param("entityNo") String entityNo,
-                @Param("guardNo") String guardNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("releaseQty") BigDecimal releaseQty,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-
-        /** 范围或版本不符返回0；标量SQL显式写审计，Service须检查结果与外部证明。 */
-        @Update(
-"""
-UPDATE bty_source_allocation_guard SET manual_source_revision=#{newSourceRevision},
-source_qty=#{newSourceQty},
-manual_source_hash=#{sourceHash}, version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
-WHERE admission_kind='MANUAL_OFFLINE' AND tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND guard_no=#{guardNo}
-    AND deleted=0
-AND version=#{expectedVersion} AND manual_source_revision=#{expectedSourceRevision}
-AND #{newSourceRevision}>manual_source_revision AND #{newSourceQty}>=allocated_qty
-AND #{newSourceQty}=ROUND(#{newSourceQty},6) AND #{sourceHash} IS NOT NULL AND
-LENGTH(#{sourceHash})=64
-AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-""")
-        int refreshManualSnapshot(
-                @Param("entityNo") String entityNo,
-                @Param("guardNo") String guardNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("expectedSourceRevision") long expectedSourceRevision,
-                @Param("newSourceRevision") long newSourceRevision,
-                @Param("newSourceQty") BigDecimal newSourceQty,
-                @Param("sourceHash") String sourceHash,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-
-        @Update(
-"""
-UPDATE bty_source_allocation_guard SET source_revision=#{newSourceRevision},
-source_qty=#{newSourceQty},
-source_hash=#{sourceHash}, version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
-WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
-AND admission_kind='LEGACY_FUNDED' AND version=#{expectedVersion} AND source_revision=#{expectedSourceRevision}
-AND #{newSourceRevision}>source_revision AND #{newSourceQty}>=allocated_qty
-AND #{newSourceQty}=ROUND(#{newSourceQty},6) AND #{sourceHash} IS NOT NULL AND
-LENGTH(#{sourceHash})=64
-AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-""")
-        int refreshSourceSnapshot(
-                @Param("entityNo") String entityNo,
-                @Param("guardNo") String guardNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("expectedSourceRevision") long expectedSourceRevision,
-                @Param("newSourceRevision") long newSourceRevision,
-                @Param("newSourceQty") BigDecimal newSourceQty,
-                @Param("sourceHash") String sourceHash,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
     }
 
 
@@ -1915,310 +1583,5 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
 
     /** Scoped reception persistence; authorization remains in services. */
     public interface ArrivalChallengeMapper extends IndustryTableMapper<BtyArrivalChallenge> {
-    }
-    /** Canonical observation identity is shared across every local work order. */
-    public interface SourceObservationMapper extends IndustryTableMapper<BtySourceObservation> {
-        @Select(
-                """
-                SELECT * FROM bty_source_observation WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
-                  AND store_no=#{storeNo} AND source_kind='STORE_ORDER' AND source_no=#{sourceNo} AND deleted=0
-                """)
-        BtySourceObservation selectCanonical(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("sourceNo") String sourceNo);
-
-        @Select(
-                """
-                SELECT * FROM bty_source_observation WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
-                  AND source_kind='STORE_ORDER' AND source_no=#{sourceNo} AND deleted=0 FOR UPDATE
-                """)
-        BtySourceObservation selectCanonicalForUpdate(
-                @Param("entityNo") String entityNo, @Param("sourceNo") String sourceNo);
-
-        /** Called only while holding the canonical row lock; explicitly clears nullable fields. */
-        @Update(
-"""
-UPDATE bty_source_observation SET observation_epoch=#{row.observationEpoch},state=#{row.state},
-  source_revision=#{row.sourceRevision},source_hash=#{row.sourceHash},
-  verified_revision=#{row.verifiedRevision},verified_hash=#{row.verifiedHash},
-  verified_lines=#{row.verifiedLines},verified_at=#{row.verifiedAt},observed_at=#{row.observedAt},
-  failure_code=#{row.failureCode},version=version+1,
-  updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
-  AND source_kind='STORE_ORDER' AND source_no=#{row.sourceNo}
-  AND checkout_caller='BEAUTY' AND checkout_operation_no=#{row.checkoutOperationNo}
-  AND order_no=#{row.orderNo} AND buyer_no=#{row.buyerNo}
-  AND version=#{expectedVersion} AND deleted=0 AND admission_kind='LEGACY_FUNDED'
-""")
-        int completeObservation(
-                @Param("row") BtySourceObservation row,
-                @Param("expectedVersion") long expectedVersion);
-
-        @Select(
-"""
-SELECT (EXISTS (SELECT 1 FROM bty_trade_binding WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
-  AND source_kind='STORE_ORDER' AND source_no=#{sourceNo}) OR EXISTS
-  (SELECT 1 FROM bty_source_allocation_guard WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
-  AND source_kind='STORE_ORDER' AND source_no=#{sourceNo}))
-""")
-        boolean hasAllocations(
-                @Param("entityNo") String entityNo, @Param("sourceNo") String sourceNo);
-
-        /**
-         * The single mode-changing CAS repeats every local eligibility predicate under the
-         * observation root.
-         */
-        @Update(
-"""
-UPDATE bty_source_observation SET admission_kind='MANUAL_OFFLINE',customer_kind=#{row.customerKind},
-  guest_no=#{row.guestNo},identity_revision=#{row.identityRevision},
-  observation_epoch=observation_epoch+1,manual_epoch=1,manual_state='UNKNOWN',
-  manual_failure_code='SOURCE_OBSERVATION_IN_FLIGHT',version=version+1,
-  updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
-  AND source_kind='STORE_ORDER' AND source_no=#{row.sourceNo} AND checkout_caller='BEAUTY'
-  AND checkout_operation_no=#{row.checkoutOperationNo} AND order_no=#{row.orderNo}
-  AND buyer_no=#{row.buyerNo} AND customer_kind IS NULL AND guest_no IS NULL AND identity_revision IS NULL
-  AND deleted=0 AND admission_kind='LEGACY_FUNDED' AND state='UNKNOWN'
-  AND version=#{expectedVersion} AND observation_epoch=#{expectedFinancialEpoch}
-AND source_revision IS NULL AND source_hash IS NULL AND verified_revision IS NULL AND verified_hash IS NULL
-    AND verified_lines IS NULL AND verified_at IS NULL AND manual_epoch IS NULL AND manual_state IS NULL AND
-    manual_observed_at IS NULL AND manual_failure_code IS NULL AND manual_revision IS NULL AND manual_hash IS
-    NULL AND manual_verified_revision IS NULL AND manual_verified_hash IS NULL AND manual_verified_lines IS
-    NULL AND manual_verified_at IS NULL AND manual_admission_revision IS NULL AND manual_admission_state IS
-    NULL
-AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b WHERE b.tenant_no=bty_source_observation.tenant_no AND
-    b.entity_no=bty_source_observation.entity_no AND b.source_kind=bty_source_observation.source_kind AND
-    b.source_no=bty_source_observation.source_no) AND NOT EXISTS (SELECT 1 FROM bty_source_allocation_guard g
-    WHERE g.tenant_no=bty_source_observation.tenant_no AND g.entity_no=bty_source_observation.entity_no AND
-    g.source_kind=bty_source_observation.source_kind AND g.source_no=bty_source_observation.source_no)
-""")
-        int adoptManualPlaceholder(
-                @Param("row") BtySourceObservation row,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("expectedFinancialEpoch") long epoch);
-
-        /**
-         * Exact typed party, original coordinates, version and latest manual ticket fence
-         * completion.
-         */
-        @Update(
-"""
-UPDATE bty_source_observation SET manual_epoch=#{row.manualEpoch},manual_state=#{row.manualState},
-  manual_observed_at=#{row.manualObservedAt},manual_failure_code=#{row.manualFailureCode},
-  manual_revision=#{row.manualRevision},manual_hash=#{row.manualHash},
-  manual_verified_revision=#{row.manualVerifiedRevision},manual_verified_hash=#{row.manualVerifiedHash},
-  manual_verified_lines=#{row.manualVerifiedLines},manual_verified_at=#{row.manualVerifiedAt},
-  manual_admission_revision=#{row.manualAdmissionRevision},manual_admission_state=#{row.manualAdmissionState},
-  version=version+1,updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
-  AND source_kind='STORE_ORDER' AND source_no=#{row.sourceNo} AND checkout_caller='BEAUTY'
-  AND checkout_operation_no=#{row.checkoutOperationNo} AND order_no=#{row.orderNo}
-  AND admission_kind='MANUAL_OFFLINE' AND customer_kind=#{row.customerKind}
-  AND buyer_no <=> #{row.buyerNo} AND guest_no <=> #{row.guestNo}
-  AND identity_revision <=> #{row.identityRevision} AND version=#{expectedVersion}
-  AND manual_epoch=#{row.manualEpoch} AND deleted=0
-""")
-        int completeManualObservation(
-                @Param("row") BtySourceObservation row,
-                @Param("expectedVersion") long expectedVersion);
-
-        @Update(
-"""
-UPDATE bty_source_observation SET manual_epoch=manual_epoch+1,manual_state='UNKNOWN',
-  manual_observed_at=NULL,manual_failure_code='SOURCE_OBSERVATION_IN_FLIGHT',
-  version=version+1,updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
-  AND source_kind='STORE_ORDER' AND source_no=#{row.sourceNo} AND checkout_caller='BEAUTY'
-  AND checkout_operation_no=#{row.checkoutOperationNo} AND order_no=#{row.orderNo}
-  AND admission_kind='MANUAL_OFFLINE' AND customer_kind=#{row.customerKind}
-  AND buyer_no <=> #{row.buyerNo} AND guest_no <=> #{row.guestNo}
-  AND identity_revision <=> #{row.identityRevision} AND version=#{expectedVersion}
-  AND manual_epoch=#{row.manualEpoch} AND deleted=0
-""")
-        int claimManualObservation(
-                @Param("row") BtySourceObservation row,
-                @Param("expectedVersion") long expectedVersion);
-    }
-
-    /** Permanent originals are discovered only after the canonical source observation is locked. */
-    public interface ServiceExecutionFenceMapper extends IndustryTableMapper<BtyServiceExecutionFence> {
-        /**
-         * Due-time/id ordering plus durable claim leases prevent one unavailable original starving
-         * later rows.
-         */
-        @Select(
-                """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND deleted=0
-                  AND #{limit} BETWEEN 1 AND 100
-                  AND intent_state IN ('FROZEN','${@ai.neargo.shop.beauty.entity.BtyServiceTask@EXECUTION_PENDING}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@PREPARED_OBSERVED}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SUSPEND_REQUESTED}')
-                  AND (observed_grant_state IS NULL OR observed_grant_state NOT IN ('RELEASED','FULFILLED'))
-                  AND (next_retry_at IS NULL OR next_retry_at<=#{now})
-                  AND (#{afterId}=0 OR
-                    (#{afterRetryAt} IS NULL AND (next_retry_at IS NOT NULL OR id>#{afterId})) OR
-                    (#{afterRetryAt} IS NOT NULL AND (next_retry_at>#{afterRetryAt} OR
-                      (next_retry_at=#{afterRetryAt} AND id>#{afterId}))))
-                ORDER BY next_retry_at,id LIMIT #{limit}
-                """)
-        List<BtyServiceExecutionFence> pendingExecutions(
-                @Param("now") LocalDateTime now,
-                @Param("afterRetryAt") LocalDateTime afterRetryAt,
-                @Param("afterId") long afterId,
-                @Param("limit") int limit);
-
-        @Select(
-                """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
-                  AND store_no=#{storeNo} AND source_operation_no=#{operationNo} AND source_no=#{sourceNo}
-                ORDER BY execution_no
-                """)
-        List<BtyServiceExecutionFence> findSourceCoordinates(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("operationNo") String operationNo,
-                @Param("sourceNo") String sourceNo);
-
-        @Select(
-                """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
-                  AND store_no=#{storeNo} AND execution_no=#{executionNo} FOR UPDATE
-                """)
-        BtyServiceExecutionFence lockOriginal(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("executionNo") String executionNo);
-
-        @Select(
-                """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
-                  AND store_no=#{storeNo} AND task_no=#{taskNo}
-                """)
-        BtyServiceExecutionFence findTask(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("taskNo") String taskNo);
-
-        @Select(
-                """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'
-                  AND source_line_no=#{sourceLineNo} ORDER BY unit_ordinal
-                """)
-        List<BtyServiceExecutionFence> allLineHistory(@Param("sourceLineNo") String sourceLineNo);
-
-        @Select(
-                """
-                SELECT COUNT(*) FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
-                  AND store_no=#{storeNo} AND work_order_no=#{workOrderNo}
-                  AND intent_state IN ('FROZEN','${@ai.neargo.shop.beauty.entity.BtyServiceTask@EXECUTION_PENDING}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@PREPARED_OBSERVED}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SUSPEND_REQUESTED}')
-                """)
-        int activeForWorkOrder(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("workOrderNo") String workOrderNo);
-
-        @Update(
-                """
-                UPDATE bty_service_execution_fence SET intent_state='${@ai.neargo.shop.beauty.entity.BtyServiceTask@SUSPEND_REQUESTED}',
-                  source_fence_revision=source_fence_revision+1,version=version+1,
-                  suspension_intent_revision=#{row.suspensionIntentRevision},
-                  suspension_manual_epoch=#{row.suspensionManualEpoch},
-                  suspension_observation_version=#{row.suspensionObservationVersion},
-                  suspension_observed_revision=#{row.suspensionObservedRevision},
-                  suspension_observed_hash=#{row.suspensionObservedHash},suspension_reason=#{row.suspensionReason},
-                  suspension_proof_hash=#{row.suspensionProofHash},next_retry_at=#{row.nextRetryAt},
-                  updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
-                  AND fence_no=#{row.fenceNo} AND execution_no=#{row.executionNo}
-                  AND binding_hash=#{row.bindingHash} AND payload_hash=#{row.payloadHash}
-                  AND source_intent_hash=#{row.sourceIntentHash} AND version=#{expectedVersion}
-                  AND source_fence_revision=#{expectedIntentRevision} AND suspension_intent_revision IS NULL
-                  AND intent_state IN ('FROZEN','${@ai.neargo.shop.beauty.entity.BtyServiceTask@EXECUTION_PENDING}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@PREPARED_OBSERVED}') AND deleted=0
-                """)
-        int suspendOriginal(
-                @Param("row") BtyServiceExecutionFence row,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("expectedIntentRevision") long expectedIntentRevision);
-
-        @Update(
-                """
-                UPDATE bty_service_execution_fence SET observation_epoch=observation_epoch+1,version=version+1,
-                  next_retry_at=#{retryAt},updated_at=#{now},updated_by=#{actor}
-                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
-                  AND execution_no=#{row.executionNo} AND binding_hash=#{row.bindingHash}
-                  AND source_intent_hash=#{row.sourceIntentHash} AND payload_hash=#{row.payloadHash}
-                  AND source_fence_revision=#{row.sourceFenceRevision} AND version=#{row.version}
-                  AND observation_epoch=#{row.observationEpoch} AND deleted=0
-                """)
-        int claimExecutionObservation(
-                @Param("row") BtyServiceExecutionFence row,
-                @Param("retryAt") LocalDateTime retryAt,
-                @Param("now") LocalDateTime now,
-                @Param("actor") String actor);
-
-        @Update(
-                """
-                UPDATE bty_service_execution_fence SET observed_grant_no=#{row.observedGrantNo},
-                  observed_grant_revision=#{row.observedGrantRevision},observed_grant_state=#{row.observedGrantState},
-                  intent_state=#{row.intentState},next_retry_at=#{row.nextRetryAt},version=version+1,
-                  updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
-                  AND execution_no=#{row.executionNo} AND binding_hash=#{row.bindingHash}
-                  AND source_intent_hash=#{row.sourceIntentHash} AND payload_hash=#{row.payloadHash}
-                  AND version=#{expectedVersion} AND source_fence_revision=#{expectedIntentRevision}
-                  AND observation_epoch=#{expectedEpoch} AND deleted=0
-                """)
-        int applyExecutionObservation(
-                @Param("row") BtyServiceExecutionFence row,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("expectedIntentRevision") long expectedIntentRevision,
-                @Param("expectedEpoch") long expectedEpoch);
-    }
-
-    /** Companion originals never replace the permanent task/fence/unit ownership relation. */
-    @Mapper
-    public interface ServiceExecutionStockIntentMapper
-            extends IndustryTableMapper<BtyServiceExecutionStockIntent> {
-        @Select(
-                """
-                SELECT * FROM bty_service_execution_stock_intent WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'
-                  AND entity_no=#{entity} AND store_no=#{store} AND execution_no=#{execution} AND deleted=0
-                """)
-        BtyServiceExecutionStockIntent find(
-                @Param("entity") String entity,
-                @Param("store") String store,
-                @Param("execution") String execution);
-
-        @Select(
-                """
-                SELECT * FROM bty_service_execution_stock_intent WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'
-                  AND entity_no=#{entity} AND store_no=#{store} AND execution_no=#{execution} AND deleted=0 FOR UPDATE
-                """)
-        BtyServiceExecutionStockIntent lock(
-                @Param("entity") String entity,
-                @Param("store") String store,
-                @Param("execution") String execution);
-
-        @Update(
-                """
-                UPDATE bty_service_execution_stock_intent s
-                SET route_no=#{row.routeNo},route_hash=#{row.routeHash},evidence_json=#{row.evidenceJson},
-                  evidence_hash=#{row.evidenceHash},evidence_observed_at=#{row.evidenceObservedAt},
-                  receipt_json=#{row.receiptJson},receipt_hash=#{row.receiptHash},
-                  receipt_observed_at=#{row.receiptObservedAt},observation_state=#{row.observationState},
-                  pending_reason=#{row.pendingReason},source_fence_revision=#{row.sourceFenceRevision},
-                  observation_epoch=observation_epoch+1,version=version+1,updated_at=#{row.updatedAt},
-                  updated_by=#{row.updatedBy}
-                WHERE id=#{row.id} AND lookup_hash=#{row.lookupHash} AND reference_hash=#{row.referenceHash}
-                  AND version=#{version} AND observation_epoch=#{epoch}
-                  AND version<9223372036854775806 AND observation_epoch<9223372036854775806
-                  AND (route_no IS NULL OR (route_no=#{row.routeNo} AND route_hash=#{row.routeHash}))
-                """)
-        // 执行围栏在行业库（B-5d）：原来这里 EXISTS 核对围栏的版本与轮次；调用方在行业事务里锁住围栏后再调本方法，
-        // 由调用方按锁住的围栏核对（ServiceTaskStockPreparationCoordinator）
-        int observe(
-                @Param("row") BtyServiceExecutionStockIntent row,
-                @Param("version") long version,
-                @Param("epoch") long epoch);
     }
 }

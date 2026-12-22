@@ -24,24 +24,13 @@ public class BtySourceAllocationGuard extends BaseEntity {
     private String sourceNo;
     /** 稳定来源行。 */
     private String sourceLineRef;
-    /** 权威来源版本。 */
-    private Long sourceRevision;
     /** 可信来源数量快照。 */
     private BigDecimal sourceQty;
     /** 当前有效分配数量。 */
     private BigDecimal allocatedQty;
     /** 数量单位。 */
     private String uom;
-    /** 来源摘要。 */
-    private String sourceHash;
 
-    /** Immutable manual domain; historical financial inserts keep the legacy default. */
-    private String admissionKind = "LEGACY_FUNDED";
-
-    private String customerKind;
-    private String guestNo;
-    private Long identityRevision;
-    private String buyerNo;
-    private Long manualSourceRevision;
-    private String manualSourceHash;
+    /** 准入类型：新行只写 {@link BtyTradeBinding#ADMISSION_STORE_SALE}。 */
+    private String admissionKind;
 }

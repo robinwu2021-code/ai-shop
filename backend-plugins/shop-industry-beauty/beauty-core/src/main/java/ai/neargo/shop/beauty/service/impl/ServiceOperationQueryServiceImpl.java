@@ -1,94 +1,36 @@
 package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.dto.OperationVO;
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
-import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
-import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 
-import java.util.List;
-import java.util.Objects;
 
 /** Pure original-number progress read. GET never creates or executes a new command. */
 public final class ServiceOperationQueryServiceImpl implements ServiceOperationQueryService {
     private final AppointmentPersistence db;
-    private ServiceTaskStockPreparationCoordinator taskPreparation;
     private final AppointmentAccess access;
     private final BeautyMappers.ReceptionOperationMapper receptions;
-    private final BeautyMappers.ServiceSubmissionMapper submissions;
-    private final ServiceSubmissionQuery sourceQuery;
-    private final ServiceSubmissionAccess sourceAccess;
 
     public ServiceOperationQueryServiceImpl(
             AppointmentPersistence db,
             AppointmentAccess access,
-            BeautyMappers.ReceptionOperationMapper receptions,
-            BeautyMappers.ServiceSubmissionMapper submissions,
-            ServiceSubmissionQuery sourceQuery,
-            ServiceSubmissionAccess sourceAccess) {
+            BeautyMappers.ReceptionOperationMapper receptions) {
         this.db = db;
         this.access = access;
         this.receptions = receptions;
-        this.submissions = submissions;
-        this.sourceQuery = sourceQuery;
-        this.sourceAccess = sourceAccess;
-    }
-
-    /** Real START original handling is configured alongside existing operation families. */
-    public void setTaskPreparation(ServiceTaskStockPreparationCoordinator taskPreparation) {
-        this.taskPreparation = Objects.requireNonNull(taskPreparation);
     }
 
     @Override
     public OperationVO getOperation(String entity, String store, String actor, String number) {
-        var source = db.read(() -> submissions.selectSubmission(entity, store, number));
-        if (source != null && "START".equals(source.getAction())) {
-            if (taskPreparation == null)
-                throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
-            var progress = taskPreparation.projectOperation(entity, store, actor, number);
-            return new OperationVO(
-                    number,
-                    null,
-                    progress.preparationState(),
-                    "START",
-                    progress.recoveryAction(),
-                    progress.workOrderNo(),
-                    progress.pendingReason(),
-                    progress);
-        }
         access.merchant(entity, store, actor, false);
-        if (source != null && List.of("SUBMIT_SOURCE", "ADD_SOURCE").contains(source.getAction())) {
-            sourceAccess.authorize(entity, store, actor, false, false);
-            sourceAccess.buyer(
-                    sourceQuery.root(entity, store, source.getWorkOrderNo()).context(), null);
-            sourceQuery.submission(entity, store, number);
-            return sourceView(source);
-        }
         var reception = db.read(() -> receptions.selectScoped(entity, store, number));
         if (reception != null) { return receptionView(reception); }
         var op = db.operation(number);
         AppointmentPersistence.require(entity.equals(op.entityNo()) && store.equals(op.storeNo()));
         // 变更与占用同一事务落定：只有成功或被拒，没有待恢复
         return new OperationVO(number, op.appointmentNo(), op.state(), op.action(), null);
-    }
-
-    static OperationVO sourceView(BtyServiceSubmission row) {
-        return new OperationVO(
-                row.getSubmissionNo(),
-                null,
-                "BOUND".equals(row.getStatus())
-                        ? "SUCCEEDED"
-                        : "REJECTED".equals(row.getStatus()) ? "REJECTED" : "PENDING",
-                row.getAction(),
-                List.of("BOUND", "REJECTED").contains(row.getStatus())
-                        ? null
-                        : "AUTHENTICATED_ORIGINAL_RECOVERY",
-                row.getWorkOrderNo(),
-                row.getFailureCode());
     }
 
     static OperationVO receptionView(BtyReceptionOperation op) {

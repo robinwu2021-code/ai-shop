@@ -1,7 +1,5 @@
 package ai.neargo.shop.beauty.client;
 
-import ai.neargo.shop.beauty.dto.RecoverSubmissionReq;
-import ai.neargo.shop.beauty.dto.RecoveryRequestVO;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
@@ -35,42 +33,6 @@ public final class RemoteServiceSubmissionService implements ServiceSubmissionSe
                 new BeautyReceptionInternalApi.SubmissionRef(submissionNo),
                 bindings,
                 api::getSubmission);
-    }
-
-    @Override
-    public RecoveryRequestVO requestSubmissionRecovery(
-            String entityNo,
-            String currentStoreNo,
-            String actorNo,
-            String submissionNo,
-            RecoverSubmissionReq req,
-            String idempotencyKey) {
-        return BeautyReceptionCalls.call(
-                "BAPI-073",
-                "REQUEST_SUBMISSION_RECOVERY",
-                entityNo,
-                currentStoreNo,
-                actorNo,
-                submissionNo,
-                new BeautyReceptionInternalApi.RequestSubmissionRecovery(
-                        submissionNo, req, idempotencyKey),
-                bindings,
-                api::requestSubmissionRecovery);
-    }
-
-    @Override
-    public ServiceSubmissionVO recoverPending(
-            String entityNo, String currentStoreNo, String actorNo, String submissionNo) {
-        return BeautyReceptionCalls.call(
-                "BAPI-073",
-                "RECOVER_PENDING",
-                entityNo,
-                currentStoreNo,
-                actorNo,
-                submissionNo,
-                new BeautyReceptionInternalApi.SubmissionRef(submissionNo),
-                bindings,
-                api::recoverPending);
     }
 
     @Override

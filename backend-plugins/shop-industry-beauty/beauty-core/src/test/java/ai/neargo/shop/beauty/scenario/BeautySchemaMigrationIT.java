@@ -1,6 +1,5 @@
 package ai.neargo.shop.beauty.scenario;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.neargo.shop.beauty.config.BeautyProperties;
 import ai.neargo.shop.beauty.config.BeautySchemaCheck;
-import ai.neargo.shop.beauty.policy.ServiceExecutionSchemaVerifier;
 import com.mysql.cj.jdbc.MysqlDataSource;
 
 import org.flywaydb.core.Flyway;
@@ -16,11 +14,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.lang.reflect.InvocationTargetException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import javax.sql.DataSource;
 
@@ -337,28 +333,17 @@ class BeautySchemaMigrationIT {
         assertTrue(failure.getMessage().contains("bty_work_order"), failure.getMessage());
     }
 
+    /** 旧结账的三张表停用：表还在不碍事，哪天删掉也不影响启动核对。 */
     @Test
-    void industryFenceStructureDamageIsCorrupt() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(SEPARATE_INDUSTRY, "结构只在独立的行业库核对");
-        for (String damage : new String[] {
-                "ALTER TABLE bty_service_execution_fence DROP INDEX uk_bsef_task",
-                "ALTER TABLE bty_service_execution_fence DROP CHECK ck_bsef_unit",
-                "ALTER TABLE bty_service_execution_fence DROP CHECK ck_bsef_json_execution_no,"
-                        + " ADD CONSTRAINT ck_bsef_json_execution_no CHECK (execution_no IS NOT NULL)",
-                "DROP TRIGGER trg_bsef_immutable",
-                "ALTER TABLE bty_service_execution_fence MODIFY intent_state varchar(32) CHARACTER SET utf8mb4"
-                        + " COLLATE utf8mb4_bin NOT NULL",
-                "ALTER TABLE bty_service_execution_fence MODIFY binding_json LONGTEXT CHARACTER SET utf8mb4"
-                        + " COLLATE utf8mb4_unicode_ci NOT NULL"}) {
-            isolatedDatabase();
-            initialize("migrate");
-            assertEquals(ServiceExecutionSchemaVerifier.Installation.INSTALLED,
-                    new ServiceExecutionSchemaVerifier(industrySource).installation(), damage);
-            try (var connection = industrySource.getConnection(); var statement = connection.createStatement()) {
-                statement.execute(damage);
+    void retiredCheckoutTablesAreNotRequired() throws SQLException {
+        initialize("migrate");
+        initialize("validate");
+        try (var connection = industryHandle().getConnection(); var statement = connection.createStatement()) {
+            for (String table : new String[] {"bty_service_execution_stock_intent", "bty_service_execution_fence",
+                    "bty_source_observation"}) {
+                statement.execute("DROP TABLE " + table);
             }
-            assertEquals(ServiceExecutionSchemaVerifier.Installation.CORRUPT,
-                    new ServiceExecutionSchemaVerifier(industrySource).installation(), damage);
         }
+        initialize("validate");
     }
 }
