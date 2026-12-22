@@ -23,6 +23,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
@@ -68,7 +69,13 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
     @Override
     public List<Item> items(String entityNo, String storeNo, String storeOrderNo) {
         order(entityNo, storeNo, storeOrderNo);
-        return rows(storeOrderNo).stream().map(i -> new Item(i.getId(), i.getSourceBatchNo(),
+        // 来源批次不随实体读出（见 OrdItem#sourceBatchNo），要点名读；少了它，行业侧认不出这行是哪一批的
+        var batches = new HashMap<Long, String>();
+        unscoped(() -> items.selectList(Wrappers.<OrdItem>lambdaQuery()
+                .select(OrdItem::getId, OrdItem::getSourceBatchNo).eq(OrdItem::getTenantNo, "MAIN")
+                .eq(OrdItem::getStoreOrderNo, storeOrderNo)))
+                .forEach(i -> batches.put(i.getId(), i.getSourceBatchNo()));
+        return rows(storeOrderNo).stream().map(i -> new Item(i.getId(), batches.get(i.getId()),
                 i.getSourceComponentRef(), i.getSkuNo(), i.getQty(),
                 i.getRefundedQty() == null ? 0 : i.getRefundedQty())).toList();
     }

@@ -189,11 +189,16 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
         }
         req.setAttribute(ORIGINAL_PATH, path);
         var rewritten = new Rewritten(req, req.getContextPath() + target, raw, alias.targetMethod(), params,
-                queryWithout(req.getQueryString(), alias.template(), params));
+                queryWithout(req.getQueryString(), alias.template(), params), variables(alias.template()));
         // 前面的过滤器可能已按原路径解析并缓存在请求属性里；换成新路径，后面的匹配才看得到改写结果
         rewritten.removeAttribute(UrlPathHelper.PATH_ATTRIBUTE);
         ServletRequestPathUtils.parseAndCache(rewritten);
         chain.doFilter(rewritten, resp);
+    }
+
+    private static java.util.Set<String> variables(String template) {
+        return VAR.matcher(template).results().map(found -> found.group(1))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     private static String inQuery(String query, String name) {
@@ -241,10 +246,12 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
         private final String method;
         private final Map<String, String> params;
         private final String query;
+        private final java.util.Set<String> inPath;
 
         Rewritten(HttpServletRequest req, String uri, byte[] body, String method, Map<String, String> params,
-                String query) {
+                String query, java.util.Set<String> inPath) {
             super(req);
+            this.inPath = inPath;
             this.uri = uri;
             this.body = body;
             this.method = method;
@@ -268,10 +275,11 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
             return v != null ? v : super.getParameter(name);
         }
 
+        /** 与查询串一致：已拼进路径的编号不再列出来（有的端点见到多余参数就拒绝）；按名字单取仍取得到，范围核对用。 */
         @Override
         public Map<String, String[]> getParameterMap() {
-            if (params.isEmpty()) return super.getParameterMap();
             var merged = new LinkedHashMap<>(super.getParameterMap());
+            merged.keySet().removeAll(inPath);
             params.forEach((k, v) -> merged.putIfAbsent(k, new String[] {v}));
             return java.util.Collections.unmodifiableMap(merged);
         }

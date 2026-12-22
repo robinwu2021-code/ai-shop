@@ -44,6 +44,7 @@
 | `POST /ops/x/food/store-capability/save` | `SYSTEM_INDUSTRY_UPDATE`，要 `Idempotency-Key` | 新增。入参再加 `prepayDineIn`、`prepayDiningMinutes`（1–1440）、`postpayDeferRetailOrder`、`version` |
 | `POST /biz/x/food/batch/create` | 不变 | 先付店可以送外带车；不收 `tableNo` |
 | `POST /biz/x/food/batch/list`、`/get`，顾客端批次返回 | 不变 | 多 `tableNo`、`items[{title, quantity}]`；列表另多 `quotedAmountMinor`、`currency`，是下单时的金额，不是还欠多少。没有就不带 |
+| `POST /biz/x/food/batch/get`（店员） | 不变 | 每道菜再多 `foodLineNo`、`goodsNo`、`skuNo`、`options`、`kitchenStatus`，取值同 `check/lines`；申请退菜用 `foodLineNo`。还没受理的批次、列表与顾客端没有这几项 |
 
 两个平台端点都返回当前三项设定、商家设的 `payPolicy`（只读）与 `version`。门店还没有营业设定时回 404：时区、日切这些要商家先设，平台不代填。
 
@@ -155,13 +156,22 @@
 | 店员当面收清后，库存锁定没有确认，15 分钟到期会退回，已付的菜又能再卖 | 收清时按合并支付单号确认，与线上付款一致 |
 | 店员代客先付建不了购物车 | 先付店允许不挂桌单、没有会话的车；顾客自己的外带车店员仍改不了 |
 
+**手机端联调报来、随后修好的**：
+
+| 问题 | 修法 |
+|---|---|
+| 先付单没有桌单，手机端拿不到菜品行号，退不了菜 | 店员看单个批次时每道菜带行号与出品状态 |
+| 固定网址的 GET 带编号，餐饮接口回 10400 | 已拼进路径的编号不再列在参数表里；门店、商家编号的范围核对改为按名字取，照旧生效 |
+| 结完帐的桌退不了菜，回 10409 | 读订单行时点名读来源批次；整条流程加了「结完帐退一道菜并退款」 |
+| 收款资料取自 near-pay 时，先付单全部下不了，回 40190 | near-pay 不回支付方式；改为再看有没有已生效的收款通道，一个都没有才拒绝。只用单元测试验过，没有连 near-pay 验 |
+
 ### 7.2 打开前还差的
 
 | 事项 | 影响 | 谁来做 |
 |---|---|---|
 | `shop.pay.acquiring.mode=v2` 下行业单线上付款 | 代码已补（[TDD-餐饮先付接收单v2](TDD-餐饮先付接收单v2.md)）；部署并配好那份文档 §2 的几项之前，.81 上顾客扫码自己付仍会失败 | 打开前按清单配置，再用真实渠道验一笔 |
 | 库存服务给本店开的能力只有 `RESERVATION`，缺 `PRODUCTION`（`deploy/ume/inventory-svc-shop/profile-shop.json`、`03-onboard-81.sh`） | 带配方的菜，先吃后付时下不了单（10403） | 部署时加，要你批准 |
-| 门店要先开通至少一种线上收款 | 没有就不能先付（40190） | 门店 |
+| 门店要先开通至少一个收款通道 | 没有就不能先付（40190） | 门店 |
 | 先付单只扣成品库存，不按配方扣原料（记为 `BLOCKED` / `FINISHED_SKU_STOCK_PLAN`） | 先付店的原料库存不会减少 | 要你决定 |
 | 店员代客先付要给会员号 | 匿名散客不能由店员代下先付 | 要你决定 |
 
