@@ -55,6 +55,7 @@ public interface BeautyBooking {
      * 一个预约项目开始使用资源：只消耗这个项目的确认单元、只开它自己的实际使用段，别的项目仍按预约时段占着。
      * 第一个开始的项目让占用进 IN_USE，此刻须落在预约的任一段内；之后的项目不看时段（前一项超时、提前做完都照常）。
      * 要用的资源此刻必须空着，提前开始还不能占到别人约好的时段，否则拒绝 {@code CAPACITY_UNAVAILABLE}。
+     * 班表只核每周规则：请假、停约不挡已约的客人。
      */
     Outcome start(Scope scope, Source source, Target target, String frozenPlan, String itemNo);
 
@@ -76,8 +77,11 @@ public interface BeautyBooking {
     /** 五分钟一格的容量与已用；{@code credited} 非空时把该已确认占用自己的量记回（改约试算）。 */
     List<Capacity> capacity(Scope scope, Set<String> resourceNos, Instant from, Instant to, Target credited);
 
-    /** 班表展开后的可用窗口（最长 31 天）。 */
+    /** 能接新安排的窗口（最长 31 天）：每周班表展开，再扣掉请假与停约。 */
     List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to);
+
+    /** 每周班表原样展开（最长 31 天），不扣请假与停约：已约的还算不算在班上，看这个。 */
+    List<Window> rosterWindows(Scope scope, Set<String> resourceNos, Instant from, Instant to);
 
     /** 人员在本店（或主体级）已核验、{@code at} 时仍有效的技能（行业库 {@code rsv_personnel_skill}）。 */
     List<Skill> skills(Scope scope, Set<String> personnelNos, Instant at);
