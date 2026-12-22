@@ -39,14 +39,14 @@ class MyTaskAssignmentTest {
         var step = new BtyServiceStep();
         step.setStepNo("S1");
         step.setStatus(BtyServiceStep.IN_PROGRESS);
-        var active = ServiceTaskWorkflowServiceImpl.project(task, List.of(step));
+        var active = ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1");
         assertTrue("S1".equals(active.activeStepNo()));
         assertFalse(active.canComplete());
         step.setStatus(BtyServiceStep.PENDING);
-        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step)).canComplete());
+        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1").canComplete());
         step.setStatus(BtyServiceStep.DONE);
-        assertTrue(ServiceTaskWorkflowServiceImpl.project(task, List.of(step)).canComplete());
+        assertTrue(ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1").canComplete());
         task.setStatus(BtyServiceTask.PAUSED);
-        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step)).canComplete());
+        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1").canComplete());
     }
 }

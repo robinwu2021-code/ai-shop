@@ -290,10 +290,20 @@ abstract class StoreSaleFixture extends SourceFixture {
 
     MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
             java.time.OffsetDateTime at) {
+        return book(context, qty, payTiming, key, at, "P1");
+    }
+
+    /** 顾客到店付，指定技师。 */
+    MyAppointmentVO bookWith(ApplicationContext context, String personnelNo, java.time.OffsetDateTime at, String key) {
+        return book(context, 1, CreateMyAppointmentReq.AT_STORE, key, at, personnelNo);
+    }
+
+    private MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
+            java.time.OffsetDateTime at, String personnelNo) {
         login(LoginUser.consumer("USR1", "customer"));
         var service = context.getBean(AppointmentService.class);
         var preview = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S",
-                List.of(new AppointmentItemReq("SKU", qty)), at, "P1"));
+                List.of(new AppointmentItemReq("SKU", qty)), at, personnelNo));
         lastBooking = new CreateMyAppointmentReq(preview.previewNo(), List.of(), null, payTiming);
         return service.createMyAppointment("USR1", lastBooking, key);
     }

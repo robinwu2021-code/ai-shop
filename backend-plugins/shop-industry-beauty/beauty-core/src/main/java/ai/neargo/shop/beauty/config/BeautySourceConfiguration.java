@@ -75,9 +75,13 @@ public class BeautySourceConfiguration {
             ai.neargo.shop.beauty.service.impl.WorkOrderQuery query,
             TaskTradeAdmission admission,
             StoreSaleCheckout checkout,
+            BookingMappers.ResourceMapper resources,
+            ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
-                tasks, steps, participations, query, admission, checkout, clock);
+                tasks, steps, participations, query, admission, checkout,
+                new ai.neargo.shop.beauty.service.impl.TaskReassignment(db, access, orders, tasks, resources, personnel,
+                        clock), clock);
     }
 
     /** 房间、每周班表、技师技能的维护（TDD-美业加项撤单与排班维护）。 */

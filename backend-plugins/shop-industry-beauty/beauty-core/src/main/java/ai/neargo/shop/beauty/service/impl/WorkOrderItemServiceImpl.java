@@ -15,7 +15,6 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 
@@ -43,7 +42,7 @@ import java.util.stream.Stream;
  */
 public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
     /** 加项那一版修订的动作。 */
-    public static final String ADD_ITEM = "ADD_ITEM";
+    private static final String ADD_ITEM = BtyAppointmentArrangement.ADD_ITEM;
     /** 10409 明细：没有预约的工单没有占用，加不了项。 */
     public static final String RESOURCE_PLAN_REQUIRED = "RESOURCE_PLAN_REQUIRED";
     /** 10409 明细：要撤的项目已经开工或做完。 */
@@ -144,57 +143,16 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         var merged = new AppointmentMatching.Snapshot(join(before.items(), match.snapshot().items()),
                 join(before.assignments(), match.snapshot().assignments()),
                 Math.addExact(before.priceMinor(), match.snapshot().priceMinor()), before.cancelRule());
-        var now = AppointmentPersistence.now();
-        var revision = revision(root, current, merged, mergePlans(current.getFrozenPlan(), match.plan()),
-                latest(root.getEndAt(), utc(match.endAt())), now);
-        revision.setChangeNo(BizKey.next("BTOP"));
-        revision.setRequestKeyHash(keyHash);
-        revision.setRequestHash(requestHash);
-        db.arrangements.insert(revision);
-        db.arrangements.supersedeBefore(entity, store, root.getAppointmentNo(), revision.getArrangementRevision(),
-                actor, now);
+        db.advance(root, current, BtyAppointmentArrangement.ADD_ITEM, access.actor(), merged,
+                mergePlans(current.getFrozenPlan(), match.plan()), latest(root.getEndAt(), utc(match.endAt())),
+                keyHash, requestHash);
         coordinator.insertItem(root, added, before.items().size());
-        root.setCurrentRevision(revision.getArrangementRevision());
-        root.setEndAt(revision.getEndAt());
-        AppointmentPersistence.require(db.roots.updateById(root) == 1);
 
         AppointmentPersistence.require(orders.advanceScope(entity, store, order.getWorkOrderNo(), order.getVersion(),
                 order.getScopeRevision(), actor, now()) == 1);
         AppointmentPersistence.require(tasks.insert(WorkOrderCoordinator.pendingTask(db.json, entity,
                 order.getWorkOrderNo(), order.getScopeRevision() + 1, added, ASSIGNED, definition,
                 match.snapshot().assignments())) == 1);
-    }
-
-    /** 加项这一版：顾客、规则与开始时间照当前版，计划、快照与结束时间是合并后的；占用已经写好，直接生效。 */
-    private BtyAppointmentArrangement revision(BtyAppointment root, BtyAppointmentArrangement current,
-            AppointmentMatching.Snapshot snapshot, String plan, LocalDateTime endAt, LocalDateTime now) {
-        var actor = access.actor();
-        var row = new BtyAppointmentArrangement();
-        row.setEntityNo(root.getEntityNo());
-        row.setStoreNo(root.getStoreNo());
-        row.setAppointmentNo(root.getAppointmentNo());
-        row.setPreviewNo(BizKey.next("BTPR"));
-        row.setArrangementRevision(db.arrangements.nextRevision(root.getEntityNo(), root.getStoreNo(),
-                root.getAppointmentNo()));
-        row.setAction(ADD_ITEM);
-        row.setStatus(BtyAppointmentArrangement.CONFIRMED);
-        row.setHoldNo(root.getHoldNo());
-        row.setSnapshot(db.json.writeValueAsString(snapshot));
-        row.setFrozenPlan(plan);
-        row.setPlanHash(ResourcePlanContract.hash(plan));
-        row.setStartAt(root.getStartAt());
-        row.setEndAt(endAt);
-        row.setTimezone(root.getTimezone());
-        row.setPolicyVersionNo(root.getPolicyVersionNo());
-        row.setCustomerRef(root.getCustomerRef());
-        row.setGuestRef(root.getGuestRef());
-        row.setPartySize(current.getPartySize());
-        row.setActorNo(actor.operatorNo());
-        row.setActorRealm(actor.realm());
-        row.setActorKind(actor.subjectKind());
-        row.setBasedOnRevision(root.getVersion());
-        row.setExpiresAt(now);
-        return row;
     }
 
     @Override
