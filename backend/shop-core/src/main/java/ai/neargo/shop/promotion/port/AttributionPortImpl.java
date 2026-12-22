@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.port;
 
+import ai.neargo.shop.promotion.dto.AttributionVO;
 import ai.neargo.shop.promotion.entity.MktAttribution;
 import ai.neargo.shop.promotion.entity.MktAttributionLog;
 import ai.neargo.shop.promotion.mapper.AttributionMappers.AttributionLogMapper;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * {@link AttributionPort} 实现（M6a 起为**真实实现**，此前是恒返回 PLATFORM 的占位，R4）。
@@ -52,21 +54,21 @@ public class AttributionPortImpl implements AttributionPort {
 
     @Override
     public String attributedMerchant(String userNo) {
-        var current = attributionService.current(userNo);
-        return current == null ? null : current.merchantNo();
+        return attributedMerchants(userNo).stream().findFirst().orElse(null);
+    }
+
+    @Override
+    public List<String> attributedMerchants(String userNo) {
+        return attributionService.currentAll(userNo).stream()
+                .map(AttributionVO::merchantNo).filter(Objects::nonNull).toList();
     }
 
     @Override
     public String resolveTrafficSource(String userNo, String merchantNo) {
-        var current = attributionService.current(userNo);
-        if (current == null) {
-            return PLATFORM;
-        }
-        // **必须是「归属到这家店」才算自带客流**：用户归属 A 店却在 B 店下单时，
+        // **必须是「归属到这家店」才算自带客流**：只归属 A 店的用户在 B 店下单时，
         // 对 B 店而言这是平台带来的客户，不能让 B 店蹭 A 店的零佣金档
-        return MERCHANT_OWNED.equals(current.trafficSource())
-                && merchantNo != null && merchantNo.equals(current.merchantNo())
-                ? MERCHANT_OWNED : PLATFORM;
+        var current = attributionService.current(userNo, merchantNo);
+        return current == null ? PLATFORM : current.trafficSource();
     }
 
     @Override
@@ -74,7 +76,7 @@ public class AttributionPortImpl implements AttributionPort {
         var w = Wrappers.<MktAttributionLog>query()
                 .select("entity_no AS entityNo", "store_no AS storeNo",
                         "COUNT(DISTINCT user_no) AS enterUsers",
-                        // CREATED = 此前没有任何归属。**不等于平台新注册**
+                        // CREATED = 此前在这个主体下没有有效归属。**不等于平台新注册**
                         "COUNT(DISTINCT CASE WHEN decision = 'CREATED' THEN user_no END) AS registerUsers",
                         "COUNT(DISTINCT CASE WHEN order_no IS NOT NULL THEN user_no END) AS firstOrderUsers")
                 .eq("source", MktAttribution.STORE_CODE)

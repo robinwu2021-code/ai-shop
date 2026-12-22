@@ -1032,7 +1032,7 @@ CREATE TABLE `mbr_reach_log` (
 CREATE TABLE `mkt_attribution` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `user_no` varchar(32) NOT NULL COMMENT '被归因的顾客',
-  `entity_no` varchar(32) DEFAULT NULL COMMENT '店铺码归因命中的商家主体',
+  `entity_no` varchar(32) NOT NULL DEFAULT '' COMMENT '归因所属的商家主体；空串 = 只带邀请人或渠道，不属于任何一家店',
   `inviter_no` varchar(32) DEFAULT NULL COMMENT '带来这位顾客的分享人',
   `channel` varchar(32) DEFAULT NULL COMMENT '归因渠道',
   `source` varchar(16) NOT NULL COMMENT '来源：SHARE 分享 / SCAN 扫码 / SEARCH 搜索 等',
@@ -1047,7 +1047,7 @@ CREATE TABLE `mkt_attribution` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_entity` (`entity_no`),
-  UNIQUE KEY `uk_user` (`user_no`)
+  UNIQUE KEY `uk_user_entity` (`user_no`, `entity_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归因关系：这位顾客算谁带来的';
 
 CREATE TABLE `mkt_attribution_log` (

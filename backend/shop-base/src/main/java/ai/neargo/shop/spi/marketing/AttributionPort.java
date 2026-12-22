@@ -23,11 +23,15 @@ public interface AttributionPort {
     String resolveTrafficSource(String userNo, String merchantNo);
 
     /**
-     * 当前归属到的商家（店铺码归因命中时才有值）。用于「我的常去店」把刚扫码的那家排最前。
+     * <b>最近一次</b>归属到的商家（店铺码归因命中时才有值）。一个人可以同时归属多家店，
+     * 要判断「是不是归属这一家」用 {@link #resolveTrafficSource}，不要拿它比。
      *
      * @return merchantNo；无归属、已过窗口期、或归因来源不是店铺码时返回 null
      */
     String attributedMerchant(String userNo);
+
+    /** 当前归属到的全部商家（店铺码归因、窗口期内），最近的在前；没有返回空表。用于「我的常去店」排序。 */
+    List<String> attributedMerchants(String userNo);
 
     /**
      * 首单回填。<b>下单成功那一刻调一次</b>，marketing 侧据此把「这次归因/这次邀请
@@ -58,7 +62,7 @@ public interface AttributionPort {
     /**
      * @param storeNo         为空 = 一主体一码年代的留痕，分不出是哪家门店
      * @param enterUsers      有过归因判定的人数
-     * @param registerUsers   首次有归属的人数。<b>不等于平台新注册</b>
+     * @param registerUsers   首次归属到这个主体的人数（归过别家的也算）。<b>不等于平台新注册</b>
      * @param firstOrderUsers 已回填首单的人数
      */
     record StoreCodeFunnel(String entityNo, String storeNo,

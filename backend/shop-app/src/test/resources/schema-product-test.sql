@@ -641,3 +641,23 @@ CREATE TABLE IF NOT EXISTS mbr_favorite (
   CONSTRAINT mbr_favorite__uk_user_store UNIQUE (user_no, store_no),
   CONSTRAINT mbr_favorite__uk_mbr_favorite_goods UNIQUE (tenant_no, user_no, favorite_type, goods_no)
 );
+
+CREATE TABLE IF NOT EXISTS mkt_attribution (
+  id bigint NOT NULL AUTO_INCREMENT,
+  user_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL DEFAULT '',
+  inviter_no varchar(32) DEFAULT NULL,
+  channel varchar(32) DEFAULT NULL,
+  source varchar(16) NOT NULL,
+  rule_version_no varchar(32) DEFAULT NULL,
+  expire_at bigint NOT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mkt_attribution__uk_user_entity UNIQUE (user_no, entity_no)
+);
