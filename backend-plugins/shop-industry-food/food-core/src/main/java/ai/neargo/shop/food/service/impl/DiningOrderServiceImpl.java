@@ -19,6 +19,7 @@ import ai.neargo.shop.food.dto.CancelDiningOrderReq;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningOrderReq;
 import ai.neargo.shop.food.dto.CreateStaffDiningOrderReq;
+import ai.neargo.shop.food.dto.DiningBatchItemVO;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.StaffPartyReq;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.dto.DiningPriceFacts;
@@ -57,6 +58,7 @@ import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
+import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
@@ -87,6 +89,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -130,6 +133,14 @@ public class DiningOrderServiceImpl implements DiningOrderService {
 
     /** 订单改造 V2：这桌正在结帐（已建门店订单、收款中）时不再加菜，结帐取消后照常 */
     private ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper checkouts;
+
+    /** 制作任务在行业库，读出品状态用 */
+    private FoodIndustryOperationsMapper industry;
+
+    @Autowired(required = false)
+    public void setKitchenView(FoodIndustryOperationsMapper industry) {
+        this.industry = industry;
+    }
 
     @Autowired(required = false)
     public void setCheckoutGuard(ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper checkouts) {
@@ -1022,7 +1033,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                         new Scope("MAIN", entity, store),
                                         actor,
                                         binding.getPaymentRootNo());
-        return view(batch, result);
+        return view(batch, result, staffItems(batch));
     }
 
     @Override
@@ -1767,6 +1778,31 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     }
 
     private DiningOrderBatchVO view(FnbOrderBatch batch, Result core) {
+        return view(batch, core, null);
+    }
+
+    /** 店员看单个批次：每道菜带菜品行号与出品状态，先付单没有桌单，退菜只能从这里取行号。还没有菜品行时为空。 */
+    private List<DiningBatchItemVO> staffItems(FnbOrderBatch batch) {
+        var rows = sql(() -> lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                .eq(FnbOrderLine::getTenantNo, "MAIN")
+                .eq(FnbOrderLine::getEntityNo, batch.getEntityNo())
+                .eq(FnbOrderLine::getBatchNo, batch.getBatchNo())
+                .orderByAsc(FnbOrderLine::getId)));
+        if (rows.isEmpty()) return null;
+        var statuses = new HashMap<String, List<String>>();
+        if (industry != null)
+            for (var task : industry.kitchenTasks(batch.getEntityNo(),
+                    rows.stream().map(FnbOrderLine::getFoodLineNo).toList()))
+                statuses.computeIfAbsent(task.text("food_line_no"), k -> new ArrayList<>()).add(task.text("status"));
+        var titles = OrderedSummary.titles(batch.getFrozenRequest());
+        return rows.stream().map(row -> new DiningBatchItemVO(titles.get(row.getSourceLineRef()), row.getQty(),
+                row.getFoodLineNo(), row.getGoodsNo(), row.getSkuNo(),
+                OrderLineDisplay.read(json, row.getDisplaySnapshot()).options(),
+                industry == null ? null : CheckServiceImpl.kitchenStatus(
+                        statuses.getOrDefault(row.getFoodLineNo(), List.of())))).toList();
+    }
+
+    private DiningOrderBatchVO view(FnbOrderBatch batch, Result core, List<DiningBatchItemVO> items) {
         var bound = binding(batch);
         var ordered = OrderedSummary.read(batch.getFrozenRequest());
         return new DiningOrderBatchVO(
@@ -1786,7 +1822,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 core == null ? null : core.actualReceivableMinor(),
                 batch.getVersion(),
                 ordered.tableNo(),
-                ordered.items());
+                items == null ? ordered.items() : items);
     }
 
     private void unknown(FnbOrderBatch batch) {

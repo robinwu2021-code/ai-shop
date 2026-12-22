@@ -1014,6 +1014,123 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
         });
     }
 
+    // ------------------------------------------------------------------ 只退一项（TDD-美业只退一项作废对应任务）
+
+    /** 做着第一项时按行退掉第二项：只作废第二项、放它的时段，单仍是已付；重复通知不动；第一项做完工单收尾。 */
+    @Test
+    void refundingOneLineVoidsOnlyItsTask() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+
+            retailRefundsPieceOf(order, taskAt(2));
+            for (int i = 0; i < 2; i++) partRefundNotice(context, order, 2000);
+            assertThat(taskStatus(taskAt(1))).isEqualTo("IN_SERVICE");
+            assertThat(taskStatus(taskAt(2))).isEqualTo("VOIDED");
+            assertThat(unitStatuses(taskAt(2))).containsExactly("RELEASED");
+            assertThat(tradeState(order)).isEqualTo(TradeState.PAID);
+
+            finishAt(context, opened.workOrderNo(), taskAt(1), 20);
+            assertServiceFinished(opened);
+        });
+    }
+
+    /** 第一项已完工，再退掉没做的第二项：工单随即收尾。 */
+    @Test
+    void refundingTheLastOpenLineFinishesTheWorkOrder() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            finishAt(context, opened.workOrderNo(), taskAt(1), 20);
+            retailRefundsPieceOf(order, taskAt(2));
+            partRefundNotice(context, order, 2000);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("VOIDED");
+            assertServiceFinished(opened);
+        });
+    }
+
+    /** 柜台单同一服务两份是一行：退一份只作废排在后面的那项，再退一份全部作废、工单作废、预约取消。 */
+    @Test
+    void refundingPiecesOfAMergedLineVoidsTheLastTaskFirst() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.AT_STORE, "BOOK");
+            var opened = arrive(context, booked.appointmentNo());
+            String order = resubmit(context, opened.workOrderNo(), "SALE", List.of(taskAt(1), taskAt(2))).storeOrder()
+                    .storeOrderNo();
+            assertThat(creates.getLast().lines()).hasSize(1);
+            paid(context, order, 2000);
+
+            retailRefundsPieceOf(order, taskAt(1));
+            partRefundNotice(context, order, 2000);
+            assertThat(List.of(taskStatus(taskAt(1)), taskStatus(taskAt(2)))).containsExactly("PENDING", "VOIDED");
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("ARRIVED");
+
+            retailRefundsPieceOf(order, taskAt(1));
+            partRefundNotice(context, order, 2000);
+            assertThat(taskStatus(taskAt(1))).isEqualTo("VOIDED");
+            assertThat(workOrderStatus(opened)).isEqualTo("VOIDED");
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("CANCELLED");
+            assertThat(reserved()).isZero();
+        });
+    }
+
+    /** 只按金额退、或退的是做着的那一项：任务都不动。 */
+    @Test
+    void amountOnlyOrStartedLineRefundLeavesTasksAlone() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            partRefundNotice(context, order, 2000);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("PENDING");
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            retailRefundsPieceOf(order, taskAt(1));
+            partRefundNotice(context, order, 2000);
+            assertThat(List.of(taskStatus(taskAt(1)), taskStatus(taskAt(2)))).containsExactly("IN_SERVICE", "PENDING");
+        });
+    }
+
+    /** 退款通知丢了：退掉的那项开工时被拦下并作废，另一项照常。零售暂时查不到时不挡已付的开工。 */
+    @Test
+    void refundedTaskCannotStartEvenWithoutTheNotice() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            retailRefundsPieceOf(order, taskAt(2));
+            assertThatThrownBy(() -> startAt(context, opened.workOrderNo(), taskAt(2), 31))
+                    .isInstanceOf(BizException.class);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("VOIDED");
+            refundLookupFailure = new IllegalStateException("retail down");
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            assertThat(taskStatus(taskAt(1))).isEqualTo("IN_SERVICE");
+        });
+    }
+
+    /** 线上付的预约到店前就退掉一项：到店开单后那一项直接作废。 */
+    @Test
+    void lineRefundedBeforeArrivalIsVoidedOnArrival() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            refundedPieces.put(order + "|" + creates.getLast().lines().getLast().sourceBatchNo(), 1);
+            partRefundNotice(context, order, 2000);
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("CONFIRMED");
+            var opened = arrive(context, booked.appointmentNo());
+            assertThat(List.of(taskStatus(taskAt(1)), taskStatus(taskAt(2)))).containsExactly("PENDING", "VOIDED");
+            assertThat(workOrderStatus(opened)).isEqualTo("OPEN");
+        });
+    }
+
     /** 占用已经不在或不是当前的：退款照记，工单照样收尾，占用留给门店处理；没开工的工单则与预约一起保持原状。 */
     @ParameterizedTest
     @ValueSource(strings = {"deleted=1", "is_current=0"})

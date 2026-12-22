@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1230 464" width="1230" height="464" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
+<title>S7 选人群发消息，到店成单</title>
+<desc>预估和立即发送已通。发送在一个数据库事务里逐人循环。顾客侧没有收件处，打开率一直是零；到店成单不会归到触达上。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker></defs>
+<rect width="1230" height="464" fill="#ffffff"/>
+<text x="16" y="26" font-size="15" font-weight="600" fill="#1b1f27">S7 选人群发消息，到店成单</text>
+<rect x="16" y="38" width="14" height="12" rx="3" fill="#E1F5EE" stroke="#0F6E56"/>
+<text x="35" y="48" font-size="11" fill="#5F5E5A">已通</text>
+<rect x="70" y="38" width="14" height="12" rx="3" fill="#FAEEDA" stroke="#9A5B0B"/>
+<text x="89" y="48" font-size="11" fill="#5F5E5A">有缺口</text>
+<rect x="135" y="38" width="14" height="12" rx="3" fill="#FBE9E7" stroke="#B3372B" stroke-dasharray="3 2"/>
+<text x="154" y="48" font-size="11" fill="#5F5E5A">没接或没有</text>
+<rect x="222" y="38" width="14" height="12" rx="3" fill="#E8F0FB" stroke="#2F5F9E"/>
+<text x="241" y="48" font-size="11" fill="#5F5E5A">库表</text>
+<rect x="8" y="62" width="1214" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="112" font-size="12" font-weight="600" fill="#5F5E5A">调用方</text>
+<rect x="8" y="154" width="1214" height="92" fill="#ffffff" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="204" font-size="12" font-weight="600" fill="#5F5E5A">接口</text>
+<rect x="8" y="246" width="1214" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="296" font-size="12" font-weight="600" fill="#5F5E5A">会员营销</text>
+<rect x="8" y="338" width="1214" height="92" fill="#ffffff" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="388" font-size="12" font-weight="600" fill="#5F5E5A">数据</text>
+<path d="M191 139 L191 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M191 231 L191 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M191 323 L191 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M375 139 L375 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M375 231 L375 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M559 139 L559 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M559 231 L559 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M559 323 L559 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M743 139 L743 169" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M743 231 L743 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M743 323 L743 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M927 139 L927 169" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M927 231 L927 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M1111 139 L1111 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M1111 231 L1111 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M270 108 L296 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M454 108 L480 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M559 77 L559 69 L927 69 L927 77" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M1006 108 L1032 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="112" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="191.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">选人群</text>
+<text x="191.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">Pocket</text>
+<rect x="296" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">看能发给多少人</text>
+<rect x="480" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="559.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">立即发送</text>
+<rect x="664" y="77" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="743.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">预约发送</text>
+<text x="743.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">Pocket 没接</text>
+<rect x="848" y="77" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="927.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">顾客打开消息</text>
+<text x="927.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">H5 没有收件处</text>
+<rect x="1032" y="77" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="1111.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">七天内下单</text>
+<text x="1111.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">线上有，到店没有</text>
+<rect x="112" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="191.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">member-segments</text>
+<text x="191.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">存条件，不存名单</text>
+<rect x="296" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="205" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">member-reach/plan</text>
+<rect x="480" y="169" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="559.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">member-reach/send</text>
+<text x="559.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">没有防重键</text>
+<rect x="664" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="743.0" y="198" text-anchor="middle" font-size="12" font-weight="600" fill="#1b1f27">member-reach/schedule</text>
+<text x="743.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">带防重键</text>
+<rect x="848" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="927.0" y="205" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">member-reach/opened</text>
+<rect x="1032" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="1111.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">reachAttribution</text>
+<text x="1111.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">onOrdered</text>
+<rect x="112" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="191.0" y="297" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">算人数</text>
+<rect x="296" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">命中 · 可发 · 跳过原因</text>
+<text x="375.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">频次由平台定</text>
+<rect x="480" y="261" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="559.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">逐人投递</text>
+<text x="559.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">一个事务里循环</text>
+<rect x="664" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="743.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">到点重新算名单</text>
+<text x="743.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">ScheduledMemberReachJob</text>
+<rect x="848" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="927.0" y="297" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">记打开时间</text>
+<rect x="1032" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="1111.0" y="297" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">只归最近一次</text>
+<rect x="112" y="353" width="158" height="62" rx="8" fill="#E8F0FB" stroke="#2F5F9E" stroke-width="1"/>
+<text x="191.0" y="389" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">mbr_segment</text>
+<rect x="480" y="353" width="158" height="62" rx="8" fill="#E8F0FB" stroke="#2F5F9E" stroke-width="1"/>
+<text x="559.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">mbr_reach_task</text>
+<text x="559.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">批次与统计</text>
+<rect x="664" y="353" width="158" height="62" rx="8" fill="#E8F0FB" stroke="#2F5F9E" stroke-width="1"/>
+<text x="743.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">mbr_reach_log</text>
+<text x="743.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">键已设计，还没落地</text>
+</svg>

@@ -32,6 +32,7 @@ import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 import ai.neargo.shop.beauty.dto.CounterCustomerRef;
@@ -78,6 +79,10 @@ abstract class StoreSaleFixture extends SourceFixture {
     /** 零售付款链接：同一 requestKey 回同一条。 */
     final List<StoreOrderCollectionPort.LinkCommand> linkCalls = new CopyOnWriteArrayList<>();
     final Map<String, StoreOrderCollectionPort.Link> links = new ConcurrentHashMap<>();
+    /** 按门店现价建的单各行已退几份：门店订单号|行标识 → 份数。 */
+    final Map<String, Integer> refundedPieces = new ConcurrentHashMap<>();
+    /** 向零售查各行已退份数时抛它（零售暂时查不到）。 */
+    RuntimeException refundLookupFailure;
 
     @Override
     ApplicationContextRunner business() {
@@ -90,6 +95,7 @@ abstract class StoreSaleFixture extends SourceFixture {
                 .withBean(IndustryOrderPort.class, () -> only(IndustryOrderPort.class, pricedRetail))
                 .withBean(IndustryFulfillmentPort.class, () -> only(IndustryFulfillmentPort.class, pricedRetail))
                 .withBean(IndustryStoreOrderPort.class, this::storeOrders)
+                .withBean(IndustryOrderRefundPort.class, this::refundPort)
                 .withBean(StoreOrderCollectionPort.class, () -> command -> {
                     outside();
                     linkCalls.add(command);
@@ -125,6 +131,24 @@ abstract class StoreSaleFixture extends SourceFixture {
                 throw failure.getCause();
             }
         }));
+    }
+
+    /** 只有查各行已退份数是真的，其余方法美业不用。 */
+    IndustryOrderRefundPort refundPort() {
+        return (IndustryOrderRefundPort) Proxy.newProxyInstance(IndustryOrderRefundPort.class.getClassLoader(),
+                new Class<?>[] {IndustryOrderRefundPort.class}, (proxy, method, args) -> {
+                    if (!"items".equals(method.getName())) throw new AssertionError(method.getName());
+                    outside();
+                    if (refundLookupFailure != null) throw refundLookupFailure;
+                    String order = (String) args[2];
+                    var priced = pricedRetail.refundItems(order);
+                    return priced != null ? priced : creates.stream()
+                            .filter(command -> retail.get(command.clientOrderNo()).storeOrderNo().equals(order))
+                            .findFirst().orElseThrow().lines().stream()
+                            .map(line -> new IndustryOrderRefundPort.Item(1, line.sourceBatchNo(), null, line.skuNo(),
+                                    line.quantity(), refundedPieces.getOrDefault(order + "|" + line.sourceBatchNo(), 0)))
+                            .toList();
+                });
     }
 
     IndustryStoreOrderPort storeOrders() {
@@ -222,6 +246,21 @@ abstract class StoreSaleFixture extends SourceFixture {
         retailMoves(storeOrderNo, View.REFUNDED, amount);
         deliver(context, "STORE_ORDER_REFUNDED", storeOrderNo, ",\"refundNo\":\"R1\",\"refundMinor\":" + amount
                 + ",\"refundedMinorTotal\":" + amount + ",\"full\":true");
+    }
+
+    /** 零售按行退成了这项任务所在行的一份，还没通知。 */
+    void retailRefundsPieceOf(String storeOrderNo, String task) {
+        String line = sql.queryForObject("SELECT b.source_line_ref FROM bty_trade_binding b JOIN bty_service_task t"
+                + " ON t.task_no=b.task_no AND t.binding_revision=b.binding_revision WHERE t.task_no=?", String.class,
+                task);
+        refundedPieces.merge(storeOrderNo + "|" + line, 1, Integer::sum);
+    }
+
+    /** 部分退款的通知；{@code amount} 是这张单收进来的合计，退款不减。 */
+    void partRefundNotice(ApplicationContext context, String storeOrderNo, long amount) {
+        retailMoves(storeOrderNo, View.PAID, amount);
+        deliver(context, "STORE_ORDER_REFUNDED", storeOrderNo,
+                ",\"refundNo\":\"R1\",\"refundMinor\":1000,\"refundedMinorTotal\":1000,\"full\":false");
     }
 
     String tradeState(String storeOrderNo) {

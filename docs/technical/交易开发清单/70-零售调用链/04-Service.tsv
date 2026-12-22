@@ -378,8 +378,13 @@ logisticsbridge.port.ShipmentSourcePortImpl#uploadedAtOf	logisticsbridge.port.Sh
 logisticsbridge.port.ShipmentSourcePortImpl#wxKeyOf	logisticsbridge.port.ShipmentSourcePortImpl	1	1	
 marketing.port.CampaignPortImpl#flashPrices	marketing.port.CampaignPortImpl	5	2	marketing.campaign.mapper.CampaignMappers.CampaignMapper#selectList
 marketing.port.CampaignPortImpl#ownedBy	marketing.port.CampaignPortImpl	5	2	
+marketing.port.CouponPortImpl#assertUsable	marketing.port.CouponPortImpl	3	4	
+marketing.port.CouponPortImpl#markUsed	marketing.port.CouponPortImpl	3	4	marketing.coupon.mapper.CouponMappers.UserCouponMapper#update
+marketing.port.CouponPortImpl#nz	marketing.port.CouponPortImpl	3	4	
+marketing.port.CouponPortImpl#ownUserCoupon	marketing.port.CouponPortImpl	3	4	marketing.coupon.mapper.CouponMappers.UserCouponMapper#selectOne
+marketing.port.CouponPortImpl#release	marketing.port.CouponPortImpl	1	3	marketing.coupon.mapper.CouponMappers.UserCouponMapper#selectList；marketing.coupon.mapper.CouponMappers.UserCouponMapper#update
 marketing.port.CouponPortImpl#returnedTitleOf	marketing.port.CouponPortImpl	2	7	
-marketing.port.CouponPortImpl#templateOf	marketing.port.CouponPortImpl	2	7	marketing.coupon.mapper.CouponMappers.CouponMapper#selectOne
+marketing.port.CouponPortImpl#templateOf	marketing.port.CouponPortImpl	5	10	marketing.coupon.mapper.CouponMappers.CouponMapper#selectOne
 marketing.port.CouponPortImpl#titleOnOrder	marketing.port.CouponPortImpl	2	7	marketing.coupon.mapper.CouponMappers.UserCouponMapper#selectOne
 member.port.MemberQueryPortImpl#judge	member.port.MemberQueryPortImpl	3	4	member.mapper.MemberMappers.MemberMapper#selectOne
 member.port.MemberQueryPortImpl#matchesRule	member.port.MemberQueryPortImpl	3	4	member.mapper.MemberMappers.MemberMapper#selectOne
@@ -412,29 +417,26 @@ member.service.impl.MemberScopeServiceImpl#enrollInternal	member.service.impl.Me
 member.service.impl.MemberScopeServiceImpl#identity	member.service.impl.MemberScopeServiceImpl	1	1	
 member.service.impl.MemberScopeServiceImpl#linkLegacy	member.service.impl.MemberScopeServiceImpl	1	1	
 member.service.impl.MemberScopeServiceImpl#scope	member.service.impl.MemberScopeServiceImpl	1	1	
-member.service.impl.MemberSegmentServiceImpl#currentRef	member.service.impl.MemberSegmentServiceImpl	5	7	
+member.service.impl.MemberSegmentServiceImpl#currentRef	member.service.impl.MemberSegmentServiceImpl	2	3	
 member.service.impl.MemberSegmentServiceImpl#list	member.service.impl.MemberSegmentServiceImpl	6	10	member.mapper.MemberMappers.SegmentMapper#selectList
 member.service.impl.MemberSegmentServiceImpl#matchAll	member.service.impl.MemberSegmentServiceImpl	4	3	
-member.service.impl.MemberSegmentServiceImpl#matches	member.service.impl.MemberSegmentServiceImpl	3	4	
-member.service.impl.MemberSegmentServiceImpl#matchesSnapshot	member.service.impl.MemberSegmentServiceImpl	3	4	member.mapper.MemberMappers.SegmentMapper#findVersion；member.mapper.MemberMappers.SegmentMapper#insert；member.mapper.MemberMappers.SegmentMapper#retire；member.mapper.MemberMappers.SegmentMapper#selectList；member.mapper.MemberMappers.SegmentMapper#selectOne
-member.service.impl.MemberSegmentServiceImpl#nextVersion	member.service.impl.MemberSegmentServiceImpl	5	7	member.mapper.MemberMappers.SegmentMapper#insert；member.mapper.MemberMappers.SegmentMapper#retire
-member.service.impl.MemberSegmentServiceImpl#normalize	member.service.impl.MemberSegmentServiceImpl	9	8	
-member.service.impl.MemberSegmentServiceImpl#parse	member.service.impl.MemberSegmentServiceImpl	9	9	
+member.service.impl.MemberSegmentServiceImpl#nextVersion	member.service.impl.MemberSegmentServiceImpl	2	3	member.mapper.MemberMappers.SegmentMapper#insert；member.mapper.MemberMappers.SegmentMapper#retire
+member.service.impl.MemberSegmentServiceImpl#normalize	member.service.impl.MemberSegmentServiceImpl	6	4	
+member.service.impl.MemberSegmentServiceImpl#parse	member.service.impl.MemberSegmentServiceImpl	6	5	
 member.service.impl.MemberSegmentServiceImpl#preview	member.service.impl.MemberSegmentServiceImpl	1	1	
 member.service.impl.MemberSegmentServiceImpl#remove	member.service.impl.MemberSegmentServiceImpl	1	1	member.mapper.MemberMappers.SegmentMapper#deleteById
-member.service.impl.MemberSegmentServiceImpl#retargetTag	member.service.impl.MemberSegmentServiceImpl	4	5	member.mapper.MemberMappers.SegmentMapper#selectList
-member.service.impl.MemberSegmentServiceImpl#row	member.service.impl.MemberSegmentServiceImpl	10	10	member.mapper.MemberMappers.SegmentMapper#selectOne
+member.service.impl.MemberSegmentServiceImpl#retargetTag	member.service.impl.MemberSegmentServiceImpl	1	1	member.mapper.MemberMappers.SegmentMapper#selectList
+member.service.impl.MemberSegmentServiceImpl#row	member.service.impl.MemberSegmentServiceImpl	7	6	member.mapper.MemberMappers.SegmentMapper#selectOne
 member.service.impl.MemberSegmentServiceImpl#save	member.service.impl.MemberSegmentServiceImpl	1	2	member.mapper.MemberMappers.SegmentMapper#insert；member.mapper.MemberMappers.SegmentMapper#selectCount；member.mapper.MemberMappers.SegmentMapper#selectOne；member.mapper.MemberMappers.SegmentMapper#updateById
 member.service.impl.MemberSegmentServiceImpl#snapshot	member.service.impl.MemberSegmentServiceImpl	2	3	
-member.service.impl.MemberSegmentServiceImpl#usingTag	member.service.impl.MemberSegmentServiceImpl	3	4	
-member.service.impl.MemberSegmentServiceImpl#vo	member.service.impl.MemberSegmentServiceImpl	4	6	
-member.service.impl.MemberServiceImpl#baseQuery	member.service.impl.MemberServiceImpl	10	11	member.mapper.MemberMappers.MemberMapper#selectList；member.mapper.MemberMappers.MemberStoreMapper#selectList；member.mapper.MemberMappers.MemberTagMapper#selectList；member.mapper.MemberMappers.ReachLogMapper#selectList
+member.service.impl.MemberSegmentServiceImpl#vo	member.service.impl.MemberSegmentServiceImpl	1	2	
+member.service.impl.MemberServiceImpl#baseQuery	member.service.impl.MemberServiceImpl	7	7	member.mapper.MemberMappers.MemberMapper#selectList；member.mapper.MemberMappers.MemberStoreMapper#selectList；member.mapper.MemberMappers.MemberTagMapper#selectList；member.mapper.MemberMappers.ReachLogMapper#selectList
 member.service.impl.MemberServiceImpl#create	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#insert
 member.service.impl.MemberServiceImpl#detail	member.service.impl.MemberServiceImpl	2	8	member.mapper.MemberMappers.MemberMapper#selectOne；member.mapper.MemberMappers.MemberSourceMapper#selectList；member.mapper.MemberMappers.MemberStoreMapper#selectList；member.mapper.MemberMappers.ReachLogMapper#selectOne
 member.service.impl.MemberServiceImpl#enroll	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#updateById
 member.service.impl.MemberServiceImpl#find	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#selectOne
 member.service.impl.MemberServiceImpl#list	member.service.impl.MemberServiceImpl	1	3	member.mapper.MemberMappers.MemberMapper#selectPage
-member.service.impl.MemberServiceImpl#match	member.service.impl.MemberServiceImpl	9	8	member.mapper.MemberMappers.MemberMapper#selectList
+member.service.impl.MemberServiceImpl#match	member.service.impl.MemberServiceImpl	6	4	member.mapper.MemberMappers.MemberMapper#selectList
 member.service.impl.MemberServiceImpl#matchReachable	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#selectList
 member.service.impl.MemberServiceImpl#nz	member.service.impl.MemberServiceImpl	3	9	
 member.service.impl.MemberServiceImpl#recordSource	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberSourceMapper#insert
@@ -889,6 +891,10 @@ paybridge.StoreOrderCollectionService#outOrderNo	paybridge.StoreOrderCollectionS
 paybridge.StoreOrderCollectionService#quickOrder	paybridge.StoreOrderCollectionService	1	3	
 paybridge.StoreOrderCollectionService#storeOrderNo	paybridge.StoreOrderCollectionService	1	3	
 paybridge.StoreOrderCollectionStatuses#voidOne	paybridge.StoreOrderCollectionStatuses	2	2	
+paybridge.impl.LegacyCouponSourceFenceServiceImpl#requireWritable	paybridge.impl.LegacyCouponSourceFenceServiceImpl	4	4	
+paybridge.impl.LegacyCouponSourceFenceServiceImpl#root	paybridge.impl.LegacyCouponSourceFenceServiceImpl	4	4	
+paybridge.impl.Root#state	paybridge.impl.Root	4	4	
+paybridge.port.LegacyCouponWriteFencePortImpl#requireWritable	paybridge.port.LegacyCouponWriteFencePortImpl	4	4	
 payclient.MerchantChannelListing#list	payclient.MerchantChannelListing	1	14	
 payclient.PaymentReadRouter#caller	payclient.PaymentReadRouter	3	22	
 payclient.PaymentReadRouter#credential	payclient.PaymentReadRouter	3	22	
@@ -1294,10 +1300,12 @@ product.service.impl.StoreSkuWrites#setPrice	product.service.impl.StoreSkuWrites
 product.service.impl.StoreSkuWrites#startStoreStock	product.service.impl.StoreSkuWrites	1	1	store.mapper.CatalogMappers.StoreSkuMapper#update
 promotion.cost.impl.BrandPromotionCostServiceImpl#captureActivity	promotion.cost.impl.BrandPromotionCostServiceImpl	3	4	
 promotion.entity.EntTemplate#couponStatus	promotion.entity.EntTemplate	3	19	
-promotion.entity.PmtActivity#hasQuotaLeft	promotion.entity.PmtActivity	2	3	
-promotion.entity.PmtActivity#isActiveAt	promotion.entity.PmtActivity	2	3	
+promotion.entity.PmtActivity#budgetLeft	promotion.entity.PmtActivity	3	4	
+promotion.entity.PmtActivity#hasBudgetLeft	promotion.entity.PmtActivity	3	4	
+promotion.entity.PmtActivity#hasQuotaLeft	promotion.entity.PmtActivity	5	7	
+promotion.entity.PmtActivity#isActiveAt	promotion.entity.PmtActivity	5	7	
 promotion.entity.PmtActivity#isPlatform	promotion.entity.PmtActivity	1	3	
-promotion.entity.PmtActivity#nz	promotion.entity.PmtActivity	2	3	
+promotion.entity.PmtActivity#nz	promotion.entity.PmtActivity	5	7	
 promotion.policy.ActivityRuleValidator#scope	promotion.policy.ActivityRuleValidator	2	3	
 promotion.policy.ActivityRuleValidator#validate	promotion.policy.ActivityRuleValidator	2	3	
 promotion.policy.ActivityRuleValidator#validatePublication	promotion.policy.ActivityRuleValidator	1	2	
@@ -1322,12 +1330,14 @@ promotion.service.impl.ActivityOrderQuota#sharesOrderTransaction	promotion.servi
 promotion.service.impl.ActivityOrderQuota#sourceKey	promotion.service.impl.ActivityOrderQuota	1	3	
 promotion.service.impl.ActivityOrderQuota#unavailable	promotion.service.impl.ActivityOrderQuota	1	3	
 promotion.service.impl.ActivityPricingServiceImpl#ComboHit	promotion.service.impl.ActivityPricingServiceImpl	3	4	
-promotion.service.impl.ActivityPricingServiceImpl#apply	promotion.service.impl.ActivityPricingServiceImpl	3	4	promotion.mapper.PromotionMappers.ActivityMapper#selectOne；promotion.mapper.PromotionMappers.ActivityMapper#updateById；promotion.mapper.PromotionMappers.ApplyMapper#insert；promotion.mapper.PromotionMappers.ApplyMapper#selectOne；promotion.mapper.PromotionMappers.UserCouponMapper#currency；promotion.mapper.PromotionMappers.UserCouponMapper#enabled
+promotion.service.impl.ActivityPricingServiceImpl#PosEval	promotion.service.impl.ActivityPricingServiceImpl	3	4	
+promotion.service.impl.ActivityPricingServiceImpl#apply	promotion.service.impl.ActivityPricingServiceImpl	3	4	promotion.mapper.PromotionMappers.ActivityMapper#selectOne；promotion.mapper.PromotionMappers.ActivityMapper#updateById；promotion.mapper.PromotionMappers.ApplyMapper#insert；promotion.mapper.PromotionMappers.ApplyMapper#selectOne
 promotion.service.impl.ActivityPricingServiceImpl#audienceHits	promotion.service.impl.ActivityPricingServiceImpl	3	4	
 promotion.service.impl.ActivityPricingServiceImpl#comboHit	promotion.service.impl.ActivityPricingServiceImpl	3	4	
 promotion.service.impl.ActivityPricingServiceImpl#cutTriggerHits	promotion.service.impl.ActivityPricingServiceImpl	3	4	
 promotion.service.impl.ActivityPricingServiceImpl#itemOffers	promotion.service.impl.ActivityPricingServiceImpl	3	4	promotion.mapper.PromotionMappers.ActivityMapper#selectList
 promotion.service.impl.ActivityPricingServiceImpl#nz	promotion.service.impl.ActivityPricingServiceImpl	4	4	
+promotion.service.impl.ActivityPricingServiceImpl#posEvaluate	promotion.service.impl.ActivityPricingServiceImpl	3	4	promotion.mapper.PromotionMappers.UserCouponMapper#currency；promotion.mapper.PromotionMappers.UserCouponMapper#enabled
 promotion.service.impl.ActivityPricingServiceImpl#posUnavailable	promotion.service.impl.ActivityPricingServiceImpl	3	4	
 promotion.service.impl.ActivityPricingServiceImpl#release	promotion.service.impl.ActivityPricingServiceImpl	1	3	promotion.mapper.PromotionMappers.ActivityMapper#selectOne；promotion.mapper.PromotionMappers.ActivityMapper#update；promotion.mapper.PromotionMappers.ApplyMapper#deleteById；promotion.mapper.PromotionMappers.ApplyMapper#selectList
 promotion.service.impl.ActivityPricingServiceImpl#releasePlatform	promotion.service.impl.ActivityPricingServiceImpl	1	3	promotion.mapper.PromotionMappers.ActivityMapper#update；promotion.mapper.PromotionMappers.EnrollmentMapper#update
@@ -1670,14 +1680,15 @@ trade.service.impl.StoreOrderServiceImpl#blankToNull	trade.service.impl.StoreOrd
 trade.service.impl.StoreOrderServiceImpl#bookingSnapshots	trade.service.impl.StoreOrderServiceImpl	3	4	
 trade.service.impl.StoreOrderServiceImpl#buyer	trade.service.impl.StoreOrderServiceImpl	4	5	
 trade.service.impl.StoreOrderServiceImpl#byClientNo	trade.service.impl.StoreOrderServiceImpl	3	4	trade.mapper.TradeMappers.SubOrderMapper#selectOne
-trade.service.impl.StoreOrderServiceImpl#cancel	trade.service.impl.StoreOrderServiceImpl	1	3	trade.mapper.PosActivitySaleMapper#canonicalFacts；trade.mapper.PosActivitySaleMapper#decideAllocations；trade.mapper.TradeMappers.OrderMapper#update；trade.mapper.TradeMappers.SubOrderMapper#update
+trade.service.impl.StoreOrderServiceImpl#cancel	trade.service.impl.StoreOrderServiceImpl	1	3	trade.mapper.PosActivitySaleMapper#canonicalFacts；trade.mapper.PosActivitySaleMapper#decideAllocations；trade.mapper.TradeMappers.OrderMapper#update；trade.mapper.TradeMappers.PriceQuoteMapper#selectCount；trade.mapper.TradeMappers.SubOrderMapper#update
+trade.service.impl.StoreOrderServiceImpl#counterQuote	trade.service.impl.StoreOrderServiceImpl	4	4	
 trade.service.impl.StoreOrderServiceImpl#create	trade.service.impl.StoreOrderServiceImpl	3	4	trade.mapper.TradeMappers.SubOrderMapper#selectOne
 trade.service.impl.StoreOrderServiceImpl#fillField	trade.service.impl.StoreOrderServiceImpl	1	1	
 trade.service.impl.StoreOrderServiceImpl#fillInvoiceData	trade.service.impl.StoreOrderServiceImpl	1	1	trade.mapper.TradeMappers.InvoiceDataFillMapper#selectCount；trade.mapper.TradeMappers.OrderItemMapper#update
 trade.service.impl.StoreOrderServiceImpl#forbidden	trade.service.impl.StoreOrderServiceImpl	4	5	
 trade.service.impl.StoreOrderServiceImpl#get	trade.service.impl.StoreOrderServiceImpl	6	10	trade.mapper.TradeMappers.SubOrderMapper#selectOne
 trade.service.impl.StoreOrderServiceImpl#industry	trade.service.impl.StoreOrderServiceImpl	3	4	
-trade.service.impl.StoreOrderServiceImpl#insert	trade.service.impl.StoreOrderServiceImpl	3	4	trade.mapper.TradeMappers.OrderItemMapper#insert；trade.mapper.TradeMappers.OrderItemMapper#update
+trade.service.impl.StoreOrderServiceImpl#insert	trade.service.impl.StoreOrderServiceImpl	3	4	trade.mapper.TradeMappers.OrderItemMapper#insert；trade.mapper.TradeMappers.OrderItemMapper#update；trade.mapper.TradeMappers.PriceQuoteMapper#update
 trade.service.impl.StoreOrderServiceImpl#invoiceScope	trade.service.impl.StoreOrderServiceImpl	6	10	
 trade.service.impl.StoreOrderServiceImpl#kind	trade.service.impl.StoreOrderServiceImpl	3	4	
 trade.service.impl.StoreOrderServiceImpl#linesOf	trade.service.impl.StoreOrderServiceImpl	6	10	trade.mapper.TradeMappers.OrderItemMapper#selectList

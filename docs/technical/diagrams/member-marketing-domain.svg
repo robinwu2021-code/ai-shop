@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1046 556" width="1046" height="556" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
+<title>会员营销：领域对象</title>
+<desc>五层：人与人群、规则与额度、发出去的、用掉的、别的模块。人群决定活动和发券给谁，模板决定券长什么样，持有的卡券是顾客资产，占用和使用记录跟着订单走。储值账户现在在支付服务。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker></defs>
+<rect width="1046" height="556" fill="#ffffff"/>
+<text x="16" y="26" font-size="15" font-weight="600" fill="#1b1f27">会员营销：领域对象</text>
+<rect x="16" y="38" width="14" height="12" rx="3" fill="#E1F5EE" stroke="#0F6E56"/>
+<text x="35" y="48" font-size="11" fill="#5F5E5A">已通</text>
+<rect x="70" y="38" width="14" height="12" rx="3" fill="#FAEEDA" stroke="#9A5B0B"/>
+<text x="89" y="48" font-size="11" fill="#5F5E5A">有缺口</text>
+<rect x="135" y="38" width="14" height="12" rx="3" fill="#FBE9E7" stroke="#B3372B" stroke-dasharray="3 2"/>
+<text x="154" y="48" font-size="11" fill="#5F5E5A">没接或没有</text>
+<rect x="222" y="38" width="14" height="12" rx="3" fill="#F4F5F7" stroke="#888780"/>
+<text x="241" y="48" font-size="11" fill="#5F5E5A">别的模块</text>
+<rect x="8" y="62" width="1030" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="112" font-size="12" font-weight="600" fill="#5F5E5A">人与人群</text>
+<rect x="8" y="154" width="1030" height="92" fill="#ffffff" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="204" font-size="12" font-weight="600" fill="#5F5E5A">规则与额度</text>
+<rect x="8" y="246" width="1030" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="296" font-size="12" font-weight="600" fill="#5F5E5A">发出去的</text>
+<rect x="8" y="338" width="1030" height="92" fill="#ffffff" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="388" font-size="12" font-weight="600" fill="#5F5E5A">占用与使用</text>
+<rect x="8" y="430" width="1030" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="480" font-size="12" font-weight="600" fill="#5F5E5A">别的模块</text>
+<path d="M270 108 L296 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M454 108 L480 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M638 108 L664 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M217 169 L217 139" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M375 231 L375 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M559 231 L559 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M638 292 L664 292" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M743 323 L743 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M454 200 L480 200" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M638 200 L664 200" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M664 384 L638 384" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M454 384 L480 384" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M401 445 L401 415" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="112" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="191.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">会员</text>
+<text x="191.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">档案 · 来源 · 门店往来</text>
+<rect x="296" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">标签</text>
+<rect x="480" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="559.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">人群</text>
+<text x="559.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">一组条件</text>
+<rect x="664" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="743.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">触达任务</text>
+<text x="743.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">任务 · 逐人明细</text>
+<rect x="848" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="927.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">归因与邀请</text>
+<text x="927.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">谁带来的</text>
+<rect x="112" y="169" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="191.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">等级规则</text>
+<text x="191.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">没有发布入口</text>
+<rect x="296" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">活动</text>
+<text x="375.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">版本 · 范围 · 报名</text>
+<rect x="480" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="559.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">卡券模板</text>
+<text x="559.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">券 · 次卡，每行一版</text>
+<rect x="664" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="743.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">额度</text>
+<text x="743.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">总量 · 每人 · 预算</text>
+<rect x="848" y="169" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="927.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">品牌分摊</text>
+<text x="927.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">规则 · 依据</text>
+<rect x="296" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">团</text>
+<text x="375.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">团 · 成员</text>
+<rect x="480" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="559.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">发放批次</text>
+<text x="559.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">批次 · 发放记录</text>
+<rect x="664" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="743.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">持有的卡券</text>
+<text x="743.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">顾客资产 · 流水</text>
+<rect x="296" y="353" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="389" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">活动名额占用</text>
+<rect x="664" y="353" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="743.0" y="389" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">券占用</text>
+<rect x="480" y="353" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="559.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">使用记录</text>
+<text x="559.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">活动和券共用</text>
+<rect x="112" y="445" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="191.0" y="474" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">人档</text>
+<text x="191.0" y="489" text-anchor="middle" font-size="10.5" fill="#5F5E5A">手机号 · 账号</text>
+<rect x="296" y="445" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="375.0" y="474" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">订单</text>
+<text x="375.0" y="489" text-anchor="middle" font-size="10.5" fill="#5F5E5A">线上 · 门店 · 行业</text>
+<rect x="664" y="445" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="743.0" y="474" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">储值账户</text>
+<text x="743.0" y="489" text-anchor="middle" font-size="10.5" fill="#5F5E5A">归属待定</text>
+<rect x="480" y="445" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="559.0" y="474" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">商品 · 门店</text>
+<text x="559.0" y="489" text-anchor="middle" font-size="10.5" fill="#5F5E5A">只引用编号</text>
+</svg>

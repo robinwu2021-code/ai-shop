@@ -22,7 +22,7 @@ final class PosSaleQuote {
 
     /** {@code orderNo} 记对外单号（订单改造 K3：单店零售单就是门店订单号） */
     static void record(PosActivitySaleMapper facts, OrdSubOrder order, String memberNo, int schemaVersion,
-                       List<OrdItem> lines, List<Share> shares, long[] activityTotals) {
+                       List<OrdItem> lines, List<Share> shares, long[] activityTotals, long couponMinor) {
         String quoteNo = BizKey.next("PQ");
         String tenant = order.getTenantNo();
         String subNo = order.getStoreOrderNo();
@@ -30,7 +30,8 @@ final class PosSaleQuote {
         long activity = shares.stream().mapToLong(Share::discount).reduce(0, Math::addExact);
         var quote = new Quote(tenant, quoteNo, orderNo, subNo, order.getEntityNo(), order.getStoreNo(),
                 order.getUserNo(), memberNo, schemaVersion, order.getCurrency(), order.getGoodsAmount(),
-                activity, Math.subtractExact(order.getDiscountAmount(), activity), order.getPayAmount());
+                activity, couponMinor, Math.subtractExact(order.getDiscountAmount(), activity + couponMinor),
+                order.getPayAmount());
         facts.insertQuote(quote);
         String[] quoteLineNos = new String[lines.size()];
         for (int i = 0; i < lines.size(); i++) {

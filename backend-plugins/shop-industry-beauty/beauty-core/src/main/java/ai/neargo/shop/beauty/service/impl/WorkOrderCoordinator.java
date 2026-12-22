@@ -7,6 +7,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
+import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq;
@@ -49,6 +50,7 @@ import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import tools.jackson.databind.ObjectMapper;
 
 /** All owner observations precede the one short atomic scope transaction. */
 public final class WorkOrderCoordinator {
@@ -635,6 +637,29 @@ public final class WorkOrderCoordinator {
                 && evidence.arrangementHash().equals(IdempotencyScope.requestHash(row.getPreviewNo(),
                         row.getHoldNo(), row.getSnapshot())));
     }
+    /** 工单里待开工的一项（未落库）；{@code assignments} 是这一项排好的技师、资源与时段。 */
+    static BtyServiceTask pendingTask(ObjectMapper json, String entity, String workOrderNo, long scopeRevision,
+            AppointmentPlanItemVO item, String assignmentState, WorkOrderTaskSnapshotVO definition,
+            List<AppointmentAssignmentVO> assignments) {
+        var task = new BtyServiceTask();
+        task.setEntityNo(entity);
+        task.setTaskNo(BizKey.next("BTST"));
+        task.setWorkOrderNo(workOrderNo);
+        task.setScopeRevision(scopeRevision);
+        task.setSkuNo(item.skuNo());
+        task.setDefinitionVersionNo(item.definitionVersionNo());
+        task.setAppointmentItemNo(item.appointmentItemNo());
+        task.setQty(BigDecimal.valueOf(item.qty()));
+        task.setDoneQty(BigDecimal.ZERO);
+        task.setVoidedQty(BigDecimal.ZERO);
+        task.setUom("COUNT");
+        task.setStatus(BtyServiceTask.PENDING);
+        task.setBindingRevision(0L);
+        task.setExecutionSnapshot(json.writeValueAsString(new TaskExecutionSnapshot(1, assignmentState, definition,
+                assignments, item.serviceStartAt(), item.serviceEndAt())));
+        return task;
+    }
+
     private WorkOrderVO persist(BtyReceptionOperation op, PreparedWorkOrderScope prepared) {
         var scope = prepared.scope();
         if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, scope.entityNo(), scope.storeNo());
@@ -648,23 +673,9 @@ public final class WorkOrderCoordinator {
             var item = prepared.frozen().items().get(i);
             var assignments = prepared.assignments().stream().filter(a ->
                     Objects.equals(item.appointmentItemNo(), a.appointmentItemNo())).toList();
-            var task = new BtyServiceTask(); task.setEntityNo(scope.entityNo());
-            task.setTaskNo(BizKey.next("BTST"));
-            task.setWorkOrderNo(root.getWorkOrderNo()); task.setScopeRevision(1L); task.setSkuNo(item.skuNo());
-            task.setDefinitionVersionNo(item.definitionVersionNo()); task
-                    .setAppointmentItemNo(item.appointmentItemNo());
-            task.setQty(BigDecimal.valueOf(item.qty())); task.setDoneQty(BigDecimal.ZERO);
-            task.setVoidedQty(BigDecimal.ZERO); task.setUom("COUNT"); task.setStatus("PENDING");
-            task.setBindingRevision(0L);
-            task.setExecutionSnapshot(
-                    db.json.writeValueAsString(
-                            new TaskExecutionSnapshot(
-                                    1,
-                                    op.getAppointmentNo() == null ? "UNASSIGNED" : "ASSIGNED",
-                                    prepared.frozen().definitions().get(i),
-                                    assignments,
-                                    item.serviceStartAt(),
-                                    item.serviceEndAt())));
+            var task = pendingTask(db.json, scope.entityNo(), root.getWorkOrderNo(), 1L, item,
+                    op.getAppointmentNo() == null ? "UNASSIGNED" : "ASSIGNED", prepared.frozen().definitions().get(i),
+                    assignments);
             tasks.insert(task); refs.add(new TaskReference(task.getTaskNo(), task.getSkuNo(),
                     task.getDefinitionVersionNo(), task.getQty(), task.getUom()));
         }

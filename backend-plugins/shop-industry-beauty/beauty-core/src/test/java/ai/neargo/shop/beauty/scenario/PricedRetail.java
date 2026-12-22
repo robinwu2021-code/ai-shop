@@ -199,6 +199,15 @@ final class PricedRetail implements PricingCheckoutPort, IndustryOrderPort, Indu
         order.version++;
     }
 
+    /** 各行已退几份；不是试算建的单为 null。 */
+    List<ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Item> refundItems(String storeOrderNo) {
+        return orders.values().stream().filter(o -> o.storeOrderNo.equals(storeOrderNo)).findFirst()
+                .map(order -> order.items.entrySet().stream()
+                        .map(e -> new ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Item(e.getValue().id, null,
+                                e.getKey(), "SKU", e.getValue().qty.intValue(), e.getValue().refunded.intValue()))
+                        .toList()).orElse(null);
+    }
+
     String subOrderStatus(Order order) {
         String status = retail.get(order.key).status();
         if (!View.PAID.equals(status)) return status;

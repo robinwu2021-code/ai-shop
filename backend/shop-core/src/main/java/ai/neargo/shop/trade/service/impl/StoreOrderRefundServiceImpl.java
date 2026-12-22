@@ -109,7 +109,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         }
         var sub = unscoped(() -> requireOrder(scope, cmd.storeOrderNo(), false));
         // 餐饮按菜退：定计划时就占住份数；到店服务单钱退成了才记份数（ServiceLineRefunds）
-        boolean claimed = industryLines && !StoreOrderGate.servicePrepay(sub);
+        boolean claimed = industryLines && !StoreOrderGate.lineRefundable(sub);
         String executionNo = StoreOrderRefundMapper.PREFIX + hash(scope.entityNo(), scope.storeNo(),
                 sub.getStoreOrderNo(), key).substring(0, 29).toUpperCase(java.util.Locale.ROOT);
         String amount = String.valueOf(cmd.amountMinor()), reason = cmd.reason() == null ? "" : cmd.reason();
@@ -146,7 +146,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             boolean paid = PAID_STATES.contains(sub.getStatus());
             var sources = paid ? sources(sub) : List.<Source>of();
             long total = left(sources);
-            var refundable = paid && total > 0 && StoreOrderGate.servicePrepay(sub) ? serviceLines.refundable(sub)
+            var refundable = paid && total > 0 && StoreOrderGate.lineRefundable(sub) ? serviceLines.refundable(sub)
                     : List.<RefundableLine>of();
             if (total == 0 && amountMinor == null && (lines == null || lines.isEmpty())) {
                 return new Preview(sub.getStoreOrderNo(), sub.getCurrency(), 0, List.of(), refundable);
@@ -231,7 +231,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     }
 
     private ServiceLineRefunds.Plan byLines(OrdSubOrder sub, List<Source> sources, Long amountMinor, List<LineQty> lines) {
-        if (!StoreOrderGate.servicePrepay(sub)) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!StoreOrderGate.lineRefundable(sub)) throw BizException.of(ErrorCode.BAD_REQUEST);
         var plan = serviceLines.plan(sub, lines, left(sources));
         if (amountMinor != null && amountMinor != plan.amountMinor()) throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
         return plan;
@@ -450,7 +450,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     /** 有一次失败、释放了它用掉的余额，先前晚到的那次就可能够记份数了：没有流水会触发，在这里补 */
     private void closeLines(OrdSubOrder sub) {
-        if (StoreOrderGate.servicePrepay(sub)) settlements.closeRefund(sub.getStoreOrderNo());
+        if (StoreOrderGate.lineRefundable(sub)) settlements.closeRefund(sub.getStoreOrderNo());
     }
 
     private static String terminalState(String status) {

@@ -1,13 +1,11 @@
 package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyTenant;
-import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
-import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.common.BizException;
@@ -25,12 +23,14 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
 /** 工单送审：在一个行业库事务里选定并锁住任务、写下送审行，再由 {@link StoreSaleCheckout} 在事务外建零售门店订单并绑定。 */
 public final class ServiceSubmissionServiceImpl implements ServiceSubmissionService {
+    /** 10409 明细：送审不接受现加的项目。 */
+    public static final String ADD_ITEM_FIRST = "ADD_ITEM_FIRST";
+
     private final AppointmentPersistence db;
     private final ServiceSubmissionAccess access;
     private final ServiceSubmissionQuery query;
@@ -39,7 +39,6 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
     private final BeautyMappers.TradeBindingMapper bindings;
     private final BeautyMappers.ServiceSubmissionMapper submissions;
     private final Clock clock;
-    private final WorkOrderPreparation preparation;
     private final StoreSaleCheckout storeSaleCheckout;
     private final PricedCheckout pricedCheckout;
 
@@ -52,7 +51,6 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             BeautyMappers.ServiceSubmissionMapper submissions,
             BeautyMappers.TradeBindingMapper bindings,
             Clock clock,
-            WorkOrderPreparation preparation,
             StoreSaleCheckout storeSaleCheckout,
             PricedCheckout pricedCheckout) {
         this.storeSaleCheckout = storeSaleCheckout;
@@ -65,7 +63,6 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         this.bindings = bindings;
         this.submissions = submissions;
         this.clock = clock;
-        this.preparation = preparation;
     }
 
     /** Safe immutable task selection contains no quantity/price authored by an employee. */
@@ -124,30 +121,14 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             AppointmentPersistence.require(payloadHash.equals(previous.getPayloadHash()));
             return storeSaleCheckout.place(previous, actor);
         }
+        // 现加的项目没有技师和时段，收了钱也开不了工：先用加项接口排好（TDD-美业加项撤单与排班维护 AC4）
+        if (!req.additions().isEmpty()) throw BizException.of(ErrorCode.CONFLICT, ADD_ITEM_FIRST);
         var terms = terms(entity, store, actor, root, req);
-        var preparedScope =
-                req.additions().isEmpty()
-                        ? null
-                        : preparation.unassigned(
-                                entity,
-                                store,
-                                new ReceptionIdentity.VerifiedIdentity(
-                                        root.context().getIdentityKind(),
-                                        root.context().getIdentityRef()),
-                                req.additions().stream()
-                                        .map(
-                                                item ->
-                                                        new AppointmentItemReq(
-                                                                item.skuNo(), item.quantity()))
-                                        .toList());
         BtyServiceSubmission accepted;
         try {
             accepted =
                     db.industryTx(
                             () -> {
-                                if (preparedScope != null) {
-                                    preparation.verifyLocked(preparedScope);
-                                }
                                 var locked = orders.selectScopedForUpdate(entity, store, workOrder);
                                 var concurrent =
                                         acceptedSubmission(
@@ -202,16 +183,6 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                     selected.add(task);
                                     selectionRefs.put(task.getTaskNo(), task.getTaskNo());
                                 }
-                                appendScope(
-                                        entity,
-                                        store,
-                                        actor,
-                                        workOrder,
-                                        req,
-                                        preparedScope,
-                                        selected,
-                                        selectionRefs);
-                                locked = orders.selectScopedForUpdate(entity, store, workOrder);
                                 var pricing = terms == null ? null
                                         : pricedCheckout.freeze(locked, selected, terms, actor, now());
                                 var grouped = new TreeMap<String, List<BtyServiceTask>>();
@@ -299,13 +270,12 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             String entity, String store, String actor, ServiceSubmissionQuery.Root root, SubmitServicesReq req) {
         var quote = req.source().quote();
         boolean enabled = pricedCheckout.enabled(entity, store);
-        // 试算单是照当时的工单算的：没启用试算、或这次还要加项的，用不了它
-        AppointmentPersistence.require(quote == null || enabled && req.additions().isEmpty());
+        // 试算单是照当时的工单算的：没启用试算的用不了它
+        AppointmentPersistence.require(quote == null || enabled);
         if (!enabled) return null;
         var skus = new TreeSet<String>();
         root.tasks().stream().filter(task -> overlaps(List.of(task.getTaskNo()), req))
                 .forEach(task -> skus.add(task.getSkuNo()));
-        req.additions().forEach(added -> skus.add(added.skuNo()));
         return pricedCheckout.terms(entity, store, actor, root.order().getWorkOrderNo(), req.expectedRevision(),
                 access.customer(entity, store, req.source().counterCustomer()), skus, quote);
     }
@@ -332,62 +302,6 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         return request.tasks().stream()
                 .map(SubmitServicesReq.TaskSelection::taskNo)
                 .anyMatch(taskNos::contains);
-    }
-
-    private void appendScope(
-            String entity,
-            String store,
-            String actor,
-            String workOrder,
-            SubmitServicesReq req,
-            PreparedWorkOrderScope prepared,
-            List<BtyServiceTask> selected,
-            Map<String, String> selectionRefs) {
-        if (prepared == null) {
-            return;
-        }
-        var root = orders.selectScopedForUpdate(entity, store, workOrder);
-        AppointmentPersistence.require(
-                orders.advanceScope(
-                                entity,
-                                store,
-                                workOrder,
-                                root.getVersion(),
-                                root.getScopeRevision(),
-                                actor,
-                                now())
-                        == 1);
-        long targetScope = Math.addExact(root.getScopeRevision(), 1);
-        int index = 0;
-        for (var added : req.additions()) {
-            for (int unit = 0; unit < added.quantity(); unit++) {
-                var item = prepared.frozen().items().get(index);
-                var definition = prepared.frozen().definitions().get(index++);
-                AppointmentPersistence.require(
-                        added.skuNo().equals(item.skuNo())
-                                && added.definitionVersionNo().equals(item.definitionVersionNo()));
-                var row = new BtyServiceTask();
-                row.setEntityNo(entity);
-                row.setTaskNo(BizKey.next("BTST"));
-                row.setWorkOrderNo(workOrder);
-                row.setScopeRevision(targetScope);
-                row.setSkuNo(item.skuNo());
-                row.setDefinitionVersionNo(item.definitionVersionNo());
-                row.setQty(BigDecimal.ONE);
-                row.setDoneQty(BigDecimal.ZERO);
-                row.setVoidedQty(BigDecimal.ZERO);
-                row.setUom("COUNT");
-                row.setStatus("PENDING");
-                row.setBindingRevision(0L);
-                row.setExecutionSnapshot(
-                        db.json.writeValueAsString(
-                                new WorkOrderCoordinator.TaskExecutionSnapshot(
-                                        1, "UNASSIGNED", definition, List.of(), null, null)));
-                tasks.insert(row);
-                selected.add(tasks.selectScopedForUpdate(entity, store, row.getTaskNo()));
-                selectionRefs.put(row.getTaskNo(), added.clientItemRef());
-            }
-        }
     }
 
     @Override

@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1346** 个入口：支付 243、零售 716、餐饮 259、服务业 36、库存 46、平台与通用 46。
+共 **1358** 个入口：支付 243、零售 719、餐饮 259、服务业 45、库存 46、平台与通用 46。
 
 ## 支付（243）
 
@@ -347,9 +347,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（716）
+## 零售（719）
 
-网关判权：能提前判 451、只要求登录 183、留给入口判 82。构建：默认构建 648、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 305。
+网关判权：能提前判 454、只要求登录 183、留给入口判 82。构建：默认构建 651、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 308。
 
 ### activities（6）
 
@@ -1402,6 +1402,14 @@
 | GET | `/biz/store/{storeNo}/stock-sync` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 | PUT | `/biz/store/{storeNo}/stock-sync` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 
+### store-order（3）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/store-order/quote/confirm` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderQuoteController |
+| POST | `/biz/store-order/quote/create` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderQuoteController |
+| GET | `/biz/store-order/quote/get` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderQuoteController |
+
 ### store-orders（17）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -2140,9 +2148,9 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（36）
+## 服务业（45）
 
-网关判权：只要求登录 31、能提前判 5。构建：插件 shop-industry-beauty 36。生产：未部署 36。
+网关判权：只要求登录 33、能提前判 12。构建：插件 shop-industry-beauty 45。生产：未部署 45。
 
 ### x/beauty/appointment（6）
 
@@ -2212,6 +2220,21 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/reports/scheduling` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizSchedulingReportController |
 
+### x/beauty/resource（3）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/beauty/resource/create` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStoreResourceController |
+| GET | `/biz/x/beauty/resource/list` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStoreResourceController |
+| POST | `/biz/x/beauty/resource/update` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStoreResourceController |
+
+### x/beauty/schedule（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/schedule/get` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStoreResourceController |
+| POST | `/biz/x/beauty/schedule/update` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStoreResourceController |
+
 ### x/beauty/service（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -2230,6 +2253,13 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/service-submission` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
+
+### x/beauty/skill（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/skill/list` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStoreResourceController |
+| POST | `/biz/x/beauty/skill/update` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStoreResourceController |
 
 ### x/beauty/store-policies（2）
 
@@ -2250,12 +2280,13 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/walk-ins` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizReceptionController |
 
-### x/beauty/work-order（9）
+### x/beauty/work-order（10）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/work-order` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | GET | `/biz/x/beauty/work-order/bill` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
+| POST | `/biz/x/beauty/work-order/cancel` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/closures` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | GET | `/biz/x/beauty/work-order/my-tasks` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/service-submissions` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
@@ -2263,6 +2294,12 @@
 | POST | `/biz/x/beauty/work-order/task-completions` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/task-pauses` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/task-starts` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
+
+### x/beauty/work-order-item（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/beauty/work-order-item/create` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 
 ### x/beauty/work-orders（1）
 

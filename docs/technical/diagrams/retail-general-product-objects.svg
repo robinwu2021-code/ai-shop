@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1717 694" width="1717" height="694" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" role="img" aria-labelledby="t d">
+<title id="t">泛零售商品域对象关系图</title>
+<desc id="d">商品域的聚合各画成一张卡片，聚合根在表头，成员逐行。线从读的一方指向被读的一方：实线是引用，虚线是派生。别的域不画线，卡片底部的紫字写明被哪些域读、读哪些域。共 13 张卡片、21 条线。</desc>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker><marker id="ahd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#B45309"/></marker></defs>
+<rect width="1717" height="694" fill="#fff"/>
+<text x="24" y="32" font-size="17" font-weight="600" fill="#1F2933">泛零售 · 商品域对象关系</text>
+<text x="24" y="54" font-size="12" fill="#52606D">一个聚合一张卡片；线从读的一方指向被读的一方，两张卡片之间一种关系只画一条；细节见文档里的「对象关系」表</text>
+<path d="M24 74H58" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/><text x="66" y="78" font-size="12" fill="#1F2933">引用</text>
+<path d="M118 74H152" stroke="#B45309" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ahd)"/><text x="160" y="78" font-size="12" fill="#1F2933">派生自</text>
+<text x="224" y="78" font-size="12" fill="#6D4FC4">被读：别的域经端口读这个聚合　读：这个聚合读别的域</text>
+<path d="M484.4 509.3C544.4 509.3 544.4 626.0 604.4 626.0L774.0 626.0C834.0 626.0 834.0 430.8 894.0 430.8" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-end="url(#ahd)"/>
+<path d="M484.4 482.7C544.4 482.7 544.4 567.0 604.4 567.0" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-end="url(#ahd)"/>
+<path d="M1153.0 381.3C1213.0 381.3 1213.0 434.0 1273.0 434.0L1423.0 434.0C1483.0 434.0 1483.0 378.9 1543.0 378.9" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M1153.0 310.7C1213.0 310.7 1213.0 389.0 1273.0 389.0" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-end="url(#ahd)"/>
+<path d="M774.0 354.7C834.0 354.7 834.0 324.8 894.0 324.8" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-start="url(#ah)"/>
+<path d="M774.0 167.0C834.0 167.0 834.0 282.4 894.0 282.4" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M1423.0 389.0C1483.0 389.0 1483.0 370.6 1543.0 370.6" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M1423.0 308.0C1483.0 308.0 1483.0 362.3 1543.0 362.3" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M774.0 473.3C834.0 473.3 834.0 388.4 894.0 388.4" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M774.0 492.7C834.0 492.7 834.0 482.0 894.0 482.0L1153.0 482.0C1213.0 482.0 1213.0 454.0 1273.0 454.0L1423.0 454.0C1483.0 454.0 1483.0 387.1 1543.0 387.1" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M484.4 415.0C544.4 415.0 544.4 438.0 604.4 438.0L774.0 438.0C834.0 438.0 834.0 367.2 894.0 367.2" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M484.4 422.5C544.4 422.5 544.4 666.0 604.4 666.0L774.0 666.0C834.0 666.0 834.0 502.0 894.0 502.0L1153.0 502.0C1213.0 502.0 1213.0 474.0 1273.0 474.0L1423.0 474.0C1483.0 474.0 1483.0 395.4 1543.0 395.4" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M484.4 407.5C544.4 407.5 544.4 381.3 604.4 381.3" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M774.0 381.3C834.0 381.3 834.0 346.0 894.0 346.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M774.0 567.0C834.0 567.0 834.0 409.6 894.0 409.6" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M182.8 397.5C242.8 397.5 242.8 384.0 302.8 384.0L484.4 384.0C544.4 384.0 544.4 646.0 604.4 646.0L774.0 646.0C834.0 646.0 834.0 522.0 894.0 522.0L1153.0 522.0C1213.0 522.0 1213.0 494.0 1273.0 494.0L1423.0 494.0C1483.0 494.0 1483.0 403.7 1543.0 403.7" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M182.8 368.5C242.8 368.5 242.8 271.3 302.8 271.3" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M484.4 271.3C544.4 271.3 544.4 100.0 604.4 100.0L774.0 100.0C834.0 100.0 834.0 261.2 894.0 261.2" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M484.4 312.7C544.4 312.7 544.4 354.7 604.4 354.7" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M182.8 383.0C242.8 383.0 242.8 312.7 302.8 312.7" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-start="url(#ah)"/>
+<path d="M774.0 273.0C834.0 273.0 834.0 303.6 894.0 303.6" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<rect x="24.0" y="354.0" width="158.8" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M24.0 384.0H182.8V360.0a6 6 0 0 0 -6 -6H30.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="36.0" y="374.0" font-size="13" font-weight="600" fill="#1F2933">GO-P15 门店展示分类</text>
+<text x="36.0" y="401.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="302.8" y="230.0" width="181.6" height="124.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M302.8 260.0H484.4V236.0a6 6 0 0 0 -6 -6H308.8a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="314.8" y="250.0" font-size="13" font-weight="600" fill="#1F2933">GO-P17 门店销售目录</text>
+<text x="314.8" y="277.0" font-size="12" fill="#3E4C59">GO-P18 目录条目 · 实体</text>
+<text x="314.8" y="299.0" font-size="12" fill="#3E4C59">GO-P19 目录时段 · 值对象</text>
+<text x="314.8" y="321.0" font-size="11" fill="#6D4FC4">被读：行业</text>
+<text x="314.8" y="343.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="302.8" y="400.0" width="181.6" height="30.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<text x="314.8" y="420.0" font-size="13" font-weight="600" fill="#1F2933">GO-P04 规格使用范围</text>
+<rect x="302.8" y="456.0" width="181.6" height="80.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M302.8 486.0H484.4V462.0a6 6 0 0 0 -6 -6H308.8a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="314.8" y="476.0" font-size="13" font-weight="600" fill="#1F2933">GO-P23 下单用商品快照</text>
+<text x="314.8" y="503.0" font-size="11" fill="#6D4FC4">被读：订单域</text>
+<text x="314.8" y="525.0" font-size="11" fill="#6D4FC4">读：库存域</text>
+<rect x="604.4" y="116.0" width="169.6" height="102.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M604.4 146.0H774.0V122.0a6 6 0 0 0 -6 -6H610.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="616.4" y="136.0" font-size="13" font-weight="600" fill="#1F2933">GO-P11 服务定义</text>
+<text x="616.4" y="163.0" font-size="12" fill="#3E4C59">GO-P12 交付要求 · 实体</text>
+<text x="616.4" y="185.0" font-size="11" fill="#6D4FC4">被读：行业</text>
+<text x="616.4" y="207.0" font-size="11" fill="#6D4FC4">读：行业</text>
+<rect x="604.4" y="244.0" width="169.6" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M604.4 274.0H774.0V250.0a6 6 0 0 0 -6 -6H610.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="616.4" y="264.0" font-size="13" font-weight="600" fill="#1F2933">GO-P20 限量规则</text>
+<text x="616.4" y="291.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="604.4" y="328.0" width="169.6" height="80.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M604.4 358.0H774.0V334.0a6 6 0 0 0 -6 -6H610.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="616.4" y="348.0" font-size="13" font-weight="600" fill="#1F2933">GO-P02 规格维度</text>
+<text x="616.4" y="375.0" font-size="12" fill="#3E4C59">GO-P03 规格值 · 实体</text>
+<text x="616.4" y="397.0" font-size="11" fill="#6D4FC4">被读：行业</text>
+<rect x="604.4" y="454.0" width="169.6" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M604.4 484.0H774.0V460.0a6 6 0 0 0 -6 -6H610.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="616.4" y="474.0" font-size="13" font-weight="600" fill="#1F2933">GO-P21 线上可售规则</text>
+<text x="616.4" y="501.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="604.4" y="538.0" width="169.6" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M604.4 568.0H774.0V544.0a6 6 0 0 0 -6 -6H610.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="616.4" y="558.0" font-size="13" font-weight="600" fill="#1F2933">GO-P16 门店商品</text>
+<text x="616.4" y="585.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="894.0" y="240.0" width="259.0" height="212.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M894.0 270.0H1153.0V246.0a6 6 0 0 0 -6 -6H900.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="906.0" y="260.0" font-size="13" font-weight="600" fill="#1F2933">GO-P06 商品</text>
+<text x="906.0" y="287.0" font-size="12" fill="#3E4C59">GO-P07 SKU · 实体</text>
+<text x="906.0" y="309.0" font-size="12" fill="#3E4C59">GO-P08 SKU 条码 · 实体</text>
+<text x="906.0" y="331.0" font-size="12" fill="#3E4C59">GO-P09 商品修订 · 实体</text>
+<text x="906.0" y="353.0" font-size="12" fill="#3E4C59">GO-P10 组合定义 · 实体</text>
+<text x="906.0" y="375.0" font-size="12" fill="#3E4C59">GO-P13 卡商品绑定 · 值对象</text>
+<text x="906.0" y="397.0" font-size="12" fill="#3E4C59">GO-P14 商品定价政策 · 值对象</text>
+<text x="906.0" y="419.0" font-size="11" fill="#6D4FC4">被读：订单域、行业、渠道、库存域、会员营销</text>
+<text x="906.0" y="441.0" font-size="11" fill="#6D4FC4">读：平台基础、审核服务、权益</text>
+<rect x="1273.0" y="268.0" width="150.0" height="80.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M1273.0 298.0H1423.0V274.0a6 6 0 0 0 -6 -6H1279.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="1285.0" y="288.0" font-size="13" font-weight="600" fill="#1F2933">GO-P22 管库存设置</text>
+<text x="1285.0" y="315.0" font-size="11" fill="#6D4FC4">被读：库存域</text>
+<text x="1285.0" y="337.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="1273.0" y="374.0" width="150.0" height="30.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<text x="1285.0" y="394.0" font-size="13" font-weight="600" fill="#1F2933">GO-P05 标准品</text>
+<rect x="1543.0" y="354.0" width="150.0" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M1543.0 384.0H1693.0V360.0a6 6 0 0 0 -6 -6H1549.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="1555.0" y="374.0" font-size="13" font-weight="600" fill="#1F2933">GO-P01 平台类目</text>
+<text x="1555.0" y="401.0" font-size="11" fill="#6D4FC4">被读：会员营销、商家域</text>
+</svg>

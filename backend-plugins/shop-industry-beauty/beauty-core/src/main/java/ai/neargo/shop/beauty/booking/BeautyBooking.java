@@ -33,6 +33,12 @@ public interface BeautyBooking {
      */
     Outcome replace(Scope scope, Source source, Target previous, String holdNo, String frozenPlan);
 
+    /**
+     * 到店后加项：把 {@code addedPlan}（只含新加的项目）直接按确认计入现有占用，占用的状态与别的项目不动。
+     * 占用须是 CONFIRMED 或 IN_USE；准入与新占用相同，被拒时一行未写。
+     */
+    Outcome extend(Scope scope, Source source, Target target, String addedPlan);
+
     /** 取消、爽约、作废：释放 HELD 或 CONFIRMED 占用，{@code reason} 记到 termination_reason。 */
     Outcome release(Scope scope, Source source, Target target, String reason);
 

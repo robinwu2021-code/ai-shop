@@ -61,10 +61,16 @@ public record FoundationTarget(String entityNo, String storeNo) {
             check(null, value);
         for (String value : java.util.Collections.list(request.getHeaders("X-Entity-No")))
             check(value, null);
-        for (String value : request.getParameterMap().getOrDefault("entityNo", new String[0]))
+        for (String value : named(request, "entityNo"))
             check(value, null);
-        for (String value : request.getParameterMap().getOrDefault("storeNo", new String[0]))
+        for (String value : named(request, "storeNo"))
             check(null, value);
+    }
+
+    /** 按名字取：固定网址改写后，拼进路径的编号不在参数表里，但仍要核对 */
+    private static String[] named(HttpServletRequest request, String name) {
+        String[] values = request.getParameterValues(name);
+        return values == null ? new String[0] : values;
     }
 
     public static java.util.Optional<FoundationTarget> current() {

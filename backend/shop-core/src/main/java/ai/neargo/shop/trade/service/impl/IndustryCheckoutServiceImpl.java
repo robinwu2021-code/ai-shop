@@ -118,7 +118,9 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
                 throw conflict();
             }
             if (!"OPENING".equals(bound.binding().getPaymentState()) && !"OPEN".equals(bound.binding().getPaymentState())) {
-                return queryPayment(command.identity(), command.orderNo());
+                var seen = queryPayment(command.identity(), command.orderNo());
+                if (!reopen(command)) return seen;
+                bound = bound(command.identity(), command.orderNo());
             }
         } else {
             var request = paymentRequest(bound, command.payChannel());
@@ -133,6 +135,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             bound = bound(command.identity(), command.orderNo());
         }
         var request = frozen(bound);
+        // 登记到一半后订单被取消或已付：不再为它建支付单或发起
+        if (!payable(bound.order())) return queryPayment(command.identity(), command.orderNo());
         if (bound.binding().getPaymentOutTradeNo() == null) {
             // This retries only PAY's idempotent ledger-open, never a gateway dispatch.
             openPayOrder(bound, request);
@@ -154,7 +158,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         if (!dispatch) return queryPayment(command.identity(), command.orderNo());
         var original = bound(command.identity(), command.orderNo());
         try {
-            var result = initiation().initiate(frozen(original));
+            var result = initiation().initiateIndustry(frozen(original));
             if (result == null || !Objects.equals(original.binding().getPaymentOutTradeNo(), result.outTradeNo())
                     || !Objects.equals(original.binding().getPaymentChannel(), result.payChannel())) throw conflict();
             transaction(() -> {
@@ -175,6 +179,24 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             return view(bound(command.identity(), command.orderNo()), false);
         }
         return queryPayment(command.identity(), command.orderNo());
+    }
+    /**
+     * 查过仍未付、订单还能付：支付侧保证重发不会多一笔时，让同一笔回到待发起，重取它的参数。
+     * 否则（旧接口）维持只发一次。
+     */
+    private boolean reopen(PayCommand command) {
+        if (!initiation().replaySafe()) return false;
+        var current = bound(command.identity(), command.orderNo());
+        if (!payable(current.order())) return false;
+        return transaction(() -> {
+            var locked = binding(command.identity(), command.orderNo(), true);
+            if (locked.getPaymentOutTradeNo() == null || !Set.of("READY", "UNKNOWN").contains(locked.getPaymentState())) return false;
+            locked.setPaymentState("OPEN"); touch(locked); return true;
+        });
+    }
+    private static boolean payable(OrdOrder order) {
+        return OrdOrder.WAIT_PAY.equals(order.getStatus()) && order.getPayDeadlineAt() != null
+                && order.getPayDeadlineAt() > System.currentTimeMillis();
     }
     @Override public View queryPayment(Identity identity, String orderNo) {
         outside(); var bound = bound(identity, orderNo);
@@ -299,7 +321,10 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         if (attempt == null || !bound.order().getPayGroupNo().equals(attempt.orderNo())
                 || !bound.identity().buyerNo().equals(attempt.userNo()) || attempt.outTradeNo() == null || attempt.outTradeNo().isBlank()
                 || source.getPaymentOutTradeNo() != null && !source.getPaymentOutTradeNo().equals(attempt.outTradeNo())
-                || !Objects.equals(request.entityNo(), attempt.entityNo()) || !request.payChannel().equals(attempt.payChannel())
+                // 收单 v2 不回主体，未发起时也没有渠道码：没回的不比；付成了必须有渠道码且一致
+                || attempt.entityNo() != null && !request.entityNo().equals(attempt.entityNo())
+                || !request.payChannel().equals(attempt.payChannel())
+                        && (attempt.payChannel() != null || "SUCCESS".equals(attempt.status()))
                 || attempt.amountMinor() == null || request.amountMinor() != attempt.amountMinor()
                 || !request.currency().equals(attempt.currency())) throw conflict();
     }

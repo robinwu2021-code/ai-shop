@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
@@ -122,22 +123,27 @@ public final class AppointmentCoordinator {
         var snapshot = db.json.readValue(revision.getSnapshot(), AppointmentMatching.Snapshot.class);
         int index = 0;
         for (var item : snapshot.items()) {
-            var row = new BtyAppointmentItem();
-            row.setEntityNo(root.getEntityNo());
-            row.setAppointmentNo(root.getAppointmentNo());
-            row.setAppointmentItemNo(item.appointmentItemNo());
-            row.setSkuNo(item.skuNo());
-            row.setDefinitionVersionNo(item.definitionVersionNo());
-            row.setQty(BigDecimal.valueOf(item.qty()));
-            row.setUom("COUNT");
-            row.setSequenceNo(index++);
-            row.setExecutionSnapshot(db.json.writeValueAsString(item));
-            db.items.insert(row);
+            insertItem(root, item, index++);
         }
         // 人员安排就在这一版的快照里（snapshot.assignments），不另存安排行
         root.setStartAt(revision.getStartAt());
         root.setEndAt(revision.getEndAt());
         root.setPolicyVersionNo(revision.getPolicyVersionNo());
+    }
+
+    /** 预约的一项；{@code sequence} 是服务先后。 */
+    void insertItem(BtyAppointment root, AppointmentPlanItemVO item, int sequence) {
+        var row = new BtyAppointmentItem();
+        row.setEntityNo(root.getEntityNo());
+        row.setAppointmentNo(root.getAppointmentNo());
+        row.setAppointmentItemNo(item.appointmentItemNo());
+        row.setSkuNo(item.skuNo());
+        row.setDefinitionVersionNo(item.definitionVersionNo());
+        row.setQty(BigDecimal.valueOf(item.qty()));
+        row.setUom("COUNT");
+        row.setSequenceNo(sequence);
+        row.setExecutionSnapshot(db.json.writeValueAsString(item));
+        db.items.insert(row);
     }
 
     /** 预约单当前的资源占用；预约单没有占用号或占用不存在时冲突。 */

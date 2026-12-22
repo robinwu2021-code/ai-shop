@@ -326,7 +326,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     /** 收掉流水已记的计划；按行退的一并把份数记上。两步同一事务，不会出现钱退成了、份数没记 */
     private void closePlans(OrdSubOrder sub) {
         unscoped(() -> refundPlans.closeRecorded(sub.getStoreOrderNo(), System.currentTimeMillis()));
-        if (StoreOrderGate.servicePrepay(sub)) unscoped(() -> {
+        if (StoreOrderGate.lineRefundable(sub)) unscoped(() -> {
             serviceRefunds.settle(sub);
             return null;
         });
@@ -634,7 +634,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         String orderNo = sub.getStoreOrderNo();
         String subNo = sub.getStoreOrderNo();
         // 餐饮点餐 M9 步骤 7c：行业先付单当面收齐 —— 合并支付单经 P7 置已付（与线上付款同一结果），门店订单进待履约（厨房照做），
-        // 到店服务直接进履约中（同线上付款）；不走零售的活动事实与 P1 结帐即完成；行业单不锁核心库存
+        // 到店服务直接进履约中（同线上付款）；不走零售的活动事实与 P1 结帐即完成
         boolean prepay = StoreOrderGate.industryPrepay(sub);
         if (prepay) payGroupCollected(sub, channel, now);
         var facts = prepay ? null : unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));
@@ -675,6 +675,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 .isNull("paid_at").set("paid_at", now)));
         // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）
         if (!prepay) stock.confirm(sub.getStoreOrderNo());
+        // 行业先付单下单时按合并支付单号锁库存；不确认的话锁定到期会被回收，已付的又能再卖（与线上付清同一步）
+        if (prepay) {
+            boolean unified = Integer.valueOf(2).equals(sub.getInventoryLifecycleVersion());
+            stock.confirm(sub.getPayGroupNo(), unified ? 2 : 1);
+        }
         if (projection != null) {
             if (sub.getPayGroupNo() != null) projection.payGroup(sub.getPayGroupNo());
             else projection.storeOrder(sub.getStoreOrderNo());
