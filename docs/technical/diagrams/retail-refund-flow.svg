@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 874" width="1120" height="874" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13">
+  <title>零售退款：预览、逐笔执行、落帐</title>
+  <desc>四条泳道：Pocket、零售核心、支付服务、库存与开票。收银员先预览，服务端从最近一笔收款往前算每笔各退多少；没有退款权限时由店长授权。提交后服务端锁住订单定好计划，再逐笔执行：现金记负数流水，店员把现金退给顾客；刷卡预建终端退款，到终端上撤销或退款；收款码与付款链接调支付服务原路退。每笔落帐后重算已退：没退完记部分退款、状态不变；退完转已退款，归还库存并发退款事件，发票随退款事件自动作废或折让。红色标签：归还库存疑似失败；柜台只能按金额退，不能选商品。</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+  </defs>
+  <rect width="1120" height="874" fill="#ffffff"/>
+  <text x="24" y="32" font-size="17" font-weight="600" fill="#0f172a">零售退款：预览、逐笔执行、落帐</text>
+  <rect x="24" y="47" width="14" height="14" rx="3" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="44" y="58" fill="#475569">已接真接口</text>
+  <rect x="133" y="47" width="14" height="14" rx="3" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="153" y="58" fill="#475569">订单状态变化</text>
+  <rect x="255" y="47" width="14" height="14" rx="3" fill="#fef3c7" stroke="#d97706"/>
+  <text x="275" y="58" fill="#475569">只在本机，服务端不知道</text>
+  <rect x="442" y="47" width="14" height="14" rx="3" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="462" y="58" fill="#475569">缺口或疑似缺陷</text>
+  <rect x="30" y="80" width="240" height="44" rx="6" fill="#0f172a"/>
+  <text x="150" y="99" text-anchor="middle" font-weight="600" fill="#ffffff">Pocket</text>
+  <text x="150" y="116" text-anchor="middle" font-size="12" fill="#cbd5e1">收银员、店长</text>
+  <line x1="150" y1="124" x2="150" y2="860" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="304" y="80" width="240" height="44" rx="6" fill="#0f172a"/>
+  <text x="424" y="99" text-anchor="middle" font-weight="600" fill="#ffffff">零售核心</text>
+  <text x="424" y="116" text-anchor="middle" font-size="12" fill="#cbd5e1">门店交易库</text>
+  <line x1="424" y1="124" x2="424" y2="860" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="578" y="80" width="240" height="44" rx="6" fill="#0f172a"/>
+  <text x="698" y="99" text-anchor="middle" font-weight="600" fill="#ffffff">支付服务</text>
+  <text x="698" y="116" text-anchor="middle" font-size="12" fill="#cbd5e1">near-pay</text>
+  <line x1="698" y1="124" x2="698" y2="860" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="852" y="80" width="240" height="44" rx="6" fill="#0f172a"/>
+  <text x="972" y="99" text-anchor="middle" font-weight="600" fill="#ffffff">库存、开票</text>
+  <text x="972" y="116" text-anchor="middle" font-size="12" fill="#cbd5e1">进销存服务、开票域</text>
+  <line x1="972" y1="124" x2="972" y2="860" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <line x1="16" y1="140" x2="1104" y2="140" stroke="#e2e8f0"/>
+  <rect x="16" y="140" width="76" height="20" fill="#f8fafc"/>
+  <text x="24" y="155" font-size="12" font-weight="600" fill="#64748b">预览与提交</text>
+  <rect x="42" y="172" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="150" y="192" text-anchor="middle" font-weight="600" fill="#0f172a">找到订单 R60，预览 R50</text>
+  <circle cx="28" cy="188" r="10" fill="#0f172a"/>
+  <text x="28" y="192" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">1</text>
+  <rect x="316" y="163" width="216" height="50" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="424" y="183" text-anchor="middle" fill="#0f172a">算还能退多少</text>
+  <text x="424" y="201" text-anchor="middle" fill="#334155">从最近一笔收款往前分</text>
+  <path d="M258,188 L316,188" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="590" y="178" width="207.74" height="20" rx="10" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="600" y="192" font-size="12" fill="#7f1d1d">只能按金额退，不能选商品  R53</text>
+  <rect x="42" y="234" width="216" height="50" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="150" y="254" text-anchor="middle" font-weight="600" fill="#0f172a">店长授权  R05</text>
+  <text x="150" y="272" text-anchor="middle" fill="#334155">收银员没有退款权限时</text>
+  <circle cx="28" cy="259" r="10" fill="#0f172a"/>
+  <text x="28" y="263" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">2</text>
+  <rect x="42" y="304" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="150" y="324" text-anchor="middle" font-weight="600" fill="#0f172a">提交退款  R50</text>
+  <circle cx="28" cy="320" r="10" fill="#0f172a"/>
+  <text x="28" y="324" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">3</text>
+  <rect x="316" y="295" width="216" height="50" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="424" y="315" text-anchor="middle" fill="#0f172a">锁住订单，定退款计划</text>
+  <text x="424" y="333" text-anchor="middle" fill="#334155">每笔收款各退多少</text>
+  <path d="M258,320 L316,320" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="16" y1="374" x2="1104" y2="374" stroke="#e2e8f0"/>
+  <rect x="16" y="374" width="148" height="20" fill="#f8fafc"/>
+  <text x="24" y="389" font-size="12" font-weight="600" fill="#64748b">逐笔执行（按收款来源）</text>
+  <rect x="42" y="410" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="150" y="430" text-anchor="middle" fill="#0f172a">把现金退给顾客</text>
+  <circle cx="28" cy="426" r="10" fill="#0f172a"/>
+  <text x="28" y="430" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">4</text>
+  <rect x="316" y="410" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="424" y="430" text-anchor="middle" fill="#0f172a">现金：记一笔负数流水</text>
+  <path d="M316,426 L258,426" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="42" y="468" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="150" y="488" text-anchor="middle" font-weight="600" fill="#0f172a">到终端上执行  R51</text>
+  <rect x="316" y="468" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="424" y="488" text-anchor="middle" fill="#0f172a">刷卡：预建终端退款</text>
+  <rect x="590" y="468" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="698" y="488" text-anchor="middle" fill="#0f172a">撤销或退款</text>
+  <path d="M316,484 L258,484" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <path d="M210,500 L210,518 L698,518 L698,500" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="316" y="544" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="424" y="564" text-anchor="middle" fill="#0f172a">收款码、付款链接：原路退</text>
+  <rect x="590" y="544" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="698" y="564" text-anchor="middle" fill="#0f172a">原路退回，可能在途</text>
+  <path d="M532,560 L590,560" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="16" y1="610" x2="1104" y2="610" stroke="#e2e8f0"/>
+  <rect x="16" y="610" width="40" height="20" fill="#f8fafc"/>
+  <text x="24" y="625" font-size="12" font-weight="600" fill="#64748b">落帐</text>
+  <rect x="296" y="646" width="256" height="86" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="424" y="666" text-anchor="middle" font-weight="600" fill="#0f172a">每笔落帐后重算已退  R52</text>
+  <text x="424" y="684" text-anchor="middle" fill="#334155">没退完：部分退款，订单状态不变</text>
+  <text x="424" y="702" text-anchor="middle" fill="#334155">退完：订单已退款</text>
+  <text x="424" y="720" text-anchor="middle" fill="#334155">每次都发退款事件</text>
+  <circle cx="28" cy="690" r="10" fill="#0f172a"/>
+  <text x="28" y="694" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">5</text>
+  <rect x="864" y="642" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="972" y="662" text-anchor="middle" fill="#0f172a">退完时归还库存</text>
+  <rect x="864" y="680" width="209" height="20" rx="10" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="874" y="694" font-size="12" fill="#7f1d1d">疑似失败：找不到来源，只记告警</text>
+  <rect x="864" y="710" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="972" y="730" text-anchor="middle" fill="#0f172a">发票自动作废或折让  R42</text>
+  <path d="M552,660 L864,660" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <path d="M552,726 L864,726" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="680" y="708" width="56" height="16" fill="#ffffff"/>
+  <text x="708" y="720" text-anchor="middle" font-size="12" fill="#475569">退款事件</text>
+  <path d="M424,576 L424,646" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="432" y="620" width="92" height="16" fill="#ffffff"/>
+  <text x="436" y="632" font-size="12" fill="#475569">每笔退款落帐后</text>
+  <line x1="16" y1="770" x2="1104" y2="770" stroke="#e2e8f0"/>
+  <rect x="16" y="770" width="52" height="20" fill="#f8fafc"/>
+  <text x="24" y="785" font-size="12" font-weight="600" fill="#64748b">查进度</text>
+  <rect x="42" y="806" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="150" y="826" text-anchor="middle" font-weight="600" fill="#0f172a">查退款进度  R50</text>
+  <circle cx="28" cy="822" r="10" fill="#0f172a"/>
+  <text x="28" y="826" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">6</text>
+  <rect x="316" y="806" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="424" y="826" text-anchor="middle" fill="#0f172a">在途的去支付服务回查</text>
+  <rect x="590" y="806" width="216" height="32" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="698" y="826" text-anchor="middle" fill="#0f172a">退款结果</text>
+  <path d="M258,822 L316,822" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <path d="M532,822 L590,822" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+</svg>
