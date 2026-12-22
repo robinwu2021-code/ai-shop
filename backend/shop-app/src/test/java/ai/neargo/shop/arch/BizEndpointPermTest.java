@@ -1448,6 +1448,8 @@ class BizEndpointPermTest {
                                     || s.startsWith("mch:pay:")
                                     || s.equals(BizPerms.CASH_RECEIVE)
                                     || s.equals(BizPerms.POS_SHIFT_OWN)
+                                    || s.equals(BizPerms.POS_CASH_OUT)
+                                    || s.equals(BizPerms.POS_SHIFT_DAYEND)
                                     // 宿主端点已退役（ADR-072），码仍给美业模块的开单权限用
                                     || s.equals(BizPerms.CHECKOUT_PREPARE)
                                     || s.equals(BizPerms.MANUAL_CONFIRM))) {
@@ -1470,7 +1472,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(140);
+        assertThat(ledger).hasSize(151);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {

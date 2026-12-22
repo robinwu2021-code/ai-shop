@@ -1,4 +1,16 @@
 -- 班次、钱箱、日结的商户端接口（TDD-班次钱箱日结上服务端 §2.6）：登记接口资源与固定权限规则。只有数据，不建表；权限码都是现有的。
+-- 库里的规则要求权限码有一条已实现的功能点（JdbcResourceStore.fixedPermission），否则规则作废、人人被拒；
+-- pos:shift:own 在 V766 已登记，这里补 pos:cash:out、pos:shift:dayend 两条。
+INSERT INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'pos:cash:out','BIZ_ROLE_PERMS','从钱箱取出现金、现金进出','pos:cash:out','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='pos:cash:out');
+
+INSERT INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'pos:shift:dayend','BIZ_ROLE_PERMS','日结','pos:shift:dayend','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='pos:shift:dayend');
+
 INSERT INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/cash-shift/open','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizCashShiftController#open','ENABLED',0
