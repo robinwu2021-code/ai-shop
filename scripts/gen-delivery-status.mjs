@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { backendModules, assertScanScope } from "./lib/backend-modules.mjs";
+import { realEndpoint } from "./lib/noid-paths.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOC = path.join(ROOT, "docs/technical/archive/三端全栈对齐清单.md");
@@ -85,7 +86,7 @@ const opsByModule = new Map();
 for (const e of ops) {
   const cur = opsByModule.get(e.module) ?? { total: 0, done: 0 };
   cur.total += 1;
-  if (has(e.path)) cur.done += 1;
+  if (has(realEndpoint(e.method, e.path).path)) cur.done += 1;
   opsByModule.set(e.module, cur);
 }
 const opsDone = [...opsByModule.values()].reduce((a, b) => a + b.done, 0);

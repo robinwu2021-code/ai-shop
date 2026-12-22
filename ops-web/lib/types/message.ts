@@ -121,7 +121,7 @@ export interface Ticket {
 export type TicketSource = "C_USER" | "B_MERCHANT";
 
 /**
- * 商户回报附带的一条诊断（`GET /ops/tickets/{ticketNo}/diagnostics`）。
+ * 商户回报附带的一条诊断（`GET /ops/ticket/diagnostics`）。
  * `at` 以 Z 或 ±hh:mm 结尾的是 UTC；不带时区的是**设备本地时间**原文（服务端不猜时区）；null = 时间缺失。
  */
 export interface TicketDiagnostic {

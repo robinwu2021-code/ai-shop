@@ -108,7 +108,7 @@ export interface ProductApi {
    * 商品审核（P-3.2.2），sku 粒度入口。通过前校验三条：zh 文案齐全、
    * **每个市场都有价格**（B6）、商家持有该类目要求的资质。驳回必须带原因。
    *
-   * <p>**已接真后端** `POST /ops/skus/{skuNo}/audit`。后端把它**解析到父商品**
+   * <p>**已接真后端** `POST /ops/skus/audit`。后端把它**解析到父商品**
    * 再审：审核判的是「这件商品能不能卖」—— 标题、图、类目、资质都挂在 goods 上，
    * SKU 只是规格与价格。给 SKU 单独一套审核态的话，同一件商品会被审好几遍，
    * 而三个规格审出三个不同结论时，这件商品到底能不能卖没有答案。
@@ -116,7 +116,7 @@ export interface ProductApi {
   auditSku(skuNo: string, pass: boolean, reason?: string): Promise<Sku>;
   /**
    * 平台**压下架**（P-3.2.3）：必须带原因，原样进商家 B 端。
-   * **已接真后端** `POST /ops/skus/{skuNo}/force-off`。
+   * **已接真后端** `POST /ops/skus/force-off`。
    *
    * 与 {@link forceOffGoods} 不是同一件事，差别在商家的下一步：
    * 那个是撤销过审（商品回 `REJECTED`，必须改完重新提审），
@@ -125,7 +125,7 @@ export interface ProductApi {
   forceOffSku(skuNo: string, reason: string): Promise<Sku>;
   /**
    * 预售额度与截单时间（P-3.3.1 / 3.3.2）：截单必须早于到货。
-   * **已接真后端** `POST /ops/skus/{skuNo}/presale`。
+   * **已接真后端** `POST /ops/skus/presale`。
    *
    * 额度不是给人看的数字：现货卖完后下单会**回落到它上面**继续成交。
    * 允许把额度调到已售之下（不拦）—— 调完这条 SKU 立刻出现在

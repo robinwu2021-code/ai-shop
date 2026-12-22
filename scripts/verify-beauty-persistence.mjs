@@ -21,9 +21,8 @@ if (lowMemory) {
 
 /** Task58's isolated service mode rejects empty/unknown selections and verifies fresh reports. */
 async function verifySourceServices() {
-  const selected = process.env.BEAUTY_TESTS || 'ServiceSourceObservationIT';
-  const known = new Set(['ServiceSourceObservationIT', 'ServiceSubmissionIT', 'WorkOrderBillIT',
-    'SourceAllocationConcurrencyIT', 'ServiceSubmissionPersistenceIT', 'BeautySchemaMigrationIT',
+  const selected = process.env.BEAUTY_TESTS || 'ServiceSubmissionIT';
+  const known = new Set(['ServiceSubmissionIT', 'ServiceSubmissionPersistenceIT', 'BeautySchemaMigrationIT',
     'GuestClaimReceiptIT', 'AppointmentBusinessIT', 'BeautySourceWiringTest']);
   const selectors = selected.split(',');
   assert(selectors.length > 0 && selectors.every(value =>
@@ -142,10 +141,10 @@ try {
     : process.argv.includes('--resource-intent-only') ? 'ResourceIntentPersistenceIT,ResourceIntentMigrationIT'
     : process.argv.includes('--publication-only') ? 'BeautyPolicyPublicationIT'
     : process.argv.includes('--public-catalog-only') ? 'PublicCatalogIT'
-    : process.argv.includes('--source-only') ? 'SourceAllocationConcurrencyIT,ServiceSubmissionPersistenceIT'
+    : process.argv.includes('--source-only') ? 'ServiceSubmissionPersistenceIT'
     : process.argv.includes('--execution-only') ? 'AppointmentPersistenceIT,ServiceTaskPersistenceIT'
     : process.argv.includes('--catalog-only') ? 'BeautyCatalogIT'
-    : 'AppointmentBusinessIT,ResourceIntentPersistenceIT,ResourceIntentMigrationIT,BeautySchemaMigrationIT,PolicyDefinitionPersistenceIT,BeautyPlatformFlywayIT,BeautyPolicyPublicationIT,BeautyCatalogIT,PublicCatalogIT,AppointmentPersistenceIT,ServiceTaskPersistenceIT,SourceAllocationConcurrencyIT,ServiceSubmissionPersistenceIT');
+    : 'AppointmentBusinessIT,ResourceIntentPersistenceIT,ResourceIntentMigrationIT,BeautySchemaMigrationIT,PolicyDefinitionPersistenceIT,BeautyPlatformFlywayIT,BeautyPolicyPublicationIT,BeautyCatalogIT,PublicCatalogIT,AppointmentPersistenceIT,ServiceTaskPersistenceIT,ServiceSubmissionPersistenceIT');
   const result = spawnSync('mvn', ['-o', '-Dmaven.repo.local=/tmp/codex-beauty-bm01-m2', '-f', root + 'backend-plugins/shop-industry-beauty/pom.xml', '-pl', 'beauty-core', '-am', 'test', `-Dtest=${selection}`, '-Dsurefire.failIfNoSpecifiedTests=false', `-Dbeauty.test.admin-url=${jdbc}`], {cwd: root, env: process.env, stdio: 'inherit'});
   assert.equal(result.status, 0, 'Beauty disposable JDBC integration tests failed');
   if (process.argv.includes('--include-server')) {

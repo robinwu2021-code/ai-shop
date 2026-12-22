@@ -1,9 +1,7 @@
 旧类型	生产使用类数	使用类
 退役实体 PrdStoreStockSync	5	StockAlignmentService, StockSyncAppService, StockSyncService, StockSyncServiceImpl, StockSyncSweepJob
-退役 Mapper ExecutionRetentionMapper	2	ExecutionStockRetentionGuard, ExecutionStockRetentionServiceImpl
-退役 Mapper StockRestoreMapper	2	ExecutionStockRetentionServiceImpl, OriginalStockRestoreServiceImpl
 退役 Mapper StoreStockSyncMapper	2	StockSyncServiceImpl, StockSyncSweepJob
-退役实体 PrdExecutionRetention	2	ExecutionStockRetentionGuard, ExecutionStockRetentionServiceImpl
+退役 Mapper StockRestoreMapper	1	OriginalStockRestoreServiceImpl
 退役 Mapper StockSyncLogMapper	1	StockSyncServiceImpl
 退役实体 PrdStockRestore	1	OriginalStockRestoreServiceImpl
 退役实体 PrdStockSyncLog	1	StockSyncServiceImpl

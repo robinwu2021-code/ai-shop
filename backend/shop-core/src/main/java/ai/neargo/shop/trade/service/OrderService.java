@@ -1,7 +1,6 @@
 package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.order.contract.CancellationImpact;
 
@@ -79,25 +78,6 @@ public interface OrderService {
     ai.neargo.shop.trade.dto.OrderPayMethodVO payMethods(String orderNo);
 
     PayResult pay(String orderNo, String payChannel);
-
-    /**
-     * Build an online instruction only from the original consumed checkout confirmation and order
-     * facts.
-     */
-    SettlePort.PaymentOpen paymentInstructionForCheckout(
-            String orderNo, String buyerNo, String requestedChannel);
-
-    /**
-     * Authorize a previously accepted, unsent online instruction from current ordinary-order facts.
-     * Requires no caller transaction; does not resolve a new route or change frozen money.
-     */
-    void requireCheckoutPaymentSendAllowed(String orderNo, String buyerNo);
-
-    /**
-     * Preserve an already received offline amount even after the original confirmed order has
-     * closed.
-     */
-    SettlePort.PaymentOpen offlineReceiptInstructionForCheckout(String orderNo, String buyerNo);
 
     /** 支付结果回查（端上轮询用）。 */
     OrderVO payResult(String orderNo);
@@ -188,6 +168,9 @@ public interface OrderService {
      * <p>已经不是待支付就当没事发生：对账每一轮都可能再撞到同一笔。
      */
     void closeUnpaid(String orderNo, String reason);
+
+    /** 同上，但是有人要取消，不是到点：取消事件的 {@code event} 是 {@code CANCEL}，流水记下操作人（没有店员的传 {@code SYSTEM}） */
+    void cancelUnpaid(String orderNo, String reason, String operatorNo);
 
     /** 订单列表：**子单粒度**（Q6）—— 用户心智里「订单」就是按店分的。 */
     /**

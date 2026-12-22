@@ -48,6 +48,7 @@ import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.policy.IndustryOrderAllocationPolicy;
+import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.service.IndustryOrderAmendmentService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -75,6 +76,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Append-only unpaid debt corrections; inventory release and source evidence retain their original
@@ -96,6 +98,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
     private final ObjectProvider<InventoryDemandPlanPort> inventory;
     private final ObjectProvider<IndustryAmendmentSourcePort> evidence;
     private final ObjectProvider<PricingFeeScopePort> fees;
+    private final IndustrySourceRegistry industries;
 
     private record Facts(
             OrdIndustryOrderSource source, OrdOrder order, OrdSubOrder sub, List<OrdItem> items) {}
@@ -113,7 +116,8 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
             MerchantScopeFactsPort merchants,
             ObjectProvider<InventoryDemandPlanPort> inventory,
             ObjectProvider<IndustryAmendmentSourcePort> evidence,
-            ObjectProvider<PricingFeeScopePort> fees) {
+            ObjectProvider<PricingFeeScopePort> fees,
+            IndustrySourceRegistry industries) {
         this.persistence = persistence;
         this.writer = writer;
         this.events = events;
@@ -131,6 +135,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         this.inventory = inventory;
         this.evidence = evidence;
         this.fees = fees;
+        this.industries = industries;
     }
 
     @Override
@@ -156,7 +161,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
             if ("CONFIRMED".equals(known.status())) return sql(() -> project(known, ref));
             return execute(known, c);
         }
-        var source = provider(evidence).get(ref, c.sourceReturnNo());
+        var source = evidence(ref).get(ref, c.sourceReturnNo());
         if (source == null
                 || !ref.equals(source.reference())
                 || !c.sourceReturnNo().equals(source.returnNo())
@@ -1152,8 +1157,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                 || ref.scope() == null
                 || ref.source() == null
                 || !"MAIN".equals(ref.scope().tenantNo())
-                || !"FOOD".equals(ref.source().sourceSystem())
-                || !"CART".equals(ref.source().sourceType())
+                || !industries.admits(IndustrySourceRegistry.Use.AMENDMENT, ref.source())
                 || !MaterialCatalogFacts.validKey(actor, 32)
                 || key == null
                 || key.isBlank()
@@ -1179,8 +1183,18 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         return PricingSnapshotHash.of(List.of("INDUSTRY_AMENDMENT_KEY_V1", ref.scope(), key));
     }
 
+    /** 每个行业各登记一份改单证据，按来源系统取自己那一份 */
+    private IndustryAmendmentSourcePort evidence(Reference ref) {
+        return single(evidence.orderedStream()
+                .filter(e -> ref.source().sourceSystem().equals(e.sourceSystem())));
+    }
+
     private static <T> T provider(ObjectProvider<T> p) {
-        var all = p.orderedStream().limit(2).toList();
+        return single(p.orderedStream());
+    }
+
+    private static <T> T single(Stream<T> found) {
+        var all = found.limit(2).toList();
         if (all.size() != 1) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         return all.getFirst();
     }

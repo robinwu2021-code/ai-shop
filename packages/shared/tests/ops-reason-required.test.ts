@@ -14,6 +14,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { realEndpoint } from "../../../scripts/lib/noid-paths.mjs";
 import { backendModules } from "./backend-modules";
 
 const ROOT = join(import.meta.dirname, "../../..");
@@ -108,7 +109,7 @@ function opsWebSendsReason(): Map<string, boolean> {
       const inBody = /\breason\b/.test(body ?? "");
       // 整体透传：body 是个光秃秃的标识符，去契约签名里看它带不带 reason
       const passthrough = /^\s*\w+\s*$/.test(body ?? "") && /\breason\b/.test(sigs.get(method!) ?? "");
-      out.set(path!, inBody || passthrough);
+      out.set(realEndpoint("POST", path!).path, inBody || passthrough);
     }
   }
   return out;

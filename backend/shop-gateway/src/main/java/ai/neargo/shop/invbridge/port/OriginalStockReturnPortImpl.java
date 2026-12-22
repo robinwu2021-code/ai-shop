@@ -11,7 +11,7 @@ import ai.neargo.shop.spi.product.StockDispositionPort.Original;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.product.StockPort.RestoreResult;
 import ai.neargo.shop.spi.product.StockDispositionContract;
-import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
+import ai.neargo.shop.trade.mapper.HistoricalManualReceiptMapper;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -21,13 +21,13 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public final class OriginalStockReturnPortImpl implements OriginalStockReturnPort {
     private static final Logger log = LoggerFactory.getLogger(OriginalStockReturnPortImpl.class);
-    private final ManualAdmissionMapper admissions;
+    private final HistoricalManualReceiptMapper admissions;
     private final StockPortImpl platform;
     private final ObjectProvider<RemoteInventoryStockPort> inventory;
     private final ObjectProvider<StockPort> legacy;
     private final ObjectMapper json;
 
-    public OriginalStockReturnPortImpl(ManualAdmissionMapper admissions, StockPortImpl platform,
+    public OriginalStockReturnPortImpl(HistoricalManualReceiptMapper admissions, StockPortImpl platform,
             ObjectProvider<RemoteInventoryStockPort> inventory, ObjectProvider<StockPort> legacy, ObjectMapper json) {
         this.admissions = admissions;
         this.platform = platform;

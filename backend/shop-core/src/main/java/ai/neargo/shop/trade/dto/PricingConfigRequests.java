@@ -17,7 +17,7 @@ import jakarta.validation.constraints.Size;
 public final class PricingConfigRequests {
     private PricingConfigRequests() { }
 
-    public record Create(@NotBlank @Pattern(regexp = "FOOD|RETAIL|BEAUTY_SERVICE") String industryCode,
+    public record Create(@NotBlank @Pattern(regexp = "^[A-Z][A-Z0-9_]{0,31}$") String industryCode,
             @NotBlank @Size(max = 32) String templateCode, @NotBlank @Size(max = 128) String name,
             @NotBlank @Size(max = 65536) String definition) {
         @JsonAnySetter

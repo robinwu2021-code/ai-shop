@@ -34,6 +34,7 @@ import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.StockPort;
+import ai.neargo.shop.spi.trade.IndustrySourceDeclaration;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
@@ -65,6 +66,7 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
@@ -73,13 +75,16 @@ import ai.neargo.shop.trade.service.PricingSourceService;
 import ai.neargo.shop.trade.service.impl.IndustryOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.PurchaseLimitGuard;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -132,6 +137,7 @@ class IndustryOrderServiceTest {
     @Mock PlatformTransactionManager manager;
     @Mock StoreOwnershipWritePort ownershipWrites;
     @Mock StatusCasMapper statusCas;
+    @Spy IndustrySourceRegistry industries = IndustrySourceFixture.registry(IndustrySourceFixture.DEMO);
     @InjectMocks IndustryOrderServiceImpl service;
 
     @BeforeEach
@@ -1556,5 +1562,174 @@ class IndustryOrderServiceTest {
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
         assertThat(intent.getStatus()).isEqualTo(OrdCreateIntent.RECOVERING);
         assertThat(binding.getStatus()).isEqualTo("PREPARED");
+    }
+
+    /** 非餐饮来源的到店服务单：员工代下先付，会员或散客都收；台币、带让价；不占库存 */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void registeredIndustryPlacesPrepaidStoreServiceWithoutTouchingStock(boolean member) {
+        markets("TWD");
+        var f = new ServiceOrder(member, "SERVICE", "TWD", "TWD");
+        var result = service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true);
+        assertThat(result.status()).isEqualTo("WAIT_PAY");
+        assertThat(result.orderMode()).isEqualTo("PREPAY");
+        assertThat(result.currency()).isEqualTo("TWD");
+        assertThat(result.payAmountMinor()).isEqualTo(180);
+        assertThat(f.order.get().getCaller()).isEqualTo("BEAUTY");
+        assertThat(f.sub.get().getCaller()).isEqualTo("BEAUTY");
+        assertThat(f.sub.get().getFulfillment()).isEqualTo(Fulfillments.STORE_VERIFY);
+        assertThat(f.sub.get().getOrderKind()).isEqualTo("NORMAL");
+        assertThat(f.sub.get().getDiscountMerchant()).isEqualTo(20);
+        assertThat(f.binding.get().getSourceSystem()).isEqualTo("BEAUTY");
+        assertThat(f.binding.get().getStatus()).isEqualTo("BOUND");
+        assertThat(f.binding.get().getDemandPlanHash()).isNull();
+        assertThat(f.intent.get().getStockNeedsJson()).isEqualTo("[]");
+        assertThat(f.intent.get().getStatus()).isEqualTo(OrdCreateIntent.COMMITTED);
+        verifyNoInteractions(inventoryProviders);
+        verify(sources, never()).demandPlan(any(), any(), any());
+    }
+
+    /** 实物商品不走到店服务；试算单的币种必须就是来源价格的币种 */
+    @ParameterizedTest
+    @CsvSource({"NORMAL,TWD", "SERVICE,CNY"})
+    void storeServiceRejectsPhysicalGoodsAndARelabelledCurrency(String goodsType, String quoteCurrency) {
+        var f = new ServiceOrder(true, goodsType, "TWD", quoteCurrency);
+        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        verifyNoInteractions(inventoryProviders, payments, items);
+    }
+
+    /** 买家确认与自动收货都认库存回执，服务单没有回执，收下来就永远完成不了：建单时拒绝 */
+    @Test
+    void storeServiceIsRejectedWhereTheMerchantRequiresBuyerConfirmation() {
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        when(admission.requireFulfillmentAllowed("E", Fulfillments.STORE_VERIFY, null)).thenReturn(true);
+        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        verifyNoInteractions(inventoryProviders, payments, items);
+    }
+
+    /** 先付让价按声明放行：没声明的行业（餐饮）照旧拒绝 */
+    @Test
+    void prepaidConcessionIsRejectedUnlessTheSourceDeclaresIt() {
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        var demo = IndustrySourceFixture.DEMO;
+        doReturn(Optional.of(new IndustrySourceDeclaration(demo.sourceSystem(), demo.industryCode(),
+                demo.pricingTypes(), demo.orderTypes(), demo.amendmentTypes(), demo.fulfillmentTypes(),
+                demo.fulfillments(), false))).when(industries).find(demo.sourceSystem());
+        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        verifyNoInteractions(inventoryProviders, payments, items);
+    }
+
+    /** 到店服务只收先付；没登记的来源、没声明的来源类型、没声明的履约方式都明确拒绝，且不留下任何写入 */
+    @Test
+    void placementAdmitsOnlyWhatTheSourceDeclared() {
+        var staff = new Identity("MAIN", "E", "S", "U", "STAFF");
+        assertUnsupported(() -> service.placeForService(
+                command(IndustrySourceFixture.DEMO_SOURCE, staff, Mode.POSTPAY), "K", Fulfillments.STORE_VERIFY, true));
+        assertUnsupported(() -> service.placeForService(
+                command(IndustrySourceFixture.DEMO_SOURCE, staff, Mode.POSTPAY), "K",
+                Fulfillments.MERCHANT_DELIVERY, true));
+        assertUnsupported(() -> service.placeForService(
+                command(source, staff, Mode.PREPAY), "K", Fulfillments.STORE_VERIFY, true));
+        for (var unknown : List.of(new PricingSourceRef("OTHER", "WORK_ORDER", "W1", 1, null, null),
+                new PricingSourceRef("BEAUTY", "CART", "W1", 1, null, null),
+                new PricingSourceRef("FOOD", "CHECK", "W1", 1, null, null))) {
+            assertUnsupported(() -> service.placeForService(
+                    command(unknown, staff, Mode.PREPAY), "K", Fulfillments.STORE_VERIFY, true));
+            assertUnsupported(() -> service.placeForStore(command(unknown, staff, Mode.POSTPAY), "K"));
+            assertUnsupported(() -> service.cancelForStore(
+                    command(unknown, staff, Mode.POSTPAY), "K", Fulfillments.DINE_IN));
+        }
+        verifyNoInteractions(intents, preparations, inventoryProviders, payments, quotes);
+    }
+
+    private static Command command(PricingSourceRef source, Identity actor, Mode mode) {
+        return new Command(actor, source, null, "PQ", "a".repeat(64), mode, "B_APP");
+    }
+
+    private static void assertUnsupported(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+    }
+
+    /** 一张测试行业的到店服务单：单价 200，让价 20 */
+    private final class ServiceOrder {
+        final Command command;
+        final AtomicReference<OrdCreateIntent> intent = new AtomicReference<>();
+        final AtomicReference<OrdIndustryOrderSource> binding = new AtomicReference<>();
+        final AtomicReference<OrdOrder> order = new AtomicReference<>();
+        final AtomicReference<OrdSubOrder> sub = new AtomicReference<>();
+
+        ServiceOrder(boolean member, String goodsType, String sourceCurrency, String quoteCurrency) {
+            var demo = IndustrySourceFixture.DEMO_SOURCE;
+            var actor = member ? new Identity("MAIN", "E", "S", "U", "STAFF")
+                    : new Identity("MAIN", "E", "S", "", "STAFF", "WALK_IN");
+            command = IndustryOrderServiceTest.command(demo, actor, Mode.PREPAY);
+            var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
+            var unit = new PricingUnit("LINE", "f".repeat(64), "G", "SKU", "PRICE_V1", "INVOICE", BigDecimal.ZERO,
+                    BigDecimal.ONE, new MoneyMinor(sourceCurrency, 200), new MoneyMinor(sourceCurrency, 200));
+            var snapshot = PricingSourceFacts.freeze(scope, null, demo, "POS", "b".repeat(64),
+                    List.of(new PricingSourceFactsPort.Component(PricingSourceFactsPort.Kind.MAIN, unit)));
+            var prepared = new Prepared(snapshot, null, null, null, Instant.now().plusSeconds(120), "c".repeat(64));
+            var quote = new PricingCheckoutPort.QuoteVO("PQ", "READY", Instant.now().plusSeconds(120).toString(), 1,
+                    "b".repeat(64), quoteCurrency,
+                    List.of(new PricingCheckoutPort.LineVO("LINE", "f".repeat(64), "INVOICE", "GOODS", "G", "SKU",
+                            BigDecimal.ZERO, BigDecimal.ONE, 200, 180, 0, 180)),
+                    new PricingCheckoutPort.TotalsVO(200, 20, 180, 0, 180, 180), "a".repeat(64));
+            lenient().when(preparations.staff(scope, demo)).thenReturn(prepared);
+            lenient().when(preparations.confirmStaff(scope, demo, prepared.preparationHash())).thenReturn(prepared);
+            lenient().when(checkout.revalidateStaff(scope, "STAFF", demo, "PQ", "a".repeat(64))).thenReturn(quote);
+            lenient().when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
+            lenient().when(ownerScopes.storesOwned("MAIN", "E", Set.of("S"))).thenReturn(true);
+            lenient().when(stores.cards(List.of("S"))).thenReturn(Map.of("S", new StoreDirectoryPort.StoreCard("S",
+                    "Store", "E", null, "ACTIVE", true, null, null, null, null, 0, 0)));
+            lenient().when(users.findActive("MAIN", "U"))
+                    .thenReturn(Optional.of(new UserScopeFactsPort.ActiveUser("U", "Buyer")));
+            lenient().when(sources.party(command))
+                    .thenReturn(new PricingSourceFactsPort.Party(scope, "WALK_IN", "GUEST", "Walk-in", null, null, "W1", 1));
+            lenient().when(merchants.find("E")).thenReturn(Optional.of(new MerchantQueryPort.MerchantBrief("E",
+                    "Merchant", true, true, null, 0, 0, true, 0, false)));
+            lenient().when(merchants.payCapabilityOf("E", "S"))
+                    .thenReturn(new MerchantQueryPort.PayCapability(Set.of("CASH"), false, 100000, 0));
+            lenient().when(goods.snapshot(List.of("SKU"), Map.of("E", "S"))).thenReturn(Map.of("SKU",
+                    new GoodsQueryPort.SkuSnapshot("SKU", "G", "E", "Service", null, "60min", goodsType, "CATEGORY",
+                            200, 0, true, List.of(Fulfillments.STORE_VERIFY), null, null, "NORMAL", null, null, "S")));
+            lenient().when(closeRules.unpaidMinutes()).thenReturn(15);
+            lenient().when(attribution.resolveTrafficSource("U", "E")).thenReturn(AttributionPort.MERCHANT_OWNED);
+            lenient().when(userDetails.communityOf("U")).thenReturn(Optional.of("COMM"));
+            documents();
+        }
+
+        private void documents() {
+            var date = LocalDate.of(2026, 12, 22);
+            String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
+            String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
+            lenient().when(numbers.takeReserved(DocumentType.TRADE_ORDER))
+                    .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, date, orderNo));
+            lenient().when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
+                    .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, date, subNo));
+            lenient().when(numbers.transaction(any(), any()))
+                    .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
+            lenient().when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
+            lenient().when(intents.insert(any(OrdCreateIntent.class))).thenAnswer(call -> keep(intent, call.getArgument(0)));
+            lenient().when(intents.lock(orderNo)).thenAnswer(call -> intent.get());
+            lenient().when(intents.selectOne(any())).thenAnswer(call -> intent.get());
+            lenient().when(bindings.insert(any(OrdIndustryOrderSource.class)))
+                    .thenAnswer(call -> keep(binding, call.getArgument(0)));
+            lenient().when(bindings.selectOne(any())).thenAnswer(call -> binding.get());
+            lenient().when(payments.insert(any(OrdOrder.class))).thenAnswer(call -> keep(order, call.getArgument(0)));
+            lenient().when(subOrders.insert(any(OrdSubOrder.class))).thenAnswer(call -> keep(sub, call.getArgument(0)));
+            lenient().when(items.insert(any(OrdItem.class))).thenAnswer(call -> {
+                ((OrdItem) call.getArgument(0)).setId(10L);
+                return 1;
+            });
+            lenient().when(quotes.retain(any(), eq("PQ"), eq(orderNo))).thenReturn(new PricingQuoteCommands.QuoteVO(
+                    "PQ", "READY", Instant.now().plusSeconds(120).toString(), "a".repeat(64), "b".repeat(64),
+                    "c".repeat(64), "{}", "{}", "{}", "{}", orderNo));
+        }
+
+        private static <T> int keep(AtomicReference<T> holder, T written) {
+            holder.set(written);
+            return 1;
+        }
     }
 }

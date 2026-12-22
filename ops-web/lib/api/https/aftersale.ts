@@ -10,10 +10,10 @@ export const afterSaleHttp: AfterSaleApi = {
     return client.get("/ops/after-sales", intervene === "1" ? { ...rest, status: "ARBITRATING" } : rest);
   },
   decideAfterSale: (v) =>
-    client.post(`/ops/after-sales/${v.afterSaleNo}/decide`, {
-      refund: v.refund, liability: v.liability, verdict: v.verdict,
+    client.post("/ops/after-sale/decide", {
+      afterSaleNo: v.afterSaleNo, refund: v.refund, liability: v.liability, verdict: v.verdict,
     }),
-  recoverAfterSale: (afterSaleNo) => client.post(`/ops/after-sales/${afterSaleNo}/recover`, {}),
+  recoverAfterSale: (afterSaleNo) => client.post("/ops/after-sale/recover", { afterSaleNo }),
   getFastRefundRule: () => client.get("/ops/after-sales/fast-refund-rule"),
   saveFastRefundRule: (v) => client.post("/ops/after-sales/fast-refund-rule", v),
 };

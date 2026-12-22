@@ -23,7 +23,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Comparator;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -47,8 +46,12 @@ public class PricingRuntimeConfigServiceImpl implements PricingRuntimeConfigServ
         this.heads = heads; this.revisions = revisions; this.templates = templates; this.providers = providers;
         this.clock = clock;
     }
+    @Override public boolean active(Scope scope, String industry) {
+        if (scope == null || industry == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return activeHeads(scope, industry).size() == 1;
+    }
     @Override public RuntimeConfig resolve(Scope scope, String industry) {
-        if (scope == null || industry == null || !Set.of("FOOD", "RETAIL", "BEAUTY_SERVICE").contains(industry)) {
+        if (scope == null || industry == null) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if (TransactionSynchronizationManager.isActualTransactionActive()) throw blocked();
@@ -100,10 +103,7 @@ public class PricingRuntimeConfigServiceImpl implements PricingRuntimeConfigServ
         return snapshot;
     }
     private OrdStorePricingConfig head(Scope scope, String industry) {
-        var found = DataScopeContext.executeWithoutScope(() -> heads.selectList(
-                new QueryWrapper<OrdStorePricingConfig>().eq("tenant_no", scope.tenantNo())
-                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo()).eq("industry_code", industry)
-                .eq("status", "ACTIVE").eq("deleted", 0)));
+        var found = activeHeads(scope, industry);
         if (found == null || found.size() != 1) throw blocked();
         var row = found.getFirst();
         if (row == null || !scope.tenantNo().equals(row.getTenantNo()) || !scope.entityNo().equals(row.getEntityNo())
@@ -114,6 +114,12 @@ public class PricingRuntimeConfigServiceImpl implements PricingRuntimeConfigServ
             PricingSourceFacts.key(row.getTemplateNo());
         } catch (RuntimeException invalid) { throw blocked(); }
         return row;
+    }
+    private List<OrdStorePricingConfig> activeHeads(Scope scope, String industry) {
+        return DataScopeContext.executeWithoutScope(() -> heads.selectList(
+                new QueryWrapper<OrdStorePricingConfig>().eq("tenant_no", scope.tenantNo())
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo()).eq("industry_code", industry)
+                .eq("status", "ACTIVE").eq("deleted", 0)));
     }
     private Evidence evidence(PricingConfigEvidencePort.Scope scope) {
         var candidates = providers.orderedStream().limit(2).toList();

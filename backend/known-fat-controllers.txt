@@ -40,3 +40,17 @@ OpsPlatformConfigController
 # One account-owned entity material aggregate: template/draft/files/submission/revisions/channel intents/command receipts.
 # All routes share the same entity ownership, trusted source mapping, profile version and recovery boundary.
 # Splitting these lifecycle actions solely by URL prefix would duplicate the security boundary; unrelated store/transaction resources remain outside.
+
+# ── 2026-12-22 判据补了一段：B 端容器段再往下数一段（零售评审 §4.7，任务 T8.13）──
+# `/biz/store`、`/biz/merchant`、`/biz/payment` 是「我这家店」的上下文，不是资源；只数第一段时
+# 它们底下装多少东西都算 1 个，下面三个类因此一直在阈值内。**不是新写胖的，是以前数不到。**
+# 判据见 check-controller-cohesion.mjs 的 CONTAINERS。
+#
+# 21 个：商户资料、协议、欠费、收款通道、开店、门店公告、分类、改名、状态……上面那段「它是真拆了的」
+# 说的是按第一段数的 3 个（merchant / qualifications / store）；往下数一段，剩下的还是两大块混在一起。
+# 拆法照旧：纯搬家、单独提交；先把共用的越权闸 ownedEntity 提成一份（见上文）。归 T8.1–T8.3
+BizMerchantController
+# 11 个：收款、收款码、付款链接、退款、对账单、门店收款方式、终端档案、App 授权
+BizPaymentController
+# 5 个：业态、开店引导、门店上下文、套餐状态、门店列表 —— 开店前后的几个读接口放在一起
+BizFoundationController

@@ -2473,11 +2473,7 @@
         "properties": {
           "industryCode": {
             "type": "string",
-            "enum": [
-              "FOOD",
-              "RETAIL",
-              "BEAUTY_SERVICE"
-            ],
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
             "minLength": 1
           },
           "templateCode": {

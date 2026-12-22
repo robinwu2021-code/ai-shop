@@ -32,6 +32,17 @@ class BeautyArchitectureTest {
     private static final Set<String> FORBIDDEN_IMPLEMENTATIONS = Set.of(
             "shop-core", "shop-app", "shop-gateway", "shop-merchant", "shop-inventory", "shop-report",
             "pay-domain", "pay-channel", "pay-svc", "food-api", "food-core", "food-web");
+    /** 美业准用的零售端口（TDD-美业与零售隔离 §1.1）；增减先改那张表。 */
+    private static final Set<String> RETAIL_PORTS = Set.of(
+            "trade.IndustryStoreOrderPort", "trade.StoreOrderCollectionPort",
+            "product.StoreSalesCatalogPort", "product.ServiceCatalogFactsPort",
+            "product.ServiceProductFactsPort", "product.ServiceDefinitionPort",
+            // 试算、按试算单建单、记履约（TDD-美业接零售试算与记履约）；后三个是来源端口的值类型
+            "trade.PricingCheckoutPort", "trade.IndustryOrderPort", "trade.IndustryFulfillmentPort",
+            "trade.PricingSourceFactsPort", "trade.PricingSourceRef", "trade.PricingSourceFacts",
+            "trade.IndustrySourceDeclaration",
+            // 预留给耗料，现在还没有调用方
+            "inventory.InventoryReservationPort");
 
     @Test
     void reactorContainsFiveModulesAndUsesPlatformParent() throws Exception {
@@ -138,6 +149,45 @@ class BeautyArchitectureTest {
             }
         }
         assertTrue(hits.isEmpty(), "beauty must not use the trade handle:\n" + String.join("\n", hits));
+    }
+
+    /**
+     * 商品、订单、收款、履约、库存都是零售的，美业只经白名单里的端口用（TDD-美业与零售隔离 §0、§1.1）。
+     * 独立部署的远程协议 {@code XxxInternalApi} 跟着它的 {@code XxxPort} 走。
+     */
+    @Test
+    void productionCodeUsesOnlyWhitelistedRetailPorts() throws Exception {
+        List<String> hits = new ArrayList<>();
+        for (String name : MODULES) {
+            Path main = reactorRoot().resolve(name).resolve("src/main/java");
+            if (!Files.isDirectory(main)) continue;
+            try (var files = Files.walk(main)) {
+                for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                    var lines = Files.readAllLines(file);
+                    for (int i = 0; i < lines.size(); i++)
+                        for (String type : retailTypesOutsideWhitelist(lines.get(i)))
+                            hits.add(reactorRoot().relativize(file) + ":" + (i + 1) + "  " + type);
+                }
+            }
+        }
+        assertTrue(hits.isEmpty(), "beauty may only use the whitelisted retail ports:\n" + String.join("\n", hits));
+    }
+
+    @Test
+    void negativeFixtureRejectsRetailTypesOutsideWhitelist() {
+        assertEquals(List.of("trade.CheckoutPort"),
+                retailTypesOutsideWhitelist("import ai.neargo.shop.spi.trade.CheckoutPort.CheckoutQuote;"));
+        assertEquals(List.of("trade.*"), retailTypesOutsideWhitelist("import ai.neargo.shop.spi.trade.*;"));
+        assertEquals(List.of("trade.CheckoutInternalApi"),
+                retailTypesOutsideWhitelist("import ai.neargo.shop.spi.trade.CheckoutInternalApi;"));
+        assertEquals(List.of(),
+                retailTypesOutsideWhitelist("import ai.neargo.shop.spi.product.ServiceDefinitionInternalApi;"));
+    }
+
+    private static List<String> retailTypesOutsideWhitelist(String line) {
+        return Pattern.compile("ai\\.neargo\\.shop\\.spi\\.((?:trade|product|inventory)\\.(?:\\w+|\\*))").matcher(line)
+                .results().map(m -> m.group(1))
+                .filter(type -> !RETAIL_PORTS.contains(type.replaceFirst("InternalApi$", "Port"))).toList();
     }
 
     /** 租户号只写在 {@code BeautyTenant} 一处（TDD-美业预约收口行业库 §2.11）。 */

@@ -13,6 +13,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { realEndpoint } from "../../../scripts/lib/noid-paths.mjs";
 import { backendModules } from "./backend-modules";
 
 const ROOT = join(import.meta.dirname, "../../..");
@@ -37,7 +38,7 @@ function pathOf(): Map<string, string> {
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts"))) {
     const src = readFileSync(join(dir, f), "utf8");
     for (const m of src.matchAll(/(\w+):\s*\([^)]*\)\s*=>\s*client\.(get|post|put|del)\(\s*[`"]([^`"]+)/g)) {
-      out.set(m[1]!, m[3]!);
+      out.set(m[1]!, realEndpoint(m[2]!, m[3]!).path);
     }
   }
   return out;

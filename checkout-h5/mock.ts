@@ -1,7 +1,7 @@
 import type { Plugin } from "vite";
 
 /**
- * 本机看界面用的假 /checkout/v1（`CHECKOUT_MOCK=1 npm run dev`）。只挂在 dev server 上，不进构建产物。
+ * 本机看界面用的假 /checkout/v1 与假立牌建单（`CHECKOUT_MOCK=1 npm run dev`）。只挂在 dev server 上，不进构建产物。
  * 令牌 demo-cn / demo-tw / demo-ae 三个市场各一张单；expired 回 410；码 QR-DEMO 是一张静态码。
  */
 export function checkoutMock(): Plugin {
@@ -34,13 +34,26 @@ export function checkoutMock(): Plugin {
           if (m[2] === "/result") return send(200, { result: paid ? "SUCCEEDED" : "PROCESSING" });
           return send(200, s);
         }
-        const c = url.match(/^\/codes\/([^/]+)(\/orders)?$/);
-        if (c && c[1] === "QR-DEMO") {
-          if (c[2]) return send(200, { payOrderNo: "PYO-DEMO-CN", token: "demo-cn", expireAt: Date.now() + 900_000 });
+        if (url === "/codes/QR-DEMO") {
           return send(200, { payeeName: "邻里鲜果", storeName: "中山店", kind: "STORE", tableRef: null, currency: "CNY",
             currencyScale: 2, market: "CN", singleLimitMinor: 5000 });
         }
         return send(404, null);
+      });
+      // 静态码建单在 ai-shop：POST /public/standee/order { code, amountMinor, requestNo }
+      server.middlewares.use("/public/standee/order", (req, res) => {
+        let raw = "";
+        req.on("data", (chunk) => { raw += chunk; });
+        req.on("end", () => {
+          let code: unknown;
+          try { code = JSON.parse(raw).code; } catch { /* 当成码不存在 */ }
+          const hit = req.method === "POST" && code === "QR-DEMO";
+          res.statusCode = hit ? 200 : 404;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify(hit
+            ? { code: 0, message: "OK", data: { payOrderNo: "PYO-DEMO-CN", token: "demo-cn", expireAt: Date.now() + 900_000 } }
+            : { code: 10404, message: "收款码不存在", data: null }));
+        });
       });
     },
   };

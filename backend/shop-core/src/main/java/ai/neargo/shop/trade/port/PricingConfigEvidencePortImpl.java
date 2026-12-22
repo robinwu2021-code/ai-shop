@@ -4,7 +4,7 @@ import ai.neargo.shop.spi.trade.PricingConfigEvidencePort;
 import ai.neargo.shop.trade.service.PricingConfigEvidenceService;
 import org.springframework.stereotype.Component;
 
-/** Explicit FOOD/CART unsupported-owner proof, never a default capability provider. */
+/** Explicit unsupported-owner proof for a declared industry source, never a default capability provider. */
 @Component
 public class PricingConfigEvidencePortImpl implements PricingConfigEvidencePort {
     private final PricingConfigEvidenceService service;

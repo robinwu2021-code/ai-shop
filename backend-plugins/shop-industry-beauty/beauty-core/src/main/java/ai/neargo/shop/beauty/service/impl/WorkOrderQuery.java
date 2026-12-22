@@ -1,15 +1,12 @@
 package ai.neargo.shop.beauty.service.impl;
 
-import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.CustomerIdentityVO;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderParticipationVO;
 import ai.neargo.shop.beauty.dto.WorkOrderStepVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskVO;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
-import ai.neargo.shop.beauty.entity.BtySourceObservation;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
-import ai.neargo.shop.beauty.entity.BtySourceAllocationGuard;
 import ai.neargo.shop.beauty.entity.BtyTradeBinding;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.entity.BtyWorkOrderContext;
@@ -17,15 +14,11 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 
 /** Reads authorized stored facts; templates never become execution facts during projection. */
 public final class WorkOrderQuery {
@@ -37,8 +30,6 @@ public final class WorkOrderQuery {
     private final BeautyMappers.ServiceSubmissionMapper submissions;
     private final BeautyMappers.ReceptionOperationMapper operations;
     private final BeautyMappers.TradeBindingMapper bindings;
-    private final BeautyMappers.SourceObservationMapper observations;
-    private final BeautyMappers.SourceAllocationGuardMapper guards;
 
     public WorkOrderQuery(
             AppointmentPersistence db,
@@ -48,15 +39,11 @@ public final class WorkOrderQuery {
             BeautyMappers.ServiceParticipationMapper participations,
             BeautyMappers.ServiceSubmissionMapper submissions,
             BeautyMappers.ReceptionOperationMapper operations,
-            BeautyMappers.TradeBindingMapper bindings,
-            BeautyMappers.SourceObservationMapper observations,
-            BeautyMappers.SourceAllocationGuardMapper guards) {
+            BeautyMappers.TradeBindingMapper bindings) {
         this.db = db; this.contexts = contexts; this.tasks = tasks;
         this.steps = steps; this.participations = participations; this.submissions = submissions;
         this.operations = operations;
         this.bindings = bindings;
-        this.observations = observations;
-        this.guards = guards;
     }
     /** The Service has already authorized this persisted root in SQL; callers cannot supply a request number. */
     public WorkOrderDetailVO detail(BtyWorkOrder root) {
@@ -139,7 +126,7 @@ public final class WorkOrderQuery {
                                                     : execution.assignmentState(),
                                             legacy
                                                     ? "UNKNOWN"
-                                                    : sourceState(root, task, currentBindings),
+                                                    : sourceState(task, currentBindings),
                                             false,
                                             execution == null ? null : execution.plannedStartAt(),
                                             execution == null ? null : execution.plannedEndAt(),
@@ -202,103 +189,16 @@ public final class WorkOrderQuery {
                 legacy ? List.of() : List.of("READ"));
     }
 
-    private String sourceState(
-            BtyWorkOrder root, BtyServiceTask task, List<BtyTradeBinding> currentBindings) {
+    /** 绑到零售门店订单即已结（付没付由开工闸门与账单向零售看，工单详情只读本地）；旧准入的绑定不再认，记不明。 */
+    private String sourceState(BtyServiceTask task, List<BtyTradeBinding> currentBindings) {
         if (TaskBindingState.unbound(task, currentBindings)) {
             return "UNBOUND";
         }
-        var rows =
-                currentBindings.stream()
+        return currentBindings.stream()
                         .filter(row -> row.getTaskNo().equals(task.getTaskNo()))
-                        .toList();
-        for (var binding : rows) {
-            if (!"STORE_ORDER".equals(binding.getSourceKind())) {
-                return "UNKNOWN";
-            }
-            if (BtyTradeBinding.ADMISSION_STORE_SALE.equals(binding.getAdmissionKind())) {
-                // 零售门店订单：没有观察行，绑定即已结；付没付由开工闸门与账单向零售看（工单详情只读本地）
-                continue;
-            }
-            var observation =
-                    observations.selectCanonical(
-                            root.getEntityNo(), root.getStoreNo(), binding.getSourceNo());
-            if ("MANUAL_OFFLINE".equals(binding.getAdmissionKind())) {
-                if (observation == null
-                        || !"MANUAL_OFFLINE".equals(observation.getAdmissionKind())
-                        || !BtySourceObservation.STATE_READY.equals(observation.getManualState())) return "UNKNOWN";
-                if (!Objects.equals(binding.getCustomerKind(), observation.getCustomerKind())
-                        || !Objects.equals(binding.getBuyerNo(), observation.getBuyerNo())
-                        || !Objects.equals(binding.getGuestNo(), observation.getGuestNo())
-                        || !Objects.equals(
-                                binding.getIdentityRevision(), observation.getIdentityRevision()))
-                    return "BLOCKED";
-                var guard =
-                        guards.selectOne(
-                                Wrappers.<BtySourceAllocationGuard>lambdaQuery()
-                                        .eq(BtySourceAllocationGuard::getTenantNo, BeautyTenant.NO)
-                                        .eq(
-                                                BtySourceAllocationGuard::getEntityNo,
-                                                root.getEntityNo())
-                                        .eq(
-                                                BtySourceAllocationGuard::getGuardNo,
-                                                binding.getGuardNo()));
-                var line =
-                        Arrays.stream(
-                                        db.json.readValue(
-                                                observation.getManualVerifiedLines(),
-                                                ServiceSourceObservation.ManualQuantityLine[]
-                                                        .class))
-                                .filter(l -> binding.getSourceLineRef().equals(l.sourceLineNo()))
-                                .findFirst()
-                                .orElse(null);
-                if (guard == null
-                        || line == null
-                        || !"MANUAL_OFFLINE".equals(guard.getAdmissionKind())
-                        || !binding.getSourceNo().equals(guard.getSourceNo())
-                        || !binding.getSourceLineRef().equals(guard.getSourceLineRef())
-                        || guard.getAllocatedQty()
-                                        .compareTo(BigDecimal.valueOf(line.availableQuantity()))
-                                > 0) return "BLOCKED";
-                continue;
-            }
-            if (observation == null
-                    || !"LEGACY_FUNDED".equals(observation.getAdmissionKind())
-                    || "UNKNOWN".equals(observation.getState())) {
-                return "UNKNOWN";
-            }
-            if (!"READY".equals(observation.getState())) {
-                return "BLOCKED";
-            }
-            var guard =
-                    guards.selectOne(
-                            Wrappers.<BtySourceAllocationGuard>lambdaQuery()
-                                    .eq(BtySourceAllocationGuard::getTenantNo, BeautyTenant.NO)
-                                    .eq(BtySourceAllocationGuard::getEntityNo, root.getEntityNo())
-                                    .eq(
-                                            BtySourceAllocationGuard::getGuardNo,
-                                            binding.getGuardNo()));
-            var line =
-                    Arrays.stream(
-                                    db.json.readValue(
-                                            observation.getVerifiedLines(),
-                                            ServiceSourceObservation.QuantityLine[].class))
-                            .filter(
-                                    candidate ->
-                                            binding.getSourceLineRef()
-                                                    .equals(candidate.sourceLineNo()))
-                            .findFirst()
-                            .orElse(null);
-            if (guard == null
-                    || line == null
-                    || !binding.getSourceNo().equals(guard.getSourceNo())
-                    || !binding.getSourceLineRef().equals(guard.getSourceLineRef())
-                    || guard.getAllocatedQty()
-                                    .compareTo(BigDecimal.valueOf(line.refundableQuantity()))
-                            > 0) {
-                return "BLOCKED";
-            }
-        }
-        return "BOUND_OBSERVED";
+                        .allMatch(row -> BtyTradeBinding.ADMISSION_STORE_SALE.equals(row.getAdmissionKind()))
+                ? "BOUND_OBSERVED"
+                : "UNKNOWN";
     }
 
     private WorkOrderCoordinator.WorkOrderScopeSnapshot snapshot(BtyWorkOrderContext context) {

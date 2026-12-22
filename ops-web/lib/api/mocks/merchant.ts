@@ -569,7 +569,7 @@ export const merchantMock: MerchantApi = {
      * 这里只改**经营状态**（ACTIVE / SUSPENDED / FROZEN）。
      *
      * 审核（受理 / 通过 / 驳回）不在这条路上 —— 它属于申请单，
-     * 走 `/ops/merchant/apply/{applyNo}/audit`。两者曾经合成一个字段，
+     * 走 `/ops/merchant/apply/audit`。两者曾经合成一个字段，
      * 于是「已在经营、又提交了第二张执照」的商家 status 该填什么无解。
      *
      * 「通过审核必须同时指定覆盖社区」那条规则也跟着搬到了审核那边：

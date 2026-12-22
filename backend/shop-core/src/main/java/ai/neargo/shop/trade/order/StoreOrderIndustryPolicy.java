@@ -9,7 +9,8 @@ import java.util.Set;
 /**
  * 门店订单的行业策略表（订单改造 V2；TDD-美业结账改走零售门店订单）：哪些行业能经 {@code IndustryStoreOrderPort} 建门店销售单，
  * 各自允许的履约方式、行价怎么定、付清是否即交付。建单校验（{@code StoreOrderServiceImpl}）、付清落状态与退完还库存
- * （{@code StoreOrderSettlementServiceImpl}）都只读这一张表，加行业只改这里。
+ * （{@code StoreOrderSettlementServiceImpl}）都只读这一张表，加行业只改这里。行业先付单能不能当面收款也看它在不在表里
+ * （{@code StoreOrderGate}）：不看当时装没装那个行业的插件，插件停用后在途到账的钱还要能挂上单。
  *
  * @param fulfillments        允许的履约方式
  * @param pricing             行价来源
@@ -28,6 +29,11 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
     private static final Map<String, StoreOrderIndustryPolicy> BY_CALLER = Map.of(
             Caller.FOOD, new StoreOrderIndustryPolicy(Set.of(Fulfillments.DINE_IN), Pricing.INDUSTRY_QUOTE, true),
             Caller.BEAUTY, new StoreOrderIndustryPolicy(Set.of(Fulfillments.STORE_VERIFY), Pricing.STORE_PRICE, true));
+
+    /** 表里的行业，顺序固定（拼进 SQL 条件用） */
+    public static java.util.List<String> callers() {
+        return BY_CALLER.keySet().stream().sorted().toList();
+    }
 
     /** 行业的策略；零售（及表外的 caller）为空 */
     public static Optional<StoreOrderIndustryPolicy> of(String caller) {

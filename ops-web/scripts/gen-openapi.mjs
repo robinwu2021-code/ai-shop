@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGenerator } from "ts-json-schema-generator";
+import { realEndpoint } from "../../scripts/lib/noid-paths.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -155,6 +156,15 @@ const schemas = JSON.parse(JSON.stringify(schema.definitions ?? {})
   .replaceAll("#/definitions/", "#/components/schemas/"));
 
 // ─────────────────────────────────────────────── 5. 组装 OpenAPI
+/** 固定 URL 上的编号参数名：取自网关映射表里现有端点模板的 `{名}`；不是固定 URL 的为空。 */
+function idNames(ep) {
+  const real = realEndpoint(ep.httpMethod, ep.path).path;
+  return real === ep.path ? [] : [...real.matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
+}
+
+/** 请求体是图片字节或裸数组，装不下编号，编号在查询串里的写操作。 */
+const IDS_IN_QUERY = new Set(["uploadOfflineEvidence", "uploadEntityPlanEvidence", "saveCategorySpecs"]);
+
 /** 路径里的 {param} → parameters 定义。全部按 string 处理（业务单号都是字符串）。 */
 function pathParams(p) {
   return [...p.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({
@@ -224,7 +234,12 @@ for (const [name, ep] of Object.entries(endpoints)) {
     tags: [ep.domain],
     responses: { 200: okResponse(name) },
   };
-  const params = pathParams(ep.path);
+  const ids = idNames(ep);
+  const idsInQuery = ep.httpMethod === "GET" || IDS_IN_QUERY.has(name);
+  const params = [
+    ...pathParams(ep.path),
+    ...(idsInQuery ? ids.map((id) => ({ name: id, in: "query", required: true, schema: { type: "string" } })) : []),
+  ];
   if (params.length) op.parameters = params;
   if (ep.httpMethod === "GET") {
     // 列表类的查询参数是 PageQ 及其派生，形状见 lib/api/query.ts；
@@ -234,7 +249,17 @@ for (const [name, ep] of Object.entries(endpoints)) {
     op.requestBody = {
       required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterOpsApiKey" } } },
     };
-  } else if (name !== "revokeMyApiKey") {
+  } else if (ids.length && !idsInQuery) {
+    op.requestBody = {
+      required: true,
+      content: { "application/json": { schema: {
+        type: "object",
+        properties: Object.fromEntries(ids.map((id) => [id, { type: "string" }])),
+        required: ids,
+      } } },
+      description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。",
+    };
+  } else {
     op.requestBody = {
       required: true,
       content: { "application/json": { schema: { type: "object" } } },

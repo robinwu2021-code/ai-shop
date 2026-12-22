@@ -91,10 +91,18 @@ public class BizStoreFulfillmentController {
      * 全量保存门店送货方式。「关一路」是 enabled=false 不是删行 —— 配置原地保留。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    @PutMapping("/biz/store/fulfillment")
-    public StoreFulfillmentService.FulfillmentVO saveStoreFulfillment(@RequestBody FulfillmentReq req) {
+    @PostMapping("/biz/store/fulfillment/update")
+    public StoreFulfillmentService.FulfillmentVO updateStoreFulfillment(@RequestBody FulfillmentReq req) {
         String merchantNo = BizContext.requireMerchantNo();
         return fulfillmentService.save(merchantNo, accessibleStore(merchantNo, req.storeNo()), req.channels());
+    }
+
+    /** @deprecated 用 {@code POST /biz/store/fulfillment/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    @PutMapping("/biz/store/fulfillment")
+    public StoreFulfillmentService.FulfillmentVO saveStoreFulfillment(@RequestBody FulfillmentReq req) {
+        return updateStoreFulfillment(req);
     }
 
     /** 对齐 shared {@code StoreFulfillment}；{@code storeNo} 同上（不传 = 所选门店，{@code default} = 默认门店）。 */

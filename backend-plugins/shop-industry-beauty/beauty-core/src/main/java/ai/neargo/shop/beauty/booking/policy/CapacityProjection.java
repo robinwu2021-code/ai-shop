@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
  * 五分钟一格的容量投影（照搬平台 {@code RsvResourceCapacityRead} 的计算部分，读表另由引擎做）。
  *
  * <p>已用 = 桶内 HELD/CONFIRMED 单元 + 实际使用段（含未完成的清洁）；桶关闭或资源有未结束占用时按满。
+ * 没结束的段占到预计结束时间，超时了占到此刻所在的一格，不占更晚的时段。
  * 桶计数与单元合计对不上、单元找不到占用、段的时间自相矛盾，一律抛 {@code RESOURCE_DEPENDENCY_UNAVAILABLE}。
  */
 public final class CapacityProjection {
@@ -55,7 +56,7 @@ public final class CapacityProjection {
     }
 
     public static List<Capacity> project(List<Fact> resources, Window window, List<RsvResourceBucket> bucketRows,
-            List<UnitUsageRow> unitRows, List<SegmentUsageRow> segmentRows, String creditedHold) {
+            List<UnitUsageRow> unitRows, List<SegmentUsageRow> segmentRows, String creditedHold, LocalDateTime now) {
         Map<Slot, Bucket> buckets = buckets(bucketRows);
         Map<Slot, Reserved> reserved = reserved(unitRows, buckets, creditedHold);
         var segments = segments(segmentRows).stream().collect(Collectors.groupingBy(Segment::resource));
@@ -68,7 +69,7 @@ public final class CapacityProjection {
                 Bucket bucket = buckets.get(slot);
                 Usage use = Usage.EMPTY;
                 for (var segment : segments.getOrDefault(resource.resourceNo(), List.of())) {
-                    use = use.plus(segment.usage(at, next));
+                    use = use.plus(segment.usage(at, next, now));
                 }
                 long used = Math.addExact(booking.total() - booking.credit(), use.total());
                 if (bucket != null) {
@@ -90,14 +91,30 @@ public final class CapacityProjection {
         return List.copyOf(result);
     }
 
-    /** {@code at} 所在那一格里各资源的实际使用（含清洁）。 */
-    public static Map<String, Long> actualUsed(Collection<SegmentUsageRow> rows, LocalDateTime at) {
+    /** {@code at} 所在那一格里各资源的实际使用（含清洁）；{@code now} 是此刻，没结束的段据此判断占到哪里。 */
+    public static Map<String, Long> actualUsed(Collection<SegmentUsageRow> rows, LocalDateTime at,
+            LocalDateTime now) {
         var start = floor(at);
         Map<String, Long> result = new HashMap<>();
         for (var segment : segments(rows)) {
-            result.merge(segment.resource(), segment.usage(start, start.plusMinutes(5)).total(), Math::addExact);
+            result.merge(segment.resource(), segment.usage(start, start.plusMinutes(5), now).total(), Math::addExact);
         }
         return result;
+    }
+
+    /** 此刻各资源正在使用的份数（含没完成的清洁）：按时刻判断，刚结束的段不再占着它那一格。 */
+    public static Map<String, Long> inUse(Collection<SegmentUsageRow> rows, LocalDateTime now) {
+        Map<String, Long> result = new HashMap<>();
+        for (var segment : segments(rows)) {
+            if (covers(segment.start(), segment.end(), now) || covers(segment.cleaning(), segment.cleaned(), now)) {
+                result.merge(segment.resource(), (long) segment.quantity(), Math::addExact);
+            }
+        }
+        return result;
+    }
+
+    private static boolean covers(LocalDateTime begin, LocalDateTime finish, LocalDateTime now) {
+        return begin != null && !begin.isAfter(now) && (finish == null || finish.isAfter(now));
     }
 
     public static LocalDateTime floor(LocalDateTime at) {
@@ -172,7 +189,7 @@ public final class CapacityProjection {
             var end = row.actualEndAt();
             var cleaning = row.cleaningFrom();
             var cleaned = row.cleaningCompletedAt();
-            if (row.qty() <= 0 || start == null
+            if (row.qty() <= 0 || start == null || row.expectedEndAt() == null
                     || (!"IN_USE".equals(status) && !"FINISHED".equals(status))
                     || (end == null && (!"IN_USE".equals(status) || cleaning != null))
                     || (end != null && end.isBefore(start))
@@ -180,7 +197,7 @@ public final class CapacityProjection {
                     || (cleaned != null && (cleaning == null || cleaned.isBefore(cleaning)))) {
                 throw unavailable();
             }
-            result.add(new Segment(row.resourceNo(), row.qty(), start, end, cleaning, cleaned));
+            result.add(new Segment(row.resourceNo(), row.qty(), start, end, row.expectedEndAt(), cleaning, cleaned));
         }
         return result;
     }
@@ -229,10 +246,13 @@ public final class CapacityProjection {
     }
 
     private record Segment(String resource, int quantity, LocalDateTime start, LocalDateTime end,
-            LocalDateTime cleaning, LocalDateTime cleaned) {
-        Usage usage(LocalDateTime from, LocalDateTime to) {
+            LocalDateTime expected, LocalDateTime cleaning, LocalDateTime cleaned) {
+        Usage usage(LocalDateTime from, LocalDateTime to, LocalDateTime now) {
             // 一段在一格内进入清洁，只占一份容量，不占两份
-            long actual = overlaps(start, end, from, to) ? quantity : 0;
+            boolean using = end == null
+                    ? start.isBefore(to) && (expected.isAfter(from) || !now.isBefore(from))
+                    : overlaps(start, end, from, to);
+            long actual = using ? quantity : 0;
             long cleaningQuantity = overlaps(cleaning, cleaned, from, to) ? quantity : 0;
             return new Usage(actual, cleaningQuantity, Math.max(actual, cleaningQuantity));
         }

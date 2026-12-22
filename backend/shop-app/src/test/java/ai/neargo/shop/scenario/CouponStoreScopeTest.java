@@ -53,7 +53,7 @@ class CouponStoreScopeTest {
         merchantCoupons.save(entity, center(root.couponNo(), "门店版", 250L, "STORE", List.of(store)), "OP");
         var second = merchantCoupons.receive(buyer, root.couponNo());
         var outside = List.of(new CouponPort.MerchantAmount(entity, 8000, "OTHER"));
-        assertThat(checkout.quoteOrdinary(buyer, first.userCouponNo(), outside).totalDiscount()).isEqualTo(100);
+        assertThat(checkout.allocate(buyer, first.userCouponNo(), outside).totalDiscount()).isEqualTo(100);
         assertThat(merchantCoupons.held(buyer)).filteredOn(v -> v.userCouponNo().equals(first.userCouponNo()))
                 .singleElement().satisfies(v -> assertThat(v.coupon().benefitValue()).isEqualTo(100));
         assertThat(merchantCoupons.myCoupons(buyer)).filteredOn(v -> v.userCouponNo().equals(first.userCouponNo()))

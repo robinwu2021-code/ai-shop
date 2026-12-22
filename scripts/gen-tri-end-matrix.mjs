@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { backendModules, assertScanScope } from "./lib/backend-modules.mjs";
+import { realEndpoint } from "./lib/noid-paths.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "docs/technical/reference/三端功能点矩阵.md");
@@ -142,8 +143,9 @@ const domainOf = (p) => DOMAIN[p.split("/")[2] ?? ""] ?? `未归类：${p.split(
 const declared = new Set();
 for (const c of CLIENTS) {
   for (const op of readSpec(join(ROOT, "docs/api", c.spec))) {
-    declared.add(norm(op.path));
-    put(domainOf(op.path), c.key, { ...op, done: impl.has(norm(op.path)), declared: true });
+    const real = realEndpoint(op.method, op.path).path;
+    declared.add(norm(real));
+    put(domainOf(real), c.key, { ...op, done: impl.has(norm(real)), declared: true });
   }
 }
 

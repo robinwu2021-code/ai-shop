@@ -8,6 +8,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 
@@ -41,7 +43,11 @@ public class BizManagementController {
   GrantCommand command(){return new GrantCommand(actorNo,resourceType,resourceNo,permissionCode,validFrom,validTo,delegatable,expectedRevision,reactivate);}
  }
  @PostMapping("/biz/space/grants") public Map<String,Object> grant(@RequestBody GrantBody c,@RequestHeader(value="Idempotency-Key",required=false) @Size(min=1,max=64) String key){var a=access.actor();return scopes.grant(a,resolver.group(a,c.managementNo()),c.command(),key);}
- @DeleteMapping("/biz/space/grant") public Map<String,Object> revoke(@RequestParam(required=false) String managementNo,@RequestParam String grantNo,@RequestParam long expectedRevision,@RequestParam String reason,@RequestHeader(value="Idempotency-Key",required=false) @Size(min=1,max=64) String key){var a=access.actor();return scopes.revoke(a,resolver.group(a,managementNo),grantNo,expectedRevision,reason,key);}
+ /** 撤销授权：四个参数在请求体，字段名与旧写法的查询参数相同；空间号不传取本人唯一的管理空间。 */
+ public record RevokeBody(String managementNo,@NotNull String grantNo,@NotNull Long expectedRevision,@NotNull String reason) {}
+ @PostMapping("/biz/space/grant/delete") public Map<String,Object> delete(@Valid @RequestBody RevokeBody c,@RequestHeader(value="Idempotency-Key",required=false) @Size(min=1,max=64) String key){var a=access.actor();return scopes.revoke(a,resolver.group(a,c.managementNo()),c.grantNo(),c.expectedRevision(),c.reason(),key);}
+ /** @deprecated 用 {@code POST /biz/space/grant/delete}，参数放请求体（TDD-零售接口方法合规） */
+ @Deprecated @DeleteMapping("/biz/space/grant") public Map<String,Object> revoke(@RequestParam(required=false) String managementNo,@RequestParam String grantNo,@RequestParam long expectedRevision,@RequestParam String reason,@RequestHeader(value="Idempotency-Key",required=false) @Size(min=1,max=64) String key){var a=access.actor();return scopes.revoke(a,resolver.group(a,managementNo),grantNo,expectedRevision,reason,key);}
  @GetMapping("/biz/space/entities") public Page entities(@RequestParam(required=false) String managementNo,@RequestParam(required=false) String cursor,@RequestParam(defaultValue="20") int size){var a=access.actor();return queries.list(a,resolver.group(a,managementNo),"ENTITY",null,null,null,cursor,size);}
  @GetMapping("/biz/space/stores") public Page stores(@RequestParam(required=false) String managementNo,@RequestParam(required=false) String brandNo,@RequestParam(required=false) String cursor,@RequestParam(defaultValue="20") int size){var a=access.actor();return queries.list(a,resolver.group(a,managementNo),"STORE",brandNo,null,null,cursor,size);}
  @GetMapping("/biz/entity/payment-merchants") public List<Map<String,Object>> merchants(@RequestParam String entityNo,@RequestParam(required=false) String managementNo,@RequestParam(required=false) String payChannel,@RequestParam(required=false) String payScene,@RequestParam(required=false) String storeNo){var a=access.actor();return merchants.candidates(a,resolver.group(a,managementNo),entityNo,payChannel,payScene,storeNo);}

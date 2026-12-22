@@ -3,9 +3,9 @@ import { client } from "../http-client";
 import type { StoreApi } from "../contracts/store";
 
 export const storeHttp: StoreApi = {
-  getStoreOperationalReview: (storeNo) => client.get(`/ops/stores/${storeNo}/operational-review`),
-  submitStoreOperationalReview: (storeNo) => client.post(`/ops/stores/${storeNo}/operational-review/submit`),
-  decideStoreOperationalReview: (storeNo, approved, reason) => client.post(`/ops/stores/${storeNo}/operational-review/decide`, { approved, reason }),
+  getStoreOperationalReview: (storeNo) => client.get("/ops/store/operational-review", { storeNo }),
+  submitStoreOperationalReview: (storeNo) => client.post("/ops/store/operational-review/submit", { storeNo }),
+  decideStoreOperationalReview: (storeNo, approved, reason) => client.post("/ops/store/operational-review/decide", { storeNo, approved, reason }),
   // 门店档案（P-11.2.1）。单店的读写路径不带编号（09 §0.6）：门店号走查询串 / 请求体。
   listStores: (q) => client.get("/ops/stores", q),
   getStore: (storeNo) => client.get("/ops/store", { storeNo }),

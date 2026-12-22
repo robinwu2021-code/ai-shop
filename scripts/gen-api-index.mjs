@@ -17,6 +17,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from "
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { backendModules, assertScanScope } from "./lib/backend-modules.mjs";
+import { realEndpoint } from "./lib/noid-paths.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "docs/api/API清单.md");
@@ -173,6 +174,11 @@ const DOMAINS = [
 
 const be = backendRoutes();
 const fe = frontendRoutes();
+/** 契约里的固定 URL 由网关改写到控制器的现有端点，按改写后的那条判「后端已实现」 */
+const implemented = (o) => {
+  const real = realEndpoint(o.method, o.path);
+  return be.has(`${real.method} ${norm(real.path)}`);
+};
 const now = process.env.SOURCE_DATE || "2026-08-06";
 
 const md = [
@@ -200,7 +206,7 @@ for (const [label, prefix, spec, who] of DOMAINS) {
     if (!byTag.has(tag)) byTag.set(tag, []);
     byTag.get(tag).push(o);
   }
-  const beHit = ops.filter((o) => be.has(`${o.method} ${norm(o.path)}`)).length;
+  const beHit = ops.filter(implemented).length;
   const feHit = ops.filter((o) => fe.has(`${o.method} ${norm(o.path)}`)).length;
   totals.ops += ops.length;
   totals.beDone += beHit;
@@ -218,7 +224,7 @@ for (const [label, prefix, spec, who] of DOMAINS) {
     for (const o of list.sort((a, b) => a.path.localeCompare(b.path))) {
       const key = `${o.method} ${norm(o.path)}`;
       md.push(
-        `| ${o.method} | \`${o.path}\` | ${o.summary || "—"} | ${o.req ? `\`${o.req}\`` : "—"} | ${o.resp ? `\`${o.resp}\`` : "—"} | ${o.auth ? "🔒" : "—"} | ${be.has(key) ? "✅" : "⬜"} | ${fe.has(key) ? "✅" : "⬜"} |`,
+        `| ${o.method} | \`${o.path}\` | ${o.summary || "—"} | ${o.req ? `\`${o.req}\`` : "—"} | ${o.resp ? `\`${o.resp}\`` : "—"} | ${o.auth ? "🔒" : "—"} | ${implemented(o) ? "✅" : "⬜"} | ${fe.has(key) ? "✅" : "⬜"} |`,
       );
     }
     md.push("");

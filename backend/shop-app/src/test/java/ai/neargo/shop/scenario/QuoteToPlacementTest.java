@@ -34,7 +34,6 @@ import ai.neargo.shop.spi.trade.VisitPort;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Amounts;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funding;
-import ai.neargo.shop.trade.dto.PricingQuoteCommands.Industry;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Intent;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.LineKind;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Phase;
@@ -161,7 +160,7 @@ class QuoteToPlacementTest {
                 new TaxSettingDefinition(true, 500, mode).snapshotHash("MERCHANT_CUSTOM:" + entity, 1));
         var policy = new UnitPolicy(PricingPortion.from(unit), true, PricingRuleFacts.ScopeStatus.OPEN, null,
                 PricingRuleFacts.PricingRole.NONE);
-        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART" + uid(6), 1, null, null), Industry.FOOD, "POS",
+        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART" + uid(6), 1, null, null), "FOOD", "POS",
                 Phase.LIVE, "PR" + store, "TR1", "ENGINE_V1", new PricingFacts("TWD", "b".repeat(64), 1, List.of(unit)),
                 snapshot, new Intent(new BenefitSelection(BenefitSelection.Mode.EXPLICIT, List.of(), List.of()),
                         new Funding(0, 0, 0, null)),

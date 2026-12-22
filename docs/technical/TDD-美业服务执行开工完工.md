@@ -64,7 +64,7 @@
 
 - 任务：`PENDING → IN_SERVICE ⇄ PAUSED → DONE`；开工前可 `VOIDED`（本 TDD 不加作废入口）。
 - 步骤：开工时按任务冻结快照里的步骤模板建行，第一步 `DOING`、其余 `PENDING`；`completeStep` 后下一步 `PENDING → DOING`。现在每个定义只有一个步骤 `SERVICE`（`ServiceDefinitions.STEPS`），多步骤的写法已备好。
-- 工单：`OPEN → IN_SERVICE`（第一个任务开工）`→ SERVICE_FINISHED`（全部任务 DONE/VOIDED，同时冻结范围）`→ CLOSED`。新增工单常量 `BtyWorkOrder.OPEN/IN_SERVICE/SERVICE_FINISHED/CLOSED`，原来借用任务常量的三处 SQL 改用它（值仍是 `FINISHED`，不改数据）；任务常量 `BtyServiceTask.SERVICE_FINISHED` 删除，任务状态另立 `PENDING/IN_SERVICE/PAUSED/DONE/VOIDED`。
+- 工单：`OPEN → IN_SERVICE`（第一个任务开工）`→ SERVICE_FINISHED`（全部任务 DONE/VOIDED，同时冻结范围）`→ CLOSED`。没开过工、任务因全额退款全部作废：`OPEN → VOIDED`（用户 12-22 定；同时冻结范围，和预约取消在同一事务，`StoreSaleCheckout#onRefunded`），之后不能开工、送审、加项、关单。新增工单常量 `BtyWorkOrder.OPEN/IN_SERVICE/SERVICE_FINISHED/CLOSED`，原来借用任务常量的三处 SQL 改用它（值仍是 `FINISHED`，不改数据）；任务常量 `BtyServiceTask.SERVICE_FINISHED` 删除，任务状态另立 `PENDING/IN_SERVICE/PAUSED/DONE/VOIDED`。
 - 预约：`ARRIVED → IN_SERVICE`（工单进入服务）`→ COMPLETED`（关单）。跟着改两处读预约状态的地方：开工前准备接受 `IN_SERVICE` 的预约（同单第二个任务准备时预约已在服务中）；排班报表的到店人数、到店人员与热门项目把 `IN_SERVICE`、`COMPLETED` 也算作到店。
 
 ### 2.3 一次动作怎么写（一个行业库本地事务）
@@ -72,9 +72,9 @@
 锁序沿用现有约定：工单根 → 任务 → 步骤/参与。每个动作：
 1. 防重：任务（或关单时的工单）行上的 `action_key_hash` 等于本次键摘要时，参数摘要相同回当前详情，不同 409；锁行后再判一次。
 2. `requireSelf` 判本人任务；锁工单与任务，比对 `expectedVersion`。
-3. 开工（PENDING）：执行围栏须 `EXEC_READY`（AC8）→ `changeStatus` → 建步骤 → 工单第一次开工时 `markInService`、预约 `IN_SERVICE`、`BeautyBookingService.start`（引擎在同一行业库，同一事务）。
+3. 开工（PENDING）：执行围栏须 `EXEC_READY`（AC8）→ `changeStatus` → 建步骤 → 工单第一次开工时 `markInService`、预约 `IN_SERVICE` → `BeautyBookingService.start`（每个任务都调，只开始这个项目的占用；引擎在同一行业库，同一事务）。
 4. 完成步骤：`completeStep` → `startNext`。
-5. 完工：`recordCompletion(qty - voided - done)` → `endParticipation`（本人在该任务未结束的段）→ 若工单下任务全 DONE/VOIDED：`freezeScope` + `finishService`、`BeautyBookingService.end`。
+5. 完工：`recordCompletion(qty - voided - done)` → `endParticipation`（本人在该任务未结束的段）→ `BeautyBookingService.end`（结束这个项目的占用）→ 若工单下任务全 DONE/VOIDED：`freezeScope` + `finishService`、`BeautyBookingService.finish`。
 6. 关单：`closeFrozenScope`，预约 `COMPLETED`。
 7. `stampAction` 在同一行记下键与参数摘要，提交。
 
@@ -110,7 +110,13 @@
 
 ## §4 风险
 
-- 资源引擎 `start` 要求当前时间落在占用区间内（`now.isBefore(startAt)` 被拒）：提前开工会失败。按 §7 Q1 定。
+- 资源占用按**预约项目**开始和结束（2026-12-22 改，原来整张预约一起开始、全部做完才结束）：
+  - 工单里第一个开工的项目要求此刻落在这张预约的任一段时段内，否则回 `ACTUAL_OUTSIDE_BOOKING`（§7 Q1 不允许提前开工）；之后的项目不看时段，前一项超时或提前做完都能接着做。
+  - 要用的技师、房间此刻须空着，提前做还不能占到别人约好的时段，否则回 `CAPACITY_UNAVAILABLE`。按此刻判断，不按五分钟一格：前一位超时，结束后下一位马上能开工。
+  - 已作废、没开工的项目，作废时立即放掉自己的时段（用户 12-22 定；`BeautyBooking.releaseItem`，与作废同一事务），其他项目的占用不动；到店加项没有预约项目，跳过；释放被拒只记日志，退款照样记下。任务全部作废的，走整单释放、预约取消。`finish` 里仍会放掉剩下没开始的单元，作兜底。最后了结的若是作废（其余都已完工后整单退款），由退款那一步收尾工单（`ServiceCompletion#finishIfSettled`）；这时占用缺失、不是当前的或被拒，只记日志，工单照样收尾。
+  - 没结束的服务占到预计结束时间（开工时已过预约结束的，按时长顺延）；超时占到此刻，不影响更晚的时段预约。
+  - 用例：`BeautyBookingIT`、`StoreSaleCheckoutIT#prepaidAppointmentStartsBothItemsInTheirOwnWindows`、`#secondItemStartsLateAfterFirstOverruns`、`#voidedItemIsReleasedWhenTheRestFinishes`。
+  - 限制：同一个项目内先后用到的不同技师或房间（服务定义 `offsetMin` 大于 0），仍从项目开工起一起算占用；步骤级占用等服务定义支持多步骤时再做。
 - 工单没有来源预约时（不应发生，直客单也有预约与占用，B24），开工与完工不调资源引擎，也不推进预约。
 - `.61` 两张表各加两列：脚本单列，报批；必须先于新包执行（§2.4）。
 

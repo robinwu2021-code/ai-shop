@@ -14,12 +14,11 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /** TDD-pocket接口路径对齐 AC1–AC4：新路径改写成现有端点，编号从查询串 / body / 作用域头取。 */
 class NoIdPathAliasFilterTest {
-    private static final ObjectMapper JSON = JsonMapper.builder().build();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final NoIdPathAliasFilter FILTER = new NoIdPathAliasFilter(NoIdPathAliasFilter.load(
             new ByteArrayInputStream(("# 注释\n"
                     + "GET\t/biz/member\t/biz/members/{memberNo}\n"
@@ -27,7 +26,12 @@ class NoIdPathAliasFilterTest {
                     + "GET\t/biz/store/context\t/biz/stores/{storeNo}/context\n"
                     + "POST\t/biz/entity/profile-draft\t/biz/entities/{entityNo}/profile-draft\n"
                     + "POST\t/biz/store-order/terminal-payment/get\t/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}\tGET\n"
-                    + "POST\t/biz/store-order/invoice-data/update\t/biz/store-orders/{storeOrderNo}/invoice-data\tPUT\n")
+                    + "POST\t/biz/store-order/invoice-data/update\t/biz/store-orders/{storeOrderNo}/invoice-data\tPUT\n"
+                    + "POST\t/ops/merchant/plan/confirm\t/ops/merchants/{entityNo}/plans/{orderNo}/confirm\tPOST\tentityNo\n"
+                    + "POST\t/biz/device/delete\t/biz/devices/{deviceNo}\tDELETE\n"
+                    + "GET\t/mp/store\t/mp/store/{storeNo}\n"
+                    + "POST\t/biz/auth/pos-pin/update\t/biz/auth/pos-pin\tPUT\n"
+                    + "POST\t/biz/x/food/batch/cancel\t/biz/x/food/batches/{batchNo}:cancel\n")
                     .getBytes(StandardCharsets.UTF_8))), JSON);
 
     private record Passed(HttpServletRequest request, String body, int status) {}
@@ -123,6 +127,89 @@ class NoIdPathAliasFilterTest {
         assertEquals(400, run(json("POST", "/biz/store-order/terminal-payment/get", "{\"storeOrderNo\":\"OS1\"}")).status());
     }
 
+    /** TDD-接口路径不带参数-全量 AC2：运营端、C 端同一套规则；作用域头只对 B 端有效 */
+    @Test
+    void ops_and_mp_paths_are_rewritten_too_but_scope_headers_are_biz_only() throws Exception {
+        var mp = new MockHttpServletRequest("GET", "/mp/store");
+        mp.setParameter("storeNo", "S1");
+        assertEquals("/mp/store/S1", run(mp).request().getRequestURI());
+        var header = new MockHttpServletRequest("GET", "/mp/store");
+        header.addHeader("X-Store-No", "S1");
+        assertEquals(400, run(header).status());
+        var ops = json("POST", "/ops/merchant/plan/confirm", "{\"entityNo\":\"E1\",\"orderNo\":\"P1\",\"note\":\"n\"}");
+        assertEquals("/ops/merchants/E1/plans/P1/confirm", run(ops).request().getRequestURI());
+    }
+
+    /** AC4：现有请求体自己就有这个字段的（第 5 列），取到编号后不从 body 删 */
+    @Test
+    void fields_the_existing_body_declares_are_kept() throws Exception {
+        var out = run(json("POST", "/ops/merchant/plan/confirm", "{\"entityNo\":\"E1\",\"orderNo\":\"P1\",\"note\":\"n\"}"));
+        assertEquals("{\"entityNo\":\"E1\",\"note\":\"n\"}", out.body());
+    }
+
+    /** AC4：删编号要重写 body，其余字段逐字不变：小数不丢尾零、大数不变科学计数 */
+    @Test
+    void numbers_survive_the_body_rewrite() throws Exception {
+        var out = run(json("POST", "/biz/member-tag/merge",
+                "{\"tagNo\":\"T9\",\"price\":1.10,\"rate\":0.12345678901234567890,\"big\":12345678901234567890}"));
+        assertEquals("{\"price\":1.10,\"rate\":0.12345678901234567890,\"big\":12345678901234567890}", out.body());
+    }
+
+    @Test
+    void delete_becomes_post_and_verb_suffix_is_supported() throws Exception {
+        var del = run(json("POST", "/biz/device/delete", "{\"deviceNo\":\"D1\"}"));
+        assertEquals("DELETE", del.request().getMethod());
+        assertEquals("/biz/devices/D1", del.request().getRequestURI());
+        assertEquals("/biz/x/food/batches/B1:cancel",
+                run(json("POST", "/biz/x/food/batch/cancel", "{\"batchNo\":\"B1\"}")).request().getRequestURI());
+    }
+
+    /** TDD-零售接口方法合规 AC1：现有端点没有路径参数、只是方法不合规的，一行只改方法，body 与查询串原样往下传 */
+    @Test
+    void a_row_without_parameters_only_changes_the_method() throws Exception {
+        var req = json("POST", "/biz/auth/pos-pin/update", "{\"newPin\":\"1234\",\"price\":1.10}");
+        req.setQueryString("trace=1");
+        var out = run(req);
+        assertEquals("PUT", out.request().getMethod());
+        assertEquals("/biz/auth/pos-pin", out.request().getRequestURI());
+        assertEquals("{\"newPin\":\"1234\",\"price\":1.10}", out.body());
+        assertEquals("trace=1", out.request().getQueryString());
+        assertEquals("POST", run(json("POST", "/biz/auth/pos-pin", "{}")).request().getMethod(), "原来的地址不受影响");
+        // 不带参数又不改方法的行什么也没做，是写错了；不带参数的行也没有「保留字段」可言
+        for (String row : new String[] {"POST\t/biz/a/update\t/biz/a\n", "POST\t/biz/a/update\t/biz/a\tPOST\n",
+                "POST\t/biz/a/update\t/biz/a\tPUT\tx\n"}) {
+            assertThrows(IllegalStateException.class, () -> NoIdPathAliasFilter.load(
+                    new ByteArrayInputStream(row.getBytes(StandardCharsets.UTF_8))), row);
+        }
+    }
+
+    /** 转发类端点把查询串与字节流原样带给下游：编号不残留，上传的流不被表单解析消费 */
+    @Test
+    void forwarded_query_drops_the_number_and_uploads_are_not_consumed() throws Exception {
+        var get = new MockHttpServletRequest("GET", "/biz/member");
+        get.setQueryString("memberNo=M1&page=2");
+        get.setParameter("memberNo", "M1");
+        assertEquals("page=2", run(get).request().getQueryString());
+
+        var upload = new MockHttpServletRequest("POST", "/biz/device/delete") {
+            @Override
+            public String getParameter(String name) {
+                throw new AssertionError("读表单参数会消费上传流");
+            }
+        };
+        upload.setQueryString("deviceNo=D1");
+        upload.setContentType("multipart/form-data; boundary=x");
+        upload.setContent("raw".getBytes(StandardCharsets.UTF_8));
+        var out = run(upload);
+        assertEquals("/biz/devices/D1", out.request().getRequestURI());
+        assertNull(out.request().getQueryString());
+        assertEquals("raw", out.body());
+
+        var query = run(json("POST", "/biz/store-order/terminal-payment/get",
+                "{\"storeOrderNo\":\"OS1\",\"attemptNo\":\"T1\",\"note\":\"a b\"}"));
+        assertEquals("note=a+b", query.request().getQueryString());
+    }
+
     @Test
     void other_paths_and_methods_pass_through() throws Exception {
         var req = new MockHttpServletRequest("POST", "/biz/member");
@@ -137,9 +224,8 @@ class NoIdPathAliasFilterTest {
         try (var in = new ClassPathResource(NoIdPathAliasConfiguration.TABLE).getInputStream()) {
             rows = NoIdPathAliasFilter.load(in);
         }
-        // 下限只防表被截断：已有真处理器的行会陆续删掉（n_base 路径清扫，TDD-n_base四域落地 §6；
-        // 美业 11 行，TDD-美业接口路径不放编号），见下一个测试
-        assertTrue(rows.size() >= 70, "pocket 要换路径的接口都在表里：" + rows.size());
+        // 下限只防表被截断；控制器改成正式新路径的模块会删掉自己的行，删时一并调低
+        assertTrue(rows.size() >= 900, "pocket 要换路径的接口都在表里：" + rows.size());
         assertEquals(rows.size(), new NoIdPathAliasFilter(rows, JSON).aliases().size());
         assertThrows(IllegalStateException.class, () -> new NoIdPathAliasFilter(List.of(rows.get(0), rows.get(0)), JSON));
     }

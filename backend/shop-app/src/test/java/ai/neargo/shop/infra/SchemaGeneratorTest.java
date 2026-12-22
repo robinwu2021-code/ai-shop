@@ -261,22 +261,6 @@ class SchemaGeneratorTest {
         String url = "jdbc:h2:mem:schemagen_" + System.nanoTime() + ";MODE=MySQL";
         try (var conn = java.sql.DriverManager.getConnection(url, "sa", "")) {
             org.h2.tools.RunScript.execute(conn, Files.newBufferedReader(sql, StandardCharsets.UTF_8));
-            var source = new org.springframework.jdbc.datasource.SingleConnectionDataSource(conn, true);
-            var execution = new ai.neargo.shop.trade.policy.ServiceExecutionSchemaVerifier(
-                    source, "flyway_schema_history", null);
-            var retention = new ai.neargo.shop.product.policy.ExecutionStockRetentionSchemaVerifier(
-                    source, "flyway_schema_history", null);
-            var route = new ai.neargo.shop.invbridge.policy.ExecutionRetentionRouteSchemaVerifier(
-                    source, "flyway_schema_history", null);
-            assertThat(route.installation()).isEqualTo(
-                    ai.neargo.shop.invbridge.policy.ExecutionRetentionRouteSchemaVerifier.Installation.ABSENT);
-            assertThatThrownBy(route::requireAvailable).isInstanceOf(ai.neargo.shop.common.BizException.class);
-            assertThat(execution.installation()).isEqualTo(
-                    ai.neargo.shop.trade.policy.ServiceExecutionSchemaVerifier.Installation.ABSENT);
-            assertThat(retention.installation()).isEqualTo(
-                    ai.neargo.shop.product.policy.ExecutionStockRetentionSchemaVerifier.Installation.ABSENT);
-            assertThatThrownBy(execution::requireAvailable).isInstanceOf(ai.neargo.shop.common.BizException.class);
-            assertThatThrownBy(retention::requireAvailable).isInstanceOf(ai.neargo.shop.common.BizException.class);
         } catch (Exception e) {
             throw new AssertionError(
                     "生成的 schema 在 H2 上建不起来 —— 真跑的时候症状会是「Spring 上下文起不来」，"

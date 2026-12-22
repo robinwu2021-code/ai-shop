@@ -4,7 +4,6 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.trade.OfflineReceiptPort.MinorAmountDeserializer;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.OfflineRecordService.CorrectCmd;
 import ai.neargo.shop.trade.service.OfflineRecordService.ListQuery;

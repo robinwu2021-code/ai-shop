@@ -137,7 +137,7 @@ class BeautyBookingIT {
         assertThat(counter("ROOM1", 600, "held_qty")).isZero();
 
         clock.set(at(610));
-        var started = write(() -> booking.start(S, src("A1"), new Target("H1", 2), room("ROOM1", 600, 660)));
+        var started = write(() -> booking.start(S, src("A1"), new Target("H1", 2), room("ROOM1", 600, 660), "L1"));
         assertThat(started.hold().status()).isEqualTo("IN_USE");
         assertThat(started.hold().startedAt()).isEqualTo(at(610));
         assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
@@ -147,12 +147,201 @@ class BeautyBookingIT {
         assertThat(used(S, "ROOM1", 640)).isEqualTo(1);
 
         clock.set(at(650));
-        var ended = write(() -> booking.end(S, src("A1"), new Target("H1", 3), room("ROOM1", 600, 660)));
+        assertThat(write(() -> booking.end(S, src("A1"), new Target("H1", 3), room("ROOM1", 600, 660), "L1"))
+                .hold().status()).isEqualTo("IN_USE");
+        var ended = write(() -> booking.finish(S, src("A1"), new Target("H1", 3)));
         assertThat(ended.hold().status()).isEqualTo("FINISHED");
         assertThat(ended.hold().current()).isFalse();
         assertThat(ended.hold().endedAt()).isEqualTo(at(650));
         assertThat(used(S, "ROOM1", 650)).isZero();
         assertThat(booking.hold(S, "H1")).get().extracting(BeautyBooking.Hold::version).isEqualTo(4L);
+    }
+
+    /** 同一技师先后做两项：两段互不重叠，落在任一段里都能开始；段前、两段之间、段后都不行。 */
+    @Test
+    void startAcceptsAnyReservedItemWindow() {
+        // 每轮换一个时段：上一轮的实际使用段仍占着它那一格
+        for (int shift : List.of(0, 60)) {
+            int minute = shift == 0 ? 121 : 211;
+            String plan = twoItems(shift);
+            clock.set(NOW);
+            var target = confirmed("IN" + minute, plan);
+            clock.set(at(minute));
+            var started = write(() -> booking.start(S, src(target.holdNo()), target, plan, "I1"));
+            assertThat(started.rejection()).as("minute %s", minute).isNull();
+            assertThat(started.hold().status()).isEqualTo("IN_USE");
+            clock.set(at(minute + 1));
+            var live = target(started);
+            write(() -> booking.end(S, src(target.holdNo()), live, plan, "I1"));
+            assertThat(write(() -> booking.finish(S, src(target.holdNo()), live)).hold().status())
+                    .isEqualTo("FINISHED");
+        }
+
+        clock.set(NOW);
+        String later = twoItems(120);
+        var target = confirmed("OUT", later);
+        for (int minute : List.of(239, 260, 265, 290)) {
+            clock.set(at(minute));
+            assertThat(write(() -> booking.start(S, src("OUT"), target, later, "I1")).rejection())
+                    .as("minute %s", minute).isEqualTo("ACTUAL_OUTSIDE_BOOKING");
+        }
+        assertThat(booking.hold(S, "OUT")).get().extracting(BeautyBooking.Hold::status).isEqualTo("CONFIRMED");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_segment WHERE occupation_no='OUT'",
+                Integer.class)).isZero();
+    }
+
+    /** 开始一个项目只用它自己的资源：后一项的房间在自己时段之前仍归约好的别人。 */
+    @Test
+    void startingOneItemLeavesTheOtherItemsResourceToItsOwnWindow() {
+        String two = rooms(600, 630, 630, 660);
+        var a = confirmed("A", two);
+        var b = confirmed("B", room("ROOM2", 600, 630));
+        clock.set(at(601));
+        var started = target(write(() -> booking.start(S, src("A"), a, two, "I1")));
+        assertThat(counter("ROOM2", 630, "confirmed_qty")).isEqualTo(1);
+        assertThat(used(S, "ROOM2", 630)).isEqualTo(1);
+        assertThat(used(S, "ROOM2", 660)).isZero();
+
+        var other = write(() -> booking.start(S, src("B"), b, room("ROOM2", 600, 630), "L1"));
+        assertThat(other.rejection()).isNull();
+        clock.set(at(629));
+        write(() -> booking.end(S, src("B"), target(other), room("ROOM2", 600, 630), "L1"));
+        write(() -> booking.end(S, src("A"), started, two, "I1"));
+        assertThat(booking.hold(S, "A")).get().extracting(BeautyBooking.Hold::status).isEqualTo("IN_USE");
+
+        clock.set(at(631));
+        assertThat(write(() -> booking.start(S, src("A"), started, two, "I2")).rejection()).isNull();
+        clock.set(at(655));
+        write(() -> booking.end(S, src("A"), started, two, "I2"));
+        assertThat(write(() -> booking.finish(S, src("A"), started)).hold().status()).isEqualTo("FINISHED");
+    }
+
+    /** 使用中的资源占到预计结束；超时占到此刻这一格。更晚的时段照常可约。 */
+    @Test
+    void resourceInUseIsStillBookableForLater() {
+        var a = confirmed("A", room("ROOM1", 600, 660));
+        clock.set(at(601));
+        write(() -> booking.start(S, src("A"), a, room("ROOM1", 600, 660), "L1"));
+        assertThat(write(() -> booking.reserve(S, src("B"), "B", room("ROOM1", 655, 700))).rejection())
+                .isEqualTo("CAPACITY_UNAVAILABLE");
+        assertThat(write(() -> booking.reserve(S, src("C"), "C", room("ROOM1", 1200, 1230))).rejection()).isNull();
+        clock.set(at(671));
+        assertThat(used(S, "ROOM1", 670)).isEqualTo(1);
+        assertThat(used(S, "ROOM1", 675)).isZero();
+    }
+
+    /** 前一位超时：没结束前下一位开不了，一结束就能开（哪怕还在同一个五分钟格里）。 */
+    @Test
+    void nextBookingStartsAsSoonAsAnOverrunEnds() {
+        var a = confirmed("A", room("ROOM1", 600, 630));
+        var b = confirmed("B", room("ROOM1", 630, 660));
+        clock.set(at(601));
+        var running = target(write(() -> booking.start(S, src("A"), a, room("ROOM1", 600, 630), "L1")));
+        clock.set(at(632));
+        assertThat(write(() -> booking.start(S, src("B"), b, room("ROOM1", 630, 660), "L1")).rejection())
+                .isEqualTo("CAPACITY_UNAVAILABLE");
+        write(() -> booking.end(S, src("A"), running, room("ROOM1", 600, 630), "L1"));
+        assertThat(write(() -> booking.start(S, src("B"), b, room("ROOM1", 630, 660), "L1")).rejection()).isNull();
+    }
+
+    /** 前一项超时，后一项晚于自己的时段照常开始，预计结束按时长顺延。 */
+    @Test
+    void laterItemStartsAfterItsWindowAndExtends() {
+        String plan = twoItems(0);
+        var hold = confirmed("A", plan);
+        clock.set(at(130));
+        var running = target(write(() -> booking.start(S, src("A"), hold, plan, "I1")));
+        clock.set(at(175));
+        write(() -> booking.end(S, src("A"), running, plan, "I1"));
+        assertThat(write(() -> booking.start(S, src("A"), running, plan, "I2")).rejection()).isNull();
+        assertThat(used(S, "STAFF1", 190)).isEqualTo(1);
+        assertThat(used(S, "STAFF1", 195)).isZero();
+    }
+
+    /** 提前做后一项：别人约好的时段不能占，空着就可以。 */
+    @Test
+    void earlyItemCannotTakeAnotherBookingsSlot() {
+        String two = rooms(600, 630, 630, 660);
+        var a = confirmed("A", two);
+        var b = confirmed("B", room("ROOM2", 600, 630));
+        clock.set(at(601));
+        assertThat(write(() -> booking.start(S, src("A"), a, two, "I2")).rejection())
+                .isEqualTo("CAPACITY_UNAVAILABLE");
+        write(() -> booking.release(S, src("B"), b, "CANCELLED"));
+        assertThat(write(() -> booking.start(S, src("A"), a, two, "I2")).rejection()).isNull();
+    }
+
+    /** 作废一项立即放掉它的时段，重复放不重复扣；其他项目照常开工，已开始的项目不受影响。 */
+    @Test
+    void releasingOneItemFreesItsWindowAtOnce() {
+        String two = rooms(600, 630, 630, 660);
+        // 还没开工：放掉第一项，第二项照常
+        var a = confirmed("A", two);
+        for (int again = 0; again < 2; again++) {
+            var released = write(() -> booking.releaseItem(S, src("A"), a, "I1"));
+            assertThat(released.hold().status()).isEqualTo("CONFIRMED");
+            assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
+            assertThat(counter("ROOM2", 630, "confirmed_qty")).isEqualTo(1);
+        }
+        assertThat(write(() -> booking.reserve(S, src("B"), "B", room("ROOM1", 600, 630))).rejection()).isNull();
+        clock.set(at(631));
+        var running = target(write(() -> booking.start(S, src("A"), a, two, "I2")));
+        // 已开始的项目放不掉
+        write(() -> booking.releaseItem(S, src("A"), running, "I2"));
+        assertThat(used(S, "ROOM2", 640)).isEqualTo(1);
+        write(() -> booking.end(S, src("A"), running, two, "I2"));
+        assertThat(write(() -> booking.finish(S, src("A"), running)).hold().status()).isEqualTo("FINISHED");
+
+        // 第一项做着时放掉第二项：别的顾客马上能约、能开工
+        clock.set(NOW);
+        String later = rooms(700, 730, 730, 760);
+        var c = confirmed("C", later);
+        clock.set(at(701));
+        var serving = target(write(() -> booking.start(S, src("C"), c, later, "I1")));
+        write(() -> booking.releaseItem(S, src("C"), serving, "I2"));
+        var d = confirmed("D", room("ROOM2", 730, 760));
+        // 整单收掉时不再碰已经放掉的单元：D 刚约进同一批桶，确认量还在
+        clock.set(at(720));
+        write(() -> booking.end(S, src("C"), serving, later, "I1"));
+        assertThat(write(() -> booking.finish(S, src("C"), serving)).hold().status()).isEqualTo("FINISHED");
+        assertThat(counter("ROOM2", 730, "confirmed_qty")).isEqualTo(1);
+        clock.set(at(731));
+        assertThat(write(() -> booking.start(S, src("D"), d, room("ROOM2", 730, 760), "L1")).rejection()).isNull();
+    }
+
+    /** 放掉一项之后整单取消：只释放剩下的，桶不多扣。 */
+    @Test
+    void wholeReleaseAfterOneItemWasReleased() {
+        String two = rooms(600, 630, 630, 660);
+        var a = confirmed("A", two);
+        write(() -> booking.releaseItem(S, src("A"), a, "I1"));
+        assertThat(write(() -> booking.release(S, src("A"), a, "CANCELLED")).hold().status()).isEqualTo("RELEASED");
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
+        assertThat(counter("ROOM2", 630, "confirmed_qty")).isZero();
+        assertThat(sql.queryForList("SELECT DISTINCT status FROM rsv_booking_unit WHERE hold_no='A'", String.class))
+                .containsExactly("RELEASED");
+    }
+
+    /** 整单做完时放掉没开始过的项目；它没放掉之前，同一格里别的占用照样能取消。 */
+    @Test
+    void finishReleasesItemsThatNeverStarted() {
+        sql.update("UPDATE rsv_resource SET capacity=2 WHERE resource_no='ROOM2'");
+        String two = rooms(600, 630, 630, 660);
+        var a = confirmed("A", two);
+        var b = confirmed("B", room("ROOM2", 630, 660));
+        clock.set(at(601));
+        var running = target(write(() -> booking.start(S, src("A"), a, two, "I1")));
+        assertThrows(BizException.class, () -> write(() -> booking.finish(S, src("A"), running)));
+        assertThat(write(() -> booking.release(S, src("B"), b, "CANCELLED")).hold().status()).isEqualTo("RELEASED");
+        assertThat(used(S, "ROOM2", 640)).isEqualTo(1);
+
+        clock.set(at(620));
+        write(() -> booking.end(S, src("A"), running, two, "I1"));
+        assertThat(write(() -> booking.finish(S, src("A"), running)).hold().status()).isEqualTo("FINISHED");
+        assertThat(used(S, "ROOM2", 640)).isZero();
+        assertThat(counter("ROOM2", 640, "confirmed_qty")).isZero();
+        assertThat(sql.queryForList("SELECT DISTINCT status FROM rsv_booking_unit WHERE hold_no='A'"
+                + " AND resource_no='ROOM2'", String.class)).containsExactly("RELEASED");
     }
 
     @Test
@@ -373,11 +562,42 @@ class BeautyBookingIT {
 
     private static String staff(int from, int to, String goods) {
         return ResourcePlanContract.encode(List.of(demand("STAFF1", at(from), at(to))),
-                List.of(new ResourcePlanContract.Qualification("STAFF1", "L1", goods, null, true)));
+                List.of(new ResourcePlanContract.Qualification("STAFF1", "L1:R:0", goods, null, true)));
+    }
+
+    /** STAFF1 两项：120–140、150–170（整体后移 {@code shift} 分钟），中间空 10 分钟。 */
+    private static String twoItems(int shift) {
+        var first = new ResourcePlanContract.Demand("STAFF1", "I1:R:0", 1,
+                List.of(new ResourcePlanContract.Interval(at(120 + shift), at(140 + shift))));
+        var second = new ResourcePlanContract.Demand("STAFF1", "I2:R:0", 1,
+                List.of(new ResourcePlanContract.Interval(at(150 + shift), at(170 + shift))));
+        return ResourcePlanContract.encode(List.of(first, second),
+                List.of(new ResourcePlanContract.Qualification("STAFF1", "I1:R:0", "G1", null, true),
+                        new ResourcePlanContract.Qualification("STAFF1", "I2:R:0", "G1", null, true)));
+    }
+
+    /** 两项各用一间房：I1 用 ROOM1，I2 用 ROOM2。 */
+    private static String rooms(int from1, int to1, int from2, int to2) {
+        return ResourcePlanContract.encode(List.of(
+                new ResourcePlanContract.Demand("ROOM1", "I1:R:0", 1,
+                        List.of(new ResourcePlanContract.Interval(at(from1), at(to1)))),
+                new ResourcePlanContract.Demand("ROOM2", "I2:R:0", 1,
+                        List.of(new ResourcePlanContract.Interval(at(from2), at(to2))))), List.of());
+    }
+
+    private static Target target(Outcome outcome) {
+        return new Target(outcome.hold().holdNo(), outcome.hold().version());
+    }
+
+    /** 占用并确认；占用号同时用作来源号。 */
+    private Target confirmed(String no, String plan) {
+        assertThat(write(() -> booking.reserve(S, src(no), no, plan)).rejection()).isNull();
+        var hold = write(() -> booking.confirm(S, src(no), new Target(no, 1), plan)).hold();
+        return new Target(no, hold.version());
     }
 
     private static ResourcePlanContract.Demand demand(String resource, Instant from, Instant to) {
-        return new ResourcePlanContract.Demand(resource, "L1", 1, List.of(new ResourcePlanContract.Interval(from, to)));
+        return new ResourcePlanContract.Demand(resource, "L1:R:0", 1, List.of(new ResourcePlanContract.Interval(from, to)));
     }
 
     /** 技能只认本店或不限店、已核验、在有效期内、未删除的行；平台人员事实不再带技能（G5）。 */

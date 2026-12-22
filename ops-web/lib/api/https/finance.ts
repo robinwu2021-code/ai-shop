@@ -19,8 +19,8 @@ export const financeHttp: FinanceApi = {
   changeOrderPointsIntegration: (v) => client.post("/ops/points/order-integration", v),
   inspectOrderPoints: (subOrderNo) => client.get("/ops/points/order-integration/inspection", { subOrderNo }),
   manualOrderPointsRefunds: (storeNo, after, limit) => client.get("/ops/points/order-integration/refunds/manual", { storeNo, after, limit }),
-  closeOrderPointsRefund: (afterSaleNo, reason) => client.post(`/ops/points/order-integration/refunds/${encodeURIComponent(afterSaleNo)}/close`, { reason }),
-  retryOrderPointsRefund: (afterSaleNo, reason) => client.post(`/ops/points/order-integration/refunds/${encodeURIComponent(afterSaleNo)}/retry`, { reason }),
+  closeOrderPointsRefund: (afterSaleNo, reason) => client.post("/ops/points/order-integration/refund/close", { afterSaleNo, reason }),
+  retryOrderPointsRefund: (afterSaleNo, reason) => client.post("/ops/points/order-integration/refund/retry", { afterSaleNo, reason }),
   pointsOverview: (market, typeCode) => client.get("/ops/points/overview", { market: market ?? "CN", typeCode }),
   pointsReceivables: (q) => client.get("/ops/points/receivables", q),
   pointsOrderEarning: (subOrderNo) => client.get("/ops/points/order-earning", {subOrderNo}),
@@ -84,7 +84,7 @@ export const financeHttp: FinanceApi = {
   // ── 供应商收款账户（V358）
   listPayoutAccounts: (q) => client.get<Page<PayoutAccount>>("/ops/payout-accounts", q),
   auditPayoutAccount: (accountNo, pass, remark) =>
-    client.post<PayoutAccount>(`/ops/payout-accounts/${accountNo}/audit`, { pass, remark }),
+    client.post<PayoutAccount>("/ops/payout-account/audit", { accountNo, pass, remark }),
 
   // ── 经营统计（结算口径）
   listSettleStats: (q) => client.get<SettleStatRow[]>("/ops/settle-stats", q),
@@ -107,9 +107,9 @@ export const financeHttp: FinanceApi = {
   // ── 买家开票申请
   listBuyerInvoiceRequests: (q) => client.get<BuyerInvoiceRequest[]>("/ops/invoice-requests", q),
   markBuyerInvoiceIssued: (requestNo, invoiceNo) =>
-    client.post<BuyerInvoiceRequest>(`/ops/invoice-requests/${requestNo}/issued`, { invoiceNo }),
+    client.post<BuyerInvoiceRequest>("/ops/invoice-request/issued", { requestNo, invoiceNo }),
   rejectBuyerInvoiceRequest: (requestNo, reason) =>
-    client.post<BuyerInvoiceRequest>(`/ops/invoice-requests/${requestNo}/reject`, { reason }),
+    client.post<BuyerInvoiceRequest>("/ops/invoice-request/reject", { requestNo, reason }),
 
   listSettlements: (q) => client.get("/ops/settlements", q),
   listSplitRecords: (q) => client.get("/ops/split-records", q),
@@ -119,8 +119,8 @@ export const financeHttp: FinanceApi = {
   effectiveFeeRates: (at) => client.get("/ops/settle/fee-rules/effective", at ? { at } : undefined),
   addFeeRule: (v) => client.post("/ops/settle/fee-rules", v),
   listInvoiceRequests: (q) => client.get("/ops/finance/invoices", q),
-  issueInvoice: (v) => client.post(`/ops/finance/invoices/${v.invoiceNo}/issue`, v),
-  rejectInvoice: (v) => client.post(`/ops/finance/invoices/${v.invoiceNo}/reject`, v),
+  issueInvoice: (v) => client.post("/ops/finance/invoice/issue", v),
+  rejectInvoice: (v) => client.post("/ops/finance/invoice/reject", v),
   getInvoiceTitle: () => client.get("/ops/finance/invoice-title"),
   saveInvoiceTitle: (v) => client.post("/ops/finance/invoice-title", v),
   getTaxRule: () => client.get("/ops/finance/tax-rule"),
@@ -141,7 +141,7 @@ export const financeHttp: FinanceApi = {
     client.post(`/ops/payouts/${payoutNo}/paid`, { paymentRef }),
   failPayout: (payoutNo, reason) =>
     client.post(`/ops/payouts/${payoutNo}/fail`, { reason }),
-  merchantDebt: (entityNo) => client.get(`/ops/debts/${entityNo}`),
+  merchantDebt: (entityNo) => client.get("/ops/debt", { entityNo }),
   offsetDebtByDeposit: (entityNo, amountMinor, reason, requestNo) =>
-    client.post(`/ops/debts/${entityNo}/deposit-offset`, { amountMinor, reason, requestNo }),
+    client.post("/ops/debt/deposit-offset", { entityNo, amountMinor, reason, requestNo }),
 };

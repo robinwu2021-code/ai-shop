@@ -22,7 +22,6 @@ import ai.neargo.shop.trade.assembler.PricingQuoteAssembler;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Amounts;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funding;
-import ai.neargo.shop.trade.dto.PricingQuoteCommands.Industry;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Intent;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Line;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.LineKind;
@@ -123,7 +122,7 @@ class PricingQuoteAssemblerTest {
         var tax = new MerchantTaxSnapshot("MAIN", "M1", "S1", 1, Source.MERCHANT_CUSTOM,
                 "M1", 1, 500, mode, new TaxSettingDefinition(true, 500, mode).snapshotHash("MERCHANT_CUSTOM:M1", 1));
         var facts = new PricingFacts("AED", "b".repeat(64), 1, lines.stream().map(Line::source).toList());
-        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART1", 1, null, null), Industry.FOOD, "CASHIER",
+        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART1", 1, null, null), "FOOD", "CASHIER",
                 Phase.LIVE, "PR1", "TR1", "ENGINE_V1", facts, tax,
                 new Intent(new BenefitSelection(BenefitSelection.Mode.EXPLICIT, List.of(), List.of()),
                         new Funding(0, 0, 0, null)), lines, List.of(), lifetime);

@@ -1,6 +1,8 @@
-# pocket 新路径（编号不进路径）→ 现有端点。TDD-pocket接口路径对齐。由 NoIdPathAliasFilter 读，gen-api-catalog.py 也读。
-# 列：方法 新路径 现有端点模板。模板里的 {名} 即端上参数名：GET/DELETE 取查询串，写操作取 JSON body（也认查询串）；storeNo/entityNo 不传取 X-Store-No/X-Entity-No。
-# 新路径若已有真处理器（n_base 四域路径清扫，TDD-n_base四域落地 §6）就不要再登记 —— 过滤器排在前面，会把请求改写到旧路径上。
+# 固定 URL（路径不带参数）→ 现有端点。TDD-接口路径不带参数-全量、TDD-pocket接口路径对齐。NoIdPathAliasFilter 与 gen-api-catalog.py 等脚本都读这张表，三端共用。
+# 列：方法 新路径 现有端点模板 [现有端点方法] [现有请求体也声明的编号字段，取到后不从 body 删]。模板里的 {名} 即端上参数名：GET 取查询串，POST 取 JSON body（也认查询串）。
+# B 端 storeNo/entityNo 不传取 X-Store-No/X-Entity-No。控制器把新路径写成正式映射后，删掉对应行 —— 过滤器排在前面，留着会把请求改写到旧路径上。
+
+# ── Pocket 先上线的一批
 GET	/biz/business-type/feature-matrix	/biz/business-types/{typeCode}/feature-matrix
 GET	/biz/business-type/plans	/biz/business-types/{typeCode}/plans
 GET	/biz/goods/detail	/biz/goods/{goodsNo}
@@ -28,7 +30,6 @@ GET	/biz/store/features	/biz/stores/{storeNo}/features
 GET	/biz/store/mall/order	/biz/stores/{storeNo}/mall/orders/{orderNo}
 GET	/biz/store/subscription	/biz/stores/{storeNo}/subscription
 POST	/biz/auth/pos-pin/recovery/challenge/verify	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify
-POST	/biz/checkout/offline-receipts	/biz/checkout/{operationNo}/offline-receipts
 POST	/biz/coupon/issue	/biz/coupons/{couponNo}/issue
 POST	/biz/goods/store-price	/biz/goods/{goodsNo}/store-price
 POST	/biz/goods/store-stock	/biz/goods/{goodsNo}/store-stock
@@ -69,8 +70,6 @@ POST	/biz/payment/order/query	/biz/payment/orders/{payOrderNo}/query
 POST	/biz/print/export/download-grants	/biz/print/exports/{exportNo}/download-grants
 POST	/biz/print/job/reprints	/biz/print/jobs/{jobNo}/reprints
 POST	/biz/print/request/generation-retries	/biz/print/requests/{requestNo}/generation-retries
-POST	/biz/service-orders/counter-quote/acceptances	/biz/service-orders/counter-quotes/{operationNo}/acceptances
-POST	/biz/service-orders/counter-quote/orders	/biz/service-orders/counter-quotes/{operationNo}/orders
 POST	/biz/store-order/cancel	/biz/store-orders/{storeOrderNo}/cancel
 POST	/biz/store/end-sessions	/biz/stores/{storeNo}/end-sessions
 POST	/biz/store/mall/offline/order/instructions	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions
@@ -83,8 +82,6 @@ PUT	/biz/goods/skus/pricing-policy	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-pol
 PUT	/biz/inventory/count/lines	/biz/inventory/counts/{countNo}/lines
 PUT	/biz/member-tag	/biz/member-tags/{tagNo}
 PUT	/biz/store-order/invoice-data	/biz/store-orders/{storeOrderNo}/invoice-data
-# 22 号 D4 第一批（刷卡与权限链路，2026-12-14）：一律 POST，编号全在 body。第 4 列是现有端点的方法（与新路径不同才写）。
-# 旧路径（含上面 GET /biz/store-order、PUT /biz/store-order/invoice-data、GET /biz/order/full、GET /biz/payment/order 四行）保留为弃用别名，命中归零后删。
 POST	/biz/store-order/get	/biz/store-orders/{storeOrderNo}	GET
 POST	/biz/store-order/invoice-data/update	/biz/store-orders/{storeOrderNo}/invoice-data	PUT
 POST	/biz/store-order/terminal-payment/list	/biz/store-orders/{storeOrderNo}/terminal-payments	GET
@@ -96,3 +93,912 @@ POST	/biz/store-order/terminal-refund/create	/biz/store-orders/{storeOrderNo}/te
 POST	/biz/store-order/terminal-refund/get	/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}	GET
 POST	/biz/order/full	/biz/order/{subOrderNo}/full	GET
 POST	/biz/payment/order/get	/biz/payment/orders/{payOrderNo}	GET
+
+# ── 主体
+POST	/biz/entity/recognitions	/biz/entities/{entityNo}/recognitions
+POST	/ops/merchant/nudge	/ops/merchant/{entityNo}/nudge
+GET	/ops/merchant/pay-service	/ops/merchant/{entityNo}/pay-service
+POST	/ops/merchant/pay-service/apply	/ops/merchant/{entityNo}/pay-service/apply
+POST	/ops/merchant/pay-service/migrate	/ops/merchant/{entityNo}/pay-service/migrate
+
+# ── 会员
+POST	/biz/member-reach/task/cancel	/biz/member-reach/task/{taskNo}/cancel
+GET	/biz/member-reach/task/detail	/biz/member-reach/task/{taskNo}
+GET	/biz/member-tag/usage	/biz/member-tags/{tagNo}/usage
+POST	/biz/member/update	/biz/members/{memberNo}	PUT
+POST	/biz/store/members	/biz/stores/{storeNo}/members
+POST	/mp/member-reach/opened	/mp/member-reach/{reachNo}/opened
+POST	/mp/my-membership/reach	/mp/my-memberships/{entityNo}/reach	PUT
+POST	/mp/user/active-address	/mp/user/active-address/{addressId}
+POST	/mp/user/address/archive	/mp/user/address/{addressId}/archive
+POST	/mp/user/address/default	/mp/user/address/{addressId}/default
+GET	/ops/customers/member	/ops/customers/members/{personNo}
+
+# ── 储值
+GET	/biz/brand/stored-value/activities	/biz/management/brands/{brandNo}/stored-value/activities
+POST	/biz/brand/stored-value/activities	/biz/management/brands/{brandNo}/stored-value/activities
+GET	/biz/brand/stored-value/activity	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}
+GET	/biz/brand/stored-value/activity-context	/biz/management/brands/{brandNo}/stored-value/activity-context
+GET	/biz/brand/stored-value/activity-presets	/biz/management/brands/{brandNo}/stored-value/activity-presets
+GET	/biz/brand/stored-value/activity-schedules	/biz/management/brands/{brandNo}/stored-value/activity-schedules
+POST	/biz/brand/stored-value/activity/checks	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/checks
+POST	/biz/brand/stored-value/activity/copies	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/copies
+POST	/biz/brand/stored-value/activity/draft	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/draft	PUT
+POST	/biz/brand/stored-value/activity/stop-issuance	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/stop-issuance
+POST	/biz/brand/stored-value/activity/submissions	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/submissions
+GET	/biz/brand/stored-value/issuer	/biz/management/brands/{brandNo}/stored-value/issuer
+POST	/biz/brand/stored-value/issuer	/biz/management/brands/{brandNo}/stored-value/issuer
+POST	/biz/brand/stored-value/issuer/activation	/biz/management/brands/{brandNo}/stored-value/issuer/activation
+GET	/biz/brand/stored-value/store-breakdown	/biz/management/brands/{brandNo}/stored-value/store-breakdown
+GET	/biz/brand/stored-value/summary	/biz/management/brands/{brandNo}/stored-value/summary
+GET	/biz/store/stored-value/activities	/biz/stores/{storeNo}/stored-value/activities
+POST	/biz/store/stored-value/activities	/biz/stores/{storeNo}/stored-value/activities
+GET	/biz/store/stored-value/activity	/biz/stores/{storeNo}/stored-value/activities/{activityNo}
+GET	/biz/store/stored-value/activity-context	/biz/stores/{storeNo}/stored-value/activity-context
+GET	/biz/store/stored-value/activity-presets	/biz/stores/{storeNo}/stored-value/activity-presets
+GET	/biz/store/stored-value/activity-schedules	/biz/stores/{storeNo}/stored-value/activity-schedules
+POST	/biz/store/stored-value/activity/checks	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/checks
+POST	/biz/store/stored-value/activity/copies	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/copies
+POST	/biz/store/stored-value/activity/draft	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/draft	PUT
+POST	/biz/store/stored-value/activity/stop-issuance	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/stop-issuance
+POST	/biz/store/stored-value/activity/submissions	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/submissions
+GET	/biz/store/stored-value/customer-candidates	/biz/stores/{storeNo}/stored-value/customer-candidates
+GET	/biz/store/stored-value/customer-selection/accounts	/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts
+GET	/biz/store/stored-value/customer-selection/records	/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records
+POST	/biz/store/stored-value/customer-selections	/biz/stores/{storeNo}/stored-value/customer-selections
+GET	/biz/store/stored-value/effective-policy	/biz/stores/{storeNo}/stored-value/effective-policy
+GET	/biz/store/stored-value/financial-brand-change-original	/biz/management/stores/{storeNo}/stored-value/financial-brand-change-original
+POST	/biz/store/stored-value/financial-brand-changes	/biz/management/stores/{storeNo}/stored-value/financial-brand-changes
+GET	/biz/store/stored-value/issuer	/biz/management/stores/{storeNo}/stored-value/issuer
+POST	/biz/store/stored-value/issuer	/biz/management/stores/{storeNo}/stored-value/issuer
+GET	/biz/store/stored-value/issuer-recharge	/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}
+POST	/biz/store/stored-value/issuer-recharge/cancel	/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}/cancel
+POST	/biz/store/stored-value/issuer-recharges/cancel-create	/biz/stores/{storeNo}/stored-value/issuer-recharges/cancel-create	POST	storeNo
+POST	/biz/store/stored-value/issuer-recharges/confirm-offline	/biz/stores/{storeNo}/stored-value/issuer-recharges/confirm-offline	POST	storeNo
+POST	/biz/store/stored-value/issuer-recharges/resolve	/biz/stores/{storeNo}/stored-value/issuer-recharges/resolve	POST	storeNo
+GET	/biz/store/stored-value/issuer-record	/biz/stores/{storeNo}/stored-value/issuer-records/{recordNo}
+GET	/biz/store/stored-value/issuer-records	/biz/stores/{storeNo}/stored-value/issuer-records
+POST	/biz/store/stored-value/issuer/access-refresh	/biz/management/stores/{storeNo}/stored-value/issuer/access-refresh
+POST	/biz/store/stored-value/issuer/prepare	/biz/management/stores/{storeNo}/stored-value/issuer/prepare
+GET	/biz/store/stored-value/issuers	/biz/stores/{storeNo}/stored-value/issuers
+GET	/biz/store/stored-value/recharge-options	/biz/stores/{storeNo}/stored-value/recharge-options
+GET	/biz/store/stored-value/store-summary	/biz/stores/{storeNo}/stored-value/store-summary
+GET	/biz/stored-value/account	/biz/stored-value/accounts/{accountRef}
+GET	/biz/stored-value/activity-approval	/biz/management/stored-value/activity-approvals/{approvalNo}
+POST	/biz/stored-value/activity-approval/decisions	/biz/management/stored-value/activity-approvals/{approvalNo}/decisions
+GET	/biz/stored-value/activity/summary	/biz/management/stored-value/activities/{activityNo}/summary
+GET	/biz/stored-value/consumptions/order	/biz/stored-value/consumptions/orders/{orderNo}
+POST	/biz/stored-value/consumptions/order/cancel	/biz/stored-value/consumptions/orders/{orderNo}/cancel
+POST	/biz/stored-value/consumptions/order/refund	/biz/stored-value/consumptions/order/{orderNo}/refund
+GET	/biz/stored-value/financial-brand-change	/biz/management/stored-value/financial-brand-changes/{changeNo}
+POST	/biz/stored-value/financial-brand-change/resumptions	/biz/management/stored-value/financial-brand-changes/{changeNo}/resumptions
+GET	/biz/stored-value/issuer	/biz/management/stored-value/issuers/{issuerNo}
+GET	/biz/stored-value/issuer/collection-routes	/biz/management/stored-value/issuers/{issuerNo}/collection-routes
+POST	/biz/stored-value/issuer/configuration-checks	/biz/management/stored-value/issuers/{issuerNo}/configuration-checks
+POST	/biz/stored-value/migration-manifest/map	/biz/management/stored-value/migration-manifests/{manifestNo}/map
+POST	/biz/stored-value/migration-manifest/pause	/biz/management/stored-value/migration-manifests/{manifestNo}/pause
+GET	/biz/stored-value/plan	/biz/stored-value/plans/{planNo}
+GET	/biz/stored-value/plan-recharge	/biz/stored-value/plan-recharges/{rechargeNo}
+POST	/biz/stored-value/plan-recharge/cancel	/biz/stored-value/plan-recharges/{rechargeNo}/cancel
+POST	/biz/stored-value/plan-recharge/receive	/biz/stored-value/plan-recharges/{rechargeNo}/receive
+POST	/biz/stored-value/plan-recharge/submit	/biz/stored-value/plan-recharges/{rechargeNo}/submit
+POST	/biz/stored-value/plan/status	/biz/stored-value/plans/{planNo}/status	PUT
+POST	/biz/stored-value/policy/update	/biz/management/stored-value/policies/{policyNo}	PUT
+GET	/biz/stored-value/recharge	/biz/stored-value/recharges/{rechargeNo}
+POST	/biz/stored-value/recharge/cancel	/biz/stored-value/recharges/{rechargeNo}/cancel
+POST	/biz/stored-value/recharge/receive	/biz/stored-value/recharges/{rechargeNo}/receive
+POST	/biz/stored-value/recharge/submit	/biz/stored-value/recharges/{rechargeNo}/submit
+GET	/biz/stored-value/record	/biz/stored-value/records/{recordNo}
+GET	/biz/stored-value/settlement-bill	/biz/management/stored-value/settlement-bills/{billNo}
+GET	/biz/stored-value/settlement-bill/actions	/biz/management/stored-value/settlement-bills/{billNo}/actions
+POST	/biz/stored-value/settlement-bill/adjustments	/biz/management/stored-value/settlement-bills/{billNo}/adjustments
+POST	/biz/stored-value/settlement-bill/dispute-resolutions	/biz/management/stored-value/settlement-bills/{billNo}/dispute-resolutions
+POST	/biz/stored-value/settlement-bill/disputes	/biz/management/stored-value/settlement-bills/{billNo}/disputes
+GET	/biz/stored-value/settlement-bill/events	/biz/management/stored-value/settlement-bills/{billNo}/events
+GET	/biz/stored-value/settlement-bill/items	/biz/management/stored-value/settlement-bills/{billNo}/items
+GET	/biz/stored-value/settlement-bill/payment-resolutions	/biz/management/stored-value/settlement-bills/{billNo}/payment-resolutions
+GET	/biz/stored-value/settlement-bill/payments	/biz/management/stored-value/settlement-bills/{billNo}/payments
+POST	/biz/stored-value/settlement-bill/payments	/biz/management/stored-value/settlement-bills/{billNo}/payments
+POST	/biz/stored-value/settlement-bill/reconciliation-confirmations	/biz/management/stored-value/settlement-bills/{billNo}/reconciliation-confirmations
+POST	/biz/stored-value/settlement-payment/receipt-confirmations	/biz/management/stored-value/settlement-payments/{paymentNo}/receipt-confirmations
+POST	/biz/stored-value/settlement-payment/voids	/biz/management/stored-value/settlement-payments/{paymentNo}/voids
+GET	/mp/stored-value/store/records	/mp/stored-value/store/{storeNo}/records
+
+# ── 内容与媒体
+POST	/ops/content-slot/archive	/ops/content-slots/{slotNo}/archive
+POST	/ops/content-slot/enabled	/ops/content-slots/{slotNo}/enabled
+POST	/ops/content-slot/unarchive	/ops/content-slots/{slotNo}/unarchive
+POST	/ops/contents/post/decide	/ops/contents/posts/{postNo}/decide
+POST	/ops/contents/ranking/enabled	/ops/contents/rankings/{rankNo}/enabled
+POST	/ops/material/published	/ops/materials/{materialNo}/published
+GET	/ops/media/batch	/ops/media/batches/{batchNo}
+
+# ── 发票
+POST	/biz/invoice-application/cancellations	/biz/invoice-applications/{applicationNo}/cancellations
+POST	/biz/invoice-application/rejections	/biz/invoice-applications/{applicationNo}/rejections
+POST	/biz/invoice-channel-account/verification	/biz/invoice-channel-accounts/{accountNo}/verification
+POST	/biz/invoice-setup/store-item/delete	/biz/invoice-setup/store-items/{storeItemNo}	DELETE
+POST	/biz/invoice-setup/store-item/update	/biz/invoice-setup/store-items/{storeItemNo}	PUT
+POST	/biz/invoice/reissue	/biz/invoices/{invoiceNo}/reissue
+POST	/mp/invoice-carrier/delete	/mp/invoice-carrier/{carrierNo}/delete
+GET	/mp/invoice/order	/mp/invoice/order/{orderNo}
+GET	/mp/sales-invoice/detail	/mp/sales-invoice/{invoiceNo}
+POST	/ops/finance/invoice/issue	/ops/finance/invoices/{invoiceNo}/issue
+POST	/ops/finance/invoice/reject	/ops/finance/invoices/{invoiceNo}/reject
+POST	/ops/invoice-channel-account/credentials	/ops/invoice-channel-accounts/{accountNo}/credentials
+POST	/ops/invoice-channel-request/claims	/ops/invoice-channel-requests/{requestNo}/claims
+POST	/ops/invoice-channel-request/rejection	/ops/invoice-channel-requests/{requestNo}/rejection
+POST	/ops/invoice-request/issued	/ops/invoice-requests/{requestNo}/issued
+POST	/ops/invoice-request/reject	/ops/invoice-requests/{requestNo}/reject
+POST	/ops/sales-invoice-seller/provider-ranges	/ops/sales-invoice-sellers/{entityNo}/provider-ranges
+POST	/ops/sales-invoice-seller/provider-verifications	/ops/sales-invoice-sellers/{entityNo}/provider-verifications
+POST	/ops/sales-invoice-seller/range/store	/ops/sales-invoice-sellers/{entityNo}/ranges/{rangeNo}/store	PUT
+GET	/ops/sales-invoice-seller/ranges	/ops/sales-invoice-sellers/{entityNo}/ranges
+POST	/ops/sales-invoice/provider-checks	/ops/sales-invoices/{invoiceNo}/provider-checks
+POST	/ops/sales-invoice/retransmissions	/ops/sales-invoices/{invoiceNo}/retransmissions
+
+# ── 员工与角色
+POST	/ops/staff/api-key/revoke	/ops/staffs/{staffNo}/api-keys/{keyNo}/revoke
+GET	/ops/staff/api-keys	/ops/staffs/{staffNo}/api-keys
+POST	/ops/staff/api-keys	/ops/staffs/{staffNo}/api-keys
+POST	/ops/staffs/me/api-key/revoke	/ops/staffs/me/api-keys/{keyNo}/revoke
+POST	/ops/store/subscription/grants	/ops/stores/{storeNo}/subscription/grants
+
+# ── 售后退款
+POST	/biz/after-sale/approve	/biz/after-sale/{afterSaleNo}/approve
+GET	/biz/after-sale/by-order	/biz/after-sale/by-order/{subOrderNo}
+POST	/biz/after-sale/confirm-refund	/biz/after-sale/{afterSaleNo}/confirm-refund
+GET	/biz/after-sale/detail	/biz/after-sale/{afterSaleNo}
+POST	/biz/after-sale/receive	/biz/after-sale/{afterSaleNo}/receive
+POST	/biz/after-sale/reject	/biz/after-sale/{afterSaleNo}/reject
+GET	/biz/plan/purchase/cash-refunds	/biz/plan/purchases/{orderNo}/cash-refunds
+POST	/biz/store/channel-after-sale-decisions	/biz/stores/{storeNo}/channel-after-sale-decisions
+POST	/biz/store/channel-after-sale-decisions/release-unissued	/biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued
+GET	/biz/store/mall/offline/order/cash-refunds	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/cash-refunds
+POST	/biz/store/mall/order/refund-previews	/biz/stores/{storeNo}/mall/orders/{orderNo}/refund-previews
+POST	/biz/store/mall/order/refunds	/biz/stores/{storeNo}/mall/orders/{orderNo}/refunds
+POST	/mp/after-sale/cancel	/mp/after-sale/{afterSaleNo}/cancel
+GET	/mp/after-sale/detail	/mp/after-sale/{afterSaleNo}
+POST	/mp/after-sale/escalate	/mp/after-sale/{afterSaleNo}/escalate
+POST	/mp/after-sale/ship	/mp/after-sale/{afterSaleNo}/ship
+POST	/mp/order/after-sale	/mp/order/{orderNo}/after-sale
+POST	/ops/after-sale/decide	/ops/after-sales/{afterSaleNo}/decide
+POST	/ops/after-sale/recover	/ops/after-sales/{afterSaleNo}/recover
+POST	/ops/biz-mall/offline/order/cash-refund/recover	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds/{refundNo}/recover
+GET	/ops/biz-mall/offline/order/cash-refunds	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds
+POST	/ops/biz-mall/offline/order/cash-refunds	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds
+POST	/ops/biz-mall/order/refund/approve	/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/approve
+POST	/ops/biz-mall/order/refund/reject	/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/reject
+POST	/ops/biz-mall/order/refund/review-quotes	/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/review-quotes
+POST	/ops/merchant-plan-purchase/cash-refund/recover	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cash-refunds/{refundNo}/recover
+GET	/ops/merchant-plan-purchase/cash-refunds	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cash-refunds
+POST	/ops/merchant-plan-purchase/cash-refunds	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cash-refunds	POST	entityNo
+GET	/ops/merchant-plan-purchase/refund-review	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/refund-review
+POST	/ops/merchant-plan-purchase/refund-review	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/refund-review
+POST	/ops/order-payment-resolution/refund	/ops/order-payment-resolutions/{payNo}/{paymentNo}/refund
+POST	/ops/payments/exception/refund	/ops/payments/exceptions/{exceptionId}/refund
+POST	/ops/payments/refund/review	/ops/payments/refunds/{payRefundNo}/review
+
+# ── 商品
+POST	/biz/goods/draft/discard	/biz/goods/{goodsNo}/draft/discard
+POST	/biz/goods/inv-mode	/biz/goods/{goodsNo}/inv-mode	PUT
+GET	/biz/goods/pay-mode	/biz/goods/{goodsNo}/pay-mode
+POST	/biz/goods/pay-mode	/biz/goods/{goodsNo}/pay-mode	PUT
+POST	/biz/goods/presale	/biz/goods/{goodsNo}/presale
+POST	/biz/goods/publish	/biz/goods/{goodsNo}/publish
+GET	/biz/goods/publish-preview	/biz/goods/{goodsNo}/publish-preview
+GET	/biz/goods/revision	/biz/goods/{goodsNo}/revisions/{revisionNo}
+POST	/biz/goods/revision/fork	/biz/goods/{goodsNo}/revisions/{revisionNo}/fork
+GET	/biz/goods/revisions	/biz/goods/{goodsNo}/revisions
+GET	/biz/pricing-config/draft	/biz/pricing-configs/{configNo}/draft
+POST	/biz/pricing-config/draft	/biz/pricing-configs/{configNo}/draft	PUT
+POST	/biz/pricing-config/preview	/biz/pricing-configs/{configNo}/preview
+POST	/biz/pricing-config/publish	/biz/pricing-configs/{configNo}/publish
+POST	/biz/pricing-config/reset	/biz/pricing-configs/{configNo}/reset
+GET	/biz/pricing-config/revision	/biz/pricing-configs/{configNo}/revisions/{revisionNo}
+POST	/biz/pricing-config/rollback	/biz/pricing-configs/{configNo}/rollback
+POST	/biz/pricing-config/upgrade	/biz/pricing-configs/{configNo}/upgrade
+GET	/biz/pricing-manual-adjustment	/biz/pricing-manual-adjustments/{adjustmentNo}
+POST	/biz/pricing-manual-adjustment/approve	/biz/pricing-manual-adjustments/{adjustmentNo}:approve
+POST	/biz/pricing-manual-adjustment/quote	/biz/pricing-manual-adjustments/{adjustmentNo}:quote
+GET	/biz/pricing-manual-policy	/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}
+POST	/biz/pricing-manual-policy/update	/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}	PUT
+GET	/biz/pricing/fee-rule	/biz/pricing/fee-rules/{ruleNo}
+POST	/biz/pricing/fee-rule	/biz/pricing/fee-rules/{ruleNo}
+POST	/biz/pricing/fee-scope/adjustment/apply	/biz/pricing/fee-scopes/{scopeNo}/adjustments/{applicationNo}:apply
+GET	/biz/pricing/fee-scope/adjustments	/biz/pricing/fee-scopes/{scopeNo}/adjustments
+GET	/biz/store/mall/products	/biz/stores/{storeNo}/mall/products
+POST	/mp/favorite/goods	/mp/favorite/goods/{goodsNo}
+GET	/mp/goods/batch	/mp/goods/{goodsNo}/batch
+GET	/mp/goods/detail	/mp/goods/{goodsNo}
+GET	/mp/goods/group	/mp/goods/{goodsNo}/group
+GET	/mp/goods/question	/mp/goods/{goodsNo}/question
+GET	/mp/goods/sku-price	/mp/goods/{goodsNo}/sku-price
+GET	/mp/store/goods	/mp/store/{storeNo}/goods
+GET	/mp/topic/goods	/mp/topics/{topicNo}/goods
+POST	/ops/biz-mall/product/skus	/ops/biz-mall/products/{productNo}/skus
+POST	/ops/biz-mall/product/update	/ops/biz-mall/products/{productNo}	PUT
+GET	/ops/biz-mall/sku-version	/ops/biz-mall/sku-versions/{versionNo}
+POST	/ops/biz-mall/sku-version/publish	/ops/biz-mall/sku-versions/{versionNo}/publish
+POST	/ops/biz-mall/skus/off-sale	/ops/biz-mall/skus/{skuNo}/off-sale
+POST	/ops/goods/audit	/ops/goods/{goodsNo}/audit
+GET	/ops/goods/detail	/ops/goods/{goodsNo}
+GET	/ops/goods/draft-preview	/ops/goods/{goodsNo}/draft-preview
+POST	/ops/goods/force-off	/ops/goods/{goodsNo}/force-off
+GET	/ops/pricing-template/draft	/ops/pricing-templates/{templateNo}/draft
+POST	/ops/pricing-template/draft	/ops/pricing-templates/{templateNo}/draft	PUT
+POST	/ops/pricing-template/preview	/ops/pricing-templates/{templateNo}/preview
+POST	/ops/pricing-template/publish	/ops/pricing-templates/{templateNo}/publish
+GET	/ops/pricing-template/revision	/ops/pricing-templates/{templateNo}/revisions/{revisionNo}
+POST	/ops/skus/audit	/ops/skus/{skuNo}/audit
+POST	/ops/skus/force-off	/ops/skus/{skuNo}/force-off
+POST	/ops/skus/presale	/ops/skus/{skuNo}/presale
+GET	/ops/topic/goods	/ops/topics/{topicNo}/goods
+POST	/ops/topic/goods	/ops/topics/{topicNo}/goods
+
+# ── 套餐与计划
+GET	/ops/merchant-plan-purchase	/ops/merchant-plan-purchases/{entityNo}
+GET	/ops/merchant-plan-purchase/assistance-context	/ops/merchant-plan-purchases/{entityNo}/assistance-context
+POST	/ops/merchant-plan-purchase/assisted	/ops/merchant-plan-purchases/{entityNo}/assisted
+GET	/ops/merchant-plan-purchase/offers	/ops/merchant-plan-purchases/{entityNo}/offers
+POST	/ops/merchant-plan-purchase/offers	/ops/merchant-plan-purchases/{entityNo}/offers	PUT
+POST	/ops/merchant-plan/grant	/ops/merchant-plans/{merchantNo}/grant
+POST	/ops/merchant-plan/quota	/ops/merchant-plans/{merchantNo}/quota	PUT
+POST	/ops/plan-def/update	/ops/plan-defs/{planCode}	PUT
+
+# ── 履约与物流
+GET	/biz/order/express	/biz/order/{subOrderNo}/express
+POST	/biz/order/express	/biz/order/{subOrderNo}/express
+POST	/biz/order/express/cancel	/biz/order/{subOrderNo}/express/cancel
+GET	/biz/order/express/quotes	/biz/order/{subOrderNo}/express/quotes
+POST	/biz/order/fulfillment-change	/biz/order/{subOrderNo}/fulfillment-change
+GET	/biz/order/fulfillment-options	/biz/order/{subOrderNo}/fulfillment-options
+GET	/biz/order/logistics-updates	/biz/order/{subOrderNo}/logistics-updates
+POST	/biz/pickup/report	/biz/pickup/{orderNo}/report
+GET	/biz/store/freight-template	/biz/store/{storeNo}/freight-template
+GET	/biz/store/fulfillment/impact	/biz/stores/{storeNo}/fulfillment/{channel}/impact
+GET	/mp/pickup	/mp/pickup/{pickupNo}
+POST	/ops/biz-mall/order/shipments	/ops/biz-mall/orders/{orderNo}/shipments
+POST	/ops/freight-template/archive	/ops/freight-templates/{templateNo}/archive
+POST	/ops/freight-template/unarchive	/ops/freight-templates/{templateNo}/unarchive
+POST	/ops/fulfillment/batch/status	/ops/fulfillment/batches/{batchNo}/status
+POST	/ops/fulfillment/carrier/enabled	/ops/fulfillment/carriers/{carrier}/enabled
+POST	/ops/fulfillment/carrier/update	/ops/fulfillment/carriers/{carrier}	PUT
+POST	/ops/pickup/archive	/ops/pickups/{pickupNo}/archive
+POST	/ops/pickup/decide	/ops/pickups/{pickupNo}/decide
+POST	/ops/pickup/service-fee	/ops/pickups/{pickupNo}/service-fee
+POST	/ops/pickup/status	/ops/pickups/{pickupNo}/status
+POST	/ops/pickup/unarchive	/ops/pickups/{pickupNo}/unarchive
+POST	/ops/shipment/replay	/ops/shipments/{shipmentNo}/replay
+POST	/ops/shipment/waybill	/ops/shipments/{shipmentNo}/waybill
+
+# ── 库存
+POST	/biz/goods/stock	/biz/goods/{goodsNo}/stock
+POST	/biz/inventory/category-setting/update	/biz/inventory/category-setting/{categoryNo}	PUT
+GET	/biz/inventory/food-stock-projection	/biz/inventory/food-stock-projections/{sourceItemNo}
+POST	/biz/inventory/inbound/update	/biz/inventory/inbounds/{inboundNo}	PUT
+GET	/biz/inventory/item	/biz/inventory/items/{itemId}
+GET	/biz/inventory/item/valuation	/biz/inventory/items/{itemNo}/valuation
+POST	/biz/inventory/item/valuation	/biz/inventory/items/{itemNo}/valuation
+POST	/biz/inventory/location/source	/biz/inventory/locations/{locationId}/source	PUT
+POST	/biz/inventory/supplier/active	/biz/inventory/suppliers/{supplierNo}/active
+POST	/biz/inventory/supplier/update	/biz/inventory/suppliers/{supplierNo}	PUT
+GET	/biz/store/stock-alignment	/biz/store/{storeNo}/stock-alignment
+GET	/biz/store/stock-alignment/batch	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}
+POST	/biz/store/stock-alignment/batch/confirm	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm
+POST	/biz/store/stock-alignment/confirm	/biz/store/{storeNo}/stock-alignment/confirm
+POST	/biz/store/stock-alignment/preview	/biz/store/{storeNo}/stock-alignment/preview
+GET	/biz/store/stock-overview	/biz/store/{storeNo}/stock-overview
+POST	/biz/store/stock-overview/batch	/biz/store/{storeNo}/stock-overview/batch
+GET	/biz/store/stock-reconcile	/biz/store/{storeNo}/stock-reconcile/{operationNo}
+POST	/biz/store/stock-reconcile	/biz/store/{storeNo}/stock-reconcile
+GET	/biz/store/stock-reconcile/records	/biz/store/{storeNo}/stock-reconcile/records
+GET	/biz/store/stock-sync	/biz/store/{storeNo}/stock-sync
+POST	/biz/store/stock-sync	/biz/store/{storeNo}/stock-sync	PUT
+POST	/ops/inventory/credential/revoke	/ops/inventory/credentials/{credentialId}/revoke
+POST	/ops/merchant/stock-doubt	/ops/merchant/{entityNo}/stock-doubt
+
+# ── 打印与设备
+GET	/biz/print/agent	/biz/print/agents/{agentNo}
+POST	/biz/print/agent/credential-rotations	/biz/print/agents/{agentNo}/credential-rotations
+POST	/biz/print/agent/enrollments	/biz/print/agents/{agentNo}/enrollments
+POST	/biz/print/agent/revocations	/biz/print/agents/{agentNo}/revocations
+GET	/biz/print/batch	/biz/print/batches/{batchNo}
+GET	/biz/print/job	/biz/print/jobs/{jobNo}
+GET	/biz/print/job/attempts	/biz/print/jobs/{jobNo}/attempts
+POST	/biz/print/job/cancellations	/biz/print/jobs/{jobNo}/cancellations
+GET	/biz/print/job/document	/biz/print/jobs/{jobNo}/document
+POST	/biz/print/job/extra-copies	/biz/print/jobs/{jobNo}/extra-copies
+POST	/biz/print/job/manual-confirmations	/biz/print/jobs/{jobNo}/manual-confirmations
+GET	/biz/print/job/receipts	/biz/print/jobs/{jobNo}/receipts
+POST	/biz/print/job/result-queries	/biz/print/jobs/{jobNo}/result-queries
+POST	/biz/print/job/retries	/biz/print/jobs/{jobNo}/retries
+POST	/biz/print/job/stale-releases	/biz/print/jobs/{jobNo}/stale-releases
+POST	/biz/print/monitor/alert/ack	/biz/print/monitor/alerts/{alertKey}/ack
+GET	/biz/print/printer	/biz/print/printers/{printerNo}
+POST	/biz/print/printer/connection-changes	/biz/print/printers/{printerNo}/connection-changes
+POST	/biz/print/printer/credential-rotations	/biz/print/printers/{printerNo}/credential-rotations
+POST	/biz/print/printer/probes	/biz/print/printers/{printerNo}/probes
+POST	/biz/print/printer/status-changes	/biz/print/printers/{printerNo}/status-changes
+POST	/biz/print/printer/test-jobs	/biz/print/printers/{printerNo}/test-jobs
+POST	/biz/print/printer/uncertainty-resolutions	/biz/print/printers/{printerNo}/uncertainty-resolutions
+POST	/biz/print/printer/update	/biz/print/printers/{printerNo}	PUT
+GET	/biz/print/request	/biz/print/requests/{requestNo}
+POST	/biz/print/route/version/dry-run	/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run
+POST	/biz/print/route/version/publish	/biz/print/routes/{routeNo}/versions/{versionNo}/publish
+GET	/biz/print/route/versions	/biz/print/routes/{routeNo}/versions
+POST	/biz/print/route/versions	/biz/print/routes/{routeNo}/versions
+POST	/biz/print/scene-policy/update	/biz/print/scene-policies/{scene}	PUT
+GET	/biz/print/scene/examples	/biz/print/scenes/{scene}/examples
+GET	/biz/print/scene/fields	/biz/print/scenes/{scene}/fields
+GET	/biz/print/simulation	/biz/print/simulations/{simulationNo}
+POST	/biz/print/template/version/preview	/biz/print/templates/{templateNo}/versions/{versionNo}/preview
+POST	/biz/print/template/version/publish	/biz/print/templates/{templateNo}/versions/{versionNo}/publish
+POST	/biz/print/template/version/update	/biz/print/templates/{templateNo}/versions/{versionNo}	PUT
+GET	/biz/print/template/versions	/biz/print/templates/{templateNo}/versions
+POST	/biz/print/template/versions	/biz/print/templates/{templateNo}/versions
+
+# ── 收款支付
+POST	/biz/merchant/payment/store	/biz/merchant/payment/store/{storeNo}	POST	storeNo
+GET	/biz/pay/v2/channel-account-claim	/biz/pay/v2/channel-account-claims/{claimNo}
+GET	/biz/pay/v2/channel-account-claim/command	/biz/pay/v2/channel-account-claims/{claimNo}/commands/{requestNo}
+GET	/biz/pay/v2/channel-account-claim/file	/biz/pay/v2/channel-account-claims/{claimNo}/files/{fileNo}
+GET	/biz/pay/v2/channel-account-claim/files	/biz/pay/v2/channel-account-claims/{claimNo}/files
+POST	/biz/pay/v2/channel-account-claim/files	/biz/pay/v2/channel-account-claims/{claimNo}/files
+POST	/biz/pay/v2/channel-account-claim/submit	/biz/pay/v2/channel-account-claims/{claimNo}/submit
+GET	/biz/pay/v2/channel-account-claims/by-request	/biz/pay/v2/channel-account-claims/by-request/{requestNo}
+GET	/biz/pay/v2/merchant-creations/by-request	/biz/pay/v2/merchant-creations/by-request/{requestNo}
+GET	/biz/pay/v2/merchant-profile-revisions/by-request	/biz/pay/v2/merchant-profile-revisions/by-request/{requestNo}
+GET	/biz/pay/v2/onboarding	/biz/pay/v2/onboardings/{onboardingNo}
+POST	/biz/pay/v2/onboarding/cancel	/biz/pay/v2/onboardings/{onboardingNo}/cancel
+GET	/biz/pay/v2/onboarding/draft	/biz/pay/v2/onboardings/{onboardingNo}/draft
+POST	/biz/pay/v2/onboarding/draft	/biz/pay/v2/onboardings/{onboardingNo}/draft	PUT
+GET	/biz/pay/v2/onboarding/draft/command	/biz/pay/v2/onboardings/{onboardingNo}/draft/commands/{requestNo}
+POST	/biz/pay/v2/onboarding/draft/confirm	/biz/pay/v2/onboardings/{onboardingNo}/draft/confirm
+GET	/biz/pay/v2/onboarding/file	/biz/pay/v2/onboardings/{onboardingNo}/files/{fileNo}
+GET	/biz/pay/v2/onboarding/files	/biz/pay/v2/onboardings/{onboardingNo}/files
+POST	/biz/pay/v2/onboarding/files	/biz/pay/v2/onboardings/{onboardingNo}/files
+POST	/biz/pay/v2/onboarding/newebpay-materials	/biz/pay/v2/onboardings/{onboardingNo}/newebpay-materials
+GET	/biz/pay/v2/onboarding/readiness	/biz/pay/v2/onboardings/{onboardingNo}/readiness
+POST	/biz/payment/app-grant/delete	/biz/payment/app-grant/{appNo}	DELETE
+POST	/biz/payment/offline-record/correct	/biz/payment/offline-records/{recordNo}/correct
+POST	/biz/payment/offline-record/void	/biz/payment/offline-records/{recordNo}/void
+GET	/biz/store/mall/order/payments	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments
+POST	/biz/store/mall/order/payments	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments
+POST	/biz/store/mall/order/payments/refresh	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments/refresh
+POST	/mp/order/pay	/mp/order/{orderNo}/pay
+POST	/ops/payments/app/credential/revoke	/ops/payments/apps/{appNo}/credentials/{kind}/{version}/revoke
+GET	/ops/payments/app/credentials	/ops/payments/apps/{appNo}/credentials
+GET	/ops/payments/app/grants	/ops/payments/apps/{appNo}/grants
+POST	/ops/payments/exception/ignore	/ops/payments/exceptions/{exceptionId}/ignore
+POST	/ops/payments/notify/resend	/ops/payments/notifies/{notifyId}/resend
+GET	/ops/payments/order	/ops/payments/orders/{payOrderNo}
+POST	/ops/payments/platform-key/version/enable	/ops/payments/platform-keys/{keyId}/versions/{version}/enable
+POST	/ops/payments/platform-key/version/revoke	/ops/payments/platform-keys/{keyId}/versions/{version}/revoke
+GET	/ops/payments/platform-key/versions	/ops/payments/platform-keys/{keyId}/versions
+POST	/ops/payments/qr-code/disabled	/ops/payments/qr-codes/{qrCode}/disabled	PUT
+GET	/ops/payments/request-log	/ops/payments/request-logs/{requestLogId}
+
+# ── 权益与卡
+GET	/biz/entitlement	/biz/entitlements/{instanceNo}
+GET	/biz/entitlement-issue-batch	/biz/entitlement-issue-batches/{batchNo}
+POST	/biz/entitlement-template/draft	/biz/entitlement-templates/{templateNo}/draft	PUT
+POST	/biz/entitlement-template/issue-policy	/biz/entitlement-templates/{templateNo}/issue-policy	PUT
+POST	/biz/entitlement-template/publish	/biz/entitlement-templates/{templateNo}/publish
+POST	/biz/entitlement-template/status	/biz/entitlement-templates/{templateNo}/status	PUT
+GET	/biz/entitlement-use	/biz/entitlement-uses/{operationNo}
+POST	/biz/entitlement-use/cancel	/biz/entitlement-uses/{operationNo}/cancel
+GET	/mp/entitlement	/mp/entitlements/{instanceNo}
+GET	/mp/entitlement-claim	/mp/entitlement-claims/{intentNo}
+GET	/mp/entitlement-service-order	/mp/entitlement-service-orders/{serviceOrderNo}
+GET	/mp/entitlement-usage/detail	/mp/entitlement-usage/{usageNo}
+POST	/mp/entitlement/activation-quotes	/mp/entitlements/{instanceNo}/activation-quotes
+GET	/mp/entitlement/allowances	/mp/entitlements/{instanceNo}/allowances
+POST	/mp/entitlement/redeem-codes	/mp/entitlements/{instanceNo}/redeem-codes
+GET	/mp/entitlement/usage	/mp/entitlements/{instanceNo}/usage
+POST	/mp/order/entitlement-authorizations	/mp/orders/{orderNo}/entitlement-authorizations
+GET	/ops/pay/entitlement-exception	/ops/pay/entitlement-exceptions/{exceptionNo}
+GET	/ops/pay/entitlement-exception/actions	/ops/pay/entitlement-exceptions/{exceptionNo}/actions
+POST	/ops/pay/entitlement-exception/query-source	/ops/pay/entitlement-exceptions/{exceptionNo}/query-source
+POST	/ops/pay/entitlement-exception/retry-event	/ops/pay/entitlement-exceptions/{exceptionNo}/retry-event
+POST	/ops/pay/entitlement-exception/retry-grant	/ops/pay/entitlement-exceptions/{exceptionNo}/retry-grant
+GET	/ops/pay/entitlement-reconciliation	/ops/pay/entitlement-reconciliations/{reconNo}
+GET	/ops/pay/entitlement-reconciliation/differences	/ops/pay/entitlement-reconciliations/{reconNo}/differences
+POST	/ops/pay/entitlement/freeze	/ops/pay/entitlements/{instanceNo}/freeze
+GET	/ops/pay/entitlement/lifecycle	/ops/pay/entitlements/{instanceNo}/lifecycle
+
+# ── 消息通知
+POST	/mp/message/read	/mp/message/{messageNo}/read
+POST	/ops/message/read	/ops/message/{messageNo}/read
+POST	/ops/msg-template/enabled	/ops/msg-templates/{templateNo}/enabled
+POST	/ops/notify-channels/registry/enabled	/ops/notify-channels/registry/{channelNo}/enabled
+POST	/ops/push-task/cancel	/ops/push-tasks/{taskNo}/cancel
+
+# ── 渠道对接
+GET	/biz/store/channel-order-policies	/biz/stores/{storeNo}/channel-order-policies
+GET	/biz/store/channel-order-policy	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}
+POST	/biz/store/channel-order-policy	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}
+POST	/biz/store/channel-order-policy/enabled	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled
+GET	/biz/x/commerce/account	/biz/x/commerce/accounts/{accountNo}
+GET	/biz/x/commerce/account-operation/attempts	/biz/x/commerce/account-operations/{operationNo}/attempts
+POST	/biz/x/commerce/account-operation/recover	/biz/x/commerce/account-operations/{operationNo}:recover
+POST	/biz/x/commerce/account-operation/refresh	/biz/x/commerce/account-operations/{operationNo}:refresh
+GET	/biz/x/commerce/account/authorization-revisions	/biz/x/commerce/accounts/{accountNo}/authorization-revisions
+POST	/biz/x/commerce/account/authorize	/biz/x/commerce/accounts/{accountNo}:authorize
+POST	/biz/x/commerce/account/revoke	/biz/x/commerce/accounts/{accountNo}:revoke
+POST	/biz/x/commerce/account/statement-imports	/biz/x/commerce/accounts/{accountNo}/statement-imports
+GET	/biz/x/commerce/account/statements	/biz/x/commerce/accounts/{accountNo}/statements
+GET	/biz/x/commerce/after-sale	/biz/x/commerce/after-sales/{caseNo}
+POST	/biz/x/commerce/after-sale/apply-decision	/biz/x/commerce/after-sales/{caseNo}:apply-decision
+GET	/biz/x/commerce/catalog-scope	/biz/x/commerce/catalog-scopes/{scopeNo}
+POST	/biz/x/commerce/catalog-scope/preview	/biz/x/commerce/catalog-scopes/{scopeNo}:preview
+GET	/biz/x/commerce/catalog-scope/sync-policy	/biz/x/commerce/catalog-scopes/{scopeNo}/sync-policy
+POST	/biz/x/commerce/catalog-scope/sync-policy	/biz/x/commerce/catalog-scopes/{scopeNo}/sync-policy	PUT
+POST	/biz/x/commerce/catalog-scope/update	/biz/x/commerce/catalog-scopes/{scopeNo}	PUT
+GET	/biz/x/commerce/connection	/biz/x/commerce/connections/{connectionNo}
+POST	/biz/x/commerce/connection/set-status	/biz/x/commerce/connections/{connectionNo}:set-status
+POST	/biz/x/commerce/connection/update	/biz/x/commerce/connections/{connectionNo}	PUT
+POST	/biz/x/commerce/connection/verify	/biz/x/commerce/connections/{connectionNo}:verify
+GET	/biz/x/commerce/inbound-event/receipts	/biz/x/commerce/inbound-events/{eventNo}/receipts
+POST	/biz/x/commerce/inbound-event/recover	/biz/x/commerce/inbound-events/{eventNo}:recover
+GET	/biz/x/commerce/operation	/biz/x/commerce/operations/{operationNo}
+GET	/biz/x/commerce/operation/attempts	/biz/x/commerce/operations/{operationNo}/attempts
+POST	/biz/x/commerce/operation/recover	/biz/x/commerce/operations/{operationNo}:recover
+POST	/biz/x/commerce/operation/refresh	/biz/x/commerce/operations/{operationNo}:refresh
+GET	/biz/x/commerce/order	/biz/x/commerce/orders/{channelOrderNo}
+POST	/biz/x/commerce/order/accept	/biz/x/commerce/orders/{channelOrderNo}:accept
+GET	/biz/x/commerce/order/fulfillments	/biz/x/commerce/orders/{channelOrderNo}/fulfillments
+GET	/biz/x/commerce/order/lines	/biz/x/commerce/orders/{channelOrderNo}/lines
+POST	/biz/x/commerce/order/recover-import	/biz/x/commerce/orders/{channelOrderNo}:recover-import
+POST	/biz/x/commerce/order/refresh	/biz/x/commerce/orders/{channelOrderNo}:refresh
+POST	/biz/x/commerce/order/reject	/biz/x/commerce/orders/{channelOrderNo}:reject
+GET	/biz/x/commerce/order/revisions	/biz/x/commerce/orders/{channelOrderNo}/revisions
+GET	/biz/x/commerce/provider/profiles	/biz/x/commerce/providers/{providerNo}/profiles
+GET	/biz/x/commerce/redemption	/biz/x/commerce/redemptions/{redemptionNo}
+POST	/biz/x/commerce/redemption/reverse	/biz/x/commerce/redemptions/{redemptionNo}:reverse
+GET	/biz/x/commerce/resource-mapping/revisions	/biz/x/commerce/resource-mappings/{mappingNo}/revisions
+POST	/biz/x/commerce/resource-mapping/update	/biz/x/commerce/resource-mappings/{mappingNo}	PUT
+GET	/biz/x/commerce/store/after-sales	/biz/x/commerce/stores/{storeNo}/after-sales
+GET	/biz/x/commerce/store/catalog-scopes	/biz/x/commerce/stores/{storeNo}/catalog-scopes
+POST	/biz/x/commerce/store/catalog-scopes	/biz/x/commerce/stores/{storeNo}/catalog-scopes
+GET	/biz/x/commerce/store/connections	/biz/x/commerce/stores/{storeNo}/connections
+POST	/biz/x/commerce/store/connections	/biz/x/commerce/stores/{storeNo}/connections
+POST	/biz/x/commerce/store/fulfillment-publications	/biz/x/commerce/stores/{storeNo}/fulfillment-publications
+GET	/biz/x/commerce/store/inbound-events	/biz/x/commerce/stores/{storeNo}/inbound-events
+GET	/biz/x/commerce/store/integration-health	/biz/x/commerce/stores/{storeNo}/integration-health
+GET	/biz/x/commerce/store/operations	/biz/x/commerce/stores/{storeNo}/operations
+GET	/biz/x/commerce/store/orders	/biz/x/commerce/stores/{storeNo}/orders
+POST	/biz/x/commerce/store/redemption-previews	/biz/x/commerce/stores/{storeNo}/redemption-previews
+POST	/biz/x/commerce/store/redemptions	/biz/x/commerce/stores/{storeNo}/redemptions
+GET	/biz/x/commerce/store/resource-mappings	/biz/x/commerce/stores/{storeNo}/resource-mappings
+GET	/biz/x/commerce/store/statement-lines	/biz/x/commerce/stores/{storeNo}/statement-lines
+GET	/biz/x/commerce/store/statistics/order-imports	/biz/x/commerce/stores/{storeNo}/statistics/order-imports
+GET	/biz/x/commerce/store/statistics/providers	/biz/x/commerce/stores/{storeNo}/statistics/providers
+GET	/biz/x/commerce/store/statistics/sync	/biz/x/commerce/stores/{storeNo}/statistics/sync
+POST	/biz/x/commerce/store/stock-publications	/biz/x/commerce/stores/{storeNo}/stock-publications
+POST	/biz/x/commerce/store/store-publications	/biz/x/commerce/stores/{storeNo}/store-publications
+GET	/biz/x/commerce/store/sync-runs	/biz/x/commerce/stores/{storeNo}/sync-runs
+POST	/biz/x/commerce/store/sync-runs	/biz/x/commerce/stores/{storeNo}/sync-runs
+GET	/biz/x/commerce/sync-run	/biz/x/commerce/sync-runs/{runNo}
+POST	/biz/x/commerce/sync-run/cancel-queued	/biz/x/commerce/sync-runs/{runNo}:cancel-queued
+GET	/biz/x/commerce/sync-run/items	/biz/x/commerce/sync-runs/{runNo}/items
+POST	/ops/x/commerce/product-profile/update	/ops/x/commerce/product-profiles/{profileNo}	PUT
+GET	/ops/x/commerce/support/operation	/ops/x/commerce/support/operations/{operationNo}
+
+# ── 登录与身分
+POST	/ops/test-identity/enabled	/ops/test-identities/{testIdentityId}/enabled
+POST	/ops/test-identity/remove	/ops/test-identities/{testIdentityId}/remove
+POST	/ops/test-phone/enabled	/ops/test-phones/{testPhoneId}/enabled
+POST	/ops/test-phone/remove	/ops/test-phones/{testPhoneId}/remove
+
+# ── 积分
+POST	/ops/points/order-integration/refund/close	/ops/points/order-integration/refunds/{afterSaleNo}/close
+POST	/ops/points/order-integration/refund/retry	/ops/points/order-integration/refunds/{afterSaleNo}/retry
+
+# ── 系统
+POST	/ops/app-version/update	/ops/app-versions/{appCode}/{platform}	PUT
+POST	/ops/feature-flag	/ops/feature-flags/{flagKey}
+GET	/ops/job	/ops/jobs/{jobName}
+POST	/ops/job/cron	/ops/jobs/{jobName}/cron	PUT
+POST	/ops/job/disable	/ops/jobs/{jobName}/disable
+POST	/ops/job/enable	/ops/jobs/{jobName}/enable
+GET	/ops/job/logs	/ops/jobs/{jobName}/logs
+POST	/ops/job/trigger	/ops/jobs/{jobName}/trigger
+POST	/ops/market	/ops/markets/{marketCode}
+POST	/ops/scene-channel	/ops/scene-channel/{scene}/{audience}/{channel}
+
+# ── 结算与财务
+POST	/ops/biz-mall/offline/order/cash-refund/payout	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds/{refundNo}/payout
+POST	/ops/biz-mall/offline/order/refund/payouts	/ops/biz-mall/offline/orders/{orderNo}/refunds/{refundNo}/payouts
+GET	/ops/debt	/ops/debts/{entityNo}
+POST	/ops/debt/deposit-offset	/ops/debts/{entityNo}/deposit-offset
+POST	/ops/merchant-plan-purchase/cash-refund/payout	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cash-refunds/{refundNo}/payout
+POST	/ops/payout-account/audit	/ops/payout-accounts/{accountNo}/audit
+
+# ── 美业
+GET	/mp/x/beauty/service	/mp/x/beauty/services/{skuNo}
+GET	/mp/x/beauty/store	/mp/x/beauty/stores/{storeNo}
+GET	/mp/x/beauty/work-order	/mp/x/beauty/work-orders/{workOrderNo}
+
+# ── 营销活动
+GET	/biz/activity	/biz/activities/{activityNo}
+GET	/biz/activity/effect	/biz/activities/{activityNo}/effect
+POST	/biz/activity/publish	/biz/activities/{activityNo}/publish
+GET	/biz/brand/marketing/activities	/biz/management/brands/{brandNo}/marketing/activities
+GET	/biz/brand/marketing/commands	/biz/management/brands/{brandNo}/marketing/commands
+POST	/biz/brand/marketing/commands	/biz/management/brands/{brandNo}/marketing/commands
+GET	/biz/brand/marketing/context	/biz/management/brands/{brandNo}/marketing/context
+GET	/biz/brand/marketing/cost-rules	/biz/management/brands/{brandNo}/marketing/cost-rules
+GET	/biz/brand/marketing/cost-statements	/biz/management/brands/{brandNo}/marketing/cost-statements
+GET	/biz/brand/marketing/coupon-issues	/biz/management/brands/{brandNo}/marketing/coupon-issues
+GET	/biz/brand/marketing/coupons	/biz/management/brands/{brandNo}/marketing/coupons
+POST	/biz/campaign/toggle	/biz/campaign/{campaignNo}/toggle
+GET	/biz/coupon	/biz/coupons/{couponNo}
+GET	/biz/coupon-redeem	/biz/coupon-redeem/{redeemCode}
+GET	/biz/group	/biz/group/{groupNo}
+POST	/biz/group/dissolve	/biz/group/{groupNo}/dissolve
+GET	/biz/platform-activity/detail	/biz/platform-activity/{activityNo}
+POST	/biz/platform-activity/enrollment	/biz/platform-activity/{activityNo}/enrollment
+POST	/biz/platform-activity/withdraw	/biz/platform-activity/{activityNo}/withdraw
+POST	/mp/coupon/receive	/mp/coupon/{couponNo}/receive
+POST	/mp/favorite/store	/mp/favorite/store/{merchantNo}
+GET	/mp/group-buy/detail	/mp/group-buy/{groupNo}
+POST	/mp/group-buy/join	/mp/group-buy/{groupNo}/join
+POST	/mp/group-buy/receive	/mp/group-buy/{groupNo}/receive
+POST	/mp/group-buy/verify	/mp/group-buy/{groupNo}/verify
+POST	/mp/group-request/choose	/mp/group-request/{requestNo}/choose
+POST	/mp/group-request/confirm	/mp/group-request/{requestNo}/confirm
+GET	/mp/group-request/detail	/mp/group-request/{requestNo}
+POST	/mp/group-request/interest	/mp/group-request/{requestNo}/interest
+GET	/mp/group-request/price-history	/mp/group-request/{requestNo}/price-history
+POST	/ops/campaign/archive	/ops/campaigns/{campaignNo}/archive
+POST	/ops/campaign/toggle	/ops/campaigns/{campaignNo}/toggle
+POST	/ops/campaign/unarchive	/ops/campaigns/{campaignNo}/unarchive
+POST	/ops/coupon/archive	/ops/coupons/{couponNo}/archive
+POST	/ops/coupon/budget	/ops/coupons/{couponNo}/budget
+POST	/ops/coupon/issue	/ops/coupons/{couponNo}/issue
+POST	/ops/coupon/status	/ops/coupons/{couponNo}/status
+POST	/ops/coupon/unarchive	/ops/coupons/{couponNo}/unarchive
+POST	/ops/fission-campaign/enabled	/ops/fission-campaigns/{fissionNo}/enabled
+POST	/ops/group/abort	/ops/groups/{groupNo}/abort
+POST	/ops/group/audit	/ops/groups/{groupNo}/audit
+POST	/ops/group/status	/ops/groups/{groupNo}/status
+POST	/ops/promotion/activity/stop	/ops/promotion/activities/{activityNo}/stop
+POST	/ops/promotion/enrollment/review	/ops/promotion/enrollments/{enrollmentNo}/review
+GET	/ops/promotion/platform-activity/enrollments	/ops/promotion/platform-activities/{activityNo}/enrollments
+POST	/ops/topic/archived	/ops/topics/{topicNo}/archived
+
+# ── 规格与类目
+GET	/biz/spec-dim/values	/biz/spec-dims/{dimNo}/values
+POST	/biz/spec-override	/biz/spec-override/{categoryNo}
+POST	/ops/biz-mall/category/update	/ops/biz-mall/categories/{categoryCode}	PUT
+POST	/ops/business-type/plan-publications	/ops/business-types/{typeCode}/plan-publications
+POST	/ops/business-type/update	/ops/business-types/{typeCode}	PUT
+POST	/ops/category-pay-mode	/ops/category-pay-modes/{categoryNo}
+POST	/ops/category-spec	/ops/category-specs/{categoryNo}
+POST	/ops/category/archive	/ops/categories/{categoryNo}/archive
+GET	/ops/category/archive-impact	/ops/categories/{categoryNo}/archive-impact
+POST	/ops/category/unarchive	/ops/categories/{categoryNo}/unarchive
+POST	/ops/industry-plan/off-sale	/ops/industry-plans/{planNo}/off-sale
+POST	/ops/industry-plan/versions	/ops/industry-plans/{planNo}/versions
+POST	/ops/industry/enabled	/ops/industries/{industry}/enabled
+POST	/ops/industry/micro-allowed	/ops/industries/{industry}/micro-allowed
+POST	/ops/industry/points-forced	/ops/industries/{industry}/points-forced
+POST	/ops/spec-dim/archive	/ops/spec-dims/{dimNo}/archive
+POST	/ops/spec-dim/unarchive	/ops/spec-dims/{dimNo}/unarchive
+POST	/ops/spec-template/archive	/ops/spec-templates/{templateNo}/archive
+POST	/ops/spec-template/unarchive	/ops/spec-templates/{templateNo}/unarchive
+POST	/ops/spec-value/archive	/ops/spec-values/{valueNo}/archive
+POST	/ops/spec-value/promote	/ops/spec-values/{valueNo}/promote
+POST	/ops/spec-value/unarchive	/ops/spec-values/{valueNo}/unarchive
+POST	/ops/spu-std/archive	/ops/spu-std/{stdNo}/archive
+POST	/ops/spu-std/unarchive	/ops/spu-std/{stdNo}/unarchive
+
+# ── 订单
+POST	/biz/group-request/quote	/biz/group-request/{requestNo}/quote
+POST	/biz/order/confirm-offline-pay	/biz/order/{subOrderNo}/confirm-offline-pay
+POST	/biz/order/delivered	/biz/order/{subOrderNo}/delivered
+GET	/biz/order/detail	/biz/order/{subOrderNo}
+GET	/biz/order/inventory-trace	/biz/order/{subOrderNo}/inventory-trace
+POST	/biz/order/prepare	/biz/order/{subOrderNo}/prepare
+POST	/biz/order/ship	/biz/order/{subOrderNo}/ship
+POST	/biz/order/ship/precheck	/biz/order/{subOrderNo}/ship/precheck
+GET	/biz/order/trace	/biz/order/{subOrderNo}/trace
+POST	/biz/order/waybill	/biz/order/{subOrderNo}/waybill
+POST	/biz/period/cutoff	/biz/period/{periodNo}/cutoff
+POST	/biz/period/decision	/biz/period/{periodNo}/decision
+GET	/biz/period/detail	/biz/period/{periodNo}
+GET	/biz/period/purchase-lines	/biz/period/{periodNo}/purchase-lines
+GET	/biz/plan/purchase	/biz/plan/purchases/{orderNo}
+POST	/biz/plan/purchase/cancel	/biz/plan/purchases/{orderNo}/cancel
+POST	/biz/plan/purchase/claims	/biz/plan/purchases/{orderNo}/claims
+POST	/biz/plan/purchase/evidence	/biz/plan/purchases/{orderNo}/evidence
+POST	/biz/plan/purchase/evidence/content	/biz/plan/purchases/{orderNo}/evidence/content
+GET	/biz/plan/purchase/evidence/url	/biz/plan/purchases/{orderNo}/evidence/url
+GET	/biz/print/order/summary	/biz/print/orders/{orderNo}/summary
+POST	/biz/quote/revise	/biz/quote/{quoteNo}/revise
+GET	/biz/store/mall/offline/order/claims	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims
+POST	/biz/store/mall/offline/order/claims	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims
+POST	/biz/store/mall/offline/order/evidence	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence
+POST	/biz/store/mall/offline/order/evidence/content	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/content
+GET	/biz/store/mall/offline/order/evidence/url	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/url
+GET	/biz/store/mall/offline/order/instructions	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions
+POST	/biz/store/mall/order/cancel	/biz/stores/{storeNo}/mall/orders/{orderNo}/cancel
+GET	/biz/store/mall/orders	/biz/stores/{storeNo}/mall/orders
+POST	/biz/store/mall/quotes	/biz/stores/{storeNo}/mall/quotes
+GET	/mp/group-buy/orders	/mp/group-buy/{groupNo}/orders
+GET	/mp/group-request/quotes	/mp/group-request/{requestNo}/quotes
+POST	/mp/order/cancel	/mp/order/{orderNo}/cancel
+POST	/mp/order/confirm-receipt	/mp/order/{orderNo}/confirm-receipt
+GET	/mp/order/detail	/mp/order/{orderNo}
+GET	/mp/order/pay-method	/mp/order/{orderNo}/pay-method
+GET	/mp/order/pay-result	/mp/order/{orderNo}/pay-result
+GET	/mp/order/points-state	/mp/order/{orderNo}/points-state
+POST	/mp/order/reorder	/mp/order/{orderNo}/reorder
+GET	/mp/order/trace	/mp/order/{orderNo}/trace
+GET	/ops/biz-mall/offline/order/action	/ops/biz-mall/offline/orders/{orderNo}/actions/{actionNo}
+GET	/ops/biz-mall/offline/order/cash-receipts	/ops/biz-mall/offline/orders/{orderNo}/cash-receipts
+POST	/ops/biz-mall/offline/order/claim/decline	/ops/biz-mall/offline/orders/{orderNo}/claims/{claimNo}/decline
+GET	/ops/biz-mall/offline/order/claims	/ops/biz-mall/offline/orders/{orderNo}/claims
+POST	/ops/biz-mall/offline/order/confirmations	/ops/biz-mall/offline/orders/{orderNo}/confirmations
+POST	/ops/biz-mall/offline/order/evidence	/ops/biz-mall/offline/orders/{orderNo}/evidence
+POST	/ops/biz-mall/offline/order/evidence/content	/ops/biz-mall/offline/orders/{orderNo}/evidence/content
+GET	/ops/biz-mall/offline/order/evidence/url	/ops/biz-mall/offline/orders/{orderNo}/evidence/url
+GET	/ops/biz-mall/offline/order/instructions	/ops/biz-mall/offline/orders/{orderNo}/instructions
+POST	/ops/biz-mall/offline/order/instructions	/ops/biz-mall/offline/orders/{orderNo}/instructions
+GET	/ops/biz-mall/offline/order/receipt-documentation	/ops/biz-mall/offline/orders/{orderNo}/receipt-documentation
+POST	/ops/biz-mall/offline/order/receipt-documentation	/ops/biz-mall/offline/orders/{orderNo}/receipt-documentation
+POST	/ops/biz-mall/offline/order/recover	/ops/biz-mall/offline/orders/{orderNo}/recover
+POST	/ops/biz-mall/offline/order/voids	/ops/biz-mall/offline/orders/{orderNo}/voids
+GET	/ops/biz-mall/order	/ops/biz-mall/orders/{orderNo}
+POST	/ops/biz-mall/order/recover	/ops/biz-mall/orders/{orderNo}/recover
+POST	/ops/demand/quotes	/ops/demands/{demandNo}/quotes
+POST	/ops/merchant-plan-purchase/cancel	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cancel
+GET	/ops/merchant-plan-purchase/cash-receipts	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cash-receipts
+POST	/ops/merchant-plan-purchase/confirm	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/confirm	POST	entityNo
+POST	/ops/merchant-plan-purchase/decline	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/decline
+GET	/ops/merchant-plan-purchase/detail	/ops/merchant-plan-purchases/{entityNo}/{orderNo}
+POST	/ops/merchant-plan-purchase/evidence	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/evidence
+POST	/ops/merchant-plan-purchase/evidence/content	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/evidence/content
+GET	/ops/merchant-plan-purchase/evidence/url	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/evidence/url
+POST	/ops/merchant-plan-purchase/recover	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/recover
+GET	/ops/order/cancel-impact	/ops/orders/{orderNo}/cancel-impact
+GET	/ops/order/detail	/ops/orders/{orderNo}
+POST	/ops/order/intervene	/ops/orders/{orderNo}/intervene
+GET	/ops/order/interventions	/ops/orders/{orderNo}/interventions
+POST	/ops/order/proxy-cancel	/ops/orders/{orderNo}/proxy-cancel
+GET	/ops/orders/parent	/ops/orders/parent/{parentNo}
+POST	/ops/quote/breach	/ops/quotes/{quoteNo}/breach
+POST	/ops/quote/price	/ops/quotes/{quoteNo}/price
+
+# ── 评价与客服
+POST	/biz/review/appeal	/biz/review/{reviewNo}/appeal
+GET	/biz/review/detail	/biz/review/{reviewNo}
+POST	/biz/review/reply	/biz/review/{reviewNo}/reply
+POST	/mp/review/like	/mp/review/{reviewNo}/like
+GET	/mp/ticket/detail	/mp/ticket/{ticketNo}
+POST	/ops/contents/question/answer	/ops/contents/questions/{questionNo}/answer
+POST	/ops/contents/question/hide	/ops/contents/questions/{questionNo}/hide
+POST	/ops/faq/published	/ops/faqs/{faqNo}/published
+POST	/ops/review-appeal/decide	/ops/review-appeals/{appealNo}/decide
+POST	/ops/review/decide	/ops/reviews/{reviewNo}/decide
+POST	/ops/ticket/assign	/ops/tickets/{ticketNo}/assign
+POST	/ops/ticket/close	/ops/tickets/{ticketNo}/close
+GET	/ops/ticket/diagnostics	/ops/tickets/{ticketNo}/diagnostics
+POST	/ops/ticket/proxy-actions	/ops/tickets/{ticketNo}/proxy-actions
+POST	/ops/ticket/reply	/ops/tickets/{ticketNo}/reply
+
+# ── 门店
+GET	/biz/merchant/store-claim	/biz/merchant/store-claims/{claimNo}
+POST	/biz/merchant/store-claim/resume	/biz/merchant/store-claims/{claimNo}/resume
+GET	/biz/merchant/store-claims/by-request	/biz/merchant/store-claims/by-request/{requestNo}
+GET	/biz/store/end-access	/biz/stores/{storeNo}/end-access
+POST	/biz/store/mall/offline/upgrade-quotes	/biz/stores/{storeNo}/mall/offline/upgrade-quotes
+POST	/biz/store/mall/upgrade-quotes	/biz/stores/{storeNo}/mall/upgrade-quotes
+GET	/biz/store/offline-sale	/biz/store/{storeNo}/offline-sale
+POST	/biz/store/offline-sale/revoke	/biz/store/{storeNo}/offline-sale/{docNo}/revoke
+GET	/biz/store/operating-context	/biz/stores/{storeNo}/operating-context
+GET	/biz/store/pos/access	/biz/stores/{storeNo}/pos/access
+GET	/biz/store/receivable	/biz/stores/{storeNo}/receivables/{bizNo}
+GET	/biz/store/sell-rules	/biz/store/{storeNo}/sell-rules
+POST	/biz/store/sell-rules	/biz/store/{storeNo}/sell-rules	PUT
+GET	/biz/store/ship-setting	/biz/store/{storeNo}/ship-setting
+GET	/mp/community/detail	/mp/community/{communityNo}
+GET	/mp/merchant/acode	/mp/merchant/{merchantNo}/acode
+GET	/mp/merchant/detail	/mp/merchant/{merchantNo}
+GET	/mp/merchant/score	/mp/merchant/{merchantNo}/score
+GET	/mp/store	/mp/store/{storeNo}
+GET	/mp/store/acode	/mp/store/{storeNo}/acode
+POST	/mp/store/enter	/mp/store/{storeNo}/enter
+GET	/mp/store/frequent	/mp/store/{storeNo}/frequent
+POST	/mp/store/rebuy	/mp/store/{storeNo}/rebuy
+POST	/ops/community/archive	/ops/communities/{communityNo}/archive
+POST	/ops/community/fence	/ops/communities/{communityNo}/fence
+GET	/ops/community/fence-impact	/ops/communities/{communityNo}/fence-impact
+POST	/ops/community/open	/ops/communities/{communityNo}/open
+POST	/ops/community/region	/ops/communities/{communityNo}/region
+POST	/ops/community/unarchive	/ops/communities/{communityNo}/unarchive
+POST	/ops/merchant/apply/accept	/ops/merchant/apply/{applyNo}/accept
+POST	/ops/merchant/apply/audit	/ops/merchant/apply/{applyNo}/audit
+POST	/ops/region/rename	/ops/regions/{regionCode}/rename
+POST	/ops/region/toggle	/ops/regions/{regionCode}/toggle
+GET	/ops/store/operational-review	/ops/stores/{storeNo}/operational-review
+POST	/ops/store/operational-review/decide	/ops/stores/{storeNo}/operational-review/decide
+POST	/ops/store/operational-review/submit	/ops/stores/{storeNo}/operational-review/submit
+GET	/ops/store/subscription	/ops/stores/{storeNo}/subscription
+POST	/ops/store/subscription/source/revoke	/ops/stores/{storeNo}/subscription/sources/{sourceNo}/revoke
+
+# ── 预约与排班
+POST	/biz/appointment-slot/close	/biz/appointment-slots/{slotNo}/close
+GET	/biz/store/appointment-slots	/biz/stores/{storeNo}/appointment-slots
+POST	/biz/store/appointment-slots	/biz/stores/{storeNo}/appointment-slots
+GET	/mp/store/appointment-slots	/mp/stores/{storeNo}/appointment-slots
+GET	/ops/admission/deposit	/ops/admission/deposits/{merchantNo}
+GET	/ops/admission/deposit/txns	/ops/admission/deposits/{merchantNo}/txns
+POST	/ops/admission/deposit/txns	/ops/admission/deposits/{merchantNo}/txns
+GET	/ops/admission/pay-quota	/ops/admission/pay-quotas/{merchantNo}
+POST	/ops/admission/pay-quota/update	/ops/admission/pay-quotas/{merchantNo}	PUT
+POST	/ops/admission/policy/update	/ops/admission/policies/{legalForm}	PUT	legalForm
+POST	/ops/content-slot/schedule	/ops/content-slots/{slotNo}/schedule
+GET	/ops/person	/ops/persons/{personNo}
+POST	/ops/person/reveal-phone	/ops/persons/{personNo}/reveal-phone
+
+# ── 风控
+POST	/ops/blacklist/appeal	/ops/blacklists/{blackNo}/appeal
+POST	/ops/risk-event/decide	/ops/risk-events/{eventNo}/decide
+POST	/ops/risk-rule	/ops/risk-rules/{type}
+
+# ── 餐饮
+GET	/biz/x/food/batch	/biz/x/food/batches/{batchNo}
+POST	/biz/x/food/batch/business-returns	/biz/x/food/batches/{batchNo}/business-returns
+GET	/biz/x/food/batch/custody-receipts	/biz/x/food/batches/{batchNo}/custody-receipts
+GET	/biz/x/food/bottle-custody/detail	/biz/x/food/bottle-custody/{custodyNo}
+GET	/biz/x/food/bottle-custody/movements	/biz/x/food/bottle-custody/{custodyNo}/movements
+POST	/biz/x/food/bottle-custody/withdrawals	/biz/x/food/bottle-custody/{custodyNo}/withdrawals
+POST	/biz/x/food/bundle/definition	/biz/x/food/bundles/{skuNo}/definition	PUT
+POST	/biz/x/food/business-day/open	/biz/x/food/business-days/{date}:open
+GET	/biz/x/food/business-return	/biz/x/food/business-returns/{returnNo}
+GET	/biz/x/food/business-return/approval	/biz/x/food/business-returns/{returnNo}/approval
+POST	/biz/x/food/business-return/approve	/biz/x/food/business-returns/{returnNo}:approve
+POST	/biz/x/food/business-return/cancel	/biz/x/food/business-returns/{returnNo}:cancel
+POST	/biz/x/food/business-return/link-replacement	/biz/x/food/business-returns/{returnNo}:link-replacement
+GET	/biz/x/food/check	/biz/x/food/checks/{checkNo}
+GET	/biz/x/food/check/business-share-plan	/biz/x/food/checks/{checkNo}/business-share-plans/{planNo}
+POST	/biz/x/food/check/business-share-plan/cancel	/biz/x/food/checks/{checkNo}/business-share-plans/{planNo}:cancel
+POST	/biz/x/food/check/business-share-plan/confirm	/biz/x/food/checks/{checkNo}/business-share-plans/{planNo}:confirm
+POST	/biz/x/food/check/business-share-plans	/biz/x/food/checks/{checkNo}/business-share-plans
+GET	/biz/x/food/check/courses	/biz/x/food/checks/{checkNo}/courses
+POST	/biz/x/food/check/courses	/biz/x/food/checks/{checkNo}/courses
+GET	/biz/x/food/check/lines	/biz/x/food/checks/{checkNo}/lines
+GET	/biz/x/food/check/tender	/biz/x/food/checks/{checkNo}/tender
+GET	/biz/x/food/close	/biz/x/food/closes/{closeNo}
+POST	/biz/x/food/close/exception/approve-carry	/biz/x/food/closes/{closeNo}/exceptions/{exceptionNo}:approve-carry
+POST	/biz/x/food/close/exception/propose-carry	/biz/x/food/closes/{closeNo}/exceptions/{exceptionNo}:propose-carry
+GET	/biz/x/food/close/exceptions	/biz/x/food/closes/{closeNo}/exceptions
+POST	/biz/x/food/config-revision/republish	/biz/x/food/config-revisions/{revisionNo}:republish
+POST	/biz/x/food/course/act	/biz/x/food/courses/{courseNo}:act
+POST	/biz/x/food/course/fire	/biz/x/food/courses/{courseNo}:fire
+POST	/biz/x/food/device/stations	/biz/x/food/devices/{deviceNo}/stations	PUT
+POST	/biz/x/food/device/status	/biz/x/food/devices/{deviceNo}:status
+POST	/biz/x/food/device/voice/acknowledge	/biz/x/food/devices/{deviceNo}/voice:acknowledge
+POST	/biz/x/food/device/voice/claim	/biz/x/food/devices/{deviceNo}/voice:claim
+GET	/biz/x/food/menu-channel-binding	/biz/x/food/menu-channel-bindings/{bindingNo}
+POST	/biz/x/food/menu-channel-binding/update	/biz/x/food/menu-channel-bindings/{bindingNo}	PUT
+POST	/biz/x/food/menus/definition	/biz/x/food/menus/{menuNo}/definition	PUT
+POST	/biz/x/food/menus/disable	/biz/x/food/menus/{menuNo}:disable
+POST	/biz/x/food/menus/update	/biz/x/food/menus/{menuNo}	PUT
+POST	/biz/x/food/modifier/publish	/biz/x/food/modifiers/{modifierNo}:publish
+POST	/biz/x/food/modifier/update	/biz/x/food/modifiers/{modifierNo}	PUT
+GET	/biz/x/food/operating-report	/biz/x/food/operating-reports/{view}
+GET	/biz/x/food/operating-reports/export	/biz/x/food/operating-reports/exports/{exportNo}
+GET	/biz/x/food/operating-reports/export/download	/biz/x/food/operating-reports/exports/{exportNo}/download
+POST	/biz/x/food/option-group/items	/biz/x/food/option-groups/{groupNo}/items	PUT
+GET	/biz/x/food/production-event	/biz/x/food/production-events/{eventNo}
+POST	/biz/x/food/production-event/consume	/biz/x/food/production-events/{eventNo}:consume
+POST	/biz/x/food/production-event/reverse	/biz/x/food/production-events/{eventNo}:reverse
+POST	/biz/x/food/production-task/adjust	/biz/x/food/production-tasks/{taskNo}:adjust
+GET	/biz/x/food/queue-ticket	/biz/x/food/queue-tickets/{ticketNo}
+POST	/biz/x/food/queue-ticket/call	/biz/x/food/queue-tickets/{ticketNo}:call
+POST	/biz/x/food/queue-ticket/cancel	/biz/x/food/queue-tickets/{ticketNo}:cancel
+POST	/biz/x/food/queue-ticket/no-show	/biz/x/food/queue-tickets/{ticketNo}:no-show
+POST	/biz/x/food/queue-ticket/recover-seating	/biz/x/food/queue-tickets/{ticketNo}:recover-seating
+POST	/biz/x/food/queue-ticket/seat	/biz/x/food/queue-tickets/{ticketNo}:seat
+GET	/biz/x/food/quote	/biz/x/food/quotes/{quoteNo}
+POST	/biz/x/food/quote/confirm	/biz/x/food/quotes/{quoteNo}:confirm
+GET	/biz/x/food/recipe	/biz/x/food/recipes/{recipeNo}
+POST	/biz/x/food/recipe/definition	/biz/x/food/recipes/{recipeNo}/definition	PUT
+POST	/biz/x/food/recipe/publish	/biz/x/food/recipes/{recipeNo}:publish
+GET	/biz/x/food/reservation	/biz/x/food/reservations/{reservationNo}
+POST	/biz/x/food/reservation/arrive	/biz/x/food/reservations/{reservationNo}:arrive
+POST	/biz/x/food/reservation/cancel	/biz/x/food/reservations/{reservationNo}:cancel
+POST	/biz/x/food/reservation/change	/biz/x/food/reservations/{reservationNo}:change
+POST	/biz/x/food/reservation/no-show	/biz/x/food/reservations/{reservationNo}:no-show
+GET	/biz/x/food/return	/biz/x/food/returns/{returnNo}
+GET	/biz/x/food/return/kitchen	/biz/x/food/returns/{returnNo}/kitchen
+POST	/biz/x/food/return/kitchen	/biz/x/food/returns/{returnNo}/kitchen
+GET	/biz/x/food/settlement	/biz/x/food/settlements/{settlementNo}
+GET	/biz/x/food/station/runtime	/biz/x/food/stations/{stationNo}/runtime
+POST	/biz/x/food/station/runtime	/biz/x/food/stations/{stationNo}/runtime
+GET	/biz/x/food/store/batches	/biz/x/food/stores/{storeNo}/batches
+GET	/biz/x/food/store/bundle	/biz/x/food/stores/{storeNo}/bundles/{configNo}
+POST	/biz/x/food/store/bundle/publish	/biz/x/food/stores/{storeNo}/bundles/{configNo}:publish
+GET	/biz/x/food/store/bundles	/biz/x/food/stores/{storeNo}/bundles
+POST	/biz/x/food/store/bundles	/biz/x/food/stores/{storeNo}/bundles
+POST	/biz/x/food/store/calendar/update	/biz/x/food/stores/{storeNo}/calendar/{localDate}	PUT
+GET	/biz/x/food/store/catalog	/biz/x/food/stores/{storeNo}/catalog
+GET	/biz/x/food/store/checks	/biz/x/food/stores/{storeNo}/checks
+GET	/biz/x/food/store/dish	/biz/x/food/stores/{storeNo}/dishes/{goodsNo}
+POST	/biz/x/food/store/dish/update	/biz/x/food/stores/{storeNo}/dishes/{goodsNo}	PUT
+GET	/biz/x/food/store/dishes	/biz/x/food/stores/{storeNo}/dishes
+GET	/biz/x/food/store/kitchen/tasks	/biz/x/food/stores/{storeNo}/kitchen/tasks
+GET	/biz/x/food/store/menu-channel-bindings	/biz/x/food/stores/{storeNo}/menu-channel-bindings
+POST	/biz/x/food/store/menu-channel-bindings	/biz/x/food/stores/{storeNo}/menu-channel-bindings
+GET	/biz/x/food/store/menus	/biz/x/food/stores/{storeNo}/menus
+POST	/biz/x/food/store/menus	/biz/x/food/stores/{storeNo}/menus
+GET	/biz/x/food/store/menus/detail	/biz/x/food/stores/{storeNo}/menus/{configNo}
+POST	/biz/x/food/store/menus/publish	/biz/x/food/stores/{storeNo}/menus/{configNo}:publish
+GET	/biz/x/food/store/modifiers	/biz/x/food/stores/{storeNo}/modifiers
+POST	/biz/x/food/store/modifiers	/biz/x/food/stores/{storeNo}/modifiers
+GET	/biz/x/food/store/option-group	/biz/x/food/stores/{storeNo}/option-groups/{configNo}
+POST	/biz/x/food/store/option-group/publish	/biz/x/food/stores/{storeNo}/option-groups/{configNo}:publish
+GET	/biz/x/food/store/option-groups	/biz/x/food/stores/{storeNo}/option-groups
+POST	/biz/x/food/store/option-groups	/biz/x/food/stores/{storeNo}/option-groups
+GET	/biz/x/food/store/policy	/biz/x/food/stores/{storeNo}/policy
+GET	/biz/x/food/store/production-consumptions	/biz/x/food/stores/{storeNo}/production-consumptions
+GET	/biz/x/food/store/production-pending	/biz/x/food/stores/{storeNo}/production-pending
+POST	/biz/x/food/store/quotes	/biz/x/food/stores/{storeNo}/quotes
+GET	/biz/x/food/store/recipes	/biz/x/food/stores/{storeNo}/recipes
+POST	/biz/x/food/store/recipes	/biz/x/food/stores/{storeNo}/recipes
+GET	/biz/x/food/store/reservations	/biz/x/food/stores/{storeNo}/reservations
+POST	/biz/x/food/store/reservations	/biz/x/food/stores/{storeNo}/reservations
+GET	/biz/x/food/store/sales-restrictions	/biz/x/food/stores/{storeNo}/sales-restrictions
+POST	/biz/x/food/store/sales-restrictions	/biz/x/food/stores/{storeNo}/sales-restrictions
+GET	/biz/x/food/store/sku-route	/biz/x/food/stores/{storeNo}/sku-routes/{skuNo}
+POST	/biz/x/food/store/sku-route/update	/biz/x/food/stores/{storeNo}/sku-routes/{skuNo}	PUT
+GET	/biz/x/food/store/station	/biz/x/food/stores/{storeNo}/stations/{configNo}
+POST	/biz/x/food/store/station/publish	/biz/x/food/stores/{storeNo}/stations/{configNo}:publish
+POST	/biz/x/food/store/station/update	/biz/x/food/stores/{storeNo}/stations/{configNo}	PUT
+GET	/biz/x/food/store/stations	/biz/x/food/stores/{storeNo}/stations
+POST	/biz/x/food/store/stations	/biz/x/food/stores/{storeNo}/stations
+GET	/biz/x/food/store/table-areas	/biz/x/food/stores/{storeNo}/table-areas
+GET	/biz/x/food/store/tables	/biz/x/food/stores/{storeNo}/tables
+GET	/biz/x/food/task/events	/biz/x/food/tasks/{taskNo}/events
+POST	/biz/x/food/task/fire	/biz/x/food/tasks/{taskNo}:fire
+POST	/biz/x/food/task/hold	/biz/x/food/tasks/{taskNo}:hold
+POST	/biz/x/food/task/loss	/biz/x/food/tasks/{taskNo}:loss
+POST	/biz/x/food/task/ready	/biz/x/food/tasks/{taskNo}:ready
+POST	/biz/x/food/task/remake	/biz/x/food/tasks/{taskNo}:remake
+POST	/biz/x/food/task/serve	/biz/x/food/tasks/{taskNo}:serve
+POST	/biz/x/food/task/start	/biz/x/food/tasks/{taskNo}:start
+POST	/biz/x/food/task/urge	/biz/x/food/tasks/{taskNo}:urge
+POST	/biz/x/food/task/void	/biz/x/food/tasks/{taskNo}:void
+POST	/mp/x/food/batch/settlements	/mp/x/food/batches/{batchNo}/settlements
+GET	/mp/x/food/quote	/mp/x/food/quotes/{quoteNo}
+POST	/mp/x/food/quote/confirm	/mp/x/food/quotes/{quoteNo}:confirm
+GET	/mp/x/food/return	/mp/x/food/returns/{returnNo}
+POST	/mp/x/food/return/cancel	/mp/x/food/returns/{returnNo}:cancel
+GET	/mp/x/food/settlement	/mp/x/food/settlements/{settlementNo}
+POST	/mp/x/food/settlement/cancel	/mp/x/food/settlements/{settlementNo}:cancel
+POST	/mp/x/food/settlement/finalize	/mp/x/food/settlements/{settlementNo}:finalize
+POST	/mp/x/food/settlement/pay	/mp/x/food/settlements/{settlementNo}:pay
+POST	/mp/x/food/store/offline-drafts/capture	/mp/x/food/stores/{storeNo}/offline-drafts/capture
+POST	/mp/x/food/store/offline-drafts/challenge	/mp/x/food/stores/{storeNo}/offline-drafts/challenge
+POST	/mp/x/food/store/offline-drafts/enroll	/mp/x/food/stores/{storeNo}/offline-drafts/enroll
+POST	/mp/x/food/store/offline-drafts/lease	/mp/x/food/stores/{storeNo}/offline-drafts/lease
+POST	/mp/x/food/store/offline-drafts/replay	/mp/x/food/stores/{storeNo}/offline-drafts/replay
+POST	/mp/x/food/store/offline-drafts/state	/mp/x/food/stores/{storeNo}/offline-drafts/state
+POST	/mp/x/food/store/quotes	/mp/x/food/stores/{storeNo}/quotes
+POST	/mp/x/food/store/returns	/mp/x/food/stores/{storeNo}/returns
+
+# ── 零售：方法合规（TDD-零售接口方法合规 §2）。只追加：PUT 固定 URL 的 POST 写法、守卫判权的 3 个只改方法、POST 查询的 GET 写法
+POST	/biz/activity/status/update	/biz/activities/{activityNo}/status	PUT
+POST	/biz/coupon/status/update	/biz/coupons/{couponNo}/status	PUT
+POST	/biz/goods/skus/pricing-policy/update	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy	PUT
+POST	/biz/inventory/count/lines/update	/biz/inventory/counts/{countNo}/lines	PUT
+POST	/biz/member-tag/update	/biz/member-tags/{tagNo}	PUT
+POST	/biz/auth/pos-pin/update	/biz/auth/pos-pin	PUT
+POST	/biz/auth/pos-pin/policy/update	/biz/auth/pos-pin/policy	PUT
+POST	/biz/auth/pos-pin/recovery/update	/biz/auth/pos-pin/recovery	PUT
+GET	/biz/store-order/terminal-payments	/biz/store-orders/{storeOrderNo}/terminal-payments
+GET	/biz/store-order/terminal-payment	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}
+GET	/biz/store-order/terminal-refund	/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}

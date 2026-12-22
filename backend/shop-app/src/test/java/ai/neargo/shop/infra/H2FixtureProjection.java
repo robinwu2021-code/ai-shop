@@ -203,9 +203,13 @@ public final class H2FixtureProjection {
     /**
      * 运行期主人已删、表还在旧库等 DDL 下线的条目：仍按描述文件把这些表排除出 H2，但不再有类可对。
      * 平台占用（V621）随平台预约引擎删除（TDD-美业预约收口行业库 B5），表由 §2.9 的 DDL 清理。
+     * 服务执行与库存留存（V604–V606）随旧美业交易链退役（ADR-072），描述文件移到 {@code backend/scripts/h2-retired-schema}。
      */
     private static final Set<String> RETIRED_OWNERS =
-            Set.of("ai.neargo.shop.merchant.booking.policy.ResourceOccupationSchemaVerifier");
+            Set.of("ai.neargo.shop.merchant.booking.policy.ResourceOccupationSchemaVerifier",
+                    "ai.neargo.shop.trade.policy.ServiceExecutionSchemaVerifier",
+                    "ai.neargo.shop.product.policy.ExecutionStockRetentionSchemaVerifier",
+                    "ai.neargo.shop.invbridge.policy.ExecutionRetentionRouteSchemaVerifier");
 
     private static boolean present(String className) {
         try {

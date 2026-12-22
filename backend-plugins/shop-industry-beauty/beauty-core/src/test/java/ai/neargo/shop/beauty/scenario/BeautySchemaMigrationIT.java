@@ -1,6 +1,5 @@
 package ai.neargo.shop.beauty.scenario;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.neargo.shop.beauty.config.BeautyProperties;
 import ai.neargo.shop.beauty.config.BeautySchemaCheck;
-import ai.neargo.shop.beauty.policy.ServiceExecutionSchemaVerifier;
 import com.mysql.cj.jdbc.MysqlDataSource;
 
 import org.flywaydb.core.Flyway;
@@ -16,11 +14,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.lang.reflect.InvocationTargetException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import javax.sql.DataSource;
 
@@ -272,11 +268,11 @@ class BeautySchemaMigrationIT {
         industryTablesWithoutBeauty();
         var ready = BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
-        assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1"), history());
+        assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1", "3:SQL:1"), history());
         // 再跑一次是空操作；只核对也通过
         BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, BeautySchemaCheck.verify(industrySource).version());
-        assertEquals(3, history().size());
+        assertEquals(4, history().size());
         // 与按设计 DDL（测试夹具 V1 + 触发器补充）建的库同一形态：设计 DDL 只是目标文档，形态以迁移为准、两者不许漂移
         var flywayShape = beautyShape(industrySource);
         isolatedDatabase();
@@ -298,7 +294,7 @@ class BeautySchemaMigrationIT {
         assertTrue(refused.getMessage().contains("bty_service_submission"), refused.getMessage());
         var ready = BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
-        assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1"), history());
+        assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1", "3:SQL:1"), history());
         assertEquals(1, count(industrySource, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
                 + " AND table_name='bty_service_submission' AND column_name='trade_state'"));
     }
@@ -337,28 +333,17 @@ class BeautySchemaMigrationIT {
         assertTrue(failure.getMessage().contains("bty_work_order"), failure.getMessage());
     }
 
+    /** 旧结账的三张表停用：表还在不碍事，哪天删掉也不影响启动核对。 */
     @Test
-    void industryFenceStructureDamageIsCorrupt() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(SEPARATE_INDUSTRY, "结构只在独立的行业库核对");
-        for (String damage : new String[] {
-                "ALTER TABLE bty_service_execution_fence DROP INDEX uk_bsef_task",
-                "ALTER TABLE bty_service_execution_fence DROP CHECK ck_bsef_unit",
-                "ALTER TABLE bty_service_execution_fence DROP CHECK ck_bsef_json_execution_no,"
-                        + " ADD CONSTRAINT ck_bsef_json_execution_no CHECK (execution_no IS NOT NULL)",
-                "DROP TRIGGER trg_bsef_immutable",
-                "ALTER TABLE bty_service_execution_fence MODIFY intent_state varchar(32) CHARACTER SET utf8mb4"
-                        + " COLLATE utf8mb4_bin NOT NULL",
-                "ALTER TABLE bty_service_execution_fence MODIFY binding_json LONGTEXT CHARACTER SET utf8mb4"
-                        + " COLLATE utf8mb4_unicode_ci NOT NULL"}) {
-            isolatedDatabase();
-            initialize("migrate");
-            assertEquals(ServiceExecutionSchemaVerifier.Installation.INSTALLED,
-                    new ServiceExecutionSchemaVerifier(industrySource).installation(), damage);
-            try (var connection = industrySource.getConnection(); var statement = connection.createStatement()) {
-                statement.execute(damage);
+    void retiredCheckoutTablesAreNotRequired() throws SQLException {
+        initialize("migrate");
+        initialize("validate");
+        try (var connection = industryHandle().getConnection(); var statement = connection.createStatement()) {
+            for (String table : new String[] {"bty_service_execution_stock_intent", "bty_service_execution_fence",
+                    "bty_source_observation"}) {
+                statement.execute("DROP TABLE " + table);
             }
-            assertEquals(ServiceExecutionSchemaVerifier.Installation.CORRUPT,
-                    new ServiceExecutionSchemaVerifier(industrySource).installation(), damage);
         }
+        initialize("validate");
     }
 }

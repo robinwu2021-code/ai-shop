@@ -15,19 +15,18 @@ import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.api.biz.BizAppointmentController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
+import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderController;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.dto.PrepareServiceTaskReq;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
-import ai.neargo.shop.beauty.service.ServiceTaskPreparationService;
+import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,9 +43,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class BeautyNoIdPathTest {
     private final AppointmentService appointments = mock(AppointmentService.class);
     private final WorkOrderService workOrders = mock(WorkOrderService.class);
-    private final ServiceTaskPreparationService preparations = mock(ServiceTaskPreparationService.class);
     private final ServiceOperationQueryService operationReads = mock(ServiceOperationQueryService.class);
     private final ServiceOperationRecoveryService recoveries = mock(ServiceOperationRecoveryService.class);
+    private final ServiceSubmissionService submissions = mock(ServiceSubmissionService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -56,19 +55,15 @@ class BeautyNoIdPathTest {
                 "S", "store", "E", null, "ACTIVE", true, "", "", null, null, 0, 0)));
         beans.registerSingleton("appointments", appointments);
         beans.registerSingleton("workOrders", workOrders);
-        beans.registerSingleton("preparations", preparations);
         beans.registerSingleton("operationReads", operationReads);
         beans.registerSingleton("recoveries", recoveries);
+        beans.registerSingleton("submissions", submissions);
         beans.registerSingleton("directory", directory);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
-        var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
-        Method setter = BizWorkOrderController.class.getDeclaredMethod("setTaskPreparations",
-                org.springframework.beans.factory.ObjectProvider.class);
-        setter.setAccessible(true);
-        setter.invoke(workOrderController, beans.getBeanProvider(ServiceTaskPreparationService.class));
         mvc = MockMvcBuilders.standaloneSetup(
                         new BizAppointmentController(beans.getBeanProvider(AppointmentService.class), stores),
-                        workOrderController,
+                        new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores),
+                        new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
                         new BizServiceOperationController(beans.getBeanProvider(ServiceOperationQueryService.class),
                                 beans.getBeanProvider(ServiceOperationRecoveryService.class), stores))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
@@ -93,12 +88,6 @@ class BeautyNoIdPathTest {
                 "{\"appointmentNo\":\"A1\",\"expectedRevision\":3,\"reason\":\"客人改期\"}"))
                 .andExpect(status().isOk());
         verify(appointments).cancelAppointment("E", "S", "U", "A1", new CancelAppointmentReq(3L, "客人改期"), "K1");
-
-        perform(json("/biz/x/beauty/work-order/task-preparations",
-                "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"expectedTaskRevision\":0,"
-                        + "\"expectedBindingRevision\":1,\"expectedScopeRevision\":1}"))
-                .andExpect(status().isOk());
-        verify(preparations).prepareTask("E", "S", "U", "W1", "T1", new PrepareServiceTaskReq(0, 1, 1), "K1");
 
         perform(json("/biz/x/beauty/operation/recoveries", "{\"operationNo\":\"O1\"}")).andExpect(status().isOk());
         verify(recoveries).recoverOperation("E", "S", "U", "O1");
@@ -137,6 +126,16 @@ class BeautyNoIdPathTest {
                 .andExpect(status().isNotFound());
         perform(get("/biz/x/beauty/operations/O1")).andExpect(status().isNotFound());
         verifyNoInteractions(appointments, operationReads);
+    }
+
+    /** 旧结账退场时一并去掉的两条端点（TDD-美业与零售隔离 任务 A）。 */
+    @Test void retired_checkout_paths_are_gone() throws Exception {
+        perform(json("/biz/x/beauty/work-order/task-preparations", "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\"}"))
+                .andExpect(status().isNotFound());
+        perform(json("/biz/x/beauty/service-submission/recovery-requests",
+                "{\"submissionNo\":\"SUB\",\"expectedRevision\":1,\"reason\":\"r\"}"))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(workOrders, submissions);
     }
 
     private static RequestBuilder json(String path, String body) {

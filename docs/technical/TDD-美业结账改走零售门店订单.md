@@ -45,10 +45,10 @@
 | AC4 | Given 付款事件丢了，When 技师开工，Then 开工先向零售查一次订单，已付则正常开工 | `ServiceTaskWorkflowServiceImpl#requireStartable` → `IndustryStoreOrderPort.get` |
 | AC5 | Given 订单未付，When 技师开工，Then 拒绝，业务码 10409、明细 `TRADE_ORDER_UNPAID`（BTY-H02：合法付款后开工） | `requireStartable` |
 | AC6 | Given 订单被取消，When 收到 `STORE_ORDER_CANCELLED`，Then 绑定它的未开工任务回到未结，可以再送审 | `StoreSaleCheckout#onCancelled`；任务 `binding_revision` 前进到无绑定的新版本 |
-| AC7 | Given 已付未开工，When 全额退款（`STORE_ORDER_REFUNDED`，`full=true`），Then 未开工任务作废、资源释放；工单无剩余任务时预约取消（BTY-N02） | `StoreSaleCheckout#onRefunded` → 现有作废与资源释放 |
+| AC7 | Given 已付未开工，When 全额退款（`STORE_ORDER_REFUNDED`，`full=true`），Then 未开工任务作废、资源释放；工单无剩余任务时预约取消、工单作废（BTY-N02） | `StoreSaleCheckout#onRefunded` → 现有作废与资源释放 |
 | AC8 | Given 工单挂着门店订单，When 看账单，Then 每张订单显示应收、已收、状态（取自零售）；GET 不写库（BTY-I04） | `WorkOrderBillServiceImpl` 新分支 |
 | AC9 | Given 建单调用结果未知，When 恢复任务或同键重送，Then 用同一 `clientOrderNo` 再调，零售送回原单，不重复建单（BTY-I05） | `StoreSaleCheckout#recover`；`BeautyStoreSaleRecoveryJob` |
-| AC10 | Given V4 旧单（`MANUAL_OFFLINE`），When 它们收款、开工、退款，Then 仍走原链路直到结清，不受新链路影响 | 开工闸门按绑定的 `admission_kind` 分流；宿主旧消费者对无准入行的单直接跳过（`ManualServiceAdmissionServiceImpl:709-715,741-746`） |
+| AC10 | Given V4 旧单（`MANUAL_OFFLINE`），When 它们收款、开工、退款，Then 仍走原链路直到结清，不受新链路影响。**2026-12-22 作废**：旧路已从插件删除，旧单开工回 `TRADE_ORDER_UNPAID`，见 §2「旧路退场」 | 开工闸门按绑定的 `admission_kind` 分流；宿主旧消费者对无准入行的单直接跳过（`ManualServiceAdmissionServiceImpl:709-715,741-746`） |
 | AC11 | Given Pocket 结账，When 前台点结账，Then 只调一次 `service-submissions` 拿到门店订单号，再进通用收款页；不再调 `counter-quote/acceptances`、`/orders` | Pocket `RemoteBeauty.kt` |
 | AC12 | Given 顾客已登录 H5，When 预约时选 `payTiming=ONLINE` 且预约确认，Then 美业建一张挂在该预约上的门店销售单（买家 = 顾客本人，门店价），预约详情可见应付与付款状态（C 端预约、BTY-I01） | `AppointmentServiceImpl` 建约提交后 → `StoreSaleCheckout#placeForAppointment`；送审行 `action=APPOINTMENT_PREPAY`、`appointment_no` |
 | AC13 | Given 预约有未付的门店单，When 顾客点「去付款」，Then 拿到 near-pay 付款链接；同一请求键重放回同一条，新键换一组（旧的作废）（BTY-I02） | `POST /mp/x/beauty/appointments/{appointmentNo}/payments` → `StoreOrderCollectionPort.link` |
@@ -114,7 +114,7 @@
 | `POST /biz/x/beauty/work-order/task-preparations` | 对 `STORE_SALE` 绑定的任务回 409 `NOT_REQUIRED`；旧单不变 |
 | `POST /mp/x/beauty/appointments` | 请求加 `payTiming`：`ONLINE` 或 `AT_STORE`（缺省 `AT_STORE`，即现在的行为）；`ONLINE` 要求已登录会员。响应加 `payment`（见下） |
 | `GET /mp/x/beauty/appointments/{appointmentNo}`、`GET /mp/x/beauty/appointments` | 响应加 `payment{storeOrderNo, tradeState, currency, dueMinor, paidMinor}`；没有门店单时为 null |
-| `POST /mp/x/beauty/appointments/{appointmentNo}/payments`（新） | 要 `Idempotency-Key`。没建单先建（同 AC12，幂等），再要付款链接；回 `{storeOrderNo, payUrl, expireAt}`。已付回 409 `ALREADY_PAID` |
+| `POST /mp/x/beauty/appointment/payments`（新） | body `{appointmentNo}`；要 `Idempotency-Key`。没建单先建（同 AC12，幂等），再要付款链接；回 `{storeOrderNo, payUrl, expireAt}`。已付回 409 `ALREADY_PAID` |
 | `POST /mp/x/beauty/appointments/{appointmentNo}/changes`、`/cancellations` | 挂着已付门店单时：改时间、改技师照常；改项目或取消回 409 `APPOINTMENT_PAID_CONTACT_STORE`。未付的按 AC16 取消旧单 |
 | `GET /biz/x/beauty/appointments/{appointmentNo}`（Pocket 预约详情） | 同样带 `payment`，前台到店前就能看到是否已线上付 |
 
@@ -164,6 +164,47 @@ ALTER TABLE bty_service_submission
 送审行的 `action` 新增 `APPOINTMENT_PREPAY`（一个预约最多一行未取消的）。状态取值走枚举常量（`BtyServiceSubmission.TradeState`、`Action`），代码与注解 SQL 不写字面量。
 
 **权限码、配置**：无新增。**i18n**：见评审修订 R15。`TRADE_ORDER_UNPAID`、`NOT_REQUIRED` 是 10409 的明细串，与现有 `EXECUTION_NOT_PREPARED` 同一用法。
+
+### 旧路退场（2026-12-22，`TDD-美业与零售隔离.md` 任务 A）
+
+插件里只剩零售门店订单一条路。下面以本节为准，前文「旧单不变」「按 `admission_kind` 分流」的说法作废。
+
+**删除的端点**
+
+| 端点 | 说明 |
+|---|---|
+| `POST /biz/x/beauty/work-order/task-preparations` | 开工不再需要准备 |
+| `POST /biz/x/beauty/service-submission/recovery-requests` | 门店订单由 `beauty-store-sale-recovery` 任务自动补齐 |
+| 内部 `ServiceExecutionSourceInternalApi`（两个动作）、`/internal/beauty/task-preparations/prepare`、`/internal/beauty/reception/requestSubmissionRecovery`、`/internal/beauty/reception/recoverPending` | 只服务旧路；任务 `beauty-service-execution-recovery` 一并删除 |
+
+**出入参变化**
+
+| 端点 | 变化 |
+|---|---|
+| `POST …/work-order/service-submissions` | `source.mode` 只收 `STORE_SALE`，`counterCustomer` 必填；`activityChoices`、`lines` 可以不带，带了必须为空。`customerRef`、`payMode`、`couponNo`、`remark`、`checkoutOperationNo`、`subOrderNo`、`sourceRevision`、`sourceHash` 不再接受 |
+| `GET …/service-submission` 及上一条的响应 | 去掉 `checkoutOperationNo`、`quote`、`orderNo`、`subOrderNo`、`source`、`counterQuote`；交易信息只看 `storeOrder` |
+| `GET …/work-order/bill` | 来源去掉 `receipts`、`observation`、`manualReceipt`、`manualDeclaredMinor`；币别合计去掉 `manualDeclaredMinor`、`manualRefundedMinor` |
+| `GET …/operation`、`POST …/operation/recoveries` | 响应去掉 `taskPreparation`；不再处理开工准备与旧送审 |
+| `POST …/work-order/task-starts` | 任务当前绑定不是已付的门店订单，一律 10409 + `TRADE_ORDER_UNPAID`；`EXECUTION_NOT_PREPARED` 不再出现 |
+
+Pocket 分支 `origin/beauty-store-sale-checkout` 已核对：没有调用被删的端点，送审请求体与上表相容，读到的已删字段都按可空处理。
+
+**旧单（`MANUAL_OFFLINE`、`LEGACY_FUNDED` 绑定）在新代码里的样子**：账单不列它为来源，标 `SOURCE_INCOMPLETE`、合计不给数；送审详情回 404；开工回 `TRADE_ORDER_UNPAID`，也不能重新送审，只能作废。换包前要核一次库里有没有未结旧单。
+
+**停用、不删的表和列**（V1/V2 不改；列都可空，新行不写）
+
+| 对象 | 内容 |
+|---|---|
+| 表 | `bty_source_observation`、`bty_service_execution_fence`、`bty_service_execution_stock_intent` |
+| `bty_trade_binding` | `source_revision`、`source_snapshot_hash`、`customer_kind`、`guest_no`、`identity_revision`、`buyer_no`、`manual_source_revision`、`manual_source_hash` |
+| `bty_source_allocation_guard` | `source_revision`、`source_hash`、`customer_kind`、`guest_no`、`identity_revision`、`buyer_no`、`manual_source_revision`、`manual_source_hash` |
+| `bty_service_submission` | `next_retry_at` |
+
+启动列校验不再要求这三张表，有没有都能启动（`BeautySchemaMigrationIT#retiredCheckoutTablesAreNotRequired`）。插件能引用哪些零售端口由 `BeautyArchitectureTest` 的类名白名单守住。
+
+开工时先向零售查付款，再核一次本人关联（原来顺序相反，查询期间解除关联仍能开工；`ServiceTaskWorkflowIT#currentLinkIsRepeatedAfterAskingRetail`）。
+
+验证（2026-12-22，本机 MySQL）：插件单测 254 条全过；IT 270 条，只剩既有失败 `BeautyStandaloneEndToEndIT`（基线同因：缺 `SqlSessionFactory`）。宿主测试没有跑。
 
 ### 评审修订（2026-12-21，独立审查 15 条，以本节为准）
 
@@ -223,13 +264,13 @@ H5 顾客预约（选线上付）：预约即建单 → 付款链接 → 到店�
 4. **付款结果**：消费者只认 `caller=BEAUTY`，按 `store_order_no` 找送审行，找不到（旧单）直接忽略。只前进不后退：`AWAITING_PAYMENT→PAID→REFUNDED`，`AWAITING_PAYMENT→CANCELLED`；重复事件幂等。
 5. **开工闸门**：任务当前绑定是 `STORE_SALE` → 送审行 `trade_state=PAID` 才放行；不是 `PAID` 先调一次 `IndustryStoreOrderPort.get` 刷新再判。绑定是旧的 `MANUAL_OFFLINE` → 走原 `requirePrepared`。
 6. **取消**：绑定该单、未开工的任务把 `binding_revision` 推到一个没有绑定行的新版本（视为未结），可再送审；`firstBinding()` 的条件从 `binding_revision==0` 放宽为「当前版本没有绑定行」。
-7. **全额退款**：未开工任务走现有作废与资源释放；已开工的任务不动（部分退款、已做部分归售后，第二期）。
+7. **全额退款**：未开工任务作废，同时释放该预约项目的占用（全部作废、从没开过工则占用整单释放、预约取消、工单 `OPEN → VOIDED`；预约因占用不能释放而保持原状时，工单也不动）；其余任务都已完工的，工单随即服务完成；已开工的任务不动（部分退款、已做部分归售后，第二期）。
 8. **兜底**：`BeautyStoreSaleRecoveryJob` 扫 `trade_state ∈ {PLACING, UNKNOWN}` 超过 30 秒、以及 `AWAITING_PAYMENT` 超过 5 分钟的送审行，按规则 1 重调或 `get` 刷新。
 
 H5 预约（规则 1–8 照用，以下是补充）：
 
 9. **预约即建单**：`payTiming=ONLINE` 的建约事务提交后，事务外写预约送审行（`action=APPOINTMENT_PREPAY`、`appointment_no`、`work_order_no` 为空）并按规则 1、3 建单；建单失败不回滚预约（预约已占资源），送审行留 `UNKNOWN` 等恢复，H5「去付款」也会补建。**按预约项出行**（不按 SKU 合并）：`sourceBatchNo` = 「BTAP」+ 预约项号摘要，这样到店能按 `appointment_item_no` 对上。
-10. **付款链接**：`POST …/{appointmentNo}/payments` 先确保有单，再调 `StoreOrderCollectionPort.link`（`requestKey` = 顾客 + 预约 + 请求键的摘要，有效期 30 分钟）；零售那边同一订单同一时刻只有一笔收款尝试（ADR-071），顾客与柜台不会双收。
+10. **付款链接**：`POST …/appointment/payments` 先确保有单，再调 `StoreOrderCollectionPort.link`（`requestKey` = 顾客 + 预约 + 请求键的摘要，有效期 30 分钟）；零售那边同一订单同一时刻只有一笔收款尝试（ADR-071），顾客与柜台不会双收。
 11. **到店绑定**：开单事务提交后，若预约有未取消的预约送审行，按 `appointment_item_no` 把新任务绑到它（`bty_trade_binding`，`binding_revision 0→1`），送审行补记 `work_order_no`；对不上的任务保持未结、走柜台送审（规则 1）。已付即可开工；未付的柜台直接对这张单用通用收款。
 12. **预约逆向**：未付时改项目、取消、爽约 → `IndustryStoreOrderPort.cancel`，`CANCELLED`（改项目的按规则 9 再建一张）；已付时 H5 改项目、取消回 `APPOINTMENT_PAID_CONTACT_STORE`，门店在 Pocket 退款，`STORE_ORDER_REFUNDED`（`full=true`）且还没到店 → 取消预约、释放资源。
 
@@ -262,7 +303,7 @@ H5 预约（规则 1–8 照用，以下是补充）：
 | 修改 | Pocket `feature/beauty/.../RemoteBeauty.kt`（另一仓库） | 结账：`service-submissions(mode=STORE_SALE)` → 通用收款；删接受、下单、重送三步 |
 | 修改 | `backend/shop-base/.../spi/trade/IndustryStoreOrderPort.java`、`IndustryStoreOrderInternalApi.java`；`shop-core/.../IndustryStoreOrderPortImpl.java`；`shop-app/.../InternalIndustryStoreOrderEndpoint.java` | 加 `cancel`（委托 `StoreOrderService` 现有取消） |
 | 新增 | `backend/shop-base/.../spi/trade/StoreOrderCollectionPort.java`；`shop-gateway/.../paybridge/StoreOrderCollectionPortImpl.java` | 付款链接，委托 `StoreOrderCollectionService#collection(presentAs=LINK)` |
-| 修改 | `beauty-web/.../api/mp/MpAppointmentController.java`；`beauty-api/.../dto/*Appointment*` | `payTiming`、`payment`、新端点 `/{appointmentNo}/payments` |
+| 修改 | `beauty-web/.../api/mp/MpAppointmentController.java`；`beauty-api/.../dto/*Appointment*` | `payTiming`、`payment`、新端点 `/appointment/payments` |
 | 修改 | `beauty-core/.../service/impl/AppointmentServiceImpl.java`、`AppointmentChange.java` | 建约后建单（规则 9）、改约与取消的逆向（规则 12） |
 | 修改 | `beauty-core/.../service/impl/ReceptionCoordinator.java` | 开单提交后调 `StoreSaleCheckout#bindAppointmentOrder`（规则 11） |
 | 修改 | `checkout-h5/src/*`（美业预约页） | 预约选付款时点、预约详情显示应付与状态、「去付款」跳 near-pay 收银台；回到页面按预约详情刷新 |
@@ -332,7 +373,7 @@ S1 与 S2 互不依赖；S3 依赖两者；S4–S6 依赖 S3，彼此独立；S7
 | 已付已开工后全额退款 | 已做的服务被退钱，美业只作废未开工任务 | 已开工部分不自动处理，账单标出；售后（N53）第二期 |
 | 门店价变动发生在送审与建单之间 | 零售拒绝建单 | 送审回 `PRICE_CHANGED`，前台重送即可 |
 | 建单成功、回写行业库前进程中断 | 订单在零售、任务未绑定 | 送审行已是 `PLACING`；恢复任务用同一 `clientOrderNo` 取回原单再绑定（AC9） |
-| V4 旧单与新单并存 | 两套开工闸门 | 按绑定的 `admission_kind` 分流（AC10）；旧单结清后随第二期退役 |
+| V4 旧单与新单并存 | 两套开工闸门 | 2026-12-22 旧路已删，不再并存；换包前核对有没有未结旧单 |
 | H5 预约选线上付却一直不付 | 订单挂着 `WAIT_PAY`，资源照占 | **不自动取消**（12-21 用户定）：到店在柜台收同一张单；爽约时按规则 12 取消订单。付款链接过期后顾客可再点「去付款」换新链接 |
 | 已付预约顾客想取消 | H5 不能自助退 | 回 `APPOINTMENT_PAID_CONTACT_STORE`，由门店退款；自助退与违约扣款属 BTY-F06（P4） |
 | 链接付款与柜台收款同时发生 | 双收 | 零售收款尝试同单互斥（ADR-071 决策 2） |
@@ -351,7 +392,7 @@ S1 与 S2 互不依赖；S3 依赖两者；S4–S6 依赖 S3，彼此独立；S7
 | AC7 | `StoreSaleCheckoutIT#fullRefundVoidsUnstartedTasksAndReleasesResources` | |
 | AC8 | `WorkOrderBillServiceImplTest#storeSaleSourceReadsRetailWithoutWriting` | |
 | AC9 | `StoreSaleCheckoutIT#unknownPlacementRecoversSameOrder` | |
-| AC10 | `ServiceTaskStartGateIT#manualOfflineBindingStillRequiresPreparation` | |
+| AC10（已作废，见 §2「旧路退场」） | `ServiceTaskStartGateIT#taskWithoutStoreOrderNeverStarts`、`StoreSaleBillIT#legacyBindingKeepsTheBillIncomplete` | |
 | AC11 | Pocket 模拟器：送审 → 通用收款 → 技师开工，截图与请求日志 | |
 | AC12 | `StoreSaleCheckoutIT#onlineAppointmentCreatesStoreOrderForBuyer`、`#placementFailureKeepsAppointment` | |
 | AC13 | `StoreSaleCheckoutIT#paymentLinkReplaysSameKey`、`StoreOrderCollectionPortImplTest#delegatesToCollectionService` | |
@@ -379,9 +420,10 @@ S1 与 S2 互不依赖；S3 依赖两者；S4–S6 依赖 S3，彼此独立；S7
 **实现中发现、尚未处理**：
 
 1. **错误明细码没有翻译机制**：`BizException.of(CONFLICT, "TRADE_ORDER_UNPAID")` 的明细只作参数，`err.conflict` 文案没有占位符，三语文案（R15）无处挂；要做需另建「明细码 → 文案」机制。
-2. **退款作废后工单收尾**：部分任务已完工、其余因退款全部作废时，没有补「冻结范围、完工、结束占用」；全部作废后工单仍是 `OPEN`。要另定。
-3. 资源占用只能整单释放；部分任务作废时，占用等剩余任务完工后按原流程结束。
-4. **多项预约到店无法开工**（原有缺陷，与本改造无关）：占用引擎 `BeautyBookingService.start` 要求此刻落在冻结计划的每一段里，同一技师先后做两项时两段不重叠，必报 `ACTUAL_OUTSIDE_BOOKING`；单项预约正常。组合用例 `prepaidAppointmentArrivalShowsInBillWithUnusedLines` 按现状断言，引擎修好后改为断言开工成功。
+2. **退款作废后工单收尾**：部分任务已完工、其余因退款全部作废的，**已修**：作废的同时工单进入服务完成、占用收掉，之后能关单（`ServiceCompletion#finishIfSettled`，完工与退款共用；用例 `StoreSaleCheckoutIT#refundAfterTheRestIsDoneFinishesTheWorkOrder`）。从没开过工、全部作废的，**已修**：预约取消、占用释放，工单进入新状态 `VOIDED` 并冻结范围（`WorkOrderMapper.voidUnstarted`；没有预约的现场单同样作废；分几张单付的，退完最后一张才作废）。预约因占用不能释放而保持原状时，工单也停在 `OPEN`，只记日志，由门店处理（用例 `StoreSaleCheckoutIT#fullRefundVoidsUnstartedTasksAndReleasesResources`、`#refundingEverySaleOfAnUnstartedWalkInVoidsTheWorkOrder`、`#unstartedWorkOrderStaysWithItsAppointmentWhenTheHoldCannotBeReleased`）。退款时占用缺失或已不是当前的，退款照记、工单照常收尾，只记日志（`#refundIsRecordedEvenWhenTheHoldIsGone`）。
+3. 部分任务作废时占用不释放：**已修**，作废的项目立即释放自己的时段（用例 `StoreSaleCheckoutIT#voidedItemIsReleasedAtOnceWhileTheOtherIsInService`、`#voidingOneItemBeforeAnyStartLeavesTheOtherStartable`、`#voidingItemsOneByOneStillReleasesTheWholeBooking`）。
+4. 多项预约到店无法开工：**已修**（`a1a8584e8`）。占用引擎 `BeautyBookingService.start` 改为此刻落在冻结计划任一段内即可开工，段外与两段之间的空档仍回 `ACTUAL_OUTSIDE_BOOKING`。
+5. 占用范围过宽：**已修**（`0b70939ea`）。占用按预约项目开始和结束；前一项超时，后一项照常开工、预计结束顺延；作废的项目立即释放（见 3）。规则见 `TDD-美业服务执行开工完工.md` §4。
 
 **合并后整体验证**（v2 `33b94281d`，本机 MySQL）：后端零售相关 33 条全过；美业单元 303 条、IT 331 条，只剩已知的 `RemoteManualServiceAdmissionPortTest.preOrderSource…` 与 `BeautyStandaloneEndToEndIT`；餐饮 food-channel 42、food-api 51 全过；生成文档、界面清单、美业 API 设计闸门通过；SQL 可移植性闸门美业基线已清零（剩余命中全是改造前就有的文件）。美业 V1 基线去掉了表级 `COLLATE`（跟随餐饮先例），前提是它尚未在任何库上由 Flyway 执行。
 
@@ -394,3 +436,4 @@ S1 与 S2 互不依赖；S3 依赖两者；S4–S6 依赖 S3，彼此独立；S7
 | 2026-12-21 | 补 H5 顾客预约（AC12–AC17、规则 9–12、S9–S12、第三张图）。待定：选线上付但不付，是否限时自动取消预约 |
 | 2026-12-21 | 用户定：选线上付但不付**不自动取消预约**，到店柜台收同一张单，爽约时取消订单 |
 | 2026-12-21 | 评审后按 R1–R15 修订；用户定「审查完直接并行执行」，S1–S7、S9–S11 实现并合入 v2，验证结果见 §6 |
+| 2026-12-22 | 旧路从美业插件删除（隔离任务 A），契约变化见 §2「旧路退场」；宿主侧端口与实现由任务 B 删 |

@@ -196,7 +196,7 @@ public final class BookingMappers {
                 @Param("resource") String resource, @Param("from") LocalDateTime from,
                 @Param("quantity") int quantity);
 
-        /** 释放：计数必须等于桶内同状态未释放单元的合计才扣（平台同款自证）。 */
+        /** 释放：计数必须等于桶内同状态未释放单元的合计才扣（平台同款自证）；使用中的占用里没开始的项目仍是确认单元。 */
         @Update("""
                 <script>
                 UPDATE rsv_resource_bucket b SET
@@ -210,7 +210,8 @@ public final class BookingMappers {
                      JOIN rsv_booking h ON h.tenant_no=u.tenant_no AND h.entity_no=u.entity_no
                        AND h.store_no=u.store_no AND h.hold_no=u.hold_no AND h.deleted=0
                      WHERE u.tenant_no=b.tenant_no AND u.entity_no=b.entity_no AND u.resource_no=b.resource_no
-                       AND u.bucket_no=b.bucket_no AND u.deleted=0 AND u.status=#{status} AND h.status=#{status}
+                       AND u.bucket_no=b.bucket_no AND u.deleted=0 AND u.status=#{status}
+                       AND (h.status=#{status} OR u.status='CONFIRMED' AND h.status='IN_USE')
                        AND u.released_at IS NULL AND u.consumed_at IS NULL AND u.qty&gt;0)
                 </script>
                 """)
@@ -358,28 +359,37 @@ public final class BookingMappers {
                 @Param("hold") String hold);
 
         @Update("""
+                <script>
                 UPDATE rsv_booking_unit SET status='CONSUMED',consumed_at=#{at},version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                  AND source_line_ref IN
+                  <foreach collection="lines" item="line" open="(" separator="," close=")">#{line}</foreach>
                   AND status='CONFIRMED' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                </script>
                 """)
         int consume(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
-                @Param("hold") String hold, @Param("at") LocalDateTime at);
+                @Param("hold") String hold, @Param("lines") Collection<String> lines, @Param("at") LocalDateTime at);
 
         @Update("""
+                <script>
                 UPDATE rsv_booking_unit SET status='RELEASED', released_at=#{at}, version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                    AND source_line_ref IN
+                    <foreach collection="lines" item="line" open="(" separator="," close=")">#{line}</foreach>
                     AND status=#{status} AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                </script>
                 """)
         int release(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
-                @Param("hold") String hold, @Param("status") String status, @Param("at") LocalDateTime at);
+                @Param("hold") String hold, @Param("lines") Collection<String> lines, @Param("status") String status,
+                @Param("at") LocalDateTime at);
     }
 
     @InterceptorIgnore(dataPermission = "true")
     public interface SegmentMapper extends IndustryTableMapper<RsvBookingSegment> {
         @Select("""
                 <script>
-                SELECT s.resource_no,s.qty,s.actual_start_at,s.actual_end_at,s.cleaning_from,
-                       s.cleaning_completed_at,h.status AS booking_status
+                SELECT s.resource_no,s.qty,s.actual_start_at,s.actual_end_at,s.expected_end_at,s.cleaning_from,
+                       s.cleaning_completed_at,s.occupation_no AS hold_no,h.status AS booking_status
                 FROM rsv_booking_segment s LEFT JOIN rsv_booking h
                   ON h.tenant_no=s.tenant_no AND h.entity_no=s.entity_no
                   AND h.hold_no=s.occupation_no AND h.deleted=0

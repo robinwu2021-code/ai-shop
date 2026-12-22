@@ -382,7 +382,7 @@ export function ProductsTab({ c, canEdit, canPublish }: { c: MallCopy; canEdit: 
   );
 }
 
-/** 单个 SKU 版本的只读详情（GET /ops/biz-mall/sku-versions/{versionNo}） */
+/** 单个 SKU 版本的只读详情（GET /ops/biz-mall/sku-version） */
 function SkuVersionDrawer({ c, versionNo, onClose }: { c: MallCopy; versionNo: string | null; onClose: () => void }) {
   const q = useQuery({ queryKey: ["mall-sku-version", versionNo], queryFn: () => api.mallSkuVersion(versionNo!), enabled: !!versionNo });
   const d = q.data?.draft;
