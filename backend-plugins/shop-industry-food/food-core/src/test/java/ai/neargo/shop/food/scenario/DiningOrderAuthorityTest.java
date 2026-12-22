@@ -266,6 +266,25 @@ class DiningOrderAuthorityTest {
         assertThat(service.demandPlan(command, "ORDER", "SUB")).isEqualTo(plan);
     }
 
+    private Command prepay() {
+        return new Command(command.identity(), source, null, "Q", "a".repeat(64), Mode.PREPAY, null);
+    }
+
+    @Test
+    void prepaidRecipeDishReservesMaterialsWithTheSamePlanAsPostpay() {
+        publishedRecipe("3", "1", "0.1");
+        var plan = service.demandPlan(prepay(), "ORDER", "SUB");
+        assertThat(plan).isEqualTo(service.demandPlan(command, "ORDER", "SUB"));
+        assertThat(plan.branches()).singleElement()
+                .satisfies(branch -> assertThat(branch.kind()).isEqualTo("RECIPE_MATERIAL"));
+    }
+
+    @Test
+    void prepaidOrderWithoutAnyRecipeKeepsTheFinishedGoodsReservation() {
+        source(List.of(unit("SKU", "a", "MAIN", "2")), new MeasurementPolicy("EA", "COUNT", 0, null), null);
+        assertThat(service.demandPlan(prepay(), "ORDER", "SUB")).isNull();
+    }
+
     @Test
     void bundleContainerHasNoPhysicalDemandButIncludedChildDoes() {
         source(

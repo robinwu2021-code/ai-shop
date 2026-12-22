@@ -8,6 +8,7 @@ import ai.neargo.inventory.client.InventoryHostApi;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.invbridge.IndustryDemandPlans;
 import ai.neargo.shop.invbridge.InvMirrorEvent;
 import ai.neargo.shop.invbridge.InventoryLifecycleCommand;
 import ai.neargo.shop.invbridge.ReservationHoldTtl;
@@ -60,6 +61,12 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
     private final ReservationHoldTtl holdTtl;
     private final OutboxEventBus events;
     private final ObjectProvider<OriginalStockReturnPort> originalReturns;
+    private IndustryDemandPlans plans;
+
+    @Autowired(required = false)
+    void demandPlans(IndustryDemandPlans plans) {
+        this.plans = plans;
+    }
 
     @Autowired
     public RemoteInventoryStockPort(InventoryClient client, InventoryProductPort products, AfterSaleMapper afterSales,
@@ -113,6 +120,11 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
 
     @Override
     public void release(String lockNo) {
+        // 计划单没有到期清理兜底，关单事务里落命令、提交后送到服务，失败可重投
+        if (plans != null && plans.planned(lockNo)) {
+            events.publish(new InventoryLifecycleCommand(InvMirrorEvent.RELEASE, lockNo, List.of(), lockNo));
+            return;
+        }
         route.releaseByRef(lockNo);
     }
 
@@ -132,6 +144,7 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
 
     @Override
     public void allocatePaid(String lockNo) {
+        if (plans != null && plans.allocatePaid(lockNo)) return;
         route.allocatePaidByRef(lockNo);
     }
 

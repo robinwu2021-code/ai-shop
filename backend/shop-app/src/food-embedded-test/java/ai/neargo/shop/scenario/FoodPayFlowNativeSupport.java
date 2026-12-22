@@ -267,8 +267,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 String.class, storeOrder);
         host.deliver(event(root, "INV_MIRROR_ALLOCATE"), "inventory-lifecycle-svc");
         assertThat(FoodInventoryService.get().sql().queryForObject(
-                "SELECT status FROM inv_reservation WHERE external_ref=?", String.class, root))
-                .as("付清后锁定转为已分配，不会到期退回").isEqualTo("ALLOCATED");
+                "SELECT status FROM inv_demand_plan WHERE external_ref=?", String.class, root))
+                .as("付清后原料占用转为已分配，不会到期退回").isEqualTo("ALLOCATED");
         toKitchen(batch);
     }
 
@@ -277,13 +277,17 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         assertThat(dishesInKitchen(batch)).as("两道菜都进了厨房").isEqualTo(2);
     }
 
-    /** 做一道，核对开工扣了几份原料：后付按配方扣一份；先付单锁的是成品库存、不展开配方，不扣 */
-    void cookFirstLine(String batch, int consumed) throws Exception {
+    /** 做一道，核对开工按配方扣了原料；先付、后付都一样 */
+    void cookFirstLine(String batch) throws Exception {
+        cook(foodLines(batch).getFirst(), batch);
+    }
+
+    void cook(String dish, String batch) throws Exception {
         String task = sql.queryForObject("SELECT MIN(t.task_no) FROM " + ind("fnb_kitchen_task") + " t JOIN "
                 + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no JOIN fnb_order_line l"
                 + " ON l.food_line_no=t.food_line_no WHERE k.batch_no=? AND k.kind='MAKE'"
                 + " AND t.task_role='MAKE' AND l.food_line_no=?",
-                String.class, batch, foodLines(batch).getFirst());
+                String.class, batch, dish);
         var stock = FoodInventoryService.get().sql();
         String onHand = "SELECT SUM(on_hand) FROM inv_stock_balance";
         var before = stock.queryForObject(onHand, BigDecimal.class);
@@ -291,7 +295,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
             host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task), "qty", 1,
                     "reason", "native " + step), staff, host.key());
         assertThat(stock.queryForObject(onHand, BigDecimal.class))
-                .isEqualByComparingTo(before.subtract(BigDecimal.valueOf(consumed)));
+                .isEqualByComparingTo(before.subtract(BigDecimal.ONE));
     }
 
     /** 退还没做的那道：店员申请、批准；重放不再退一次 */

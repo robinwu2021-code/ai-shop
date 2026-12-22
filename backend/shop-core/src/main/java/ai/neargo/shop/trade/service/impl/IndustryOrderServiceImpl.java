@@ -411,6 +411,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 : created;
     }
 
+    /**
+     * 先付单的计划占用由付清、关单明确收尾（发件箱重投），不靠到期：到期后计划不能再占，
+     * 付款与到期前后脚到时会变成钱收了、料没留。取库存服务允许的上限。
+     */
+    private static final long PREPAY_PLAN_HOLD_SECONDS = 86_400;
+
     /** 按来源的需求计划或整件数量占库存；占到的必须与要求的一模一样 */
     private void reserve(
             Command command, OrdCreateIntent intent, OrdIndustryOrderSource binding, Snapshot source, Guard guard) {
@@ -420,7 +426,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     demands(binding,exactPlan)
                             .reserve(
                                     exactPlan,
-                                    guard.minutes() * 60L,
+                                    command.mode() == Mode.POSTPAY ? guard.minutes() * 60L : PREPAY_PLAN_HOLD_SECONDS,
                                     command.mode() == Mode.POSTPAY ? 3 : 2);
             demandReceipt(exactPlan, held, Set.of("HELD"));
         } else {
@@ -1076,7 +1082,10 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 allocations,
                 command.mode().name(),
                 sub.getStatus(),
-                false);
+                false,
+                binding.getDemandPlanSnapshot() == null
+                        ? null
+                        : json.readValue(binding.getDemandPlanSnapshot(), Plan.class));
     }
 
     private Guard guards(
@@ -1632,9 +1641,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             if (requiresDemandPlan(source)) throw unsupported();
             return null;
         }
-        if (command.mode() != Mode.POSTPAY
-                || !InventoryDemandPlanFacts.hash(plan).equals(plan.planHash()))
-            throw unsupported();
+        if (!InventoryDemandPlanFacts.hash(plan).equals(plan.planHash())) throw unsupported();
         var parts =
                 source.composition().stream()
                         .collect(

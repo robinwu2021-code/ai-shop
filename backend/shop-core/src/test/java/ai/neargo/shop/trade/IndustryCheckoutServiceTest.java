@@ -15,6 +15,8 @@ import static org.mockito.Mockito.doAnswer;
 
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.pay.PayChannelMasterPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
@@ -38,6 +40,7 @@ import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.impl.IndustryCheckoutServiceImpl;
+import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -118,6 +121,29 @@ class IndustryCheckoutServiceTest {
     }
     private OrdinaryPaymentPort.Attempt attempt(String state, long amount, String currency) {
         return new OrdinaryPaymentPort.Attempt("P", "OUT", "O", "U", "E", "WECHAT", "TRADE", amount, currency, state, "DOC");
+    }
+    @Test void planOrderIsReadyOnlyAfterItsDemandPlanIsAllocated() {
+        var fixture = ready("UNKNOWN"); var ledger = ledger();
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, attempt("SUCCESS", 210, "CNY")));
+        doAnswer(invocation -> { fixture.order().setStatus(OrdOrder.PAID); fixture.sub().setStatus(OrdSubOrder.WAIT_FULFILL); return null; })
+                .when(orders).markPaid("O", "WECHAT", "TRADE");
+        var scope = new InventoryReservationPort.Scope("MAIN", "E", "O");
+        var one = java.math.BigDecimal.ONE;
+        var branches = List.of(new InventoryDemandPlanPort.Branch("C", "OS", "S", "RECIPE_MATERIAL", one, "EA",
+                List.of(new InventoryDemandPlanPort.Leaf("L", "MAT", one, "EA", "a".repeat(64))), "REV"));
+        var plan = new InventoryDemandPlanPort.Plan(scope, "O",
+                InventoryDemandPlanFacts.hash(new InventoryDemandPlanPort.Plan(scope, "O", null, branches)), branches);
+        fixture.binding().setInventoryOwner("LEGACY_INVENTORY"); fixture.binding().setDemandPlanHash(plan.planHash());
+        fixture.binding().setDemandPlanSnapshot(json.writeValueAsString(plan));
+        var router = mock(IndustryStockOwnerRouter.class); var owner = mock(InventoryDemandPlanPort.class);
+        when(router.exact("LEGACY_INVENTORY", plan, 2)).thenReturn(owner); service.stockOwnerRouter(router);
+        when(owner.query(scope)).thenReturn(
+                new InventoryDemandPlanPort.Receipt(scope, "O", plan.planHash(), "HELD", 2, null, List.of()),
+                new InventoryDemandPlanPort.Receipt(scope, "O", plan.planHash(), "ALLOCATED", 2, null, List.of()));
+        assertThat(service.finalizeCheckout(identity, "O").readyToAccept()).isFalse();
+        assertThat(service.finalizeCheckout(identity, "O").readyToAccept()).isTrue();
+        verifyNoInteractions(inventoryProviders);
     }
     @Test void staffIdentityNeverBecomesBuyerPaymentConsent() {
         var staff = new Identity("MAIN", "E", "S", "U", "STAFF");

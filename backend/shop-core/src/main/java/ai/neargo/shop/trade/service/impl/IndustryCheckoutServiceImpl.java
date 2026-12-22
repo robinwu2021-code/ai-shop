@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.PayChannels;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.pay.PayChannelMasterPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
@@ -35,6 +36,7 @@ import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.service.IndustryCheckoutService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
+import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
@@ -103,6 +105,10 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         this.resolutions = resolutions;
         this.transactionManager = transactionManager;
     }
+
+    private IndustryStockOwnerRouter stockOwners;
+    @Autowired(required = false)
+    public void stockOwnerRouter(IndustryStockOwnerRouter router) { this.stockOwners = router; }
 
     @Override public View get(Identity identity, String orderNo) {
         outside(); var bound = bound(identity, orderNo);
@@ -364,6 +370,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         // 到店服务不占库存，没有回执可查
         if (Fulfillments.STORE_VERIFY.equals(bound.sub().getFulfillment())) return true;
         try {
+            if (bound.binding().getDemandPlanSnapshot() != null) return planAllocated(bound);
             var candidates = inventoryProviders.orderedStream().limit(2).toList();
             if (candidates.size() != 1) return false;
             var scope = new InventoryReservationPort.Scope(bound.identity().tenantNo(), bound.identity().entityNo(), bound.order().getPayGroupNo());
@@ -383,6 +390,16 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             }
             return !evidence.isEmpty() && !expected.isEmpty() && expected.equals(received);
         } catch (RuntimeException unavailable) { return false; }
+    }
+    /** 按需求计划占的单（餐饮配方菜占原料）：看计划有没有转为已付分配 */
+    private boolean planAllocated(Bound bound) {
+        if (stockOwners == null) return false;
+        var plan = json.readValue(bound.binding().getDemandPlanSnapshot(), InventoryDemandPlanPort.Plan.class);
+        var actual = stockOwners.exact(bound.binding().getInventoryOwner(), plan, 2).query(plan.scope());
+        return actual != null && plan.scope().equals(actual.scope()) && plan.planHash().equals(actual.planHash())
+                && plan.planHash().equals(bound.binding().getDemandPlanHash())
+                && plan.scope().externalRef().equals(bound.order().getPayGroupNo())
+                && actual.lifecycleVersion() == 2 && "ALLOCATED".equals(actual.status());
     }
     private View unknown(Bound bound) { state(bound.identity(), bound.order().getPayGroupNo(), "UNKNOWN"); return view(bound(bound.identity(), bound.order().getPayGroupNo()), false); }
     private void state(Identity identity, String no, String state) {

@@ -58,7 +58,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
 
         String batch = staffPlace(Map.of("checkNo", check), place).path("batchNo").asString();
         toKitchen(batch);
-        cookFirstLine(batch, 1);
+        cookFirstLine(batch);
         assertThat(returnOneDish(batch).path("pending").asBoolean()).isFalse();
 
         var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check), staff, host.key());

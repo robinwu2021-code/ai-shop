@@ -69,7 +69,7 @@ class FoodPrepayAcquiringFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(host.ok("GET", "/mp/order/" + root + "/pay-result", null, order.buyer().token())
                 .path("status").asString()).isEqualTo("PAID");
         acceptPaid(batch, storeOrder);
-        cookFirstLine(batch, 0);
+        cookFirstLine(batch);
         refundOneDish(batch, storeOrder, order.placed().path("amountMinor").asLong());
     }
 
