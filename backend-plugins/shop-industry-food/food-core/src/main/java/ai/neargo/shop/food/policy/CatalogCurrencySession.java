@@ -25,21 +25,30 @@ public final class CatalogCurrencySession {
     private final MarketScope scope;
     private final MarketFacts proof;
     private final Clock clock;
+    private final String localCurrency;
     private Instant until;
 
     private CatalogCurrencySession(GoodsCatalogQueryPort goods, CatalogPriceSourcePort owner, MarketScope scope,
-            MarketFacts proof, Clock clock) {
+            MarketFacts proof, Clock clock, String localCurrency) {
         this.goods = goods;
         this.owner = owner;
         this.scope = scope;
         this.proof = proof;
         this.clock = clock;
+        this.localCurrency = localCurrency;
         until = proof == null ? null : proof.validUntil();
     }
 
     /** Existing constructors and the disabled feature use the original contracts without market queries. */
     public static CatalogCurrencySession legacy(GoodsCatalogQueryPort goods, String entity, String store) {
-        return new CatalogCurrencySession(goods, null, new MarketScope(entity, store), null, Clock.systemUTC());
+        return legacy(goods, entity, store, "CNY");
+    }
+
+    /** 没开按门店市场取价时，菜单改价用本部署市场的币别，和商品原价同一个来源。 */
+    public static CatalogCurrencySession legacy(GoodsCatalogQueryPort goods, String entity, String store,
+            String localCurrency) {
+        return new CatalogCurrencySession(goods, null, new MarketScope(entity, store), null, Clock.systemUTC(),
+                localCurrency);
     }
 
     /** Original context capture is deliberately outside all local read/write transactions. */
@@ -50,7 +59,7 @@ public final class CatalogCurrencySession {
         CatalogPriceSourceFacts.validateMarketScope(scope);
         var proof = owner.market(scope);
         validate(scope, proof, clock.instant());
-        return new CatalogCurrencySession(goods, owner, scope, proof, clock);
+        return new CatalogCurrencySession(goods, owner, scope, proof, clock, proof.market().currency());
     }
 
     /** Managed sessions carry a bounded original-owner deadline even when CN keeps legacy metadata. */
@@ -58,7 +67,7 @@ public final class CatalogCurrencySession {
     /** Only actual foreign markets opt into the new identity and frozen-document contracts. */
     public boolean foreignMarket() { return proof != null && !"CN".equals(proof.market().market()); }
     /** Price validation uses server evidence rather than the currency supplied by a client. */
-    public String currency() { return proof == null ? "CNY" : proof.market().currency(); }
+    public String currency() { return localCurrency; }
     /** Downstream proofs must not outlive any original evidence consumed by this operation. */
     public Instant validUntil() { requireFresh(); return until; }
 

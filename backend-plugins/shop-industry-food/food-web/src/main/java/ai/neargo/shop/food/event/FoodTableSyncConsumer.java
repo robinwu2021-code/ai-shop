@@ -114,7 +114,7 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             }
             case FoodSessionChanged.TYPE -> {
                 var e = json.readValue(payload, FoodSessionChanged.class);
-                yield table(e.entityNo(), e.storeNo(), e.checkNo(), e.tableNo());
+                yield session(table(e.entityNo(), e.storeNo(), e.checkNo(), e.tableNo()), e.sessionNo());
             }
             case DiningOrderPlaced.TYPE -> {
                 var e = json.readValue(payload, DiningOrderPlaced.class);
@@ -122,6 +122,14 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             }
             default -> null;
         };
+    }
+
+    /** 入桌变化带上会话号，店员端据此对上待放行的那一位；批量撤销没有会话号。 */
+    private static FoodDeviceRefresh.Signal session(FoodDeviceRefresh.Signal signal, String sessionNo) {
+        if (signal == null || sessionNo == null) return signal;
+        List<String> refs = new ArrayList<>(signal.refs());
+        refs.add("SESSION:" + sessionNo);
+        return FoodDeviceRefresh.Signal.table(signal.entityNo(), signal.storeNo(), refs);
     }
 
     private static FoodDeviceRefresh.Signal table(String entity, String store, String checkNo, String tableNo) {

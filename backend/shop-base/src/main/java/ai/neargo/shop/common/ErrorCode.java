@@ -1569,7 +1569,10 @@ public enum ErrorCode {
      * 先登记临客再用 guestNo 预约，签到时带 guestNo + claimToken；已有的这种预约改走直客接待。
      * <b>不复用 BAD_REQUEST</b>：前台换什么参数都过不去，要换的是流程。
      */
-    BEAUTY_IDENTITY_REQUIRED(80108, "err.beauty.identity_required");
+    BEAUTY_IDENTITY_REQUIRED(80108, "err.beauty.identity_required"),
+
+    /** 这桌还有退菜没审完，先批准或驳回才能结帐。不复用 CONFLICT：收银员要知道去哪里处理。 */
+    FOOD_RETURN_PENDING(80109, "err.food.return_pending");
 
     // ---- 9xxxx 保留给电子元器件，**本仓库不要再用** ----
     // 2026-09-30 元器件独立成项目 ai-hxkey，9xxxx 整段搬到 ai-hxkey 的 ElecErrorCode（码值不变，端上按码分流）。

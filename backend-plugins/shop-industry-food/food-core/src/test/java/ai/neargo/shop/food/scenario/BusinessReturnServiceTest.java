@@ -17,8 +17,12 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CancelReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CreateReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.Line;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.ListReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.RejectReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Unit;
+import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
@@ -36,6 +40,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
+import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.impl.BusinessReturnServiceImpl;
 import ai.neargo.shop.food.spi.DiningOrderChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -47,10 +52,12 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -232,7 +239,7 @@ class BusinessReturnServiceTest {
                                             .filter(r -> values.contains(r.getReturnNo()))
                                             .findFirst()
                                             .orElseThrow();
-                            row.setStatus("CANCELLED");
+                            row.setStatus(values.contains("REJECTED") ? "REJECTED" : "CANCELLED");
                             row.setVersion(row.getVersion() + 1);
                             return 1;
                         });
@@ -475,6 +482,133 @@ class BusinessReturnServiceTest {
         headers.getFirst().setFinancialStatus("PENDING");
         assertThatThrownBy(() -> service.get("E", "S", result.returnNo()))
                 .isInstanceOf(BizException.class);
+    }
+
+    @Test
+    void walkInBatchWithoutAMemberCanBeReturned() {
+        batch.setBuyerNo(null);
+        batch.setPartyNo("PARTY");
+        assertThat(create("1", "walk-in").status()).isEqualTo("BUSINESS_REQUESTED");
+        batch.setPartyNo(null);
+        assertThatThrownBy(() -> create("1", "nobody")).isInstanceOf(BizException.class);
+    }
+
+    @Test
+    void rejectingKeepsTheDishAndReleasesItsQuantityOnce() {
+        var first = create("3", "first");
+        var request = new RejectReq(first.returnNo(), 0L, "已经上桌");
+        var rejected = service.reject("E", "S", "BOSS", request, "reject-key");
+        assertThat(rejected.status()).isEqualTo("REJECTED");
+        assertThat(audits).singleElement().satisfies(a -> assertThat(a.getAction()).isEqualTo("REJECT"));
+        assertThat(service.reject("E", "S", "BOSS", request, "reject-key").version()).isEqualTo(1);
+        assertThat(audits).hasSize(1);
+        create("3", "again");
+        assertThat(headers).hasSize(2);
+    }
+
+    @Test
+    void returnTheKitchenAlreadyHandledCannotBeRejected() {
+        var first = create("1", "first");
+        headers.getFirst().setKitchenStatus("HANDLED");
+        assertThatThrownBy(() -> service.reject(
+                "E", "S", "BOSS", new RejectReq(first.returnNo(), 0L, "too late"), "reject-key"))
+                .isInstanceOf(BizException.class);
+        assertThat(audits).isEmpty();
+    }
+
+    @Test
+    void shortageCreatesOneHandledReturnWaitingForApproval() {
+        kitchenVoided("1", "MAKE", "MAKE");
+        service.shortage(shortage("EV1", "1"));
+        service.shortage(shortage("EV1", "1"));
+        assertThat(headers).singleElement().satisfies(row -> {
+            assertThat(row.getStatus()).isEqualTo("BUSINESS_REQUESTED");
+            assertThat(row.getKitchenStatus()).isEqualTo("HANDLED");
+            assertThat(row.getRequestKey()).startsWith("BRS_").hasSize(64);
+        });
+        assertThat(details).singleElement().satisfies(item -> {
+            assertThat(item.getQty()).isEqualByComparingTo("1");
+            assertThat(item.getKitchenDisposition()).isEqualTo("CANCEL");
+        });
+        // 又停做一份：只补新的这一份
+        kitchenVoided("2", "MAKE", "MAKE");
+        service.shortage(shortage("EV2", "1"));
+        assertThat(details).hasSize(2);
+    }
+
+    @Test
+    void voidCausedByHandlingAReturnDoesNotCreateAnother() {
+        create("1", "staff");
+        headers.getFirst().setKitchenStatus("HANDLED");
+        details.getFirst().setKitchenDisposition("CANCEL");
+        kitchenVoided("1", "MAKE", "MAKE");
+        service.shortage(shortage("EV1", "1"));
+        assertThat(headers).hasSize(1);
+    }
+
+    @Test
+    void shortageWaitsWhileAStaffRequestOnTheSameDishIsUndecided() {
+        create("1", "staff");
+        kitchenVoided("1", "MAKE", "MAKE");
+        assertThatThrownBy(() -> service.shortage(shortage("EV1", "1")))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+        headers.getFirst().setStatus("REJECTED");
+        service.shortage(shortage("EV1", "1"));
+        assertThat(headers).hasSize(2);
+    }
+
+    @Test
+    void prepaidBatchesAndRemakesAreNotReturnedAutomatically() {
+        kitchenVoided("1", "REMAKE", "MAKE");
+        service.shortage(shortage("EV1", "1"));
+        kitchenVoided("1", "MAKE", "PASS");
+        service.shortage(shortage("EV2", "1"));
+        kitchenVoided("1", "MAKE", "MAKE");
+        batch.setPayMode("PREPAY");
+        service.shortage(shortage("EV3", "1"));
+        assertThat(headers).isEmpty();
+    }
+
+    @Test
+    void listShowsWhoAskedAndWhichDish() {
+        create("1", "staff");
+        headers.getFirst().setCreatedAt(LocalDateTime.of(2026, 10, 24, 12, 0));
+        var sku = new FnbOrderLine();
+        sku.setFoodLineNo("L");
+        sku.setSkuNo("SKU");
+        when(lines.selectList(any())).thenReturn(List.of(sku));
+        when(returns.selectPage(any(), any())).thenAnswer(i -> {
+            Page<FnbReturn> page = i.getArgument(0);
+            LambdaQueryWrapper<FnbReturn> query = i.getArgument(1);
+            // 默认只列还没定案的退菜，不含付过款的售后
+            query.getSqlSegment();
+            assertThat(query.getParamNameValuePairs().values())
+                    .contains("E", "S", "NOT_REQUESTED", "BUSINESS_REQUESTED", "APPROVAL_PENDING", "APPROVAL_UNKNOWN");
+            return page.setRecords(headers).setTotal(1);
+        });
+        var found = service.list("E", "S", new ListReq(null, null, null, null));
+        assertThat(found.total()).isEqualTo(1);
+        assertThat(found.records()).singleElement().satisfies(row -> {
+            assertThat(row.origin()).isEqualTo("STAFF");
+            assertThat(row.lines()).singleElement().satisfies(l -> assertThat(l.skuNo()).isEqualTo("SKU"));
+        });
+    }
+
+    private static ShortageFact shortage(String event, String qty) {
+        return new ShortageFact("E", "S", "COOK", "B", "T", event, new BigDecimal(qty), "卖完了");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void kitchenVoided(String qty, String kind, String role) {
+        var tasks = mock(KitchenTaskService.class);
+        var voided = new BigDecimal(qty);
+        when(tasks.queue("E", "S", null, "B")).thenReturn(List.of(new TaskVO("T", "TICKET", "B", "L", null, "ST",
+                role, 1L, new BigDecimal("3"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, voided, "PENDING",
+                null, null, 1L, kind, null)));
+        ObjectProvider<KitchenTaskService> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(tasks);
+        service.kitchenTasks(provider);
     }
 
     private ReturnVO create(String quantity, String key) {

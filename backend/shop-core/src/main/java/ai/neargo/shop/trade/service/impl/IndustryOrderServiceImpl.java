@@ -20,6 +20,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.StockPort;
@@ -647,7 +648,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                 .eq("tenant_no", scope.tenantNo())
                                                 .eq("entity_no", scope.entityNo())
                                                 .eq("store_no", scope.storeNo())
-                                                .eq("pay_group_no", orderNo)
+                                                .eq("order_no", orderNo)
                                                 .eq("deleted", 0)));
         if (binding == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return result(binding);
@@ -746,6 +747,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         audit(intent, identity);
                         intent.setPayNo(order.value());
                         intent.setUserNo(identity.buyerNo());
+                        if (identity.partyNo() != null) {
+                            // 代客方没有会员号：记清是哪家店的哪个行业，库里的约束凭这三项放行
+                            intent.setCaller(industry(command));
+                            intent.setEntityNo(identity.entityNo());
+                            intent.setStoreNo(identity.storeNo());
+                        }
                         intent.setIdentityRevision(1L);
                         intent.setEndpoint(endpoint(identity));
                         intent.setIdemKey(key);
@@ -1129,7 +1136,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : OrdSubOrder.TRAFFIC_MERCHANT_OWNED;
         if (!Set.of(OrdSubOrder.TRAFFIC_MERCHANT_OWNED, OrdSubOrder.TRAFFIC_PLATFORM)
                 .contains(traffic)) throw unsupported();
-        if (!"CNY".equals(quote.currency())
+        if (!entityCurrency(identity.entityNo()).equals(quote.currency())
                 || quote.totals().discountMinor() < 0
                 || quote.totals().discountMinor() > quote.totals().goodsMinor()
                 || mode == Mode.PREPAY && quote.totals().discountMinor() != 0
@@ -1147,6 +1154,20 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 party,
                 delivery,
                 deliveryOrigin);
+    }
+
+    private MarketPort markets;
+
+    @Autowired(required = false)
+    public void setMarkets(MarketPort markets) {
+        this.markets = markets;
+    }
+
+    /** 订单币别只能是主体所在市场的币别；没装市场主数据的部署只有人民币。 */
+    private String entityCurrency(String entityNo) {
+        if (markets == null) return "CNY";
+        return markets.find(merchants.marketOf(entityNo)).map(MarketPort.MarketBrief::currency)
+                .orElseThrow(IndustryOrderServiceImpl::unsupported);
     }
 
     private long paidToday(Identity identity) {
@@ -1362,7 +1383,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         .eq("store_no", identity.storeNo())
                         .eq("buyer_no", identity.buyerNo())
                         .eq("actor_no", identity.actorNo())
-                        .eq("pay_group_no", orderNo)
+                        .eq("order_no", orderNo)
                         .eq(identity.partyNo() != null, "party_no", identity.partyNo())
                         .isNull(identity.partyNo() == null, "party_no")
                         .eq("deleted", 0);

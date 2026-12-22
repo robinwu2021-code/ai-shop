@@ -21,6 +21,9 @@ public final class CartInputPolicy {
     /** This is per line and per selection kind, not a separate allowance for each bound group. */
     public static final int MAX_SELECTIONS = 100;
 
+    /** 一道菜的备注最多多少字；印在厨房单上，太长看不清 */
+    public static final int MAX_NOTE = 100;
+
     public static void key(String value) {
         require(MaterialCatalogFacts.validKey(value, 32));
     }
@@ -47,6 +50,8 @@ public final class CartInputPolicy {
         key(line.skuNo());
         if (line.seatNo() != null) key(line.seatNo());
         if (line.courseNo() != null) key(line.courseNo());
+        require(line.note() == null || line.note().length() <= MAX_NOTE
+                && line.note().codePoints().noneMatch(Character::isISOControl));
         require(
                 line.qty() != null
                         && line.qty().signum() > 0

@@ -137,13 +137,17 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     // ------------------------------------------------------------------ 现金记录
 
     @Override
-    public void afterOfflineRecorded(String entityNo, String storeNo, String orderNo, String currency,
-            java.time.Instant receivedAt) {
-        var sub = lockStoreSale(entityNo, storeNo, orderNo);
+    public void afterOfflineRecorded(OrdOfflineRecord record, String shareNo, java.time.Instant receivedAt) {
+        var sub = lockStoreSale(record.getEntityNo(), record.getStoreNo(), record.getOrderNo());
+        var split = splits == null ? null : splits.getIfAvailable();
+        if (shareNo != null && (sub == null || split == null)) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (sub == null) return;
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-        if (!sub.getCurrency().equals(currency)) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
+        if (!sub.getCurrency().equals(record.getCurrency()))
+            throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
         requireNoTerminalCharge(sub);
+        if (split != null)
+            split.applyPayment(sub.getStoreOrderNo(), record.getRecordNo(), record.getAmountMinor(), shareNo, null);
         settle(sub, offline(sub) ? receivedAt.toEpochMilli() : System.currentTimeMillis());
     }
 
@@ -168,7 +172,10 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Override
     public void afterOfflineChanged(String entityNo, String storeNo, String orderNo) {
         var sub = lockStoreSale(entityNo, storeNo, orderNo);
-        if (sub != null) settle(sub);
+        if (sub == null) return;
+        var split = splits == null ? null : splits.getIfAvailable();
+        if (split != null && OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) split.ledgerChanged(sub.getStoreOrderNo());
+        settle(sub);
     }
 
     @Override
@@ -245,7 +252,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
                 var split = splits == null ? null : splits.getIfAvailable();
-                if (split != null) split.applyPayment(sub.getStoreOrderNo(), recordNo, c.paidMinor());
+                if (split != null) split.applyPayment(sub.getStoreOrderNo(), recordNo, c.paidMinor(), null, c);
                 settle(sub);
                 // 付清之后还超出应付：这一笔记为多收（订单改造 K2；退还走 K6 / 人工）
                 if (paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency())

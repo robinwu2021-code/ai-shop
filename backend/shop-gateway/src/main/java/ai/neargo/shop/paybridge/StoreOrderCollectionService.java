@@ -207,6 +207,17 @@ public class StoreOrderCollectionService {
     Collection attempt(String merchantNo, String storeNo, String operatorNo, Create c, PayCall call) {
         OrdSubOrder sub = collectableOrder(merchantNo, storeNo, c.storeOrderNo());
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        String outOrderNo = outOrderNo(storeNo, sub.getStoreOrderNo(), c.requestKey());
+        CollectionAttempts local = attempts.getIfAvailable();
+        if (c.splitShareNo() != null && local != null) {
+            // 这一份已收成后同一请求重送：回那一笔，不再出码（令牌只在当时给过一次）
+            var done = local.collected(outOrderNo, sub.getStoreOrderNo(), c.splitShareNo());
+            if (done.isPresent()) {
+                var d = done.get();
+                return new Collection(d.payOrderNo(), null, d.expireAt().toEpochMilli(), null, d.amountMinor(),
+                        d.currency(), null, null, sub.getStoreOrderNo(), outOrderNo, d.entry(), "SUCCEEDED");
+            }
+        }
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         long due = sub.getPayAmount() - settlements.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
                 sub.getCurrency());
@@ -220,14 +231,16 @@ public class StoreOrderCollectionService {
         if (c.amountMinor() != null && c.amountMinor() != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
         // near-pay 对 TWD 只收整数元（G4）
         if ("TWD".equals(sub.getCurrency()) && due % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
-        String outOrderNo = outOrderNo(storeNo, sub.getStoreOrderNo(), c.requestKey());
         String entry = ai.neargo.shop.trade.service.CollectionEntry.ofPresentAs(c.presentAs());
-        CollectionAttempts local = attempts.getIfAvailable();
         if (local == null) {
             return Collection.of(call.collect(due, outOrderNo), sub.getStoreOrderNo(), outOrderNo, entry);
         }
-        CollectionAttempts.Begun begun = local.begin(sub.getEntityNo(), storeNo, sub.getStoreOrderNo(), c.presentAs(),
-                outOrderNo, due, sub.getCurrency(), clock.instant().plus(PLACEHOLDER_EXPIRY), operatorNo);
+        Instant placeholder = clock.instant().plus(PLACEHOLDER_EXPIRY);
+        CollectionAttempts.Begun begun = c.splitShareNo() == null
+                ? local.begin(sub.getEntityNo(), storeNo, sub.getStoreOrderNo(), c.presentAs(), outOrderNo, due,
+                        sub.getCurrency(), placeholder, operatorNo)
+                : local.begin(sub.getEntityNo(), storeNo, sub.getStoreOrderNo(), c.presentAs(), outOrderNo, due,
+                        sub.getCurrency(), placeholder, operatorNo, c.splitShareNo());
         CollectView view;
         try {
             view = call.collect(due, outOrderNo);

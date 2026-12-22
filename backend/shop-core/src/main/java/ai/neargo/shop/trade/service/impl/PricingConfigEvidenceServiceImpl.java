@@ -32,9 +32,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -50,6 +52,12 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
     private final PricingFundingCapabilityService funding;
     private final PricingTaxSettingPort taxes;
     private final Clock clock;
+    private String homeMarket = "CN";
+
+    @Value("${shop.merchant.default-market:CN}")
+    void setHomeMarket(String market) {
+        this.homeMarket = market.trim().toUpperCase(Locale.ROOT);
+    }
 
     @Autowired
     public PricingConfigEvidenceServiceImpl(StorePricingConfigMapper configs, PricingTemplateRevisionMapper templates,
@@ -100,8 +108,8 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
         String marketNo = merchants.marketOf(scope.entityNo());
         var market = markets.find(marketNo).filter(MarketPort.MarketBrief::enabled).orElseThrow(
                 PricingConfigEvidenceServiceImpl::blocked);
-        // The current FOOD price owner explicitly resolves CN SKUs; never re-label those prices in another market.
-        if (!"CN".equals(market.market()) || !"CNY".equals(market.currency()) || market.currencyScale() != 2) throw blocked();
+        // 餐饮价格取本部署市场（DishOfferQueryPortImpl）那一行；主体属于别的市场时不能拿来换个币别用
+        if (!homeMarket.equals(market.market())) throw blocked();
         var resource = resource(scope);
         var ownerScope = new PricingFundingCapabilities.Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
                 "FOOD", "CART", market.currency());

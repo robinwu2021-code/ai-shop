@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service;
 
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.DiningSessionTableVO;
@@ -7,8 +8,11 @@ import ai.neargo.shop.food.dto.DiningSessionVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.RevokeTableTokenReq;
 import ai.neargo.shop.food.dto.RotateTableTokenReq;
+import ai.neargo.shop.food.dto.SessionCommands;
+import ai.neargo.shop.food.dto.SessionRejectionVO;
 import ai.neargo.shop.food.dto.StartDiningSessionReq;
 import ai.neargo.shop.food.dto.TableTokenVO;
+import ai.neargo.shop.food.dto.WaitingSessionVO;
 import java.util.List;
 
 /** Table-scoped credentials never confer platform login or ownership of an existing check. */
@@ -31,6 +35,10 @@ public interface DiningSessionService {
      */
     CartSessionGrantVO authorizeSession(String entity, String store, String checkNo, String actor,
             AuthorizeCartSessionReq req, String key);
+    /** 本店扫了桌码、还没挂到预点单的会话，先到的在前；过期、已撤、不用授权的先付桌车会话不算。 */
+    PageData<WaitingSessionVO> waitingSessions(String entity, String store, SessionCommands.WaitingList query);
+    /** 店员拒绝入桌：会话作废，不能点菜也不能再授权；已拒绝过的返回同一结果。 */
+    SessionRejectionVO rejectSession(String entity, String store, String actor, SessionCommands.Reject req, String key);
     /**
      * 首位扫码者开台（门店设定允许、先吃后付、桌上还没有预点单时）：用会话所在的桌开一张预点单，再把会话挂上去。
      * 分两步、各自可重试：开台走预点单服务原有的防重，挂会话是带条件的更新。

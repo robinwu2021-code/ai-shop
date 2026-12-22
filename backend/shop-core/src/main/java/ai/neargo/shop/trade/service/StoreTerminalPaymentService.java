@@ -22,13 +22,18 @@ public interface StoreTerminalPaymentService {
     /**
      * {@code amountMinor} 为空 = 剩余应收；一期给了也必须等于剩余应收（J-4）。
      * {@code method}：{@code CARD}（缺省）/ {@code WALLET_QR}（06 号契约 §7.2）。
+     * {@code splitShareNo}：分帐时收的是哪一份，金额改为等于这一份还没收的；空 = 整单剩余。
      */
-    record CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency, String method) {
+    record CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency, String method,
+            String splitShareNo) {
         public CreateCmd {
             if (method == null) method = StoreTerminalPaymentPort.CARD;
         }
         public CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency) {
-            this(idemKey, terminalNo, amountMinor, currency, null);
+            this(idemKey, terminalNo, amountMinor, currency, null, null);
+        }
+        public CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency, String method) {
+            this(idemKey, terminalNo, amountMinor, currency, method, null);
         }
     }
 

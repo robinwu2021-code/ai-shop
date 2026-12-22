@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
@@ -18,11 +19,14 @@ import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.RevokeTableTokenReq;
 import ai.neargo.shop.food.dto.RotateTableTokenReq;
+import ai.neargo.shop.food.dto.SessionCommands;
+import ai.neargo.shop.food.dto.SessionRejectionVO;
 import ai.neargo.shop.food.dto.StartDiningSessionReq;
 import ai.neargo.shop.food.dto.StoreSeatingOptions;
 import ai.neargo.shop.food.dto.TableTokenVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
+import ai.neargo.shop.food.dto.WaitingSessionVO;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbGuestSession;
@@ -44,12 +48,14 @@ import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.spi.FoodSessionChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -84,6 +90,10 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private final RequestIdempotencyPort idem;
     private final TransactionTemplate tx;
     private static final SecureRandom RANDOM=new SecureRandom();
+    /** 先付店的桌车会话，不用店员放行。 */
+    private static final String TABLE_CART="TABLE_CART";
+    /** 店员拒绝过：既是会话范围里的标记，也是事件动作与返回状态。 */
+    private static final String REJECTED="REJECTED";
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private CheckMapper checks;
     private TableOccupancyMapper occupancies;
@@ -319,6 +329,61 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         sessionChanged(guest,checkNo,"JOINED");
         return new CartSessionGrantVO(req.sessionNo(),checkNo,req.version()+1);
     }
+    @Override public PageData<WaitingSessionVO> waitingSessions(String entity,String store,
+            SessionCommands.WaitingList query) {
+        int page=query.page()==null ? 1:query.page();int size=query.size()==null ? 20:query.size();
+        // 会话最长 30 分钟，只看近一天动过的，历史会话再多也走得上门店索引
+        var filter=Wrappers.<FnbGuestSession>lambdaQuery().eq(FnbGuestSession::getEntityNo,entity)
+                .eq(FnbGuestSession::getStoreNo,store).ge(FnbGuestSession::getUpdatedAt,LocalDateTime.now().minusDays(1))
+                .isNotNull(FnbGuestSession::getTableNo).isNull(FnbGuestSession::getCheckNo)
+                .isNull(FnbGuestSession::getRevokedAt).gt(FnbGuestSession::getExpiresAt,now())
+                .notLike(FnbGuestSession::getScope,TABLE_CART).orderByAsc(FnbGuestSession::getId);
+        var result=DataScopeContext.executeWithoutScope(() -> sessions.selectPage(new Page<>(page,size),filter));
+        return PageData.of(result.getRecords().stream().map(DiningSessionServiceImpl::waiting).toList(),
+                result.getTotal(),page,size);
+    }
+    /** 创建时间由公共填充按本机时区写入，到期时间则是 UTC，两者换算不同。 */
+    private static WaitingSessionVO waiting(FnbGuestSession row) {
+        return new WaitingSessionVO(row.getSessionNo(),row.getVersion(),row.getTableNo(),
+                row.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant());
+    }
+    @Override public SessionRejectionVO rejectSession(String entity,String store,String actor,
+            SessionCommands.Reject req,String key) {
+        return DataScopeContext.executeWithoutScope(() -> command("REJECT_SESSION",entity,store,actor,key,
+                FoodCommandFingerprint.hash(req.sessionNo(),req.version().toString()),
+                SessionRejectionVO.class,() -> reject(entity,store,actor,req,key)));
+    }
+    /** 作废会话并把范围记成已拒绝：和清台、换码撤掉的区分开，换人换键再拒绝也得到同一结果。 */
+    private SessionRejectionVO reject(String entity,String store,String actor,SessionCommands.Reject req,String key) {
+        var guest=guest(entity,store,req.sessionNo());
+        if(guest!=null && hasScope(guest.getScope(),REJECTED)) return rejection(guest);
+        if(guest==null || guest.getTableNo()==null || guest.getRevokedAt()!=null || !guest.getExpiresAt().isAfter(now())
+                || hasScope(guest.getScope(),TABLE_CART)) throw BizException.of(ErrorCode.NOT_FOUND);
+        int changed=sessions.update(null,Wrappers.<FnbGuestSession>lambdaUpdate()
+                .eq(FnbGuestSession::getEntityNo,entity).eq(FnbGuestSession::getSessionNo,req.sessionNo())
+                .eq(FnbGuestSession::getVersion,req.version()).isNull(FnbGuestSession::getCheckNo)
+                .isNull(FnbGuestSession::getRevokedAt)
+                .set(FnbGuestSession::getRevokedAt,now())
+                .set(FnbGuestSession::getScope,JSON.writeValueAsString(List.of(REJECTED)))
+                .set(FnbGuestSession::getVersion,req.version()+1).set(FnbGuestSession::getUpdatedBy,actor)
+                .set(FnbGuestSession::getUpdatedAt,LocalDateTime.now()));
+        var latest=guest(entity,store,req.sessionNo());
+        if(changed!=1) {
+            // 两个店员同时拒绝：后到的看到的已经是拒绝结果
+            if(hasScope(latest.getScope(),REJECTED)) return rejection(latest);
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        audit(entity,store,"GUEST_SESSION",req.sessionNo(),actor,"REJECT_SESSION",null,key);
+        sessionChanged(latest,null,REJECTED);
+        return rejection(latest);
+    }
+    private FnbGuestSession guest(String entity,String store,String session) {
+        return sessions.selectOne(Wrappers.<FnbGuestSession>lambdaQuery().eq(FnbGuestSession::getEntityNo,entity)
+                .eq(FnbGuestSession::getStoreNo,store).eq(FnbGuestSession::getSessionNo,session));
+    }
+    private static SessionRejectionVO rejection(FnbGuestSession row) {
+        return new SessionRejectionVO(row.getSessionNo(),row.getVersion(),REJECTED);
+    }
     @Override public CartSessionGrantVO openCheck(String session,String access,String buyer,int partySize,String key) {
         id(session);text(access,128);text(key,128);
         if(partySize<1 || partySize>99) bad();
@@ -386,14 +451,14 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                         .eq(FnbGuestSession::getEntityNo,entity).eq(FnbGuestSession::getStoreNo,store)
                         .eq(FnbGuestSession::getTableNo,tableNo).isNull(FnbGuestSession::getCheckNo)
                         .isNull(FnbGuestSession::getRevokedAt).gt(FnbGuestSession::getExpiresAt,now)))
-                .stream().filter(row -> hasTableCart(row.getScope())).map(FnbGuestSession::getSessionNo).toList();
+                .stream().filter(row -> hasScope(row.getScope(),TABLE_CART)).map(FnbGuestSession::getSessionNo).toList();
     }
-    private static boolean hasTableCart(String scope) {
+    private static boolean hasScope(String scope,String code) {
         if(scope==null) return false;
         var tree=JSON.readTree(scope);
         // 有的库把 JSON 列读回成带引号的字符串，再解一层
         if(tree.isString()) tree=JSON.readTree(tree.asString());
-        for(var node:tree) if("TABLE_CART".equals(node.asString())) return true;
+        for(var node:tree) if(code.equals(node.asString())) return true;
         return false;
     }
     @Override public int revokeUnseatedSessions(String entity,String store,String tableNo,String actor) {

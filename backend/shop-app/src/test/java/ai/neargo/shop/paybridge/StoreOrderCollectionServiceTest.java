@@ -106,6 +106,24 @@ class StoreOrderCollectionServiceTest {
         assertThat(query.getValue().getParamNameValuePairs()).containsValue("OS1");
     }
 
+    /** 这一份已收成后同一请求重送：回原收款，不再出码，也不看订单现在还欠多少（TDD-餐饮分账收款 AC3） */
+    @Test
+    void replayOfACollectedShareReturnsTheOriginalPayment() {
+        String out = StoreOrderCollectionService.outOrderNo("ST1", "OS1", "REQ-00000001");
+        when(attempts.collected(out, "OS1", "SPS1")).thenReturn(java.util.Optional.of(new CollectionAttempts.Collected(
+                "PO1", 2000L, "TWD", "COLLECT_QR", java.time.Instant.ofEpochMilli(9L))));
+        sub.setStatus(OrdSubOrder.COMPLETED);
+
+        var again = service.collection("M1", "ST1", "U1",
+                new StoreOrderCollectionService.Create("OS1", "QR", "REQ-00000001", null, null, "SPS1"), null);
+
+        assertThat(again.payOrderNo()).isEqualTo("PO1");
+        assertThat(again.status()).isEqualTo("SUCCEEDED");
+        assertThat(again.token()).isNull();
+        assertThat(again.amountMinor()).isEqualTo(2000L);
+        verifyNoInteractions(pay);
+    }
+
     /** 餐饮点餐 M9 步骤 6：带份额编号按份收款 —— 应收是这一份还没收的；没装分帐服务就拒 */
     @Test
     void splitShareCollectsOnlyThatShare() {
@@ -114,6 +132,10 @@ class StoreOrderCollectionServiceTest {
         var split = mock(StoreOrderSplitService.class);
         when(split.shareDue("M1", "ST1", "OS1", "SPS1")).thenReturn(2000L);
         service.setSplits(new StaticListableBeanFactory(Map.of("s", split)).getBeanProvider(StoreOrderSplitService.class));
+        when(attempts.begin(anyString(), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(),
+                any(), any(), org.mockito.ArgumentMatchers.eq("SPS1")))
+                .thenAnswer(a -> new CollectionAttempts.Begun(a.getArgument(4), false, null, null));
+        when(attempts.collected(anyString(), anyString(), anyString())).thenReturn(java.util.Optional.empty());
 
         service.create("M1", "ST1", new StoreOrderCollectionService.Create("OS1", "QR", "REQ-00000001", null, null, "SPS1"));
         verify(pay).collectStoreOrder("ST1", 2000L, "OS1", "QR", null,

@@ -13,6 +13,7 @@ import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
@@ -97,10 +98,12 @@ public class DiningPostpayCheckout {
     private final TransactionTemplate write;
     private OutboxPublisher events;
     private UnbilledBatchReceivable unbilled;
+    private ReturnMapper returns;
 
     /** 装上后，没有零售订单的后付堂食批次也能结帐（应收从批次行算，扣已核准的退菜）。不装时遇到这种批次就拒绝。 */
     public DiningPostpayCheckout withReturns(OrderComponentMapper components, ReturnMapper returns,
             ReturnItemMapper returnItems) {
+        this.returns = returns;
         this.unbilled = new UnbilledBatchReceivable(lines, components, returns, returnItems, json);
         return this;
     }
@@ -278,7 +281,15 @@ public class DiningPostpayCheckout {
                     .eq(FnbOrderBatch::getEntityNo, entity)
                     .eq(FnbOrderBatch::getCheckNo, checkNo)
                     .in(FnbOrderBatch::getStatus, BATCH_PENDING)) != 0) throw conflict();
-            return accepted(entity, store, checkNo);
+            var roots = accepted(entity, store, checkNo);
+            // 预点单已经是结帐中，不会再有新的退菜申请进来，这里查一次就够
+            if (returns != null && !roots.isEmpty() && returns.selectCount(Wrappers.<FnbReturn>lambdaQuery()
+                    .eq(FnbReturn::getTenantNo, "MAIN")
+                    .eq(FnbReturn::getEntityNo, entity)
+                    .in(FnbReturn::getBatchNo, batchNos(roots))
+                    .in(FnbReturn::getStatus, FnbReturn.UNSETTLED)) != 0)
+                throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
+            return roots;
         });
         var owner = accepted.stream().allMatch(root -> root.binding() == null) ? null : roots();
         var scope = new Scope("MAIN", entity, store);
