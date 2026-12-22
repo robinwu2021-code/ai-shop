@@ -11929,7 +11929,7 @@ CREATE TABLE IF NOT EXISTS prn_request
     expected_results TEXT NULL,
     actual_results TEXT NULL,
     status VARCHAR(10) DEFAULT NULL,
-    block_code VARCHAR(32) DEFAULT NULL,
+    block_code VARCHAR(64) DEFAULT NULL,
     last_error_code VARCHAR(32) DEFAULT NULL,
     next_check_at DATETIME(3) DEFAULT NULL,
     deadline_at DATETIME(3) DEFAULT NULL,
