@@ -48,8 +48,6 @@
 订单域	ord_industry_order_source	OrdIndustryOrderSource	payment_state	（没读到）	（注释里没有取值）	OrdIndustryOrderSource（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdIndustryOrderSource.java）	实体自带常量，没法分到具体字段	DISPATCHING、UNCONFIRMED、WAITING_FUNDING、WAITING_STOCK
 订单域	ord_industry_order_source	OrdIndustryOrderSource	status	（没读到）	（注释里没有取值）	OrdIndustryOrderSource（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdIndustryOrderSource.java）	实体自带常量，没法分到具体字段	DISPATCHING、UNCONFIRMED、WAITING_FUNDING、WAITING_STOCK
 订单域	ord_invoice_request	OrdInvoiceRequest	status	（没读到）	（注释里没有取值）	OrdInvoiceRequest（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdInvoiceRequest.java）	实体自带常量，没法分到具体字段	REQUESTED、ISSUED、REJECTED、PERSONAL、COMPANY
-订单域	ord_legacy_coupon_checkout	OrdLegacyCouponCheckout	pay_state	（没读到）	（注释里没有取值）	（没找到）	—	
-订单域	ord_legacy_coupon_checkout	OrdLegacyCouponCheckout	status	（没读到）	（注释里没有取值）	（没找到）	—	
 订单域	ord_manual_service_admission	OrdManualServiceAdmission	phase	（没读到）	（注释里没有取值）	（没找到）	—	
 订单域	ord_manual_service_admission	OrdManualServiceAdmission	stock_state	（没读到）	（注释里没有取值）	（没找到）	—	
 订单域	ord_offline_draft	OrdOfflineDraft	status	PENDING、APPLIED、PARTIAL、REJECTED	现行设计 DDL的列注释	（没找到）	—	
