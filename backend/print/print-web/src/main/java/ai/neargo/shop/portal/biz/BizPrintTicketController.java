@@ -66,7 +66,7 @@ public class BizPrintTicketController {
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:submit')")
-    @PostMapping("/biz/print/ticket/local-report")
+    @PostMapping("/biz/print/ticket/local/report")
     public LocalPrintReportVO reportLocalPrint(@Valid @RequestBody LocalPrintReportReq request) {
         return tickets.reportLocalPrint(request, actors.merchant(null));
     }

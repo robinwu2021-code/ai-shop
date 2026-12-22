@@ -29,7 +29,7 @@
 | AC3 | 收银端按单号查这张单的小票：每份事实的请求状态、任务、补打链 | 新增 `GET /biz/print/ticket/list` |
 | AC4 | 收银端按单号补打：生成补打任务，记原因、发起人、原任务 | 新增 `POST /biz/print/ticket/reprint`（复用 `PrintReprintService`） |
 | AC5 | 自动没出时收银端可以显式要一张；同一份事实不会有第二个初打 | 新增 `POST /biz/print/ticket/print`（复用 `PrintFacade.submit`） |
-| AC6 | 本机兜底打印可回报：任务还没送出 → 记为本机已打并结束；已出纸 → 只留一条重复出纸记录；同一回报重放不重复 | 新增 `POST /biz/print/ticket/local-report`；证据级别加 `LOCAL_FALLBACK` |
+| AC6 | 本机兜底打印可回报：任务还没送出 → 记为本机已打并结束；已出纸 → 只留一条重复出纸记录；同一回报重放不重复 | 新增 `POST /biz/print/ticket/local/report`；证据级别加 `LOCAL_FALLBACK` |
 | AC7 | 发票证明联、设备拉取与回执的现有行为不变 | 不改 `DefaultPrintFacade`、设备协议、发票来源；现有测试照跑 |
 
 ## §1 现状与影响面
@@ -109,7 +109,7 @@
 
 1. 付清后 Pocket 等服务端任务，最多 5 秒。领到就按服务端版面打。
 2. 5 秒内领不到（或本来就断网）：用本机模板打，本机记下这次打印（单号、场景、时间、打印机、原因、一个本机生成的键）。这个记录要落盘——现在 Pocket 的打印队列只在内存，要借离线同步的那套队列（`pos_sync.db`）。
-3. 联网后回报 `POST /biz/print/ticket/local-report`。服务端按单号和场景找到那张任务：
+3. 联网后回报 `POST /biz/print/ticket/local/report`。服务端按单号和场景找到那张任务：
 
 | 服务端任务当时的状态 | 服务端怎么记 | 回给 Pocket |
 |---|---|---|
@@ -153,7 +153,7 @@
 | `GET /biz/print/ticket/list` | `biz:print:read` | `sourceNo`（门店订单号；班次接入后也可以是班次号）、`scene`（可空） | 这张单的每份小票：事实号、场景、请求状态、受阻原因、任务列表 |
 | `POST /biz/print/ticket/print` | `biz:print:submit` | `sourceNo`、`scene`、`factNo`（可空） | 自动没出时要一张；已有初打则原样返回 |
 | `POST /biz/print/ticket/reprint` | `biz:print:reprint` | `sourceNo`、`scene`、`factNo`（可空）、`reason`、`printerNo`（可空） | 补打 |
-| `POST /biz/print/ticket/local-report` | `biz:print:submit` | `sourceNo`、`scene`、`factNo`（可空）、`localKey`、`deviceId`、`kind`、`reason`、`printedAt`、`printerName`（可空）、`reprintReason`（补打时必填） | 本机兜底打印回报 |
+| `POST /biz/print/ticket/local/report` | `biz:print:submit` | `sourceNo`、`scene`、`factNo`（可空）、`localKey`、`deviceId`、`kind`、`reason`、`printedAt`、`printerName`（可空）、`reprintReason`（补打时必填） | 本机兜底打印回报 |
 
 `factNo` 只在一张单同一场景有多份事实时要传（一张单退了几次款）；不传而有多份时报 `print.ticketAmbiguous`。门店号取 `X-Store-No`。
 
@@ -181,7 +181,7 @@
 | 步 | 做什么 | 出纸在哪 | 服务端记录 |
 |---|---|---|---|
 | 0 | 现在 | 本机 | 只有事实 |
-| 1 | **记录并轨**。门店在打印域登记小票机、配 `CASHIER_RECEIPT` 与 `REFUND_RECEIPT` 的路由和策略；Pocket 照旧本机打，每打一次（含补印）回报 `local-report`。Pocket 的本机打印记录落盘 | 本机 | 每张单有任务，结局是本机兜底；补打有次数、原因、人 |
+| 1 | **记录并轨**。门店在打印域登记小票机、配 `CASHIER_RECEIPT` 与 `REFUND_RECEIPT` 的路由和策略；Pocket 照旧本机打，每打一次（含补印）回报 `local/report`。Pocket 的本机打印记录落盘 | 本机 | 每张单有任务，结局是本机兜底；补打有次数、原因、人 |
 | 2 | **出纸并轨**。Pocket 接设备协议（配对、开会话、心跳、领任务、回报），按服务端版面出纸；本机模板降为兜底（§2.5）。只开给一店一台小票机的门店 | 服务端任务，断网时本机 | 完整 |
 | 3 | 多机门店：等建单带设备号、路由能按收银机匹配之后再开 | 同上 | 完整 |
 | 4 | 交班条、日结条：班次上服务端后按 §2.1 接入 | 同上 | 完整 |
@@ -189,11 +189,11 @@
 Pocket 要改的（在 Pocket 仓库另立任务）：
 
 1. 打印记录落盘，键 `<场景>:<单号>[:<序号>]`，借离线同步队列补传；补传任务用独立的单据键，别让它挡住日结。
-2. 第 1 步：每次本机打印后调 `POST /biz/print/ticket/local-report`。初打 `kind=INITIAL`，补印 `kind=REPRINT` 并带原因——补印现在没有原因输入，要加。
+2. 第 1 步：每次本机打印后调 `POST /biz/print/ticket/local/report`。初打 `kind=INITIAL`，补印 `kind=REPRINT` 并带原因——补印现在没有原因输入，要加。
 3. H11、H12 的补印：联网时改调 `POST /biz/print/ticket/reprint`；订单详情里的打印状态读 `GET /biz/print/ticket/list`。
 4. 第 2 步：实现 `/device/print/v1` 的安卓代理；把服务端版面转成 ESC/POS 或点阵；打完现金小票自己弹钱箱。
 5. H10、H16 手动再印一张，现在不带「補印」也没有记录，改成走补打。
-6. 带上 `Idempotency-Key` 不是必须的：`print`、`local-report` 靠事实与本机键去重；`reprint` 每调一次就是一张，前端要防连点。
+6. 带上 `Idempotency-Key` 不是必须的：`print`、`local/report` 靠事实与本机键去重；`reprint` 每调一次就是一张，前端要防连点。
 
 上线前提：`shop.print.enabled=true`；`n_service` 的打印表按设计建好（Pocket《05-附》的 M7，还没做，要单独批准）。
 

@@ -313,7 +313,7 @@ class RetailTicketPrintFlowTest {
         drainFactEvents();
 
         var report = localReport(order, "receipt:" + order, "INITIAL", "CLAIM_TIMEOUT", null);
-        var done = data(post("/biz/print/ticket/local-report").contentType(MediaType.APPLICATION_JSON)
+        var done = data(post("/biz/print/ticket/local/report").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(report)), owner);
         assertEquals("RECORDED", done.path("outcome").asText(), done.toString());
 
@@ -327,13 +327,13 @@ class RetailTicketPrintFlowTest {
         assertEquals(0, outputs(owner) - before, "本机已打，服务端不再出纸");
 
         // 同一台机同一个本机键重放：只认第一次
-        var replay = data(post("/biz/print/ticket/local-report").contentType(MediaType.APPLICATION_JSON)
+        var replay = data(post("/biz/print/ticket/local/report").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(report)), owner);
         assertEquals("REPLAYED", replay.path("outcome").asText());
         assertEquals(1L, count("select count(*) from prn_attempt where store_no=? and source_type='LOCAL'", owner.store()));
 
         // 这张单服务端没有任务（单号不存在）：不留痕，回 NO_JOB
-        var none = data(post("/biz/print/ticket/local-report").contentType(MediaType.APPLICATION_JSON)
+        var none = data(post("/biz/print/ticket/local/report").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(localReport("NO-SUCH-ORDER", "receipt:none", "INITIAL", "OFFLINE", null))),
                 owner);
         assertEquals("NO_JOB", none.path("outcome").asText());
@@ -349,7 +349,7 @@ class RetailTicketPrintFlowTest {
         drainFactEvents();
         runPrinter();
 
-        var traced = data(post("/biz/print/ticket/local-report").contentType(MediaType.APPLICATION_JSON)
+        var traced = data(post("/biz/print/ticket/local/report").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(localReport(order, "receipt:" + order, "INITIAL", "CLAIM_TIMEOUT", null))),
                 owner);
         assertEquals("TRACE_ONLY", traced.path("outcome").asText(), traced.toString());
@@ -362,7 +362,7 @@ class RetailTicketPrintFlowTest {
 
         // 断网期间的本机补打：联网后回报，服务端补出一张补打任务并直接记为已打
         long before = outputs(owner);
-        var reprint = data(post("/biz/print/ticket/local-report").contentType(MediaType.APPLICATION_JSON)
+        var reprint = data(post("/biz/print/ticket/local/report").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(localReport(order, "reprint:" + order + ":1", "REPRINT", "OFFLINE", "客人要求"))),
                 owner);
         assertEquals("RECORDED", reprint.path("outcome").asText(), reprint.toString());
