@@ -402,6 +402,22 @@ public final class TableOccupancyOperations {
         record(owner, resultVersion, operationNo, "CLEAR", key, hash, expected, actor, reason, "APPLIED");
     }
 
+    /**
+     * 放台（人走、帐没结）：结束这张预点单还在用的占台、更新翻台。预点单一侧已经提交了放台才调；
+     * 可重复执行，没有占台时什么都不做。
+     */
+    public void release(String entity, String store, String checkNo, String actor) {
+        inIndustry(() -> {
+            var still = active(entity, checkNo);
+            if (still.isEmpty()) {
+                return;
+            }
+            var locked = locks.lock(entity, store, tableNos(still), null, false);
+            endOccupancies(active(entity, checkNo));
+            touch(entity, locked, actor);
+        });
+    }
+
     /** 预点单那一步有了结果：把还在 RECOVERING 的操作记录改成 APPLIED 或 FAILED。 */
     public void mark(String entity, String operationNo, String status) {
         industryTx.executeWithoutResult(s -> operations.update(null, Wrappers.<FnbTableOperation>lambdaUpdate()

@@ -2,6 +2,8 @@ package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
@@ -613,6 +615,19 @@ public class FoodAutoConfiguration {
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
         return new CheckServiceImpl(checks,areas,tables,occupancy,seats,operations,
                 sessions,actions,policies,ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem),publisher,json,manager,reservationTables,industry,industryManager);
+    }
+
+    /** 预点单服务以外动桌台的入口（放台、先付占用、清台确认）；规则与预点单服务用的是同一份。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    @ConditionalOnMissingBean(TableOccupancyOperations.class)
+    TableOccupancyOperations tableOccupancyOperations(TableAreaMapper areas, TableMapper tables,
+            TableOccupancyMapper occupancy, TableOperationMapper operations, ReservationTableMapper reservationTables,
+            FoodIndustryOperationsMapper industry, ObjectMapper json, ObjectProvider<DiningSessionService> sessions,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
+        return new TableOccupancyOperations(areas, tables, occupancy, operations, reservationTables, industry,
+                industryManager, json, (entity, store, table, actor) ->
+                        sessions.getObject().revokeUnseatedSessions(entity, store, table, actor));
     }
 
     @Bean

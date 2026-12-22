@@ -59,16 +59,6 @@ public class FoodIndustryOperationsMapper {
                         args.toArray()));
     }
 
-    public int checkCollaborationUpdateTable(String actor, String e, String store, String tableNo) {
-        return db.update(
-                "UPDATE fnb_table SET version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
-                        + " WHERE entity_no=? AND store_no=? AND table_no=?",
-                actor,
-                e,
-                store,
-                tableNo);
-    }
-
     public List<FoodBusinessOperationRow> serviceSlotSelectStorePolicy(String e, String s) {
         return rows(
                 db.queryForList(
@@ -395,33 +385,11 @@ public class FoodIndustryOperationsMapper {
                 line);
     }
 
-    public List<FoodBusinessOperationRow> checkCollaborationSelectOccupiedTables(
-            String e, String check) {
-        return rows(
-                db.queryForList(
-                        // 只读占台（门店交易库）；桌台在行业库，不再联表。账单号已按门店校验过。
-                        "SELECT o.table_no FROM fnb_table_occupancy o WHERE o.entity_no=? AND"
-                            + " o.check_no=? AND o.ended_at IS NULL AND o.deleted=0 ORDER BY"
-                            + " o.table_no FOR UPDATE",
-                        e,
-                        check));
-    }
-
     public Long checkCollaborationCountTableOccupancy(String e, String check) {
         return db.queryForObject(
                 "SELECT COUNT(*) FROM fnb_table_occupancy WHERE entity_no=? AND check_no=? AND"
                         + " ended_at IS NULL AND resource_claim_no IS NOT NULL",
                 Long.class,
-                e,
-                check);
-    }
-
-    public int checkCollaborationUpdateTableOccupancy(String actor, String e, String check) {
-        return db.update(
-                "UPDATE fnb_table_occupancy SET"
-                    + " ended_at=UTC_TIMESTAMP(3),version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
-                    + " WHERE entity_no=? AND check_no=? AND ended_at IS NULL AND deleted=0",
-                actor,
                 e,
                 check);
     }

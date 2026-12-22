@@ -36,11 +36,13 @@ import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.impl.CheckServiceImpl;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
@@ -192,6 +194,27 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL",Integer.class,live.checkNo())).isOne();
             assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table WHERE table_no=?",String.class,t1.tableNo())).isEqualTo("IDLE");
             assertThat(impl.recoverClosings(100)).isZero();
+        });
+    }
+    static TableOccupancyOperations tableOps(AssertableApplicationContext c,TableOccupancyOperations.Vacated vacated) {
+        return new TableOccupancyOperations(c.getBean(TableAreaMapper.class),c.getBean(TableMapper.class),
+                c.getBean(TableOccupancyMapper.class),c.getBean(TableOperationMapper.class),null,null,
+                c.getBean("transactionManager",PlatformTransactionManager.class),new ObjectMapper(),vacated);
+    }
+    /** 放台：结束占台、桌台不再是用餐中、通知这桌已空；重做不再改。 */
+    @Test void serviceReleaseFreesTheTableAndTellsTheSessionOwner() {
+        run(c -> {
+            var f=fixture(c);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            var vacated=new ArrayList<String>();
+            var ops=tableOps(c,(entity,store,table,actor) -> vacated.add(table));
+            ops.release("E","A",check.checkNo(),"actor");
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE ended_at IS NULL",Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("IDLE");
+            assertThat(vacated).containsExactly(t.tableNo());
+            long version=f.sql().queryForObject("SELECT version FROM fnb_table",Long.class);
+            ops.release("E","A",check.checkNo(),"actor");
+            assertThat(f.sql().queryForObject("SELECT version FROM fnb_table",Long.class)).isEqualTo(version);
         });
     }
     @Test void permitsNoTableAndRejectsUnverifiedCapabilitiesAndForeignResources() {

@@ -16,6 +16,7 @@ import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.*;
 import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningSessionService;
@@ -91,8 +92,7 @@ public class OrderOperationsAcceptanceTest {
         assertThat(f.db.queryForList("SELECT status FROM fnb_check_cart", String.class)).containsOnly("OPEN");
         verify(f.sessions).revokeCheckSessions("E", "S", "C2", "staff");
         verify(f.carts).closeCheckCarts("E", "S", "C2", "staff");
-        assertThat(f.text("SELECT ended_at IS NOT NULL FROM fnb_table_occupancy WHERE check_no='C2'"))
-                .isEqualToIgnoringCase("true");
+        verify(f.tables).release("E", "S", "C2", "staff");
     }
 
     @Test
@@ -110,6 +110,7 @@ public class OrderOperationsAcceptanceTest {
         assertThat(f.text("SELECT version FROM fnb_check WHERE check_no='C2'")).isEqualTo("1");
         verify(f.sessions, times(2)).revokeCheckSessions("E", "S", "C2", "staff");
         verify(f.carts).closeCheckCarts("E", "S", "C2", "staff");
+        verify(f.tables).release("E", "S", "C2", "staff");
     }
 
     @Test
@@ -465,6 +466,7 @@ public class OrderOperationsAcceptanceTest {
         final CheckCollaborationServiceImpl service;
         final DiningSessionService sessions = mock(DiningSessionService.class);
         final CheckCartService carts = mock(CheckCartService.class);
+        final TableOccupancyOperations tables = mock(TableOccupancyOperations.class);
         @SuppressWarnings("unchecked")
         Collaboration() {
             var ds = new DriverManagerDataSource("jdbc:h2:mem:order_ops_"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1","sa","");
@@ -501,6 +503,9 @@ public class OrderOperationsAcceptanceTest {
             when(sessionProvider.getIfAvailable()).thenReturn(sessions);
             when(cartProvider.getIfAvailable()).thenReturn(carts);
             service.setParties(sessionProvider, cartProvider);
+            var tableProvider = (ObjectProvider<TableOccupancyOperations>) mock(ObjectProvider.class);
+            when(tableProvider.getIfAvailable()).thenReturn(tables);
+            service.setTables(tableProvider);
         }
         String text(String sql) { return db.queryForObject(sql,String.class); }
         long count(String table) { return db.queryForObject("SELECT COUNT(*) FROM "+table,Long.class); }
