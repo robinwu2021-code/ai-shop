@@ -7,9 +7,6 @@ import ai.neargo.shop.beauty.api.biz.NoIdBodies.WorkOrderTarget;
 import ai.neargo.shop.beauty.api.biz.NoIdBodies.WorkOrderTaskTarget;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
-import ai.neargo.shop.beauty.dto.PrepareServiceTaskReq;
-import ai.neargo.shop.beauty.dto.ServiceTaskPreparationVO;
-import ai.neargo.shop.beauty.service.ServiceTaskPreparationService;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
@@ -51,13 +48,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class BizWorkOrderController {
     private static final String STORE = BizContextFilter.STORE_HEADER;
     private final ObjectProvider<WorkOrderService> workOrderService;
-    private ObjectProvider<ServiceTaskPreparationService> taskPreparations;
-
-    @Autowired
-    void setTaskPreparations(ObjectProvider<ServiceTaskPreparationService> taskPreparations) {
-        this.taskPreparations = taskPreparations;
-    }
-
     private ObjectProvider<ServiceTaskWorkflowService> workflows;
 
     @Autowired
@@ -106,16 +96,6 @@ public class BizWorkOrderController {
                     @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         return submit(req.getWorkOrderNo(), req.getBody(), idempotencyKey, requestedStore);
-    }
-
-    /** 任务备料（只备原数量与库存，实际执行仍不可用）：body {@code {workOrderNo, taskNo, …}}。 */
-    @PostMapping("/work-order/task-preparations")
-    public ServiceTaskPreparationVO prepareTask(
-            @Valid @RequestBody WorkOrderTaskTarget<PrepareServiceTaskReq> req,
-            @RequestHeader("Idempotency-Key") @Size(max = 128)
-                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return prepare(req.getWorkOrderNo(), req.getTaskNo(), req.getBody(), idempotencyKey, requestedStore);
     }
 
     @GetMapping("/work-order/my-tasks")
@@ -202,12 +182,5 @@ public class BizWorkOrderController {
         BookingStoreScope.require(directories, requestedStore);
         return workOrderService.getObject().submitServices(BizContext.requireMerchantNo(),
                 BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), workOrderNo, req, key);
-    }
-
-    private ServiceTaskPreparationVO prepare(String workOrderNo, String taskNo, PrepareServiceTaskReq req,
-            String key, String requestedStore) {
-        BookingStoreScope.require(directories, requestedStore);
-        return taskPreparations.getObject().prepareTask(BizContext.requireMerchantNo(),
-                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), workOrderNo, taskNo, req, key);
     }
 }

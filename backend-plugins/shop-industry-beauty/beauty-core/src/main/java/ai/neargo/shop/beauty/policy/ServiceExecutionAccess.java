@@ -8,7 +8,6 @@ import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort.OperatorPersonnelFact;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
-import ai.neargo.shop.spi.trade.ServiceExecutionPort.ExecutionScope;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import org.springframework.beans.factory.ObjectProvider;
 import java.time.Clock;
@@ -25,14 +24,14 @@ public final class ServiceExecutionAccess {
     }
 
     /** Scope is validated by the actual membership/person owner, never a client staff-number claim. */
-    public Current requireSelf(ExecutionScope scope) {
+    public Current requireSelf(String entityNo, String storeNo) {
         var identity = DelegatedIdentityContext.current();
         if (!BeautyTenant.NO.equals(identity.tenantNo()) || !"MERCHANT".equals(identity.realm())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
         var owner = personnel.getIfAvailable();
         if (owner == null) throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
-        var query = new MerchantOperatorAccessPort.Query(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+        var query = new MerchantOperatorAccessPort.Query(BeautyTenant.NO, entityNo, storeNo,
                 identity.actorNo(), identity.realm(), identity.subjectKind(), "biz:service:task:self");
         var observed = owner.current(new PersonnelOperatorFactsPort.Query(query));
         var now = clock.instant();
@@ -42,13 +41,13 @@ public final class ServiceExecutionAccess {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
         return new Current(identity, observed.personnel(), IdempotencyScope.requestHash("BEAUTY_EXECUTION_ACTOR_V1",
-                identity.tenantNo(), scope.entityNo(), scope.storeNo(), identity.realm(), identity.subjectKind(),
+                identity.tenantNo(), entityNo, storeNo, identity.realm(), identity.subjectKind(),
                 identity.actorNo()));
     }
 
     /** Slow IO cannot turn a prior observed link into permission for the final local mutation. */
-    public Current requireSame(ExecutionScope scope, Current expected) {
-        var current = requireSelf(scope);
+    public Current requireSame(String entityNo, String storeNo, Current expected) {
+        var current = requireSelf(entityNo, storeNo);
         if (!current.equals(expected)) throw BizException.of(ErrorCode.FORBIDDEN);
         return current;
     }

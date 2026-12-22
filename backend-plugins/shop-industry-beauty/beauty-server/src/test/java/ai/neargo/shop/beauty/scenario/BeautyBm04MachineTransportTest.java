@@ -29,6 +29,7 @@ import ai.neargo.shop.beauty.dto.BusinessTraceVO;
 import ai.neargo.shop.beauty.dto.CheckInProof;
 import ai.neargo.shop.beauty.dto.CheckInReq;
 import ai.neargo.shop.beauty.dto.ClaimGuestReq;
+import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.beauty.dto.CustomerIdentityVO;
 import ai.neargo.shop.beauty.dto.GuestClaimVO;
 import ai.neargo.shop.beauty.dto.GuestRegistrationVO;
@@ -42,12 +43,9 @@ import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionVO;
 import ai.neargo.shop.beauty.dto.ReceptionIdentityProof;
-import ai.neargo.shop.beauty.dto.RecoverSubmissionReq;
-import ai.neargo.shop.beauty.dto.RecoveryRequestVO;
 import ai.neargo.shop.beauty.dto.RegisterGuestReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SourceBillVO;
-import ai.neargo.shop.beauty.dto.SourceObservationVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WalkInVO;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
@@ -121,7 +119,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -154,17 +151,10 @@ class BeautyBm04MachineTransportTest {
                 List.of(new SubmitServicesReq.TaskSelection("T", 0, 0)),
                 List.of(),
                 new SubmitServicesReq.SourceSelection(
-                        "PREPARE",
-                        "cr1_" + "c".repeat(43),
-                        "ONLINE",
-                        null,
-                        Map.of(),
+                        SubmitServicesReq.SourceSelection.STORE_SALE,
                         null,
                         null,
-                        null,
-                        null,
-                        null,
-                        List.of()));
+                        new CounterCustomerRef("USER", "M1", null, null)));
     }
 
     private static List<WireCase> cases() {
@@ -305,21 +295,6 @@ class BeautyBm04MachineTransportTest {
                         "SUB",
                         new BeautyReceptionInternalApi.SubmissionRef("SUB")),
                 new WireCase(
-                        "requestSubmissionRecovery",
-                        "BAPI-073",
-                        "REQUEST_SUBMISSION_RECOVERY",
-                        "MERCHANT",
-                        "SUB",
-                        new BeautyReceptionInternalApi.RequestSubmissionRecovery(
-                                "SUB", new RecoverSubmissionReq(1, "reason"), "key")),
-                new WireCase(
-                        "recoverPending",
-                        "BAPI-073",
-                        "RECOVER_PENDING",
-                        "MERCHANT",
-                        "SUB",
-                        new BeautyReceptionInternalApi.SubmissionRef("SUB")),
-                new WireCase(
                         "getTrace",
                         "BAPI-137",
                         "GET_TRACE",
@@ -382,7 +357,7 @@ class BeautyBm04MachineTransportTest {
                         .as(item.method())
                         .doesNotThrowAnyException();
             }
-            assertThat(context.getBean(AtomicInteger.class)).hasValue(19);
+            assertThat(context.getBean(AtomicInteger.class)).hasValue(cases().size());
         }
     }
 
@@ -443,7 +418,7 @@ class BeautyBm04MachineTransportTest {
                                     "submitServices",
                                     "getBill" ->
                                     "WorkOrderService";
-                            case "getSubmission", "requestSubmissionRecovery", "recoverPending" ->
+                            case "getSubmission" ->
                                     "ServiceSubmissionService";
                             case "getTrace" -> "WorkOrderBillService";
                             case "openWorkOrderFromAppointment" -> "AppointmentService";
@@ -514,7 +489,7 @@ class BeautyBm04MachineTransportTest {
                                 .isNull();
                         return null;
                     });
-            assertThat(context.getBean(AtomicInteger.class)).hasValue(21);
+            assertThat(context.getBean(AtomicInteger.class)).hasValue(cases().size() + 2);
         }
     }
 
@@ -984,7 +959,7 @@ class BeautyBm04MachineTransportTest {
     }
 
     @Test
-    void operationWireDispatchesAppointmentReceptionAndSchema2WithoutMutationOnGet() {
+    void operationWireDispatchesAppointmentAndReceptionWithoutMutationOnGet() {
         try (var context =
                 new SpringApplicationBuilder(Host.class)
                         .web(WebApplicationType.SERVLET)
@@ -1005,7 +980,7 @@ class BeautyBm04MachineTransportTest {
                                     BeautyReceptionInternalApi.class,
                                     Duration.ofSeconds(2)),
                             new InternalBindings(TOKEN));
-            for (String action : List.of("CREATE", "CHECK_IN", "SUBMIT_SOURCE", "ADD_SOURCE")) {
+            for (String action : List.of("CREATE", "CHECK_IN", "OPEN_WORK_ORDER")) {
                 doReturn(
                                 new OperationVO(
                                         "O",
@@ -1013,7 +988,7 @@ class BeautyBm04MachineTransportTest {
                                         "PENDING",
                                         action,
                                         "RETRY",
-                                        action.endsWith("SOURCE") ? "W" : null,
+                                        action.equals("OPEN_WORK_ORDER") ? "W" : null,
                                         "DEPENDENCY_UNAVAILABLE"))
                         .when(owner)
                         .getOperation("E", "S", "actor", "O");
@@ -1230,17 +1205,6 @@ class BeautyBm04MachineTransportTest {
     }
 
     private static WorkOrderBillVO bill() {
-        var observation =
-                new SourceObservationVO(
-                        "UNKNOWN",
-                        1,
-                        null,
-                        null,
-                        1L,
-                        "a".repeat(64),
-                        Instant.parse("2026-10-20T10:00:00Z"),
-                        "DEPENDENCY_UNAVAILABLE",
-                        false);
         var source =
                 new SourceBillVO(
                         "CO",
@@ -1254,10 +1218,16 @@ class BeautyBm04MachineTransportTest {
                         null,
                         "WHOLE_SOURCE",
                         List.of(),
-                        List.of(),
-                        observation,
                         false,
-                        List.of("UNKNOWN"));
+                        List.of("SOURCE_UNAVAILABLE"),
+                        "STORE_SALE",
+                        "RETAIL_STORE_ORDER",
+                        SourceBillVO.KIND_STORE_SALE,
+                        "SO",
+                        null,
+                        null,
+                        "AWAITING_PAYMENT",
+                        List.of());
         return new WorkOrderBillVO(
                 "W",
                 1,
@@ -1273,20 +1243,17 @@ class BeautyBm04MachineTransportTest {
         return new ServiceSubmissionVO(
                 "SUB",
                 "W",
-                "SUBMIT_SOURCE",
+                ServiceSubmissionVO.STORE_SALE,
                 1,
                 1,
                 1,
-                "PENDING",
-                "PREPARING",
-                "CO",
-                null,
-                null,
-                null,
-                null,
+                "BOUND",
+                "AWAITING_PAYMENT",
                 List.of(),
-                "RETRY",
-                List.of());
+                "GET_SUBMISSION",
+                List.of(),
+                "AWAITING_PAYMENT",
+                null);
     }
 
     private static Object result(Class<?> type) {
@@ -1334,8 +1301,6 @@ class BeautyBm04MachineTransportTest {
                     new MyWorkOrderVO(workOrder(), 1, List.of(task("T")), List.of());
             case "ServiceSubmissionVO" -> submission();
             case "WorkOrderBillVO" -> bill();
-            case "RecoveryRequestVO" ->
-                    new RecoveryRequestVO("R", "SUB", "O", 1, "ACCEPTED", "RETRY");
             case "BusinessTraceVO" ->
                     new BusinessTraceVO(
                             "W",
@@ -1347,7 +1312,7 @@ class BeautyBm04MachineTransportTest {
                             false,
                             List.of("UNKNOWN"));
             case "OperationVO" ->
-                    new OperationVO("O", null, "PENDING", "SUBMIT_SOURCE", "RETRY", "W", null);
+                    new OperationVO("O", null, "PENDING", "OPEN_WORK_ORDER", "RETRY", "W", null);
             default -> throw new AssertionError("unexpected service method");
         };
     }

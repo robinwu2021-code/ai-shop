@@ -42,8 +42,7 @@ class BookingServerWiringTest {
                 BeautyMappers.WorkOrderMapper.class,
                 BeautyMappers.ServiceTaskMapper.class, BeautyMappers.ServiceStepMapper.class,
                 BeautyMappers.ServiceParticipationMapper.class, BeautyMappers.ServiceSubmissionMapper.class,
-                BeautyMappers.ServiceExecutionFenceMapper.class, BeautyMappers.ServiceExecutionStockIntentMapper.class,
-                BeautyMappers.SourceObservationMapper.class, BeautyMappers.SourceAllocationGuardMapper.class,
+                BeautyMappers.SourceAllocationGuardMapper.class,
                 BeautyMappers.TradeBindingMapper.class}) {
             runner = runner.withBean(type, () -> mock(type));
         }

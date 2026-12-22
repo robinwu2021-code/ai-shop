@@ -4,6 +4,7 @@ import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO;
 import ai.neargo.shop.beauty.dto.AppointmentPaymentVO;
+import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.StoreOrderVO;
 import ai.neargo.shop.beauty.dto.SubmissionTaskVO;
@@ -25,7 +26,6 @@ import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
-import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CounterCustomerRef;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 
@@ -202,7 +202,7 @@ public final class StoreSaleCheckout {
     // ------------------------------------------------------------------ 柜台送审（S3）
 
     /**
-     * 事务 1 的最后一步（调用者的行业库事务内）：写送审行，{@code status=BOUND}、交易进度 {@code PLACING}、不进旧恢复扫描。
+     * 事务 1 的最后一步（调用者的行业库事务内）：写送审行，{@code status=BOUND}、交易进度 {@code PLACING}。
      */
     public BtyServiceSubmission accept(SubmissionContext ctx, List<FrozenTask> selected, CounterCustomerRef customer) {
         var frozen = new Frozen(SCHEMA_VERSION, ctx.namespaceHash(), ctx.keyHash(), ctx.realm(), ctx.subjectKind(),
@@ -822,7 +822,7 @@ public final class StoreSaleCheckout {
                 : List.of(state);
         return new ServiceSubmissionVO(row.getSubmissionNo(), row.getWorkOrderNo(), row.getAction(),
                 row.getVersion(), frozen.originalScopeRevision(), frozen.targetScopeRevision(), status, state,
-                null, null, null, null, null, taskViews, RECOVERY_ACTION, blocking, null, state,
+                taskViews, RECOVERY_ACTION, blocking, state,
                 order == null ? null : new StoreOrderVO(order.storeOrderNo(), order.status(), order.currency(),
                         order.totalMinor(), order.paidMinor()));
     }
