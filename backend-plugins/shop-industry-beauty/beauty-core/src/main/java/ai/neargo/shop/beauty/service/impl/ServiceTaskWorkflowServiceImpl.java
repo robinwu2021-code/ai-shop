@@ -338,7 +338,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 require(steps.startStep(c.entity, next.getStepNo(), c.task.getTaskNo(), c.now, c.actor, c.now) == 1));
     }
 
-    /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段与这个项目的资源占用；最后由 {@link ServiceCompletion#finishIfSettled} 看工单能否收尾。 */
+    /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段与这个项目的资源占用；最后由 {@link ServiceCompletion#finishIfSettled} 看工单能否收尾，能就收掉整张占用。 */
     private void complete(Locked c) {
         var task = c.task;
         if (!sortedSteps(c).stream().allMatch(ServiceTaskWorkflowServiceImpl::finished)) {
@@ -358,7 +358,10 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             completion.booking(c.appointment, (scope, source, target, plan) ->
                     db.booking.end(scope, source, target, plan, task.getAppointmentItemNo()));
         }
-        completion.finishIfSettled(c.order, c.appointment, c.actor, c.now);
+        if (completion.finishIfSettled(c.order, c.actor, c.now) && c.appointment != null) {
+            completion.booking(c.appointment, (scope, source, target, plan) ->
+                    db.booking.finish(scope, source, target));
+        }
     }
 
     // ---------------------------------------------------------------- 共用

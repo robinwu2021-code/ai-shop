@@ -437,6 +437,25 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
 
+        /** 从没开过工、任务全部作废：工单作废，同时冻结范围（与服务完成、关单一样，了结的工单范围不再变）。 */
+        @Update(
+                """
+                UPDATE bty_work_order SET status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@VOIDED}', scope_frozen=1, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                AND work_order_no=#{workOrderNo} AND version=#{expectedVersion}
+                AND status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@OPEN}' AND scope_frozen=0 AND started_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM bty_service_task t WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo}
+                AND t.work_order_no=#{workOrderNo} AND t.deleted=0 AND t.status<>'${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}')
+                """)
+        int voidUnstarted(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("workOrderNo") String workOrderNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
         /** 记下这次关单的键与参数摘要（同键重放按它核对），与关单同一事务。 */
         @Update(
                 """

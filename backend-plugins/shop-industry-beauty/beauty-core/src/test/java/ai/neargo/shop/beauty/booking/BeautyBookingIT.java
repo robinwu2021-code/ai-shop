@@ -300,6 +300,11 @@ class BeautyBookingIT {
         var serving = target(write(() -> booking.start(S, src("C"), c, later, "I1")));
         write(() -> booking.releaseItem(S, src("C"), serving, "I2"));
         var d = confirmed("D", room("ROOM2", 730, 760));
+        // 整单收掉时不再碰已经放掉的单元：D 刚约进同一批桶，确认量还在
+        clock.set(at(720));
+        write(() -> booking.end(S, src("C"), serving, later, "I1"));
+        assertThat(write(() -> booking.finish(S, src("C"), serving)).hold().status()).isEqualTo("FINISHED");
+        assertThat(counter("ROOM2", 730, "confirmed_qty")).isEqualTo(1);
         clock.set(at(731));
         assertThat(write(() -> booking.start(S, src("D"), d, room("ROOM2", 730, 760), "L1")).rejection()).isNull();
     }

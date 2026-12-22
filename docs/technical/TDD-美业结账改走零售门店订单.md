@@ -45,7 +45,7 @@
 | AC4 | Given 付款事件丢了，When 技师开工，Then 开工先向零售查一次订单，已付则正常开工 | `ServiceTaskWorkflowServiceImpl#requireStartable` → `IndustryStoreOrderPort.get` |
 | AC5 | Given 订单未付，When 技师开工，Then 拒绝，业务码 10409、明细 `TRADE_ORDER_UNPAID`（BTY-H02：合法付款后开工） | `requireStartable` |
 | AC6 | Given 订单被取消，When 收到 `STORE_ORDER_CANCELLED`，Then 绑定它的未开工任务回到未结，可以再送审 | `StoreSaleCheckout#onCancelled`；任务 `binding_revision` 前进到无绑定的新版本 |
-| AC7 | Given 已付未开工，When 全额退款（`STORE_ORDER_REFUNDED`，`full=true`），Then 未开工任务作废、资源释放；工单无剩余任务时预约取消（BTY-N02） | `StoreSaleCheckout#onRefunded` → 现有作废与资源释放 |
+| AC7 | Given 已付未开工，When 全额退款（`STORE_ORDER_REFUNDED`，`full=true`），Then 未开工任务作废、资源释放；工单无剩余任务时预约取消、工单作废（BTY-N02） | `StoreSaleCheckout#onRefunded` → 现有作废与资源释放 |
 | AC8 | Given 工单挂着门店订单，When 看账单，Then 每张订单显示应收、已收、状态（取自零售）；GET 不写库（BTY-I04） | `WorkOrderBillServiceImpl` 新分支 |
 | AC9 | Given 建单调用结果未知，When 恢复任务或同键重送，Then 用同一 `clientOrderNo` 再调，零售送回原单，不重复建单（BTY-I05） | `StoreSaleCheckout#recover`；`BeautyStoreSaleRecoveryJob` |
 | AC10 | Given V4 旧单（`MANUAL_OFFLINE`），When 它们收款、开工、退款，Then 仍走原链路直到结清，不受新链路影响 | 开工闸门按绑定的 `admission_kind` 分流；宿主旧消费者对无准入行的单直接跳过（`ManualServiceAdmissionServiceImpl:709-715,741-746`） |
@@ -223,7 +223,7 @@ H5 顾客预约（选线上付）：预约即建单 → 付款链接 → 到店�
 4. **付款结果**：消费者只认 `caller=BEAUTY`，按 `store_order_no` 找送审行，找不到（旧单）直接忽略。只前进不后退：`AWAITING_PAYMENT→PAID→REFUNDED`，`AWAITING_PAYMENT→CANCELLED`；重复事件幂等。
 5. **开工闸门**：任务当前绑定是 `STORE_SALE` → 送审行 `trade_state=PAID` 才放行；不是 `PAID` 先调一次 `IndustryStoreOrderPort.get` 刷新再判。绑定是旧的 `MANUAL_OFFLINE` → 走原 `requirePrepared`。
 6. **取消**：绑定该单、未开工的任务把 `binding_revision` 推到一个没有绑定行的新版本（视为未结），可再送审；`firstBinding()` 的条件从 `binding_revision==0` 放宽为「当前版本没有绑定行」。
-7. **全额退款**：未开工任务作废，同时释放该预约项目的占用（全部作废则整单释放、预约取消）；已开工的任务不动（部分退款、已做部分归售后，第二期）。
+7. **全额退款**：未开工任务作废，同时释放该预约项目的占用（全部作废、从没开过工则占用整单释放、预约取消、工单 `OPEN → VOIDED`；预约因占用不能释放而保持原状时，工单也不动）；其余任务都已完工的，工单随即服务完成；已开工的任务不动（部分退款、已做部分归售后，第二期）。
 8. **兜底**：`BeautyStoreSaleRecoveryJob` 扫 `trade_state ∈ {PLACING, UNKNOWN}` 超过 30 秒、以及 `AWAITING_PAYMENT` 超过 5 分钟的送审行，按规则 1 重调或 `get` 刷新。
 
 H5 预约（规则 1–8 照用，以下是补充）：
@@ -379,7 +379,7 @@ S1 与 S2 互不依赖；S3 依赖两者；S4–S6 依赖 S3，彼此独立；S7
 **实现中发现、尚未处理**：
 
 1. **错误明细码没有翻译机制**：`BizException.of(CONFLICT, "TRADE_ORDER_UNPAID")` 的明细只作参数，`err.conflict` 文案没有占位符，三语文案（R15）无处挂；要做需另建「明细码 → 文案」机制。
-2. **退款作废后工单收尾**：部分任务已完工、其余因退款全部作废的，**已修**：作废的同时工单进入服务完成、占用收掉，之后能关单（`ServiceCompletion#finishIfSettled`，完工与退款共用；用例 `StoreSaleCheckoutIT#refundAfterTheRestIsDoneFinishesTheWorkOrder`）。从没开过工、全部作废的，预约取消、占用释放，但工单仍停在 `OPEN`：工单没有「已取消」这个状态，要另定。
+2. **退款作废后工单收尾**：部分任务已完工、其余因退款全部作废的，**已修**：作废的同时工单进入服务完成、占用收掉，之后能关单（`ServiceCompletion#finishIfSettled`，完工与退款共用；用例 `StoreSaleCheckoutIT#refundAfterTheRestIsDoneFinishesTheWorkOrder`）。从没开过工、全部作废的，**已修**：预约取消、占用释放，工单进入新状态 `VOIDED` 并冻结范围（`WorkOrderMapper.voidUnstarted`；没有预约的现场单同样作废；分几张单付的，退完最后一张才作废）。预约因占用不能释放而保持原状时，工单也停在 `OPEN`，只记日志，由门店处理（用例 `StoreSaleCheckoutIT#fullRefundVoidsUnstartedTasksAndReleasesResources`、`#refundingEverySaleOfAnUnstartedWalkInVoidsTheWorkOrder`、`#unstartedWorkOrderStaysWithItsAppointmentWhenTheHoldCannotBeReleased`）。退款时占用缺失或已不是当前的，退款照记、工单照常收尾，只记日志（`#refundIsRecordedEvenWhenTheHoldIsGone`）。
 3. 部分任务作废时占用不释放：**已修**，作废的项目立即释放自己的时段（用例 `StoreSaleCheckoutIT#voidedItemIsReleasedAtOnceWhileTheOtherIsInService`、`#voidingOneItemBeforeAnyStartLeavesTheOtherStartable`、`#voidingItemsOneByOneStillReleasesTheWholeBooking`）。
 4. 多项预约到店无法开工：**已修**（`a1a8584e8`）。占用引擎 `BeautyBookingService.start` 改为此刻落在冻结计划任一段内即可开工，段外与两段之间的空档仍回 `ACTUAL_OUTSIDE_BOOKING`。
 5. 占用范围过宽：**已修**（`0b70939ea`）。占用按预约项目开始和结束；前一项超时，后一项照常开工、预计结束顺延；作废的项目立即释放（见 3）。规则见 `TDD-美业服务执行开工完工.md` §4。

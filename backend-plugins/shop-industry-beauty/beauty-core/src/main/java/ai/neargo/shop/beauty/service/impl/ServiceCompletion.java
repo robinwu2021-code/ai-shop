@@ -30,22 +30,20 @@ final class ServiceCompletion {
     }
 
     /**
-     * 服务中的工单，任务已全部完工或作废：冻结范围、进入服务完成，收掉预约的整张占用。还有没了结的任务、或从没开过工
-     * 的工单不动。{@code order} 是事务里锁住后读到的行。
+     * 服务中的工单，任务已全部完工或作废：冻结范围、进入服务完成，返回 true，调用者接着收掉预约的整张占用。还有没了结的
+     * 任务、或从没开过工的工单不动。{@code order} 是事务里锁住后读到的行。
      */
-    void finishIfSettled(BtyWorkOrder order, BtyAppointment appointment, String actor, LocalDateTime now) {
+    boolean finishIfSettled(BtyWorkOrder order, String actor, LocalDateTime now) {
         String entity = order.getEntityNo(), store = order.getStoreNo(), number = order.getWorkOrderNo();
         if (!BtyWorkOrder.IN_SERVICE.equals(order.getStatus()) || !tasks.selectForWorkOrder(entity, store, number)
                 .stream().allMatch(task -> SETTLED.contains(task.getStatus()))) {
-            return;
+            return false;
         }
         AppointmentPersistence.require(orders.freezeScope(entity, store, number, order.getVersion(),
                 order.getScopeRevision(), actor, now) == 1);
         AppointmentPersistence.require(orders.finishService(entity, store, number, order.getVersion() + 1, now, actor,
                 now) == 1);
-        if (appointment != null) {
-            booking(appointment, (scope, source, target, plan) -> db.booking.finish(scope, source, target));
-        }
+        return true;
     }
 
     @FunctionalInterface
