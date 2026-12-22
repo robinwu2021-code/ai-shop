@@ -19,6 +19,11 @@ public final class ResourcePlanCodec {
                         value.sourceLineRef(), value.goodsNo(), value.skuNo(), value.required())).toList());
     }
 
+    /** 分组号固定以「项目号:」开头（见 {@code AppointmentMatching}）。 */
+    public static boolean ofItem(String sourceLineRef, String itemNo) {
+        return sourceLineRef.startsWith(itemNo + ":");
+    }
+
     /** 已经过 {@link ResourcePlanContract.FrozenPlan} 校验的不可变视图；不代表许可或容量。 */
     public record FrozenPlan(List<Demand> demands, List<Qualification> qualifications) {
         public FrozenPlan {
@@ -26,11 +31,10 @@ public final class ResourcePlanCodec {
             qualifications = List.copyOf(qualifications);
         }
 
-        /** 只取一个预约项目的需求与资质；分组号固定以「项目号:」开头（见 {@code AppointmentMatching}）。 */
+        /** 只取一个预约项目的需求与资质。 */
         public FrozenPlan item(String itemNo) {
-            String prefix = itemNo + ":";
-            return new FrozenPlan(demands.stream().filter(d -> d.sourceLineRef().startsWith(prefix)).toList(),
-                    qualifications.stream().filter(q -> q.sourceLineRef().startsWith(prefix)).toList());
+            return new FrozenPlan(demands.stream().filter(d -> ofItem(d.sourceLineRef(), itemNo)).toList(),
+                    qualifications.stream().filter(q -> ofItem(q.sourceLineRef(), itemNo)).toList());
         }
     }
 

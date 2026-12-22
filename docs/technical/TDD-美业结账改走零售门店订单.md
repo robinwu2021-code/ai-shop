@@ -223,7 +223,7 @@ H5 顾客预约（选线上付）：预约即建单 → 付款链接 → 到店�
 4. **付款结果**：消费者只认 `caller=BEAUTY`，按 `store_order_no` 找送审行，找不到（旧单）直接忽略。只前进不后退：`AWAITING_PAYMENT→PAID→REFUNDED`，`AWAITING_PAYMENT→CANCELLED`；重复事件幂等。
 5. **开工闸门**：任务当前绑定是 `STORE_SALE` → 送审行 `trade_state=PAID` 才放行；不是 `PAID` 先调一次 `IndustryStoreOrderPort.get` 刷新再判。绑定是旧的 `MANUAL_OFFLINE` → 走原 `requirePrepared`。
 6. **取消**：绑定该单、未开工的任务把 `binding_revision` 推到一个没有绑定行的新版本（视为未结），可再送审；`firstBinding()` 的条件从 `binding_revision==0` 放宽为「当前版本没有绑定行」。
-7. **全额退款**：未开工任务走现有作废与资源释放；已开工的任务不动（部分退款、已做部分归售后，第二期）。
+7. **全额退款**：未开工任务作废，同时释放该预约项目的占用（全部作废则整单释放、预约取消）；已开工的任务不动（部分退款、已做部分归售后，第二期）。
 8. **兜底**：`BeautyStoreSaleRecoveryJob` 扫 `trade_state ∈ {PLACING, UNKNOWN}` 超过 30 秒、以及 `AWAITING_PAYMENT` 超过 5 分钟的送审行，按规则 1 重调或 `get` 刷新。
 
 H5 预约（规则 1–8 照用，以下是补充）：
@@ -380,9 +380,9 @@ S1 与 S2 互不依赖；S3 依赖两者；S4–S6 依赖 S3，彼此独立；S7
 
 1. **错误明细码没有翻译机制**：`BizException.of(CONFLICT, "TRADE_ORDER_UNPAID")` 的明细只作参数，`err.conflict` 文案没有占位符，三语文案（R15）无处挂；要做需另建「明细码 → 文案」机制。
 2. **退款作废后工单收尾**：部分任务已完工、其余因退款全部作废的，**已修**：作废的同时工单进入服务完成、占用收掉，之后能关单（`ServiceCompletion#finishIfSettled`，完工与退款共用；用例 `StoreSaleCheckoutIT#refundAfterTheRestIsDoneFinishesTheWorkOrder`）。从没开过工、全部作废的，预约取消、占用释放，但工单仍停在 `OPEN`：工单没有「已取消」这个状态，要另定。
-3. 部分任务作废时，它的时段在整单做完时释放（见 5）。
+3. 部分任务作废时占用不释放：**已修**，作废的项目立即释放自己的时段（用例 `StoreSaleCheckoutIT#voidedItemIsReleasedAtOnceWhileTheOtherIsInService`、`#voidingOneItemBeforeAnyStartLeavesTheOtherStartable`、`#voidingItemsOneByOneStillReleasesTheWholeBooking`）。
 4. 多项预约到店无法开工：**已修**（`a1a8584e8`）。占用引擎 `BeautyBookingService.start` 改为此刻落在冻结计划任一段内即可开工，段外与两段之间的空档仍回 `ACTUAL_OUTSIDE_BOOKING`。
-5. 占用范围过宽：**已修**（`0b70939ea`）。占用按预约项目开始和结束；前一项超时，后一项照常开工、预计结束顺延；作废的项目在整单做完时释放。规则见 `TDD-美业服务执行开工完工.md` §4。
+5. 占用范围过宽：**已修**（`0b70939ea`）。占用按预约项目开始和结束；前一项超时，后一项照常开工、预计结束顺延；作废的项目立即释放（见 3）。规则见 `TDD-美业服务执行开工完工.md` §4。
 
 **合并后整体验证**（v2 `33b94281d`，本机 MySQL）：后端零售相关 33 条全过；美业单元 303 条、IT 331 条，只剩已知的 `RemoteManualServiceAdmissionPortTest.preOrderSource…` 与 `BeautyStandaloneEndToEndIT`；餐饮 food-channel 42、food-api 51 全过；生成文档、界面清单、美业 API 设计闸门通过；SQL 可移植性闸门美业基线已清零（剩余命中全是改造前就有的文件）。美业 V1 基线去掉了表级 `COLLATE`（跟随餐饮先例），前提是它尚未在任何库上由 Flyway 执行。
 

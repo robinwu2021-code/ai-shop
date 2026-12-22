@@ -350,8 +350,9 @@ public final class StoreSaleCheckout {
     /**
      * 规则 7：{@code STORE_ORDER_REFUNDED}。部分退款只记零售已收的观察值（向零售查一次）。全额退款：送审行前进到
      * {@code REFUNDED}（付款事件丢了的先补记 {@code PAID}）；绑定这张单、未开工的任务作废；工单因此没有剩余任务时取消
-     * 预约、释放资源占用（BTY-N02）；其余任务都已完工的，工单随即服务完成、占用收掉。预约线上付的送审行还没到店（没有工单）时
-     * 直接取消预约、释放占用。已开工的任务不动（部分退款与已做部分归售后，第二期）。仲裁行同 {@link #onCancelled} 留作历史。重复事件不前进，什么都不做。
+     * 预约、释放资源占用（BTY-N02）；还有别的任务时，作废的项目立即释放自己的占用；其余任务
+     * 都已完工的，工单随即服务完成、占用收掉。预约线上付的送审行还没到店（没有工单）时直接取消预约、释放占用。已开工的
+     * 任务不动（部分退款与已做部分归售后，第二期）。仲裁行同 {@link #onCancelled} 留作历史。重复事件不前进，什么都不做。
      * 必须在事务外调用。
      */
     public void onRefunded(String entityNo, String storeOrderNo, boolean full) {
@@ -387,25 +388,29 @@ public final class StoreSaleCheckout {
             }
             var root = orders.selectScopedForUpdate(entityNo, store, row.getWorkOrderNo());
             if (root == null) return null;
-            boolean voided = false;
+            var voided = new ArrayList<BtyServiceTask>();
             for (var task : lockBoundTasks(row)) {
                 if (!unstarted(task)) continue;
                 if (tasks.voidUnstarted(entityNo, store, task.getTaskNo(), task.getVersion(),
                         task.getBindingRevision(), SYSTEM, now()) == 1) {
-                    voided = true;
+                    voided.add(task);
                 } else {
                     log.warn("[beauty-store-sale] 门店订单 {} 已全额退款，任务 {} 所在工单已冻结或已结束，未作废",
                             storeOrderNo, task.getTaskNo());
                 }
             }
-            // 其余任务都已完工：作废的是最后一个了结的，工单在这里收尾（还有在做的由它完工时收尾）
-            if (voided) completion.finishIfSettled(root, appointment, SYSTEM, now());
-            // 工单没有剩余任务（全部作废，从没开过工）：预约取消、占用释放
-            if (voided && appointment != null && BtyAppointment.ARRIVED.equals(appointment.getStatus())
+            if (voided.isEmpty()) return null;
+            // 工单没有剩余任务（全部作废，从没开过工）：预约取消、占用整单释放
+            if (appointment != null && BtyAppointment.ARRIVED.equals(appointment.getStatus())
                     && tasks.selectForWorkOrder(entityNo, store, root.getWorkOrderNo()).stream()
                             .allMatch(task -> BtyServiceTask.VOIDED.equals(task.getStatus()))) {
                 cancelAppointment(appointment);
+                return null;
             }
+            // 还有别的任务：作废的项目立即放掉自己的时段
+            if (appointment != null) releaseItems(appointment, voided);
+            // 其余任务都已完工：作废的是最后一个了结的，工单在这里收尾（还有在做的由它完工时收尾）
+            completion.finishIfSettled(root, appointment, SYSTEM, now());
             return null;
         });
     }
@@ -1061,6 +1066,29 @@ public final class StoreSaleCheckout {
         db.items.cancelConfirmed(root.getEntityNo(), root.getAppointmentNo());
         root.setStatus(BtyAppointment.CANCELLED);
         AppointmentPersistence.require(db.roots.updateById(root) == 1);
+    }
+
+    /**
+     * 调用者已锁预约单与任务：作废的任务对应的预约项目立即释放占用；到店加项没有预约项目，跳过。占用不是当前的或释放
+     * 被拒，与 {@link #cancelAppointment} 一样只记日志，退款照样记下。
+     */
+    private void releaseItems(BtyAppointment root, List<BtyServiceTask> voided) {
+        var scope = AppointmentPersistence.scope(root);
+        var hold = root.getHoldNo() == null ? null : db.booking.hold(scope, root.getHoldNo()).orElse(null);
+        if (hold == null || !hold.current()) {
+            log.warn("[beauty-store-sale] 预约 {} 有项目退款作废，但占用 {} 不是当前的，未释放", root.getAppointmentNo(),
+                    root.getHoldNo());
+            return;
+        }
+        for (var task : voided) {
+            if (task.getAppointmentItemNo() == null) continue;
+            var released = db.booking.releaseItem(scope, AppointmentPersistence.source(root),
+                    new BeautyBooking.Target(hold.holdNo(), hold.version()), task.getAppointmentItemNo());
+            if (!released.succeeded()) {
+                log.warn("[beauty-store-sale] 预约 {} 退款作废的项目 {} 释放占用 {} 被拒：{}", root.getAppointmentNo(),
+                        task.getAppointmentItemNo(), hold.holdNo(), released.rejection());
+            }
+        }
     }
 
     /** 「取消中」的单再向零售取消一次；仍在收款或结果不明就留给刷新与下一轮。 */

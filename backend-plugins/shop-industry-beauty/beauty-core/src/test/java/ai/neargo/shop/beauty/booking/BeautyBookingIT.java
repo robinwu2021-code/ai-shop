@@ -271,6 +271,52 @@ class BeautyBookingIT {
         assertThat(write(() -> booking.start(S, src("A"), a, two, "I2")).rejection()).isNull();
     }
 
+    /** 作废一项立即放掉它的时段，重复放不重复扣；其他项目照常开工，已开始的项目不受影响。 */
+    @Test
+    void releasingOneItemFreesItsWindowAtOnce() {
+        String two = rooms(600, 630, 630, 660);
+        // 还没开工：放掉第一项，第二项照常
+        var a = confirmed("A", two);
+        for (int again = 0; again < 2; again++) {
+            var released = write(() -> booking.releaseItem(S, src("A"), a, "I1"));
+            assertThat(released.hold().status()).isEqualTo("CONFIRMED");
+            assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
+            assertThat(counter("ROOM2", 630, "confirmed_qty")).isEqualTo(1);
+        }
+        assertThat(write(() -> booking.reserve(S, src("B"), "B", room("ROOM1", 600, 630))).rejection()).isNull();
+        clock.set(at(631));
+        var running = target(write(() -> booking.start(S, src("A"), a, two, "I2")));
+        // 已开始的项目放不掉
+        write(() -> booking.releaseItem(S, src("A"), running, "I2"));
+        assertThat(used(S, "ROOM2", 640)).isEqualTo(1);
+        write(() -> booking.end(S, src("A"), running, two, "I2"));
+        assertThat(write(() -> booking.finish(S, src("A"), running)).hold().status()).isEqualTo("FINISHED");
+
+        // 第一项做着时放掉第二项：别的顾客马上能约、能开工
+        clock.set(NOW);
+        String later = rooms(700, 730, 730, 760);
+        var c = confirmed("C", later);
+        clock.set(at(701));
+        var serving = target(write(() -> booking.start(S, src("C"), c, later, "I1")));
+        write(() -> booking.releaseItem(S, src("C"), serving, "I2"));
+        var d = confirmed("D", room("ROOM2", 730, 760));
+        clock.set(at(731));
+        assertThat(write(() -> booking.start(S, src("D"), d, room("ROOM2", 730, 760), "L1")).rejection()).isNull();
+    }
+
+    /** 放掉一项之后整单取消：只释放剩下的，桶不多扣。 */
+    @Test
+    void wholeReleaseAfterOneItemWasReleased() {
+        String two = rooms(600, 630, 630, 660);
+        var a = confirmed("A", two);
+        write(() -> booking.releaseItem(S, src("A"), a, "I1"));
+        assertThat(write(() -> booking.release(S, src("A"), a, "CANCELLED")).hold().status()).isEqualTo("RELEASED");
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
+        assertThat(counter("ROOM2", 630, "confirmed_qty")).isZero();
+        assertThat(sql.queryForList("SELECT DISTINCT status FROM rsv_booking_unit WHERE hold_no='A'", String.class))
+                .containsExactly("RELEASED");
+    }
+
     /** 整单做完时放掉没开始过的项目；它没放掉之前，同一格里别的占用照样能取消。 */
     @Test
     void finishReleasesItemsThatNeverStarted() {

@@ -36,6 +36,12 @@ public interface BeautyBooking {
     /** 取消、爽约、作废：释放 HELD 或 CONFIRMED 占用，{@code reason} 记到 termination_reason。 */
     Outcome release(Scope scope, Source source, Target target, String reason);
 
+    /**
+     * 一个预约项目作废：立即放掉它还没开始的确认单元，别的项目与占用状态不动。占用须是 CONFIRMED 或 IN_USE；
+     * 项目已经放过或已经开始时没有可放的，什么都不写。
+     */
+    Outcome releaseItem(Scope scope, Source source, Target target, String itemNo);
+
     /** 预留过期释放（LOCAL_TTL / 恢复任务）：只放 HELD 且 expires_at 已过的占用，否则拒绝 {@code HOLD_NOT_EXPIRED}。 */
     Outcome expire(Scope scope, Source source, Target target);
 
@@ -49,7 +55,7 @@ public interface BeautyBooking {
     /** 一个预约项目做完：结束它的实际使用段，资源立即可用；占用仍是 IN_USE。 */
     Outcome end(Scope scope, Source source, Target target, String frozenPlan, String itemNo);
 
-    /** 整单做完：释放没有开始过的项目（已作废）的单元，占用进 FINISHED。已开始的项目须都已 {@link #end}。 */
+    /** 整单做完：占用进 FINISHED；还有没开始、也没经 {@link #releaseItem} 放掉的单元，一并释放。已开始的项目须都已 {@link #end}。 */
     Outcome finish(Scope scope, Source source, Target target);
 
     /** 按占用号读当前状态；不存在为空。 */

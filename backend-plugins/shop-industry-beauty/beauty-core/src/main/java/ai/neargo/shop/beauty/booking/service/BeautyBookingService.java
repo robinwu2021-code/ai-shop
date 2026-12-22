@@ -51,7 +51,7 @@ import tools.jackson.databind.ObjectMapper;
  * 行业库上的资源预约引擎（平台 {@code RsvCreateOrConfirm}、{@code RsvHoldRelease}、{@code RsvResourceCapacityRead}
  * 及读端口的移植，去掉了回执、许可与库名前缀）。
  *
- * <p><b>写操作</b>（reserve/confirm/replace/release/expire/start/end/finish）要求调用方已在 {@code INDUSTRY_TX_MANAGER}
+ * <p><b>写操作</b>（reserve/confirm/replace/release/releaseItem/expire/start/end/finish）要求调用方已在 {@code INDUSTRY_TX_MANAGER}
  * 上开着事务，否则抛 {@link IllegalStateException}。锁序固定：先锁占用行，再按资源编号升序锁资源根，容量在锁后、
  * 同一连接上读。所有拒绝都在第一笔写之前返回（改约用「记回旧占用」先试算，通过后才释放旧的），所以
  * {@link Outcome#rejected} 时引擎没写过任何行，调用方可以把拒绝记到修订行后照常提交；调用方若另有理由回滚也无妨。
@@ -181,6 +181,23 @@ public class BeautyBookingService implements BeautyBooking {
     }
 
     @Override
+    public Outcome releaseItem(Scope scope, Source source, Target target, String itemNo) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            text(itemNo, 32);
+            var hold = lockTarget(scope, source, target.holdNo());
+            if (!Set.of("CONFIRMED", "IN_USE").contains(hold.getStatus()) || !current(hold)) {
+                throw unavailable();
+            }
+            requireVersion(hold, target);
+            releaseUnstarted(scope, hold.getHoldNo(), confirmedUnits(scope, hold.getHoldNo()).stream()
+                    .filter(unit -> ResourcePlanCodec.ofItem(unit.getSourceLineRef(), itemNo)).toList(),
+                    utc(clock.instant()));
+            return success(scope, hold.getHoldNo());
+        });
+    }
+
+    @Override
     public Outcome expire(Scope scope, Source source, Target target) {
         return write(scope, source, () -> {
             requireTarget(target);
@@ -302,12 +319,7 @@ public class BeautyBookingService implements BeautyBooking {
                 throw unavailable();
             }
             var at = utc(clock.instant().truncatedTo(ChronoUnit.MILLIS));
-            var unstarted = tables.units().selectByHold(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
-                    hold.getHoldNo()).stream().filter(unit -> "CONFIRMED".equals(unit.getStatus())).toList();
-            if (!unstarted.isEmpty()) {
-                lockRoots(scope, resourcesOfUnits(unstarted), Set.of(), false);
-                releaseUnits(scope, hold.getHoldNo(), "CONFIRMED", unstarted, at);
-            }
+            releaseUnstarted(scope, hold.getHoldNo(), confirmedUnits(scope, hold.getHoldNo()), at);
             one(tables.bookings().end(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
                     hold.getVersion(), at));
             return success(scope, hold.getHoldNo());
@@ -643,9 +655,23 @@ public class BeautyBookingService implements BeautyBooking {
                 successor));
     }
 
+    private List<RsvBookingUnit> confirmedUnits(Scope scope, String holdNo) {
+        return tables.units().selectByHold(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo).stream()
+                .filter(unit -> "CONFIRMED".equals(unit.getStatus())).toList();
+    }
+
+    /** 放掉占用里没开始的确认单元（占用本身的状态不动）；锁占用行之后再锁资源根。 */
+    private void releaseUnstarted(Scope scope, String holdNo, List<RsvBookingUnit> units, LocalDateTime at) {
+        lockRoots(scope, resourcesOfUnits(units), Set.of(), false);
+        releaseUnits(scope, holdNo, "CONFIRMED", units, at);
+    }
+
     /** 桶按（资源、桶号）排序逐个扣，单元置 RELEASED；{@code status} 是这些单元现在的状态。 */
     private void releaseUnits(Scope scope, String holdNo, String status, List<RsvBookingUnit> units,
             LocalDateTime at) {
+        if (units.isEmpty()) {
+            return;
+        }
         var buckets = new TreeMap<BucketKey, Long>(Comparator.comparing(BucketKey::resource)
                 .thenComparing(BucketKey::number));
         for (var unit : units) {
@@ -657,26 +683,29 @@ public class BeautyBookingService implements BeautyBooking {
             one(tables.buckets().release(scope.tenantNo(), scope.entityNo(), bucket.getKey().resource(),
                     bucket.getKey().number(), bucket.getValue(), held, status));
         }
-        if (tables.units().release(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo, status, at)
+        var lines = units.stream().map(RsvBookingUnit::getSourceLineRef).collect(Collectors.toSet());
+        if (tables.units().release(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo, lines, status, at)
                 != units.size()) {
             throw unavailable();
         }
     }
 
-    /** 占用的全部单元都必须是 {@code status}、未释放、未消耗。 */
+    /** 占用现在还占着的单元，都必须是 {@code status}、未消耗；作废项目已经放掉的（{@link #releaseItem}）不算。 */
     private List<RsvBookingUnit> liveUnits(Scope scope, String holdNo, String status) {
         var rows = tables.units().selectByHold(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo);
         if (rows.isEmpty() || rows.size() > CapacityProjection.MAX_ROWS) {
             throw unavailable();
         }
-        for (var row : rows) {
+        var live = rows.stream().filter(row -> !"RELEASED".equals(row.getStatus()) || row.getReleasedAt() == null)
+                .toList();
+        for (var row : live) {
             if (!status.equals(row.getStatus()) || row.getReleasedAt() != null || row.getConsumedAt() != null
                     || row.getQty() == null || row.getQty() <= 0 || row.getResourceNo() == null
                     || row.getBucketNo() == null) {
                 throw unavailable();
             }
         }
-        return rows;
+        return live;
     }
 
     /** 冻结计划（或其中一个项目）必须与占用时写下的单元逐条相同。 */

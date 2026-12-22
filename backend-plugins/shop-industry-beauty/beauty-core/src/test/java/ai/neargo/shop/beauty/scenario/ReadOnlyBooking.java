@@ -48,6 +48,7 @@ final class ReadOnlyBooking implements BeautyBooking {
         throw write();
     }
     @Override public Outcome release(Scope scope, Source source, Target target, String reason) { throw write(); }
+    @Override public Outcome releaseItem(Scope scope, Source source, Target target, String itemNo) { throw write(); }
     @Override public Outcome expire(Scope scope, Source source, Target target) { throw write(); }
     @Override public Outcome start(Scope scope, Source source, Target target, String frozenPlan, String itemNo) {
         throw write();

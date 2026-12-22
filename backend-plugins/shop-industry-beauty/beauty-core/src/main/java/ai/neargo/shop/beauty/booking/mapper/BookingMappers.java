@@ -371,12 +371,17 @@ public final class BookingMappers {
                 @Param("hold") String hold, @Param("lines") Collection<String> lines, @Param("at") LocalDateTime at);
 
         @Update("""
+                <script>
                 UPDATE rsv_booking_unit SET status='RELEASED', released_at=#{at}, version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                    AND source_line_ref IN
+                    <foreach collection="lines" item="line" open="(" separator="," close=")">#{line}</foreach>
                     AND status=#{status} AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                </script>
                 """)
         int release(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
-                @Param("hold") String hold, @Param("status") String status, @Param("at") LocalDateTime at);
+                @Param("hold") String hold, @Param("lines") Collection<String> lines, @Param("status") String status,
+                @Param("at") LocalDateTime at);
     }
 
     @InterceptorIgnore(dataPermission = "true")
