@@ -74,7 +74,7 @@ Flyway 迁移是本仓库出线上事故最多的一处。
 | 新加的 ops 端点线上看不到 | ops 端点要**五处登记**，只跑 ops-web 与后端测试查不出（跨域登记表在 `packages/shared`） | 照 `scripts/check-ops-contract.mjs` 的判据走一遍 |
 | 端点没进 OpenAPI spec | 端点表里注释夹在 `{` 与 `method:` 之间，正则接不上 | 注释放在条目之前；加端点要在 `RESPONSE_TYPES` 登记 |
 | 端点存在与否判不准 | **401 不是 404 的反面** —— 不存在的路径也返回 401 | 去跑着的 jar 的 lib 里 `strings` 找，别靠状态码 |
-| Controller 越长越大 | 一个类装了不止一个资源，每次加的人都有一个局部合理的理由 | 判据是「路径第一段的种数 ≤3」，不是端点数。见 `known-fat-controllers.txt` |
+| Controller 越长越大 | 一个类装了不止一个资源，每次加的人都有一个局部合理的理由 | 判据是「路径第一段的种数 ≤3」（B 端的 `/biz/store`、`/biz/merchant`、`/biz/payment` 是容器段，再往下数一段），不是端点数。见 `known-fat-controllers.txt` |
 | 越权访问 | 路径或入参里接受了 `merchantNo` —— 等于把「我是谁」交给调用方声明 | 作用域一律取自 `BizContext#requireMerchantNo()` |
 | 发大 body 时请求挂死 | Java `HttpClient` 默认走 HTTP/2，对端（如 sglang）不处理 HTTP/2 大包 | 发大 body 的客户端锁 `HttpClient.Version.HTTP_1_1` |
 | 新加的错误码在界面上显示成 `err.xxx`；或传了参数用户只看到一句泛话 | 码在枚举、文案在三份 properties，两边没有编译期联系：`Messages.get` 取不到 key 返回 key 本身；`MessageFormat` 遇到没有 `{0}` 的文案把参数**静默丢掉** | 新增 ErrorCode = 枚举一条 + 三份 properties 各一条；带参抛出的码文案要有 `{0}`（参数是中文业务原因的，该另开一个码）。守卫：`BackendI18nParityTest`（正反两向）、`packages/shared/tests/message-placeholder.test.ts`（两向） |
