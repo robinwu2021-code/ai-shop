@@ -152,7 +152,7 @@
 
 **没解决的**
 
-1. 正式交易库 `n_trade_full` 缺 `ord_industry_fulfillment`、`ord_industry_fulfillment_progress`、`ord_store_pricing_config`、`ord_industry_amendment`、`ord_points_refund_execution`（依据 2026-12-22 的《全库表清单》，E1 没有连现场库核对）。`ord_industry_order_source`、`ord_create_intent` 现场有，但不在设计里，仓库的 `db/n_trade` 建表脚本也没有，列是否够用未核对。补齐之前行业先付单在正式库上走不通，美业门店**不能启用定价配置**（见「行业订单来源并入商家订单」）。
+1. 正式交易库 `n_trade_full` 缺 `ord_industry_fulfillment`、`ord_industry_fulfillment_progress`、`ord_store_pricing_config`、`ord_industry_amendment`、`ord_points_refund_execution`（依据 2026-12-22 的《全库表清单》，E1 没有连现场库核对）。`ord_industry_order_source`、`ord_create_intent` 现场有，但不在设计里，仓库的 `db/n_trade` 建表脚本也没有，列是否够用未核对。补齐之前行业先付单在正式库上走不通，美业门店**不能启用定价配置**（见「行业订单来源并入商家订单」）。 另外 `ord_create_intent` 的约束 `ck_counter_intent_party` 只准备放行餐饮散客单（`53-trade-food-party-intent.sql`，未执行），美业临客单启用前要同样放宽。
 2. 当面收齐的行业单不会自动开票：付清事件带的是门店订单号，开票消费者按合并支付单号找单。餐饮原来就这样，改了餐饮会从不开变成开，口径待定。
 3. 台币实付不是整元的单，最后一次全退会被拒，与 §4「台币零头」同一口径。
 4. 只收了部分款的单没有退款入口：统一退款不认待付款的单，超时又不关。餐饮同样。

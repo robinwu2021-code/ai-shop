@@ -10,7 +10,7 @@ mch_chain_store	1.1 商户组织	设计	有	0	è¿žé”æˆå‘˜ï¼šå
 mch_device_binding	1.1 商户组织	设计·新建	有	0	è®¾å¤‡å½“å‰é—¨åº—ï¼šä¸€å°è®¾å¤‡ä¸€è¡Œï¼Œè®°å®ƒçŽ°åœ¨ç»‘åœ¨	11	3	6		1	MchDeviceBinding
 mch_end_schedule_event	1.1 商户组织	过渡	有	27		0	0	0		0	
 mch_entity	1.1 商户组织	设计	有	763	经营主体：名称、主体类型、行业（取值来自基础能力库的通用字典）、经营状态、评分、服务范围、积分开关、收银员 PIN 是否	86	35	371	是	34	BrandMarketingApplicationServiceImpl、BrandPromotionScopePortImpl、BrandServiceImpl、BrandStoredValueActivityAuthority、CategoryLicenseStore、ChainPeerServiceImpl、ChainServiceImpl、DataScopeRegistration、EmployeeCodes、EntityPlanPurchaseServiceImpl、EntityRegistrationProjectionImpl、InvoiceEligibilityPortImpl …
-mch_entity_apply	1.1 商户组织	过渡	有	16	入驻申请：审核通过时创建 mch_entity 并回填 entity_no（幂等判据应按本表，不按人）	8	3	23		2	MchEntityApply、MerchantMediaRefs
+mch_entity_apply	1.1 商户组织	过渡	有	16	入驻申请：审核通过时创建 mch_entity 并回填 entity_no（幂等判据应按本表，不按人）	8	3	25		2	MchEntityApply、MerchantMediaRefs
 mch_grant	1.1 商户组织	设计	有	20	B 端授权：谁在哪个范围（商户集团、品牌、门店、主体、收款商户）上有什么角色或权限，带生效与失效时间、授权来源、能否再转	0	0	5		15	BizIdentityResolverImpl、BrandServiceImpl、ChainFranchiseServiceImpl、ChainHqRoleServiceImpl、ChainServiceImpl、IssuerAuthorityServiceImpl、ManagementAuthorityBridge、ManagementQueryServiceImpl、ManagementScopeServiceImpl、RoleCatalogImpl、StoreEntityClaimServiceImpl、StoreRelinkLocalPolicy …
 mch_group	1.1 商户组织	设计	有	751	商户集团：一个老板或总部名下的多个主体、品牌、门店；授权以它为根。它在主体之上，一个集团可以有多个主体，不等于经营主体	0	0	6		11	BrandPromotionScopePortImpl、ChainDefaultServiceImpl、ChainFranchiseServiceImpl、ManagementQueryServiceImpl、ManagementRepository、ManagementScopeServiceImpl、OpsChainMapper、OwnershipTransferServiceImpl、StoreRoleGrants、StoredValueExecutionScopeServiceImpl、StoredValuePolicyAuthorityServiceImpl
 mch_hq_release	1.1 商户组织	设计	有	0	总部下发：总部把一批商品、价格或设置的改动发给门店的一次下发，记谁发的、发了什么、何时生效	0	0	0		1	ChainDispatchServiceImpl
@@ -21,7 +21,7 @@ mch_personnel	1.1 商户组织	设计	有	3	业务人员：对顾客提供服务
 mch_personnel_position	1.1 商户组织	设计	有	3	任职的岗位：一个任职可以有多个岗位（服务员、技师）	19	2	5		2	MchPersonnelPosition、PersonnelDataScopeRegistration
 mch_personnel_store	1.1 商户组织	设计	有	3	门店任职：这位人员在哪家店任职、起止时间、本店等级、是否对客展示。一人可在多店任职	19	2	6		3	MchPersonnelStore、PersonnelDataScopeRegistration、PersonnelServiceImpl
 mch_pos_staff_pin	1.1 商户组织	设计	有	0	收银员 PIN：门店里某个员工在收银机上快速切换用的短密码，记哈希、失败次数、锁定时间	0	0	0		2	PosPinRecoveryService、PosStaffPinServiceImpl
-mch_qualification	1.1 商户组织	设计	有	0	主体资质：证件类型、编号、影像、有效期，供到期扫描和上架校验	8	5	28		4	DataScopeRegistration、EntityRegistrationProjectionImpl、MchQualification、PlatformMediaRefs
+mch_qualification	1.1 商户组织	设计	有	0	主体资质：证件类型、编号、影像、有效期，供到期扫描和上架校验	8	5	30		4	DataScopeRegistration、EntityRegistrationProjectionImpl、MchQualification、PlatformMediaRefs
 mch_role	1.1 商户组织	设计	有	15	B 端角色：平台预置的 6 个（老板、店长、店员、拣货、配送、客服，只读）和商家自己定义的	5	6	15		4	MchRole、RoleCatalogImpl、RolePointStore、StoreRoleGrants
 mch_role_point	1.1 商户组织	设计	有	114	B 端角色权限码：一个角色一个权限码一行（原来是角色上的一段内容）。权限码取自基础能力库的功能点目录	0	0	5		2	RoleCatalogImpl、RolePointStore
 mch_service_area	1.1 商户组织	过渡	有	0	商家的地理覆盖项：一行一条，可跨粒度组合	0	0	0		1	V397__backfill_unlimited_service_area
@@ -62,7 +62,7 @@ agr_agreement_consent	1.4 公共能力	设计	有	0	同意记录：谁（顾客�
 agr_agreement_version	1.4 公共能力	设计	有	0	协议版本：用户协议、隐私政策、储值与订阅条款等，每份协议的每一版一行，记生效时间与内容	0	0	0		0	
 sys_app_version	1.4 公共能力	过渡（以后退役，或改放缓存）	有	0	App 版本策略（最新版 / 最低支持版 / 更新说明 / 商店地址）	1	1	3		1	SysAppVersion
 sys_approval	1.4 公共能力	设计	有	0	轻量审批：谁对哪个业务对象提了申请、谁批的、结果	0	0	0		1	LightApprovalPortImpl
-sys_audit_log	1.4 公共能力	设计	有	448	统一审计：各库的操作、状态流转与变更历史	52	38	345		2	SysAuditLog、SysAuditRecord
+sys_audit_log	1.4 公共能力	设计	有	448	统一审计：各库的操作、状态流转与变更历史	52	38	346		2	SysAuditLog、SysAuditRecord
 sys_auth_captcha_rate	1.4 公共能力	过渡（以后退役，或改放缓存）	有	0		0	0	0		1	JdbcCaptchaStore
 sys_auth_captcha_state	1.4 公共能力	过渡（以后退役，或改放缓存）	有	0		0	0	0		1	JdbcCaptchaStore
 sys_dict_item	1.4 公共能力	设计	有	88	统一字典：经营类型与子行业、进件行业、主体类型、市场、行政区划、计量单位、类目授权码、渠道产品、支付渠道、支付产品各是一	0	0	0		3	BusinessTypeDictionarySource、CommonOnboardingDictionary、StoreIndustryAdminServiceImpl

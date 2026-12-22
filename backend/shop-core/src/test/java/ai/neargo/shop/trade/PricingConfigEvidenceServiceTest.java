@@ -155,7 +155,9 @@ class PricingConfigEvidenceServiceTest {
     /** 非餐饮行业、台湾门店也能取到能力证据；来源按声明的主类型核对 */
     @Test void registeredIndustryInItsOwnMarketGetsEvidenceForItsDeclaredSource() throws Exception {
         ready(); industry("DEMO_SERVICE"); market("TWD", 2);
-        assertThat(service(NOW).load(scope).capabilities())
+        var deployed = service(NOW);
+        ReflectionTestUtils.invokeMethod(deployed, "setHomeMarket", merchants.marketOf("E"));
+        assertThat(deployed.load(scope).capabilities())
                 .isEqualTo(new PricingCapabilities(0, 0, false, false, false));
         var asked = org.mockito.ArgumentCaptor.forClass(PricingFundingCapabilities.Scope.class);
         org.mockito.Mockito.verify(funding, org.mockito.Mockito.atLeastOnce()).inspect(any(), asked.capture());

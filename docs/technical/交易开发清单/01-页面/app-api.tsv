@@ -138,10 +138,10 @@ feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:225	prepare	POST	/biz/x/food/party/create	POST /biz/x/food/party/create	food.api.biz.BizDiningIdentityController#createParty	B端	餐饮	F2,F4,F5
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:229	prepare	POST	/biz/x/food/cart/create	POST /biz/x/food/cart/create	food.api.biz.BizCartController#createCart	B端	餐饮	F2,F4,F5
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:236	prepare	POST	/biz/x/food/cart/archive	POST /biz/x/food/cart/archive	food.api.biz.BizCartController#archiveCart	B端	餐饮	F2,F4,F5
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:251	quote	POST	/biz/x/food/cart/replace-line	POST /biz/x/food/cart/replace-line	food.api.biz.BizCartController#replaceLine	B端	餐饮	F2,F4,F5
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:256	quote	POST	/biz/x/food/store/quotes	POST /biz/x/food/store/quotes	food.api.biz.BizDiningPricingController#quote（网关别名）	B端	餐饮	
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:262	quote	POST	/biz/x/food/quote/confirm	POST /biz/x/food/quote/confirm	food.api.biz.BizDiningPricingController#confirm（网关别名）	B端	餐饮	
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:269	cancel	POST	/biz/x/food/batch/cancel	POST /biz/x/food/batch/cancel	food.api.biz.BizOrderBatchController#cancel	B端	餐饮	F2,F3,F4,F5,T8
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:252	quote	POST	/biz/x/food/cart/replace-line	POST /biz/x/food/cart/replace-line	food.api.biz.BizCartController#replaceLine	B端	餐饮	F2,F4,F5
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:257	quote	POST	/biz/x/food/store/quotes	POST /biz/x/food/store/quotes	food.api.biz.BizDiningPricingController#quote（网关别名）	B端	餐饮	
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:263	quote	POST	/biz/x/food/quote/confirm	POST /biz/x/food/quote/confirm	food.api.biz.BizDiningPricingController#confirm（网关别名）	B端	餐饮	
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DinePrepaid.kt:270	cancel	POST	/biz/x/food/batch/cancel	POST /biz/x/food/batch/cancel	food.api.biz.BizOrderBatchController#cancel	B端	餐饮	F2,F3,F4,F5,T8
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineQueue.kt:116	policy	POST	/biz/x/food/store-policy/get	POST /biz/x/food/store-policy/get	food.api.biz.BizStoreOperationPolicyController#getPolicy	B端	餐饮	
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineQueue.kt:137	board	GET	/biz/x/food/queue-tickets	GET /biz/x/food/queue-tickets	food.api.biz.BizQueueController#list	B端	餐饮	F2,T8
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineQueue.kt:146	issue	POST	/biz/x/food/queue-tickets	POST /biz/x/food/queue-tickets	food.api.biz.BizQueueController#issue	B端	餐饮	F2,T8
@@ -156,9 +156,9 @@ feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineQueue.k
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineReservationEdit.kt:111	detail	GET	/biz/x/food/reservation	GET /biz/x/food/reservation	food.api.biz.BizReservationController#get（网关别名）	B端	餐饮	F2,T8
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineReservationEdit.kt:76	change	POST	/biz/x/food/reservation/change	POST /biz/x/food/reservation/change	food.api.biz.BizReservationController#change（网关别名）	B端	餐饮	F2,T8
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineReservationEdit.kt:94	cancel	POST	/biz/x/food/reservation/cancel	POST /biz/x/food/reservation/cancel	food.api.biz.BizReservationController#change（网关别名）	B端	餐饮	F2,T8
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineSplitData.kt:116	create	POST	/biz/store-orders/split-plans/create	POST /biz/store-orders/split-plans/create	portal.biz.pay.BizStoreOrderSplitController#create	B端	零售	T2
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineSplitData.kt:128	current	POST	/biz/store-orders/split-plans/get	POST /biz/store-orders/split-plans/get	portal.biz.pay.BizStoreOrderSplitController#get	B端	零售	T2
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineSplitData.kt:140	cancel	POST	/biz/store-orders/split-plans/cancel	POST /biz/store-orders/split-plans/cancel	portal.biz.pay.BizStoreOrderSplitController#cancel	B端	零售	T2
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineSplitData.kt:116	create	POST	/biz/store-orders/split-plans/create	POST /biz/store-orders/split-plans/create	portal.biz.pay.BizStoreOrderSplitController#create	B端	零售	T1,T2
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineSplitData.kt:128	current	POST	/biz/store-orders/split-plans/get	POST /biz/store-orders/split-plans/get	portal.biz.pay.BizStoreOrderSplitController#get	B端	零售	T1,T2
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineSplitData.kt:140	cancel	POST	/biz/store-orders/split-plans/cancel	POST /biz/store-orders/split-plans/cancel	portal.biz.pay.BizStoreOrderSplitController#cancel	B端	零售	T1,T2
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTableQr.kt:121	activeTables	POST	/biz/x/food/table/list	POST /biz/x/food/table/list	food.api.biz.BizTableController#listTables	B端	餐饮	
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTableQr.kt:133	tables	POST	/biz/x/food/table-area/list	POST /biz/x/food/table-area/list	food.api.biz.BizTableAreaController#listTableAreas	B端	餐饮	
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTableQr.kt:149	rotate	POST	/biz/x/food/table-token/rotate	POST /biz/x/food/table-token/rotate	food.api.biz.BizTableTokenController#rotateTableToken	B端	餐饮	F2,F4,F5
@@ -173,47 +173,48 @@ feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTakeout
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTakeout.kt:260	tasks	GET	/biz/x/food/store/kitchen/tasks	GET /biz/x/food/store/kitchen/tasks	food.api.biz.BizKitchenTaskController#queue（网关别名）	B端	餐饮	F2,F4,F5
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTakeout.kt:276	act	POST	/biz/x/food/task/start	POST /biz/x/food/task/start	food.api.biz.BizKitchenTaskController#start（网关别名）	B端	餐饮	F2,F4,F5
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTakeout.kt:278	act	POST	/biz/x/food/task/ready	POST /biz/x/food/task/ready	food.api.biz.BizKitchenTaskController#start（网关别名）	B端	餐饮	F2,F4,F5
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:1046	checkoutBill	GET	/biz/x/food/checks/checkout	GET /biz/x/food/checks/checkout	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:188	load	GET	/biz/x/food/store/catalog	GET /biz/x/food/store/catalog	food.api.biz.BizCatalogController#read（网关别名）	B端	餐饮	F1,F2
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:357	deliveries	GET	/biz/x/food/batch/custody-receipts	GET /biz/x/food/batch/custody-receipts	food.api.biz.BizDiningHandoverController#custodyReceiptsByPath（网关别名）	B端	餐饮	F2,F4,F5
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:395	acceptDelivery	GET	/biz/x/commerce/order/accept	GET /biz/x/commerce/order/accept	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:406	rejectDelivery	GET	/biz/x/commerce/order/reject	GET /biz/x/commerce/order/reject	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:423	awaitOperation	GET	/biz/x/commerce/operation	GET /biz/x/commerce/operation	commerce.api.biz.BizChannelOperationController#getOperation（网关别名）	B端	零售	R6
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:458	deliveryPicked	GET	/biz/x/food/batch/handover	GET /biz/x/food/batch/handover	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:482	openTable	GET	/biz/x/food/store/policy	GET /biz/x/food/store/policy	food.api.biz.BizStoreOperationPolicyController#getPolicyByPath（网关别名）	B端	餐饮	
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:489	openTable	GET	/biz/x/food/check/open	GET /biz/x/food/check/open	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:507	cancelTable	GET	/biz/x/food/check/clear	GET /biz/x/food/check/clear	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:523	move	GET	/biz/x/food/check/transfer	GET /biz/x/food/check/transfer	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:537	setPeople	GET	/biz/x/food/check/seat/update	GET /biz/x/food/check/seat/update	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:551	arrive	GET	/biz/x/food/reservation/arrive	GET /biz/x/food/reservation/arrive	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:560	noShow	GET	/biz/x/food/reservation/no-show	GET /biz/x/food/reservation/no-show	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:569	addReservation	GET	/biz/x/food/store/reservations	GET /biz/x/food/store/reservations	food.api.biz.BizReservationController#listReservations（网关别名）	B端	餐饮	F2,T8
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:594	addTable	GET	/biz/x/food/table/create	GET /biz/x/food/table/create	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:623	restrict	GET	/biz/x/food/store/sales-restrictions	GET /biz/x/food/store/sales-restrictions	food.api.biz.BizSalesRestrictionController#list（网关别名）	B端	餐饮	F1
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:625	checkDetail	GET	/biz/x/food/check/get	GET /biz/x/food/check/get	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:627	checkLines	GET	/biz/x/food/check/lines	GET /biz/x/food/check/lines	food.api.biz.BizCheckController#listLines（网关别名）	B端	餐饮	F2,F4,F5,T8
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:650	reservationDetail	GET	/biz/x/food/reservation	GET /biz/x/food/reservation	food.api.biz.BizReservationController#get（网关别名）	B端	餐饮	F2,T8
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:702	returnLines	GET	/biz/x/food/batch	GET /biz/x/food/batch	food.api.biz.BizOrderBatchController#getByPath（网关别名）	B端	餐饮	F2,F3,F4,F5,T8
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:705	returnLines	GET	/biz/x/food/batch/business-returns	GET /biz/x/food/batch/business-returns	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:716	returnLines	GET	/biz/x/food/return/kitchen	GET /biz/x/food/return/kitchen	food.api.biz.BizKitchenReturnController#get（网关别名）	B端	餐饮	F4,F5
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:724	returnLines	GET	/biz/x/food/business-return/cancel	GET /biz/x/food/business-return/cancel	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:730	returnLines	GET	/biz/x/food/business-return/approve	GET /biz/x/food/business-return/approve	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:814	joinTable	GET	/biz/x/food/check/combine-tables	GET /biz/x/food/check/combine-tables	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:826	cancelBatch	GET	/biz/x/food/batch/get	GET /biz/x/food/batch/get	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:831	cancelBatch	GET	/biz/x/food/batch/cancel	GET /biz/x/food/batch/cancel	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:883	act	GET	/biz/x/food/task/start	GET /biz/x/food/task/start	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:884	act	GET	/biz/x/food/task/ready	GET /biz/x/food/task/ready	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:885	act	GET	/biz/x/food/task/serve	GET /biz/x/food/task/serve	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:886	act	GET	/biz/x/food/task/urge	GET /biz/x/food/task/urge	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:887	act	GET	/biz/x/food/task/void	GET /biz/x/food/task/void	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:888	act	GET	/biz/x/food/task/hold	GET /biz/x/food/task/hold	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:889	act	GET	/biz/x/food/task/fire	GET /biz/x/food/task/fire	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:910	send	GET	/biz/x/food/cart/create	GET /biz/x/food/cart/create	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:918	send	GET	/biz/x/food/cart/archive	GET /biz/x/food/cart/archive	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:978	placeCart	GET	/biz/x/food/cart/replace-line	GET /biz/x/food/cart/replace-line	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:983	placeCart	GET	/biz/x/food/store/quotes	GET /biz/x/food/store/quotes	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:989	placeCart	GET	/biz/x/food/quote/confirm	GET /biz/x/food/quote/confirm	缺失			
-feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:993	placeCart	GET	/biz/x/food/batch/place	GET /biz/x/food/batch/place	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:1004	createCart	GET	/biz/x/food/cart/create	GET /biz/x/food/cart/create	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:1011	archiveCart	GET	/biz/x/food/cart/archive	GET /biz/x/food/cart/archive	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:1023	place	GET	/biz/x/food/batch/place	GET /biz/x/food/batch/place	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:1104	prepareCart	GET	/biz/x/food/cart/replace-line	GET /biz/x/food/cart/replace-line	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:1109	prepareCart	GET	/biz/x/food/store/quotes	GET /biz/x/food/store/quotes	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:1116	prepareCart	GET	/biz/x/food/quote/confirm	GET /biz/x/food/quote/confirm	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:1162	checkoutBill	GET	/biz/x/food/checks/checkout	GET /biz/x/food/checks/checkout	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:190	load	GET	/biz/x/food/store/catalog	GET /biz/x/food/store/catalog	food.api.biz.BizCatalogController#read（网关别名）	B端	餐饮	F1,F2
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:370	deliveries	GET	/biz/x/food/batch/custody-receipts	GET /biz/x/food/batch/custody-receipts	food.api.biz.BizDiningHandoverController#custodyReceiptsByPath（网关别名）	B端	餐饮	F2,F4,F5
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:408	acceptDelivery	GET	/biz/x/commerce/order/accept	GET /biz/x/commerce/order/accept	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:419	rejectDelivery	GET	/biz/x/commerce/order/reject	GET /biz/x/commerce/order/reject	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:436	awaitOperation	GET	/biz/x/commerce/operation	GET /biz/x/commerce/operation	commerce.api.biz.BizChannelOperationController#getOperation（网关别名）	B端	零售	R6
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:471	deliveryPicked	GET	/biz/x/food/batch/handover	GET /biz/x/food/batch/handover	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:495	openTable	GET	/biz/x/food/store/policy	GET /biz/x/food/store/policy	food.api.biz.BizStoreOperationPolicyController#getPolicyByPath（网关别名）	B端	餐饮	
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:502	openTable	GET	/biz/x/food/check/open	GET /biz/x/food/check/open	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:520	cancelTable	GET	/biz/x/food/check/clear	GET /biz/x/food/check/clear	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:536	move	GET	/biz/x/food/check/transfer	GET /biz/x/food/check/transfer	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:550	setPeople	GET	/biz/x/food/check/seat/update	GET /biz/x/food/check/seat/update	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:568	arrive	GET	/biz/x/food/reservation/arrive	GET /biz/x/food/reservation/arrive	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:578	noShow	GET	/biz/x/food/reservation/no-show	GET /biz/x/food/reservation/no-show	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:587	addReservation	GET	/biz/x/food/store/reservations	GET /biz/x/food/store/reservations	food.api.biz.BizReservationController#listReservations（网关别名）	B端	餐饮	F2,T8
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:612	addTable	GET	/biz/x/food/table/create	GET /biz/x/food/table/create	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:641	restrict	GET	/biz/x/food/store/sales-restrictions	GET /biz/x/food/store/sales-restrictions	food.api.biz.BizSalesRestrictionController#list（网关别名）	B端	餐饮	F1
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:643	checkDetail	GET	/biz/x/food/check/get	GET /biz/x/food/check/get	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:645	checkLines	GET	/biz/x/food/check/lines	GET /biz/x/food/check/lines	food.api.biz.BizCheckController#listLines（网关别名）	B端	餐饮	F2,F4,F5,T8
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:671	reservationDetail	GET	/biz/x/food/reservation	GET /biz/x/food/reservation	food.api.biz.BizReservationController#get（网关别名）	B端	餐饮	F2,T8
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:728	approve	GET	/biz/x/food/business-return/approve	GET /biz/x/food/business-return/approve	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:735	returnLock	GET	/biz/x/food/business-return	GET /biz/x/food/business-return	food.api.biz.BizBusinessReturnController#get（网关别名）	B端	餐饮	F4,F5
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:745	returnLines	GET	/biz/x/food/batch	GET /biz/x/food/batch	food.api.biz.BizOrderBatchController#getByPath（网关别名）	B端	餐饮	F2,F3,F4,F5,T8
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:748	returnLines	GET	/biz/x/food/batch/business-returns	GET /biz/x/food/batch/business-returns	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:760	returnLines	GET	/biz/x/food/return/kitchen	GET /biz/x/food/return/kitchen	food.api.biz.BizKitchenReturnController#get（网关别名）	B端	餐饮	F4,F5
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:768	returnLines	GET	/biz/x/food/business-return/cancel	GET /biz/x/food/business-return/cancel	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:859	joinTable	GET	/biz/x/food/check/combine-tables	GET /biz/x/food/check/combine-tables	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:871	cancelBatch	GET	/biz/x/food/batch/get	GET /biz/x/food/batch/get	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:876	cancelBatch	GET	/biz/x/food/batch/cancel	GET /biz/x/food/batch/cancel	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:928	act	GET	/biz/x/food/task/start	GET /biz/x/food/task/start	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:929	act	GET	/biz/x/food/task/ready	GET /biz/x/food/task/ready	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:930	act	GET	/biz/x/food/task/serve	GET /biz/x/food/task/serve	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:931	act	GET	/biz/x/food/task/urge	GET /biz/x/food/task/urge	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:932	act	GET	/biz/x/food/task/void	GET /biz/x/food/task/void	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:933	act	GET	/biz/x/food/task/hold	GET /biz/x/food/task/hold	缺失			
+feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:934	act	GET	/biz/x/food/task/fire	GET /biz/x/food/task/fire	缺失			
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/ScanOrder.kt:88	tables	POST	/biz/x/food/check/list	POST /biz/x/food/check/list	food.api.biz.BizCheckController#listChecksByBody	B端	餐饮	F2,F4,F5,T8
 feature/dine	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/ScanOrder.kt:97	tables	POST	/biz/x/food/batch/list	POST /biz/x/food/batch/list	food.api.biz.BizDiningBatchQueryController#list	B端	餐饮	F2,F4
 feature/goods	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:105	saveCategories	POST	/biz/store/categories	POST /biz/store/categories	portal.biz.BizMerchantController#saveStoreCategories	B端	零售	R6

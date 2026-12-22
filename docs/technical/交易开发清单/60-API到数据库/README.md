@@ -6,8 +6,8 @@
 
 ## 1 统计
 
-- 端点 **2724** 个，触达库表 **1786** 个；触达门店交易库 **887** 个，其中交易库表全走生成 Mapper **194** 个、仍有旧 Mapper **693** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
-- 被触达的表 **364** 张；其中设计表（n_trade_full）**36** / 61 张。
+- 端点 **2733** 个，触达库表 **1790** 个；触达门店交易库 **893** 个，其中交易库表全走生成 Mapper **194** 个、仍有旧 Mapper **699** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
+- 被触达的表 **363** 张；其中设计表（n_trade_full）**36** / 61 张。
 - 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **6** 个（[legacy.tsv](legacy.tsv)）。
 - 判定口径：Mapper 定义在 `shop-store-mybatis` 的 `store` 包 = 生成；方法上带 `@Select/@Update/...` = 手写 SQL；其余实体 Mapper = 旧。调用经端口（Port/Facade）跨模块的只记端口名，不再展开。
 
@@ -15,12 +15,12 @@
 
 | 端 | 端点 | 触达门店交易库 | 交易库全走新 Mapper | 交易库仍有旧 Mapper |
 |---|---:|---:|---:|---:|
-| B端 | 1329 | 454 | 119 | 335 |
+| B端 | 1333 | 456 | 119 | 337 |
 | 运营端 | 604 | 112 | 46 | 66 |
-| 内部 | 549 | 218 | 21 | 197 |
+| 内部 | 554 | 221 | 21 | 200 |
 | C端 | 214 | 99 | 8 | 91 |
 | device | 6 | 0 | 0 | 0 |
-| 回调 | 5 | 2 | 0 | 2 |
+| 回调 | 5 | 3 | 0 | 3 |
 | public | 5 | 2 | 0 | 2 |
 | common | 3 | 0 | 0 | 0 |
 | open | 3 | 0 | 0 | 0 |
@@ -50,7 +50,7 @@
 | `ord_execution` |  |  | 0 |
 | `ord_fulfillment` |  |  | 1 |
 | `ord_fulfillment_unit` |  |  | 0 |
-| `ord_item` |  | ✓ | 127 |
+| `ord_item` |  | ✓ | 128 |
 | `ord_item_component` |  |  | 0 |
 | `ord_offline_draft` | ✓ |  | 12 |
 | `ord_pay_group` |  | ✓ | 77 |
@@ -63,8 +63,8 @@
 | `ord_refund_obligation` |  |  | 21 |
 | `ord_split_plan` | ✓ |  | 4 |
 | `ord_split_share` | ✓ |  | 4 |
-| `ord_store_order` |  | ✓ | 175 |
-| `ord_terminal_payment` | ✓ |  | 33 |
+| `ord_store_order` |  | ✓ | 176 |
+| `ord_terminal_payment` | ✓ |  | 36 |
 | `ord_terminal_refund` | ✓ |  | 10 |
 | `ord_visit` |  |  | 0 |
 | `ord_visit_attendee` |  |  | 0 |

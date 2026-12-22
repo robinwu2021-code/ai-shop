@@ -149,6 +149,7 @@ fulfillment.mapper.FulfillmentMappers.BatchMapper	shop-core	基座	trade	n_trade
 fulfillment.mapper.FulfillmentMappers.CarrierMapper	shop-core	基座	main	n_base	lgs_carrier		H1	句柄库 n_base ≠ 设计库 n_service
 fulfillment.mapper.FulfillmentMappers.FreightTemplateMapper	shop-core	基座	main	n_base	ful_freight_template	ful_freight_template	R2e	ful_freight_template→ord_pricing_definition
 fulfillment.mapper.FulfillmentMappers.GroupPickupMapper	shop-core	基座	trade	n_trade_full	ful_group_pickup	ful_group_pickup	R4	ful_group_pickup→ord_fulfillment
+fulfillment.mapper.FulfillmentMappers.ShipmentMapper	shop-core	基座	main	n_base	lgs_waybill		H1	句柄库 n_base ≠ 设计库 n_service
 fulfillment.mapper.FulfillmentMappers.ShipmentTraceMapper	shop-core	基座	main	n_base	lgs_waybill_node		H1	句柄库 n_base ≠ 设计库 n_service
 fulfillment.mapper.FulfillmentMappers.ShortageReportMapper	shop-core	基座	main	n_base	ful_shortage_report	ful_shortage_report	R3	ful_shortage_report→ord_after_sale
 fulfillment.mapper.FulfillmentMappers.VerifyLogMapper	shop-core	基座	trade	n_trade_full	ful_verify_log	ful_verify_log	R4	ful_verify_log→ord_fulfillment
@@ -426,7 +427,7 @@ trade.order.mapper.AfterSaleItemMapper	shop-core	基座	trade	n_trade_full	ord_a
 trade.order.mapper.AfterSaleMapper	shop-core	基座	trade	n_trade_full	ord_after_sale,ord_store_order		T4	
 trade.order.mapper.AfterSaleSlotMapper	shop-core	基座	trade	n_trade_full	ord_store_order			
 trade.order.mapper.CanonicalRefundExecutionMapper	shop-core	基座	trade	n_trade_full	ord_refund_obligation		T4	
-trade.order.mapper.CreateIntentMapper	shop-core	基座	main	n_base	ord_create_intent	ord_create_intent	R2c	ord_create_intent→不建表（下单结账的防重由应用层做）（下单结账操作）
+trade.order.mapper.CreateIntentMapper	shop-core	基座	trade	n_trade_full	ord_create_intent	ord_create_intent	R2c	ord_create_intent→不建表（下单结账的防重由应用层做）（下单结账操作）
 trade.order.mapper.ExpressPickupMapper	shop-core	基座	main	n_base	ord_express_pickup	ord_express_pickup	R4	ord_express_pickup→lgs_waybill
 trade.order.mapper.InvoiceRequestMapper	shop-core	基座	main	n_base	ord_invoice_request	ord_invoice_request		ord_invoice_request→ivc_invoice_application
 trade.order.mapper.OrderItemMapper	shop-core	基座	trade	n_trade_full	ord_item		T1	
@@ -443,9 +444,8 @@ trade.order.mapper.PaymentResolutionMapper	shop-core	基座	trade	n_trade_full	o
 trade.order.mapper.RefundExecutionMapper	shop-core	基座	trade	n_trade_full	ord_after_sale,ord_item,ord_pay_group,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_store_order	ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution	R3,T1,T4	ord_points_refund_binding→ord_after_sale; ord_points_refund_execution→ord_refund_obligation; ord_refund_execution→ord_after_sale
 trade.order.mapper.RefundLedgerMapper	shop-core	基座	trade	n_trade_full	ord_after_sale_item,ord_item,ord_points_refund_execution,ord_refund_obligation,ord_store_order	ord_points_refund_execution	R3,T1,T4	ord_points_refund_execution→ord_refund_obligation
 trade.order.mapper.RefundObligationMapper	shop-core	基座	trade	n_trade_full	ord_after_sale,ord_item,ord_pay_group,ord_points_refund_binding,ord_points_refund_execution,ord_refund_coupon_scope,ord_refund_obligation,ord_store_order	ord_points_refund_binding,ord_points_refund_execution,ord_refund_coupon_scope	R3,T1,T4	ord_points_refund_binding→ord_after_sale; ord_points_refund_execution→ord_refund_obligation; ord_refund_coupon_scope→ord_refund_obligation
-trade.order.mapper.ShipmentMapper	shop-core	基座	main	n_base	ord_shipment	ord_shipment	R4	ord_shipment→lgs_waybill（一个包裹只留一处）
 trade.order.mapper.ShippingUploadMapper	shop-core	基座	main	n_base	trd_shipping_upload	trd_shipping_upload		trd_shipping_upload→?
-trade.order.mapper.StatusCasMapper	shop-core	基座	trade	n_trade_full	ord_after_sale,ord_channel_import,ord_industry_fulfillment,ord_industry_order_source,ord_pay_group,ord_shipment,ord_store_order	ord_channel_import,ord_industry_fulfillment,ord_industry_order_source,ord_shipment	R3,R4,R6,T4	ord_channel_import→chn_order; ord_industry_fulfillment→ord_fulfillment; ord_industry_order_source→ord_sub_order; ord_shipment→lgs_waybill（一个包裹只留一处）
+trade.order.mapper.StatusCasMapper	shop-core	基座	trade	n_trade_full	ord_after_sale,ord_channel_import,ord_industry_fulfillment,ord_industry_order_source,ord_pay_group,ord_store_order	ord_channel_import,ord_industry_fulfillment,ord_industry_order_source	R3,R4,R6,T4	ord_channel_import→chn_order; ord_industry_fulfillment→ord_fulfillment; ord_industry_order_source→ord_sub_order
 trade.order.mapper.StoreOrderMapper	shop-core	基座	trade	n_trade_full	ord_industry_fulfillment,ord_industry_order_source,ord_store_order	ord_industry_fulfillment,ord_industry_order_source	R3,R4	ord_industry_fulfillment→ord_fulfillment; ord_industry_order_source→ord_sub_order
 trade.order.mapper.StoreOrderProjectionMapper	shop-core	基座	trade	n_trade_full	ord_create_intent,ord_item,ord_pay_group,ord_store_order	ord_create_intent	R2c,T1	ord_create_intent→不建表（下单结账的防重由应用层做）（下单结账操作）
 user.mapper.UserMappers.AddressMapper	shop-core	基座	main	n_base	usr_address	usr_address	R2b	usr_address→ord_address

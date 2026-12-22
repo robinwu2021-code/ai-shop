@@ -1502,6 +1502,7 @@ class IndustryOrderServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void registeredIndustryPlacesPrepaidStoreServiceWithoutTouchingStock(boolean member) {
+        markets("TWD");
         var f = new ServiceOrder(member, "SERVICE", "TWD", "TWD");
         var result = service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true);
         assertThat(result.status()).isEqualTo("WAIT_PAY");

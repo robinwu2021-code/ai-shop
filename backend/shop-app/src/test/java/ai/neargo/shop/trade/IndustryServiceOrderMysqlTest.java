@@ -42,6 +42,7 @@ import ai.neargo.shop.spi.trade.PricingSourceFacts;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -895,6 +896,10 @@ class IndustryServiceOrderMysqlTest {
                 null, 0, 0, true, 0, false)));
         when(merchants.payCapabilityOf("E1", "S1"))
                 .thenReturn(new MerchantQueryPort.PayCapability(Set.of("CASH"), false, 100_000_000, 0));
+        when(merchants.marketOf("E1")).thenReturn("TW");
+        var markets = mock(MarketPort.class);
+        when(markets.find("TW")).thenReturn(Optional.of(
+                new MarketPort.MarketBrief("TW", "Taiwan", "TWD", 2, "Asia/Taipei", 4.4, true)));
         var users = mock(ai.neargo.shop.spi.user.UserScopeFactsPort.class);
         when(users.findActive("MAIN", "U"))
                 .thenReturn(Optional.of(new ai.neargo.shop.spi.user.UserScopeFactsPort.ActiveUser("U", "Buyer")));
@@ -913,6 +918,7 @@ class IndustryServiceOrderMysqlTest {
                 stores, merchants, users, mock(ai.neargo.shop.spi.user.UserQueryPort.class),
                 mock(ai.neargo.shop.spi.user.AdmissionPort.class), attribution,
                 mock(ai.neargo.shop.trade.service.impl.PurchaseLimitGuard.class), closeRules, tx, registry());
+        service.setMarkets(markets);
         service.setOwnershipWrites(context.getBean(ai.neargo.shop.spi.user.StoreOwnershipWritePort.class));
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));
         service.setProjection(context.getBean(ai.neargo.shop.trade.order.projection.StoreOrderProjection.class));

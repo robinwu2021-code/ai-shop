@@ -369,9 +369,11 @@ logistics.routing.ChannelRouter#usable	logistics.routing.ChannelRouter	2	7
 logistics.wxbind.WxFollowExecutor#blank	logistics.wxbind.WxFollowExecutor	1	1	
 logistics.wxbind.WxFollowExecutor#followNow	logistics.wxbind.WxFollowExecutor	1	1	logistics.mapper.LogisticsMappers.WaybillMapper#selectOne
 logistics.wxbind.WxFollowResultWriter#recordSuccess	logistics.wxbind.WxFollowResultWriter	1	1	logistics.mapper.LogisticsMappers.WaybillMapper#selectOne
-logisticsbridge.port.ShipmentSourcePortImpl#identityOf	logisticsbridge.port.ShipmentSourcePortImpl	1	1	trade.order.mapper.ShipmentMapper#selectList
+logisticsbridge.port.ShipmentSourcePortImpl#dispatchOf	logisticsbridge.port.ShipmentSourcePortImpl	1	1	trade.order.mapper.OrderItemMapper#selectList
+logisticsbridge.port.ShipmentSourcePortImpl#identity	logisticsbridge.port.ShipmentSourcePortImpl	1	1	
+logisticsbridge.port.ShipmentSourcePortImpl#identityOf	logisticsbridge.port.ShipmentSourcePortImpl	1	1	trade.order.mapper.StoreOrderMapper#selectOne
 logisticsbridge.port.ShipmentSourcePortImpl#lockedIdentityOf	logisticsbridge.port.ShipmentSourcePortImpl	1	1	trade.order.mapper.StatusCasMapper#lockOrder
-logisticsbridge.port.ShipmentSourcePortImpl#sourceOf	logisticsbridge.port.ShipmentSourcePortImpl	1	1	trade.order.mapper.OrderItemMapper#selectList；trade.order.mapper.ShipmentMapper#selectList；trade.order.mapper.StoreOrderMapper#selectOne
+logisticsbridge.port.ShipmentSourcePortImpl#sourceOf	logisticsbridge.port.ShipmentSourcePortImpl	1	1	trade.order.mapper.OrderItemMapper#selectList；trade.order.mapper.StoreOrderMapper#selectOne
 logisticsbridge.port.ShipmentSourcePortImpl#uploadedAtOf	logisticsbridge.port.ShipmentSourcePortImpl	1	1	trade.order.mapper.ShippingUploadMapper#selectOne
 logisticsbridge.port.ShipmentSourcePortImpl#wxKeyOf	logisticsbridge.port.ShipmentSourcePortImpl	1	1	
 marketing.port.CampaignPortImpl#flashPrices	marketing.port.CampaignPortImpl	5	2	marketing.campaign.mapper.CampaignMappers.CampaignMapper#selectList
@@ -861,21 +863,25 @@ pay.client.port.RemotePaymentPort#closePayment	pay.client.port.RemotePaymentPort
 pay.client.port.RemotePaymentPort#credential	pay.client.port.RemotePaymentPort	4	6	
 pay.client.port.RemotePaymentPort#header	pay.client.port.RemotePaymentPort	4	6	
 paybridge.EntitlementScopeResolver#resolve	paybridge.EntitlementScopeResolver	1	2	
+paybridge.PayCall#Collection	paybridge.PayCall	2	3	
 paybridge.PayCall#Create	paybridge.PayCall	2	3	
 paybridge.PayCall#attempt	paybridge.PayCall	2	3	
 paybridge.PayCall#collect	paybridge.PayCall	2	3	
 paybridge.PayCall#collectableOrder	paybridge.PayCall	2	3	trade.mapper.TradeMappers.SubOrderMapper#selectOne
 paybridge.PayCall#collection	paybridge.PayCall	2	3	
+paybridge.PayCall#of	paybridge.PayCall	2	3	
 paybridge.PayCall#outOrderNo	paybridge.PayCall	2	3	
 paybridge.PayCall#quickOrder	paybridge.PayCall	2	3	
 paybridge.PayCall#storeOrderNo	paybridge.PayCall	2	3	
 paybridge.QuickCollect#collectableOrder	paybridge.QuickCollect	2	3	trade.mapper.TradeMappers.SubOrderMapper#selectOne
 paybridge.QuickCollect#storeOrderNo	paybridge.QuickCollect	2	3	
+paybridge.StoreOrderCollectionService#Collection	paybridge.StoreOrderCollectionService	2	3	
 paybridge.StoreOrderCollectionService#Create	paybridge.StoreOrderCollectionService	1	3	
 paybridge.StoreOrderCollectionService#attempt	paybridge.StoreOrderCollectionService	2	3	
 paybridge.StoreOrderCollectionService#collect	paybridge.StoreOrderCollectionService	1	3	
 paybridge.StoreOrderCollectionService#collectableOrder	paybridge.StoreOrderCollectionService	2	3	trade.mapper.TradeMappers.SubOrderMapper#selectOne
 paybridge.StoreOrderCollectionService#collection	paybridge.StoreOrderCollectionService	2	3	
+paybridge.StoreOrderCollectionService#of	paybridge.StoreOrderCollectionService	2	3	
 paybridge.StoreOrderCollectionService#outOrderNo	paybridge.StoreOrderCollectionService	2	3	
 paybridge.StoreOrderCollectionService#quickOrder	paybridge.StoreOrderCollectionService	1	3	
 paybridge.StoreOrderCollectionService#storeOrderNo	paybridge.StoreOrderCollectionService	1	3	
@@ -1467,20 +1473,19 @@ trade.order.projection.StoreOrderProjection#storeOrder	trade.order.projection.St
 trade.order.service.impl.OrderShippingServiceImpl#requireEligible	trade.order.service.impl.OrderShippingServiceImpl	1	1	
 trade.order.service.impl.OrderShippingServiceImpl#ship	trade.order.service.impl.OrderShippingServiceImpl	1	1	
 trade.order.service.lifecycle.impl.PaymentResolutionServiceImpl#view	trade.order.service.lifecycle.impl.PaymentResolutionServiceImpl	2	7	trade.order.mapper.PaymentResolutionMapper#selectOne
-trade.order.service.ship.MybatisShipmentReadStore#activeOf	trade.order.service.ship.MybatisShipmentReadStore	1	1	trade.order.mapper.ShipmentMapper#selectList
-trade.order.service.ship.MybatisShipmentReadStore#findActiveWaybill	trade.order.service.ship.MybatisShipmentReadStore	1	1	trade.order.mapper.ShipmentMapper#selectOne
 trade.order.service.ship.MybatisShipmentReadStore#findOrder	trade.order.service.ship.MybatisShipmentReadStore	1	1	trade.order.mapper.StatusCasMapper#lockOrder
 trade.order.service.ship.MybatisShipmentReadStore#itemsOf	trade.order.service.ship.MybatisShipmentReadStore	1	1	trade.order.mapper.OrderItemMapper#selectList
 trade.order.service.ship.MybatisShipmentReadStore#openAfterSale	trade.order.service.ship.MybatisShipmentReadStore	1	1	trade.order.mapper.AfterSaleMapper#selectCount；trade.order.mapper.StatusCasMapper#openAfterSaleNo
 trade.order.service.ship.MybatisShipmentReadStore#parentPaid	trade.order.service.ship.MybatisShipmentReadStore	1	1	trade.order.mapper.PaymentMapper#selectOne
+trade.order.service.ship.MybatisShipmentReadStore#waybillTaken	trade.order.service.ship.MybatisShipmentReadStore	1	1	trade.order.mapper.StoreOrderMapper#exists
 trade.order.service.ship.MybatisShipmentWriteStore#bindItems	trade.order.service.ship.MybatisShipmentWriteStore	1	1	trade.order.mapper.OrderItemMapper#update
+trade.order.service.ship.MybatisShipmentWriteStore#corrected	trade.order.service.ship.MybatisShipmentWriteStore	1	1	
 trade.order.service.ship.MybatisShipmentWriteStore#requireOne	trade.order.service.ship.MybatisShipmentWriteStore	1	1	
-trade.order.service.ship.MybatisShipmentWriteStore#saveLegacyFields	trade.order.service.ship.MybatisShipmentWriteStore	1	1	trade.order.mapper.StoreOrderMapper#update
-trade.order.service.ship.MybatisShipmentWriteStore#saveShipment	trade.order.service.ship.MybatisShipmentWriteStore	1	1	trade.order.mapper.ShipmentMapper#insert
-trade.order.service.ship.MybatisShipmentWriteStore#supersede	trade.order.service.ship.MybatisShipmentWriteStore	1	1	trade.order.mapper.ShipmentMapper#update
+trade.order.service.ship.MybatisShipmentWriteStore#saveExpress	trade.order.service.ship.MybatisShipmentWriteStore	1	1	trade.order.mapper.StoreOrderMapper#update
 trade.order.service.ship.ShipHandler#create	trade.order.service.ship.ShipHandler	1	1	
 trade.order.service.ship.ShipHandler#replay	trade.order.service.ship.ShipHandler	1	1	
 trade.order.service.ship.ShipHandler#requireWholeContent	trade.order.service.ship.ShipHandler	1	1	
+trade.order.service.ship.ShipHandler#same	trade.order.service.ship.ShipHandler	1	1	
 trade.order.service.ship.ShipHandler#ship	trade.order.service.ship.ShipHandler	1	1	
 trade.order.transition.OrderTransitions#actor	trade.order.transition.OrderTransitions	1	1	
 trade.order.transition.OrderTransitions#applyMerchantSub	trade.order.transition.OrderTransitions	1	1	
@@ -1491,8 +1496,8 @@ trade.order.transition.TradeStatusWriter#hasOpenAfterSale	trade.order.transition
 trade.order.transition.TradeStatusWriter#order	trade.order.transition.TradeStatusWriter	14	13	trade.order.mapper.PaymentMapper#selectOne；trade.order.mapper.StatusCasMapper#markOrderCompleted
 trade.order.transition.TradeStatusWriter#payment	trade.order.transition.TradeStatusWriter	4	6	
 trade.order.transition.TradeStatusWriter#prepareOrder	trade.order.transition.TradeStatusWriter	14	13	trade.order.mapper.StatusCasMapper#lockOrder；trade.order.mapper.StatusCasMapper#prepareIfEligible
-trade.order.transition.TradeStatusWriter#shipment	trade.order.transition.TradeStatusWriter	1	1	
 trade.order.transition.TradeStatusWriter#sync	trade.order.transition.TradeStatusWriter	14	13	
+trade.order.transition.TradeStatusWriter#waybillCorrected	trade.order.transition.TradeStatusWriter	1	1	
 trade.payment.OnlinePaymentService#bizType	trade.payment.OnlinePaymentService	4	6	
 trade.payment.OnlinePaymentService#close	trade.payment.OnlinePaymentService	4	6	
 trade.payment.OnlinePaymentService#closeAfterCommit	trade.payment.OnlinePaymentService	4	6	
@@ -1510,7 +1515,9 @@ trade.service.impl.CollectionAttemptsImpl#byAttempt	trade.service.impl.Collectio
 trade.service.impl.CollectionAttemptsImpl#cancel	trade.service.impl.CollectionAttemptsImpl	1	2	
 trade.service.impl.CollectionAttemptsImpl#now	trade.service.impl.CollectionAttemptsImpl	2	2	
 trade.service.impl.CollectionAttemptsImpl#revoke	trade.service.impl.CollectionAttemptsImpl	2	2	
-trade.service.impl.CollectionAttemptsImpl#revokeActive	trade.service.impl.CollectionAttemptsImpl	1	2	
+trade.service.impl.CollectionAttemptsImpl#revokeFor	trade.service.impl.CollectionAttemptsImpl	1	2	
+trade.service.impl.CollectionAttemptsImpl#sameTarget	trade.service.impl.CollectionAttemptsImpl	1	2	
+trade.service.impl.CollectionAttemptsImpl#shareOf	trade.service.impl.CollectionAttemptsImpl	1	2	
 trade.service.impl.CollectionAttemptsImpl#transition	trade.service.impl.CollectionAttemptsImpl	2	2	store.mapper.PaymentMappers.TerminalPaymentMapper#update
 trade.service.impl.CollectionAttemptsImpl#update	trade.service.impl.CollectionAttemptsImpl	2	2	
 trade.service.impl.CourierTaskServiceImpl#complete	trade.service.impl.CourierTaskServiceImpl	1	1	trade.mapper.CourierTaskMapper#finish；trade.mapper.CourierTaskMapper#lockAssigned
@@ -1741,7 +1748,6 @@ trade.service.impl.StoreTerminalPaymentServiceImpl#requireOrder	trade.service.im
 trade.service.impl.StoreTerminalPaymentServiceImpl#reserve	trade.service.impl.StoreTerminalPaymentServiceImpl	1	2	store.mapper.PaymentMappers.TerminalPaymentMapper#insert；store.mapper.PaymentMappers.TerminalPaymentMapper#selectCount
 trade.service.impl.StoreTerminalPaymentServiceImpl#retryClose	trade.service.impl.StoreTerminalPaymentServiceImpl	2	2	
 trade.service.impl.StoreTerminalPaymentServiceImpl#settle	trade.service.impl.StoreTerminalPaymentServiceImpl	2	2	store.mapper.PaymentMappers.TerminalPaymentMapper#selectOne；trade.mapper.OfflinePaymentMapper#countCollection；trade.mapper.TradeMappers.SubOrderMapper#selectOne
-trade.service.impl.StoreTerminalPaymentServiceImpl#sha256	trade.service.impl.StoreTerminalPaymentServiceImpl	1	2	
 trade.service.impl.StoreTerminalPaymentServiceImpl#transition	trade.service.impl.StoreTerminalPaymentServiceImpl	3	2	store.mapper.PaymentMappers.TerminalPaymentMapper#update
 trade.service.impl.StoreTerminalPaymentServiceImpl#update	trade.service.impl.StoreTerminalPaymentServiceImpl	2	2	store.mapper.PaymentMappers.TerminalPaymentMapper#update
 trade.service.impl.StoreTerminalPaymentServiceImpl#view	trade.service.impl.StoreTerminalPaymentServiceImpl	4	5	

@@ -133,7 +133,7 @@ ord_channel_import	trade(n_trade_full)		否	并入		cim_order	R6	trade.mapper.Tr
 ord_channel_policy	trade(n_trade_full)		否	并入		cim_connection	R6	trade.mapper.TradeMappers.ChannelPolicyMapper
 ord_channel_preparation	main(n_base)		否	并入		不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	trade.mapper.TradeMappers.ChannelPreparationMapper
 ord_channel_quote	trade(n_trade_full)		否	并入		ord_price_quote(+line、allocation)（报价只留一套）	R2c	trade.mapper.TradeMappers.ChannelQuoteMapper
-ord_create_intent	main(n_base),trade(n_trade_full)		否	并入		不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	trade.mapper.HistoricalManualReceiptMapper trade.order.mapper.CreateIntentMapper trade.order.mapper.StoreOrderProjectionMapper
+ord_create_intent	trade(n_trade_full)		否	并入		不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	trade.mapper.HistoricalManualReceiptMapper trade.order.mapper.CreateIntentMapper trade.order.mapper.StoreOrderProjectionMapper
 ord_ent_authorization	trade(n_trade_full)		否	并入		ord_price_quote_allocation	R2d	trade.mapper.TradeMappers.EntitlementAuthorizationMapper
 ord_ent_order_use	trade(n_trade_full)		否	并入		ord_price_quote_allocation	R2d	trade.mapper.EntitlementOrderUseMapper
 ord_ent_payment_seal	trade(n_trade_full)		否	并入		ord_order（应付金额是订单属性）	R3	trade.mapper.EntitlementPaymentSealMapper
@@ -184,7 +184,6 @@ ord_pricing_template_revision	main(n_base)		否	并入		ord_pricing_definition�
 ord_refund_coupon_scope	trade(n_trade_full)		否	并入		ord_refund_obligation	R3	trade.order.mapper.RefundObligationMapper
 ord_refund_execution	trade(n_trade_full)		否	并入		ord_after_sale	R3	trade.order.mapper.RefundExecutionMapper
 ord_refund_obligation	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_refund_obligation	T4	store.mapper.AfterSaleMappers.RefundObligationMapper trade.mapper.OpsStoreOrderMapper trade.mapper.StoreOrderRefundMapper trade.order.mapper.CanonicalRefundExecutionMapper trade.order.mapper.RefundLedgerMapper trade.order.mapper.RefundObligationMapper
-ord_shipment	main(n_base),trade(n_trade_full)		否	并入		lgs_waybill（一个包裹只留一处）	R4	trade.order.mapper.ShipmentMapper trade.order.mapper.StatusCasMapper
 ord_split_plan	trade(n_trade_full)	n_trade	是				T2	store.mapper.PaymentMappers.SplitPlanMapper
 ord_split_share	trade(n_trade_full)	n_trade	是	新建	门店交易库	ord_split_share	T2	store.mapper.PaymentMappers.SplitShareMapper
 ord_status_log	trade(n_trade_full)		否	并入		基础能力库统一审计		trade.mapper.OpsStoreOrderMapper trade.mapper.TradeMappers.StatusLogMapper trade.order.mapper.OrderStatusLogMapper

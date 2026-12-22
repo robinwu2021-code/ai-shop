@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import java.util.List;
 
 /**
@@ -78,7 +79,7 @@ public interface StoreOrderSplitService {
      * @param collection 收款码 / 付款链接、终端收款挂单时的付款事实；现金为空。对应的收款码尝试随之收尾，下一份马上能收
      */
     void applyPayment(String storeOrderNo, String recordNo, long paidMinor, String shareNo,
-            ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection collection);
+            PaidCollection collection);
 
     /**
      * 店员手记的收款（现金、外部刷卡机）新增、作废、更正之后（同一事务、订单已锁）：有已确认方案时，已收加进行中超过应收回

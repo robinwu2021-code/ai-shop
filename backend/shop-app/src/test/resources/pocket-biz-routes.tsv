@@ -129,6 +129,7 @@ GET	/biz/x/commerce/stores/{storeNo}/orders	/biz/x/commerce/store/orders
 GET	/biz/x/commerce/stores/{storeNo}/resource-mappings	/biz/x/commerce/store/resource-mappings
 GET	/biz/x/food/batches/{batchNo}	/biz/x/food/batch
 GET	/biz/x/food/batches/{batchNo}/custody-receipts	/biz/x/food/batch/custody-receipts
+GET	/biz/x/food/business-returns/{returnNo}	/biz/x/food/business-return
 GET	/biz/x/food/checks/{checkNo}/lines	/biz/x/food/check/lines
 GET	/biz/x/food/queue-tickets/{ticketNo}	/biz/x/food/queue-ticket
 GET	/biz/x/food/reservations/{reservationNo}	/biz/x/food/reservation

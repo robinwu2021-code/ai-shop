@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。
 
-- Screen 238 个；`ApiRequest` 调用点 472 处，去重接口 385 个；服务端对不上的调用点 34 处（34 个接口）。
+- Screen 238 个；`ApiRequest` 调用点 473 处，去重接口 386 个；服务端对不上的调用点 34 处（34 个接口）。
 - 每个页面首屏发哪些请求、串并行与 N+1，静态解析判不准，见专题 [商品服务菜品](../10-关联/商品服务菜品.md) 与 [审查](../20-审查/页面与API.md)。
 
 | 模块 | Screen | 调用点 | 去重接口 | 对不上 |
@@ -18,7 +18,7 @@
 | feature/beauty | 18 | 31 | 27 | 0 |
 | feature/chain | 13 | 0 | 0 | 0 |
 | feature/device | 5 | 0 | 0 | 0 |
-| feature/dine | 24 | 102 | 93 | 32 |
+| feature/dine | 24 | 103 | 94 | 32 |
 | feature/goods | 5 | 17 | 16 | 0 |
 | feature/home | 1 | 0 | 0 | 0 |
 | feature/inventory | 14 | 22 | 22 | 0 |
@@ -45,12 +45,12 @@
 - `GET /biz/x/food/batch/cancel` ← dine.cancelBatch
 - `GET /biz/x/food/batch/get` ← dine.cancelBatch
 - `GET /biz/x/food/batch/handover` ← dine.deliveryPicked
-- `GET /biz/x/food/batch/place` ← dine.placeCart
-- `GET /biz/x/food/business-return/approve` ← dine.returnLines
+- `GET /biz/x/food/batch/place` ← dine.place
+- `GET /biz/x/food/business-return/approve` ← dine.approve
 - `GET /biz/x/food/business-return/cancel` ← dine.returnLines
-- `GET /biz/x/food/cart/archive` ← dine.send
-- `GET /biz/x/food/cart/create` ← dine.send
-- `GET /biz/x/food/cart/replace-line` ← dine.placeCart
+- `GET /biz/x/food/cart/archive` ← dine.archiveCart
+- `GET /biz/x/food/cart/create` ← dine.createCart
+- `GET /biz/x/food/cart/replace-line` ← dine.prepareCart
 - `GET /biz/x/food/check/clear` ← dine.cancelTable
 - `GET /biz/x/food/check/combine-tables` ← dine.joinTable
 - `GET /biz/x/food/check/get` ← dine.checkDetail
@@ -58,10 +58,10 @@
 - `GET /biz/x/food/check/seat/update` ← dine.setPeople
 - `GET /biz/x/food/check/transfer` ← dine.move
 - `GET /biz/x/food/checks/checkout` ← dine.checkoutBill
-- `GET /biz/x/food/quote/confirm` ← dine.placeCart
+- `GET /biz/x/food/quote/confirm` ← dine.prepareCart
 - `GET /biz/x/food/reservation/arrive` ← dine.arrive
 - `GET /biz/x/food/reservation/no-show` ← dine.noShow
-- `GET /biz/x/food/store/quotes` ← dine.placeCart
+- `GET /biz/x/food/store/quotes` ← dine.prepareCart
 - `GET /biz/x/food/table/create` ← dine.addTable
 - `GET /biz/x/food/task/fire` ← dine.act
 - `GET /biz/x/food/task/hold` ← dine.act
