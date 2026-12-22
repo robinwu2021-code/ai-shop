@@ -1,11 +1,11 @@
 <!-- 由 trade-dev-inventory.py 生成，README 引用本段 -->
-- 交易域表 238 张（非设计表 132 张）；Mapper 458 个（句柄库与设计库不符 31 个）；服务层类 1082 个；入口 Controller 407 个、端点 2034 个。
+- 交易域表 238 张（非设计表 132 张）；Mapper 458 个（句柄库与设计库不符 31 个）；服务层类 1082 个；入口 Controller 407 个、端点 2050 个。
 
 **端点分布（端 × 行业）**
 
 | 端 \ 行业 | 零售 | 美业 | 餐饮 |
 |---|---:|---:|---:|
-| B端 | 768 | 33 | 234 |
+| B端 | 784 | 33 | 234 |
 | 运营端 | 339 | 0 | 3 |
 | C端 | 132 | 2 | 33 |
 | 内部 | 126 | 41 | 304 |
@@ -17,11 +17,11 @@
 
 | 方案 | 分组 | 名称 | 内容 | 涉及类 | 涉及 Mapper | 涉及端点 |
 |---|---|---|---|---:|---:|---:|
-| T0 | 主干 | 报价单一入口（A0） | 一套 ord_price_quote(_line/_allocation)；拆 CheckoutServiceImpl | 7 | 7 | 44 |
-| T1 | 主干 | 开单单一入口与订单行组装（A1） | 一个开单服务 + 一个订单行组装器；ord_item_component | 53 | 16 | 207 |
-| T2 | 主干 | 收款 ord_payment（A2） | ord_payment 实体与收款服务；后付走 WAIT_OFFLINE_PAY；耗卡资产抵扣 | 39 | 9 | 157 |
+| T0 | 主干 | 报价单一入口（A0） | 一套 ord_price_quote(_line/_allocation)；拆 CheckoutServiceImpl | 7 | 7 | 47 |
+| T1 | 主干 | 开单单一入口与订单行组装（A1） | 一个开单服务 + 一个订单行组装器；ord_item_component | 53 | 16 | 211 |
+| T2 | 主干 | 收款 ord_payment（A2） | ord_payment 实体与收款服务；后付走 WAIT_OFFLINE_PAY；耗卡资产抵扣 | 39 | 9 | 162 |
 | T3 | 主干 | 履约与执行统一（A3） | ord_fulfillment(_unit) / ord_execution；服务执行并入履约推进 | 4 | 4 | 62 |
-| T4 | 主干 | 售后统一（A4） | ord_after_sale(_item) / ord_refund_obligation；改应收并入售后「修改」 | 37 | 16 | 156 |
+| T4 | 主干 | 售后统一（A4） | ord_after_sale(_item) / ord_refund_obligation；改应收并入售后「修改」 | 37 | 16 | 160 |
 | T5 | 主干 | 事件回路与去回调（A5、M7） | 行业订阅订单事件；基座不再同步回调行业 | 6 | 0 | 26 |
 | T6 | 主干 | 来源容器（M4、M5） | 到店单 ord_visit、预约单 ord_appointment 由基座提供，插件经端口 | 1 | 3 | 27 |
 | T7 | 主干 | 状态机唯一入口（M1、L6） | 清旁路写；状态短值 | 2 | 0 | 11 |
@@ -36,7 +36,7 @@
 | R3 | 零售 | S4 其余旧表 | 收款、售后、来源并入设计表 | 39 | 16 | 123 |
 | R4 | 零售 | S5 履约与执行旧表 | → ord_fulfillment(_unit)/ord_execution | 23 | 11 | 100 |
 | R5 | 零售 | S7 预约与资源 | mch_* → rsv_* | 0 | 7 | 0 |
-| R6 | 零售 | S6 渠道、S8 社区团购询价 | → chn_* / cmt_* / rfq_* | 57 | 23 | 312 |
+| R6 | 零售 | S6 渠道、S8 社区团购询价 | → chn_* / cmt_* / rfq_* | 57 | 23 | 315 |
 | B1 | 美业 | 到店登记 | ind_guest_registration | 1 | 1 | 0 |
 | B2 | 美业 | 预约资源写入与恢复 | 预约单经基座端口（T6）+ rsv_booking | 0 | 0 | 0 |
 | B3 | 美业 | 服务执行 | 并入 T3 | 0 | 0 | 0 |

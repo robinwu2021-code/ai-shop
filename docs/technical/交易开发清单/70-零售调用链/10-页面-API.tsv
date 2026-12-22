@@ -1,38 +1,75 @@
 页面键	原型编号	时机	API 键	服务端键	调用点
 app/src/GoodsTabScreen	W00	首屏	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
 app/src/GoodsTabScreen	W00	首屏	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
+app/src/GoodsTabScreen	W00	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 app/src/GoodsTabScreen	W00	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 app/src/GoodsTabScreen	W00	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
+app/src/GoodsTabScreen	W00	首屏	GET /biz/invoice-applications	GET /biz/invoice-applications	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:103
+app/src/GoodsTabScreen	W00	首屏	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
+app/src/GoodsTabScreen	W00	首屏	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
+app/src/GoodsTabScreen	W00	首屏	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
+app/src/GoodsTabScreen	W00	首屏	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
+app/src/GoodsTabScreen	W00	首屏	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
+app/src/GoodsTabScreen	W00	首屏	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
+app/src/GoodsTabScreen	W00	首屏	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
+app/src/GoodsTabScreen	W00	首屏	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+app/src/GoodsTabScreen	W00	首屏	GET /biz/message/unread-count	GET /biz/message/unread-count	feature/system/src/main/kotlin/ai/neargo/pos/feature/system/settings/RemoteNotifications.kt:47
 app/src/GoodsTabScreen	W00	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
 app/src/GoodsTabScreen	W00	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 app/src/GoodsTabScreen	W00	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 app/src/GoodsTabScreen	W00	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+app/src/GoodsTabScreen	W00	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 app/src/GoodsTabScreen	W00	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
 app/src/GoodsTabScreen	W00	首屏	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
-app/src/GoodsTabScreen	W00	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+app/src/GoodsTabScreen	W00	首屏	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:98
+app/src/GoodsTabScreen	W00	首屏	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
+app/src/GoodsTabScreen	W00	首屏	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
 app/src/HomeEntryScreen	H04	操作	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
 app/src/HomeEntryScreen	H04	操作	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
-app/src/HomeEntryScreen	H04	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+app/src/HomeEntryScreen	H04	操作	GET /biz/invoice-applications	GET /biz/invoice-applications	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:103
+app/src/HomeEntryScreen	H04	操作	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
+app/src/HomeEntryScreen	H04	操作	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
+app/src/HomeEntryScreen	H04	操作	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
+app/src/HomeEntryScreen	H04	操作	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
+app/src/HomeEntryScreen	H04	操作	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
+app/src/HomeEntryScreen	H04	操作	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
+app/src/HomeEntryScreen	H04	操作	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
+app/src/HomeEntryScreen	H04	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+app/src/HomeEntryScreen	H04	操作	GET /biz/message/unread-count	GET /biz/message/unread-count	feature/system/src/main/kotlin/ai/neargo/pos/feature/system/settings/RemoteNotifications.kt:47
 app/src/HomeEntryScreen	H04	操作	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 app/src/HomeEntryScreen	H04	操作	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
-app/src/HomeEntryScreen	H04	操作	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+app/src/HomeEntryScreen	H04	操作	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteCollect.kt:81；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+app/src/HomeEntryScreen	H04	操作	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
+app/src/HomeEntryScreen	H04	操作	GET /biz/store/context	GET /biz/store/context	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/PlanConfirmation.kt:115；feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:67；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53
 app/src/HomeEntryScreen	H04	操作	GET /biz/store/features	GET /biz/stores/{}/features	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:76
 app/src/HomeEntryScreen	H04	操作	GET /biz/store/plan-status	GET /biz/store/plan-status	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteStorePlanApi.kt:60
 app/src/HomeEntryScreen	H04	操作	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
 app/src/HomeEntryScreen	H04	操作	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:98
+app/src/HomeEntryScreen	H04	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
+app/src/HomeEntryScreen	H04	操作	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
+app/src/P3TerminalScreen		首屏	POST /biz/payment/terminal-profile	POST /biz/payment/terminal-profile	app/src/main/kotlin/ai/neargo/pos/handheld/di/P3Profiles.kt:31
 feature/activation/BootScreen	H00a	首屏	GET /common/app/version	GET /common/app/version	feature/activation/src/main/kotlin/ai/neargo/pos/feature/activation/Version.kt:53
+feature/auth/AccountLoginScreen	H01c	操作	POST /biz/auth/captcha/challenge	POST /biz/auth/captcha/challenge	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:223
 feature/auth/AccountLoginScreen	H01c	操作	POST /biz/auth/captcha/verify	POST /biz/auth/captcha/verify	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:242
 feature/auth/AccountLoginScreen	H01c	操作	POST /biz/auth/identities	POST /biz/auth/identities	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:110
 feature/auth/AccountLoginScreen	H01c	操作	POST /biz/auth/identities/enter	POST /biz/auth/identities/enter	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:146
+feature/auth/ChangeInitialPasswordScreen		操作	POST /biz/auth/identities/enter	POST /biz/auth/identities/enter	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:146
+feature/auth/ForgotPasswordScreen	H01e	操作	POST /biz/auth/captcha/challenge	POST /biz/auth/captcha/challenge	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:223
 feature/auth/ForgotPasswordScreen	H01e	操作	POST /biz/auth/captcha/verify	POST /biz/auth/captcha/verify	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:242
 feature/auth/ForgotPasswordScreen	H01e	操作	POST /biz/auth/password/reset	POST /biz/auth/password/reset	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:183
 feature/auth/ForgotPasswordScreen	H01e	操作	POST /biz/auth/password/reset/otp	POST /biz/auth/password/reset/otp	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:164
 feature/auth/ManagerGrantScreen		操作	POST /biz/auth/manager-grants	POST /biz/auth/manager-grants	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/ManagerGrants.kt:118
+feature/auth/PinScreen	H02	操作	POST /biz/auth/pos-pin/verify	POST /biz/auth/pos-pin/verify	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:103
 feature/auth/SetPinScreen	H02d	操作	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
+feature/auth/SetPinScreen	H02d	操作	PUT /biz/auth/pos-pin	PUT /biz/auth/pos-pin	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:97
 feature/auth/StaffLoginScreen	H01	首屏	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
 feature/auth/StaffNoScreen	H01b	操作	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
+feature/auth/StaffPosPinScreen	M12	操作	GET /biz/auth/pos-pin	GET /biz/auth/pos-pin	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:91
+feature/auth/StaffPosPinScreen	M12	操作	PUT /biz/auth/pos-pin	PUT /biz/auth/pos-pin	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:97
+feature/auth/StaffPosPinScreen	M12	操作	PUT /biz/auth/pos-pin/policy	PUT /biz/auth/pos-pin/policy	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:93
 feature/auth/StoreSelectScreen	H01f	首屏	GET /biz/store/context	GET /biz/store/context	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:265
 feature/auth/StoreSelectScreen	H01f	首屏	GET /biz/stores/mine	GET /biz/stores/mine	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:290
+feature/chain/ChainShopScreen	Z02	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/chain/ChainShopScreen	Z02	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/chain/ChainShopScreen	Z02	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/chain/ChainShopScreen	Z02	操作	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
@@ -41,149 +78,199 @@ feature/chain/ChainShopScreen	Z02	操作	GET /biz/invoice-setup/profile	GET /biz
 feature/chain/ChainShopScreen	Z02	操作	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
 feature/chain/ChainShopScreen	Z02	操作	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/chain/ChainShopScreen	Z02	操作	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
-feature/chain/ChainShopScreen	Z02	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/chain/ChainShopScreen	Z02	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
 feature/chain/ChainShopScreen	Z02	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/chain/ChainShopScreen	Z02	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/chain/ChainShopScreen	Z02	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
+feature/chain/ChainShopScreen	Z02	操作	GET /biz/store/context	GET /biz/store/context	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:67；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53
+feature/chain/ChainShopScreen	Z02	操作	GET /biz/store/plan-status	GET /biz/store/plan-status	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteStorePlanApi.kt:60
 feature/chain/ChainShopScreen	Z02	操作	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
-feature/chain/ChainShopScreen	Z02	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/chain/ChainShopScreen	Z02	操作	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:98
+feature/chain/ChainShopScreen	Z02	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
 feature/chain/ChainShopScreen	Z02	操作	POST /biz/devices/current/store	POST /biz/devices/current/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/DeviceStoreBindingApi.kt:35
 feature/chain/ChainShopScreen	Z02	操作	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
+feature/goods/CategoriesScreen	W06	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/goods/CategoriesScreen	W06	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/goods/CategoriesScreen	W06	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/goods/CategoriesScreen	W06	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/goods/CategoriesScreen	W06	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/goods/CategoriesScreen	W06	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/goods/CategoriesScreen	W06	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/goods/CategoriesScreen	W06	操作	GET /biz/category/tree	GET /biz/category/tree	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:91
 feature/goods/CategoriesScreen	W06	操作	POST /biz/store/categories	POST /biz/store/categories	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:105
+feature/goods/GoodsListScreen	W01	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/goods/GoodsListScreen	W01	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/goods/GoodsListScreen	W01	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/goods/GoodsListScreen	W01	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/goods/GoodsListScreen	W01	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/goods/GoodsListScreen	W01	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/goods/GoodsListScreen	W01	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/goods/GoodsListScreen	W01	操作	POST /biz/goods/store-price	POST /biz/goods/{}/store-price	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:175
+feature/goods/GoodsListScreen	W01	操作	POST /biz/goods/submit	POST /biz/goods/{}/submit	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:151
 feature/goods/GoodsListScreen	W01	操作	POST /biz/goods/toggle	POST /biz/goods/{}/toggle	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:167
+feature/goods/PriceLabelsScreen	W05	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/goods/PriceLabelsScreen	W05	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/goods/PriceLabelsScreen	W05	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/goods/PriceLabelsScreen	W05	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/goods/PriceLabelsScreen	W05	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/goods/PriceLabelsScreen	W05	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/goods/PriceLabelsScreen	W05	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/goods/ProductFormScreen	W02、W03	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/goods/ProductFormScreen	W02、W03	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/goods/ProductFormScreen	W02、W03	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/goods/ProductFormScreen	W02、W03	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/goods/ProductFormScreen	W02、W03	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/goods/ProductFormScreen	W02、W03	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/goods/ProductFormScreen	W02、W03	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/goods/ProductFormScreen	W02、W03	操作	GET /biz/goods/detail	GET /biz/goods/{}	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:180
 feature/goods/ProductFormScreen	W02、W03	操作	GET /biz/goods/draft	GET /biz/goods/{}/draft	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:182
+feature/goods/ProductFormScreen	W02、W03	操作	GET /biz/goods/skus/pricing-policy	GET /biz/goods/{}/skus/{}/pricing-policy	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:68
+feature/goods/ProductFormScreen	W02、W03	操作	GET /biz/spu-std	GET /biz/spu-std	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:88
 feature/goods/ProductFormScreen	W02、W03	操作	POST /biz/goods/save	POST /biz/goods/save	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:139；feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:195
+feature/goods/ProductFormScreen	W02、W03	操作	POST /biz/goods/submit	POST /biz/goods/{}/submit	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:151
+feature/goods/ProductFormScreen	W02、W03	操作	POST /biz/payment/terminal-profile	POST /biz/payment/terminal-profile	app/src/main/kotlin/ai/neargo/pos/handheld/di/P3Profiles.kt:31
 feature/goods/ProductFormScreen	W02、W03	操作	PUT /biz/goods/skus/pricing-policy	PUT /biz/goods/{}/skus/{}/pricing-policy	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:84
+feature/goods/SpecsScreen	W07	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/goods/SpecsScreen	W07	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/goods/SpecsScreen	W07	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/goods/SpecsScreen	W07	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87；feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:206
+feature/goods/SpecsScreen	W07	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/goods/SpecsScreen	W07	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/goods/SpecsScreen	W07	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/goods/SpecsScreen	W07	操作	POST /biz/my-spec-dim/archive	POST /biz/my-spec-dims/{}/archive	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:216
 feature/goods/SpecsScreen	W07	操作	POST /biz/my-spec-dim/rename	POST /biz/my-spec-dims/{}/rename	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:214
 feature/goods/SpecsScreen	W07	操作	POST /biz/spec-dims	POST /biz/spec-dims	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:212
 feature/goods/SpecsScreen	W07	操作	POST /biz/spec-values	POST /biz/spec-values	feature/goods/src/main/kotlin/ai/neargo/pos/feature/goods/RemoteGoods.kt:215
 feature/home/HomeScreen	H04	首屏	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
 feature/home/HomeScreen	H04	首屏	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
+feature/home/HomeScreen	H04	首屏	GET /biz/invoice-applications	GET /biz/invoice-applications	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:103
+feature/home/HomeScreen	H04	首屏	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
+feature/home/HomeScreen	H04	首屏	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
+feature/home/HomeScreen	H04	首屏	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
+feature/home/HomeScreen	H04	首屏	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
+feature/home/HomeScreen	H04	首屏	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
+feature/home/HomeScreen	H04	首屏	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
+feature/home/HomeScreen	H04	首屏	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
+feature/home/HomeScreen	H04	首屏	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/home/HomeScreen	H04	首屏	GET /biz/message/unread-count	GET /biz/message/unread-count	feature/system/src/main/kotlin/ai/neargo/pos/feature/system/settings/RemoteNotifications.kt:47
 feature/home/HomeScreen	H04	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 feature/home/HomeScreen	H04	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 feature/home/HomeScreen	H04	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
 feature/home/HomeScreen	H04	首屏	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
+feature/home/HomeScreen	H04	首屏	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:98
+feature/home/HomeScreen	H04	首屏	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
+feature/home/HomeScreen	H04	首屏	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
+feature/inventory/CountSheetScreen	J05	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/CountSheetScreen	J05	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/CountSheetScreen	J05	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/CountSheetScreen	J05	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/CountSheetScreen	J05	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/CountSheetScreen	J05	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/CountSheetScreen	J05	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/ExpiryScreen	J06	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/ExpiryScreen	J06	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/ExpiryScreen	J06	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/ExpiryScreen	J06	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/ExpiryScreen	J06	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/ExpiryScreen	J06	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/ExpiryScreen	J06	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/InventoryScreen	J01	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/InventoryScreen	J01	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/InventoryScreen	J01	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/InventoryScreen	J01	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/InventoryScreen	J01	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/InventoryScreen	J01	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/InventoryScreen	J01	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/InventoryScreen	J01	操作	PUT /biz/inventory/safety-stock	PUT /biz/inventory/safety-stock	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/RemoteInventory.kt:46
+feature/inventory/InventorySyncLogScreen	J11	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/InventorySyncLogScreen	J11	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/InventorySyncLogScreen	J11	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/InventorySyncLogScreen	J11	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/InventorySyncLogScreen	J11	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/InventorySyncLogScreen	J11	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/InventorySyncLogScreen	J11	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/InventorySyncScreen	J10	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/InventorySyncScreen	J10	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/InventorySyncScreen	J10	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/InventorySyncScreen	J10	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/InventorySyncScreen	J10	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/InventorySyncScreen	J10	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/InventorySyncScreen	J10	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/NewTransferScreen	J13	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/NewTransferScreen	J13	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/NewTransferScreen	J13	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/NewTransferScreen	J13	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/NewTransferScreen	J13	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/NewTransferScreen	J13	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/NewTransferScreen	J13	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/PurchaseOrdersScreen	J03	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/PurchaseOrdersScreen	J03	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/PurchaseOrdersScreen	J03	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/PurchaseOrdersScreen	J03	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/PurchaseOrdersScreen	J03	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/PurchaseOrdersScreen	J03	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/PurchaseOrdersScreen	J03	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/ReceiveScreen	J04	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/ReceiveScreen	J04	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/ReceiveScreen	J04	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/ReceiveScreen	J04	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/ReceiveScreen	J04	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/ReceiveScreen	J04	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/ReceiveScreen	J04	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/ReturnToVendorScreen	J09	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/ReturnToVendorScreen	J09	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/ReturnToVendorScreen	J09	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/ReturnToVendorScreen	J09	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/ReturnToVendorScreen	J09	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/ReturnToVendorScreen	J09	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/ReturnToVendorScreen	J09	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/StockAdjustScreen	J02	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/StockAdjustScreen	J02	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/StockAdjustScreen	J02	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/StockAdjustScreen	J02	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/StockAdjustScreen	J02	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/StockAdjustScreen	J02	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/StockAdjustScreen	J02	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
-feature/inventory/StockAdjustScreen	J02	操作	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40
 feature/inventory/StockAdjustScreen	J02	操作	POST /biz/inventory/adjust	POST /biz/inventory/adjust	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/RemoteInventory.kt:40
-feature/inventory/StockAdjustScreen	J02	操作	POST /biz/store/end-sessions	POST /biz/stores/{}/end-sessions	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
-feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94；feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:57
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/inventory/count	GET /biz/inventory/counts/{}	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:80
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/inventory/documents	GET /biz/inventory/documents	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:39
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/inventory/ledger	GET /biz/inventory/ledger	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:72
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/inventory/locations	GET /biz/inventory/locations	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:63
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/inventory/pickable	GET /biz/inventory/pickable	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:52
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/inventory/suppliers	GET /biz/inventory/suppliers	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:62
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/inventory/transfer	GET /biz/inventory/transfers/{}	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:88
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40
-feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/count/post	POST /biz/inventory/counts/{}/post	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:110
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/count/void	POST /biz/inventory/counts/{}/void	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:111
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/counts	POST /biz/inventory/counts	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:70
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/inbound/post	POST /biz/inventory/inbounds/{}/post	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:115
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/inbound/void	POST /biz/inventory/inbounds/{}/void	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:116
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/inbounds	POST /biz/inventory/inbounds	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:70
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/outbound/post	POST /biz/inventory/outbounds/{}/post	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:120
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/outbound/void	POST /biz/inventory/outbounds/{}/void	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:121
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/outbounds	POST /biz/inventory/outbounds	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:70
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/transfer/receive	POST /biz/inventory/transfers/{}/receive	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:126
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/transfer/ship	POST /biz/inventory/transfers/{}/ship	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:125
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/transfer/void	POST /biz/inventory/transfers/{}/void	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:127
-feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/store/end-sessions	POST /biz/stores/{}/end-sessions	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
+feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	POST /biz/inventory/transfers	POST /biz/inventory/transfers	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:70
 feature/inventory/StockDocumentsScreen	J03、J04、J05、J07、J08、J09	操作	PUT /biz/inventory/count/lines	PUT /biz/inventory/counts/{}/lines	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/StockDocumentsApi.kt:101
 feature/inventory/StockReportScreen	J12	首屏	GET /biz/inventory/report/monthly	GET /biz/inventory/report/monthly	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/RemoteInventory.kt:59
 feature/inventory/StockReportScreen	J12	首屏	GET /biz/inventory/report/ranking	GET /biz/inventory/report/ranking	feature/inventory/src/main/kotlin/ai/neargo/pos/feature/inventory/RemoteInventory.kt:65
-feature/inventory/StockReportScreen	J12	首屏	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40
-feature/inventory/StockReportScreen	J12	首屏	POST /biz/store/end-sessions	POST /biz/stores/{}/end-sessions	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
+feature/inventory/TransferScreen	J08	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/TransferScreen	J08	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/TransferScreen	J08	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/TransferScreen	J08	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/TransferScreen	J08	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/TransferScreen	J08	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/TransferScreen	J08	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/inventory/TransfersScreen	J07	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/inventory/TransfersScreen	J07	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/inventory/TransfersScreen	J07	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/inventory/TransfersScreen	J07	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/inventory/TransfersScreen	J07	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/inventory/TransfersScreen	J07	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/inventory/TransfersScreen	J07	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:223；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
-feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
-feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:245；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
+feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-channel-requests	GET /biz/invoice-channel-requests	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:301
+feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:255；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:251；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
+feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:245；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:238；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
 feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:225；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
-feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:230；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
+feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:230；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:275；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/invoice/InvoiceAddAccountScreen		首屏	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
 feature/invoice/InvoiceAddAccountScreen		首屏	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:144
 feature/invoice/InvoiceAddAccountScreen		操作	GET /biz/invoice-setup/provider-tracks	GET /biz/invoice-setup/provider-tracks	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:117
 feature/invoice/InvoiceAddAccountScreen		操作	POST /biz/invoice-channel-account/credentials	POST /biz/invoice-channel-accounts/{}/credentials	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:297
+feature/invoice/InvoiceAddAccountScreen		操作	POST /biz/invoice-channel-accounts	POST /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:273
+feature/invoice/InvoiceAddAccountScreen		操作	POST /biz/invoice-channel-requests	POST /biz/invoice-channel-requests	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:304
+feature/invoice/InvoiceAddAccountScreen		操作	POST /biz/invoice-channel-routes/activations	POST /biz/invoice-channel-routes/activations	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:267
 feature/invoice/InvoiceAddAccountScreen		操作	POST /biz/invoice-setup/provider-ranges	POST /biz/invoice-setup/provider-ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:125
 feature/invoice/InvoiceAddAccountScreen		操作	POST /biz/invoice-setup/ranges	POST /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:142
 feature/invoice/InvoiceAddAccountScreen		操作	PUT /biz/invoice-setup/profile	PUT /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:244
@@ -191,59 +278,83 @@ feature/invoice/InvoiceApplicationScreen	I07	操作	GET /biz/invoice-application
 feature/invoice/InvoiceApplicationScreen	I07	操作	GET /biz/invoice-application/events	GET /biz/invoice-applications/{}/events	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:172
 feature/invoice/InvoiceApplicationScreen	I07	操作	GET /biz/invoice-application/revisions	GET /biz/invoice-applications/{}/revisions	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:171
 feature/invoice/InvoiceApplicationScreen	I07	操作	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:188；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:204
+feature/invoice/InvoiceApplicationScreen	I07	操作	POST /biz/invoice-application/issuances	POST /biz/invoice-applications/{}/issuances	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:217
 feature/invoice/InvoiceApplicationScreen	I07	操作	POST /biz/invoice-application/revisions	POST /biz/invoice-applications/{}/revisions	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:198
 feature/invoice/InvoiceApplicationScreen	I07	操作	POST /biz/invoice-applications	POST /biz/invoice-applications	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:214
-feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice	GET /biz/invoices/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:472
+feature/invoice/InvoiceApplicationsScreen	I06	操作	GET /biz/invoice-applications	GET /biz/invoice-applications	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:103
+feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice	GET /biz/invoices/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:177；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:472
 feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
 feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
 feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
 feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
 feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
+feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice/documents	GET /biz/invoices/{}/documents	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:303
 feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice/print-facts	GET /biz/invoices/{}/print-facts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:393
-feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/print/export	GET /biz/print/exports/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:414
+feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoice/timeline	GET /biz/invoices/{}/timeline	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceTimelineCard.kt:43
+feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
+feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/print/export	GET /biz/print/exports/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:258；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:414
 feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/print/exports	GET /biz/print/exports	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:368
+feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/print/invoice/proof-history	GET /biz/print/invoices/{}/proof-history	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:271
 feature/invoice/InvoiceDetailScreen	I03	操作	GET /biz/print/simulations	GET /biz/print/simulations	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:356
 feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/invoice/allowance/cancel	POST /biz/invoices/{}/allowances/{}/void	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:460
 feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/invoice/allowances	POST /biz/invoices/{}/allowances	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:452
+feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/invoice/documents	POST /biz/invoices/{}/documents	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:313
 feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/invoice/provider-checks	POST /biz/invoices/{}/provider-checks	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:521
+feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/invoice/reissue	POST /biz/invoices/{}/reissue	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:490
 feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/invoice/retransmissions	POST /biz/invoices/{}/retransmissions	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:528
+feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/invoice/revocation	POST /biz/invoices/{}/revocation	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:201
 feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/invoice/void	POST /biz/invoices/{}/void	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:196
 feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/invoices	POST /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:482
 feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/print/export/download-grants	POST /biz/print/exports/{}/download-grants	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:426
 feature/invoice/InvoiceDetailScreen	I03	操作	POST /biz/print/simulations	POST /biz/print/simulations	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:406
 feature/invoice/InvoiceDetailScreen	I03	操作	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
+feature/invoice/InvoiceListScreen	I02	操作	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
+feature/invoice/InvoiceListScreen	I02	操作	GET /biz/invoices/upload-backlog	GET /biz/invoices/upload-backlog	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:532
 feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:223；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:259；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
-feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
-feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:245；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:554；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
+feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-channel-requests	GET /biz/invoice-channel-requests	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:301
+feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:255；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:251；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
+feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:245；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:238；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:554；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
 feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:225；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
-feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:230；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
+feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:230；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:275；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/invoice/InvoiceProviderScreen	I05	首屏	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
 feature/invoice/InvoiceProviderScreen	I05	首屏	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
 feature/invoice/InvoiceProviderScreen	I05	操作	GET /biz/invoice-channel-routes/activations/check	GET /biz/invoice-channel-routes/activations/check	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:187
 feature/invoice/InvoiceProviderScreen	I05	操作	POST /biz/invoice-channel-account/verification	POST /biz/invoice-channel-accounts/{}/verification	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:177
+feature/invoice/InvoiceProviderScreen	I05	操作	POST /biz/invoice-channel-routes/activations	POST /biz/invoice-channel-routes/activations	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:267
+feature/invoice/InvoiceProviderScreen	I05	操作	POST /biz/invoice-setup/provider-verification	POST /biz/invoice-setup/provider-verification	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:563
 feature/invoice/InvoiceProviderScreen	I05	操作	PUT /biz/invoice-setup/profile	PUT /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:556
+feature/invoice/InvoiceRequestScreen		操作	POST /biz/invoice-channel-request/cancellation	POST /biz/invoice-channel-requests/{}/cancellation	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:313
+feature/invoice/InvoiceRequestScreen		操作	POST /biz/invoice-channel-requests	POST /biz/invoice-channel-requests	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:304
 feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
-feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
-feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:554；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
+feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:251；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
+feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:238；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:554；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
 feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoice-setup/provider-tracks	GET /biz/invoice-setup/provider-tracks	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:117
 feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
 feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
+feature/invoice/InvoiceSettingsScreen	I01	操作	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
 feature/invoice/InvoiceSettingsScreen	I01	操作	POST /biz/invoice-channel-account/credentials	POST /biz/invoice-channel-accounts/{}/credentials	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:297
+feature/invoice/InvoiceSettingsScreen	I01	操作	POST /biz/invoice-channel-accounts	POST /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:273
+feature/invoice/InvoiceSettingsScreen	I01	操作	POST /biz/invoice-channel-request/cancellation	POST /biz/invoice-channel-requests/{}/cancellation	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:313
+feature/invoice/InvoiceSettingsScreen	I01	操作	POST /biz/invoice-channel-requests	POST /biz/invoice-channel-requests	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:304
+feature/invoice/InvoiceSettingsScreen	I01	操作	POST /biz/invoice-channel-routes/activations	POST /biz/invoice-channel-routes/activations	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:267
 feature/invoice/InvoiceSettingsScreen	I01	操作	POST /biz/invoice-setup/provider-ranges	POST /biz/invoice-setup/provider-ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:125
+feature/invoice/InvoiceSettingsScreen	I01	操作	POST /biz/invoice-setup/provider-verification	POST /biz/invoice-setup/provider-verification	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:563
 feature/invoice/InvoiceSettingsScreen	I01	操作	POST /biz/invoice-setup/ranges	POST /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:142
 feature/invoice/InvoiceSettingsScreen	I01	操作	PUT /biz/invoice-setup/profile	PUT /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoiceSetup.kt:244；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:556
 feature/invoice/InvoiceSettingsScreen	I01	操作	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:144
 feature/invoice/InvoiceTrackScreen	I04	操作	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
 feature/invoice/InvoiceTrackScreen	I04	操作	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
 feature/invoice/InvoiceTrackScreen	I04	操作	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:583；feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
+feature/invoice/InvoiceTrackScreen	I04	操作	GET /biz/invoice-setup/provider-tracks	GET /biz/invoice-setup/provider-tracks	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:505
 feature/invoice/InvoiceTrackScreen	I04	操作	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
 feature/invoice/InvoiceTrackScreen	I04	操作	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/invoice/InvoiceTrackScreen	I04	操作	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
 feature/invoice/InvoiceTrackScreen	I04	操作	POST /biz/invoice-setup/provider-ranges	POST /biz/invoice-setup/provider-ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:501
 feature/invoice/InvoiceTrackScreen	I04	操作	POST /biz/invoice-setup/ranges	POST /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:588
 feature/invoice/InvoiceTrackScreen	I04	操作	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
+feature/mall/MallItemScreen	L04	操作	GET /biz/store/mall/products	GET /biz/stores/{}/mall/products	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:37
 feature/mall/MallOrderScreen	L05	操作	GET /biz/store/mall/order	GET /biz/stores/{}/mall/orders/{}	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/StorePlanPurchaseApi.kt:121
 feature/mall/MallOrderScreen	L05	操作	GET /biz/store/mall/products	GET /biz/stores/{}/mall/products	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/StorePlanPurchaseApi.kt:25；feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/StorePlanPurchaseApi.kt:54
 feature/mall/MallOrderScreen	L05	操作	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/StorePlanPurchaseApi.kt:62
@@ -251,46 +362,71 @@ feature/mall/MallOrderScreen	L05	操作	POST /biz/store/mall/offline/order/instr
 feature/mall/MallOrderScreen	L05	操作	POST /biz/store/mall/offline/quotes	POST /biz/stores/{}/mall/offline/quotes	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/StorePlanPurchaseApi.kt:39
 feature/mall/MallOrderScreen	L05	操作	POST /biz/store/mall/offline/upgrade-quotes	POST /biz/stores/{}/mall/offline/upgrade-quotes	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/StorePlanPurchaseApi.kt:73
 feature/mall/MallOrderScreen	L05	操作	POST /biz/store/mall/orders	POST /biz/stores/{}/mall/orders	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/StorePlanPurchaseApi.kt:87
-feature/mall/MallScreen	L03	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/mall/MallScreen	L03	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/mall/MallScreen	L03	操作	GET /biz/store/context	GET /biz/store/context	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53
+feature/mall/MallScreen	L03	操作	GET /biz/store/mall/products	GET /biz/stores/{}/mall/products	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:37
 feature/mall/MallScreen	L03	操作	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:98
+feature/mall/MallScreen	L03	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
 feature/mall/PlanCompareScreen	L02	操作	GET /biz/business-type/feature-matrix	GET /biz/business-types/{}/feature-matrix	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:57
-feature/mall/PlanCompareScreen	L02	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
-feature/mall/PlanCompareScreen	L02	操作	GET /biz/store/context	GET /biz/store/context	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:67
+feature/mall/PlanCompareScreen	L02	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/mall/PlanCompareScreen	L02	操作	GET /biz/store/context	GET /biz/store/context	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:67；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53
 feature/mall/PlanCompareScreen	L02	操作	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:98
+feature/mall/PlanCompareScreen	L02	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
 feature/mall/PlansScreen	L01	操作	GET /biz/business-type/plans	GET /biz/business-types/{}/plans	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:48
-feature/mall/PlansScreen	L01	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
-feature/mall/PlansScreen	L01	操作	GET /biz/store/context	GET /biz/store/context	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:67
+feature/mall/PlansScreen	L01	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/mall/PlansScreen	L01	操作	GET /biz/store/context	GET /biz/store/context	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:67；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53
 feature/mall/PlansScreen	L01	操作	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:103
 feature/mall/PlansScreen	L01	操作	GET /biz/store/plan-status	GET /biz/store/plan-status	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteStorePlanApi.kt:60
 feature/mall/PlansScreen	L01	操作	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:98
+feature/mall/PlansScreen	L01	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
+feature/mall/PurchaseOrderScreen	L07	操作	GET /biz/store/mall/offline/order/claims	GET /biz/stores/{}/mall/offline/orders/{}/claims	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:101
+feature/mall/PurchaseOrderScreen	L07	操作	GET /biz/store/mall/offline/order/instructions	GET /biz/stores/{}/mall/offline/orders/{}/instructions	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:109
+feature/mall/PurchaseOrderScreen	L07	操作	GET /biz/store/mall/order	GET /biz/stores/{}/mall/orders/{}	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:97
+feature/mall/PurchaseOrderScreen	L07	操作	POST /biz/store/mall/offline/order/claims	POST /biz/stores/{}/mall/offline/orders/{}/claims	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:145
+feature/mall/PurchaseOrderScreen	L07	操作	POST /biz/store/mall/offline/order/evidence	POST /biz/stores/{}/mall/offline/orders/{}/evidence	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:129
+feature/mall/PurchaseOrderScreen	L07	操作	POST /biz/store/mall/offline/order/evidence/content	POST /biz/stores/{}/mall/offline/orders/{}/evidence/content	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:131
+feature/mall/PurchaseOrderScreen	L07	操作	POST /biz/store/mall/offline/order/instructions	POST /biz/stores/{}/mall/offline/orders/{}/instructions	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:111
+feature/mall/PurchaseOrdersScreen	L06	操作	GET /biz/store/mall/orders	GET /biz/stores/{}/mall/orders	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteMallRepository.kt:77
 feature/members/MemberDetailScreen	V02	操作	GET /biz/coupons	GET /biz/coupons	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:120
+feature/members/MemberDetailScreen	V02	操作	GET /biz/member	GET /biz/members/{}	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:59
 feature/members/MemberDetailScreen	V02	操作	GET /biz/member-tags	GET /biz/member-tags	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:85
 feature/members/MemberDetailScreen	V02	操作	POST /biz/coupon/issue	POST /biz/coupons/{}/issue	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:137
 feature/members/MemberDetailScreen	V02	操作	POST /biz/members/tags	POST /biz/members/tags	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:75
+feature/members/MemberFormScreen	V03	首屏	GET /biz/member	GET /biz/members/{}	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:59
 feature/members/MemberFormScreen	V03	首屏	GET /biz/member-tags	GET /biz/member-tags	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:85
-feature/members/MemberFormScreen	V03	操作	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40
+feature/members/MemberFormScreen	V03	操作	GET /biz/members	GET /biz/members	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:61
 feature/members/MemberFormScreen	V03	操作	POST /biz/members	POST /biz/members	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:72
-feature/members/MemberFormScreen	V03	操作	POST /biz/store/end-sessions	POST /biz/stores/{}/end-sessions	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
+feature/members/MemberOrdersScreen	V06	操作	GET /biz/member	GET /biz/members/{}	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:59
+feature/members/MemberRulesScreen	V08	首屏	GET /biz/member	GET /biz/members/{}	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:59
 feature/members/MemberTagsScreen	V05	首屏	GET /biz/member-tags	GET /biz/member-tags	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:85
 feature/members/MemberTagsScreen	V05	操作	POST /biz/member-tag/merge	POST /biz/member-tags/{}/merge	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:106
 feature/members/MemberTagsScreen	V05	操作	POST /biz/member-tags	POST /biz/member-tags	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:93
+feature/members/MemberTagsScreen	V05	操作	PUT /biz/member-tag	PUT /biz/member-tags/{}	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:115
 feature/members/MembersScreen	V01	首屏	GET /biz/member-segments	GET /biz/member-segments	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:133
 feature/members/MembersScreen	V01	首屏	GET /biz/member-tags	GET /biz/member-tags	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/RemoteMembers.kt:85；feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:122
-feature/members/MembersScreen	V01	操作	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40
-feature/members/MembersScreen	V01	操作	POST /biz/store/end-sessions	POST /biz/stores/{}/end-sessions	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
+feature/members/MembersScreen	V01	操作	GET /biz/members	GET /biz/members	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:53
 feature/members/NewSegmentScreen	V11	首屏	GET /biz/member-segments	GET /biz/member-segments	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:133
 feature/members/NewSegmentScreen	V11	首屏	GET /biz/member-tags	GET /biz/member-tags	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:122
 feature/members/NewSegmentScreen	V11	操作	POST /biz/member-segments	POST /biz/member-segments	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:145
 feature/members/NewSegmentScreen	V11	操作	POST /biz/member-segments/preview	POST /biz/member-segments/preview	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:139
+feature/members/PointsScreen	V04	首屏	GET /biz/member	GET /biz/members/{}	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:59
 feature/members/SegmentDetailScreen	V12	首屏	GET /biz/member-segment	GET /biz/member-segments/{}	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:154
 feature/members/SegmentDetailScreen	V12	首屏	GET /biz/member-segments	GET /biz/member-segments	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:133
 feature/members/SegmentDetailScreen	V12	首屏	GET /biz/member-tags	GET /biz/member-tags	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:122
+feature/members/SegmentDetailScreen	V12	操作	POST /biz/member-segment/remove	POST /biz/member-segments/{}/remove	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:149
 feature/members/SegmentDetailScreen	V12	操作	POST /biz/member-segments	POST /biz/member-segments	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:161
 feature/members/SegmentsScreen	V10	操作	GET /biz/member-segments	GET /biz/member-segments	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:133
 feature/members/SegmentsScreen	V10	操作	GET /biz/member-tags	GET /biz/member-tags	feature/members/src/main/kotlin/ai/neargo/pos/feature/members/Segments.kt:122
+feature/members/StoredValueScreen	V07	首屏	GET /biz/member	GET /biz/members/{}	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:59
+feature/members/TopUpScreen	V09	首屏	GET /biz/member	GET /biz/members/{}	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:59
+feature/onboarding/EntitiesScreen		操作	GET /biz/entities	GET /biz/entities	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/AccountEntityApi.kt:29
 feature/onboarding/EntitiesScreen		操作	GET /biz/entity/profile-draft	GET /biz/entity/profile-draft	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:110
+feature/onboarding/EntityDetailScreen		操作	GET /biz/entities	GET /biz/entities	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/AccountEntityApi.kt:29
 feature/onboarding/EntityDetailScreen		操作	GET /biz/entity/profile-draft	GET /biz/entity/profile-draft	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:110
 feature/onboarding/EntityDetailScreen		操作	GET /biz/entity/profile-template	GET /biz/entity/profile-template	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:104
+feature/onboarding/EntityDetailScreen		操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/onboarding/EntityDetailScreen		操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
+feature/onboarding/EntityEditScreen		首屏	GET /biz/entities	GET /biz/entities	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/AccountEntityApi.kt:29
 feature/onboarding/EntityEditScreen		首屏	GET /biz/entity/profile-draft	GET /biz/entity/profile-draft	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:110
 feature/onboarding/EntityEditScreen		首屏	GET /biz/entity/profile-template	GET /biz/entity/profile-template	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:104
 feature/onboarding/EntityEditScreen		操作	GET /biz/entity/command	GET /biz/entity/command	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:131
@@ -298,21 +434,31 @@ feature/onboarding/EntityEditScreen		操作	GET /biz/entity/create-result	GET /b
 feature/onboarding/EntityEditScreen		操作	POST /biz/entities	POST /biz/entities	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/AccountEntityApi.kt:56
 feature/onboarding/EntityEditScreen		操作	POST /biz/entity/files	POST /biz/entity/files	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:167
 feature/onboarding/EntityEditScreen		操作	POST /biz/entity/profile-draft	POST /biz/entity/profile-draft	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:125
+feature/onboarding/KycScreen	Y04	首屏	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/onboarding/KycScreen	Y04	首屏	GET /biz/store/context	GET /biz/store/context	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53
+feature/onboarding/KycScreen	Y04	首屏	GET /biz/stores/mine	GET /biz/stores/mine	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:44；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
 feature/onboarding/KycScreen	Y04	操作	GET /biz/entities	GET /biz/entities	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:54
-feature/onboarding/KycScreen	Y04	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:44
+feature/onboarding/OnboardingV2Screen		首屏	GET /biz/entities	GET /biz/entities	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/AccountEntityApi.kt:29
 feature/onboarding/OnboardingV2Screen		首屏	GET /biz/entity/command	GET /biz/entity/command	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:131
 feature/onboarding/OnboardingV2Screen		首屏	GET /biz/entity/profile-draft	GET /biz/entity/profile-draft	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:110
 feature/onboarding/OnboardingV2Screen		首屏	GET /biz/entity/profile-template	GET /biz/entity/profile-template	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:104
 feature/onboarding/OnboardingV2Screen		首屏	GET /biz/pay/v2/channel-catalog	GET /biz/pay/v2/channel-catalog	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/ChannelCatalog.kt:30
 feature/onboarding/OnboardingV2Screen		首屏	GET /biz/store/photos	GET /biz/store/photos	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/StorePhotos.kt:31
 feature/onboarding/OnboardingV2Screen		操作	GET /biz/entity/create-result	GET /biz/entity/create-result	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/AccountEntityApi.kt:62
+feature/onboarding/OnboardingV2Screen		操作	GET /biz/store/context	GET /biz/store/context	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/PlanConfirmation.kt:115
+feature/onboarding/OnboardingV2Screen		操作	GET /biz/store/entity/relink-check	GET /biz/store/entity/relink-check	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/StoreEntity.kt:91
 feature/onboarding/OnboardingV2Screen		操作	POST /biz/entities	POST /biz/entities	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/AccountEntityApi.kt:56
 feature/onboarding/OnboardingV2Screen		操作	POST /biz/entity/files	POST /biz/entity/files	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:167
 feature/onboarding/OnboardingV2Screen		操作	POST /biz/entity/profile-draft	POST /biz/entity/profile-draft	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:125
 feature/onboarding/OnboardingV2Screen		操作	POST /biz/entity/review-submissions	POST /biz/entity/review-submissions	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:157
+feature/onboarding/OnboardingV2Screen		操作	POST /biz/store/entity	POST /biz/store/entity	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/StoreEntity.kt:101
 feature/onboarding/OnboardingV2Screen		操作	POST /biz/store/photos	POST /biz/store/photos	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/StorePhotos.kt:41
+feature/onboarding/ProgressScreen	Y05	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/onboarding/ProgressScreen	Y05	操作	GET /biz/store/context	GET /biz/store/context	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53
+feature/onboarding/ProgressScreen	Y05	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
 feature/onboarding/ProgressScreen	Y05	操作	POST /biz/merchant/payment/refresh	POST /biz/merchant/payment/{}/refresh	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:81
 feature/onboarding/ProgressV2Screen		操作	GET /biz/entity/onboarding-status	GET /biz/entity/onboarding-status	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/OnboardingStatus.kt:127
+feature/onboarding/ProgressV2Screen		操作	GET /biz/store/context	GET /biz/store/context	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/PlanConfirmation.kt:115
 feature/onboarding/ProgressV2Screen		操作	POST /biz/entity/onboarding-status	POST /biz/entity/onboarding-status	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/OnboardingStatus.kt:134
 feature/onboarding/SupplementScreen		首屏	GET /biz/entity/command	GET /biz/entity/command	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/EntityRepository.kt:131
 feature/onboarding/SupplementScreen		首屏	GET /biz/entity/onboarding-status	GET /biz/entity/onboarding-status	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/OnboardingStatus.kt:127
@@ -329,36 +475,51 @@ feature/onboarding/SupplementScreen		操作	POST /biz/entity/review-submissions	
 feature/onboarding/SupplementScreen		操作	POST /biz/pay/v2/onboarding/draft	PUT /biz/pay/v2/onboardings/{}/draft	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/OnboardingDraftApi.kt:61
 feature/onboarding/SupplementScreen		操作	POST /biz/pay/v2/onboarding/draft/confirm	POST /biz/pay/v2/onboardings/{}/draft/confirm	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/OnboardingDraftApi.kt:67
 feature/onboarding/SupplementScreen		操作	POST /biz/store/photos	POST /biz/store/photos	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/StorePhotos.kt:41
+feature/orders/CollectOrderScreen		首屏	GET /biz/payment/order	GET /biz/payment/orders/{}	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteCollect.kt:138
+feature/orders/ExchangeScreen	O04	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/orders/ExchangeScreen	O04	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/orders/ExchangeScreen	O04	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/orders/ExchangeScreen	O04	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/orders/ExchangeScreen	O04	首屏	GET /biz/order/full	GET /biz/order/{}/full	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:307
 feature/orders/ExchangeScreen	O04	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:266
 feature/orders/ExchangeScreen	O04	首屏	GET /biz/payment/order	GET /biz/payment/orders/{}	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:300
+feature/orders/ExchangeScreen	O04	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/orders/ExchangeScreen	O04	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/orders/ExchangeScreen	O04	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/orders/ExchangeScreen	O04	首屏	POST /biz/store-orders/refunds/preview	POST /biz/store-orders/refunds/preview	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:403
+feature/orders/NoReceiptScreen	O01	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/orders/NoReceiptScreen	O01	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/orders/NoReceiptScreen	O01	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/orders/NoReceiptScreen	O01	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/orders/NoReceiptScreen	O01	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/orders/NoReceiptScreen	O01	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/orders/NoReceiptScreen	O01	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/orders/NoReceiptScreen	O01	操作	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 feature/orders/NoReceiptScreen	O01	操作	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 feature/orders/NoReceiptScreen	O01	操作	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
 feature/orders/OnlineOrderScreen	O07	首屏	GET /biz/order/full	GET /biz/order/{}/full	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:94
-feature/orders/OnlineOrderScreen	O07	首屏	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40
-feature/orders/OnlineOrderScreen	O07	首屏	POST /biz/store/end-sessions	POST /biz/stores/{}/end-sessions	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
+feature/orders/OnlineOrderScreen	O07	操作	POST /biz/order/delivered	POST /biz/order/{}/delivered	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:112
+feature/orders/OnlineOrderScreen	O07	操作	POST /biz/order/prepare	POST /biz/order/{}/prepare	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:105
+feature/orders/OnlineOrderScreen	O07	操作	POST /biz/order/ship	POST /biz/order/{}/ship	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:109
 feature/orders/OnlineOrderScreen	O07	操作	POST /biz/pickup/verify	POST /biz/pickup/verify	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:118
 feature/orders/OnlineOrdersScreen	O06	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:57；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:70
 feature/orders/OnlineOrdersScreen	O06	首屏	GET /biz/order/summary	GET /biz/order/summary	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:85
-feature/orders/OnlineOrdersScreen	O06	首屏	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40
-feature/orders/OnlineOrdersScreen	O06	首屏	POST /biz/store/end-sessions	POST /biz/stores/{}/end-sessions	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
+feature/orders/OrderDetailScreen	H12	首屏	GET /biz/invoice	GET /biz/invoices/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:177
 feature/orders/OrderDetailScreen	H12	首屏	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
 feature/orders/OrderDetailScreen	H12	首屏	POST /biz/store-order/terminal-payment/list	GET /biz/store-orders/{}/terminal-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:422
 feature/orders/OrderDetailScreen	H12	首屏	POST /biz/store-orders/refunds/get	POST /biz/store-orders/refunds/get	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:409
+feature/orders/OrderDetailScreen	H12	操作	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
+feature/orders/OrderDetailScreen	H12	操作	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
+feature/orders/OrderDetailScreen	H12	操作	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
+feature/orders/OrderDetailScreen	H12	操作	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
+feature/orders/OrderDetailScreen	H12	操作	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
+feature/orders/OrderDetailScreen	H12	操作	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
+feature/orders/OrderDetailScreen	H12	操作	GET /biz/order/full	GET /biz/order/{}/full	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:307
 feature/orders/OrderDetailScreen	H12	操作	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:266
 feature/orders/OrderDetailScreen	H12	操作	GET /biz/payment/order	GET /biz/payment/orders/{}	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:300
+feature/orders/OrderDetailScreen	H12	操作	POST /biz/payment/link/reissue	POST /biz/payment/links/{}/reissue	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:328
+feature/orders/OrderDetailScreen	H12	操作	POST /biz/payment/link/void	POST /biz/payment/links/{}/void	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:321
 feature/orders/OrderDetailScreen	H12	操作	POST /biz/store-orders/refunds/preview	POST /biz/store-orders/refunds/preview	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:403
+feature/orders/OrderDetailScreen	H12	操作	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
+feature/orders/OrderQueryScreen	H12b	首屏	GET /biz/order/full	GET /biz/order/{}/full	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:307
 feature/orders/OrderQueryScreen	H12b	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:266
 feature/orders/OrderQueryScreen	H12b	首屏	GET /biz/payment/order	GET /biz/payment/orders/{}	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:300
 feature/orders/OrderQueryScreen	H12b	首屏	POST /biz/payment/order/query	POST /biz/payment/orders/{}/query	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:315
@@ -366,13 +527,17 @@ feature/orders/OrderQueryScreen	H12b	首屏	POST /biz/store-orders/refunds/previ
 feature/orders/OrdersScreen	H11	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:57；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:70；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:160
 feature/orders/OrdersScreen	H11	首屏	GET /biz/order/money-summary	GET /biz/order/money-summary	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:173
 feature/orders/OrdersScreen	H11	首屏	GET /biz/order/summary	GET /biz/order/summary	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt:85；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:155
-feature/orders/OrdersScreen	H11	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:87
+feature/orders/OrdersScreen	H11	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:266；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:87
 feature/orders/OrdersScreen	H11	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteCollect.kt:81；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:86
-feature/orders/OrdersScreen	H11	首屏	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40
-feature/orders/OrdersScreen	H11	首屏	POST /biz/store/end-sessions	POST /biz/stores/{}/end-sessions	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
+feature/orders/OrdersScreen	H11	操作	GET /biz/invoice	GET /biz/invoices/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:177
+feature/orders/OrdersScreen	H11	操作	GET /biz/order/full	GET /biz/order/{}/full	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:307
+feature/orders/OrdersScreen	H11	操作	GET /biz/payment/order	GET /biz/payment/orders/{}	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:300
 feature/orders/OrdersScreen	H11	操作	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
 feature/orders/OrdersScreen	H11	操作	POST /biz/payment/collection	POST /biz/payment/collection	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteCollect.kt:174
+feature/orders/OrdersScreen	H11	操作	POST /biz/payment/link/void	POST /biz/payment/links/{}/void	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:321
 feature/orders/OrdersScreen	H11	操作	POST /biz/store-order/terminal-payment/list	GET /biz/store-orders/{}/terminal-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:422
+feature/orders/OrdersScreen	H11	操作	POST /biz/store-orders/refunds/preview	POST /biz/store-orders/refunds/preview	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:403
+feature/orders/RefundScreen	H13、H16	首屏	GET /biz/order/full	GET /biz/order/{}/full	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:307
 feature/orders/RefundScreen	H13、H16	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:266
 feature/orders/RefundScreen	H13、H16	首屏	GET /biz/payment/order	GET /biz/payment/orders/{}	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:300
 feature/orders/RefundScreen	H13、H16	首屏	POST /biz/store-orders/refunds/preview	POST /biz/store-orders/refunds/preview	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:403
@@ -380,6 +545,7 @@ feature/orders/RefundScreen	H13、H16	操作	POST /biz/payment/offline-record/re
 feature/orders/RefundScreen	H13、H16	操作	POST /biz/payment/refund	POST /biz/payment/refund	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:344
 feature/orders/RefundScreen	H13、H16	操作	POST /biz/store-orders/refunds	POST /biz/store-orders/refunds	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:397
 feature/orders/RefundScreen	H13、H16	操作	POST /biz/store-orders/refunds/get	POST /biz/store-orders/refunds/get	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:409
+feature/orders/RefundStatusScreen	P01	首屏	GET /biz/order/full	GET /biz/order/{}/full	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:307
 feature/orders/RefundStatusScreen	P01	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:266；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:829
 feature/orders/RefundStatusScreen	P01	首屏	GET /biz/payment/order	GET /biz/payment/orders/{}	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:300；feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:817
 feature/orders/RefundStatusScreen	P01	首屏	POST /biz/store-orders/refunds/preview	POST /biz/store-orders/refunds/preview	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:403
@@ -395,7 +561,8 @@ feature/promos/ActivityDetailScreen	T02	操作	PUT /biz/coupon/status	PUT /biz/c
 feature/promos/CouponDetailScreen	T02	首屏	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
 feature/promos/CouponDetailScreen	T02	首屏	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
 feature/promos/CouponDetailScreen	T02	首屏	GET /biz/member-segments	GET /biz/member-segments	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:68
-feature/promos/CouponDetailScreen	T02	操作	POST /biz/coupon/issue	POST /biz/coupons/{}/issue	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:89
+feature/promos/CouponDetailScreen	T02	首屏	GET /biz/member-tags	GET /biz/member-tags	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:63
+feature/promos/CouponDetailScreen	T02	操作	POST /biz/coupon/issue	POST /biz/coupons/{}/issue	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:199；feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:89
 feature/promos/CouponDetailScreen	T02	操作	PUT /biz/activity/status	PUT /biz/activities/{}/status	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:166
 feature/promos/CouponDetailScreen	T02	操作	PUT /biz/coupon/status	PUT /biz/coupons/{}/status	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:191
 feature/promos/CouponUsesScreen	T08	首屏	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
@@ -405,11 +572,12 @@ feature/promos/CustomTypeScreen	T06	首屏	GET /biz/coupons	GET /biz/coupons	fea
 feature/promos/EffectScreen	T10	首屏	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
 feature/promos/EffectScreen	T10	首屏	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
 feature/promos/GroupPickupScreen	T09	首屏	GET /biz/pickup/orders	GET /biz/pickup/orders	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemoteGroupPickup.kt:44
+feature/promos/GroupPickupScreen	T09	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/promos/GroupPickupScreen	T09	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/promos/GroupPickupScreen	T09	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/promos/GroupPickupScreen	T09	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/promos/GroupPickupScreen	T09	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/promos/GroupPickupScreen	T09	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/promos/GroupPickupScreen	T09	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/promos/GroupPickupScreen	T09	操作	POST /biz/pickup/verify	POST /biz/pickup/verify	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemoteGroupPickup.kt:51
 feature/promos/LibraryScreen	T05	首屏	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
 feature/promos/LibraryScreen	T05	首屏	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
@@ -424,64 +592,74 @@ feature/promos/PromosScreen	T01	首屏	GET /biz/activities	GET /biz/activities	f
 feature/promos/PromosScreen	T01	首屏	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
 feature/promos/PushScreen	T07	首屏	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
 feature/promos/PushScreen	T07	首屏	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
-feature/promos/PushScreen	T07	操作	GET /biz/member-segments	GET /biz/member-segments	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:68
-feature/promos/PushScreen	T07	操作	POST /biz/member-reach/plan	POST /biz/member-reach/plan	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:107
+feature/promos/PushScreen	T07	首屏	GET /biz/member-segments	GET /biz/member-segments	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:68
+feature/promos/PushScreen	T07	首屏	GET /biz/member-tags	GET /biz/member-tags	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:63
+feature/promos/PushScreen	T07	首屏	POST /biz/member-reach/plan	POST /biz/member-reach/plan	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:107
 feature/promos/PushScreen	T07	操作	POST /biz/member-reach/send	POST /biz/member-reach/send	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:114
+feature/reports/LossScreen	Q03	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/reports/LossScreen	Q03	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/reports/LossScreen	Q03	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/reports/LossScreen	Q03	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
 feature/reports/LossScreen	Q03	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 feature/reports/LossScreen	Q03	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 feature/reports/LossScreen	Q03	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+feature/reports/LossScreen	Q03	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/reports/LossScreen	Q03	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/reports/LossScreen	Q03	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/reports/PayReportScreen	Q05	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/reports/PayReportScreen	Q05	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/reports/PayReportScreen	Q05	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/reports/PayReportScreen	Q05	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
 feature/reports/PayReportScreen	Q05	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 feature/reports/PayReportScreen	Q05	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 feature/reports/PayReportScreen	Q05	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+feature/reports/PayReportScreen	Q05	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/reports/PayReportScreen	Q05	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/reports/PayReportScreen	Q05	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/reports/RankScreen	Q02	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/reports/RankScreen	Q02	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/reports/RankScreen	Q02	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/reports/RankScreen	Q02	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
 feature/reports/RankScreen	Q02	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 feature/reports/RankScreen	Q02	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 feature/reports/RankScreen	Q02	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+feature/reports/RankScreen	Q02	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/reports/RankScreen	Q02	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/reports/RankScreen	Q02	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/reports/ReportScreen	Q01	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/reports/ReportScreen	Q01	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/reports/ReportScreen	Q01	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/reports/ReportScreen	Q01	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
 feature/reports/ReportScreen	Q01	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 feature/reports/ReportScreen	Q01	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 feature/reports/ReportScreen	Q01	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+feature/reports/ReportScreen	Q01	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/reports/ReportScreen	Q01	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/reports/ReportScreen	Q01	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/sale/CardPreparingScreen		操作	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
+feature/sale/CardPreparingScreen		操作	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
+feature/sale/CardPreparingScreen		操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/CardPreparingScreen		操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/sale/CardPreparingScreen		操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/sale/CardPreparingScreen		操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
 feature/sale/CardPreparingScreen		操作	GET /biz/register/holds	GET /biz/register/holds	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:46
+feature/sale/CardPreparingScreen		操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/sale/CardPreparingScreen		操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/sale/CardPreparingScreen		操作	GET /biz/x/beauty/appointments	GET /biz/x/beauty/appointments	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:165
-feature/sale/CardPreparingScreen		操作	GET /biz/x/beauty/service	GET /biz/x/beauty/service	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:223
-feature/sale/CardPreparingScreen		操作	GET /biz/x/beauty/service-definitions	GET /biz/x/beauty/service-definitions	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:163
-feature/sale/CardPreparingScreen		操作	GET /biz/x/beauty/work-order	GET /biz/x/beauty/work-order	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:193
-feature/sale/CardPreparingScreen		操作	GET /biz/x/beauty/work-order/bill	GET /biz/x/beauty/work-order/bill	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:661
-feature/sale/CardPreparingScreen		操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/CardPreparingScreen		操作	POST /biz/register/hold-claims	POST /biz/register/hold-claims	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:86
 feature/sale/CardPreparingScreen		操作	POST /biz/register/hold-payments	POST /biz/register/hold-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:98
 feature/sale/CardPreparingScreen		操作	POST /biz/register/hold-releases	POST /biz/register/hold-releases	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:109
 feature/sale/CardPreparingScreen		操作	POST /biz/register/holds	POST /biz/register/holds	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:73
+feature/sale/CardRefundScreen		首屏	POST /biz/payment/terminal-profile	POST /biz/payment/terminal-profile	app/src/main/kotlin/ai/neargo/pos/handheld/di/P3Profiles.kt:31
+feature/sale/CardRefundScreen		首屏	POST /biz/store-order/terminal-payment/list	GET /biz/store-orders/{}/terminal-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:422
+feature/sale/CardRefundScreen		首屏	POST /biz/store-order/terminal-refund/get	GET /biz/store-orders/{}/terminal-refunds/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:455
+feature/sale/CardRefundScreen		操作	POST /biz/store-order/terminal-payment/return	POST /biz/store-orders/{}/terminal-payments/{}/return	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:449
+feature/sale/CardRefundScreen		操作	POST /biz/store-order/terminal-refund/create	POST /biz/store-orders/{}/terminal-refunds	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:442
+feature/sale/CashScreen	H09	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/CashScreen	H09	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/sale/CashScreen	H09	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/sale/CashScreen	H09	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
 feature/sale/CashScreen	H09	操作	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemoteCheckout.kt:100
+feature/sale/CashScreen	H09	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/sale/CashScreen	H09	操作	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
 feature/sale/CashScreen	H09	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/sale/CashScreen	H09	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/CashScreen	H09	操作	POST /biz/payment/offline-records	POST /biz/payment/offline-records	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemoteCheckout.kt:78
+feature/sale/CashScreen	H09	操作	POST /biz/store-order/cancel	POST /biz/store-orders/{}/cancel	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:460
 feature/sale/CashScreen	H09	操作	POST /biz/store-orders	POST /biz/store-orders	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:391
 feature/sale/FillInvoiceScreen	P05	首屏	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
 feature/sale/FillInvoiceScreen	P05	操作	POST /biz/store-order/invoice-data/update	PUT /biz/store-orders/{}/invoice-data	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:407
@@ -492,10 +670,22 @@ feature/sale/InvoiceScreen	P03	首屏	GET /biz/invoice-setup/providers	GET /biz/
 feature/sale/InvoiceScreen	P03	首屏	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/sale/InvoiceScreen	P03	首屏	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
 feature/sale/InvoiceScreen	P03	首屏	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
+feature/sale/InvoiceScreen	P03	操作	GET /biz/invoice	GET /biz/invoices/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:177
+feature/sale/InvoiceScreen	P03	操作	GET /biz/invoice-applications	GET /biz/invoice-applications	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:103
+feature/sale/InvoiceScreen	P03	操作	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
 feature/sale/InvoiceScreen	P03	操作	GET /biz/print/export	GET /biz/print/exports/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:258
+feature/sale/InvoiceScreen	P03	操作	GET /biz/print/invoice/proof-history	GET /biz/print/invoices/{}/proof-history	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:271
+feature/sale/InvoiceScreen	P03	操作	POST /biz/invoice-application/issuances	POST /biz/invoice-applications/{}/issuances	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:217
 feature/sale/InvoiceScreen	P03	操作	POST /biz/invoice-applications	POST /biz/invoice-applications	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:128
+feature/sale/InvoiceScreen	P03	操作	POST /biz/invoice/documents	POST /biz/invoices/{}/documents	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:313
+feature/sale/InvoiceScreen	P03	操作	POST /biz/invoice/provider-checks	POST /biz/invoices/{}/provider-checks	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:521
 feature/sale/InvoiceScreen	P03	操作	POST /biz/invoices	POST /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:188
 feature/sale/InvoiceScreen	P03	操作	POST /biz/print/export/download-grants	POST /biz/print/exports/{}/download-grants	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:426
+feature/sale/MemberScreen	C03	首屏	GET /biz/member	GET /biz/members/{}	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:59
+feature/sale/MemberScreen	C03	首屏	GET /biz/members	GET /biz/members	core/member/src/main/kotlin/ai/neargo/pos/core/member/MemberApi.kt:61
+feature/sale/N5CardScreen	H07	操作	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
+feature/sale/N5CardScreen	H07	操作	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
+feature/sale/N5CardScreen	H07	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/N5CardScreen	H07	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/sale/N5CardScreen	H07	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/sale/N5CardScreen	H07	操作	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
@@ -504,88 +694,91 @@ feature/sale/N5CardScreen	H07	操作	GET /biz/invoice-setup/profile	GET /biz/inv
 feature/sale/N5CardScreen	H07	操作	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
 feature/sale/N5CardScreen	H07	操作	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/sale/N5CardScreen	H07	操作	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
+feature/sale/N5CardScreen	H07	操作	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
 feature/sale/N5CardScreen	H07	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
 feature/sale/N5CardScreen	H07	操作	GET /biz/print/export	GET /biz/print/exports/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:258
+feature/sale/N5CardScreen	H07	操作	GET /biz/print/invoice/proof-history	GET /biz/print/invoices/{}/proof-history	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:271
 feature/sale/N5CardScreen	H07	操作	GET /biz/register/holds	GET /biz/register/holds	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:46
+feature/sale/N5CardScreen	H07	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/sale/N5CardScreen	H07	操作	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
 feature/sale/N5CardScreen	H07	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/sale/N5CardScreen	H07	操作	GET /biz/x/beauty/appointments	GET /biz/x/beauty/appointments	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:165
-feature/sale/N5CardScreen	H07	操作	GET /biz/x/beauty/service	GET /biz/x/beauty/service	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:223
-feature/sale/N5CardScreen	H07	操作	GET /biz/x/beauty/service-definitions	GET /biz/x/beauty/service-definitions	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:163
-feature/sale/N5CardScreen	H07	操作	GET /biz/x/beauty/work-order	GET /biz/x/beauty/work-order	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:193
-feature/sale/N5CardScreen	H07	操作	GET /biz/x/beauty/work-order/bill	GET /biz/x/beauty/work-order/bill	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:661
-feature/sale/N5CardScreen	H07	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/sale/N5CardScreen	H07	操作	POST /biz/invoice/documents	POST /biz/invoices/{}/documents	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:313
 feature/sale/N5CardScreen	H07	操作	POST /biz/print/export/download-grants	POST /biz/print/exports/{}/download-grants	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:426
 feature/sale/N5CardScreen	H07	操作	POST /biz/register/hold-claims	POST /biz/register/hold-claims	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:86
 feature/sale/N5CardScreen	H07	操作	POST /biz/register/hold-payments	POST /biz/register/hold-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:98
 feature/sale/N5CardScreen	H07	操作	POST /biz/register/hold-releases	POST /biz/register/hold-releases	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:109
 feature/sale/N5CardScreen	H07	操作	POST /biz/register/holds	POST /biz/register/holds	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:73
+feature/sale/N5CardScreen	H07	操作	POST /biz/store-order/terminal-payment/cancel	POST /biz/store-orders/{}/terminal-payments/{}/cancel	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:433
+feature/sale/N5CardScreen	H07	操作	POST /biz/store-order/terminal-payment/create	POST /biz/store-orders/{}/terminal-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:416
+feature/sale/N5CardScreen	H07	操作	POST /biz/store-order/terminal-payment/get	GET /biz/store-orders/{}/terminal-payments/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:427
+feature/sale/N5CardScreen	H07	操作	POST /biz/store-order/terminal-payment/list	GET /biz/store-orders/{}/terminal-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:422
 feature/sale/N5CardScreen	H07	操作	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
 feature/sale/OrderDiscountScreen	C02	操作	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
 feature/sale/OrderDiscountScreen	C02	操作	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
+feature/sale/PaidScreen	H10	首屏	GET /biz/invoice	GET /biz/invoices/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:177
+feature/sale/PaidScreen	H10	首屏	GET /biz/invoice-applications	GET /biz/invoice-applications	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:103
 feature/sale/PaidScreen	H10	首屏	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
 feature/sale/PaidScreen	H10	首屏	GET /biz/invoice-channel-routes	GET /biz/invoice-channel-routes	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:90
 feature/sale/PaidScreen	H10	首屏	GET /biz/invoice-setup/profile	GET /biz/invoice-setup/profile	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:76
 feature/sale/PaidScreen	H10	首屏	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
 feature/sale/PaidScreen	H10	首屏	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/sale/PaidScreen	H10	首屏	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
+feature/sale/PaidScreen	H10	首屏	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
 feature/sale/PaidScreen	H10	首屏	GET /biz/print/export	GET /biz/print/exports/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:258
-feature/sale/PaidScreen	H10	首屏	GET /biz/store/entitlements	GET /biz/stores/{}/entitlements	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40
-feature/sale/PaidScreen	H10	首屏	GET /biz/x/food/batch/custody-receipts	GET /biz/x/food/batches/{}/custody-receipts	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:357
-feature/sale/PaidScreen	H10	首屏	GET /biz/x/food/settlement	GET /biz/x/food/settlements/{}	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineCheckData.kt:127
-feature/sale/PaidScreen	H10	首屏	GET /biz/x/food/store/catalog	GET /biz/x/food/stores/{}/catalog	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/RemoteDine.kt:188
-feature/sale/PaidScreen	H10	首屏	GET /biz/x/food/store/kitchen/tasks	GET /biz/x/food/stores/{}/kitchen/tasks	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTakeout.kt:260
+feature/sale/PaidScreen	H10	首屏	GET /biz/print/invoice/proof-history	GET /biz/print/invoices/{}/proof-history	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:271
+feature/sale/PaidScreen	H10	首屏	POST /biz/invoice-application/issuances	POST /biz/invoice-applications/{}/issuances	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:217
 feature/sale/PaidScreen	H10	首屏	POST /biz/invoice-applications	POST /biz/invoice-applications	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/InvoiceLifecycleApi.kt:128
+feature/sale/PaidScreen	H10	首屏	POST /biz/invoice/documents	POST /biz/invoices/{}/documents	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:313
+feature/sale/PaidScreen	H10	首屏	POST /biz/invoice/provider-checks	POST /biz/invoices/{}/provider-checks	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:521
 feature/sale/PaidScreen	H10	首屏	POST /biz/invoices	POST /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:188
-feature/sale/PaidScreen	H10	首屏	POST /biz/order/full	GET /biz/order/{}/full	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTakeout.kt:229
 feature/sale/PaidScreen	H10	首屏	POST /biz/print/export/download-grants	POST /biz/print/exports/{}/download-grants	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:426
-feature/sale/PaidScreen	H10	首屏	POST /biz/store/end-sessions	POST /biz/stores/{}/end-sessions	core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
-feature/sale/PaidScreen	H10	首屏	POST /biz/x/food/batch/custody-receipt/list	POST /biz/x/food/batch/custody-receipt/list	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTakeout.kt:241
-feature/sale/PaidScreen	H10	首屏	POST /biz/x/food/batch/list	POST /biz/x/food/batch/list	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineTakeout.kt:214
-feature/sale/PaidScreen	H10	首屏	POST /biz/x/food/check/get	POST /biz/x/food/check/get	feature/dine/src/main/kotlin/ai/neargo/pos/feature/dine/DineOfflineBill.kt:50
 feature/sale/PaidScreen	H10	首屏	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
 feature/sale/PaidScreen	H10	操作	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
+feature/sale/PayLinkScreen	H08c	操作	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
+feature/sale/PayLinkScreen	H08c	操作	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
+feature/sale/PayLinkScreen	H08c	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/PayLinkScreen	H08c	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/sale/PayLinkScreen	H08c	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/sale/PayLinkScreen	H08c	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/sale/PayLinkScreen	H08c	操作	GET /biz/payment/order	GET /biz/payment/orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt:187
 feature/sale/PayLinkScreen	H08c	操作	GET /biz/register/holds	GET /biz/register/holds	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:46
+feature/sale/PayLinkScreen	H08c	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/sale/PayLinkScreen	H08c	操作	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
 feature/sale/PayLinkScreen	H08c	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/sale/PayLinkScreen	H08c	操作	GET /biz/x/beauty/appointments	GET /biz/x/beauty/appointments	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:165
-feature/sale/PayLinkScreen	H08c	操作	GET /biz/x/beauty/service	GET /biz/x/beauty/service	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:223
-feature/sale/PayLinkScreen	H08c	操作	GET /biz/x/beauty/service-definitions	GET /biz/x/beauty/service-definitions	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:163
-feature/sale/PayLinkScreen	H08c	操作	GET /biz/x/beauty/work-order	GET /biz/x/beauty/work-order	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:193
-feature/sale/PayLinkScreen	H08c	操作	GET /biz/x/beauty/work-order/bill	GET /biz/x/beauty/work-order/bill	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:661
-feature/sale/PayLinkScreen	H08c	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/PayLinkScreen	H08c	操作	POST /biz/payment/collection	POST /biz/payment/collection	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt:153
+feature/sale/PayLinkScreen	H08c	操作	POST /biz/payment/link/void	POST /biz/payment/links/{}/void	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt:242
 feature/sale/PayLinkScreen	H08c	操作	POST /biz/register/hold-claims	POST /biz/register/hold-claims	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:86
 feature/sale/PayLinkScreen	H08c	操作	POST /biz/register/hold-payments	POST /biz/register/hold-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:98
 feature/sale/PayLinkScreen	H08c	操作	POST /biz/register/hold-releases	POST /biz/register/hold-releases	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:109
 feature/sale/PayLinkScreen	H08c	操作	POST /biz/register/holds	POST /biz/register/holds	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:73
+feature/sale/PayLinkScreen	H08c	操作	POST /biz/store-order/cancel	POST /biz/store-orders/{}/cancel	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:460
 feature/sale/PayLinkScreen	H08c	操作	POST /biz/store-orders	POST /biz/store-orders	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:391
 feature/sale/PayLinkScreen	H08c	操作	POST /biz/store-orders/collections	POST /biz/store-orders/collections	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt:103
+feature/sale/PriceCheckScreen	C07	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/PriceCheckScreen	C07	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/sale/PriceCheckScreen	C07	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/sale/PriceCheckScreen	C07	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/sale/PriceCheckScreen	C07	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/sale/PriceCheckScreen	C07	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/sale/PriceCheckScreen	C07	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/sale/SaleScreen	H05、H05b	首屏	GET /biz/activities	GET /biz/activities	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:125
+feature/sale/SaleScreen	H05、H05b	首屏	GET /biz/coupons	GET /biz/coupons	feature/promos/src/main/kotlin/ai/neargo/pos/feature/promos/RemotePromos.kt:130
+feature/sale/SaleScreen	H05、H05b	首屏	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/SaleScreen	H05、H05b	首屏	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/sale/SaleScreen	H05、H05b	首屏	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/sale/SaleScreen	H05、H05b	首屏	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/sale/SaleScreen	H05、H05b	首屏	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/sale/SaleScreen	H05、H05b	首屏	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
-feature/sale/SaleScreen	H05、H05b	首屏	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/sale/SaleScreen	H05、H05b	操作	GET /biz/register/holds	GET /biz/register/holds	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:46
-feature/sale/SaleScreen	H05、H05b	操作	GET /biz/x/beauty/appointments	GET /biz/x/beauty/appointments	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:165
-feature/sale/SaleScreen	H05、H05b	操作	GET /biz/x/beauty/service	GET /biz/x/beauty/service	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:223
-feature/sale/SaleScreen	H05、H05b	操作	GET /biz/x/beauty/service-definitions	GET /biz/x/beauty/service-definitions	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:163
-feature/sale/SaleScreen	H05、H05b	操作	GET /biz/x/beauty/work-order	GET /biz/x/beauty/work-order	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:193
-feature/sale/SaleScreen	H05、H05b	操作	GET /biz/x/beauty/work-order/bill	GET /biz/x/beauty/work-order/bill	feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/RemoteBeauty.kt:661
 feature/sale/SaleScreen	H05、H05b	操作	POST /biz/register/hold-claims	POST /biz/register/hold-claims	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:86
 feature/sale/SaleScreen	H05、H05b	操作	POST /biz/register/hold-payments	POST /biz/register/hold-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:98
 feature/sale/SaleScreen	H05、H05b	操作	POST /biz/register/hold-releases	POST /biz/register/hold-releases	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:109
 feature/sale/SaleScreen	H05、H05b	操作	POST /biz/register/holds	POST /biz/register/holds	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt:73
+feature/sale/StoreQrScreen	H08b	操作	GET /biz/payment/collect-status	GET /biz/payment/collect-status	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt:157
+feature/sale/StoreQrScreen	H08b	操作	GET /biz/payment/order	GET /biz/payment/orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt:187
 feature/sale/StoreQrScreen	H08b	操作	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
 feature/sale/StoreQrScreen	H08b	操作	POST /biz/payment/collection	POST /biz/payment/collection	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt:153
+feature/sale/StoreQrScreen	H08b	操作	POST /biz/payment/link/void	POST /biz/payment/links/{}/void	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt:242
+feature/sale/StoreQrScreen	H08b	操作	POST /biz/store-order/cancel	POST /biz/store-orders/{}/cancel	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:460
 feature/sale/StoreQrScreen	H08b	操作	POST /biz/store-orders	POST /biz/store-orders	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:391
 feature/sale/StoreQrScreen	H08b	操作	POST /biz/store-orders/collections	POST /biz/store-orders/collections	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt:103
 feature/sale/WalletQrScreen		操作	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
@@ -594,20 +787,34 @@ feature/sale/WalletQrScreen		操作	GET /biz/invoice-setup/profile	GET /biz/invo
 feature/sale/WalletQrScreen		操作	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
 feature/sale/WalletQrScreen		操作	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/sale/WalletQrScreen		操作	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
+feature/sale/WalletQrScreen		操作	GET /biz/invoices	GET /biz/invoices	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:168
 feature/sale/WalletQrScreen		操作	GET /biz/print/export	GET /biz/print/exports/{}	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:258
+feature/sale/WalletQrScreen		操作	GET /biz/print/invoice/proof-history	GET /biz/print/invoices/{}/proof-history	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:271
 feature/sale/WalletQrScreen		操作	GET /biz/store-order	GET /biz/store-orders/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:398
+feature/sale/WalletQrScreen		操作	POST /biz/invoice/documents	POST /biz/invoices/{}/documents	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:313
 feature/sale/WalletQrScreen		操作	POST /biz/print/export/download-grants	POST /biz/print/exports/{}/download-grants	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:426
-feature/sale/WalletQrScreen		操作	POST /biz/store-order/cancel	POST /biz/store-orders/{}/cancel	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:460
+feature/sale/WalletQrScreen		操作	POST /biz/store-order/terminal-payment/cancel	POST /biz/store-orders/{}/terminal-payments/{}/cancel	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:433
+feature/sale/WalletQrScreen		操作	POST /biz/store-order/terminal-payment/create	POST /biz/store-orders/{}/terminal-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:416
+feature/sale/WalletQrScreen		操作	POST /biz/store-order/terminal-payment/get	GET /biz/store-orders/{}/terminal-payments/{}	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:427
+feature/sale/WalletQrScreen		操作	POST /biz/store-order/terminal-payment/list	GET /biz/store-orders/{}/terminal-payments	feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/StoreOrders.kt:422
 feature/sale/WalletQrScreen		操作	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
 feature/shift/CardBatchScreen	E04	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 feature/shift/CardBatchScreen	E04	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 feature/shift/CardBatchScreen	E04	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+feature/shift/CardBatchScreen	E04	首屏	GET /biz/payment/shift-cash	GET /biz/payment/shift-cash	app/src/main/kotlin/ai/neargo/pos/handheld/di/ShiftCloseBridge.kt:141
 feature/shift/CashCountScreen	E02	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 feature/shift/CashCountScreen	E02	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 feature/shift/CashCountScreen	E02	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+feature/shift/CashCountScreen	E02	首屏	GET /biz/payment/shift-cash	GET /biz/payment/shift-cash	app/src/main/kotlin/ai/neargo/pos/handheld/di/ShiftCloseBridge.kt:141
+feature/shift/CloseShiftScreen	H17	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
+feature/shift/CloseShiftScreen	H17	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
+feature/shift/CloseShiftScreen	H17	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+feature/shift/CloseShiftScreen	H17	首屏	GET /biz/payment/shift-cash	GET /biz/payment/shift-cash	app/src/main/kotlin/ai/neargo/pos/handheld/di/ShiftCloseBridge.kt:141
 feature/shift/DayEndScreen	E05	首屏	GET /biz/order	GET /biz/order	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:138
 feature/shift/DayEndScreen	E05	首屏	GET /biz/payment/offline-records	GET /biz/payment/offline-records	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:113
 feature/shift/DayEndScreen	E05	首屏	GET /biz/payment/orders	GET /biz/payment/orders	feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt:103
+feature/shift/DayEndScreen	E05	首屏	GET /biz/payment/shift-cash	GET /biz/payment/shift-cash	app/src/main/kotlin/ai/neargo/pos/handheld/di/ShiftCloseBridge.kt:141
+feature/staff/AuditScreen	U06	首屏	GET /biz/staff/logs	GET /biz/staff/logs	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:38
 feature/staff/ClockScreen	U07	操作	GET /biz/order/delivery-tasks	GET /biz/order/delivery-tasks	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:81
 feature/staff/ClockScreen	U07	操作	GET /biz/pickup/picking	GET /biz/pickup/picking	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:80
 feature/staff/ClockScreen	U07	操作	GET /biz/review	GET /biz/review	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:82
@@ -619,9 +826,11 @@ feature/staff/MyselfScreen	M14	操作	POST /biz/pickup/arrived	POST /biz/pickup/
 feature/staff/MyselfScreen	M14	操作	POST /biz/pickup/verify	POST /biz/pickup/verify	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:248
 feature/staff/MyselfScreen	M14	操作	POST /biz/review/replies	POST /biz/review/replies	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:102
 feature/staff/MyselfScreen	M14	操作	POST /biz/staff/password-target	POST /biz/staff/password-target	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:81
+feature/staff/MyselfScreen	M14	操作	POST /biz/staff/temp-password	POST /biz/staff/temp-password	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:91
 feature/staff/RequestsScreen	U08	操作	GET /biz/order/delivery-tasks	GET /biz/order/delivery-tasks	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:81
 feature/staff/RequestsScreen	U08	操作	GET /biz/pickup/picking	GET /biz/pickup/picking	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:80
 feature/staff/RequestsScreen	U08	操作	GET /biz/review	GET /biz/review	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:82
+feature/staff/RoleEditScreen	U05	首屏	GET /biz/staff	GET /biz/staff	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:47
 feature/staff/RoleEditScreen	U05	操作	POST /biz/role	POST /biz/role	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:127
 feature/staff/RoleEditScreen	U05	操作	POST /biz/role/delete	POST /biz/role/delete	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:133
 feature/staff/RoleEditScreen	U05	操作	POST /biz/roles	POST /biz/roles	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:125
@@ -630,33 +839,51 @@ feature/staff/RolesScreen	U04	操作	GET /biz/pickup/picking	GET /biz/pickup/pic
 feature/staff/RolesScreen	U04	操作	GET /biz/review	GET /biz/review	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:82
 feature/staff/RolesScreen	U04	操作	GET /biz/role-perms	GET /biz/role-perms	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:88
 feature/staff/RolesScreen	U04	操作	GET /biz/roles	GET /biz/roles	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:95
+feature/staff/RolesScreen	U04	操作	GET /biz/staff	GET /biz/staff	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:47
 feature/staff/RolesScreen	U04	操作	POST /biz/role	POST /biz/role	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:127
 feature/staff/RolesScreen	U04	操作	POST /biz/roles	POST /biz/roles	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:125
 feature/staff/StaffDetailScreen	U02	操作	GET /biz/order/delivery-tasks	GET /biz/order/delivery-tasks	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:81
 feature/staff/StaffDetailScreen	U02	操作	GET /biz/pickup/picking	GET /biz/pickup/picking	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:80
 feature/staff/StaffDetailScreen	U02	操作	GET /biz/review	GET /biz/review	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:82
+feature/staff/StaffDetailScreen	U02	操作	GET /biz/staff	GET /biz/staff	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:47
 feature/staff/StaffDetailScreen	U02	操作	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
 feature/staff/StaffDetailScreen	U02	操作	POST /biz/staff/contact	POST /biz/staff/contact	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:107
 feature/staff/StaffDetailScreen	U02	操作	POST /biz/staff/login	POST /biz/staff/login	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:119
 feature/staff/StaffDetailScreen	U02	操作	POST /biz/staff/status	POST /biz/staff/status	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:140
+feature/staff/StaffDetailScreen	U02	操作	POST /biz/staff/store	POST /biz/staff/store	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:150
+feature/staff/StaffDetailScreen	U02	操作	POST /biz/staff/temp-password	POST /biz/staff/temp-password	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:91
 feature/staff/StaffFormScreen	U03	首屏	GET /biz/role-perms	GET /biz/role-perms	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:88
 feature/staff/StaffFormScreen	U03	首屏	GET /biz/roles	GET /biz/roles	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:95
+feature/staff/StaffFormScreen	U03	首屏	GET /biz/staff	GET /biz/staff	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:47
+feature/staff/StaffFormScreen	U03	首屏	POST /biz/staff/next-employee-code	POST /biz/staff/next-employee-code	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:45
 feature/staff/StaffFormScreen	U03	操作	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
 feature/staff/StaffFormScreen	U03	操作	POST /biz/staff	POST /biz/staff	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:70
+feature/staff/StaffFormScreen	U03	操作	POST /biz/staff/store	POST /biz/staff/store	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:150
 feature/staff/StaffListScreen	U01	操作	GET /biz/order/delivery-tasks	GET /biz/order/delivery-tasks	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:81
 feature/staff/StaffListScreen	U01	操作	GET /biz/pickup/picking	GET /biz/pickup/picking	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:80
 feature/staff/StaffListScreen	U01	操作	GET /biz/review	GET /biz/review	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt:82
 feature/staff/StaffListScreen	U01	操作	GET /biz/role-perms	GET /biz/role-perms	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:88
 feature/staff/StaffListScreen	U01	操作	GET /biz/roles	GET /biz/roles	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:95
+feature/staff/StaffListScreen	U01	操作	GET /biz/staff	GET /biz/staff	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:47
 feature/store/NewStoreScreen	Y03	首屏	GET /biz/business-types	GET /biz/business-types	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:96
-feature/store/NewStoreScreen	Y03	首屏	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/store/NewStoreScreen	Y03	首屏	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
 feature/store/NewStoreScreen	Y03	首屏	GET /biz/merchant/store-setup	GET /biz/merchant/store-setup	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:90
+feature/store/NewStoreScreen	Y03	首屏	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
 feature/store/NewStoreScreen	Y03	操作	GET /biz/merchant/store-opening	GET /biz/merchant/store-opening	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:129
 feature/store/NewStoreScreen	Y03	操作	POST /biz/merchant/store-openings	POST /biz/merchant/store-openings	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:116
+feature/store/PayMethodsScreen		操作	GET /biz/payment/store-method	GET /biz/payment/store-method	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/PayMethods.kt:87
 feature/store/PayMethodsScreen		操作	PUT /biz/payment/store-method	PUT /biz/payment/store-method	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/PayMethods.kt:90
-feature/store/SetupGuideScreen	Y08	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/store/SetupGuideScreen	Y08	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/store/SetupGuideScreen	Y08	操作	GET /biz/store/context	GET /biz/store/context	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53
+feature/store/SetupGuideScreen	Y08	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
+feature/store/StandeeScreen		操作	GET /biz/payment/qr-code	GET /biz/payment/qr-code	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/Standee.kt:46
 feature/store/StandeeScreen		操作	POST /biz/payment/qr-code	POST /biz/payment/qr-code	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/Standee.kt:49
 feature/store/StandeeScreen		操作	PUT /biz/payment/qr-code/disabled	PUT /biz/payment/qr-code/disabled	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/Standee.kt:57
+feature/store/StoreDetailScreen	Y02	首屏	GET /biz/store/context	GET /biz/store/context	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:67；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53
+feature/store/StoreDetailScreen	Y02	首屏	GET /biz/store/plan-status	GET /biz/store/plan-status	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteStorePlanApi.kt:60
+feature/store/StoreDetailScreen	Y02	首屏	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:98
+feature/store/StoreDetailScreen	Y02	操作	GET /biz/entities	GET /biz/entities	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/AccountEntityApi.kt:29
+feature/store/StoreDetailScreen	Y02	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:51；core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/goods/inv-mode	GET /biz/goods/inv-mode	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/InvMode.kt:44
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:94
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/invoice-channel-accounts	GET /biz/invoice-channel-accounts	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:92
@@ -665,22 +892,27 @@ feature/store/StoreDetailScreen	Y02	操作	GET /biz/invoice-setup/profile	GET /b
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/invoice-setup/providers	GET /biz/invoice-setup/providers	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:87
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/invoice-setup/ranges	GET /biz/invoice-setup/ranges	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:82
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/invoice-setup/store-settings	GET /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:84
-feature/store/StoreDetailScreen	Y02	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/store/StoreDetailScreen	Y02	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:87
+feature/store/StoreDetailScreen	Y02	操作	GET /biz/register/products	GET /biz/register/products	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:42
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:103
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/store/entity/relink-check	GET /biz/store/entity/relink-check	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/StoreEntity.kt:91
-feature/store/StoreDetailScreen	Y02	操作	GET /biz/store/plan-status	GET /biz/store/plan-status	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemoteStorePlanApi.kt:60
 feature/store/StoreDetailScreen	Y02	操作	GET /biz/store/staff-roster	GET /biz/store/staff-roster	feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:70
-feature/store/StoreDetailScreen	Y02	操作	GET /biz/store/subscription	GET /biz/stores/{}/subscription	feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:98
-feature/store/StoreDetailScreen	Y02	操作	GET OFF_SALE	（服务端无）	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt:54
+feature/store/StoreDetailScreen	Y02	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
 feature/store/StoreDetailScreen	Y02	操作	POST /biz/devices/current/store	POST /biz/devices/current/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/DeviceStoreBindingApi.kt:35
+feature/store/StoreDetailScreen	Y02	操作	POST /biz/store/entity	POST /biz/store/entity	core/entity/src/main/kotlin/ai/neargo/pos/core/entity/StoreEntity.kt:101
 feature/store/StoreDetailScreen	Y02	操作	PUT /biz/invoice-setup/store-settings	PUT /biz/invoice-setup/store-settings	feature/invoice/src/main/kotlin/ai/neargo/pos/feature/invoice/RemoteInvoices.kt:122
 feature/store/StoreSettingsScreen		操作	GET /biz/store	GET /biz/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/StoreSettings.kt:90
 feature/store/StoreSettingsScreen		操作	GET /biz/store/list	GET /biz/store/list	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/StoreSettings.kt:85
 feature/store/StoreSettingsScreen		操作	POST /biz/store/rename	POST /biz/store/rename	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/StoreSettings.kt:98
 feature/store/StoreSettingsScreen		操作	POST /biz/store/slug	POST /biz/store/slug	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/StoreSettings.kt:103
-feature/store/StoresScreen	Y01	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/store/StoresScreen	Y01	操作	GET /biz/merchant/payment	GET /biz/merchant/payment	feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:41；feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:85
+feature/store/StoresScreen	Y01	操作	GET /biz/stores/mine	GET /biz/stores/mine	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:40
+feature/system/NotificationsScreen	M03	首屏	GET /biz/message	GET /biz/message	feature/system/src/main/kotlin/ai/neargo/pos/feature/system/settings/RemoteNotifications.kt:36
+feature/system/NotificationsScreen	M03	操作	POST /biz/message/read	POST /biz/message/{}/read	feature/system/src/main/kotlin/ai/neargo/pos/feature/system/settings/RemoteNotifications.kt:38
+feature/system/NotificationsScreen	M03	操作	POST /biz/message/read-all	POST /biz/message/read-all	feature/system/src/main/kotlin/ai/neargo/pos/feature/system/settings/RemoteNotifications.kt:42
 feature/system/OfflineDataScreen	M08	操作	GET /biz/goods	GET /biz/goods	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteGoodsSnapshot.kt:129
 feature/system/OfflineDataScreen	M08	操作	GET /biz/inventory/balances	GET /biz/inventory/balances	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteGoodsSnapshot.kt:66
 feature/system/OfflineDataScreen	M08	操作	GET /biz/my-spec-dims	GET /biz/my-spec-dims	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteGoodsSnapshot.kt:50
 feature/system/OfflineDataScreen	M08	操作	GET /biz/store/categories	GET /biz/store/categories	core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteGoodsSnapshot.kt:42
+feature/system/OfflineDataScreen	M08	操作	GET /biz/store/snapshots/members	GET /biz/store/snapshots/members	core/backend/src/main/kotlin/ai/neargo/pos/core/backend/remote/RemoteApis.kt:161

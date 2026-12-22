@@ -149,3 +149,7 @@ b-app、c-app 已不在用（前端只有 Pocket、H5、运营端），不切换
 
 - Pocket 的 `/biz/store/snapshots/{种类}`：四种固定资源，不是编号。
 - 运营端的支付中心（`/pay-ops/v2`）与审批（`/ops/opskit/v1`）：分别是 near-pay 与 OpsKit 的外部契约，本仓库只透传。
+
+## 附 · 零售商户端的 O-1、O-2 落地（2026-12-22）
+
+零售商户端 38 个接口的合规写法（PUT、DELETE、PATCH 的 POST 写法，POST 查询的 GET 写法，活动新模型的独立地址）见 [TDD-零售接口方法合规](TDD-零售接口方法合规.md)。旧写法保留，客户端切换后再删。

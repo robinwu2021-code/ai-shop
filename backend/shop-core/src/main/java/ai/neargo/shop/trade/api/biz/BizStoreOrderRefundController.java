@@ -23,6 +23,8 @@ import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -62,10 +64,19 @@ public class BizStoreOrderRefundController {
         return refunds.previewByPayment(scope(false), body.payOrderNo(), body.amountMinor());
     }
 
+    /** 查一笔退款的进度：{@code GET /biz/store-orders/refund?storeOrderNo=&refundNo=}，{@code refundNo} 不传取这张单最近的一笔。 */
+    @PreAuthorize("@perm.merchantAccount()")
+    @GetMapping("/biz/store-orders/refund")
+    public RefundResult find(@Valid @ModelAttribute GetBody query) {
+        return refunds.get(scope(true), query.storeOrderNo(), query.refundNo());
+    }
+
+    /** @deprecated 用 {@code GET /biz/store-orders/refund}，参数放查询串（TDD-零售接口方法合规） */
+    @Deprecated
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds/get")
     public RefundResult get(@RequestBody @Valid GetBody body) {
-        return refunds.get(scope(true), body.storeOrderNo(), body.refundNo());
+        return find(body);
     }
 
     private static List<LineQty> lines(List<LineBody> body) {

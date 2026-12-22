@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`。方案编号见 [README](../README.md)。每个入口列：端点 → 直接依赖的服务/端口实现（行数、方案、该类直接读写的表与句柄）→ 4 层内可达的交易域表。
 
-共 200 个 Controller、1035 个端点。
+共 200 个 Controller、1051 个端点。
 
 ### `ai.neargo.commerce.starter.http.CommerceBuyerMallHttpController`（11 个端点；零售）
 
@@ -1034,9 +1034,9 @@
 
 可达交易域表（4 层内）：—
 
-### `inventory.api.biz.BizStockController`（10 个端点；零售）
+### `inventory.api.biz.BizStockController`（11 个端点；零售）
 
-端点：`GET /biz/inventory/summary`；`GET /biz/inventory/balances`；`GET /biz/inventory/cross-store`；`GET /biz/inventory/pickable`；`GET /biz/inventory/items/by-barcode`；`GET /biz/inventory/item-by-sku`；`GET /biz/inventory/items/{itemId}`；`GET /biz/inventory/ledger`；`POST /biz/inventory/adjust`；`PUT /biz/inventory/safety-stock`
+端点：`GET /biz/inventory/summary`；`GET /biz/inventory/balances`；`GET /biz/inventory/cross-store`；`GET /biz/inventory/pickable`；`GET /biz/inventory/items/by-barcode`；`GET /biz/inventory/item-by-sku`；`GET /biz/inventory/items/{itemId}`；`GET /biz/inventory/ledger`；`POST /biz/inventory/adjust`；`POST /biz/inventory/safety-stock/update`；`PUT /biz/inventory/safety-stock`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -1097,9 +1097,9 @@
 
 可达交易域表（4 层内）：—
 
-### `invoice.api.biz.BizInvoiceController`（13 个端点；零售）
+### `invoice.api.biz.BizInvoiceController`（14 个端点；零售）
 
-端点：`POST /biz/invoices`；`PUT /biz/invoices/buyer-preferences`；`GET /biz/invoices`；`GET /biz/invoices/upload-backlog`；`GET /biz/invoices/{invoiceNo}`；`GET /biz/invoices/{invoiceNo}/print-facts`；`POST /biz/invoices/{invoiceNo}/void`；`POST /biz/invoices/{invoiceNo}/revocation`；`POST /biz/invoices/{invoiceNo}/reissue`；`POST /biz/invoices/{invoiceNo}/allowances`；`POST /biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void`；`POST /biz/invoices/{invoiceNo}/provider-checks` … 共 13 个
+端点：`POST /biz/invoices`；`POST /biz/invoices/buyer-preferences/update`；`PUT /biz/invoices/buyer-preferences`；`GET /biz/invoices`；`GET /biz/invoices/upload-backlog`；`GET /biz/invoices/{invoiceNo}`；`GET /biz/invoices/{invoiceNo}/print-facts`；`POST /biz/invoices/{invoiceNo}/void`；`POST /biz/invoices/{invoiceNo}/revocation`；`POST /biz/invoices/{invoiceNo}/reissue`；`POST /biz/invoices/{invoiceNo}/allowances`；`POST /biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void` … 共 14 个
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -1128,9 +1128,9 @@
 
 可达交易域表（4 层内）：rfq_request
 
-### `invoice.api.biz.BizInvoiceSetupController`（9 个端点；零售）
+### `invoice.api.biz.BizInvoiceSetupController`（10 个端点；零售）
 
-端点：`GET /biz/invoice-setup/profile`；`PUT /biz/invoice-setup/profile`；`GET /biz/invoice-setup/providers`；`GET /biz/invoice-setup/ranges`；`POST /biz/invoice-setup/ranges`；`POST /biz/invoice-setup/provider-verification`；`GET /biz/invoice-setup/provider-tracks`；`POST /biz/invoice-setup/provider-tracks`；`POST /biz/invoice-setup/provider-ranges`
+端点：`GET /biz/invoice-setup/profile`；`POST /biz/invoice-setup/profile/update`；`PUT /biz/invoice-setup/profile`；`GET /biz/invoice-setup/providers`；`GET /biz/invoice-setup/ranges`；`POST /biz/invoice-setup/ranges`；`POST /biz/invoice-setup/provider-verification`；`GET /biz/invoice-setup/provider-tracks`；`POST /biz/invoice-setup/provider-tracks`；`POST /biz/invoice-setup/provider-ranges`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -1138,9 +1138,9 @@
 
 可达交易域表（4 层内）：—
 
-### `invoice.api.biz.BizInvoiceStoreSetupController`（6 个端点；零售）
+### `invoice.api.biz.BizInvoiceStoreSetupController`（7 个端点；零售）
 
-端点：`GET /biz/invoice-setup/store-settings`；`PUT /biz/invoice-setup/store-settings`；`GET /biz/invoice-setup/store-items`；`POST /biz/invoice-setup/store-items`；`PUT /biz/invoice-setup/store-items/{storeItemNo}`；`DELETE /biz/invoice-setup/store-items/{storeItemNo}`
+端点：`GET /biz/invoice-setup/store-settings`；`POST /biz/invoice-setup/store-settings/update`；`PUT /biz/invoice-setup/store-settings`；`GET /biz/invoice-setup/store-items`；`POST /biz/invoice-setup/store-items`；`PUT /biz/invoice-setup/store-items/{storeItemNo}`；`DELETE /biz/invoice-setup/store-items/{storeItemNo}`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -1154,7 +1154,7 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `CampaignService` → `CampaignServiceImpl` | 327 | T8 | mkt_campaign（main） |
+| 服务 | `CampaignService` → `CampaignServiceImpl` | 332 | T8 | mkt_campaign（main） |
 | 服务 | `GroupService` → `GroupServiceImpl` | 1248 | R6,T8 | mkt_quote_revision, pmt_group, pmt_group_member, rfq_quote, rfq_request, rfq_request_interest（main,memberMarketing,trade） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ful_group_pickup, mkt_quote_revision, ord_after_sale, ord_item, ord_status_log, ord_store_order, prd_catalog_item, prd_category, prd_goods, prd_sku, prd_store_sku, rfq_quote, rfq_request, rfq_request_interest, usr_address
@@ -1414,9 +1414,9 @@
 
 可达交易域表（4 层内）：chn_order, cmt_community, cmt_pickup_point, ful_freight_template, ful_group_pickup, mch_appointment_slot, mkt_quote_revision, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_channel_import, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_fulfillment_unit, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_pay_group, ord_payment, ord_payment_resolution, ord_points_binding, ord_points_command, ord_points_integration_policy, ord_points_refund_binding, ord_points_refund_execution, ord_price_quote, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_store_order, ord_terminal_payment, pmt_user_coupon, prd_catalog_item, prd_category, prd_goods, prd_sku, prd_stock_lock, prd_stock_restore, prd_store_sku, rfq_quote, rfq_request, rfq_request_interest, trd_shipping_upload, usr_address
 
-### `portal.biz.BizDeviceController`（2 个端点；零售）
+### `portal.biz.BizDeviceController`（3 个端点；零售）
 
-端点：`POST /biz/devices/current/store`；`DELETE /biz/devices/current`
+端点：`POST /biz/devices/current/store`；`POST /biz/devices/current/delete`；`DELETE /biz/devices/current`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -1536,13 +1536,13 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `ManagerGrantService` | 257 | T8 |  |
+| 服务 | `ManagerGrantService` | 277 | T8 |  |
 
 可达交易域表（4 层内）：cmt_pickup_point
 
-### `portal.biz.BizMemberController`（26 个端点；零售）
+### `portal.biz.BizMemberController`（27 个端点；零售）
 
-端点：`GET /biz/members`；`GET /biz/members/stats`；`GET /biz/members/{memberNo}`；`POST /biz/members`；`PUT /biz/members/{memberNo}`；`POST /biz/members/tags`；`GET /biz/member-tags`；`POST /biz/member-tags`；`PUT /biz/member-tags/{tagNo}`；`POST /biz/member-tags/{tagNo}/merge`；`POST /biz/member-reach/plan`；`POST /biz/member-reach/send` … 共 26 个
+端点：`GET /biz/members`；`GET /biz/members/stats`；`GET /biz/members/{memberNo}`；`POST /biz/members`；`PUT /biz/members/{memberNo}`；`POST /biz/members/tags`；`GET /biz/member-tags`；`POST /biz/member-tags`；`PUT /biz/member-tags/{tagNo}`；`POST /biz/member-tags/{tagNo}/merge`；`POST /biz/member-reach/plan`；`POST /biz/member-reach/send` … 共 27 个
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -1921,9 +1921,9 @@
 
 可达交易域表（4 层内）：chn_order, ord_after_sale, ord_after_sale_item, ord_item, ord_payment, ord_price_quote, ord_price_quote_allocation, ord_price_quote_line, ord_store_order, ord_terminal_payment, prd_goods, prd_sku, prd_stock_lock, prd_store_sku
 
-### `portal.biz.BizStoreFulfillmentController`（5 个端点；零售）
+### `portal.biz.BizStoreFulfillmentController`（6 个端点；零售）
 
-端点：`GET /biz/store/fulfillment`；`PUT /biz/store/fulfillment`；`GET /biz/stores/{storeNo}/appointment-slots`；`POST /biz/stores/{storeNo}/appointment-slots`；`POST /biz/appointment-slots/{slotNo}/close`
+端点：`GET /biz/store/fulfillment`；`POST /biz/store/fulfillment/update`；`PUT /biz/store/fulfillment`；`GET /biz/stores/{storeNo}/appointment-slots`；`POST /biz/stores/{storeNo}/appointment-slots`；`POST /biz/appointment-slots/{slotNo}/close`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -2090,9 +2090,9 @@
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, prd_category, prd_goods, usr_address
 
-### `portal.biz.BizVersionedActivityController`（5 个端点；零售）
+### `portal.biz.BizVersionedActivityController`（9 个端点；零售）
 
-端点：`GET /biz/activities`；`GET /biz/activities/{activityNo}`；`POST /biz/activities`；`POST /biz/activities/{activityNo}/publish`；`PUT /biz/activities/{activityNo}/status`
+端点：`GET /biz/unified-activities`；`GET /biz/unified-activity`；`POST /biz/unified-activities`；`POST /biz/unified-activity/status/update`；`GET /biz/activities`；`GET /biz/activities/{activityNo}`；`POST /biz/activities`；`POST /biz/activities/{activityNo}/publish`；`PUT /biz/activities/{activityNo}/status`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -2124,9 +2124,9 @@
 
 可达交易域表（4 层内）：cmt_pickup_point
 
-### `portal.biz.pay.BizPaymentController`（24 个端点；零售）
+### `portal.biz.pay.BizPaymentController`（27 个端点；零售）
 
-端点：`GET /biz/payment/app-grant`；`POST /biz/payment/app-grant`；`DELETE /biz/payment/app-grant/{appNo}`；`POST /biz/payment/terminal-profile`；`POST /biz/payment/collection`；`GET /biz/payment/store-method`；`PUT /biz/payment/store-method`；`GET /biz/payment/store-method-preference`；`PUT /biz/payment/store-method-preference`；`GET /biz/payment/qr-code`；`POST /biz/payment/qr-code`；`PUT /biz/payment/qr-code/disabled` … 共 24 个
+端点：`GET /biz/payment/app-grant`；`POST /biz/payment/app-grant`；`DELETE /biz/payment/app-grant/{appNo}`；`POST /biz/payment/terminal-profile`；`POST /biz/payment/collection`；`GET /biz/payment/store-method`；`POST /biz/payment/store-method/update`；`PUT /biz/payment/store-method`；`GET /biz/payment/store-method-preference`；`PUT /biz/payment/store-method-preference`；`POST /biz/payment/store-method-preference/update`；`GET /biz/payment/qr-code` … 共 27 个
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -2157,9 +2157,9 @@
 
 可达交易域表（4 层内）：chn_order, ord_after_sale, ord_after_sale_item, ord_channel_import, ord_create_intent, ord_industry_amendment, ord_industry_amendment_line, ord_industry_fulfillment, ord_industry_fulfillment_progress, ord_industry_order_source, ord_item, ord_pay_group, ord_payment, ord_price_quote, ord_price_quote_allocation, ord_price_quote_line, ord_refund_obligation, ord_shipment, ord_status_log, ord_store_order, ord_terminal_payment, ord_terminal_refund, prd_goods, prd_sku, prd_stock_lock, prd_store_sku
 
-### `portal.biz.pay.BizStoreOrderSplitController`（3 个端点；零售）
+### `portal.biz.pay.BizStoreOrderSplitController`（4 个端点；零售）
 
-端点：`POST /biz/store-orders/split-plans/create`；`POST /biz/store-orders/split-plans/get`；`POST /biz/store-orders/split-plans/cancel`
+端点：`POST /biz/store-orders/split-plans/create`；`GET /biz/store-orders/split-plan`；`POST /biz/store-orders/split-plans/get`；`POST /biz/store-orders/split-plans/cancel`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -2379,7 +2379,7 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `PosHoldService` → `PosHoldServiceImpl` | 142 |  | ord_pos_hold（trade） |
+| 服务 | `PosHoldService` → `PosHoldServiceImpl` | 143 |  | ord_pos_hold（trade） |
 
 可达交易域表（4 层内）：chn_order, ord_after_sale, ord_after_sale_item, ord_channel_import, ord_create_intent, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_data_fill, ord_item, ord_pay_group, ord_payment, ord_pos_hold, ord_price_quote, ord_price_quote_allocation, ord_price_quote_line, ord_shipment, ord_status_log, ord_store_order, ord_terminal_payment, prd_catalog_item, prd_goods, prd_sku, prd_stock_lock, prd_store_sku, usr_address
 
@@ -2436,9 +2436,9 @@
 
 可达交易域表（4 层内）：chn_order, ord_after_sale, ord_after_sale_item, ord_channel_import, ord_create_intent, ord_industry_amendment, ord_industry_amendment_line, ord_industry_fulfillment, ord_industry_fulfillment_progress, ord_industry_order_source, ord_invoice_data_fill, ord_item, ord_pay_group, ord_payment, ord_points_refund_binding, ord_price_quote, ord_price_quote_allocation, ord_price_quote_line, ord_refund_obligation, ord_shipment, ord_status_log, ord_store_order, ord_terminal_payment, ord_terminal_refund, prd_catalog_item, prd_goods, prd_sku, prd_stock_lock, prd_stock_restore, prd_store_sku
 
-### `trade.api.biz.BizStoreOrderRefundController`（3 个端点；零售）
+### `trade.api.biz.BizStoreOrderRefundController`（4 个端点；零售）
 
-端点：`POST /biz/store-orders/refunds`；`POST /biz/store-orders/refunds/preview`；`POST /biz/store-orders/refunds/get`
+端点：`POST /biz/store-orders/refunds`；`POST /biz/store-orders/refunds/preview`；`GET /biz/store-orders/refund`；`POST /biz/store-orders/refunds/get`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|

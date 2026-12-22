@@ -76,6 +76,8 @@ class BizEndpointPermTest {
                     "/biz/store-orders/refunds",
                     "/biz/store-orders/refunds/get",
                     "/biz/store-orders/refunds/preview",
+                    // /refunds/get 的 GET 写法（TDD-零售接口方法合规）
+                    "/biz/store-orders/refund",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
                     // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
@@ -194,7 +196,12 @@ class BizEndpointPermTest {
                     "/biz/notify/wecom",
                     "/biz/notify/wecom/test",
                     "/biz/notify/sms-phones",
-                    "/biz/notify/email");
+                    "/biz/notify/email",
+                    // 上面四个 PUT 的 POST 写法（TDD-零售接口方法合规）：同一个处理逻辑，同一判法
+                    "/biz/notify/setting/update",
+                    "/biz/notify/wecom/update",
+                    "/biz/notify/sms-phones/update",
+                    "/biz/notify/email/update");
 
     /**
      * 端点 → 需要的权限码。
@@ -1112,6 +1119,24 @@ class BizEndpointPermTest {
                     put("/biz/chain/store-dispatches", BizPerms.GOODS);
                     put("/biz/chain/store-dispatch", BizPerms.GOODS);
                     put("/biz/chain/store-dispatches/apply", BizPerms.GOODS);
+                    // 方法合规（TDD-零售接口方法合规 §2）：PUT 的 POST 写法、POST 查询的 GET 写法、活动新模型的独立地址。
+                    // 码与各自的旧写法相同，RetailMethodPairsTest 按注解逐对核对
+                    put("/biz/payment/store-method/update", BizPerms.PAY_STORE_METHOD);
+                    put("/biz/payment/store-method-preference/update", BizPerms.PAY_STORE_METHOD);
+                    put("/biz/payment/qr-code/disabled/update", BizPerms.PAY_QR);
+                    put("/biz/store/pay-setting/update", BizPerms.STORE_ADMIN);
+                    put("/biz/store/ship-setting/update", BizPerms.STORE_ADMIN);
+                    put("/biz/store/fulfillment/update", BizPerms.STORE);
+                    put("/biz/pricing-tax-settings/update", BizPerms.PRICING_TAX_UPDATE);
+                    put("/biz/invoice-setup/profile/update", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-setup/store-settings/update", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoices/buyer-preferences/update", BizPerms.INVOICE_ISSUE);
+                    put("/biz/member-settings/update", BizPerms.STORE_ADMIN);
+                    put("/biz/inventory/safety-stock/update", BizPerms.STOCK);
+                    put("/biz/store-orders/split-plan", BizPerms.PAY_COLLECT);
+                    put("/biz/unified-activities", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/status/update", BizPerms.CAMPAIGN);
                 }
             };
 
@@ -1142,6 +1167,7 @@ class BizEndpointPermTest {
             // 本机切店/解绑（09-API设计 §4）：账号级进门，目标店授权在方法内按 resolveStrict 再核
             Map.entry("/biz/devices/current/store", "@perm.merchantAccount()"),
             Map.entry("/biz/devices/current", "@perm.merchantAccount()"),
+            Map.entry("/biz/devices/current/delete", "@perm.merchantAccount()"),
             Map.entry("/biz/store/settings", "@perm.merchantAccount()"),
             Map.entry("/biz/business-types", "@perm.merchantAccount()"),
             Map.entry("/biz/business-types/{typeCode}/plans", "@perm.merchantAccount()"),

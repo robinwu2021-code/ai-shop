@@ -81,7 +81,7 @@ docs/technical/ADR/ADR-*.md     ← 只为不可逆决策
 | `backend/known-*.txt` 5 份棘轮 | 各自的守卫 | 存量欠账**只准变短**。先读文件头 —— 「待办型」可减，「止血线型」一个字都改不得 |
 | `npx vue-tsc --noEmit` | `b-app` / `c-app` 各一次 | `.vue` 的类型。`npx tsc` 一行都不看，却会给你一个安静的空输出 |
 
-**闸门绿 ≠ 规则被遵守。** ArchitectureTest 的「不得用全限定名」只扫 `shop-app`，`shop-core` 里 24 处、spi 里 347 处它从没看过。
+**闸门绿 ≠ 规则被遵守。** ArchitectureTest 的「不得用全限定名」扫 `shop-app`、`shop-gateway`、`shop-core`（`shop-core` 是 2026-12-22 才加的，存量 512 行记在 `backend/known-fully-qualified-refs.txt`），`shop-base`、`shop-merchant` 它仍然没看过。
 说「检查过了」之前，先说清扫了哪些目录 —— 扫描面就是结论的边界。
 
 ---

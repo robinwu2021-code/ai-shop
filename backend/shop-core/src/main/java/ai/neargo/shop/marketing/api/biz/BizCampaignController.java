@@ -43,14 +43,35 @@ public class BizCampaignController {
         return campaignService.list(BizContext.requireMerchantNo());
     }
 
-    /** 新建或编辑（{@code campaignNo} 为空即新建）。类型创建后不可改，时间区间必须成立。 */
+    /**
+     * 新建或编辑（{@code campaignNo} 为空即新建）。类型创建后不可改，时间区间必须成立。
+     *
+     * <p>活动的生效范围必须是这个人能管的：新填的范围要判，编辑时活动原来的范围也要判 ——
+     * 只判新的，只管 A 店的店长就能把 B 店的活动改挂到自己店。
+     */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PostMapping("/biz/campaign")
     public CampaignVO save(@RequestBody SaveReq req) {
-        return campaignService.save(BizContext.requireMerchantNo(), new CampaignService.SaveCommand(
+        String merchantNo = BizContext.requireMerchantNo();
+        requireScope(req.storeNo());
+        if (req.campaignNo() != null && !req.campaignNo().isBlank()) {
+            requireScope(campaignService.storeOf(merchantNo, req.campaignNo()));
+        }
+        return campaignService.save(merchantNo, new CampaignService.SaveCommand(
                 req.campaignNo(), req.type(), req.name(), req.startAt(), req.endAt(),
                 req.thresholdMinor(), req.discountMinor(), req.flashPriceMinor(),
                 req.buyN(), req.giftM(), req.goodsNos(), req.totalCount(), req.storeNo()));
+    }
+
+    /**
+     * 限定门店的活动要这个人被授权到那家店；全主体活动（门店号为空）只有属主能动。
+     * 与售后同一口径（{@code BizAfterSaleController#merchantFor}），闸是 {@link BizContext#requireStoreAccess}。
+     */
+    private static void requireScope(String storeNo) {
+        boolean entityWide = storeNo == null || storeNo.isBlank();
+        if (!entityWide || !BizContext.current().owner()) {
+            BizContext.requireStoreAccess(storeNo);
+        }
     }
 
     /** 启停。只允许 RUNNING ↔ PAUSED —— 已结束的活动不可复活。 */

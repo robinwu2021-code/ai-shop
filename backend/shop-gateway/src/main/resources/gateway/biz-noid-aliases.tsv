@@ -989,3 +989,16 @@ POST	/mp/x/food/store/offline-drafts/replay	/mp/x/food/stores/{storeNo}/offline-
 POST	/mp/x/food/store/offline-drafts/state	/mp/x/food/stores/{storeNo}/offline-drafts/state
 POST	/mp/x/food/store/quotes	/mp/x/food/stores/{storeNo}/quotes
 POST	/mp/x/food/store/returns	/mp/x/food/stores/{storeNo}/returns
+
+# ── 零售：方法合规（TDD-零售接口方法合规 §2）。只追加：PUT 固定 URL 的 POST 写法、守卫判权的 3 个只改方法、POST 查询的 GET 写法
+POST	/biz/activity/status/update	/biz/activities/{activityNo}/status	PUT
+POST	/biz/coupon/status/update	/biz/coupons/{couponNo}/status	PUT
+POST	/biz/goods/skus/pricing-policy/update	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy	PUT
+POST	/biz/inventory/count/lines/update	/biz/inventory/counts/{countNo}/lines	PUT
+POST	/biz/member-tag/update	/biz/member-tags/{tagNo}	PUT
+POST	/biz/auth/pos-pin/update	/biz/auth/pos-pin	PUT
+POST	/biz/auth/pos-pin/policy/update	/biz/auth/pos-pin/policy	PUT
+POST	/biz/auth/pos-pin/recovery/update	/biz/auth/pos-pin/recovery	PUT
+GET	/biz/store-order/terminal-payments	/biz/store-orders/{storeOrderNo}/terminal-payments
+GET	/biz/store-order/terminal-payment	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}
+GET	/biz/store-order/terminal-refund	/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}

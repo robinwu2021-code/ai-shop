@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 店长授权（06 号契约 §6.1，TDD-POS统一登录与角色权限 S-4）。调用者是收银机上已登录的店员（申请人）；
- * 门店取会话当前门店，body 的 storeNo 必须与它一致。业务错误按本仓库约定 HTTP 200 + {@code code}，原因在 {@code data.reason}。
+ * 店长授权（06 号契约 §6.1，TDD-POS统一登录与角色权限 S-4）。调用者是收银机上已登录的店员（申请人），
+ * 在线签发与离线补报都一样：body 的 requesterNo 必须是他本人；门店取会话当前门店，body 的 storeNo 必须与它一致。业务错误按本仓库约定 HTTP 200 + {@code code}，原因在 {@code data.reason}。
  */
 @Profile("api")
 @RestController
@@ -62,7 +62,7 @@ public class BizManagerGrantController {
     public ManagerGrantService.Recorded offline(@RequestBody @Valid OfflineBody body) {
         var user = SecurityUtils.requireUser();
         return grants.recordOffline(new ManagerGrantService.Offline(user.tenantNo(), BizContext.requireMerchantNo(),
-                store(body.storeNo()), body.grantLocalId(), body.perm(), body.requesterNo(), body.approverNo(),
+                store(body.storeNo()), user, body.grantLocalId(), body.perm(), body.requesterNo(), body.approverNo(),
                 body.at(), body.orderNo()));
     }
 
