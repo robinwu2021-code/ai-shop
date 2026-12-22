@@ -102,10 +102,11 @@ public interface StockPort {
     void restore(String restoreNo, List<SkuQty> items);
 
     /**
-     * 柜台门店订单整单退完：把建单时锁、付清时扣的那几件加回去。
+     * 柜台门店订单退款（按行退成的几件，或整单退完时剩下的）：把建单时锁、付清时扣的那几件还到原来扣的地方。
      *
-     * <p>与 {@link #restore(String, List)} 的区别只在带上原单：库存在进销存服务上时，服务只按原单回补，
-     * 而这类退款没有售后单可以反查原单。本地库存没有按原单的帐，照旧按 SKU 加回。
+     * <p>与 {@link #restore(String, List)} 的区别是带上原单：库存在进销存服务上时，服务只按原单回补，
+     * 而这类退款没有售后单可以反查原单；库存在本地时按原单的锁行归还，还不回去就抛错，由调用方转人工。
+     * 重复调用由调用方避免。
      *
      * @param originalLockNo 建单时 {@link #lock} 用的锁定单号（门店订单号）
      */

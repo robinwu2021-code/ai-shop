@@ -28,7 +28,7 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(8);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(9);
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
             assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
             assertThat(column(root, fresh, "ord_terminal_payment", "entry")).as("V3（ADR-071）").isEqualTo(1);
@@ -36,6 +36,8 @@ class TradeSchemaMysqlTest {
             for (String table : new String[]{"ord_cash_shift", "ord_cash_entry", "ord_cash_count", "ord_day_close"}) {
                 assertThat(count(root, fresh, table)).as("V8（零售 T2.4）：空库建出 " + table).isEqualTo(1);
             }
+
+            assertThat(column(root, fresh, "prd_goods", "platform_suspended")).as("V10（零售 G07）").isEqualTo(1);
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
             var old = new JdbcTemplate(oldDs);
@@ -62,12 +64,16 @@ class TradeSchemaMysqlTest {
                     + " VALUES (6, 'FOOD', 3, 'CHANNEL'), (7, 'FOOD', 3, 'INDUSTRY')");
             old.update("INSERT INTO ord_terminal_payment (id, attempt_no, terminal_no, product_code) VALUES"
                     + " (1, 'TPA1', 'P3-01', NULL), (2, 'TPA2', 'P3-01', 'WALLET_QR')");
+            old.execute("CREATE TABLE prd_goods (id bigint PRIMARY KEY, audit_reason varchar(512) NULL)");
+            old.update("INSERT INTO prd_goods (id, audit_reason) VALUES (1, '平台强制下架：主图与实物不符')");
             // V7（零售 T1.4）：存量库已按部署脚本手工建过挂单表、里面有数据
             old.execute(Files.readString(Path.of("../../deploy/ume/v2-166-release/14-pos-hold.sql")));
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
                     + " items, status, expires_at, created_by) VALUES ('MAIN', 'E1', 'S1', 'H1', REPEAT('a', 64), 'TWD', 100,"
                     + " '[]', 'OPEN', NOW(3), 'U1')");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V8").isEqualTo(7);
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2 起的").isEqualTo(8);
+            // V10 只加列、不补存量标记（按原因前缀补标记由人执行，见 TDD-上下架以门店层为准 §3）
+            assertThat(old.queryForObject("SELECT platform_suspended FROM prd_goods", Integer.class)).isZero();
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));

@@ -67,7 +67,8 @@ public class OpsGoodsListAssembler {
                     titleI18n.get("ar")), g.getCover(), g.getEntityNo(),
                     brief == null ? g.getEntityNo() : brief.merchantName(), g.getCategoryNo(),
                     g.getCategoryNo() == null ? null : categoryNames.get(g.getCategoryNo()), status(g),
-                    skuRows(skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available, proj), storeOnSale);
+                    skuRows(skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available, proj), storeOnSale,
+                    Integer.valueOf(1).equals(g.getPlatformSuspended()));
         }).toList();
     }
 

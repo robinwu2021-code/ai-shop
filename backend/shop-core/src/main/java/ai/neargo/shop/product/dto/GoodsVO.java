@@ -207,12 +207,17 @@ public record GoodsVO(String goodsNo,
                        */
                       String freightTemplateNo,
                       /**
+                       * 被平台压下（强制下架或平台下架），与审核驳回、商家自己下架区分开
+                       * （TDD-上下架以门店层为准 AC6）。<b>只在 B 端与运营端下发，C 端恒为 null</b>。
+                       */
+                      Boolean platformSuspended,
+                      /**
                        * 服务时长归服务定义管（TDD-美业域迁移新库 §2.8 P8）：这件服务商品已发布过服务定义，
                        * 时长由定义发布写、商家保存不写，编辑页把时长显示为只读。只在 B 端详情填；空 = 商家可改。
                        */
                       Boolean durationByDefinition) {
 
-    /** 不带「时长归服务定义」的签名：存量构造处不必跟着改 */
+    /** 不带平台标记与「时长归服务定义」的签名：存量构造处不必跟着改 */
     public GoodsVO(String goodsNo,
                    String title,
                    String subtitle,
@@ -261,7 +266,7 @@ public record GoodsVO(String goodsNo,
                    StoreBriefVO store,
                    List<String> restrictedRegions,
                    String freightTemplateNo) {
-        this(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope, saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, null);
+        this(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope, saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, null, null);
     }
 
     /** 不带运费模板的签名：存量构造处不必跟着改 */
@@ -312,15 +317,19 @@ public record GoodsVO(String goodsNo,
                    ai.neargo.shop.product.review.ReviewService.ReviewSummaryVO reviewSummary,
                    StoreBriefVO store,
                    List<String> restrictedRegions) {
-        this(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope, saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, null, null);
+        this(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope, saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, null, null, null);
     }
 
     public GoodsVO withFreightTemplateNo(String no) {
-        return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope, saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, no, durationByDefinition);
+        return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope, saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, no, platformSuspended, durationByDefinition);
+    }
+
+    public GoodsVO withPlatformSuspended(Boolean suspended) {
+        return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope, saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, suspended, durationByDefinition);
     }
 
     public GoodsVO withDurationByDefinition(Boolean byDefinition) {
-        return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope, saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, byDefinition);
+        return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope, saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, platformSuspended, byDefinition);
     }
 
     /** 买 N 送 M。与契约 {@code Promotion} 同形 */
@@ -388,26 +397,26 @@ public record GoodsVO(String goodsNo,
     public GoodsVO withServices(List<String> services) {
         return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope,
                 saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags,
-                services == null || services.isEmpty() ? null : services, reviewSummary, store, restrictedRegions, freightTemplateNo, durationByDefinition);
+                services == null || services.isEmpty() ? null : services, reviewSummary, store, restrictedRegions, freightTemplateNo, platformSuspended, durationByDefinition);
     }
 
     /** 挂上评分概览（只在买家详情）。没有评价时给 null，端上据此显示空态 */
     public GoodsVO withReviewSummary(ai.neargo.shop.product.review.ReviewService.ReviewSummaryVO s) {
         return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope,
                 saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags,
-                services, s, store, restrictedRegions, freightTemplateNo, durationByDefinition);
+                services, s, store, restrictedRegions, freightTemplateNo, platformSuspended, durationByDefinition);
     }
 
     /** 挂上促销与活动标签（只在买家详情） */
     public GoodsVO withPromotions(List<PromotionVO> promotions, List<ActivityTagVO> activityTags) {
         return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope,
-                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, durationByDefinition);
+                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, platformSuspended, durationByDefinition);
     }
 
     /** 只换 {@link #directBuyable} 与 {@link #activityLive}：详情与 B 端列表各自补上，其余逐字不变 */
     public GoodsVO withSaleGate(Boolean directBuyable, Boolean activityLive) {
         return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope,
-                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, durationByDefinition);
+                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, platformSuspended, durationByDefinition);
     }
 
     /**
@@ -417,19 +426,19 @@ public record GoodsVO(String goodsNo,
      */
     public GoodsVO withStoreSkus(List<SkuVO> storeSkus) {
         return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, storeSkus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope,
-                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, durationByDefinition);
+                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, platformSuspended, durationByDefinition);
     }
 
     /** 买家视角的两项：收藏了没有、卖不卖到他那儿。只在买家出口上填 */
     public GoodsVO withViewer(Boolean favorited, Boolean deliverable) {
         return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope,
-                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, durationByDefinition);
+                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, store, restrictedRegions, freightTemplateNo, platformSuspended, durationByDefinition);
     }
 
     /** 挂上提供这件货的门店（只在买家出口填） */
     public GoodsVO withStore(StoreBriefVO s) {
         return new GoodsVO(goodsNo, title, subtitle, cover, images, detail, detailImages, type, categoryNo, merchant, rating, ratingCount, price, originPrice, fulfillments, specGroups, skus, sales, cutoffAt, arrivalDesc, weighed, origin, durationMin, storeName, limitPerUser, onSale, status, titleI18n, subtitleI18n, stdNo, auditReason, groupBuy, params, hasDraft, storeOnSale, saleScope,
-                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, s, restrictedRegions, freightTemplateNo, durationByDefinition);
+                saleMode, directBuyable, activityLive, favorited, deliverable, promotions, activityTags, services, reviewSummary, s, restrictedRegions, freightTemplateNo, platformSuspended, durationByDefinition);
     }
 
     /**

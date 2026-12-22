@@ -14,26 +14,21 @@ import java.util.List;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 
-/** 主体级上下架之后的三件事（与旧 {@code onSaleSideEffects} 同口径）：播齐门店行、发上下架事件、首次开售通知一次。 */
+/** 商品上下架之后的两件事：发上下架事件、首次开售通知一次。门店行由 {@link StoreShelfRows} 先写好。 */
 @Component
 public class OnSaleEffects {
 
-    private final StoreShelfRows shelf;
     private final SkuMapper skus;
     private final OutboxEventBus events;
     private final GoodsWriteSupport writes;
 
-    public OnSaleEffects(StoreShelfRows shelf, SkuMapper skus, OutboxEventBus events, GoodsWriteSupport writes) {
-        this.shelf = shelf;
+    public OnSaleEffects(SkuMapper skus, OutboxEventBus events, GoodsWriteSupport writes) {
         this.skus = skus;
         this.events = events;
         this.writes = writes;
     }
 
     public void apply(PrdGoods g, boolean onSale) {
-        if (onSale) {
-            shelf.seedIfMissing(g); // 店级行是真源，不是派生
-        }
         publishOnSaleChanged(g, onSale);
         publishNewGoodsOnce(g, onSale);
     }

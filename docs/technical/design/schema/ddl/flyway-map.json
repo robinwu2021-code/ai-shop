@@ -21,7 +21,7 @@
     "n_pay_merchant": {"ddl": "09-n_pay_merchant.sql", "external": "near-pay"},
     "n_pay":          {"ddl": "10-n_pay.sql",          "external": "near-pay"},
     "n_settle":       {"ddl": "11-n_settle.sql",       "external": "near-pay"},
-    "n_service":  {"ddl": "12-n_service.sql",  "sequences": ["backend/invoice/invoice-domain/src/main/resources/db/invoice"]},
+    "n_service":  {"ddl": "12-n_service.sql",  "sequences": ["backend/invoice/invoice-domain/src/main/resources/db/invoice", "backend/print/print-core/src/main/resources/db/print"]},
     "n_report":   {"ddl": "13-n_report.sql",   "sequences": ["backend/shop-report/src/main/resources/db/report"]},
     "n_job":      {"ddl": "14-n_job.sql",      "sequences": ["backend/job/job-store/src/main/resources/db/job"]}
   }
