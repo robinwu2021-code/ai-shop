@@ -19,6 +19,7 @@ import ai.neargo.shop.beauty.api.biz.BizAppointmentController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
 import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
 import ai.neargo.shop.beauty.api.biz.BizStoreResourceController;
+import ai.neargo.shop.beauty.api.biz.BizTradeExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderController;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
@@ -27,16 +28,19 @@ import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
+import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
+import ai.neargo.shop.beauty.service.TradeExceptionService;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,6 +64,7 @@ class BeautyNoIdPathTest {
     private final ServiceSubmissionService submissions = mock(ServiceSubmissionService.class);
     private final WorkOrderItemService items = mock(WorkOrderItemService.class);
     private final StoreResourceService resources = mock(StoreResourceService.class);
+    private final TradeExceptionService tradeExceptions = mock(TradeExceptionService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -75,6 +80,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("directory", directory);
         beans.registerSingleton("items", items);
         beans.registerSingleton("resources", resources);
+        beans.registerSingleton("tradeExceptions", tradeExceptions);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -83,6 +89,7 @@ class BeautyNoIdPathTest {
                         new BizAppointmentController(beans.getBeanProvider(AppointmentService.class), stores),
                         workOrderController,
                         new BizStoreResourceController(beans.getBeanProvider(StoreResourceService.class), stores),
+                        new BizTradeExceptionController(beans.getBeanProvider(TradeExceptionService.class), stores),
                         new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
                         new BizServiceOperationController(beans.getBeanProvider(ServiceOperationQueryService.class),
                                 beans.getBeanProvider(ServiceOperationRecoveryService.class), stores))
@@ -101,6 +108,18 @@ class BeautyNoIdPathTest {
         verify(workOrders).getWorkOrder("E", "S", "U", "W1");
         verify(workOrders).getBill("E", "S", "U", "W1");
         verify(operationReads).getOperation("E", "S", "U", "O1");
+    }
+
+    @Test void trade_exceptions_come_from_the_current_store_only() throws Exception {
+        when(tradeExceptions.list("E", "S", "U")).thenReturn(List.of(new TradeExceptionVO(TradeExceptionVO.PAID_UNUSED,
+                "SO1", null, "W1", "TWD", 1000L, 0L, null, null, Instant.parse("2026-12-22T01:00:00Z"))));
+        perform(get("/biz/x/beauty/trade-exception/list")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].kind").value("PAID_UNUSED"))
+                .andExpect(jsonPath("$[0].paidMinor").value(1000))
+                .andExpect(jsonPath("$[0].observedAt").value("2026-12-22T01:00:00Z"));
+        perform(get("/biz/x/beauty/trade-exception/list").header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
+        verify(tradeExceptions).list("E", "S", "U");
     }
 
     @Test void write_paths_take_number_from_body() throws Exception {
