@@ -22,9 +22,9 @@
 | `ord_pay_group` | 9 |  |
 | `bty_work_order` | 7 |  |
 | `fnb_order_batch` | 7 |  |
+| `bty_service_task` | 6 |  |
 | `ord_payment` | 6 | T2 |
 | `ord_refund_obligation` | 6 | T4 |
-| `bty_service_task` | 5 |  |
 | `fnb_return` | 5 |  |
 | `ord_after_sale_item` | 5 | T4 |
 | `pmt_user_coupon` | 5 | R2f |

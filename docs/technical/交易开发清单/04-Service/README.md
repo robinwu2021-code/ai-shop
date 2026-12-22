@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。
 
-- 入口可达的服务层类 1081 个；行数 ≤200 / 200–1000 / >1000：742 / 311 / 28（规范：单类 ≤200 行）。
+- 入口可达的服务层类 1082 个；行数 ≤200 / 200–1000 / >1000：742 / 312 / 28（规范：单类 ≤200 行）。
 
 **>1000 行**
 
@@ -22,12 +22,12 @@
 | `food.service.impl.BusinessCloseServiceImpl` | 1448 | F4,F5,T1,T8 |
 | `merchant.service.impl.MerchantGovernServiceImpl` | 1395 | T8 |
 | `commerce.service.impl.ChannelRedemptionServiceImpl` | 1392 | R6,T8 |
+| `beauty.service.impl.StoreSaleCheckout` | 1353 | T8 |
 | `food.service.impl.ProductionConsumptionServiceImpl` | 1336 | F4,T8 |
 | `food.service.impl.CheckCartServiceImpl` | 1301 | F2,F4,F5,T8 |
 | `trade.service.impl.IndustryFulfillmentServiceImpl` | 1296 | R2c,R3,R4,R6,T1,T2,T3,T4,T8 |
 | `marketing.group.impl.GroupServiceImpl` | 1248 | R6,T8 |
 | `trade.service.impl.IndustryOrderAmendmentServiceImpl` | 1231 | R3,T1,T2,T4,T8 |
-| `beauty.service.impl.StoreSaleCheckout` | 1179 | T8 |
 | `commerce.service.impl.ChannelAfterSaleServiceImpl` | 1158 | R3,T8 |
 | `merchant.service.impl.MerchantStaffServiceImpl` | 1151 | T8 |
 | `promotion.service.impl.ActivityPricingServiceImpl` | 1118 | T8 |

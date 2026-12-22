@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。
 
-- 端点 2695 个（交易域 2032 个）；Pocket 在用 223 个；Pocket 调了但服务端找不到 23 个（见 [页面层](../01-页面/README.md)）。
+- 端点 2695 个（交易域 2033 个）；Pocket 在用 236 个；Pocket 调了但服务端找不到 34 个（见 [页面层](../01-页面/README.md)）。
 
 | 端 \ 行业 | 零售 | 美业 | 餐饮 | 合计 |
 |---|---:|---:|---:|---:|
@@ -12,7 +12,7 @@
 | 内部 | 181 | 43 | 326 | 550 |
 | 其他 | 45 | 0 | 1 | 46 |
 
-**Pocket 在用端点按端**：B端 222；其他 1
+**Pocket 在用端点按端**：B端 235；其他 1
 
 **Pocket 调用点最多的端点**（同一端点被多处调用，优先看是否可合并或缓存）
 
@@ -21,17 +21,17 @@
 | `GET /biz/invoice-setup/profile` | 8 | invoice.addRange invoice.channels invoice.createApplication invoice.devSwitchProvider invoice.overview invoice.profile i |
 | `GET /biz/invoice-channel-accounts` | 4 | invoice.accountOf invoice.channelAccounts invoice.channels invoice.overview |
 | `GET /biz/store/context` | 4 | auth.identifier mall.opening mall.storeContext store.context |
+| `GET /biz/x/beauty/work-order` | 4 | beauty.counterCheckout beauty.loadBoard beauty.place beauty.settle |
 | `GET /biz/inventory/balances` | 3 | catalog.balances catalog.fetchCatalog inventory.availableItems |
 | `GET /biz/invoice-channel-routes` | 3 | invoice.channelRoutes invoice.overview invoice.route |
 | `PUT /biz/invoice-setup/profile` | 3 | invoice.devSwitchProvider invoice.ensureProfile invoice.reverifyAccount |
 | `GET /biz/invoice-setup/ranges` | 3 | invoice.channels invoice.overview invoice.storeRanges |
 | `POST /biz/invoices` | 3 | backend.issue invoice.issue invoice.reopen |
 | `GET /biz/member-tags` | 3 | members.tagNames members.tags promos.pushAudience |
-| `GET /biz/members` | 3 | beauty.findCustomer members.findByPhone members.list |
-| `POST /biz/members` | 3 | backend.createMember beauty.joinMember members.create |
 | `GET /biz/my-spec-dims` | 3 | catalog.fetchCatalog catalog.specs goods.saveSpecs |
 | `POST /biz/number/segment/allocate` | 3 | backend.allocate backend.importOrder backend.record |
 | `GET /biz/payment/offline-records` | 3 | orders.cashStatus orders.get sale.cancelIfNoRecord |
 | `POST /biz/pickup/verify` | 3 | orders.pickup promos.pickup staff.PickupVerification |
+| `GET /biz/stores/mine` | 3 | auth.list onboarding.storeSubjects store.stores |
 
 明细：[api.tsv](api.tsv)。

@@ -39,7 +39,7 @@ B端	GET /biz/marketing/summary	portal.biz.BizPeriodController#summary	0	mch_ent
 B端	GET /biz/member-reach/task	portal.biz.BizMemberController#reachTasks	0	usr_person	13	mbr_member,mbr_reach_log,mbr_reach_task
 B端	GET /biz/member-reach/task/{}	portal.biz.BizMemberController#reachTask	0	usr_person	15	mbr_member,mbr_reach_log,mbr_reach_task
 B端	GET /biz/member-segments/{}	portal.biz.BizMemberController#segmentDetail	0	usr_person	34	ent_issue_batch,ent_template,mbr_member,mbr_member_tag,mbr_reach_log,mbr_segment,mbr_store_profile,pmt_activity,pmt_activity_scope
-B端	GET /biz/members	portal.biz.BizMemberController#members	5	usr_person	14	mbr_member,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag
+B端	GET /biz/members	portal.biz.BizMemberController#members	0	usr_person	14	mbr_member,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag
 B端	GET /biz/members/{}	portal.biz.BizMemberController#detail	0	usr_person	12	mbr_member,mbr_member_source,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag
 B端	GET /biz/merchant/apply	portal.biz.BizMerchantController#myApply	0	mch_entity_apply	6	
 B端	GET /biz/merchant/debt	portal.biz.BizMerchantController#debt	0	mch_account	6	mch_debt,mch_debt_txn
@@ -391,7 +391,7 @@ B端	POST /biz/print/printers/{}/status-changes	portal.biz.BizPrintDeviceControl
 B端	POST /biz/print/printers/{}/test-jobs	portal.biz.BizPrintDeviceController#testPrint	0	sys_audit_log,sys_idempotent	46	prn_job,prn_printer,prn_request,prn_template_catalog
 B端	POST /biz/print/printers/{}/uncertainty-resolutions	portal.biz.BizPrintJobCommandController#resolveDeviceUncertainty	0	sys_audit_log,sys_idempotent,sys_outbox	44	prn_job,prn_printer,prn_request
 B端	POST /biz/print/reprints	portal.biz.BizPrintJobCommandController#batchReprint	0	sys_audit_log,sys_idempotent	25	prn_job,prn_printer,prn_request
-B端	POST /biz/print/requests	portal.biz.BizPrintRequestController#submitBySource	0	sys_audit_log,sys_idempotent,sys_outbox	86	file_export,prn_job,prn_printer,prn_request,prn_route_catalog,prn_scene_policy,prn_template_catalog
+B端	POST /biz/print/requests	portal.biz.BizPrintRequestController#submitBySource	1	sys_audit_log,sys_idempotent,sys_outbox	86	file_export,prn_job,prn_printer,prn_request,prn_route_catalog,prn_scene_policy,prn_template_catalog
 B端	POST /biz/print/requests/{}/generation-retries	portal.biz.BizPrintRequestController#retryGeneration	0	sys_audit_log,sys_idempotent,sys_outbox	87	file_export,prn_job,prn_printer,prn_request,prn_route_catalog,prn_scene_policy,prn_template_catalog
 B端	POST /biz/print/routes	portal.biz.BizPrintRouteController#createRoute	0	sys_audit_log,sys_idempotent	16	prn_route_catalog
 B端	POST /biz/print/routes/{}/versions	portal.biz.BizPrintRouteController#createRouteVersion	0	sys_audit_log,sys_idempotent	19	prn_route_catalog

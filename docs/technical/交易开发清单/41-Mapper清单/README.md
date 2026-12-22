@@ -201,11 +201,11 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `OrderMappers.PayGroupMapper` | `ord_pay_group` | 53 | `OrderServiceImpl`(5035)、`MerchantOrderServiceImpl`(1753)、`IndustryOrderServiceImpl`(1730) |
 | `GoodsMappers.GoodsMapper` | `prd_goods` | 47 | `SpecLibraryServiceImpl`(1538)、`GoodsServiceImpl`(1030)、`ReviewServiceImpl`(777) |
 | `PaymentMappers.PaymentMapper` | `ord_payment` | 45 | `OrderServiceImpl`(5035)、`MerchantOrderServiceImpl`(1753)、`IndustryOrderServiceImpl`(1730) |
-| `ChannelMappers.OrderMapper` | `chn_order` | 35 | `MerchantOrderServiceImpl`(1753)、`IndustryFulfillmentServiceImpl`(1296)、`StoreOrderServiceImpl`(990) |
+| `ChannelMappers.OrderMapper` | `chn_order` | 35 | `MerchantOrderServiceImpl`(1753)、`IndustryFulfillmentServiceImpl`(1296)、`StoreOrderServiceImpl`(991) |
 | `GoodsMappers.SkuMapper` | `prd_sku` | 34 | `SpecLibraryServiceImpl`(1538)、`ConfigRevisionServiceImpl`(1045)、`GoodsServiceImpl`(1030) |
 | `VisitMappers.VisitLineMapper` | `ord_visit_line` | 28 | `DiningOrderServiceImpl`(2021)、`KitchenTaskServiceImpl`(1876)、`CheckServiceImpl`(1556) |
 | `AfterSaleMappers.AfterSaleItemMapper` | `ord_after_sale_item` | 20 | `KitchenTaskServiceImpl`(1876)、`IndustryFulfillmentServiceImpl`(1296)、`ChannelAfterSaleServiceImpl`(1158) |
-| `QuoteMappers.PriceQuoteAllocationMapper` | `ord_price_quote_allocation` | 19 | `StoreOrderServiceImpl`(990)、`StoreOrderSettlementServiceImpl`(769)、`PointsOrderPlacementCoordinatorImpl`(675) |
+| `QuoteMappers.PriceQuoteAllocationMapper` | `ord_price_quote_allocation` | 19 | `StoreOrderServiceImpl`(991)、`StoreOrderSettlementServiceImpl`(769)、`PointsOrderPlacementCoordinatorImpl`(675) |
 | `CatalogMappers.StoreSkuMapper` | `prd_store_sku` | 15 | `GoodsServiceImpl`(1030)、`StockPortImpl`(633)、`GoodsQueryPortImpl`(591) |
 | `RfqMappers.QuoteMapper` | `rfq_quote` | 15 | `GroupServiceImpl`(1248)、`DefaultPrintFacade`(471)、`PrintReceiptServiceImpl`(428) |
 | `RfqMappers.RequestMapper` | `rfq_request` | 15 | `GroupServiceImpl`(1248)、`DefaultPrintFacade`(471)、`PrintReceiptServiceImpl`(428) |
@@ -224,13 +224,13 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `QuoteMappers.PricingDefinitionMapper` | `ord_pricing_definition` | 7 | `LogisticsServiceImpl`(641)、`PricingPublicationPolicy`(569)、`PricingManualAdjustmentServiceImpl`(419) |
 | `GoodsMappers.CategoryMapper` | `prd_category` | 7 | `SpecLibraryServiceImpl`(1538)、`CategoryServiceImpl`(359)、`PayModeServiceImpl`(147) |
 | `CatalogMappers.StockLockMapper` | `prd_stock_lock` | 7 | `StockPortImpl`(633)、`StockSyncServiceImpl`(349)、`SalesQuotaClaimServiceImpl`(262) |
-| `QuoteMappers.PriceQuoteMapper` | `ord_price_quote` | 6 | `StoreOrderServiceImpl`(990)、`StoreOrderSettlementServiceImpl`(769)、`IndustryChannelOrderStore`(626) |
+| `QuoteMappers.PriceQuoteMapper` | `ord_price_quote` | 6 | `StoreOrderServiceImpl`(991)、`StoreOrderSettlementServiceImpl`(769)、`IndustryChannelOrderStore`(626) |
 | `ChannelMappers.ConnectionMapper` | `chn_connection` | 5 | `ChannelConnectionServiceImpl`(769)、`CatalogPersistence`(679)、`IndustryChannelOrderStore`(626) |
 | `CommunityMappers.PickupPointMapper` | `cmt_pickup_point` | 5 | `CommunityAdminServiceImpl`(1601)、`CommunityServiceImpl`(822)、`CommunityQueryPortImpl`(250) |
 | `OrderMappers.CartItemMapper` | `ord_cart_item` | 5 | `OrderServiceImpl`(5035)、`CheckCartServiceImpl`(1301)、`DiningChannelSourceStore`(826) |
 | `PaymentMappers.TerminalRefundMapper` | `ord_terminal_refund` | 5 | `StoreTerminalRefundServiceImpl`(624)、`StoreOrderRefundServiceImpl`(451)、`OrderPageQueryServiceImpl`(362) |
 | `PrintFactMappers.PrintFactMapper` | `biz_print_fact` | 4 | `FoodPrintServiceImpl`(656)、`OrderPrintFactServiceImpl`(271)、`BusinessPrintFactServiceImpl`(235) |
-| `QuoteMappers.PriceQuoteLineMapper` | `ord_price_quote_line` | 4 | `StoreOrderServiceImpl`(990)、`StoreOrderSettlementServiceImpl`(769)、`PriceQuoteServiceImpl`(370) |
+| `QuoteMappers.PriceQuoteLineMapper` | `ord_price_quote_line` | 4 | `StoreOrderServiceImpl`(991)、`StoreOrderSettlementServiceImpl`(769)、`PriceQuoteServiceImpl`(370) |
 | `GoodsMappers.BundleChoiceMapper` | `prd_bundle_choice` | 4 | `ConfigRevisionServiceImpl`(1045)、`ModifierServiceImpl`(297)、`BundleServiceImpl`(276) |
 | `GoodsMappers.GoodsRevisionMapper` | `prd_goods_revision` | 4 | `MerchantGoodsView`(178)、`RetailProductSourcePortImpl`(147)、`OpsGoodsQueryServiceImpl`(111) |
 | `GoodsMappers.ServiceDefinitionMapper` | `prd_service_definition` | 4 | `ServiceDefinitionPortImpl`(322)、`MerchantGoodsView`(178)、`GoodsFieldApplier`(143) |
@@ -263,7 +263,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 |---|---:|---:|---:|---:|
 | `trade.service.impl.ServiceLineRefunds` | 259 | 11 | 5 | 2 |
 | `trade.service.impl.StoreOrderSettlementServiceImpl` | 769 | 11 | 0 | 0 |
-| `trade.service.impl.StoreOrderServiceImpl` | 990 | 10 | 0 | 1 |
+| `trade.service.impl.StoreOrderServiceImpl` | 991 | 10 | 0 | 1 |
 | `trade.service.impl.IndustryFulfillmentServiceImpl` | 1296 | 9 | 5 | 3 |
 | `trade.order.refund.service.impl.RefundExecutionServiceImpl` | 376 | 8 | 4 | 2 |
 | `trade.order.refund.service.impl.RefundResultServiceImpl` | 220 | 8 | 5 | 2 |

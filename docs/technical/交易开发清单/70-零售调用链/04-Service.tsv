@@ -1,29 +1,29 @@
 服务方法	类	API 数	页面数	直接调用的 Mapper 方法
 BizIdentityResolverImpl#resolveAuthenticated（公共上下文，不展开）	BizIdentityResolverImpl	1	1	
-BizIdentityResolverImpl#resolveStrict（公共上下文，不展开）	BizIdentityResolverImpl	11	29	
+BizIdentityResolverImpl#resolveStrict（公共上下文，不展开）	BizIdentityResolverImpl	9	23	
 BizIdentityResolverImpl#resolve（公共上下文，不展开）	BizIdentityResolverImpl	1	10	
 COSClient#doesObjectExist（端口未展开）	COSClient	1	5	
 COSClient#generatePresignedUrl（端口未展开）	COSClient	1	5	
 COSClient#getObject（端口未展开）	COSClient	1	5	
-ai.neargo.commerce.api.access.AccessDenied#status	ai.neargo.commerce.api.access.AccessDenied	2	7	
+ai.neargo.commerce.api.access.AccessDenied#status	ai.neargo.commerce.api.access.AccessDenied	2	10	
 ai.neargo.commerce.api.port.Scope#store	ai.neargo.commerce.api.port.Scope	1	1	
-ai.neargo.commerce.core.access.EndAccessService#Evaluation	ai.neargo.commerce.core.access.EndAccessService	1	6	
-ai.neargo.commerce.core.access.EndAccessService#blank	ai.neargo.commerce.core.access.EndAccessService	1	6	
-ai.neargo.commerce.core.access.EndAccessService#evaluate	ai.neargo.commerce.core.access.EndAccessService	1	6	
-ai.neargo.commerce.core.access.EndAccessService#issueEndContext	ai.neargo.commerce.core.access.EndAccessService	1	6	
-ai.neargo.commerce.core.access.EndAccessService#require	ai.neargo.commerce.core.access.EndAccessService	1	6	
-ai.neargo.commerce.core.access.EndAccessService#validProof	ai.neargo.commerce.core.access.EndAccessService	1	6	
-ai.neargo.commerce.persistence.JdbcPlatformEndAccessRepository#lockAndRead	ai.neargo.commerce.persistence.JdbcPlatformEndAccessRepository	1	6	
-ai.neargo.commerce.persistence.JdbcPlatformEndAccessRepository#requireOuter	ai.neargo.commerce.persistence.JdbcPlatformEndAccessRepository	1	6	
-ai.neargo.commerce.starter.security.CommerceEndContextService#encode	ai.neargo.commerce.starter.security.CommerceEndContextService	1	6	
-ai.neargo.commerce.starter.security.CommerceEndContextService#verify	ai.neargo.commerce.starter.security.CommerceEndContextService	1	6	
+ai.neargo.commerce.core.access.EndAccessService#Evaluation	ai.neargo.commerce.core.access.EndAccessService	1	9	
+ai.neargo.commerce.core.access.EndAccessService#blank	ai.neargo.commerce.core.access.EndAccessService	1	9	
+ai.neargo.commerce.core.access.EndAccessService#evaluate	ai.neargo.commerce.core.access.EndAccessService	1	9	
+ai.neargo.commerce.core.access.EndAccessService#issueEndContext	ai.neargo.commerce.core.access.EndAccessService	1	9	
+ai.neargo.commerce.core.access.EndAccessService#require	ai.neargo.commerce.core.access.EndAccessService	1	9	
+ai.neargo.commerce.core.access.EndAccessService#validProof	ai.neargo.commerce.core.access.EndAccessService	1	9	
+ai.neargo.commerce.persistence.JdbcPlatformEndAccessRepository#lockAndRead	ai.neargo.commerce.persistence.JdbcPlatformEndAccessRepository	1	9	
+ai.neargo.commerce.persistence.JdbcPlatformEndAccessRepository#requireOuter	ai.neargo.commerce.persistence.JdbcPlatformEndAccessRepository	1	9	
+ai.neargo.commerce.starter.security.CommerceEndContextService#encode	ai.neargo.commerce.starter.security.CommerceEndContextService	1	9	
+ai.neargo.commerce.starter.security.CommerceEndContextService#verify	ai.neargo.commerce.starter.security.CommerceEndContextService	1	9	
 auth.BizContext#BizContext	auth.BizContext	1	1	
 auth.BizContext#allowedStoresOrAll	auth.BizContext	3	14	
 auth.BizContext#can	auth.BizContext	2	10	
-auth.BizContext#courierOnlyOrderView	auth.BizContext	2	15	
-auth.BizContext#current	auth.BizContext	4	15	
+auth.BizContext#courierOnlyOrderView	auth.BizContext	3	16	
+auth.BizContext#current	auth.BizContext	5	16	
 auth.BizContext#currentPerms	auth.BizContext	2	10	
-auth.BizContext#requireMerchantNo	auth.BizContext	4	15	
+auth.BizContext#requireMerchantNo	auth.BizContext	5	16	
 auth.BizContext#withStore	auth.BizContext	1	1	
 auth.LoginAuditor#failed	auth.LoginAuditor	1	1	
 auth.PasswordHasher#encode	auth.PasswordHasher	4	4	
@@ -34,16 +34,16 @@ auth.PermChecker#canBiz	auth.PermChecker	1	1
 auth.RealmRoutingTokenStore#of	auth.RealmRoutingTokenStore	2	2	
 commercebridge.FoundationPaymentAccess#legacyTarget	commercebridge.FoundationPaymentAccess	2	10	
 commercebridge.FoundationPaymentAccess#require	commercebridge.FoundationPaymentAccess	2	10	
-commercebridge.MemberQueryScopeAuthority#require	commercebridge.MemberQueryScopeAuthority	6	12	
-commercebridge.ShopCommerceActorAdapter#verify	commercebridge.ShopCommerceActorAdapter	1	6	
-commercebridge.ShopCommerceEndContextAdapter#command	commercebridge.ShopCommerceEndContextAdapter	1	6	
-commercebridge.ShopCommerceStoreAdapter#StoreFacts	commercebridge.ShopCommerceStoreAdapter	9	28	
-commercebridge.ShopCommerceStoreAdapter#details	commercebridge.ShopCommerceStoreAdapter	3	16	
-commercebridge.ShopCommerceStoreAdapter#find	commercebridge.ShopCommerceStoreAdapter	3	16	
+commercebridge.MemberQueryScopeAuthority#require	commercebridge.MemberQueryScopeAuthority	4	3	
+commercebridge.ShopCommerceActorAdapter#verify	commercebridge.ShopCommerceActorAdapter	1	9	
+commercebridge.ShopCommerceEndContextAdapter#command	commercebridge.ShopCommerceEndContextAdapter	1	9	
+commercebridge.ShopCommerceStoreAdapter#StoreFacts	commercebridge.ShopCommerceStoreAdapter	7	22	
+commercebridge.ShopCommerceStoreAdapter#details	commercebridge.ShopCommerceStoreAdapter	3	19	
+commercebridge.ShopCommerceStoreAdapter#find	commercebridge.ShopCommerceStoreAdapter	3	19	
 commercebridge.ShopCommerceStoreAdapter#legacyFinanceTarget	commercebridge.ShopCommerceStoreAdapter	2	10	
-commercebridge.ShopCommerceStoreAdapter#memberQueryTargets	commercebridge.ShopCommerceStoreAdapter	6	12	
-commercebridge.ShopCommerceStoreAdapter#readFacts	commercebridge.ShopCommerceStoreAdapter	9	28	
-common.BizException#errorCode	common.BizException	11	11	
+commercebridge.ShopCommerceStoreAdapter#memberQueryTargets	commercebridge.ShopCommerceStoreAdapter	4	3	
+commercebridge.ShopCommerceStoreAdapter#readFacts	commercebridge.ShopCommerceStoreAdapter	7	22	
+common.BizException#errorCode	common.BizException	12	12	
 common.jdbc.JdbcTransactionStore#one	common.jdbc.JdbcTransactionStore	2	3	
 common.otp.policy.OtpScenePolicies#requireChallenge	common.otp.policy.OtpScenePolicies	1	2	
 common.ratelimit.InMemoryRateLimiter#peek	common.ratelimit.InMemoryRateLimiter	2	2	
@@ -57,28 +57,89 @@ community.port.PickupQueryPortImpl#feeModeOf	community.port.PickupQueryPortImpl	
 community.port.PickupQueryPortImpl#find	community.port.PickupQueryPortImpl	3	7	community.mapper.CommunityMappers.PickupPointMapper#selectOne
 community.port.PickupQueryPortImpl#nz	community.port.PickupQueryPortImpl	3	7	
 community.port.PickupQueryPortImpl#nzi	community.port.PickupQueryPortImpl	3	7	
-event.AfterCommitNotifications#publish	event.AfterCommitNotifications	14	17	
-event.OutboxEventBus#afterCommit	event.OutboxEventBus	14	17	
-event.OutboxEventBus#persistAfterNotifying	event.OutboxEventBus	14	17	
-event.OutboxEventBus#publish	event.OutboxEventBus	14	17	event.SysOutboxMapper#findByEventNo；event.SysOutboxMapper#insert；event.SysOutboxMapper#insertIfAbsent
-event.OutboxEventBus#pumpAfterCommit	event.OutboxEventBus	14	17	
-event.OutboxEventBus#pumpNow	event.OutboxEventBus	14	17	
-event.OutboxEventBus#route	event.OutboxEventBus	14	17	
-event.OutboxEventBus#store	event.OutboxEventBus	14	17	
-event.OutboxEventBus#toJson	event.OutboxEventBus	14	17	
-event.broker.BrokerProperties#relays	event.broker.BrokerProperties	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#BatchKey	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#Pending	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#Publication	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#enabled	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#hasDelivery	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#isMaintenance	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#publish	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#signalSafely	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#store	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-event.outbox.runtime.UnifiedOutboxFacade#targets	event.outbox.runtime.UnifiedOutboxFacade	14	17	
-fulfillment.port.ShipmentTraceQueryPortImpl#channelFor	fulfillment.port.ShipmentTraceQueryPortImpl	1	1	
-fulfillment.port.ShipmentTraceQueryPortImpl#traceOf	fulfillment.port.ShipmentTraceQueryPortImpl	1	1	fulfillment.mapper.FulfillmentMappers.ShipmentMapper#selectOne；fulfillment.mapper.FulfillmentMappers.ShipmentTraceMapper#selectList
+event.AfterCommitNotifications#publish	event.AfterCommitNotifications	15	17	
+event.OutboxEventBus#afterCommit	event.OutboxEventBus	15	17	
+event.OutboxEventBus#persistAfterNotifying	event.OutboxEventBus	15	17	
+event.OutboxEventBus#publish	event.OutboxEventBus	15	17	event.SysOutboxMapper#findByEventNo；event.SysOutboxMapper#insert；event.SysOutboxMapper#insertIfAbsent
+event.OutboxEventBus#pumpAfterCommit	event.OutboxEventBus	15	17	
+event.OutboxEventBus#pumpNow	event.OutboxEventBus	15	17	
+event.OutboxEventBus#route	event.OutboxEventBus	15	17	
+event.OutboxEventBus#store	event.OutboxEventBus	15	17	
+event.OutboxEventBus#toJson	event.OutboxEventBus	15	17	
+event.broker.BrokerProperties#relays	event.broker.BrokerProperties	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#BatchKey	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#Pending	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#Publication	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#enabled	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#hasDelivery	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#isMaintenance	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#publish	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#signalSafely	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#store	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+event.outbox.runtime.UnifiedOutboxFacade#targets	event.outbox.runtime.UnifiedOutboxFacade	15	17	
+food.api.FoodBizStoreScope#body	food.api.FoodBizStoreScope	1	1	
+food.api.FoodBizStoreScope#current	food.api.FoodBizStoreScope	3	1	
+food.api.FoodBizStoreScope#path	food.api.FoodBizStoreScope	3	1	
+food.api.FoodRequestScopeValidator#requireStoreTarget	food.api.FoodRequestScopeValidator	6	1	
+food.service.impl.CatalogServiceImpl#Selected	food.service.impl.CatalogServiceImpl	1	1	
+food.service.impl.CatalogServiceImpl#card	food.service.impl.CatalogServiceImpl	1	1	
+food.service.impl.CatalogServiceImpl#dependency	food.service.impl.CatalogServiceImpl	1	1	
+food.service.impl.CatalogServiceImpl#exclusive	food.service.impl.CatalogServiceImpl	1	1	
+food.service.impl.CatalogServiceImpl#noTransaction	food.service.impl.CatalogServiceImpl	1	1	
+food.service.impl.CatalogServiceImpl#now	food.service.impl.CatalogServiceImpl	1	1	
+food.service.impl.CatalogServiceImpl#offerView	food.service.impl.CatalogServiceImpl	1	1	
+food.service.impl.CatalogServiceImpl#read	food.service.impl.CatalogServiceImpl	1	1	
+food.service.impl.CatalogServiceImpl#readAt	food.service.impl.CatalogServiceImpl	1	1	food.mapper.FoodMappers.MenuMapper#selectList；food.mapper.FoodMappers.MenuStoreMapper#selectList；food.mapper.FoodMappers.ServiceCalendarMapper#selectOne
+food.service.impl.CheckServiceImpl#active	food.service.impl.CheckServiceImpl	1	1	
+food.service.impl.CheckServiceImpl#bad	food.service.impl.CheckServiceImpl	1	1	
+food.service.impl.CheckServiceImpl#find	food.service.impl.CheckServiceImpl	1	1	food.mapper.FoodMappers.CheckMapper#selectList
+food.service.impl.CheckServiceImpl#getCheck	food.service.impl.CheckServiceImpl	1	1	
+food.service.impl.CheckServiceImpl#id	food.service.impl.CheckServiceImpl	1	1	
+food.service.impl.CheckServiceImpl#scope	food.service.impl.CheckServiceImpl	1	1	
+food.service.impl.CheckServiceImpl#seatViews	food.service.impl.CheckServiceImpl	1	1	
+food.service.impl.CheckServiceImpl#tableNos	food.service.impl.CheckServiceImpl	1	1	
+food.service.impl.CheckServiceImpl#text	food.service.impl.CheckServiceImpl	1	1	
+food.service.impl.CheckServiceImpl#view	food.service.impl.CheckServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#bad	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#hash	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#identifier	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#inStore	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#kind	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#resolveRevision	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#scope	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#selected	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#validateFrozen	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.ConfigRevisionServiceImpl#view	food.service.impl.ConfigRevisionServiceImpl	1	1	
+food.service.impl.DiningCheckoutServiceImpl#batch	food.service.impl.DiningCheckoutServiceImpl	1	1	food.mapper.FoodMappers.OrderBatchMapper#selectOne
+food.service.impl.DiningCheckoutServiceImpl#conflict	food.service.impl.DiningCheckoutServiceImpl	1	1	
+food.service.impl.DiningCheckoutServiceImpl#frozen	food.service.impl.DiningCheckoutServiceImpl	1	1	
+food.service.impl.DiningCheckoutServiceImpl#missing	food.service.impl.DiningCheckoutServiceImpl	1	1	
+food.service.impl.DiningCheckoutServiceImpl#outside	food.service.impl.DiningCheckoutServiceImpl	1	1	
+food.service.impl.DiningCheckoutServiceImpl#settlement	food.service.impl.DiningCheckoutServiceImpl	1	1	food.mapper.FoodMappers.SettlementMapper#selectOne
+food.service.impl.DiningCheckoutServiceImpl#staffGet	food.service.impl.DiningCheckoutServiceImpl	1	1	
+food.service.impl.DiningCheckoutServiceImpl#unsupported	food.service.impl.DiningCheckoutServiceImpl	1	1	
+food.service.impl.DiningCheckoutServiceImpl#view	food.service.impl.DiningCheckoutServiceImpl	1	1	
+food.service.impl.DiningPostpayCheckout#conflict	food.service.impl.DiningPostpayCheckout	1	1	
+food.service.impl.DiningPostpayCheckout#get	food.service.impl.DiningPostpayCheckout	1	1	
+food.service.impl.DiningPostpayCheckout#owns	food.service.impl.DiningPostpayCheckout	1	1	
+food.service.impl.DiningPostpayCheckout#postpay	food.service.impl.DiningPostpayCheckout	1	1	
+food.service.impl.DiningPostpayCheckout#view	food.service.impl.DiningPostpayCheckout	1	1	
+food.service.impl.KitchenTaskServiceImpl#bad	food.service.impl.KitchenTaskServiceImpl	3	1	
+food.service.impl.KitchenTaskServiceImpl#batch	food.service.impl.KitchenTaskServiceImpl	2	1	food.mapper.FoodMappers.OrderBatchMapper#selectOne
+food.service.impl.KitchenTaskServiceImpl#conflict	food.service.impl.KitchenTaskServiceImpl	2	1	
+food.service.impl.KitchenTaskServiceImpl#context	food.service.impl.KitchenTaskServiceImpl	3	1	
+food.service.impl.KitchenTaskServiceImpl#custodyReceipts	food.service.impl.KitchenTaskServiceImpl	2	1	food.mapper.FoodMappers.KitchenEventMapper#selectList；food.mapper.FoodMappers.KitchenTicketMapper#selectList
+food.service.impl.KitchenTaskServiceImpl#head	food.service.impl.KitchenTaskServiceImpl	1	1	food.mapper.FoodMappers.KitchenTicketMapper#selectOne
+food.service.impl.KitchenTaskServiceImpl#id	food.service.impl.KitchenTaskServiceImpl	3	1	
+food.service.impl.KitchenTaskServiceImpl#line	food.service.impl.KitchenTaskServiceImpl	1	1	food.mapper.FoodMappers.OrderLineMapper#selectOne
+food.service.impl.KitchenTaskServiceImpl#missing	food.service.impl.KitchenTaskServiceImpl	3	1	
+food.service.impl.KitchenTaskServiceImpl#queue	food.service.impl.KitchenTaskServiceImpl	1	1	food.mapper.FoodMappers.KitchenTaskMapper#activeTaskBatchNos；food.mapper.FoodMappers.KitchenTaskMapper#selectList；food.mapper.FoodMappers.KitchenTicketMapper#selectList；food.mapper.FoodMappers.OrderBatchMapper#selectList
+food.service.impl.KitchenTaskServiceImpl#ticketTasks	food.service.impl.KitchenTaskServiceImpl	2	1	food.mapper.FoodMappers.KitchenTaskMapper#selectList
+food.service.impl.KitchenTaskServiceImpl#view	food.service.impl.KitchenTaskServiceImpl	1	1	
+food.service.impl.StoreOperationServiceImpl#getPolicy	food.service.impl.StoreOperationServiceImpl	1	1	food.mapper.FoodMappers.StorePolicyMapper#current
+food.service.support.TableOccupancyOperations#active	food.service.support.TableOccupancyOperations	1	1	food.mapper.FoodMappers.TableOccupancyMapper#activeForCheck
+fulfillment.port.ShipmentTraceQueryPortImpl#channelFor	fulfillment.port.ShipmentTraceQueryPortImpl	2	2	
+fulfillment.port.ShipmentTraceQueryPortImpl#traceOf	fulfillment.port.ShipmentTraceQueryPortImpl	2	2	fulfillment.mapper.FulfillmentMappers.ShipmentMapper#selectOne；fulfillment.mapper.FulfillmentMappers.ShipmentTraceMapper#selectList
 fulfillment.service.impl.PickupServiceImpl#doVerify	fulfillment.service.impl.PickupServiceImpl	1	3	
 fulfillment.service.impl.PickupServiceImpl#guardedVerify	fulfillment.service.impl.PickupServiceImpl	1	3	
 fulfillment.service.impl.PickupServiceImpl#log	fulfillment.service.impl.PickupServiceImpl	1	3	fulfillment.mapper.FulfillmentMappers.VerifyLogMapper#insert
@@ -274,52 +335,52 @@ invoice.service.impl.InvoiceTransmissionServiceImpl#send	invoice.service.impl.In
 invoice.service.impl.InvoiceTransmissionServiceImpl#transmitAfterAction	invoice.service.impl.InvoiceTransmissionServiceImpl	4	3	
 invoice.service.impl.InvoiceTransmissionServiceImpl#transmitNow	invoice.service.impl.InvoiceTransmissionServiceImpl	4	3	invoice.mapper.InvoiceMappers.AllowanceMapper#selectList；invoice.mapper.InvoiceMappers.TransmissionMapper#selectList
 invoice.service.impl.InvoiceTransmissionServiceImpl#transmitOne	invoice.service.impl.InvoiceTransmissionServiceImpl	4	3	
-logistics.capability.ChannelCapability#available	logistics.capability.ChannelCapability	1	1	
-logistics.capability.ChannelCapability#coversAllCarriers	logistics.capability.ChannelCapability	1	1	
-logistics.channel.wx.WxLogisticsClient#accessToken	logistics.channel.wx.WxLogisticsClient	1	1	
-logistics.channel.wx.WxLogisticsClient#post	logistics.channel.wx.WxLogisticsClient	1	1	
-logistics.channel.wx.WxStatusProbe#channel	logistics.channel.wx.WxStatusProbe	1	1	
-logistics.channel.wx.WxStatusProbe#probe	logistics.channel.wx.WxStatusProbe	1	1	
-logistics.channel.wx.WxStatusProbe#statusOf	logistics.channel.wx.WxStatusProbe	1	1	
-logistics.config.LogisticsProperties#enabled	logistics.config.LogisticsProperties	1	1	
-logistics.domain.PhoneCipher#decrypt	logistics.domain.PhoneCipher	1	1	
-logistics.domain.WaybillProgress#appendNodes	logistics.domain.WaybillProgress	1	1	logistics.mapper.LogisticsMappers.WaybillNodeMapper#insert；logistics.mapper.LogisticsMappers.WaybillNodeMapper#selectList
-logistics.domain.WaybillProgress#apply	logistics.domain.WaybillProgress	1	1	logistics.mapper.LogisticsMappers.WaybillMapper#selectOne；logistics.mapper.LogisticsMappers.WaybillMapper#update；logistics.mapper.LogisticsMappers.WaybillMapper#updateById
-logistics.domain.WaybillProgress#auditDetail	logistics.domain.WaybillProgress	1	1	
-logistics.domain.WaybillProgress#carrierOf	logistics.domain.WaybillProgress	1	1	
-logistics.domain.WaybillProgress#copyForPolicy	logistics.domain.WaybillProgress	1	1	
-logistics.domain.WaybillProgress#firstAt	logistics.domain.WaybillProgress	1	1	
-logistics.domain.WaybillProgress#firstPersistedTraceAt	logistics.domain.WaybillProgress	1	1	logistics.mapper.LogisticsMappers.WaybillNodeMapper#selectList
-logistics.domain.WaybillProgress#publish	logistics.domain.WaybillProgress	1	1	
-logistics.domain.WaybillProgress#signedAt	logistics.domain.WaybillProgress	1	1	
-logistics.domain.WaybillProgress#signedNodeAt	logistics.domain.WaybillProgress	1	1	
-logistics.domain.WaybillUpdateAudit#record	logistics.domain.WaybillUpdateAudit	1	1	
-logistics.domain.WaybillUpdateAudit#reserveK100	logistics.domain.WaybillUpdateAudit	1	1	
-logistics.port.LogisticsPortImpl#allowedOn	logistics.port.LogisticsPortImpl	1	1	
-logistics.port.LogisticsPortImpl#due	logistics.port.LogisticsPortImpl	1	1	
-logistics.port.LogisticsPortImpl#fallbackK100	logistics.port.LogisticsPortImpl	1	1	
-logistics.port.LogisticsPortImpl#find	logistics.port.LogisticsPortImpl	1	1	logistics.mapper.LogisticsMappers.WaybillMapper#selectOne
-logistics.port.LogisticsPortImpl#hasK100	logistics.port.LogisticsPortImpl	1	1	
-logistics.port.LogisticsPortImpl#manualDue	logistics.port.LogisticsPortImpl	1	1	
-logistics.port.LogisticsPortImpl#notBlank	logistics.port.LogisticsPortImpl	1	1	
-logistics.port.LogisticsPortImpl#ongoing	logistics.port.LogisticsPortImpl	2	15	
-logistics.port.LogisticsPortImpl#summariesOf	logistics.port.LogisticsPortImpl	2	15	logistics.mapper.LogisticsMappers.ChannelSubscriptionMapper#selectList；logistics.mapper.LogisticsMappers.WaybillMapper#selectList
-logistics.port.LogisticsPortImpl#traceCovers	logistics.port.LogisticsPortImpl	1	1	
-logistics.port.LogisticsPortImpl#track	logistics.port.LogisticsPortImpl	1	1	logistics.mapper.LogisticsMappers.WaybillMapper#selectOne；logistics.mapper.LogisticsMappers.WaybillNodeMapper#selectList
-logistics.probe.WaybillProber#Outcome	logistics.probe.WaybillProber	1	1	
-logistics.probe.WaybillProber#probe	logistics.probe.WaybillProber	1	1	logistics.mapper.LogisticsMappers.WaybillMapper#update
-logistics.routing.CarrierCodeBook#codeOf	logistics.routing.CarrierCodeBook	1	1	
-logistics.routing.CarrierCodeBook#covers	logistics.routing.CarrierCodeBook	1	1	
-logistics.routing.CarrierCodeBook#current	logistics.routing.CarrierCodeBook	1	1	
-logistics.routing.CarrierCodeBook#key	logistics.routing.CarrierCodeBook	1	1	
-logistics.routing.ChannelRouter#codeOf	logistics.routing.ChannelRouter	1	1	
-logistics.routing.ChannelRouter#probes	logistics.routing.ChannelRouter	1	1	
-logistics.routing.ChannelRouter#usable	logistics.routing.ChannelRouter	1	1	
+logistics.capability.ChannelCapability#available	logistics.capability.ChannelCapability	2	2	
+logistics.capability.ChannelCapability#coversAllCarriers	logistics.capability.ChannelCapability	2	2	
+logistics.channel.wx.WxLogisticsClient#accessToken	logistics.channel.wx.WxLogisticsClient	2	2	
+logistics.channel.wx.WxLogisticsClient#post	logistics.channel.wx.WxLogisticsClient	2	2	
+logistics.channel.wx.WxStatusProbe#channel	logistics.channel.wx.WxStatusProbe	2	2	
+logistics.channel.wx.WxStatusProbe#probe	logistics.channel.wx.WxStatusProbe	2	2	
+logistics.channel.wx.WxStatusProbe#statusOf	logistics.channel.wx.WxStatusProbe	2	2	
+logistics.config.LogisticsProperties#enabled	logistics.config.LogisticsProperties	2	2	
+logistics.domain.PhoneCipher#decrypt	logistics.domain.PhoneCipher	2	2	
+logistics.domain.WaybillProgress#appendNodes	logistics.domain.WaybillProgress	2	2	logistics.mapper.LogisticsMappers.WaybillNodeMapper#insert；logistics.mapper.LogisticsMappers.WaybillNodeMapper#selectList
+logistics.domain.WaybillProgress#apply	logistics.domain.WaybillProgress	2	2	logistics.mapper.LogisticsMappers.WaybillMapper#selectOne；logistics.mapper.LogisticsMappers.WaybillMapper#update；logistics.mapper.LogisticsMappers.WaybillMapper#updateById
+logistics.domain.WaybillProgress#auditDetail	logistics.domain.WaybillProgress	2	2	
+logistics.domain.WaybillProgress#carrierOf	logistics.domain.WaybillProgress	2	2	
+logistics.domain.WaybillProgress#copyForPolicy	logistics.domain.WaybillProgress	2	2	
+logistics.domain.WaybillProgress#firstAt	logistics.domain.WaybillProgress	2	2	
+logistics.domain.WaybillProgress#firstPersistedTraceAt	logistics.domain.WaybillProgress	2	2	logistics.mapper.LogisticsMappers.WaybillNodeMapper#selectList
+logistics.domain.WaybillProgress#publish	logistics.domain.WaybillProgress	2	2	
+logistics.domain.WaybillProgress#signedAt	logistics.domain.WaybillProgress	2	2	
+logistics.domain.WaybillProgress#signedNodeAt	logistics.domain.WaybillProgress	2	2	
+logistics.domain.WaybillUpdateAudit#record	logistics.domain.WaybillUpdateAudit	2	2	
+logistics.domain.WaybillUpdateAudit#reserveK100	logistics.domain.WaybillUpdateAudit	2	2	
+logistics.port.LogisticsPortImpl#allowedOn	logistics.port.LogisticsPortImpl	2	2	
+logistics.port.LogisticsPortImpl#due	logistics.port.LogisticsPortImpl	2	2	
+logistics.port.LogisticsPortImpl#fallbackK100	logistics.port.LogisticsPortImpl	2	2	
+logistics.port.LogisticsPortImpl#find	logistics.port.LogisticsPortImpl	2	2	logistics.mapper.LogisticsMappers.WaybillMapper#selectOne
+logistics.port.LogisticsPortImpl#hasK100	logistics.port.LogisticsPortImpl	2	2	
+logistics.port.LogisticsPortImpl#manualDue	logistics.port.LogisticsPortImpl	2	2	
+logistics.port.LogisticsPortImpl#notBlank	logistics.port.LogisticsPortImpl	2	2	
+logistics.port.LogisticsPortImpl#ongoing	logistics.port.LogisticsPortImpl	3	16	
+logistics.port.LogisticsPortImpl#summariesOf	logistics.port.LogisticsPortImpl	3	16	logistics.mapper.LogisticsMappers.ChannelSubscriptionMapper#selectList；logistics.mapper.LogisticsMappers.WaybillMapper#selectList
+logistics.port.LogisticsPortImpl#traceCovers	logistics.port.LogisticsPortImpl	2	2	
+logistics.port.LogisticsPortImpl#track	logistics.port.LogisticsPortImpl	2	2	logistics.mapper.LogisticsMappers.WaybillMapper#selectOne；logistics.mapper.LogisticsMappers.WaybillNodeMapper#selectList
+logistics.probe.WaybillProber#Outcome	logistics.probe.WaybillProber	2	2	
+logistics.probe.WaybillProber#probe	logistics.probe.WaybillProber	2	2	logistics.mapper.LogisticsMappers.WaybillMapper#update
+logistics.routing.CarrierCodeBook#codeOf	logistics.routing.CarrierCodeBook	2	2	
+logistics.routing.CarrierCodeBook#covers	logistics.routing.CarrierCodeBook	2	2	
+logistics.routing.CarrierCodeBook#current	logistics.routing.CarrierCodeBook	2	2	
+logistics.routing.CarrierCodeBook#key	logistics.routing.CarrierCodeBook	2	2	
+logistics.routing.ChannelRouter#codeOf	logistics.routing.ChannelRouter	2	2	
+logistics.routing.ChannelRouter#probes	logistics.routing.ChannelRouter	2	2	
+logistics.routing.ChannelRouter#usable	logistics.routing.ChannelRouter	2	2	
 marketing.port.CampaignPortImpl#flashPrices	marketing.port.CampaignPortImpl	3	2	marketing.campaign.mapper.CampaignMappers.CampaignMapper#selectList
 marketing.port.CampaignPortImpl#ownedBy	marketing.port.CampaignPortImpl	3	2	
-marketing.port.CouponPortImpl#returnedTitleOf	marketing.port.CouponPortImpl	1	1	
-marketing.port.CouponPortImpl#templateOf	marketing.port.CouponPortImpl	1	1	marketing.coupon.mapper.CouponMappers.CouponMapper#selectOne
-marketing.port.CouponPortImpl#titleOnOrder	marketing.port.CouponPortImpl	1	1	marketing.coupon.mapper.CouponMappers.UserCouponMapper#selectOne
+marketing.port.CouponPortImpl#returnedTitleOf	marketing.port.CouponPortImpl	2	2	
+marketing.port.CouponPortImpl#templateOf	marketing.port.CouponPortImpl	2	2	marketing.coupon.mapper.CouponMappers.CouponMapper#selectOne
+marketing.port.CouponPortImpl#titleOnOrder	marketing.port.CouponPortImpl	2	2	marketing.coupon.mapper.CouponMappers.UserCouponMapper#selectOne
 member.port.MemberQueryPortImpl#judge	member.port.MemberQueryPortImpl	3	4	member.mapper.MemberMappers.MemberMapper#selectOne
 member.port.MemberQueryPortImpl#matchesRule	member.port.MemberQueryPortImpl	3	4	member.mapper.MemberMappers.MemberMapper#selectOne
 member.port.MemberQueryPortImpl#resolve	member.port.MemberQueryPortImpl	1	1	
@@ -364,23 +425,21 @@ member.service.impl.MemberSegmentServiceImpl#save	member.service.impl.MemberSegm
 member.service.impl.MemberSegmentServiceImpl#snapshot	member.service.impl.MemberSegmentServiceImpl	2	3	
 member.service.impl.MemberSegmentServiceImpl#usingTag	member.service.impl.MemberSegmentServiceImpl	3	4	
 member.service.impl.MemberSegmentServiceImpl#vo	member.service.impl.MemberSegmentServiceImpl	4	6	
-member.service.impl.MemberServiceImpl#baseQuery	member.service.impl.MemberServiceImpl	10	11	member.mapper.MemberMappers.MemberMapper#selectList；member.mapper.MemberMappers.MemberStoreMapper#selectList；member.mapper.MemberMappers.MemberTagMapper#selectList；member.mapper.MemberMappers.ReachLogMapper#selectList
+member.service.impl.MemberServiceImpl#baseQuery	member.service.impl.MemberServiceImpl	9	8	member.mapper.MemberMappers.MemberMapper#selectList；member.mapper.MemberMappers.MemberStoreMapper#selectList；member.mapper.MemberMappers.MemberTagMapper#selectList；member.mapper.MemberMappers.ReachLogMapper#selectList
 member.service.impl.MemberServiceImpl#create	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#insert
-member.service.impl.MemberServiceImpl#detail	member.service.impl.MemberServiceImpl	2	8	member.mapper.MemberMappers.MemberMapper#selectOne；member.mapper.MemberMappers.MemberSourceMapper#selectList；member.mapper.MemberMappers.MemberStoreMapper#selectList；member.mapper.MemberMappers.ReachLogMapper#selectOne
+member.service.impl.MemberServiceImpl#detail	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#selectOne；member.mapper.MemberMappers.MemberSourceMapper#selectList；member.mapper.MemberMappers.MemberStoreMapper#selectList；member.mapper.MemberMappers.ReachLogMapper#selectOne
 member.service.impl.MemberServiceImpl#enroll	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#updateById
 member.service.impl.MemberServiceImpl#find	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#selectOne
-member.service.impl.MemberServiceImpl#list	member.service.impl.MemberServiceImpl	1	3	member.mapper.MemberMappers.MemberMapper#selectPage
 member.service.impl.MemberServiceImpl#match	member.service.impl.MemberServiceImpl	9	8	member.mapper.MemberMappers.MemberMapper#selectList
 member.service.impl.MemberServiceImpl#matchReachable	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#selectList
-member.service.impl.MemberServiceImpl#nz	member.service.impl.MemberServiceImpl	3	9	
+member.service.impl.MemberServiceImpl#nz	member.service.impl.MemberServiceImpl	1	1	
 member.service.impl.MemberServiceImpl#recordSource	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberSourceMapper#insert
 member.service.impl.MemberServiceImpl#syncScope	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberMapper#selectById
-member.service.impl.MemberServiceImpl#vo	member.service.impl.MemberServiceImpl	3	9	member.mapper.MemberMappers.MemberStoreMapper#selectOne
-member.service.impl.MemberServiceImpl#withTagNames	member.service.impl.MemberServiceImpl	1	3	member.mapper.MemberMappers.MemberTagMapper#selectList
+member.service.impl.MemberServiceImpl#vo	member.service.impl.MemberServiceImpl	1	1	member.mapper.MemberMappers.MemberStoreMapper#selectOne
 member.service.impl.MemberTagServiceImpl#assertNotSystem	member.service.impl.MemberTagServiceImpl	3	3	
 member.service.impl.MemberTagServiceImpl#byName	member.service.impl.MemberTagServiceImpl	1	1	member.mapper.MemberMappers.TagMapper#selectOne
-member.service.impl.MemberTagServiceImpl#byNo	member.service.impl.MemberTagServiceImpl	5	12	member.mapper.MemberMappers.TagMapper#selectOne
-member.service.impl.MemberTagServiceImpl#countOf	member.service.impl.MemberTagServiceImpl	3	8	member.mapper.MemberMappers.MemberTagMapper#selectCount
+member.service.impl.MemberTagServiceImpl#byNo	member.service.impl.MemberTagServiceImpl	4	5	member.mapper.MemberMappers.TagMapper#selectOne
+member.service.impl.MemberTagServiceImpl#countOf	member.service.impl.MemberTagServiceImpl	2	7	member.mapper.MemberMappers.MemberTagMapper#selectCount
 member.service.impl.MemberTagServiceImpl#create	member.service.impl.MemberTagServiceImpl	1	1	member.mapper.MemberMappers.TagMapper#insert；member.mapper.MemberMappers.TagMapper#selectCount；member.mapper.MemberMappers.TagMapper#updateById
 member.service.impl.MemberTagServiceImpl#intSetting	member.service.impl.MemberTagServiceImpl	3	3	
 member.service.impl.MemberTagServiceImpl#merge	member.service.impl.MemberTagServiceImpl	1	1	member.mapper.MemberMappers.MemberTagMapper#hardDeleteById；member.mapper.MemberMappers.MemberTagMapper#updateById；member.mapper.MemberMappers.TagMapper#updateById
@@ -388,8 +447,8 @@ member.service.impl.MemberTagServiceImpl#ownedMembers	member.service.impl.Member
 member.service.impl.MemberTagServiceImpl#require	member.service.impl.MemberTagServiceImpl	3	3	member.mapper.MemberMappers.TagMapper#selectOne
 member.service.impl.MemberTagServiceImpl#rowsOf	member.service.impl.MemberTagServiceImpl	1	1	member.mapper.MemberMappers.MemberTagMapper#selectList
 member.service.impl.MemberTagServiceImpl#tag	member.service.impl.MemberTagServiceImpl	2	2	member.mapper.MemberMappers.MemberTagMapper#exists；member.mapper.MemberMappers.MemberTagMapper#hardDelete；member.mapper.MemberMappers.MemberTagMapper#insert；member.mapper.MemberMappers.MemberTagMapper#selectCount
-member.service.impl.MemberTagServiceImpl#tags	member.service.impl.MemberTagServiceImpl	2	8	member.mapper.MemberMappers.TagMapper#selectList
-member.service.impl.MemberTagServiceImpl#tagsOf	member.service.impl.MemberTagServiceImpl	5	12	member.mapper.MemberMappers.MemberTagMapper#selectList
+member.service.impl.MemberTagServiceImpl#tags	member.service.impl.MemberTagServiceImpl	1	7	member.mapper.MemberMappers.TagMapper#selectList
+member.service.impl.MemberTagServiceImpl#tagsOf	member.service.impl.MemberTagServiceImpl	4	5	member.mapper.MemberMappers.MemberTagMapper#selectList
 member.service.impl.MemberTagServiceImpl#vo	member.service.impl.MemberTagServiceImpl	1	1	
 member.service.impl.ReachAttribution#windowMillis	member.service.impl.ReachAttribution	1	1	
 merchant.brand.ManagementRepository#one	merchant.brand.ManagementRepository	2	3	
@@ -962,15 +1021,20 @@ product.port.CategoryUsagePortImpl#nameOf	product.port.CategoryUsagePortImpl	3	3
 product.port.CategoryUsagePortImpl#requiredCodeOf	product.port.CategoryUsagePortImpl	2	2	
 product.port.CategoryUsagePortImpl#row	product.port.CategoryUsagePortImpl	3	36	store.mapper.GoodsMappers.CategoryMapper#selectOne
 product.port.CategoryUsagePortImpl#statsOf	product.port.CategoryUsagePortImpl	3	36	store.mapper.GoodsMappers.GoodsMapper#selectList
+product.port.DishOfferQueryPortImpl#getOffers	product.port.DishOfferQueryPortImpl	1	1	
+product.port.DishOfferQueryPortImpl#read	product.port.DishOfferQueryPortImpl	1	1	store.mapper.GoodsMappers.GoodsMapper#selectList；store.mapper.GoodsMappers.SkuMapper#selectList
+product.port.GoodsCatalogQueryPortImpl#getGoods	product.port.GoodsCatalogQueryPortImpl	1	1	store.mapper.GoodsMappers.GoodsMapper#selectOne；store.mapper.GoodsMappers.SkuMapper#selectList
+product.port.GoodsCatalogQueryPortImpl#key	product.port.GoodsCatalogQueryPortImpl	1	1	
 product.port.GoodsQueryPortImpl#BookingScope	product.port.GoodsQueryPortImpl	3	4	
 product.port.GoodsQueryPortImpl#bookingSnapshot	product.port.GoodsQueryPortImpl	3	4	
 product.port.GoodsQueryPortImpl#presaleGoods	product.port.GoodsQueryPortImpl	1	1	store.mapper.GoodsMappers.SkuMapper#selectList
 product.port.GoodsQueryPortImpl#readList	product.port.GoodsQueryPortImpl	3	4	
 product.port.GoodsQueryPortImpl#scopedBookingService	product.port.GoodsQueryPortImpl	3	4	
 product.port.GoodsQueryPortImpl#skuCounts	product.port.GoodsQueryPortImpl	3	4	store.mapper.GoodsMappers.SkuMapper#selectList
-product.port.GoodsQueryPortImpl#snapshot	product.port.GoodsQueryPortImpl	4	7	
+product.port.GoodsQueryPortImpl#snapshot	product.port.GoodsQueryPortImpl	5	8	
 product.port.GoodsQueryPortImpl#snapshots	product.port.GoodsQueryPortImpl	3	4	product.mapper.SkuSqlMapper#defaultAvailable；store.mapper.GoodsMappers.GoodsMapper#selectList；store.mapper.GoodsMappers.SkuMapper#selectList
 product.port.GoodsQueryPortImpl#storeOffSaleAt	product.port.GoodsQueryPortImpl	3	4	store.mapper.CatalogMappers.CatalogItemMapper#selectList
+product.port.GoodsQueryPortImpl#storePrices	product.port.GoodsQueryPortImpl	1	1	store.mapper.CatalogMappers.StoreSkuMapper#selectList
 product.port.GoodsQueryPortImpl#storePricesAt	product.port.GoodsQueryPortImpl	3	4	store.mapper.CatalogMappers.StoreSkuMapper#selectList
 product.port.ProductScopeFactsPortImpl#categoriesActive	product.port.ProductScopeFactsPortImpl	2	3	store.mapper.GoodsMappers.CategoryMapper#selectCount
 product.port.ProductScopeFactsPortImpl#goodsOwned	product.port.ProductScopeFactsPortImpl	5	5	store.mapper.GoodsMappers.GoodsMapper#selectCount
@@ -1005,10 +1069,10 @@ product.review.impl.ReviewServiceImpl#readJson	product.review.impl.ReviewService
 product.review.impl.ReviewServiceImpl#reply	product.review.impl.ReviewServiceImpl	1	1	product.review.mapper.ReviewMappers.ReviewMapper#updateById
 product.review.impl.ReviewServiceImpl#toVO	product.review.impl.ReviewServiceImpl	2	6	
 product.review.impl.ReviewServiceImpl#visibleRows	product.review.impl.ReviewServiceImpl	1	6	product.review.mapper.ReviewMappers.ReviewMapper#selectList
-product.service.StoreStockReader#available	product.service.StoreStockReader	3	4	
-product.service.StoreStockReader#chunks	product.service.StoreStockReader	3	4	
-product.service.StoreStockReader#nz	product.service.StoreStockReader	3	4	
-product.service.StoreStockReader#read	product.service.StoreStockReader	3	4	product.mapper.SkuSqlMapper#defaultBalancesByEntity；product.mapper.SkuSqlMapper#selectList；product.mapper.StoreSkuSqlMapper#selectList
+product.service.StoreStockReader#available	product.service.StoreStockReader	4	5	
+product.service.StoreStockReader#chunks	product.service.StoreStockReader	4	5	
+product.service.StoreStockReader#nz	product.service.StoreStockReader	4	5	
+product.service.StoreStockReader#read	product.service.StoreStockReader	4	5	product.mapper.SkuSqlMapper#defaultBalancesByEntity；product.mapper.SkuSqlMapper#selectList；product.mapper.StoreSkuSqlMapper#selectList
 product.service.impl.CategoryServiceImpl#blankToNull	product.service.impl.CategoryServiceImpl	1	1	
 product.service.impl.CategoryServiceImpl#categoryTypeOf	product.service.impl.CategoryServiceImpl	3	34	store.mapper.GoodsMappers.CategoryMapper#selectOne
 product.service.impl.CategoryServiceImpl#countByCategory	product.service.impl.CategoryServiceImpl	1	1	store.mapper.GoodsMappers.GoodsMapper#selectList
@@ -1329,8 +1393,8 @@ trade.order.points.impl.OrderPointsClosureFlowServiceImpl#require	trade.order.po
 trade.order.points.impl.OrderPointsClosureFlowServiceImpl#returnedGoods	trade.order.points.impl.OrderPointsClosureFlowServiceImpl	9	12	trade.order.mapper.OrderPointsRefundBindingMapper#forSubOrder
 trade.order.points.impl.OrderPointsFactServiceImpl#append	trade.order.points.impl.OrderPointsFactServiceImpl	9	12	
 trade.order.points.impl.OrderPointsFactServiceImpl#find	trade.order.points.impl.OrderPointsFactServiceImpl	9	12	
-trade.order.points.impl.OrderPointsRefundCoordinatorImpl#confirmedTotals	trade.order.points.impl.OrderPointsRefundCoordinatorImpl	1	1	trade.order.mapper.OrderPointsRefundBindingMapper#forSubOrder
-trade.order.points.impl.OrderPointsRefundCoordinatorImpl#require	trade.order.points.impl.OrderPointsRefundCoordinatorImpl	1	1	
+trade.order.points.impl.OrderPointsRefundCoordinatorImpl#confirmedTotals	trade.order.points.impl.OrderPointsRefundCoordinatorImpl	2	2	trade.order.mapper.OrderPointsRefundBindingMapper#forSubOrder
+trade.order.points.impl.OrderPointsRefundCoordinatorImpl#require	trade.order.points.impl.OrderPointsRefundCoordinatorImpl	2	2	
 trade.order.printing.OrderPrintFactRecorder#captureCashierReceipt	trade.order.printing.OrderPrintFactRecorder	2	5	
 trade.order.printing.OrderPrintFactRecorder#finish	trade.order.printing.OrderPrintFactRecorder	2	5	
 trade.order.printing.OrderPrintFactRecorder#load	trade.order.printing.OrderPrintFactRecorder	2	5	
@@ -1342,7 +1406,7 @@ trade.order.printing.service.impl.OrderPrintFactServiceImpl#recordControl	trade.
 trade.order.printing.service.impl.OrderPrintFactServiceImpl#ref	trade.order.printing.service.impl.OrderPrintFactServiceImpl	9	12	store.mapper.PrintFactMappers.PrintFactMapper#getBizRevision；store.mapper.PrintFactMappers.PrintFactMapper#getEntityNo；store.mapper.PrintFactMappers.PrintFactMapper#getPrintFactNo；store.mapper.PrintFactMappers.PrintFactMapper#getScene；store.mapper.PrintFactMappers.PrintFactMapper#getSnapshotHash；store.mapper.PrintFactMappers.PrintFactMapper#getStoreNo；store.mapper.PrintFactMappers.PrintFactMapper#getTenantNo
 trade.order.projection.StoreOrderProjection#payGroup	trade.order.projection.StoreOrderProjection	2	5	trade.order.mapper.StoreOrderProjectionMapper#refreshPayGroup
 trade.order.projection.StoreOrderProjection#storeOrder	trade.order.projection.StoreOrderProjection	9	12	trade.order.mapper.StoreOrderProjectionMapper#isPaidDineBill；trade.order.mapper.StoreOrderProjectionMapper#refreshStoreOrder；trade.order.mapper.StoreOrderProjectionMapper#unpaidBatchesOf
-trade.order.service.lifecycle.impl.PaymentResolutionServiceImpl#view	trade.order.service.lifecycle.impl.PaymentResolutionServiceImpl	1	1	trade.order.mapper.PaymentResolutionMapper#selectOne
+trade.order.service.lifecycle.impl.PaymentResolutionServiceImpl#view	trade.order.service.lifecycle.impl.PaymentResolutionServiceImpl	2	2	trade.order.mapper.PaymentResolutionMapper#selectOne
 trade.order.transition.TradeStatusWriter#hasOpenAfterSale	trade.order.transition.TradeStatusWriter	9	12	trade.order.mapper.StatusCasMapper#countOpenAfterSales；trade.order.mapper.StatusCasMapper#openAfterSaleNo
 trade.order.transition.TradeStatusWriter#order	trade.order.transition.TradeStatusWriter	9	12	trade.order.mapper.PaymentMapper#selectOne；trade.order.mapper.StatusCasMapper#markOrderCompleted
 trade.order.transition.TradeStatusWriter#payment	trade.order.transition.TradeStatusWriter	2	5	
@@ -1361,27 +1425,27 @@ trade.port.OpenOrderPortImpl#countOpenByStore	trade.port.OpenOrderPortImpl	1	1	t
 trade.service.impl.CourierTaskServiceImpl#complete	trade.service.impl.CourierTaskServiceImpl	1	1	trade.mapper.CourierTaskMapper#finish；trade.mapper.CourierTaskMapper#lockAssigned
 trade.service.impl.CourierTaskServiceImpl#requireAssignmentScope	trade.service.impl.CourierTaskServiceImpl	2	6	
 trade.service.impl.CourierTaskServiceImpl#tasks	trade.service.impl.CourierTaskServiceImpl	1	6	trade.mapper.CourierTaskMapper#assigned
-trade.service.impl.LegacyCouponCheckoutJournalImpl#couponReturn	trade.service.impl.LegacyCouponCheckoutJournalImpl	1	1	trade.mapper.LegacyCouponCheckoutMapper#findByOrder
-trade.service.impl.LegacyCouponCheckoutJournalImpl#read	trade.service.impl.LegacyCouponCheckoutJournalImpl	1	1	
-trade.service.impl.LegacyCouponCheckoutJournalImpl#scoped	trade.service.impl.LegacyCouponCheckoutJournalImpl	1	1	
-trade.service.impl.MerchantOrderServiceImpl#asSync	trade.service.impl.MerchantOrderServiceImpl	2	15	
+trade.service.impl.LegacyCouponCheckoutJournalImpl#couponReturn	trade.service.impl.LegacyCouponCheckoutJournalImpl	2	2	trade.mapper.LegacyCouponCheckoutMapper#findByOrder
+trade.service.impl.LegacyCouponCheckoutJournalImpl#read	trade.service.impl.LegacyCouponCheckoutJournalImpl	2	2	
+trade.service.impl.LegacyCouponCheckoutJournalImpl#scoped	trade.service.impl.LegacyCouponCheckoutJournalImpl	2	2	
+trade.service.impl.MerchantOrderServiceImpl#asSync	trade.service.impl.MerchantOrderServiceImpl	3	16	
 trade.service.impl.MerchantOrderServiceImpl#delivered	trade.service.impl.MerchantOrderServiceImpl	1	1	
-trade.service.impl.MerchantOrderServiceImpl#detail	trade.service.impl.MerchantOrderServiceImpl	1	1	
-trade.service.impl.MerchantOrderServiceImpl#detailOf	trade.service.impl.MerchantOrderServiceImpl	1	1	
-trade.service.impl.MerchantOrderServiceImpl#full	trade.service.impl.MerchantOrderServiceImpl	1	1	trade.order.mapper.InvoiceRequestMapper#selectOne；trade.order.mapper.OrderStatusLogMapper#selectList；trade.order.mapper.PaymentMapper#selectOne
+trade.service.impl.MerchantOrderServiceImpl#detail	trade.service.impl.MerchantOrderServiceImpl	2	2	
+trade.service.impl.MerchantOrderServiceImpl#detailOf	trade.service.impl.MerchantOrderServiceImpl	2	2	
+trade.service.impl.MerchantOrderServiceImpl#full	trade.service.impl.MerchantOrderServiceImpl	2	2	trade.order.mapper.InvoiceRequestMapper#selectOne；trade.order.mapper.OrderStatusLogMapper#selectList；trade.order.mapper.PaymentMapper#selectOne
 trade.service.impl.MerchantOrderServiceImpl#hasOpenAfterSale	trade.service.impl.MerchantOrderServiceImpl	1	1	trade.order.mapper.AfterSaleMapper#selectCount
 trade.service.impl.MerchantOrderServiceImpl#list	trade.service.impl.MerchantOrderServiceImpl	1	14	trade.order.mapper.StoreOrderMapper#selectPage
 trade.service.impl.MerchantOrderServiceImpl#notifyShipping	trade.service.impl.MerchantOrderServiceImpl	1	1	
-trade.service.impl.MerchantOrderServiceImpl#nz	trade.service.impl.MerchantOrderServiceImpl	3	16	
-trade.service.impl.MerchantOrderServiceImpl#paymentResolutionOf	trade.service.impl.MerchantOrderServiceImpl	1	1	trade.order.mapper.PaymentMapper#selectOne
+trade.service.impl.MerchantOrderServiceImpl#nz	trade.service.impl.MerchantOrderServiceImpl	4	17	
+trade.service.impl.MerchantOrderServiceImpl#paymentResolutionOf	trade.service.impl.MerchantOrderServiceImpl	2	2	trade.order.mapper.PaymentMapper#selectOne
 trade.service.impl.MerchantOrderServiceImpl#publishCompleted	trade.service.impl.MerchantOrderServiceImpl	1	1	
-trade.service.impl.MerchantOrderServiceImpl#receiverFor	trade.service.impl.MerchantOrderServiceImpl	3	16	
-trade.service.impl.MerchantOrderServiceImpl#require	trade.service.impl.MerchantOrderServiceImpl	2	2	trade.order.mapper.StoreOrderMapper#selectOne
+trade.service.impl.MerchantOrderServiceImpl#receiverFor	trade.service.impl.MerchantOrderServiceImpl	4	17	
+trade.service.impl.MerchantOrderServiceImpl#require	trade.service.impl.MerchantOrderServiceImpl	3	3	trade.order.mapper.StoreOrderMapper#selectOne
 trade.service.impl.MerchantOrderServiceImpl#requireGenericFulfillment	trade.service.impl.MerchantOrderServiceImpl	1	1	trade.order.mapper.StoreOrderMapper#countIndustrySources
-trade.service.impl.MerchantOrderServiceImpl#syncOf	trade.service.impl.MerchantOrderServiceImpl	1	1	
-trade.service.impl.MerchantOrderServiceImpl#tail	trade.service.impl.MerchantOrderServiceImpl	3	16	
-trade.service.impl.MerchantOrderServiceImpl#toVO	trade.service.impl.MerchantOrderServiceImpl	3	16	trade.order.mapper.OrderItemMapper#selectList；trade.order.mapper.PaymentMapper#selectOne
-trade.service.impl.MerchantOrderServiceImpl#traceOf	trade.service.impl.MerchantOrderServiceImpl	1	1	
+trade.service.impl.MerchantOrderServiceImpl#syncOf	trade.service.impl.MerchantOrderServiceImpl	2	2	
+trade.service.impl.MerchantOrderServiceImpl#tail	trade.service.impl.MerchantOrderServiceImpl	4	17	
+trade.service.impl.MerchantOrderServiceImpl#toVO	trade.service.impl.MerchantOrderServiceImpl	4	17	trade.order.mapper.OrderItemMapper#selectList；trade.order.mapper.PaymentMapper#selectOne
+trade.service.impl.MerchantOrderServiceImpl#traceOf	trade.service.impl.MerchantOrderServiceImpl	2	2	
 trade.service.impl.MoneySummaryServiceImpl#summary	trade.service.impl.MoneySummaryServiceImpl	1	1	trade.mapper.MoneySummaryMapper#onlineRefunds；trade.mapper.MoneySummaryMapper#payments；trade.mapper.MoneySummaryMapper#sold
 trade.service.impl.MoneySummaryServiceImpl#totals	trade.service.impl.MoneySummaryServiceImpl	1	1	
 trade.service.impl.OfflineRecordServiceImpl#appendHistory	trade.service.impl.OfflineRecordServiceImpl	3	7	
@@ -1426,8 +1490,8 @@ trade.service.impl.OrderPageQueryServiceImpl#storeOnly	trade.service.impl.OrderP
 trade.service.impl.OrderPageQueryServiceImpl#summary	trade.service.impl.OrderPageQueryServiceImpl	1	2	trade.mapper.TradeMappers.SubOrderMapper#selectMaps
 trade.service.impl.OrderPageQueryServiceImpl#where	trade.service.impl.OrderPageQueryServiceImpl	2	14	
 trade.service.impl.OrderPageQueryServiceImpl#zone	trade.service.impl.OrderPageQueryServiceImpl	1	14	
-trade.service.impl.OrderServiceImpl#discountLinesOf	trade.service.impl.OrderServiceImpl	1	1	
-trade.service.impl.OrderServiceImpl#returnedOf	trade.service.impl.OrderServiceImpl	1	1	trade.order.mapper.PaymentMapper#selectOne
+trade.service.impl.OrderServiceImpl#discountLinesOf	trade.service.impl.OrderServiceImpl	2	2	
+trade.service.impl.OrderServiceImpl#returnedOf	trade.service.impl.OrderServiceImpl	2	2	trade.order.mapper.PaymentMapper#selectOne
 trade.service.impl.PosHoldServiceImpl#active	trade.service.impl.PosHoldServiceImpl	2	4	
 trade.service.impl.PosHoldServiceImpl#checkLease	trade.service.impl.PosHoldServiceImpl	2	4	
 trade.service.impl.PosHoldServiceImpl#claim	trade.service.impl.PosHoldServiceImpl	2	4	trade.mapper.PosHoldMapper#claim
@@ -1548,22 +1612,22 @@ trade.service.impl.StoreOrderSettlementServiceImpl#storeSale	trade.service.impl.
 trade.service.impl.StoreOrderSettlementServiceImpl#sumOffline	trade.service.impl.StoreOrderSettlementServiceImpl	11	13	trade.mapper.OfflinePaymentMapper#sumRecordedOfOrder
 trade.service.impl.StoreOrderSettlementServiceImpl#tenderLabel	trade.service.impl.StoreOrderSettlementServiceImpl	2	5	
 trade.service.impl.StoreOrderSettlementServiceImpl#terminalRefunds	trade.service.impl.StoreOrderSettlementServiceImpl	6	9	trade.mapper.OfflinePaymentMapper#terminalRefunds
-trade.service.impl.StoreSaleDetail#invoice	trade.service.impl.StoreSaleDetail	1	1	
-trade.service.impl.StoreSaleDetail#millis	trade.service.impl.StoreSaleDetail	1	1	
-trade.service.impl.StoreSaleDetail#operations	trade.service.impl.StoreSaleDetail	1	1	trade.mapper.OfflinePaymentMapper#storeSaleEvents；trade.mapper.OfflinePaymentMapper#storeSaleExceptions
-trade.service.impl.StoreSaleDetail#payments	trade.service.impl.StoreSaleDetail	1	1	trade.mapper.OfflinePaymentMapper#storeSalePayments
+trade.service.impl.StoreSaleDetail#invoice	trade.service.impl.StoreSaleDetail	2	2	
+trade.service.impl.StoreSaleDetail#millis	trade.service.impl.StoreSaleDetail	2	2	
+trade.service.impl.StoreSaleDetail#operations	trade.service.impl.StoreSaleDetail	2	2	trade.mapper.OfflinePaymentMapper#storeSaleEvents；trade.mapper.OfflinePaymentMapper#storeSaleExceptions
+trade.service.impl.StoreSaleDetail#payments	trade.service.impl.StoreSaleDetail	2	2	trade.mapper.OfflinePaymentMapper#storeSalePayments
 trade.service.impl.StoreTerminalPaymentServiceImpl#instant	trade.service.impl.StoreTerminalPaymentServiceImpl	1	2	
 trade.service.impl.StoreTerminalPaymentServiceImpl#list	trade.service.impl.StoreTerminalPaymentServiceImpl	1	2	store.mapper.PaymentMappers.TerminalPaymentMapper#selectList
 trade.service.impl.StoreTerminalPaymentServiceImpl#method	trade.service.impl.StoreTerminalPaymentServiceImpl	1	2	
 trade.service.impl.StoreTerminalPaymentServiceImpl#paymentMethod	trade.service.impl.StoreTerminalPaymentServiceImpl	1	2	
 trade.service.impl.StoreTerminalPaymentServiceImpl#requireOrder	trade.service.impl.StoreTerminalPaymentServiceImpl	1	2	trade.mapper.TradeMappers.SubOrderMapper#selectOne
 trade.service.impl.StoreTerminalPaymentServiceImpl#view	trade.service.impl.StoreTerminalPaymentServiceImpl	1	2	
-user.port.PersonPortImpl#find	user.port.PersonPortImpl	7	12	
+user.port.PersonPortImpl#find	user.port.PersonPortImpl	5	4	
 user.port.PersonPortImpl#findByUser	user.port.PersonPortImpl	3	4	
 user.port.PersonPortImpl#resolveOrCreateByPhone	user.port.PersonPortImpl	1	1	
 user.port.PersonPortImpl#view	user.port.PersonPortImpl	1	1	
-user.port.UserQueryPortImpl#find	user.port.UserQueryPortImpl	7	26	user.mapper.UserMappers.UserMapper#selectOne
-user.port.UserQueryPortImpl#phoneTail	user.port.UserQueryPortImpl	7	26	
+user.port.UserQueryPortImpl#find	user.port.UserQueryPortImpl	8	27	user.mapper.UserMappers.UserMapper#selectOne
+user.port.UserQueryPortImpl#phoneTail	user.port.UserQueryPortImpl	8	27	
 user.service.PhoneCrypto#decrypt	user.service.PhoneCrypto	1	1	
 user.service.PhoneCrypto#encrypt	user.service.PhoneCrypto	1	1	
 user.service.PhoneCrypto#hash	user.service.PhoneCrypto	1	1	
@@ -1571,7 +1635,7 @@ user.service.PhoneCrypto#normalize	user.service.PhoneCrypto	1	1
 user.service.PhoneCrypto#tail	user.service.PhoneCrypto	1	1	
 user.service.impl.LoginTicketServiceImpl#issue	user.service.impl.LoginTicketServiceImpl	1	1	
 user.service.impl.PersonServiceImpl#byHash	user.service.impl.PersonServiceImpl	1	1	user.mapper.UserMappers.PersonMapper#selectOne
-user.service.impl.PersonServiceImpl#find	user.service.impl.PersonServiceImpl	7	12	user.mapper.UserMappers.PersonMapper#selectOne
+user.service.impl.PersonServiceImpl#find	user.service.impl.PersonServiceImpl	5	4	user.mapper.UserMappers.PersonMapper#selectOne
 user.service.impl.PersonServiceImpl#findByUser	user.service.impl.PersonServiceImpl	3	4	user.mapper.UserMappers.PersonMapper#selectOne
 user.service.impl.PersonServiceImpl#maskedPhone	user.service.impl.PersonServiceImpl	1	1	
 user.service.impl.PersonServiceImpl#resolveOrCreateByPhone	user.service.impl.PersonServiceImpl	1	1	user.mapper.UserMappers.PersonMapper#insert

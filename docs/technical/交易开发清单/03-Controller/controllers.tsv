@@ -1,12 +1,12 @@
 Controller	模块	行业	行数	端点数	资源数	直接 Mapper	依赖服务/端口	Pocket 在用端点	交易域	方案
-ai.neargo.commerce.starter.http.CommerceBuyerMallHttpController	commerce	基座	68	11	1		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort	2	是	
+ai.neargo.commerce.starter.http.CommerceBuyerMallHttpController	commerce	基座	68	11	1		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort	0	是	
 ai.neargo.commerce.starter.http.CommerceCatalogHttpController	commerce	基座	62	10	7		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort	0	是	
 ai.neargo.commerce.starter.http.CommerceMallProductHttpController	commerce	基座	67	11	5		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort	0	是	
-ai.neargo.commerce.starter.http.CommerceOfflineBuyerHttpController	commerce	基座	62	10	1		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort	1	是	
+ai.neargo.commerce.starter.http.CommerceOfflineBuyerHttpController	commerce	基座	62	10	1		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort	0	是	
 ai.neargo.commerce.starter.http.CommerceOfflineOpsHttpController	commerce	基座	156	25	1		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort OpsApprovalGatePort	0	是	
 ai.neargo.commerce.starter.http.CommerceOpsMallHttpController	commerce	基座	62	7	1		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort OpsApprovalGatePort	0	是	
 ai.neargo.commerce.starter.http.CommerceSourceHttpController	commerce	基座	28	3	1		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort	0	是	
-ai.neargo.commerce.starter.http.CommerceStorefrontHttpController	commerce	基座	18	1	1		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort	1	是	
+ai.neargo.commerce.starter.http.CommerceStorefrontHttpController	commerce	基座	18	1	1		MallHttpContextPort MallHttpDispatchPort MallHttpEnvelopePort	0	是	
 beauty.api.biz.BizAppointmentController	shop-industry-beauty/beauty-web	美业	178	9	1			7	是	
 beauty.api.biz.BizArrivalChallengeController	shop-industry-beauty/beauty-web	美业	61	1	1			0	否	
 beauty.api.biz.BizAvailabilityController	shop-industry-beauty/beauty-web	美业	47	1	1			1	是	
@@ -48,7 +48,7 @@ commerce.api.biz.BizChannelAuthorizationController	shop-commerce-integration/com
 commerce.api.biz.BizChannelAvailabilityController	shop-commerce-integration/commerce-web	基座	67	2	1		ChannelAvailabilityService CommerceRequestScope	0	是	R6
 commerce.api.biz.BizChannelConnectionController	shop-commerce-integration/commerce-web	基座	133	6	1		ChannelConnectionService CommerceRequestScope	0	是	R6
 commerce.api.biz.BizChannelFulfillmentController	shop-commerce-integration/commerce-web	基座	80	2	1		ChannelFulfillmentService CommerceRequestScope	0	是	
-commerce.api.biz.BizChannelOperationController	shop-commerce-integration/commerce-web	基座	46	1	1		ChannelOperationService CommerceRequestScope	1	是	R6
+commerce.api.biz.BizChannelOperationController	shop-commerce-integration/commerce-web	基座	46	1	1		ChannelOperationService CommerceRequestScope	0	是	R6
 commerce.api.biz.BizChannelOrderController	shop-commerce-integration/commerce-web	基座	198	8	1		ChannelOrderService CommerceRequestScope	0	是	
 commerce.api.biz.BizChannelProviderController	shop-commerce-integration/commerce-web	基座	61	2	1		CommerceRequestScope ProviderService	0	否	
 commerce.api.biz.BizChannelRedemptionController	shop-commerce-integration/commerce-web	基座	98	4	1		ChannelRedemptionService CommerceRequestScope	0	是	R6
@@ -80,20 +80,20 @@ food.api.biz.BizBusinessOperationsController	shop-industry-food/food-web	餐饮	
 food.api.biz.BizBusinessReturnApprovalController	shop-industry-food/food-web	餐饮	85	3	1		BusinessReturnApprovalService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,T5
 food.api.biz.BizBusinessReturnController	shop-industry-food/food-web	餐饮	68	3	1		BusinessReturnService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F4,F5
 food.api.biz.BizBusinessShareController	shop-industry-food/food-web	餐饮	80	4	1		BusinessShareService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5
-food.api.biz.BizCartController	shop-industry-food/food-web	餐饮	125	8	1		CheckCartService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5
+food.api.biz.BizCartController	shop-industry-food/food-web	餐饮	125	8	1		CheckCartService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	4	是	F2,F4,F5
 food.api.biz.BizCatalogController	shop-industry-food/food-web	餐饮	75	1	1		CatalogService FoodRequestScopeValidator StoreDirectoryPort	0	是	F1,F2
-food.api.biz.BizCheckActionController	shop-industry-food/food-web	餐饮	43	1	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5,T8
-food.api.biz.BizCheckController	shop-industry-food/food-web	餐饮	162	13	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	3	是	F2,F4,F5,T8
-food.api.biz.BizCheckPrintController	shop-industry-food/food-web	餐饮	54	1	1		FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	否	
+food.api.biz.BizCheckActionController	shop-industry-food/food-web	餐饮	43	1	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	1	是	F2,F4,F5,T8
+food.api.biz.BizCheckController	shop-industry-food/food-web	餐饮	162	13	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	2	是	F2,F4,F5,T8
+food.api.biz.BizCheckPrintController	shop-industry-food/food-web	餐饮	54	1	1		FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	1	是	
 food.api.biz.BizCheckSeatController	shop-industry-food/food-web	餐饮	59	2	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5,T8
 food.api.biz.BizCheckStreamController	shop-industry-food/food-web	餐饮	45	1	1		FoodBizStoreScope FoodRequestScopeValidator FoodTableStreamTransport StoreDirectoryPort	0	是	
 food.api.biz.BizConfigRevisionController	shop-industry-food/food-web	餐饮	186	8	1		ConfigRevisionService FoodRequestScopeValidator StoreDirectoryPort	0	是	F1
 food.api.biz.BizCourseController	shop-industry-food/food-web	餐饮	87	4	1		FoodRequestScopeValidator KitchenTaskService StoreDirectoryPort	0	是	F2,F4,F5
 food.api.biz.BizDiningBatchQueryController	shop-industry-food/food-web	餐饮	60	2	1		DiningBatchQueryService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	1	是	F2,F4
 food.api.biz.BizDiningDeliveryController	shop-industry-food/food-web	餐饮	65	2	1		DiningDeliveryService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2
-food.api.biz.BizDiningHandoverController	shop-industry-food/food-web	餐饮	98	5	1		FoodRequestScopeValidator KitchenTaskService StoreDirectoryPort	1	是	F2,F4,F5
-food.api.biz.BizDiningIdentityController	shop-industry-food/food-web	餐饮	124	6	1		DiningIdentityService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5
-food.api.biz.BizDiningPickupVerificationController	shop-industry-food/food-web	餐饮	71	2	1		DiningPickupVerificationService FoodRequestScopeValidator StoreDirectoryPort	0	是	F4
+food.api.biz.BizDiningHandoverController	shop-industry-food/food-web	餐饮	98	5	1		FoodRequestScopeValidator KitchenTaskService StoreDirectoryPort	3	是	F2,F4,F5
+food.api.biz.BizDiningIdentityController	shop-industry-food/food-web	餐饮	124	6	1		DiningIdentityService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	3	是	F2,F4,F5
+food.api.biz.BizDiningPickupVerificationController	shop-industry-food/food-web	餐饮	71	2	1		DiningPickupVerificationService FoodRequestScopeValidator StoreDirectoryPort	2	是	F4
 food.api.biz.BizDiningPricingController	shop-industry-food/food-web	餐饮	71	3	1		DiningPricingService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	
 food.api.biz.BizDiningReportController	shop-industry-food/food-web	餐饮	103	4	1		DiningReportService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	否	
 food.api.biz.BizDiningReportExportController	shop-industry-food/food-web	餐饮	84	3	1		DiningReportService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	否	
@@ -102,28 +102,28 @@ food.api.biz.BizDishController	shop-industry-food/food-web	餐饮	106	3	1		DishS
 food.api.biz.BizFoodKdsController	shop-industry-food/food-web	餐饮	120	5	1		FoodBizStoreScope FoodKdsService FoodKdsStreamTransport FoodRequestScopeValidator StoreDirectoryPort	0	否	
 food.api.biz.BizFoodNoticeController	shop-industry-food/food-web	餐饮	83	4	1		FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	否	
 food.api.biz.BizFoodStationRuntimeController	shop-industry-food/food-web	餐饮	108	4	1		FoodBizStoreScope FoodRequestScopeValidator FoodStationRuntimeService StoreDirectoryPort	0	否	
-food.api.biz.BizKitchenReturnController	shop-industry-food/food-web	餐饮	72	2	1		FoodRequestScopeValidator KitchenReturnService StoreDirectoryPort	1	是	F4,F5
+food.api.biz.BizKitchenReturnController	shop-industry-food/food-web	餐饮	72	2	1		FoodRequestScopeValidator KitchenReturnService StoreDirectoryPort	0	是	F4,F5
 food.api.biz.BizKitchenTaskController	shop-industry-food/food-web	餐饮	167	11	1		FoodRequestScopeValidator KitchenTaskService StoreDirectoryPort	0	是	F2,F4,F5
 food.api.biz.BizMenuChannelBindingController	shop-industry-food/food-web	餐饮	110	4	1		FoodRequestScopeValidator MenuChannelBindingService StoreDirectoryPort	0	是	F1
 food.api.biz.BizMenuController	shop-industry-food/food-web	餐饮	157	6	1		FoodRequestScopeValidator MenuService StoreDirectoryPort	0	是	F1
 food.api.biz.BizModifierController	shop-industry-food/food-web	餐饮	113	3	1		FoodRequestScopeValidator ModifierService StoreDirectoryPort	0	是	F1
 food.api.biz.BizOptionGroupController	shop-industry-food/food-web	餐饮	126	4	1		FoodRequestScopeValidator OptionGroupService StoreDirectoryPort	0	是	F1
-food.api.biz.BizOrderBatchController	shop-industry-food/food-web	餐饮	94	5	1		DiningOrderService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	1	是	F2,F3,F4,F5,T8
+food.api.biz.BizOrderBatchController	shop-industry-food/food-web	餐饮	94	5	1		DiningOrderService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	3	是	F2,F3,F4,F5,T8
 food.api.biz.BizProductionConsumptionController	shop-industry-food/food-web	餐饮	139	6	1		FoodBizStoreScope FoodRequestScopeValidator ProductionConsumptionService StoreDirectoryPort	0	是	F4
-food.api.biz.BizQueueController	shop-industry-food/food-web	餐饮	109	9	1		FoodBizStoreScope FoodRequestScopeValidator QueueService StoreDirectoryPort	0	是	F2,T8
+food.api.biz.BizQueueController	shop-industry-food/food-web	餐饮	109	9	1		FoodBizStoreScope FoodRequestScopeValidator QueueService StoreDirectoryPort	3	是	F2,T8
 food.api.biz.BizRecipeController	shop-industry-food/food-web	餐饮	119	4	1		FoodRequestScopeValidator RecipeService StoreDirectoryPort	0	是	F1
-food.api.biz.BizReservationController	shop-industry-food/food-web	餐饮	95	7	1		FoodBizStoreScope FoodRequestScopeValidator ReservationService StoreDirectoryPort	2	是	F2,T8
-food.api.biz.BizSalesRestrictionController	shop-industry-food/food-web	餐饮	91	2	1		FoodRequestScopeValidator SalesRestrictionService StoreDirectoryPort	2	是	F1
+food.api.biz.BizReservationController	shop-industry-food/food-web	餐饮	95	7	1		FoodBizStoreScope FoodRequestScopeValidator ReservationService StoreDirectoryPort	0	是	F2,T8
+food.api.biz.BizSalesRestrictionController	shop-industry-food/food-web	餐饮	91	2	1		FoodRequestScopeValidator SalesRestrictionService StoreDirectoryPort	0	是	F1
 food.api.biz.BizServiceCalendarController	shop-industry-food/food-web	餐饮	74	1	1		FoodRequestScopeValidator StoreDirectoryPort StoreOperationService	0	是	
 food.api.biz.BizServiceEntitlementController	shop-industry-food/food-web	餐饮	169	6	1		FoodBizStoreScope FoodRequestScopeValidator ServiceEntitlementService StoreDirectoryPort	0	是	
-food.api.biz.BizSettlementController	shop-industry-food/food-web	餐饮	61	2	1		DiningCheckoutService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F5,T2
+food.api.biz.BizSettlementController	shop-industry-food/food-web	餐饮	61	2	1		DiningCheckoutService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	1	是	F5,T2
 food.api.biz.BizStationController	shop-industry-food/food-web	餐饮	123	6	1		FoodRequestScopeValidator StationService StoreDirectoryPort	0	是	F1
-food.api.biz.BizStoreOperationPolicyController	shop-industry-food/food-web	餐饮	98	3	1		FoodRequestScopeValidator StoreDirectoryPort StoreOperationService	1	是	
-food.api.biz.BizTableAreaController	shop-industry-food/food-web	餐饮	106	5	1		FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort TableService	0	是	
+food.api.biz.BizStoreOperationPolicyController	shop-industry-food/food-web	餐饮	98	3	1		FoodRequestScopeValidator StoreDirectoryPort StoreOperationService	2	是	
+food.api.biz.BizTableAreaController	shop-industry-food/food-web	餐饮	106	5	1		FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort TableService	1	是	
 food.api.biz.BizTableController	shop-industry-food/food-web	餐饮	145	8	1		FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort TableService	1	是	
 food.api.biz.BizTableOperationController	shop-industry-food/food-web	餐饮	43	1	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5,T8
 food.api.biz.BizTableSharingController	shop-industry-food/food-web	餐饮	48	1	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5,T8
-food.api.biz.BizTableTokenController	shop-industry-food/food-web	餐饮	87	3	1		DiningSessionService FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5
+food.api.biz.BizTableTokenController	shop-industry-food/food-web	餐饮	87	3	1		DiningSessionService FoodRequestScopeValidator StoreDirectoryPort	2	是	F2,F4,F5
 food.api.biz.BizTenderController	shop-industry-food/food-web	餐饮	45	1	1		DiningTenderService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	
 food.api.mp.MpCartController	shop-industry-food/food-web	餐饮	80	4	1		CheckCartService	0	是	F2,F4,F5
 food.api.mp.MpCatalogController	shop-industry-food/food-web	餐饮	56	1	1		CatalogService	0	是	F1,F2
@@ -218,9 +218,9 @@ inventory.api.open.OpenInventoryController	shop-inventory	基座	127	3	3		Invent
 inventory.api.ops.OpsInventoryController	shop-inventory	基座	70	2	2		InventoryGateway	0	否	
 inventory.api.ops.OpsOpenCredentialController	shop-inventory	基座	109	3	1		InventoryGateway	0	否	
 invoice.api.biz.BizInvoiceApplicationController	invoice	基座	121	9	6		InvoiceApplicationService InvoiceService InvoiceTransmissionService	2	是	
-invoice.api.biz.BizInvoiceChannelController	invoice	基座	108	7	5		InvoiceChannelRequestService InvoiceChannelService	6	是	
+invoice.api.biz.BizInvoiceChannelController	invoice	基座	108	7	5		InvoiceChannelRequestService InvoiceChannelService	5	是	
 invoice.api.biz.BizInvoiceChannelRequestController	invoice	基座	50	3	2		InvoiceChannelRequestService	2	是	
-invoice.api.biz.BizInvoiceController	invoice	基座	175	13	10		InvoiceService InvoiceTransmissionService	4	是	
+invoice.api.biz.BizInvoiceController	invoice	基座	175	13	10		InvoiceService InvoiceTransmissionService	3	是	
 invoice.api.biz.BizInvoiceDeliveryController	invoice	基座	63	3	1		InvoiceDeliveryService	0	是	
 invoice.api.biz.BizInvoiceDocumentController	invoice	基座	56	2	1		InvoiceDocumentService	0	是	
 invoice.api.biz.BizInvoiceSetupController	invoice	基座	146	9	6		InvoiceSetupService	8	是	
@@ -336,7 +336,7 @@ portal.biz.BizEntityController	shop-gateway	基座	181	6	5		CollectingAccountPor
 portal.biz.BizEntityProfileController	shop-gateway	基座	486	22	19		EntityRegistrationProjection MerchantEntityService PayEntityProfileApi StoreSnapshotReader	7	是	T8
 portal.biz.BizEntityRecognitionController	shop-gateway	基座	212	2	2		CertVisionPort MarketPhonePolicyService MerchantEntityService PayEntityProfileApi	0	否	T8
 portal.biz.BizFeedbackController	shop-gateway	基座	102	2	2		MerchantEntityService MessageService	0	否	
-portal.biz.BizFoundationController	shop-gateway	基座	333	8	8		FoundationQueryFacade	5	是	T8
+portal.biz.BizFoundationController	shop-gateway	基座	333	8	8		FoundationQueryFacade	4	是	T8
 portal.biz.BizGeoController	shop-gateway	基座	151	5	4		EstateCacheService GeoRouter GeoService	0	否	
 portal.biz.BizGroupPickupController	shop-gateway	基座	45	1	1		StoreFulfillmentService	0	是	
 portal.biz.BizIdentityController	shop-gateway	基座	115	4	2		BizMerchantController LoginIdentityService	2	是	
@@ -371,7 +371,7 @@ portal.biz.BizPrintExportController	print	基座	72	4	1		PrintActorResolver Prin
 portal.biz.BizPrintJobCommandController	print	基座	134	9	3		PrintActorResolver PrintJobCommandService PrintReprintService	0	是	R6
 portal.biz.BizPrintJobQueryController	print	基座	100	8	4		PrintActorResolver PrintQueryService	0	是	R6
 portal.biz.BizPrintMonitorController	print	基座	57	3	2		PrintActorResolver PrintMonitorService	0	是	R6
-portal.biz.BizPrintRequestController	print	基座	77	4	1		PrintActorResolver PrintFacade PrintRequestService	0	是	R6
+portal.biz.BizPrintRequestController	print	基座	77	4	1		PrintActorResolver PrintFacade PrintRequestService	1	是	R6
 portal.biz.BizPrintRouteController	print	基座	91	6	1		PrintActorResolver PrintRouteService	0	否	
 portal.biz.BizPrintSceneController	print	基座	77	5	2		PrintActorResolver PrintScenePolicyService	0	否	
 portal.biz.BizPrintSimulationController	print	基座	69	3	1		PrintActorResolver PrintSimulationFacade	2	是	R6
@@ -412,7 +412,7 @@ portal.biz.CommerceEndController	shop-gateway	基座	61	3	3		EndAccessFacade Sho
 portal.biz.pay.BizPaymentController	shop-gateway	基座	341	24	11		BizPaymentAppService PaymentReadRouter StoreOrderCollectionService StoreOrderSettlementService	11	是	R6,T0,T1,T2,T4,T8
 portal.biz.pay.BizReceivableController	shop-gateway	基座	52	1	1		ReceivableSummaryService	0	是	
 portal.biz.pay.BizStoreOrderCollectionController	shop-gateway	基座	60	1	1		StoreOrderCollectionService	1	是	
-portal.biz.pay.BizStoreOrderSplitController	shop-gateway	基座	82	3	1		StoreOrderSplitService	0	是	T2
+portal.biz.pay.BizStoreOrderSplitController	shop-gateway	基座	82	3	1		StoreOrderSplitService	3	是	T2
 portal.common.AutomationLoginController	shop-gateway	基座	108	1	1		AutomationTicketVerifier LoginAuditor MerchantLoginService OpsService TokenStore UserQueryPort	0	是	R2b
 portal.device.DevicePrintController	print	基座	71	6	1		PrintAgentProtocolService	0	是	
 portal.internal.AiDataEndpoint	shop-app	基座	558	10	1		AiGoodsService AiMetricsService MerchantQueryPort TokenStore	0	是	P1,T1,T4,T8
