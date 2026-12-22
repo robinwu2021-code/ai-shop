@@ -3,12 +3,9 @@ package ai.neargo.shop.trade;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 
-import ai.neargo.shop.product.legacy.LegacyStockMappers.ExecutionRetentionMapper;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
-import ai.neargo.shop.product.policy.ExecutionStockRetentionGuard;
-import ai.neargo.shop.product.policy.ExecutionStockRetentionSchemaVerifier;
 import ai.neargo.shop.product.port.StockPortImpl;
 import ai.neargo.shop.product.service.OriginalStockRestoreService;
 import ai.neargo.shop.product.service.StoreStockReader;
@@ -21,7 +18,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -169,13 +165,6 @@ class StoreOrderRefundStockMysqlTest {
         @Primary
         StockPortImpl platformStock(SkuSqlMapper skus, StockLockSqlMapper locks, StoreSkuSqlMapper storeSkus) {
             return new StockPortImpl(skus, locks, storeSkus, mock(StoreStockReader.class));
-        }
-
-        /** 执行占用表没装（模板库里没有）：守卫按「没装」放行，与没开美业的零售部署相同 */
-        @Bean
-        ExecutionStockRetentionGuard retentionGuard(DataSource ds) {
-            return new ExecutionStockRetentionGuard(mock(ExecutionRetentionMapper.class),
-                    new ExecutionStockRetentionSchemaVerifier(ds, "flyway_schema_history", null));
         }
 
         @Bean
