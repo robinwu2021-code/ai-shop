@@ -1573,6 +1573,40 @@ CREATE TABLE IF NOT EXISTS mbr_favorite (
   CONSTRAINT mbr_favorite__uk_mbr_favorite_goods UNIQUE (tenant_no, user_no, favorite_type, goods_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS pmt_invite (
+  id bigint NOT NULL AUTO_INCREMENT,
+  invite_no varchar(32) DEFAULT NULL,
+  activity_no varchar(64) NOT NULL,
+  activity_version_no int DEFAULT NULL,
+  inviter_user_no varchar(64) NOT NULL,
+  invitee_user_no varchar(64) NOT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  status varchar(10) DEFAULT NULL,
+  qualify_order_no varchar(32) DEFAULT NULL,
+  qualified_at datetime(3) DEFAULT NULL,
+  reward_type varchar(16) DEFAULT NULL,
+  reward_ref varchar(64) DEFAULT NULL,
+  rewarded_at datetime(3) DEFAULT NULL,
+  invalid_reason varchar(255) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  device_id varchar(64) DEFAULT NULL,
+  phone_tail varchar(8) DEFAULT NULL,
+  is_new_user tinyint NOT NULL DEFAULT 1,
+  reward_error varchar(255) DEFAULT NULL,
+  reward_on varchar(10) NOT NULL DEFAULT 'REGISTER',
+  first_paid_order_no varchar(64) DEFAULT NULL,
+  first_paid_at datetime(3) DEFAULT NULL,
+  reward_retry_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT pmt_invite__uk_pmt_invite_invitee UNIQUE (tenant_no, activity_no, invitee_user_no)
+)
+$$
 CREATE TABLE IF NOT EXISTS mkt_attribution (
   id bigint NOT NULL AUTO_INCREMENT,
   user_no varchar(32) NOT NULL,

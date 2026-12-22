@@ -393,7 +393,7 @@ CREATE TABLE `pmt_invite` (
   `inviter_user_no` varchar(64) NOT NULL COMMENT '邀请人',
   `invitee_user_no` varchar(64) NOT NULL COMMENT '被邀请人',
   `store_no` varchar(32) DEFAULT NULL COMMENT '在哪家门店发生',
-  `status` varchar(10) DEFAULT NULL COMMENT '状态：INVITED 已邀请 / QUALIFIED 已达成 / REWARDED 已发奖励 / INVALID 无效',
+  `status` varchar(10) DEFAULT NULL COMMENT '状态：INVITED 已邀请 / QUALIFIED 首单已付清待发奖 / REWARDED 已发奖励 / INVALID 无效',
   `qualify_order_no` varchar(32) DEFAULT NULL COMMENT '使邀请达成的那一单',
   `qualified_at` datetime(3) DEFAULT NULL COMMENT '达成时间',
   `reward_type` varchar(16) DEFAULT NULL COMMENT '奖励类型：COUPON 券 / POINTS 积分',
@@ -405,6 +405,10 @@ CREATE TABLE `pmt_invite` (
   `phone_tail` varchar(8) DEFAULT NULL COMMENT '被邀请人手机号后四位，新客判定因子 PHONE',
   `is_new_user` tinyint NOT NULL DEFAULT 1 COMMENT '是否新客：1 是 / 0 否（非新客照样落行、不发奖）',
   `reward_error` varchar(255) DEFAULT NULL COMMENT '发奖失败原因（券停用、预算耗尽）',
+  `reward_on` varchar(10) NOT NULL DEFAULT 'REGISTER' COMMENT '发奖时机：REGISTER 好友登记时已发（旧数据，不再补发）/ FIRST_PAID 好友首单付清满期限后发',
+  `first_paid_order_no` varchar(64) DEFAULT NULL COMMENT '好友付清时间最早的门店订单号',
+  `first_paid_at` datetime(3) DEFAULT NULL COMMENT '那张单的付清时间（UTC），发奖期限从这里算',
+  `reward_retry_at` datetime(3) DEFAULT NULL COMMENT '发奖失败后下一次重试的时间（UTC），没失败过为空',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -414,7 +418,8 @@ CREATE TABLE `pmt_invite` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_pmt_invite_invitee` (`tenant_no`, `activity_no`, `invitee_user_no`),
   KEY `idx_pmt_invite_inviter` (`activity_no`, `inviter_user_no`),
-  KEY `idx_pmt_invite_invitee_user` (`invitee_user_no`)
+  KEY `idx_pmt_invite_invitee_user` (`invitee_user_no`),
+  KEY `idx_pmt_invite_reward_due` (`reward_on`, `status`, `first_paid_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='裂变邀请：谁邀请了谁、是否达成、奖励发了没有';
 
 CREATE TABLE `pmt_activity_scope` (

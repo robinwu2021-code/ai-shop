@@ -112,7 +112,7 @@ class CouponMarketAndUsageFlowTest {
         String inStore = templates.save(entity, new CouponSaveCmd(null, "到店领鸡蛋", PmtCoupon.CASH, 300L, null, null,
                 0L, null, PmtCoupon.SCOPE_ALL, List.of(), null, PmtCoupon.RELATIVE, null, null, 30,
                 PmtCoupon.ISSUE_ACTIVITY, PmtCoupon.REDEEM_STORE_CODE, 1, 50, 1, null), "OP").couponNo();
-        grants.reward(user, inStore, 1, "ACT-" + seq);
+        grants.reward(user, inStore, 1, "ACT-" + seq, "K1");
         var held = wallet.all(user).stream().filter(c -> c.couponNo().equals(inStore)).findFirst().orElseThrow();
         redeems.redeem(entity, held.redeemCode(), store, "STAFF-1");
 

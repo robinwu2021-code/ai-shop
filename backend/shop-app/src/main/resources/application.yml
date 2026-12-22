@@ -617,6 +617,9 @@ shop:
       trace-method: ${SHOP_EXPRESS_YTO_TRACE_METHOD:track_query_adapter}
       trace-version: ${SHOP_EXPRESS_YTO_TRACE_VERSION:v1}
 
+  fission:
+    # 邀请奖：好友首单付清满几天、期间没有整单退掉才发（代码-12，用户 2026-12-22 定 7 天）
+    reward-after-days: ${SHOP_FISSION_REWARD_AFTER_DAYS:7}
   # 定时任务的 cron。**只在 worker 部署生效**（SchedulingConfig 是 @Profile("worker")）。
   #
   # 为什么要能配：改一次频率此前要改代码、过一遍构建再发一次版 ——

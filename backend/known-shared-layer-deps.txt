@@ -12,7 +12,3 @@
 # 一行 = 「共用层的顶层类 -> 被依赖的顶层类」（类名省去前缀 ai.neargo.shop.）。
 # 重写：-Darch.baseline.record=true（只在确认收敛后用，见 ArchBaseline）。
 
-numbering.InvitationDocumentNumberReservationAdvisor -> promotion.entity.PmtActivity
-numbering.InvitationDocumentNumberReservationAdvisor -> promotion.mapper.PromotionMappers
-numbering.InvitationDocumentNumberReservationAdvisor -> user.service.AuthService
-numbering.InvitationDocumentNumberReservationAdvisor -> user.service.impl.AuthServiceImpl
