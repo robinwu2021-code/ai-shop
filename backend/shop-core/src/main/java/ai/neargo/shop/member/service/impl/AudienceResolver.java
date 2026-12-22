@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper;
@@ -96,8 +97,7 @@ public class AudienceResolver {
         Integer minDays = scene == null ? null : minDays(scene);
         List<String> nos = new ArrayList<>(candidates.members());
         for (int i = 0; i < nos.size(); i += CHUNK) {
-            List<MbrMember> rows = memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
-                    .eq(MbrMember::getEntityNo, entityNo)
+            List<MbrMember> rows = memberMapper.selectList(MemberRows.ofEntity(entityNo)
                     .in(MbrMember::getMemberNo, nos.subList(i, Math.min(i + CHUNK, nos.size()))));
             List<Audience> eligible = new ArrayList<>();
             for (MbrMember m : rows) {
@@ -162,8 +162,7 @@ public class AudienceResolver {
     record Recipient(String userNo, String skip) {}
 
     Recipient recipient(String entityNo, String memberNo, String scene) {
-        MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                .eq(MbrMember::getEntityNo, entityNo).eq(MbrMember::getMemberNo, memberNo).last("FOR UPDATE"));
+        MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo).eq(MbrMember::getMemberNo, memberNo).last("FOR UPDATE"));
         if (m == null) return new Recipient(null, SKIP_NO_ACCOUNT);
         String user = userNo(m);
         String reason = skipReason(entityNo, m, user, scene, minDays(scene), System.currentTimeMillis());

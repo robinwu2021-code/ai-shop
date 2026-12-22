@@ -7,6 +7,7 @@ import ai.neargo.shop.member.dto.MemberVOs.BatchTagVO;
 import ai.neargo.shop.member.dto.MemberVOs.MergePreviewVO;
 import ai.neargo.shop.member.dto.MemberVOs.TagVO;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrMemberTag;
 import ai.neargo.shop.member.entity.MbrTag;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
@@ -316,8 +317,7 @@ public class MemberTagServiceImpl implements MemberTagService {
         List<String> distinct = memberNos.stream().filter(java.util.Objects::nonNull).distinct().toList();
         java.util.Set<String> ok = new java.util.HashSet<>();
         for (int i = 0; i < distinct.size(); i += CHUNK) {
-            memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
-                            .eq(MbrMember::getEntityNo, entityNo)
+            memberMapper.selectList(MemberRows.ofEntity(entityNo)
                             .in(MbrMember::getMemberNo, distinct.subList(i, Math.min(i + CHUNK, distinct.size())))
                             .select(MbrMember::getMemberNo))
                     .forEach(m -> ok.add(m.getMemberNo()));

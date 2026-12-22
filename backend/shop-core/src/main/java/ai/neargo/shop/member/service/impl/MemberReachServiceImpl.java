@@ -2,6 +2,7 @@ package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.entity.MbrReachTask;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
@@ -225,8 +226,7 @@ public class MemberReachServiceImpl implements MemberReachService {
                 .orderByDesc(MbrReachLog::getOrderedAmountMinor)
                 .last("limit " + ORDERED_MEMBERS_LIMIT));
         Map<String, MbrMember> members = rows.isEmpty() ? Map.of()
-                : memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
-                        .eq(MbrMember::getEntityNo, entityNo)
+                : memberMapper.selectList(MemberRows.ofEntity(entityNo)
                         .in(MbrMember::getMemberNo, rows.stream().map(MbrReachLog::getMemberNo).toList()))
                 .stream().collect(Collectors.toMap(MbrMember::getMemberNo, Function.identity(), (a, b) -> a));
         List<OrderedMember> ordered = rows.stream().map(r -> {
