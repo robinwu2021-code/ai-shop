@@ -8,3 +8,7 @@ TDD-餐饮点餐事件与旁路 P4：门店设定哪些事件播给谁（规则�
 - 只在嵌入部署时会写这两张表；独立部署时通知端点回「依赖不可用」。
 - 表结构与测试建表脚本 `food-core/src/test/resources/db/n_industry/V2__industry_supplement.sql` 第八节一致，
   设计稿在 `docs/technical/design/schema/ddl/06-n_industry.sql` 末尾。
+
+## 执行记录
+
+- .61 `n_industry` · 2026-12-21 23:55:30Z（UTC）：`01-create.sql` 执行成功，`fnb_notice_rule` 17 列、`fnb_notice_delivery` 22 列，都是 0 行。备份与核对见 [v2-166-release 执行记录](../v2-166-release/README.md) 末尾「餐饮旁路批次」。

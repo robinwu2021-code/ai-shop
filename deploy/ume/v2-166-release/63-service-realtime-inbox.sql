@@ -1,4 +1,4 @@
--- 63：实时通知收件箱 rt_inbox（TDD-实时通知模块SSE §2.5）。未执行，执行前把本文件给用户看、先备份、root 执行，执行后登记到 README「执行记录」。
+-- 63：实时通知收件箱 rt_inbox（TDD-实时通知模块SSE §2.5）。2026-12-21 23:55:30Z 已在 .61 n_service 执行，不要重跑（记录见 README）。
 -- 建在哪个库：代码把 rt_inbox 的 Mapper 绑在通知句柄（notificationSqlSessionFactory）上。
 --   166 若配了 shop.modules.notification.datasource（通知句柄绑服务库）→ 在那个库执行，按设计就是 .61 n_service；
 --   没配 → 通知句柄跟随主库，在主库执行（与 notify_* 同处；主库开着 Flyway 时 V776 会自己建，就不要再跑本文件）。
