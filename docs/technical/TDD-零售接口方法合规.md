@@ -158,7 +158,7 @@
 - 新增处理方法 29 个，映射表追加 11 行，合计 40 个新写法；加上原有的 `POST /biz/store-order/invoice-data/update`，对照表共 41 对。
 - 权限列以代码为准：`RetailMethodPairsTest#permission_is_the_same_on_both_forms` 逐对比较 `@PreAuthorize`，上表只作阅读用。
 - 前端待接入登记：`docs/api/backend-ui-delivery-retail-method-compliance.json`，契约 `docs/api/biz-retail-method-compliance.openapi.json`。
-- 已跑通过：`RetailMethodPairsTest` 4、`NoIdPathAliasFilterTest` 15、`BizEndpointPermTest` 13、`BizP0PolicyTest` 3、`ApiActionGuardTest` 4、B 端资源索引 5、`StoreScopedDailyRoutesFlowTest` 32、`ChainManagementAdmissionFlowTest` 4、`DeviceStoreSwitchTest` 3、`PocketRoutesAdmissionTest` 1、`ManagementAccountRoutePolicyTest` 5、`PricingTaxSettingApiTest` 5。
-- `RetailMethodPairsFlowTest` 4 条里 3 条通过（含逐对等价、AC4、AC5）；第 4 条失败在测试自己的一句断言（读的是改写前的请求对象），已改成核对处理方法的注解，**改后没有重跑**。
+- 已跑通过：`RetailMethodPairsTest` 4、`NoIdPathAliasFilterTest` 15、`BizEndpointPermTest` 13、`BizP0PolicyTest` 3、`ApiActionGuardTest` 4、B 端资源索引 5、`StoreScopedDailyRoutesFlowTest` 32、`ChainManagementAdmissionFlowTest` 4、`DeviceStoreSwitchTest` 3、`PocketRoutesAdmissionTest` 1、`ManagementAccountRoutePolicyTest` 5、`PricingTaxSettingApiTest` 5、`NoIdPathAliasFlowTest` 6、`BizNoIdPathAliasTest` 2、`ManagementOrganizationHttpFlowTest` 1。
+- `RetailMethodPairsFlowTest` 4/4 通过（逐对等价、新写旧读、AC4、AC5）。入参校验失败时全局异常处理回的是 HTTP 200 加业务错误码，所以「缺必填参数」一项核对的是新旧写法回的状态与业务码相同且不是成功。
 - `ArchitectureTest` 有 3 条失败，都在本次没有碰的类上（`paybridge.StoreOrder*`、`marketing → promotion`、`OnlinePaymentService`），是基线上的旧问题。
-- 闸门：`check-no-id-paths.py --check` 通过；`check-app-backend-orphan.py --check` 里本次的 29 条已登记，剩 3 条 `realtime` 不是本次引入。`gen-api-catalog.py --check` 提示清单过期，按约定没有重出。`api-path-naming.test.ts` 没有跑。
+- 闸门：`check-no-id-paths.py --check` 通过；`check-app-backend-orphan.py --check` 里本次的 29 条已登记，剩 3 条 `realtime` 不是本次引入。`gen-api-catalog.py --check` 提示清单过期，按约定没有重出。`packages/shared/tests/api-path-naming.test.ts` 6/6 通过。

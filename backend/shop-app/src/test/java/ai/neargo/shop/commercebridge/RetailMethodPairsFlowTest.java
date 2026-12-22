@@ -205,11 +205,13 @@ class RetailMethodPairsFlowTest {
         var byGet = mvc.perform(as(o, get("/biz/store-orders/refund").param("storeOrderNo", orderNo)))
                 .andReturn().getResponse().getContentAsString();
         assertEquals(json.readTree(byPost), json.readTree(byGet));
-        // 少了必填参数，两种写法都是 400
-        assertEquals(400, mvc.perform(as(o, get("/biz/store-orders/refund"))).andReturn().getResponse().getStatus());
-        assertEquals(400, mvc.perform(as(o, get("/biz/store-orders/split-plan"))).andReturn().getResponse().getStatus());
-        assertEquals(400, mvc.perform(as(o, body(post("/biz/store-orders/split-plans/get"), "{}")))
-                .andReturn().getResponse().getStatus());
+        // 少了必填参数：两种写法被同一个校验拒掉，回的状态与业务码相同
+        String refundGet = answer(get("/biz/store-orders/refund"), o, "NOARG-1");
+        assertEquals(answer(body(post("/biz/store-orders/refunds/get"), "{}"), o, "NOARG-2"), refundGet);
+        assertTrue(!refundGet.endsWith("/0"), refundGet);
+        String splitGet = answer(get("/biz/store-orders/split-plan"), o, "NOARG-3");
+        assertEquals(answer(body(post("/biz/store-orders/split-plans/get"), "{}"), o, "NOARG-4"), splitGet);
+        assertTrue(!splitGet.endsWith("/0"), splitGet);
     }
 
     // ------------------------------------------------------------------ AC4、AC5
