@@ -222,8 +222,8 @@ class FoodPaidOrderRefundTest {
                 + " (pay_group_no, tenant_no, entity_no, store_no, user_no, status, currency,"
                 + " pay_amount, goods_amount, admission_kind, customer_kind, caller, identity_revision,"
                 + " client_order_no, paid_at, created_at, updated_at) VALUES (?, 'MAIN', ?, ?, 'U-FR', 'PAID', ?,"
-                + " ?, ?, 'LEGACY_FUNDED', 'USER', 'FOOD', 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,"
-                + " CURRENT_TIMESTAMP)", g, E, S, currency, amount, amount, "C" + id);
+                + " ?, ?, 'LEGACY_FUNDED', 'USER', 'FOOD', 1, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                g, E, S, currency, amount, amount, "C" + id, System.currentTimeMillis());
         jdbc.update("INSERT INTO ord_store_order"
                 + " (store_order_no, pay_group_no, tenant_no, entity_no, store_no, user_no,"
                 + " status, fulfillment, pay_amount, goods_amount, freight_amount, admission_kind,"
