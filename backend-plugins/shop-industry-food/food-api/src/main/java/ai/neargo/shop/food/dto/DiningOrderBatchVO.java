@@ -1,19 +1,41 @@
 package ai.neargo.shop.food.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Restaurant placement outcome; UNKNOWN is not order acceptance or payment success. */
+/**
+ * Restaurant placement outcome; UNKNOWN is not order acceptance or payment success.
+ *
+ * <p>{@code settlementNo} 起的四样只有顾客凭登录身份看自己的先付单时才有，换一台手机也能接着付款、退菜。
+ *
+ * @param settlementNo 最近一张没取消的结帐单
+ * @param confirmationDigest 下单时确认的那份，建结帐单时原样带回
+ * @param payExpiresAt 还没付清时零售订单的付款截止；读不到就没有
+ * @param returnNos 这张单的退菜申请，新的在前
+ */
 public record DiningOrderBatchVO(String batchNo, String storeNo, String checkNo, String cartNo,
         long cartVersion, String quoteNo, String status, String payMode, LocalDate businessDate,
         String orderNo, String subOrderNo, String coreStatus, String currency, Long amountMinor, long version,
         @JsonInclude(JsonInclude.Include.NON_NULL) String tableNo,
-        @JsonInclude(JsonInclude.Include.NON_NULL) List<DiningBatchItemVO> items) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<DiningBatchItemVO> items,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String settlementNo,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String confirmationDigest,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant payExpiresAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<String> returnNos) {
     public DiningOrderBatchVO(String batchNo, String storeNo, String checkNo, String cartNo,
             long cartVersion, String quoteNo, String status, String payMode, LocalDate businessDate,
             String orderNo, String subOrderNo, String coreStatus, String currency, Long amountMinor, long version) {
         this(batchNo, storeNo, checkNo, cartNo, cartVersion, quoteNo, status, payMode, businessDate, orderNo,
                 subOrderNo, coreStatus, currency, amountMinor, version, null, null);
+    }
+
+    public DiningOrderBatchVO(String batchNo, String storeNo, String checkNo, String cartNo,
+            long cartVersion, String quoteNo, String status, String payMode, LocalDate businessDate,
+            String orderNo, String subOrderNo, String coreStatus, String currency, Long amountMinor, long version,
+            String tableNo, List<DiningBatchItemVO> items) {
+        this(batchNo, storeNo, checkNo, cartNo, cartVersion, quoteNo, status, payMode, businessDate, orderNo,
+                subOrderNo, coreStatus, currency, amountMinor, version, tableNo, items, null, null, null, null);
     }
 }

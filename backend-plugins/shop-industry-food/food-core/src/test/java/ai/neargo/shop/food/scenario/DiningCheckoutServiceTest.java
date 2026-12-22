@@ -275,6 +275,22 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                     .containsExactly("STARTED", "CANCELLED");
         });
     }
+    @Test void latestUncancelledSettlementAndTheRetailDeadlineAreReadableWithoutASession() {
+        run(c -> {
+            c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN'");
+            assertThat(c.service.openSettlementNo("E", "A", "BUYER", "ORDER")).isNull();
+            create(c, "FIRST");
+            c.service.cancelClosedUnpaid("E", "A", "ORDER");
+            assertThat(c.service.openSettlementNo("E", "A", "BUYER", "ORDER")).isNull();
+            var second = create(c, "SECOND");
+            assertThat(c.service.openSettlementNo("E", "A", "BUYER", "ORDER")).isEqualTo(second.settlementNo());
+            assertThat(c.service.openSettlementNo("E", "A", "OTHER", "ORDER")).isNull();
+
+            assertThat(c.service.payDeadline("E", "A", "B")).isEqualTo(NOW.plusSeconds(900));
+            when(c.core.get(any(), any())).thenThrow(new IllegalStateException("retail down"));
+            assertThat(c.service.payDeadline("E", "A", "B")).isNull();
+        });
+    }
     @Test void prepaidDineInOnACheckIsNotACustomerSettlement() {
         run(c -> {
             c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN',check_no='CHECK'");

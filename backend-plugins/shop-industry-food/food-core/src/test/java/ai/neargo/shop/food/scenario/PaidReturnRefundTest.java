@@ -575,6 +575,10 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             var ask = new CustomerApplyReq(null, "B", List.of(new CustomerLine("SRC", BigDecimal.ONE)), "太咸");
             var applied = c.returns().customerApply(me, ask, "c1");
             assertThat(c.returns().customerGet(me, applied.returnNo()).status()).isEqualTo("BUSINESS_REQUESTED");
+            var second = c.returns().customerApply(me, ask, "c1-again");
+            assertThat(c.returns().returnNos("E", "S", "B")).as("新的在前")
+                    .containsExactly(second.returnNo(), applied.returnNo());
+            assertThat(c.returns().returnNos("E", "S2", "B")).isEmpty();
             var other = new CartAccess(null, null, "OTHER");
             assertThat(code(() -> c.returns().customerApply(other, ask, "c2"))).isEqualTo(ErrorCode.FORBIDDEN);
             assertThat(code(() -> c.returns().customerGet(other, applied.returnNo()))).isEqualTo(ErrorCode.FORBIDDEN);

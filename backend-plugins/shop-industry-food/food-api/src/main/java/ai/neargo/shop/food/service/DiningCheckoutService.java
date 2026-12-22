@@ -5,6 +5,7 @@ import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.PayDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
+import java.time.Instant;
 
 /** Single full-root checkout through original core payment and inventory owners. */
 public interface DiningCheckoutService {
@@ -23,6 +24,16 @@ public interface DiningCheckoutService {
     DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key);
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningSettlementVO recoverOriginal(String entity, String store, String number);
+
+    /** 顾客这张零售订单最近一张没取消的结帐单；没有回空。归属由调用方核过。 */
+    default String openSettlementNo(String entity, String store, String buyerNo, String paymentRootNo) {
+        return null;
+    }
+
+    /** 先付单在零售的付款截止；没有绑定零售订单、或这时读不到都回空。归属由调用方核过。 */
+    default Instant payDeadline(String entity, String store, String batchNo) {
+        return null;
+    }
 
     /** 零售订单没付就关了：取消这张零售订单名下还在冻结或收款中的顾客结帐单，不再被恢复反复领取；回取消张数。 */
     default int cancelClosedUnpaid(String entity, String store, String paymentRootNo) {
