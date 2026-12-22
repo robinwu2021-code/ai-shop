@@ -32,7 +32,7 @@ class MemberSources {
     /**
      * 这个人是<b>扫这家店的码</b>进来的吗。
      *
-     * <p>用归因域现成的判据，不另开一套：{@code attributedMerchant} 只在来源是
+     * <p>用归因域现成的判据，不另开一套：{@code attributedMerchants} 只在来源是
      * 店铺码、且还在窗口期内时给出商家号。两处各算一遍的话，
      * 「会员来源」与「归因来源」迟早对不上，而两个数看起来都是对的。
      *
@@ -43,7 +43,8 @@ class MemberSources {
             return false;   // 没有账号就没有归因：这一单是人档口径的，不是用户口径的
         }
         var port = attributionPort.getIfAvailable();
-        return port != null && entityNo != null && entityNo.equals(port.attributedMerchant(userNo));
+        // 一个人可以同时归因多家店：看有没有这家，不看最近一家
+        return port != null && entityNo != null && port.attributedMerchants(userNo).contains(entityNo);
     }
 
     void record(MbrMember m, String type, String storeNo, boolean first, long at,

@@ -131,6 +131,21 @@ class MemberEnrollFlowTest {
         assertThat(m.getTotalSpentMinor()).isEqualTo(3300);
     }
 
+    @Test
+    @DisplayName("先扫 A 店再扫 B 店，在 A 店首次下单仍是 SCAN")
+    void scanningAnotherStoreLaterDoesNotHideTheFirstScan() {
+        String p = person();
+        String first = entity();
+        String later = entity();
+        String u = "U-SCAN2-" + seq;
+        attributionService.report(u, new AttributionService.Clue(first, null, null));
+        attributionService.report(u, new AttributionService.Clue(later, null, null));
+
+        memberService.onOrderPaid("SUB-SCAN2" + seq, u, p, first, "ST-1", 3300, System.currentTimeMillis());
+
+        assertThat(memberService.find(first, p).orElseThrow().getSource()).isEqualTo(MbrMember.SOURCE_SCAN);
+    }
+
     /** 没扫过码的人照旧记 ORDER —— 别把所有人都标成扫码来的。 */
     @Test
     @DisplayName("★ 没归因过的人下单入会仍是 ORDER —— 判据要能分开两种人")

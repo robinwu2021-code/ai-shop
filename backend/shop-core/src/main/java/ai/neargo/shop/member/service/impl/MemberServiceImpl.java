@@ -113,7 +113,7 @@ public class MemberServiceImpl implements MemberService {
          * 后果很具体：贴纸带来的人全部算成「下单来的」，那批物料的效果永远是 0，
          * 而商家据此判断还要不要继续印。
          *
-         * 判据用现成的归因，不另开一套：{@code attributedMerchant} 只在
+         * 判据用现成的归因，不另开一套：{@code attributedMerchants} 只在
          * <b>来源是店铺码且还在窗口期内</b>时给出商家号 —— 正是「扫码进来的」。
          */
         boolean byScan = fresh && sources.scannedInto(userNo, entityNo);

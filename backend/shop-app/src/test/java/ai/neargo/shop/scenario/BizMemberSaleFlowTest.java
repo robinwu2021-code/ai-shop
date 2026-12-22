@@ -149,7 +149,7 @@ class BizMemberSaleFlowTest {
         String others = coupon(foreign, PmtCoupon.REDEEM_ORDER, 1, PmtCoupon.SCOPE_ALL, List.of());
         String expired = coupon(entity, PmtCoupon.REDEEM_ORDER, 1, PmtCoupon.SCOPE_ALL, List.of());
         for (String no : List.of(cash, exchange, times, elsewhere, others, expired)) {
-            grants.reward(b.userNo, no, 1, "MS-ACT-" + id);
+            grants.reward(b.userNo, no, 1, "MS-ACT-" + id, no);
         }
         jdbc.update("UPDATE ent_instance SET effective_until='2020-01-01 00:00:00' WHERE user_no=? AND template_version_no IN"
                 + " (SELECT version_no FROM ent_template WHERE template_no=?)", b.userNo, expired);
