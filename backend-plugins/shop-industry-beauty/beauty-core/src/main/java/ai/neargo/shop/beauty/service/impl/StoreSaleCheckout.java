@@ -8,6 +8,7 @@ import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.StoreOrderVO;
 import ai.neargo.shop.beauty.dto.SubmissionTaskVO;
+import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentItem;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
@@ -181,6 +182,7 @@ public final class StoreSaleCheckout {
      *
      * @param customerKind 柜台顾客：{@code USER} 会员（{@code memberNo} 记为订单买家）或临客（没有买家）
      * @param pricing 有值 = 这次送审走试算（TDD-美业接零售试算与记履约）；之后的重放、恢复都只看它
+     * @param benefit 送审时选的活动与券（TDD-行业结账用活动和券 §2.4）；没选为空。金额不冻结，零售按单号只算一次
      */
     public record Frozen(
             int schemaVersion,
@@ -194,7 +196,8 @@ public final class StoreSaleCheckout {
             String customerKind,
             String memberNo,
             List<FrozenTask> tasks,
-            @JsonInclude(JsonInclude.Include.NON_NULL) PricedCheckout.Pricing pricing) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) PricedCheckout.Pricing pricing,
+            @JsonInclude(JsonInclude.Include.NON_NULL) SubmitServicesReq.BenefitChoice benefit) {
         public Frozen {
             tasks = List.copyOf(tasks);
         }
@@ -224,14 +227,16 @@ public final class StoreSaleCheckout {
     /**
      * 事务 1 的最后一步（调用者的行业库事务内）：写送审行，{@code status=BOUND}、交易进度 {@code PLACING}。
      *
+     * @param benefit 选的活动与券；没选为 null
      * @param pricing 走试算的来源；按门店现价建单的为 null
      * @param quote 改价后带来的试算单；没带为 null，建单前自己试算
      */
     public BtyServiceSubmission accept(SubmissionContext ctx, List<FrozenTask> selected, CounterCustomerRef customer,
-            PricedCheckout.Pricing pricing, PricingCheckoutPort.QuoteVO quote) {
+            SubmitServicesReq.BenefitChoice benefit, PricedCheckout.Pricing pricing,
+            PricingCheckoutPort.QuoteVO quote) {
         var frozen = new Frozen(SCHEMA_VERSION, ctx.namespaceHash(), ctx.keyHash(), ctx.realm(), ctx.subjectKind(),
                 ctx.actorNo(), ctx.originalScopeRevision(), ctx.targetScopeRevision(), customer.kind(),
-                customer.memberNo(), selected, pricing);
+                customer.memberNo(), selected, pricing, benefit);
         var row = new BtyServiceSubmission();
         row.setEntityNo(ctx.entityNo());
         row.setStoreNo(ctx.storeNo());
@@ -893,7 +898,7 @@ public final class StoreSaleCheckout {
                     null, item.getDefinitionVersionNo(), item.getQty(), item.getUom(), 0, 0, null,
                     prepayLine(item.getAppointmentItemNo()), null)).toList();
             var frozen = new Frozen(SCHEMA_VERSION, namespace, namespace, CONSUMER, CONSUMER_KIND, buyerUserNo, 0, 0,
-                    CUSTOMER_USER, null, lines, null);
+                    CUSTOMER_USER, null, lines, null, null);
             var inserted = new BtyServiceSubmission();
             inserted.setEntityNo(entity);
             inserted.setStoreNo(store);
@@ -1120,7 +1125,12 @@ public final class StoreSaleCheckout {
                 row.getVersion(), frozen.originalScopeRevision(), frozen.targetScopeRevision(), status, state,
                 taskViews, RECOVERY_ACTION, blocking, state,
                 order == null ? null : new StoreOrderVO(order.storeOrderNo(), order.status(), order.currency(),
-                        order.totalMinor(), order.paidMinor()));
+                        order.totalMinor(), order.paidMinor(), discount(order)));
+    }
+
+    /** 没有优惠的不带这一项 */
+    private static Long discount(IndustryStoreOrderPort.View order) {
+        return order.discountMinor() == null || order.discountMinor() == 0 ? null : order.discountMinor();
     }
 
     /** 预约线上付送审行：还没到店（没有工单）就没有任务；到店后是绑到这一送审的那些任务（按预约项出的行）。 */
@@ -1190,9 +1200,13 @@ public final class StoreSaleCheckout {
             lines.add(new IndustryStoreOrderPort.Line(ref, sku, null, quantity,
                     Math.multiplyExact(price, (long) quantity)));
         });
+        var chosen = frozen.benefit();
+        // 应收没有预先冻结（美业送审时不报价），不带核对金额；算出来多少看返回的门店订单
+        var benefit = chosen == null ? null : new IndustryStoreOrderPort.Benefit(chosen.activityMode(),
+                chosen.activityNos(), chosen.couponNo(), null);
         return new IndustryStoreOrderPort.CreateCommand(entity, store, actor, CALLER, FULFILLMENT,
                 row.getSubmissionNo(), row.getSubmissionNo(), prices.currency(entity), lines, 0, frozen.memberNo(),
-                null);
+                null, benefit);
     }
 
     /**

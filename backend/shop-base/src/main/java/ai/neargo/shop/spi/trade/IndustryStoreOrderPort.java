@@ -1,6 +1,11 @@
 package ai.neargo.shop.spi.trade;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * 行业结帐建门店订单（订单改造 V2，调用链 §2.2 第 3 步）：餐饮后付一桌结帐时把所有加菜合成一张门店订单，美业送审、
@@ -27,20 +32,65 @@ public interface IndustryStoreOrderPort {
      * @param discountMinor 整单优惠（≥ 0）：行合计 − 应收
      * @param memberNo      柜台会员号（可空）：同零售收银，换成会员的 userNo 记为订单买家，不是本店会员回 NOT_FOUND
      * @param buyerUserNo   顾客自己下单（H5）的 userNo（可空）：直接记为订单买家。与 {@code memberNo} 至多给一个
+     * @param benefit       用哪些活动、哪张券（可空 = 都不用）；金额由零售算，{@code discountMinor} 排在它们之后扣
      */
     record CreateCommand(String entityNo, String storeNo, String operatorNo, String caller, String fulfillment,
             String clientOrderNo, String idempotencyKey, String currency, List<Line> lines, long discountMinor,
-            String memberNo, String buyerUserNo) {
+            String memberNo, String buyerUserNo, @JsonInclude(JsonInclude.Include.NON_NULL) Benefit benefit) {
         public CreateCommand {
             lines = lines == null ? List.of() : List.copyOf(lines);
+        }
+
+        /** 不用活动和券 */
+        public CreateCommand(String entityNo, String storeNo, String operatorNo, String caller, String fulfillment,
+                String clientOrderNo, String idempotencyKey, String currency, List<Line> lines, long discountMinor,
+                String memberNo, String buyerUserNo) {
+            this(entityNo, storeNo, operatorNo, caller, fulfillment, clientOrderNo, idempotencyKey, currency, lines,
+                    discountMinor, memberNo, buyerUserNo, null);
         }
 
         /** 没有买家（餐饮整桌结帐） */
         public CreateCommand(String entityNo, String storeNo, String operatorNo, String caller, String fulfillment,
                 String clientOrderNo, String idempotencyKey, String currency, List<Line> lines, long discountMinor) {
             this(entityNo, storeNo, operatorNo, caller, fulfillment, clientOrderNo, idempotencyKey, currency, lines,
-                    discountMinor, null, null);
+                    discountMinor, null, null, null);
         }
+    }
+
+    /**
+     * 这一单怎么用活动和券（TDD-行业结账用活动和券）。活动名额与券在建门店订单的同一事务里占用；付清确认、取消放回、
+     * 整单退完退回都由零售做，行业不用管。
+     *
+     * @param activityMode       {@link #AUTO} 自动带出本店进行中的 / {@link #EXPLICIT} 只用 {@code activityNos} /
+     *                           {@link #NONE} 不用；空 = 有 {@code activityNos} 按点名，没有就不用
+     * @param couponNo           顾客持有的那张券的号；要有买家（会员号或 userNo）
+     * @param expectedTotalMinor 行业冻结的应收（可空）：算出来不一样就回 {@code PRICE_CHANGED}，不建单
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Benefit(String activityMode, List<String> activityNos, String couponNo, Long expectedTotalMinor) {
+        public static final String AUTO = "AUTO";
+        public static final String EXPLICIT = "EXPLICIT";
+        public static final String NONE = "NONE";
+    }
+
+    /** 试算结果：{@code totalMinor = goodsMinor − discounts 合计} */
+    record Quote(long goodsMinor, long totalMinor, List<Discount> discounts) {
+        public Quote {
+            discounts = discounts == null ? List.of() : List.copyOf(discounts);
+        }
+    }
+
+    /**
+     * 一项优惠。
+     *
+     * @param kind  {@link #ACTIVITY} / {@link #COUPON} / {@link #MANUAL}（{@code discountMinor} 那一笔）
+     * @param refNo 活动号 / 券号；整单优惠为空
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Discount(String kind, String refNo, String name, long amountMinor) {
+        public static final String ACTIVITY = "ACTIVITY";
+        public static final String COUPON = "COUPON";
+        public static final String MANUAL = "MANUAL";
     }
 
     /**
@@ -48,9 +98,15 @@ public interface IndustryStoreOrderPort {
      * @param status       AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED（门店销售单的对外状态）
      * @param paidMinor    收进来的合计，退款不减
      * @param refundedMinor 退成的累计；净收 = {@code paidMinor − refundedMinor}
+     * @param discountMinor 整单优惠合计（活动、券、整单优惠）；对方是旧版本时为空
      */
     record View(String storeOrderNo, String clientOrderNo, String status, String currency, long totalMinor,
-            long paidMinor, long refundedMinor) {
+            long paidMinor, long refundedMinor, @JsonInclude(JsonInclude.Include.NON_NULL) Long discountMinor) {
+        public View(String storeOrderNo, String clientOrderNo, String status, String currency, long totalMinor,
+                long paidMinor, long refundedMinor) {
+            this(storeOrderNo, clientOrderNo, status, currency, totalMinor, paidMinor, refundedMinor, null);
+        }
+
         /** 没退过款 */
         public View(String storeOrderNo, String clientOrderNo, String status, String currency, long totalMinor,
                 long paidMinor) {
@@ -67,7 +123,28 @@ public interface IndustryStoreOrderPort {
         public static final String REFUNDED = "REFUNDED";
     }
 
+    /**
+     * 带活动、券建单时的明确拒绝：单没有建成，换个选择可以重来。其余失败（超时、依赖不可用）结果不明，要用同一单号再送。
+     * {@code NOT_FOUND} 是会员或商品已不在本店。
+     */
+    Set<ErrorCode> REFUSALS = Set.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, ErrorCode.COUPON_NOT_APPLICABLE,
+            ErrorCode.PRICE_CHANGED, ErrorCode.STORE_ORDER_TOTAL_INVALID, ErrorCode.CHECKOUT_QUOTE_STALE,
+            ErrorCode.NOT_FOUND);
+
+    /** 内部接口带回的错误码名还原成 {@link #REFUSALS} 里的一个；不认识的为空，由调用方按状态码处理 */
+    static Optional<ErrorCode> refusal(String errorCodeName) {
+        return REFUSALS.stream().filter(code -> code.name().equals(errorCodeName)).findFirst();
+    }
+
     View create(CreateCommand command);
+
+    /**
+     * 只读试算：同一条命令此刻建单会减多少。不落库、不占名额和券。点名的活动或券用不上，与 {@link #create} 一样整笔拒绝。
+     * 没接这一项的实现按「暂不支持」拒绝，行业不能当成没有优惠继续结。
+     */
+    default Quote quote(CreateCommand command) {
+        throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+    }
 
     View get(String entityNo, String storeNo, String storeOrderNo);
 

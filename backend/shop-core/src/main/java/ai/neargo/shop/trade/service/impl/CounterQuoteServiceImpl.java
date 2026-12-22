@@ -1,9 +1,10 @@
 package ai.neargo.shop.trade.service.impl;
 
+import static ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.now;
+
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -15,24 +16,18 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.order.StoreOrderValues;
-import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.policy.QuoteConfirmationDigest;
 import ai.neargo.shop.trade.service.CounterQuoteService;
 import ai.neargo.shop.trade.service.StoreOrderService;
-import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
-import ai.neargo.shop.trade.service.StoreOrderService.Quoted;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
+import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Body;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,9 +42,8 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 柜台试算与带报价号建单（TDD-零售柜台服务端算价 §2）。
  *
- * <p>活动、券各自的主人算各自的：活动走 {@link PosActivityPort#evaluate}（与建单扣量同一段算法），券走
- * {@link CouponPort#allocate}。这里只定顺序（活动 → 券 → 人工）和把结果摊到行上，摊法与建单主干相同
- * （{@link LineShares}），所以报价上的每行应付就是建单后订单行上的实付分摊。
+ * <p>优惠怎么算在 {@link StoreOrderBenefitPricing}（行业结账共用）：活动 → 券 → 人工，摊法与建单主干相同，
+ * 所以报价上的每行应付就是建单后订单行上的实付分摊。这里管门店现价、改价权限和报价的存取。
  *
  * <p>建单不另写一条链：把库里的报价翻成 {@link CreateCmd} 交给 {@link StoreOrderService#create}，活动由它按报价金额
  * 重算扣量、券由它占用、报价由它在同一事务里标成已用。
@@ -57,18 +51,11 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class CounterQuoteServiceImpl implements CounterQuoteService {
     private static final String TENANT = StoreOrderServiceImpl.TENANT;
-    /** 建单时记的活动事实版本：按报价建的单一律留事实，取消时才认得出活动 */
-    private static final int FACTS_VERSION = 1;
-
-    /** 存在 {@code result_snapshot} 里的报价正文；看报价、建单都只读它 */
-    record Body(String memberNo, List<LineView> lines, List<DiscountView> discounts,
-            List<UnavailableView> unavailable) {}
 
     private final PriceQuoteMapper quotes;
     private final GoodsQueryPort goods;
-    private final PosActivityPort activities;
+    private final StoreOrderBenefitPricing pricing;
     private final PosSaleMemberPort members;
-    private final CouponPort coupons;
     private final StoreOrderService orders;
     private final ObjectMapper json;
     private final TransactionTemplate writes;
@@ -80,9 +67,8 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             @Value("${shop.retail.counter.quote-ttl-seconds:300}") long ttlSeconds) {
         this.quotes = quotes;
         this.goods = goods;
-        this.activities = activities;
+        this.pricing = new StoreOrderBenefitPricing(activities, coupons);
         this.members = members;
-        this.coupons = coupons;
         this.orders = orders;
         this.json = json;
         this.writes = new TransactionTemplate(manager);
@@ -100,7 +86,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             long[] unit = new long[n];
             long[] amounts = new long[n];
             var skus = new SkuSnapshot[n];
-            var cart = new ArrayList<PosActivityPort.Line>(n);
+            var cart = new ArrayList<BenefitCart.Item>(n);
             for (int i = 0; i < n; i++) {
                 var line = cmd.lines().get(i);
                 if (OrdItem.LINE_SKU.equals(line.kind())) {
@@ -114,26 +100,15 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                 }
                 amounts[i] = Math.multiplyExact(unit[i], (long) line.quantity());
                 // 与建单主干拼给活动的购物车同形：自订行货号为空串，不参与任何活动
-                cart.add(new PosActivityPort.Line(skus[i] == null ? "" : skus[i].goodsNo(),
-                        skus[i] == null ? null : skus[i].categoryNo(), line.quantity(), unit[i]));
+                cart.add(new BenefitCart.Item(skus[i] == null ? "" : skus[i].goodsNo(),
+                        skus[i] == null ? null : skus[i].categoryNo(), line.quantity(), amounts[i]));
             }
             String userNo = cmd.memberNo() == null ? null
                     : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
-            if (cmd.couponNo() != null && userNo == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-
-            var discounts = new ArrayList<DiscountView>();
-            var unavailable = new ArrayList<UnavailableView>();
-            long[] activityOff = activities(scope, cmd, userNo, cart, amounts, discounts, unavailable);
-            long goodsMinor = Arrays.stream(amounts).reduce(0, Math::addExact);
-            long activityMinor = Arrays.stream(activityOff).sum();
-            long couponMinor = coupon(scope, cmd, userNo, goodsMinor - activityMinor, discounts);
-            long manualMinor = manual(scope, cmd.manual(), goodsMinor - activityMinor - couponMinor, discounts);
-            long receivable = goodsMinor - activityMinor - couponMinor - manualMinor;
-
-            // 每行应付：先扣这一行的活动优惠，剩下的按比例摊券与人工优惠 —— 建单主干同一摊法
-            long[] remaining = new long[n];
-            for (int i = 0; i < n; i++) remaining[i] = amounts[i] - activityOff[i];
-            long[] payable = LineShares.allocate(receivable, remaining);
+            var priced = pricing.price(scope, userNo, cmd.currency(), new BenefitCart(cart),
+                    new StoreOrderBenefitPricing.Choice(cmd.activityMode(), cmd.activityNos(), cmd.couponNo()),
+                    (base, discounts) -> manual(scope, cmd.manual(), base, discounts));
+            long[] payable = priced.payable();
             var lines = new ArrayList<LineView>(n);
             for (int i = 0; i < n; i++) {
                 var line = cmd.lines().get(i);
@@ -141,34 +116,11 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                         line.quantity(), skus[i] == null ? null : skus[i].price(), unit[i], amounts[i],
                         amounts[i] - payable[i], payable[i], line.taxType(), line.storeItemNo()));
             }
-            var body = new Body(cmd.memberNo(), lines, discounts, unavailable);
+            var body = new Body(cmd.memberNo(), lines, priced.discounts(), priced.unavailable());
             String snapshot = json.writeValueAsString(body);
 
-            var row = new OrdPriceQuote();
-            row.setTenantNo(TENANT);
-            row.setQuoteNo(BizKey.next("PQ"));
-            row.setEntityNo(scope.entityNo());
-            row.setStoreNo(scope.storeNo());
-            row.setSubjectNo(userNo);
-            row.setIndustryCode(StoreOrderValues.Caller.RETAIL);
-            row.setSourceSystem(SOURCE_SYSTEM);
-            row.setSourceType(SOURCE_TYPE);
-            row.setSourceNo(cmd.clientOrderNo());
-            row.setChannel(CHANNEL);
-            row.setQuotePhase(PHASE);
-            row.setCurrency(cmd.currency());
-            row.setEngineSpecVersion(ENGINE);
-            row.setSchemaVersion(FACTS_VERSION);
-            row.setResultSnapshot(snapshot);
-            row.setEconomicsHash(CheckoutDigests.hash(String.join("|", cmd.clientOrderNo(), cmd.currency(), snapshot)));
-            row.setGoodsMinor(goodsMinor);
-            row.setActivityDiscountMinor(activityMinor);
-            row.setCouponDiscountMinor(couponMinor);
-            row.setManualDiscountMinor(manualMinor);
-            row.setReceivableMinor(receivable);
-            row.setRemainingDueMinor(receivable);
-            row.setStatus(PriceQuoteStatus.ACTIVE);
-            row.setExpiresAt(now().plusSeconds(ttlSeconds));
+            var row = StoreOrderBenefitPricing.row(scope, StoreOrderValues.Caller.RETAIL, userNo, cmd.clientOrderNo(),
+                    cmd.currency(), priced, snapshot, ttlSeconds);
             writes.executeWithoutResult(tx -> {
                 // 同一端上单号只留一张可用的报价：购物车改了重新试算，上一张不能再拿来建单
                 quotes.update(null, counter(new UpdateWrapper<OrdPriceQuote>(), scope)
@@ -179,90 +131,6 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             });
             return view(row, body);
         });
-    }
-
-    /**
-     * 活动：单品类先（一行至多一个），整单类只在没被单品活动减过的行上算、至多一个（取减得最多的）。
-     * 与建单主干执行活动的顺序和「让出已减的行」同一规矩，所以这里给的金额建单时原样重算得出来。
-     *
-     * @return 每行的活动优惠
-     */
-    private long[] activities(Scope scope, QuoteCmd cmd, String userNo, List<PosActivityPort.Line> cart,
-            long[] amounts, List<DiscountView> discounts, List<UnavailableView> unavailable) {
-        long[] off = new long[cart.size()];
-        String mode = cmd.activityMode() == null ? ACTIVITY_AUTO : cmd.activityMode();
-        if (ACTIVITY_NONE.equals(mode)) return off;
-        boolean explicit = ACTIVITY_EXPLICIT.equals(mode);
-        List<String> candidates = explicit
-                ? (cmd.activityNos() == null ? List.<String>of() : cmd.activityNos().stream().distinct().sorted().toList())
-                : activities.running(TENANT, scope.entityNo(), scope.storeNo());
-        var orderOffers = new ArrayList<String>();
-        for (String no : candidates) {
-            var offer = evaluate(scope, userNo, cmd.currency(), no, cart);
-            if (offer == null) {
-                // 店员点名的活动用不上：整笔报错，不悄悄算一个没有它的价
-                if (explicit) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
-            } else if (offer.orderOffer()) {
-                orderOffers.add(no);
-            } else if (!take(offer, off, amounts, discounts)) {
-                skipped(explicit, no, unavailable);
-            }
-        }
-        var eligible = new ArrayList<>(cart);
-        for (int i = 0; i < off.length; i++) if (off[i] > 0) eligible.set(i, new PosActivityPort.Line("", null, 0, 0));
-        PosActivityPort.Offer best = null;
-        for (String no : orderOffers) {
-            var offer = evaluate(scope, userNo, cmd.currency(), no, eligible);
-            if (offer != null && (best == null || offer.amountMinor() > best.amountMinor())) best = offer;
-        }
-        if (best != null && !take(best, off, amounts, discounts)) best = null;
-        for (String no : orderOffers) {
-            if (best == null || !no.equals(best.activityNo())) skipped(explicit, no, unavailable);
-        }
-        return off;
-    }
-
-    /** 能用但这一单没用上（与已生效的活动不同用）：点名的报错，自动带出的列给收银员看 */
-    private static void skipped(boolean explicit, String activityNo, List<UnavailableView> unavailable) {
-        if (explicit) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
-        unavailable.add(new UnavailableView(DISCOUNT_ACTIVITY, activityNo, REASON_EXCLUSIVE));
-    }
-
-    private PosActivityPort.Offer evaluate(Scope scope, String userNo, String currency, String activityNo,
-            List<PosActivityPort.Line> cart) {
-        try {
-            return activities.evaluate(TENANT, scope.entityNo(), scope.storeNo(), userNo, currency, activityNo, cart);
-        } catch (BizException unavailable) {
-            if (unavailable.errorCode() != ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE) throw unavailable;
-            return null;
-        }
-    }
-
-    /** 把一个活动的优惠摊到行上；碰到已经被别的活动减过的行、或减得比行金额还多，就不用它 */
-    private static boolean take(PosActivityPort.Offer offer, long[] off, long[] amounts, List<DiscountView> discounts) {
-        long[] shares = LineShares.allocate(offer.amountMinor(), offer.weights());
-        for (int i = 0; i < shares.length; i++) {
-            if (shares[i] != 0 && (off[i] != 0 || shares[i] > amounts[i])) return false;
-        }
-        if (Arrays.stream(shares).sum() != offer.amountMinor()) return false;
-        for (int i = 0; i < shares.length; i++) off[i] += shares[i];
-        discounts.add(new DiscountView(DISCOUNT_ACTIVITY, offer.activityNo(), offer.name(), offer.amountMinor()));
-        return true;
-    }
-
-    /**
-     * 券：按活动之后的金额算；只收商家自己出资的券（平台出资的要平台补差，柜台单没有这条结算）。
-     * 券是店员点名的，用不上就整笔报错（券的主人回的也是 {@code COUPON_NOT_APPLICABLE}）。
-     * 求值走 {@link CouponPort#allocate}，与商城下单是同一个只读求值：只算不占，占用在建单时的 {@code markUsed}。
-     */
-    private long coupon(Scope scope, QuoteCmd cmd, String userNo, long base, List<DiscountView> discounts) {
-        if (cmd.couponNo() == null) return 0;
-        var allocation = coupons.allocate(userNo, cmd.couponNo(),
-                List.of(new CouponPort.MerchantAmount(scope.entityNo(), base, scope.storeNo())));
-        if (!allocation.byMerchant() || allocation.totalDiscount() <= 0 || allocation.totalDiscount() > base)
-            throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
-        discounts.add(new DiscountView(DISCOUNT_COUPON, cmd.couponNo(), allocation.title(), allocation.totalDiscount()));
-        return allocation.totalDiscount();
     }
 
     /** 整单人工优惠：在活动与券之后的金额上算；按比例时实付四舍五入到最小货币单位 */
@@ -326,27 +194,13 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             if (!StoreOrderServiceImpl.sellsHere(scope, sku) || sku.price() != line.listPriceMinor())
                 throw BizException.of(ErrorCode.PRICE_CHANGED);
         }
-        String couponNo = null;
-        var adjustments = new ArrayList<AdjustmentCmd>();
-        for (var discount : body.discounts()) {
-            switch (discount.kind()) {
-                case DISCOUNT_ACTIVITY -> adjustments.add(new AdjustmentCmd(StoreOrderService.ADJUSTMENT_ACTIVITY,
-                        discount.name(), -discount.amountMinor(), discount.refNo()));
-                case DISCOUNT_COUPON -> {
-                    couponNo = discount.refNo();
-                    adjustments.add(new AdjustmentCmd(StoreOrderService.ADJUSTMENT_COUPON, discount.name(),
-                            -discount.amountMinor()));
-                }
-                default -> adjustments.add(new AdjustmentCmd(StoreOrderService.ADJUSTMENT_DISCOUNT, discount.name(),
-                        -discount.amountMinor()));
-            }
-        }
         return orders.create(scope, new CreateCmd(cmd.idempotencyKey(), cmd.clientOrderNo(), CHANNEL,
                 row.getCurrency(), body.lines().stream().map(l -> new StoreOrderService.LineCmd(l.kind(), l.skuNo(),
                         l.quantity(), l.unitPriceMinor(), l.name(), l.taxType(), l.storeItemNo())).toList(),
-                adjustments, cmd.buyer(), cmd.invoiceTiming(), FACTS_VERSION, body.memberNo(),
+                StoreOrderBenefitPricing.adjustments(body.discounts()), cmd.buyer(), cmd.invoiceTiming(),
+                StoreOrderBenefitPricing.FACTS_VERSION, body.memberNo(),
                 cmd.replacesStoreOrderNo(), StoreOrderService.Source.RETAIL, cmd.remark(),
-                new Quoted(row.getQuoteNo(), couponNo)));
+                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), body.discounts())));
     }
 
     /** 行数、顺序、种类、货号、件数、成交单价都要与报价一致 */
@@ -372,10 +226,6 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             W wrapper, Scope scope) {
         return wrapper.eq("tenant_no", TENANT).eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
                 .eq("source_type", SOURCE_TYPE).eq("deleted", 0);
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 
     private static <T> T unscoped(Supplier<T> action) {

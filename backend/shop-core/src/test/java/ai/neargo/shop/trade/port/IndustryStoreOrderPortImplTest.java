@@ -4,11 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line;
+import ai.neargo.shop.trade.service.IndustryBenefitOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -20,7 +24,8 @@ import org.mockito.ArgumentCaptor;
 class IndustryStoreOrderPortImplTest {
 
     private final StoreOrderService orders = mock(StoreOrderService.class);
-    private final IndustryStoreOrderPortImpl port = new IndustryStoreOrderPortImpl(orders);
+    private final IndustryBenefitOrderService benefits = mock(IndustryBenefitOrderService.class);
+    private final IndustryStoreOrderPortImpl port = new IndustryStoreOrderPortImpl(orders, benefits);
 
     private static StoreSaleView view(String status) {
         return new StoreSaleView("OS1", "BTSU-1", status, "TWD", 80000, 80000, 30000, null, List.of(), null, List.of(), "NORMAL", null);
@@ -58,6 +63,33 @@ class IndustryStoreOrderPortImplTest {
                  "lines":[{"sourceBatchNo":"B1","skuNo":null,"name":"其他","quantity":1,"amountMinor":100}],
                  "discountMinor":0}""", CreateCommand.class);
         assertThat(wire).isEqualTo(food);
+    }
+
+    /** 不带活动、券的走原来的建单，优惠服务碰都不碰；整单优惠照旧是一条 DISCOUNT */
+    @Test
+    void commandsWithoutBenefitKeepTheOldPath() {
+        when(orders.create(any(), any())).thenReturn(view("AWAITING_PAYMENT"));
+        port.create(new CreateCommand("E1", "S1", "U1", "FOOD", "DINE_IN", "FSET-1", "K1", "TWD",
+                List.of(new Line("B1", "SKU-A", null, 3, 1000)), 100));
+        var cmd = ArgumentCaptor.forClass(StoreOrderService.CreateCmd.class);
+        verify(orders).create(any(), cmd.capture());
+        assertThat(cmd.getValue().quoted()).isNull();
+        assertThat(cmd.getValue().activityFactsVersion()).isNull();
+        assertThat(cmd.getValue().adjustments()).containsExactly(
+                new StoreOrderService.AdjustmentCmd("DISCOUNT", "整单优惠", -100));
+        verifyNoInteractions(benefits);
+    }
+
+    @Test
+    void commandsWithBenefitArePricedByRetail() {
+        var benefit = new Benefit(Benefit.EXPLICIT, List.of("A1"), "CP-1", 900L);
+        when(benefits.create(any(), any(), eq(benefit))).thenReturn(view("AWAITING_PAYMENT"));
+        var command = new CreateCommand("E1", "S1", "U1", "FOOD", "DINE_IN", "FSET-1", "K1", "TWD",
+                List.of(new Line("B1", "SKU-A", null, 3, 1000)), 100, "M-9", null, benefit);
+        port.create(command);
+        port.quote(command);
+        verify(orders, never()).create(any(), any());
+        verify(benefits).quote(any(), any(), eq(benefit));
     }
 
     /** 部分退款后行业要能算净收 */

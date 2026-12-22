@@ -191,7 +191,8 @@ class IndustryServiceOrderMysqlTest {
         mall = mall();
         ReflectionTestUtils.setField(storeOrders, "unpaidCloser",
                 new StaticListableBeanFactory(Map.of("orders", mall)).getBeanProvider(OrderService.class));
-        store = new ai.neargo.shop.trade.port.IndustryStoreOrderPortImpl(storeOrders);
+        store = new ai.neargo.shop.trade.port.IndustryStoreOrderPortImpl(storeOrders,
+                mock(ai.neargo.shop.trade.service.IndustryBenefitOrderService.class));
         orders.unpaidCloser(new StaticListableBeanFactory(Map.of("orders", mall)).getBeanProvider(OrderService.class));
     }
 
