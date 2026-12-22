@@ -14,12 +14,6 @@
 ① GET /biz/brand/commands
 ① GET /biz/brand/legal-entity-candidates
 ① GET /biz/brand/legal-entity/commands
-① GET /biz/brand/marketing/activities
-① GET /biz/brand/marketing/commands
-① GET /biz/brand/marketing/cost-rules
-① GET /biz/brand/marketing/cost-statements
-① GET /biz/brand/marketing/coupon-issues
-① GET /biz/brand/marketing/coupons
 ① GET /biz/brand/stored-value/activities
 ① GET /biz/brand/stored-value/activity-presets
 ① GET /biz/brand/stored-value/activity-schedules
@@ -473,7 +467,6 @@
 ① POST /biz/auth/manager-grants
 ① POST /biz/auth/manager-grants/offline
 ① POST /biz/auth/pos-pin/recovery/challenges
-① POST /biz/brand/marketing/commands
 ① POST /biz/brand/status-changes
 ① POST /biz/brand/stored-value/activities
 ① POST /biz/brand/stored-value/activity/checks
@@ -1172,7 +1165,6 @@
 ② POST /biz/auth/pos-pin/recovery/challenges
 ② POST /biz/auth/staff-login
 ② POST /biz/auth/verify-password
-② POST /biz/brand/marketing/commands
 ② POST /biz/brand/status-changes
 ② POST /biz/brand/stored-value/activities
 ② POST /biz/brand/stored-value/activity/checks
@@ -1930,13 +1922,6 @@
 ③ GET /biz/brand/audit-events
 ③ GET /biz/brand/commands
 ③ GET /biz/brand/legal-entity-candidates
-③ GET /biz/brand/marketing/activities
-③ GET /biz/brand/marketing/commands
-③ GET /biz/brand/marketing/context
-③ GET /biz/brand/marketing/cost-rules
-③ GET /biz/brand/marketing/cost-statements
-③ GET /biz/brand/marketing/coupon-issues
-③ GET /biz/brand/marketing/coupons
 ③ GET /biz/brand/stored-value/activities
 ③ GET /biz/brand/stored-value/activity
 ③ GET /biz/brand/stored-value/activity-context
@@ -2031,7 +2016,6 @@
 ③ GET /biz/store/stored-value/issuers
 ③ GET /biz/store/stored-value/recharge-options
 ③ GET /biz/store/stored-value/store-summary
-③ POST /biz/brand/marketing/commands
 ③ POST /biz/brand/status-changes
 ③ POST /biz/brand/stored-value/activities
 ③ POST /biz/brand/stored-value/activity/checks

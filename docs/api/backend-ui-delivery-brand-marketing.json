@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "会员营销任务 接口-10：品牌命令按动作拆成固定地址，目前没有前端接入，哪一端做还没定。",
+  "plan": "docs/technical/TDD-会员营销通用能力-品牌与到期提醒.md",
+  "contract": "docs/api/brand-marketing.openapi.json",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/brand-marketing/context",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/brand-marketing/activity/list",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/brand-marketing/coupon/list",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/brand-marketing/coupon-issue/list",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/brand-marketing/cost-rule/list",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/brand-marketing/cost-statement/list",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/brand-marketing/command/get",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/activity/update",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/activity/publish",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/activity/pause",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/coupon/create",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/coupon/publish",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/coupon/pause",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/coupon-issue/preview",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/coupon-issue/create",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/cost-rule/create",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/cost-rule/publish",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/cost-statement/generate",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/cost-statement/confirm",
+      "task": "会员营销 接口-10"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand-marketing/cost-statement/cancel",
+      "task": "会员营销 接口-10"
+    }
+  ]
+}

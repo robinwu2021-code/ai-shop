@@ -7,6 +7,7 @@ import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
 import ai.neargo.shop.promotion.dto.ActivityActor;
+import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.spi.entitlement.ContractChecks;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
 import java.util.List;
@@ -23,10 +24,11 @@ public class BrandPromotionAuthority {
     private final ManagementRepository db;
     private final ManagementScopeService scopes;
     private final BrandPromotionScopePort organization;
+    private final MarketingCurrency currencies;
 
     public BrandPromotionAuthority(ManagementRepository db, ManagementScopeService scopes,
-            BrandPromotionScopePort organization) {
-        this.db = db; this.scopes = scopes; this.organization = organization;
+            BrandPromotionScopePort organization, MarketingCurrency currencies) {
+        this.db = db; this.scopes = scopes; this.organization = organization; this.currencies = currencies;
     }
 
     public ActivityActor context(Actor actor, String management, String brand) {
@@ -38,6 +40,11 @@ public class BrandPromotionAuthority {
     public boolean canParticipate(Actor actor, String management, String store, String entity) {
         return scopes.ownerAccounts(actor).stream().anyMatch(a -> entity.equals(str(a, "entity_no")))
                 || scopes.can(actor, management, "STORE", store, "promotion.participate");
+    }
+
+    /** 优惠由出资主体和门店主体分摊，两边币种一样才分得了 */
+    public boolean sameCurrency(String issuerEntity, String storeEntity) {
+        return currencies.of(issuerEntity).equals(currencies.of(storeEntity));
     }
 
     public ActivityActor resolve(Actor actor, String management, String brand, String permission) {
@@ -96,7 +103,9 @@ public class BrandPromotionAuthority {
         requireEntity(actor, management, context.entityNo(), "promotion.cost.authorize");
         var facts = organization.find(actor.tenantNo(), management, brand, context.entityNo());
         for (var store : facts.stores()) if (storeNos.contains(store.storeNo())) {
-            if (!"CN".equals(store.market())) throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
+            if (!sameCurrency(context.entityNo(), store.entityNo())) {
+                throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
+            }
             boolean owns = scopes.ownerAccounts(actor).stream()
                     .anyMatch(a -> store.entityNo().equals(str(a, "entity_no")));
             if (!owns && !scopes.can(actor, management, "STORE", store.storeNo(), "promotion.participate")) {

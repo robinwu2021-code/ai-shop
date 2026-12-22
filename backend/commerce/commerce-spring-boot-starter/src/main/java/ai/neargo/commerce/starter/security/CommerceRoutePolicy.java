@@ -171,8 +171,9 @@ public final class CommerceRoutePolicy {
             HostRoute.of("GET,POST", "/biz/management/stores/" + ID + "/stored-value/issuer"),
             HostRoute.of("POST", "/biz/management/stores/" + ID + "/stored-value/issuer/access-refresh"),
             HostRoute.of("POST", "/biz/management/stores/" + ID + "/stored-value/issuer/prepare"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/marketing/(?:context|activities|coupons|coupon-issues|cost-rules|cost-statements|commands)"),
-            HostRoute.of("POST", "/biz/management/brands/" + ID + "/marketing/commands"),
+            HostRoute.of("GET", "/biz/brand-marketing/(?:context|command/get|(?:activity|coupon|coupon-issue|cost-rule|cost-statement)/list)"),
+            HostRoute.of("POST", "/biz/brand-marketing/(?:activity/(?:update|publish|pause)|coupon/(?:create|publish|pause)"
+                    + "|coupon-issue/(?:preview|create)|cost-rule/(?:create|publish)|cost-statement/(?:generate|confirm|cancel))"),
             // 品牌与连锁（n_base 四域 WP2，用户 2026-12-02 定）：作用域与对象编号不进路径。列表复数、单个对象单数；
             // 品牌号走查询串 / 请求体，当前连锁走 X-Chain-No / X-Store-No，入退连锁的门店走 X-Store-No。
             // 写操作一律 POST（TDD-零售接口方法合规）：PUT、PATCH、DELETE 的 POST 写法，与旧写法同一判法，旧写法切换后删

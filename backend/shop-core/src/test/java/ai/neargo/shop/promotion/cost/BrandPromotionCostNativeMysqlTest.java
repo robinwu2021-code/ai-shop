@@ -18,6 +18,7 @@ import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.SaveRule;
 import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.mapper.PmtCommandDedupMapper;
 import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
+import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.refund.model.RefundLine;
@@ -50,16 +51,16 @@ class BrandPromotionCostNativeMysqlTest {
         // A current cross-entity member has a legitimate empty financial history before first publication.
         assertThat(f.cost.list(f.actor,"E2")).isEmpty();
         assertThatThrownBy(()->f.cost.list(f.actor,"FOREIGN")).isInstanceOf(BizException.class);
-        var draft=f.run(()->f.cost.saveRule(f.actor,new SaveRule("first","CNY",3300,6700),"rule-save"));
+        var draft=f.run(()->f.cost.saveRule(f.actor,new SaveRule("first",3300,6700),"rule-save"));
         assertThatThrownBy(()->f.cost.validate(f.actor,draft.ruleVersionNo(),List.of("S2")))
                 .isInstanceOf(BizException.class);
         var rule=f.run(()->f.cost.publishRule(f.actor,draft.ruleVersionNo(),0,"rule-publish"));
         f.run(()->{f.cost.freeze(f.actor,rule.ruleVersionNo(),"ACTIVITY","A1","AV1",List.of("S2"));return null;});
         f.run(()->{f.cost.freeze(f.actor,rule.ruleVersionNo(),"ACTIVITY","A1","AV1",List.of("S2"));return null;});
-        f.db.update("INSERT INTO ord_pay_group VALUES('MAIN','O1','CNY',NULL)");
+        f.db.update("INSERT INTO ord_pay_group VALUES('MAIN','O1','TWD',NULL)");
         f.db.update("INSERT INTO ord_item VALUES(1,'MAIN','SUB1',3,900,0)");
         f.run(()->{f.cost.captureActivity(new ActivityFact("MAIN","AP1","A1","AV1","O1","SUB1","E2","S2",101));return null;});
-        var period=new GenerateStatement("CNY",Instant.now().plusSeconds(600));
+        var period=new GenerateStatement(null,Instant.now().plusSeconds(600));
         assertThatThrownBy(()->f.run(()->f.cost.generate(f.actor,"HQ",period,"unpaid")))
                 .isInstanceOf(BizException.class);
         assertThat(f.db.queryForObject("SELECT COUNT(*) FROM pmt_brand_cost_fact",Long.class)).isZero();
@@ -75,7 +76,7 @@ class BrandPromotionCostNativeMysqlTest {
         assertThat(f.run(()->f.cost.generate(f.actor,"HQ",period,"hq-generate"))).isEqualTo(hq);
         assertThatThrownBy(()->f.cost.get(f.actor,"E2",hq.statementNo())).isInstanceOf(BizException.class);
 
-        var next=f.run(()->f.cost.saveRule(f.actor,new SaveRule("new","CNY",10000,0),"rule-next"));
+        var next=f.run(()->f.cost.saveRule(f.actor,new SaveRule("new",10000,0),"rule-next"));
         f.run(()->f.cost.publishRule(f.actor,next.ruleVersionNo(),0,"next-publish"));
         f.refund("R1",1,Instant.now().toEpochMilli());
         var adjustment=f.run(()->f.cost.generate(f.actor,"HQ",period,"refund-1"));
@@ -128,15 +129,46 @@ class BrandPromotionCostNativeMysqlTest {
     /** 柜台单没有合并支付单：币种和付款时间在门店订单上，照样进对账单 */
     @Test void counterOrderWithoutPayGroupIsBilledFromTheStoreOrder() throws Exception {
         var f=new Fixture();
-        var draft=f.run(()->f.cost.saveRule(f.actor,new SaveRule("counter","CNY",3300,6700),"rule-save"));
+        var draft=f.run(()->f.cost.saveRule(f.actor,new SaveRule("counter",3300,6700),"rule-save"));
         var rule=f.run(()->f.cost.publishRule(f.actor,draft.ruleVersionNo(),0,"rule-publish"));
         f.run(()->{f.cost.freeze(f.actor,rule.ruleVersionNo(),"ACTIVITY","A1","AV1",List.of("S2"));return null;});
-        f.db.update("INSERT INTO ord_store_order VALUES('MAIN','SO1',NULL,'CNY',?)",Instant.now().minusSeconds(60).toEpochMilli());
+        f.db.update("INSERT INTO ord_store_order VALUES('MAIN','SO1',NULL,'TWD',?)",Instant.now().minusSeconds(60).toEpochMilli());
         f.db.update("INSERT INTO ord_item VALUES(1,'MAIN','SO1',1,900,0)");
         f.run(()->{f.cost.captureActivity(new ActivityFact("MAIN","USE1","A1","AV1","SO1","SO1","E2","S2",100));return null;});
-        f.run(()->f.cost.generate(f.actor,"HQ",new GenerateStatement("CNY",Instant.now().plusSeconds(600)),"counter-paid"));
+        f.run(()->f.cost.generate(f.actor,"HQ",new GenerateStatement(null,Instant.now().plusSeconds(600)),"counter-paid"));
         assertThat(f.db.queryForObject("SELECT SUM(amount_minor) FROM pmt_brand_cost_fact WHERE event_kind='PAID'",Long.class))
                 .isEqualTo(100L);
+    }
+
+    /** 以前发布的规则、快照标 CNY：TWD 订单照样记账、按 TWD 出账；真用 CNY 付的旧订单单独一张 */
+    @Test void legacyCnyRuleAndSnapshotStillBillByTheCurrencyActuallyPaid() throws Exception {
+        var f=new Fixture();
+        var draft=f.run(()->f.cost.saveRule(f.actor,new SaveRule("legacy",3300,6700),"rule-save"));
+        assertThat(draft.currency()).isEqualTo("TWD");
+        f.db.update("UPDATE pmt_brand_cost_rule SET currency='CNY'");
+        var rule=f.run(()->f.cost.publishRule(f.actor,draft.ruleVersionNo(),0,"rule-publish"));
+        assertThat(rule.currency()).isEqualTo("CNY");
+        f.run(()->{f.cost.freeze(f.actor,rule.ruleVersionNo(),"ACTIVITY","A1","AV1",List.of("S2"));return null;});
+        assertThat(f.db.queryForObject("SELECT currency FROM pmt_brand_cost_snapshot",String.class)).isEqualTo("TWD");
+        f.db.update("UPDATE pmt_brand_cost_snapshot SET currency='CNY'");
+        long paid=Instant.now().minusSeconds(60).toEpochMilli();
+        f.db.update("INSERT INTO ord_store_order VALUES('MAIN','OLD',NULL,'CNY',?),('MAIN','NEW',NULL,'TWD',?)",paid,paid);
+        f.db.update("INSERT INTO ord_item VALUES(1,'MAIN','OLD',1,900,0),(2,'MAIN','NEW',1,900,0)");
+        f.run(()->{f.cost.captureActivity(new ActivityFact("MAIN","U1","A1","AV1","OLD","OLD","E2","S2",100));return null;});
+        f.run(()->{f.cost.captureActivity(new ActivityFact("MAIN","U2","A1","AV1","NEW","NEW","E2","S2",200));return null;});
+
+        var through=Instant.now();
+        var current=f.run(()->f.cost.generate(f.actor,"HQ",new GenerateStatement(null,through),"twd"));
+        assertThat(current.currency()).isEqualTo("TWD");
+        assertThat(current.totalMinor()).isEqualTo(66);
+        assertThat(current.facts()).singleElement().extracting(x->x.orderNo()).isEqualTo("NEW");
+        var legacy=f.run(()->f.cost.generate(f.actor,"HQ",new GenerateStatement("CNY",through),"cny"));
+        assertThat(legacy.currency()).isEqualTo("CNY");
+        assertThat(legacy.totalMinor()).isEqualTo(33);
+        assertThat(f.run(()->f.cost.confirm(f.actor,"HQ",legacy.statementNo(),new RevisionCommand(0),"confirm")).status())
+                .isEqualTo("CONFIRMED");
+        assertThatThrownBy(()->f.run(()->f.cost.generate(f.actor,"HQ",new GenerateStatement("USD",through),"usd")))
+                .isInstanceOf(BizException.class);
     }
 
     private static class Fixture {
@@ -145,6 +177,7 @@ class BrandPromotionCostNativeMysqlTest {
         final TransactionTemplate tx;
         final BrandPromotionCostServiceImpl cost;
         final RefundQuantityFactsPortImpl refunds;
+        final MarketingCurrency currencies=mock(MarketingCurrency.class);
         /** 退款执行的真源在设计表日志里（CanonicalRefundExecutionJournal）；这里只供已成功的执行。 */
         final List<OrdRefundExecution> executions=new ArrayList<>();
         final ActivityActor actor=new ActivityActor("MAIN","HQ","ACTOR",Set.of("S2"),"M1","B1");
@@ -171,6 +204,7 @@ class BrandPromotionCostNativeMysqlTest {
             var organization=mock(BrandPromotionScopePort.class);
             when(organization.find("MAIN","M1","B1","HQ")).thenReturn(new BrandPromotionScopePort.Brand("M1","B1",
                     "HQ",1,1,List.of(new BrandPromotionScopePort.Store("S2","E2",1,"BIND",1,"CN"))));
+            when(currencies.of("HQ")).thenReturn("TWD");
             var journal=mock(CanonicalRefundExecutionJournal.class);
             when(journal.succeeded(any(),any(),anyLong(),any())).thenAnswer(call->executions.stream()
                     .filter(row->row.getSubOrderNo().equals(call.getArgument(1))
@@ -179,7 +213,7 @@ class BrandPromotionCostNativeMysqlTest {
                     .toList());
             refunds=new RefundQuantityFactsPortImpl(json,journal);
             cost=new BrandPromotionCostServiceImpl(manager,organization,new ActivityCommandDeduplicator(mapper,json),json,
-                    refunds);
+                    refunds,currencies);
         }
         <T>T run(Supplier<T> action) { return tx.execute(status->action.get()); }
         void refund(String no,int qty,long at) {

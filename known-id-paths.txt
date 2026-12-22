@@ -107,7 +107,6 @@
 /biz/invoices/{invoiceNo}/revocation
 /biz/invoices/{invoiceNo}/timeline
 /biz/invoices/{invoiceNo}/void
-/biz/management/brands/{brandNo}/marketing
 /biz/management/brands/{brandNo}/stored-value/activities
 /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}
 /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/checks
