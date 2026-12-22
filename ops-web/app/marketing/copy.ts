@@ -525,8 +525,8 @@ const en: typeof zh = {
   colRange: "Runs",
   colScope: "Applies to",
   scopeAllGoods: "All products",
-  scopeGoodsCount: "{n} products",
-  scopeCategoryCount: "{n} categories",
+  scopeGoodsCount: "Products: {n}",
+  scopeCategoryCount: "Categories: {n}",
 
   colSlotNo: "Slot no.",
   colTitle: "Title",
