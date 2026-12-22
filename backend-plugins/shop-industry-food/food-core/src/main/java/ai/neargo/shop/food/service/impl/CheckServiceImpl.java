@@ -688,17 +688,14 @@ public class CheckServiceImpl implements CheckService {
                 partySize,
                 expectedVersion != null,
                 () -> {
-                    var check = find(entity, store, number, false);
                     if (expectedVersion == null) return;
+                    if (businessGuard != null) businessGuard.admitTableChange(entity, store, number, true);
+                    var check = find(entity, store, number, false);
                     if (check.getVersion() != expectedVersion.longValue()
                             || !"OPEN".equals(check.getStatus())
                             || !"OPEN".equals(check.getServiceState()))
                         throw BizException.of(ErrorCode.CONFLICT);
                     noTrade(check);
-                    if (businessGuard != null) {
-                        businessGuard.assertMutable(entity, store, number);
-                        businessGuard.assertPartyMutable(entity, store, number);
-                    }
                     before.set(view(check));
                     beforeSeats.set(seatViews(check));
                 });
@@ -785,8 +782,9 @@ public class CheckServiceImpl implements CheckService {
                 entity,
                 operationNo,
                 () -> {
+                    // 先问再读：放行之后读到的版本才作数。
+                    if (businessGuard != null) businessGuard.admitTableChange(entity, store, number, false);
                     var check = find(entity, store, number, false);
-                    if (businessGuard != null) businessGuard.assertMutable(entity, store, number);
                     if (check.getVersion() != req.version()
                             || !"OPEN".equals(check.getStatus())
                             || !"OPEN".equals(check.getServiceState()))
@@ -913,8 +911,9 @@ public class CheckServiceImpl implements CheckService {
                 entity,
                 operationNo,
                 () -> {
+                    // 先问再读：放行之后读到的版本才作数。
+                    if (businessGuard != null) businessGuard.admitTableChange(entity, store, number, false);
                     var check = find(entity, store, number, false);
-                    if (businessGuard != null) businessGuard.assertMutable(entity, store, number);
                     if (check.getVersion() != version) throw BizException.of(ErrorCode.CONFLICT);
                     movable(check);
                     before.set(view(check));
