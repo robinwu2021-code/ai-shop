@@ -99,6 +99,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     /** 门店当前设定里和入桌有关的部分；门店还没有设定时按原来的行为（等店员确认、不许顾客开台）。 */
     private record Seating(String scene,boolean autoJoin,boolean guestOpens) {
         boolean postpay() { return "POSTPAY".equals(scene); }
+        boolean prepay() { return "PREPAY".equals(scene); }
     }
     private Seating seating(String entity,String store) {
         var service=policies.get();
@@ -252,6 +253,8 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                     session.setTableNo(target.tableNo());session.setSessionNo(BizKey.next("FGSS"));session.setBuyerNo(buyer);
                     String access=randomToken("fs_");session.setTokenHash(hash(access));session.setExpiresAt(local(end));
                     session.setScope("[\"TABLE_MENU\"]");session.setVersion(0L);
+                    // 先付后吃不建预点单：同桌扫码的人共用一辆挂在桌上的车（TDD-餐饮先付堂食 §2.1）。
+                    if(seating.prepay()) session.setScope("[\"TABLE_MENU\",\"TABLE_CART\"]");
                     if(seating.postpay()) {
                         // 只读不锁：读完后预点单被关，挂上去的会话使用时会被拒，关单事件也会撤它。
                         var open=openChecksAt(entity,store,target.tableNo());
@@ -376,6 +379,23 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                 }).operation().resultRef());
     }
     /** 桌空出来（清台、换台后）：还没挂到预点单的会话不能再留着等下一桌客人用。 */
+    @Override public List<String> tableCartSessions(String entity,String store,String tableNo) {
+        id(entity);id(store);id(tableNo);
+        var now=LocalDateTime.ofInstant(Instant.now(),ZoneOffset.UTC);
+        return DataScopeContext.executeWithoutScope(() -> sessions.selectList(Wrappers.<FnbGuestSession>lambdaQuery()
+                        .eq(FnbGuestSession::getEntityNo,entity).eq(FnbGuestSession::getStoreNo,store)
+                        .eq(FnbGuestSession::getTableNo,tableNo).isNull(FnbGuestSession::getCheckNo)
+                        .isNull(FnbGuestSession::getRevokedAt).gt(FnbGuestSession::getExpiresAt,now)))
+                .stream().filter(row -> hasTableCart(row.getScope())).map(FnbGuestSession::getSessionNo).toList();
+    }
+    private static boolean hasTableCart(String scope) {
+        if(scope==null) return false;
+        var tree=JSON.readTree(scope);
+        // 有的库把 JSON 列读回成带引号的字符串，再解一层
+        if(tree.isString()) tree=JSON.readTree(tree.asString());
+        for(var node:tree) if("TABLE_CART".equals(node.asString())) return true;
+        return false;
+    }
     @Override public int revokeUnseatedSessions(String entity,String store,String tableNo,String actor) {
         id(entity);id(store);id(tableNo);
         return revoked(entity,store,null,tableNo,() -> sessions.update(null,

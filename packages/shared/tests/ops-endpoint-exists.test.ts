@@ -16,6 +16,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { realEndpoint } from "../../../scripts/lib/noid-paths.mjs";
 import { backendModules } from "./backend-modules";
 
 const ROOT = join(import.meta.dirname, "../../..");
@@ -134,7 +135,9 @@ function opsWebCalls(): Set<string> {
     const src = readFileSync(join(dir, f), "utf8");
     for (const m of src.matchAll(/client\.(get|post|put|del)\(\s*[`"]([^`"]+)/g)) {
       const path = m[2]!;
-      if (path.startsWith("/ops/")) out.add(`${m[1]!.toUpperCase()} ${normalize(path)}`);
+      if (!path.startsWith("/ops/")) continue;
+      const real = realEndpoint(m[1]!, path);
+      out.add(`${real.method} ${normalize(real.path)}`);
     }
   }
   return out;

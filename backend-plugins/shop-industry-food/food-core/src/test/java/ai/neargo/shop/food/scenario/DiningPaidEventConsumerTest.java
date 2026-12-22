@@ -60,6 +60,8 @@ class DiningPaidEventConsumerTest {
         when(provider.getIfAvailable()).thenReturn(local);
         consumer.consume(storeOrderPaid("FOOD"));
         verify(local).recoverPaid("E", "SO");
+        // 先付堂食当面收付清（M11 第 5 步）：同一事件受理对应的待付批次
+        verify(local).reconcileStoreOrder("E", "SO", null);
         consumer.consume(storeOrderPaid("RETAIL"));
         verifyNoMoreInteractions(local);
     }
@@ -72,6 +74,8 @@ class DiningPaidEventConsumerTest {
         food.setEventType("STORE_ORDER_CANCELLED");
         consumer.consume(food);
         verify(local).recoverPaid("E", "SO");
+        // 先付堂食没付就关单：同一事件立刻作废对应批次（M11 第 3a 步），关单原因带过去分撤单与超时
+        verify(local).reconcileStoreOrder("E", "SO", null);
         var retail = storeOrderPaid("RETAIL");
         retail.setEventType("STORE_ORDER_CANCELLED");
         consumer.consume(retail);

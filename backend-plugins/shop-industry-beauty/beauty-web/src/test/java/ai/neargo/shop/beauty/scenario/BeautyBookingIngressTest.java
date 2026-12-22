@@ -82,18 +82,18 @@ class BeautyBookingIngressTest {
         var mvc = MockMvcBuilders.standaloneSetup(new MpAppointmentController(
                 beans.getBeanProvider(AppointmentService.class))).setControllerAdvice(new
                         GlobalExceptionHandler()).build();
-        String path = "/mp/x/beauty/appointments/BTAP1/payments";
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+        String path = "/mp/x/beauty/appointment/payments";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).contentType("application/json").content("{\"appointmentNo\":\"BTAP1\"}")
                 .header("Idempotency-Key", "K1")).andExpect(status().isUnauthorized());
         DelegatedIdentityContext.call(identity(LoginUser.merchant("M", "m")), () -> {
-            try { mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+            try { mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).contentType("application/json").content("{\"appointmentNo\":\"BTAP1\"}")
                     .header("Idempotency-Key", "K1")).andExpect(jsonPath("$.code").value(10403)); }
             catch (Exception e) { throw new RuntimeException(e); }
             return null;
         });
         verifyNoInteractions(appointments);
         DelegatedIdentityContext.call(identity(LoginUser.consumer("C", "c")), () -> {
-            try { mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+            try { mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).contentType("application/json").content("{\"appointmentNo\":\"BTAP1\"}")
                     .header("Idempotency-Key", "K1")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.storeOrderNo").value("SO1"))
                     .andExpect(jsonPath("$.payUrl").value("https://pay/x")); }

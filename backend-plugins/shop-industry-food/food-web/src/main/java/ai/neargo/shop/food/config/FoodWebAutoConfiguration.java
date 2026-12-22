@@ -97,6 +97,7 @@ import ai.neargo.shop.food.service.ReservationService;
 import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
@@ -611,8 +612,9 @@ public class FoodWebAutoConfiguration {
     @ConditionalOnBean({TableService.class, StoreDirectoryPort.class})
     @ConditionalOnMissingBean(BizTableController.class)
     BizTableController tableController(
-            TableService service, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
-        return new BizTableController(service, stores, scope);
+            TableService service, StoreDirectoryPort stores, FoodRequestScopeValidator scope,
+            ObjectProvider<FoodTableViewService> views) {
+        return new BizTableController(service, stores, scope, views);
     }
 
     @Bean

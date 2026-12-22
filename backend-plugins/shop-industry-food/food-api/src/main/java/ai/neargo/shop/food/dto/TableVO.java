@@ -1,5 +1,24 @@
 package ai.neargo.shop.food.dto;
 
-/** Stable table configuration; payment status and physical database identifiers are not table state. */
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+/**
+ * Stable table configuration; payment status and physical database identifiers are not table state.
+ *
+ * <p>{@code prepayDining}：先付门店这张桌估计有人在用餐（TDD-餐饮先付堂食 §2.3 甲）。只有新路径
+ * {@code POST /biz/x/food/table/list} 填；其余地方为空、不出现在响应里，旧路径的形状不变。
+ */
 public record TableVO(String tableNo, String storeNo, String areaNo, String code, String name, int capacity,
-        int sortNo, String status, String turnoverState, String resourceNo, long version) { }
+        int sortNo, String status, String turnoverState, String resourceNo, long version,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean prepayDining) {
+    public TableVO(String tableNo, String storeNo, String areaNo, String code, String name, int capacity,
+            int sortNo, String status, String turnoverState, String resourceNo, long version) {
+        this(tableNo, storeNo, areaNo, code, name, capacity, sortNo, status, turnoverState, resourceNo, version,
+                null);
+    }
+
+    public TableVO withPrepayDining(boolean dining) {
+        return new TableVO(tableNo, storeNo, areaNo, code, name, capacity, sortNo, status, turnoverState, resourceNo,
+                version, dining);
+    }
+}

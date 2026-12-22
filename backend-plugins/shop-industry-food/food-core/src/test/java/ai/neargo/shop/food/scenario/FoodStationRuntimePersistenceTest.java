@@ -94,6 +94,26 @@ class FoodStationRuntimePersistenceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 实时通知（TDD-实时通知模块SSE §9 第二步）：语音指令提交后唤醒那台厨显（FOOD_VOICE、按设备），开停不唤醒。 */
+    @Test void voiceCommandWakesTheDeviceThroughRealtime() {
+        runner().run(c -> {
+            var f = fixture(c);
+            var sent = new java.util.ArrayList<ai.neargo.shop.realtime.RealtimeNotice>();
+            ((FoodStationRuntimeServiceImpl) f.runtime).setRealtime(sent::add);
+            f.runtime.control("E", "S", "ADMIN", "ST", new ControlReq(0, "PAUSE", "hold", null, null), "pause");
+            assertThat(sent).isEmpty();
+            var call = f.runtime.control("E", "S", "ADMIN", "ST", new ControlReq(1, "CALL", "ready", "D", "A12"), "call");
+            assertThat(sent).singleElement().satisfies(n -> {
+                assertThat(n.bizCode()).isEqualTo("FOOD_VOICE");
+                assertThat(n.noticeId()).isEqualTo("KCMD:" + call.commandNo());
+                assertThat(n.target().kind()).isEqualTo("DEVICE");
+                assertThat(n.target().values()).containsExactly("D");
+                assertThat(n.entityNo()).isEqualTo("E");
+                assertThat(n.storeNo()).isEqualTo("S");
+            });
+        });
+    }
+
     @Test void rejectedControlChangesNothingAndSignalsNothing() {
         runner().run(c -> {
             var f = fixture(c);

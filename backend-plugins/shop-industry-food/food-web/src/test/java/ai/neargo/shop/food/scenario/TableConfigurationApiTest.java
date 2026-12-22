@@ -1,6 +1,8 @@
 package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,8 +31,10 @@ import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
+import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.TableService;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -82,6 +86,23 @@ class TableConfigurationApiTest {
                                 .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON).content(body))
                         .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
             }
+        });
+    }
+    /** 先付桌推算（TDD-餐饮先付堂食 第 4 步）只在新路径上标；旧路径给 Pocket 的形状不变，不出现这个栏位 */
+    @Test void prepayDiningIsMarkedOnlyOnTheNewListPath() {
+        var views = mock(FoodTableViewService.class);
+        when(views.prepayDiningTables("E", "A")).thenReturn(Set.of("T1"));
+        runner.withBean(FoodTableViewService.class, () -> views).run(c -> {
+            var mvc=mvc(c);String auth=token(c,"staff");
+            mvc.perform(post("/biz/x/food/table/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(jsonPath("$.data.records[0].prepayDining").value(true));
+            mvc.perform(get("/biz/x/food/stores/A/tables").header("Authorization",auth))
+                    .andExpect(jsonPath("$.data.records[0].tableNo").value("T1"))
+                    .andExpect(jsonPath("$.data.records[0].prepayDining").doesNotExist());
+            mvc.perform(post("/biz/x/food/table/get").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"tableNo\":\"T1\"}"))
+                    .andExpect(jsonPath("$.data.table.prepayDining").doesNotExist());
         });
     }
     @Test void rejectsPermissionHeaderForeignObjectAndForgedState() {

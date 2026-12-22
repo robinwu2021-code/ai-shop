@@ -5,14 +5,12 @@ import type { JobApi } from "../contracts/job";
 
 export const jobHttp: JobApi = {
   listJobs: () => client.get<JobRow[]>("/ops/jobs"),
-  getJob: (name) => client.get<JobRow>(`/ops/jobs/${encodeURIComponent(name)}`),
+  getJob: (name) => client.get<JobRow>("/ops/job", { jobName: name }),
   listJobLogs: (q) =>
-    client.get<JobLogRow[]>(`/ops/jobs/${encodeURIComponent(q.name)}/logs`, {
-      page: q.page ?? 1, size: q.size ?? 50,
-    }),
-  enableJob: (name) => client.post<JobRow>(`/ops/jobs/${encodeURIComponent(name)}/enable`, {}),
-  disableJob: (name) => client.post<JobRow>(`/ops/jobs/${encodeURIComponent(name)}/disable`, {}),
+    client.get<JobLogRow[]>("/ops/job/logs", { jobName: q.name, page: q.page ?? 1, size: q.size ?? 50 }),
+  enableJob: (name) => client.post<JobRow>("/ops/job/enable", { jobName: name }),
+  disableJob: (name) => client.post<JobRow>("/ops/job/disable", { jobName: name }),
   updateJobCron: (name, cron) =>
-    client.put<JobRow>(`/ops/jobs/${encodeURIComponent(name)}/cron`, { cron }),
-  triggerJob: (name) => client.post<JobRow>(`/ops/jobs/${encodeURIComponent(name)}/trigger`, {}),
+    client.post<JobRow>("/ops/job/cron", { jobName: name, cron }),
+  triggerJob: (name) => client.post<JobRow>("/ops/job/trigger", { jobName: name }),
 };

@@ -13,12 +13,14 @@ import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
+import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -43,10 +45,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class BizTableController {
     private final TableService service;
     private final FoodBizStoreScope scope;
+    private final ObjectProvider<FoodTableViewService> views;
 
-    public BizTableController(TableService service, StoreDirectoryPort stores, FoodRequestScopeValidator validator) {
+    public BizTableController(TableService service, StoreDirectoryPort stores, FoodRequestScopeValidator validator,
+            ObjectProvider<FoodTableViewService> views) {
         this.service = service;
         this.scope = new FoodBizStoreScope(stores, validator);
+        this.views = views;
     }
 
     /** Pagination and filters cannot select another owner's table data. */
@@ -54,7 +59,14 @@ public class BizTableController {
     @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
     public PageData<TableVO> listTables(@Valid @RequestBody TableCommands.TableList req, HttpServletRequest request) {
         var context = scope.body(req.storeNo(), request);
-        return service.listTables(context.merchantNo(), store(req.storeNo(), context.currentStoreNo()), req.query());
+        var store = store(req.storeNo(), context.currentStoreNo());
+        var page = service.listTables(context.merchantNo(), store, req.query());
+        // 先付桌推算（TDD-餐饮先付堂食 §2.3 甲）只在新路径上标，旧路径给 Pocket 的形状不变
+        var view = views.getIfAvailable();
+        if (view == null) return page;
+        var dining = view.prepayDiningTables(context.merchantNo(), store);
+        return new PageData<>(page.records().stream().map(t -> t.withPrepayDining(dining.contains(t.tableNo())))
+                .toList(), page.total(), page.page(), page.size());
     }
 
     /** Object lookup remains bound to the user's current store. */

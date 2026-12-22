@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>ai.neargo.shop</groupId>
+        <artifactId>shop-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <artifactId>notify-realtime</artifactId>
+    <packaging>pom</packaging>
+    <description>实时通知（TDD-实时通知模块SSE）：业务方经 realtime-api 发送，realtime-core 接收、路由并经 SSE 推给端</description>
+    <modules>
+        <module>realtime-api</module>
+        <module>realtime-core</module>
+    </modules>
+</project>

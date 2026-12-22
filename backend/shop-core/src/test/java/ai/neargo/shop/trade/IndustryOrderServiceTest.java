@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -34,6 +36,7 @@ import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Mode;
+import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.PricingSourceFacts;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
@@ -217,6 +220,37 @@ class IndustryOrderServiceTest {
         verifyNoInteractions(preparations, inventoryProviders, payments, items, quotes);
     }
 
+    /** 餐饮点餐 M9 步骤 7b：先付待付款的单走零售关单；后付不收；已不是待付款的原样回覆、不再关。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void cancelUnpaidClosesOnlyWaitingPrepaidOrdersThroughRetailClose() {
+        var closer = mock(ai.neargo.shop.trade.service.OrderService.class);
+        ObjectProvider<ai.neargo.shop.trade.service.OrderService> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(closer);
+        var subject = spy(service);
+        subject.unpaidCloser(provider);
+        var waiting = unpaid("O1", "PREPAY", "WAIT_PAY");
+        var closed = unpaid("O1", "PREPAY", "CLOSED");
+        doReturn(waiting, closed).when(subject).get(identity, "O1");
+        assertThat(subject.cancelUnpaid(identity, "O1", "顾客取消").status()).isEqualTo("CLOSED");
+        verify(closer).closeUnpaid("O1", "顾客取消");
+
+        doReturn(closed).when(subject).get(identity, "O2");
+        assertThat(subject.cancelUnpaid(identity, "O2", "顾客取消").status()).isEqualTo("CLOSED");
+        verify(closer, never()).closeUnpaid(eq("O2"), any());
+
+        doReturn(unpaid("O3", "POSTPAY", "WAIT_PAY")).when(subject).get(identity, "O3");
+        assertThatThrownBy(() -> subject.cancelUnpaid(identity, "O3", "顾客取消"))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+        verify(closer, never()).closeUnpaid(eq("O3"), any());
+    }
+
+    private static Result unpaid(String orderNo, String mode, String status) {
+        return new Result(orderNo, "SUB", "PQ", status, "CNY", 100L, 1, 2, List.of(), mode, null, false, null,
+                null, null);
+    }
+
     @Test
     void releasedIntentCannotBeReopenedEvenWhenSourceAndQuoteOwnersAreAvailableAgain() {
         var command = command(identity, new Credentials(null, null, "U"), Mode.PREPAY);
@@ -288,7 +322,10 @@ class IndustryOrderServiceTest {
         "0,POSTPAY,true,0,STORE_PICKUP",
         "100,POSTPAY,true,20,STORE_PICKUP",
         "100,POSTPAY,true,20,DINE_IN",
-        "0,POSTPAY,true,0,DINE_IN"
+        "0,POSTPAY,true,0,DINE_IN",
+        // 餐饮点餐 M9 步骤 7a：登录顾客先付堂食（M11）；员工代下先付堂食（当面收，步骤 7c）
+        "100,PREPAY,false,0,DINE_IN",
+        "100,PREPAY,true,0,DINE_IN"
     })
     void frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote(
             long price, Mode mode, boolean staff, long discount, String fulfillment) {
@@ -509,7 +546,9 @@ class IndustryOrderServiceTest {
             when(subOrders.updateById(any(OrdSubOrder.class))).thenReturn(1);
         }
         var result =
-                Fulfillments.DINE_IN.equals(fulfillment)
+                Fulfillments.DINE_IN.equals(fulfillment) && !staff
+                        ? service.placeForService(command, "KEY", fulfillment, false)
+                        : Fulfillments.DINE_IN.equals(fulfillment)
                         ? service.placeForDiningRoom(command, "KEY")
                         : staff
                                 ? service.placeForStore(command, "KEY")
@@ -527,14 +566,18 @@ class IndustryOrderServiceTest {
                                         List.of("INDUSTRY_DINE_IN_PLACEMENT_V1", command))
                                 : PricingSnapshotHash.of(command));
         verify(admission).requireFulfillmentAllowed("E", fulfillment, null);
-        if (Fulfillments.DINE_IN.equals(fulfillment)) {
+        if (Fulfillments.DINE_IN.equals(fulfillment) && staff) {
+            // 员工自取入口只收后付：先付堂食的单拿去重放，先被入口拒（步骤 7a 只放开堂食）
             assertThatThrownBy(() -> service.placeForStore(command, "KEY"))
                     .isInstanceOfSatisfying(
                             BizException.class,
                             failure ->
-                                    assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT));
-            assertThat(service.placeForDiningRoom(command, "KEY").orderNo())
-                    .isEqualTo(result.orderNo());
+                                    assertThat(failure.errorCode()).isEqualTo(mode == Mode.PREPAY
+                                            ? ErrorCode.PRICING_OWNER_UNSUPPORTED : ErrorCode.CONFLICT));
+            // 先付单的重放回查合并支付单，这里的替身没有模拟，只验后付
+            if (mode == Mode.POSTPAY)
+                assertThat(service.placeForDiningRoom(command, "KEY").orderNo())
+                        .isEqualTo(result.orderNo());
         }
         assertThat(writtenOrder.get().getGoodsAmount()).isEqualTo(goodsAmount);
         assertThat(writtenOrder.get().getDiscountAmount()).isEqualTo(discount);

@@ -20,6 +20,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.CollectionAttempts;
+import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -103,6 +104,22 @@ class StoreOrderCollectionServiceTest {
         verify(subOrders).selectOne(query.capture());
         assertThat(query.getValue().getSqlSegment()).contains("store_order_no =").doesNotContain("pay_group_no");
         assertThat(query.getValue().getParamNameValuePairs()).containsValue("OS1");
+    }
+
+    /** 餐饮点餐 M9 步骤 6：带份额编号按份收款 —— 应收是这一份还没收的；没装分帐服务就拒 */
+    @Test
+    void splitShareCollectsOnlyThatShare() {
+        assertCode(() -> service.create("M1", "ST1", new StoreOrderCollectionService.Create("OS1", "QR", "REQ-00000001",
+                null, null, "SPS1")), ErrorCode.BAD_REQUEST);
+        var split = mock(StoreOrderSplitService.class);
+        when(split.shareDue("M1", "ST1", "OS1", "SPS1")).thenReturn(2000L);
+        service.setSplits(new StaticListableBeanFactory(Map.of("s", split)).getBeanProvider(StoreOrderSplitService.class));
+
+        service.create("M1", "ST1", new StoreOrderCollectionService.Create("OS1", "QR", "REQ-00000001", null, null, "SPS1"));
+        verify(pay).collectStoreOrder("ST1", 2000L, "OS1", "QR", null,
+                StoreOrderCollectionService.outOrderNo("ST1", "OS1", "REQ-00000001"), null);
+        assertCode(() -> service.create("M1", "ST1", new StoreOrderCollectionService.Create("OS1", "QR", "REQ-00000002",
+                7000L, null, "SPS1")), ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
     }
 
     @Test

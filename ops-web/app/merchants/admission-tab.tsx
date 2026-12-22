@@ -54,7 +54,7 @@ export function AdmissionTab({ c }: { c: Copy }) {
   const policies = useQuery({ queryKey: ["admission-policies"], queryFn: () => api.admissionPolicies() });
 
   /*
-   * 准入门槛的编辑入口。**写接口 `PUT /ops/admission/policies/{legalForm}` 一直都在，
+   * 准入门槛的编辑入口。**写接口 `POST /ops/admission/policy/update` 一直都在，
    * 只是没有任何地方调它** —— 这三档数字于是只能由会改库的人去改，
    * 而它们恰恰是「最弱那档主体能做多大生意」的唯一闸门。
    *
@@ -163,7 +163,7 @@ export function AdmissionTab({ c }: { c: Copy }) {
   /*
    * 收款额度：**写接口 2026-05 就有了，读接口一直没有**，于是这个入口一直没敢挂 ——
    * 只让人往一个看不见当前值的框里填数，而填小了会把正常商家的货全拦下来。
-   * 读接口补上（GET /ops/admission/pay-quotas/{merchantNo}）之后才有这一段。
+   * 读接口补上（GET /ops/admission/pay-quota）之后才有这一段。
    */
   const quotas = useQuery({
     queryKey: ["pay-quotas", queried], queryFn: () => api.payQuotas(queried), enabled: !!queried,

@@ -319,6 +319,7 @@ database_cn,database,group,table,name_during_cleanup,source_table,name_cn
 平台服务库,n_service,通知与常见问题,notify_delivery,notify_delivery,sys_notify_log,发送记录
 平台服务库,n_service,通知与常见问题,notify_push_task,notify_push_task,notify_push_task,批量推送任务
 平台服务库,n_service,通知与常见问题,notify_push_token,notify_push_token,notify_push_token,推送令牌
+平台服务库,n_service,通知与常见问题,rt_inbox,rt_inbox,rt_inbox,实时通知收件箱
 平台服务库,n_service,通知与常见问题,notify_subscribe,notify_subscribe,notify_subscribe,微信订阅消息授权
 平台服务库,n_service,通知与常见问题,notify_faq,msg_faq,msg_faq,常见问题
 平台服务库,n_service,打印,prn_printer,prn_printer,prn_printer,打印机

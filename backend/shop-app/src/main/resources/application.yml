@@ -304,6 +304,18 @@ shop:
     #   PropertySource 的实现细节，而「配了等于没配」这种失败是全静默的
     #   （configured() 返回 false，服务照起，只是永远存不进凭据）。
     cred-key: ${SHOP_NOTIFY_CRED_KEY:}
+  # 实时通知（TDD-实时通知模块SSE）：业务经 MQ 发、本模块收后经 SSE 推给门店端。
+  # 默认关（不订 MQ、不发、建连 404），部署时按需 SHOP_REALTIME_ENABLED=true。
+  # 打开后：events.transport=rabbitmq 走真 MQ（多实例）；否则走进程内 MQ 替身（本机、测试，只支持单实例）。
+  realtime:
+    enabled: ${SHOP_REALTIME_ENABLED:false}
+    heartbeat-seconds: 15
+    fallback-seconds: 30
+    queue-capacity: 64
+    write-timeout-ms: 5000
+    max-connections: 5000
+    max-per-identity: 4
+    message-lease-seconds: 30
   # 异步事件的传输（ADR-067）：local = 进程内（默认，没部署 MQ 时与原来一致、不建连接）；
   # rabbitmq = 通知类事件提交后发 RabbitMQ 4，各消费者在自己的仲裁队列里收。
   # 连接在服务器上部署时打通；口令只从环境变量来、不写默认值（NoSecretDefaultInConfigTest），

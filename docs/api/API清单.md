@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1273 个接口**：后端已实现 924（73%）· 前端在调 1092
+**合计 1273 个接口**：后端已实现 987（78%）· 前端在调 1129
 
 ---
 
@@ -1252,15 +1252,15 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **623** 个接口 ｜ 后端已实现 **393**（63%）｜ 前端在调 **444**
+共 **623** 个接口 ｜ 后端已实现 **456**（73%）｜ 前端在调 **481**
 
 ### aftersale（5）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/after-sale/decide` | 平台介入裁决（`ARBITRATING` 的唯一出口） | — | `AfterSale` | — | ✅ | ✅ |
+| POST | `/ops/after-sale/recover` | 仅恢复原执行，不确认资金成功、不新建退款 | — | `AfterSale` | — | ✅ | ✅ |
 | GET | `/ops/after-sales` | listAfterSales | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/after-sales/{afterSaleNo}/decide` | 平台介入裁决（`ARBITRATING` 的唯一出口） | — | `AfterSale` | — | ✅ | ✅ |
-| POST | `/ops/after-sales/{afterSaleNo}/recover` | 仅恢复原执行，不确认资金成功、不新建退款 | — | `AfterSale` | — | ✅ | ✅ |
 | GET | `/ops/after-sales/fast-refund-rule` | getFastRefundRule | — | `FastRefundRule` | — | ✅ | ✅ |
 | POST | `/ops/after-sales/fast-refund-rule` | 售后规则（P-6.1.2）：金额上限 > 0、各时限 ≥ 1 | — | `FastRefundRule` | — | ✅ | ✅ |
 
@@ -1271,74 +1271,68 @@
 | GET | `/ops/biz-mall/catalog` | 目录总览 | — | `MallCatalogOverview` | — | ⬜ | ⬜ |
 | GET | `/ops/biz-mall/categories` | 商品分类（扁平，按 level、sortOrder、编码） */ | — | `数组` | — | ⬜ | ⬜ |
 | POST | `/ops/biz-mall/categories` | 新建分类（expectedVersion=0） */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
-| PUT | `/ops/biz-mall/categories/{code}` | 改分类：上级 / 名称 / 图标 / 排序 / 启停 */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/category/update` | 改分类：上级 / 名称 / 图标 / 排序 / 启停 */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
 | GET | `/ops/biz-mall/offline/claims` | 待审申报队列 */ | — | `数组` | — | ⬜ | ⬜ |
 | GET | `/ops/biz-mall/offline/collectors` | offlineCollectors | — | `object` | — | ⬜ | ⬜ |
+| GET | `/ops/biz-mall/offline/order/action` | Read the durable original outcome without replaying the command. */ | — | `object` | — | ⬜ | ⬜ |
+| GET | `/ops/biz-mall/offline/order/cash-receipts` | mallCashReceipts | — | `数组` | — | ⬜ | ✅ |
+| POST | `/ops/biz-mall/offline/order/cash-refund/payout` | payoutMallCashRefund | — | `CashRefund` | — | ⬜ | ✅ |
+| POST | `/ops/biz-mall/offline/order/cash-refund/recover` | recoverMallCashRefund | — | `CashRefund` | — | ⬜ | ✅ |
+| GET | `/ops/biz-mall/offline/order/cash-refunds` | mallCashRefunds | — | `数组` | — | ⬜ | ✅ |
+| POST | `/ops/biz-mall/offline/order/cash-refunds` | requestMallCashRefund | — | `CashRefund` | — | ⬜ | ✅ |
+| POST | `/ops/biz-mall/offline/order/claim/decline` | 拒绝申报：不等于无款，不释放占用 */ | — | `MallOfflineClaimView` | — | ⬜ | ⬜ |
+| GET | `/ops/biz-mall/offline/order/claims` | 某订单的买家申报 */ | — | `数组` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/offline/order/confirmations` | confirmOfflinePayment | — | `MallOfflineActionView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/offline/order/evidence` | 预留一个运营凭证资产键 */ | — | `MallOfflineEvidenceTicket` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/offline/order/evidence/content` | 上传凭证字节（image/jpeg 或 image/png，≤10MB | — | `MallOfflineEvidenceUploaded` | — | ⬜ | ⬜ |
+| GET | `/ops/biz-mall/offline/order/evidence/url` | 读凭证（5 分钟签名地址） */ | — | `MallOfflineSignedRead` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/offline/order/instructions` | 代客发出付款指引（幂等） */ | — | `MallOfflineInstructionsView` | — | ⬜ | ⬜ |
+| GET | `/ops/biz-mall/offline/order/instructions` | 读已发出的指引 | — | `MallOfflineInstructionsView` | — | ⬜ | ⬜ |
+| GET | `/ops/biz-mall/offline/order/receipt-documentation` | offlineReceiptDocumentation | — | `object` | — | ⬜ | ✅ |
+| POST | `/ops/biz-mall/offline/order/receipt-documentation` | supplementOfflineReceipt | — | `MallOfflineActionView` | — | ⬜ | ✅ |
+| POST | `/ops/biz-mall/offline/order/recover` | Recover the original offline order workflow without replaying bank/release commands. */ | — | `object` | — | ⬜ | ✅ |
+| POST | `/ops/biz-mall/offline/order/refund/payouts` | 线下退款实际出款确认 */ | — | `MallRefundView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/offline/order/voids` | 对账作废：之后来款仍入账并走退款 */ | — | `MallOfflineActionView` | — | ⬜ | ⬜ |
 | POST | `/ops/biz-mall/offline/orders` | 代客下单 */ | — | `MallOrderView` | — | ⬜ | ⬜ |
-| GET | `/ops/biz-mall/offline/orders/{order}/cash-receipts` | mallCashReceipts | — | `数组` | — | ⬜ | ⬜ |
-| GET | `/ops/biz-mall/offline/orders/{order}/cash-refunds` | mallCashRefunds | — | `数组` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{order}/cash-refunds` | requestMallCashRefund | — | `CashRefund` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{order}/cash-refunds/{refund}/payout` | payoutMallCashRefund | — | `CashRefund` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{order}/cash-refunds/{refund}/recover` | recoverMallCashRefund | — | `CashRefund` | — | ⬜ | ⬜ |
-| GET | `/ops/biz-mall/offline/orders/{order}/receipt-documentation` | offlineReceiptDocumentation | — | `object` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{order}/receipt-documentation` | supplementOfflineReceipt | — | `MallOfflineActionView` | — | ⬜ | ⬜ |
-| GET | `/ops/biz-mall/offline/orders/{orderNo}/actions/{actionNo}` | Read the durable original outcome without replaying the command. */ | — | `object` | — | ⬜ | ⬜ |
-| GET | `/ops/biz-mall/offline/orders/{orderNo}/claims` | 某订单的买家申报 */ | — | `数组` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{orderNo}/claims/{claimNo}/decline` | 拒绝申报：不等于无款，不释放占用 */ | — | `MallOfflineClaimView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{orderNo}/confirmations` | confirmOfflinePayment | — | `MallOfflineActionView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{orderNo}/evidence` | 预留一个运营凭证资产键 */ | — | `MallOfflineEvidenceTicket` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{orderNo}/evidence/content` | 上传凭证字节（image/jpeg 或 image/png，≤10MB | — | `MallOfflineEvidenceUploaded` | — | ⬜ | ⬜ |
-| GET | `/ops/biz-mall/offline/orders/{orderNo}/evidence/url` | 读凭证（5 分钟签名地址） */ | — | `MallOfflineSignedRead` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{orderNo}/instructions` | 代客发出付款指引（幂等） */ | — | `MallOfflineInstructionsView` | — | ⬜ | ⬜ |
-| GET | `/ops/biz-mall/offline/orders/{orderNo}/instructions` | 读已发出的指引 | — | `MallOfflineInstructionsView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{orderNo}/recover` | Recover the original offline order workflow without replaying bank/release commands. */ | — | `object` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{orderNo}/refunds/{refundNo}/payouts` | 线下退款实际出款确认 */ | — | `MallRefundView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/offline/orders/{orderNo}/voids` | 对账作废：之后来款仍入账并走退款 */ | — | `MallOfflineActionView` | — | ⬜ | ⬜ |
 | GET | `/ops/biz-mall/offline/profile` | 收款档案（按币种） | — | `object` | — | ⬜ | ⬜ |
 | PUT | `/ops/biz-mall/offline/profile` | 配置收款档案：每次修改生成新版本，已发出的指引按原版本 */ | — | `MallOfflineCollectionTerms` | — | ⬜ | ⬜ |
 | POST | `/ops/biz-mall/offline/quotes` | 代客报价：买方为 STORE，发起人为真实运营 */ | — | `MallQuoteView` | — | ⬜ | ⬜ |
+| GET | `/ops/biz-mall/order` | 订单详情：paymentStatus / fulfillmentStatus / refundStatus 三维独立 */ | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/order/recover` | 重试履约：重跑一次结算 / 开通 / 到期处理（后端幂等） | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/order/refund/approve` | 批准退款：绑定 reviewQuoteNo + approvalDigest，金额不超预览上限 */ | — | `MallRefundView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/order/refund/reject` | 拒绝退款：只改变审核请求 | — | `MallRefundView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/order/refund/review-quotes` | 退款审核报价：基于买家原请求摘要生成独立的 reviewQuoteNo */ | — | `MallRefundReviewQuoteView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/order/shipments` | shipMallOrder | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
 | GET | `/ops/biz-mall/orders` | 某门店的订单，按 orderNo 游标翻页 */ | — | `数组` | — | ⬜ | ⬜ |
-| GET | `/ops/biz-mall/orders/{orderNo}` | 订单详情：paymentStatus / fulfillmentStatus / refundStatus 三维独立 */ | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/orders/{orderNo}/recover` | 重试履约：重跑一次结算 / 开通 / 到期处理（后端幂等） | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/approve` | 批准退款：绑定 reviewQuoteNo + approvalDigest，金额不超预览上限 */ | — | `MallRefundView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/reject` | 拒绝退款：只改变审核请求 | — | `MallRefundView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/review-quotes` | 退款审核报价：基于买家原请求摘要生成独立的 reviewQuoteNo */ | — | `MallRefundReviewQuoteView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/orders/{orderNo}/shipments` | shipMallOrder | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/product/skus` | 新建/编辑 SKU 草稿版本 */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/product/update` | 改商品 */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
 | GET | `/ops/biz-mall/products` | 商品列表 */ | — | `数组` | — | ⬜ | ⬜ |
 | POST | `/ops/biz-mall/products` | 新建商品（expectedVersion=0） */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
-| PUT | `/ops/biz-mall/products/{productNo}` | 改商品 */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/products/{productNo}/skus` | 新建/编辑 SKU 草稿版本 */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
-| GET | `/ops/biz-mall/sku-versions/{versionNo}` | 读一个 SKU 版本 */ | — | `MallSkuVersionView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/sku-versions/{versionNo}/publish` | 发布单个 SKU 版本 */ | — | `MallPublicationResult` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/skus/{skuNo}/off-sale` | SKU 停售（不改写已落单的快照） */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
+| GET | `/ops/biz-mall/sku-version` | 读一个 SKU 版本 */ | — | `MallSkuVersionView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/sku-version/publish` | 发布单个 SKU 版本 */ | — | `MallPublicationResult` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/skus/off-sale` | SKU 停售（不改写已落单的快照） */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
 | GET | `/ops/business-ends` | 业务端列表 */ | — | `数组` | — | ⬜ | ⬜ |
 | POST | `/ops/business-ends` | 保存业务端 | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
 | GET | `/ops/business-ends/deployment-options` | 部署验收清单（运营从这里选端，**不手填** client/route/acceptance） */ | — | `数组` | — | ⬜ | ⬜ |
+| POST | `/ops/business-type/plan-publications` | 行业发布：三档 + 候选 SKU 一起冻结 */ | — | `MallPublicationResult` | — | ⬜ | ⬜ |
+| POST | `/ops/business-type/update` | 改经营类型 | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
 | GET | `/ops/business-types` | 经营类型列表 */ | — | `数组` | — | ⬜ | ⬜ |
 | POST | `/ops/business-types` | 新建经营类型：expectedVersion=0、enabled=false | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
-| PUT | `/ops/business-types/{typeCode}` | 改经营类型 | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
-| POST | `/ops/business-types/{typeCode}/plan-publications` | 行业发布：三档 + 候选 SKU 一起冻结 */ | — | `MallPublicationResult` | — | ⬜ | ⬜ |
+| POST | `/ops/industry-plan/off-sale` | Plan 停售（不改写已落单的快照） */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
+| POST | `/ops/industry-plan/versions` | 新建/编辑 Plan 草稿版本 | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
 | GET | `/ops/industry-plans` | Plan 定义（每个经营类型三条） */ | — | `数组` | — | ⬜ | ⬜ |
-| POST | `/ops/industry-plans/{planNo}/off-sale` | Plan 停售（不改写已落单的快照） */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
-| POST | `/ops/industry-plans/{planNo}/versions` | 新建/编辑 Plan 草稿版本 | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
 | GET | `/ops/platform-mall/cash` | platformMallCash | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/platform-mall/claims` | platformMallClaims | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/platform-mall/orders` | platformMallOrders | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/stores/{storeNo}/subscription` | 门店权益来源与可访问时段 */ | — | `MallSubscriptionView` | — | ⬜ | ⬜ |
-| POST | `/ops/stores/{storeNo}/subscription/grants` | 零金额独立端赠送（有期限 | — | `MallSubscriptionView` | — | ⬜ | ⬜ |
-| POST | `/ops/stores/{storeNo}/subscription/sources/{sourceNo}/revoke` | 撤销零金额来源（付费来源必须走退款） */ | — | `MallSubscriptionView` | — | ⬜ | ⬜ |
+| GET | `/ops/store/subscription` | 门店权益来源与可访问时段 */ | — | `MallSubscriptionView` | — | ⬜ | ⬜ |
+| POST | `/ops/store/subscription/grants` | 零金额独立端赠送（有期限 | — | `MallSubscriptionView` | — | ⬜ | ⬜ |
+| POST | `/ops/store/subscription/source/revoke` | 撤销零金额来源（付费来源必须走退款） */ | — | `MallSubscriptionView` | — | ⬜ | ⬜ |
 
 ### community（33）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/communities` | listCommunities | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/communities/{no}/archive` | archiveCommunity | — | `Community` | — | ⬜ | ✅ |
-| POST | `/ops/communities/{no}/fence` | 覆盖围栏半径，米（P-2.1.3） | — | `Community` | — | ⬜ | ✅ |
-| GET | `/ops/communities/{no}/fence-impact` | 改围栏之前先看影响：这个半径会圈进来多少条收货地址 | — | `FenceImpact` | — | ⬜ | ✅ |
-| POST | `/ops/communities/{no}/open` | 开城/停城（P-2.1.2） | — | `Community` | — | ⬜ | ✅ |
-| POST | `/ops/communities/{no}/region` | 把社区挂到行政区划下（ADR-013） | — | `Community` | — | ⬜ | ✅ |
-| POST | `/ops/communities/{no}/unarchive` | unarchiveCommunity | — | `Community` | — | ⬜ | ✅ |
 | GET | `/ops/communities/applies` | 提报队列 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/communities/apply/decide` | 裁决 | — | `CommunityApply` | — | ✅ | ✅ |
 | POST | `/ops/communities/buildings` | 建一栋楼 | — | `Community` | — | ✅ | ✅ |
@@ -1346,23 +1340,29 @@
 | POST | `/ops/communities/merge` | 合并：把 fromNo 并进 intoNo | — | `Community` | — | ✅ | ✅ |
 | GET | `/ops/communities/near` | 一个坐标附近已开通的聚落，按距离升序 —— 裁决时查重用 */ | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/communities/open-map` | 把某个区划前缀下、**地图导入**的聚落批量开城 | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/community/archive` | archiveCommunity | — | `Community` | — | ✅ | ✅ |
+| POST | `/ops/community/fence` | 覆盖围栏半径，米（P-2.1.3） | — | `Community` | — | ✅ | ✅ |
+| GET | `/ops/community/fence-impact` | 改围栏之前先看影响：这个半径会圈进来多少条收货地址 | — | `FenceImpact` | — | ✅ | ✅ |
+| POST | `/ops/community/open` | 开城/停城（P-2.1.2） | — | `Community` | — | ✅ | ✅ |
+| POST | `/ops/community/region` | 把社区挂到行政区划下（ADR-013） | — | `Community` | — | ✅ | ✅ |
+| POST | `/ops/community/unarchive` | unarchiveCommunity | — | `Community` | — | ✅ | ✅ |
 | GET | `/ops/coverage/distribution` | 位置分布（P-2.1） | — | `CoverageDistribution` | — | ✅ | ✅ |
 | GET | `/ops/coverage/distribution/communities` | 下钻：一个区县（6 位码）下的聚落明细，分页（区县本身也可能有几千个聚落） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/coverage/health` | 坐标健康度（P-2.1） | — | `CoverageHealth` | — | ✅ | ✅ |
 | GET | `/ops/geo/places` | 固定地址库这一屏 | — | `GeoPlacePage` | — | ✅ | ✅ |
 | POST | `/ops/geo/places/promote` | 把高频建筑沉淀成聚落（kind=BUILDING、source=MAP、默认 CLOSED） | — | `CommunityImportResult` | — | ✅ | ✅ |
+| POST | `/ops/pickup/archive` | archivePickup | — | `PickupPoint` | — | ✅ | ✅ |
+| POST | `/ops/pickup/decide` | 裁决商家自建的自提点（P1）：PENDING → ACTIVE / REJECTED | — | `PickupPoint` | — | ✅ | ✅ |
+| POST | `/ops/pickup/service-fee` | 履约服务费费率，万分比（P-2.2.4） | — | `PickupPoint` | — | ✅ | ✅ |
+| POST | `/ops/pickup/status` | 启停与迁移（P-2.2.2），非法迁移抛错 | — | `PickupPoint` | — | ✅ | ✅ |
+| POST | `/ops/pickup/unarchive` | unarchivePickup | — | `PickupPoint` | — | ✅ | ✅ |
 | GET | `/ops/pickups` | listPickups | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/pickups` | 建自提点 | — | `PickupPoint` | — | ✅ | ✅ |
-| POST | `/ops/pickups/{no}/archive` | archivePickup | — | `PickupPoint` | — | ⬜ | ✅ |
-| POST | `/ops/pickups/{no}/decide` | 裁决商家自建的自提点（P1）：PENDING → ACTIVE / REJECTED | — | `PickupPoint` | — | ⬜ | ✅ |
-| POST | `/ops/pickups/{no}/service-fee` | 履约服务费费率，万分比（P-2.2.4） | — | `PickupPoint` | — | ⬜ | ✅ |
-| POST | `/ops/pickups/{no}/status` | 启停与迁移（P-2.2.2），非法迁移抛错 | — | `PickupPoint` | — | ⬜ | ✅ |
-| POST | `/ops/pickups/{no}/unarchive` | unarchivePickup | — | `PickupPoint` | — | ⬜ | ✅ |
 | GET | `/ops/pickups/risky` | 疑似职业化的临时自提点（P-2.2.5）：近 30 天承接次数 ≥ 阈值 | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/region/rename` | 改名不动码，存量引用不受影响 */ | — | `Region` | — | ⬜ | ✅ |
+| POST | `/ops/region/toggle` | 停用只影响新选择，存量商家的范围不动 | — | `Region` | — | ⬜ | ✅ |
 | GET | `/ops/regions` | 某区划的直接下级 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/regions` | 区划人工维护（新增 / 停用 / 改名） | — | `Region` | — | ✅ | ✅ |
-| POST | `/ops/regions/{code}/rename` | 改名不动码，存量引用不受影响 */ | — | `Region` | — | ✅ | ✅ |
-| POST | `/ops/regions/{code}/toggle` | 停用只影响新选择，存量商家的范围不动 | — | `Region` | — | ✅ | ✅ |
 | GET | `/ops/regions/path` | 从省到自身的整条链路 | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/regions/resolve` | 按提报单的地址与坐标推断该挂哪个街道 | — | `数组` | — | ✅ | ✅ |
 
@@ -1370,18 +1370,18 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/contents/post/decide` | 裁决一条种草内容 | — | `Post` | — | ✅ | ✅ |
 | GET | `/ops/contents/posts` | listPosts | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/contents/posts/{postNo}/decide` | 裁决一条种草内容 | — | `Post` | — | ✅ | ✅ |
 | POST | `/ops/contents/posts/batch-pass` | 批量通过 | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/contents/question/answer` | 回答 | — | `Question` | — | ✅ | ✅ |
+| POST | `/ops/contents/question/hide` | 隐藏提问（如导流、辱骂） | — | `Question` | — | ✅ | ✅ |
 | GET | `/ops/contents/questions` | listQuestions | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/contents/questions/{questionNo}/answer` | 回答 | — | `Question` | — | ✅ | ✅ |
-| POST | `/ops/contents/questions/{questionNo}/hide` | 隐藏提问（如导流、辱骂） | — | `Question` | — | ✅ | ✅ |
+| POST | `/ops/contents/ranking/enabled` | setRankingEnabled | — | `Ranking` | — | ✅ | ✅ |
 | GET | `/ops/contents/rankings` | listRankings | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/contents/rankings` | 保存榜单 | — | `Ranking` | — | ✅ | ✅ |
-| POST | `/ops/contents/rankings/{rankNo}/enabled` | setRankingEnabled | — | `Ranking` | — | ✅ | ✅ |
+| POST | `/ops/material/published` | setMaterialPublished | — | `Material` | — | ✅ | ✅ |
 | GET | `/ops/materials` | listMaterials | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/materials` | 保存素材（P-15.1.1–15.1.4） | — | `Material` | — | ✅ | ✅ |
-| POST | `/ops/materials/{no}/published` | setMaterialPublished | — | `Material` | — | ⬜ | ✅ |
 
 ### customer（8）
 
@@ -1391,8 +1391,8 @@
 | GET | `/ops/chain` | opsChain | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/chain/stores` | opsChainStores | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/chains` | 连锁列表（替代已退役的 `/ops/customers/chains`） */ | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/customers/member` | platformMember | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/customers/members` | platformMembers | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/customers/members/{personNo}` | platformMember | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/customers/user/stores` | customerRegistrationStores | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/customers/users` | customerRegistrations | — | `object` | — | ✅ | ✅ |
 
@@ -1417,26 +1417,26 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/ops/debts/{entityNo}` | 某商家的欠款余额与流水 */ | — | `MerchantDebt` | — | ✅ | ✅ |
-| POST | `/ops/debts/{entityNo}/deposit-offset` | 这个动作不是自然幂等的：它算 min(欠款, 请求额, 保证金可用)， 点第二次时三个数都变小了，于是会接着扣，而每次单看都「算得对」 | — | `MerchantDebt` | — | ✅ | ✅ |
+| GET | `/ops/debt` | 某商家的欠款余额与流水 */ | — | `MerchantDebt` | — | ✅ | ✅ |
+| POST | `/ops/debt/deposit-offset` | 这个动作不是自然幂等的：它算 min(欠款, 请求额, 保证金可用)， 点第二次时三个数都变小了，于是会接着扣，而每次单看都「算得对」 | — | `MerchantDebt` | — | ✅ | ✅ |
 | GET | `/ops/finance/invoice-title` | 平台开票抬头 | — | `InvoiceTitle` | — | ⬜ | ✅ |
 | POST | `/ops/finance/invoice-title` | 公司全称与税号必填 —— 缺了供应商开不出票，存下去只会让人以为已经配好了 | — | `InvoiceTitle` | — | ⬜ | ✅ |
+| POST | `/ops/finance/invoice/issue` | 开票 | — | `InvoiceRequest` | — | ✅ | ✅ |
+| POST | `/ops/finance/invoice/reject` | rejectInvoice | — | `InvoiceRequest` | — | ✅ | ✅ |
 | GET | `/ops/finance/invoices` | listInvoiceRequests | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/finance/invoices/{invoiceNo}/issue` | 开票 | — | `InvoiceRequest` | — | ✅ | ✅ |
-| POST | `/ops/finance/invoices/{invoiceNo}/reject` | rejectInvoice | — | `InvoiceRequest` | — | ✅ | ✅ |
 | GET | `/ops/finance/tax-rule` | getTaxRule | — | `TaxRule` | — | ⬜ | ✅ |
 | PUT | `/ops/finance/tax-rule` | 个税代扣规则 | — | `TaxRule` | — | ⬜ | ✅ |
+| POST | `/ops/invoice-request/issued` | markBuyerInvoiceIssued | — | `BuyerInvoiceRequest` | — | ✅ | ⬜ |
+| POST | `/ops/invoice-request/reject` | rejectBuyerInvoiceRequest | — | `BuyerInvoiceRequest` | — | ✅ | ⬜ |
 | GET | `/ops/invoice-requests` | listBuyerInvoiceRequests | — | `数组` | — | ✅ | ⬜ |
-| POST | `/ops/invoice-requests/{requestNo}/issued` | markBuyerInvoiceIssued | — | `BuyerInvoiceRequest` | — | ✅ | ⬜ |
-| POST | `/ops/invoice-requests/{requestNo}/reject` | rejectBuyerInvoiceRequest | — | `BuyerInvoiceRequest` | — | ✅ | ⬜ |
 | GET | `/ops/payables` | listPayables | — | `数组` | — | ⬜ | ⬜ |
 | POST | `/ops/payables/{settleNo}/confirm` | 确认对账：双方认了这个数 | — | `Settlement` | — | ⬜ | ⬜ |
 | POST | `/ops/payables/{settleNo}/no-invoice` | 标记无票供应商：**不进发票流程，但要在应付列表上标出来** —— 让财务付款前就看见 */ | — | `Settlement` | — | ⬜ | ⬜ |
 | POST | `/ops/payables/{settleNo}/paid` | 登记已付款 | — | `Settlement` | — | ⬜ | ⬜ |
 | POST | `/ops/payables/bank-flows/import` | 导入银行流水（TDD §10） | — | `BankFlowImportResult` | — | ⬜ | ⬜ |
 | GET | `/ops/payables/payout-list` | 付款清单（P2） | — | `PayoutList` | — | ⬜ | ⬜ |
+| POST | `/ops/payout-account/audit` | 审核 | — | `PayoutAccount` | — | ✅ | ⬜ |
 | GET | `/ops/payout-accounts` | listPayoutAccounts | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/payout-accounts/{accountNo}/audit` | 审核 | — | `PayoutAccount` | — | ✅ | ⬜ |
 | GET | `/ops/payouts` | listPayouts | — | `数组` | — | ⬜ | ✅ |
 | POST | `/ops/payouts/{payoutNo}/fail` | 打款失败或退回 | — | `Payout` | — | ⬜ | ✅ |
 | POST | `/ops/payouts/{payoutNo}/paid` | 登记凭证 | — | `Payout` | — | ⬜ | ✅ |
@@ -1465,8 +1465,8 @@
 | POST | `/ops/points/order-integration` | 版本化接线变更，操作人和审计时间由服务端取得 | — | `OrderPointsIntegrationPolicy` | — | ✅ | ✅ |
 | GET | `/ops/points/order-integration/inspection` | inspectOrderPoints | — | `OrderPointsInspection` | — | ✅ | ✅ |
 | GET | `/ops/points/order-integration/obligations` | 订单积分动态接线策略，门店和支付场景精确查询 | — | `OrderPointsStoreObligations` | — | ✅ | ✅ |
-| POST | `/ops/points/order-integration/refunds/{afterSaleNo}/close` | closeOrderPointsRefund | — | `OrderPointsRefundActionResult` | — | ✅ | ⬜ |
-| POST | `/ops/points/order-integration/refunds/{afterSaleNo}/retry` | retryOrderPointsRefund | — | `OrderPointsRefundActionResult` | — | ✅ | ⬜ |
+| POST | `/ops/points/order-integration/refund/close` | closeOrderPointsRefund | — | `OrderPointsRefundActionResult` | — | ✅ | ✅ |
+| POST | `/ops/points/order-integration/refund/retry` | retryOrderPointsRefund | — | `OrderPointsRefundActionResult` | — | ✅ | ✅ |
 | GET | `/ops/points/order-integration/refunds/manual` | manualOrderPointsRefunds | — | `OrderPointsManualRefundPage` | — | ✅ | ✅ |
 | GET | `/ops/points/overview` | 积分资金总览 | — | `PointsOverview` | — | ⬜ | ✅ |
 | POST | `/ops/points/plan-cancel` | cancelPointsPeriod | — | `PointsOperation` | — | ⬜ | ✅ |
@@ -1525,37 +1525,37 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/freight-template/archive` | archiveFreightTemplate | — | `FreightTemplate` | — | ✅ | ✅ |
+| POST | `/ops/freight-template/unarchive` | unarchiveFreightTemplate | — | `FreightTemplate` | — | ✅ | ✅ |
 | GET | `/ops/freight-templates` | `showArchived` 为真时连归档的一起返回（G1：归档不是删除，得看得见） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/freight-templates` | 新建/保存运费模板（含超区规则） | — | `FreightTemplate` | — | ✅ | ✅ |
-| POST | `/ops/freight-templates/{templateNo}/archive` | archiveFreightTemplate | — | `FreightTemplate` | — | ✅ | ✅ |
-| POST | `/ops/freight-templates/{templateNo}/unarchive` | unarchiveFreightTemplate | — | `FreightTemplate` | — | ✅ | ✅ |
 | POST | `/ops/freight-templates/draft` | 按发货城市从快递100 报价生成模板草稿（31 省 × 2 个重量的查价） | — | `FreightDraft` | — | ✅ | ✅ |
+| POST | `/ops/fulfillment/batch/status` | 批次推进（计划→已发车→已到货→已签收），跳步抛错 | — | `ArrivalBatch` | — | ✅ | ✅ |
 | GET | `/ops/fulfillment/batches` | listArrivalBatches | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/fulfillment/batches/{batchNo}/status` | 批次推进（计划→已发车→已到货→已签收），跳步抛错 | — | `ArrivalBatch` | — | ✅ | ✅ |
+| POST | `/ops/fulfillment/carrier/enabled` | 启停一家运力 | — | `CarrierConfig` | — | ✅ | ✅ |
+| POST | `/ops/fulfillment/carrier/update` | 保存一家运力的接入配置 | — | `CarrierConfig` | — | ✅ | ✅ |
 | GET | `/ops/fulfillment/carriers` | listCarriers | — | `数组` | — | ✅ | ✅ |
-| PUT | `/ops/fulfillment/carriers/{carrier}` | 保存一家运力的接入配置 | — | `CarrierConfig` | — | ✅ | ✅ |
-| POST | `/ops/fulfillment/carriers/{carrier}/enabled` | 启停一家运力 | — | `CarrierConfig` | — | ✅ | ✅ |
 | GET | `/ops/fulfillment/overdue-rule` | getOverdueRule | — | `OverdueRule` | — | ✅ | ✅ |
 | POST | `/ops/fulfillment/overdue-rule` | 逾期规则（P-5.1.4） | — | `OverdueRule` | — | ✅ | ✅ |
 | GET | `/ops/fulfillment/redeem` | 核销监控与逾期看板（P-5.1.3） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/fulfillment/sorting` | 按自提点汇总分拣（P-5.1.2） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/logistics/channels` | 物流渠道总览（O4） | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/shipment/replay` | 重放（TDD-物流模块 O3）：重新订阅（可点名渠道）或重新换微信 token | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/shipment/waybill` | 换运单号（录错了、或承运商重新出单） | — | `Shipment` | — | ✅ | ✅ |
 | GET | `/ops/shipments` | listShipments | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/shipments/{shipmentNo}/replay` | 重放（TDD-物流模块 O3）：重新订阅（可点名渠道）或重新换微信 token | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/shipments/{shipmentNo}/waybill` | 换运单号（录错了、或承运商重新出单） | — | `Shipment` | — | ✅ | ✅ |
 
 ### group（8）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/demand/quotes` | 人肉指派商家报价（P-8.2.2，初期靠运营撮合） | — | `Quote` | — | ✅ | ✅ |
 | GET | `/ops/demands` | listDemands | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/demands/{demandNo}/quotes` | 人肉指派商家报价（P-8.2.2，初期靠运营撮合） | — | `Quote` | — | ✅ | ✅ |
+| POST | `/ops/group/audit` | 团模板审核（P-8.1.1）：起团人数 ≥2、团购价必须低于原价 | — | `GroupCampaign` | — | ✅ | ✅ |
+| POST | `/ops/group/status` | setGroupStatus | — | `GroupCampaign` | — | ✅ | ✅ |
 | GET | `/ops/groups` | listGroupCampaigns | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/groups/{no}/audit` | 团模板审核（P-8.1.1）：起团人数 ≥2、团购价必须低于原价 | — | `GroupCampaign` | — | ⬜ | ✅ |
-| POST | `/ops/groups/{no}/status` | setGroupStatus | — | `GroupCampaign` | — | ⬜ | ✅ |
+| POST | `/ops/quote/breach` | 标记毁约（P-8.2.5）：累计进商家信用档案 | — | `Quote` | — | ✅ | ✅ |
+| POST | `/ops/quote/price` | 改价（P-8.2.4）：留痕并公示，超过阈值禁止再改 | — | `Quote` | — | ✅ | ✅ |
 | GET | `/ops/quotes` | listQuotes | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/quotes/{no}/breach` | 标记毁约（P-8.2.5）：累计进商家信用档案 | — | `Quote` | — | ⬜ | ✅ |
-| POST | `/ops/quotes/{no}/price` | 改价（P-8.2.4）：留痕并公示，超过阈值禁止再改 | — | `Quote` | — | ⬜ | ✅ |
 
 ### growth（6）
 
@@ -1564,9 +1564,9 @@
 | GET | `/ops/attribution-rule` | getAttributionRule | — | `AttributionRule` | — | ✅ | ✅ |
 | POST | `/ops/attribution-rule` | 归因规则（P-9.1.1/9.1.2/9.1.5） | — | `AttributionRule` | — | ✅ | ✅ |
 | GET | `/ops/attribution-traces` | 归因链路查询与审计（P-9.1.3） | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/fission-campaign/enabled` | setFissionEnabled | — | `FissionCampaign` | — | ✅ | ✅ |
 | GET | `/ops/fission-campaigns` | listFissionCampaigns | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/fission-campaigns` | 邀请有礼（P-9.2.1） | — | `FissionCampaign` | — | ✅ | ✅ |
-| POST | `/ops/fission-campaigns/{no}/enabled` | setFissionEnabled | — | `FissionCampaign` | — | ⬜ | ✅ |
 
 ### iam（30）
 
@@ -1599,18 +1599,18 @@
 | POST | `/ops/staff/second-factor-exempt` | 免二次验证白名单（`POST /ops/staff/second-factor-exempt`） | — | `Staff` | — | ✅ | ⬜ |
 | GET | `/ops/staffs` | listStaffs | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/staffs` | 新建员工 | — | `CreatedStaff` | — | ✅ | ⬜ |
+| POST | `/ops/staffs/me/api-key/revoke` | 撤销本人持有的 API 密钥 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/staffs/me/api-keys` | 查询本人的 API 密钥元数据 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/staffs/me/api-keys` | 绑定本机生成的密钥摘要 | `RegisterOpsApiKey` | `MyOpsApiKey` | — | ✅ | ✅ |
-| POST | `/ops/staffs/me/api-keys/{keyNo}/revoke` | 撤销本人持有的 API 密钥 | — | `object` | — | ✅ | ⬜ |
 
 ### inventory（14）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/inventory/balances` | **某一个商家**的库存待办（健康度页点进一行之后看的） | — | `数组` | — | ✅ | ⬜ |
+| POST | `/ops/inventory/credential/revoke` | 吊销 | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/inventory/credentials` | 某个商家发过哪些开放对接的钥匙 | — | `数组` | — | ✅ | ⬜ |
 | POST | `/ops/inventory/credentials` | 签发 | — | `InvCredentialIssued` | — | ✅ | ⬜ |
-| POST | `/ops/inventory/credentials/{credentialId}/revoke` | 吊销 | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/inventory/health` | 库存健康度：负库存 / 零库存仍在架 / 长期未动销 | — | `数组` | — | ✅ | ⬜ |
 | GET | `/ops/inventory/ledger` | 商家台账（只读） | — | `InvLedgerPage` | — | ✅ | ⬜ |
 | GET | `/ops/inventory/link-health` | 投影链路健康度（M3） | — | `数组` | — | ✅ | ⬜ |
@@ -1620,63 +1620,63 @@
 | POST | `/ops/inventory/policy` | saveInvPolicy | — | `InvPolicy` | — | ✅ | ⬜ |
 | GET | `/ops/inventory/recon` | 库存对差 | — | `InvReconReport` | — | ✅ | ⬜ |
 | POST | `/ops/inventory/repair-projection` | 手动补投影（M2） | — | `InvRepairResult` | — | ✅ | ⬜ |
-| POST | `/ops/merchant/{entityNo}/stock-doubt` | 库存存疑打标（M2） | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/merchant/stock-doubt` | 库存存疑打标（M2） | — | `object` | — | ✅ | ✅ |
 
 ### invoice（16）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/invoice-channel-account/credentials` | 代录凭据（finance:invoice:credential） | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/invoice-channel-accounts` | 营业人在本环境的开票通道账户与使用中的路由 */ | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/invoice-channel-accounts` | 代建通道账户 | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/invoice-channel-accounts/{accountNo}/credentials` | 代录凭据（finance:invoice:credential） | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/invoice-channel-request/claims` | 认领代办：SUBMITTED → PROCESSING */ | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/invoice-channel-request/rejection` | 驳回代办 | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/invoice-channel-requests` | 开通代办队列（未完成的排前面），按运营数据范围过滤 */ | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/invoice-channel-requests/{requestNo}/claims` | 认领代办：SUBMITTED → PROCESSING */ | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/invoice-channel-requests/{requestNo}/rejection` | 驳回代办 | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/invoice-channel-routes/activations` | 把已核验账户设为使用中 */ | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/sales-invoice-seller/provider-ranges` | 代商家向加值中心领号段 | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/sales-invoice-seller/provider-verifications` | 代商家核验加值中心账号 | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/sales-invoice-seller/range/store` | 把没用过的主体共用号段（\"*\"）改派到某家店 */ | — | `object` | — | ✅ | ⬜ |
+| GET | `/ops/sales-invoice-seller/ranges` | 营业人的号段 | — | `数组` | — | ✅ | ⬜ |
 | GET | `/ops/sales-invoice-sellers` | eInvoiceSellers | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/sales-invoice-sellers/{entityNo}/provider-ranges` | 代商家向加值中心领号段 | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/sales-invoice-sellers/{entityNo}/provider-verifications` | 代商家核验加值中心账号 | — | `object` | — | ✅ | ⬜ |
-| GET | `/ops/sales-invoice-sellers/{entityNo}/ranges` | 营业人的号段 | — | `数组` | — | ✅ | ⬜ |
-| PUT | `/ops/sales-invoice-sellers/{entityNo}/ranges/{rangeNo}/store` | 把没用过的主体共用号段（\"*\"）改派到某家店 */ | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/sales-invoice-transmissions` | eInvoiceTransmissions | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/sales-invoice/provider-checks` | 代商家向服务商查单并对账 */ | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/sales-invoice/retransmissions` | 代商家重传待人工处理的上传 */ | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/sales-invoices` | eInvoices | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/sales-invoices/{invoiceNo}/provider-checks` | 代商家向服务商查单并对账 */ | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/sales-invoices/{invoiceNo}/retransmissions` | 代商家重传待人工处理的上传 */ | — | `object` | — | ✅ | ⬜ |
 
 ### job（7）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/ops/job` | getJob | — | `JobRow` | — | ⬜ | ⬜ |
+| POST | `/ops/job/cron` | 改频率 | — | `JobRow` | — | ⬜ | ⬜ |
+| POST | `/ops/job/disable` | 关 | — | `JobRow` | — | ⬜ | ⬜ |
+| POST | `/ops/job/enable` | 开 | — | `JobRow` | — | ⬜ | ⬜ |
+| GET | `/ops/job/logs` | 执行日志，倒序 | — | `数组` | — | ⬜ | ⬜ |
+| POST | `/ops/job/trigger` | 立即执行一次 | — | `JobRow` | — | ⬜ | ⬜ |
 | GET | `/ops/jobs` | 任务清单：定义与当前状态**已在后端合成一行** | — | `数组` | — | ✅ | ⬜ |
-| GET | `/ops/jobs/{name}` | getJob | — | `JobRow` | — | ✅ | ⬜ |
-| PUT | `/ops/jobs/{name}/cron` | 改频率 | — | `JobRow` | — | ✅ | ⬜ |
-| POST | `/ops/jobs/{name}/disable` | 关 | — | `JobRow` | — | ✅ | ⬜ |
-| POST | `/ops/jobs/{name}/enable` | 开 | — | `JobRow` | — | ✅ | ⬜ |
-| GET | `/ops/jobs/{name}/logs` | 执行日志，倒序 | — | `数组` | — | ✅ | ⬜ |
-| POST | `/ops/jobs/{name}/trigger` | 立即执行一次 | — | `JobRow` | — | ✅ | ⬜ |
 
 ### marketing（23）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/campaign/archive` | archiveCampaign | — | `MerchantCampaign` | — | ✅ | ✅ |
+| POST | `/ops/campaign/toggle` | 停用 / 启用商家活动（矩阵 §2.3） | — | `MerchantCampaign` | — | ✅ | ✅ |
+| POST | `/ops/campaign/unarchive` | unarchiveCampaign | — | `MerchantCampaign` | — | ✅ | ✅ |
 | GET | `/ops/campaigns` | **商家自建的店铺活动**（平台治理视角） | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/campaigns/{no}/archive` | archiveCampaign | — | `MerchantCampaign` | — | ⬜ | ✅ |
-| POST | `/ops/campaigns/{no}/toggle` | 停用 / 启用商家活动（矩阵 §2.3） | — | `MerchantCampaign` | — | ⬜ | ✅ |
-| POST | `/ops/campaigns/{no}/unarchive` | unarchiveCampaign | — | `MerchantCampaign` | — | ⬜ | ✅ |
+| POST | `/ops/content-slot/archive` | archiveSlot | — | `ContentSlot` | — | ✅ | ✅ |
+| POST | `/ops/content-slot/enabled` | setSlotEnabled | — | `ContentSlot` | — | ✅ | ✅ |
+| POST | `/ops/content-slot/schedule` | 定时上下线：下线必须晚于上线 | — | `ContentSlot` | — | ✅ | ✅ |
+| POST | `/ops/content-slot/unarchive` | unarchiveSlot | — | `ContentSlot` | — | ✅ | ✅ |
 | GET | `/ops/content-slots` | listContentSlots | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/content-slots` | 建 / 改内容位 | — | `ContentSlot` | — | ✅ | ✅ |
-| POST | `/ops/content-slots/{no}/archive` | archiveSlot | — | `ContentSlot` | — | ⬜ | ✅ |
-| POST | `/ops/content-slots/{no}/enabled` | setSlotEnabled | — | `ContentSlot` | — | ⬜ | ✅ |
-| POST | `/ops/content-slots/{no}/schedule` | 定时上下线：下线必须晚于上线 | — | `ContentSlot` | — | ⬜ | ✅ |
-| POST | `/ops/content-slots/{no}/unarchive` | unarchiveSlot | — | `ContentSlot` | — | ⬜ | ✅ |
 | GET | `/ops/coupon-issues` | listCouponIssues | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/coupon/archive` | archiveCoupon | — | `Coupon` | — | ✅ | ✅ |
+| POST | `/ops/coupon/budget` | 调预算（P-7.1.3） | — | `Coupon` | — | ✅ | ✅ |
+| POST | `/ops/coupon/issue` | 主动发券（P-7.1.2） | — | `CouponIssue` | — | ✅ | ✅ |
+| POST | `/ops/coupon/status` | 改券状态（暂停 / 恢复 / 结束） | — | `Coupon` | — | ✅ | ✅ |
+| POST | `/ops/coupon/unarchive` | unarchiveCoupon | — | `Coupon` | — | ✅ | ✅ |
 | GET | `/ops/coupons` | listCoupons | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/coupons` | 建券 / 改券（TDD-营销预算前置） | — | `Coupon` | — | ✅ | ✅ |
-| POST | `/ops/coupons/{couponNo}/issue` | 主动发券（P-7.1.2） | — | `CouponIssue` | — | ✅ | ✅ |
-| POST | `/ops/coupons/{no}/archive` | archiveCoupon | — | `Coupon` | — | ⬜ | ✅ |
-| POST | `/ops/coupons/{no}/budget` | 调预算（P-7.1.3） | — | `Coupon` | — | ⬜ | ✅ |
-| POST | `/ops/coupons/{no}/status` | 改券状态（暂停 / 恢复 / 结束） | — | `Coupon` | — | ⬜ | ✅ |
-| POST | `/ops/coupons/{no}/unarchive` | unarchiveCoupon | — | `Coupon` | — | ⬜ | ✅ |
 | GET | `/ops/marketing/member-cards` | listMemberCards | — | `object` | — | ⬜ | ✅ |
 | POST | `/ops/marketing/member-cards` | 保存会员卡 | — | `MemberCard` | — | ⬜ | ✅ |
 | POST | `/ops/marketing/member-cards/{cardNo}/archive` | 归档 | — | `MemberCard` | — | ⬜ | ✅ |
@@ -1691,62 +1691,62 @@
 | GET | `/ops/members/level-policy` | 会员分层口径 | — | `MemberLevelPolicy` | — | ✅ | ✅ |
 | POST | `/ops/members/level-policy` | 改分层口径 | — | `MemberLevelPolicy` | — | ✅ | ✅ |
 | GET | `/ops/members/reach-stats` | 触达量与退订率，**按退订率倒序** —— 发得多不是成绩，发到有人关掉才是问题 */ | — | `数组` | — | ✅ | ✅ |
-| GET | `/ops/persons/{personNo}` | 人档：他是哪几家店的会员 —— 这正是人档存在的理由 */ | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/persons/{personNo}/reveal-phone` | 查看完整手机号（申诉处置） | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/person` | 人档：他是哪几家店的会员 —— 这正是人档存在的理由 */ | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/person/reveal-phone` | 查看完整手机号（申诉处置） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/promotion/activities` | 全平台活动（新模型）：归属、受众、限量 */ | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/promotion/activities/{activityNo}/stop` | 强制停止一个活动 | — | `OpsPromoActivity` | — | ✅ | ✅ |
+| POST | `/ops/promotion/activity/stop` | 强制停止一个活动 | — | `OpsPromoActivity` | — | ✅ | ✅ |
 | GET | `/ops/promotion/coupons` | 全平台券（新模型）：归属、敞口、异常标记 */ | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/promotion/enrollments/{enrollmentNo}/review` | 通过 / 驳回 | — | `OpsEnrollment` | — | ✅ | ✅ |
+| POST | `/ops/promotion/enrollment/review` | 通过 / 驳回 | — | `OpsEnrollment` | — | ✅ | ✅ |
 | GET | `/ops/promotion/platform-activities` | 平台活动（s29）：全部，含草稿，带审核计数与预算占用 */ | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/promotion/platform-activities` | 建 / 改平台活动 | — | `OpsPlatformActivity` | — | ✅ | ✅ |
-| GET | `/ops/promotion/platform-activities/{activityNo}/enrollments` | 一个平台活动的报名（s30） | — | `数组` | — | ✅ | ✅ |
+| GET | `/ops/promotion/platform-activity/enrollments` | 一个平台活动的报名（s30） | — | `数组` | — | ✅ | ✅ |
 
 ### merchant（71）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/ops/admission/deposits/{merchantNo}` | merchantDeposit | — | `MerchantDeposit` | — | ✅ | ✅ |
-| GET | `/ops/admission/deposits/{merchantNo}/txns` | depositTxns | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/admission/deposits/{merchantNo}/txns` | 这张流水表只增不改、金额又是运营当场填的 —— 重复提交会实打实记两笔，而后端漏传时直接 400（不静默放行） | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/admission/pay-quotas/{merchantNo}` | 当前收款额度 | — | `数组` | — | ✅ | ✅ |
-| PUT | `/ops/admission/pay-quotas/{merchantNo}` | 设置收款额度上限 | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/admission/deposit` | merchantDeposit | — | `MerchantDeposit` | — | ✅ | ✅ |
+| GET | `/ops/admission/deposit/txns` | depositTxns | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/admission/deposit/txns` | 这张流水表只增不改、金额又是运营当场填的 —— 重复提交会实打实记两笔，而后端漏传时直接 400（不静默放行） | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/admission/pay-quota` | 当前收款额度 | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/admission/pay-quota/update` | 设置收款额度上限 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/admission/policies` | 三档准入策略 | — | `数组` | — | ✅ | ✅ |
-| PUT | `/ops/admission/policies/{legalForm}` | updateAdmissionPolicy | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/admission/policy/update` | updateAdmissionPolicy | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/merchant` | getMerchant | — | `Merchant` | — | ✅ | ✅ |
-| GET | `/ops/merchant-plan-purchases/{e}` | Authorized operator page; orderNo cursor, limit1..100. No legacy100-row fallback. */ | — | `数组` | — | ⬜ | ⬜ |
-| GET | `/ops/merchant-plan-purchases/{e}/{o}` | entityPlanPurchase | — | `EntityPlanPurchase` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{e}/{o}/cancel` | cancelEntityPlanPurchase | — | `EntityPlanPurchase` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{e}/{o}/confirm` | confirmEntityPlanPurchase | — | `EntityPlanAction` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{e}/{o}/decline` | declineEntityPlanPurchase | — | `object` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{e}/{o}/evidence` | reserveEntityPlanEvidence | — | `EntityPlanEvidenceTicket` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{e}/{o}/evidence/content` | uploadEntityPlanEvidence | — | `EntityPlanEvidenceTicket` | — | ⬜ | ⬜ |
-| GET | `/ops/merchant-plan-purchases/{e}/{o}/evidence/url` | entityPlanEvidenceUrl | — | `EntityPlanSignedRead` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{e}/{o}/recover` | recoverEntityPlanPurchase | — | `EntityPlanPurchase` | — | ⬜ | ⬜ |
-| GET | `/ops/merchant-plan-purchases/{e}/{o}/refund-review` | entityPlanRefundReview | — | `object` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{e}/{o}/refund-review` | closeEntityPlanRefundReview | — | `object` | — | ⬜ | ⬜ |
-| GET | `/ops/merchant-plan-purchases/{e}/assistance-context` | entityPlanAssistanceContext | — | `EntityAssistanceContext` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{e}/assisted` | assistedEntityPlanPurchase | — | `EntityPlanPurchase` | — | ⬜ | ⬜ |
-| GET | `/ops/merchant-plan-purchases/{e}/offers` | entityPlanOffers | — | `数组` | — | ⬜ | ⬜ |
-| PUT | `/ops/merchant-plan-purchases/{e}/offers` | saveEntityPlanOffer | — | `EntityPlanOffer` | — | ⬜ | ⬜ |
-| GET | `/ops/merchant-plan-purchases/{entity}/{order}/cash-receipts` | entityCashReceipts | — | `数组` | — | ⬜ | ⬜ |
-| GET | `/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds` | entityCashRefunds | — | `数组` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds` | requestEntityCashRefund | — | `CashRefund` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds/{refund}/payout` | payoutEntityCashRefund | — | `CashRefund` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds/{refund}/recover` | recoverEntityCashRefund | — | `CashRefund` | — | ⬜ | ⬜ |
+| GET | `/ops/merchant-plan-purchase` | Authorized operator page; orderNo cursor, limit1..100. No legacy100-row fallback. */ | — | `数组` | — | ✅ | ✅ |
+| GET | `/ops/merchant-plan-purchase/assistance-context` | entityPlanAssistanceContext | — | `EntityAssistanceContext` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/assisted` | assistedEntityPlanPurchase | — | `EntityPlanPurchase` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/cancel` | cancelEntityPlanPurchase | — | `EntityPlanPurchase` | — | ✅ | ✅ |
+| GET | `/ops/merchant-plan-purchase/cash-receipts` | entityCashReceipts | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/cash-refund/payout` | payoutEntityCashRefund | — | `CashRefund` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/cash-refund/recover` | recoverEntityCashRefund | — | `CashRefund` | — | ✅ | ✅ |
+| GET | `/ops/merchant-plan-purchase/cash-refunds` | entityCashRefunds | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/cash-refunds` | requestEntityCashRefund | — | `CashRefund` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/confirm` | confirmEntityPlanPurchase | — | `EntityPlanAction` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/decline` | declineEntityPlanPurchase | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/merchant-plan-purchase/detail` | entityPlanPurchase | — | `EntityPlanPurchase` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/evidence` | reserveEntityPlanEvidence | — | `EntityPlanEvidenceTicket` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/evidence/content` | uploadEntityPlanEvidence | — | `EntityPlanEvidenceTicket` | — | ✅ | ✅ |
+| GET | `/ops/merchant-plan-purchase/evidence/url` | entityPlanEvidenceUrl | — | `EntityPlanSignedRead` | — | ✅ | ✅ |
+| GET | `/ops/merchant-plan-purchase/offers` | entityPlanOffers | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/offers` | saveEntityPlanOffer | — | `EntityPlanOffer` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/recover` | recoverEntityPlanPurchase | — | `EntityPlanPurchase` | — | ✅ | ✅ |
+| GET | `/ops/merchant-plan-purchase/refund-review` | entityPlanRefundReview | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan-purchase/refund-review` | closeEntityPlanRefundReview | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan/grant` | 授予 / 延长 | — | `MerchantPlanRow` | — | ✅ | ✅ |
+| POST | `/ops/merchant-plan/quota` | 单商家额度覆盖 | — | `MerchantPlanRow` | — | ✅ | ✅ |
 | GET | `/ops/merchant-plans` | 到期与降级看板 | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/merchant-plans/{merchantNo}/grant` | 授予 / 延长 | — | `MerchantPlanRow` | — | ✅ | ✅ |
-| PUT | `/ops/merchant-plans/{merchantNo}/quota` | 单商家额度覆盖 | — | `MerchantPlanRow` | — | ✅ | ✅ |
 | GET | `/ops/merchant-plans/upgrade-signals` | 升档信号：一个人名下多个主体 = 他已经在多店经营，只是绕过了额度 | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/merchant/{entityNo}/nudge` | 主动触达商家（M2） | — | `MerchantNudgeResult` | — | ✅ | ⬜ |
-| GET | `/ops/merchant/{merchantNo}/pay-service` | payServiceStatus | — | `object` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant/{merchantNo}/pay-service/apply` | 为主体申请支付服务（TDD-运营端申请支付服务）：在独立支付服务 near-pay 建平台商户、来源链接与门店关联 | — | `object` | — | ⬜ | ⬜ |
-| POST | `/ops/merchant/apply/{applyNo}/accept` | 受理：告诉商家「有人在看了」 | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/merchant/apply/{applyNo}/audit` | 审核 | — | `MerchantApply` | — | ✅ | ✅ |
+| POST | `/ops/merchant/apply/accept` | 受理：告诉商家「有人在看了」 | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/merchant/apply/audit` | 审核 | — | `MerchantApply` | — | ✅ | ✅ |
 | GET | `/ops/merchant/apply/search` | 入驻申请检索 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/merchant/archive` | archiveMerchant | — | `Merchant` | — | ✅ | ✅ |
 | PUT | `/ops/merchant/auth-codes` | 全量覆盖经营授权码 | — | `AuthCodeSetResult` | — | ✅ | ✅ |
 | GET | `/ops/merchant/fulfillment` | 商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵 | — | `数组` | — | ✅ | ✅ |
 | PUT | `/ops/merchant/funds-mode` | 改资金路径 | — | `Merchant` | — | ✅ | ✅ |
+| POST | `/ops/merchant/nudge` | 主动触达商家（M2） | — | `MerchantNudgeResult` | — | ✅ | ✅ |
+| GET | `/ops/merchant/pay-service` | payServiceStatus | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/merchant/pay-service/apply` | 为主体申请支付服务（TDD-运营端申请支付服务）：在独立支付服务 near-pay 建平台商户、来源链接与门店关联 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/merchant/qualifications` | 某商家已登记的资质 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/merchant/qualifications` | 登记或更新 | — | `Qualification` | — | ✅ | ✅ |
 | GET | `/ops/merchant/staff` | 这家商家的员工与门店授权（**只读**） | — | `数组` | — | ✅ | ✅ |
@@ -1770,8 +1770,8 @@
 | GET | `/ops/onboarding` | 旧进件列表接口，保留给现有调用者 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/onboarding/refresh` | 人工回查：替卡在进件上的商家去通道问一次结果并落库 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/payment-onboardings` | 按可见主体分页读取 NearPay 已存进件事实，不向通道回查 | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/plan-def/update` | 改档位定义 | — | `PlanDef` | — | ✅ | ✅ |
 | GET | `/ops/plan-defs` | 档位定义 | — | `数组` | — | ✅ | ✅ |
-| PUT | `/ops/plan-defs/{planCode}` | 改档位定义 | — | `PlanDef` | — | ✅ | ✅ |
 | POST | `/ops/qualification/revoke` | 撤销 | — | `Qualification` | — | ✅ | ✅ |
 | PUT | `/ops/store/business-mode` | 改门店经营模式 | — | `StoreMode` | — | ✅ | ✅ |
 | POST | `/ops/store/channel/lock` | lockChannel | — | `object` | — | ✅ | ✅ |
@@ -1782,21 +1782,21 @@
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/captcha` | 取一张图形验证码 | — | `Captcha` | — | ✅ | ✅ |
+| POST | `/ops/faq/published` | setFaqPublished | — | `FaqEntry` | — | ✅ | ✅ |
 | GET | `/ops/faqs` | listFaqs | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/faqs` | 帮助中心（P-14.2.4） | — | `FaqEntry` | — | ✅ | ✅ |
-| POST | `/ops/faqs/{no}/published` | setFaqPublished | — | `FaqEntry` | — | ⬜ | ✅ |
 | GET | `/ops/inapp-messages` | 站内信记录 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/message` | listInbox | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/message/{no}/read` | readInbox | — | `数组` | — | ⬜ | ✅ |
+| POST | `/ops/message/read` | readInbox | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/message/read-all` | readAllInbox | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/message/unread-count` | 未读数 | — | `integer` | — | ✅ | ✅ |
+| POST | `/ops/msg-template/enabled` | setTemplateEnabled | — | `MsgTemplate` | — | ✅ | ✅ |
 | GET | `/ops/msg-templates` | listMsgTemplates | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/msg-templates/{no}/enabled` | setTemplateEnabled | — | `MsgTemplate` | — | ⬜ | ✅ |
 | GET | `/ops/notify-channels` | 四条通道的体检：开没开、凭据齐不齐、今天发了多少 | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/notify-channels/default-lang` | getDefaultLang | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/notify-channels/default-lang` | saveDefaultLang | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/notify-channels/registry` | 渠道注册表（触达推送中台 N2）：类型×供应商×接入范围×归属 + 读时派生状态 | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/notify-channels/registry/{channelNo}/enabled` | 软启停某条渠道（N2） | — | `NotifyChannelRow` | — | ✅ | ✅ |
+| POST | `/ops/notify-channels/registry/enabled` | 软启停某条渠道（N2） | — | `NotifyChannelRow` | — | ✅ | ✅ |
 | GET | `/ops/notify-channels/wx-templates` | getWxTemplates | — | `WxTemplates` | — | ✅ | ✅ |
 | POST | `/ops/notify-channels/wx-templates` | 保存微信模板号 | — | `WxTemplates` | — | ✅ | ✅ |
 | GET | `/ops/notify-logs` | 发送记录（P-14.3） | — | `object` | — | ✅ | ✅ |
@@ -1806,31 +1806,31 @@
 | POST | `/ops/notify-logs/test-send` | 测试发送 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/notify-quota` | 发送推送（P-14.1.2） | — | `NotifyQuota` | — | ✅ | ✅ |
 | POST | `/ops/notify-quota` | 触达频控（P-14.1.4） | — | `NotifyQuota` | — | ✅ | ✅ |
+| POST | `/ops/push-task/cancel` | 取消广播（仅 QUEUED 可取消） | — | `NotifyPushTask` | — | ✅ | ✅ |
 | GET | `/ops/push-tasks` | 营销广播任务列表（N6） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/push-tasks` | 新建广播（N6） | — | `NotifyPushTask` | — | ✅ | ✅ |
-| POST | `/ops/push-tasks/{taskNo}/cancel` | 取消广播（仅 QUEUED 可取消） | — | `NotifyPushTask` | — | ✅ | ✅ |
 | GET | `/ops/push-tasks/estimate` | 预估触达：**建任务前**先看某人群当下覆盖多少人（N6b） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/scene-channel` | 场景×通道矩阵 | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/scene-channel/{scene}/{audience}/{channel}` | 切换某一格 | — | `SceneChannelCell` | — | ✅ | ✅ |
+| POST | `/ops/scene-channel` | 切换某一格 | — | `SceneChannelCell` | — | ✅ | ✅ |
+| POST | `/ops/ticket/assign` | 分派工单（P-14.2.1） | — | `Ticket` | — | ✅ | ✅ |
+| POST | `/ops/ticket/close` | closeTicket | — | `Ticket` | — | ✅ | ✅ |
+| GET | `/ops/ticket/diagnostics` | 商户 App 回报附带的诊断资料（TDD-商户App问题回报与版本 F7） | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/ticket/proxy-actions` | 记录代客操作（P-14.2.3）：谁、对什么、做了什么 | — | `Ticket` | — | ✅ | ✅ |
+| POST | `/ops/ticket/reply` | 客服回复（P-14.2.2） | — | `Ticket` | — | ✅ | ✅ |
 | GET | `/ops/tickets` | listTickets | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/tickets/{no}/assign` | 分派工单（P-14.2.1） | — | `Ticket` | — | ⬜ | ✅ |
-| POST | `/ops/tickets/{no}/close` | closeTicket | — | `Ticket` | — | ⬜ | ✅ |
-| GET | `/ops/tickets/{no}/diagnostics` | 商户 App 回报附带的诊断资料（TDD-商户App问题回报与版本 F7） | — | `数组` | — | ⬜ | ✅ |
-| POST | `/ops/tickets/{no}/proxy-actions` | 记录代客操作（P-14.2.3）：谁、对什么、做了什么 | — | `Ticket` | — | ⬜ | ✅ |
-| POST | `/ops/tickets/{no}/reply` | 客服回复（P-14.2.2） | — | `Ticket` | — | ⬜ | ✅ |
 
 ### order（11）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/ops/order/cancel-impact` | 整笔取消影响，权限不足时不返回隐藏明细 | — | `CancellationImpact` | — | ✅ | ✅ |
+| GET | `/ops/order/detail` | getOrder | — | `Order` | — | ✅ | ✅ |
+| POST | `/ops/order/intervene` | 人工把订单推到另一个状态 | — | `Order` | — | ✅ | ✅ |
+| GET | `/ops/order/interventions` | 某单的人工干预历史 | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/order/proxy-cancel` | 代客取消 | — | `Order` | — | ✅ | ✅ |
 | GET | `/ops/orders` | listOrders | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/orders/{orderNo}` | getOrder | — | `Order` | — | ✅ | ✅ |
-| GET | `/ops/orders/{orderNo}/cancel-impact` | 整笔取消影响，权限不足时不返回隐藏明细 | — | `CancellationImpact` | — | ✅ | ✅ |
-| POST | `/ops/orders/{orderNo}/intervene` | 人工把订单推到另一个状态 | — | `Order` | — | ✅ | ✅ |
-| GET | `/ops/orders/{orderNo}/interventions` | 某单的人工干预历史 | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/orders/{orderNo}/proxy-cancel` | 代客取消 | — | `Order` | — | ✅ | ✅ |
 | GET | `/ops/orders/exceptions` | 异常单队列 | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/orders/parent/{parentNo}` | 同一次结算拆出的全部子订单（E3 按商家拆单，详情抽屉要能看到兄弟单） | — | `数组` | — | ✅ | ✅ |
+| GET | `/ops/orders/parent` | 同一次结算拆出的全部子订单（E3 按商家拆单，详情抽屉要能看到兄弟单） | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/orders/proxy` | createProxyOrder | — | `Order` | — | ✅ | ✅ |
 | GET | `/ops/orders/proxy-limit` | 代客下单的限额 | — | `ProxyLimit` | — | ✅ | ✅ |
 | POST | `/ops/orders/proxy-limit` | 改限额 | — | `ProxyLimit` | — | ✅ | ✅ |
@@ -1852,8 +1852,8 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/order-payment-resolution/refund` | refundOrderPaymentResolution | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/order-payment-resolutions` | orderPaymentResolutions | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/order-payment-resolutions/{payNo}/{paymentNo}/refund` | refundOrderPaymentResolution | — | `object` | — | ✅ | ⬜ |
 
 ### print（3）
 
@@ -1872,72 +1872,72 @@
 | POST | `/ops/banned-word/remove` | removeBannedWord | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/categories` | 类目树：一次给全量（三级树总量有限，前端自己组树比逐层拉更快） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/categories` | 新建 / 改类目 | — | `Category` | — | ✅ | ✅ |
-| POST | `/ops/categories/{no}/archive` | 有子类目或有在售商品的类目不能归档 —— 归档后 C 端类目树会断枝 | — | `Category` | — | ⬜ | ✅ |
-| GET | `/ops/categories/{no}/archive-impact` | 停用一个类目会影响什么 | — | `CategoryArchiveImpact` | — | ⬜ | ⬜ |
-| POST | `/ops/categories/{no}/unarchive` | unarchiveCategory | — | `Category` | — | ⬜ | ✅ |
+| POST | `/ops/category-pay-mode` | saveCategoryPayMode | — | `数组` | — | ✅ | ⬜ |
 | GET | `/ops/category-pay-modes` | 类目 × 支付方式 | — | `数组` | — | ✅ | ⬜ |
-| POST | `/ops/category-pay-modes/{categoryNo}` | saveCategoryPayMode | — | `数组` | — | ✅ | ⬜ |
+| POST | `/ops/category-spec` | 整份替换一个类目的绑定 */ | — | `数组` | — | ✅ | ⬜ |
 | GET | `/ops/category-specs` | 类目 × 规格总览（规格库 V195） | — | `数组` | — | ✅ | ⬜ |
-| POST | `/ops/category-specs/{categoryNo}` | 整份替换一个类目的绑定 */ | — | `数组` | — | ✅ | ⬜ |
+| POST | `/ops/category/archive` | 有子类目或有在售商品的类目不能归档 —— 归档后 C 端类目树会断枝 | — | `Category` | — | ✅ | ✅ |
+| GET | `/ops/category/archive-impact` | 停用一个类目会影响什么 | — | `CategoryArchiveImpact` | — | ✅ | ⬜ |
+| POST | `/ops/category/unarchive` | unarchiveCategory | — | `Category` | — | ✅ | ✅ |
 | GET | `/ops/goods` | 商品池：按商家/类目/关键词/状态筛，goods 粒度（每行一个商品，SKU 嵌在 `skus[]` 里） | — | `object` | — | ✅ | ⬜ |
-| GET | `/ops/goods/{goodsNo}` | 商品详情：三语文案、SKU 矩阵、规格组、驳回原因，审核抽屉读的就是它 | — | `GoodsDetail` | — | ✅ | ✅ |
-| POST | `/ops/goods/{goodsNo}/audit` | 审核商品 | — | `GoodsAudit` | — | ✅ | ✅ |
-| GET | `/ops/goods/{goodsNo}/draft-preview` | 待审草稿的字段级差异（双版本） | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/goods/{goodsNo}/force-off` | 平台强制下架（P-3.2.3），goods 粒度 = **撤销过审**：商品回到 `REJECTED` | — | `GoodsDetail` | — | ✅ | ✅ |
+| POST | `/ops/goods/audit` | 审核商品 | — | `GoodsAudit` | — | ✅ | ✅ |
 | GET | `/ops/goods/audit-queue` | 待审队列 | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/goods/detail` | 商品详情：三语文案、SKU 矩阵、规格组、驳回原因，审核抽屉读的就是它 | — | `GoodsDetail` | — | ✅ | ✅ |
+| GET | `/ops/goods/draft-preview` | 待审草稿的字段级差异（双版本） | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/goods/force-off` | 平台强制下架（P-3.2.3），goods 粒度 = **撤销过审**：商品回到 `REJECTED` | — | `GoodsDetail` | — | ✅ | ✅ |
 | GET | `/ops/product/policy` | 建品规则（商品①） | — | `ProductPolicy` | — | ✅ | ✅ |
 | POST | `/ops/product/policy` | saveProductPolicy | — | `ProductPolicy` | — | ✅ | ✅ |
 | GET | `/ops/product/stats` | 商品域平台统计（M4） | — | `ProductStats` | — | ✅ | ✅ |
 | GET | `/ops/skus` | sku 粒度全量查询 | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/skus/{no}/audit` | 商品审核（P-3.2.2），sku 粒度入口 | — | `Sku` | — | ⬜ | ⬜ |
-| POST | `/ops/skus/{no}/force-off` | 平台**压下架**（P-3.2.3）：必须带原因，原样进商家 B 端 | — | `Sku` | — | ⬜ | ⬜ |
-| POST | `/ops/skus/{no}/presale` | 预售额度与截单时间（P-3.3.1 / 3.3.2）：截单必须早于到货 | — | `Sku` | — | ⬜ | ⬜ |
+| POST | `/ops/skus/audit` | 商品审核（P-3.2.2），sku 粒度入口 | — | `Sku` | — | ✅ | ⬜ |
+| POST | `/ops/skus/force-off` | 平台**压下架**（P-3.2.3）：必须带原因，原样进商家 B 端 | — | `Sku` | — | ✅ | ⬜ |
 | GET | `/ops/skus/oversell` | 超卖告警（P-3.3.3）：已售 > 预售额度 | — | `数组` | — | ✅ | ⬜ |
+| POST | `/ops/skus/presale` | 预售额度与截单时间（P-3.3.1 / 3.3.2）：截单必须早于到货 | — | `Sku` | — | ✅ | ⬜ |
+| POST | `/ops/spec-dim/archive` | archiveSpecDim | — | `SpecDim` | — | ✅ | ⬜ |
+| POST | `/ops/spec-dim/unarchive` | unarchiveSpecDim | — | `SpecDim` | — | ✅ | ⬜ |
 | GET | `/ops/spec-dims` | listSpecDims | — | `数组` | — | ✅ | ⬜ |
 | POST | `/ops/spec-dims` | saveSpecDim | — | `SpecDim` | — | ✅ | ⬜ |
-| POST | `/ops/spec-dims/{no}/archive` | archiveSpecDim | — | `SpecDim` | — | ⬜ | ⬜ |
-| POST | `/ops/spec-dims/{no}/unarchive` | unarchiveSpecDim | — | `SpecDim` | — | ⬜ | ⬜ |
+| POST | `/ops/spec-template/archive` | 归档：商家侧立刻不再下发 | — | `SpecTemplate` | — | ✅ | ⬜ |
+| POST | `/ops/spec-template/unarchive` | unarchiveSpecTemplate | — | `SpecTemplate` | — | ✅ | ⬜ |
 | GET | `/ops/spec-templates` | 平台模板列表 | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/spec-templates` | 新建或更新（`templateNo` 为空即新建） | — | `SpecTemplate` | — | ✅ | ⬜ |
-| POST | `/ops/spec-templates/{no}/archive` | 归档：商家侧立刻不再下发 | — | `SpecTemplate` | — | ⬜ | ⬜ |
-| POST | `/ops/spec-templates/{no}/unarchive` | unarchiveSpecTemplate | — | `SpecTemplate` | — | ⬜ | ⬜ |
+| POST | `/ops/spec-value/archive` | archiveSpecValue | — | `SpecValue` | — | ✅ | ⬜ |
+| POST | `/ops/spec-value/promote` | 商家自有值 → 平台值 | — | `SpecValue` | — | ✅ | ⬜ |
+| POST | `/ops/spec-value/unarchive` | unarchiveSpecValue | — | `SpecValue` | — | ✅ | ⬜ |
 | POST | `/ops/spec-values` | saveSpecValue | — | `SpecValue` | — | ✅ | ⬜ |
-| POST | `/ops/spec-values/{no}/archive` | archiveSpecValue | — | `SpecValue` | — | ⬜ | ⬜ |
-| POST | `/ops/spec-values/{no}/promote` | 商家自有值 → 平台值 | — | `SpecValue` | — | ⬜ | ⬜ |
-| POST | `/ops/spec-values/{no}/unarchive` | unarchiveSpecValue | — | `SpecValue` | — | ⬜ | ⬜ |
 | GET | `/ops/spu-std` | 标准品列表 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/spu-std` | 新建 / 更新 | — | `SpuStd` | — | ✅ | ✅ |
-| POST | `/ops/spu-std/{no}/archive` | 归档 | — | `SpuStd` | — | ⬜ | ✅ |
-| POST | `/ops/spu-std/{no}/unarchive` | unarchiveSpuStd | — | `SpuStd` | — | ⬜ | ✅ |
+| POST | `/ops/spu-std/archive` | 归档 | — | `SpuStd` | — | ✅ | ✅ |
 | POST | `/ops/spu-std/bulk-status` | 批量改状态 | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/spu-std/unarchive` | unarchiveSpuStd | — | `SpuStd` | — | ✅ | ✅ |
+| POST | `/ops/topic/archived` | 归档 / 取消归档 | — | `Topic` | — | ✅ | ✅ |
+| GET | `/ops/topic/goods` | 专题里的商品，按专题内排序 */ | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/topic/goods` | 整份替换专题里的商品，顺序即展示顺序 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/topics` | 专题列表 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/topics` | 新建 / 改 | — | `Topic` | — | ✅ | ✅ |
-| POST | `/ops/topics/{topicNo}/archived` | 归档 / 取消归档 | — | `Topic` | — | ✅ | ✅ |
-| GET | `/ops/topics/{topicNo}/goods` | 专题里的商品，按专题内排序 */ | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/topics/{topicNo}/goods` | 整份替换专题里的商品，顺序即展示顺序 | — | `object` | — | ✅ | ✅ |
 
 ### review（6）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/review-appeal/decide` | 申诉裁决（P-13.1.3） | — | `ReviewAppeal` | — | ✅ | ✅ |
 | GET | `/ops/review-appeals` | listReviewAppeals | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/review-appeals/{no}/decide` | 申诉裁决（P-13.1.3） | — | `ReviewAppeal` | — | ⬜ | ✅ |
 | GET | `/ops/review-score-config` | getScoreConfig | — | `ScoreConfig` | — | ✅ | ✅ |
 | POST | `/ops/review-score-config` | 评分算法参数（P-13.1.4） | — | `ScoreConfig` | — | ✅ | ✅ |
+| POST | `/ops/review/decide` | 审核裁决（P-13.1.1/13.1.2） | — | `Review` | — | ✅ | ✅ |
 | GET | `/ops/reviews` | listReviews | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/reviews/{no}/decide` | 审核裁决（P-13.1.1/13.1.2） | — | `Review` | — | ⬜ | ✅ |
 
 ### risk（7）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/blacklist/appeal` | 解禁申诉裁决：接受则解除拉黑，两种结论都要写说明 | — | `BlacklistEntry` | — | ✅ | ✅ |
 | GET | `/ops/blacklists` | listBlacklists | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/blacklists` | 拉黑（P-16.2.4） | — | `BlacklistEntry` | — | ✅ | ✅ |
-| POST | `/ops/blacklists/{no}/appeal` | 解禁申诉裁决：接受则解除拉黑，两种结论都要写说明 | — | `BlacklistEntry` | — | ⬜ | ✅ |
+| POST | `/ops/risk-event/decide` | 事件处置（P-16.2.1–3）：确认或排除，都要写结论 | — | `RiskEvent` | — | ✅ | ✅ |
 | GET | `/ops/risk-events` | listRiskEvents | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/risk-events/{no}/decide` | 事件处置（P-16.2.1–3）：确认或排除，都要写结论 | — | `RiskEvent` | — | ⬜ | ✅ |
+| POST | `/ops/risk-rule` | 拦截规则（P-16.2.5） | — | `RiskRule` | — | ✅ | ✅ |
 | GET | `/ops/risk-rules` | listRiskRules | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/risk-rules/{type}` | 拦截规则（P-16.2.5） | — | `RiskRule` | — | ✅ | ✅ |
 
 ### store（20）
 
@@ -1946,15 +1946,15 @@
 | GET | `/ops/store` | 门店档案详情：门面 + 配送规则 + 经营模式 + 收款商户号 | — | `StoreGovernDetail` | — | ✅ | ✅ |
 | POST | `/ops/store/business-state` | 运营让门店停业 / 恢复营业（`POST /ops/store/business-state`，门店号在请求体里（09 §0.6 路径不带编号）），必须写原因 | — | `StoreGovern` | — | ✅ | ✅ |
 | POST | `/ops/store/close` | 关店（`POST /ops/store/close`，门店号在请求体里），终态，门店号不复用 | — | `StoreGovern` | — | ✅ | ✅ |
+| GET | `/ops/store/operational-review` | Read explicit store operating admission; historic unsubmitted review stays null. */ | — | `StoreOperationalReview` | — | ✅ | ✅ |
+| POST | `/ops/store/operational-review/decide` | Decide explicit operating admission with the existing application audit authority. */ | — | `StoreOperationalReview` | — | ✅ | ✅ |
+| POST | `/ops/store/operational-review/submit` | Submit this store for operating admission without changing legal or payment review. */ | — | `StoreOperationalReview` | — | ✅ | ✅ |
 | POST | `/ops/store/qrcode/issue` | 给这家门店发码 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/store/qrcode/print` | 登记一次店铺码印刷量（线下事实，系统无从自动知道） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/store/qrcode/reissue` | <b>换码：旧码当场失效</b>，已经贴在店里的物料全部变成死链 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/store/restore` | 解除门店强制下线，恢复被平台压下的货架行 | — | `StoreGovern` | — | ✅ | ✅ |
 | GET | `/ops/store/stats` | 门店经营状况：今日/本月订单与 GMV，外加待发货/待自送/缺货三项待办堆积 | — | `StoreStats` | — | ✅ | ✅ |
 | GET | `/ops/stores` | 跨主体门店检索 | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/stores/{storeNo}/operational-review` | Read explicit store operating admission; historic unsubmitted review stays null. */ | — | `StoreOperationalReview` | — | ✅ | ✅ |
-| POST | `/ops/stores/{storeNo}/operational-review/decide` | Decide explicit operating admission with the existing application audit authority. */ | — | `StoreOperationalReview` | — | ✅ | ✅ |
-| POST | `/ops/stores/{storeNo}/operational-review/submit` | Submit this store for operating admission without changing legal or payment review. */ | — | `StoreOperationalReview` | — | ✅ | ✅ |
 | GET | `/ops/stores/acquisition` | 获客漏斗「扫码 → 进店 → 首次归因 → 首单」，按**主体**聚合（P-10.1.4） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/stores/audit/decide` | 审核裁决（P-10.1.2） | — | `StorePageAudit` | — | ✅ | ✅ |
 | GET | `/ops/stores/audits` | listStoreAudits | — | `object` | — | ✅ | ✅ |
@@ -1972,24 +1972,24 @@
 | POST | `/ops/api-resource/status` | 停用或恢复一条链接，返回改后的那一行 | — | `ApiResource` | — | ✅ | ✅ |
 | GET | `/ops/api-resources` | 分页列表 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/api-resources/summary` | 各类条数，以及当前部署的提前判权档位与转发开关 */ | — | `ApiResourceSummary` | — | ✅ | ✅ |
+| POST | `/ops/app-version/update` | 改一行 | — | `AppVersionPolicy` | — | ✅ | ✅ |
 | GET | `/ops/app-versions` | 每个平台一行，没配过的也列出来（revision=0） */ | — | `数组` | — | ✅ | ✅ |
-| PUT | `/ops/app-versions/{appCode}/{platform}` | 改一行 | — | `AppVersionPolicy` | — | ✅ | ✅ |
 | GET | `/ops/appearance` | getAppearance | — | `AppearanceConfig` | — | ✅ | ✅ |
 | POST | `/ops/appearance` | 皮肤下发（P-17.1.1 / C-TH-05） | — | `AppearanceConfig` | — | ✅ | ✅ |
 | POST | `/ops/auth-code/enabled` | 启停 | — | `AuthCodeAdmin` | — | ✅ | ✅ |
 | GET | `/ops/auth-codes` | <b>全量，含停用</b>，带商家数与类目引用数 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/auth-codes` | 新建或更新 | — | `AuthCodeAdmin` | — | ✅ | ✅ |
+| POST | `/ops/feature-flag` | 开关与灰度（P-17.1.5） | — | `object` | — | ⬜ | ✅ |
 | GET | `/ops/feature-flags` | listFeatureFlags | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/feature-flags/{key}` | 开关与灰度（P-17.1.5） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/industries` | listIndustries | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/industries/{industry}/enabled` | 停用后入驻表单里不再出现这个行业 | — | `Industry` | — | ✅ | ✅ |
-| POST | `/ops/industries/{industry}/micro-allowed` | 改某通道的小微白名单 | — | `Industry` | — | ✅ | ✅ |
-| POST | `/ops/industries/{industry}/points-forced` | 强制开启积分：商家不可自行关闭 */ | — | `Industry` | — | ✅ | ✅ |
+| POST | `/ops/industry/enabled` | 停用后入驻表单里不再出现这个行业 | — | `Industry` | — | ✅ | ✅ |
+| POST | `/ops/industry/micro-allowed` | 改某通道的小微白名单 | — | `Industry` | — | ✅ | ✅ |
+| POST | `/ops/industry/points-forced` | 强制开启积分：商家不可自行关闭 */ | — | `Industry` | — | ✅ | ✅ |
+| POST | `/ops/market` | 市场与汇率（P-17.1.3） | — | `object` | — | ⬜ | ✅ |
 | GET | `/ops/markets` | listMarkets | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/markets/{code}` | 市场与汇率（P-17.1.3） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/media/backfill` | 磁盘对账：把「磁盘上有、库里没有」的文件补录进来 | — | `MediaBackfillResult` | — | ✅ | ✅ |
+| GET | `/ops/media/batch` | getMediaBatch | — | `MediaBatchDetail` | — | ✅ | ✅ |
 | GET | `/ops/media/batches` | listMediaBatches | — | `数组` | — | ✅ | ✅ |
-| GET | `/ops/media/batches/{batchNo}` | getMediaBatch | — | `MediaBatchDetail` | — | ✅ | ✅ |
 | GET | `/ops/media/overview` | getMediaOverview | — | `MediaOverview` | — | ✅ | ✅ |
 | POST | `/ops/media/purge` | 提交回收 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/media/purge/preview` | 预览这一票有多少张、多少字节 | — | `MediaPurgePreview` | — | ✅ | ✅ |
@@ -2005,9 +2005,9 @@
 | POST | `/ops/store-industries` | expectedVersion=null 新建 | — | `StoreIndustry` | — | ✅ | ✅ |
 | GET | `/ops/test-identities` | listTestIdentities | — | `TestIdentityList` | — | ✅ | ✅ |
 | POST | `/ops/test-identities` | 加一条或改备注（按 类型 + 规范化后的值 认） | — | `TestIdentityList` | — | ✅ | ✅ |
-| POST | `/ops/test-identities/{id}/enabled` | setTestIdentityEnabled | — | `TestIdentityList` | — | ✅ | ✅ |
-| POST | `/ops/test-identities/{id}/remove` | 物理删，删掉之后可以重新加 */ | — | `TestIdentityList` | — | ✅ | ✅ |
+| POST | `/ops/test-identity/enabled` | setTestIdentityEnabled | — | `TestIdentityList` | — | ⬜ | ✅ |
+| POST | `/ops/test-identity/remove` | 物理删，删掉之后可以重新加 */ | — | `TestIdentityList` | — | ⬜ | ✅ |
+| POST | `/ops/test-phone/enabled` | 开 / 关 | — | `数组` | — | ⬜ | ✅ |
+| POST | `/ops/test-phone/remove` | 删 | — | `数组` | — | ⬜ | ✅ |
 | GET | `/ops/test-phones` | 全量，**含停用的** | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/test-phones` | 录一条或改一条（按手机号认，不按 id） | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/test-phones/{id}/enabled` | 开 / 关 | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/test-phones/{id}/remove` | 删 | — | `数组` | — | ✅ | ✅ |

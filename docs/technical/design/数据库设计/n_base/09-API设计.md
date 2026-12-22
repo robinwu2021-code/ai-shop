@@ -75,10 +75,10 @@
 
 不在连锁的门店：`"chain": null`（05 §4.1：此时没有品牌）。
 
-### 0.6 URL 不放编号，一律 POST（2026-12-02 用户定；2026-12-14 按 22 号 D4 修订为「一律 POST」）
+### 0.6 URL 固定，路径不带参数（2026-12-22 用户定，取代 12-14 的「一律 POST」）
 
-0. **新写的接口一律 POST**（查询也一样）：`POST /<端>/<资源单数>/<动作>`，动作用固定的词 `get` / `list` / `search` / `create` / `update` / `cancel` / `refund` / `void` 或现有业务动词；**编号全部放 JSON body**，字段用全称（`orderNo`、`payOrderNo`、`refundAttemptNo`）。查询类 POST 可安全重试、应答 `Cache-Control: no-store`；写操作照旧带 `Idempotency-Key`；应答格式不变。例外（22 号 §3.2）：外部渠道回调、短链与浏览器直接打开的地址、文件下载和图片、健康检查监控。闸门 `scripts/check-no-id-paths.py`（pre-push）：新增带 `{…}` 的映射又不在例外里就不准推，已有的进基线 `known-id-paths.txt` 只准变短。分批：第一批（刷卡和权限链路）2026-12-14 已做，见 `biz-noid-aliases.tsv` 末段；其余按 22 号 §3.3 排期。
-1. **路径里不出现 `{编号}`**。~~GET / DELETE 的编号走查询串~~（2026-12-14 起新接口不再用 GET，见第 0 条；已上线的 GET 别名保留到端上切完），POST / PUT / PATCH 走 JSON body。
+0. **查询用 GET，参数放 `?` 后面；写操作用 POST，参数放 JSON body。** 原来的 `PUT`、`DELETE` 改 `POST …/update`、`POST …/delete`。写操作照旧带 `Idempotency-Key`；应答格式不变。例外：外部渠道回调、短链与浏览器直接打开的地址、文件下载和图片、健康检查监控。闸门 `scripts/check-no-id-paths.py`。逐条与进度见 [TDD-接口路径不带参数-全量](../../../TDD-接口路径不带参数-全量.md)。
+1. **路径里不出现 `{编号}`**。上传文件（multipart）的编号放查询串。
 2. **编号前的集合名改单数**：`/ops/merchants/{merchantNo}/status` → `POST /ops/merchant/status {merchantNo, …}`；`/biz/stores/{storeNo}/context` → `GET /biz/store/context?storeNo=`；去掉 `/biz/management` 前缀（`/biz/management/spaces/{managementNo}/grants` → `/biz/space/grants`）。列表、新建仍用复数（`/biz/chains`、`/biz/brands`、`/ops/stores`）。
 3. **作用域编号可省**：B 端 `storeNo` 不传取 `X-Store-No`，`chainNo` 不传按 §5.0 解析，`managementNo` 不传取当前身份所在集团，`entityNo` 不传取 `X-Entity-No`；传了以传的为准，并照常校验授权。
 4. 逐条新路径见 [07 TSV](07-API清单.tsv) 最后一列「新路径」（100 个，已与全系统 1800 个端点比对无撞名）。

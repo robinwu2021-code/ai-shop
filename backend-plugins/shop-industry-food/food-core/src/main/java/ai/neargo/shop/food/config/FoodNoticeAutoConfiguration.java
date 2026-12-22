@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.realtime.RealtimeNotifier;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.mapper.FoodKdsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.NoticeDeliveryMapper;
@@ -10,6 +11,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.service.impl.FoodNoticeServiceImpl;
 import ai.neargo.shop.food.service.support.FoodNoticeConsumer;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -36,9 +38,12 @@ public class FoodNoticeAutoConfiguration {
     @Bean
     FoodNoticeServiceImpl foodNoticeService(NoticeRuleMapper rules, NoticeDeliveryMapper deliveries,
             FoodKdsMapper devices, TableOccupancyMapper occupancies, TableMapper tables, OrderBatchMapper batches,
-            ObjectMapper json, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry) {
-        return new FoodNoticeServiceImpl(rules, deliveries, devices,
+            ObjectMapper json, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry,
+            ObjectProvider<RealtimeNotifier> realtime) {
+        var service = new FoodNoticeServiceImpl(rules, deliveries, devices,
                 new FoodNoticeServiceImpl.Places(occupancies, tables, batches), json, industry, Clock.systemUTC());
+        realtime.ifAvailable(service::setRealtime);
+        return service;
     }
 
     @Bean

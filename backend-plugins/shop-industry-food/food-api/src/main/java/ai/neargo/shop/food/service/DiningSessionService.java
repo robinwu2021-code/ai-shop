@@ -9,6 +9,7 @@ import ai.neargo.shop.food.dto.RevokeTableTokenReq;
 import ai.neargo.shop.food.dto.RotateTableTokenReq;
 import ai.neargo.shop.food.dto.StartDiningSessionReq;
 import ai.neargo.shop.food.dto.TableTokenVO;
+import java.util.List;
 
 /** Table-scoped credentials never confer platform login or ownership of an existing check. */
 public interface DiningSessionService {
@@ -44,5 +45,13 @@ public interface DiningSessionService {
         throw new UnsupportedOperationException("startBuyerSession is local to the food service");
     }
     /** 桌空出来后，撤掉这张桌上还没挂到预点单的会话，返回撤了几条；可以重复调用。 */
+    /**
+     * 先付桌车（TDD-餐饮先付堂食 §2.1）：这张桌上没过期、没撤、不挂预点单、能用桌车的会话号。
+     * 购物车按这些会话号在自己的表里找同桌那辆车，不跨模块连表。只在餐饮服务进程内调。
+     */
+    default List<String> tableCartSessions(String entity, String store, String tableNo) {
+        throw new UnsupportedOperationException("tableCartSessions is local to the food service");
+    }
+
     int revokeUnseatedSessions(String entity, String store, String tableNo, String actor);
 }

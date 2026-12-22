@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
@@ -29,6 +30,7 @@ import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.food.service.support.PrepaidBatchAcceptance;
+import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort.PayCommand;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort.PaymentVO;
@@ -58,11 +60,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * One full original root, one original payment attempt, then separately proved kitchen acceptance.
  */
 public class DiningCheckoutServiceImpl implements DiningCheckoutService {
+    private static final Logger LOG = LoggerFactory.getLogger(DiningCheckoutServiceImpl.class);
     private Supplier<IndustryOrderPort> businessSources;
 
     @Autowired(required = false)
@@ -272,6 +277,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                             item.setCoreVersion(actual.economicsHash());
                             item.setScopeKey(scope);
                             items.insert(item);
+                            settlementChanged(settlement, batch, actual.subOrderNo(), "STARTED");
                             return settlement;
                         })));
         return view(saved, batch, actual, false);
@@ -426,6 +432,16 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         var settled = sql(() -> settlement(source.getEntityNo(), source.getStoreNo(), number, access.buyerNo(), false));
         if (!"SETTLED".equals(settled.getStatus())) throw conflict();
         var accepted = sql(() -> acceptance.accept(batch, actual.orderNo(), actual.subOrderNo()));
+        // 先付堂食付清受理后才关车（绑定时没关，见 TDD-餐饮先付堂食 §2.2）。没关成时车停在「提交中」，
+        // 购物车的超时补做看到批次已受理会关掉。
+        if (prepaidDineIn(accepted)) {
+            try {
+                carts.closePlaced(accepted.getEntityNo(), accepted.getStoreNo(), accepted.getCartNo(),
+                        accepted.getBuyerNo());
+            } catch (RuntimeException later) {
+                LOG.warn("[food] 先付堂食受理后关车没成，交给超时补做：{} {}", accepted.getBatchNo(), later.toString());
+            }
+        }
         return view(reload(source), accepted, actual, true);
     }
 
@@ -460,9 +476,82 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                                     || chargeCount(locked) != 0) throw conflict();
                             locked.setStatus("CANCELLED");
                             update(locked);
+                            settlementChanged(locked, batch, actual.subOrderNo(), "CANCELLED");
                             return locked;
                         });
         return view(cancelled, batch, actual, false);
+    }
+
+    /**
+     * 先付超时（TDD-餐饮先付堂食 §2.7 第 3a 步）：零售订单已关，冻结或收款中的结帐单取消，只写结帐单表。
+     * 已有确认收款的不动（零售已付就不会关单，到这里是账不平，要人看）。
+     */
+    @Override
+    public int cancelClosedUnpaid(String entity, String store, String root) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(root);
+        return transaction(() -> {
+            int cancelled = 0;
+            for (var row : settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+                    .eq(FnbSettlement::getTenantNo, "MAIN")
+                    .eq(FnbSettlement::getEntityNo, entity)
+                    .eq(FnbSettlement::getStoreNo, store)
+                    .eq(FnbSettlement::getCoreCashierRef, root)
+                    .in(FnbSettlement::getStatus, "FROZEN", "COLLECTING")
+                    .last("FOR UPDATE"))) {
+                if (intents.selectCount(Wrappers.<FnbChargeIntent>lambdaQuery()
+                        .eq(FnbChargeIntent::getTenantNo, "MAIN")
+                        .eq(FnbChargeIntent::getEntityNo, entity)
+                        .eq(FnbChargeIntent::getSettlementNo, row.getSettlementNo())
+                        .eq(FnbChargeIntent::getStatus, "CONFIRMED")) != 0) throw conflict();
+                row.setStatus("CANCELLED");
+                update(row);
+                var frozen = frozen(row);
+                settlementChanged(row, batch(entity, store, frozen.batchNo()), frozen.sub(), "CANCELLED");
+                cancelled++;
+            }
+            return cancelled;
+        });
+    }
+
+    /**
+     * 先付堂食已在零售付清、不经顾客结帐单（第 5 步：店员当面收，或顾客扫店员出的码）：顾客还没开始付的结帐单取消，
+     * 受理批次（下单模块的受理，在批次库的事务里），再关车。顾客线上付着的结帐单不动，照常由完成付款收尾。
+     */
+    @Override
+    public void acceptPaidPrepay(String entity, String store, String batchNo, String root, String storeOrderNo) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(batchNo);
+        CartInputPolicy.key(root);
+        CartInputPolicy.key(storeOrderNo);
+        var batch = sql(() -> batch(entity, store, batchNo));
+        if (!prepaidDineIn(batch) || batch.getCheckNo() != null) throw conflict();
+        transaction(() -> {
+            for (var row : settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+                    .eq(FnbSettlement::getTenantNo, "MAIN")
+                    .eq(FnbSettlement::getEntityNo, entity)
+                    .eq(FnbSettlement::getStoreNo, store)
+                    .eq(FnbSettlement::getCoreCashierRef, root)
+                    .eq(FnbSettlement::getStatus, "FROZEN")
+                    .last("FOR UPDATE"))) {
+                if (chargeCount(row) != 0) continue;
+                row.setStatus("CANCELLED");
+                update(row);
+                settlementChanged(row, batch, storeOrderNo, "CANCELLED");
+            }
+            return null;
+        });
+        var accepted = sql(() -> acceptance.accept(batch, root, storeOrderNo));
+        try {
+            // 与绑定时关车同一个操作人（下单的人）
+            carts.closePlaced(entity, store, accepted.getCartNo(), accepted.getOperatorNo());
+        } catch (RuntimeException later) {
+            LOG.warn("[food] 先付堂食受理后关车没成，交给超时补做：{} {}", accepted.getBatchNo(), later.toString());
+        }
     }
 
     @Override
@@ -529,6 +618,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                         if (!"SETTLED".equals(locked.getStatus())) {
                             locked.setStatus("SETTLED");
                             update(locked);
+                            settlementChanged(locked, batch, actual.subOrderNo(), "SETTLED");
                         }
                         for (var charge : charges) {
                             if (charge.getCoreReference() != null
@@ -570,13 +660,19 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                                                 .eq(FnbOrderBatch::getBatchNo, number)
                                                 .eq(FnbOrderBatch::getBuyerNo, access.buyerNo())));
         if (batch == null) throw missing();
+        if (!"PREPAY".equals(batch.getPayMode())
+                || !Set.of("BOUND", "ACCEPTED").contains(batch.getStatus())) throw unsupported();
+        if (prepaidDineIn(batch)) {
+            // 先付堂食（TDD-餐饮先付堂食 §2.8 第 2 步）：桌车是同桌共用、凭桌码会话看的，付款人不一定建过车，
+            // 恢复作业也没有会话凭证；批次按提交人（买家）查到就是本人，不再回头核对车。
+            if (batch.getCheckNo() != null) throw unsupported();
+            return batch;
+        }
         var cart = carts.customerGetCart(batch.getCartNo(), access).cart();
         if (cart == null
                 || !batch.getStoreNo().equals(cart.storeNo())
                 || !"H5".equals(batch.getSource())
-                || !"PICKUP".equals(batch.getFulfillment())
-                || !"PREPAY".equals(batch.getPayMode())
-                || !Set.of("BOUND", "ACCEPTED").contains(batch.getStatus())) throw unsupported();
+                || !"PICKUP".equals(batch.getFulfillment())) throw unsupported();
         return batch;
     }
 
@@ -828,6 +924,21 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         var value = core.get();
         if (value == null) throw unsupported();
         return value;
+    }
+
+    /**
+     * 先付堂食结帐单的「结帐变了」，在写结帐单的事务里发，按批次分流（TDD-餐饮先付堂食 §2.6）。
+     * 自提、外送的先付结帐单不发：没有桌，也不让门店配给后付结帐的通知规则意外命中。
+     */
+    private void settlementChanged(FnbSettlement row, FnbOrderBatch batch, String storeOrderNo, String action) {
+        if (publisher == null || !prepaidDineIn(batch) || batch.getCheckNo() != null) return;
+        publisher.publish(new DiningSettlementChanged(row.getEntityNo(), row.getStoreNo(), null, row.getSettlementNo(),
+                        storeOrderNo, action, batch.getBatchNo()),
+                new PublishOptions("FOOD:BATCH:" + batch.getBatchNo(), 1));
+    }
+
+    private static boolean prepaidDineIn(FnbOrderBatch batch) {
+        return "PREPAY".equals(batch.getPayMode()) && "DINE_IN".equals(batch.getFulfillment());
     }
 
     private static void buyer(CartAccess access) {

@@ -1,6 +1,6 @@
 # TDD-美业结账改走零售门店订单
 
-状态：部分实现（S1–S7、S9–S11 已合入 v2，未部署、未真机验收；S8 .61 迁移与 S12 H5 预约页未做）
+状态：部分实现（S1–S7、S9–S11 已合入 v2，2026-12-22 已部署 .81、未真机验收；S8 .61 迁移已执行，主链路回归与 S12 H5 预约页未做）
 档位：2（跨美业插件与零售交易、改行业库表、改端上契约；最后的旧链路退役不可逆，届时另开 ADR）
 关联需求：[美业系统-多端功能矩阵](../requirements/美业系统-多端功能矩阵.md) BTY-H01、H02、H07、I01、I02、I03、I04、I05、N02，及顾客端（C）预约，及「开工前建单与付款时点（2026-11-30 用户确认）」
 上游设计：[美业-节点清单与流程](美业-节点清单与流程.md)（12-21 用户定：涉及零售的调零售基础服务；执行授权搬回行业库）
@@ -114,7 +114,7 @@
 | `POST /biz/x/beauty/work-order/task-preparations` | 对 `STORE_SALE` 绑定的任务回 409 `NOT_REQUIRED`；旧单不变 |
 | `POST /mp/x/beauty/appointments` | 请求加 `payTiming`：`ONLINE` 或 `AT_STORE`（缺省 `AT_STORE`，即现在的行为）；`ONLINE` 要求已登录会员。响应加 `payment`（见下） |
 | `GET /mp/x/beauty/appointments/{appointmentNo}`、`GET /mp/x/beauty/appointments` | 响应加 `payment{storeOrderNo, tradeState, currency, dueMinor, paidMinor}`；没有门店单时为 null |
-| `POST /mp/x/beauty/appointments/{appointmentNo}/payments`（新） | 要 `Idempotency-Key`。没建单先建（同 AC12，幂等），再要付款链接；回 `{storeOrderNo, payUrl, expireAt}`。已付回 409 `ALREADY_PAID` |
+| `POST /mp/x/beauty/appointment/payments`（新） | body `{appointmentNo}`；要 `Idempotency-Key`。没建单先建（同 AC12，幂等），再要付款链接；回 `{storeOrderNo, payUrl, expireAt}`。已付回 409 `ALREADY_PAID` |
 | `POST /mp/x/beauty/appointments/{appointmentNo}/changes`、`/cancellations` | 挂着已付门店单时：改时间、改技师照常；改项目或取消回 409 `APPOINTMENT_PAID_CONTACT_STORE`。未付的按 AC16 取消旧单 |
 | `GET /biz/x/beauty/appointments/{appointmentNo}`（Pocket 预约详情） | 同样带 `payment`，前台到店前就能看到是否已线上付 |
 
@@ -229,7 +229,7 @@ H5 顾客预约（选线上付）：预约即建单 → 付款链接 → 到店�
 H5 预约（规则 1–8 照用，以下是补充）：
 
 9. **预约即建单**：`payTiming=ONLINE` 的建约事务提交后，事务外写预约送审行（`action=APPOINTMENT_PREPAY`、`appointment_no`、`work_order_no` 为空）并按规则 1、3 建单；建单失败不回滚预约（预约已占资源），送审行留 `UNKNOWN` 等恢复，H5「去付款」也会补建。**按预约项出行**（不按 SKU 合并）：`sourceBatchNo` = 「BTAP」+ 预约项号摘要，这样到店能按 `appointment_item_no` 对上。
-10. **付款链接**：`POST …/{appointmentNo}/payments` 先确保有单，再调 `StoreOrderCollectionPort.link`（`requestKey` = 顾客 + 预约 + 请求键的摘要，有效期 30 分钟）；零售那边同一订单同一时刻只有一笔收款尝试（ADR-071），顾客与柜台不会双收。
+10. **付款链接**：`POST …/appointment/payments` 先确保有单，再调 `StoreOrderCollectionPort.link`（`requestKey` = 顾客 + 预约 + 请求键的摘要，有效期 30 分钟）；零售那边同一订单同一时刻只有一笔收款尝试（ADR-071），顾客与柜台不会双收。
 11. **到店绑定**：开单事务提交后，若预约有未取消的预约送审行，按 `appointment_item_no` 把新任务绑到它（`bty_trade_binding`，`binding_revision 0→1`），送审行补记 `work_order_no`；对不上的任务保持未结、走柜台送审（规则 1）。已付即可开工；未付的柜台直接对这张单用通用收款。
 12. **预约逆向**：未付时改项目、取消、爽约 → `IndustryStoreOrderPort.cancel`，`CANCELLED`（改项目的按规则 9 再建一张）；已付时 H5 改项目、取消回 `APPOINTMENT_PAID_CONTACT_STORE`，门店在 Pocket 退款，`STORE_ORDER_REFUNDED`（`full=true`）且还没到店 → 取消预约、释放资源。
 
@@ -262,7 +262,7 @@ H5 预约（规则 1–8 照用，以下是补充）：
 | 修改 | Pocket `feature/beauty/.../RemoteBeauty.kt`（另一仓库） | 结账：`service-submissions(mode=STORE_SALE)` → 通用收款；删接受、下单、重送三步 |
 | 修改 | `backend/shop-base/.../spi/trade/IndustryStoreOrderPort.java`、`IndustryStoreOrderInternalApi.java`；`shop-core/.../IndustryStoreOrderPortImpl.java`；`shop-app/.../InternalIndustryStoreOrderEndpoint.java` | 加 `cancel`（委托 `StoreOrderService` 现有取消） |
 | 新增 | `backend/shop-base/.../spi/trade/StoreOrderCollectionPort.java`；`shop-gateway/.../paybridge/StoreOrderCollectionPortImpl.java` | 付款链接，委托 `StoreOrderCollectionService#collection(presentAs=LINK)` |
-| 修改 | `beauty-web/.../api/mp/MpAppointmentController.java`；`beauty-api/.../dto/*Appointment*` | `payTiming`、`payment`、新端点 `/{appointmentNo}/payments` |
+| 修改 | `beauty-web/.../api/mp/MpAppointmentController.java`；`beauty-api/.../dto/*Appointment*` | `payTiming`、`payment`、新端点 `/appointment/payments` |
 | 修改 | `beauty-core/.../service/impl/AppointmentServiceImpl.java`、`AppointmentChange.java` | 建约后建单（规则 9）、改约与取消的逆向（规则 12） |
 | 修改 | `beauty-core/.../service/impl/ReceptionCoordinator.java` | 开单提交后调 `StoreSaleCheckout#bindAppointmentOrder`（规则 11） |
 | 修改 | `checkout-h5/src/*`（美业预约页） | 预约选付款时点、预约详情显示应付与状态、「去付款」跳 near-pay 收银台；回到页面按预约详情刷新 |

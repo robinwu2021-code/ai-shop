@@ -436,13 +436,14 @@ public class FoodAutoConfiguration {
     DiningTransactionRecoveryService diningTransactionRecoveryService(OrderBatchMapper batches,
             SettlementMapper settlements, ReturnMapper returns, DiningOrderService orders,
             DiningCheckoutService checkout, DiningReturnService afterSales, SettlementItemMapper items,
+            CoreOrderBindingMapper bindings,
             ObjectProvider<CheckCartService> carts, ObjectProvider<SalesQuotaClaimService> quotas,
             ObjectProvider<KitchenTaskService> kitchen,
             @Qualifier("transactionManager") PlatformTransactionManager manager) {
         return new DiningTransactionRecoveryServiceImpl(batches, settlements, returns, orders, checkout,
                 afterSales, Clock.systemUTC(), manager).withPaidLookup(items)
                 .withCartSettlement(carts.getIfAvailable()).withQuotaSettlement(quotas.getIfAvailable())
-                .withKitchenDispatch(kitchen.getIfAvailable());
+                .withKitchenDispatch(kitchen.getIfAvailable()).withPrepayExpiry(bindings);
     }
 
     /** 已付事件立刻受理结账；轮询任务仍是兜底（R1，见餐饮-复用商品订单基座-优化清单）。 */
@@ -528,10 +529,11 @@ public class FoodAutoConfiguration {
             OrderModifierMapper modifiers, ActionLogMapper actions,
             ObjectProvider<IndustryOrderPort> orders,
             ObjectProvider<PricingCheckoutPort> pricing, ObjectMapper json, @Qualifier("transactionManager") PlatformTransactionManager manager,
-            KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
+            KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
+            ObjectProvider<DiningCheckoutService> checkout) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
                 bindings, lines, allocations, orders::getIfUnique, pricing::getIfUnique, json, Clock.systemUTC(), manager,
-                kitchen, publisher, components, modifiers, actions);
+                kitchen, publisher, components, modifiers, actions).withSettlements(checkout::getIfAvailable);
     }
 
     @Bean
@@ -571,11 +573,11 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(FoodTableViewService.class)
     FoodTableViewService foodTableViewService(CheckCartService carts, CheckMapper checks, TableMapper tables,
             GuestSessionMapper sessions, CheckCartMapper cartRows, OrderBatchMapper batches, OrderLineMapper lines,
-            SettlementMapper settlements) {
+            SettlementMapper settlements, ObjectProvider<StoreOperationService> policies) {
         if (!(carts instanceof CheckCartServiceImpl local))
             throw new IllegalStateException("Table view requires the local cart service");
         return new FoodTableViewServiceImpl(local, checks, tables, sessions, cartRows, batches, lines, settlements,
-                Clock.systemUTC());
+                Clock.systemUTC()).withPolicies(policies.getIfAvailable());
     }
 
     @Bean

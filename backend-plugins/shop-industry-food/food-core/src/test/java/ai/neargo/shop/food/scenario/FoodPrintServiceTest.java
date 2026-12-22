@@ -217,6 +217,18 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    @Test void prepaidDineInBatchPrintsItsFrozenTable() {
+        run(c -> {
+            // 先付堂食（TDD-餐饮先付堂食 第 2 步）：没有预点单，桌号冻结在批次上
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no=NULL,pay_mode='PREPAY',"
+                    + "frozen_request='{\"tableNo\":\"T1\"}' WHERE batch_no='B1'");
+            var refs = c.service().kitchen("E", "A", "B1");
+            var fields = c.document(refs.get(0)).path("fields");
+            assertThat(fields.path("tableLabel").asString()).isEqualTo("5");
+            assertThat(fields.path("releaseNo").asString()).isEqualTo("K1");
+        });
+    }
+
     @Test void laterBatchOfTheSameCheckIsAnAddition() {
         run(c -> {
             var refs = c.service().kitchen("E", "A", "B2");

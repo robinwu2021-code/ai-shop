@@ -5,11 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.atLeast;
 
+import ai.neargo.shop.event.DomainEvent;
+import ai.neargo.shop.event.outbox.PublishOptions;
+import ai.neargo.shop.food.spi.DiningSettlementChanged;
+import org.mockito.ArgumentCaptor;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.dto.CartAccess;
@@ -36,6 +42,7 @@ import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -61,7 +68,7 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
     private record Context(Fixture db, DiningCheckoutService service, Supplier<DiningCheckoutService> restart,
             IndustryCheckoutPort core, OutboxPublisher publisher, SalesQuotaClaimService quotas,
             AtomicReference<IndustryCheckoutPort.View> actual, AtomicBoolean timeout, AtomicInteger sends,
-            Function<Instant, DiningTransactionRecoveryServiceImpl> recovery) { }
+            Function<Instant, DiningTransactionRecoveryServiceImpl> recovery, CheckCartService carts) { }
     private void run(Consumer<Context> test) {
         runner().run(context -> {
             var f = prepare(context);
@@ -126,7 +133,7 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                     sql.getMapper(OrderBatchMapper.class), sql.getMapper(SettlementMapper.class), mock(ReturnMapper.class),
                     mock(DiningOrderService.class), service, mock(DiningReturnService.class), Clock.fixed(at, ZoneOffset.UTC),
                     context.getBean(PlatformTransactionManager.class));
-            test.accept(new Context(f, service, restart, core, publisher, quotas, actual, timeout, sends, recovery));
+            test.accept(new Context(f, service, restart, core, publisher, quotas, actual, timeout, sends, recovery, carts));
         });
     }
     private static void noRpcTransaction() { assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse(); }
@@ -179,6 +186,92 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                     .isInstanceOf(BizException.class);
         });
     }
+    @Test void prepaidDineInBatchSettlesWithoutCartAccessAndClosesTheTableCartAfterAcceptance() {
+        run(c -> {
+            // 先付堂食（TDD-餐饮先付堂食 第 2 步）：扫桌码的 QR 堂食批次，不挂预点单；付款人凭登录，不经车的会话核对
+            c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN'");
+            var source = create(c, "DINE-CREATE");
+            c.actual.set(result("PAID", "SUCCESS", true));
+            var accepted = c.service.customerFinalize(BUYER, source.settlementNo());
+            assertThat(accepted.batchStatus()).isEqualTo("ACCEPTED");
+            verify(c.carts, never()).customerGetCart(any(), any());
+            verify(c.carts).closePlaced("E", "A", "C", "BUYER");
+            // 恢复作业（没有会话凭证）重进也照样能收尾
+            c.restart.get().customerFinalize(BUYER, source.settlementNo());
+            verify(c.quotas).consume("E", "A", "B");
+            // 先付堂食结帐单的「结帐变了」：没有预点单，带批次号，按批次分流
+            assertThat(settlementEvents(c)).extracting(e -> e.action() + ":" + e.batchNo() + ":" + e.checkNo())
+                    .containsExactly("STARTED:B:null", "SETTLED:B:null");
+        });
+    }
+    private static List<DiningSettlementChanged> settlementEvents(Context c) {
+        var events = ArgumentCaptor.forClass(DomainEvent.class);
+        var options = ArgumentCaptor.forClass(PublishOptions.class);
+        verify(c.publisher, atLeast(0)).publish(events.capture(), options.capture());
+        var result = new ArrayList<DiningSettlementChanged>();
+        for (int i = 0; i < events.getAllValues().size(); i++) {
+            if (!(events.getAllValues().get(i) instanceof DiningSettlementChanged changed)) continue;
+            assertThat(options.getAllValues().get(i).streamKey()).isEqualTo("FOOD:BATCH:" + changed.batchNo());
+            result.add(changed);
+        }
+        return result;
+    }
+    @Test void retailClosedUnpaidCancelsOpenSettlementsOnceButNeverOneWithConfirmedMoney() {
+        run(c -> {
+            // 先付超时（TDD-餐饮先付堂食 第 3a 步）：零售已关，冻结中的结帐单取消，恢复不再领取
+            c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN'");
+            var source = create(c, "EXPIRE-CREATE");
+            var root = c.db.sql().queryForObject("SELECT core_cashier_ref FROM fnb_settlement", String.class);
+            assertThat(c.service.cancelClosedUnpaid("E", "A", root)).isOne();
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class))
+                    .isEqualTo("CANCELLED");
+            assertThat(c.service.cancelClosedUnpaid("E", "A", root)).isZero();
+            assertThat(settlementEvents(c)).extracting(DiningSettlementChanged::action)
+                    .containsExactly("STARTED", "CANCELLED");
+
+            c.db.sql().update("UPDATE fnb_settlement SET status='COLLECTING'");
+            c.db.sql().update("INSERT INTO fnb_charge_intent(entity_no,settlement_no,status) VALUES('E',?,'CONFIRMED')",
+                    source.settlementNo());
+            assertThatThrownBy(() -> c.service.cancelClosedUnpaid("E", "A", root)).isInstanceOf(BizException.class);
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class))
+                    .isEqualTo("COLLECTING");
+        });
+    }
+    @Test void retailPaidAtTheCounterAcceptsTheBatchCancelsUntouchedSettlementsAndClosesTheCart() {
+        run(c -> {
+            // 第 5 步：员工代下的先付堂食，店员当面收在零售付清，没有结帐单走受理
+            c.db.sql().update("UPDATE fnb_order_batch SET source='POS',fulfillment='DINE_IN',operator_no='STAFF',"
+                    + "actor_realm='MERCHANT'");
+            c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isEqualTo("ACCEPTED");
+            verify(c.quotas).consume("E", "A", "B");
+            verify(c.carts).closePlaced("E", "A", "C", "STAFF");
+            // 重来（事件与轮询都到）：已受理的原样返回
+            c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
+            verify(c.quotas, times(1)).consume("E", "A", "B");
+        });
+    }
+    @Test void retailPaidAtTheCounterCancelsTheCustomersFrozenSettlementFirst() {
+        run(c -> {
+            // 顾客扫码建了结帐单但没付，店员当面收：没付钱的结帐单取消，免得再被领取
+            c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN'");
+            create(c, "COUNTER-CREATE");
+            c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class))
+                    .isEqualTo("CANCELLED");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isEqualTo("ACCEPTED");
+            assertThat(settlementEvents(c)).extracting(DiningSettlementChanged::action)
+                    .containsExactly("STARTED", "CANCELLED");
+        });
+    }
+    @Test void prepaidDineInOnACheckIsNotACustomerSettlement() {
+        run(c -> {
+            c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN',check_no='CHECK'");
+            assertThatThrownBy(() -> create(c, "CHECK-CREATE")).isInstanceOf(BizException.class);
+        });
+    }
     @Test void cashSuccessSettlesOnceButStockHeldCannotConsumeQuotaOrAdmitKitchen() {
         run(c -> {
             var source = create(c, "CREATE"); c.actual.set(result("PAID", "SUCCESS", false));
@@ -191,6 +284,8 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             c.restart.get().customerFinalize(BUYER, source.settlementNo());
             verify(c.quotas).consume("E", "A", "B"); verify(c.publisher).publish(any(), any());
             assertThat(c.db.sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE status='SETTLED'", Integer.class)).isOne();
+            // 自提的车在绑定时就关了，受理后不再去关
+            verify(c.carts, never()).closePlaced(any(), any(), any(), any());
         });
     }
     @Test void outboxFailureRollsBackAcceptanceAndCanRetryWithoutAnotherPayment() {

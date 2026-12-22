@@ -18,6 +18,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanEndpoints } from "./gen-perm-endpoint-matrix.mjs";
 import { readDeferredDelivery } from "./lib/backend-ui-delivery.mjs";
+import { realPaths } from "./lib/noid-paths.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HTTP_DIR = join(ROOT, "ops-web/lib/api/https");
@@ -55,7 +56,9 @@ export function calledPaths() {
   for (const f of files) {
     const src = readFileSync(f, "utf8");
     // 模板串里带 ${} 的也要收 —— 它们正是带路径参数的那些
-    for (const m of src.matchAll(/["`](?:\$\{[^}\n]+\})?(\/ops\/[^"`\n]*)/g)) out.add(norm(m[1]));
+    for (const m of src.matchAll(/["`](?:\$\{[^}\n]+\})?(\/ops\/[^"`\n]*)/g)) {
+      for (const p of realPaths(m[1])) out.add(norm(p));
+    }
   }
   return out;
 }

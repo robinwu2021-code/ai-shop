@@ -37,6 +37,9 @@ import org.springframework.context.annotation.Import;
 // 通知整包在服务库（TDD-通知与基础能力换句柄 N1）；全局扫描按包排除
 @MapperScan(basePackages = "ai.neargo.shop.message.mapper", markerInterface = BaseMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.NOTIFICATION_SQL_SESSION_FACTORY)
+// 实时通知收件箱 rt_inbox 同在服务库（TDD-实时通知模块SSE §2.5）
+@MapperScan(basePackages = "ai.neargo.shop.realtime.core.mapper", markerInterface = BaseMapper.class,
+        sqlSessionFactoryRef = ModuleDataSources.NOTIFICATION_SQL_SESSION_FACTORY)
 // C 端账号包里只有账号、凭证、人档、小程序会话四个 Mapper 的表在平台基础库，按标记收；
 // 同包的收货地址（门店交易库）、收藏与到店（会员营销库）、测试身份等仍由全局扫描绑主库。
 // 会话与登录日志不走 Mapper，见 LoginAuditConfig#authJdbcClient

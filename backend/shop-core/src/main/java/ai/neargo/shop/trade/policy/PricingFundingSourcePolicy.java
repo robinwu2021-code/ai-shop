@@ -31,7 +31,7 @@ public final class PricingFundingSourcePolicy {
 
     public static PricingSourceRef source(OrdPriceQuote quote) {
         require("FOOD".equals(quote.getIndustryCode()) && "FOOD".equals(quote.getSourceSystem())
-                && "CART".equals(quote.getSourceType()) && "LIVE".equals(quote.getQuotePhase()));
+                && FoodPricingSources.PRICING.contains(quote.getSourceType()) && "LIVE".equals(quote.getQuotePhase()));
         var source = JSON.treeToValue(JSON.readTree(quote.getFactsSnapshot()).get("source"), PricingSourceRef.class);
         require(source.sourceSystem().equals(quote.getSourceSystem()) && source.sourceType().equals(quote.getSourceType())
                 && source.sourceNo().equals(quote.getSourceNo()) && source.sourceVersion() == quote.getSourceVersion()

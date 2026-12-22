@@ -3,6 +3,7 @@ package ai.neargo.shop.paybridge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -97,6 +98,26 @@ class OrderPaymentResultServiceTest {
 
         verify(repair).markPaid("O1", "NEWEBPAY_CARD_ONETIME", "RQ1");
         assertThat(ack.status()).isEqualTo("APPLIED");
+    }
+
+    /** 餐饮点餐 M9 步骤 7c：店员已当面收齐（合并支付单带当面收款标记），随后到的线上付款记晚到、自动退；普通已付单照旧只回 DUPLICATE */
+    @Test
+    void onlinePaymentAfterCounterCollectionIsRecordedAsLate() {
+        var settlements = mock(ai.neargo.shop.trade.service.StoreOrderSettlementService.class);
+        var routed = new OrderPaymentResultServiceImpl(orders, settle, repair);
+        routed.useStoreOrderCollections(null, settlements);
+        String raw = RAW.replace("\"bizType\":\"MALL_ORDER\"", "\"bizType\":\"FOOD_CHECK\"");
+        var counter = order(OrdOrder.PAID);
+        counter.setPayTradeNo("COUNTER:SO1");
+        when(orders.selectOne(any())).thenReturn(counter, order(OrdOrder.PAID));
+        when(settle.successPayment("O1")).thenReturn(receipt("PO1", 10000));
+        when(settlements.recordLateOnline("O1", "PO1", "FOOD_CHECK", 10000, "TWD", "NEWEBPAY_CARD_ONETIME"))
+                .thenReturn(true);
+
+        assertThat(routed.receive(raw).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(raw).status()).isEqualTo("DUPLICATE");
+        verify(settlements, org.mockito.Mockito.times(1)).recordLateOnline(any(), any(), any(), anyLong(), any(), any());
+        verify(repair, never()).markPaid(any(), any(), any());
     }
 
     /** 订单改造 C7 / G4：线上单关了以后才付成功，回查确认后记晚到（自动退回），不转订单状态；回查不符让 near-pay 再推 */

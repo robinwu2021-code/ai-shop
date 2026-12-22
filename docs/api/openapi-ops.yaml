@@ -5655,7 +5655,7 @@ components:
         - "onSaleCount"
         - "activeChildren"
       additionalProperties: false
-      description: "停用一个类目的影响面（`GET /ops/categories/{no}/archive-impact`）。\n\n**有在售商品不再是拦截**：运营停一个类目多半是政策要求（这一类这期不做、 资质链路没接上），拦住他并不能让那批商品消失。界面把后果说清楚，由他决定。"
+      description: "停用一个类目的影响面（`GET /ops/category/archive-impact`）。\n\n**有在售商品不再是拦截**：运营停一个类目多半是政策要求（这一类这期不做、 资质链路没接上），拦住他并不能让那批商品消失。界面把后果说清楚，由他决定。"
     CategorySpec:
       type: "object"
       properties:
@@ -5852,7 +5852,7 @@ components:
         - "stale"
         - "baseVersion"
       additionalProperties: false
-      description: "待审草稿的字段级差异（双版本，`GET /ops/goods/{goodsNo}/draft-preview`）。\n\n<p>审核开着时，队列里那件 AUDITING 商品**线上照卖旧版**，详情给的也是旧版 —— 没有这份 diff，审核员批准的是一个自己从没看过的版本。与商家发布确认页 出自服务端**同一段代码**，两边看到的不可能不一致。\n\n<p>接口对无草稿的商品返回 `null`（新建提审等老链路审的是内容本身）—— 常态不是错误。"
+      description: "待审草稿的字段级差异（双版本，`GET /ops/goods/draft-preview`）。\n\n<p>审核开着时，队列里那件 AUDITING 商品**线上照卖旧版**，详情给的也是旧版 —— 没有这份 diff，审核员批准的是一个自己从没看过的版本。与商家发布确认页 出自服务端**同一段代码**，两边看到的不可能不一致。\n\n<p>接口对无草稿的商品返回 `null`（新建提审等老链路审的是内容本身）—— 常态不是错误。"
     GoodsDetail:
       type: "object"
       properties:
@@ -5943,7 +5943,7 @@ components:
         - "skus"
         - "fulfillments"
       additionalProperties: false
-      description: "商品详情（后端 `GoodsVO`，`GET /ops/goods/{goodsNo}`）。\n\n<p>**只声明运营端抽屉真的会读的字段** —— 后端那份 VO 是 C 端契约， 有近三十个字段（评分、销量、拼团配置、称重克重…），照抄一遍等于在前端 维护一份\"我们从不显示\"的清单，而它每次后端调整都会假性变更。\n\n<p>与  {@link  ProductGoods }  的关系：那是**列表行**（一次给一页，字段窄）， 这是**单条详情**（一次一件，字段全）。两者故意不是同一个类型： 列表塞进详情的字段会让分页响应大一个量级。"
+      description: "商品详情（后端 `GoodsVO`，`GET /ops/goods/detail`）。\n\n<p>**只声明运营端抽屉真的会读的字段** —— 后端那份 VO 是 C 端契约， 有近三十个字段（评分、销量、拼团配置、称重克重…），照抄一遍等于在前端 维护一份\"我们从不显示\"的清单，而它每次后端调整都会假性变更。\n\n<p>与  {@link  ProductGoods }  的关系：那是**列表行**（一次给一页，字段窄）， 这是**单条详情**（一次一件，字段全）。两者故意不是同一个类型： 列表塞进详情的字段会让分页响应大一个量级。"
     "Partial<Record<(\"zh\"|\"en\"|\"ar\"),string>>":
       type: "object"
       properties:
@@ -11636,7 +11636,7 @@ components:
         - "path"
         - "outcome"
       additionalProperties: false
-      description: "商户回报附带的一条诊断（`GET /ops/tickets/{ticketNo}/diagnostics`）。 `at` 以 Z 或 ±hh:mm 结尾的是 UTC；不带时区的是**设备本地时间**原文（服务端不猜时区）；null = 时间缺失。"
+      description: "商户回报附带的一条诊断（`GET /ops/ticket/diagnostics`）。 `at` 以 Z 或 ±hh:mm 结尾的是 UTC；不带时区的是**设备本地时间**原文（服务端不猜时区）；null = 时间缺失。"
     FaqEntry:
       type: "object"
       properties:
@@ -17756,7 +17756,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/after-sales/{afterSaleNo}/decide":
+  "/ops/after-sale/decide":
     post:
       operationId: "decideAfterSale"
       summary: "平台介入裁决（`ARBITRATING` 的唯一出口）"
@@ -17781,20 +17781,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "afterSaleNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/after-sales/{afterSaleNo}/recover":
+              properties:
+                afterSaleNo:
+                  type: "string"
+              required:
+                - "afterSaleNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/after-sale/recover":
     post:
       operationId: "recoverAfterSale"
       summary: "仅恢复原执行，不确认资金成功、不新建退款"
@@ -17819,19 +17818,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "afterSaleNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                afterSaleNo:
+                  type: "string"
+              required:
+                - "afterSaleNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/after-sales/fast-refund-rule":
     get:
       operationId: "getFastRefundRule"
@@ -17967,7 +17965,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/biz-mall/offline/orders/{order}/receipt-documentation":
+  "/ops/biz-mall/offline/order/receipt-documentation":
     get:
       operationId: "offlineReceiptDocumentation"
       summary: "offlineReceiptDocumentation"
@@ -17993,8 +17991,8 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "order"
-          in: "path"
+        - name: "orderNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -18023,20 +18021,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "order"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{order}/cash-receipts":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/offline/order/cash-receipts":
     get:
       operationId: "mallCashReceipts"
       summary: "mallCashReceipts"
@@ -18064,13 +18061,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "order"
-          in: "path"
+        - name: "orderNo"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/biz-mall/offline/orders/{order}/cash-refunds":
+  "/ops/biz-mall/offline/order/cash-refunds":
     get:
       operationId: "mallCashRefunds"
       summary: "mallCashRefunds"
@@ -18098,8 +18095,8 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "order"
-          in: "path"
+        - name: "orderNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -18128,20 +18125,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "order"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{order}/cash-refunds/{refund}/payout":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/offline/order/cash-refund/payout":
     post:
       operationId: "payoutMallCashRefund"
       summary: "payoutMallCashRefund"
@@ -18166,25 +18162,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "order"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "refund"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{order}/cash-refunds/{refund}/recover":
+              properties:
+                orderNo:
+                  type: "string"
+                refundNo:
+                  type: "string"
+              required:
+                - "orderNo"
+                - "refundNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/offline/order/cash-refund/recover":
     post:
       operationId: "recoverMallCashRefund"
       summary: "recoverMallCashRefund"
@@ -18209,24 +18202,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "order"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "refund"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                orderNo:
+                  type: "string"
+                refundNo:
+                  type: "string"
+              required:
+                - "orderNo"
+                - "refundNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/biz-mall/catalog":
     get:
       operationId: "mallCatalog"
@@ -18312,8 +18302,8 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/business-types/{typeCode}":
-    put:
+  "/ops/business-type/update":
+    post:
       operationId: "updateMallBusinessType"
       summary: "改经营类型"
       tags:
@@ -18337,19 +18327,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "typeCode"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                typeCode:
+                  type: "string"
+              required:
+                - "typeCode"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/business-ends":
     get:
       operationId: "mallBusinessEnds"
@@ -18465,7 +18454,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/industry-plans/{planNo}/versions":
+  "/ops/industry-plan/versions":
     post:
       operationId: "saveMallPlanVersion"
       summary: "新建/编辑 Plan 草稿版本"
@@ -18490,20 +18479,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "planNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/business-types/{typeCode}/plan-publications":
+              properties:
+                planNo:
+                  type: "string"
+              required:
+                - "planNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/business-type/plan-publications":
     post:
       operationId: "publishMallIndustry"
       summary: "行业发布：三档 + 候选 SKU 一起冻结 */"
@@ -18528,19 +18516,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "typeCode"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                typeCode:
+                  type: "string"
+              required:
+                - "typeCode"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/biz-mall/categories":
     get:
       operationId: "mallCategories"
@@ -18600,8 +18587,8 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/categories/{code}":
-    put:
+  "/ops/biz-mall/category/update":
+    post:
       operationId: "updateMallCategory"
       summary: "改分类：上级 / 名称 / 图标 / 排序 / 启停 */"
       tags:
@@ -18625,19 +18612,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "code"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                categoryCode:
+                  type: "string"
+              required:
+                - "categoryCode"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/biz-mall/products":
     get:
       operationId: "mallProducts"
@@ -18697,8 +18683,8 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/products/{productNo}":
-    put:
+  "/ops/biz-mall/product/update":
+    post:
       operationId: "updateMallProduct"
       summary: "改商品 */"
       tags:
@@ -18722,20 +18708,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "productNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/products/{productNo}/skus":
+              properties:
+                productNo:
+                  type: "string"
+              required:
+                - "productNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/product/skus":
     post:
       operationId: "saveMallSkuVersion"
       summary: "新建/编辑 SKU 草稿版本 */"
@@ -18760,20 +18745,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "productNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/sku-versions/{versionNo}":
+              properties:
+                productNo:
+                  type: "string"
+              required:
+                - "productNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/sku-version":
     get:
       operationId: "mallSkuVersion"
       summary: "读一个 SKU 版本 */"
@@ -18800,12 +18784,12 @@ paths:
                   - "data"
       parameters:
         - name: "versionNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/biz-mall/sku-versions/{versionNo}/publish":
+  "/ops/biz-mall/sku-version/publish":
     post:
       operationId: "publishMallSkuVersion"
       summary: "发布单个 SKU 版本 */"
@@ -18830,20 +18814,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "versionNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/industry-plans/{planNo}/off-sale":
+              properties:
+                versionNo:
+                  type: "string"
+              required:
+                - "versionNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/industry-plan/off-sale":
     post:
       operationId: "stopMallPlanSale"
       summary: "Plan 停售（不改写已落单的快照） */"
@@ -18868,20 +18851,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "planNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/skus/{skuNo}/off-sale":
+              properties:
+                planNo:
+                  type: "string"
+              required:
+                - "planNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/skus/off-sale":
     post:
       operationId: "stopMallSkuSale"
       summary: "SKU 停售（不改写已落单的快照） */"
@@ -18906,19 +18888,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "skuNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                skuNo:
+                  type: "string"
+              required:
+                - "skuNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/biz-mall/orders":
     get:
       operationId: "mallOrders"
@@ -18947,7 +18928,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/biz-mall/orders/{orderNo}":
+  "/ops/biz-mall/order":
     get:
       operationId: "mallOrder"
       summary: "订单详情：paymentStatus / fulfillmentStatus / refundStatus 三维独立 */"
@@ -18974,12 +18955,12 @@ paths:
                   - "data"
       parameters:
         - name: "orderNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/biz-mall/orders/{orderNo}/recover":
+  "/ops/biz-mall/order/recover":
     post:
       operationId: "recoverMallOrder"
       summary: "重试履约：重跑一次结算 / 开通 / 到期处理（后端幂等）"
@@ -19004,20 +18985,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/orders/{orderNo}/shipments":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/order/shipments":
     post:
       operationId: "shipMallOrder"
       summary: "shipMallOrder"
@@ -19042,20 +19022,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/review-quotes":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/order/refund/review-quotes":
     post:
       operationId: "reviewMallRefund"
       summary: "退款审核报价：基于买家原请求摘要生成独立的 reviewQuoteNo */"
@@ -19080,25 +19059,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "refundNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/approve":
+              properties:
+                orderNo:
+                  type: "string"
+                refundNo:
+                  type: "string"
+              required:
+                - "orderNo"
+                - "refundNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/order/refund/approve":
     post:
       operationId: "approveMallRefund"
       summary: "批准退款：绑定 reviewQuoteNo + approvalDigest，金额不超预览上限 */"
@@ -19123,25 +19099,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "refundNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/reject":
+              properties:
+                orderNo:
+                  type: "string"
+                refundNo:
+                  type: "string"
+              required:
+                - "orderNo"
+                - "refundNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/order/refund/reject":
     post:
       operationId: "rejectMallRefund"
       summary: "拒绝退款：只改变审核请求"
@@ -19166,25 +19139,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "refundNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/stores/{storeNo}/subscription":
+              properties:
+                orderNo:
+                  type: "string"
+                refundNo:
+                  type: "string"
+              required:
+                - "orderNo"
+                - "refundNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/store/subscription":
     get:
       operationId: "mallSubscription"
       summary: "门店权益来源与可访问时段 */"
@@ -19211,12 +19181,12 @@ paths:
                   - "data"
       parameters:
         - name: "storeNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/stores/{storeNo}/subscription/grants":
+  "/ops/store/subscription/grants":
     post:
       operationId: "grantMallEnd"
       summary: "零金额独立端赠送（有期限"
@@ -19241,20 +19211,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/stores/{storeNo}/subscription/sources/{sourceNo}/revoke":
+              properties:
+                storeNo:
+                  type: "string"
+              required:
+                - "storeNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/store/subscription/source/revoke":
     post:
       operationId: "revokeMallSource"
       summary: "撤销零金额来源（付费来源必须走退款） */"
@@ -19279,24 +19248,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "sourceNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                storeNo:
+                  type: "string"
+                sourceNo:
+                  type: "string"
+              required:
+                - "storeNo"
+                - "sourceNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/biz-mall/offline/profile":
     get:
       operationId: "offlineProfile"
@@ -19472,7 +19438,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{orderNo}/instructions":
+  "/ops/biz-mall/offline/order/instructions":
     post:
       operationId: "issueOfflineInstructions"
       summary: "代客发出付款指引（幂等） */"
@@ -19497,19 +19463,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
     get:
       operationId: "offlineInstructions"
       summary: "读已发出的指引"
@@ -19536,12 +19501,12 @@ paths:
                   - "data"
       parameters:
         - name: "orderNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/biz-mall/offline/orders/{orderNo}/claims":
+  "/ops/biz-mall/offline/order/claims":
     get:
       operationId: "offlineClaims"
       summary: "某订单的买家申报 */"
@@ -19570,12 +19535,12 @@ paths:
                   - "data"
       parameters:
         - name: "orderNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/biz-mall/offline/orders/{orderNo}/evidence":
+  "/ops/biz-mall/offline/order/evidence":
     post:
       operationId: "reserveOfflineEvidence"
       summary: "预留一个运营凭证资产键 */"
@@ -19600,20 +19565,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{orderNo}/evidence/content":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/offline/order/evidence/content":
     post:
       operationId: "uploadOfflineEvidence"
       summary: "上传凭证字节（image/jpeg 或 image/png，≤10MB"
@@ -19640,7 +19604,7 @@ paths:
                   - "data"
       parameters:
         - name: "orderNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -19651,7 +19615,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{orderNo}/evidence/url":
+  "/ops/biz-mall/offline/order/evidence/url":
     get:
       operationId: "offlineEvidenceUrl"
       summary: "读凭证（5 分钟签名地址） */"
@@ -19678,12 +19642,12 @@ paths:
                   - "data"
       parameters:
         - name: "orderNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/biz-mall/offline/orders/{orderNo}/claims/{claimNo}/decline":
+  "/ops/biz-mall/offline/order/claim/decline":
     post:
       operationId: "declineOfflineClaim"
       summary: "拒绝申报：不等于无款，不释放占用 */"
@@ -19708,25 +19672,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "claimNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{orderNo}/actions/{actionNo}":
+              properties:
+                orderNo:
+                  type: "string"
+                claimNo:
+                  type: "string"
+              required:
+                - "orderNo"
+                - "claimNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/offline/order/action":
     get:
       operationId: "offlineAction"
       summary: "Read the durable original outcome without replaying the command. */"
@@ -19753,17 +19714,17 @@ paths:
                   - "data"
       parameters:
         - name: "orderNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
         - name: "actionNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/biz-mall/offline/orders/{orderNo}/confirmations":
+  "/ops/biz-mall/offline/order/confirmations":
     post:
       operationId: "confirmOfflinePayment"
       summary: "confirmOfflinePayment"
@@ -19788,20 +19749,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{orderNo}/voids":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/offline/order/voids":
     post:
       operationId: "voidOfflineOrder"
       summary: "对账作废：之后来款仍入账并走退款 */"
@@ -19826,20 +19786,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{orderNo}/recover":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/offline/order/recover":
     post:
       operationId: "recoverOfflineOrder"
       summary: "Recover the original offline order workflow without replaying bank/release commands. */"
@@ -19864,20 +19823,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/biz-mall/offline/orders/{orderNo}/refunds/{refundNo}/payouts":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/biz-mall/offline/order/refund/payouts":
     post:
       operationId: "confirmOfflineRefundPayout"
       summary: "线下退款实际出款确认 */"
@@ -19902,24 +19860,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "refundNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                orderNo:
+                  type: "string"
+                refundNo:
+                  type: "string"
+              required:
+                - "orderNo"
+                - "refundNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/coverage/health":
     get:
       operationId: "coverageHealth"
@@ -20088,7 +20043,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/communities/{no}/open":
+  "/ops/community/open":
     post:
       operationId: "setCommunityOpen"
       summary: "开城/停城（P-2.1.2）"
@@ -20113,20 +20068,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/communities/{no}/fence":
+              properties:
+                communityNo:
+                  type: "string"
+              required:
+                - "communityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/community/fence":
     post:
       operationId: "setCommunityFence"
       summary: "覆盖围栏半径，米（P-2.1.3）"
@@ -20151,20 +20105,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/communities/{no}/fence-impact":
+              properties:
+                communityNo:
+                  type: "string"
+              required:
+                - "communityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/community/fence-impact":
     get:
       operationId: "fenceImpact"
       summary: "改围栏之前先看影响：这个半径会圈进来多少条收货地址"
@@ -20190,8 +20143,8 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "no"
-          in: "path"
+        - name: "communityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -20228,7 +20181,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/communities/{no}/region":
+  "/ops/community/region":
     post:
       operationId: "setCommunityRegion"
       summary: "把社区挂到行政区划下（ADR-013）"
@@ -20253,19 +20206,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                communityNo:
+                  type: "string"
+              required:
+                - "communityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/communities/applies":
     get:
       operationId: "listCommunityApplies"
@@ -20601,7 +20553,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/regions/{code}/toggle":
+  "/ops/region/toggle":
     post:
       operationId: "toggleRegion"
       summary: "停用只影响新选择，存量商家的范围不动"
@@ -20626,20 +20578,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "code"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/regions/{code}/rename":
+              properties:
+                regionCode:
+                  type: "string"
+              required:
+                - "regionCode"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/region/rename":
     post:
       operationId: "renameRegion"
       summary: "改名不动码，存量引用不受影响 */"
@@ -20664,20 +20615,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "code"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/communities/{no}/archive":
+              properties:
+                regionCode:
+                  type: "string"
+              required:
+                - "regionCode"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/community/archive":
     post:
       operationId: "archiveCommunity"
       summary: "archiveCommunity"
@@ -20702,20 +20652,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/communities/{no}/unarchive":
+              properties:
+                communityNo:
+                  type: "string"
+              required:
+                - "communityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/community/unarchive":
     post:
       operationId: "unarchiveCommunity"
       summary: "unarchiveCommunity"
@@ -20740,19 +20689,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                communityNo:
+                  type: "string"
+              required:
+                - "communityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/pickups":
     get:
       operationId: "listPickups"
@@ -20826,7 +20774,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/pickups/{no}/status":
+  "/ops/pickup/status":
     post:
       operationId: "setPickupStatus"
       summary: "启停与迁移（P-2.2.2），非法迁移抛错"
@@ -20851,20 +20799,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/pickups/{no}/decide":
+              properties:
+                pickupNo:
+                  type: "string"
+              required:
+                - "pickupNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/pickup/decide":
     post:
       operationId: "decidePickup"
       summary: "裁决商家自建的自提点（P1）：PENDING → ACTIVE / REJECTED"
@@ -20889,20 +20836,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/pickups/{no}/service-fee":
+              properties:
+                pickupNo:
+                  type: "string"
+              required:
+                - "pickupNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/pickup/service-fee":
     post:
       operationId: "setPickupServiceFee"
       summary: "履约服务费费率，万分比（P-2.2.4）"
@@ -20927,19 +20873,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                pickupNo:
+                  type: "string"
+              required:
+                - "pickupNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/pickups/risky":
     get:
       operationId: "listRiskyNeighborPickups"
@@ -20982,7 +20927,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/pickups/{no}/archive":
+  "/ops/pickup/archive":
     post:
       operationId: "archivePickup"
       summary: "archivePickup"
@@ -21007,20 +20952,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/pickups/{no}/unarchive":
+              properties:
+                pickupNo:
+                  type: "string"
+              required:
+                - "pickupNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/pickup/unarchive":
     post:
       operationId: "unarchivePickup"
       summary: "unarchivePickup"
@@ -21045,19 +20989,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                pickupNo:
+                  type: "string"
+              required:
+                - "pickupNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/materials":
     get:
       operationId: "listMaterials"
@@ -21131,7 +21074,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/materials/{no}/published":
+  "/ops/material/published":
     post:
       operationId: "setMaterialPublished"
       summary: "setMaterialPublished"
@@ -21156,19 +21099,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                materialNo:
+                  type: "string"
+              required:
+                - "materialNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/contents/posts":
     get:
       operationId: "listPosts"
@@ -21211,7 +21153,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/contents/posts/{postNo}/decide":
+  "/ops/contents/post/decide":
     post:
       operationId: "decidePost"
       summary: "裁决一条种草内容"
@@ -21236,19 +21178,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "postNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                postNo:
+                  type: "string"
+              required:
+                - "postNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/contents/posts/batch-pass":
     post:
       operationId: "batchPassPosts"
@@ -21342,7 +21283,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/contents/rankings/{rankNo}/enabled":
+  "/ops/contents/ranking/enabled":
     post:
       operationId: "setRankingEnabled"
       summary: "setRankingEnabled"
@@ -21367,19 +21308,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "rankNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                rankNo:
+                  type: "string"
+              required:
+                - "rankNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/contents/questions":
     get:
       operationId: "listQuestions"
@@ -21422,7 +21362,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/contents/questions/{questionNo}/answer":
+  "/ops/contents/question/answer":
     post:
       operationId: "answerQuestion"
       summary: "回答"
@@ -21447,20 +21387,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "questionNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/contents/questions/{questionNo}/hide":
+              properties:
+                questionNo:
+                  type: "string"
+              required:
+                - "questionNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/contents/question/hide":
     post:
       operationId: "hideQuestion"
       summary: "隐藏提问（如导流、辱骂）"
@@ -21485,19 +21424,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "questionNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                questionNo:
+                  type: "string"
+              required:
+                - "questionNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/customers/users":
     get:
       operationId: "customerRegistrations"
@@ -21732,7 +21670,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/customers/members/{personNo}":
+  "/ops/customers/member":
     get:
       operationId: "platformMember"
       summary: "platformMember"
@@ -21759,7 +21697,7 @@ paths:
                   - "data"
       parameters:
         - name: "personNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -22343,7 +22281,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/points/order-integration/refunds/{afterSaleNo}/close":
+  "/ops/points/order-integration/refund/close":
     post:
       operationId: "closeOrderPointsRefund"
       summary: "closeOrderPointsRefund"
@@ -22368,20 +22306,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "afterSaleNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/points/order-integration/refunds/{afterSaleNo}/retry":
+              properties:
+                afterSaleNo:
+                  type: "string"
+              required:
+                - "afterSaleNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/points/order-integration/refund/retry":
     post:
       operationId: "retryOrderPointsRefund"
       summary: "retryOrderPointsRefund"
@@ -22406,19 +22343,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "afterSaleNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                afterSaleNo:
+                  type: "string"
+              required:
+                - "afterSaleNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/points/overview":
     get:
       operationId: "pointsOverview"
@@ -24102,7 +24038,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/payout-accounts/{accountNo}/audit":
+  "/ops/payout-account/audit":
     post:
       operationId: "auditPayoutAccount"
       summary: "审核"
@@ -24127,19 +24063,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "accountNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                accountNo:
+                  type: "string"
+              required:
+                - "accountNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/settle-stats":
     get:
       operationId: "listSettleStats"
@@ -24358,7 +24293,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/invoice-requests/{requestNo}/issued":
+  "/ops/invoice-request/issued":
     post:
       operationId: "markBuyerInvoiceIssued"
       summary: "markBuyerInvoiceIssued"
@@ -24383,20 +24318,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "requestNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/invoice-requests/{requestNo}/reject":
+              properties:
+                requestNo:
+                  type: "string"
+              required:
+                - "requestNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/invoice-request/reject":
     post:
       operationId: "rejectBuyerInvoiceRequest"
       summary: "rejectBuyerInvoiceRequest"
@@ -24421,19 +24355,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "requestNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                requestNo:
+                  type: "string"
+              required:
+                - "requestNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/settlements":
     get:
       operationId: "listSettlements"
@@ -24711,7 +24644,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/finance/invoices/{invoiceNo}/issue":
+  "/ops/finance/invoice/issue":
     post:
       operationId: "issueInvoice"
       summary: "开票"
@@ -24736,20 +24669,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "invoiceNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/finance/invoices/{invoiceNo}/reject":
+              properties:
+                invoiceNo:
+                  type: "string"
+              required:
+                - "invoiceNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/finance/invoice/reject":
     post:
       operationId: "rejectInvoice"
       summary: "rejectInvoice"
@@ -24774,19 +24706,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "invoiceNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                invoiceNo:
+                  type: "string"
+              required:
+                - "invoiceNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/finance/invoice-title":
     get:
       operationId: "getInvoiceTitle"
@@ -25253,7 +25184,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/debts/{entityNo}":
+  "/ops/debt":
     get:
       operationId: "merchantDebt"
       summary: "某商家的欠款余额与流水 */"
@@ -25280,12 +25211,12 @@ paths:
                   - "data"
       parameters:
         - name: "entityNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/debts/{entityNo}/deposit-offset":
+  "/ops/debt/deposit-offset":
     post:
       operationId: "offsetDebtByDeposit"
       summary: "这个动作不是自然幂等的：它算 min(欠款, 请求额, 保证金可用)， 点第二次时三个数都变小了，于是会接着扣，而每次单看都「算得对」"
@@ -25310,19 +25241,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "entityNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                entityNo:
+                  type: "string"
+              required:
+                - "entityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/fulfillment/batches":
     get:
       operationId: "listArrivalBatches"
@@ -25365,7 +25295,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/fulfillment/batches/{batchNo}/status":
+  "/ops/fulfillment/batch/status":
     post:
       operationId: "setBatchStatus"
       summary: "批次推进（计划→已发车→已到货→已签收），跳步抛错"
@@ -25390,19 +25320,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "batchNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                batchNo:
+                  type: "string"
+              required:
+                - "batchNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/fulfillment/sorting":
     get:
       operationId: "listSorting"
@@ -25586,7 +25515,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/shipments/{shipmentNo}/waybill":
+  "/ops/shipment/waybill":
     post:
       operationId: "updateWaybill"
       summary: "换运单号（录错了、或承运商重新出单）"
@@ -25611,20 +25540,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "shipmentNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/shipments/{shipmentNo}/replay":
+              properties:
+                shipmentNo:
+                  type: "string"
+              required:
+                - "shipmentNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/shipment/replay":
     post:
       operationId: "replayShipment"
       summary: "重放（TDD-物流模块 O3）：重新订阅（可点名渠道）或重新换微信 token"
@@ -25649,19 +25577,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "shipmentNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                shipmentNo:
+                  type: "string"
+              required:
+                - "shipmentNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/logistics/channels":
     get:
       operationId: "listLogisticsChannels"
@@ -25795,7 +25722,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/freight-templates/{templateNo}/archive":
+  "/ops/freight-template/archive":
     post:
       operationId: "archiveFreightTemplate"
       summary: "archiveFreightTemplate"
@@ -25820,20 +25747,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "templateNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/freight-templates/{templateNo}/unarchive":
+              properties:
+                templateNo:
+                  type: "string"
+              required:
+                - "templateNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/freight-template/unarchive":
     post:
       operationId: "unarchiveFreightTemplate"
       summary: "unarchiveFreightTemplate"
@@ -25858,19 +25784,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "templateNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                templateNo:
+                  type: "string"
+              required:
+                - "templateNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/fulfillment/carriers":
     get:
       operationId: "listCarriers"
@@ -25899,8 +25824,8 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/fulfillment/carriers/{carrier}":
-    put:
+  "/ops/fulfillment/carrier/update":
+    post:
       operationId: "saveCarrier"
       summary: "保存一家运力的接入配置"
       tags:
@@ -25924,20 +25849,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "carrier"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/fulfillment/carriers/{carrier}/enabled":
+              properties:
+                carrier:
+                  type: "string"
+              required:
+                - "carrier"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/fulfillment/carrier/enabled":
     post:
       operationId: "setCarrierEnabled"
       summary: "启停一家运力"
@@ -25962,19 +25886,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "carrier"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                carrier:
+                  type: "string"
+              required:
+                - "carrier"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/groups":
     get:
       operationId: "listGroupCampaigns"
@@ -26017,7 +25940,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/groups/{no}/audit":
+  "/ops/group/audit":
     post:
       operationId: "auditGroupCampaign"
       summary: "团模板审核（P-8.1.1）：起团人数 ≥2、团购价必须低于原价"
@@ -26042,20 +25965,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/groups/{no}/status":
+              properties:
+                groupNo:
+                  type: "string"
+              required:
+                - "groupNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/group/status":
     post:
       operationId: "setGroupStatus"
       summary: "setGroupStatus"
@@ -26080,19 +26002,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                groupNo:
+                  type: "string"
+              required:
+                - "groupNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/demands":
     get:
       operationId: "listDemands"
@@ -26177,7 +26098,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/demands/{demandNo}/quotes":
+  "/ops/demand/quotes":
     post:
       operationId: "assignQuote"
       summary: "人肉指派商家报价（P-8.2.2，初期靠运营撮合）"
@@ -26202,20 +26123,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "demandNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/quotes/{no}/price":
+              properties:
+                demandNo:
+                  type: "string"
+              required:
+                - "demandNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/quote/price":
     post:
       operationId: "changeQuotePrice"
       summary: "改价（P-8.2.4）：留痕并公示，超过阈值禁止再改"
@@ -26240,20 +26160,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/quotes/{no}/breach":
+              properties:
+                quoteNo:
+                  type: "string"
+              required:
+                - "quoteNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/quote/breach":
     post:
       operationId: "markQuoteBreached"
       summary: "标记毁约（P-8.2.5）：累计进商家信用档案"
@@ -26278,19 +26197,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                quoteNo:
+                  type: "string"
+              required:
+                - "quoteNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/attribution-rule":
     get:
       operationId: "getAttributionRule"
@@ -26463,7 +26381,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/fission-campaigns/{no}/enabled":
+  "/ops/fission-campaign/enabled":
     post:
       operationId: "setFissionEnabled"
       summary: "setFissionEnabled"
@@ -26488,19 +26406,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                fissionNo:
+                  type: "string"
+              required:
+                - "fissionNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/staffs/me/api-keys":
     get:
       operationId: "listMyApiKeys"
@@ -26559,7 +26476,7 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/RegisterOpsApiKey"
-  "/ops/staffs/me/api-keys/{keyNo}/revoke":
+  "/ops/staffs/me/api-key/revoke":
     post:
       operationId: "revokeMyApiKey"
       summary: "撤销本人持有的 API 密钥"
@@ -26585,12 +26502,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "keyNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                keyNo:
+                  type: "string"
+              required:
+                - "keyNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/staffs":
     get:
       operationId: "listStaffs"
@@ -27619,7 +27542,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant/{entityNo}/stock-doubt":
+  "/ops/merchant/stock-doubt":
     post:
       operationId: "markStockDoubt"
       summary: "库存存疑打标（M2）"
@@ -27645,19 +27568,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "entityNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                entityNo:
+                  type: "string"
+              required:
+                - "entityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/inventory/balances":
     get:
       operationId: "listInvBalances"
@@ -27823,7 +27745,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/inventory/credentials/{credentialId}/revoke":
+  "/ops/inventory/credential/revoke":
     post:
       operationId: "revokeInvCredential"
       summary: "吊销"
@@ -27849,19 +27771,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "credentialId"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                credentialId:
+                  type: "string"
+              required:
+                - "credentialId"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/sales-invoice-sellers":
     get:
       operationId: "eInvoiceSellers"
@@ -27904,7 +27825,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/sales-invoice-sellers/{entityNo}/provider-verifications":
+  "/ops/sales-invoice-seller/provider-verifications":
     post:
       operationId: "eInvoiceVerifyProvider"
       summary: "代商家核验加值中心账号"
@@ -27929,20 +27850,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "entityNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/sales-invoice-sellers/{entityNo}/provider-ranges":
+              properties:
+                entityNo:
+                  type: "string"
+              required:
+                - "entityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/sales-invoice-seller/provider-ranges":
     post:
       operationId: "eInvoiceFetchRange"
       summary: "代商家向加值中心领号段"
@@ -27967,20 +27887,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "entityNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/sales-invoice-sellers/{entityNo}/ranges":
+              properties:
+                entityNo:
+                  type: "string"
+              required:
+                - "entityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/sales-invoice-seller/ranges":
     get:
       operationId: "eInvoiceRanges"
       summary: "营业人的号段"
@@ -28009,13 +27928,13 @@ paths:
                   - "data"
       parameters:
         - name: "entityNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/sales-invoice-sellers/{entityNo}/ranges/{rangeNo}/store":
-    put:
+  "/ops/sales-invoice-seller/range/store":
+    post:
       operationId: "eInvoiceAssignRangeStore"
       summary: "把没用过的主体共用号段（\"*\"）改派到某家店 */"
       tags:
@@ -28039,24 +27958,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "entityNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "rangeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                entityNo:
+                  type: "string"
+                rangeNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "rangeNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/sales-invoice-transmissions":
     get:
       operationId: "eInvoiceTransmissions"
@@ -28141,7 +28057,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/sales-invoices/{invoiceNo}/retransmissions":
+  "/ops/sales-invoice/retransmissions":
     post:
       operationId: "eInvoiceRetransmit"
       summary: "代商家重传待人工处理的上传 */"
@@ -28166,20 +28082,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "invoiceNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/sales-invoices/{invoiceNo}/provider-checks":
+              properties:
+                invoiceNo:
+                  type: "string"
+              required:
+                - "invoiceNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/sales-invoice/provider-checks":
     post:
       operationId: "eInvoiceProviderCheck"
       summary: "代商家向服务商查单并对账 */"
@@ -28204,19 +28119,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "invoiceNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                invoiceNo:
+                  type: "string"
+              required:
+                - "invoiceNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/invoice-channel-requests":
     get:
       operationId: "eInvoiceChannelRequests"
@@ -28259,7 +28173,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/invoice-channel-requests/{requestNo}/claims":
+  "/ops/invoice-channel-request/claims":
     post:
       operationId: "eInvoiceClaimChannelRequest"
       summary: "认领代办：SUBMITTED → PROCESSING */"
@@ -28284,20 +28198,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "requestNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/invoice-channel-requests/{requestNo}/rejection":
+              properties:
+                requestNo:
+                  type: "string"
+              required:
+                - "requestNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/invoice-channel-request/rejection":
     post:
       operationId: "eInvoiceRejectChannelRequest"
       summary: "驳回代办"
@@ -28322,19 +28235,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "requestNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                requestNo:
+                  type: "string"
+              required:
+                - "requestNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/invoice-channel-accounts":
     get:
       operationId: "eInvoiceChannelAccounts"
@@ -28392,7 +28304,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/invoice-channel-accounts/{accountNo}/credentials":
+  "/ops/invoice-channel-account/credentials":
     post:
       operationId: "eInvoiceSubmitChannelCredentials"
       summary: "代录凭据（finance:invoice:credential）"
@@ -28417,19 +28329,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "accountNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                accountNo:
+                  type: "string"
+              required:
+                - "accountNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/invoice-channel-routes/activations":
     post:
       operationId: "eInvoiceActivateChannelAccount"
@@ -28490,7 +28401,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/jobs/{name}":
+  "/ops/job":
     get:
       operationId: "getJob"
       summary: "getJob"
@@ -28516,13 +28427,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "name"
-          in: "path"
+        - name: "jobName"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/jobs/{name}/logs":
+  "/ops/job/logs":
     get:
       operationId: "listJobLogs"
       summary: "执行日志，倒序"
@@ -28550,13 +28461,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "name"
-          in: "path"
+        - name: "jobName"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/jobs/{name}/enable":
+  "/ops/job/enable":
     post:
       operationId: "enableJob"
       summary: "开"
@@ -28581,20 +28492,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "name"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/jobs/{name}/disable":
+              properties:
+                jobName:
+                  type: "string"
+              required:
+                - "jobName"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/job/disable":
     post:
       operationId: "disableJob"
       summary: "关"
@@ -28619,21 +28529,20 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "name"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/jobs/{name}/cron":
-    put:
+              properties:
+                jobName:
+                  type: "string"
+              required:
+                - "jobName"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/job/cron":
+    post:
       operationId: "updateJobCron"
       summary: "改频率"
       tags:
@@ -28657,20 +28566,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "name"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/jobs/{name}/trigger":
+              properties:
+                jobName:
+                  type: "string"
+              required:
+                - "jobName"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/job/trigger":
     post:
       operationId: "triggerJob"
       summary: "立即执行一次"
@@ -28695,19 +28603,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "name"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                jobName:
+                  type: "string"
+              required:
+                - "jobName"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/coupons":
     get:
       operationId: "listCoupons"
@@ -28781,7 +28688,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/coupons/{no}/status":
+  "/ops/coupon/status":
     post:
       operationId: "setCouponStatus"
       summary: "改券状态（暂停 / 恢复 / 结束）"
@@ -28806,20 +28713,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/coupons/{no}/budget":
+              properties:
+                couponNo:
+                  type: "string"
+              required:
+                - "couponNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/coupon/budget":
     post:
       operationId: "setCouponBudget"
       summary: "调预算（P-7.1.3）"
@@ -28844,20 +28750,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/coupons/{couponNo}/issue":
+              properties:
+                couponNo:
+                  type: "string"
+              required:
+                - "couponNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/coupon/issue":
     post:
       operationId: "issueCoupon"
       summary: "主动发券（P-7.1.2）"
@@ -28882,19 +28787,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "couponNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                couponNo:
+                  type: "string"
+              required:
+                - "couponNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/coupon-issues":
     get:
       operationId: "listCouponIssues"
@@ -28937,7 +28841,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/coupons/{no}/archive":
+  "/ops/coupon/archive":
     post:
       operationId: "archiveCoupon"
       summary: "archiveCoupon"
@@ -28962,20 +28866,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/coupons/{no}/unarchive":
+              properties:
+                couponNo:
+                  type: "string"
+              required:
+                - "couponNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/coupon/unarchive":
     post:
       operationId: "unarchiveCoupon"
       summary: "unarchiveCoupon"
@@ -29000,19 +28903,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                couponNo:
+                  type: "string"
+              required:
+                - "couponNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/campaigns":
     get:
       operationId: "listCampaigns"
@@ -29055,7 +28957,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/campaigns/{no}/toggle":
+  "/ops/campaign/toggle":
     post:
       operationId: "toggleCampaign"
       summary: "停用 / 启用商家活动（矩阵 §2.3）"
@@ -29080,20 +28982,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/campaigns/{no}/archive":
+              properties:
+                campaignNo:
+                  type: "string"
+              required:
+                - "campaignNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/campaign/archive":
     post:
       operationId: "archiveCampaign"
       summary: "archiveCampaign"
@@ -29118,20 +29019,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/campaigns/{no}/unarchive":
+              properties:
+                campaignNo:
+                  type: "string"
+              required:
+                - "campaignNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/campaign/unarchive":
     post:
       operationId: "unarchiveCampaign"
       summary: "unarchiveCampaign"
@@ -29156,19 +29056,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                campaignNo:
+                  type: "string"
+              required:
+                - "campaignNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/content-slots":
     get:
       operationId: "listContentSlots"
@@ -29242,7 +29141,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/content-slots/{no}/enabled":
+  "/ops/content-slot/enabled":
     post:
       operationId: "setSlotEnabled"
       summary: "setSlotEnabled"
@@ -29267,20 +29166,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/content-slots/{no}/schedule":
+              properties:
+                slotNo:
+                  type: "string"
+              required:
+                - "slotNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/content-slot/schedule":
     post:
       operationId: "setSlotSchedule"
       summary: "定时上下线：下线必须晚于上线"
@@ -29305,20 +29203,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/content-slots/{no}/archive":
+              properties:
+                slotNo:
+                  type: "string"
+              required:
+                - "slotNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/content-slot/archive":
     post:
       operationId: "archiveSlot"
       summary: "archiveSlot"
@@ -29343,20 +29240,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/content-slots/{no}/unarchive":
+              properties:
+                slotNo:
+                  type: "string"
+              required:
+                - "slotNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/content-slot/unarchive":
     post:
       operationId: "unarchiveSlot"
       summary: "unarchiveSlot"
@@ -29381,19 +29277,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                slotNo:
+                  type: "string"
+              required:
+                - "slotNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/marketing/member-cards":
     get:
       operationId: "listMemberCards"
@@ -29607,7 +29502,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/persons/{personNo}":
+  "/ops/person":
     get:
       operationId: "getOpsPerson"
       summary: "人档：他是哪几家店的会员 —— 这正是人档存在的理由 */"
@@ -29635,12 +29530,12 @@ paths:
                   - "data"
       parameters:
         - name: "personNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/persons/{personNo}/reveal-phone":
+  "/ops/person/reveal-phone":
     post:
       operationId: "revealMemberPhone"
       summary: "查看完整手机号（申诉处置）"
@@ -29665,19 +29560,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "personNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                personNo:
+                  type: "string"
+              required:
+                - "personNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/members/reach-stats":
     get:
       operationId: "listReachStats"
@@ -29819,7 +29713,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/promotion/activities/{activityNo}/stop":
+  "/ops/promotion/activity/stop":
     post:
       operationId: "stopOpsActivity"
       summary: "强制停止一个活动"
@@ -29844,19 +29738,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "activityNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                activityNo:
+                  type: "string"
+              required:
+                - "activityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/promotion/platform-activities":
     get:
       operationId: "listPlatformActivities"
@@ -29916,7 +29809,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/promotion/platform-activities/{activityNo}/enrollments":
+  "/ops/promotion/platform-activity/enrollments":
     get:
       operationId: "listEnrollments"
       summary: "一个平台活动的报名（s30）"
@@ -29945,12 +29838,12 @@ paths:
                   - "data"
       parameters:
         - name: "activityNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/promotion/enrollments/{enrollmentNo}/review":
+  "/ops/promotion/enrollment/review":
     post:
       operationId: "reviewEnrollment"
       summary: "通过 / 驳回"
@@ -29975,19 +29868,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "enrollmentNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                enrollmentNo:
+                  type: "string"
+              required:
+                - "enrollmentNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/merchants/store-industries":
     get:
       operationId: "onBehalfStoreIndustries"
@@ -30014,7 +29906,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/merchant-plan-purchases/{entity}/{order}/cash-receipts":
+  "/ops/merchant-plan-purchase/cash-receipts":
     get:
       operationId: "entityCashReceipts"
       summary: "entityCashReceipts"
@@ -30042,18 +29934,18 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "entity"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
-        - name: "order"
-          in: "path"
+        - name: "orderNo"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds":
+  "/ops/merchant-plan-purchase/cash-refunds":
     get:
       operationId: "entityCashRefunds"
       summary: "entityCashRefunds"
@@ -30081,13 +29973,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "entity"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
-        - name: "order"
-          in: "path"
+        - name: "orderNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -30116,25 +30008,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "entity"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "order"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds/{refund}/payout":
+              properties:
+                entityNo:
+                  type: "string"
+                orderNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/cash-refund/payout":
     post:
       operationId: "payoutEntityCashRefund"
       summary: "payoutEntityCashRefund"
@@ -30159,30 +30048,25 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "entity"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "order"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "refund"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds/{refund}/recover":
+              properties:
+                entityNo:
+                  type: "string"
+                orderNo:
+                  type: "string"
+                refundNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "orderNo"
+                - "refundNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/cash-refund/recover":
     post:
       operationId: "recoverEntityCashRefund"
       summary: "recoverEntityCashRefund"
@@ -30207,30 +30091,25 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "entity"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "order"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "refund"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}/assistance-context":
+              properties:
+                entityNo:
+                  type: "string"
+                orderNo:
+                  type: "string"
+                refundNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "orderNo"
+                - "refundNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/assistance-context":
     get:
       operationId: "entityPlanAssistanceContext"
       summary: "entityPlanAssistanceContext"
@@ -30256,13 +30135,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "e"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/merchant-plan-purchases/{e}/assisted":
+  "/ops/merchant-plan-purchase/assisted":
     post:
       operationId: "assistedEntityPlanPurchase"
       summary: "assistedEntityPlanPurchase"
@@ -30287,20 +30166,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "e"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}/offers":
+              properties:
+                entityNo:
+                  type: "string"
+              required:
+                - "entityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/offers":
     get:
       operationId: "entityPlanOffers"
       summary: "entityPlanOffers"
@@ -30328,13 +30206,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "e"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-    put:
+    post:
       operationId: "saveEntityPlanOffer"
       summary: "saveEntityPlanOffer"
       tags:
@@ -30358,20 +30236,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "e"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}":
+              properties:
+                entityNo:
+                  type: "string"
+              required:
+                - "entityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase":
     get:
       operationId: "entityPlanPurchasePage"
       summary: "Authorized operator page; orderNo cursor, limit1..100. No legacy100-row fallback. */"
@@ -30399,13 +30276,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "e"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/merchant-plan-purchases/{e}/{o}":
+  "/ops/merchant-plan-purchase/detail":
     get:
       operationId: "entityPlanPurchase"
       summary: "entityPlanPurchase"
@@ -30431,18 +30308,18 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "e"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
-        - name: "o"
-          in: "path"
+        - name: "orderNo"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/merchant-plan-purchases/{e}/{o}/confirm":
+  "/ops/merchant-plan-purchase/confirm":
     post:
       operationId: "confirmEntityPlanPurchase"
       summary: "confirmEntityPlanPurchase"
@@ -30467,25 +30344,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "e"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "o"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}/{o}/decline":
+              properties:
+                entityNo:
+                  type: "string"
+                orderNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/decline":
     post:
       operationId: "declineEntityPlanPurchase"
       summary: "declineEntityPlanPurchase"
@@ -30510,25 +30384,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "e"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "o"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}/{o}/refund-review":
+              properties:
+                entityNo:
+                  type: "string"
+                orderNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/refund-review":
     get:
       operationId: "entityPlanRefundReview"
       summary: "entityPlanRefundReview"
@@ -30554,13 +30425,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "e"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
-        - name: "o"
-          in: "path"
+        - name: "orderNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -30589,25 +30460,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "e"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "o"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}/{o}/recover":
+              properties:
+                entityNo:
+                  type: "string"
+                orderNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/recover":
     post:
       operationId: "recoverEntityPlanPurchase"
       summary: "recoverEntityPlanPurchase"
@@ -30632,25 +30500,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "e"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "o"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}/{o}/cancel":
+              properties:
+                entityNo:
+                  type: "string"
+                orderNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/cancel":
     post:
       operationId: "cancelEntityPlanPurchase"
       summary: "cancelEntityPlanPurchase"
@@ -30675,25 +30540,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "e"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "o"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}/{o}/evidence":
+              properties:
+                entityNo:
+                  type: "string"
+                orderNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/evidence":
     post:
       operationId: "reserveEntityPlanEvidence"
       summary: "reserveEntityPlanEvidence"
@@ -30718,25 +30580,22 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "e"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "o"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}/{o}/evidence/content":
+              properties:
+                entityNo:
+                  type: "string"
+                orderNo:
+                  type: "string"
+              required:
+                - "entityNo"
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan-purchase/evidence/content":
     post:
       operationId: "uploadEntityPlanEvidence"
       summary: "uploadEntityPlanEvidence"
@@ -30762,13 +30621,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "e"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
-        - name: "o"
-          in: "path"
+        - name: "orderNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -30779,7 +30638,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plan-purchases/{e}/{o}/evidence/url":
+  "/ops/merchant-plan-purchase/evidence/url":
     get:
       operationId: "entityPlanEvidenceUrl"
       summary: "entityPlanEvidenceUrl"
@@ -30805,13 +30664,13 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "e"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
-        - name: "o"
-          in: "path"
+        - name: "orderNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -31367,8 +31226,8 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/admission/policies/{legalForm}":
-    put:
+  "/ops/admission/policy/update":
+    post:
       operationId: "updateAdmissionPolicy"
       summary: "updateAdmissionPolicy"
       tags:
@@ -31393,20 +31252,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "legalForm"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/admission/deposits/{merchantNo}":
+              properties:
+                legalForm:
+                  type: "string"
+              required:
+                - "legalForm"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/admission/deposit":
     get:
       operationId: "merchantDeposit"
       summary: "merchantDeposit"
@@ -31433,12 +31291,12 @@ paths:
                   - "data"
       parameters:
         - name: "merchantNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/admission/pay-quotas/{merchantNo}":
+  "/ops/admission/pay-quota":
     get:
       operationId: "payQuotas"
       summary: "当前收款额度"
@@ -31467,12 +31325,13 @@ paths:
                   - "data"
       parameters:
         - name: "merchantNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-    put:
+  "/ops/admission/pay-quota/update":
+    post:
       operationId: "setPayQuota"
       summary: "设置收款额度上限"
       tags:
@@ -31497,20 +31356,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "merchantNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/admission/deposits/{merchantNo}/txns":
+              properties:
+                merchantNo:
+                  type: "string"
+              required:
+                - "merchantNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/admission/deposit/txns":
     get:
       operationId: "depositTxns"
       summary: "depositTxns"
@@ -31539,7 +31397,7 @@ paths:
                   - "data"
       parameters:
         - name: "merchantNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -31569,19 +31427,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "merchantNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                merchantNo:
+                  type: "string"
+              required:
+                - "merchantNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/merchant/apply/search":
     get:
       operationId: "listApplies"
@@ -31650,7 +31507,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/merchant/apply/{applyNo}/accept":
+  "/ops/merchant/apply/accept":
     post:
       operationId: "acceptApply"
       summary: "受理：告诉商家「有人在看了」"
@@ -31676,20 +31533,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "applyNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant/apply/{applyNo}/audit":
+              properties:
+                applyNo:
+                  type: "string"
+              required:
+                - "applyNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant/apply/audit":
     post:
       operationId: "auditApply"
       summary: "审核"
@@ -31714,19 +31570,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "applyNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                applyNo:
+                  type: "string"
+              required:
+                - "applyNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/merchants":
     get:
       operationId: "listMerchants"
@@ -31769,7 +31624,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/merchant/{entityNo}/nudge":
+  "/ops/merchant/nudge":
     post:
       operationId: "nudgeMerchant"
       summary: "主动触达商家（M2）"
@@ -31794,19 +31649,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "entityNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                entityNo:
+                  type: "string"
+              required:
+                - "entityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/merchant":
     get:
       operationId: "getMerchant"
@@ -32013,7 +31867,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant/{merchantNo}/pay-service/apply":
+  "/ops/merchant/pay-service/apply":
     post:
       operationId: "applyPayService"
       summary: "为主体申请支付服务（TDD-运营端申请支付服务）：在独立支付服务 near-pay 建平台商户、来源链接与门店关联"
@@ -32038,20 +31892,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "merchantNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant/{merchantNo}/pay-service":
+              properties:
+                entityNo:
+                  type: "string"
+              required:
+                - "entityNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant/pay-service":
     get:
       operationId: "payServiceStatus"
       summary: "payServiceStatus"
@@ -32077,8 +31930,8 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "merchantNo"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -32351,7 +32204,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/merchant-plans/{merchantNo}/grant":
+  "/ops/merchant-plan/grant":
     post:
       operationId: "grantPlan"
       summary: "授予 / 延长"
@@ -32376,21 +32229,20 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "merchantNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/merchant-plans/{merchantNo}/quota":
-    put:
+              properties:
+                merchantNo:
+                  type: "string"
+              required:
+                - "merchantNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/merchant-plan/quota":
+    post:
       operationId: "overridePlanQuota"
       summary: "单商家额度覆盖"
       tags:
@@ -32414,19 +32266,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "merchantNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                merchantNo:
+                  type: "string"
+              required:
+                - "merchantNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/plan-defs":
     get:
       operationId: "planDefs"
@@ -32455,8 +32306,8 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/plan-defs/{planCode}":
-    put:
+  "/ops/plan-def/update":
+    post:
       operationId: "savePlanDef"
       summary: "改档位定义"
       tags:
@@ -32480,19 +32331,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "planCode"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                planCode:
+                  type: "string"
+              required:
+                - "planCode"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/msg-templates":
     get:
       operationId: "listMsgTemplates"
@@ -32535,7 +32385,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/msg-templates/{no}/enabled":
+  "/ops/msg-template/enabled":
     post:
       operationId: "setTemplateEnabled"
       summary: "setTemplateEnabled"
@@ -32560,19 +32410,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                templateNo:
+                  type: "string"
+              required:
+                - "templateNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/notify-quota":
     get:
       operationId: "getNotifyQuota"
@@ -32728,7 +32577,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/notify-channels/registry/{channelNo}/enabled":
+  "/ops/notify-channels/registry/enabled":
     post:
       operationId: "setChannelEnabled"
       summary: "软启停某条渠道（N2）"
@@ -32753,19 +32602,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "channelNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                channelNo:
+                  type: "string"
+              required:
+                - "channelNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/push-tasks":
     get:
       operationId: "listPushTasks"
@@ -32865,7 +32713,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/push-tasks/{taskNo}/cancel":
+  "/ops/push-task/cancel":
     post:
       operationId: "cancelPushTask"
       summary: "取消广播（仅 QUEUED 可取消）"
@@ -32890,19 +32738,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "taskNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                taskNo:
+                  type: "string"
+              required:
+                - "taskNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/notify-channels/wx-templates":
     get:
       operationId: "getWxTemplates"
@@ -33254,7 +33101,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/tickets/{no}/assign":
+  "/ops/ticket/assign":
     post:
       operationId: "assignTicket"
       summary: "分派工单（P-14.2.1）"
@@ -33279,20 +33126,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/tickets/{no}/reply":
+              properties:
+                ticketNo:
+                  type: "string"
+              required:
+                - "ticketNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/ticket/reply":
     post:
       operationId: "replyTicket"
       summary: "客服回复（P-14.2.2）"
@@ -33317,20 +33163,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/tickets/{no}/proxy-actions":
+              properties:
+                ticketNo:
+                  type: "string"
+              required:
+                - "ticketNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/ticket/proxy-actions":
     post:
       operationId: "addProxyAction"
       summary: "记录代客操作（P-14.2.3）：谁、对什么、做了什么"
@@ -33355,20 +33200,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/tickets/{no}/close":
+              properties:
+                ticketNo:
+                  type: "string"
+              required:
+                - "ticketNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/ticket/close":
     post:
       operationId: "closeTicket"
       summary: "closeTicket"
@@ -33393,20 +33237,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/tickets/{no}/diagnostics":
+              properties:
+                ticketNo:
+                  type: "string"
+              required:
+                - "ticketNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/ticket/diagnostics":
     get:
       operationId: "ticketDiagnostics"
       summary: "商户 App 回报附带的诊断资料（TDD-商户App问题回报与版本 F7）"
@@ -33434,8 +33277,8 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "no"
-          in: "path"
+        - name: "ticketNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -33494,7 +33337,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/message/{no}/read":
+  "/ops/message/read":
     post:
       operationId: "readInbox"
       summary: "readInbox"
@@ -33521,19 +33364,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                messageNo:
+                  type: "string"
+              required:
+                - "messageNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/message/read-all":
     post:
       operationId: "readAllInbox"
@@ -33596,7 +33438,6 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/scene-channel/{scene}/{audience}/{channel}":
     post:
       operationId: "setSceneChannel"
       summary: "切换某一格"
@@ -33621,29 +33462,24 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "scene"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "audience"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "channel"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                scene:
+                  type: "string"
+                audience:
+                  type: "string"
+                channel:
+                  type: "string"
+              required:
+                - "scene"
+                - "audience"
+                - "channel"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/faqs":
     get:
       operationId: "listFaqs"
@@ -33717,7 +33553,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/faqs/{no}/published":
+  "/ops/faq/published":
     post:
       operationId: "setFaqPublished"
       summary: "setFaqPublished"
@@ -33742,19 +33578,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                faqNo:
+                  type: "string"
+              required:
+                - "faqNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/orders":
     get:
       operationId: "listOrders"
@@ -33797,7 +33632,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/orders/{orderNo}":
+  "/ops/order/detail":
     get:
       operationId: "getOrder"
       summary: "getOrder"
@@ -33824,12 +33659,12 @@ paths:
                   - "data"
       parameters:
         - name: "orderNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/orders/parent/{parentNo}":
+  "/ops/orders/parent":
     get:
       operationId: "listSiblingOrders"
       summary: "同一次结算拆出的全部子订单（E3 按商家拆单，详情抽屉要能看到兄弟单）"
@@ -33858,7 +33693,7 @@ paths:
                   - "data"
       parameters:
         - name: "parentNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -33905,7 +33740,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/orders/{orderNo}/intervene":
+  "/ops/order/intervene":
     post:
       operationId: "interveneOrder"
       summary: "人工把订单推到另一个状态"
@@ -33930,20 +33765,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/orders/{orderNo}/interventions":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/order/interventions":
     get:
       operationId: "listOrderInterventions"
       summary: "某单的人工干预历史"
@@ -33972,12 +33806,12 @@ paths:
                   - "data"
       parameters:
         - name: "orderNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/orders/{orderNo}/proxy-cancel":
+  "/ops/order/proxy-cancel":
     post:
       operationId: "proxyCancelOrder"
       summary: "代客取消"
@@ -34002,20 +33836,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "orderNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/orders/{orderNo}/cancel-impact":
+              properties:
+                orderNo:
+                  type: "string"
+              required:
+                - "orderNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/order/cancel-impact":
     get:
       operationId: "getCancellationImpact"
       summary: "整笔取消影响，权限不足时不返回隐藏明细"
@@ -34042,7 +33875,7 @@ paths:
                   - "data"
       parameters:
         - name: "orderNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -34419,7 +34252,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/order-payment-resolutions/{payNo}/{paymentNo}/refund":
+  "/ops/order-payment-resolution/refund":
     post:
       operationId: "refundOrderPaymentResolution"
       summary: "refundOrderPaymentResolution"
@@ -34444,24 +34277,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "payNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "paymentNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                payNo:
+                  type: "string"
+                paymentNo:
+                  type: "string"
+              required:
+                - "payNo"
+                - "paymentNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/print/health":
     get:
       operationId: "printHealth"
@@ -34768,7 +34598,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/goods/{goodsNo}/audit":
+  "/ops/goods/audit":
     post:
       operationId: "auditGoods"
       summary: "审核商品"
@@ -34793,20 +34623,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "goodsNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/goods/{goodsNo}/draft-preview":
+              properties:
+                goodsNo:
+                  type: "string"
+              required:
+                - "goodsNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/goods/draft-preview":
     get:
       operationId: "goodsDraftPreview"
       summary: "待审草稿的字段级差异（双版本）"
@@ -34833,7 +34662,7 @@ paths:
                   - "data"
       parameters:
         - name: "goodsNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -35043,7 +34872,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/topics/{topicNo}/archived":
+  "/ops/topic/archived":
     post:
       operationId: "setTopicArchived"
       summary: "归档 / 取消归档"
@@ -35068,20 +34897,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "topicNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/topics/{topicNo}/goods":
+              properties:
+                topicNo:
+                  type: "string"
+              required:
+                - "topicNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/topic/goods":
     get:
       operationId: "listTopicGoods"
       summary: "专题里的商品，按专题内排序 */"
@@ -35124,7 +34952,7 @@ paths:
                   - "data"
       parameters:
         - name: "topicNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -35169,20 +34997,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "topicNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/spu-std/{no}/archive":
+              properties:
+                topicNo:
+                  type: "string"
+              required:
+                - "topicNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/spu-std/archive":
     post:
       operationId: "archiveSpuStd"
       summary: "归档"
@@ -35207,20 +35034,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/spu-std/{no}/unarchive":
+              properties:
+                stdNo:
+                  type: "string"
+              required:
+                - "stdNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/spu-std/unarchive":
     post:
       operationId: "unarchiveSpuStd"
       summary: "unarchiveSpuStd"
@@ -35245,19 +35071,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                stdNo:
+                  type: "string"
+              required:
+                - "stdNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/spu-std/bulk-status":
     post:
       operationId: "bulkSpuStdStatus"
@@ -35290,7 +35115,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/categories/{no}/archive":
+  "/ops/category/archive":
     post:
       operationId: "archiveCategory"
       summary: "有子类目或有在售商品的类目不能归档 —— 归档后 C 端类目树会断枝"
@@ -35315,20 +35140,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/categories/{no}/unarchive":
+              properties:
+                categoryNo:
+                  type: "string"
+              required:
+                - "categoryNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/category/unarchive":
     post:
       operationId: "unarchiveCategory"
       summary: "unarchiveCategory"
@@ -35353,19 +35177,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                categoryNo:
+                  type: "string"
+              required:
+                - "categoryNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/goods":
     get:
       operationId: "listGoods"
@@ -35408,7 +35231,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/goods/{goodsNo}":
+  "/ops/goods/detail":
     get:
       operationId: "getGoodsDetail"
       summary: "商品详情：三语文案、SKU 矩阵、规格组、驳回原因，审核抽屉读的就是它"
@@ -35435,12 +35258,12 @@ paths:
                   - "data"
       parameters:
         - name: "goodsNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/goods/{goodsNo}/force-off":
+  "/ops/goods/force-off":
     post:
       operationId: "forceOffGoods"
       summary: "平台强制下架（P-3.2.3），goods 粒度 = **撤销过审**：商品回到 `REJECTED`"
@@ -35465,19 +35288,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "goodsNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                goodsNo:
+                  type: "string"
+              required:
+                - "goodsNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/skus":
     get:
       operationId: "listSkus"
@@ -35520,7 +35342,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/skus/{no}/audit":
+  "/ops/skus/audit":
     post:
       operationId: "auditSku"
       summary: "商品审核（P-3.2.2），sku 粒度入口"
@@ -35545,20 +35367,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/skus/{no}/force-off":
+              properties:
+                skuNo:
+                  type: "string"
+              required:
+                - "skuNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/skus/force-off":
     post:
       operationId: "forceOffSku"
       summary: "平台**压下架**（P-3.2.3）：必须带原因，原样进商家 B 端"
@@ -35583,20 +35404,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/skus/{no}/presale":
+              properties:
+                skuNo:
+                  type: "string"
+              required:
+                - "skuNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/skus/presale":
     post:
       operationId: "setSkuPresale"
       summary: "预售额度与截单时间（P-3.3.1 / 3.3.2）：截单必须早于到货"
@@ -35621,19 +35441,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                skuNo:
+                  type: "string"
+              required:
+                - "skuNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/skus/oversell":
     get:
       operationId: "listOversellSkus"
@@ -35735,7 +35554,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/categories/{no}/archive-impact":
+  "/ops/category/archive-impact":
     get:
       operationId: "categoryArchiveImpact"
       summary: "停用一个类目会影响什么"
@@ -35761,8 +35580,8 @@ paths:
                   - "msg"
                   - "data"
       parameters:
-        - name: "no"
-          in: "path"
+        - name: "categoryNo"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -35823,7 +35642,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/category-pay-modes/{categoryNo}":
+  "/ops/category-pay-mode":
     post:
       operationId: "saveCategoryPayMode"
       summary: "saveCategoryPayMode"
@@ -35850,19 +35669,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "categoryNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                categoryNo:
+                  type: "string"
+              required:
+                - "categoryNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/spec-dims":
     get:
       operationId: "listSpecDims"
@@ -35922,7 +35740,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/spec-dims/{no}/archive":
+  "/ops/spec-dim/archive":
     post:
       operationId: "archiveSpecDim"
       summary: "archiveSpecDim"
@@ -35947,20 +35765,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/spec-dims/{no}/unarchive":
+              properties:
+                dimNo:
+                  type: "string"
+              required:
+                - "dimNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/spec-dim/unarchive":
     post:
       operationId: "unarchiveSpecDim"
       summary: "unarchiveSpecDim"
@@ -35985,19 +35802,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                dimNo:
+                  type: "string"
+              required:
+                - "dimNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/spec-values":
     post:
       operationId: "saveSpecValue"
@@ -36030,7 +35846,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/spec-values/{no}/archive":
+  "/ops/spec-value/archive":
     post:
       operationId: "archiveSpecValue"
       summary: "archiveSpecValue"
@@ -36055,20 +35871,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/spec-values/{no}/unarchive":
+              properties:
+                valueNo:
+                  type: "string"
+              required:
+                - "valueNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/spec-value/unarchive":
     post:
       operationId: "unarchiveSpecValue"
       summary: "unarchiveSpecValue"
@@ -36093,20 +35908,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/spec-values/{no}/promote":
+              properties:
+                valueNo:
+                  type: "string"
+              required:
+                - "valueNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/spec-value/promote":
     post:
       operationId: "promoteSpecValue"
       summary: "商家自有值 → 平台值"
@@ -36131,20 +35945,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/category-specs/{categoryNo}":
+              properties:
+                valueNo:
+                  type: "string"
+              required:
+                - "valueNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/category-spec":
     post:
       operationId: "saveCategorySpecs"
       summary: "整份替换一个类目的绑定 */"
@@ -36173,7 +35986,7 @@ paths:
                   - "data"
       parameters:
         - name: "categoryNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
@@ -36184,7 +35997,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/spec-templates/{no}/archive":
+  "/ops/spec-template/archive":
     post:
       operationId: "archiveSpecTemplate"
       summary: "归档：商家侧立刻不再下发"
@@ -36209,20 +36022,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/spec-templates/{no}/unarchive":
+              properties:
+                templateNo:
+                  type: "string"
+              required:
+                - "templateNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/spec-template/unarchive":
     post:
       operationId: "unarchiveSpecTemplate"
       summary: "unarchiveSpecTemplate"
@@ -36247,19 +36059,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                templateNo:
+                  type: "string"
+              required:
+                - "templateNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/reviews":
     get:
       operationId: "listReviews"
@@ -36302,7 +36113,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/reviews/{no}/decide":
+  "/ops/review/decide":
     post:
       operationId: "decideReview"
       summary: "审核裁决（P-13.1.1/13.1.2）"
@@ -36327,19 +36138,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                reviewNo:
+                  type: "string"
+              required:
+                - "reviewNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/review-appeals":
     get:
       operationId: "listReviewAppeals"
@@ -36382,7 +36192,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/review-appeals/{no}/decide":
+  "/ops/review-appeal/decide":
     post:
       operationId: "decideAppeal"
       summary: "申诉裁决（P-13.1.3）"
@@ -36407,19 +36217,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                appealNo:
+                  type: "string"
+              required:
+                - "appealNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/review-score-config":
     get:
       operationId: "getScoreConfig"
@@ -36519,7 +36328,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/risk-events/{no}/decide":
+  "/ops/risk-event/decide":
     post:
       operationId: "decideRiskEvent"
       summary: "事件处置（P-16.2.1–3）：确认或排除，都要写结论"
@@ -36544,19 +36353,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                eventNo:
+                  type: "string"
+              required:
+                - "eventNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/blacklists":
     get:
       operationId: "listBlacklists"
@@ -36630,7 +36438,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/blacklists/{no}/appeal":
+  "/ops/blacklist/appeal":
     post:
       operationId: "decideBlacklistAppeal"
       summary: "解禁申诉裁决：接受则解除拉黑，两种结论都要写说明"
@@ -36655,19 +36463,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                blackNo:
+                  type: "string"
+              required:
+                - "blackNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/risk-rules":
     get:
       operationId: "listRiskRules"
@@ -36696,7 +36503,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/risk-rules/{type}":
+  "/ops/risk-rule":
     post:
       operationId: "saveRiskRule"
       summary: "拦截规则（P-16.2.5）"
@@ -36721,20 +36528,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "type"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/stores/{storeNo}/operational-review":
+              properties:
+                type:
+                  type: "string"
+              required:
+                - "type"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/store/operational-review":
     get:
       operationId: "getStoreOperationalReview"
       summary: "Read explicit store operating admission; historic unsubmitted review stays null. */"
@@ -36761,12 +36567,12 @@ paths:
                   - "data"
       parameters:
         - name: "storeNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/stores/{storeNo}/operational-review/submit":
+  "/ops/store/operational-review/submit":
     post:
       operationId: "submitStoreOperationalReview"
       summary: "Submit this store for operating admission without changing legal or payment review. */"
@@ -36791,20 +36597,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/stores/{storeNo}/operational-review/decide":
+              properties:
+                storeNo:
+                  type: "string"
+              required:
+                - "storeNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/store/operational-review/decide":
     post:
       operationId: "decideStoreOperationalReview"
       summary: "Decide explicit operating admission with the existing application audit authority. */"
@@ -36829,19 +36634,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                storeNo:
+                  type: "string"
+              required:
+                - "storeNo"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/stores":
     get:
       operationId: "listStores"
@@ -37466,8 +37270,8 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/app-versions/{appCode}/{platform}":
-    put:
+  "/ops/app-version/update":
+    post:
       operationId: "saveAppVersion"
       summary: "改一行"
       tags:
@@ -37491,24 +37295,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "appCode"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-        - name: "platform"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                appCode:
+                  type: "string"
+                platform:
+                  type: "string"
+              required:
+                - "appCode"
+                - "platform"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/api-resources":
     get:
       operationId: "listApiResources"
@@ -37702,7 +37503,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/test-phones/{id}/enabled":
+  "/ops/test-phone/enabled":
     post:
       operationId: "setTestPhoneEnabled"
       summary: "开 / 关"
@@ -37729,20 +37530,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "id"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/test-phones/{id}/remove":
+              properties:
+                testPhoneId:
+                  type: "string"
+              required:
+                - "testPhoneId"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/test-phone/remove":
     post:
       operationId: "removeTestPhone"
       summary: "删"
@@ -37769,19 +37569,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "id"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                testPhoneId:
+                  type: "string"
+              required:
+                - "testPhoneId"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/test-identities":
     get:
       operationId: "listTestIdentities"
@@ -37839,7 +37638,7 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/test-identities/{id}/enabled":
+  "/ops/test-identity/enabled":
     post:
       operationId: "setTestIdentityEnabled"
       summary: "setTestIdentityEnabled"
@@ -37864,20 +37663,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "id"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/test-identities/{id}/remove":
+              properties:
+                testIdentityId:
+                  type: "string"
+              required:
+                - "testIdentityId"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/test-identity/remove":
     post:
       operationId: "removeTestIdentity"
       summary: "物理删，删掉之后可以重新加 */"
@@ -37902,19 +37700,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "id"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                testIdentityId:
+                  type: "string"
+              required:
+                - "testIdentityId"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/store-industries":
     get:
       operationId: "listStoreIndustries"
@@ -38002,7 +37799,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/industries/{industry}/micro-allowed":
+  "/ops/industry/micro-allowed":
     post:
       operationId: "setIndustryMicroAllowed"
       summary: "改某通道的小微白名单"
@@ -38027,20 +37824,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "industry"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/industries/{industry}/enabled":
+              properties:
+                industry:
+                  type: "string"
+              required:
+                - "industry"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/industry/enabled":
     post:
       operationId: "setIndustryEnabled"
       summary: "停用后入驻表单里不再出现这个行业"
@@ -38065,20 +37861,19 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "industry"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
-  "/ops/industries/{industry}/points-forced":
+              properties:
+                industry:
+                  type: "string"
+              required:
+                - "industry"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/industry/points-forced":
     post:
       operationId: "setIndustryPointsForced"
       summary: "强制开启积分：商家不可自行关闭 */"
@@ -38103,19 +37898,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "industry"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                industry:
+                  type: "string"
+              required:
+                - "industry"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/auth-codes":
     get:
       operationId: "listAuthCodeDict"
@@ -38354,7 +38148,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/markets/{code}":
+  "/ops/market":
     post:
       operationId: "saveMarketRate"
       summary: "市场与汇率（P-17.1.3）"
@@ -38380,19 +38174,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "code"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                marketCode:
+                  type: "string"
+              required:
+                - "marketCode"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/rule-texts":
     get:
       operationId: "getRuleTexts"
@@ -38478,7 +38271,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/feature-flags/{key}":
+  "/ops/feature-flag":
     post:
       operationId: "saveFeatureFlag"
       summary: "开关与灰度（P-17.1.5）"
@@ -38504,19 +38297,18 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-      parameters:
-        - name: "key"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
       requestBody:
         required: true
         content:
           "application/json":
             schema:
               type: "object"
-        description: "请求体字段见对应契约方法的入参。"
+              properties:
+                flagKey:
+                  type: "string"
+              required:
+                - "flagKey"
+        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/media/overview":
     get:
       operationId: "getMediaOverview"
@@ -38641,7 +38433,7 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/media/batches/{batchNo}":
+  "/ops/media/batch":
     get:
       operationId: "getMediaBatch"
       summary: "getMediaBatch"
@@ -38668,7 +38460,7 @@ paths:
                   - "data"
       parameters:
         - name: "batchNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"

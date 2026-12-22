@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -39,6 +40,16 @@ import ai.neargo.shop.food.dto.OrderLineInput;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
+import ai.neargo.shop.food.service.impl.DiningCheckoutServiceImpl;
+import ai.neargo.shop.food.service.DiningReturnService;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ChargeIntentMapper;
+import ai.neargo.shop.food.entity.FnbSettlementItem;
+import ai.neargo.shop.food.entity.FnbSettlement;
+import ai.neargo.shop.food.entity.FnbChargeIntent;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
@@ -134,7 +145,11 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             AtomicInteger coreCalls,
             AtomicReference<IndustryOrderPort.Result> receipt,
             IndustryOrderPort core,
-            CheckCartService carts) {}
+            CheckCartService carts,
+            SqlSessionTemplate session,
+            PlatformTransactionManager manager,
+            SalesQuotaClaimServiceImpl quotas,
+            OutboxPublisher publisher) {}
 
     private void run(Consumer<Context> test) {
         run(false, test);
@@ -562,8 +577,10 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                                 TransactionSynchronizationManager
                                                                         .isActualTransactionActive())
                                                         .isTrue();
-                                                var event =
-                                                        (DiningOrderAccepted) call.getArgument(0);
+                                                // 先付堂食绑定、作废发的批次事件不是受理，不记进受理夹具
+                                                if (!(call.getArgument(0)
+                                                        instanceof DiningOrderAccepted event))
+                                                    return null;
                                                 f.sql()
                                                         .update(
                                                                 "INSERT INTO"
@@ -592,8 +609,8 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     CLOCK,
                                                     context.getBean(
                                                             PlatformTransactionManager.class),
-                                                    postpay ? kitchen : null,
-                                                    postpay ? publisher : null,
+                                                    postpay || staff ? kitchen : null,
+                                                    postpay || staff ? publisher : null,
                                                     null,
                                                     null,
                                                     sql.getMapper(ActionLogMapper.class));
@@ -609,7 +626,11 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             calls,
                                             receipt,
                                             core,
-                                            carts));
+                                            carts,
+                                            sql,
+                                            context.getBean(PlatformTransactionManager.class),
+                                            quotas,
+                                            publisher));
                         });
     }
 
@@ -1546,6 +1567,347 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     Integer.class))
                             .isEqualTo(1);
                 });
+    }
+
+    /** 把夹具的先付自提车改成先付桌车（不挂预点单、桌号 T1）。 */
+    private static void prepayTableCart(Context c) {
+        c.fixture.sql().update("UPDATE fnb_check_cart SET fulfillment='DINE_IN',order_source='QR',check_no=NULL");
+        when(c.carts.prepayTable("E", "A", "C")).thenReturn("T1");
+    }
+
+    @Test
+    void prepayDineInIsRefusedBeforeAnyWriteUntilTheStoreSwitchIsOn() {
+        run(c -> {
+            prepayTableCart(c);
+            assertThatThrownBy(() -> c.service.customerPlace("A", BUYER, request(), "PREPAY-DINE-1"))
+                    .isInstanceOf(BizException.class);
+            var db = c.fixture.sql();
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class)).isZero();
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("0");
+        });
+    }
+
+    @Test
+    void prepayDineInOnACheckIsRefusedEvenWithTheSwitch() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            // 先付门店员工开出来的预点单：车挂预点单，不是桌车
+            c.fixture.sql().update("UPDATE fnb_check_cart SET fulfillment='DINE_IN',check_no='CHECK'");
+            assertThatThrownBy(() -> c.service.customerPlace("A", BUYER, request(), "PREPAY-CHECK-1"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class))
+                    .isZero();
+        });
+    }
+
+    @Test
+    void prepayDineInBindsUnpaidKeepsTheCartSubmittingAndFreezesTheTable() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            prepayTableCart(c);
+            var placed = c.service.customerPlace("A", BUYER, request(), "PREPAY-DINE-2");
+            assertThat(placed.status()).isEqualTo("BOUND");
+            assertThat(c.coreCalls).hasValue(1);
+            verify(c.core).placeForService(any(), anyString(), eq("DINE_IN"), eq(false));
+            var db = c.fixture.sql();
+            // 没付：车不关，付清受理后才关；超时作废时解锁
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class))
+                    .isEqualTo("SUBMITTING");
+            verify(c.carts, never()).closePlaced(anyString(), anyString(), anyString(), anyString());
+            var frozen = new ObjectMapper().readTree(
+                    db.queryForObject("SELECT frozen_request FROM fnb_order_batch", String.class));
+            assertThat(frozen.path("tableNo").asText()).isEqualTo("T1");
+            assertThat(db.queryForObject("SELECT check_no FROM fnb_order_batch", String.class)).isNull();
+            // 同键重试拿回同一个批次，不再去零售
+            assertThat(c.service.customerPlace("A", BUYER, request(), "PREPAY-DINE-2").batchNo())
+                    .isEqualTo(placed.batchNo());
+            assertThat(c.coreCalls).hasValue(1);
+        });
+    }
+
+    @Test
+    void prepayDineInExpiresOnlyAfterRetailClosedThenReleasesQuotaAndUnlocksTheCart() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            prepayTableCart(c);
+            var batch = c.service.customerPlace("A", BUYER, request(), "PREPAY-DINE-EXP").batchNo();
+            var db = c.fixture.sql();
+            // 零售还在等付款：不算关单，也不作废
+            var open = c.service.unpaidPrepay("E", "A", batch);
+            assertThat(open.closed()).isFalse();
+            assertThat(open.paid()).isFalse();
+
+            db.update("UPDATE core_owner_document_fixture SET receipt=REPLACE(receipt,"
+                    + "'\"status\":\"WAIT_PAY\"','\"status\":\"CANCELLED\"')");
+            assertThat(c.service.unpaidPrepay("E", "A", batch))
+                    .isEqualTo(new DiningOrderService.UnpaidPrepay("CANCELLED", "ORDER", "SUB"));
+            assertThat(c.service.expirePrepaid("E", "A", batch, "EXPIRED")).isTrue();
+
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("0");
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+            // 重跑不再动：批次已不是 BOUND，也不再去问零售
+            assertThat(c.service.expirePrepaid("E", "A", batch, "EXPIRED")).isFalse();
+            assertThat(c.service.unpaidPrepay("E", "A", batch)).isNull();
+            verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
+        });
+    }
+
+    /** 零售的取消按原身份做；返回关了的订单回执（与 fixture 里的同一张，只改状态）。 */
+    private static void retailCancels(Context c, AtomicReference<IndustryOrderPort.Identity> seen) {
+        var db = c.fixture.sql();
+        when(c.core.cancelUnpaid(any(), anyString(), anyString())).thenAnswer(call -> {
+            outside();
+            seen.set(call.getArgument(0));
+            db.update("UPDATE core_owner_document_fixture SET receipt=REPLACE(receipt,"
+                    + "'\"status\":\"WAIT_PAY\"','\"status\":\"CANCELLED\"') WHERE order_no=?",
+                    call.getArgument(1, String.class));
+            return new ObjectMapper().readValue(db.queryForObject(
+                    "SELECT receipt FROM core_owner_document_fixture WHERE order_no=?", String.class,
+                    call.getArgument(1, String.class)), IndustryOrderPort.Result.class);
+        });
+    }
+
+    @Test
+    void customerCancelsOwnUnpaidPrepayDineInThroughRetailThenVoidsTheBatch() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            prepayTableCart(c);
+            var batch = c.service.customerPlace("A", BUYER, request(), "PREPAY-CANCEL").batchNo();
+            var seen = new AtomicReference<IndustryOrderPort.Identity>();
+            retailCancels(c, seen);
+            // 别人撤不了：按买家找不到
+            assertThatThrownBy(() -> c.service.customerCancel(new CartAccess(null, null, "OTHER"), batch))
+                    .isInstanceOf(BizException.class);
+
+            var cancelled = c.service.customerCancel(BUYER, batch);
+
+            assertThat(cancelled.status()).isEqualTo("CANCELLED");
+            verify(c.core).cancelUnpaid(any(), eq("ORDER"), eq("FOOD_CUSTOMER_CANCEL"));
+            assertThat(seen.get().actorNo()).isEqualTo("BUYER");
+            var db = c.fixture.sql();
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("0");
+            verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
+            // 重试原样返回，不再去零售
+            assertThat(c.service.customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
+            verify(c.core, times(1)).cancelUnpaid(any(), anyString(), anyString());
+        });
+    }
+
+    @Test
+    void customerCancelIsRefusedOnceRetailIsPaidAndTheBatchStaysBound() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            prepayTableCart(c);
+            var batch = c.service.customerPlace("A", BUYER, request(), "PREPAY-PAID").batchNo();
+            // 零售已付：取消回当前状态，不关单
+            when(c.core.cancelUnpaid(any(), anyString(), anyString())).thenAnswer(call -> {
+                var receipt = c.receipt().get();
+                return new IndustryOrderPort.Result(receipt.orderNo(), receipt.subOrderNo(), receipt.quoteNo(),
+                        "PAID", receipt.currency(), receipt.payAmountMinor(), receipt.sourceVersion(),
+                        receipt.inventoryLifecycleVersion(), receipt.allocations());
+            });
+            assertThatThrownBy(() -> c.service.customerCancel(BUYER, batch)).isInstanceOf(BizException.class);
+            assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isEqualTo("BOUND");
+            verify(c.carts, never()).unlockPlacement(anyString(), anyString(), anyString(), anyString());
+        });
+    }
+
+    private static CreateStaffDiningOrderReq staffPrepay(String table) {
+        return new CreateStaffDiningOrderReq("BUYER", "C", 0, "Q", DIGEST, "PREPAY", null, table);
+    }
+
+    @Test
+    void staffPrepayDineInBindsUnpaidWithTheChosenTableAndReadsRetailAsTheStore() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(false, true, c -> {
+            var db = c.fixture.sql();
+            db.update("UPDATE fnb_check_cart SET fulfillment='DINE_IN'");
+            when(c.carts.activeTable("E", "A", "T9")).thenReturn(true);
+            // 不是本店在用的桌：写批次、去零售之前就拒
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay("T0"), "STAFF-PREPAY-0"))
+                    .isInstanceOf(BizException.class);
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class)).isZero();
+
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffPrepay("T9"), "STAFF-PREPAY-1");
+
+            assertThat(placed.status()).isEqualTo("BOUND");
+            verify(c.core).placeForService(any(), anyString(), eq("DINE_IN"), eq(true));
+            verify(c.carts, never()).requireDiningRoomCart(anyString(), anyString(), anyString());
+            var frozen = new ObjectMapper().readTree(
+                    db.queryForObject("SELECT frozen_request FROM fnb_order_batch", String.class));
+            assertThat(frozen.path("tableNo").asText()).isEqualTo("T9");
+            assertThat(db.queryForObject("SELECT actor_realm FROM fnb_order_batch", String.class))
+                    .isEqualTo("MERCHANT");
+            // 没付不进厨房、不关车
+            verify(c.carts, never()).closePlaced(anyString(), anyString(), anyString(), anyString());
+            // 员工代下的单按门店口径读零售
+            doAnswer(call -> {
+                outside();
+                assertThat(call.getArgument(1, String.class)).isEqualTo("STAFF");
+                return new ObjectMapper().readValue(db.queryForObject(
+                        "SELECT receipt FROM core_owner_document_fixture WHERE order_no=?", String.class,
+                        call.getArgument(2, String.class)), IndustryOrderPort.Result.class);
+            }).when(c.core).getForStore(any(), anyString(), anyString());
+            assertThat(c.service.unpaidPrepay("E", "A", placed.batchNo()).retailStatus()).isEqualTo("WAIT_PAY");
+            // 同键重试拿回同一个批次，不再去零售下单
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay("T9"), "STAFF-PREPAY-1").batchNo())
+                    .isEqualTo(placed.batchNo());
+            verify(c.core, times(1)).placeForService(any(), anyString(), anyString(), anyBoolean());
+        });
+    }
+
+    @Test
+    void staffPrepayNeedsTheSwitchAndADineInCartWithoutACheckAndPostpayTakesNoTable() {
+        run(false, true, c -> {
+            var db = c.fixture.sql();
+            db.update("UPDATE fnb_check_cart SET fulfillment='DINE_IN'");
+            // 开关没开
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "SP-1"))
+                    .isInstanceOf(BizException.class);
+            capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+            // 后付带桌号是错的入参
+            var postpay = new CreateStaffDiningOrderReq("BUYER", "C", 0, "Q", DIGEST, "POSTPAY", null, "T9");
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", postpay, "SP-2"))
+                    .isInstanceOf(BizException.class);
+            // 自提车不收先付堂食
+            db.update("UPDATE fnb_check_cart SET fulfillment='PICKUP'");
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "SP-3"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class)).isZero();
+        });
+    }
+
+    @Test
+    void staffCancelsAnUnpaidStaffPrepayThroughRetailAsTheStore() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(false, true, c -> {
+            var db = c.fixture.sql();
+            db.update("UPDATE fnb_check_cart SET fulfillment='DINE_IN'");
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "SC-1");
+            var seen = new AtomicReference<IndustryOrderPort.Identity>();
+            retailCancels(c, seen);
+            long version = db.queryForObject("SELECT version FROM fnb_order_batch", Long.class);
+
+            var cancelled = c.service.staffCancel("E", "A", "STAFF", placed.batchNo(),
+                    new CancelDiningOrderReq(version, "guest left"), "SC-CANCEL");
+
+            assertThat(cancelled.status()).isEqualTo("CANCELLED");
+            verify(c.core).cancelUnpaid(any(), eq("ORDER"), eq("FOOD_STAFF_CANCEL"));
+            assertThat(seen.get().actorNo()).isEqualTo("STAFF");
+            verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
+        });
+    }
+
+    /** 整条链要的结帐模块与恢复作业：同一个库、同一个零售替身，真实实现（TDD-餐饮先付堂食 第 6 步）。 */
+    private record Chain(DiningCheckoutServiceImpl checkout, DiningTransactionRecoveryServiceImpl recovery) {}
+
+    private static Chain chain(Context c) {
+        var session = c.session();
+        for (Class<?> type : List.of(SettlementMapper.class, SettlementItemMapper.class, ChargeIntentMapper.class))
+            if (!session.getConfiguration().hasMapper(type)) session.getConfiguration().addMapper(type);
+        for (Class<?> type : List.of(FnbSettlement.class, FnbSettlementItem.class, FnbChargeIntent.class))
+            create(c.fixture(), type);
+        c.fixture().sql().execute("CREATE TABLE fnb_return (id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24),"
+                + "financial_status VARCHAR(24),deleted TINYINT DEFAULT 0)");
+        var checkout = new DiningCheckoutServiceImpl(c.carts(), session.getMapper(OrderBatchMapper.class),
+                session.getMapper(CoreOrderBindingMapper.class), session.getMapper(SettlementMapper.class),
+                session.getMapper(SettlementItemMapper.class), session.getMapper(ChargeIntentMapper.class), c.quotas(),
+                () -> null, c.publisher(), new ObjectMapper(), CLOCK, c.manager());
+        ((DiningOrderServiceImpl) c.service()).withSettlements(() -> checkout);
+        var recovery = new DiningTransactionRecoveryServiceImpl(session.getMapper(OrderBatchMapper.class),
+                session.getMapper(SettlementMapper.class), mock(ReturnMapper.class), c.service(), checkout,
+                mock(DiningReturnService.class), CLOCK, c.manager())
+                .withPrepayExpiry(session.getMapper(CoreOrderBindingMapper.class));
+        return new Chain(checkout, recovery);
+    }
+
+    /** 零售替身：按订单号读 fixture 里那张回执（员工口径），付清就把状态改成已付。 */
+    private static void retailReadsAsStore(Context c) {
+        var db = c.fixture().sql();
+        doAnswer(call -> {
+            outside();
+            return new ObjectMapper().readValue(db.queryForObject(
+                    "SELECT receipt FROM core_owner_document_fixture WHERE order_no=?", String.class,
+                    call.getArgument(2, String.class)), IndustryOrderPort.Result.class);
+        }).when(c.core()).getForStore(any(), anyString(), anyString());
+    }
+
+    private static void retailCounterCollected(Context c) {
+        c.fixture().sql().update("UPDATE core_owner_document_fixture SET receipt=REPLACE(receipt,"
+                + "'\"status\":\"WAIT_PAY\"','\"status\":\"PAID\"')");
+    }
+
+    @Test
+    void chainStaffPrepayDineInWaitsUnpaidThenCounterPaymentAcceptsItThroughTheRetailEvent() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(false, true, c -> {
+            var db = c.fixture().sql();
+            db.update("UPDATE fnb_check_cart SET fulfillment='DINE_IN'");
+            when(c.carts().activeTable("E", "A", "T9")).thenReturn(true);
+            var chain = chain(c);
+            retailReadsAsStore(c);
+
+            // 1 员工代客下先付堂食单：零售建单、批次待付，车留在提交中
+            var placed = c.service().staffPlace("E", "A", "STAFF", staffPrepay("T9"), "CHAIN-STAFF-1");
+            assertThat(placed.status()).isEqualTo("BOUND");
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("SUBMITTING");
+            // 顾客顺手扫了码、开了结帐单但没付
+            db.update("INSERT INTO fnb_settlement(entity_no,settlement_no,store_no,status,core_cashier_ref)"
+                    + " VALUES('E','SET1','A','FROZEN','ORDER')");
+
+            // 2 零售的事件先到、钱还没收：读到待付，什么都不动
+            assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", null)).isZero();
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("BOUND");
+
+            // 3 店员当面收齐（零售把合并支付单置已付、发门店订单已付）→ 同一事件：结帐单取消、批次受理、限量转消耗、关车
+            retailCounterCollected(c);
+            assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", null)).isOne();
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("ACCEPTED");
+            assertThat(db.queryForObject("SELECT status FROM fnb_settlement", String.class)).isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT consumed_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("2");
+            verify(c.carts()).closePlaced("E", "A", "C", "STAFF");
+
+            // 4 轮询兜底再扫一遍：已受理的不再动
+            chain.recovery().recoverDue(10);
+            assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", null)).isZero();
+            assertThat(db.queryForObject("SELECT consumed_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("2");
+        });
+    }
+
+    @Test
+    void chainCustomerPrepayDineInCancelGoesThroughRetailAndTheEchoedEventFindsNothingLeft() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            prepayTableCart(c);
+            var chain = chain(c);
+            var db = c.fixture().sql();
+            var batch = c.service().customerPlace("A", BUYER, request(), "CHAIN-CUSTOMER-1").batchNo();
+            retailCancels(c, new AtomicReference<>());
+
+            // 1 顾客撤单：零售关单 → 结帐单（这里没开）→ 批次作废、放限量、解锁车
+            assertThat(c.service().customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("0");
+            verify(c.carts()).unlockPlacement("E", "A", "C", "SYSTEM");
+
+            // 2 零售关单发回来的「门店订单已取消」：批次已不是待付，什么都不动
+            assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", "FOOD_CUSTOMER_CANCEL")).isZero();
+            chain.recovery().recoverDue(10);
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("CANCELLED");
+        });
     }
 
     @Test

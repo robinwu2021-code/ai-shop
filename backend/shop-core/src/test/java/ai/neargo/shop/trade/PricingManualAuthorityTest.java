@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -150,13 +151,33 @@ class PricingManualAuthorityTest {
         var second=new Fixture();
         var approved=second.service.propose(PricingManualPlanCompilerTest.SCOPE,"STAFF",request(50),"P");
         second.service.approve(PricingManualPlanCompilerTest.SCOPE,"OWNER",approved.adjustmentNo(),0,"A");
-        var old=PricingManualPlanCompilerTest.prepared();
-        var changed=new Prepared(old.source(),old.rules(),old.tax(),old.goodsPolicies(),old.expiresAt(),"e".repeat(64));
+        // 来源内容变了（第一道菜改价）：内容指纹不同，审批过的单子作废
+        var changed=PricingManualPlanCompilerTest.prepared(PricingManualPlanCompilerTest.SOURCE,400);
         when(second.preparations.staff(PricingManualPlanCompilerTest.SCOPE,PricingManualPlanCompilerTest.SOURCE))
                 .thenReturn(changed);
         assertThatThrownBy(() -> second.service.quote(PricingManualPlanCompilerTest.SCOPE,"STAFF",
                 approved.adjustmentNo(),"Q")).isInstanceOf(BizException.class);
         verifyNoInteractions(second.quotes);
+    }
+    /** 餐饮点餐 M9 步骤 4：有效期按配置，超过提出时配置证据的到期；证据刷新（准备指纹换了、内容没变）后照样能出试算。 */
+    @Test void configuredLifetimeOutlivesConfigEvidenceRefresh() throws Exception {
+        var f=new Fixture(); f.service.setTtlSeconds(600);
+        var proposed=f.service.propose(PricingManualPlanCompilerTest.SCOPE,"STAFF",request(101),"P");
+        var row=ArgumentCaptor.forClass(OrdManualPriceAdjustment.class);
+        verify(f.adjustments).insert(row.capture());
+        assertThat(row.getValue().getExpiresAt().toInstant(ZoneOffset.UTC))
+                .isEqualTo(PricingManualPlanCompilerTest.NOW.plusSeconds(600));
+        f.service.approve(PricingManualPlanCompilerTest.SCOPE,"OWNER",proposed.adjustmentNo(),0,"A");
+        var old=PricingManualPlanCompilerTest.prepared();
+        var refreshed=new Prepared(old.source(),old.rules(),old.tax(),old.goodsPolicies(),
+                old.expiresAt().plusSeconds(300),"f".repeat(64));
+        when(f.preparations.staff(PricingManualPlanCompilerTest.SCOPE,PricingManualPlanCompilerTest.SOURCE))
+                .thenReturn(refreshed);
+        when(f.preparations.confirmStaff(PricingManualPlanCompilerTest.SCOPE,PricingManualPlanCompilerTest.SOURCE,
+                refreshed.preparationHash())).thenReturn(refreshed);
+        var quote=f.service.quote(PricingManualPlanCompilerTest.SCOPE,"STAFF",proposed.adjustmentNo(),"Q");
+        assertThat(quote.totals().discountMinor()).isEqualTo(101);
+        assertThatThrownBy(() -> f.service.setTtlSeconds(3600)).isInstanceOf(IllegalArgumentException.class);
     }
     private static Request request(long amount) {
         return new Request(PricingManualPlanCompilerTest.SOURCE,ManualKind.AMOUNT,amount,null,

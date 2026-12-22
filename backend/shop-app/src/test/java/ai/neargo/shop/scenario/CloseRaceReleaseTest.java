@@ -1,6 +1,9 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.event.DomainEvent;
+import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderCancelled;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -20,7 +23,9 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -57,6 +62,8 @@ class CloseRaceReleaseTest {
     private JdbcTemplate jdbc;
     @MockitoSpyBean
     private CouponPort couponPort;
+    @MockitoSpyBean
+    private OutboxEventBus events;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
@@ -96,9 +103,41 @@ class CloseRaceReleaseTest {
         m.invoke(target, stale, "支付超时");
 
         verify(couponPort, never()).release(anyString());
+        verify(events, never()).publish(any(StoreOrderCancelled.class));
         assertThat(paymentStatus(payNo)).isEqualTo("PAID");
         assertThat(jdbc.queryForList("select status from ord_store_order where pay_group_no = ?", String.class, payNo))
                 .doesNotContain("CANCELLED");
+    }
+
+    @Test
+    @DisplayName("★★★ 超时关单对每张被取消的门店订单发取消事件（event=TIMEOUT）—— 行业靠它收尾（餐饮点餐 M9 步骤 5）")
+    void timeoutClosePublishesStoreOrderCancelled() throws Exception {
+        String payNo = placeOrder("13400152002", "close-timeout-event");
+        var subs = jdbc.queryForList("select store_order_no from ord_store_order where pay_group_no = ?",
+                String.class, payNo);
+        assertThat(subs).isNotEmpty();
+
+        // 对账关单与定时关单走同一段 closeOne；这里走带事务的公开入口
+        orderService.closeUnpaid(payNo, "支付超时");
+
+        assertThat(paymentStatus(payNo)).isEqualTo("CLOSED");
+        for (String sub : subs) {
+            verify(events).publish(argThat((DomainEvent d) -> d instanceof StoreOrderCancelled e
+                    && sub.equals(e.storeOrderNo()) && payNo.equals(e.payGroupNo())
+                    && "TIMEOUT".equals(e.event()) && "支付超时".equals(e.reason())));
+        }
+    }
+
+    private String placeOrder(String phone, String key) throws Exception {
+        String token = TestLogin.consumer(mvc(), json, otpStore, phone);
+        mvc().perform(post("/mp/cart/add").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"goodsNo\":\"G0002\",\"skuNo\":\"SK0003\",\"qty\":1}"))
+                .andExpect(status().isOk());
+        String body = mvc().perform(post("/mp/order").header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fulfillment\":\"STORE_PICKUP\",\"pickupNo\":\"PP0001\"}"))
+                .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
+        return json.readTree(body).get("data").get("payOrderNo").asString();
     }
 
     private String paymentStatus(String payNo) {

@@ -274,7 +274,7 @@ export interface CategorySpecBinding {
 }
 
 /**
- * 停用一个类目的影响面（`GET /ops/categories/{no}/archive-impact`）。
+ * 停用一个类目的影响面（`GET /ops/category/archive-impact`）。
  *
  * **有在售商品不再是拦截**：运营停一个类目多半是政策要求（这一类这期不做、
  * 资质链路没接上），拦住他并不能让那批商品消失。界面把后果说清楚，由他决定。
@@ -393,7 +393,7 @@ export interface GoodsAudit {
 }
 
 /**
- * 待审草稿的字段级差异（双版本，`GET /ops/goods/{goodsNo}/draft-preview`）。
+ * 待审草稿的字段级差异（双版本，`GET /ops/goods/draft-preview`）。
  *
  * <p>审核开着时，队列里那件 AUDITING 商品**线上照卖旧版**，详情给的也是旧版 ——
  * 没有这份 diff，审核员批准的是一个自己从没看过的版本。与商家发布确认页
@@ -413,7 +413,7 @@ export interface GoodsDraftPreview {
 }
 
 /**
- * 商品详情（后端 `GoodsVO`，`GET /ops/goods/{goodsNo}`）。
+ * 商品详情（后端 `GoodsVO`，`GET /ops/goods/detail`）。
  *
  * <p>**只声明运营端抽屉真的会读的字段** —— 后端那份 VO 是 C 端契约，
  * 有近三十个字段（评分、销量、拼团配置、称重克重…），照抄一遍等于在前端

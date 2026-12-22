@@ -37,13 +37,15 @@ public class BizStoreOrderCollectionController {
     /**
      * @param amountMinor   可空 = 应付减已收；给了必须相等，否则 {@code STORE_ORDER_AMOUNT_EXCEEDS_DUE}
      * @param expireMinutes 可空 = 15；上限按 near-pay 配置
+     * @param splitShareNo  可空；按份收款时给分帐份额编号，应收改为这一份还没收的（餐饮点餐 M9 步骤 6）
      */
     public record CreateBody(
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String storeOrderNo,
             @NotBlank @Pattern(regexp = "QR|LINK") String presentAs,
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_.:-]{8,64}") String requestKey,
             @Positive Long amountMinor,
-            @Min(1) @Max(1440) Integer expireMinutes) {
+            @Min(1) @Max(1440) Integer expireMinutes,
+            @Pattern(regexp = "[A-Za-z0-9]{1,32}") String splitShareNo) {
     }
 
     @PreAuthorize("@apiActionGuard.check()")
@@ -52,6 +54,6 @@ public class BizStoreOrderCollectionController {
         return collections.collection(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
                 ai.neargo.shop.auth.SecurityUtils.currentUserNo(),
                 new StoreOrderCollectionService.Create(body.storeOrderNo(), body.presentAs(), body.requestKey(),
-                        body.amountMinor(), body.expireMinutes()), null);
+                        body.amountMinor(), body.expireMinutes(), body.splitShareNo()), null);
     }
 }

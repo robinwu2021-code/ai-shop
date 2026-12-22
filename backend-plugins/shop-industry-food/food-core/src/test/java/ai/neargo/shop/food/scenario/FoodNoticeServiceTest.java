@@ -194,6 +194,31 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 实时通知（TDD-实时通知模块SSE §9 第二步）：每生成一条待播唤醒该领的端；重投不再唤醒。 */
+    @Test void newDeliveriesWakeTheirTargetsThroughRealtime() {
+        run(c -> {
+            var s = c.service();
+            var sent = new java.util.ArrayList<ai.neargo.shop.realtime.RealtimeNotice>();
+            s.setRealtime(sent::add);
+            s.saveRule("E", "S", "U1",
+                    rule("DINING_SETTLEMENT_CHANGED", "SETTLED", "CASHIER", null, "{tableLabel} 桌已结帐", true, 0));
+            s.saveRule("E", "S", "U1",
+                    rule("DINING_SETTLEMENT_CHANGED", "SETTLED", "WAITER", "OS1", "请清 {tableLabel} 桌", true, 0));
+            var settled = event("EV9", "DINING_SETTLEMENT_CHANGED", settled(), T0);
+            assertThat(s.ingest(settled)).isEqualTo(2);
+            assertThat(s.ingest(settled)).isZero();
+            assertThat(sent).hasSize(2).allSatisfy(n -> {
+                assertThat(n.bizCode()).isEqualTo("FOOD_NOTICE");
+                assertThat(n.noticeId()).startsWith("FNTC:");
+                assertThat(n.storeNo()).isEqualTo("S");
+            });
+            assertThat(sent.get(0).target().kind()).isEqualTo("STORE");
+            assertThat(sent.get(0).target().clientCodes()).containsExactly("CASHIER_POS");
+            assertThat(sent.get(1).target().kind()).isEqualTo("DEVICE");
+            assertThat(sent.get(1).target().values()).containsExactly("OS1");
+        });
+    }
+
     @Test void staleEventAndUnmatchedEventMakeNothing() {
         run(c -> {
             var s = c.service();

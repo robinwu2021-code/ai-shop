@@ -5,6 +5,7 @@ import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.OutboxHandler;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.spi.DiningOrderChanged;
+import ai.neargo.shop.food.spi.DiningOrderPlaced;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.food.spi.FoodCartChanged;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
@@ -38,7 +39,8 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             "DINING_SERVICE_EVENT",
             DiningSettlementChanged.TYPE,
             FoodCartChanged.TYPE,
-            FoodSessionChanged.TYPE);
+            FoodSessionChanged.TYPE,
+            DiningOrderPlaced.TYPE);
 
     private final FoodDeviceRefresh refresh;
     private final FoodTableViewService views;
@@ -90,15 +92,21 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             }
             case "DINING_ORDER_ACCEPTED" -> {
                 var e = json.readValue(payload, DiningOrderAccepted.class);
-                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+                // 先付堂食没有预点单：按批次冻结的桌号刷新
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(),
+                        e.checkNo() == null ? views.tableOfBatch(e.entityNo(), e.batchNo()) : null);
             }
             case "DINING_SERVICE_EVENT" -> {
                 var e = json.readValue(payload, DiningServiceEvent.class);
-                yield table(e.entityNo(), e.storeNo(), views.checkOfBatch(e.entityNo(), e.batchNo()), null);
+                String check = views.checkOfBatch(e.entityNo(), e.batchNo());
+                yield table(e.entityNo(), e.storeNo(), check,
+                        check == null ? views.tableOfBatch(e.entityNo(), e.batchNo()) : null);
             }
             case DiningSettlementChanged.TYPE -> {
                 var e = json.readValue(payload, DiningSettlementChanged.class);
-                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+                // 先付堂食的结帐单没有预点单：按批次冻结的桌号刷新
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(),
+                        e.checkNo() == null && e.batchNo() != null ? views.tableOfBatch(e.entityNo(), e.batchNo()) : null);
             }
             case FoodCartChanged.TYPE -> {
                 var e = json.readValue(payload, FoodCartChanged.class);
@@ -107,6 +115,10 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             case FoodSessionChanged.TYPE -> {
                 var e = json.readValue(payload, FoodSessionChanged.class);
                 yield table(e.entityNo(), e.storeNo(), e.checkNo(), e.tableNo());
+            }
+            case DiningOrderPlaced.TYPE -> {
+                var e = json.readValue(payload, DiningOrderPlaced.class);
+                yield table(e.entityNo(), e.storeNo(), null, e.tableNo());
             }
             default -> null;
         };

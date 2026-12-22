@@ -308,6 +308,9 @@ class BizEndpointPermTest {
                     put("/biz/store-orders/{storeOrderNo}/cancel", BizPerms.ORDER_CREATE);
                     // 指定终端收款：复用收银台收款码（TDD-门店销售单指定终端收款，J-3）
                     put("/biz/store-orders/collections", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/split-plans/create", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/split-plans/get", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/split-plans/cancel", BizPerms.PAY_COLLECT);
                     put("/biz/store-orders/{storeOrderNo}/terminal-payments", BizPerms.PAY_COLLECT);
                     put("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}", BizPerms.PAY_COLLECT);
                     put("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel", BizPerms.PAY_COLLECT);
@@ -832,6 +835,9 @@ class BizEndpointPermTest {
                     // 「收款」Tab（TDD-B端收款订单与商城接口对齐 P1）：列表、查找、详情、查单只读；汇总仍归看账的码
                     put("/biz/payment/orders", BizPerms.PAY_ORDER_VIEW);
                     put("/biz/payment/events", BizPerms.PAY_ORDER_VIEW);
+                    // 实时通知（TDD-实时通知模块SSE §2.10）：门店端建连与确认收件箱消息；能收哪些业务另由归属域授权
+                    put("/biz/realtime/stream", BizPerms.RECEIVE);
+                    put("/biz/realtime/ack", BizPerms.RECEIVE);
                     put("/biz/payment/collect-status", BizPerms.PAY_ORDER_VIEW);
                     put("/biz/payment/orders/lookup", BizPerms.PAY_ORDER_VIEW);
                     put("/biz/payment/orders/{payOrderNo}", BizPerms.PAY_ORDER_VIEW);

@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.food.entity.FnbReturn;
+import ai.neargo.shop.food.spi.DiningOrderPlaced;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -46,6 +47,7 @@ import ai.neargo.shop.food.policy.DiningPricingSourcePolicy;
 import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.KitchenTaskService;
@@ -84,6 +86,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -386,14 +389,26 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             QuoteVO quote,
             StoreOperationPolicyResultVO policy,
             FrozenRoutes kitchenRoutes,
-            Plan inventoryPlan) {
+            Plan inventoryPlan,
+            String tableNo) {
         private Frozen(
                 int schema,
                 DiningPriceFacts facts,
                 QuoteVO quote,
                 StoreOperationPolicyResultVO policy,
                 FrozenRoutes routes) {
-            this(schema, facts, quote, policy, routes, null);
+            this(schema, facts, quote, policy, routes, null, null);
+        }
+
+        /** 先付堂食没有预点单，桌号冻结在这里（换库前批次表没有桌号列，TDD-餐饮先付堂食 §2.1）。 */
+        private Frozen(
+                int schema,
+                DiningPriceFacts facts,
+                QuoteVO quote,
+                StoreOperationPolicyResultVO policy,
+                FrozenRoutes routes,
+                String tableNo) {
+            this(schema, facts, quote, policy, routes, null, tableNo);
         }
     }
 
@@ -410,8 +425,14 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         CartInputPolicy.key(req.buyerNo() == null ? req.partyNo() : req.buyerNo());
         request(req.order());
-        if (!"POSTPAY".equals(req.payMode()) || publisher == null || kitchen == null)
+        // 员工代客先付只收堂食、不挂预点单（TDD-餐饮先付堂食 第 5 步）；桌号可不选，后付不收桌号
+        final boolean prepay = "PREPAY".equals(req.payMode());
+        if (!List.of("POSTPAY", "PREPAY").contains(req.payMode()) || publisher == null || kitchen == null)
             throw unsupported();
+        if (req.tableNo() != null) {
+            if (!prepay) throw BizException.of(ErrorCode.BAD_REQUEST);
+            CartInputPolicy.key(req.tableNo());
+        }
         var authorizedResult = carts.getCart(entity, store, req.cartNo());
         if (authorizedResult == null || authorizedResult.cart() == null) throw missing();
         var authorized = authorizedResult.cart();
@@ -420,7 +441,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (!entity.equals(cart.getEntityNo())) throw missing();
         if (!List.of("POS", "WAITER").contains(cart.getOrderSource())
                 || !List.of("PICKUP", "DINE_IN", "DELIVERY").contains(cart.getFulfillment())
-                || "DINE_IN".equals(cart.getFulfillment()) && cart.getCheckNo() == null
+                || "DINE_IN".equals(cart.getFulfillment()) && cart.getCheckNo() == null && !prepay
+                || prepay && (!"DINE_IN".equals(cart.getFulfillment()) || cart.getCheckNo() != null)
                 || cart.getBuyerNo() != null && !Objects.equals(req.buyerNo(), cart.getBuyerNo())
                 || req.partyNo() != null
                         && (!req.partyNo().equals(cart.getSessionNo())
@@ -443,7 +465,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             if (checkouts != null && cart.getCheckNo() != null
                     && sql(() -> checkouts.activeCheckoutCount(entity, cart.getCheckNo())) != 0)
                 throw conflict();
-            if ("DINE_IN".equals(cart.getFulfillment()))
+            if ("DINE_IN".equals(cart.getFulfillment()) && cart.getCheckNo() != null)
                 carts.requireDiningRoomCart(entity, store, req.cartNo());
             var source = source(req.cartNo(), req.version());
             var evidence = facts.staff(entity, store, req.cartNo(), req.version());
@@ -465,6 +487,9 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 throw conflict();
             var policy = policies.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
             if (!req.payMode().equals(policy.payPolicy())) throw conflict();
+            if (prepay && (!policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)
+                    || req.tableNo() != null && !carts.activeTable(entity, store, req.tableNo())))
+                throw unsupported();
             var routes =
                     kitchen.freezeRoutes(
                             entity,
@@ -484,12 +509,16 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                             "MERCHANT",
                                                             new Frozen(
                                                                     2, evidence, quote, policy,
-                                                                    routes)));
+                                                                    routes, req.tableNo())));
         }
         if (List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return view(batch, null);
         if (FnbReturn.CANCEL_PENDING.equals(batch.getStatus()))
             return recoverOriginal(entity, store, batch.getBatchNo());
-        if (binding(batch) != null) return currentStaff(batch);
+        if (binding(batch) != null) {
+            if (!prepaidDineIn(batch)) return currentStaff(batch);
+            // 员工代下的先付单：零售的门店口径查询只收后付，已绑定的按订单号读
+            return view(reload(batch), prepayRetail(batch, binding(batch)));
+        }
         reserveQuota(batch);
         admit(batch);
         if (deferred(batch)) {
@@ -503,7 +532,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         null,
                         batch.getQuoteRef(),
                         batch.getQuoteHash(),
-                        IndustryOrderPort.Mode.POSTPAY,
+                        IndustryOrderPort.Mode.valueOf(batch.getPayMode()),
                         null);
         final Result result;
         try {
@@ -521,7 +550,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             unknown(batch);
             throw failure;
         }
-        if (!committed(result) || !unpaidReady(result)) {
+        if (!committed(result) || !prepaidDineIn(batch) && !unpaidReady(result)) {
             unknown(batch);
             return view(reload(batch), result);
         }
@@ -558,6 +587,12 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 PricingSnapshotHash.of(
                         List.of("FOOD_CANCEL_REQUEST_V1", entity, store, actor, number, request));
         var original = scopedBatch(entity, store, number);
+        if (prepaidDineIn(original) && original.getCheckNo() == null) {
+            // 先付堂食（第 3b 步）：没付的单先让零售取消；版本照样核对，重放时已撤的原样返回
+            if (!"CANCELLED".equals(original.getStatus()) && !request.version().equals(original.getVersion()))
+                throw conflict();
+            return cancelUnpaidPrepay(original, STAFF_CANCEL_REASON);
+        }
         sql(
                 () ->
                         write.execute(
@@ -800,7 +835,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         var authorized = carts.customerGetCart(req.cartNo(), access).cart();
         if (!store.equals(authorized.storeNo())) throw BizException.of(ErrorCode.FORBIDDEN);
         var cart = sql(() -> cart(store, req.cartNo(), false));
-        if (!Objects.equals(access.buyerNo(), cart.getBuyerNo())
+        // 先付桌车是同桌共用的：谁提交谁付，提交人要登录，不必是建车的人（TDD-餐饮先付堂食 §2.1）。
+        String table = "DINE_IN".equals(cart.getFulfillment()) && cart.getCheckNo() == null
+                ? carts.prepayTable(cart.getEntityNo(), store, cart.getCartNo()) : null;
+        if ((table == null ? !Objects.equals(access.buyerNo(), cart.getBuyerNo()) : access.buyerNo() == null)
                 || !List.of("H5", "QR", "KIOSK").contains(cart.getOrderSource())
                 || !List.of("PICKUP", "DINE_IN", "DELIVERY").contains(cart.getFulfillment())
                 || access.buyerNo() == null && !"POSTPAY".equals(req.payMode()))
@@ -844,6 +882,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     policies.getPolicy(
                             cart.getEntityNo(), store, new GetPolicyQuery(clock.instant()));
             if (!req.payMode().equals(policy.payPolicy())) throw conflict();
+            prepayDineIn(cart, table, req.payMode(), policy);
             var routes =
                     kitchen == null
                             ? null
@@ -868,7 +907,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                     sourceFacts,
                                                                     quote,
                                                                     policy,
-                                                                    routes)));
+                                                                    routes,
+                                                                    table)));
         }
         if (List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return view(batch, null);
         if (binding(batch) != null) return current(batch, actor(access));
@@ -1170,7 +1210,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                         throw conflict();
                                     var frozen =
                                             json.readValue(batch.getFrozenRequest(), Frozen.class);
-                                    if ("DINE_IN".equals(batch.getFulfillment()))
+                                    if ("DINE_IN".equals(batch.getFulfillment()) && !prepaidDineIn(batch))
                                         validateDiningRoomFrozen(batch, cart, frozen);
                                     if (!deferred && (!result.quoteNo().equals(batch.getQuoteRef())
                                             || result.sourceVersion() != batch.getCartVersion()
@@ -1382,14 +1422,20 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                 frozen.quote(),
                                                                 frozen.policy(),
                                                                 frozen.kitchenRoutes(),
-                                                                result.inventoryPlan())));
+                                                                result.inventoryPlan(),
+                                                                frozen.tableNo())));
                                         batch.setStatus("BOUND");
                                         batch.setUpdatedBy(batch.getOperatorNo());
                                         if (batches.updateById(batch) != 1) throw conflict();
+                                        if ("PREPAY".equals(batch.getPayMode()) && publisher != null)
+                                            publisher.publish(new DiningOrderPlaced(batch.getEntityNo(),
+                                                            batch.getStoreNo(), batch.getBatchNo(), frozen.tableNo(),
+                                                            batch.getFulfillment(), result.subOrderNo(), "PLACED"),
+                                                    new PublishOptions("FOOD:BATCH:" + batch.getBatchNo(), 1));
                                     }
                                     if ("POSTPAY".equals(batch.getPayMode()))
                                         acceptUnpaid(batch, result);
-                                    if ("DINE_IN".equals(batch.getFulfillment())
+                                    if ("DINE_IN".equals(batch.getFulfillment()) && !prepaidDineIn(batch)
                                             && !"ACCEPTED".equals(batch.getStatus()))
                                         throw conflict();
                                     if (!Objects.equals(cart.getVersion(), batch.getCartVersion())
@@ -1401,7 +1447,9 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         // 关车是购物车的事：提交后调它的命令。没调成（进程中断）时车停在「提交中」，
         // 改不了、也不会再送一次；超时补做看到批次已受理会把它关掉。
         var bound = reload(original);
-        if (List.of("BOUND", "ACCEPTED").contains(bound.getStatus())) {
+        // 先付堂食绑定后还没付：车留在「提交中」，付清受理后关、超时作废时解锁（TDD-餐饮先付堂食 §2.2）。
+        if ("ACCEPTED".equals(bound.getStatus())
+                || "BOUND".equals(bound.getStatus()) && !prepaidDineIn(bound)) {
             carts.closePlaced(bound.getEntityNo(), bound.getStoreNo(), bound.getCartNo(), bound.getOperatorNo());
         }
         // 限量转成已消耗也在受理提交之后、限量自己的事务里；没转成时额度仍是「已占」，可售数量不受影响，由补做转正。
@@ -1415,6 +1463,141 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             checkGuard.invalidateSharesAfterAcceptance(bound.getEntityNo(), bound.getStoreNo(),
                     bound.getCheckNo(), bound.getOperatorNo());
         }
+    }
+
+    /**
+     * 先付堂食的入口（TDD-餐饮先付堂食 §2.7）：在锁车、写批次、占限量之前判断，不合规就直接拒，
+     * 不再像原来那样写了批次才在零售被拒。要三样都满足：车是先付桌车（不挂预点单）、门店设定开了
+     * {@link StoreTradingOptions#PREPAY_DINE_IN}（零售放开先付堂食之前不开）。先付门店员工开出来的预点单也在这里拒。
+     */
+    private static void prepayDineIn(FnbCheckCart cart, String table, String payMode,
+            StoreOperationPolicyResultVO policy) {
+        if (!"PREPAY".equals(payMode) || !"DINE_IN".equals(cart.getFulfillment())) return;
+        if (cart.getCheckNo() != null || table == null
+                || !policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)) throw unsupported();
+    }
+
+    /** 撤单时交给零售的原因；零售的取消事件把它带回来，消费方据此把批次事件记成 {@code CANCELLED} 而不是超时。 */
+    public static final String CUSTOMER_CANCEL_REASON = "FOOD_CUSTOMER_CANCEL";
+    public static final String STAFF_CANCEL_REASON = "FOOD_STAFF_CANCEL";
+
+    @Override
+    public UnpaidPrepay unpaidPrepay(String entity, String store, String number) {
+        outside();
+        var batch = sql(() -> batchOf(entity, store, number));
+        if (batch == null || !unpaidPrepaidDineIn(batch)) return null;
+        var bound = binding(batch);
+        if (bound == null) return null;
+        var result = prepayRetail(batch, bound);
+        return result == null ? null
+                : new UnpaidPrepay(result.status(), bound.getPaymentRootNo(), bound.getStoreOrderNo());
+    }
+
+    private static boolean unpaidPrepaidDineIn(FnbOrderBatch batch) {
+        return "BOUND".equals(batch.getStatus()) && prepaidDineIn(batch) && batch.getCheckNo() == null;
+    }
+
+    /** 按下单时的身份读零售：员工代下的用门店口径，顾客下的用顾客（或匿名方）口径。 */
+    private Result prepayRetail(FnbOrderBatch batch, FnbCoreOrderBinding bound) {
+        return "MERCHANT".equals(batch.getActorRealm())
+                ? orders().getForStore(new Scope("MAIN", batch.getEntityNo(), batch.getStoreNo()),
+                        batch.getOperatorNo(), bound.getPaymentRootNo())
+                : orders().get(identity(batch, placingActor(batch)), bound.getPaymentRootNo());
+    }
+
+    private static String placingActor(FnbOrderBatch batch) {
+        if ("MERCHANT".equals(batch.getActorRealm())) return batch.getOperatorNo();
+        return batch.getBuyerNo() != null ? batch.getBuyerNo() : batch.getPartyNo();
+    }
+
+    /**
+     * 先付堂食作废（TDD-餐饮先付堂食 第 3a、3b 步）：批次 BOUND → CANCELLED 与 {@code DINING_ORDER_PLACED} 同一个事务；
+     * 提交后放限量（限量自己的事务）、解锁购物车。没放成、没解成由各自的超时补做按批次状态收尾。
+     * 零售订单已关由调用方先读过；结帐单由结帐模块先取消。
+     */
+    @Override
+    public boolean expirePrepaid(String entity, String store, String number, String action) {
+        outside();
+        if (!List.of("EXPIRED", "CANCELLED").contains(action)) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var batch = sql(() -> batchOf(entity, store, number));
+        if (batch == null) return false;
+        boolean expired = sql(() -> write.execute(tx -> {
+            lockBatch(batch);
+            var locked = reload(batch);
+            if (!unpaidPrepaidDineIn(locked)) return false;
+            locked.setStatus("CANCELLED");
+            locked.setUpdatedBy("SYSTEM");
+            if (batches.updateById(locked) != 1) throw conflict();
+            if (publisher != null) {
+                var bound = binding(locked);
+                publisher.publish(new DiningOrderPlaced(locked.getEntityNo(), locked.getStoreNo(),
+                                locked.getBatchNo(), json.readValue(locked.getFrozenRequest(), Frozen.class).tableNo(),
+                                locked.getFulfillment(), bound == null ? null : bound.getStoreOrderNo(), action),
+                        new PublishOptions("FOOD:BATCH:" + locked.getBatchNo(), 1));
+            }
+            return true;
+        }));
+        if (!expired) return false;
+        sql(() -> write.execute(tx -> quotas.release(entity, store, number)));
+        carts.unlockPlacement(entity, store, batch.getCartNo(), "SYSTEM");
+        return true;
+    }
+
+    private Supplier<DiningCheckoutService> settlements = () -> null;
+
+    /** 装上后撤单当场取消结帐单；不装时结帐单由零售取消事件或恢复轮询收尾。用时才取，避免装配时互相依赖。 */
+    public DiningOrderServiceImpl withSettlements(Supplier<DiningCheckoutService> settlements) {
+        this.settlements = settlements;
+        return this;
+    }
+
+    @Override
+    public DiningOrderBatchVO customerCancel(CartAccess access, String number) {
+        outside();
+        buyer(access);
+        CartInputPolicy.key(number);
+        // 只有下单的顾客本人能撤；先付堂食要求登录买家，所以按买家找
+        if (access.buyerNo() == null) throw missing();
+        var batch = sql(() -> batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getTenantNo, "MAIN")
+                .eq(FnbOrderBatch::getBatchNo, number)
+                .eq(FnbOrderBatch::getBuyerNo, access.buyerNo())
+                .ne(FnbOrderBatch::getActorRealm, "MERCHANT")));
+        if (batch == null) throw missing();
+        return cancelUnpaidPrepay(batch, CUSTOMER_CANCEL_REASON);
+    }
+
+    /**
+     * 撤掉没付的先付堂食单（第 3b 步）：零售先取消（关单、放库存与权益、发 {@code STORE_ORDER_CANCELLED}），
+     * 再取消结帐单（结帐模块）、作废批次（本模块）。零售已付就拒；已撤过的原样返回。
+     */
+    private DiningOrderBatchVO cancelUnpaidPrepay(FnbOrderBatch batch, String reason) {
+        if ("CANCELLED".equals(batch.getStatus()) && prepaidDineIn(batch)) return view(batch, null);
+        if (!unpaidPrepaidDineIn(batch)) throw conflict();
+        var bound = binding(batch);
+        if (bound == null) throw conflict();
+        var result = orders().cancelUnpaid(identity(batch, placingActor(batch)), bound.getPaymentRootNo(), reason);
+        if (result == null || !CLOSED_UNPAID.contains(result.status())) throw conflict();
+        var checkout = settlements.get();
+        if (checkout != null)
+            checkout.cancelClosedUnpaid(batch.getEntityNo(), batch.getStoreNo(), bound.getPaymentRootNo());
+        expirePrepaid(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "CANCELLED");
+        return view(reload(batch), result);
+    }
+
+    /** 零售订单这两个状态算「没付就关了」：到期自动关单或被取消。 */
+    private static final Set<String> CLOSED_UNPAID = Set.of("CANCELLED", "CLOSED");
+
+    private FnbOrderBatch batchOf(String entity, String store, String number) {
+        return batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getTenantNo, "MAIN")
+                .eq(FnbOrderBatch::getEntityNo, entity)
+                .eq(FnbOrderBatch::getStoreNo, store)
+                .eq(FnbOrderBatch::getBatchNo, number));
+    }
+
+    private static boolean prepaidDineIn(FnbOrderBatch batch) {
+        return "PREPAY".equals(batch.getPayMode()) && "DINE_IN".equals(batch.getFulfillment());
     }
 
     private void validateDiningRoomFrozen(FnbOrderBatch batch, FnbCheckCart cart, Frozen frozen) {

@@ -25,6 +25,7 @@ import ai.neargo.shop.food.dto.TableContracts.TableViewVO;
 import ai.neargo.shop.food.event.FoodTableSyncConsumer;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.spi.DiningOrderChanged;
+import ai.neargo.shop.food.spi.DiningOrderPlaced;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.food.spi.FoodCartChanged;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
@@ -178,10 +179,11 @@ class FoodTableSyncTest {
                 new DiningSettlementChanged("E", "A", "CHECK1", "S1", "SO1", "SETTLED"),
                 new FoodCartChanged("E", "A", "CHECK1", "CART1", "LINE_CHANGED", 3),
                 new FoodSessionChanged("E", "A", null, "T1", "G1", "JOINED"),
-                new FoodSessionChanged("E", "A", "CHECK1", "T1", "G2", "LEFT"));
+                new FoodSessionChanged("E", "A", "CHECK1", "T1", "G2", "LEFT"),
+                new DiningOrderPlaced("E", "A", "B9", "T2", "DINE_IN", "SO9", "PLACED"));
         var types = List.of("FOOD_CHECK_CHANGED", "DINING_ORDER_CHANGED", "DINING_ORDER_ACCEPTED",
                 "DINING_SERVICE_EVENT", "DINING_SERVICE_EVENT", DiningSettlementChanged.TYPE, FoodCartChanged.TYPE,
-                FoodSessionChanged.TYPE, FoodSessionChanged.TYPE);
+                FoodSessionChanged.TYPE, FoodSessionChanged.TYPE, DiningOrderPlaced.TYPE);
         for (int i = 0; i < events.size(); i++) {
             assertThat(consumer.supports(types.get(i))).isTrue();
             consumer.handle(new OutboxEnvelope("N" + i, "PLATFORM", "N" + i, "X", "X", types.get(i), 1, "S", 0,
@@ -195,13 +197,37 @@ class FoodTableSyncTest {
         assertThat(seen).extracting(Signal::refs).containsExactly(
                 List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"),
                 List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("TABLE:T1"),
-                List.of("CHECK:CHECK1", "TABLE:T1"));
+                List.of("CHECK:CHECK1", "TABLE:T1"), List.of("TABLE:T2"));
         // 查批次失败也不交回重试：信号靠兜底刷新补
         when(views.checkOfBatch(anyString(), anyString())).thenThrow(new IllegalStateException("offline"));
         consumer.handle(new OutboxEnvelope("N9", "PLATFORM", "N9", "X", "X", "DINING_SERVICE_EVENT", 1, "S", 0,
                 json.writeValueAsString(events.get(3)), Instant.EPOCH));
-        assertThat(seen).hasSize(8);
+        assertThat(seen).hasSize(9);
         assertThat(consumer.supports("DINING_CUSTODY_HANDOVER")).isFalse();
+    }
+
+    @Test
+    void prepaidDineInBatchesRefreshTheirFrozenTable() {
+        var json = JsonMapper.builder().build();
+        var views = mock(FoodTableViewService.class);
+        when(views.checkOfBatch("E", "B7")).thenReturn(null);
+        when(views.tableOfBatch("E", "B7")).thenReturn("T7");
+        var refresh = new InProcessFoodDeviceRefresh();
+        var seen = new ArrayList<Signal>();
+        refresh.listen(seen::add);
+        var consumer = new FoodTableSyncConsumer(refresh, views, json);
+        consumer.handle(new OutboxEnvelope("P1", "PLATFORM", "P1", "X", "X", "DINING_ORDER_ACCEPTED", 1, "S", 0,
+                json.writeValueAsString(new DiningOrderAccepted("B7", "E", "A", null, null, null, null, "DINE_IN",
+                        Instant.EPOCH)), Instant.EPOCH));
+        consumer.handle(new OutboxEnvelope("P2", "PLATFORM", "P2", "X", "X", "DINING_SERVICE_EVENT", 1, "S", 0,
+                json.writeValueAsString(new DiningServiceEvent("EV7", "E", "A", "B7", null, null, null, null, "HOT",
+                        "MAKE", 1, "READY", BigDecimal.ONE, null, null, Instant.EPOCH)), Instant.EPOCH));
+        // 先付堂食的结帐单也没有预点单，带批次号：同样按批次冻结的桌号刷新
+        consumer.handle(new OutboxEnvelope("P3", "PLATFORM", "P3", "X", "X", DiningSettlementChanged.TYPE, 1, "S", 0,
+                json.writeValueAsString(new DiningSettlementChanged("E", "A", null, "S7", "SO7", "SETTLED", "B7")),
+                Instant.EPOCH));
+        assertThat(seen).extracting(Signal::refs)
+                .containsExactly(List.of("TABLE:T7"), List.of("TABLE:T7"), List.of("TABLE:T7"));
     }
 
     /** 广播时信号经 JSON 过一遍：新加的 refs 要带过去；旧实例发来的没有 refs，读进来是空。 */
@@ -219,7 +245,8 @@ class FoodTableSyncTest {
     @Test
     void routingDeliversTheTableEventsToTheSyncConsumer() {
         for (String type : List.of("FOOD_CHECK_CHANGED", "DINING_ORDER_CHANGED", "DINING_ORDER_ACCEPTED",
-                "DINING_SERVICE_EVENT", DiningSettlementChanged.TYPE, FoodCartChanged.TYPE, FoodSessionChanged.TYPE)) {
+                "DINING_SERVICE_EVENT", DiningSettlementChanged.TYPE, FoodCartChanged.TYPE, FoodSessionChanged.TYPE,
+                DiningOrderPlaced.TYPE)) {
             assertThat(FoodOutboxRouting.DELIVERY_TARGETS.get(type)).containsKey(FoodOutboxRouting.TABLE_SYNC_HANDLER);
             assertThat(FoodOutboxRouting.ARCHIVE_ONLY).doesNotContain("PLATFORM:" + type);
         }

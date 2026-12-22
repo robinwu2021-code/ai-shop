@@ -92,6 +92,13 @@ public class CheckBusinessGuardServiceImpl implements CheckBusinessGuardService 
 
     @Override
     @Transactional(transactionManager = "transactionManager", propagation = Propagation.REQUIRES_NEW)
+    public void admitTableChange(String entity, String store, String check, boolean partyChange) {
+        if (partyChange) assertPartyMutable(entity, store, check);
+        else assertMutable(entity, store, check);
+    }
+
+    @Override
+    @Transactional(transactionManager = "transactionManager", propagation = Propagation.REQUIRES_NEW)
     public void invalidateSharesAfterAcceptance(String entity, String store, String check, String actor) {
         if (check == null) return;
         // 只为排队：等正在建立或确认方案的事务提交，下面的作废才看得到它。

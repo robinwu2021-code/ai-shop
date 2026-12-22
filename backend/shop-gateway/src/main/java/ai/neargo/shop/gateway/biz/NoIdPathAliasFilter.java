@@ -15,6 +15,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -26,8 +28,10 @@ import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ServletRequestPathUtils;
 import org.springframework.web.util.UrlPathHelper;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.JsonNodeFeature;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -37,10 +41,12 @@ import tools.jackson.databind.node.ObjectNode;
  * 新旧两条路径行为逐字一致，不必在每个控制器和路由表里各写一遍。
  *
  * <p>编号从哪来：查询串；写操作的 JSON body 顶层字段（取到后从 body 删掉，现有端点的 body 从来不含它）；
- * {@code storeNo}、{@code entityNo} 都没传时取 {@code X-Store-No}、{@code X-Entity-No}。
+ * B 端 {@code storeNo}、{@code entityNo} 都没传时取 {@code X-Store-No}、{@code X-Entity-No}。
  * 取不到或不是编号的样子回 400。编号只认 {@code [A-Za-z0-9_.:-]{1,64}}，拼进路径前就挡住 {@code ../}、{@code %}。
  *
- * <p>「一律 POST」（22 号 D4 §3.1）：别名表第 4 列写现有端点的方法，与新路径不同时连方法一起改写。
+ * <p>新路径只有两种写法（TDD-接口路径不带参数-全量）：查询用 GET + 查询串，写操作用 POST + JSON body。
+ * 别名表第 4 列写现有端点的方法（{@code PUT}、{@code DELETE}…），与新路径不同时连方法一起改写；
+ * 第 5 列写现有请求体自己也声明的编号字段（逗号隔开），这些字段取到后留在 body 里。
  * POST 改写到 GET 时，body 里剩下的顶层字段变成查询参数（如 {@code refresh}），body 丢弃；应答加
  * {@code Cache-Control: no-store}，查询类 POST 不被缓存。
  *
@@ -57,27 +63,27 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
     private static final Pattern VAR = Pattern.compile("\\{([A-Za-z]+)}");
     private static final Pattern VALUE = Pattern.compile("[A-Za-z0-9_.:-]{1,64}");
 
-    /** {@code targetMethod}：现有端点的方法，表里不写第 4 列时与 {@code method} 相同。 */
-    record Alias(String method, String path, String template, List<String> vars, String targetMethod) {
-        Alias(String method, String path, String template, List<String> vars) {
-            this(method, path, template, vars, method);
-        }
-    }
+    /** {@code targetMethod}：现有端点的方法，表里不写第 4 列时与 {@code method} 相同；{@code kept}：第 5 列。 */
+    record Alias(String method, String path, String template, String targetMethod, java.util.Set<String> kept) {}
 
     private final Map<String, Alias> aliases;
-    private final ObjectMapper json;
+    private final JsonMapper json;
 
-    public NoIdPathAliasFilter(List<Alias> aliases, ObjectMapper json) {
+    public NoIdPathAliasFilter(List<Alias> aliases, JsonMapper json) {
         var map = new LinkedHashMap<String, Alias>();
         for (var a : aliases) {
             if (map.put(a.method() + " " + a.path(), a) != null)
                 throw new IllegalStateException("重复的别名：" + a.method() + " " + a.path());
         }
         this.aliases = Map.copyOf(map);
-        this.json = json;
+        // body 要重写回去：小数按原文保留，不过 double，也不去尾零
+        this.json = json.rebuild()
+                .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
+                .build();
     }
 
-    /** 读别名表：每行「方法 TAB 新路径 TAB 现有端点模板 [TAB 现有端点方法]」，{@code #} 开头是注释。 */
+    /** 读别名表：每行「方法 TAB 新路径 TAB 现有端点模板 [TAB 现有端点方法]」，{@code #} 开头是注释。第 5 列见类注释。 */
     static List<Alias> load(InputStream in) {
         var out = new ArrayList<Alias>();
         try (var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
@@ -85,13 +91,12 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
             while ((line = reader.readLine()) != null) {
                 if (line.isBlank() || line.startsWith("#")) continue;
                 String[] c = line.split("\t");
-                if (c.length < 3 || c.length > 4 || c[1].contains("{") || !c[2].contains("{")
-                        || !METHODS.contains(c[0]) || (c.length == 4 && !METHODS.contains(c[3])))
+                String target = c.length > 3 ? c[3] : c[0];
+                if (c.length < 3 || c.length > 5 || c[1].contains("{") || !VAR.matcher(c[2]).find()
+                        || !METHODS.contains(c[0]) || !METHODS.contains(target))
                     throw new IllegalStateException("别名表格式不对：" + line);
-                var vars = new ArrayList<String>();
-                Matcher m = VAR.matcher(c[2]);
-                while (m.find()) vars.add(m.group(1));
-                out.add(new Alias(c[0], c[1], c[2], List.copyOf(vars), c.length == 4 ? c[3] : c[0]));
+                out.add(new Alias(c[0], c[1], c[2], target,
+                        c.length == 5 ? java.util.Set.of(c[4].split(",")) : java.util.Set.of()));
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -107,7 +112,7 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse resp, FilterChain chain)
             throws ServletException, IOException {
         String path = req.getRequestURI().substring(req.getContextPath().length());
-        Alias alias = path.startsWith("/biz/") ? aliases.get(req.getMethod() + " " + path) : null;
+        Alias alias = aliases.get(req.getMethod() + " " + path);
         if (alias == null) {
             chain.doFilter(req, resp);
             return;
@@ -136,20 +141,25 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
         req.setAttribute(BODY_FIELDS, Map.copyOf(fields));
         var target = new StringBuilder();
         Matcher m = VAR.matcher(alias.template());
+        boolean biz = path.startsWith("/biz/");
         boolean bodyChanged = false;
         while (m.find()) {
             String name = m.group(1);
-            String value = req.getParameter(name);
+            // 先认查询串：上传类转发（/biz/pay/v2/…/files）要原样转字节流，读表单参数会把流消费掉
+            String value = inQuery(req.getQueryString(), name);
+            if (value == null) value = req.getParameter(name);
             if (value == null && body != null) {
                 JsonNode field = body.get(name);
                 if (field != null && field.isValueNode() && !field.isNull()) {
                     value = field.asString();
-                    body.remove(name);
-                    bodyChanged = true;
+                    if (!alias.kept().contains(name)) {
+                        body.remove(name);
+                        bodyChanged = true;
+                    }
                 }
             }
-            if (value == null && "storeNo".equals(name)) value = req.getHeader(BizContextFilter.STORE_HEADER);
-            if (value == null && "entityNo".equals(name)) value = req.getHeader(ENTITY_HEADER);
+            if (value == null && biz && "storeNo".equals(name)) value = req.getHeader(BizContextFilter.STORE_HEADER);
+            if (value == null && biz && "entityNo".equals(name)) value = req.getHeader(ENTITY_HEADER);
             if (value == null || !VALUE.matcher(value).matches()) {
                 badRequest(resp);
                 return;
@@ -175,11 +185,34 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
             raw = json.writeValueAsBytes(body);
         }
         req.setAttribute(ORIGINAL_PATH, path);
-        var rewritten = new Rewritten(req, req.getContextPath() + target, raw, alias.targetMethod(), params);
+        var rewritten = new Rewritten(req, req.getContextPath() + target, raw, alias.targetMethod(), params,
+                queryWithout(req.getQueryString(), alias.template(), params));
         // 前面的过滤器可能已按原路径解析并缓存在请求属性里；换成新路径，后面的匹配才看得到改写结果
         rewritten.removeAttribute(UrlPathHelper.PATH_ATTRIBUTE);
         ServletRequestPathUtils.parseAndCache(rewritten);
         chain.doFilter(rewritten, resp);
+    }
+
+    private static String inQuery(String query, String name) {
+        if (query == null) return null;
+        for (String pair : query.split("&")) {
+            if (pair.startsWith(name + "=")) return URLDecoder.decode(pair.substring(name.length() + 1), StandardCharsets.UTF_8);
+        }
+        return null;
+    }
+
+    /** 往下传的查询串：已拼进路径的编号去掉（转发类端点原样带给下游，多一个参数会被拒），body 变成的查询参数加上。 */
+    private static String queryWithout(String query, String template, Map<String, String> extra) {
+        var out = new ArrayList<String>();
+        if (query != null) {
+            for (String pair : query.split("&")) {
+                int eq = pair.indexOf('=');
+                if (!template.contains("{" + (eq < 0 ? pair : pair.substring(0, eq)) + "}")) out.add(pair);
+            }
+        }
+        extra.forEach((k, v) -> out.add(URLEncoder.encode(k, StandardCharsets.UTF_8) + "="
+                + URLEncoder.encode(v, StandardCharsets.UTF_8)));
+        return out.isEmpty() ? null : String.join("&", out);
     }
 
     private static boolean isJson(HttpServletRequest req) {
@@ -204,13 +237,21 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
         private final byte[] body;
         private final String method;
         private final Map<String, String> params;
+        private final String query;
 
-        Rewritten(HttpServletRequest req, String uri, byte[] body, String method, Map<String, String> params) {
+        Rewritten(HttpServletRequest req, String uri, byte[] body, String method, Map<String, String> params,
+                String query) {
             super(req);
             this.uri = uri;
             this.body = body;
             this.method = method;
             this.params = params;
+            this.query = query;
+        }
+
+        @Override
+        public String getQueryString() {
+            return query;
         }
 
         @Override

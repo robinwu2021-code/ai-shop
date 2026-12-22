@@ -248,7 +248,7 @@
   也没有并发测试（锁排队靠原来的批次行锁语义，现在没变）。
 
 **换库本身还剩的**（都没做）：行业库建 17 张表（`V1__industry_design.sql`/`V2__industry_supplement.sql`、
-`FoodIndustryTables.NAMES`、`FoodSchemaValidator`、部署脚本）、mapper 换成 `IndustryTableMapper`、
+`FoodIndustryTables.NAMES`、`FoodSchemaValidator`、部署脚本）（另加两栏：批次表、购物车表的 `table_no`，先付堂食用，见 [TDD-餐饮先付堂食](TDD-餐饮先付堂食.md) §2.1）、mapper 换成 `IndustryTableMapper`、
 上面几处与下单服务、预点单、购物车服务改用行业库事务管理器、受理事件的发件箱要和批次同库、
 建车的唯一键与动作日志防重表、批次行单价与行应收两栏；验收环境建表与迁数据；交易库旧表删除要审查。
 代码一换，从 v2 构建的包就要求验收环境先有这 17 张表，所以代码切换和环境迁移要一起排。
@@ -260,7 +260,7 @@
 | 换库（M8 之后） | 代码前置（六个类拆开）已做；代码切换要和验收环境建表、迁数据一起排；交易库删表要审查 | 用户 |
 | M8+、M9 | 订单域 | 订单域 |
 | M10 旁路 | TDD 已开（[餐饮点餐事件与旁路](TDD-餐饮点餐事件与旁路.md)，草稿）；待定 D-2、D-3；同步推送多实例要先切 MQ | 用户 |
-| M11 先付堂食 | 待定项 P-1 | 用户 |
+| M11 先付堂食 | P-1 已定（12-21）：做完整版；另开 [TDD-餐饮先付堂食](TDD-餐饮先付堂食.md)，方案待用户确认 | 用户 |
 | M12 菜单改调接口 | 另一条线（F1 十步） | — |
 | M13 收尾 | 要前面全部跑稳；删表要审查 | — |
 
@@ -379,6 +379,21 @@ M2 就搬归属表，这十来条联查要先拆成两次查询，到 M5 批次�
 
 **M2 代码部分到此做完**。留给后面的：桌空出来撤未入单会话的回调（M3）；挪批次、挪行拆事务（M4 之后）；
 建表、换库、迁数据、动作日志补写（M5）。
+
+#### 桌台改动前的业务守卫改用自己的短事务（12-22 修缺陷，已实现）
+
+- 原状：换台、并台、部分清台、改人数的桌台一步在行业库事务里调 `CheckBusinessGuardService#assertMutable`，
+  而守卫要求调用方已有交易库事务（`MANDATORY`）。行业库单独部署时没有，四个接口都回 `10500`；两库同一数据源时碰巧能过。
+- 现在：守卫新增 `admitTableChange(entity, store, check, partyChange)`，同送厨的 `admitPlacement`，
+  在预点单自己的短事务里锁行、读完放锁；先问守卫再读预点单，版本比对看到的是放行后的值。没有跨库事务。
+- 放行到预点单那一步之间预点单才被结帐或关掉的，照旧由那一步的状态复核拒绝、`recoverTableOperations` 收尾。
+- 为什么没测出来：`FoodCrossDomainDatabaseTest` 的容器没开声明式事务，守卫的 `MANDATORY` 不生效。现已打开，
+  并加三条：换台、改人数加部分清台、预点单冻结时三种改动都拒绝且两库不留痕迹；原有并台用例在修复前也变红。
+- 验证：`FoodCrossDomainDatabaseTest` 14/14；food-core 900 条（带一次性 MySQL，1 跳过）、food-web 289 条，
+  只剩 2 条失败，未改动的 v2 上同样失败，平时因缺库被跳过：
+  `FoodPrimaryDatabaseTest#nativeKitchenUsesOriginalFrozenRoutesAndDurableTransactionalServiceEvents`、
+  `DiningOrderServiceTest#nativeCartEditWinsRowLockAndStalePlacementCannotStageQuotaOrCallCore`。
+  本机整机（主库、行业库分开）先付、后付各走一遍换台、并台、部分清台、全部清台，先付另改人数，全部成功。
 
 ### M3 入桌（后端已实现，12-21 用户确认分三步）
 
