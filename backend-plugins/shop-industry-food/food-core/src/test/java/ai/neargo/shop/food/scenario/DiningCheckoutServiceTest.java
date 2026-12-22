@@ -39,6 +39,7 @@ import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.impl.DiningCheckoutServiceImpl;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
+import ai.neargo.shop.spi.trade.IndustryCheckoutPort.PayCommand;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -111,7 +112,7 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             when(core.finalizeCheckout(any(), any())).thenAnswer(invocation -> { noRpcTransaction(); return actual.get(); });
             when(core.pay(any())).thenAnswer(invocation -> {
                 noRpcTransaction(); sends.incrementAndGet();
-                assertThat(f.sql().queryForObject("SELECT status FROM fnb_charge_intent", String.class)).isEqualTo("SENT");
+                assertThat(f.sql().queryForObject("SELECT status FROM fnb_charge_intent", String.class)).isIn("SENT", "UNKNOWN");
                 if (timeout.get()) throw new IllegalStateException("owner response lost"); return actual.get();
             });
             var quotas = mock(SalesQuotaClaimService.class);
@@ -177,7 +178,10 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             assertThat(pending.payment().status()).isEqualTo("UNKNOWN"); assertThat(pending.status()).isEqualTo("COLLECTING");
             c.timeout.set(false); c.actual.set(result("WAIT_PAY", "UNKNOWN", false));
             c.restart.get().customerPay(BUYER, source.settlementNo(), request, "PAY");
-            assertThat(c.sends.get()).isOne();
+            // 重放同一次付款交给交易核心判断（查单或重取同一笔），这里只保证冻结的命令不变、不另起一笔
+            var commands = ArgumentCaptor.forClass(PayCommand.class);
+            verify(c.core, times(2)).pay(commands.capture());
+            assertThat(commands.getAllValues().get(1)).isEqualTo(commands.getAllValues().get(0));
             assertThatThrownBy(() -> c.service.customerPay(BUYER, source.settlementNo(),
                     new PayDiningSettlementReq(source.version(), DIGEST, "ALIPAY"), "OTHER"))
                     .isInstanceOf(BizException.class);

@@ -254,7 +254,7 @@ near-pay 已上线 G6（按 outOrderNo 查单）、G7（回带 platformProduct�
 | 文件 | 动作 | 对应 |
 |---|---|---|
 | `pay/pay-api/.../client/AcquiringOrderApi.java` | 修改 | 新增 `query`（`OrderQuery` 二选一，空字段不发）；`OrderView`、`AttemptView` 加 `platformProduct` |
-| `shop-gateway/.../payclient/port/AcquiringPaymentPort.java` | 新增 | `OrdinaryPaymentPort` 的 v2 实现：`success / query / refresh / queryChannel` 都按订单号查；`open` 不支持（美业见 #77） |
+| `shop-gateway/.../payclient/port/AcquiringPaymentPort.java` | 新增 | `OrdinaryPaymentPort` 的 v2 实现：`success / query / refresh / queryChannel` 都按订单号查；`open` 起初不支持，2026-12-22 随行业单接入补上，见 [TDD-餐饮先付接收单v2](TDD-餐饮先付接收单v2.md) |
 | `RemoteOrdinaryPaymentPort` | 修改 | 加 `mode=legacy`（缺省）条件 |
 | `shop-gateway/.../paybridge/OrderPaymentResultService.java`、`impl/OrderPaymentResultServiceImpl.java` | 新增 | 推送处理 |
 | `shop-app/.../portal/internal/InternalOrderPaymentResultController.java` | 新增 | `POST /internal/payment-results/orders`，复用 `PaymentCollectionSecurity` 验签 |
@@ -282,6 +282,40 @@ near-pay 已上线 G6（按 outOrderNo 查单）、G7（回带 platformProduct�
   - `shop.pay.acquiring.mode=v2`；
   - 166 放开 MALL 投递（pay 会话）。
 
+### 第三批：商城单能在 v2 下付款（用户 2026-12-22 确认方案）
+
+第一、二批之后，商城单在 v2 下仍付不了：请求不带门店与主体，near-pay 建单要求恰好一家门店；下单时币种写死 `CNY`，而 near-pay 建单要求币种与门店市场一致、入账（`PaymentLifecycleServiceImpl#requireConfirmed`）又核对订单币种。
+
+| 决定 | 做法 |
+|---|---|
+| 门店、主体 | 发起时按合并支付单号读子单（`ord_store_order` 的 `store_no`、`entity_no`），只在 v2 的 `AcquiringPaymentInitiationPort` 里读；`legacy` 的请求不变 |
+| 币种 | v2 下预览与下单都按主体所在市场取（`PricingMarketPolicy`，独立支付形态固定为 `TWD`），付款请求用订单上的币种；`legacy` 仍是 `CNY` |
+| 多门店 | 线上付款的单在下单时拒绝，返回 `PAY_MODE_NOT_SUPPORTED`，与线下付款同一条规则。一张支付单只归一家门店，本形态又没有分账，记在第一家会让另一家收不到钱。预览不拦。发起时再挡一次，防切换前建的单 |
+| 重复提交 | 沿用 near-pay 按订单号去重：同一张支付单、同一笔未决尝试 |
+
+| AC | 测试 |
+|---|---|
+| 单店商城单从下单、发起到确认已付，币种 `TWD`；重复发起只有一笔；没付时回查不转已付 | `MallAcquiringPayFlowTest#singleStoreOrderIsPaidOnce` |
+| 两家店的线上单下单时拒绝，不留订单 | `MallAcquiringPayFlowTest#multiStoreOnlineOrderIsRejectedAtPlacement` |
+| 发起时门店不是恰好一家就拒绝，不调 near-pay | `AcquiringPaymentInitiationPortTest#mallOrderMustBelongToExactlyOneStore` |
+| `legacy` 下多门店照常下单、币种仍是 `CNY` | `StoreSplitOrderFlowTest#sameEntityTwoStoresTwoSubOrders` |
+| 行业单不变 | `AcquiringIndustryPaymentTest`、`IndustryCheckoutServiceTest` |
+
+| 文件 | 动作 |
+|---|---|
+| `shop-gateway/.../payclient/port/AcquiringPaymentInitiationPort.java` | 商城单补主体、门店 |
+| `shop-core/.../trade/service/impl/OrderServiceImpl.java` | v2 下的币种、多门店拒绝 |
+| `MallAcquiringPayFlowTest`（新增）、`AcquiringPaymentInitiationPortTest`、`InMemoryAcquiring`、`StoreSplitOrderFlowTest` | 测试 |
+
+不动库表、端点、权限码、词条和配置项。
+
+**不做与限制**：
+- 0 元单在 v2 下仍付不了：near-pay 要求金额大于 0。
+- 积分单仍按 `CNY` 落单（积分草稿与付款凭证按 `CNY` 核对），积分在独立支付形态下已停用。
+- 切换前建的 `CNY` 待付款单不转换，在 v2 下付不了。
+- 已迁移的旧券在订单取消、退款时只认 `CNY`（`LegacyCouponHistoricalReturnServiceImpl`），`TWD` 订单用了这种券会退不回，开放旧券前要先处理。
+- `.81` 已开 v2，2026-12-22 只读查过进程参数；[12-04 盘点](./C端商城下单链路-新分库缺表盘点-2026-12-04.md)记录那里缺商城下单的表，没有做真实联调。
+
 ## §7 确认与完成
 
 | 日期 | 事件 |
@@ -290,3 +324,4 @@ near-pay 已上线 G6（按 outOrderNo 查单）、G7（回带 platformProduct�
 | 2026-12-04 | 用户定 D1（MALL_ORDER）、D2（payOrderNo）、D3（不建映射表，near-pay 按业务订单号定位）、D4（美业缺表并入本次）、D6（接支付成功推送）。D4 的落点方案待用户选 |
 | 2026-12-04 | 用户定：美业整理成 issue #77，本次只做零售与支付；推送先对齐既有的「商户收款结果投递」方案，D6 暂缓 |
 | 2026-12-04 | 第二批：v2 查单与商城单支付成功推送接收端已实现（契约与 pay 会话对齐） |
+| 2026-12-22 | 用户确认第三批方案（商城单门店、主体、币种来源，多门店线上单拒绝），已实现，未部署 |

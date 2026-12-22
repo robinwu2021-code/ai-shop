@@ -2,6 +2,8 @@ package ai.neargo.shop.payclient;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.payclient.nearpay.NearPayClients;
+import ai.neargo.shop.pay.client.AcquiringOrderApi;
+import ai.neargo.shop.payclient.port.AcquiringPayOrderPort;
 import ai.neargo.shop.payclient.port.StandaloneSettlePort;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
@@ -13,6 +15,7 @@ import ai.neargo.shop.pay.client.PaymentInternalApi;
 import ai.neargo.shop.pay.client.port.RemotePaymentPort;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.svc.ServiceName;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,8 +31,17 @@ public class PayClientConfig {
      * （{@code shop.pay.internal-caller-credentials.MALL} / {@code .FOOD}，部署环境给，不进仓库）。
      */
     @Bean
+    @ConditionalOnProperty(name = "shop.pay.acquiring.mode", havingValue = "legacy", matchIfMissing = true)
     PaymentPort remotePaymentPort(PaymentInternalApi api, Environment env) {
         return new RemotePaymentPort(api, NearPayClients.credentials(env), ServiceName.PAY);
+    }
+
+    /** 收单 v2：支付单的查单、关单走新接口（旧接口 near-pay 已下线），退款入口不变 */
+    @Bean
+    @ConditionalOnProperty(name = "shop.pay.acquiring.mode", havingValue = "v2")
+    PaymentPort acquiringPayOrderPort(AcquiringOrderApi orders, PaymentInternalApi api, Environment env) {
+        var credentials = NearPayClients.credentials(env);
+        return new AcquiringPayOrderPort(orders, new RemotePaymentPort(api, credentials, ServiceName.PAY), credentials);
     }
 
     /**

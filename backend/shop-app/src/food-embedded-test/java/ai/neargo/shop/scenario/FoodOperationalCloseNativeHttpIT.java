@@ -9,6 +9,9 @@ import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 import tools.jackson.databind.JsonNode;
@@ -28,13 +31,20 @@ import java.util.Map;
 import java.util.UUID;
 
 /** Native ended-day work review. No payment execution or financial completion is implied. */
+@Import(FoodNativeHost.class)
 @TestPropertySource(
         properties = {
-            "shop.seed.enabled=true",
-            "shop.outbox.sources.platform.mode=UNIFIED",
-            "shop.outbox.sources.inventory.mode=UNIFIED"
+            "shop.seed.enabled=true", "shop.merchant.default-market=TW",
+            "shop.inventory.stock-authority=INVENTORY",
+            "shop.services.internal-token=food-native-only",
+            "shop.outbox.sources.platform.mode=UNIFIED"
         })
 class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
+    @DynamicPropertySource
+    static void inventoryService(DynamicPropertyRegistry registry) {
+        FoodInventoryService.bind(registry);
+    }
+
     @LocalServerPort int port;
     @Autowired TokenStore tokens;
     @Autowired ObjectMapper json;
@@ -90,7 +100,7 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                         STORE)
                 == 0)
             post(
-                    "/biz/x/food/stores/" + STORE + "/policies",
+                    "/biz/x/food/store-policy/create",
                     Map.of(
                             "timezone",
                             "UTC",

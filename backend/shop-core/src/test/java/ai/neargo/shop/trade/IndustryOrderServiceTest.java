@@ -1607,6 +1607,22 @@ class IndustryOrderServiceTest {
         verifyNoInteractions(inventoryProviders, payments, items);
     }
 
+    /** near-pay 只说收款号开没开通、不回支付方式：有已生效的通道就收先付单，一个都没有才拒绝 */
+    @Test
+    void prepayNeedsAnActiveChannelWhenPaymentMethodsAreUnknown() {
+        markets("TWD");
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        when(merchants.payCapabilityOf("E", "S"))
+                .thenReturn(new MerchantQueryPort.PayCapability(Set.of(), false, 0, 0));
+        when(merchants.activeChannelsOf("E", "S")).thenReturn(Set.of());
+        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        verifyNoInteractions(inventoryProviders, payments, items);
+
+        when(merchants.activeChannelsOf("E", "S")).thenReturn(Set.of("LINEPAY"));
+        assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+    }
+
     /** 先付让价按声明放行：没声明的行业（餐饮）照旧拒绝 */
     @Test
     void prepaidConcessionIsRejectedUnlessTheSourceDeclaresIt() {

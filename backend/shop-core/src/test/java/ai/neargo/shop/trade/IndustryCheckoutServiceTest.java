@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -170,12 +171,62 @@ class IndustryCheckoutServiceTest {
         when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         var initiation = mock(OrdinaryPaymentInitiationPort.class);
         when(initiationProviders.orderedStream()).thenAnswer(invocation -> Stream.of(initiation));
-        when(initiation.initiate(fixture.request())).thenThrow(new IllegalStateException("timeout after dispatch"));
+        when(initiation.initiateIndustry(fixture.request())).thenThrow(new IllegalStateException("timeout after dispatch"));
         var result = service.pay(command("WECHAT"));
         assertThat(result.payment().outTradeNo()).isEqualTo("OUT"); assertThat(result.payment().status()).isEqualTo("UNKNOWN");
         assertThat(result.payment().payParams()).isEmpty(); assertThat(result.payment().paramsExpiresAt()).isNull();
         when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, attempt("PENDING", 210, "CNY")));
-        service.pay(command("WECHAT")); verify(initiation).initiate(fixture.request());
+        service.pay(command("WECHAT")); verify(initiation).initiateIndustry(fixture.request());
+    }
+
+    private OrdinaryPaymentInitiationPort replaySafe(SettlePort.PaymentOpen request) {
+        lenient().when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        var initiation = mock(OrdinaryPaymentInitiationPort.class);
+        lenient().when(initiationProviders.orderedStream()).thenAnswer(invocation -> Stream.of(initiation));
+        lenient().when(initiation.replaySafe()).thenReturn(true);
+        lenient().when(initiation.initiateIndustry(request)).thenReturn(new SettlePort.PayInitResult(true, "OUT", "WECHAT",
+                Map.of("url", "same-attempt"), null));
+        return initiation;
+    }
+    /** 收单 v2：查单不回主体，未发起时也没有渠道码 */
+    private OrdinaryPaymentPort.Attempt v2Attempt(String state, String channel) {
+        return new OrdinaryPaymentPort.Attempt("P", "OUT", "O", "U", null, channel, "TRADE", 210L, "CNY", state, null);
+    }
+    @Test void unknownResultIsQueriedFirstThenTheSameAttemptGivesItsParametersAgain() {
+        var fixture = ready("UNKNOWN"); var ledger = ledger(); var initiation = replaySafe(fixture.request());
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, v2Attempt("PENDING", null)));
+        var result = service.pay(command("WECHAT"));
+        assertThat(result.payment().status()).isEqualTo("READY");
+        assertThat(result.payment().payParams()).containsEntry("url", "same-attempt");
+        assertThat(result.payment().outTradeNo()).isEqualTo("OUT");
+        var order = inOrder(ledger, initiation);
+        order.verify(ledger).refresh(any()); order.verify(initiation).initiateIndustry(fixture.request());
+        verify(ledger, never()).open(any());
+    }
+    @Test void unknownResultThatTurnsOutPaidOrClosedIsNeverStartedAgain() {
+        var fixture = ready("UNKNOWN"); var ledger = ledger(); var initiation = replaySafe(fixture.request());
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, v2Attempt("CLOSED", "WECHAT")));
+        assertThat(service.pay(command("WECHAT")).payment().status()).isEqualTo("CLOSED");
+        fixture.binding().setPaymentState("UNKNOWN");
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, v2Attempt("SUCCESS", "WECHAT")));
+        doAnswer(call -> { fixture.order().setStatus(OrdOrder.PAID); return null; }).when(orders).markPaid("O", "WECHAT", "TRADE");
+        assertThat(service.pay(command("WECHAT")).payment().status()).isEqualTo("SUCCESS");
+        verify(initiation, never()).initiateIndustry(any());
+    }
+    @Test void orderPaidAtTheCounterOrCancelledIsNotStartedEvenIfThePaymentIsStillOpen() {
+        var fixture = ready("READY"); var ledger = ledger(); var initiation = replaySafe(fixture.request());
+        lenient().when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, v2Attempt("PENDING", "WECHAT")));
+        for (String state : List.of("READY", "OPEN")) for (String status : List.of(OrdOrder.PAID, OrdOrder.CANCELLED)) {
+            fixture.binding().setPaymentState(state); fixture.order().setStatus(status);
+            service.pay(command("WECHAT"));
+        }
+        verify(initiation, never()).initiateIndustry(any());
+    }
+    @Test void paidReceiptWithoutChannelIsStillRefused() {
+        ready("UNKNOWN"); var ledger = ledger();
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, v2Attempt("SUCCESS", null)));
+        assertThatThrownBy(() -> service.queryPayment(identity, "O")).isInstanceOf(BizException.class);
+        verifyNoInteractions(orders);
     }
 
     @Test void zeroFrozenAmountUsesOriginalCurrencyAndActualFreeOwnerReceiptWithoutGatewayDispatch() {
@@ -229,7 +280,7 @@ class IndustryCheckoutServiceTest {
         when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, attempt("PENDING", 210, "CNY")));
         var initiation = mock(OrdinaryPaymentInitiationPort.class);
         when(initiationProviders.orderedStream()).thenAnswer(invocation -> Stream.of(initiation));
-        when(initiation.initiate(any())).thenReturn(new SettlePort.PayInitResult(true, "OUT", "WECHAT",
+        when(initiation.initiateIndustry(any())).thenReturn(new SettlePort.PayInitResult(true, "OUT", "WECHAT",
                 Map.of("package", "prepay_id=actual-owner-token", "nonceStr", "actual-owner-nonce"), null));
         var result = service.pay(command("WECHAT"));
         var opened = ArgumentCaptor.forClass(SettlePort.PaymentOpen.class); verify(ledger).open(opened.capture());
@@ -266,7 +317,7 @@ class IndustryCheckoutServiceTest {
         when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, attempt("PENDING", 210, "CNY")));
         var initiation = mock(OrdinaryPaymentInitiationPort.class);
         when(initiationProviders.orderedStream()).thenAnswer(invocation -> Stream.of(initiation));
-        when(initiation.initiate(any())).thenReturn(new SettlePort.PayInitResult(true, "OUT", "WECHAT",
+        when(initiation.initiateIndustry(any())).thenReturn(new SettlePort.PayInitResult(true, "OUT", "WECHAT",
                 Map.of("package", "prepay_id=actual-owner-token", "nonceStr", "actual-owner-nonce"), null));
         var port = mock(PaymentPort.class);
         @SuppressWarnings("unchecked") ObjectProvider<PaymentPort> ports = mock(ObjectProvider.class);

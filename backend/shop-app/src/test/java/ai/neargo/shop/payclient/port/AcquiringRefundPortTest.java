@@ -15,17 +15,29 @@ import ai.neargo.shop.spi.pay.PaymentPort.RefundHandle;
 import ai.neargo.shop.spi.settle.OrdinaryRefundPort;
 import ai.neargo.shop.spi.settle.RefundDispatchResult.DispatchStatus;
 import ai.neargo.shop.spi.settle.RefundRequest;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class AcquiringRefundPortTest {
 
     private final PaymentPort payments = mock(PaymentPort.class);
-    private final AcquiringRefundPort port = new AcquiringRefundPort(payments);
+    private final AcquiringRefundPort port = new AcquiringRefundPort(payments,
+            List.of("MALL_ORDER", "PAY_GROUP"));
 
     private static OrdinaryRefundPort.Execution execution(String requestedBy) {
         var refund = new RefundRequest("RX1", "AS1", "S1", "PAY-ORIG", 5000, "TWD", "broken", requestedBy);
         return new OrdinaryRefundPort.Execution("O1", "U1", "PO1", refund);
+    }
+
+    @Test
+    void industryOrderIsRefundedUnderItsOwnBizType() {
+        when(payments.requestRefund(any())).thenAnswer(call -> {
+            InternalRefundCmd cmd = call.getArgument(0);
+            if (!"PAY_GROUP".equals(cmd.bizType())) throw BizException.of(ErrorCode.PAY_ORDER_NOT_FOUND);
+            return new RefundHandle("PR9", "SUCCEEDED", null);
+        });
+        assertThat(port.request(execution("OP1")).outcome().paymentNo()).isEqualTo("PR9");
     }
 
     @Test

@@ -14,10 +14,12 @@ import ai.neargo.shop.food.dto.CartVersionVO;
 import ai.neargo.shop.food.dto.CatalogQuery;
 import ai.neargo.shop.food.dto.CreateCartReq;
 import ai.neargo.shop.food.dto.CreateCustomerCartReq;
+import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.OrderLineInput;
 import ai.neargo.shop.food.dto.ReplaceCartLineReq;
+import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbCheckCart;
@@ -44,6 +46,7 @@ import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.spi.FoodCartChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
@@ -99,6 +102,14 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     @Autowired(required = false)
     public void setServiceSlots(ServiceSlotLifecycle slots) {
         this.serviceSlots = slots;
+    }
+
+    /** 店员代客先付的车不挂预点单也没有会话，只有先付店能建；没装就照旧拒绝。 */
+    private Supplier<StoreOperationService> policies = () -> null;
+
+    @Autowired(required = false)
+    public void setPolicies(ObjectProvider<StoreOperationService> policies) {
+        this.policies = policies::getIfAvailable;
     }
 
     private CheckBusinessGuardService businessGuard;
@@ -172,7 +183,9 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 || req.buyerNo() != null
                 || !List.of("POS", "WAITER")
                         .contains(req.orderSource() == null ? "" : req.orderSource())) bad();
-        createInput(req.checkNo(), req.sessionNo(), req.fulfillment());
+        boolean counterPrepay = req.checkNo() == null && req.sessionNo() == null;
+        if (counterPrepay) counterPrepay(entity, store, req.fulfillment());
+        else createInput(req.checkNo(), req.sessionNo(), req.fulfillment());
         return scoped(
                 () ->
                         command(
@@ -184,7 +197,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                 req,
                                 CartResultVO.class,
                                 () -> {
-                                    owner(entity, store, req.checkNo(), req.sessionNo(), true);
+                                    if (!counterPrepay) owner(entity, store, req.checkNo(), req.sessionNo(), true);
                                     return new CartResultVO(
                                             view(
                                                     scheduled(
@@ -874,8 +887,10 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         // 只锁自己的车行。预点单、会话是别的模块的表：锁住车之后读它们的状态，不加锁。
         // 读完后预点单刚好被关或冻结的那一下，这次改车会写成功；下单时带锁再查一次，放台、关单也会把车关掉。
         var row = head(entity, store, number, true);
+        // 店员代客先付的车两样都没有，也没有买家（只有先付店建得出来），没有别的归属要核；顾客自己的外带车有买家，店员照旧改不了。
+        boolean counterPrepay = row.getCheckNo() == null && row.getSessionNo() == null && row.getBuyerNo() == null;
         // 顾客改不挂预点单的车：下面 customer 校验的是来访会话本身；先付桌车建车的会话过期了，同桌的人照样能改。
-        if (access == null || row.getCheckNo() != null)
+        if (!counterPrepay && (access == null || row.getCheckNo() != null))
             owner(entity, store, row.getCheckNo(), row.getCheckNo() == null ? row.getSessionNo() : null, false);
         if (row.getCheckNo() != null && businessGuard != null) {
             businessGuard.assertMutableNow(entity, store, row.getCheckNo());
@@ -1228,6 +1243,16 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 || !source.equals(source.trim())
                 || source.length() > 64
                 || source.chars().anyMatch(Character::isISOControl)) bad();
+    }
+
+    /** 店员代客先付：堂食要平台给这家店开了先付堂食，外带是先付店就行；与 {@code staffPlace} 收的范围一致。 */
+    private void counterPrepay(String entity, String store, String fulfillment) {
+        var service = policies.get();
+        if (service == null || !List.of("DINE_IN", "PICKUP").contains(fulfillment == null ? "" : fulfillment)) bad();
+        var policy = service.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
+        if (!"PREPAY".equals(policy.payPolicy())
+                || "DINE_IN".equals(fulfillment)
+                        && !policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)) bad();
     }
 
     private static void createInput(String check, String session, String fulfillment) {

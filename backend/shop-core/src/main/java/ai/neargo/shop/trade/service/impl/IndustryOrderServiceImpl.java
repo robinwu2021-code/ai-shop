@@ -738,7 +738,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (reason == null || reason.isBlank() || reason.length() > 64) throw bad();
         var closer = unpaidCloser == null ? null : unpaidCloser.getIfAvailable();
         if (closer == null) throw unsupported();
-        closer.closeUnpaid(orderNo, reason);
+        // 归属已由上面的 read 核过；合并支付单没有登记商家范围，店员登录时不关掉过滤就查不到单、关不掉
+        DataScopeContext.executeWithoutScope(() -> {
+            closer.closeUnpaid(orderNo, reason);
+            return null;
+        });
         return read.get();
     }
 
@@ -1160,7 +1164,10 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (buyerConfirm && !stocked(fulfillment)) throw unsupported();
         if (mode == Mode.PREPAY) {
             var pay = merchants.payCapabilityOf(identity.entityNo(), identity.storeNo());
-            if (pay == null || pay.payMethods() == null || pay.payMethods().isEmpty())
+            if (pay == null) throw unsupported();
+            // 支付方式为空可能只是不知道（near-pay 不回支付方式），再看有没有已生效的收款通道；两样都没有才是没开通收款
+            if ((pay.payMethods() == null || pay.payMethods().isEmpty())
+                    && merchants.activeChannelsOf(identity.entityNo(), identity.storeNo()).isEmpty())
                 throw unsupported();
             if (pay.wouldExceed(quote.totals().receivableMinor()))
                 throw BizException.of(ErrorCode.MERCHANT_QUOTA_EXHAUSTED);

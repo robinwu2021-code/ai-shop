@@ -1,6 +1,6 @@
 GET /biz/x/food/batches/{batchNo}
   path String
-  -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long,tableNo:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal}]}
+  -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long,tableNo:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal,foodLineNo:String,goodsNo:String,skuNo:String,options:[String],kitchenStatus:String}]}
 GET /biz/x/food/batches/{batchNo}/custody-receipts
   path String
   -> [CustodyReceiptVO{operationNo:String,entityNo:String,storeNo:String,batchNo:String,orderNo:String,storeOrderNo:String,bindingNo:String,bindingVersion:Long,batchVersion:Long,frozenRequestHash:String,action:String,kind:String,lines:[HandoverLine{foodLineNo:String,qty:BigDecimal}],sources:[CustodySourceLine{foodLineNo:String,sourceLineRef:String,originalLines:[CoreLineScope{allocationNo:String,orderItemId:Long,sourceComponentRef:String,originalQty:BigDecimal,unit:String,coreSnapshotHash:String,version:Long}],tasks:[KitchenTaskScope{taskNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,version:long}]}],recipientNo:String,recipientRef:String,actorNo:String,recordedAt:String,complete:boolean,coreDeliveryPending:boolean}]
@@ -16,7 +16,7 @@ GET /biz/x/food/reservations/{reservationNo}
 GET /biz/x/food/stores/{storeNo}/batches
   path String
   query ListDiningBatchesQuery{page:Integer,size:Integer,originalCheckNo:String,checkNo:String,status:String,businessDate:LocalDate,orderSource:String}
-  -> PageData{records:[DiningBatchSummaryVO{batchNo:String,storeNo:String,originalCheckNo:String,currentCheckNos:[String],membershipAuthoritative:boolean,status:String,orderSource:String,businessDate:LocalDate,fulfillment:String,payMode:String,quoteNo:String,quoteHash:String,createdAt:Instant,acceptedAt:Instant,scheduledAt:Instant,version:long,originalBindings:[OriginalBindingVO{bindingNo:String,paymentRootNo:String,storeOrderNo:String,bindingStatus:String}],tableNo:String,quotedAmountMinor:Long,currency:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal}]}],total:long,page:long,size:long}
+  -> PageData{records:[DiningBatchSummaryVO{batchNo:String,storeNo:String,originalCheckNo:String,currentCheckNos:[String],membershipAuthoritative:boolean,status:String,orderSource:String,businessDate:LocalDate,fulfillment:String,payMode:String,quoteNo:String,quoteHash:String,createdAt:Instant,acceptedAt:Instant,scheduledAt:Instant,version:long,originalBindings:[OriginalBindingVO{bindingNo:String,paymentRootNo:String,storeOrderNo:String,bindingStatus:String}],tableNo:String,quotedAmountMinor:Long,currency:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal,foodLineNo:String,goodsNo:String,skuNo:String,options:[String],kitchenStatus:String}]}],total:long,page:long,size:long}
 GET /biz/x/food/stores/{storeNo}/catalog
   path String
   query CatalogQuery{orderSource:String,fulfillment:String,channelBindingNo:String}
@@ -114,7 +114,7 @@ POST /biz/x/food/stores/{storeNo}/batches
   path String
   body CreateStaffDiningOrderReq{buyerNo:String,cartNo:String,version:long,quoteNo:String,confirmationDigest:String,payMode:String,partyNo:String,tableNo:String,note:String}
   header Idempotency-Key:String
-  -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long,tableNo:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal}]}
+  -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long,tableNo:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal,foodLineNo:String,goodsNo:String,skuNo:String,options:[String],kitchenStatus:String}]}
 POST /biz/x/food/stores/{storeNo}/carts
   path String
   body CreateCartReq{checkNo:String,sessionNo:String,buyerNo:String,orderSource:String,fulfillment:String,scheduledAt:Instant}

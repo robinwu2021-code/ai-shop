@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import ai.neargo.shop.common.BizException;
@@ -341,7 +342,8 @@ public class StoreOperationServiceImpl implements StoreOperationService {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
         // 不保留历史：任何时刻都按门店当前策略（TDD §2.5）。
-        FnbStorePolicy row = policies.current(entityNo, storeNo);
+        // 顾客下单也要读门店策略，按商家与门店取；登录顾客的数据范围里没有这张表，不关掉过滤就查成空。
+        FnbStorePolicy row = DataScopeContext.executeWithoutScope(() -> policies.current(entityNo, storeNo));
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
         try {
             ZoneId.of(row.getTimezone());

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -45,8 +46,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
-import javax.sql.DataSource;
-
 /**
  * Self-provisioning native CHANNEL integration on an explicitly disposable MySQL platform database
  * and independent Inventory database. Select food-embedded, food-commerce-embedded and
@@ -59,9 +58,10 @@ import javax.sql.DataSource;
  * This suite never calls real vendors.
  */
 @ActiveProfiles("commerce-mock")
+@Import(FoodNativeHost.class)
 @TestPropertySource(
         properties = {
-            "shop.seed.enabled=true",
+            "shop.seed.enabled=true", "shop.merchant.default-market=TW",
             "shop.commerce.enabled=true",
             "shop.commerce.migration=MIGRATE",
             "shop.food.commerce.source-validation.enabled=true",
@@ -72,9 +72,9 @@ import javax.sql.DataSource;
             "shop.commerce.mock.enabled=true",
             "shop.commerce.mock.bootstrap.enabled=true",
             "shop.commerce.mock.port=0",
-            "shop.commerce.mock.profile-no=MOCK_CN_VERTICAL",
-            "shop.commerce.mock.market=CN",
-            "shop.commerce.mock.identity-namespace=MOCK:CN",
+            "shop.commerce.mock.profile-no=MOCK_TW_VERTICAL",
+            "shop.commerce.mock.market=TW",
+            "shop.commerce.mock.identity-namespace=MOCK:TW",
             "shop.food.channel.enabled=true",
             "shop.food.commerce.fulfillment-events.enabled=true",
             "shop.services.internal-token=food-native-only",
@@ -84,8 +84,7 @@ import javax.sql.DataSource;
             "shop.food.recipe-publication-enabled=true",
             "shop.food.station-publication-enabled=true",
             "shop.inventory.stock-authority=INVENTORY",
-            "shop.outbox.sources.platform.mode=UNIFIED",
-            "shop.outbox.sources.inventory.mode=UNIFIED"
+            "shop.outbox.sources.platform.mode=UNIFIED"
         })
 class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
     private static final String MOCK_TOKEN =
@@ -103,6 +102,11 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
     @Autowired DiningChannelOrderService restaurant;
     @Autowired IndustryChannelOrderPort core;
     @Autowired InventoryDemandPlanPort inventory;
+
+    @DynamicPropertySource
+    static void inventoryService(DynamicPropertyRegistry registry) {
+        FoodInventoryService.bind(registry);
+    }
 
     @DynamicPropertySource
     static void mock(DynamicPropertyRegistry properties) {
@@ -135,18 +139,10 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
                                 .getName())
                 .isEqualTo(
                         "ai.neargo.shop.commerce.service.impl.ChannelOrderSourceEvidencePortImpl");
-        var independent = context.getBean("invDataSource", DataSource.class);
-        var original = sql.getDataSource();
-        assertThat(independent).isNotSameAs(original);
-        try (var inv = independent.getConnection();
-                var main = original.getConnection()) {
-            assertThat(inv.getCatalog()).isNotEqualTo(main.getCatalog());
-        } catch (java.sql.SQLException failure) {
-            throw new AssertionError(
-                    "Independent original Inventory database must be available", failure);
-        }
+        // 商城自己不连库存库，只经独立服务
+        assertThat(context.containsBean("invDataSource")).isFalse();
         assertThat(AopUtils.getTargetClass(inventory).getName())
-                .startsWith("ai.neargo.shop.inventory.");
+                .isEqualTo("ai.neargo.shop.invbridge.port.ServiceDemandPlanPort");
     }
 
     @Test
@@ -200,7 +196,7 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
             var fixture =
                     new FoodChannelVerticalFixture(
                             sql, json, FoodChannelMockEndpoint.of(context), provisioned.references(), MOCK_TOKEN);
-            var acl = context.getBean(ai.neargo.inventory.domain.service.InventoryAclService.class);
+            var acl = FoodInventoryService.get();
             if ("BUNDLE_MODIFIERS".equals(kind))
                 assertThat(acl.itemIdOfSku(provisioned.menu().skuNo())).isNull();
             accept(fixture, fixture.references.happyOrderNo(), false, "RECIPE_MATERIAL");
@@ -263,7 +259,7 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
             var originalBranch=plan.branches().stream().filter(b->b.leaves().contains(leaf)).findFirst().orElseThrow();
             String expectedMaterial=leaf.sourceSkuNo()==null && "FINISHED_SKU".equals(
                     ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts.sourceKind(originalBranch,leaf))
-                    ? context.getBean(ai.neargo.inventory.domain.service.InventoryAclService.class)
+                    ? FoodInventoryService.get()
                             .itemIdOfSku(leaf.itemRef()) : leaf.itemRef();
             assertThat(retained.itemRef()).isEqualTo(expectedMaterial);
             assertThat(retained.unit()).isEqualTo(leaf.unit());
@@ -456,8 +452,8 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
                                                 line.get("qty")))
                         .toList();
         host.post(
-                "/biz/x/food/batches/" + batch + ":confirm-packing",
-                java.util.Map.of("lines", lines, "reason", "Native channel packed"),
+                "/biz/x/food/batch/confirm-packing",
+                java.util.Map.of("batchNo", batch, "lines", lines, "reason", "Native channel packed"),
                 f.token,
                 key());
         String party =

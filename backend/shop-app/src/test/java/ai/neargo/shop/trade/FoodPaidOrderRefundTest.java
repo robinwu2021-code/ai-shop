@@ -53,6 +53,15 @@ class FoodPaidOrderRefundTest {
     @MockitoBean private PosActivitySaleMapper posFacts;
 
     @Test
+    @DisplayName("订单行带出来源批次：后付结帐单靠它认出是哪一批的菜")
+    void itemsCarryTheirSourceBatch() {
+        var o = paid("CNY", new long[] {701, 299}, new int[] {1, 2}, "CASH");
+        jdbc.update("UPDATE ord_item SET source_batch_no='BATCH-1' WHERE id=?", o.items().getFirst());
+        assertThat(refunds.items(E, S, o.so())).extracting(IndustryOrderRefundPort.Item::sourceBatchNo)
+                .containsExactly("BATCH-1", null);
+    }
+
+    @Test
     @DisplayName("退一道菜：退的就是这道菜的实付；同一请求键重发不多退；退完整张单转已退款")
     void refundsExactlyThePaidShareOfTheDish() {
         var o = paid("CNY", new long[] {701, 299}, new int[] {1, 2}, "CASH");

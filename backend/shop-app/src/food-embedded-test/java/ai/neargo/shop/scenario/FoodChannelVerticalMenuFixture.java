@@ -40,6 +40,9 @@ final class FoodChannelVerticalMenuFixture {
 
     final FoodNonPaymentNativeHttpIT original;
     final String token;
+    /** 不接渠道时菜单对哪些下单场景开放、商品支持哪些履约；先付整链换成堂食 */
+    List<Map<String, String>> contexts = List.of(Map.of("orderSource", "KIOSK", "fulfillment", "PICKUP"));
+    String fulfillments = "[\"CHANNEL_DELIVERY\",\"STORE_PICKUP\"]";
 
     FoodChannelVerticalMenuFixture(
             ApplicationContext context, JdbcTemplate sql, ObjectMapper json, int port) {
@@ -106,7 +109,7 @@ final class FoodChannelVerticalMenuFixture {
                                 sm.selectOne(
                                         new QueryWrapper<PrdSku>()
                                                 .eq("sku_no", "SK0001")
-                                                .eq("market", "CN"))),
+                                                .eq("market", "TW"))),
                         PrdSku.class);
         String tag = f.key().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
         goods.setId(null);
@@ -116,7 +119,7 @@ final class FoodChannelVerticalMenuFixture {
         goods.setTitle("native channel " + tag);
         goods.setSales(0);
         goods.setVersion(0L);
-        goods.setFulfillments("[\"CHANNEL_DELIVERY\",\"STORE_PICKUP\"]");
+        goods.setFulfillments(fulfillments);
         gm.insert(goods);
         sku.setId(null);
         sku.setSkuNo("VCS" + tag);
@@ -335,14 +338,10 @@ final class FoodChannelVerticalMenuFixture {
                                 "version",
                                 composed.path("menu").path("version").asLong(),
                                 "contexts",
-                                List.of(
-                                        external == null
-                                                ? Map.of(
-                                                        "orderSource",
-                                                        "KIOSK",
-                                                        "fulfillment",
-                                                        "PICKUP")
-                                                : Map.of(
+                                external == null
+                                        ? this.contexts
+                                        : List.of(
+                                                Map.of(
                                                         "orderSource",
                                                         "CHANNEL",
                                                         "fulfillment",
@@ -466,7 +465,9 @@ final class FoodChannelVerticalMenuFixture {
                                                 "sortNo",
                                                 0)),
                                 "goodsNos",
-                                List.of(f.sql.queryForObject("SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='CN'", String.class, root)),
+                                List.of(f.sql.queryForObject(
+                                        "SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
+                                        String.class, root)),
                                 "selectionRules",
                                 Map.of("mutexSets", List.of(), "requires", List.of())),
                         token);
@@ -594,7 +595,7 @@ final class FoodChannelVerticalMenuFixture {
                                 sm.selectOne(
                                         new QueryWrapper<PrdSku>()
                                                 .eq("sku_no", "SK0001")
-                                                .eq("market", "CN"))),
+                                                .eq("market", "TW"))),
                         PrdSku.class);
         String tag = f.key().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
         g.setId(null);

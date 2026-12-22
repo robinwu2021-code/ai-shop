@@ -21,6 +21,14 @@ if [[ -n "${FOOD_MYSQL_RUN_TAG:-}" ]]; then
   export FOOD_HOST_SMOKE_JDBC_URL="jdbc:mysql://127.0.0.1:3308/food_host_smoke_${FOOD_MYSQL_RUN_TAG}"
 fi
 export FOOD_HOST_SMOKE_DISPOSABLE=true
+# 宿主测试接真的库存服务：另起一个进程，用 ../inventory 打好的可执行包（那边先 mvn package）。
+if [[ -z "${FOOD_INVENTORY_SVC_JAR:-}" ]]; then
+  TASK_MAIN="$(cd "$(git -C "$TASK_ROOT" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
+  for TASK_JAR in "$TASK_MAIN"/../inventory/inventory-svc/target/inventory-svc-*-exec.jar; do
+    [[ -f "$TASK_JAR" ]] && FOOD_INVENTORY_SVC_JAR="$TASK_JAR"
+  done
+fi
+export FOOD_INVENTORY_SVC_JAR="${FOOD_INVENTORY_SVC_JAR:-}"
 TASK_TESTS="${1:-FoodEmbeddedStartupIT}"
 exec mvn -o -f "$TASK_ROOT/backend/pom.xml" \
   -Pfood-embedded,commerce-embedded,food-commerce-embedded,retail-commerce-embedded \

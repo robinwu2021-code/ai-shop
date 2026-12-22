@@ -62,6 +62,21 @@ class NoIdPathAliasFilterTest {
         assertEquals("/biz/member", out.request().getAttribute(NoIdPathAliasFilter.ORIGINAL_PATH));
     }
 
+    /** 有的端点见到多余参数就拒绝：拼进路径的编号不再列在参数表里；按名字单取仍取得到，范围核对靠它 */
+    @Test
+    void number_in_path_is_not_listed_as_a_parameter_any_more() throws Exception {
+        var req = new MockHttpServletRequest("GET", "/biz/store/context");
+        req.setQueryString("storeNo=S2&page=1");
+        req.setParameter("storeNo", "S2");
+        req.setParameter("page", "1");
+        var next = run(req).request();
+        assertEquals("/biz/stores/S2/context", next.getRequestURI());
+        assertEquals(java.util.Set.of("page"), next.getParameterMap().keySet());
+        assertEquals(List.of("page"), java.util.Collections.list(next.getParameterNames()));
+        assertEquals("page=1", next.getQueryString());
+        assertEquals("S2", next.getParameterValues("storeNo")[0]);
+    }
+
     @Test
     void write_takes_number_from_body_and_removes_it() throws Exception {
         var out = run(json("POST", "/biz/member-tag/merge", "{\"tagNo\":\"T9\",\"targetTagNo\":\"T1\"}"));

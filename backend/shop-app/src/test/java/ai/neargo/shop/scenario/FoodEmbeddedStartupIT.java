@@ -36,6 +36,13 @@ import org.springframework.test.context.DynamicPropertySource;
             "shop.pay.deployment=standalone",
             // 同 application-test.yml：网关登记要求 PAY 有地址；没有 near-pay 进程，支付由 support/FakeNearPay* 顶替
             "shop.services.targets.PAY=http://127.0.0.1:9",
+            // 商城只经库存服务（TDD-进销存独立服务与多业态 §2.36）：起宿主只需服务地址，端口照样装配，不连 <root>_inv。
+            // 写在这里而不是 @DynamicPropertySource：要真账的子类用后者换成真服务的地址
+            "shop.inventory.service.base-url=http://127.0.0.1:9",
+            "shop.inventory.service.app-key=food-smoke",
+            "shop.inventory.service.app-secret=food-smoke",
+            // 同 application-test.yml：登录桩回显 code 当 openid，场景靠它建会员；生产默认关
+            "shop.wx.enabled=true",
             "spring.sql.init.mode=never",
             // 主库迁移已从部署配置删除（2026-11-27）：主库按设计结构建，同 SHOP_TEST_DB=mysql 的测试（见 resetPrimary）
             "spring.flyway.enabled=false",
@@ -73,10 +80,6 @@ class FoodEmbeddedStartupIT {
         registry.add("shop.datasources.food-smoke-industry.username", () -> databaseUser());
         registry.add("shop.datasources.food-smoke-industry.password", () -> databasePassword());
         registry.add("shop.modules.industry.datasource", () -> "food-smoke-industry");
-        // 商城只经库存服务（TDD-进销存独立服务与多业态 §2.36）：起宿主只需服务地址，端口照样装配；不连 <root>_inv
-        registry.add("shop.inventory.service.base-url", () -> "http://127.0.0.1:9");
-        registry.add("shop.inventory.service.app-key", () -> "food-smoke");
-        registry.add("shop.inventory.service.app-secret", () -> "food-smoke");
     }
 
     /**
