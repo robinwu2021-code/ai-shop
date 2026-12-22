@@ -779,6 +779,8 @@ CREATE TABLE `ent_instance` (
   `used_at` datetime(3) DEFAULT NULL COMMENT '用完或最近一次使用时间',
   `rule_snapshot` json NULL COMMENT '已获得权益的完整规则与适用范围，发出后不随模板改变',
   `asset_seq` bigint DEFAULT NULL COMMENT '本卡券的记账序号，每记一笔流水递增',
+  `expiry_reminded_days` int DEFAULT NULL COMMENT '到期提醒：已提醒到哪一档（提前几天）；空为还没提醒过',
+  `expiry_remind_batch` varchar(32) DEFAULT NULL COMMENT '到期提醒：占了还没发完的批次号；发完清空',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -787,6 +789,7 @@ CREATE TABLE `ent_instance` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_instance_expiry` (`tenant_no`, `status`, `effective_until`, `id`),
+  KEY `ix_instance_remind_batch` (`tenant_no`, `expiry_remind_batch`),
   KEY `ix_wallet` (`tenant_no`, `user_no`, `kind`, `status`, `id`),
   UNIQUE KEY `uk_grant_unit` (`tenant_no`, `grant_no`, `unit_index`),
   UNIQUE KEY `uk_instance` (`tenant_no`, `instance_no`)

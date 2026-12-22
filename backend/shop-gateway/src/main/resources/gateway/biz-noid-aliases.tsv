@@ -600,14 +600,6 @@ GET	/mp/x/beauty/work-order	/mp/x/beauty/work-orders/{workOrderNo}
 GET	/biz/activity	/biz/activities/{activityNo}
 GET	/biz/activity/effect	/biz/activities/{activityNo}/effect
 POST	/biz/activity/publish	/biz/activities/{activityNo}/publish
-GET	/biz/brand/marketing/activities	/biz/management/brands/{brandNo}/marketing/activities
-GET	/biz/brand/marketing/commands	/biz/management/brands/{brandNo}/marketing/commands
-POST	/biz/brand/marketing/commands	/biz/management/brands/{brandNo}/marketing/commands
-GET	/biz/brand/marketing/context	/biz/management/brands/{brandNo}/marketing/context
-GET	/biz/brand/marketing/cost-rules	/biz/management/brands/{brandNo}/marketing/cost-rules
-GET	/biz/brand/marketing/cost-statements	/biz/management/brands/{brandNo}/marketing/cost-statements
-GET	/biz/brand/marketing/coupon-issues	/biz/management/brands/{brandNo}/marketing/coupon-issues
-GET	/biz/brand/marketing/coupons	/biz/management/brands/{brandNo}/marketing/coupons
 GET	/biz/coupon	/biz/coupons/{couponNo}
 GET	/biz/coupon-redeem	/biz/coupon-redeem/{redeemCode}
 GET	/biz/group	/biz/group/{groupNo}

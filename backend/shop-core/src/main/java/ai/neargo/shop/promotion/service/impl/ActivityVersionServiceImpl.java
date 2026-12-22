@@ -83,8 +83,6 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     private final ObjectProvider<ActivityCapabilityEvidence> evidence;
     private final ObjectMapper json;
     private final MarketingCurrency currencies;
-    /** 品牌活动连着品牌分摊规则，两边入参都还固定人民币，随品牌券迁移一起改 */
-    private static final String BRAND_CURRENCY = "CNY";
     /** 档位可用范围的写法 → 范围表的种类 */
     private static final Map<String, String> TIER_SCOPE_KINDS =
             Map.of("ALL", "ALL", "STORES", "STORE", "GOODS", "GOODS", "CATEGORIES", "CATEGORY");
@@ -315,7 +313,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
 
     private void requireReady(ActivityActor actor, UnifiedActivityDefinition d) {
         var preset = preset(d);
-        String currency = actor.brandNo() == null ? currencies.of(actor.entityNo()) : BRAND_CURRENCY;
+        String currency = currencies.of(actor.entityNo());
         if (!new ActivityPresetExecutionPolicy().missing(actor, d, currency).isEmpty()) {
             throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
         }

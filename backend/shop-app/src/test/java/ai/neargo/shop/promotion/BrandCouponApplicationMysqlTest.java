@@ -29,6 +29,7 @@ import ai.neargo.shop.merchantbridge.impl.BrandCouponApplicationServiceImpl;
 import ai.neargo.shop.promotion.port.BrandCouponSourcePortImpl;
 import ai.neargo.shop.promotion.service.BrandCouponService;
 import ai.neargo.shop.promotion.service.impl.BrandCouponServiceImpl;
+import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
 import ai.neargo.shop.spi.entitlement.EntitlementIssueAudiencePort.AudienceSnapshot;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
@@ -82,6 +83,20 @@ class BrandCouponApplicationMysqlTest {
                     .isInstanceOf(BizException.class);
             assertThatThrownBy(() -> f.app.getResult(new ActivityActor("MAIN", "E1", "A2", null, "M1", "B1"),
                     "CREATE")).isInstanceOf(BizException.class);
+        }
+    }
+
+    @Test
+    void currencyFollowsTheIssuerMarketAndLegacyCnySourcesStayReadable() throws Exception {
+        try (var f = new Fixture()) {
+            String id = (String) f.app.execute(ACTOR, "saveCoupon", f.save(), "CREATE").get("id");
+            assertThat(f.core.get(ACTOR, id).snapshot().coupon().currency()).isEqualTo("TWD");
+            assertThat(f.core.get(ACTOR, id).snapshot().definition().currency()).isEqualTo("TWD");
+            f.jdbc.update("UPDATE pmt_brand_coupon_source SET source_json="
+                    + "REPLACE(REPLACE(source_json,'\"TWD\"','\"CNY\"'),'{\"coupon\":{',"
+                    + "'{\"coupon\":{\"type\":\"cashCoupon\",\"status\":\"draft\",')");
+            assertThat(f.app.detail(ACTOR, id)).containsEntry("currency", "CNY").containsEntry("currencyScale", 2);
+            assertThat(f.core.get(ACTOR, id).snapshot().definition().currency()).isEqualTo("CNY");
         }
     }
 
@@ -140,7 +155,7 @@ class BrandCouponApplicationMysqlTest {
             clearInvocations(f.templates, f.batches);
             assertThat(f.app.getResult(ACTOR, "ISSUE")).containsEntry("state", "PENDING");
             assertThat(f.app.issues(ACTOR)).singleElement().satisfies(row -> {
-                assertThat(row).containsEntry("state", "PENDING").containsEntry("currency", "CNY")
+                assertThat(row).containsEntry("state", "PENDING").containsEntry("currency", "TWD")
                         .containsEntry("currencyScale", 2).containsEntry("audienceLabel", "ALL")
                         .containsEntry("issued", null).containsEntry("skipped", null);
                 assertThat(Instant.parse((String) row.get("createdAt"))).isBeforeOrEqualTo(Instant.now());
@@ -255,7 +270,9 @@ class BrandCouponApplicationMysqlTest {
                 var audienceService = new BrandAudienceSnapshotServiceImpl(db, identityPort, users, brands, json);
                 var audiences = new BrandAudienceSnapshotPortImpl(audienceService);
                 var costs = mock(BrandPromotionCostService.class);
-                core = new BrandCouponServiceImpl(db, brands, audiences, costs, json);
+                var currencies = mock(MarketingCurrency.class);
+                when(currencies.of("E1")).thenReturn("TWD");
+                core = new BrandCouponServiceImpl(db, brands, audiences, costs, json, currencies);
                 port = new BrandCouponSourcePortImpl(core, audiences, brands, json);
                 app = new BrandCouponApplicationServiceImpl(core, audiences, costs, templates, batches);
                 paymentTransport();
@@ -336,9 +353,8 @@ class BrandCouponApplicationMysqlTest {
         }
 
         private Map<String, Object> save() {
-            return Map.ofEntries(Map.entry("name", "品牌减免券"), Map.entry("type", "cashCoupon"),
-                    Map.entry("status", "draft"), Map.entry("storeIds", List.of("S1", "S2")),
-                    Map.entry("currency", "CNY"), Map.entry("currencyScale", 2), Map.entry("faceValueMinor", 500L),
+            return Map.ofEntries(Map.entry("name", "品牌减免券"), Map.entry("storeIds", List.of("S1", "S2")),
+                    Map.entry("faceValueMinor", 500L),
                     Map.entry("thresholdMinor", 1000L), Map.entry("validDays", 30), Map.entry("limit", 100L),
                     Map.entry("perPerson", 1));
         }

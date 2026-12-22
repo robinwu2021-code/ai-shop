@@ -16,6 +16,7 @@ import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.SaveRule;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.StatementView;
 import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
+import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.spi.entitlement.EntitlementUseFactsPort.UseFact;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
 import ai.neargo.shop.spi.trade.RefundQuantityFactsPort;
@@ -48,10 +49,11 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
     private final ActivityCommandDeduplicator commands;
     private final ObjectMapper json;
     private final RefundQuantityFactsPort refunds;
+    private final MarketingCurrency currencies;
 
     public BrandPromotionCostServiceImpl(@Qualifier("transactionManager") PlatformTransactionManager manager,
             BrandPromotionScopePort organization, ActivityCommandDeduplicator commands, ObjectMapper json,
-            RefundQuantityFactsPort refunds) {
+            RefundQuantityFactsPort refunds, MarketingCurrency currencies) {
         if (!(manager instanceof DataSourceTransactionManager data)) {
             throw new IllegalStateException("Core JDBC transaction required");
         }
@@ -60,6 +62,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         this.commands = commands;
         this.json = json;
         this.refunds = refunds;
+        this.currencies = currencies;
     }
 
     @Override @Transactional
@@ -70,8 +73,8 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
             db.update("INSERT INTO pmt_brand_cost_rule(tenant_no,management_no,brand_no,issuer_entity_no,"
                     + "rule_version_no,title,currency,headquarters_bp,store_bp,status,revision,created_at,created_by) "
                     + "VALUES(?,?,?,?,?,?,?,?,?,'DRAFT',0,?,?)", actor.tenantNo(), actor.managementNo(), actor.brandNo(),
-                    actor.entityNo(), no, request.title(), request.currency(), request.headquartersBasisPoints(),
-                    request.storeBasisPoints(), now(), actor.actorNo());
+                    actor.entityNo(), no, request.title(), currencies.of(actor.entityNo()),
+                    request.headquartersBasisPoints(), request.storeBasisPoints(), now(), actor.actorNo());
             return rule(actor, no, false);
         });
     }
@@ -82,7 +85,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         return commands.execute(actor, "BRAND_COST_RULE_PUBLISH", key, payload(actor, List.of(no, revision)), no,
                 RuleView.class, () -> {
                     var row = rule(actor, no, true);
-                    if (!"DRAFT".equals(row.status()) || row.revision() != revision || !"CNY".equals(row.currency())) conflict();
+                    if (!"DRAFT".equals(row.status()) || row.revision() != revision) conflict();
                     changed(db.update("UPDATE pmt_brand_cost_rule SET status='PUBLISHED',revision=revision+1,"
                             + "published_at=? WHERE tenant_no=? AND rule_version_no=? AND revision=? AND status='DRAFT'",
                             now(), actor.tenantNo(), no, revision));
@@ -100,7 +103,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
     @Override public void validate(ActivityActor actor, String no, List<String> stores) {
         var brand = scope(actor);
         var rule = rule(actor, no, false);
-        if (!"PUBLISHED".equals(rule.status()) || !"CNY".equals(rule.currency()) || stores.isEmpty()
+        if (!"PUBLISHED".equals(rule.status()) || stores.isEmpty()
                 || stores.stream().distinct().count() != stores.size()
                 || actor.allowedStores() == null || !actor.allowedStores().containsAll(stores)
                 || !brand.stores().stream().map(BrandPromotionScopePort.Store::storeNo).toList().containsAll(stores)) {
@@ -131,7 +134,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         db.update("INSERT INTO pmt_brand_cost_snapshot(tenant_no,management_no,brand_no,issuer_entity_no,resource_type,"
                 + "resource_no,resource_version,rule_version_no,currency,headquarters_bp,store_bp,stores_json,"
                 + "snapshot_hash,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id", actor.tenantNo(), actor.managementNo(),
-                actor.brandNo(), actor.entityNo(), type, resource, version, no, rule.currency(),
+                actor.brandNo(), actor.entityNo(), type, resource, version, no, currencies.of(actor.entityNo()),
                 rule.headquartersBasisPoints(), rule.storeBasisPoints(), serialized,
                 ActivityCommandDeduplicator.hash(json.writeValueAsString(List.of(type, resource, version, rule, fixed))), now());
         var stored=snapshots(actor.tenantNo(),type,version).getFirst();
@@ -201,8 +204,8 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
             String entity, String store, long amount, List<Line> basis, Map<String,Object> snapshot) {
         if (!frozenStores(snapshot).contains(new Store(store, entity)) || amount <= 0
                 || basis.stream().mapToLong(Line::costMinor).reduce(0, Math::addExact) != amount) conflict();
-        var orderRows=orderFacts(tenant,order);
-        if(orderRows.size()!=1 || !text(snapshot,"currency").equals(text(orderRows.getFirst(),"currency")))conflict();
+        // 不拿快照的币种和订单比：旧活动标 CNY、卖的是 TWD 订单。出账时按订单币种分开
+        if(orderFacts(tenant,order).size()!=1)conflict();
         String content = json.writeValueAsString(Arrays.asList(type,no,version,order,sub,entity,store,amount,basis));
         String hash = ActivityCommandDeduplicator.hash(content);
         db.update("INSERT INTO pmt_brand_cost_source(tenant_no,source_type,source_no,resource_version,order_no,"
@@ -225,7 +228,8 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                     // The rule row serializes all statement generation for this brand and expense scope.
                     db.queryForList("SELECT id FROM pmt_brand_cost_rule WHERE tenant_no=? AND management_no=? "
                             + "AND brand_no=? AND issuer_entity_no=? ORDER BY id FOR UPDATE", owner(actor));
-                    var facts = available(actor,expense,request.currency(),request.throughAt());
+                    String currency = request.currency()==null ? currencies.of(actor.entityNo()) : request.currency();
+                    var facts = available(actor,expense,currency,request.throughAt());
                     if (facts.isEmpty()) conflict();
                     long total=0,hq=0,store=0;
                     for (var fact:facts) { total=Math.addExact(total,value(fact,"amount_minor"));
@@ -235,7 +239,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                             + "expense_entity_no,statement_no,currency,through_at,status,revision,total_minor,"
                             + "headquarters_minor,store_minor,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,'DRAFT',0,?,?,?,?,?)",
                             actor.tenantNo(),actor.managementNo(),actor.brandNo(),actor.entityNo(),expense,no,
-                            request.currency(),Timestamp.from(request.throughAt()),total,hq,store,now(),actor.actorNo());
+                            currency,Timestamp.from(request.throughAt()),total,hq,store,now(),actor.actorNo());
                     for(var fact:facts) changed(db.update("UPDATE pmt_brand_cost_fact SET statement_no=? WHERE id=? "
                             + "AND tenant_no=? AND statement_no IS NULL",no,value(fact,"id"),actor.tenantNo()));
                     return get(actor,expense,no);
@@ -262,8 +266,9 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                 + "AND s.source_type=f.source_type AND s.source_no=f.source_no JOIN pmt_brand_cost_snapshot p "
                 + "ON p.tenant_no=s.tenant_no AND p.resource_type=s.source_type AND p.resource_version=s.resource_version "
                 + "WHERE f.tenant_no=? AND f.statement_no=? AND f.expense_entity_no=? "
-                + "AND p.management_no=? AND p.brand_no=? AND p.issuer_entity_no=? AND p.currency=? ORDER BY f.id",
-                actor.tenantNo(),no,expense,actor.managementNo(),actor.brandNo(),actor.entityNo(),text(row,"currency")).stream().map(r -> new FactView("PCF"+value(r,"id"),text(r,"source_type"),
+                + "AND p.management_no=? AND p.brand_no=? AND p.issuer_entity_no=? ORDER BY f.id",
+                actor.tenantNo(),no,expense,actor.managementNo(),actor.brandNo(),actor.entityNo())
+                .stream().map(r -> new FactView("PCF"+value(r,"id"),text(r,"source_type"),
                         text(r,"source_no"),text(r,"event_no"),text(r,"event_kind"),text(r,"resource_version"),
                         text(r,"order_no"),text(r,"store_no"),text(r,"consumer_entity_no"),text(r,"rule_version_no"),
                         value(r,"amount_minor"),value(r,"headquarters_minor"),value(r,"store_minor"),time(r,"occurred_at")))
@@ -312,7 +317,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
 
     private void synchronize(ActivityActor actor,Instant through) {
         var args=owner(actor);
-        var sources=db.queryForList("SELECT s.*,p.issuer_entity_no,p.currency,p.headquarters_bp,p.store_bp "
+        var sources=db.queryForList("SELECT s.*,p.issuer_entity_no,p.headquarters_bp,p.store_bp "
                 + "FROM pmt_brand_cost_source s JOIN pmt_brand_cost_snapshot p ON p.tenant_no=s.tenant_no "
                 + "AND p.resource_type=s.source_type AND p.resource_version=s.resource_version WHERE p.tenant_no=? "
                 + "AND p.management_no=? AND p.brand_no=? AND p.issuer_entity_no=? ORDER BY s.id FOR UPDATE",args);
@@ -377,13 +382,18 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                 + "ON DUPLICATE KEY UPDATE id=id",text(s,"tenant_no"),text(s,"source_type"),text(s,"source_no"),
                 event,kind,entity,shares.totalMinor(),shares.headquartersMinor(),shares.storeMinor(),Timestamp.from(at));
     }
+    /** 还没进账单的分摊明细，只取付款币种是 {@code currency} 的订单 */
     private List<Map<String,Object>> available(ActivityActor a,String expense,String currency,Instant through) {
-        return db.queryForList("SELECT f.* FROM pmt_brand_cost_fact f JOIN pmt_brand_cost_source s ON s.tenant_no=f.tenant_no "
+        var facts=db.queryForList("SELECT f.*,s.order_no FROM pmt_brand_cost_fact f "
+                + "JOIN pmt_brand_cost_source s ON s.tenant_no=f.tenant_no "
                 + "AND s.source_type=f.source_type AND s.source_no=f.source_no JOIN pmt_brand_cost_snapshot p "
                 + "ON p.tenant_no=s.tenant_no AND p.resource_type=s.source_type AND p.resource_version=s.resource_version "
                 + "WHERE p.tenant_no=? AND p.management_no=? AND p.brand_no=? AND p.issuer_entity_no=? "
-                + "AND f.expense_entity_no=? AND p.currency=? AND f.statement_no IS NULL AND f.occurred_at<=? ORDER BY f.id",
-                a.tenantNo(),a.managementNo(),a.brandNo(),a.entityNo(),expense,currency,Timestamp.from(through));
+                + "AND f.expense_entity_no=? AND f.statement_no IS NULL AND f.occurred_at<=? ORDER BY f.id",
+                a.tenantNo(),a.managementNo(),a.brandNo(),a.entityNo(),expense,Timestamp.from(through));
+        var paidIn=new HashMap<String,String>();
+        return facts.stream().filter(f->currency.equals(paidIn.computeIfAbsent(text(f,"order_no"),
+                order->text(orderFacts(a.tenantNo(),order).getFirst(),"currency")))).toList();
     }
     private BrandPromotionScopePort.Brand scope(ActivityActor a) {
         if(a.brandNo()==null || a.managementNo()==null)throw BizException.of(ErrorCode.FORBIDDEN);

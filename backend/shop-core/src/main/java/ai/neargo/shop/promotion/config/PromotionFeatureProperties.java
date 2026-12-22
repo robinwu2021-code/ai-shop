@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.config;
 
+import java.util.List;
 import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
@@ -14,6 +15,7 @@ public class PromotionFeatureProperties {
     private final Presets presets = new Presets();
     private final Toggle activity = new Toggle();
     private final DraftScope draftScope = new DraftScope();
+    private final CouponExpiryReminder couponExpiryReminder = new CouponExpiryReminder();
 
     @Getter
     @Setter
@@ -30,6 +32,13 @@ public class PromotionFeatureProperties {
     @Setter
     public static class Presets extends Toggle {
         private Set<String> enabledCodes = Set.of();
+    }
+
+    /** 券到期前提醒会员。顾客侧还没有消息页，默认关闭；{@code daysBefore} 是提前几天，可配多档 */
+    @Getter
+    @Setter
+    public static class CouponExpiryReminder extends Toggle {
+        private List<Integer> daysBefore = List.of(3);
     }
 
     /** A missing property is deliberately closed, including in embedded development deployments. */

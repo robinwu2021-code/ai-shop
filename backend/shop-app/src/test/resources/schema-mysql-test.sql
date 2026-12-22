@@ -26471,6 +26471,10 @@ ALTER TABLE sys_role ADD CONSTRAINT ck_sys_role_not_biz CHECK (end_code <> 'BIZ'
 $$
 ALTER TABLE sys_role_point ADD CONSTRAINT ck_sys_role_point_not_biz CHECK (end_code <> 'BIZ')
 $$
+ALTER TABLE ent_instance ADD COLUMN expiry_reminded_days INT DEFAULT NULL
+$$
+ALTER TABLE ent_instance ADD COLUMN expiry_remind_batch VARCHAR(32) DEFAULT NULL
+$$
 INSERT INTO sys_function (function_code, name, end_code, icon, href, sort, enabled, tenant_no, created_at, updated_at)
 SELECT 'BIZ_ROLE_PERMS', 'B 端角色权限点', 'BIZ', NULL, NULL, 0, 1, 'MAIN', NOW(), NOW() FROM (SELECT 1 AS x) d
  WHERE NOT EXISTS (SELECT 1 FROM sys_function f WHERE f.end_code = 'BIZ' AND f.function_code = 'BIZ_ROLE_PERMS')

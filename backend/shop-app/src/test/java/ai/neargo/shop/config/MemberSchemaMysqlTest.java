@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-/** 会员营销库迁移（任务清单 库-01）：空库建出 41 张表；已有表的存量库 V1 只记基线、数据不动，V2 起照常执行。 */
+/** 会员营销库（任务清单 库-01）：空库从 V1 建出 41 张表再跑后续迁移；存量库 V1 只记基线，只跑后续迁移、数据不动。 */
 class MemberSchemaMysqlTest {
 
     @Test
@@ -41,9 +41,13 @@ class MemberSchemaMysqlTest {
             old.execute("CREATE TABLE mbr_member (id bigint PRIMARY KEY, member_no varchar(32))");
             old.execute("CREATE TABLE mbr_tag (id bigint PRIMARY KEY, merged_into varchar(64))");
             old.update("INSERT INTO mbr_member VALUES (1, 'KEEP')");
+            old.execute("CREATE TABLE ent_instance (id bigint PRIMARY KEY, tenant_no varchar(32), asset_seq bigint)");
             assertThat(MemberSchemaConfig.migrate(oldDs)).as("V1 不执行，只跑后面的增量").isEqualTo(all - 1);
             assertThat(autoIdleDays(root, existing)).isOne();
-            assertThat(tables(root, existing)).as("原来两张加历史表").isEqualTo(3);
+            assertThat(tables(root, existing)).as("原来三张加历史表").isEqualTo(4);
+            assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? "
+                    + "AND column_name IN ('expiry_reminded_days', 'expiry_remind_batch')", Integer.class, existing))
+                    .isEqualTo(2);
             assertThat(old.queryForObject("SELECT member_no FROM mbr_member", String.class)).isEqualTo("KEEP");
             assertThat(old.queryForObject("SELECT type FROM " + MemberSchemaConfig.HISTORY_TABLE + " WHERE version = '1'",
                     String.class)).isEqualTo("BASELINE");

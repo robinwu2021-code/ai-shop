@@ -10,6 +10,7 @@ import ai.neargo.shop.common.jdbc.JdbcTransactionStore;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostService;
 import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Completion;
+import ai.neargo.shop.promotion.dto.BrandCouponModels.CouponTerms;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Intent;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.SaveCoupon;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Source;
@@ -27,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,15 +48,18 @@ public class BrandCouponServiceImpl implements BrandCouponService {
     private final BrandAudienceSnapshotPort audiences;
     private final BrandPromotionCostService costs;
     private final ObjectMapper json;
+    private final MarketingCurrency currencies;
 
     public BrandCouponServiceImpl(@Qualifier("jdbcTransactionStore") JdbcTransactionStore db,
                                   BrandPromotionScopePort brands, BrandAudienceSnapshotPort audiences,
-                                  BrandPromotionCostService costs, ObjectMapper json) {
+                                  BrandPromotionCostService costs, ObjectMapper json,
+                                  MarketingCurrency currencies) {
         this.db = db;
         this.brands = brands;
         this.audiences = audiences;
         this.costs = costs;
         this.json = json;
+        this.currencies = currencies;
     }
 
     @Override
@@ -168,7 +173,11 @@ public class BrandCouponServiceImpl implements BrandCouponService {
                     .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)));
         }
         String no = BizKey.next(BizKey.PROMO_COUPON);
-        var definition = new EntitlementDefinition(coupon.name(), "ORDER_COUPON", "MERCHANT", coupon.currency(),
+        String currency = currencies.of(actor.entityNo());
+        var terms = new CouponTerms(coupon.name(), coupon.storeIds(), currency,
+                Currency.getInstance(currency).getDefaultFractionDigits(), coupon.faceValueMinor(),
+                coupon.thresholdMinor(), coupon.validDays(), coupon.limit(), coupon.perPerson());
+        var definition = new EntitlementDefinition(coupon.name(), "ORDER_COUPON", "MERCHANT", currency,
                 "CASH", coupon.faceValueMinor(), null, null, coupon.thresholdMinor(), null, "COUNT", 1, null,
                 new Validity("RELATIVE", null, null, coupon.validDays(), "GRANTED", "ROLLING_DAYS", "Asia/Shanghai"),
                 new RedemptionScope("BRAND_STORES", List.of(no)), List.of("TARGETED"));
@@ -180,7 +189,7 @@ public class BrandCouponServiceImpl implements BrandCouponService {
         row.put("actor_no", actor.actorNo());
         row.put("status", "DRAFT");
         row.put("definition_hash", ActivityCommandDeduplicator.hash(db.encode(definition)));
-        row.put("source_json", db.encode(new SourceSnapshot(coupon, definition, stores)));
+        row.put("source_json", db.encode(new SourceSnapshot(terms, definition, stores)));
         db.insert("pmt_brand_coupon_source", row);
         return source(row);
     }
