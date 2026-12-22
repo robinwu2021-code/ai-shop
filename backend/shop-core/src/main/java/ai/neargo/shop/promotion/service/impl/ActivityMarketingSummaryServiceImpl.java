@@ -5,7 +5,6 @@ import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.dto.ActivityActor;
-import ai.neargo.shop.promotion.mapper.PmtEffectProjectionMapper;
 import ai.neargo.shop.promotion.service.ActivityMarketingSummaryService;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import java.time.Duration;
@@ -20,12 +19,14 @@ import org.springframework.stereotype.Service;
 /** Store-limited staff cannot discover another store's amounts through merchant-wide totals. */
 @Service
 public class ActivityMarketingSummaryServiceImpl implements ActivityMarketingSummaryService {
-    private final PmtEffectProjectionMapper effects;
+    private static final String ORDER_DISCOUNT = "ORDER_DISCOUNT";
+    private static final String COUPON_DISCOUNT = "COUPON_DISCOUNT";
+    private static final String RIGHTS_USED = "RIGHTS_USED";
+
     private final EntUsageMapper usages;
     private final MerchantScopeFactsPort merchants;
-    public ActivityMarketingSummaryServiceImpl(PmtEffectProjectionMapper effects, EntUsageMapper usages,
-            MerchantScopeFactsPort merchants) {
-        this.effects = effects; this.usages = usages; this.merchants = merchants;
+    public ActivityMarketingSummaryServiceImpl(EntUsageMapper usages, MerchantScopeFactsPort merchants) {
+        this.usages = usages; this.merchants = merchants;
     }
     @Override public Summary summarize(ActivityActor actor, String storeNo, String activityNo, Instant from, Instant to) {
         if (from == null || to == null || !to.isAfter(from) || Duration.between(from, to).toDays() > 366) {
@@ -41,16 +42,28 @@ public class ActivityMarketingSummaryServiceImpl implements ActivityMarketingSum
         }
         if (stores != null && stores.isEmpty()) return new Summary(from, to, List.of());
         List<String> within = stores;
-        // 订单优惠直接从使用记录汇总；支付侧的效果仍看投影
-        List<Metric> metrics = new ArrayList<>(DataScopeContext.executeWithoutScope(() -> usages.activityDiscounts(
-                actor.tenantNo(), actor.entityNo(), within, activityNo,
-                LocalDateTime.ofInstant(from, ZoneOffset.UTC), LocalDateTime.ofInstant(to, ZoneOffset.UTC))).stream()
-                .map(row -> new Metric("ORDER_DISCOUNT", row.currency(), row.amountMinor(), row.orders())).toList());
-        metrics.addAll(effects.paySummary(actor.tenantNo(),actor.entityNo(),stores,activityNo,
-                LocalDateTime.ofInstant(from,ZoneOffset.UTC),LocalDateTime.ofInstant(to,ZoneOffset.UTC)).stream()
-                .map(row -> new Metric(row.effectKind(),row.currency(),
-                        row.amountMinor()==null?null:row.amountMinor().longValueExact(),row.events(),
-                        row.units()==null?null:row.units().longValueExact())).toList());
-        return new Summary(from, to, metrics);
+        LocalDateTime start = LocalDateTime.ofInstant(from, ZoneOffset.UTC);
+        LocalDateTime end = LocalDateTime.ofInstant(to, ZoneOffset.UTC);
+        return DataScopeContext.executeWithoutScope(() -> {
+            List<Metric> metrics = new ArrayList<>();
+            for (var row : usages.activityDiscounts(
+                    actor.tenantNo(), actor.entityNo(), within, activityNo, start, end)) {
+                metrics.add(new Metric(ORDER_DISCOUNT, row.currency(), row.amountMinor(), row.orders()));
+            }
+            long units = 0;
+            long uses = 0;
+            for (var row : usages.activityCoupons(
+                    actor.tenantNo(), actor.entityNo(), within, activityNo, start, end)) {
+                if (row.discounts() > 0) {
+                    metrics.add(new Metric(COUPON_DISCOUNT, row.currency(), row.amountMinor(), row.discounts()));
+                }
+                units += row.units();
+                uses += row.uses();
+            }
+            if (uses > 0) {
+                metrics.add(new Metric(RIGHTS_USED, null, null, uses, units));
+            }
+            return new Summary(from, to, metrics);
+        });
     }
 }

@@ -126,15 +126,13 @@ class EntitlementContractTest {
     }
 
     @Test
-    void scopedQueriesRejectUnboundedPagesAndKeepServiceDay() {
-        var query = new EntitlementQueryPort.AssetQuery("u1", "m1", AssetKind.PAID_CARD, null, "cursor1", 20);
-        roundTrip(query, EntitlementQueryPort.AssetQuery.class);
-        assertThatThrownBy(() -> new EntitlementQueryPort.AssetQuery("u1", "m1", null, null, null, 101))
+    void cursorPagesAreBounded() {
+        EntitlementQueryPort.checkPage("cursor1", 50);
+        EntitlementQueryPort.checkPage(null, 1);
+        assertThatThrownBy(() -> EntitlementQueryPort.checkPage(null, 51))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new EntitlementQueryPort.AssetQuery("u1", "m1", null, null, null, 51))
+        assertThatThrownBy(() -> EntitlementQueryPort.checkPage(" ", 20))
                 .isInstanceOf(IllegalArgumentException.class);
-        var day = new EntitlementQueryPort.AllowanceQuery("u1", "m1", "card1", LocalDate.of(2026, 10, 18));
-        roundTrip(day, EntitlementQueryPort.AllowanceQuery.class);
     }
 
     @Test

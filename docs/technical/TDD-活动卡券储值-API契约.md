@@ -2,6 +2,8 @@
 
 > 2026-10-20 门店版实施修订：余额BalanceQuery必须指定storeNo；/biz/stored-value/accounts返回本店余额，不再返回商家共用余额。独立方案及plan-recharges增量接口按门店开发TDD §1.3实施，旧活动充值保持请求兼容。 详见[TDD-独立储值方案与B端接入](./TDD-独立储值方案与B端接入.md)。
 
+> 2026-12-22：39 个没有调用方的权益接口已删除（模板、批量发放、查询、核销、领取、券码、异常、对账、冻结、权益试算、卡商品绑定），接口表里已去掉对应行。下文提到这些接口的说明只作历史记录，清单见[权益接口下线](./TDD-会员营销通用能力-权益接口下线.md)。
+
 状态：Java后端首期范围已按实现验收；生产切换与前端页面后置 · 2026-10-20
 
 执行状态与先后顺序见[Java后端独立任务表](./任务表-活动卡券储值-Java后端.md)，已实现目录内核直接复用，其余目标设计不视为已完成。
@@ -29,7 +31,6 @@ HTTP入口在shop-app，core/pay列指业务所有者与事务。C用户从登�
 | C04 | POST | /biz/activities | model=unified + ActivityDraft | ActivityView | biz:campaign | 沿用保存；只可修改草稿 |
 | C05 | POST | /biz/activities/{activityNo}/publish | PublishCommand | ActivityVersionView | biz:campaign | 新增显式发布/规则版本 |
 | C06 | PUT | /biz/activities/{activityNo}/status | model=unified + StatusCommand | ActivityView | biz:campaign | 沿用，暂停/结束不撤销参与 |
-| C07 | POST | /biz/card-product-bindings | ProductEntitlementBinding | BindingView | biz:goods | 引用已发布pay模板，商品售价仍由商品API保存 |
 | C08 | POST | /biz/member-code/resolve | MemberResolveCommand | CustomerReference | biz:customer | 统一会员域接入契约，若已有等价URL则复用 |
 | C09 | POST | /mp/orders/{orderNo}/entitlement-authorizations | {orderRevision,quoteRef,selectionDigest,requestKey} | {authorizationRef,status,expiresAt} | 登录本人 | 只确认服务端预存的可信pay报价意图；同键原样重放，改价/改选/过期拒绝 |
 | C10a | GET | /biz/activities/{activityNo}/effect | storeNo,from,through,zone | POS 每币种每日与窗口 N/R/D/M 和五指标 | biz:campaign | 完成付款按门店营业日归属，成功退款回到原单，历史来源不足返回 covered=false |
@@ -40,25 +41,6 @@ HTTP入口在shop-app，core/pay列指业务所有者与事务。C用户从登�
 
 | ID | 方法 | 路径 | query或body | 业务响应 | 权限 | 说明 |
 |---|---|---|---|---|---|---|
-| P01 | GET | /biz/entitlement-templates | kind?,status?,page,size | Page<TemplateView> | pay:ent:template:read | pay模板含券/兑换/付费卡 |
-| P02 | POST | /biz/entitlement-templates | TemplateDraft | TemplateView | pay:ent:template:write | 创建草稿 |
-| P03 | PUT | /biz/entitlement-templates/{templateNo}/draft | TemplateDraft + expectedRevision | TemplateView | pay:ent:template:write | 只改草稿，新版不改旧实例 |
-| P04 | POST | /biz/entitlement-templates/{templateNo}/publish | PublishCommand | TemplateVersionView | pay:ent:template:publish | 发布时校验使用模型和来源 |
-| P05 | PUT | /biz/entitlement-templates/{templateNo}/status | StatusCommand | TemplateView | pay:ent:template:publish | 停发不撤销已发实例 |
-| P06 | PUT | /biz/entitlement-templates/{templateNo}/issue-policy | IssuePolicyCommand | IssuePolicyView | pay:ent:issue:manage | 不能低于占用+已用 |
-| P07 | POST | /biz/entitlement-issue-batches | IssueBatchCommand | IssueBatchView | pay:ent:issue | 异步结果，不假称全部成功 |
-| P08 | GET | /biz/entitlement-issue-batches/{batchNo} | 无 | IssueBatchView | pay:ent:read | 含逐项跳过/失败原因 |
-| P09 | GET | /mp/entitlements | kind?,status?,cursor?,size | CursorPage<EntitlementItem> | 登录本人 | 本人卡券/次卡/月卡 |
-| P10 | GET | /mp/entitlements/{instanceNo} | entityNo? | EntitlementDetail | 登录本人 | 余次/期限/范围，已过期保留 |
-| P11 | POST | /mp/entitlement-claims | BenefitClaimCommand | ClaimReceipt | 登录本人 | 模板CENTER或活动资格，不任意领付费卡 |
-| P11a | GET | /mp/entitlement-claims/{intentNo} | 无 | ClaimReceipt | 登录本人 | 查询原领取意图及结果，不隐式重新发行 |
-| P12 | POST | /biz/entitlement-uses/preview | UsePreviewCommand | UsePreview | pay:ent:use | 先看后核，检查可用状态 |
-| P13 | POST | /biz/entitlement-uses | UseSubmitCommand | OperationView | pay:ent:use | 受控核销，由应用协调源授权，不裸露commit |
-| P14 | GET | /biz/entitlement-uses/{operationNo} | 无 | OperationView | pay:ent:read | 未知状态查原操作，不重新扣 |
-| P14a | POST | /biz/entitlement-uses/{operationNo}/cancel | reason + Idempotency-Key | OperationView | pay:ent:use | 原经办人和门店校验，只取消未完成意图，不是退款 |
-| P15 | POST | /mp/entitlement-quotes | QuoteRequest | QuoteView | 登录本人 | 可信订单draftRef，只试算 |
-| P16 | POST | /mp/entitlements/{instanceNo}/activation-quotes | 无 | ActivationQuote | 登录本人 | 查询起算效果，不任意提前激活 |
-| P17 | GET | /mp/entitlements/{instanceNo}/allowances | serviceDate? | AllowanceView | 登录本人 | 指定日剩余/冻结，与总次数区分 |
 | P18 | POST | /biz/stored-value/recharges | RechargeCreateCommand | RechargeView | pay:sv:recharge:create | 调用core reserve后创建，金额服务端快照 |
 | P19 | POST | /biz/stored-value/recharges/{rechargeNo}/submit | RechargeSubmitCommand | RechargeView | pay:sv:recharge:create | 实收凭据，仅提交待核验 |
 | P20 | POST | /biz/stored-value/recharges/{rechargeNo}/receive | ReceiveCommand | RechargeView | pay:sv:recharge:receive | 确认实收，到账可以仍在处理中 |
@@ -66,14 +48,8 @@ HTTP入口在shop-app，core/pay列指业务所有者与事务。C用户从登�
 | P22 | POST | /biz/stored-value/consumptions | StoredValueConsumeCommand | OperationView | pay:sv:consume:create | 绑定真实服务订单与本人授权 |
 | P23 | GET | /mp/stored-value/stores | cursor?,size | CursorPage<StoreItem> | 登录本人 | 有成功储值历史门店 |
 | P24 | GET | /mp/stored-value/consumptions | entityNo,storeNo?,cursor?,size | CursorPage<UsageItem> | 登录本人 | 本主体本人储值使用历史，可按门店筛选 |
-| P25 | GET | /mp/entitlement-usage/{usageNo} | entityNo? | UsageDetail | 登录本人 | 本人统一核销详情，reversals 逐笔返回来源类型、来源号、冲回优惠额、恢复次数及时间；仅释放占用时无核销 |
-| P25a | GET | /mp/entitlements/{instanceNo}/usage | entityNo?,cursor?,size=20 (1-50) | CursorPage<UsageItem> | Login owner | Full history; signed user/asset scoped cursor; occurredAt/usageNo DESC |
-| P25b | GET | /mp/entitlement-usage | entityNo?,cursor?,size=20 (1-50) | CursorPage<UsageItem> | 登录本人 | 统一核销历史，包含无活跃实例的归档记录；不返回未知的逐笔余次 |
-| P26 | GET | /biz/entitlement-usage | storeNo?,assetKind?,from?,to?,page,size | PageData<UsageItem> | pay:ent:read | 只授权主体门店 |
 | P27 | GET | /biz/stored-value/recharges/{rechargeNo} | 无 | RechargeView | pay:sv:recharge:read | 查询入账进度，不能再次确认收款代替查询 |
 | P28 | GET | /biz/stored-value/accounts | customerRef,currency,storeNo? | StoredValueBalanceView | pay:sv:account:read | 总余额、总冻结及当前项目可用额；不返回accountNo或内部双池 |
-| P29 | GET | /biz/entitlements/{instanceNo} | customerRef,storeNo | EntitlementDetail | pay:ent:read | 本主体已识别本人指定卡余次，不任意枚举其他用户 |
-| P30 | POST | /mp/entitlements/{instanceNo}/redeem-codes | CodeRequest | CodeView | 登录本人 | 仅STORE_EXCHANGE签短期券码，不签储值码 |
 | P31 | POST | /biz/stored-value/consumptions/preview | Idempotency-Key + customerRef,storeNo,items | StoredValueConsumptionPreview | pay:sv:consume:create | 建立计价服务单并读取储值报价；无扣款/预占，C端仍需本人确认 |
 | P32 | GET | /mp/entitlement-service-orders | size=20(1–50) | List<ServiceView> | 登录本人 | 本人待确认或处理服务单，不接收客户端userNo |
 | P33 | GET | /mp/entitlement-service-orders/{serviceOrderNo} | 无 | ServiceView | 登录本人 | 本人服务单详情及确认元数据，不返回原命令或身份凭证 |
@@ -90,21 +66,8 @@ P31创建时由core解析会员引用，重放按原key、原操作者/主体/�
 
 | ID | 方法 | 路径 | query或body | 业务响应 | 权限 | 说明 |
 |---|---|---|---|---|---|---|
-| O01 | GET | /ops/pay/entitlement-exceptions | entityNo?,kind?,status?,page,size | Page<ExceptionView> | ops:pay:ent:read | 支付权威异常 |
-| O02 | GET | /ops/pay/entitlement-exceptions/{exceptionNo} | entityNo | ExceptionView | ops:pay:ent:read | 证据/源单/动作 |
-| O02a | GET | /ops/pay/entitlement-exceptions/{exceptionNo}/actions | entityNo,page,size | Page<ActionView> | ops:pay:ent:read | 原操作审计元数据，无内部快照 |
-| O03 | POST | /ops/pay/entitlement-exceptions/{exceptionNo}/retry-grant | entityNo + RecoveryCommand + Idempotency-Key | ExceptionView | ops:pay:ent:recover | 原grantNo恢复，不重发新权益 |
-| O03b | POST | /ops/pay/entitlement-exceptions/{exceptionNo}/retry-event | entityNo + RecoveryCommand + Idempotency-Key | ExceptionView | ops:pay:ent:recover | 只重排原事件，不执行原财务命令 |
-| O04 | POST | /ops/pay/entitlement-exceptions/{exceptionNo}/query-source | entityNo + RecoveryCommand + Idempotency-Key | ExceptionView | ops:pay:ent:verify | 查事实，不改余次 |
-| O05 | GET | /ops/pay/entitlement-reconciliations | entityNo,bizDate?,page,size | Page<RunView> | ops:pay:ent:read | 当前快照按批次日期查询 |
-| O05a | POST | /ops/pay/entitlement-reconciliations | entityNo + Check + Idempotency-Key | RunView | ops:pay:ent:verify | 发起有界单页检查 |
-| O05b | GET | /ops/pay/entitlement-reconciliations/{reconNo} | entityNo | RunView | ops:pay:ent:read | 查询原批次及续扫游标 |
-| O05c | GET | /ops/pay/entitlement-reconciliations/{reconNo}/differences | entityNo,page,size | Page<DiffView> | ops:pay:ent:read | 仅返回安全差异元数据 |
 | O06 | GET | /ops/notify-logs | 现有通知查询参数 | 沿用NotifyLogPage | message:template:read | 外发通道记录，复用既有通知中心 |
 | O06a | GET | /ops/inapp-messages | receiverType?,receiverNo?,from?,to?,page,size | Page<InAppLogVO> | message:template:read | 站内消息到达与已读记录 |
-| O07 | POST | /ops/pay/entitlements/{instanceNo}/freeze | entityNo + FreezeCommand + Idempotency-Key | FreezeView | ops:pay:ent:freeze | 冻结/解冻需原因、版本及审计；不清余额 |
-| O07a | GET | /ops/pay/entitlements/{instanceNo}/lifecycle | entityNo | FreezeView | ops:pay:ent:read | 获取治理操作前的资产版本与状态 |
-| O08 | GET | /ops/pay/entitlement-dead-letters | cursor?,limit? | DeadLetterPage | ops:pay:ent:read | 仅真实ALL运营读取安全元数据，含无法可信归属的损坏事件 |
 
 ## 五、内部SPI（独立部署使用现有内部API适配，不直接公开）
 
@@ -423,7 +386,7 @@ C03/C04/C06及活动详情沿原URL，以`model=unified`选择新Handler；缺�
 
 core内部POST `/internal/core/promotion/participation/{reserve,confirm,release,query}`使用ActivityParticipationInternal共享DTO和X-Internal-Token；未配置或错误token拒绝。context不是业务凭据，reserve核验来源拥有者事实，confirm/release核验可信终态、同租户及完整原命令绑定。未接pay来源提供者明确不可用；UNKNOWN不按TTL释放。此为JB-041的core子集，不代表pay远程协议已完成。
 
-GET `/biz/marketing-summary?from=ISO-UTC&to=ISO-UTC&storeNo=...`返回币种分组及ORDER优惠额/事件数，最长366天，按可信员工门店过滤；可选 activityNo 同时限定订单及 Pay 投影事件。旧`/biz/marketing/summary`保留，不把缺币种历史金额混合统计。C端账单/核销与pay业务接口留在第二阶段。
+GET `/biz/marketing-summary?from=ISO-UTC&to=ISO-UTC&storeNo=...`返回币种分组及ORDER优惠额/事件数，最长366天，按可信员工门店过滤；可选 activityNo 限定单个活动。2026-12-22 起全部从使用记录实时算，`metrics` 只有 ORDER_DISCOUNT、COUPON_DISCOUNT、RIGHTS_USED，见 [TDD-会员营销通用能力-权益接口下线](TDD-会员营销通用能力-权益接口下线.md)。旧`/biz/marketing/summary`保留，不把缺币种历史金额混合统计。C端账单/核销与pay业务接口留在第二阶段。
 
 46项预置目录展示真实readiness与missingCapabilities；统一可执行预置仅AP009/AP010、MAIN/CNY固定CUT。其他预置返回PRESET_EXECUTOR等诊断；仅开部署开关或目录行不能绕过执行器校验。服务端资格证据核验商家、行业、门店，冻结人群条件与规则随已发布版本读取。
 
@@ -623,10 +586,6 @@ P07请求复用`CreateBatch(templateVersionNo,audienceFactRef)`；受众引用�
 
 | 入口 | 请求 | 响应与权限 |
 |---|---|---|
-| POST /biz/entitlement-uses/preview | Idempotency-Key≤128；storeNo、instanceNo、items[{skuNo,quantity}]；customerRef/code/orderRef三选一；serviceDate、units可选但必须等于真实源 | pay:ent:use且门店范围；{operationNo,orderRef,sourceRef,preview}；预览不扣次；CODE仅可选兑换券定位 |
-| POST /biz/entitlement-uses | {sourceRef,previewRef,expectedAssetRevision,authorizationRef?} | pay:ent:use、原经办人及门店；{operationNo,status,holdNo,usageNo,occurredAt}；服务端从源派生会员、项目、次数、币种和授权引用 |
-| GET /biz/entitlement-uses/{operationNo} | 原操作号 | pay:ent:read及门店范围；只读。授权前WAIT_AUTH，确认待商家提交WAIT_SUBMIT；已过新提案期限EXPIRED；未知PROCESSING；扣次后COMMITTED |
-| POST /biz/entitlement-uses/{operationNo}/cancel | {reason}≤100字 | pay:ent:use、原经办人及门店；仅取消尚未完成的核销请求，不是退款；负栅栏阻止迟到prepare |
 | GET /mp/entitlement-service-orders | size默认20、1–50 | C本人尚待确认/提交/处理的核销单，不接收userNo |
 | GET /mp/entitlement-service-orders/{serviceOrderNo} | 核销单号 | 仅C本人；门店、项目、数量、服务时间、权益标题、扣后余次、确认元数据；不返回原命令/身份码/授权引用 |
 | POST /mp/orders/{serviceOrderNo}/entitlement-authorizations | 复用C09 {orderRevision:0,quoteRef,selectionDigest,requestKey} | 本人确认实际服务项目；同一授权表和状态机；确认后仍需B提交，不自动证明服务已履约 |
@@ -827,9 +786,9 @@ O06明确沿既有两类日志：当前INAPP消息查GET `/ops/inapp-messages`�
 
 C10继续复用ActivityMarketingSummaryService，Metric细化为effectKind,currency?,amountMinor?,eventCount,units?；旧ORDER_DISCOUNT四字段构造保留兼容。RECHARGE记录实际实收事件，CREDITED记录到账总额，CONSUMED记录储值消费，COUPON_ISSUED/RIGHTS_USED记录数量，COUPON_DISCOUNT/COUPON_RESTORED记录优惠兑现/受限回补。不同阶段不相加为收益，数量不冒充金额；同一消费跨多个活动分配时，金额按真实批次贡献归因，商家汇总eventCount按源事件去重。
 
-新增内部EntitlementMarketingFactsPort.usage(context,entityNo,usageNo,afterActivityNo,limit)，经token保护POST `/internal/pay/entitlement/marketing/usage-effects`。limit1–100，UsageEffects返回租户/使用号/用户/主体/门店/资产种类及号/币种/原消费金额或次数/发生时间、Attribution(activityNo,amountMinor?,units?)列表和nextCursor。储值按已提交voucher→entry→lot→recharge.activityNo分组，不按最后充值猜测，分币种且全归因金额须等于真实消费；权益按原实例grant冻结的活动permit归因，无活动来源的直接售卡/定向权益不伪造活动归属。不回传本金/赠金、命令、授权、凭证。
+（2026-12-22 已下线，仅留作记录）新增内部EntitlementMarketingFactsPort.usage(context,entityNo,usageNo,afterActivityNo,limit)，经token保护POST `/internal/pay/entitlement/marketing/usage-effects`。limit1–100，UsageEffects返回租户/使用号/用户/主体/门店/资产种类及号/币种/原消费金额或次数/发生时间、Attribution(activityNo,amountMinor?,units?)列表和nextCursor。储值按已提交voucher→entry→lot→recharge.activityNo分组，不按最后充值猜测，分币种且全归因金额须等于真实消费；权益按原实例grant冻结的活动permit归因，无活动来源的直接售卡/定向权益不伪造活动归属。不回传本金/赠金、命令、授权、凭证。
 
-app投影订阅者只处理提交后的Received/Credited/Granted/Used/Reversed事实；发放/充值先匹配core原冻结计划，使用先匹配pay原账本安全事实。远程事实查询在core写事务之外，每个活动完整贡献幂等落pmt_effect_projection；重投/乱序不重计、不改财务。统计侧不能重放收款、发放或核销命令。core校验活动主体归属，允许已结束活动与历史门店事实，不用当前活动运行状态改写历史。
+（2026-12-22 已下线，仅留作记录）app投影订阅者只处理提交后的Received/Credited/Granted/Used/Reversed事实；发放/充值先匹配core原冻结计划，使用先匹配pay原账本安全事实。远程事实查询在core写事务之外，每个活动完整贡献幂等落pmt_effect_projection；重投/乱序不重计、不改财务。统计侧不能重放收款、发放或核销命令。core校验活动主体归属，允许已结束活动与历史门店事实，不用当前活动运行状态改写历史。
 
 
 ### N10精确owner登记基础（2026-10-19）

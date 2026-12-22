@@ -358,7 +358,6 @@ payment_collection_receipt
 payment_collection_scope
 payment_collection_source
 payment_collection_stream
-pmt_benefit_intent
 pmt_brand_activity_owner
 pmt_brand_cost_fact
 pmt_brand_cost_snapshot
@@ -366,8 +365,6 @@ pmt_brand_cost_statement
 pmt_brand_coupon_command
 pmt_brand_coupon_source
 pmt_brand_marketing_command
-pmt_command_dedup
-pmt_effect_projection
 pmt_enrollment_goods
 pmt_period
 pmt_recharge_intent

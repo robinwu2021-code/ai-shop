@@ -4,10 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.paybridge.StoredValueRefundRecoveryOwner;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.promotion.entity.PmtRechargeIntent;
-import ai.neargo.shop.promotion.entity.PmtBenefitIntent;
-import ai.neargo.shop.promotion.mapper.PmtRechargeIntentMapper;
-import ai.neargo.shop.promotion.mapper.PmtBenefitIntentMapper;
+import ai.neargo.shop.promotion.service.RechargeIntentService;
 import ai.neargo.shop.trade.entitlement.entity.OrdEntServiceOrder;
 import ai.neargo.shop.trade.entitlement.entity.OrdEntOrderUse;
 import ai.neargo.shop.trade.mapper.EntitlementServiceOrderMapper;
@@ -24,26 +21,22 @@ import org.springframework.stereotype.Service;
 @Service
 public class EntitlementRecoveryScanServiceImpl implements EntitlementRecoveryScanService {
     private final StoredValueRefundRecoveryOwner refunds;
-    private final PmtRechargeIntentMapper recharges;
-    private final PmtBenefitIntentMapper benefits;
+    private final RechargeIntentService recharges;
     private final EntitlementServiceOrderMapper services;
     private final EntitlementOrderUseMapper orders;
-    public EntitlementRecoveryScanServiceImpl(PmtRechargeIntentMapper recharges,PmtBenefitIntentMapper benefits,
+    public EntitlementRecoveryScanServiceImpl(RechargeIntentService recharges,
             EntitlementServiceOrderMapper services,EntitlementOrderUseMapper orders,
             StoredValueRefundRecoveryOwner refunds) {
         this.refunds = refunds;
-        this.recharges=recharges; this.benefits=benefits; this.services=services; this.orders=orders;
+        this.recharges=recharges; this.services=services; this.orders=orders;
     }
     @Override public ScanPage scan(String tenant,Kind kind,long afterId,int limit) {
         if(!"MAIN".equals(tenant)) throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
         if(kind==null || afterId<0 || limit<1 || limit>100) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (kind == Kind.SERVICE_REFUND && !refunds.owns(tenant)) return new ScanPage(List.of(), 0);
         List<Row> rows=DataScopeContext.executeWithoutScope(() -> switch(kind) {
-            case RECHARGE -> recharges.selectList(Wrappers.<PmtRechargeIntent>lambdaQuery()
-                    .eq(PmtRechargeIntent::getTenantNo,tenant).eq(PmtRechargeIntent::getStatus,"PENDING")
-                    .gt(PmtRechargeIntent::getId,afterId).orderByAsc(PmtRechargeIntent::getId)
-                    .last("LIMIT "+(limit+1))).stream().map(r ->
-                            new Row(r.getId(),r.getEntityNo(),r.getOperatorNo(),r.getRechargeNo())).toList();
+            case RECHARGE -> recharges.pendingAfter(tenant,afterId,limit+1).stream().map(r ->
+                    new Row(r.cursorId(),r.entityNo(),r.operatorNo(),r.rechargeNo())).toList();
             case SERVICE_REFUND -> services.selectList(Wrappers.<OrdEntServiceOrder>lambdaQuery()
                     .eq(OrdEntServiceOrder::getTenantNo, tenant)
                     .eq(OrdEntServiceOrder::getRefundStatus, "REFUND_PENDING")
@@ -62,12 +55,6 @@ public class EntitlementRecoveryScanServiceImpl implements EntitlementRecoverySc
                     .gt(OrdEntOrderUse::getId,afterId).orderByAsc(OrdEntOrderUse::getId)
                     .last("LIMIT "+(limit+1))).stream().map(r ->
                             new Row(r.getId(),r.getEntityNo(),r.getUserNo(),r.getOperationNo())).toList();
-            case ACTIVITY_BENEFIT -> benefits.selectList(Wrappers.<PmtBenefitIntent>lambdaQuery()
-                    .eq(PmtBenefitIntent::getTenantNo,tenant)
-                    .in(PmtBenefitIntent::getStatus,"PENDING","COMMIT_DECIDED","ABORT_DECIDED")
-                    .gt(PmtBenefitIntent::getId,afterId).orderByAsc(PmtBenefitIntent::getId)
-                    .last("LIMIT "+(limit+1))).stream().map(r ->
-                            new Row(r.getId(),null,r.getUserNo(),r.getIntentNo())).toList();
         });
         boolean more=rows.size()>limit;
         if(more) rows=rows.subList(0,limit);

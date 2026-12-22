@@ -10,16 +10,10 @@ import ai.neargo.shop.spi.storedvalue.StoredValueConsumerViews;
 import ai.neargo.shop.pay.entitlement.dto.LifecycleViews.ReminderPage;
 
 import ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.OwnerRef;
-import ai.neargo.shop.spi.entitlement.EntitlementMarketingFactsPort.UsageEffects;
 import ai.neargo.shop.spi.storedvalue.StoredValueCapabilityPort.Status;
-import ai.neargo.shop.pay.entitlement.dto.ReconciliationViews.RunView;
-import ai.neargo.shop.pay.entitlement.dto.LifecycleViews.FreezeView;
 import ai.neargo.shop.pay.entitlement.dto.LifecycleViews.ExpireResult;
-import ai.neargo.shop.pay.entitlement.dto.ExceptionViews.ActionView;
-import ai.neargo.shop.pay.entitlement.dto.ReconciliationViews.DiffView;
 
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.pay.entitlement.dto.ExceptionViews.ExceptionView;
 import ai.neargo.shop.spi.entitlement.EntitlementSaleReservationPort.SaleView;
 import ai.neargo.shop.common.CursorPage;
 import ai.neargo.shop.spi.storedvalue.StoredValuePlans;
@@ -28,10 +22,8 @@ import ai.neargo.shop.spi.storedvalue.StoredValueMerchantViews;
 import ai.neargo.shop.spi.storedvalue.StoredValuePort;
 import ai.neargo.shop.spi.entitlement.EntitlementGrantPort;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort;
-import ai.neargo.shop.spi.entitlement.EntitlementQueryPort;
 import ai.neargo.shop.spi.entitlement.EntitlementUseFactsPort;
 import ai.neargo.shop.pay.entitlement.dto.IssueBatchViews;
-import ai.neargo.shop.pay.entitlement.dto.CodeViews;
 
 import ai.neargo.shop.pay.dto.FeeRuleVO;
 import ai.neargo.shop.pay.dto.FinanceVOs.SettleInvoiceVO;
@@ -225,7 +217,6 @@ public interface PayInternalApi {
     @PostExchange(PayInternalPaths.ENT_REFERENCE)
     PublishedDefinition entReference(@RequestBody ValidateCatalogReference request);
 
-
     @PostExchange(PayInternalPaths.ENT_GRANT_PREPARE)
     EntitlementGrantPort.GrantView entGrantPrepare(@RequestBody PayEntitlementRequests.GrantPrepare request);
 
@@ -262,24 +253,6 @@ public interface PayInternalApi {
     @PostExchange(PayInternalPaths.ENT_USE_QUERY)
     EntitlementUsePort.HoldView entUseQuery(@RequestBody PayEntitlementRequests.UseQuery request);
 
-    @PostExchange(PayInternalPaths.ENT_QUERY_MINE)
-    CursorPage<EntitlementQueryPort.EntitlementItem> entMine(@RequestBody PayEntitlementRequests.Mine request);
-
-    @PostExchange(PayInternalPaths.ENT_QUERY_DETAIL)
-    EntitlementQueryPort.EntitlementDetail entDetail(@RequestBody PayEntitlementRequests.Detail request);
-
-    @PostExchange(PayInternalPaths.ENT_QUERY_HISTORY)
-    CursorPage<EntitlementQueryPort.UsageItem> entHistory(@RequestBody PayEntitlementRequests.UsageHistory request);
-
-    @PostExchange(PayInternalPaths.ENT_QUERY_USAGE)
-    EntitlementQueryPort.UsageDetail entUsage(@RequestBody PayEntitlementRequests.Usage request);
-
-    @PostExchange(PayInternalPaths.ENT_QUERY_ALLOWANCES)
-    EntitlementQueryPort.AllowanceView entAllowances(@RequestBody PayEntitlementRequests.Allowances request);
-
-    @PostExchange(PayInternalPaths.ENT_QUERY_ACTIVATION)
-    EntitlementQueryPort.ActivationQuote entActivation(@RequestBody PayEntitlementRequests.Activation request);
-
     @PostExchange(PayInternalPaths.ENT_USE_FACTS)
     EntitlementUseFactsPort.UseFact entUseFacts(@RequestBody PayEntitlementRequests.UseFacts request);
 
@@ -296,19 +269,6 @@ public interface PayInternalApi {
     @PostExchange(PayInternalPaths.ENT_BATCH_RESUME)
     IssueBatchViews.BatchView entBatchResume(@RequestBody PayEntitlementRequests.BatchResume request);
 
-    @PostExchange(PayInternalPaths.ENT_CODE_ISSUE)
-    CodeViews.CodeView entCodeIssue(@RequestBody PayEntitlementRequests.CodeIssue request);
-
-    @PostExchange(PayInternalPaths.ENT_CODE_RESOLVE)
-    CodeViews.ResolvedCode entCodeResolve(@RequestBody PayEntitlementRequests.CodeResolve request);
-
-    @PostExchange(PayInternalPaths.ENT_CODE_INVALIDATE)
-    PayEntitlementResponses.CodeInvalidationView entCodeInvalidate(
-            @RequestBody PayEntitlementRequests.CodeInvalidate request);
-
-    @PostExchange(PayInternalPaths.ENT_MERCHANT_USAGE)
-    PageData<EntitlementQueryPort.UsageItem> entMerchantUsage(
-            @RequestBody PayEntitlementRequests.MerchantUsage request);
     @PostExchange(PayInternalPaths.SV_FACTS)
     RechargeFact svFacts(@RequestBody PayStoredValueRequests.Query request);
 
@@ -355,38 +315,10 @@ public interface PayInternalApi {
     SaleView saleRelease(@RequestBody PaySaleRequests.Release request);
     @PostExchange(PayInternalPaths.SALE_QUERY)
     SaleView saleQuery(@RequestBody PaySaleRequests.Query request);
-    @PostExchange(PayInternalPaths.EXCEPTIONS_RETRY_EVENT)
-    ExceptionView exceptionRetryEvent(@RequestBody PayExceptionRequests.RetryGrant request);
-    @PostExchange(PayInternalPaths.EXCEPTIONS_DEAD_LETTERS)
-    ai.neargo.shop.pay.entitlement.dto.ExceptionViews.DeadLetterPage exceptionDeadLetters(@RequestBody PayExceptionRequests.DeadLetters request);
-    @PostExchange(PayInternalPaths.EXCEPTIONS_LIST)
-    PageData<ExceptionView> exceptionsList(@RequestBody PayExceptionRequests.ListExceptions request);
-    @PostExchange(PayInternalPaths.EXCEPTIONS_GET)
-    ExceptionView exceptionGet(@RequestBody PayExceptionRequests.GetException request);
-    @PostExchange(PayInternalPaths.EXCEPTIONS_RETRY)
-    ExceptionView exceptionRetry(@RequestBody PayExceptionRequests.RetryGrant request);
-    @PostExchange(PayInternalPaths.EXCEPTIONS_SOURCE)
-    ExceptionView exceptionSource(@RequestBody PayExceptionRequests.RetryGrant request);
-    @PostExchange(PayInternalPaths.RECON_CHECK)
-    RunView reconciliationCheck(@RequestBody PayReconciliationRequests.Start request);
-    @PostExchange(PayInternalPaths.RECON_LIST)
-    PageData<RunView> reconciliationsList(@RequestBody PayReconciliationRequests.ListRuns request);
-    @PostExchange(PayInternalPaths.RECON_GET)
-    RunView reconciliationGet(@RequestBody PayReconciliationRequests.GetRun request);
-    @PostExchange(PayInternalPaths.RECON_DIFFS)
-    PageData<DiffView> reconciliationDiffs(@RequestBody PayReconciliationRequests.Differences request);
-    @PostExchange(PayInternalPaths.EXCEPTIONS_ACTIONS)
-    PageData<ActionView> exceptionActions(@RequestBody PayExceptionRequests.Actions request);
-    @PostExchange(PayInternalPaths.LIFECYCLE_FREEZE)
-    FreezeView entitlementFreeze(@RequestBody PayLifecycleRequests.Freeze request);
-    @PostExchange(PayInternalPaths.LIFECYCLE_STATE)
-    FreezeView entitlementLifecycleState(@RequestBody PayLifecycleRequests.State request);
     @PostExchange(PayInternalPaths.SV_CAPABILITIES)
     Status storedValueCapabilities(@RequestBody PayStoredValueRequests.Capabilities request);
     @PostExchange(PayInternalPaths.LIFECYCLE_EXPIRE)
     ExpireResult entitlementExpire(@RequestBody PayLifecycleRequests.Expire request);
-    @PostExchange(PayInternalPaths.MARKETING_USAGE)
-    UsageEffects marketingUsage(@RequestBody PayMarketingRequests.Usage request);
     @PostExchange(PayInternalPaths.OWNER_RESOLVE)
     OwnerRef entitlementOwnerResolve(@RequestBody PayOwnerRequests.Resolve request);
     @PostExchange(PayInternalPaths.ENT_PRICING_CAPABILITIES)
@@ -397,8 +329,6 @@ public interface PayInternalApi {
     EntitlementCapabilityPort.Status entitlementCapabilities(@RequestBody PayCapabilityRequests.Status request);
     @PostExchange(PayInternalPaths.LIFECYCLE_REMINDERS)
     ReminderPage entitlementExpiringSoon(@RequestBody PayLifecycleRequests.Reminders request);
-    @PostExchange(PayInternalPaths.EXCEPTIONS_LIST_ACROSS)
-    PageData<ExceptionView> exceptionsListAcross(@RequestBody PayExceptionRequests.ListAcross request);
     @PostExchange(PayInternalPaths.MIGRATION_IMPORT)
     ai.neargo.shop.pay.migration.dto.MigrationImportViews.ImportView migrationImport(@RequestBody PayMigrationRequests.Import request);
     @PostExchange(PayInternalPaths.MIGRATION_IMPORT_GET)

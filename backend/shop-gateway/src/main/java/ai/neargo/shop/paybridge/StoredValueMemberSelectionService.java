@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.member.dto.MemberCodeScope;
+import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.service.MemberCodeResolveService;
 import ai.neargo.shop.member.service.MemberService;
@@ -46,13 +47,15 @@ public class StoredValueMemberSelectionService {
         }
         var person=people.findByPhone(phone);
         if(person.isEmpty())return PageData.empty(1,20);
-        var member=DataScopeContext.executeWithoutScope(()->members.find(entity,person.get().personNo()));
+        var byPhone=new MemberQuery(null,null,null,null,phone,null,null,null,null,null,1,1);
+        var member=DataScopeContext.executeWithoutScope(()->members.list(entity,byPhone)).records().stream()
+                .filter(x->person.get().personNo().equals(x.personNo())).findFirst();
         if(member.isEmpty())return PageData.empty(1,20);
-        var m=member.get();boolean active=MbrMember.ACTIVE.equals(m.getStatus())||MbrMember.LEAD.equals(m.getStatus());
+        var m=member.get();boolean active=MbrMember.ACTIVE.equals(m.status())||MbrMember.LEAD.equals(m.status());
         if(active&&person.get().userNo()!=null)direct.bindCustomer(ctx,person.get().personNo(),person.get().userNo());
         var account=active?account(ctx,entity,store,person.get().personNo()):null;
-        String reason=MbrMember.BLOCKED.equals(m.getStatus())?"MEMBER_BLOCKED":active?null:"CUSTOMER_ACCOUNT_REQUIRED";
-        return PageData.of(List.of(new Candidate(m.getMemberNo(),name(m.getRemark()),person.get().phoneMasked(),m.getStatus(),active,reason,account)),1,1,20);
+        String reason=MbrMember.BLOCKED.equals(m.status())?"MEMBER_BLOCKED":active?null:"CUSTOMER_ACCOUNT_REQUIRED";
+        return PageData.of(List.of(new Candidate(m.memberNo(),name(m.remark()),person.get().phoneMasked(),m.status(),active,reason,account)),1,1,20);
     }
     public Selection select(EntitlementContext ctx,String entity,String store,Source source){
         boolean verifiedPerson=false;String user;String customer;String memberNo=null,display="顾客",phone="";

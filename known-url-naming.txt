@@ -42,7 +42,6 @@
 ① GET /biz/customers
 ① GET /biz/deposit/txns
 ① GET /biz/entities
-① GET /biz/entitlement-templates
 ① GET /biz/entity/payment-merchants
 ① GET /biz/express/companies
 ① GET /biz/fulfillment/carriers
@@ -264,8 +263,6 @@
 ① GET /mp/after-sale/reasons
 ① GET /mp/community/regions
 ① GET /mp/entitlement-service-orders
-① GET /mp/entitlement/allowances
-① GET /mp/entitlements
 ① GET /mp/group-buy/orders
 ① GET /mp/group-request/quotes
 ① GET /mp/my-coupons
@@ -385,11 +382,6 @@
 ① GET /ops/orders/exceptions
 ① GET /ops/orders/parent
 ① GET /ops/orders/proxy-limit
-① GET /ops/pay/entitlement-dead-letters
-① GET /ops/pay/entitlement-exception/actions
-① GET /ops/pay/entitlement-exceptions
-① GET /ops/pay/entitlement-reconciliation/differences
-① GET /ops/pay/entitlement-reconciliations
 ① GET /ops/payment-onboardings
 ① GET /ops/payments/app/credentials
 ① GET /ops/payments/app/grants
@@ -480,7 +472,6 @@
 ① POST /biz/brand/stored-value/activity/copies
 ① POST /biz/brand/stored-value/activity/submissions
 ① POST /biz/brands
-① POST /biz/card-product-bindings
 ① POST /biz/chain/dispatches
 ① POST /biz/chain/dispatches/nudge
 ① POST /biz/chain/dispatches/preview
@@ -498,10 +489,6 @@
 ① POST /biz/devices/current/delete
 ① POST /biz/devices/current/store
 ① POST /biz/entities
-① POST /biz/entitlement-issue-batches
-① POST /biz/entitlement-templates
-① POST /biz/entitlement-uses
-① POST /biz/entitlement-uses/preview
 ① POST /biz/entity-recognitions
 ① POST /biz/entity/channel-requests
 ① POST /biz/entity/files
@@ -788,10 +775,6 @@
 ① POST /biz/x/food/store/reservations
 ① POST /biz/x/food/store/sales-restrictions
 ① POST /biz/x/food/store/stations
-① POST /mp/entitlement-claims
-① POST /mp/entitlement-quotes
-① POST /mp/entitlement/activation-quotes
-① POST /mp/entitlement/redeem-codes
 ① POST /mp/order/entitlement-authorizations
 ① POST /mp/x/beauty/appointment/cancellations
 ① POST /mp/x/beauty/appointment/changes
@@ -876,7 +859,6 @@
 ① POST /ops/onboarding-documents/recognize
 ① POST /ops/orders/proxy
 ① POST /ops/orders/proxy-limit
-① POST /ops/pay/entitlement-reconciliations
 ① POST /ops/payments/app/credential/revoke
 ① POST /ops/payments/exception/ignore
 ① POST /ops/payments/exception/refund
@@ -958,11 +940,6 @@
 ② GET /biz/customers
 ② GET /biz/deposit
 ② GET /biz/entities
-② GET /biz/entitlement
-② GET /biz/entitlement-issue-batch
-② GET /biz/entitlement-templates
-② GET /biz/entitlement-usage
-② GET /biz/entitlement-use
 ② GET /biz/entity
 ② GET /biz/goods
 ② GET /biz/goods/detail
@@ -1025,13 +1002,8 @@
 ② GET /mp/community
 ② GET /mp/community/detail
 ② GET /mp/coupon
-② GET /mp/entitlement
-② GET /mp/entitlement-claim
 ② GET /mp/entitlement-service-order
 ② GET /mp/entitlement-service-orders
-② GET /mp/entitlement-usage
-② GET /mp/entitlement-usage/detail
-② GET /mp/entitlements
 ② GET /mp/fission
 ② GET /mp/goods
 ② GET /mp/goods/detail
@@ -1183,7 +1155,6 @@
 ② POST /biz/brand/stored-value/issuer
 ② POST /biz/brand/stored-value/issuer/activation
 ② POST /biz/brands
-② POST /biz/card-product-bindings
 ② POST /biz/chain/dispatches
 ② POST /biz/chain/franchise-invitations
 ② POST /biz/chain/peer-stock
@@ -1196,12 +1167,6 @@
 ② POST /biz/delivery/rule
 ② POST /biz/devices/current/store
 ② POST /biz/entities
-② POST /biz/entitlement-issue-batches
-② POST /biz/entitlement-template/draft
-② POST /biz/entitlement-template/issue-policy
-② POST /biz/entitlement-template/status
-② POST /biz/entitlement-templates
-② POST /biz/entitlement-uses
 ② POST /biz/entity-recognitions
 ② POST /biz/entity/channel-requests
 ② POST /biz/entity/contact
@@ -1600,10 +1565,6 @@
 ② POST /mp/cart/add
 ② POST /mp/cart/remove
 ② POST /mp/coupon/best
-② POST /mp/entitlement-claims
-② POST /mp/entitlement-quotes
-② POST /mp/entitlement/activation-quotes
-② POST /mp/entitlement/redeem-codes
 ② POST /mp/favorite/goods
 ② POST /mp/favorite/store
 ② POST /mp/group-buy
@@ -1799,11 +1760,6 @@
 ② POST /ops/order/proxy-cancel
 ② POST /ops/orders/proxy
 ② POST /ops/orders/proxy-limit
-② POST /ops/pay/entitlement-exception/query-source
-② POST /ops/pay/entitlement-exception/retry-event
-② POST /ops/pay/entitlement-exception/retry-grant
-② POST /ops/pay/entitlement-reconciliations
-② POST /ops/pay/entitlement/freeze
 ② POST /ops/payments/exception/ignore
 ② POST /ops/payments/platform-key/version/enable
 ② POST /ops/payments/qr-code/disabled

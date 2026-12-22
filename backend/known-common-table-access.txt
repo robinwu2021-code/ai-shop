@@ -62,11 +62,9 @@
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/RemoteInventoryLifecycleConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/ServiceItemProjectionConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/logisticsbridge/ShipmentSnapshotConsumer.java
-事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/ActivityBenefitDecisionConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/CardSaleEventConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/EntitlementBatchPreparedConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/EntitlementExceptionNotificationSubscriber.java
-事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/EntitlementMarketingEffectSubscriber.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/EntitlementNotificationSubscriber.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/EntitlementOrderUseDecisionConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/PaymentCollectionProjection.java
