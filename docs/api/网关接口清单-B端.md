@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1311** 个入口：支付 244、零售 686、餐饮 256、服务业 38、库存 45、平台与通用 42。
+共 **1313** 个入口：支付 244、零售 686、餐饮 258、服务业 38、库存 45、平台与通用 42。
 
 ## 支付（244）
 
@@ -1583,9 +1583,9 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（256）
+## 餐饮（258）
 
-网关判权：能提前判 256。构建：插件 shop-industry-food 256。生产：未部署 256。
+网关判权：能提前判 258。构建：插件 shop-industry-food 258。生产：未部署 258。
 
 ### x/food/batch（9）
 
