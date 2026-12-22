@@ -253,6 +253,11 @@ public class CampaignServiceImpl implements CampaignService {
         return toVO(c);
     }
 
+    @Override
+    public String storeOf(String merchantNo, String campaignNo) {
+        return mine(merchantNo, campaignNo).getStoreNo();
+    }
+
     private MktCampaign mine(String merchantNo, String campaignNo) {
         MktCampaign c = DataScopeContext.executeWithoutScope(() ->
                 documentNumbers.loadOne(DocumentType.MARKETING_ACTIVITY, "CORE_LEGACY", "MKT_CAMPAIGN", campaignMapper.selectOne(Wrappers.<MktCampaign>lambdaQuery()

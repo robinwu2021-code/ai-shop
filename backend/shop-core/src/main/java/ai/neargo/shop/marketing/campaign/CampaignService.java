@@ -25,6 +25,9 @@ public interface CampaignService {
      */
     CampaignVO toggle(String merchantNo, String campaignNo, boolean running);
 
+    /** 这张活动限定的门店；全主体活动为 {@code null}。不是这家商家的活动按不存在处理。入口层据此判门店级访问 */
+    String storeOf(String merchantNo, String campaignNo);
+
     /**
      * @param type       创建后不可改
      * @param goodsNos   空 = 全店

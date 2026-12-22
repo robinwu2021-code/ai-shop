@@ -182,6 +182,41 @@ class StoreLevelAccessFlowTest {
         assertThat(code(post("/biz/after-sale/" + asA + "/reject").content(reject), s.staff())).isZero();
     }
 
+    // ---------------------------------------------------------------- 营销活动
+
+    @Test
+    @DisplayName("★★★ 营销活动：给 B 店或全主体建、改活动被拒；给 A 店建照常；老板不受限")
+    void campaignScopeIsStoreScoped() throws Exception {
+        Shop s = shop();
+
+        assertThat(code(post("/biz/campaign").content(fullCut(null, "给 B 店建", s.storeB())), s.staff()))
+                .as("请求体里的门店号此前原样落库").isEqualTo(FORBIDDEN);
+        assertThat(code(post("/biz/campaign").content(fullCut(null, "给全主体建", null)), s.staff()))
+                .as("全主体活动只有属主能建").isEqualTo(FORBIDDEN);
+        assertThat(jdbc.queryForObject("select count(*) from mkt_campaign where entity_no=?", Integer.class,
+                s.entityNo())).as("被拒的两下什么都没落").isZero();
+        assertThat(code(post("/biz/campaign").content(fullCut(null, "给 A 店建", s.storeA())), s.staff())).isZero();
+
+        String ofB = data(post("/biz/campaign").content(fullCut(null, "老板给 B 店建", s.storeB())), s.owner())
+                .get("campaignNo").asString();
+        String entityWide = data(post("/biz/campaign").content(fullCut(null, "老板给全主体建", null)), s.owner())
+                .get("campaignNo").asString();
+        assertThat(code(post("/biz/campaign").content(fullCut(ofB, "改成 A 店的", s.storeA())), s.staff()))
+                .as("把 B 店的活动改挂到自己店，同样是动 B 店").isEqualTo(FORBIDDEN);
+        assertThat(code(post("/biz/campaign").content(fullCut(entityWide, "改成 A 店的", s.storeA())), s.staff()))
+                .as("全主体的活动只有属主能改").isEqualTo(FORBIDDEN);
+        assertThat(jdbc.queryForList("select store_no from mkt_campaign where campaign_no in (?, ?)", String.class,
+                ofB, entityWide)).as("两张活动的范围都没被改").containsExactlyInAnyOrder(s.storeB(), null);
+    }
+
+    private static String fullCut(String campaignNo, String name, String storeNo) {
+        long now = System.currentTimeMillis();
+        return "{" + (campaignNo == null ? "" : "\"campaignNo\":\"" + campaignNo + "\",")
+                + "\"type\":\"FULL_CUT\",\"name\":\"" + name + "\",\"startAt\":" + (now - 1000L)
+                + ",\"endAt\":" + (now + 7 * 86_400_000L) + ",\"thresholdMinor\":5000,\"discountMinor\":800,\"goodsNos\":[]"
+                + (storeNo == null ? "" : ",\"storeNo\":\"" + storeNo + "\"") + "}";
+    }
+
     // ---------------------------------------------------------------- 夹具
 
     private Shop shop() throws Exception {

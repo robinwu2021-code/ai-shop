@@ -3,7 +3,7 @@
 状态：草稿（按步实现中）
 关联需求：Pocket 仓库 `docs/台湾进件收款发票/04-执行计划/14-Pocket统一登录与角色权限方案.md`（D-1～D-7 于 2026-12-13 确认）；
 执行方案同目录 `15-统一登录与角色权限-执行方案.md` 第 3 节；接口以同目录 `06-P3刷卡-三端契约.md` 第 6 节为准。
-创建：2026-12-13 · 最后更新：2026-12-13
+创建：2026-12-13 · 最后更新：2026-12-22
 
 档位：2（跨端、新表族：授权单、退款申请单）。需求与选型在 Pocket 仓库 14 号方案，本篇只写 ai-shop 侧落点。
 
@@ -45,6 +45,10 @@
   与密码登录共用按登录名的计数键（15 分钟 10 次，成功清零），所以锁屏连错也会挡住同号的密码登录，反之亦然。密码登录本来就没有
   「剩余次数」与滑块（`BizAuthController#login` 注释），这里也没有。会话失效（含员工帐号停用）回 HTTP 401。
   帐户级路由：登记在 `CommerceRoutePolicy.ACCOUNT` 与 `ShopCommerceEndContextAdapter` 的本人路由里；不在 `ClientVersionGateFilter` 的豁免表（与设密码同）。
+- 端点（S-4 离线补报，2026-12-22，零售评审 C7）：`POST /biz/auth/manager-grants/offline` 的请求体与应答不变，多了三种拒绝：
+  `requesterNo` 不是本会话的员工号回 70006 `REQUESTER_MISMATCH`（与在线授权同一条判断）；店长就是申请人回 70088 `SAME_PERSON`；
+  店长在本店没有可离线核验的 PIN 回 70006 `APPROVER_NO_OFFLINE_PIN`。此前申请人、批准人都照请求体落库，本店任何成员都能写一条
+  「某店长批准了某人」。不加表、不加列、不加错误码。改动只在 `ManagerGrantService`、`BizManagerGrantController`。见「S-4 细则」。
 - 其余步骤的端点、表随实现补进本节。
 
 ### 步骤
@@ -71,7 +75,7 @@
 | `POST /biz/auth/verify-password`（锁屏） | `{credential}` | `{ok:true}`，不发令牌 | 10456 / 10457 / 10429；会话失效 HTTP 401 |
 | `GET /biz/context` | — | 新增 `userNo`、`staffNo`（= mch_account_no）、`employeeCode`、`displayName`、`pinEnabled`；`perms` 含 `pos:*` | — |
 | `POST /biz/auth/manager-grants` | `{storeNo, perm, requesterNo, method: PASSWORD\|PIN, principal, credential}` | `{grantNo, approverNo, approverName, perm, expiresAt}`（5 分钟、一次性） | 70006 NO_PERM / PIN_DISABLED；70088 同人；70104 锁定（`retryAfterSeconds`）；10456 凭证错 |
-| `POST /biz/auth/manager-grants/offline` | `{storeNo, grantLocalId, perm, requesterNo, approverNo, at, orderNo?}` | `{grantNo, approverHadPerm}`；按 grantLocalId 防重 | 10400 |
+| `POST /biz/auth/manager-grants/offline` | `{storeNo, grantLocalId, perm, requesterNo, approverNo, at, orderNo?}` | `{grantNo, approverHadPerm}`；按 grantLocalId 防重 | 10400；70006 REQUESTER_MISMATCH / APPROVER_UNKNOWN / APPROVER_NO_OFFLINE_PIN；70088 同人 |
 | `GET /biz/store/staff-roster`（头 `X-Device-Id`、`If-None-Match`） | — | `{version, rosterVersion, issuedAt, pinEnabled, staff[{staffNo, staffId, employeeCode, name, roleId, roles, permissions, status, owner, pinSet, mustSetPin, pinHash?, pinSalt?, pinAlgo?, pinIterations?}]}`；离线四项只给绑在本店的设备；ETag，命中 304 | — |
 | `POST /biz/store-orders/{orderNo}/terminal-payments` | 原契约；操作人取会话（`operatorNo` 发给 near-pay） | 不变 | 70006（缺 `mch:pay:collect`） |
 | `POST /biz/store-orders/{orderNo}/terminal-refunds`（头 `Idempotency-Key`） | `{payOrderNo, amountMinor, kind?: AUTO\|VOID\|REFUND, reason?, grantNo?}` | `{refundAttemptNo, orderNo, payOrderNo, refundNo, requestNo, kind, needCard, amountMinor, currency, status, expireAt, failCode, operatorNo, approverNo, replayed}` | 70006 无权且无授权单；70103 授权单无效；10404；70085 未收成功；70086 超额；10409 幂等键冲突 |
@@ -89,7 +93,7 @@
 | AC | 测试 | 结果 |
 |---|---|---|
 | S-3 | `BizRoleSingleSourceFlowTest#context_carries_operator_identity`（含 pinEnabled）；`PosStaffPinMysqlTest`（关闭时可存不可验） | MySQL：BizRoleSingleSourceFlowTest 12/12；PosStaffPinMysqlTest 1/1（需 COMMERCE_MYSQL_URL） |
-| S-4 | `BizManagerGrantFlowTest`（5 例：一次性与核销对位、同人 / 非本人申请 / PIN 关闭、PIN 授权与店长无权、连错 5 次锁、离线补报防重） | MySQL 5/5 |
+| S-4 | `BizManagerGrantFlowTest`（6 例：一次性与核销对位、同人 / 非本人申请 / PIN 关闭、PIN 授权与店长无权、连错 5 次锁、离线补报防重、离线补报核对申请人与批准人） | MySQL 5/5；2026-12-22 加第 6 例 `offlineReportChecksRequesterAndApprover`，改前红（替别人补报回 `code=0`）、改后 6/6（测试 profile 的 H2） |
 | S-5 | `StoreSyncFlowTest`（PIN 关时空名册；绑本店设备才带 PBKDF2 且端上可复算；ETag 304 无信封；非本店设备无资料）；`PosStaffPinMysqlTest`（设定时写离线三列） | MySQL；PosStaffPinMysqlTest 1/1 |
 | S-6 | `AcquiringStoreTerminalPaymentPortTest`（报文带 operatorNo，空则不发）；`BizStoreOrderTerminalPaymentControllerTest`（老板记 OWNER 帐号号） | 11/11；5/5；StoreScopedDailyRoutesFlowTest 30/30 |
 | S-2 | `BizPasswordResetFlowTest`（老板重设后旧会话失效再密码登录；员工邮箱首登；码错、渠道不符、无帐号防探测） | MySQL 3/3；回归 BizAuthEmailLoginTest 3/3、ClientVersionGateFilterTest 13/13、ApiContractTest 5/5 |
@@ -108,6 +112,14 @@
   `perm` 必须是角色页可选的码（`BizPerms.selectableCodes()`），否则 10400。
 - **核销**（`ManagerGrantPort#consume`）：门店、权限码、申请人都要对上，未用、未过期；对不上 70103，`data.reason` 为 `NOT_FOUND / MISMATCH / USED / EXPIRED`。
 - **离线补报**：按「主体 + 申请人 + grantLocalId」防重；记下店长此刻是否仍有该权限（`approver_had_perm`，供稽核，不回错）；补报单不能再核销。
+  - **申请人**只能是补报这一刻登录的本人（2026-12-22）：`requesterNo` ≠ 本会话的 `staffNo` 回 70006 `REQUESTER_MISMATCH`，与在线授权共用一段判断。
+  - **批准人**是设备自报的，服务端拿不到店长输过 PIN 的证据（PIN 在设备上对名册里的哈希核验）。能核对的三件：不是申请人本人（70088 `SAME_PERSON`）；
+    是本店成员（不是回 70006 `APPROVER_UNKNOWN`，原有）；在本店有名册会下发的离线核验资料（`PosStaffPinService#offlinePins`，没有回 70006 `APPROVER_NO_OFFLINE_PIN`）——
+    没有这份资料的人在设备上过不了离线 PIN，这条补报说的事不可能发生。PIN 默认关闭的主体里端上不给设 PIN 的入口，没人有这份资料，离线补报写不进。
+  - **不拒的**：店长此刻没有该权限（照旧记 `approver_had_perm=0`，离线到补报之间权限可能被收回）；主体的 PIN 开关此刻关着（离线期间可能刚被关）。
+  - **Pocket 要配合的**（已知缺口，未改）：补报队列按设备存、恢复在线时用当时的会话一次发完（`OfflineGrantQueue#flush`）；离线换过人的话，
+    别人申请的那几条会被 70006 拒掉，而 Pocket 对不可重试的错误直接出队。队列要改成只发 `requesterNo` = 当前登录人的那些，其余留到本人再登录。
+    另外按 Pocket 主干代码读（未实测），它的补报请求体不带 `storeNo`（门店只在 `X-Store-No` 头里），而本端点的 `storeNo` 是必填，补报过不了入参校验。
 - 70006 在这里是业务错误（HTTP 200 + code），不是安全链拦截的 HTTP 403；Pocket 按整数判断即可。
 
 ## S-5 细则（员工名册与离线 PIN）
