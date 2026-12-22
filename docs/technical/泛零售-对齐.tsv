@@ -751,14 +751,15 @@ GN-O91	表	ord_status_log	对上	已实现	GS-22
 GN-O91	方法	MerchantOrderService#ship	对上	已实现	GS-22
 GN-O92	接口	POST /biz/pickup/arrived	对上	已实现	GS-21
 GN-O92	表	ord_store_order	对上	已实现	GS-21
-GN-O93	接口	POST /biz/pickup/verify	对上	部分	GS-21、GS-24
-GN-O93	接口	POST /biz/pickup/verify/batch	对上	部分	GS-21、GS-24
-GN-O93	接口	POST /mp/group-buy/{groupNo}/verify	对上	部分	GS-21、GS-24
-GN-O93	表	ord_store_order	对上	部分	GS-21、GS-24
-GN-O93	方法	PickupService#verify	对上	部分	GS-21、GS-24
-GN-O93	方法	PickupServiceImpl#doVerify	对上	部分	GS-21、GS-24
+GN-O93	接口	POST /biz/pickup/verify	对上	已实现	GS-21、GS-24
+GN-O93	接口	POST /biz/pickup/verify/batch	对上	已实现	GS-21、GS-24
+GN-O93	接口	POST /mp/group-buy/{groupNo}/verify	对上	已实现	GS-21、GS-24
+GN-O93	表	ord_store_order	对上	已实现	GS-21、GS-24
+GN-O93	方法	PickupService#verify	对上	已实现	GS-21、GS-24
+GN-O93	方法	PickupServiceImpl#mayVerify	对上	已实现	GS-21、GS-24
+GN-O93	方法	PickupServiceImpl#complete	对上	已实现	GS-21、GS-24
 GN-O94	表	ful_verify_log	对上	已实现	GS-21、GS-24
-GN-O94	方法	PickupServiceImpl#doVerify	对上	已实现	GS-21、GS-24
+GN-O94	方法	PickupServiceImpl#log	对上	已实现	GS-21、GS-24
 GN-O95	接口	GET /biz/pickup/orders	对上	已实现	GS-21、GS-24
 GN-O95	接口	GET /biz/pickup/overview	对上	已实现	GS-21、GS-24
 GN-O95	接口	GET /biz/pickup/picking	对上	已实现	GS-21、GS-24
@@ -860,7 +861,8 @@ GN-O119	方法	StoreOrderSettlementService#recordCollectionRefund	对上	已实�
 GN-O120	表	ord_store_order	对上	已实现	GS-27、GS-29、GS-30
 GN-O120	方法	StoreOrderSettlementService#closeRefund	对上	已实现	GS-27、GS-29、GS-30
 GN-O120	方法	StockPort#restoreSale	对上	已实现	GS-27、GS-29、GS-30
-GN-O120	方法	CounterQuoteCoupons#release	对上	已实现	GS-27、GS-29、GS-30
+GN-O120	方法	CouponPort#release	对上	已实现	GS-27、GS-29、GS-30
+GN-O120	方法	PosActivityPort#cancel	对上	已实现	GS-27、GS-29、GS-30
 GN-O122	接口	POST /mp/order/{orderNo}/after-sale	对上	已实现	GS-29、GS-30
 GN-O122	接口	GET /mp/after-sale/reasons	对上	已实现	GS-29、GS-30
 GN-O122	表	ord_after_sale	对上	已实现	GS-29、GS-30
