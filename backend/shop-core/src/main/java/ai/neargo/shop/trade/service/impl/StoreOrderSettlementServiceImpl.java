@@ -326,7 +326,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     /** 收掉流水已记的计划；按行退的一并把份数记上。两步同一事务，不会出现钱退成了、份数没记 */
     private void closePlans(OrdSubOrder sub) {
         unscoped(() -> refundPlans.closeRecorded(sub.getStoreOrderNo(), System.currentTimeMillis()));
-        if (StoreOrderGate.servicePrepay(sub)) unscoped(() -> {
+        if (StoreOrderGate.lineRefundable(sub)) unscoped(() -> {
             serviceRefunds.settle(sub);
             return null;
         });

@@ -451,6 +451,8 @@ class PricedCheckoutIT extends StoreSaleFixture {
             partlyRefunded(context, taskAt(2));
             assertThat(tradeState("SO1")).isEqualTo(TradeState.PAID);
             assertThat(closed()).isTrue();
+            assertThat(taskStatus(taskAt(2))).isEqualTo("VOIDED");
+            assertThat(workOrderStatus(opened)).isEqualTo("FINISHED");
             assertThat(fulfilledQty()).isEqualTo(1);
             int reports = pricedRetail.fulfilled.size();
             partlyRefunded(context, taskAt(2));
@@ -458,7 +460,7 @@ class PricedCheckoutIT extends StoreSaleFixture {
         });
     }
 
-    /** 先退掉一项、再把另一项做完；退掉的那项又被做了，零售不收它，但不能连累该记的那一项。 */
+    /** 做着的时候被退掉、照样做完了；零售不收它，但不能连累该记的那一项。 */
     @Test
     void refundedLineDoesNotBlockTheOthers() {
         withTechnician().run(context -> {
@@ -466,8 +468,8 @@ class PricedCheckoutIT extends StoreSaleFixture {
             var opened = arrivedWithTwoItems(context);
             submitAll(context, opened, "SALE");
             paid(context, "SO1", 2000);
-            partlyRefunded(context, taskAt(1));
             startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            partlyRefunded(context, taskAt(1));
             finishAt(context, opened.workOrderNo(), taskAt(1), 20);
             assertThat(taskStatus(taskAt(1))).isEqualTo("DONE");
             assertThat(fulfilledQty()).isZero();
@@ -513,8 +515,8 @@ class PricedCheckoutIT extends StoreSaleFixture {
             paid(context, "SO1", 2000);
             startAt(context, opened.workOrderNo(), taskAt(1), 1);
             finishAt(context, opened.workOrderNo(), taskAt(1), 20);
-            pricedRetail.refundLine("SO1", taskAt(2));
             startAt(context, opened.workOrderNo(), taskAt(2), 31);
+            pricedRetail.refundLine("SO1", taskAt(2));
             finishAt(context, opened.workOrderNo(), taskAt(2), 50);
             assertThat(taskStatus(taskAt(2))).isEqualTo("DONE");
             assertThat(closed()).isTrue();

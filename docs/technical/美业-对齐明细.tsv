@@ -227,7 +227,7 @@ N601	关单	命名	合规	POST /biz/x/beauty/work-order/closures：命名登记�
 N701	发起退款	接口	零售 POST /biz/store-orders/refunds	有	一致	
 N702	退款回写	接口	事件 STORE_ORDER_REFUNDED	有	一致	
 N702	退款回写	写表	bty_appointment bty_appointment_item bty_service_submission bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	bty_appointment bty_appointment_item bty_service_submission bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	一致	
-N702	退款回写	零售或平台接口	IndustryStoreOrderPort.get	IndustryStoreOrderPort.get	一致	
+N702	退款回写	零售或平台接口	IndustryOrderRefundPort.items	IndustryOrderRefundPort.items	一致	
 N702	退款回写	状态	送审 REFUNDED	常量	一致	
 N702	退款回写	状态	任务 VOIDED	常量	一致	
 N702	退款回写	状态	工单 VOIDED	常量	一致	

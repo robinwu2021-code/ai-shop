@@ -192,7 +192,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
         requireAssigned(task, current);
         if (!replayed(task.getActionKeyHash(), task.getActionHash(), keyHash, requestHash)) {
-            if (START.equals(action)) refreshUnpaid(store, task);
+            if (START.equals(action)) refreshSales(store, task);
             execution.requireSame(entity, store, current); // 向零售查询之后再核一次本人关联
             db.industryTx(() -> {
                 var appointment = lockAppointment(order);
@@ -286,14 +286,15 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
 
     /**
      * 开工闸门在事务外的一半（评审修订 R9）：待开工任务绑在零售门店订单送审上、送审行还没记已付时，先向零售查一次
-     * （付款事件可能丢了，规则 5）。事务内只核送审行，不调零售。
+     * （付款事件可能丢了，规则 5）；再看这一项有没有退掉，退掉的作废、开不了工。事务内只核送审行，不调零售。
      */
-    private void refreshUnpaid(String store, BtyServiceTask task) {
+    private void refreshSales(String store, BtyServiceTask task) {
         if (!BtyServiceTask.PENDING.equals(task.getStatus())) return;
         for (var row : db.read(() -> admission.storeSales(store, task))) {
             if (!TradeState.PAID.equals(row.getTradeState())) {
                 checkout.refresh(row.getEntityNo(), store, row.getStoreOrderNo());
             }
+            checkout.voidRefundedQuietly(row.getEntityNo(), row.getStoreOrderNo());
         }
     }
 

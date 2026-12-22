@@ -795,8 +795,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
      * 需要联系买家走平台客服通道，而不是把号码散出去（M11/B12）。
      */
     private OrderVO toVO(OrdSubOrder s) {
+        // 顺序与退款预览的可退行一致：手机端按位置把两边的行对上，决定退哪一行
         List<OrderVO.ItemVO> items = itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                        .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo())).stream()
+                        .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo()).orderByAsc(OrdItem::getId)).stream()
                 .map(i -> new OrderVO.ItemVO(i.getGoodsNo(), s.getEntityNo(), i.getSkuNo(),
                         i.getTitle(), i.getCover(), i.getSpec(),
                         i.getPrice() == null ? 0L : i.getPrice(),

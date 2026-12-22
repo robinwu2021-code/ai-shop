@@ -26,6 +26,7 @@ import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
@@ -185,9 +186,10 @@ public class BeautySourceConfiguration {
             StorePrices prices,
             PricedCheckout priced,
             ObjectProvider<StoreOrderCollectionPort> collections,
+            ObjectProvider<IndustryOrderRefundPort> refunds,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new StoreSaleCheckout(db, query, orders, tasks, submissions, bindings, guards, storeOrders, prices,
-                priced, collections, clock);
+                priced, collections, refunds, clock);
     }
 
     /** 零售门店订单已付、取消、退款 → 送审行与任务（S4）；提交后通知型，恢复任务兜底。 */

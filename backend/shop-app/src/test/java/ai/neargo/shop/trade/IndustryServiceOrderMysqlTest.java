@@ -590,6 +590,39 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(0, refundedMinor(order));
     }
 
+    /** 行业按门店现价建的到店单（美业默认走这条）也能按行退；行业按行查得到退了几份。只按金额退的不动份数 */
+    @Test
+    void storePricedServiceOrderIsRefundedByLineToo() {
+        when(context.getBean(ai.neargo.shop.spi.product.GoodsQueryPort.class).bookingSnapshot("E1", "S1", "SKU-A"))
+                .thenCallRealMethod();
+        var order = store.create(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand("E1", "S1", "U1",
+                "BEAUTY", Fulfillments.STORE_VERIFY, "BTSU-LINE", "K-BTSU-LINE", "TWD",
+                List.of(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTSL-1", "SKU-A", null, 2, 5_000),
+                        new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTSL-2", "SKU-A", null, 1, 2_500)), 0));
+        String no = order.storeOrderNo();
+        assertEquals("STORE_SALE", jdbc.queryForObject("SELECT admission_kind FROM ord_store_order WHERE store_order_no=?",
+                String.class, no));
+        cash.record(new OfflineRecordService.Scope("E1", "S1", "U1"), new OfflineRecordService.RecordCmd(
+                "CASH-" + UUID.randomUUID(), 7_500, "TWD", "CASH", no, null, null, null));
+
+        var lines = refunds.preview(REFUND, no, null, List.of()).lines();
+        assertEquals(List.of(2, 1), lines.stream().map(StoreOrderRefundService.RefundableLine::refundableQty).toList());
+        refunds.refund(REFUND, new RefundCmd(no, 100L, "补偿", "RF-SP-1", List.of()));
+        var port = new ai.neargo.shop.trade.port.IndustryOrderRefundPortImpl(refunds,
+                mapper(ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper.class),
+                mapper(ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper.class),
+                mapper(ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper.class),
+                new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.class),
+                stock, JsonMapper.builder().build());
+        assertEquals(List.of(0, 0), port.items("E1", "S1", no).stream().map(i -> i.refundedQuantity()).toList());
+
+        assertEquals(2_500, refunds.refund(REFUND, new RefundCmd(no, null, "只做一项", "RF-SP-2",
+                List.of(new LineQty(lines.getFirst().orderItemId(), 1)))).amountMinor());
+        assertEquals(List.of("BTSL-1|1", "BTSL-2|0"), port.items("E1", "S1", no).stream()
+                .map(i -> i.sourceBatchNo() + "|" + i.refundedQuantity()).toList());
+        assertEquals(2_600, store.get("E1", "S1", no).refundedMinor());
+    }
+
     /** 正在当面收款或已收了一部分：到点不关；撤掉收款之后才关，发取消事件 */
     @Test
     void timeoutLeavesAnOrderBeingCollectedAloneAndClosesItOnceNothingIsInFlight() {
