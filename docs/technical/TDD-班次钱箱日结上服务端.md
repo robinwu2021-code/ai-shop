@@ -1,12 +1,14 @@
 # TDD-班次钱箱日结上服务端
 
-状态：草稿（后端实现中，分支 `claude/retail-b2-shift-d2d576`，未合入 v2）
+状态：已实现（后端；分支 `claude/retail-b2-shift-d2d576`，已合入本地 v2@9ad43e80c 的内容，本分支未推送、未合回 v2；下面十项口径待用户定）
 关联需求：`docs/technical/零售-任务清单.md` T2.4、T3.1、§14 第 3、5 项；功能 RTL-I01–I06；节点 R20、R70–R72、R97；评审 D4
 创建：2026-12-22 · 最后更新：2026-12-22
 
 班次、钱箱、日结现在只存在收银机本机（Pocket 的 DataStore），换机即丢、多台机各算各的。用户 12-22 定：上服务端，表建在门店交易库。本篇只做后端和设计，不改 Pocket，不改设计库表文件（`docs/technical/design/schema/`，要改的内容列在 §2.8）。
 
 ## 需要用户定的（按建议先做了）
+
+十项都是**待用户定，已按建议实现**。用户改了哪一项，按「另一种做法」那一列返工。
 
 | # | 事项 | 建议（已按此实现） | 另一种做法 |
 |---|---|---|---|
@@ -160,7 +162,7 @@ Pocket 的日结页因此要读两处：现金部分读日结接口，营业统�
 
 存入的原因码：`CHANGE_FUND` 零钱补充、`OWNER_DEPOSIT` 老板存入；取出：`BANK_DEPOSIT` 银行存款、`EXPENSE` 杂支、`WITHDRAW` 取款；两边都有 `OTHER`。
 
-**权限码**：五个码都是现有的，不新增。缺的是「代交别人的班」，建议不加新码，让 `pos:shift:others` 兼管（待定 4）。存入与取出同用 `pos:cash:out`，与 Pocket 现在的页面门槛一致。`pos:cash:drawer`（只开钱箱不收款）是本机动作，服务端不记。
+**权限码**：五个码都是现有的，不新增。库里的固定权限规则要求权限码有一条已实现的功能点，缺了规则作废、接口人人被拒。`pos:cash:out`、`pos:shift:dayend` 的功能点不在迁移链里，生产库靠部署脚本 `deploy/ume/n-base-four-domains/14-pos-unified-auth-perms.sql` 补，测试库靠 `schema-test-extra.sql` 补；`V778` 照 V766 对 `pos:shift:own` 的做法各补一条，库里已有就跳过，没跑过那份部署脚本的库上接口也能用。缺的是「代交别人的班」，建议不加新码，让 `pos:shift:others` 兼管（待定 4）。存入与取出同用 `pos:cash:out`，与 Pocket 现在的页面门槛一致。`pos:cash:drawer`（只开钱箱不收款）是本机动作，服务端不记。
 
 **错误码**（新增三个，三份文案同步）：`SHIFT_ALREADY_OPEN` 80201 你或这台收银机还有没交的班；`SHIFT_DAY_CLOSED` 80202 今天已日结，不能再开班；`DAY_CLOSE_SHIFT_OPEN` 80203 还有没交的班，不能日结。其余用通用的：70006 没有权限、10404 找不到、10409 状态不对（如对已交的班再存取）、10400 参数不对。
 
@@ -175,7 +177,7 @@ Pocket 的日结页因此要读两处：现金部分读日结接口，营业统�
 1. `10-n_pay.sql`：删掉 `pay_cash_shift`、`pay_cash_entry` 两张表；`pay_transaction.cash_shift_no` 的注释改成指向门店交易库 `ord_cash_shift.shift_no`。
 2. `01-n_base.sql` 第 601 行附近「B 端会话」的表注释里提到「由支付库的收银班次 `pay_cash_shift` 承担」，改成门店交易库的 `ord_cash_shift`。
 3. `05-n_trade.sql`：加 `ord_cash_shift`、`ord_cash_entry`、`ord_cash_count`、`ord_day_close` 四张表，照 `V8__cash_shift.sql`；`ord_payment.cash_shift_no` 的注释补上「交班时由班次服务写入」。
-4. `db-module-tables.csv`「交班与日结」一组现在只有 `ord_business_day`，补这四张。
+4. `db-module-tables.csv`「交班与日结」一组现在只有 `ord_business_day`，补这四张，并把这一组里支付库的 `pay_cash_shift`、`pay_cash_entry` 两行去掉。补上之后从 `backend/known-legacy-table-names.txt` 删掉这四个表名（现在登记在那里是为了让 `DesignTableNameTest` 不因它们变红）。
 5. `ord_business_day.policy_no` 的注释补一句：零售按自然日时写 `NATURAL`。
 6. 加进设计之后重跑 `backend/scripts/gen-trade-design-test-schema.py`，测试库里才有这四张表；在那之前 `python3 scripts/check-ddl-vs-flyway.py --lib n_trade` 会多报四处「迁移有、设计没有」。
 
@@ -209,7 +211,7 @@ Pocket 的日结页因此要读两处：现金部分读日结接口，营业统�
 ### 契约变更
 
 - 端点：§2.6 的 11 个商户端接口。
-- 库表 / 迁移号：门店交易库 `V8__cash_shift.sql`（建四张表）；主库 `V778__cash_shift_actions.sql`（接口资源与权限规则，只有数据）。
+- 库表 / 迁移号：门店交易库 `V8__cash_shift.sql`（建四张表）；主库 `V778__cash_shift_actions.sql`（两条功能点、11 个接口资源与权限规则，只有数据；合入 v2 时 V777 已被占用，让到 V778）。
 - 权限码：不新增。
 - i18n 词条：`err.shift.already_open`、`err.shift.day_closed`、`err.day_close.shift_open`，三份文案。
 - 配置项：无。
@@ -220,31 +222,93 @@ Pocket 的日结页因此要读两处：现金部分读日结接口，营业统�
 |---|---|---|
 | 新增 | `backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql` | 四张表 |
 | 新增 | `backend/shop-core/src/main/java/ai/neargo/shop/trade/service/CashShiftCodes.java` | 状态、类别、原因码常量 |
-| 新增 | `…/trade/mapper/CashShiftMapper.java` | 班次、流水、清点的注解 SQL，读写 `ord_payment` 的现金行 |
-| 新增 | `…/trade/mapper/DayCloseMapper.java` | 营业日与日结单的注解 SQL |
+| 新增 | `…/trade/mapper/CashShiftMapper.java` | 班次、流水、清点、营业日、日结单的注解 SQL，读写 `ord_payment` 的现金行 |
 | 新增 | `…/trade/service/CashShiftService.java`、`…/service/impl/CashShiftServiceImpl.java` | 开班、存取、点钞、交班、查询 |
 | 新增 | `…/trade/service/DayCloseService.java`、`…/service/impl/DayCloseServiceImpl.java` | 日结、预览、查询 |
+| 新增 | `…/trade/service/impl/BusinessDays.java` | 取或建门店当天的营业日行并加锁，开班和日结共用 |
 | 新增 | `…/trade/api/biz/BizCashShiftController.java` | `/biz/cash-shift`、`/biz/cash-entry`、`/biz/cash-count` |
 | 新增 | `…/trade/api/biz/BizDayCloseController.java` | `/biz/day-close` |
 | 修改 | `backend/shop-base/src/main/java/ai/neargo/shop/common/BizKey.java` | 五个编号前缀 |
 | 修改 | `backend/shop-base/src/main/java/ai/neargo/shop/common/ErrorCode.java`、`backend/shop-app/src/main/resources/i18n/messages*.properties` | 三个错误码与文案 |
 | 修改 | `backend/shop-gateway/src/main/resources/gateway/biz-p0-legacy.tsv`、`…/commercebridge/ShopStoreMemberRoutes.java` | 接口登记 |
-| 新增 | `backend/shop-app/src/main/resources/db/migration/V778__cash_shift_actions.sql` | 接口资源与权限规则 |
-| 修改 | `backend/shop-app/src/test/java/ai/neargo/shop/arch/BizEndpointPermTest.java`、`…/config/TradeSchemaMysqlTest.java` | 权限对照表、迁移条数 |
+| 新增 | `backend/shop-app/src/main/resources/db/migration/V778__cash_shift_actions.sql` | 功能点、接口资源与权限规则 |
+| 修改 | `backend/shop-app/src/test/java/ai/neargo/shop/arch/BizEndpointPermTest.java`、`…/config/TradeSchemaMysqlTest.java` | 权限对照表、已知码白名单、P0 清单条数；迁移条数 |
+| 修改 | `…/gateway/BizP0PolicyTest.java`、`…/gateway/BizResourceIndexTest.java` | 加载 V778；旧策略条数 89→100、规则数 102→113、对照用例 364→408、受管接口 87→98 |
+| 修改 | `docs/technical/三组账号与权限/执行计划-接口.tsv`、`P0-接口迁移与对比.tsv` | P0 评审清单各补 11 行（A1017–A1027） |
+| 修改 | `backend/shop-app/src/test/resources/schema-test.sql`、`schema-mysql-test.sql` | 按迁移重出（多出 V778 的数据） |
+| 修改 | `backend/known-legacy-table-names.txt` | 四张新表在设计表清单补上之前先登记在这里 |
 | 新增 | `backend/shop-app/src/test/java/ai/neargo/shop/config/CashShiftMysqlTest.java` | 模块迁移建出的库上走全流程 |
 
 **行记录而不是实体类**：测试库的结构是从设计库表文件生成的，新表进设计之前，带 `BaseMapper` 的实体会让 `MapperSmokeTest` 找不到表。本篇和云端挂单一样用注解 SQL 加行记录，设计补上之后可以换成生成的实体。
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-实现完回填。
+`CashShiftMysqlTest`（`backend/shop-app/src/test/java/ai/neargo/shop/config/`）：在本机 MySQL 9.7.4 上建一个空库，跑模块迁移 `db/n_trade` V1–V8，用真实 Mapper 和服务走完流程；现金行直接写 `ord_payment`，不经收款链。
+
+| AC | 测试方法 | 结果 |
+|---|---|---|
+| AC1 | `openingAShiftCreatesTheShiftItsFloatEntryAndTheBusinessDay` | 过 |
+| AC2 | `aSecondOpenShiftForTheSameCashierOrTheSameRegisterIsRejected` | 过 |
+| AC3 | `expectedCashCountsOnlyThisCashiersCashInsideTheShift` | 过 |
+| AC4 | `payInsAndPayOutsMoveTheDrawerAndAreRecordedOnce` | 过 |
+| AC5 | `closingWithAVarianceRecordsTheCountTheShortageAndStampsTheCashRows` | 过 |
+| AC6 | `someoneElsesShiftNeedsThePermissionAndAManagerCanCloseItForThem` | 过 |
+| AC7、AC8 | `dayCloseNeedsEveryShiftHandedOverThenFreezesTheStoreTotalsOnce` | 过 |
+| AC9 | `cashUploadedAfterHandoverIsShownAsLateWithoutChangingTheFrozenNumbers` | 过 |
+| AC10 | `TradeSchemaMysqlTest`（迁移 8 条、四张新表存在）；上面 8 条都跑在迁移建出的库上 | 过 |
+
+合入本地 v2（9ad43e80c）之后、在提交 `4f4eea60e` 上跑的真实输出（2026-12-22，`mvn -o -pl shop-app -am test -Dtest=…`，共 133 条，红 9，跳过 1）：
+
+```
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.config.CashShiftMysqlTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.config.TradeSchemaMysqlTest
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.arch.BizEndpointPermTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.gateway.BizP0PolicyTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0 -- in 网关 · B 端资源索引
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.gateway.ApiActionGuardTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 -- in 门店准入 · 路由表可读
+Tests run: 32, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.commercebridge.StoreScopedDailyRoutesFlowTest
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.arch.BackendI18nParityTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.infra.SchemaDriftTest
+Tests run: 35, Failures: 2, Errors: 0, Skipped: 1 -- in ai.neargo.shop.arch.ArchitectureTest
+Tests run: 4, Failures: 1, Errors: 0, Skipped: 0 -- in ai.neargo.shop.arch.BizKeyConventionTest
+Tests run: 1, Failures: 1, Errors: 0, Skipped: 0 -- in ai.neargo.shop.arch.DesignTableNameTest
+Tests run: 6, Failures: 1, Errors: 0, Skipped: 0 -- in ai.neargo.shop.arch.FunctionPointPermAlignmentTest
+Tests run: 2, Failures: 1, Errors: 0, Skipped: 0 -- in 架构 · 每个 mapper 都能查它自己的表
+Tests run: 1, Failures: 1, Errors: 0, Skipped: 0 -- in 架构 · 零售域状态取值只在所属表的常量上写字面量
+Tests run: 2, Failures: 2, Errors: 0, Skipped: 0 -- in ai.neargo.shop.arch.TableHasProducerTest
+```
+
+红的 9 条都不是本篇带出的，明细里没有本篇的类、表、接口：
+
+| 测试 | 红的是什么 |
+|---|---|
+| `ArchitectureTest` 2 条 | `implsMustLiveInDedicatedPackage`、`serviceMustBeInterface`，v2 上的存量 |
+| `BizKeyConventionTest` 1 条 | `ActivityOrderQuota.java` 自己拼预留号 |
+| `DesignTableNameTest` 1 条 | 17 个不在设计表清单里的表名（`fnb_notice_*`、`mch_login*`、`mch_role_*`、`ord_pay_group`、`ord_pos_hold`、`ord_store_order` 等）；本篇四张已登记，不在其中 |
+| `FunctionPointPermAlignmentTest` 1 条 | 这条测试只认方法上写明权限码的接口，凡是改用 `@apiActionGuard.check()` 的接口，权限码都被它算成「没有接口」。名单里有 `pos:cash:out`、`pos:shift:dayend`、`pos:shift:own`，三个码在本篇之前就在名单里（功能点来自 `schema-test-extra.sql`） |
+| `MapperSmokeTest` 1 条 | `prn_device_log` 表不存在、专题两个 Mapper 的列不存在 |
+| `RetailStatusLiteralGuardTest` 1 条 | 11 处状态字面量，都在订单、配送、餐饮的文件里 |
+| `TableHasProducerTest` 2 条 | 24 张没有写入方的表、登记表里的陈行 |
+
+没验证的：没有启动应用发真实 HTTP 请求（接口层只过了权限对照、路由准入、资源索引这几条测试，请求体校验和序列化没有实跑）；没有跑 `pre-push` 全套；Pocket 没有对接，§2.9 的迁移步骤没有实测；166 一类环境没有执行迁移。
 
 ## §6 对账二 · 设计 → 实现
 
-实现完回填。
+提交（分支 `claude/retail-b2-shift-d2d576`，未推送）：`41169a6b2` 方案草稿；`ec0884337` 实现（22 个文件，+1806 −5）；`b06dc14f3` 合入本地 v2、主库迁移改号 V778；`8ed8a81c4` 功能点、P0 清单、闸门；`4f4eea60e` 生成物（19 份）。
+
+「模块设计」表里的文件都在这几个提交里，表外没有新增或修改的源码文件。与起草时的设计不一样的地方：
+
+- 没有单独的 `DayCloseMapper`：营业日和日结单的 SQL 都放在 `CashShiftMapper`，日结要和班次在同一个事务里读写，分两个 Mapper 没有好处。
+- 多了 `BusinessDays`（包内辅助类）：开班和日结都要「取或建当天营业日行并加锁」，收到一处。
+- 主库迁移号从 V777 改成 V778（v2 上 V777 已被 `V777__risk_and_counter_currency_align_live.sql` 占用），并多了两条功能点。
+- 实体用行记录，不是生成的实体类（原因见「模块设计」表下）。
+- 起草时没列的登记：P0 评审清单两份、`BizP0PolicyTest`、`BizResourceIndexTest`、两份测试库结构文件、`known-legacy-table-names.txt`。新接口用 `@apiActionGuard.check()` 就必须进这几处。
+- 没接收款链：`CashShiftService#openShiftNo` 已提供，暂无调用方（§2.4）。
 
 ## §7 确认与完成
 
 | 日期 | 事件 |
 |---|---|
 | 2026-12-22 | 起草；待定项按建议先做 |
+| 2026-12-22 | 后端实现完成，合入本地 v2（9ad43e80c）的内容后测试通过；十项口径仍待用户定；未推送、未合回 v2 |
