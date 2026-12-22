@@ -75,15 +75,18 @@ public class BizStoreOrderQuoteController {
 
     /** 本店的一张报价（状态、有效期、明细）。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
-    @GetMapping("/biz/store-order/quote")
+    @GetMapping("/biz/store-order/quote/get")
     public QuoteView get(@Valid @ModelAttribute QuoteQuery query) {
         return quotes.get(scope(), query.quoteNo());
     }
 
-    /** 带报价号建单：金额与优惠取报价，{@code lines} 只用来核对购物车没变。同一张报价重送返回原单。 */
+    /**
+     * 确认报价并建单：金额与优惠取报价，{@code lines} 只用来核对购物车没变。同一张报价重送返回原单。
+     * 不叫 {@code /biz/store-order/create}：那是旧建单端点 {@code POST /biz/store-orders} 改名后的目标地址（零售接口改名对照 D11）。
+     */
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
-    @PostMapping("/biz/store-order/create")
-    public StoreSaleView create(
+    @PostMapping("/biz/store-order/quote/confirm")
+    public StoreSaleView confirm(
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             @RequestBody @Valid OrderBody body) {
         var buyer = body.invoice() == null ? null : body.invoice().buyer();

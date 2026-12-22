@@ -21,7 +21,7 @@
 | AC | 需求 | 落点 |
 |---|---|---|
 | AC1 | 柜台调试算，服务端按门店现价、活动、券、人工改价算出应收，返回报价号 | 新端点 `POST /biz/store-order/quote/create`；`CounterQuoteService`（`shop-core` 交易域）；存 `ord_price_quote`（正文在 `result_snapshot`） |
-| AC2 | 带报价号建单，订单金额按报价落，不看端传的优惠金额 | 新端点 `POST /biz/store-order/create`；`CounterQuoteService.createOrder` 把报价翻成建单命令交给现有 `StoreOrderService.create` |
+| AC2 | 带报价号建单，订单金额按报价落，不看端传的优惠金额 | 新端点 `POST /biz/store-order/quote/confirm`；`CounterQuoteService.createOrder` 把报价翻成建单命令交给现有 `StoreOrderService.create` |
 | AC3 | 报价过期、不是本店的、不是这张单的、商品行不一致，建单被拒 | §2.3 核对规则 |
 | AC4 | 同一张券不能被两张未取消的单同时占用；单取消后券放回 | 经 `CouponPort.markUsed` / `release`（背后是 `CouponUseService.use` / `giveBack`），挂在建单与取消上（§2.5） |
 | AC5 | 活动在柜台由服务端求值；建单时扣配额与预算，取消退回 | `PosActivityPort` 拆出只读求值；建单沿用现有 `apply`、取消沿用 `cancel`（§2.6） |
@@ -132,8 +132,10 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | 端点 | 用途 | 权限 |
 |---|---|---|
 | `POST /biz/store-order/quote/create` | 试算，返回报价 | 与建单相同 |
-| `GET /biz/store-order/quote?quoteNo=` | 读一张报价（Pocket 重新打开结帐页时用） | 与建单相同 |
-| `POST /biz/store-order/create` | 带报价号建单 | 与建单相同 |
+| `GET /biz/store-order/quote/get?quoteNo=` | 读一张报价（Pocket 重新打开结帐页时用） | 与建单相同 |
+| `POST /biz/store-order/quote/confirm` | 带报价号建单 | 与建单相同 |
+
+三个端点都在 `/biz/store-order/quote` 这一个前缀下，按 URL 命名规范（`java.md` §4.1）起名：按编号读一张用 `get`；确认报价并建单用业务动词 `confirm`。建单没有叫 `/biz/store-order/create`，因为那是旧端点 `POST /biz/store-orders` 改名后的目标地址（零售接口改名对照 D11），两个不同的接口不能撞在一个地址上。
 
 建单要 `Idempotency-Key` 请求头。试算不收：重发得到一张新报价并取代上一张，没有别的副作用。门店、主体、操作人从登录态取，请求体不收。三个端点的权限码都是 `biz:order:create`。
 
@@ -238,7 +240,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 
 ### 2.7 旧写法怎么并存、什么时候关
 
-- 用端点区分新旧，不在一个端点里加版本字段：旧写法 = `POST /biz/store-orders`，新写法 = `POST /biz/store-order/create`。旧端点的代码不改。
+- 用端点区分新旧，不在一个端点里加版本字段：旧写法 = `POST /biz/store-orders`，新写法 = `POST /biz/store-order/quote/confirm`。旧端点的代码不改。
 - 配置项 `shop.retail.counter.client-discount`，默认 `ALLOW`（行为与现在完全相同）。改成 `DENY` 后，旧端点收到非空的 `adjustments` 回 `BAD_REQUEST`（10400），`data.reason` 为 `QUOTE_REQUIRED`；不带优惠的单照收。
 - 不受开关影响的：离线补传、挂单结帐、快捷支付、行业结帐。它们的金额当时已定或由行业给。
 - 关的条件：线上在用的 Pocket 版本都已改调新端点。旧端点带优惠的请求量从访问日志看（请求体里有非空 `adjustments`）；本次没有另加计数日志。旧端点本身随接口改造（T6.3）下线，不在本任务删。
@@ -300,7 +302,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 1. 店员点「结帐」→ `POST /biz/store-order/quote/create`，带整车、会员号、选的活动与券、人工优惠。活动不送就是自动带出本店进行中的；`activity.mode=EXPLICIT` 只用点名的，`NONE` 不用。
 2. 用返回的 `lines[]`、`discounts[]`、`totals` 显示应收。Pocket 不再自己算优惠，显示的金额以报价为准。
 3. 购物车、会员、活动、券、人工优惠任何一样变了 → 回到第 1 步，`clientOrderNo` 不变。旧报价自动作废。
-4. 店员确认 → `POST /biz/store-order/create`（带 `Idempotency-Key`），带 `quoteNo`、`confirmationDigest`、同一个 `clientOrderNo`、同样的 `lines[]`（每行 `kind`、`skuNo`、`quantity`、报价返回的 `unitPriceMinor`）。
+4. 店员确认 → `POST /biz/store-order/quote/confirm`（带 `Idempotency-Key`），带 `quoteNo`、`confirmationDigest`、同一个 `clientOrderNo`、同样的 `lines[]`（每行 `kind`、`skuNo`、`quantity`、报价返回的 `unitPriceMinor`）。
 5. 之后的收款、取消、退款与现在完全相同，用返回的门店订单号。
 
 **字段**：见 §2.2 三张表。金额都是最小货币单位的整数。
@@ -325,7 +327,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 
 **重试**：试算可以随便重发，每次得到一张新报价，上一张作废，用最后一张建单。建单请求超时不明时，用同一个 `quoteNo`、`clientOrderNo` 重发，服务端返回已建的那张单。
 
-**报价状态**：`GET /biz/store-order/quote?quoteNo=` 返回的 `status` 只有 `READY` 才能拿去建单；`CONSUMED` 时 `storeOrderNo` 是已建的单。
+**报价状态**：`GET /biz/store-order/quote/get?quoteNo=` 返回的 `status` 只有 `READY` 才能拿去建单；`CONSUMED` 时 `storeOrderNo` 是已建的单。
 
 **不在这次范围**：券的选择界面要的「这位会员有哪些可用券」清单接口（后端有 `CouponUseService.usable`，没有对柜台开端点，接的时候再加）；会员等级折扣（§3 第 3 项）；积分、储值抵扣（T3.5、R25）。
 
