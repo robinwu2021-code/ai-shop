@@ -1,5 +1,7 @@
 package ai.neargo.shop.realtime.core;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.realtime.DeliveryClass;
 import ai.neargo.shop.realtime.RealtimeNotice;
@@ -31,10 +33,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.concurrent.CustomizableThreadFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
@@ -76,7 +76,7 @@ public class RealtimeHub implements DisposableBean {
 
     /** 建连：推 {@code ready}、每个 REFRESH 业务一帧全量、每个 TASK 业务一帧提醒，再补收件箱 */
     public SseEmitter open(RealtimeSubscriber s, LoginUser user, String bearer, Set<String> bizCodes) {
-        return open(s, bizCodes, x -> access.stillValid(user, bearer, x) ? Optional.of(x) : Optional.empty());
+        return open(s, bizCodes, x -> access.revalidate(user, bearer, x));
     }
 
     /**
@@ -86,7 +86,7 @@ public class RealtimeHub implements DisposableBean {
     public SseEmitter open(RealtimeSubscriber s, Set<String> bizCodes,
                            Function<RealtimeSubscriber, Optional<RealtimeSubscriber>> recheck) {
         if (connections.size() >= properties.getMaxConnections())
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
         evictOverflow(s);
         SseEmitter emitter = emitters.get();
         var c = new RealtimeConnection(s, recheck, bizCodes, emitter, properties, System.nanoTime(),
@@ -111,7 +111,10 @@ public class RealtimeHub implements DisposableBean {
     public void deliver(RealtimeNotice n) {
         var spec = registry.biz(n.bizCode()).orElseThrow();
         switch (spec.deliveryClass()) {
-            case REFRESH -> forMatching(n, RealtimeRouter.refresh(n));
+            case REFRESH -> {
+                forMatching(n, RealtimeRouter.refresh(n));
+                rescope(n);
+            }
             case TASK -> forMatching(n, RealtimeRouter.task(n.bizCode()));
             case MESSAGE -> {
                 inbox.store(n);
@@ -124,6 +127,36 @@ public class RealtimeHub implements DisposableBean {
     private void forMatching(RealtimeNotice n, RealtimeFrame frame) {
         for (var c : connections)
             if (c.open() && RealtimeRouter.matches(n, c.subscriber, c.bizCodes)) c.enqueue(frame);
+    }
+
+    /**
+     * 顾客端认领范围跟着变：同一条信号里带了还没认领的对象（如入桌时挂上的预点单），马上重核一次，
+     * 否则要等下一轮兜底，刚入桌那段时间会漏掉只按单号发的刷新。
+     */
+    private void rescope(RealtimeNotice n) {
+        for (var c : connections) {
+            var refs = c.subscriber.refs();
+            if (c.open() && !refs.isEmpty() && RealtimeRouter.matches(n, c.subscriber, c.bizCodes)
+                    && !refs.containsAll(n.target().values())) ticker.execute(() -> recheck(c));
+        }
+    }
+
+    /** 重核身份并换上新的认领范围与授权；不过即推 {@code access_revoked} 后断开 */
+    private boolean recheck(RealtimeConnection c) {
+        if (!c.open()) return false;
+        Optional<RealtimeSubscriber> now;
+        try {
+            now = c.recheck.apply(c.subscriber);
+        } catch (RuntimeException e) {
+            now = Optional.empty();
+        }
+        if (now.isEmpty()) {
+            c.finish("access_revoked");
+            return false;
+        }
+        c.subscriber = now.get();
+        c.bizCodes = access.grant(c.subscriber, c.bizCodes);
+        return true;
     }
 
     /** 收件箱：本店可推的行，抢到租约就推给本实例上匹配的连接 */
@@ -178,19 +211,7 @@ public class RealtimeHub implements DisposableBean {
     void fallback() {
         Map<List<String>, Boolean> stores = new HashMap<>();
         for (var c : connections) {
-            if (!c.open()) continue;
-            Optional<RealtimeSubscriber> now;
-            try {
-                now = c.recheck.apply(c.subscriber);
-            } catch (RuntimeException e) {
-                now = Optional.empty();
-            }
-            if (now.isEmpty()) {
-                c.finish("access_revoked");
-                continue;
-            }
-            c.subscriber = now.get();
-            c.bizCodes = access.grant(c.subscriber, c.bizCodes);
+            if (!recheck(c)) continue;
             catchUp(c);
             if (hasMessages(c)) stores.put(List.of(c.subscriber.entityNo(), c.subscriber.storeNo()), true);
         }

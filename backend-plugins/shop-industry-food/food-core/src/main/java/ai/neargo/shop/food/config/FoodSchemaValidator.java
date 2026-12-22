@@ -1101,7 +1101,7 @@ public final class FoodSchemaValidator {
                             "envelope_snapshot",
                             "status",
                             "core_order_no",
-                            "core_store_order_no",
+                            "core_sub_order_no",
                             "core_acceptance_receipt_ref",
                             "core_preparation_snapshot",
                             "core_acceptance_snapshot",
