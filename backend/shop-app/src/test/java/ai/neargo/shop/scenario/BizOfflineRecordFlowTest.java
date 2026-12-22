@@ -114,6 +114,19 @@ class BizOfflineRecordFlowTest {
         assertThat(count(s)).isEqualTo(start + 3);
     }
 
+    /** TDD-餐饮分账收款：认得 splitShareNo；没带订单号、格式不对都拒，不留记录 */
+    @Test
+    void splitShareNeedsAnOrder() throws Exception {
+        Shop s = shop();
+        long start = count(s);
+        for (String share : List.of("SPS1", "a b")) {
+            assertThat(code(record(s.clerk(), s, key(), """
+                    {"amountMinor":35000,"currency":"TWD","method":"CASH","splitShareNo":"%s"}
+                    """.formatted(share)))).isEqualTo(10400);
+        }
+        assertThat(count(s)).isEqualTo(start);
+    }
+
     // ------------------------------------------------------------------ AC1 记一笔
 
     @Test

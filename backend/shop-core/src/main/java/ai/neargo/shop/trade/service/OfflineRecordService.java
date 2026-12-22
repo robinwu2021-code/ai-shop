@@ -42,7 +42,8 @@ public interface OfflineRecordService {
     record Scope(String entityNo, String storeNo, String actorNo) {}
 
     /**
-     * @param receivedAt 实际收款时刻；{@code null} = 服务器当前时间
+     * @param receivedAt   实际收款时刻；{@code null} = 服务器当前时间
+     * @param splitShareNo 分帐时收的是哪一份（须带 orderNo），金额必须正好等于这一份还没收的；{@code null} = 不按份收
      */
     record RecordCmd(
             String idempotencyKey,
@@ -52,7 +53,13 @@ public interface OfflineRecordService {
             String orderNo,
             String bizNo,
             String note,
-            Instant receivedAt) {}
+            Instant receivedAt,
+            String splitShareNo) {
+        public RecordCmd(String idempotencyKey, long amountMinor, String currency, String method, String orderNo,
+                String bizNo, String note, Instant receivedAt) {
+            this(idempotencyKey, amountMinor, currency, method, orderNo, bizNo, note, receivedAt, null);
+        }
+    }
 
     /**
      * @param receivedAt 新的实收时刻；{@code null} = 不改（已拍板 D10-B）
