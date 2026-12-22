@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -48,6 +49,9 @@ public class OtpSendGuard {
      * 而他们各自只收到一两条，从任何单一维度看都不异常。
      */
     private final RateRule perSenderDaily;
+    private RateRule loginNumbersHourly;
+    private RateRule loginNumbersDaily;
+    private RateRule loginPlatformMinute;
 
     public OtpSendGuard(RateLimiter limiter,
                         @Value("${shop.otp.rate-limit:true}") boolean enabled,
@@ -63,6 +67,8 @@ public class OtpSendGuard {
         // 15：正常人给自己换绑几次远用不到；批量刷号的第一天就撞上
         this.perSenderDaily = RateRule.of("otp.sender", Duration.ofDays(1), dailyPerSender);
 
+        setLoginLimits(10, 50, 30);
+
         if (!enabled) {
             /*
              * 与 {@code shop.auth.otp.fixed} 同样的护栏：**关掉它必须在日志里显眼**。
@@ -72,6 +78,55 @@ public class OtpSendGuard {
             log.warn("[DANGEROUS] shop.otp.rate-limit=false —— 发码限流已关闭。"
                     + "接了真实短信通道时，这等于把计费接口对公网敞开。**生产环境绝不能出现这条日志**");
         }
+    }
+
+    /** 没登录就发登录码时另加的三道上限，见 {@link #checkAnonymousLogin} */
+    @Autowired
+    public final void setLoginLimits(
+            @Value("${shop.auth.otp.login-send-numbers-per-ip-hourly:10}") int numbersHourly,
+            @Value("${shop.auth.otp.login-send-numbers-per-ip-daily:50}") int numbersDaily,
+            @Value("${shop.auth.otp.login-send-platform-per-minute:30}") int platformPerMinute) {
+        this.loginNumbersHourly = RateRule.of("otp.login.numbers.hour", Duration.ofHours(1), numbersHourly);
+        this.loginNumbersDaily = RateRule.of("otp.login.numbers.day", Duration.ofDays(1), numbersDaily);
+        this.loginPlatformMinute = RateRule.of("otp.login.platform", Duration.ofMinutes(1), platformPerMinute);
+    }
+
+    /**
+     * 没登录就发登录码：没有发起人可限，所以多限「同一网络地址发给多少个不同号码」与「全平台每分钟多少条」，
+     * 再走原有的号码与网络地址两道。这几道不受 {@code shop.otp.rate-limit} 影响；取不到网络地址的共用一份额度。
+     */
+    public void checkAnonymousLogin(String phone, String ip) {
+        String address = ip == null || ip.isBlank() ? "unknown" : ip;
+        String hourKey = "otp:login:numbers:hour:" + address;
+        String dayKey = "otp:login:numbers:day:" + address;
+        String hourSeen = hourKey + ":" + phone;
+        String daySeen = dayKey + ":" + phone;
+        boolean newThisHour = limiter.peek(hourSeen, once(loginNumbersHourly)).allowed();
+        boolean newToday = limiter.peek(daySeen, once(loginNumbersDaily)).allowed();
+        if ((newThisHour && !limiter.peek(hourKey, loginNumbersHourly).allowed())
+                || (newToday && !limiter.peek(dayKey, loginNumbersDaily).allowed())) {
+            log.warn("[otp] IP {} 未登录发码的不同号码数超限 —— 换号刷码的典型形状", address);
+            throw BizException.of(ErrorCode.TOO_MANY_REQUESTS);
+        }
+        requirePlatform(limiter.peek("otp:login:platform", loginPlatformMinute));
+        check(phone, null, ip);
+        requirePlatform(limiter.tryAcquire("otp:login:platform", loginPlatformMinute));
+        if (limiter.tryAcquire(hourSeen, once(loginNumbersHourly)).allowed()) {
+            limiter.tryAcquire(hourKey, loginNumbersHourly);
+        }
+        if (limiter.tryAcquire(daySeen, once(loginNumbersDaily)).allowed()) {
+            limiter.tryAcquire(dayKey, loginNumbersDaily);
+        }
+    }
+
+    private void requirePlatform(RateLimiter.Decision decision) {
+        if (decision.allowed()) return;
+        log.warn("[otp] 未登录发码达到全平台每分钟 {} 条的上限", loginPlatformMinute.limit());
+        throw BizException.of(ErrorCode.TOO_MANY_REQUESTS);
+    }
+
+    private static RateRule once(RateRule rule) {
+        return RateRule.of(rule.name() + ".seen", rule.window(), 1);
     }
 
     /**

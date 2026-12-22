@@ -53,6 +53,25 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         refundOneDish(batch, storeOrder, placed.path("amountMinor").asLong());
     }
 
+    /** 顾客自己下的外带到店当面付：收清后同样受理进厨房，他没付的结帐单取消 */
+    @Test
+    void customerPickupPaidAtTheCounterIsAcceptedAndCooked() throws Exception {
+        var order = customerPickup();
+        String batch = order.placed().path("batchNo").asString();
+        String storeOrder = order.placed().path("subOrderNo").asString();
+        var settlement = settle(order);
+        assertThat(settlement.path("payMethods").valueStream().map(m -> m.path("payChannel").asString()).toList())
+                .containsExactly("LINEPAY");
+        assertThat(dishesInKitchen(batch)).as("没付款不进厨房").isZero();
+
+        collect(storeOrder, order.placed().path("amountMinor").asLong());
+
+        acceptPaid(batch, storeOrder);
+        assertThat(sql.queryForObject("SELECT status FROM fnb_settlement WHERE settlement_no=?", String.class,
+                settlement.path("settlementNo").asString())).isEqualTo("CANCELLED");
+        cookFirstLine(batch, 0);
+    }
+
     @Test
     void staffCancelsAnUnpaidPrepayOrderAndTheRetailOrderCloses() throws Exception {
         var placed = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),

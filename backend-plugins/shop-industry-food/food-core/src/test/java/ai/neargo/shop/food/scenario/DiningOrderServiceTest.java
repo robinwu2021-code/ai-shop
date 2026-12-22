@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeSpec;
+import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.auth.ScopeDim;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -1873,16 +1874,22 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 顾客自己下的外带：付清后由结帐模块判断——线上付的、库存没确认的留给结帐单，店员当面收清且库存已确认的就地受理。 */
     @Test
-    void paidPrepayPickupIsLeftToItsSettlementBecauseStockMayStillBeHeld() {
+    void paidCustomerPickupIsAcceptedOnlyWhenCollectedAtTheCounterWithStockConfirmed() {
         run(c -> {
-            var chain = chain(c);
+            var checkoutPort = mock(IndustryCheckoutPort.class);
+            var chain = chain(c, checkoutPort);
             var db = c.fixture().sql();
             var batch = c.service.customerPlace("A", BUYER, request(), "PICKUP-PAID").batchNo();
             retailCounterCollected(c);
-            assertThat(c.service.unpaidPrepay("E", "A", batch)).isNull();
+            assertThat(c.service.unpaidPrepay("E", "A", batch).paid()).isTrue();
             assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", null)).isZero();
             assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("BOUND");
+            when(checkoutPort.counterPaidReady(any(), eq("ORDER"))).thenReturn(true);
+            assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", null)).isOne();
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("ACCEPTED");
+            assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", null)).as("已受理的不再动").isZero();
         });
     }
 
@@ -2043,6 +2050,10 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
     private record Chain(DiningCheckoutServiceImpl checkout, DiningTransactionRecoveryServiceImpl recovery) {}
 
     private static Chain chain(Context c) {
+        return chain(c, null);
+    }
+
+    private static Chain chain(Context c, IndustryCheckoutPort core) {
         var session = c.session();
         for (Class<?> type : List.of(SettlementMapper.class, SettlementItemMapper.class, ChargeIntentMapper.class))
             if (!session.getConfiguration().hasMapper(type)) session.getConfiguration().addMapper(type);
@@ -2054,7 +2065,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         var checkout = new DiningCheckoutServiceImpl(c.carts(), session.getMapper(OrderBatchMapper.class),
                 session.getMapper(CoreOrderBindingMapper.class), session.getMapper(SettlementMapper.class),
                 session.getMapper(SettlementItemMapper.class), session.getMapper(ChargeIntentMapper.class), c.quotas(),
-                () -> null, c.publisher(), new ObjectMapper(), CLOCK, c.manager());
+                () -> core, c.publisher(), new ObjectMapper(), CLOCK, c.manager());
         ((DiningOrderServiceImpl) c.service()).withSettlements(() -> checkout);
         var recovery = new DiningTransactionRecoveryServiceImpl(session.getMapper(OrderBatchMapper.class),
                 session.getMapper(SettlementMapper.class), mock(ReturnMapper.class), c.service(), checkout,

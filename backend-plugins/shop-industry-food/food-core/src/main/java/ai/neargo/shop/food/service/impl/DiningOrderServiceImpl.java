@@ -1511,9 +1511,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         var bound = binding(batch);
         if (bound == null) return null;
         var result = prepayRetail(batch, bound);
-        // 顾客自提付清由结帐单收尾（要等零售扣到库存才受理）；店员代下的外带没有结帐单，当面收清就从这里受理
-        if (result != null && "PAID".equals(result.status()) && !prepaidDineIn(batch)
-                && !"MERCHANT".equals(batch.getActorRealm())) return null;
         return result == null ? null
                 : new UnpaidPrepay(result.status(), bound.getPaymentRootNo(), bound.getStoreOrderNo());
     }

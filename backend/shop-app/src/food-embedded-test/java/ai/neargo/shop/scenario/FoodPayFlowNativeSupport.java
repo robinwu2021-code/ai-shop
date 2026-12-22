@@ -116,7 +116,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         sql.update("UPDATE mch_store SET pay_merchant_no='PM-NATIVE' WHERE store_no=?", STORE);
         if ("PREPAY".equals(payPolicy())) openPrepayDineIn();
         fixture.contexts = List.of(Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
-                Map.of("orderSource", "QR", "fulfillment", "DINE_IN"));
+                Map.of("orderSource", "QR", "fulfillment", "DINE_IN"),
+                Map.of("orderSource", "H5", "fulfillment", "PICKUP"));
         fixture.fulfillments = "[\"STORE_PICKUP\",\"DINE_IN\"]";
         sql.update("UPDATE prd_sku SET price=? WHERE sku_no='SK0001'", dishPriceMinor());
         menu = fixture.publish(null, "RECIPE_MATERIAL");
@@ -200,6 +201,25 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", "PREPAY"),
                 buyer, access);
         return new CustomerOrder(placed, quote.path("confirmationDigest").asString(), buyer);
+    }
+
+    /** 登录顾客自己下外带先付单，不扫桌码 */
+    CustomerOrder customerPickup() throws Exception {
+        var buyer = buyer();
+        var cart = mp("/mp/x/food/cart/create", Map.of("storeNo", STORE, "fulfillment", "PICKUP"), buyer, null)
+                .path("cart");
+        String cartNo = cart.path("cartNo").asString();
+        long version = cart.path("version").asLong();
+        for (String ref : List.of("A", "B"))
+            version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
+                    "version", version, "line", line(ref)), buyer, null).path("version").asLong();
+        var quote = mp("/mp/x/food/stores/" + STORE + "/quotes", Map.of("cartNo", cartNo, "version", version),
+                buyer, null);
+        String digest = quote.path("confirmationDigest").asString();
+        var placed = mp("/mp/x/food/batch/place", Map.of("storeNo", STORE, "cartNo", cartNo, "version", version,
+                "quoteNo", quote.path("quoteNo").asString(), "confirmationDigest", digest, "payMode", "PREPAY"),
+                buyer, null);
+        return new CustomerOrder(placed, digest, buyer);
     }
 
     /** 顾客开结帐单 */

@@ -45,6 +45,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOperationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
 import ai.neargo.shop.food.policy.BundlePublicationSource;
 import ai.neargo.shop.food.policy.RecipePublicationSource;
+import ai.neargo.shop.food.policy.ReturnOrigins;
 import ai.neargo.shop.food.service.BundleService;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.service.DiningIdentityService;
@@ -478,10 +479,12 @@ public class FoodAutoConfiguration {
             CoreOrderBindingMapper bindings, SettlementMapper settlements, SettlementItemMapper items,
             ChargeIntentMapper intents, SalesQuotaClaimService quotas, ObjectProvider<IndustryCheckoutPort> core,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager, DiningPostpayCheckout postpay) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager, DiningPostpayCheckout postpay,
+            @Value("${shop.food.h5.return-origins:}") String returnOrigins) {
         var service = new DiningCheckoutServiceImpl(carts, batches, bindings, settlements, items, intents, quotas,
                 core::getIfUnique, publisher, json, Clock.systemUTC(), manager);
         service.setPostpay(postpay);
+        service.setReturnOrigins(ReturnOrigins.of(List.of(returnOrigins.split(","))));
         return service;
     }
 
