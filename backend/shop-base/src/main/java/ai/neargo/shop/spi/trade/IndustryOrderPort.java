@@ -297,6 +297,14 @@ public interface IndustryOrderPort {
         throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
 
+    /**
+     * 店员撤一张代客开的、还没付的先付订单：按门店核对归属，不要求操作人是顾客本人；
+     * 其余规矩同 {@link #cancelUnpaid}。
+     */
+    default Result cancelUnpaidForStore(Scope scope, String actorNo, String orderNo, String reason) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
     Result query(Identity identity, String key);
 
     Result get(Identity identity, String orderNo);

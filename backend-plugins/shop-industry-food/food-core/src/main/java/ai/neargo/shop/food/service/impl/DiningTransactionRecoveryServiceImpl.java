@@ -203,7 +203,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
      */
     private void reconcilePrepaid(LocalDateTime now) {
         try {
-            for (var batch : sql(() -> batches.unpaidPrepaidDineIn(now.minus(CART_SUBMISSION_TIMEOUT), 50)))
+            for (var batch : sql(() -> batches.unpaidPrepaid(now.minus(CART_SUBMISSION_TIMEOUT), 50)))
                 reconcile(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "EXPIRED");
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD prepaid dine-in reconcile skipped: {}", unavailable.toString());

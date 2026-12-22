@@ -1,0 +1,108 @@
+# TDD-餐饮先付开放前补齐（T12）
+
+状态：已确认，开发中
+关联需求：[餐饮系统功能清单与代码对齐](design/餐饮系统-功能清单与代码对齐.md) §6 的 T12、[先付后吃流程核对](design/餐饮先付后吃-流程核对-2026-12-22.md) G1–G10
+上游设计：[TDD-餐饮先付堂食](TDD-餐饮先付堂食.md)、[TDD-餐饮付款后退菜退款](TDD-餐饮付款后退菜退款.md)
+创建：2026-12-22 · 最后更新：2026-12-22
+
+档位 1：两个新端点，几处返回加可空字段，一个内部端点。不动库表。
+
+## §0 对账一 · 需求 → 设计
+
+| AC | 需求 | 落点 |
+|---|---|---|
+| AC1 | 登录顾客扫桌码，带着会话能下先付堂食单；没登录、带别人的登录身份、其他履约方式照旧拒 | 零售 `IndustryOrderServiceImpl#validate`；`DiningOrderServiceImpl#customerPlace` |
+| AC2 | 同桌一人建车，另一人提交，也能下单 | `customerPlace` 按提交人的会话取价格依据 |
+| AC3 | 店员能撤掉代客开的未付先付单；别店的单撤不了；已付的不撤 | `IndustryOrderPort#cancelUnpaidForStore` |
+| AC4 | 店员先付单建单结果不明时能恢复 | `IndustryOrderServiceImpl#queryOriginal`、`#recoverOriginal` |
+| AC5 | 自提先付单撤单或超时后，批次作废、限量放回 | `DiningOrderServiceImpl`、`OrderBatchMapper` |
+| AC6 | 先付店的店员能开外带单，当面收款后进厨房 | `DiningOrderServiceImpl#staffPlace`、零售 `placeForStore` |
+| AC7 | 先付店的菜单不出现套餐和加料；必选项因此选不了的菜整道不出现；后付店不变 | `CatalogServiceImpl#readAt` |
+| AC8 | 平台能给一家店打开或关掉先付，别的店不变；关掉后新单不能先付，已付的照常完成 | `/ops/x/food/store-capability/*` |
+| AC9 | 商家改门店设定时，不会把平台打开的开关清掉，也不能自己打开 | `StoreOperationServiceImpl#publish` |
+| AC10 | 批次列表与详情看得到桌号、金额、菜品 | `DiningBatchSummaryVO`、`DiningOrderBatchVO` |
+
+**孤立项**：无。
+**这次不做**：先付外送、只收现金的先付店、没登录的先付、ops-web 页面、宿主端整链测试（F5）。
+
+## §1 现状与影响面
+
+- 先付的代码大半已有，但零售拒收会话凭证，顾客扫桌码走不到付款；店员撤单要求操作人是顾客本人，也走不通。
+- 餐饮这边的测试用零售替身，所以没发现。这次零售的改动都用真的零售实现测。
+- 独立部署时，餐饮调零售的那一层连顾客撤未付单都没接，一起补上。
+
+**不受影响**：后付堂食、配送、已付的先付单、T10 的退菜退款。
+**所有门店都没打开先付堂食**，这次也不替任何门店打开。
+
+## §2 方案
+
+### 契约变更
+
+| 端点 | 权限 | 说明 |
+|---|---|---|
+| `POST /ops/x/food/store-capability/get` | `SYSTEM_INDUSTRY_READ` | 新增。入参 `entityNo`、`storeNo` |
+| `POST /ops/x/food/store-capability/save` | `SYSTEM_INDUSTRY_UPDATE`，要 `Idempotency-Key` | 新增。入参再加 `prepayDineIn`、`prepayDiningMinutes`（1–1440）、`postpayDeferRetailOrder`、`version` |
+| `POST /biz/x/food/batch/create` | 不变 | 先付店可以送外带车；不收 `tableNo` |
+| `POST /biz/x/food/batch/list`、`/get`，顾客端批次返回 | 不变 | 多 `tableNo`、`amountMinor`、`currency`、`items[{title, quantity}]`；没有就不带 |
+
+两个平台端点都返回当前三项设定与 `version`。门店还没有营业设定时回 404：时区、日切这些要商家先设，平台不代填。
+
+**错误码、权限码、库表、配置**：不变。能力仍存在 `ind_store_policy.capabilities`。
+**内部接口**：`/internal/trade/industry-orders` 增加顾客撤未付与店员撤未付；餐饮内部增加平台保存能力。
+
+### 零售：谁能带会话
+
+`place`、`cancel` 照旧，先付带会话一律拒。只有 `placeForService` 且同时满足下面几条才放行：
+
+- 履约是堂食，付款方式是先付；
+- 不是店员，也不是散客；
+- 会话里的登录顾客就是下单人。
+
+### 店员撤单
+
+新方法按门店核对订单归属，只收先付、待付的单，复用现有关单，关完再读一次。读到已付就按已付处理，不作废批次。
+餐饮按批次的操作人身份选择：顾客下的走顾客撤单，店员下的走店员撤单。
+
+### 自提未付
+
+撤单、超时扫描、店员当面收款后的受理，都从「先付堂食」改成「先付堂食或自提」。
+自提车在下单成功时已经关了，作废后**不重新打开**，顾客重新点。堂食桌车照旧解锁。
+
+### 先付店的菜单
+
+- 不出现套餐。
+- 选项组去掉加料，只留规格口味；去完变空的组不挂在菜上。
+- 组的最少份数靠剩下的选项凑不够时，整道菜不出现。
+- 菜单引用的版本与哈希不变，所以报价核对不受影响。旧购物车里带加料的，报价时会被拒，要重新选。
+
+### 能力的归属
+
+能力分两类：入桌两项归商家，交易三项归平台。两边各写各的，保存时在同一行锁里保留对方的值。
+商家提交里带着已打开的交易能力可以通过（旧客户端会原样送回），带没打开的回 403。
+
+### 模块与文件
+
+| 模块 | 文件 |
+|---|---|
+| shop-base | `IndustryOrderPort`、`IndustryOrderInternalApi` |
+| shop-core | `IndustryOrderService`、`IndustryOrderServiceImpl`、`IndustryOrderPortImpl` |
+| shop-app | `InternalIndustryOrderEndpoint` |
+| food-api | `StoreOperationService`、能力入参与返回、`StoreTradingOptions`、两个批次 VO、内部接口 |
+| food-core | `DiningOrderServiceImpl`、`DiningCheckoutServiceImpl`、`CatalogServiceImpl`、`StoreOperationServiceImpl`、批次查询、`FoodMappers` |
+| food-web / food-server / food-channel | 平台控制器、远端客户端与内部端点、`CoreIndustryOrderPortImpl` |
+
+### 回退
+
+不建表、不改数据，回退代码即可。已打开的门店先在平台关掉，再回退。
+
+## §5 对账三 · 测试
+
+| AC | 测试类 |
+|---|---|
+| AC1、AC3、AC4、AC6 | `IndustryOrderServiceTest`（真零售实现）、内部端点与 food-channel 端口测试 |
+| AC2、AC3、AC5、AC6 | `DiningOrderServiceTest`、`DiningCheckoutServiceTest`、`DiningTransactionRecoveryServiceTest` |
+| AC7 | `CatalogServiceTest` |
+| AC8、AC9 | `StorePolicyPublicationTest`、平台控制器测试、`InternalPolicyApiTest` |
+| AC10 | `DiningBatchQueryServiceTest`、`DiningBatchQueryApiTest`、`PocketContractShapeTest` |
+
+只跑上面这些和架构检查，不跑全量。

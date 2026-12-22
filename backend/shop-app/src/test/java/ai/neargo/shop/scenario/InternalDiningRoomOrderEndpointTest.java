@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.portal.internal.InternalIndustryOrderEndpoint;
 import ai.neargo.shop.spi.trade.IndustryOrderInternalApi;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,24 @@ class InternalDiningRoomOrderEndpointTest {
                 "QUOTE","WAIT_PAY","CNY",100L,3,3,List.of(),"POSTPAY","WAIT_FULFILL",true));
         assertThat(endpoint.placeForDiningRoom(request,"wire").getStatusCode().value()).isEqualTo(200);
         verify(orders).placeForDiningRoom(command,"ORIGINAL_BATCH");
+    }
+    @Test void unpaidCancellationsAreTokenGatedAndForwarded() {
+        var orders = mock(IndustryOrderPort.class);
+        var endpoint = new InternalIndustryOrderEndpoint(orders, "wire");
+        var buyer = new IndustryOrderPort.Identity("MAIN", "E", "S", "BUYER", "BUYER");
+        var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
+        var mine = new IndustryOrderInternalApi.CancelUnpaid(buyer, "ORDER", "R");
+        var store = new IndustryOrderInternalApi.StoreCancelUnpaid(scope, "STAFF", "ORDER", "R");
+        assertThat(endpoint.cancelUnpaid(mine, null).getStatusCode().value()).isEqualTo(401);
+        assertThat(endpoint.cancelUnpaidForStore(store, null).getStatusCode().value()).isEqualTo(401);
+        verifyNoInteractions(orders);
+        var closed = new IndustryOrderPort.Result("ORDER", "SUB", "QUOTE", "CANCELLED", "CNY", 100L, 3, 2, List.of());
+        when(orders.cancelUnpaid(buyer, "ORDER", "R")).thenReturn(closed);
+        when(orders.cancelUnpaidForStore(scope, "STAFF", "ORDER", "R")).thenReturn(closed);
+        assertThat(endpoint.cancelUnpaid(mine, "wire").getStatusCode().value()).isEqualTo(200);
+        assertThat(endpoint.cancelUnpaidForStore(store, "wire").getStatusCode().value()).isEqualTo(200);
+        verify(orders).cancelUnpaid(buyer, "ORDER", "R");
+        verify(orders).cancelUnpaidForStore(scope, "STAFF", "ORDER", "R");
     }
     @Test void staffCancellationTokenGateKeepsOriginalKeyAndFulfillment() {
         var orders = mock(IndustryOrderPort.class);

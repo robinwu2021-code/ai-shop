@@ -36,6 +36,18 @@ public class InternalIndustryOrderEndpoint {
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return InternalServiceResponses.invoke(token, given, () -> orders.cancel(request.command(), request.key()));
     }
+    @PostMapping(IndustryOrderInternalApi.ROOT + "/cancel-unpaid")
+    public ResponseEntity<?> cancelUnpaid(@RequestBody IndustryOrderInternalApi.CancelUnpaid request,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given,
+                () -> orders.cancelUnpaid(request.identity(), request.orderNo(), request.reason()));
+    }
+    @PostMapping(IndustryOrderInternalApi.ROOT + "/store/cancel-unpaid")
+    public ResponseEntity<?> cancelUnpaidForStore(@RequestBody IndustryOrderInternalApi.StoreCancelUnpaid request,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> orders.cancelUnpaidForStore(
+                request.scope(), request.actorNo(), request.orderNo(), request.reason()));
+    }
     @PostMapping(IndustryOrderInternalApi.ROOT + "/store/get")
     public ResponseEntity<?> getForStore(@RequestBody IndustryOrderInternalApi.StoreGet request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
