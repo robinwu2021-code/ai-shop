@@ -27,7 +27,6 @@ import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.PaidFacts;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.RefundFacts;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
-import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
@@ -170,7 +169,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             if (!same.getStoreOrderNo().equals(sub.getStoreOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
             return new Reserved(same, true);
         }
-        if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus()) || !StoreOrderGate.counter(sub)) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!order.getCurrency().equals(cmd.currency())) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
         long due = order.getPayAmount() - settlements.paidMinor(order.getEntityNo(), order.getStoreNo(),
                 sub.getStoreOrderNo(), order.getCurrency());
@@ -699,7 +698,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .apply(StoreOrderGate.COUNTER).eq("store_order_no", storeOrderNo));
+                .apply(StoreOrderGate.ATTACHABLE).eq("store_order_no", storeOrderNo));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return sub;
     }

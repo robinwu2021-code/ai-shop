@@ -3,7 +3,7 @@ package ai.neargo.shop.product.service.impl;
 import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.product.policy.ExecutionStockRetentionGuard;
+import ai.neargo.shop.product.policy.StockLockRoots;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.store.entity.PrdStockLock;
@@ -18,13 +18,11 @@ import ai.neargo.shop.spi.product.StockDispositionPort.Original;
 import ai.neargo.shop.spi.product.StockDispositionContract;
 import java.util.ArrayList;
 import java.util.Objects;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,13 +43,6 @@ public class OriginalStockRestoreServiceImpl implements OriginalStockRestoreServ
         this.stores = stores;
     }
 
-    private ExecutionStockRetentionGuard retentionGuard;
-
-    @Autowired
-    public void setRetentionGuard(ExecutionStockRetentionGuard retentionGuard) {
-        this.retentionGuard = retentionGuard;
-    }
-
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public void restore(String purpose, String original, List<SkuQty> items) {
@@ -68,7 +59,7 @@ public class OriginalStockRestoreServiceImpl implements OriginalStockRestoreServ
         DataScopeContext.executeWithoutScope(() -> {
             List<PrdStockLock> source = locks.lockOriginal(original);
             if (frozen != null) requireFrozenPhysical(frozen, operation, source);
-            retentionGuard.checkLocked(source);
+            StockLockRoots.requireNotDeleted(source);
             if (source.isEmpty() || source.stream().anyMatch(row -> !StockLockStates.CONFIRMED.equals(row.getStatus()))) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }

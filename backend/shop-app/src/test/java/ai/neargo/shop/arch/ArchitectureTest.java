@@ -1,7 +1,6 @@
 package ai.neargo.shop.arch;
 
-import ai.neargo.shop.trade.mapper.CheckoutMappers.OperationMapper;
-import ai.neargo.shop.invbridge.ExecutionStockRetentionRecoveryJob;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import java.time.Duration;
 import java.time.Instant;
@@ -579,7 +578,7 @@ class ArchitectureTest {
                                 PersistenceMapperController.class,
                                 ObjectMapper.class,
                                 JsonMapper.class,
-                                OperationMapper.class);
+                                OfflinePaymentMapper.class);
         ArchRule jsonRule =
                 noControllerPersistenceMapperDependencies(
                         JavaClass.Predicates.type(JsonCodecController.class));
@@ -598,7 +597,7 @@ class ArchitectureTest {
                                 assertThat(detail)
                                         .contains(
                                                 PersistenceMapperController.class.getName(),
-                                                OperationMapper.class.getName()));
+                                                OfflinePaymentMapper.class.getName()));
     }
 
     private static ArchRule noControllerPersistenceMapperDependencies(
@@ -632,9 +631,9 @@ class ArchitectureTest {
     }
 
     private static final class PersistenceMapperController {
-        private final OperationMapper operations;
+        private final OfflinePaymentMapper operations;
 
-        private PersistenceMapperController(OperationMapper operations) {
+        private PersistenceMapperController(OfflinePaymentMapper operations) {
             this.operations = operations;
         }
     }
@@ -1077,7 +1076,7 @@ class ArchitectureTest {
     @Test
     void scheduledLockRuleFollowsTypedOwnerCallPaths() {
         var fixtures = new ClassFileImporter().importClasses(
-                ExecutionStockRetentionRecoveryJob.class, ProgrammaticallyLockedSchedule.class,
+                ProgrammaticallyLockedSchedule.class,
                 FakeNamedLockSchedule.class, UnlockedSchedule.class, SameNamedLockExecutor.class,
                 LockingTaskExecutor.class);
         assertThat(unlockedScheduledMethods(fixtures)).containsExactlyInAnyOrder(
