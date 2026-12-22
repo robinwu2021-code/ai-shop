@@ -62,6 +62,7 @@ n_base	agr_agreement_version	agreement_code	T7.4	键列改非空	varchar(32) DEF
 n_base	agr_agreement_version	market	T7.4	键列改非空	varchar(8) DEFAULT NULL	varchar(8) NOT NULL DEFAULT ''
 n_base	agr_agreement_version	locale	T7.4	键列改非空	varchar(16) DEFAULT NULL	varchar(16) NOT NULL DEFAULT ''
 n_base	agr_agreement_version	version_no	T7.4	键列改非空	int DEFAULT NULL	int NOT NULL
+n_base	mch_session	（表注释）	T2.4	表注释随班次钱箱上服务端而改（TDD-班次钱箱日结上服务端 §2.8）	B 端会话：登录令牌的摘要、属于哪个商户账号、签发与过期、最后活跃、吊销原因。收银员在支付终端上登录也是一个会话，记用的是哪台终端。“谁在这台终端上当班”不记在会话上，由支付库的收银班次 `pay_cash_shift` 承担	B 端会话：登录令牌的摘要、属于哪个商户账号、签发与过期、最后活跃、吊销原因。收银员在支付终端上登录也是一个会话，记用的是哪台终端。“谁在这台终端上当班”不记在会话上，由门店交易库的收银班次 `ord_cash_shift` 承担
 n_base	mch_group	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_base	mch_entity	joined_at	T7.2	毫秒数 bigint 改 datetime(3)	joined_at bigint	joined_at datetime(3)
 n_base	mch_entity	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
@@ -176,6 +177,10 @@ n_common	sys_setting	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetim
 n_common	sys_open_app	daily_refund_limit_minor	T7.3	_minor 改 _amount	daily_refund_limit_minor	daily_refund_limit_amount
 n_common	sys_approval	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
 n_trade	ord_pos_hold	（整表）	T7.4	补进设计		取自 backend/shop-core/src/main/resources/db/n_trade/V7__pos_hold.sql
+n_trade	ord_cash_shift	（整表）	T7.4	补进设计		取自 backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql
+n_trade	ord_cash_entry	（整表）	T7.4	补进设计		取自 backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql
+n_trade	ord_cash_count	（整表）	T7.4	补进设计		取自 backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql
+n_trade	ord_day_close	（整表）	T7.4	补进设计		取自 backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql
 n_trade	ord_store_order	group_no	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
 n_trade	ord_store_order	period_no	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
 n_trade	ord_store_order	arrive_date	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
@@ -267,6 +272,8 @@ n_trade	chn_order	platform_status	T7.4	状态列注释写明取值	平台侧订�
 n_trade	ord_store_order	ready_at	T7.1	注释随重复状态列去掉而改	已备好时间（线上订单）；算 progress 的 READY_* 用	已备好时间（线上订单）；履约进度里的「已备好」由它推出
 n_trade	ord_store_order	paid_at	T7.1	注释随重复状态列去掉而改	付款成功时间（毫秒时间戳）	付款成功时间（毫秒时间戳）；堂食点菜单在所属结账单付清时写入，「这张点菜单付没付」由它推出
 n_trade	ord_store_order_points	points_deduct	T7.1	注释对齐归属边界（积分归支付库）	本单抵扣的积分数（平台内部，不下发商家端）；积分账在账务结算库	本单抵扣的积分数（平台内部，不下发商家端）；积分账在支付库
+n_trade	ord_payment	cash_shift_no	T2.4	注释随班次钱箱上服务端而改（TDD-班次钱箱日结上服务端 §2.8）	收银班次编号	收银班次编号（ord_cash_shift.shift_no）；交班时由班次服务写入
+n_trade	ord_business_day	policy_no	T2.4	注释随班次钱箱上服务端而改（TDD-班次钱箱日结上服务端 §2.8）	切日规则编号（门店几点切日）	切日规则编号（门店几点切日）；零售按自然日时写 NATURAL
 n_trade	prd_goods	cutoff_at	T7.2	毫秒数 bigint 改 datetime(3)	cutoff_at bigint	cutoff_at datetime(3)
 n_trade	prd_goods	new_notified_at	T7.2	毫秒数 bigint 改 datetime(3)	new_notified_at bigint	new_notified_at datetime(3)
 n_trade	ord_pay_group	paid_at	T7.2	毫秒数 bigint 改 datetime(3)	paid_at bigint	paid_at datetime(3)

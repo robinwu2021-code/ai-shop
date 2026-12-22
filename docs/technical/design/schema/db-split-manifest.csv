@@ -127,10 +127,10 @@ fnb_business_organization,shop 库,0,餐饮,改归属,抽象,会员营销,会员
 fnb_business_share_plan,shop 库,0,餐饮,改归属,抽象,零售,门店交易库,订单,ord_split_plan,分摊方案：一张到店单怎么分给几个人付,按电商、餐饮、美业的业务抽象复核后采纳
 fnb_capacity_claim,shop 库,0,餐饮,并入,抽象,,,,,mch_booking_unit,预订改用平台资源预约
 fnb_cart_delivery,shop 库,0,餐饮,并入,抽象,,,,,trd_cart,配送信息是购物车的属性
-fnb_cash_count,shop 库,0,餐饮,并入,抽象,,,,,pay_cash_entry,点钞是一条现金收支
-fnb_cash_entry,shop 库,0,餐饮,改归属,抽象,支付,支付库,现金（收款、退款、通知、订阅扣款）,pay_cash_entry,班次内现金收支与点钞,门店营业不是一个独立的域
-fnb_cash_payment_link,shop 库,0,餐饮,并入,抽象,,,,,pay_cash_entry（一笔收款就是一条现金收支）,交班、日结、离线下单改为门店通用能力
-fnb_cash_shift,shop 库,0,餐饮,改归属,抽象,支付,支付库,现金（收款、退款、通知、订阅扣款）,pay_cash_shift,收银班次：谁在哪台终端从何时当班到何时，收款归到他名下；含交班清点,支付两库复核：通用能力用平台的
+fnb_cash_count,shop 库,0,餐饮,改归属,抽象,零售,门店交易库,订单,ord_cash_count,现金清点：班中点钞与交班清点，记应有、实点、差异和面额张数,用户 12-22 定：班次、钱箱、日结的表建在门店交易库（TDD-班次钱箱日结上服务端）；2026-12-22 对齐
+fnb_cash_entry,shop 库,0,餐饮,改归属,抽象,零售,门店交易库,订单,ord_cash_entry,钱箱流水：班次里不是销售的现金进出（备用金、存入、取出、清点长短款）,用户 12-22 定：班次、钱箱、日结的表建在门店交易库（TDD-班次钱箱日结上服务端）；2026-12-22 对齐
+fnb_cash_payment_link,shop 库,0,餐饮,并入,抽象,,,,,ord_payment（现金销售与退款就在订单收款记录里，带班次号 cash_shift_no，不抄到钱箱流水）,用户 12-22 定：班次、钱箱、日结的表建在门店交易库（TDD-班次钱箱日结上服务端）；2026-12-22 对齐
+fnb_cash_shift,shop 库,0,餐饮,改归属,抽象,零售,门店交易库,订单,ord_cash_shift,收银班次：一位收银员在一台收银机上的一段当班，从开班到交班,用户 12-22 定：班次、钱箱、日结的表建在门店交易库（TDD-班次钱箱日结上服务端）；2026-12-22 对齐
 fnb_channel_import_guard,shop 库,0,餐饮,并入,去冗余,,,,,cim_order,门店交易库清理（第二轮：渠道账号与订单、再减 5 张）
 fnb_channel_order_source,shop 库,0,餐饮,并入,去冗余,,,,,cim_order,门店交易库清理（第二轮：渠道账号与订单、再减 5 张）
 fnb_channel_party,shop 库,0,餐饮,并入,去冗余,,,,,一张渠道参与方表（并入 cim_connection）,
@@ -775,7 +775,7 @@ pay_terminal_execution_slot,支付库,0,支付,并入,去冗余,,,,,pay_channel_
 pay_terminal_execution_task,支付库,0,支付,并入,去冗余,,,,,pay_channel_transaction_context,终端交易执行两套
 pay_terminal_manager_authorization,支付库,0,支付,并入,去冗余,,,,,基础能力库 sys_approval（店长在终端上批准一笔退款，是一次轻量审批）,独立复核后采纳
 pay_terminal_merchant_command,支付库,0,支付,并入,去冗余,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,各对象各建一张指令幂等表
-pay_terminal_operator_session,支付库,0,支付,并入,抽象,,,,,平台基础库 mch_session（按列是登录令牌；谁当班由 pay_cash_shift 承担）,支付两库复核：通用能力用平台的
+pay_terminal_operator_session,支付库,0,支付,并入,抽象,,,,,平台基础库 mch_session（按列是登录令牌；谁当班由 门店交易库 ord_cash_shift 承担）,支付两库复核：通用能力用平台的
 pay_terminal_payment_binding,支付库,0,支付,保留,,支付商户,支付商户库,支付商户、门店与终端,pay_terminal_payment_binding,,
 pay_terminal_product,支付库,0,支付,并入,去冗余,,,,,pay_pos_configuration_profile,终端配置两套
 pay_terminal_retirement_command,支付库,0,支付,并入,去冗余,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,各对象各建一张指令幂等表
@@ -1122,3 +1122,7 @@ ord_store_order_appointment,新建,0,,新建,抽象,零售,门店交易库,订�
 ord_pos_hold,门店交易库,2,零售,保留,,零售,门店交易库,订单,ord_pos_hold,云端挂单：店员挂出、收银员限时认领后收现金。模块迁移 n_trade V7 已建，目标形态已收录,2026-12-22 补登记（T5.4、T7.4）
 mch_role_local,平台基础库,763,平台基础,待确认,,,,,,待确认：主体是否已切到「本主体独立角色」的标记，一主体一行。两种可能：并成 mch_role 所属主体上的一个标记，全部切完后退役；或随角色模板四张表一起补进平台基础库设计。见 01-清单 待确认项,2026-12-22 补登记（T5.4）
 mch_device_binding,平台基础库,89,平台基础,待确认,,,,,,待确认：设备当前绑在哪家店、谁绑的，及门店代码登录用的设备密钥摘要。两种可能：平台基础库补设计表保留；或与 mch_trusted_device 合并。见 01-清单 待确认项,2026-12-22 补登记（T5.4）
+ord_day_close,门店交易库,0,零售,保留,,零售,门店交易库,订单,ord_day_close,日结单：门店一个营业日一张，定格当天各班的现金交接数字。模块迁移 n_trade V8 已建,2026-12-22 补登记（T2.4）
+ord_cash_shift,门店交易库,0,零售,保留,,零售,门店交易库,订单,ord_cash_shift,收银班次。模块迁移 n_trade V8 已建；餐饮的 fnb_cash_shift 也归到这里,2026-12-22 补登记（T2.4）
+ord_cash_entry,门店交易库,0,零售,保留,,零售,门店交易库,订单,ord_cash_entry,钱箱流水。模块迁移 n_trade V8 已建；餐饮的 fnb_cash_entry 也归到这里,2026-12-22 补登记（T2.4）
+ord_cash_count,门店交易库,0,零售,保留,,零售,门店交易库,订单,ord_cash_count,现金清点。模块迁移 n_trade V8 已建；餐饮的 fnb_cash_count 也归到这里,2026-12-22 补登记（T2.4）

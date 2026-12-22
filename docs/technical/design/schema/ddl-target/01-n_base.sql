@@ -610,7 +610,7 @@ CREATE TABLE `mch_session` (
   KEY `idx_mch_session_revoked` (`revoked_at`),
   KEY `idx_mch_session_user` (`user_no`, `revoked_at`),
   UNIQUE KEY `uk_mch_session_token` (`token_hash`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='B 端会话：登录令牌的摘要、属于哪个商户账号、签发与过期、最后活跃、吊销原因。收银员在支付终端上登录也是一个会话，记用的是哪台终端。“谁在这台终端上当班”不记在会话上，由支付库的收银班次 `pay_cash_shift` 承担';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='B 端会话：登录令牌的摘要、属于哪个商户账号、签发与过期、最后活跃、吊销原因。收银员在支付终端上登录也是一个会话，记用的是哪台终端。“谁在这台终端上当班”不记在会话上，由门店交易库的收银班次 `ord_cash_shift` 承担';
 
 CREATE TABLE `mch_login_log` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

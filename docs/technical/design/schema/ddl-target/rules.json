@@ -39,6 +39,26 @@
         "table": "ord_pos_hold",
         "source": "backend/shop-core/src/main/resources/db/n_trade/V7__pos_hold.sql",
         "after": "ord_offline_draft"
+      },
+      {
+        "table": "ord_cash_shift",
+        "after": "ord_business_day",
+        "source": "backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql"
+      },
+      {
+        "table": "ord_cash_entry",
+        "after": "ord_cash_shift",
+        "source": "backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql"
+      },
+      {
+        "table": "ord_cash_count",
+        "after": "ord_cash_entry",
+        "source": "backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql"
+      },
+      {
+        "table": "ord_day_close",
+        "after": "ord_cash_count",
+        "source": "backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql"
       }
     ]
   },
@@ -1147,6 +1167,16 @@
         "本单抵扣的积分数（平台内部，不下发商家端）；积分账在支付库",
         "T7.1",
         "注释对齐归属边界（积分归支付库）"
+      ],
+      "ord_payment.cash_shift_no": [
+        "收银班次编号（ord_cash_shift.shift_no）；交班时由班次服务写入",
+        "T2.4",
+        "注释随班次钱箱上服务端而改（TDD-班次钱箱日结上服务端 §2.8）"
+      ],
+      "ord_business_day.policy_no": [
+        "切日规则编号（门店几点切日）；零售按自然日时写 NATURAL",
+        "T2.4",
+        "注释随班次钱箱上服务端而改（TDD-班次钱箱日结上服务端 §2.8）"
       ]
     },
     "n_report": {
@@ -1158,6 +1188,14 @@
       "sys_outbox_delivery.status": "投递状态：PENDING 待投 / PROCESSING 投递中 / SENT 已送达 / WARNING 送达但有告警 / FAILED 失败待重试 / SKIPPED 人工跳过",
       "sys_outbox_operation.before_status": "操作前的状态：重放、跳过时是投递状态 FAILED；旧事件迁入（ADOPT）时是 LEGACY",
       "sys_outbox_operation.after_status": "操作后的状态：重放 PENDING、跳过 SKIPPED；旧事件迁入（ADOPT）时是事件当时的发出状态（PENDING / SENT / WARNING / FAILED / SKIPPED）"
+    },
+    "n_base": {
+      "mch_session": [
+        "由支付库的收银班次 `pay_cash_shift` 承担",
+        "由门店交易库的收银班次 `ord_cash_shift` 承担",
+        "T2.4",
+        "表注释随班次钱箱上服务端而改（TDD-班次钱箱日结上服务端 §2.8）"
+      ]
     }
   },
   "split": {

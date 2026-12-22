@@ -48,7 +48,7 @@ python3 scripts/gen-target-ddl.py --gate --check   # 目标形态过比对闸门
 | 顺序 | 任务 | 规则 |
 |---|---|---|
 | 1 | T7.5 | 拿掉 `rpt_event`：事件是公共能力，报表从基础能力库的统一事件取数 |
-| 2 | T7.4 | 把模块迁移已建、设计里没有的表补进来（`ord_pos_hold`，建表语句取自 n_trade V7） |
+| 2 | T7.4、T2.4 | 把模块迁移已建、设计里没有的表补进来：`ord_pos_hold`（取自 n_trade V7）；班次钱箱日结四张 `ord_cash_shift`、`ord_cash_entry`、`ord_cash_count`、`ord_day_close`（取自 n_trade V8，连同[它的 TDD](../../../TDD-班次钱箱日结上服务端.md) §2.8 里属于这五个库的三处注释） |
 | 3 | T7.1 | 门店订单拆表、去掉两个重复状态列（见 §4） |
 | 4 | T7.4 | 物理主键引用改业务编号；业务编号改非空并有能生效的唯一键；名为 `uk_` 的普通索引改成唯一键；只有主键的表补唯一键和索引；状态列注释写明取值 |
 | 5 | T7.2 | `timestamp` 改 `datetime(3)`；毫秒数 bigint 的业务时间改 `datetime(3)`，原来用 0 表示没发生的改成空，列名里的 `_ms` 去掉 |
@@ -63,7 +63,7 @@ python3 scripts/gen-target-ddl.py --gate --check   # 目标形态过比对闸门
 
 ## 4 门店订单表（T7.1）
 
-`ord_store_order` 现在 105 列，目标形态 76 列。
+`ord_store_order` 现在 105 列，目标形态 76 列：27 列移到扩展表，2 列去掉。
 
 ### 4.1 拆出的 5 张扩展表
 
@@ -126,7 +126,8 @@ python3 scripts/gen-target-ddl.py --gate --check   # 目标形态过比对闸门
 
 ## 5 这次没覆盖的
 
-- 其余 9 个库。
+- 其余 9 个库。班次钱箱 TDD §2.8 里要从支付库设计删掉 `pay_cash_shift`、`pay_cash_entry` 的那一条因此也没做。
+- 现行结构 `ddl/` 没动：班次钱箱 TDD §2.8 的第 4、6 条（设计表清单 `db-module-tables.csv`、`backend/known-legacy-table-names.txt`、测试库结构重出）属于现行结构那条线，要等 `ddl/05-n_trade.sql` 补上这四张表和 `ord_pos_hold` 时一起做。
 - 三处物理主键引用没改，被引用的表没有业务编号：`sys_api_resource_point.resource_id`、`rpt_publication_revision.publication_id`、`rpt_funds_daily_refund.revision_id`。待用户定，见迁移与改名清单 §5。
 - 字段文档里有些小节对应的表不在这五个库的设计 DDL 里（如 `ord_queue_ticket`、`mch_resource`、`rvw_review`），这些小节没动。
 - [清单](../../数据库设计/01-清单.md)里表名和计数本来就和设计 DDL 有出入（清单用规范名，DDL 有些已改名），这次只改了和 T7.1、T7.4、T7.5 有关的行。

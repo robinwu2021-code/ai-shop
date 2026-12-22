@@ -356,6 +356,15 @@ def keys(lib):
 
 def comments(lib):
     for item, text in rule('comments', lib).items():
+        if '.' not in item:  # 只写表名：改表注释，值是 [原文片段, 换成, 任务, 改动说明]
+            old, new, task, kind = text
+            t = lib.table(item)
+            if old not in t.tail:
+                raise SystemExit(f'{item}: 表注释里找不到 {old!r}')
+            before = t.comment
+            t.tail = t.tail.replace(old, new)
+            lib.log(item, '（表注释）', task, kind, before, t.comment)
+            continue
         tname, cname = item.split('.')
         task, kind = 'T7.4', '状态列注释写明取值'
         if isinstance(text, list):  # [注释, 任务, 改动说明]：别的任务连带要改的注释
