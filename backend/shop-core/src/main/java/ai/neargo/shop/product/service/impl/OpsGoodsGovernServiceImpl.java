@@ -1,6 +1,5 @@
 package ai.neargo.shop.product.service.impl;
 
-import static ai.neargo.shop.product.policy.GoodsKinds.APPROVED;
 import static ai.neargo.shop.product.policy.GoodsKinds.REJECTED;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -10,14 +9,10 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.service.GoodsRevisionService;
 import ai.neargo.shop.product.service.OpsGoodsGovernService;
-import ai.neargo.shop.spi.user.MerchantQueryPort;
-import ai.neargo.shop.store.entity.PrdCatalogItem;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,34 +25,30 @@ public class OpsGoodsGovernServiceImpl implements OpsGoodsGovernService {
     private final StoreShelfRows shelf;
     private final OnSaleEffects effects;
     private final GoodsRevisionService revisions;
-    private final MerchantQueryPort merchants;
     private final GoodsDetailReader reader;
 
     public OpsGoodsGovernServiceImpl(GoodsWriteSupport writes, GoodsMapper goods, StoreShelfRows shelf,
-                                     OnSaleEffects effects, GoodsRevisionService revisions, MerchantQueryPort merchants,
+                                     OnSaleEffects effects, GoodsRevisionService revisions,
                                      GoodsDetailReader reader) {
         this.writes = writes;
         this.goods = goods;
         this.shelf = shelf;
         this.effects = effects;
         this.revisions = revisions;
-        this.merchants = merchants;
         this.reader = reader;
     }
 
-    /** 强制下架：置驳回，要重新过审才能回来；门店行全下且不打平台暂停标记（恢复走审核，不走门店解除） */
+    /** 强制下架：置驳回，要重新过审才能回来；与审核驳回靠商品上的平台标记区分 */
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public GoodsVO forceOff(String goodsNo, String reason) {
         requireReason(reason);
-        PrdGoods g = writes.byNo(goodsNo);
-        writes.lockOwnership(g.getEntityNo(), g.getStoreNo());
+        PrdGoods g = writes.lockByNo(goodsNo);
         g.setAuditStatus(REJECTED);
         g.setAuditReason("平台强制下架：" + reason.trim());
-        g.setOnSale(0);
+        shelf.suspendGoods(g);
         writes.update(g);
         revisions.withdrawSubmitted(g.getGoodsNo());
-        shelf.offEverywhere(goodsNo);
         effects.apply(g, false);
         return reader.read(g, null);
     }
@@ -67,41 +58,32 @@ public class OpsGoodsGovernServiceImpl implements OpsGoodsGovernService {
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public GoodsVO platformSuspendGoods(String goodsNo, String reason) {
         requireReason(reason);
-        PrdGoods g = writes.byNo(goodsNo);
-        writes.lockOwnership(g.getEntityNo(), g.getStoreNo());
+        PrdGoods g = writes.lockByNo(goodsNo);
         if (!Integer.valueOf(1).equals(g.getOnSale()) || REJECTED.equals(g.getAuditStatus())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         g.setAuditReason("平台下架：" + reason.trim());
-        g.setOnSale(0);
+        shelf.suspendGoods(g);
         writes.update(g);
-        shelf.offEverywhere(goodsNo);
         effects.apply(g, false);
         return reader.read(g, null);
     }
 
-    /** 门店下线：只压这家店当前在售的并打标记；主体总闸只由 ACTIVE 门店的行决定 */
+    /** 门店下线：只压这家店当前在售的并打标记 */
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public void platformOfflineStore(String entityNo, String storeNo) {
         writes.lockOwnership(entityNo, storeNo);
         List<PrdGoods> all = DataScopeContext.executeWithoutScope(() -> goods.selectList(Wrappers.<PrdGoods>lambdaQuery()
                 .eq(PrdGoods::getEntityNo, entityNo)));
-        Set<String> active = new HashSet<>(merchants.activeStoreNos(entityNo));
-        for (PrdGoods g : all) {
-            List<PrdCatalogItem> rows = shelf.rows(g.getGoodsNo());
-            boolean onHere = rows.isEmpty() ? on(g.getOnSale())
-                    : rows.stream().anyMatch(r -> storeNo.equals(r.getStoreNo()) && on(r.getEnabled()));
-            if (!onHere) {
+        for (PrdGoods each : all) {
+            if (!shelf.sellsAt(each, storeNo)) {
                 continue; // 商家自己下架的不打标记，解除时才不会替他重新上架
             }
-            shelf.setOnSale(g, storeNo, false);
-            shelf.markSuspended(g.getGoodsNo(), storeNo, true);
-            boolean anyOn = shelf.rows(g.getGoodsNo()).stream().filter(r -> active.contains(r.getStoreNo()))
-                    .anyMatch(r -> on(r.getEnabled()));
-            g.setOnSale(anyOn ? 1 : 0);
+            PrdGoods g = writes.mine(entityNo, each.getGoodsNo(), true);
+            shelf.suspendStore(g, storeNo);
             writes.update(g);
-            effects.apply(g, anyOn);
+            effects.apply(g, on(g.getOnSale()));
         }
     }
 
@@ -110,20 +92,13 @@ public class OpsGoodsGovernServiceImpl implements OpsGoodsGovernService {
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public void platformRestoreStore(String entityNo, String storeNo) {
         writes.lockOwnership(entityNo, storeNo);
-        for (PrdCatalogItem row : shelf.suspended(entityNo, storeNo)) {
-            row.setEnabled(1);
-            row.setPlatformSuspended(0);
-            shelf.update(row);
-            PrdGoods g = DataScopeContext.executeWithoutScope(() -> goods.selectOne(Wrappers.<PrdGoods>lambdaQuery()
-                    .eq(PrdGoods::getGoodsNo, row.getGoodsNo()).last("limit 1")));
-            if (g == null || !APPROVED.equals(g.getAuditStatus())) {
-                continue;
+        for (String goodsNo : shelf.suspendedGoodsNos(entityNo, storeNo)) {
+            PrdGoods g = writes.mine(entityNo, goodsNo, true);
+            shelf.restoreStore(g, storeNo);
+            writes.update(g);
+            if (on(g.getOnSale())) {
+                effects.apply(g, true);
             }
-            if (!on(g.getOnSale())) {
-                g.setOnSale(1);
-                writes.update(g);
-            }
-            effects.apply(g, true);
         }
     }
 
