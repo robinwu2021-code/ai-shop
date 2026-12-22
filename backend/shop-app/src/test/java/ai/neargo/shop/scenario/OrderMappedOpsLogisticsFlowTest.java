@@ -1,6 +1,7 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.event.OutboxDispatcher;
+import ai.neargo.shop.support.OrderReceiptFixture;
 import ai.neargo.shop.support.OrderLogisticsFixture;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.order.command.OrderActor;
@@ -13,7 +14,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -39,7 +39,6 @@ class OrderMappedOpsLogisticsFlowTest {
     @Autowired private WebApplicationContext context;
 
     @Test
-    @Transactional
     void currentWaybillSignedAfterDispatchCompletesTradeButOldSignatureDoesNot() {
         String sub = OrderLogisticsFixture.seed(jdbc, false);
         String number = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT) + "R";
@@ -47,18 +46,11 @@ class OrderMappedOpsLogisticsFlowTest {
                 new OrderActor("LG-MERCHANT", "LG-STORE")).shipmentId();
         drain();
         long oldSignedAt = System.currentTimeMillis() - 86_400_000L;
-        snapshots.converge(source, 0, number, "DELIVERED", oldSignedAt, oldSignedAt, oldSignedAt);
+        snapshots.converge(sub, source, 0, number, "DELIVERED", oldSignedAt, oldSignedAt, "wx");
         assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("FULFILLING");
         long signedAt = System.currentTimeMillis();
-        java.time.LocalDateTime sourceCreated = jdbc.queryForObject(
-                "SELECT created_at FROM ord_shipment WHERE shipment_no=?", java.time.LocalDateTime.class, source);
-        assertThat(signedAt).as("sourceCreated=%s zone=%s", sourceCreated, java.time.ZoneId.systemDefault())
-                .isGreaterThanOrEqualTo(sourceCreated.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        - 1_000L);
-        snapshots.converge(source, 0, number, "DELIVERED", signedAt, signedAt, signedAt);
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, source))
-                .isEqualTo("RECEIVED");
+        snapshots.converge(sub, source, 0, number, "DELIVERED", signedAt, signedAt, "wx");
         assertThat(jdbc.queryForObject("SELECT shipped_qty FROM ord_item WHERE store_order_no=?", Integer.class, sub))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
@@ -89,7 +81,7 @@ class OrderMappedOpsLogisticsFlowTest {
         String source = shipping.ship(sub, new ShipCommand(List.of(), "STO", number),
                 new OrderActor("LG-MERCHANT", "LG-STORE")).shipmentId();
         drain();
-        snapshots.converge(source, 0, number, "DELIVERED", System.currentTimeMillis(), null, null);
+        snapshots.converge(sub, source, 0, number, "DELIVERED", null, null, "wx");
         assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("FULFILLING");
     }
@@ -102,8 +94,7 @@ class OrderMappedOpsLogisticsFlowTest {
                 new OrderActor("LG-MERCHANT", "LG-STORE")).shipmentId();
         drain();
         long signedAt = System.currentTimeMillis();
-        snapshots.converge(source, 0, number, "DELIVERED", signedAt, signedAt,
-                signedAt - 86_400_000L);
+        snapshots.converge(sub, source, 0, number, "DELIVERED", signedAt, signedAt - 86_400_000L, "wx");
         assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("FULFILLING");
     }
@@ -119,8 +110,6 @@ class OrderMappedOpsLogisticsFlowTest {
         String lgsNo = jdbc.queryForObject("SELECT shipment_no FROM lgs_waybill WHERE biz_ref=?", String.class, sub);
         jdbc.update("UPDATE lgs_waybill SET status='DELIVERED',signed_at=? WHERE shipment_no=?",
                 System.currentTimeMillis(), lgsNo);
-        jdbc.update("UPDATE ord_shipment SET status='DELIVERED',signed_at=? WHERE shipment_no=?",
-                System.currentTimeMillis(), sourceNo);
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String token = TestLogin.admin(mvc, json);
 
@@ -131,7 +120,7 @@ class OrderMappedOpsLogisticsFlowTest {
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(json.readTree(body).path("code").asInt(-1)).isZero();
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?",
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_status_log WHERE aggregate_no=?",
                 String.class, sourceNo)).isEqualTo("VOIDED");
         assertThat(jdbc.queryForObject("SELECT status FROM lgs_waybill WHERE shipment_no=?",
                 String.class, lgsNo)).isEqualTo("CREATED");
@@ -156,9 +145,8 @@ class OrderMappedOpsLogisticsFlowTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(body).path("code").asInt(-1)).isZero();
         drain();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE sub_order_no=?",
-                Long.class, sub)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?",
+        assertThat(OrderReceiptFixture.dispatchNo(jdbc, sub)).isNotEqualTo(oldSource);
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_status_log WHERE aggregate_no=?",
                 String.class, oldSource)).isEqualTo("VOIDED");
         assertThat(jdbc.queryForObject("SELECT operator_type FROM ord_status_log WHERE aggregate_no=? "
                 + "AND status='VOIDED'", String.class, oldSource)).isEqualTo("PLATFORM");
@@ -174,11 +162,8 @@ class OrderMappedOpsLogisticsFlowTest {
         assertThat(jdbc.queryForObject("SELECT status FROM lgs_waybill WHERE biz_ref=?", String.class, sub))
                 .isEqualTo("DELIVERED");
         assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox WHERE event_type='LGS_SHIPMENT_SNAPSHOT' "
-                + "AND aggregate_id=(SELECT shipment_no FROM ord_shipment WHERE sub_order_no=? "
-                + "AND status<>'VOIDED') ORDER BY id DESC LIMIT 1", String.class, sub))
+                + "AND aggregate_id=(SELECT source_shipment_no FROM lgs_waybill WHERE biz_ref=?) ORDER BY id DESC LIMIT 1", String.class, sub))
                 .isEqualTo("SENT");
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE sub_order_no=? "
-                + "AND status<>'VOIDED'", String.class, sub)).isEqualTo("DELIVERED");
         assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
                 String.class, sub)).isEqualTo("FULFILLING");
     }
@@ -198,13 +183,13 @@ class OrderMappedOpsLogisticsFlowTest {
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         OrderLogisticsFixture.push(mvc, number, "3", true);
         drain();
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, current))
+        assertThat(jdbc.queryForObject("SELECT status FROM lgs_waybill WHERE source_shipment_no=?", String.class, current))
                 .isEqualTo("CREATED");
         OrderLogisticsFixture.pushForCurrentShipment(jdbc, mvc, number, "3", true, "yuantong");
         drain();
         assertThat(jdbc.queryForObject("SELECT status FROM lgs_waybill WHERE biz_ref=?", String.class, sub))
                 .isEqualTo("DELIVERED");
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, current))
+        assertThat(jdbc.queryForObject("SELECT status FROM lgs_waybill WHERE source_shipment_no=?", String.class, current))
                 .isEqualTo("DELIVERED");
     }
 

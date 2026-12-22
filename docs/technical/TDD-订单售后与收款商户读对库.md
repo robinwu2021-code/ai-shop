@@ -40,7 +40,7 @@
 - 名单写死在代码里，名单外的缺表照旧报错。只有 10 张：
   - 积分：`ord_points_binding`、`ord_points_refund_execution`、`ord_points_refund_binding`
   - 旧券：`mkt_user_coupon`、`pmt_user_coupon`、`ord_legacy_coupon_checkout`（售后列表要查「会退回哪张券」，正式库没有旧券）
-  - 发货单 `ord_shipment`：设计里已并进运单。查询按「没发过货」处理；快递发货要写它，**仍然失败**，见 §3
+  - 发货单 `ord_shipment`：设计里已并进运单。查询按「没发过货」处理；快递发货后来改成不写它，见 [TDD-快递发货改写运单](TDD-快递发货改写运单.md)
   - 旧开票申请 `ord_invoice_request`；物流订阅 `lgs_channel_subscription`、`lgs_kd100_sub_attempt`
 - MyBatis 内部拦截器在 `beforePrepare` 用当前连接查一次元数据（每库每表只查一次，结果记住），不存在时把 `FROM / JOIN <表>` 换成同列的空子查询，并记一条 WARN。
 - `INSERT INTO`、`UPDATE <表>` 不改写，写入仍报「表不存在」。
@@ -83,7 +83,7 @@
 
 **这次没解决**
 
-- **快递发货（`fulfillment=EXPRESS`）仍然失败**：要写 `ord_shipment`，正式库没有这张表。设计是并进 `n_service.lgs_waybill`，要改写发货流程；或者先在 `n_trade_full` 建表，建表要走交易库审查。
+- 快递发货：已改成直接写 `n_service.lgs_waybill`，不再需要 `ord_shipment`，见 [TDD-快递发货改写运单](TDD-快递发货改写运单.md)。
 - 物流通道的编码能读了，物流公司列表还要 `lgs_carrier`，在 P1。
 
 ## §4 部署

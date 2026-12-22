@@ -1,5 +1,7 @@
 package ai.neargo.shop.common.config;
 
+import static java.util.Map.entry;
+
 import com.baomidou.mybatisplus.core.toolkit.PluginUtils;
 import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import java.sql.Connection;
@@ -30,46 +32,55 @@ public class AbsentTables implements InnerInterceptor {
     private static final Logger log = LoggerFactory.getLogger(AbsentTables.class);
 
     /** 表 → 列。列要与读它的 SQL 用到的一致。 */
-    private static final Map<String, List<String>> OPTIONAL = Map.of(
+    private static final Map<String, List<String>> OPTIONAL = Map.ofEntries(
             // 积分抵扣订单与它的退款：积分并入订单还没启用
-            "ord_points_binding", List.of("binding_no", "request_id", "order_no", "sub_order_no", "store_no", "phase",
-                    "payload_json", "last_transition_json", "version", "created_at", "updated_at"),
-            "ord_points_refund_execution", List.of("id", "after_sale_no", "sub_order_no", "state", "input_hash",
+            entry("ord_points_binding", List.of("binding_no", "request_id", "order_no", "sub_order_no", "store_no",
+                    "phase",
+                    "payload_json", "last_transition_json", "version", "created_at", "updated_at")),
+            entry("ord_points_refund_execution", List.of("id", "after_sale_no", "sub_order_no", "state", "input_hash",
                     "payload_json", "cash_payment_no", "net_cash_minor", "result_json", "version", "tenant_no",
                     "created_at", "created_by", "updated_at", "updated_by", "deleted", "last_attempt_at",
-                    "closure_version", "return_coupon"),
-            "ord_points_refund_binding", List.of("after_sale_no", "sub_order_no", "phase", "source_version",
+                    "closure_version", "return_coupon")),
+            entry("ord_points_refund_binding", List.of("after_sale_no", "sub_order_no", "phase", "source_version",
                     "command_json", "preparation_json", "cash_payment_no", "version", "created_at", "updated_at",
-                    "outcome_json"),
+                    "outcome_json")),
             // 旧券结账留痕：没有旧券单
-            "ord_legacy_coupon_checkout", List.of("id", "tenant_no", "checkout_no", "operation_no", "user_no",
+            entry("ord_legacy_coupon_checkout", List.of("id", "tenant_no", "checkout_no", "operation_no", "user_no",
                     "entity_no", "command_hash",
                     "stage_hash", "economic_hash", "fact_snapshot", "status", "held_snapshot",
                     "decision_snapshot", "reversal_snapshot", "order_no", "version", "deleted", "created_at",
                     "updated_at", "created_by", "updated_by", "pay_state", "pay_decision_no", "pay_acked_at",
-                    "recovery_due_at", "partial_return_snapshot"),
-            // 发货单：设计里已并进运单，快递发货改写之前没有数据
-            "ord_shipment", List.of("id", "shipment_no", "sub_order_no", "ship_store_no", "fulfillment", "carrier",
-                    "waybill_no", "active_waybill_no", "status", "signed_at", "voided_at", "void_reason", "superseded_by",
-                    "tenant_no", "created_at", "created_by", "updated_at", "updated_by", "version", "deleted"),
+                    "recovery_due_at", "partial_return_snapshot")),
+            // 微信发货上传、叫快递取件：设计里已并进运单，功能没启用
+            entry("trd_shipping_upload", List.of("order_no", "out_trade_no", "logistics_type", "source_snapshot",
+                    "status",
+                    "attempts", "err_code", "err_msg", "uploaded_at", "confirm_notified_at", "id", "tenant_no", "created_at",
+                    "created_by", "updated_at", "updated_by", "version", "deleted")),
+            entry("ord_express_pickup", List.of("pickup_no", "sub_order_no", "order_no", "entity_no", "store_no",
+                    "provider", "carrier", "task_id", "provider_order_id", "tracking_no", "status",
+                    "provider_status", "weight_g", "charged_weight_g", "freight_minor", "list_price_minor",
+                    "freight_booked_minor", "courier_name", "courier_mobile", "fail_reason", "sandbox", "id",
+                    "tenant_no", "created_at", "created_by", "updated_at", "updated_by", "version", "deleted")),
             // 旧券：正式库没有旧营销表，也就没有旧券
-            "mkt_user_coupon", List.of("id", "user_coupon_no", "coupon_no", "user_no", "status", "order_no", "received_at",
-                    "used_at", "tenant_no", "created_at", "created_by", "updated_at", "updated_by", "version", "deleted"),
-            "pmt_user_coupon", List.of("id", "user_coupon_no", "coupon_no", "user_no", "entity_no", "issue_no",
+            entry("mkt_user_coupon", List.of("id", "user_coupon_no", "coupon_no", "user_no", "status", "order_no",
+                    "received_at",
+                    "used_at", "tenant_no", "created_at", "created_by", "updated_at", "updated_by", "version", "deleted")),
+            entry("pmt_user_coupon", List.of("id", "user_coupon_no", "coupon_no", "user_no", "entity_no", "issue_no",
                     "template_version_no", "claim_request_key", "claim_receipt", "status", "times_used",
                     "order_no", "used_at", "received_at", "expire_at", "redeem_code", "tenant_no",
-                    "created_at", "created_by", "updated_at", "updated_by", "version", "deleted"),
+                    "created_at", "created_by", "updated_at", "updated_by", "version", "deleted")),
             // 旧的手工开票申请：新的开票走发票服务
-            "ord_invoice_request", List.of("id", "request_no", "order_no", "user_no", "title_type", "title", "tax_no",
+            entry("ord_invoice_request", List.of("id", "request_no", "order_no", "user_no", "title_type", "title",
+                    "tax_no",
                     "email", "amount_minor", "status", "invoice_no", "issued_at", "reject_reason", "operator_no",
-                    "tenant_no", "created_at", "created_by", "updated_at", "updated_by", "version", "deleted"),
+                    "tenant_no", "created_at", "created_by", "updated_at", "updated_by", "version", "deleted")),
             // 设计里已并进运单
-            "lgs_channel_subscription", List.of("id", "shipment_no", "identity_key", "source_shipment_no",
+            entry("lgs_channel_subscription", List.of("id", "shipment_no", "identity_key", "source_shipment_no",
                     "source_shipment_version", "carrier", "waybill_no", "channel", "state", "ref", "error", "attempts",
-                    "last_attempt_at", "last_query_at", "next_retry_at", "created_at", "updated_at"),
-            "lgs_kd100_sub_attempt", List.of("id", "account_ref", "company_code", "waybill_no", "month_key",
+                    "last_attempt_at", "last_query_at", "next_retry_at", "created_at", "updated_at")),
+            entry("lgs_kd100_sub_attempt", List.of("id", "account_ref", "company_code", "waybill_no", "month_key",
                     "attempt_no", "shipment_no", "identity_key", "callback_id", "result", "result_code",
-                    "terminated_at", "created_at", "updated_at"));
+                    "terminated_at", "created_at", "updated_at")));
 
     private static final Pattern READ = Pattern.compile(
             "(?i)\\b(FROM|JOIN)(\\s+)(" + String.join("|", OPTIONAL.keySet()) + ")\\b(?:(\\s+)(?:AS\\s+)?([a-z_]\\w*))?");

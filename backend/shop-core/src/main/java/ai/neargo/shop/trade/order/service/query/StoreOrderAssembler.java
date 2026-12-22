@@ -1,5 +1,8 @@
 package ai.neargo.shop.trade.order.service.query;
 
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.service.ship.OrderDispatch;
+import java.util.List;
 import ai.neargo.shop.trade.order.contract.StoreOrderSummary;
 import ai.neargo.shop.trade.order.contract.StoreOrderView;
 import ai.neargo.shop.trade.service.OrderStatusView;
@@ -17,9 +20,15 @@ public final class StoreOrderAssembler {
                         line.getTitle(), line.getCover(), line.getSpec(), nz(line.getPrice()),
                         line.getQty() == null ? 0 : line.getQty(), nz(line.getAmount()),
                         Boolean.TRUE.equals(line.getIsGift()), line.getShipmentNo())).toList(),
-                material.shipments().stream().map(shipment -> new StoreOrderView.Shipment(shipment.getShipmentNo(),
-                        shipment.getShipStoreNo(), shipment.getCarrier(), shipment.getWaybillNo(),
-                        shipment.getStatus())).toList());
+                shipments(material));
+    }
+
+    /** 契约里的发货状态只分「已发出」和「已收货」；运输进度看物流 */
+    private static List<StoreOrderView.Shipment> shipments(StoreOrderMaterial material) {
+        OrderDispatch dispatch = OrderDispatch.of(material.order(), material.items());
+        return dispatch == null ? List.of() : List.of(new StoreOrderView.Shipment(dispatch.shipmentNo(),
+                dispatch.storeNo(), dispatch.carrier(), dispatch.waybillNo(),
+                OrdSubOrder.COMPLETED.equals(material.order().getStatus()) ? "RECEIVED" : "SHIPPED"));
     }
 
     public static StoreOrderSummary summary(StoreOrderMaterial material) {

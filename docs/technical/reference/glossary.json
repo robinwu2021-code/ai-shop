@@ -37485,13 +37485,6 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
-      "table": "ord_shipment",
-      "class": "OrdShipment",
-      "zh": "发货单（交易域，订单服务 2.0）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.order.entity"
-    },
-    {
       "table": "ord_split_plan",
       "class": "OrdSplitPlan",
       "zh": "分帐方案：一张门店订单（或到店单）怎么分开付 表 ord_split_plan（门店交易库 n_trade_full）。",
@@ -45244,41 +45237,6 @@
         "module": "shop-core"
       },
       {
-        "host": "OrdShipment",
-        "name": "CREATED",
-        "value": "CREATED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdShipment",
-        "name": "SHIPPED",
-        "value": "SHIPPED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdShipment",
-        "name": "DELIVERED",
-        "value": "DELIVERED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdShipment",
-        "name": "RECEIVED",
-        "value": "RECEIVED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdShipment",
-        "name": "VOIDED",
-        "value": "VOIDED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "AfterSaleRules",
         "name": "DENY_FRESH_QUALITY_ONLY",
         "value": "FRESH_SHIPPED_NON_QUALITY",
@@ -49931,31 +49889,6 @@
         ],
         "zh": "命名空间：每个域一套主密钥，进程只能解本域（表结构说明 §3.0）。",
         "module": "secret"
-      },
-      {
-        "name": "ShipmentEvent",
-        "values": [
-          "CREATE",
-          "PICKED_UP",
-          "SIGNED",
-          "RECEIPT_CONFIRMED",
-          "CORRECT_WAYBILL",
-          "CANCEL"
-        ],
-        "zh": "发货单事件（完整方案 §4 H1–H6）。",
-        "module": "shop-core"
-      },
-      {
-        "name": "ShipmentStatus",
-        "values": [
-          "CREATED",
-          "SHIPPED",
-          "DELIVERED",
-          "RECEIVED",
-          "VOIDED"
-        ],
-        "zh": "发货单（ord_shipment）状态。",
-        "module": "shop-core"
       },
       {
         "name": "SimulationFixtureCode",
@@ -60300,22 +60233,6 @@
       "type": "Set<PaymentStatus>",
       "value": "Set.of(PAID, CANCELLED, CLOSED)",
       "zh": "终态：之后不再有改变状态的迁移",
-      "module": "shop-core"
-    },
-    {
-      "host": "ShipmentMachine",
-      "name": "MACHINE",
-      "type": "StateMachine<ShipmentStatus, ShipmentEvent, ShipmentContext>",
-      "value": "StateMachine.<ShipmentStatus, ShipmentEvent, ShipmentContext>builder(\"shipment\") // H1 建发货单（录运单号） .create().on(CREATE).by(MERCHANT).when(AUTHORIZED, WAYBILL_VALID, WAYBILL_FREE).to(CREATED) .emit(\"ShipmentCreated\").add() // H2 揽收（轨迹） .from(CREATED).on(PICKED_UP).by(CHANNEL).to(SHIPPED).emit(\"ShipmentPickedUp\").add() // H3 承运商签收（轨迹） .from(SHIPPED).on(SIGNED).by(CHANNEL).to(DELIVERED).emit(\"ShipmentSigned\").add() // Actual merchant dispatch can be confirmed before a carrier pickup callback arrives. .from(CREATED).on(RECEIPT_CONFIRMED).by(BUYER, SYSTEM).when(AUTHORIZED, DISPATCHED).to(RECEIVED) .emit(\"ShipmentReceived\").add() // H4 买家确认 / 自动确认收货 .from(SHIPPED, DELIVERED).on(RECEIPT_CONFIRMED).by(BUYER, SYSTEM).to(RECEIVED) .emit(\"ShipmentReceived\").add() // H5 改单号：旧单作废（新号先过与建单相同的守卫） // A wrongly reused number can arrive already signed",
-      "zh": "",
-      "module": "shop-core"
-    },
-    {
-      "host": "ShipmentMachine",
-      "name": "TERMINALS",
-      "type": "Set<ShipmentStatus>",
-      "value": "Set.of(RECEIVED, VOIDED)",
-      "zh": "",
       "module": "shop-core"
     },
     {

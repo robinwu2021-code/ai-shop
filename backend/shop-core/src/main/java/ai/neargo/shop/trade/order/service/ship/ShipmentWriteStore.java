@@ -3,26 +3,17 @@ package ai.neargo.shop.trade.order.service.ship;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.transition.Operator;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
-
 import java.util.List;
 
-/** 发货写出口（小 port）。接线阶段用 ShipmentMapper/TradeMappers 实现。 */
+/** 发货写出口（小 port）。只写交易库；运单由物流消费发货事件登记。 */
 public interface ShipmentWriteStore {
-
-    void saveShipment(OrdShipment shipment);
-
-    /** Retire an old package through the shared transition gate before rebinding its rows. */
-    void supersede(OrdShipment old, String replacement, Operator operator);
-
-    /** Preserve the caller's real correction reason while old test adapters retain their original API. */
-    default void supersede(OrdShipment old, String replacement, Operator operator, String reason) {
-        supersede(old, replacement, operator);
-    }
-
-    /** Maintain the existing HTTP/JSON shipping fields alongside package facts. */
-    void saveLegacyFields(OrdSubOrder order, String carrier, String waybillNo);
 
     /** 更新行的发货归属（shipment_no / shipped_qty）。 */
     void bindItems(List<OrdItem> items);
+
+    /** 改单号：旧的那次发货作废，记一条流水。 */
+    void corrected(OrderDispatch old, Operator operator, String reason);
+
+    /** 订单上的快递公司与单号。 */
+    void saveExpress(OrdSubOrder order, String carrier, String waybillNo);
 }

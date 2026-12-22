@@ -224,33 +224,33 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
     }
 
     @Test
-    void actualPackageReceiptRollsBackShipmentWriteWhenManagedCompletionIsDenied() {
+    void actualExpressReceiptRejectsManagedOrder() {
         var result = fulfilled(true);
         rejects(result, () -> asBuyer(() -> orders.confirmReceipt(result.subOrderNo())));
-        assertShipmentUnchanged(result);
         rejects(
                 result,
                 () ->
                         receipts.completeAuto(
                                 result.subOrderNo(), System.currentTimeMillis(), 15, 0));
-        assertShipmentUnchanged(result);
     }
 
     @Test
-    void actualSignedReceiptRejectsManagedServiceFulfillmentBeforeShipmentMutation() {
+    void actualSignedReceiptRejectsManagedOrder() {
         var result = fulfilled(true);
-        boolean changed =
-                new TransactionTemplate(manager)
-                        .execute(
-                                status ->
-                                        receipts.completeSigned(
-                                                result.subOrderNo(),
-                                                "SH-" + sku,
-                                                System.currentTimeMillis(),
-                                                "wx"));
-        assertThat(changed).isFalse();
-        assertShipmentUnchanged(result);
-        unchanged(result);
+        long now = System.currentTimeMillis();
+        rejects(
+                result,
+                () ->
+                        new TransactionTemplate(manager)
+                                .executeWithoutResult(
+                                        status ->
+                                                receipts.completeSigned(
+                                                        result.subOrderNo(),
+                                                        "SH-" + sku,
+                                                        "WAY-" + sku,
+                                                        now,
+                                                        now,
+                                                        "wx")));
     }
 
     private CheckoutPort.CheckoutResult fulfilled(boolean shipment) {
@@ -271,15 +271,9 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
                 at);
         if (shipment) {
             jdbc.update(
-                    "INSERT INTO"
-                            + " ord_shipment(shipment_no,sub_order_no,ship_store_no,fulfillment,carrier,"
-                            + "waybill_no,status,created_at,updated_at)"
-                            + " VALUES (?,?,?,'EXPRESS','SF',?,'SHIPPED',?,NOW())",
-                    "SH-" + sku,
-                    result.subOrderNo(),
-                    store,
-                    "way-" + sku,
-                    OrderReceiptFixture.physicalAt(at));
+                    "UPDATE ord_store_order SET express_company='SF',express_no=? WHERE store_order_no=?",
+                    "WAY-" + sku,
+                    result.subOrderNo());
             jdbc.update(
                     "UPDATE ord_item SET shipment_no=?,shipped_qty=qty WHERE store_order_no=?",
                     "SH-" + sku,
@@ -321,21 +315,6 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
                         jdbc.queryForObject(
                                 "SELECT COUNT(*) FROM ord_status_log WHERE sub_order_no=? AND"
                                         + " status='COMPLETED'",
-                                Long.class,
-                                result.subOrderNo()))
-                .isZero();
-    }
-
-    private void assertShipmentUnchanged(CheckoutPort.CheckoutResult result) {
-        assertThat(
-                        jdbc.queryForObject(
-                                "SELECT status FROM ord_shipment WHERE sub_order_no=?",
-                                String.class,
-                                result.subOrderNo()))
-                .isEqualTo("SHIPPED");
-        assertThat(
-                        jdbc.queryForObject(
-                                "SELECT version FROM ord_shipment WHERE sub_order_no=?",
                                 Long.class,
                                 result.subOrderNo()))
                 .isZero();
