@@ -16,12 +16,18 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CancelReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ComponentSource;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CreateReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerApplyReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerLine;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.Frozen;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ItemVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.Line;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.OwnerRead;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.RefundTarget;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.RefundVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.SourceItem;
+import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Unit;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
 import ai.neargo.shop.food.entity.FnbActionLog;
@@ -45,9 +51,13 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.KitchenQuantityPolicy;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
+import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.food.service.support.OrderChangeEvents;
+import ai.neargo.shop.food.service.support.PaidBatchRefunds;
+import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
+import ai.neargo.shop.food.service.support.ReturnRefundRecords;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -95,6 +105,10 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     /** 请求号的前缀分得出来源：店员申请、厨房缺货。 */
     private static final String STAFF_KEY = "BR1_";
     private static final String SHORTAGE_KEY = "BRS_";
+    private static final String CUSTOMER_KEY = "BRC_";
+    /** 付过钱的菜拆不出对应的退款、或可退额不够：厨房缺货时不自动生成，留给人处理 */
+    private static final Set<ErrorCode> NOT_REFUNDABLE = Set.of(ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE,
+            ErrorCode.FOOD_RETURN_COMPONENT_SETTLED, ErrorCode.FOOD_RETURN_REFUND_EXCEEDS);
     private ObjectProvider<KitchenTaskService> kitchen;
 
     @Autowired
@@ -104,6 +118,22 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
 
     @Autowired private CheckBusinessGuardService checkGuard;
     private OutboxPublisher outbox;
+    private PaidBatchRefunds paidRefunds;
+    private ReturnRefundRecords refundRecords;
+    private ObjectProvider<CheckCartService> carts;
+
+    /** 付过钱的批次也能退菜；没装配时只收还没付钱的。 */
+    @Autowired(required = false)
+    public void paidRefunds(PaidBatchRefunds paidRefunds, ReturnRefundRecords refundRecords) {
+        this.paidRefunds = paidRefunds;
+        this.refundRecords = refundRecords;
+    }
+
+    /** 顾客凭会话申请时，用购物车那一套认「这批是不是他桌上的」。 */
+    @Autowired
+    public void customerAccess(ObjectProvider<CheckCartService> carts) {
+        this.carts = carts;
+    }
 
     @Autowired
     public void orderChangePublisher(@Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
@@ -213,11 +243,15 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             return Optional.of(prior.getReturnNo());
         }
         var initial = read(() -> batch(entity, store, batchNo));
-        eligible(initial);
+        accepted(initial);
         if (!normalized.batchVersion().equals(initial.getVersion())) throw conflict();
+        var paid = paidRefunds == null ? null : paidRefunds.find(initial);
+        if (paid == null && !"POSTPAY".equals(initial.getPayMode())) throw unsupported();
+        // 已经收了钱：退菜不再改应收，批准时按订单行退钱
+        var target = paid == null ? null : priced(entity, actor, initial, paid, settled.get());
         // 后付堂食在结帐前可以没有零售订单（StoreTradingOptions）：这时没有零售的证据可取，退掉的数量只记在退菜单上，
         // 结帐按「批次行 − 已核准的退菜」算应收（DiningPostpayCheckout）。
-        final boolean unbilled = read(() -> unbilled(entity, initial));
+        final boolean unbilled = paid != null || read(() -> unbilled(entity, initial));
         final FnbCoreOrderBinding originalBinding = unbilled ? null : read(() -> binding(entity, batchNo));
         final Result proof;
         if (unbilled) {
@@ -243,12 +277,13 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                     replay(existing, actor, batchNo, requestHash);
                                     return existing;
                                 }
-                                eligible(batch);
+                                accepted(batch);
                                 if (!normalized.batchVersion().equals(batch.getVersion())
                                         || !Objects.equals(
                                                 initial.getFrozenRequest(),
                                                 batch.getFrozenRequest())) throw conflict();
-                                if (unbilled != unbilled(entity, batch)) throw conflict();
+                                if (paid == null && (unbilled != unbilled(entity, batch)
+                                        || paidRefunds != null && paidRefunds.settledNow(batch))) throw conflict();
                                 var currentBinding = unbilled ? null : binding(entity, batchNo);
                                 if (!unbilled
                                         && (!Objects.equals(
@@ -262,6 +297,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                 if (wanted == null) return null;
                                 var source = sourceItems(entity, batch, wanted, proof);
                                 for (var item : source) capacity(entity, store, batchNo, item);
+                                // 锁外试算之后别人又退了这道菜：行上剩的件数变了，重来
+                                if (paid != null && (target == null || !target.lines().equals(
+                                        paidRefunds.target(batch, paid, source).lines()))) throw conflict();
                                 String sourceHash =
                                         FoodCommandFingerprint.hash(
                                                 "business-return-source:v1",
@@ -285,7 +323,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                                 normalized.reason(),
                                                 sourceHash,
                                                 evidence,
-                                                source);
+                                                source,
+                                                target);
                                 var row = new FnbReturn();
                                 stamp(row, actor);
                                 row.setEntityNo(entity);
@@ -324,7 +363,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                     item.setKitchenDisposition(disposition);
                                     if (items.insert(item) != 1) throw conflict();
                                 }
-                                if (checkGuard != null)
+                                if (checkGuard != null && paid == null)
                                     checkGuard.invalidateBatchShares(
                                             entity, store, batchNo, actor, "RETURN_REQUEST");
                                 changed(
@@ -337,13 +376,92 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                                 .distinct()
                                                 .toList());
                                 return row;
-                            });
+                            },
+                            paid == null);
         } catch (DuplicateKeyException concurrent) {
             created = read(() -> byKey(entity, store, requestKey));
             if (created == null) throw conflict();
             replay(created, actor, batchNo, requestHash);
         }
         return Optional.ofNullable(created).map(FnbReturn::getReturnNo);
+    }
+
+    private RefundTarget priced(String entity, String actor, FnbOrderBatch batch, PaidBatchRefunds.Paid paid,
+            CreateReq wanted) {
+        if (wanted == null) return null;
+        var source = read(() -> sourceItems(entity, batch, wanted, null));
+        return paidRefunds.priced(batch, actor, paidRefunds.target(batch, paid, source));
+    }
+
+    @Override
+    public CustomerReturnVO customerApply(CartAccess access, CustomerApplyReq request, String key) {
+        outside();
+        key(key);
+        var batch = own(access, request.batchNo());
+        String actor = access.buyerNo() == null ? access.sessionNo() : access.buyerNo();
+        String requestKey = CUSTOMER_KEY + FoodCommandFingerprint.hash(
+                "customer-return-key:v1", batch.getEntityNo(), batch.getStoreNo(), actor, key).substring(0, 60);
+        String requestHash = FoodCommandFingerprint.hash("customer-return:v1", batch.getEntityNo(), actor,
+                json.writeValueAsString(request));
+        var dishes = read(() -> lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                .eq(FnbOrderLine::getTenantNo, "MAIN")
+                .eq(FnbOrderLine::getEntityNo, batch.getEntityNo())
+                .eq(FnbOrderLine::getBatchNo, batch.getBatchNo()))).stream()
+                .collect(Collectors.toMap(FnbOrderLine::getSourceLineRef, FnbOrderLine::getFoodLineNo));
+        var asked = normalize(new CreateReq(batch.getVersion(), request.lines().stream()
+                .map(l -> new Line(dishes.get(l.sourceLineRef()), l.quantity())).toList(), request.reason()));
+        var number = request(batch.getEntityNo(), batch.getStoreNo(), actor, batch.getBatchNo(), asked, requestKey,
+                requestHash, "PENDING", "KEEP", () -> asked).orElseThrow(BusinessReturnServiceImpl::conflict);
+        return read(() -> customerView(head(batch.getEntityNo(), batch.getStoreNo(), number, false)));
+    }
+
+    @Override
+    public CustomerReturnVO customerGet(CartAccess access, String returnNo) {
+        outside();
+        return read(() -> customerView(ownReturn(access, returnNo)));
+    }
+
+    @Override
+    public CustomerReturnVO customerCancel(CartAccess access, String returnNo, String key) {
+        outside();
+        var row = ownReturn(access, returnNo);
+        String actor = access.buyerNo() == null ? access.sessionNo() : access.buyerNo();
+        if (!row.getRequestKey().startsWith(CUSTOMER_KEY) || !actor.equals(row.getCreatedBy())) throw missing();
+        withdraw(row.getEntityNo(), row.getStoreNo(), actor, returnNo, new CancelReq(null, "顾客撤回"), key,
+                "customer-cancel", "CANCELLED", "CANCEL");
+        return customerGet(access, returnNo);
+    }
+
+    /** 批次是不是这个会话（或登录顾客）桌上的：与顾客查自己这批点单同一个校验，别桌、别店、失效的会话都进不来。 */
+    private FnbOrderBatch own(CartAccess access, String batchNo) {
+        var batch = read(() -> batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getTenantNo, "MAIN")
+                .eq(FnbOrderBatch::getBatchNo, batchNo)));
+        if (batch == null || batch.getCartNo() == null) throw missing();
+        carts.getObject().customerGetCart(batch.getCartNo(), access);
+        return batch;
+    }
+
+    private FnbReturn ownReturn(CartAccess access, String returnNo) {
+        var row = read(() -> returns.selectOne(Wrappers.<FnbReturn>lambdaQuery()
+                .eq(FnbReturn::getTenantNo, "MAIN")
+                .eq(FnbReturn::getReturnNo, returnNo)
+                .eq(FnbReturn::getFinancialStatus, FnbReturn.NOT_REQUESTED)));
+        if (row == null) throw missing();
+        own(access, row.getBatchNo());
+        return row;
+    }
+
+    private CustomerReturnVO customerView(FnbReturn row) {
+        var frozen = BusinessReturnDocuments.read(row, json);
+        return new CustomerReturnVO(row.getReturnNo(), row.getBatchNo(), row.getStatus(), row.getReason(),
+                frozen.items().stream().map(i -> new CustomerLine(i.sourceLineRef(), i.qty())).toList(),
+                refund(row, frozen));
+    }
+
+    private RefundVO refund(FnbReturn row, Frozen frozen) {
+        return frozen.refund() == null ? null : refundRecords.view(refundRecords.intent(
+                row.getEntityNo(), row.getStoreNo(), row.getReturnNo(), false), frozen);
     }
 
     /**
@@ -355,9 +473,11 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         outside();
         String entity = fact.entityNo(), store = fact.storeNo(), batchNo = fact.batchNo();
         var batch = read(() -> batch(entity, store, batchNo));
-        // 先付单的退款另走一条路（清单 T10）；没受理成的批次没有东西可退
-        if (!"POSTPAY".equals(batch.getPayMode()) || !"ACCEPTED".equals(batch.getStatus())) {
-            log.warn("[food] 批次 {} 缺货停做，但不是已受理的后付单，没有自动生成退菜", batchNo);
+        // 外卖平台的退款由平台发起；没受理成的批次没有东西可退
+        boolean ours = "POSTPAY".equals(batch.getPayMode())
+                || paidRefunds != null && "PREPAY".equals(batch.getPayMode());
+        if (!ours || !"ACCEPTED".equals(batch.getStatus())) {
+            log.warn("[food] 批次 {} 缺货停做，但不是已受理的堂食、自取单，没有自动生成退菜", batchNo);
             return;
         }
         var task = kitchen.getObject().queue(entity, store, null, batchNo).stream()
@@ -376,7 +496,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         .substring(0, 60);
         String requestHash = FoodCommandFingerprint.hash("shortage-return:v1", entity, store, fact.actorNo(),
                 batchNo, fact.taskNo(), fact.eventNo(), fact.qty().stripTrailingZeros().toPlainString());
-        request(entity, store, fact.actorNo(), batchNo, asked, requestKey, requestHash, "HANDLED", "CANCEL", () -> {
+        Supplier<CreateReq> stillMissing = () -> {
             var missing = task.voidQty().subtract(covered(entity, task.foodLineNo(), componentNo, part));
             var qty = fact.qty().min(missing);
             if (qty.signum() <= 0) return null;
@@ -384,7 +504,15 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             if (undecided(entity, task.foodLineNo())) throw conflict();
             return normalize(new CreateReq(
                     asked.batchVersion(), List.of(new Line(task.foodLineNo(), qty, componentNo)), reason));
-        });
+        };
+        try {
+            request(entity, store, fact.actorNo(), batchNo, asked, requestKey, requestHash, "HANDLED", "CANCEL",
+                    () -> read(stillMissing));
+        } catch (BizException refused) {
+            if (!NOT_REFUNDABLE.contains(refused.errorCode())) throw refused;
+            log.warn("[food] 批次 {} 缺货停做 {}，付过的钱退不出对应的数（{}），没有自动生成退菜，待人工",
+                    batchNo, task.foodLineNo(), refused.errorCode());
+        }
     }
 
     private FnbOrderComponent component(String entity, TaskVO task) {
@@ -421,6 +549,10 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     private BigDecimal covered(String entity, String foodLineNo, String componentNo, FnbOrderComponent part) {
         var total = BigDecimal.ZERO;
         for (var item : lineReturns(entity, foodLineNo)) {
+            if ("LOSS".equals(item.getKitchenDisposition()) && refundRecords != null) {
+                total = total.add(stopped(entity, item, componentNo));
+                continue;
+            }
             if (!"CANCEL".equals(item.getKitchenDisposition())) continue;
             if (Objects.equals(componentNo, item.getComponentNo())) total = total.add(item.getQty());
             else if (item.getComponentNo() == null) {
@@ -432,6 +564,19 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             }
         }
         return total;
+    }
+
+    /** 付过钱的退菜一半没做一半做了，整行记的是报损，没做的那几份另外记着 */
+    private BigDecimal stopped(String entity, FnbReturnItem item, String componentNo) {
+        var row = head(entity, item);
+        if (!FnbReturn.NOT_REQUESTED.equals(row.getFinancialStatus())
+                || BusinessReturnDocuments.read(row, json).refund() == null) return BigDecimal.ZERO;
+        var stopped = refundRecords.stopped(
+                refundRecords.intent(entity, row.getStoreNo(), row.getReturnNo(), false));
+        return stopped == null ? BigDecimal.ZERO : stopped.stream()
+                .filter(s -> item.getFoodLineNo().equals(s.foodLineNo())
+                        && Objects.equals(componentNo, s.componentNo()))
+                .map(ReturnKitchenSettlement.Stopped::qty).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     @Override
@@ -469,10 +614,16 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 .collect(Collectors.toMap(FnbOrderLine::getFoodLineNo, FnbOrderLine::getSkuNo));
         return new ReturnSummaryVO(row.getReturnNo(), row.getCheckNo(), row.getBatchNo(), row.getVersion(),
                 row.getStatus(), row.getKitchenStatus(),
-                row.getRequestKey().startsWith(SHORTAGE_KEY) ? "SHORTAGE" : "STAFF",
+                origin(row.getRequestKey()),
                 row.getReason(), row.getCreatedBy(), row.getCreatedAt().toInstant(ZoneOffset.UTC),
                 detail.stream().map(item -> new SummaryLine(item.getFoodLineNo(), item.getComponentNo(),
-                        skus.get(item.getFoodLineNo()), item.getQty())).toList());
+                        skus.get(item.getFoodLineNo()), item.getQty())).toList(),
+                refund(row, BusinessReturnDocuments.read(row, json)));
+    }
+
+    private static String origin(String requestKey) {
+        if (requestKey.startsWith(SHORTAGE_KEY)) return "SHORTAGE";
+        return requestKey.startsWith(CUSTOMER_KEY) ? "CUSTOMER" : "STAFF";
     }
 
     @Override
@@ -491,16 +642,19 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             String number,
             CancelReq request,
             String key) {
+        if (request == null) throw bad();
+        version(request.version());
         return withdraw(entity, store, actor, number, request, key, "cancel", "CANCELLED", "CANCEL");
     }
 
     @Override
     public ReturnVO reject(String entity, String store, String actor, RejectReq request, String key) {
+        version(request.version());
         return withdraw(entity, store, actor, request.returnNo(),
                 new CancelReq(request.version(), request.reason()), key, "reject", "REJECTED", "REJECT");
     }
 
-    /** 撤回与驳回：厨房还没处理的申请作废，占住的数量放回，应收不动。 */
+    /** 撤回与驳回：厨房还没处理的申请作废，占住的数量放回，应收不动。{@code version} 为空表示撤现在这一版（顾客撤回）。 */
     private ReturnVO withdraw(
             String entity,
             String store,
@@ -516,8 +670,6 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         id(actor);
         id(number);
         key(key);
-        if (request == null) throw bad();
-        version(request.version());
         reason(request.reason());
         String operation =
                 FoodCommandFingerprint.hash(
@@ -529,7 +681,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         number,
                         json.writeValueAsString(request));
         var initial = read(() -> head(entity, store, number, false));
-        BusinessReturnDocuments.read(initial, json);
+        boolean paid = BusinessReturnDocuments.read(initial, json).refund() != null;
         return underBatchLock(
                 entity,
                 store,
@@ -553,7 +705,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                             throw conflict();
                         return view(row);
                     }
-                    if (!request.version().equals(row.getVersion())
+                    long expected = request.version() == null ? row.getVersion() : request.version();
+                    if (expected != row.getVersion()
                             || !FnbReturn.BUSINESS_REQUESTED.equals(row.getStatus())
                             || !"PENDING".equals(row.getKitchenStatus())
                             || row.getCoreCaseRef() != null
@@ -565,13 +718,13 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                             .eq(FnbReturn::getEntityNo, entity)
                                             .eq(FnbReturn::getStoreNo, store)
                                             .eq(FnbReturn::getReturnNo, number)
-                                            .eq(FnbReturn::getVersion, request.version())
+                                            .eq(FnbReturn::getVersion, expected)
                                             .eq(FnbReturn::getStatus, FnbReturn.BUSINESS_REQUESTED)
                                             .eq(FnbReturn::getKitchenStatus, "PENDING")
                                             .eq(FnbReturn::getFinancialStatus, FnbReturn.NOT_REQUESTED)
                                             .isNull(FnbReturn::getCoreCaseRef)
                                             .set(FnbReturn::getStatus, status)
-                                            .set(FnbReturn::getVersion, request.version() + 1)
+                                            .set(FnbReturn::getVersion, expected + 1)
                                             .set(FnbReturn::getUpdatedBy, actor)
                                             .set(FnbReturn::getUpdatedAt, now()))
                             != 1) throw conflict();
@@ -593,7 +746,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                             row,
                             "RETURN_" + action,
                             operation,
-                            Math.addExact(request.version(), 1),
+                            Math.addExact(expected, 1),
                             items
                                     .selectList(
                                             Wrappers.<FnbReturnItem>lambdaQuery()
@@ -604,7 +757,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                     .distinct()
                                     .toList());
                     return view(head(entity, store, number, false));
-                });
+                },
+                !paid);
     }
 
     private List<SourceItem> sourceItems(
@@ -890,12 +1044,13 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 row.getFinancialStatus(),
                 row.getKitchenStatus(),
                 row.getCoreCaseRef(),
-                false,
-                "APPROVED".equals(row.getStatus()),
+                frozen.refund() != null,
+                frozen.refund() == null && "APPROVED".equals(row.getStatus()),
                 row.getReason(),
                 frozen.actorNo(),
                 output,
-                frozen);
+                frozen,
+                refund(row, frozen));
     }
 
     private FnbOrderBatch batch(String entity, String store, String number) {
@@ -965,9 +1120,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())) == 0;
     }
 
-    private static void eligible(FnbOrderBatch row) {
+    private static void accepted(FnbOrderBatch row) {
         if (!"ACCEPTED".equals(row.getStatus())
-                || !"POSTPAY".equals(row.getPayMode())
                 || row.getAcceptedAt() == null
                 || row.getCartVersion() == null
                 || row.getCartNo() == null
@@ -1026,11 +1180,14 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 request.reason());
     }
 
-    /** 先锁预点单、再锁批次（下单模块的锁），在锁里开退菜自己的事务写。 */
+    /**
+     * 先锁预点单、再锁批次（下单模块的锁），在锁里开退菜自己的事务写。付过钱的批次不锁预点单（{@code checks} 为假）：
+     * 不再动应收，桌也可能已经结帐关掉了。
+     */
     private <T> T underBatchLock(
-            String entity, String store, String batchNo, Function<FnbOrderBatch, T> body) {
+            String entity, String store, String batchNo, Function<FnbOrderBatch, T> body, boolean checks) {
         Runnable checksFirst =
-                checkGuard == null ? null : () -> checkGuard.lockBatchChecks(entity, store, batchNo);
+                checkGuard == null || !checks ? null : () -> checkGuard.lockBatchChecks(entity, store, batchNo);
         try {
             return read(
                     () ->

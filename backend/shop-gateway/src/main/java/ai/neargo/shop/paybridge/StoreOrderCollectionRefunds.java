@@ -6,6 +6,7 @@ import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.RemoteRefundOutcome;
 import ai.neargo.shop.payclient.impl.RemoteBizPaymentAppService;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
+import ai.neargo.shop.trade.payment.OnlinePaymentService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -14,9 +15,12 @@ import org.springframework.stereotype.Component;
 public class StoreOrderCollectionRefunds implements CollectionRefundPort {
 
     private final ObjectProvider<PayBizInternalApi> pay;
+    private final ObjectProvider<OnlinePaymentService> online;
 
-    public StoreOrderCollectionRefunds(ObjectProvider<PayBizInternalApi> pay) {
+    public StoreOrderCollectionRefunds(ObjectProvider<PayBizInternalApi> pay,
+                                       ObjectProvider<OnlinePaymentService> online) {
         this.pay = pay;
+        this.online = online;
     }
 
     @Override
@@ -28,6 +32,14 @@ public class StoreOrderCollectionRefunds implements CollectionRefundPort {
                 new PayBizInternalApi.RefundReq(operatorNo, payOrderNo, amountMinor, reason, outRefundNo)));
         return new Result(view.payRefundNo(), status(view.status()), view.succeededAt(),
                 view.failCode(), view.pendingReason());
+    }
+
+    @Override
+    public Result refundOnline(String payOrderNo, long amountMinor, String outRefundNo, String operatorNo,
+                               String reason) {
+        var handle = online.getObject().refund(true, payOrderNo, amountMinor, outRefundNo, operatorNo, reason);
+        if (handle == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+        return new Result(handle.payRefundNo(), status(handle.status()), null, handle.errorCode(), null);
     }
 
     static String status(String raw) {

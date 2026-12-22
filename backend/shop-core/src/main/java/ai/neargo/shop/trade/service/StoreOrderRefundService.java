@@ -19,8 +19,18 @@ public interface StoreOrderRefundService {
         }
     }
 
-    /** {@code amountMinor} 为空 = 退剩余可退全额 */
-    record RefundCmd(String storeOrderNo, Long amountMinor, String reason, String requestKey) { }
+    /** 按行退的一行：订单行号与要退的件数 */
+    record RefundLine(long orderItemId, int quantity) { }
+
+    /**
+     * {@code amountMinor} 为空 = 退剩余可退全额。{@code lines} 有值时按行退：金额由服务端按这几行的实付分摊算，
+     * {@code amountMinor} 不看；行上同时记下已退件数与金额，和售后共用同一份余量。
+     */
+    record RefundCmd(String storeOrderNo, Long amountMinor, String reason, String requestKey, List<RefundLine> lines) {
+        public RefundCmd(String storeOrderNo, Long amountMinor, String reason, String requestKey) {
+            this(storeOrderNo, amountMinor, reason, requestKey, null);
+        }
+    }
 
     /** 退回路线：CASH 店员退现金、TERMINAL 到刷卡机退、ORIGINAL 系统原路退 */
     enum Route { CASH, TERMINAL, ORIGINAL }
@@ -50,6 +60,9 @@ public interface StoreOrderRefundService {
 
     /** 退之前先看：还能退多少、这个金额会怎么退（空 = 全额）。只读，不占额度；不能退的订单可退为 0 */
     Preview preview(Scope scope, String storeOrderNo, Long amountMinor);
+
+    /** 按行退之前先看：这几行该退多少、会怎么退。只读，不占额度；超过剩余件数或剩余可退时报 {@code PAY_REFUND_EXCEEDS} */
+    Preview previewLines(Scope scope, String storeOrderNo, List<RefundLine> lines);
 
     /** 同 {@link #preview}，只知道支付单号时用；这笔收款不属于任何门店订单时 {@code storeOrderNo} 为空，照旧单独退 */
     Preview previewByPayment(Scope scope, String payOrderNo, Long amountMinor);

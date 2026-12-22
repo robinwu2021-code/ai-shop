@@ -7,8 +7,6 @@ import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApproveReq;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ReplacementReq;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.spi.BusinessReturnApprovalInternalApi;
-import ai.neargo.shop.svc.ServiceName;
-import ai.neargo.svc.client.ServiceCalls;
 
 public class RemoteBusinessReturnApprovalService implements BusinessReturnApprovalService {
     private final BusinessReturnApprovalInternalApi api;
@@ -18,25 +16,27 @@ public class RemoteBusinessReturnApprovalService implements BusinessReturnApprov
     }
 
     public ApprovalVO approve(String e, String s, String a, String n, ApproveReq r, String k) {
-        return ServiceCalls.call(
-                ServiceName.FOOD,
+        return RemoteBusinessReturnService.invoke(
                 () -> api.approve(new BusinessReturnApprovalInternalApi.Approve(e, s, a, n, r, k)));
     }
 
     public ApprovalVO get(String e, String s, String a, String n) {
-        return ServiceCalls.call(
-                ServiceName.FOOD,
+        return RemoteBusinessReturnService.invoke(
                 () -> api.get(new BusinessReturnApprovalInternalApi.Query(e, s, a, n)));
     }
 
     public ApprovalVO linkReplacement(
             String e, String s, String a, String n, ReplacementReq r, String k) {
-        return ServiceCalls.call(
-                ServiceName.FOOD,
+        return RemoteBusinessReturnService.invoke(
                 () ->
                         api.replacement(
                                 new BusinessReturnApprovalInternalApi.Replacement(
                                         e, s, a, n, r, k)));
+    }
+
+    public ApprovalVO retryRefund(String e, String s, String a, String n, String k) {
+        return RemoteBusinessReturnService.invoke(
+                () -> api.retryRefund(new BusinessReturnApprovalInternalApi.Retry(e, s, a, n, k)));
     }
 
     public Report recover(int limit) {

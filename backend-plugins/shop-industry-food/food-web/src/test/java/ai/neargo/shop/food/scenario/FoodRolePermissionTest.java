@@ -90,6 +90,7 @@ class FoodRolePermissionTest {
     private static final Call REQUEST_RETURN = post("/biz/x/food/batches/B1/business-returns",
             "{\"batchVersion\":0,\"lines\":[{\"foodLineNo\":\"L1\",\"qty\":1}],\"reason\":\"太咸\"}");
     private static final Call APPROVE_RETURN = post("/biz/x/food/business-returns/R1:approve", "{\"version\":0}");
+    private static final Call RETRY_REFUND = post("/biz/x/food/return/refund/retry", "{\"returnNo\":\"R1\"}");
     private static final Call CANCEL_RETURN = post("/biz/x/food/business-returns/R1:cancel",
             "{\"version\":0,\"reason\":\"点错\"}");
     private static final Call CHECKOUT = post("/biz/x/food/checks/checkout", "{\"checkNo\":\"C1\"}");
@@ -116,7 +117,7 @@ class FoodRolePermissionTest {
     void waiter() {
         verify("FNB_WAITER", OPENED_READS, OK);
         verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN), OK);
-        verify("FNB_WAITER", List.of(APPROVE_RETURN, CANCEL_RETURN, CHECKOUT), NO_PERMISSION);
+        verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN, CHECKOUT), NO_PERMISSION);
         verify("FNB_WAITER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, PUBLISH_POLICY), NO_PERMISSION);
     }
 
@@ -125,7 +126,7 @@ class FoodRolePermissionTest {
     void cashier() {
         verify("FNB_CASHIER", OPENED_READS, OK);
         verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, WAITING), OK);
-        verify("FNB_CASHIER", List.of(APPROVE_RETURN, CANCEL_RETURN), NO_PERMISSION);
+        verify("FNB_CASHIER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify("FNB_CASHIER", List.of(SOLD_OUT, CREATE_STATION, PUBLISH_POLICY), NO_PERMISSION);
         // 收款端点在支付模块，按权限码判断；这里核对收银员带齐了
         assertThat(seeded("FNB_CASHIER")).contains(BizPerms.PAY_COLLECT, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN);
@@ -148,7 +149,7 @@ class FoodRolePermissionTest {
         verify(BizPerms.GOODS, List.of(POLICY, POLICY_BY_PATH, REQUEST_RETURN, WAITING), NO_PERMISSION);
         verify(BizPerms.STORE, List.of(POLICY, POLICY_BY_PATH, PUBLISH_POLICY), OK);
         verify(BizPerms.STORE, List.of(CATALOG, STATIONS, STATION, RESTRICTIONS), NO_PERMISSION);
-        verify(BizPerms.AFTERSALE, List.of(REQUEST_RETURN, APPROVE_RETURN, CANCEL_RETURN), OK);
+        verify(BizPerms.AFTERSALE, List.of(REQUEST_RETURN, APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), OK);
     }
 
     @Test

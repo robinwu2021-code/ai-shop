@@ -283,14 +283,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public boolean recordOrderRefund(OrderRefund r) {
         return Boolean.TRUE.equals(writes.execute(tx -> {
             var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                    .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.COLLECTABLE)
+                    .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.COUNTER)
                     .last("LIMIT 1 FOR UPDATE")));
             if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
             if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), r.source(), r.requestKey())) > 0) {
                 return false;
             }
             long refunded = refundedOf(sub)[0];
-            long paid = paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency());
+            long paid = fundedMinor(sub);
             if (r.refundMinor() <= 0 || refunded + r.refundMinor() > paid) {
                 throw BizException.of(ErrorCode.PAY_REFUND_EXCEEDS, Math.max(0, paid - refunded));
             }
@@ -414,9 +414,17 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         }));
     }
 
-    /** {已退（不含退回异常收款）, 退回异常收款} */
+    /** 这张订单收到的全部钱：当面收的加线上付的（餐饮先付单两种都可能有） */
+    private long fundedMinor(OrdSubOrder sub) {
+        return paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency())
+                + unscoped(() -> offlinePayments.onlinePaid(sub.getStoreOrderNo()));
+    }
+
+    /** {已退（不含退回异常收款，含走售后原路退的线上款）, 退回异常收款} */
     private long[] refundedOf(OrdSubOrder sub) {
-        long refunded = 0, returned = 0;
+        long online = unscoped(() -> offlinePayments.onlinePaid(sub.getStoreOrderNo())), returned = 0;
+        long refunded = online == 0 ? 0
+                : Math.min(online, unscoped(() -> refundPlans.afterSaleRefunds(sub.getStoreOrderNo(), true)));
         for (var x : unscoped(() -> offlinePayments.orderRefunds(sub.getEntityNo(), sub.getStoreOrderNo()))) {
             long amount = ((Number) col(x, "amount_minor")).longValue();
             if (RETURN_NOTE.equals(col(x, "kind"))) returned += amount;
@@ -434,7 +442,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         long[] sums = refundedOf(sub);
         // 还没退回的异常款也不算这张订单的钱，否则正常那笔退完了订单仍显示部分退款
         long refunded = sums[0], returned = Math.max(sums[1], unscoped(() -> offlinePayments.abnormalDue(sub.getStoreOrderNo())));
-        long paid = paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency()) - returned;
+        long paid = fundedMinor(sub) - returned;
         boolean full = paid > 0 && refunded >= paid;
         var projection = new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
                 .in("status", OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED)
@@ -512,7 +520,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     private OrdSubOrder insertRefundRow(TerminalRefund r, String note) {
         var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.COLLECTABLE)));
+                .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.COUNTER)));
         // entity_no 取子单（非空），uk_ord_payment_entity_no_source_request_key 才对退款单号生效
         if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
         String operator = r.operator() == null || r.operator().length() > 32 ? null : r.operator();

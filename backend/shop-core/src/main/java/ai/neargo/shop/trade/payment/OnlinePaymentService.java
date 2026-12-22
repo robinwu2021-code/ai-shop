@@ -89,6 +89,19 @@ public class OnlinePaymentService {
         if (closed == null && !legacy.equals(current)) port.closePayment(legacy, payGroupNo, reason);
     }
 
+    /**
+     * 已付的线上单原路退一部分或全部（TDD-餐饮付款后退菜退款）。支付单按当前业务类型查，查不到再按切换前的旧类型，
+     * 与 {@link #close} 同一口径；没装支付服务时返回 {@code null}。
+     */
+    public PaymentPort.RefundHandle refund(boolean industry, String payOrderNo, long amountMinor, String outRefundNo,
+                                           String operatorNo, String reason) {
+        PaymentPort port = ports.getIfAvailable();
+        if (port == null) return null;
+        String current = bizType(industry), legacy = legacyBizType(industry);
+        String owner = current.equals(legacy) || port.queryPayment(current, payOrderNo) != null ? current : legacy;
+        return refundLate(owner, payOrderNo, amountMinor, outRefundNo, operatorNo, reason);
+    }
+
     /** 晚到付款原路退全额（订单改造 C7 / G4）；系统操作员发起，外部退款号由调用方按支付单号算（重发幂等） */
     public PaymentPort.RefundHandle refundLate(String bizType, String payOrderNo, long amountMinor, String outRefundNo,
                                                String operatorNo, String reason) {
