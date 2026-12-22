@@ -29,9 +29,9 @@ final class PosSaleQuote {
         String orderNo = order.getStoreOrderNo();
         long activity = shares.stream().mapToLong(Share::discount).reduce(0, Math::addExact);
         var quote = new Quote(tenant, quoteNo, orderNo, subNo, order.getEntityNo(), order.getStoreNo(),
-                order.getUserNo(), memberNo, schemaVersion, order.getCurrency(), order.getGoodsAmount(),
-                activity, couponMinor, Math.subtractExact(order.getDiscountAmount(), activity + couponMinor),
-                order.getPayAmount());
+                order.getCaller(), order.getUserNo(), memberNo, schemaVersion, order.getCurrency(),
+                order.getGoodsAmount(), activity, couponMinor,
+                Math.subtractExact(order.getDiscountAmount(), activity + couponMinor), order.getPayAmount());
         facts.insertQuote(quote);
         String[] quoteLineNos = new String[lines.size()];
         for (int i = 0; i < lines.size(); i++) {

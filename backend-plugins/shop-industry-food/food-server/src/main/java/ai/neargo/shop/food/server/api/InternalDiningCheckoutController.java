@@ -6,6 +6,7 @@ import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnable
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.spi.DiningCheckoutInternalApi;
+import ai.neargo.shop.svc.InternalServiceResponses;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -26,7 +27,7 @@ public class InternalDiningCheckoutController {
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/finalize") public DiningSettlementVO finalizeCheckout(@RequestBody DiningCheckoutInternalApi.Reference r) { return service.customerFinalize(r.access(), r.settlementNo()); }
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/cancel") public DiningSettlementVO cancel(@RequestBody DiningCheckoutInternalApi.Cancel r) { return service.customerCancel(r.access(), r.settlementNo(), r.request()); }
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/staff/get") public DiningSettlementVO staffGet(@RequestBody DiningCheckoutInternalApi.StaffGet r) { return service.staffGet(r.entity(), r.store(), r.actor(), r.settlementNo()); }
-    @PostMapping(DiningCheckoutInternalApi.ROOT + "/staff/checkout") public DiningSettlementVO staffCheckout(@RequestBody DiningCheckoutInternalApi.StaffCheckout r) { return service.staffCheckout(r.entity(), r.store(), r.actor(), r.checkNo(), r.key()); }
+    @PostMapping(DiningCheckoutInternalApi.ROOT + "/staff/checkout") public DiningSettlementVO staffCheckout(@RequestBody DiningCheckoutInternalApi.StaffCheckout r) { return service.staffCheckout(r.entity(), r.store(), r.actor(), r.checkNo(), r.key(), r.benefit()); }
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/recover-original")
     public DiningSettlementVO recoverOriginal(@RequestBody DiningCheckoutInternalApi.Original request) {
         return service.recoverOriginal(request.entity(), request.store(), request.number());
@@ -36,6 +37,7 @@ public class InternalDiningCheckoutController {
             case BAD_REQUEST -> 400; case FORBIDDEN -> 403; case NOT_FOUND -> 404; case CONFLICT -> 409;
             case FOOD_RETURN_PENDING -> 423;
             case PRICING_OWNER_UNSUPPORTED -> 503; default -> 500;
-        }; return ResponseEntity.status(status).build();
+        }; return ResponseEntity.status(status)
+                .header(InternalServiceResponses.ERROR_CODE_HEADER, error.errorCode().name()).build();
     }
 }

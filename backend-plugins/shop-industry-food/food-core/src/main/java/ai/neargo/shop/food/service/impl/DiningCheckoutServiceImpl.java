@@ -10,6 +10,7 @@ import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
+import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
 import ai.neargo.shop.food.dto.PayDiningSettlementReq;
@@ -101,9 +102,9 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
 
     @Override
     public DiningSettlementVO staffCheckout(
-            String entity, String store, String actor, String checkNo, String key) {
+            String entity, String store, String actor, String checkNo, String key, DiningCheckoutBenefit benefit) {
         if (postpay == null) throw unsupported();
-        return postpay.checkout(entity, store, actor, checkNo, key);
+        return postpay.checkout(entity, store, actor, checkNo, key, benefit);
     }
 
     @Autowired(required = false)

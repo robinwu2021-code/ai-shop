@@ -252,6 +252,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                 locked.getScopeRevision()),
                                         frozen,
                                         req.source().counterCustomer(),
+                                        req.source().benefit(),
                                         pricing,
                                         terms == null ? null : terms.quote());
                             });
@@ -273,6 +274,8 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         // 试算单是照当时的工单算的：没启用试算的用不了它
         AppointmentPersistence.require(quote == null || enabled);
         if (!enabled) return null;
+        // 试算引擎还不算活动和券：不能收下选择却按没有优惠结
+        if (req.source().benefit() != null) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
         var skus = new TreeSet<String>();
         root.tasks().stream().filter(task -> overlaps(List.of(task.getTaskNo()), req))
                 .forEach(task -> skus.add(task.getSkuNo()));
