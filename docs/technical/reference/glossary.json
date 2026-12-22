@@ -40631,13 +40631,6 @@
         "module": "shop-base"
       },
       {
-        "host": "ExecutionStockRetentionPreparationObservation",
-        "name": "SCHEMA",
-        "value": "EXECUTION_STOCK_PREPARATION_OBSERVATION_V1",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "host": "Payment",
         "name": "NOT_FOUND",
         "value": "NOT_FOUND",
@@ -40711,20 +40704,6 @@
         "host": "RetailChannelFulfillmentSealed",
         "name": "TYPE",
         "value": "RETAIL_CHANNEL_FULFILLMENT_SEALED",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "ServiceExecutionContract",
-        "name": "SCHEMA",
-        "value": "MANUAL_EXECUTION_V1",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "ServiceExecutionContract",
-        "name": "UOM",
-        "value": "COUNT",
         "zh": "",
         "module": "shop-base"
       },
@@ -45279,20 +45258,6 @@
         "module": "shop-core"
       },
       {
-        "host": "FoodPricingSources",
-        "name": "CART",
-        "value": "CART",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "FoodPricingSources",
-        "name": "CHECK",
-        "value": "CHECK",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "InvoiceReadinessPolicy",
         "name": "NOT_PAID",
         "value": "NOT_PAID",
@@ -47162,15 +47127,6 @@
         "module": "shop-gateway"
       },
       {
-        "name": "Applicability",
-        "values": [
-          "REQUIRED",
-          "NOT_APPLICABLE"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "AssetKind",
         "values": [
           "ORDER_COUPON",
@@ -47409,25 +47365,6 @@
         ],
         "zh": "",
         "module": "commerce"
-      },
-      {
-        "name": "ComponentKind",
-        "values": [
-          "PLATFORM",
-          "INVENTORY"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "ContinuityState",
-        "values": [
-          "READY_UNCHANGED",
-          "PENDING",
-          "SUSPENDED"
-        ],
-        "zh": "",
-        "module": "shop-base"
       },
       {
         "name": "CouponMode",
@@ -48069,17 +48006,6 @@
         "module": "shop-base"
       },
       {
-        "name": "EvidenceOutcome",
-        "values": [
-          "PROVEN",
-          "PENDING",
-          "UNKNOWN",
-          "UNSUPPORTED"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "ExportSourceType",
         "values": [
           "JOB",
@@ -48189,20 +48115,6 @@
         "module": "shop-base"
       },
       {
-        "name": "GrantState",
-        "values": [
-          "PREPARED",
-          "SUSPEND_REQUESTED",
-          "STARTED",
-          "STARTED_SUSPENDED",
-          "RELEASING",
-          "RELEASED",
-          "FULFILLED"
-        ],
-        "zh": "Durable grant state does not imply actual participation or a successful resource effect.",
-        "module": "shop-base"
-      },
-      {
         "name": "GrantStatus",
         "values": [
           "GRANTED",
@@ -48264,16 +48176,6 @@
         "module": "shop-core"
       },
       {
-        "name": "Industry",
-        "values": [
-          "FOOD",
-          "RETAIL",
-          "BEAUTY_SERVICE"
-        ],
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "name": "IndustryRestriction",
         "values": [
           "PUBLISHED_MENU_CHANNEL_PRICE_ONLY",
@@ -48318,18 +48220,6 @@
           "CHECKOUT"
         ],
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "IntentState",
-        "values": [
-          "FROZEN",
-          "EXECUTION_PENDING",
-          "PREPARED_OBSERVED",
-          "REJECTED",
-          "SUSPEND_REQUESTED"
-        ],
-        "zh": "Pending observation retains the last durable intent rather than granting or releasing it.",
         "module": "shop-base"
       },
       {
@@ -48591,16 +48481,6 @@
           "AMOUNT",
           "WAIVER",
           "ROUNDING"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "ManualMethod",
-        "values": [
-          "CASH",
-          "OFFLINE_TRANSFER",
-          "STORE_ORDER"
         ],
         "zh": "",
         "module": "shop-base"
@@ -48907,19 +48787,6 @@
           "ACCEPT",
           "DUPLICATE",
           "REJECT"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "Outcome",
-        "values": [
-          "RETAINED",
-          "RELEASED_NO_EFFECT",
-          "PENDING",
-          "UNKNOWN",
-          "UNAVAILABLE",
-          "CONFLICT"
         ],
         "zh": "",
         "module": "shop-base"
@@ -49386,15 +49253,6 @@
         "module": "commerce"
       },
       {
-        "name": "ProofMode",
-        "values": [
-          "NATIVE_CONFIRMATION",
-          "DUAL_MIRROR"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "Provider",
         "values": [
           "EMBEDDED",
@@ -49505,24 +49363,6 @@
           "INSUFFICIENT_APPLICABLE_BALANCE"
         ],
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "Reason",
-        "values": [
-          "SOURCE_UNKNOWN",
-          "SOURCE_SUSPENDED",
-          "SOURCE_REVISION_CONFLICT",
-          "SOURCE_IDENTITY_MISMATCH",
-          "SOURCE_QUANTITY_EXCEEDED",
-          "TASK_CHANGED",
-          "PERMANENT_UNIT_CONFLICT",
-          "RESOURCE_PLAN_REQUIRED",
-          "UNSUPPORTED_TASK_QUANTITY",
-          "RESOURCE_EXECUTION_UNAVAILABLE",
-          "EXECUTION_SCHEMA_UNAVAILABLE"
-        ],
-        "zh": "Internal bounded causes use existing transport error codes at their eventual adapters.",
         "module": "shop-base"
       },
       {
@@ -49645,15 +49485,6 @@
         "module": "invoice"
       },
       {
-        "name": "RetentionState",
-        "values": [
-          "RETAINED",
-          "RELEASED_NO_EFFECT"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "ReturnQuality",
         "values": [
           "SALEABLE",
@@ -49751,15 +49582,6 @@
           "PLATFORM"
         ],
         "zh": "一项能力在哪生效（连锁整体设计 §4.1）。",
-        "module": "shop-base"
-      },
-      {
-        "name": "SealState",
-        "values": [
-          "NEVER_ACCEPTED_SEALED",
-          "CANCELLED_BEFORE_EFFECT"
-        ],
-        "zh": "",
         "module": "shop-base"
       },
       {
@@ -49896,14 +49718,6 @@
           "TEMPLATE",
           "INSTANCE",
           "USAGE"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "SourceKind",
-        "values": [
-          "STORE_ORDER"
         ],
         "zh": "",
         "module": "shop-base"
@@ -50069,6 +49883,16 @@
           "EXPIRED"
         ],
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "name": "State",
+        "values": [
+          "OPEN",
+          "APPLIED",
+          "VOID"
+        ],
+        "zh": "份数还没记到行上、已经记上了、没退成又被后一次取代",
         "module": "shop-core"
       },
       {
@@ -50405,17 +50229,6 @@
         "module": "job"
       },
       {
-        "name": "UnitState",
-        "values": [
-          "BOUND",
-          "RESERVED",
-          "PERFORMED",
-          "VOIDED"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "Usage",
         "values": [
           "SIGN",
@@ -50427,6 +50240,17 @@
         ],
         "zh": "sec_key.key_usage（列不叫 usage：MariaDB 保留字）",
         "module": "secret"
+      },
+      {
+        "name": "Use",
+        "values": [
+          "PRICING",
+          "ORDER",
+          "AMENDMENT",
+          "FULFILLMENT"
+        ],
+        "zh": "",
+        "module": "shop-core"
       },
       {
         "name": "ValueType",
@@ -56970,11 +56794,27 @@
       "module": "shop-base"
     },
     {
-      "host": "ServiceExecutionContract",
-      "name": "QUANTITY",
-      "type": "int",
-      "value": "1",
-      "zh": "",
+      "host": "IndustrySourceDeclaration",
+      "name": "SUPPORTED_FULFILLMENTS",
+      "type": "Set<String>",
+      "value": "Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY, Fulfillments.STORE_VERIFY)",
+      "zh": "零售按来源建单支持的履约方式",
+      "module": "shop-base"
+    },
+    {
+      "host": "IndustrySourceDeclaration",
+      "name": "FOOD",
+      "type": "IndustrySourceDeclaration",
+      "value": "new IndustrySourceDeclaration(\"FOOD\", \"FOOD\", List.of(\"CART\", \"CHECK\"), Set.of(\"CART\"), Set.of(\"CART\"), Set.of(\"CART\", \"CHANNEL_ORDER\"), Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false)",
+      "zh": "餐饮的声明，照抄放开之前写死的范围。",
+      "module": "shop-base"
+    },
+    {
+      "host": "IndustrySourceDeclaration",
+      "name": "TRANSITIONAL",
+      "type": "List<IndustrySourceDeclaration>",
+      "value": "List.of(FOOD)",
+      "zh": "插件还没有自己声明的行业",
       "module": "shop-base"
     },
     {
@@ -60194,14 +60034,6 @@
       "module": "shop-core"
     },
     {
-      "host": "FoodPricingSources",
-      "name": "PRICING",
-      "type": "Set<String>",
-      "value": "Set.of(CART, CHECK)",
-      "zh": "",
-      "module": "shop-core"
-    },
-    {
       "host": "InvoiceReadinessPolicy",
       "name": "FIELD_NAME",
       "type": "String",
@@ -60342,23 +60174,31 @@
       "name": "COLLECTABLE",
       "type": "String",
       "value": "\"(admission_kind = 'STORE_SALE' OR (admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))\"",
-      "zh": "SQL 片段：能查收款明细、能走统一退款的单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，只供历史单读取与退款）。",
+      "zh": "SQL 片段：零售自己的门店订单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，只供历史单读取与退款）。",
       "module": "shop-core"
     },
     {
       "host": "StoreOrderGate",
-      "name": "FOOD_PREPAY",
+      "name": "INDUSTRY_PREPAY",
       "type": "String",
-      "value": "\"(caller = 'FOOD' AND admission_kind = 'LEGACY_FUNDED' AND order_kind = 'NORMAL')\"",
-      "zh": "餐饮先付单（餐饮点餐 M9 步骤 7c）：行业端口建的、待在线付的餐饮单。",
+      "value": "\"(caller IN ('\" + String.join(\"','\", StoreOrderIndustryPolicy.callers()) + \"') AND admission_kind = 'LEGACY_FUNDED' AND order_kind = 'NORMAL')\"",
+      "zh": "行业先付单（餐饮点餐 M9 步骤 7c。",
       "module": "shop-core"
     },
     {
       "host": "StoreOrderGate",
       "name": "ATTACHABLE",
       "type": "String",
-      "value": "\"(\" + COLLECTABLE + \" OR \" + FOOD_PREPAY + \")\"",
-      "zh": "到账能挂上去的单（入帐、收款对帐）：门店零售单、餐饮先付单，加旧人工收款单 —— 停收之前出的码还可能到账，钱不能丢",
+      "value": "\"(\" + COLLECTABLE + \" OR \" + INDUSTRY_PREPAY + \")\"",
+      "zh": "到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单，加旧人工收款单 —— 停收之前出的码还可能到账，钱不能丢",
+      "module": "shop-core"
+    },
+    {
+      "host": "StoreOrderGate",
+      "name": "REFUNDABLE",
+      "type": "String",
+      "value": "\"(\" + COLLECTABLE + \" OR (\" + INDUSTRY_PREPAY + \" AND fulfillment = '\" + Fulfillments.STORE_VERIFY + \"'))\"",
+      "zh": "能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单。",
       "module": "shop-core"
     },
     {

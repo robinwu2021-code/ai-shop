@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1297** 个入口：支付 238、零售 680、餐饮 254、服务业 38、库存 45、平台与通用 42。
+共 **1295** 个入口：支付 238、零售 680、餐饮 254、服务业 36、库存 45、平台与通用 42。
 
 ## 支付（238）
 
@@ -2059,9 +2059,9 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（38）
+## 服务业（36）
 
-网关判权：只要求登录 33、能提前判 5。构建：插件 shop-industry-beauty 38。生产：未部署 38。
+网关判权：只要求登录 31、能提前判 5。构建：插件 shop-industry-beauty 36。生产：未部署 36。
 
 ### x/beauty/appointment（6）
 
@@ -2144,12 +2144,11 @@
 | GET | `/biz/x/beauty/service-definitions` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizServiceDefinitionController |
 | POST | `/biz/x/beauty/service-definitions/versions` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizServiceDefinitionController |
 
-### x/beauty/service-submission（2）
+### x/beauty/service-submission（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/service-submission` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
-| POST | `/biz/x/beauty/service-submission/recovery-requests` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
 
 ### x/beauty/store-policies（2）
 
@@ -2170,7 +2169,7 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/walk-ins` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizReceptionController |
 
-### x/beauty/work-order（10）
+### x/beauty/work-order（9）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -2182,7 +2181,6 @@
 | POST | `/biz/x/beauty/work-order/step-completions` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/task-completions` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/task-pauses` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
-| POST | `/biz/x/beauty/work-order/task-preparations` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/task-starts` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 
 ### x/beauty/work-orders（1）

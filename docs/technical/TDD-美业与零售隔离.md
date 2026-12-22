@@ -64,7 +64,7 @@
 | B | **宿主退役美业旧交易代码**（§1.2 前五行）；写 ADR；补「宿主不得再出现美业交易代码」的守卫 | `backend/`（不含 C 的文件） | 删端口定义要等 A 合入 | 完成，12-22 合入 |
 | C | **零售行业端口放开**：来源已登记即可用，餐饮行为不变 | `IndustryOrder*`、`IndustryFulfillment*`、`IndustryOrderAmendment*`、`Pricing*` | — | 完成，12-22 合入 |
 | D | **Pocket 隔离**：合三个待合分支；技师任务调用搬回 `feature:beauty`；会员、人员、店售商品改用共用接口；加模块依赖守卫 | `../pocket` | — | 进行中 |
-| E1 | **零售放开服务单的当面收款与退款**，删掉没人用的旧端口定义，收尾（§2.1） | `backend/`、脚本、生成文档 | A、B、C 合入 | 进行中 |
+| E1 | **零售放开服务单的当面收款与退款**，删掉没人用的旧端口定义，收尾（§2.1） | `backend/`、脚本、生成文档 | A、B、C 合入 | 完成（§5） |
 | E2 | **美业接零售试算与记履约**：登记 `PricingSourceFactsPort`，完工记履约（任务清单 1.10、1.15；§2.1） | 美业插件 | 与 E1 同时，按 §2.1 的约定 | 进行中 |
 | F | 合并、整体回归、统一打包（后端含美业插件、运营端、Pocket） | — | A～E | 待做 |
 
@@ -117,3 +117,47 @@
 - 库存侧原来借留存守卫做的「锁记录未删除」检查改成 `StockLockRoots`，四处共用。
 - 守卫：`LegacyBeautyTradeRetiredTest`；旧单行为：`StoreOrderMysqlTest` 的两条 `historical…` 用例。
 - 端口定义仍在 `shop-base`，等任务 A 合入后再删。
+
+### 任务 E1：零售放开服务单的当面收款与退款（2026-12-22）
+
+**收款放行条件**（全部满足）：订单是行业先付单（`admission_kind=LEGACY_FUNDED`、`order_kind=NORMAL`），`caller` 在 `StoreOrderIndustryPolicy` 登记过，状态 `WAIT_PAY`。现金、刷卡、出码、付款链接、分账、收款对账同一套条件，写在 `StoreOrderGate`。刷卡必须一次收完剩余应付。
+
+- 收齐后 `STORE_VERIFY` 单转「履约中」，不碰库存；重复到账记 `DUPLICATE`，取消后才到账记 `LATE` 并自动原路退回。
+- 超时关单先锁合并支付单、再锁门店订单，锁住后才看有没有收款在途或已收部分款；刷卡入账同一锁序。
+
+**退款放行条件**（`/biz/store-orders/refunds`，全部满足）：门店销售单，或 `fulfillment=STORE_VERIFY` 的行业先付单；状态是待履约、履约中或已完成；操作人对每一笔原收款有对应的退款权限。餐饮先付单（`DINE_IN`）仍走原入口。
+
+| 字段 | 说明 |
+|---|---|
+| 请求 `lines[]{orderItemId, qty}` | 可选，只收 `STORE_VERIFY` 行业先付单；与 `amountMinor` 同时给时两者必须对得上 |
+| `preview` 返回 `lines[]` | 每行买了几份、还能退几份；`orderItemId` 从这里取 |
+
+- 每行按累计份数向下取整分摊（台币到元），分几次退与一次退合计相同；剩下的全退时退剩余全额，零头一起退。
+- 每一笔都退成才把份数记到订单行；在途的份数占着，不能再退。退款成功事件比应答先到也只记一次。
+- 只退成一部分的，按整张单算余额：按行退已付出的钱，减去已记份数和在途各次值的钱。下一次先抵掉余额、只补差额；余额刚好够时不再付钱，只记份数，回应金额 0、没有退款笔；余额超过这次要退的份数时报 `CONFLICT`，要改选或多选几份。新的一次定下后，之前没退成的作废，不再记份数，晚到的钱只进余额。
+- 没做的份数都退了、做过的都做完了，订单随退款到账转「已完成」；钱退完转「已退款」。按重量、时长卖的行不能按份退。
+- 只给金额不给 `lines` 的退款仍可用，不减份数。
+
+**事件**：`STORE_ORDER_PAID`、`STORE_ORDER_CANCELLED`、`STORE_ORDER_REFUNDED` 与门店订单同一格式，`caller` 是来源系统。
+
+**行业看单与取消**：`IndustryStoreOrderPort.get` / `cancel` 认到店服务的先付单。取消只收没付款的：先撤收款码与付款链接，再关合并支付单；刷卡进行中、已收一部分、已付清的拒绝，已取消的原样返回。取消事件的 `event` 是 `CANCEL`，超时关单是 `TIMEOUT`。`paidMinor` 是收进来的合计，退款不减。
+
+**`configured`**：`PricingCheckoutPort.configured(scope, sourceSystem)`，独立部署时走 `/internal` 端点。来源没登记回假；调用失败会抛错，**调用方不得当成「没启用」**。
+
+**顺带修正**：建行业订单时按 `pay_group_no` 查来源表，而那张表只有 `order_no` 列，真库上必错；改用 `order_no`。
+
+**删除**：旧结账、人工准入、线下收据、执行授权、执行证据、耗料留存的端口定义与编解码，柜台活动契约，以及随之没有调用方的共用端口方法；守卫 `LegacyBeautyTradeRetiredTest` 覆盖到 `shop-base`。`CounterCampaignFence` 留着：它对应 V603 的触发器，表不删它就不能删。
+
+**验证**：`IndustryServiceOrderMysqlTest`（真 MySQL，非餐饮来源，18 条）；餐饮与门店单行为由 `StoreOrderMysqlTest` 118 条守住。
+
+**没解决的**
+
+1. 正式交易库 `n_trade_full` 缺 `ord_industry_fulfillment`、`ord_industry_fulfillment_progress`、`ord_store_pricing_config`、`ord_industry_amendment`、`ord_points_refund_execution`（依据 2026-12-22 的《全库表清单》，E1 没有连现场库核对）。`ord_industry_order_source`、`ord_create_intent` 现场有，但不在设计里，仓库的 `db/n_trade` 建表脚本也没有，列是否够用未核对。补齐之前行业先付单在正式库上走不通，美业门店**不能启用定价配置**（见「行业订单来源并入商家订单」）。
+2. 当面收齐的行业单不会自动开票：付清事件带的是门店订单号，开票消费者按合并支付单号找单。餐饮原来就这样，改了餐饮会从不开变成开，口径待定。
+3. 台币实付不是整元的单，最后一次全退会被拒，与 §4「台币零头」同一口径。
+4. 只收了部分款的单没有退款入口：统一退款不认待付款的单，超时又不关。餐饮同样。
+5. 应付为 0 的单（全额免单）没有入口转已付：柜台不收 0 元，员工代下的单也走不到顾客侧出口。启用带免单的定价配置前要定做法。
+6. 建单在占位之后、落单之前失败，会留下 `PREPARED` 占位行；员工代下单时恢复任务放不掉，只积累残留与告警，不影响重新送审。
+7. 已付出的钱超过没做的全部份数时，按行退一直报 `CONFLICT`，只能连做过的一起全退或人工处理。要失败的退款很久后又退成才会遇到。
+8. 只退钱（不带 `lines`）与按行退分开算：先用「只退钱」补过差额，之后按行退不会扣掉那笔。端上应只用一种。
+9. `IndustryStoreOrderPort.View` 没有已退金额，部分退款后美业工单账单的「已退」显示 0、「净收」不减。两种单都这样，原来就有。
