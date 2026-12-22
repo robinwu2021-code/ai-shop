@@ -13,6 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Default-off consumption cannot break original FOOD publication when CIM is not installed. */
 @AutoConfiguration(
         afterName = {
+            "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration",
             "ai.neargo.shop.commerce.config.CommerceCoreAutoConfiguration",
             "ai.neargo.shop.commerce.channel.CommerceNoticeClientAutoConfiguration"
         })

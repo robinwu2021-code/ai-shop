@@ -18,7 +18,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 
-@AutoConfiguration(after = FoodAutoConfiguration.class)
+@AutoConfiguration(after = FoodAutoConfiguration.class,
+        afterName = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration")
 @ConditionalOnProperty(
         name = {"shop.food.enabled", "shop.commerce.catalog.withdrawal.enabled"},
         havingValue = "true")

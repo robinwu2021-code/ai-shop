@@ -123,6 +123,7 @@ import tools.jackson.databind.ObjectMapper;
 /** 餐饮模块装配入口。 */
 @AutoConfiguration(
         afterName = {
+            "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration",
             "ai.neargo.shop.food.config.FoodAutoConfiguration",
             "ai.neargo.shop.food.config.FoodBusinessAmendmentConfiguration",
             "ai.neargo.shop.food.config.FoodBusinessOperationsConfiguration",

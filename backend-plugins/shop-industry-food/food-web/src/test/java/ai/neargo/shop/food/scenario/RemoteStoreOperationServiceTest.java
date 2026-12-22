@@ -16,6 +16,8 @@ import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
 import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
+import ai.neargo.shop.food.event.CheckClosedSessionConsumer;
+import ai.neargo.shop.food.event.ShortageReturnConsumer;
 import ai.neargo.shop.food.foodclient.RemoteStoreOperationService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.spi.ServiceCalendarInternalApi;
@@ -184,7 +186,10 @@ class RemoteStoreOperationServiceTest {
                     assertThat(context).hasNotFailed().hasSingleBean(JsonMapper.class)
                             .hasSingleBean(StoreOperationService.class)
                             .hasSingleBean(BizStoreOperationPolicyController.class)
-                            .hasSingleBean(BizServiceCalendarController.class);
+                            .hasSingleBean(BizServiceCalendarController.class)
+                            // 这两个以 ObjectMapper 为条件：装配没排在 Jackson 后面就会悄悄不注册
+                            .hasSingleBean(ShortageReturnConsumer.class)
+                            .hasSingleBean(CheckClosedSessionConsumer.class);
                     assertThat(context.getBean(StoreOperationService.class))
                             .isInstanceOf(RemoteStoreOperationService.class);
                     assertThatThrownBy(() -> Class.forName("ai.neargo.shop.food.entity.FnbStorePolicy"))

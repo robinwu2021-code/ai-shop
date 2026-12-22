@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,8 @@ class FoodArchitectureTest {
     private static final Set<String> FORBIDDEN_IMPLEMENTATIONS = Set.of(
             "shop-core", "shop-app", "shop-gateway", "shop-merchant", "shop-inventory", "shop-report",
             "pay-domain", "pay-channel", "pay-svc");
+    private static final Pattern OBJECT_MAPPER_CONDITION =
+            Pattern.compile("@ConditionalOnBean\\([^)]*\\bObjectMapper\\.class");
 
     @Test
     void reactorContainsFiveModulesAndUsesPlatformParent() throws Exception {
@@ -68,6 +71,21 @@ class FoodArchitectureTest {
     void contractsDoNotDependOnRuntime() throws Exception {
         assertUnreachable(dependencies(), "food-api", Set.of(
                 "food-core", "food-web", "food-channel", "food-server", "shop-store-mybatis", "shop-base-auth"));
+    }
+
+    /** 自动配置默认按类名排，ai.neargo 排在 Jackson 前面：以 ObjectMapper 为条件却没写顺序，bean 会悄悄不注册。 */
+    @Test
+    void autoConfigurationsConditionalOnObjectMapperRunAfterJackson() throws Exception {
+        var missing = new ArrayList<String>();
+        try (var files = Files.walk(reactorRoot())) {
+            for (Path file : files.filter(p -> p.toString().endsWith("AutoConfiguration.java"))
+                    .filter(p -> p.toString().contains("/src/main/")).toList()) {
+                String source = Files.readString(file);
+                if (OBJECT_MAPPER_CONDITION.matcher(source).find() && !source.contains("JacksonAutoConfiguration"))
+                    missing.add(file.getFileName().toString());
+            }
+        }
+        assertEquals(List.of(), missing);
     }
 
     @Test

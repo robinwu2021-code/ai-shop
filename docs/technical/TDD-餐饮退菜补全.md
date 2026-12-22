@@ -83,3 +83,10 @@
 ## §6 对账二 · 设计 → 实现
 
 实现与 §2 一致。
+
+### 6.1 补：内嵌部署里消费者没注册（12-22，Pocket 联调发现）
+
+- **现象**：在 shop-app 里厨房缺货停做后不自动开退菜单，关桌后也不收回顾客会话。
+- **原因**：`FoodWebAutoConfiguration` 的 `shortageReturnConsumer`、`checkClosedSessionConsumer` 以 `ObjectMapper` 为条件，却没写要排在 Jackson 的自动配置后面。自动配置默认按类名排，于是条件不成立，也不报错。原来的测试直接构造消费者，没有走装配。
+- **改法**：以 `ObjectMapper` 为条件的十个餐饮自动配置都写明排在 `JacksonAutoConfiguration` 后面。其余九个各有自己的开关，不会因此打开。
+- **测试**：`RemoteStoreOperationServiceTest#standaloneGateway…` 用真实的自动配置顺序确认两个消费者在（改之前失败）；`FoodArchitectureTest#autoConfigurationsConditionalOnObjectMapperRunAfterJackson` 防止再漏。
