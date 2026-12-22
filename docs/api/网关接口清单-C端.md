@@ -521,18 +521,23 @@
 
 网关判权：网关放行，登录由业务层判 13。构建：插件 shop-industry-beauty 13。生产：未部署 13。
 
-### x/beauty/appointments（8）
+### x/beauty/appointment（5）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/mp/x/beauty/appointment` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/cancellations` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/changes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/changes/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/payments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+
+### x/beauty/appointments（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 | POST | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 | POST | `/mp/x/beauty/appointments/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| GET | `/mp/x/beauty/appointments/{appointmentNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/{appointmentNo}/cancellations` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/{appointmentNo}/changes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/{appointmentNo}/changes/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/{appointmentNo}/payments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 
 ### x/beauty/arrivals（1）
 
