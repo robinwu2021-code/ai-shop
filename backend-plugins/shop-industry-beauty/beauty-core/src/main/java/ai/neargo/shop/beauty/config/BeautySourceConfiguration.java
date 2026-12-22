@@ -7,13 +7,18 @@ import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
 import ai.neargo.job.api.JobDeclaration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
+import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
+import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
 import ai.neargo.shop.beauty.port.BeautyPricingSourceFactsPort;
+import ai.neargo.shop.beauty.service.ScheduleExceptionService;
+import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.ScheduleExceptionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.PricedCheckout;
@@ -91,6 +96,17 @@ public class BeautySourceConfiguration {
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.StoreResourceServiceImpl(db, resources, rules, skills, buckets,
                 units, segments, personnel, definitions, prices, clock);
+    }
+
+    /** 请假、停约与受影响的预约（TDD-美业请假与停用技师）。 */
+    @Bean
+    ScheduleExceptionService scheduleExceptionService(AppointmentPersistence db, AppointmentAccess access,
+            StoreResourceService schedules, BookingMappers.ScheduleRuleMapper rules,
+            BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units,
+            ObjectProvider<StaffEmploymentFactsPort> platform, StorePrices prices,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new ScheduleExceptionServiceImpl(db, access, schedules, rules, resources, units,
+                new RsvPlatformJoin(platform::getObject), prices, clock);
     }
 
     /** 到店后加项、撤单撤项（TDD-美业加项撤单与排班维护）。 */

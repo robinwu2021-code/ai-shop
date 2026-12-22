@@ -13,10 +13,10 @@ N103	发布服务定义	命名	合规	POST /biz/x/beauty/service-definitions/ver
 N104	登记技师	接口	平台 POST /biz/personnel；平台 POST /biz/personnel/account-links	有	一致	
 N105	维护房间、班表与技能	接口	GET /biz/x/beauty/resource/list；POST /biz/x/beauty/resource/create；POST /biz/x/beauty/resource/update；GET /biz/x/beauty/schedule/get；POST /biz/x/beauty/schedule/update；GET /biz/x/beauty/skill/list；POST /biz/x/beauty/skill/update	有	一致	
 N105	维护房间、班表与技能	写表	rsv_personnel_skill rsv_resource rsv_resource_bucket rsv_schedule_rule	rsv_personnel_skill rsv_resource rsv_resource_bucket rsv_schedule_rule	一致	
-N106	停用技师	接口	平台 POST /biz/personnel/status-changes	有	一致	
-N106	停用技师	规则	见问题	见问题	缺	Q12
-N107	临时停约	接口	要有	没有	缺	Q09
-N107	临时停约	写表	ind_config_revision ind_store_policy	不写	缺	Q09
+N106	停用技师	接口	平台 POST /biz/personnel/status-changes；GET /biz/x/beauty/affected-appointment/list	有	一致	
+N107	临时停约与技师请假	接口	GET /biz/x/beauty/schedule-exception/list；POST /biz/x/beauty/schedule-exception/create；POST /biz/x/beauty/schedule-exception/cancel；GET /biz/x/beauty/affected-appointment/list	有	一致	
+N107	临时停约与技师请假	写表	rsv_schedule_rule	rsv_schedule_rule	一致	
+N107	临时停约与技师请假	读表	bty_appointment rsv_booking rsv_booking_unit rsv_resource	bty_appointment rsv_booking rsv_booking_unit rsv_resource	一致	
 N201	登记散客或找会员	接口	POST /biz/x/beauty/guest-registrations；平台 GET /biz/members	有	一致	
 N201	登记散客或找会员	零售或平台接口	GuestRegistrationPort.register	GuestRegistrationPort.register	一致	
 N201	登记散客或找会员	命名	合规	POST /biz/x/beauty/guest-registrations：命名登记为不合规	不符	Q07

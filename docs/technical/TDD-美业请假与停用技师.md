@@ -1,6 +1,6 @@
 # TDD-美业请假、停约与停用技师
 
-状态：已确认（2026-12-22），实现中
+状态：已实现、未部署（2026-12-22）
 关联：[美业-任务清单](美业-任务清单.md) 2.11 的请假部分、2.27、2.6；[美业-功能接口库表对齐](美业-功能接口库表对齐.md) Q09、Q12；[美业-场景清单](美业-场景清单.md) S36；[TDD-美业加项撤单与排班维护](TDD-美业加项撤单与排班维护.md)
 创建：2026-12-22 · 最后更新：2026-12-22
 
@@ -118,15 +118,16 @@
 | 新增 | `beauty-web/.../api/biz/BizScheduleExceptionController.java` | 四个接口 |
 | 修改 | `booking/policy/ScheduleWindowAssembler.java` | 抽出按天展开；加扣减 |
 | 修改 | `booking/service/BeautyBookingService.java`、`booking/BeautyBooking.java` | `windows` 改为扣减后的；新增 `rosterWindows` 取原样；`start` 用原样 |
-| 修改 | `booking/mapper/BookingMappers.java` | 查请假与停约；查未用掉的占用单元 |
+| 修改 | `booking/mapper/BookingMappers.java`，新增 `HeldSpanRow` | 查请假与停约；查未用掉的占用单元 |
+| 修改 | `booking/policy/RsvPlatformJoin.java` | 加 `employedFrom`：这些人在本店今后的有效任职 |
 | 修改 | `booking/entity/RsvScheduleRule.java` | 三个类型常量，`StoreResourceServiceImpl` 里的 `WEEKLY` 改为引用它 |
 | 修改 | `service/impl/StoreResourceServiceImpl.java` | `uncovered` 改用 `rosterWindows` |
 | 修改 | `config/BeautySourceConfiguration.java` | 注册新服务 |
-| 修改 | Pocket `feature/beauty`、`app` 的 `BeautyGlue` | 见下 |
+| 修改 | Pocket `feature/beauty` | 见下 |
 
 不做远程接口（`beauty-channel`、`beauty-server`），与同类的门店接口一致。
 
-**索引**：受影响列表从本店预约出发（`idx_bty_appointment_1` 有门店与开始时间），再按占用号找单元（`idx_booking_hold_unit_2`），都已有。请假按门店查用 `idx_mch_schedule_store`。实现后用两万笔预约量一次，超过 200 毫秒再议。
+**索引**：受影响列表从占用单元出发，按资源与时间查（`idx_rsv_booking_unit_resource_start`），再经占用找到预约，都是已有的索引。停约要看全店，就把本店的技师、房间都列出来查。请假按门店查用 `idx_mch_schedule_store`。原设计从本店预约出发，量下来一人请假一周要 4.7 秒，所以改掉。耗时见 §5。
 
 ### Pocket
 
@@ -161,26 +162,65 @@
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-测试名是计划，实现后按实际结果填。连本机 MySQL 的放 `ScheduleExceptionIT`。
+连本机 MySQL 的在 `ScheduleExceptionIT`，17 条全过；没写类名的都在这里。
 
-| AC | 计划的测试 |
+| AC | 测试 |
 |---|---|
-| AC1 | `technicianOnLeaveIsNotOfferedWhileOthersAre`、`leaveCoversPartOfADayOrSeveralDays`；展开与扣减：`ScheduleWindowAssemblerTest` |
-| AC2 | `closedStoreTakesNoAppointmentWalkInOrAddedItem`；顾客自助预约走同一段，另核一条 `/mp` 可约查询 |
-| AC3 | `leaveIsSavedWhileBookingsStand`、`affectedBookingsAreKnownBeforeSaving` |
+| AC1 | `technicianOnLeaveIsNotOfferedWhileOthersAre`（改之前先跑红）、`leaveCoversPartOfADayOrSeveralDays`、`leaveNeedsAScheduleAndAFutureDay`；展开与扣减：`ScheduleWindowAssemblerTest` |
+| AC2 | `closedStoreTakesNoAppointmentWalkInOrAddedItem` |
+| AC3 | `leaveIsSavedWhileBookingsStand`、`affectedBookingsAreKnownBeforeSaving`；Pocket `closureShowsAffectedThenSavesAndCancels` |
 | AC4 | `bookedCustomerCanStillBeServedDuringLeaveOrClosure` |
 | AC5 | `cancelledLeaveIsBookableAgain`、`overlappingLeavesAreCancelledOneByOne`、`sameKeyCreatesOnce` |
-| AC6 | `futureBookingsOfOnePersonAreListed`；Pocket：弹窗显示笔数，查询失败仍能停用 |
-| AC7 | `suspendedTechnicianLeavesHisBookingsListedUntilMoved`（含停用后改给别人能成功）、`handledBookingsDisappear` |
-| AC8 | `anotherStoreIsUntouched`；路径、换店与权限：`BeautyNoIdPathTest`、`BeautyBookingRoutesTest` |
+| AC6 | `futureBookingsOfOnePersonAreListed`；Pocket `suspendingShowsBookings` |
+| AC7 | `suspendedTechnicianLeavesHisBookingsListedUntilMoved`（含停用后改给别人能成功）、`endedEmploymentIsListedFromItsLastDay`、`handledBookingsDisappear`；Pocket `pendingFollowsLeaveClosureAndSuspension`、`homeShowsAffectedAppointments`、`eitherTodoGroupFailsAlone` |
+| AC8 | `anotherStoreIsUntouched`、`affectedListNeedsBookingAccess`；路径、换店与权限：`BeautyNoIdPathTest#schedule_exceptions_are_set_by_store_managers`、`#affected_appointments_are_queried_three_ways` |
 | AC9 | `weeklyScheduleStillProtectsBookingsOnLeaveDays` |
+
+结果（2026-12-22，本机）：
+
+- 美业插件单元测试五个模块共 265 条，0 失败，1 条跳过（原来就跳过）。
+- 美业插件连 MySQL 的 30 个测试类，除下面 4 条外全过。**这 4 条在改动前的 `9d7d6932f` 上同样失败**，没有修：
+  - `ServiceTaskStartGateIT` 三条（`paidAppointmentOrderStartsWithoutCounterCheckout`、`startRefreshesFromRetailWhenEventLost`、`paidStoreSaleStartsWithoutAskingRetailAgain`）：向零售查订单的次数比断言多一次。
+  - `BeautyStandaloneEndToEndIT.policyAndDefinitionUseSameDurableContractsAcrossStandaloneHttp`：独立服务缺 `industrySqlSessionFactory`。
+- Pocket `feature:beauty` 161 条、`app` 226 条全过，测试包能编译，接口清单校验通过。
+- **没有验证**：没连真后端与 .81，没在真机或模拟器上走过。AC7 改之前没有接口，没有单独跑红。
+
+耗时：两万笔预约、十二万占用单元，取中位数，单位毫秒。
+
+| 查什么 | 两万笔都没完成 | 其中一千笔没完成 |
+|---|---:|---:|
+| 全店一天 | 18 | 10 |
+| 全店 366 天 | 383 | 38 |
+| 一位技师今后所有的 | 166 | 2 |
+| 待处理，38 人离职 | 380 | 33 |
+| 待处理，没人请假 | 2 | 1 |
+| 待处理，一人请假一周 | 5 | 2 |
+| 待处理，再加停约一天 | 7 | 4 |
+
+一千笔未完成接近真实门店，都在 40 毫秒以内。两万笔都没完成时，跨度最长的两种查法超过 200 毫秒。真实门店到不了这个量，不再优化。
 
 ## §6 对账二 · 设计 → 实现
 
-实现后填。
+`git show --stat`：ai-shop `ad9221aed`，23 个文件，1306 增、41 删；Pocket `c3ab3551`，20 个文件，866 增、201 删。没动宿主模块、迁移和库表。设计里列的文件都在，不同的有这几处，接口契约没有变：
+
+后端：
+
+- **受影响列表换了查法**，见 §2 索引。占用包含准备和收尾，所以客人的服务时间没碰到请假、但准备或收尾碰到的，也会列出来。
+- **多改了 `RsvPlatformJoin`**，多了一个 `HeldSpanRow`：看技师到那个时段还在不在职，要读今后的任职，原来只有读当时的。
+
+Pocket：
+
+- **没改 `BeautyGlue`**：新仓库直接在 `feature/beauty` 里注册就够了。
+- **改约页（B12）能选原来那天。** 受影响的预约常在三天以后，原来的页面只有三天可选，没法只换技师不换日子。现在按预约号读原预约，并多列出原来那天。
+- **B26 有订单或预约权限之一就能进**，没权限的那组不显示。原来只认订单权限，能看预约的人进不来。
+- **从 B15 进请假时默认全天。** 受影响的预约还在查时先不能存；查不到时仍可存。
+- **受影响的预约不显示顾客姓名**，后端没有给，点进去才看得到。
+
+还差两处：真接口下，预约看板不画停约时段，B10 也不显示「停約 N 段」。
 
 ## §7 变更记录
 
 | 日期 | 变更 | 原因 |
 |---|---|---|
 | 2026-12-22 | 建档 | 任务 2.11 的请假部分、2.27，并入 2.6 |
+| 2026-12-22 | 实现；§2 索引与模块表、§5、§6 按结果更新 | 用户确认开始实现 |

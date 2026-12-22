@@ -35,6 +35,9 @@ final class ReadOnlyBooking implements BeautyBooking {
     @Override public List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to) {
         return windows.get().stream().filter(w -> resourceNos.contains(w.resourceNo())).toList();
     }
+    @Override public List<Window> rosterWindows(Scope scope, Set<String> resourceNos, Instant from, Instant to) {
+        return windows(scope, resourceNos, from, to);
+    }
 
     /** 匹配单元测试：每个人员都持有本店技能 G（不限规格）。 */
     @Override public List<Skill> skills(Scope scope, Set<String> personnelNos, Instant at) {

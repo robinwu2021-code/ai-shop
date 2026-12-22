@@ -60,7 +60,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p>MySQL 可重复读下，调用方若在调本引擎前已在同一事务里读过 {@code rsv_*}，锁后的普通读可能仍是旧快照；
  * 桶计数的条件更新（计数 + 本次 ≤ 容量）兜底，旧快照最多导致失败，不会超卖。
  *
- * <p><b>读操作</b>（capacity/candidates/facts/windows）自己开只读、可重复读的事务（已有事务时加入）。
+ * <p><b>读操作</b>（capacity/candidates/facts/windows/rosterWindows）自己开只读、可重复读的事务（已有事务时加入）。
  */
 public class BeautyBookingService implements BeautyBooking {
     private static final Duration HOLD_TTL = Duration.ofSeconds(900);
@@ -255,7 +255,8 @@ public class BeautyBookingService implements BeautyBooking {
             }
             var plan = ResourceDemandNormalizer.normalize(item.demands(), List.copyOf(facts.values()));
             // 准入看这个项目完整的保留安排，即使服务从中途开始
-            qualify(scope, item, plan, facts,
+            // 班表取原样：请假、停约不挡已约的客人
+            qualify(scope, item, plan, facts, this::loadRoster,
                     plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::startAt)
                             .min(Instant::compareTo).orElseThrow(),
                     plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
@@ -422,6 +423,15 @@ public class BeautyBookingService implements BeautyBooking {
 
     @Override
     public List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to) {
+        return windows(scope, resourceNos, from, to, this::loadWindows);
+    }
+
+    @Override
+    public List<Window> rosterWindows(Scope scope, Set<String> resourceNos, Instant from, Instant to) {
+        return windows(scope, resourceNos, from, to, this::loadRoster);
+    }
+
+    private List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to, WindowSource source) {
         requireScope(scope);
         requireResources(resourceNos, 50);
         requireWindow(from, to);
@@ -430,7 +440,7 @@ public class BeautyBookingService implements BeautyBooking {
         if (!end.isAfter(start)) {
             throw new IllegalArgumentException("positive window required");
         }
-        return read(() -> loadWindows(scope, resourceNos, start, end));
+        return read(() -> source.load(scope, resourceNos, start, end));
     }
 
     // ---------------------------------------------------------------- 准入
@@ -443,7 +453,7 @@ public class BeautyBookingService implements BeautyBooking {
                 .min(Instant::compareTo).orElseThrow();
         var end = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
                 .max(Instant::compareTo).orElseThrow();
-        qualify(scope, frozen, plan, facts, start, end);
+        qualify(scope, frozen, plan, facts, this::loadWindows, start, end);
         var proofs = slots(capacityUnderLocks(scope, List.copyOf(facts.values()), start, end, creditedHold));
         for (var demand : plan.buckets()) {
             var proof = proofs.get(new Slot(demand.resourceNo(), demand.startAt()));
@@ -461,9 +471,9 @@ public class BeautyBookingService implements BeautyBooking {
         return plan;
     }
 
-    private void qualify(Scope scope, FrozenPlan frozen, Plan plan, Map<String, Fact> facts, Instant start,
-            Instant end) {
-        var windows = loadWindows(scope, facts.keySet(), start, end);
+    private void qualify(Scope scope, FrozenPlan frozen, Plan plan, Map<String, Fact> facts, WindowSource source,
+            Instant start, Instant end) {
+        var windows = source.load(scope, facts.keySet(), start, end);
         var requirements = frozen.qualifications().stream().collect(Collectors.groupingBy(
                 fact -> new Group(fact.resourceNo(), fact.sourceLineRef())));
         for (var unit : plan.units()) {
@@ -851,7 +861,14 @@ public class BeautyBookingService implements BeautyBooking {
         return List.copyOf(result);
     }
 
+    /** 新的安排用：每周班表扣掉本店的请假与停约。 */
     private List<Window> loadWindows(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
+        return ScheduleWindowAssembler.subtract(loadRoster(scope, resourceNos, from, to),
+                tables.rules().selectExceptions(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                        utc(from).toLocalDate().minusDays(2), utc(to).toLocalDate().plusDays(2)), from, to);
+    }
+
+    private List<Window> loadRoster(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
         var start = utc(from);
         var until = utc(to);
         var rows = platform.windowRules(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
@@ -1003,6 +1020,11 @@ public class BeautyBookingService implements BeautyBooking {
 
     private static BizException unavailable() {
         return BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
+
+    /** 可用时段取哪一种：{@link #loadWindows} 或 {@link #loadRoster}。 */
+    private interface WindowSource {
+        List<Window> load(Scope scope, Collection<String> resourceNos, Instant from, Instant to);
     }
 
     private record Slot(String resource, Instant start) {}

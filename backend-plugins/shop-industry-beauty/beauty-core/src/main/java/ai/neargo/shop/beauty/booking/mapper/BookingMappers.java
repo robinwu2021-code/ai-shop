@@ -93,6 +93,20 @@ public final class BookingMappers {
         List<ScheduleRuleResourceRow> selectWindowRuleRows(@Param("tenant") String tenant,
                 @Param("entity") String entity, @Param("resourceNos") Collection<String> resourceNos,
                 @Param("firstAnchor") LocalDate firstAnchor, @Param("lastAnchor") LocalDate lastAnchor);
+
+        /** 本店在用的请假（有资源号）与停约（资源号为空），首末日与给定的日期相交。 */
+        @Select("""
+                SELECT * FROM rsv_schedule_rule
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND deleted=0
+                AND status='${@ai.neargo.shop.beauty.booking.entity.RsvScheduleRule@ACTIVE}'
+                AND rule_type IN ('${@ai.neargo.shop.beauty.booking.entity.RsvScheduleRule@LEAVE}',
+                  '${@ai.neargo.shop.beauty.booking.entity.RsvScheduleRule@CLOSED}')
+                AND valid_to>=#{first} AND valid_from<=#{last}
+                ORDER BY valid_from, id
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvScheduleRule> selectExceptions(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("first") LocalDate first, @Param("last") LocalDate last);
     }
 
     @InterceptorIgnore(dataPermission = "true")
@@ -373,6 +387,39 @@ public final class BookingMappers {
         List<LocalDateTime> liveSlots(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store, @Param("resource") String resource,
                 @Param("since") LocalDateTime since);
+
+        /**
+         * 还没开工的预约（已确认、已到店）在本店占着的各段：一项服务要的一个资源一行，已用掉、已放掉的不算。
+         *
+         * <p>从占用单元出发、按资源与时段走索引，只读到这一段里的单元。预约单没有占用号索引，经占用行拿到预约号再取。
+         * 单元都是五分钟一格，所以开始时刻早于 {@code from} 五分钟以上的不用看。
+         */
+        @Select("""
+                <script>
+                SELECT a.appointment_no, a.work_order_no, a.status, a.start_at AS appointment_start_at,
+                       a.end_at AS appointment_end_at, r.resource_no, r.personnel_no,
+                       MIN(u.start_at) AS start_at, MAX(u.end_at) AS end_at
+                FROM rsv_booking_unit u
+                JOIN rsv_resource r ON r.tenant_no=u.tenant_no AND r.entity_no=u.entity_no
+                  AND r.resource_no=u.resource_no
+                JOIN rsv_booking b ON b.tenant_no=u.tenant_no AND b.entity_no=u.entity_no AND b.hold_no=u.hold_no
+                  AND b.source_type='${@ai.neargo.shop.beauty.booking.BeautyBooking@SOURCE_APPOINTMENT}'
+                JOIN bty_appointment a ON a.tenant_no=b.tenant_no AND a.entity_no=b.entity_no
+                  AND a.appointment_no=b.source_no AND a.hold_no=u.hold_no AND a.store_no=u.store_no AND a.deleted=0
+                  AND a.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}',
+                    '${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}')
+                WHERE u.tenant_no=#{tenant} AND u.entity_no=#{entity} AND u.store_no=#{store} AND u.deleted=0
+                  AND u.resource_no IN
+                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                  AND u.start_at &gt; #{from} - INTERVAL 5 MINUTE AND u.start_at &lt; #{to} AND u.end_at &gt; #{from}
+                  AND u.released_at IS NULL AND u.consumed_at IS NULL
+                GROUP BY a.id, u.source_line_ref, r.id
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<HeldSpanRow> selectHeldSpans(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("resources") Collection<String> resources,
+                @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
         @Insert("""
                 INSERT INTO rsv_booking_unit (tenant_no,entity_no,store_no,resource_no,bucket_no,hold_no,
