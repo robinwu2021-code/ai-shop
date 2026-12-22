@@ -1,6 +1,7 @@
 // 一个 Controller 只装一个资源。
 //
 // **判据是「路径第一段的种数」，不是端点数。**
+// 第一段是 B 端的容器段（`/biz/store`、`/biz/merchant`、`/biz/payment`）时再往下数一段，见 CONTAINERS。
 // 按端点数定阈值会逼人把一个资源硬拆成两半来达标 —— 那比不管更糟。
 // 前缀数超标则不同：它**直接说明这个类装了不止一个资源**，而且指向重构方向。
 //
@@ -34,6 +35,25 @@ const BASELINE = join(ROOT, "backend/known-fat-controllers.txt");
  * **判据宁可宽**：误报一多就没人看了，而真正的那几个会跟着被埋掉。
  */
 const LIMIT = 3;
+/**
+ * 容器段：路径第一段是「挂东西的地方」而不是资源本身，要再往下数一段。
+ *
+ * 只数第一段的话，`/biz/store/announcement`、`/biz/store/categories`、`/biz/store/payment`
+ * 全算成同一个资源 `store` —— 一个类在 `/biz/store` 底下装多少不相干的东西都是 1，闸门看不到
+ * （零售评审 §4.7；`/biz/store` 底下现在有 25 种第二段，分在 16 个类里）。
+ *
+ * 所以这三段按「第一段/第二段」计资源：`store/announcement` 与 `store/categories` 是两个。
+ * 第二段是路径变量或没有第二段时，仍按第一段算。
+ *
+ * **只认 B 端，带着端前缀写**：B 端的 store / merchant / payment 是「我这家店」这个上下文，
+ * 底下挂的才是资源。运营端与顾客端不一样 —— `/ops/merchant/archive`、`/ops/store/close`、
+ * `/mp/store/nearby` 的第二段是对同一个资源的动作或查法（接口路径不带参数之后动作都写成了一段），
+ * 往下数会把「一个资源五个动作」数成五个资源。试过不分端：新超标 7 个，其中 4 个是这种误报。
+ *
+ * **名单宁可短**：`/biz/inventory`、`/biz/print`、`/biz/auth` 底下第二段也多，但那是同一个模块的
+ * 命名空间，模块内的入口本来就该在一起。要加一段：加进来，跑一遍，把新超标的类登记进基线。
+ */
+const CONTAINERS = new Set(["biz/store", "biz/merchant", "biz/payment"]);
 
 const files = [];
 (function walk(d) {
@@ -60,9 +80,12 @@ for (const p of files) {
     // 去掉端前缀（ops/biz/mp/callback），取下一段 —— 那才是「资源」
     const parts = full.split("/").filter(Boolean);
     const i = ["ops", "biz", "mp", "callback"].includes(parts[0]) ? 1 : 0;
-    const seg = parts[i];
+    let seg = parts[i];
     // 路径变量与配置占位不算资源
-    if (seg && !seg.startsWith("{") && !seg.startsWith("$")) segs.add(seg);
+    const isResource = (x) => x && !x.startsWith("{") && !x.startsWith("$");
+    // 容器段再往下数一段（见 CONTAINERS）
+    if (i === 1 && CONTAINERS.has(`${parts[0]}/${seg}`) && isResource(parts[i + 1])) seg = `${seg}/${parts[i + 1]}`;
+    if (isResource(seg)) segs.add(seg);
   }
   // 单复数归一：`/biz/roles` 与 `/biz/role/{code}` 是同一个资源的两种写法，
   // 数成 2 个是判据的假阳性 —— 它会把「这个类装多了」的信号浪费在一处命名不一致上。
