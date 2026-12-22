@@ -1,7 +1,7 @@
 -- 集单、求团：n_base 的 pmt_period、mkt_request、mkt_request_interest、mkt_quote、mkt_quote_revision → n_trade_full 的 cmt_period、rfq_*（TDD-会员营销通用能力-归因邀请与迁表 §2.3）
 --
 -- 【人工执行】不会被任何程序自动跑。执行账号要能读 n_base、写 n_trade_full。
--- 先后：① n_trade 迁移 V9__period_rfq_topic.sql 已执行；② 停写；③ 第 1 段核对；④ 第 2 段搬；
+-- 先后：① n_trade 迁移 V11__period_rfq_topic.sql 已执行；② 停写；③ 第 1 段核对；④ 第 2 段搬；
 --       ⑤ 第 3 段核对，全部为 0 才 COMMIT，否则 ROLLBACK；⑥ 换上读写新表的包。
 -- 源库写的是 n_base；现场不在这个库的，执行前整份替换库名。源表在现场不存在就不用搬（没有数据）。
 -- 旧表不删，留作核对；没有代码再读写它们，何时删另排。可以重复执行：已在新表里的不再插。
@@ -28,8 +28,8 @@ SELECT COUNT(*) AS quote_too_long FROM n_base.mkt_quote
 WHERE GREATEST(CHAR_LENGTH(quote_no), CHAR_LENGTH(request_no), CHAR_LENGTH(entity_no)) > 32 OR CHAR_LENGTH(status) > 10;
 SELECT COUNT(*) AS revision_too_long FROM n_base.mkt_quote_revision
 WHERE GREATEST(CHAR_LENGTH(quote_no), CHAR_LENGTH(request_no), CHAR_LENGTH(entity_no)) > 32;
--- 1.3 V9 已执行：必须是 1
-SELECT COUNT(*) AS v9_ready FROM information_schema.columns
+-- 1.3 V11 已执行：必须是 1
+SELECT COUNT(*) AS v11_ready FROM information_schema.columns
 WHERE table_schema = 'n_trade_full' AND table_name = 'rfq_quote' AND column_name = 'unit_price_amount';
 
 -- ---------------------------------------------------------------- 2 搬（按 id 顺序：列表按新表 id 倒序排）

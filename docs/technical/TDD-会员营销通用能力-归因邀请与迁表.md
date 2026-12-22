@@ -10,7 +10,7 @@
 | AC1 | 一个顾客扫了 A、B 两家店的码，两家的归因都在；同一家店只有一条，由唯一键保证 | `n_member` V6 |
 | AC2 | 好友登记时不发奖；好友首单付清满 7 天、期间没有整单退掉，双方各得一次券 | 任务 `fission-reward-grant` |
 | AC3 | 任务重复跑、中途失败后重跑，不多发；改动前登记的邀请不再发 | `pmt_invite` |
-| AC4 | 集单、求团、报价修订、首页推荐位读写门店交易库；到店访问读写会员营销库；主库的旧表没有代码再碰 | `n_trade` V9、`n_member` V7 |
+| AC4 | 集单、求团、报价修订、首页推荐位读写门店交易库；到店访问读写会员营销库；主库的旧表没有代码再碰 | `n_trade` V11、`n_member` V7 |
 | AC5 | 求团、到店访问、运营发券不在 `marketing` 包里；接口地址、方法、权限码一个不变 | 搬包 |
 | AC6 | `period-cutoff` 没有自带的定时触发，只由任务系统调 | 任务 |
 
@@ -21,7 +21,7 @@
 - **库表**
   - `n_member` V6：`mkt_attribution` 唯一键从 `(user_no)` 改成 `(user_no, entity_no)`，`entity_no` 非空、默认空串。
   - `n_member` V7：`pmt_invite` 加 `reward_on`、`first_paid_order_no`、`first_paid_at`、`reward_retry_at` 和一个索引；新建 `mkt_store_visit`。
-  - `n_trade` V9：`cmt_period`、`rfq_request`、`rfq_request_interest`、`rfq_quote` 的毫秒列改 `datetime(3)`（UTC），金额列改 `_amount`；新建 `rfq_quote_revision`、`prd_topic`、`prd_topic_goods`。
+  - `n_trade` V11：`cmt_period`、`rfq_request`、`rfq_request_interest`、`rfq_quote` 的毫秒列改 `datetime(3)`（UTC），金额列改 `_amount`；新建 `rfq_quote_revision`、`prd_topic`、`prd_topic_goods`。
 - **配置**：加 `shop.fission.reward-after-days`（环境变量 `SHOP_FISSION_REWARD_AFTER_DAYS`，默认 7）；删 `shop.job.period-cutoff.cron`（`SHOP_JOB_PERIOD_CUTOFF_CRON`）。
 - **任务**：新增 `fission-reward-grant`（建议每小时第 10 分钟）；`period-cutoff` 改由任务系统触发（原来每分钟第 30 秒）。
 - **端口**：`AttributionPort` 加 `attributedMerchants`；`ContentSlotPort` 删除，首页取货在商品域内部完成。
@@ -78,7 +78,7 @@
 ### 上线先后
 
 1. 停写窗口开始：停掉集单、求团、专题、推荐位的写入。
-2. root 执行 `n_member` V6、V7 和 `n_trade` V9。旧程序不读写 V9 改动的表；V6 之后旧程序照旧每人一条，空主体写成空串（按代码判断，没有实跑）。
+2. root 执行 `n_member` V6、V7 和 `n_trade` V11。旧程序不读写 V11 改动的表；V6 之后旧程序照旧每人一条，空主体写成空串（按代码判断，没有实跑）。
 3. 执行前两份搬数脚本，按脚本里的核对决定提交还是回滚。
 4. 换包。
 5. 执行到店访问的搬数脚本。换包后旧表不再增长，所以放在换包后。

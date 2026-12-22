@@ -1,7 +1,7 @@
 -- 专题与首页推荐位：n_member 的 prd_topic、prd_topic_goods 与 n_base 的 mkt_content_slot → n_trade_full 的 prd_topic、prd_topic_goods（TDD-会员营销通用能力-归因邀请与迁表 §2.3）
 --
 -- 【人工执行】不会被任何程序自动跑。执行账号要能读 n_member、n_base，写 n_trade_full。
--- 先后：① n_trade 迁移 V9__period_rfq_topic.sql 已执行；② 运营端停止改专题与推荐位；③ 第 1 段核对；④ 第 2 段搬；
+-- 先后：① n_trade 迁移 V11__period_rfq_topic.sql 已执行；② 运营端停止改专题与推荐位；③ 第 1 段核对；④ 第 2 段搬；
 --       ⑤ 第 3 段核对，符合说明才 COMMIT，否则 ROLLBACK；⑥ 换上读写新表的包。先换包后搬，首页这段时间按销量出货、专题为空。
 -- 源库写的是 n_member（专题）与 n_base（推荐位）；现场不在这个库的，执行前整份替换库名。源表在现场不存在就不用搬（没有数据）。
 -- 旧表不删，留作核对；没有代码再读写它们，何时删另排。可以重复执行：已在新表里的不再插。
@@ -20,8 +20,8 @@ SELECT o.slot_no, j.goods_no FROM n_base.mkt_content_slot o
 JOIN JSON_TABLE(COALESCE(NULLIF(o.goods_nos, ''), '[]'), '$[*]' COLUMNS (goods_no varchar(64) PATH '$')) j ON TRUE
 LEFT JOIN n_trade_full.prd_goods g ON g.goods_no = j.goods_no COLLATE utf8mb4_bin AND g.deleted = 0
 WHERE o.deleted = 0 AND g.goods_no IS NULL;
--- 1.4 V9 已执行：必须是 1
-SELECT COUNT(*) AS v9_ready FROM information_schema.columns
+-- 1.4 V11 已执行：必须是 1
+SELECT COUNT(*) AS v11_ready FROM information_schema.columns
 WHERE table_schema = 'n_trade_full' AND table_name = 'prd_topic' AND column_name = 'archived_at';
 
 -- ---------------------------------------------------------------- 2 搬

@@ -3,6 +3,7 @@ package ai.neargo.shop.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -28,7 +29,7 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(9);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(scripts());
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
             assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
             assertThat(column(root, fresh, "ord_terminal_payment", "entry")).as("V3（ADR-071）").isEqualTo(1);
@@ -67,7 +68,7 @@ class TradeSchemaMysqlTest {
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
                     + " items, status, expires_at, created_by) VALUES ('MAIN', 'E1', 'S1', 'H1', REPEAT('a', 64), 'TWD', 100,"
                     + " '[]', 'OPEN', NOW(3), 'U1')");
-            // V9：存量库里集单、求团的表是 V1 的结构，各放一行
+            // V11：存量库里集单、求团的表是 V1 的结构，各放一行
             String baseline = Files.readString(Path.of("../shop-core/src/main/resources/db/n_trade/V1__trade_baseline.sql"));
             for (String table : new String[]{"cmt_period", "rfq_request", "rfq_request_interest", "rfq_quote"}) {
                 old.execute(createTable(baseline, table));
@@ -77,8 +78,8 @@ class TradeSchemaMysqlTest {
             old.update("INSERT INTO rfq_quote (tenant_no, quote_no, request_no, entity_no, unit_price_minor, min_qty,"
                     + " valid_until, revision_count, chosen, status)"
                     + " VALUES ('MAIN', 'Q1', 'R1', 'E1', 1234, 1, 1766365323456, 0, 0, 'ACTIVE')");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V9").isEqualTo(8);
-            // V9（库-09）：毫秒列换成 UTC 时间、金额列改名，已有行的值不丢
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2 起的").isEqualTo(scripts() - 1);
+            // V11（库-09）：毫秒列换成 UTC 时间、金额列改名，已有行的值不丢
             assertThat(old.queryForObject("SELECT CONCAT(DATE_FORMAT(cutoff_at, '%Y-%m-%d %H:%i:%s.%f'), '|',"
                     + " decide_deadline IS NULL) FROM cmt_period", String.class)).isEqualTo("2025-12-22 01:02:03.456000|1");
             assertThat(old.queryForObject("SELECT unit_price_amount FROM rfq_quote", Long.class)).isEqualTo(1234L);
@@ -127,6 +128,13 @@ class TradeSchemaMysqlTest {
         } finally {
             root.execute("DROP DATABASE IF EXISTS " + fresh);
             root.execute("DROP DATABASE IF EXISTS " + existing);
+        }
+    }
+
+    /** 迁移脚本数：几条线同时在加，写死数字合并后会对不上 */
+    private static int scripts() throws IOException {
+        try (var files = Files.list(Path.of("../shop-core/src/main/resources/db/n_trade"))) {
+            return (int) files.filter(f -> f.getFileName().toString().matches("V\\d+__.*\\.sql")).count();
         }
     }
 
