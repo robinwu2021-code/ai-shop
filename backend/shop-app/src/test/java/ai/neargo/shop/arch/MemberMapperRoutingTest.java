@@ -9,6 +9,7 @@ import ai.neargo.shop.marketing.group.mapper.GroupMappers;
 import ai.neargo.shop.promotion.mapper.AttributionMappers;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers;
 import ai.neargo.shop.member.mapper.MemberMappers;
+import ai.neargo.shop.user.mapper.UserMappers;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +42,7 @@ class MemberMapperRoutingTest {
             AttributionMappers.AttributionRuleMapper.class,
             GroupBuyMappers.GroupBuyMapper.class,
             GroupBuyMappers.GroupMemberMapper.class,
+            UserMappers.StoreFavoriteMapper.class,
             // 券模板（TDD-券迁移 P1）
             ai.neargo.shop.promotion.mapper.EntTemplateMapper.class,
             ai.neargo.shop.promotion.mapper.EntIssueBatchMapper.class,
@@ -70,7 +72,7 @@ class MemberMapperRoutingTest {
     }
 
     @Test
-    @DisplayName("会员、标签、分群、设置、触达、归因、裂变、拼团 Mapper 只命中会员营销句柄")
+    @DisplayName("会员、标签、分群、设置、触达、归因、裂变、拼团、门店收藏 Mapper 只命中会员营销句柄")
     void memberMappersAreBoundToMemberMarketing() {
         for (Class<?> mapper : MEMBER_MARKETING) {
             assertThat(handlesOf(mapper)).as(mapper.getSimpleName() + " 应只被会员营销句柄收到")

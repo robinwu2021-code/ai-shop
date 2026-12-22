@@ -277,7 +277,7 @@ CREATE TABLE `mbr_favorite` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_user_store` (`user_no`, `store_no`),
+  UNIQUE KEY `uk_user_store` (`user_no`, `store_no`),
   UNIQUE KEY `uk_mbr_favorite_goods` (`tenant_no`, `user_no`, `favorite_type`, `goods_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='收藏：商品与门店';
 

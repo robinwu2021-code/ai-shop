@@ -638,5 +638,6 @@ CREATE TABLE IF NOT EXISTS mbr_favorite (
   updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
+  CONSTRAINT mbr_favorite__uk_user_store UNIQUE (user_no, store_no),
   CONSTRAINT mbr_favorite__uk_mbr_favorite_goods UNIQUE (tenant_no, user_no, favorite_type, goods_no)
 );

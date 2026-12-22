@@ -43,8 +43,8 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("ord_ent_order_use", Map.of(
                 ScopeDim.SELF, "user_no", ScopeDim.MERCHANT, "entity_no"));
 
-        // 收藏仅由登录买家自己的收藏服务读写，无跨用户聚合读取。
-        // 第 3 批起商品收藏并进会员营销库的通用收藏 mbr_favorite（门店收藏同表，同样按 user_no 归属）。
+        // 收藏由登录买家自己的收藏服务读写。跨用户的只有两处门店收藏查询（收藏人数、上新通知名单），它们显式解域。
+        // 第 3 批起商品收藏并进会员营销库的通用收藏 mbr_favorite；门店收藏 2026-12-22 起同表，同样按 user_no 归属。
         registry.register("mbr_favorite", Map.of(ScopeDim.SELF, "user_no"));
 
         // —— 交易：子订单是商家视角的账本，也是 C 端「我的订单」的来源 ——
