@@ -80,7 +80,7 @@ POST /biz/x/food/carts/{cartNo}:archive
 POST /biz/x/food/checks/checkout
   body CheckoutBody{checkNo:String}
   header Idempotency-Key:String
-  -> DiningSettlementVO{settlementNo:String,storeNo:String,batchNo:String,checkNo:String,orderNo:String,subOrderNo:String,status:String,currency:String,dueMinor:long,scopeHash:String,confirmationDigest:String,version:long,batchStatus:String,coreOrderStatus:String,payment:PaymentVO{outTradeNo:String,payChannel:String,status:String,payParams:{String:Object},paramsExpiresAt:String},readyToAccept:boolean,storeOrderNo:String}
+  -> DiningSettlementVO{settlementNo:String,storeNo:String,batchNo:String,checkNo:String,orderNo:String,subOrderNo:String,status:String,currency:String,dueMinor:long,scopeHash:String,confirmationDigest:String,version:long,batchStatus:String,coreOrderStatus:String,payment:PaymentVO{outTradeNo:String,payChannel:String,status:String,payParams:{String:Object},paramsExpiresAt:String},readyToAccept:boolean,storeOrderNo:String,payMethods:[PayMethod{payChannel:String,name:String}]}
 POST /biz/x/food/checks/{checkNo}:clear
   path String
   body ClearCheckReq{version:Long,reason:String,approvalRef:String,occupancyNos:[String]}
