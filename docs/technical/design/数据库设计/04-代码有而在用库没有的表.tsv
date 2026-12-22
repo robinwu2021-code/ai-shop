@@ -1,0 +1,200 @@
+表	前缀	代码引用文件数	还在哪些库	旧库ai_shop_ume有
+cim_account	cim	5		是
+cim_after_sale_line_link	cim	2		是
+cim_after_sale_link	cim	2		是
+cim_after_sale_revision	cim	2		是
+cim_authorization_revision	cim	4		是
+cim_availability_publication	cim	2		是
+cim_catalog_scope	cim	5		是
+cim_catalog_snapshot	cim	3		是
+cim_catalog_source	cim	2		是
+cim_certificate_handle	cim	2		是
+cim_connection_revision	cim	4		是
+cim_fulfillment_line_link	cim	2		是
+cim_fulfillment_link	cim	3		是
+cim_inbound_event	cim	3		是
+cim_inbound_receipt	cim	3		是
+cim_operation	cim	3		是
+cim_operation_attempt	cim	3		是
+cim_order_line_link	cim	2		是
+cim_order_link	cim	5		是
+cim_order_revision	cim	3		是
+cim_product_profile	cim	4		是
+cim_provider	cim	3		是
+cim_redemption_item	cim	2		是
+cim_redemption_link	cim	2		是
+cim_redemption_preview	cim	2		是
+cim_redemption_reversal	cim	2		是
+cim_request_journal	cim	3		是
+cim_resource_mapping	cim	3		是
+cim_resource_mapping_revision	cim	3		是
+cim_source_notice	cim	2		是
+cim_source_withdrawal	cim	2		是
+cim_statement	cim	2		是
+cim_statement_line	cim	2		是
+cim_store_connection	cim	5		是
+cim_sync_policy	cim	2		是
+cim_sync_run	cim	4		是
+cim_sync_run_item	cim	2		是
+cim_tax_source_notice	cim	2		是
+cmt_community	cmt	5		是
+cmt_community_apply	cmt	4		是
+cnt_material	cnt	2		是
+cnt_post	cnt	4		是
+cnt_question	cnt	3		是
+cnt_ranking	cnt	1		是
+fnb_action_log	fnb	3	n_trade_v2	是
+fnb_bundle	fnb	2	n_trade_v2	是
+fnb_bundle_choice	fnb	3	n_trade_v2	是
+fnb_bundle_group	fnb	3	n_trade_v2	是
+fnb_business_day	fnb	2	n_trade_v2	是
+fnb_business_share_plan	fnb	4	n_trade_v2	是
+fnb_cart_delivery	fnb	3	n_trade_v2	是
+fnb_channel_import_guard	fnb	4	n_trade_v2	是
+fnb_channel_order_source	fnb	6	n_trade_v2	是
+fnb_channel_party	fnb	2	n_trade_v2	是
+fnb_charge_intent	fnb	2	n_trade_v2	是
+fnb_check	fnb	6	n_trade_v2	是
+fnb_check_cart	fnb	6	n_trade_v2	是
+fnb_check_cart_item	fnb	3	n_trade_v2	是
+fnb_close_adjustment	fnb	3	n_trade_v2	是
+fnb_close_balance	fnb	2	n_trade_v2	是
+fnb_close_exception	fnb	3	n_trade_v2	是
+fnb_close_run	fnb	3	n_trade_v2	是
+fnb_core_line_allocation	fnb	3	n_trade_v2	是
+fnb_core_order_binding	fnb	6	n_trade_v2	是
+fnb_dining_device	fnb	3	n_trade_v2	是
+fnb_dish	fnb	5	n_trade_v2	是
+fnb_dish_option_group	fnb	3	n_trade_v2	是
+fnb_guest_session	fnb	2	n_trade_v2	是
+fnb_identity_authorization	fnb	3	n_trade_v2	是
+fnb_identity_operation	fnb	3	n_trade_v2	是
+fnb_menu	fnb	5	n_trade_v2	是
+fnb_menu_category	fnb	6	n_trade_v2	是
+fnb_menu_channel_binding	fnb	3	n_trade_v2	是
+fnb_menu_context	fnb	4	n_trade_v2	是
+fnb_menu_exception	fnb	3	n_trade_v2	是
+fnb_menu_item	fnb	7	n_trade_v2	是
+fnb_menu_item_option_group	fnb	4	n_trade_v2	是
+fnb_menu_item_sku	fnb	4	n_trade_v2	是
+fnb_menu_schedule	fnb	3	n_trade_v2	是
+fnb_menu_store	fnb	4	n_trade_v2	是
+fnb_modifier	fnb	3	n_trade_v2	是
+fnb_modifier_component	fnb	3	n_trade_v2	是
+fnb_option_group	fnb	3	n_trade_v2	是
+fnb_option_group_item	fnb	4	n_trade_v2	是
+fnb_order_batch	fnb	15	n_trade_v2	是
+fnb_order_component	fnb	5	n_trade_v2	是
+fnb_order_line	fnb	10	n_trade_v2	是
+fnb_order_modifier	fnb	2	n_trade_v2	是
+fnb_production_consumption	fnb	5	n_trade_v2	是
+fnb_production_consumption_line	fnb	4	n_trade_v2	是
+fnb_recipe	fnb	3	n_trade_v2	是
+fnb_recipe_adjustment	fnb	3	n_trade_v2	是
+fnb_recipe_line	fnb	3	n_trade_v2	是
+fnb_return	fnb	6	n_trade_v2	是
+fnb_return_amendment	fnb	4	n_trade_v2	是
+fnb_return_item	fnb	5	n_trade_v2	是
+fnb_sales_quota_claim	fnb	3	n_trade_v2	是
+fnb_sales_restriction	fnb	3	n_trade_v2	是
+fnb_seat	fnb	4	n_trade_v2	是
+fnb_settlement	fnb	5	n_trade_v2	是
+fnb_settlement_item	fnb	5	n_trade_v2	是
+fnb_sku_station	fnb	4	n_trade_v2	是
+fnb_table_token	fnb	2	n_trade_v2	是
+ful_batch	ful	3		是
+ful_freight_template	ful	1		是
+ful_group_pickup	ful	2		是
+ful_shortage_report	ful	2		是
+job_cursor	job	4	n_job	否
+lgs_channel_subscription	lgs	1		是
+lgs_kd100_sub_attempt	lgs	1		是
+lnk_short	lnk	2		是
+mch_admission_policy	mch	2		是
+mch_appointment_slot	mch	3		是
+mch_debt	mch	2		是
+mch_debt_txn	mch	2		是
+mch_deposit	mch	2		是
+mch_deposit_txn	mch	2		是
+mch_payment_merchant	mch	14		是
+mch_payout_account	mch	4		是
+mkt_campaign	mkt	17		是
+mkt_content_slot	mkt	2		是
+mkt_coupon_issue	mkt	3		是
+mkt_quote	mkt	2		是
+mkt_quote_revision	mkt	1		是
+mkt_request	mkt	2		是
+mkt_request_interest	mkt	1		是
+mkt_store_visit	mkt	9		是
+mkt_user_coupon	mkt	7		是
+msg_faq	msg	1		是
+notify_stored_value_task	notify	2		是
+notify_ticket	notify	5		是
+ord_card_sale_snapshot	ord	2		是
+ord_channel_admission_guard	ord	2		是
+ord_channel_after_sale	ord	1		是
+ord_channel_after_sale_line	ord	1		是
+ord_channel_fulfillment_evidence	ord	1		是
+ord_channel_funding_history	ord	1		是
+ord_channel_import	ord	4		是
+ord_channel_policy	ord	1		是
+ord_channel_preparation	ord	2		是
+ord_channel_quote	ord	1		是
+ord_ent_authorization	ord	1		是
+ord_ent_order_use	ord	3		是
+ord_ent_payment_seal	ord	1		是
+ord_ent_service_order	ord	3		是
+ord_ent_source_decision	ord	1		是
+ord_express_pickup	ord	2		是
+ord_external_certificate_use	ord	2		是
+ord_industry_fulfillment	ord	6		是
+ord_invoice_data_fill	ord	1		是
+ord_invoice_request	ord	2		是
+ord_legacy_coupon_checkout	ord	2		是
+ord_manual_price_adjustment	ord	2		是
+ord_manual_price_policy	ord	2		是
+ord_offline_record	ord	2		是
+ord_offline_record_event	ord	1		是
+ord_pricing_funding_source	ord	2		是
+ord_pricing_template	ord	1		是
+ord_pricing_template_revision	ord	2		是
+ord_refund_execution	ord	1		是
+ord_service_execution	ord	3		是
+ord_service_execution_action	ord	3		是
+ord_service_execution_unit	ord	3		是
+ord_shipment	ord	6		是
+ord_store_collection	ord	2		是
+ord_store_pricing_config	ord	3		是
+ord_store_pricing_revision	ord	3		是
+pmt_apply	pmt	21		是
+pmt_benefit_intent	pmt	2		是
+pmt_coupon	pmt	9		是
+pmt_coupon_issue	pmt	5		是
+pmt_coupon_scope	pmt	6		是
+pmt_coupon_version	pmt	3		是
+pmt_effect_projection	pmt	2		是
+pmt_enrollment_goods	pmt	6		是
+pmt_migration_decision	pmt	4		是
+pmt_migration_return	pmt	2		是
+pmt_migration_source	pmt	3		是
+pmt_pay_coupon_projection	pmt	3		是
+pmt_period	pmt	8		是
+pmt_recharge_intent	pmt	2		是
+pmt_recharge_tier	pmt	2		是
+pmt_user_coupon	pmt	11		是
+prd_execution_retention	prd	5		是
+prd_stock_restore	prd	4		是
+prd_stock_sync_log	prd	2		是
+prd_store_stock_sync	prd	2		是
+retail_channel_import_guard	retail	1		是
+retail_channel_order_source	retail	1		是
+retail_channel_party	retail	1		是
+sys_banned_word	sys	5		是
+sys_industry	sys	12		是
+sys_legal_form	sys	7		是
+sys_media_asset	sys	5		是
+sys_region	sys	12		是
+sys_role_member	sys	12		是
+trd_shipping_upload	trd	2		是
+usr_address	usr	6		是
+usr_store_view	usr	2		是
