@@ -172,4 +172,29 @@ public final class CouponVOs {
     }
 
     }
+
+    /** 柜台上这张券怎么用 */
+    public enum CounterCouponUse {
+        /** 抵扣券：放进报价的 {@code couponNos} */
+        ORDER_DISCOUNT,
+        /** 到店兑换券：一次性，扫顾客出示的核销码核销 */
+        STORE_EXCHANGE,
+        /** 次卡：能核销多次，同样扫码核销 */
+        TIMES_CARD
+    }
+
+    /**
+     * 会员名下此刻能用的一张券（柜台选券）。
+     *
+     * @param userCouponNo   放进报价 {@code couponNos} 的标识；只有抵扣券有，兑换券和次卡为空，要扫顾客的核销码
+     * @param benefitText    券面上那句话
+     * @param benefitValue   减多少，或万分比折扣（8500 = 八五折）
+     * @param minAmount      满多少可用，空 = 无门槛
+     * @param currency       金额币种；2026-12-22 之前发出的券没有记，为空时按门店币种
+     * @param remainingTimes 还能用几次
+     */
+    public record CounterCouponVO(CounterCouponUse use, String userCouponNo, String couponNo, String title,
+                                  String benefitText, String benefitMode, Long benefitValue, Long maxDiscountAmount,
+                                  Long minAmount, String currency, int totalTimes, int remainingTimes, long expireAt) {
+    }
 }

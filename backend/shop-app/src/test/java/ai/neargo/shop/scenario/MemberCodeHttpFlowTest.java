@@ -3,6 +3,7 @@ package ai.neargo.shop.scenario;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStores;
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.merchant.service.impl.RolePointStore;
 import ai.neargo.shop.support.TestLogin;
 import ch.qos.logback.classic.Logger;
@@ -40,6 +41,7 @@ class MemberCodeHttpFlowTest {
     @Autowired private TokenStores tokens;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private RolePointStore rolePoints;
+    @Autowired private MemberService members;
     private MockMvc mvc;
     private String consumer;
     private String merchant;
@@ -104,6 +106,28 @@ class MemberCodeHttpFlowTest {
         assertThat(result.path("data").has("memberCode")).isFalse();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auth_ticket WHERE user_no=? "
                 + "AND entity_no=? AND store_no=? AND actor_no=?", Integer.class, user, entity, store, ownerLogin)).isOne();
+    }
+
+    @Test
+    void resolvesTheMemberNumberOnlyForAMemberOfThatVeryStore() throws Exception {
+        assertThat(resolvedMemberNo().isNull()).as("还不是会员：码照样能识别，会员号为空").isTrue();
+        String person = jdbc.queryForObject("SELECT person_no FROM usr_person WHERE user_no=?", String.class, user);
+        long now = System.currentTimeMillis();
+        members.onOrderPaid("MC-F-" + entity, user, person, "MC-HTTP-FOREIGN", "MC-HTTP-FOREIGN-S", 1_000, now);
+        assertThat(resolvedMemberNo().isNull()).as("别家的会员").isTrue();
+        members.onOrderPaid("MC-1-" + entity, user, person, entity, "MC-HTTP-SIBLING", 1_000, now);
+        assertThat(resolvedMemberNo().isNull()).as("同一主体，只在另一家店消费过").isTrue();
+        members.onOrderPaid("MC-2-" + entity, user, person, entity, store, 1_000, now);
+        assertThat(resolvedMemberNo().asString()).isEqualTo(members.find(entity, person).orElseThrow().getMemberNo());
+        jdbc.update("UPDATE mbr_member SET status='BLOCKED' WHERE entity_no=?", entity);
+        assertThat(resolvedMemberNo().isNull()).as("不在正常状态").isTrue();
+    }
+
+    private JsonNode resolvedMemberNo() throws Exception {
+        String code = call("/mp/member-code", consumer, null).path("data").path("memberCode").asString();
+        var result = call("/biz/member-code/resolve", merchant, json.writeValueAsString(new ResolveBody(code, store)));
+        assertThat(result.path("code").asInt()).isZero();
+        return result.path("data").path("memberNo");
     }
 
     @Test

@@ -186,6 +186,167 @@
           }
         }
       }
+    },
+    "/biz/member/order/list": {
+      "get": {
+        "summary": "会员消费记录",
+        "x-permission": "biz:customer",
+        "parameters": [
+          {
+            "name": "memberNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PageData{records[],total,page,size}；record 为 MemberOrderVO，字段见 TDD-会员营销通用能力-会员接口 §1"
+          }
+        }
+      }
+    },
+    "/biz/member/coupon/list": {
+      "get": {
+        "summary": "会员在当前门店此刻能用的券（柜台选券）",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "memberNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CounterCouponVO[]；use=ORDER_DISCOUNT 时 userCouponNo 放进报价 couponNos，TIMES_CARD、STORE_EXCHANGE 时为空"
+          }
+        }
+      }
+    },
+    "/biz/member-tag/idle-rule/update": {
+      "post": {
+        "summary": "设一个标签的沉睡天数并当场执行一次",
+        "x-permission": "biz:customer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tagNo": {
+                    "type": "string"
+                  },
+                  "idleDays": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 3650,
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "tagNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "IdleTagVO{tagNo,idleDays,tagged,untagged,skippedFull}"
+          }
+        }
+      }
+    },
+    "/ops/promotion/coupon-issue/list": {
+      "get": {
+        "summary": "发券记录：平台发给单个人的与商家批量发的",
+        "x-permission": "marketing:coupon:read",
+        "parameters": [
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "couponNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PageData{records[],total,page,size}；record 为 OpsCouponIssueVO，字段见 TDD-会员营销通用能力-会员接口 §1"
+          }
+        }
+      }
     }
   }
 }

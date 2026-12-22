@@ -37,6 +37,17 @@ public final class MemberRows {
         return entityRows().eq(MbrMember::getEntityNo, entityNo);
     }
 
+    /**
+     * 一家门店的会员：首次归属是这家店，或在这家店有往来档案。与柜台报价认会员（{@code posMemberPerson}）同一个范围，
+     * 所以从这里取到的会员号都能直接报价。
+     */
+    public static LambdaQueryWrapper<MbrMember> ofStore(String entityNo, String storeNo) {
+        return ofEntity(entityNo).and(w -> w.eq(MbrMember::getFirstStoreNo, storeNo).or().apply(
+                "EXISTS (SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no = mbr_member.tenant_no"
+                        + " AND p.entity_no = mbr_member.entity_no AND p.member_no = mbr_member.member_no"
+                        + " AND p.store_no = {0} AND p.deleted = 0)", storeNo));
+    }
+
     /** 不限主体的主体口径：运营端、定级任务、按人列出各家会员卡 */
     public static LambdaQueryWrapper<MbrMember> entityRows() {
         return Wrappers.<MbrMember>lambdaQuery().eq(MbrMember::getScopeType, ENTITY);

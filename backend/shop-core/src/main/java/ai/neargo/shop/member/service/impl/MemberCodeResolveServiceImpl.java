@@ -10,6 +10,7 @@ import ai.neargo.shop.member.config.MemberCodeProperties;
 import ai.neargo.shop.member.dto.MemberCodeScope;
 import ai.neargo.shop.member.dto.MemberCodeViews.CustomerReference;
 import ai.neargo.shop.member.dto.MemberCodeViews.MemberCodeView;
+import ai.neargo.shop.member.dto.MemberCodeViews.ResolvedMemberCode;
 import ai.neargo.shop.member.entity.MbrIdentityTicket;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
@@ -127,7 +128,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
 
     @Override
     @Transactional(ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER)
-    public CustomerReference resolve(MemberCodeScope scope, String memberCode) {
+    public ResolvedMemberCode resolve(MemberCodeScope scope, String memberCode) {
         requireEnabled();
         requireMerchant(scope);
         var code = lookup(scope.tenantNo(), CODE, "mc1_", memberCode, ErrorCode.MEMBER_CODE_INVALID);
@@ -144,7 +145,18 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
         });
         ref.setSourceTicketHash(code.getTicketHash());
         persist(ref);
-        return new CustomerReference(raw, mask(user.nickname()), ref.getExpiresAt().toInstant(ZoneOffset.UTC));
+        return ResolvedMemberCode.of(new CustomerReference(raw, mask(user.nickname()),
+                ref.getExpiresAt().toInstant(ZoneOffset.UTC)), memberNo(scope, user.userNo()));
+    }
+
+    /** 他在这家店的会员号；只在别的店有会员身份的，在这里就不是会员 */
+    private String memberNo(MemberCodeScope scope, String userNo) {
+        return DataScopeContext.executeWithoutScope(() -> people.findByUser(userNo)
+                .map(person -> members.selectOne(MemberRows.ofStore(scope.entityNo(), scope.storeNo())
+                        .eq(MbrMember::getTenantNo, scope.tenantNo())
+                        .eq(MbrMember::getPersonNo, person.personNo())
+                        .eq(MbrMember::getStatus, MbrMember.ACTIVE)))
+                .map(MbrMember::getMemberNo).orElse(null));
     }
 
     @Override @Transactional(ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER)

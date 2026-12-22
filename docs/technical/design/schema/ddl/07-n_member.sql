@@ -159,6 +159,7 @@ CREATE TABLE `mbr_tag` (
   `tag_type` varchar(8) NOT NULL COMMENT '标签类型：SYS 系统计算（不可改名、合并、手打）/ MCH 商家自建',
   `status` varchar(10) NOT NULL COMMENT '状态：ACTIVE 启用 / DISABLED 停用 / MERGED 已并入别的标签',
   `merged_into` varchar(64) DEFAULT NULL COMMENT 'MERGED 时指向的目标标签号',
+  `auto_idle_days` int DEFAULT NULL COMMENT '自动打标签：满多少天没来就打上，来了就去掉；空 = 不自动',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
