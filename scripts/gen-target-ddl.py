@@ -12,6 +12,7 @@
 产物：docs/technical/design/schema/ddl-target/<库>.sql      目标形态建表语句
       docs/technical/design/schema/ddl-target/changes.tsv   逐项改动（库、表、对象、任务、改动、原、新）
       docs/technical/design/数据库设计/字段/<库>.md          这几个库的字段文档：字段表与键按目标形态重出，其余文字原样
+      docs/technical/库表目标形态-迁移与改名清单.md          其中「逐表改动」一段（两个生成标记之间），其余文字原样
 
 为什么另放一处而不原地改：05-n_trade.sql 等现行设计 DDL 同时是实体生成器（pre-push 闸门）和十几条
 MySQL 测试的建表来源，等于「现行结构」。目标形态先行于模块迁移，原地改会让它们全部对不上。
@@ -29,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'docs/technical/design/schema/ddl'
 OUT = ROOT / 'docs/technical/design/schema/ddl-target'
 FIELDS = ROOT / 'docs/technical/design/数据库设计/字段'
+LIST_DOC = ROOT / 'docs/technical/库表目标形态-迁移与改名清单.md'
 RULES = json.loads((OUT / 'rules.json').read_text(encoding='utf-8'))
 LIBS = RULES['libs']  # 库名 -> {file, title}
 
@@ -476,7 +478,84 @@ def build():
     for lib in libs:
         path = FIELDS / LIBS[lib.name]['fields_doc']
         outputs[path] = field_doc(lib, path.read_text(encoding='utf-8'))
+    if LIST_DOC.exists():
+        outputs[LIST_DOC] = list_doc(libs, LIST_DOC.read_text(encoding='utf-8'))
     return outputs
+
+
+# ---------- 迁移与改名清单：逐表那一段按 changes 重出 ----------
+GEN_START, GEN_END = '<!-- 生成开始：逐表改动（gen-target-ddl.py，勿手改） -->', '<!-- 生成结束 -->'
+
+
+def list_doc(libs, text):
+    a, b = text.index(GEN_START) + len(GEN_START), text.index(GEN_END)
+    out = ['']
+    total = {}
+    for lib in libs:
+        for c in lib.changes:
+            total[c[3]] = total.get(c[3], 0) + 1
+    out += ['| 库 | 有改动的表 | 改动项 | T7.1 | T7.2 | T7.3 | T7.4 | T7.5 |', '|---|---:|---:|---:|---:|---:|---:|---:|']
+    for lib in libs:
+        by = {}
+        for c in lib.changes:
+            by[c[3]] = by.get(c[3], 0) + 1
+        tables = {c[1] for c in lib.changes}
+        out.append(f"| {LIBS[lib.name]['title']} `{lib.name}` | {len(tables)} | {len(lib.changes)} | "
+                   + ' | '.join(str(by.get(t, 0)) for t in ('T7.1', 'T7.2', 'T7.3', 'T7.4', 'T7.5')) + ' |')
+    out.append(f"| 合计 | {sum(len({c[1] for c in lib.changes}) for lib in libs)} | {sum(total.values())} | "
+               + ' | '.join(str(total.get(t, 0)) for t in ('T7.1', 'T7.2', 'T7.3', 'T7.4', 'T7.5')) + ' |')
+    for lib in libs:
+        out += ['', f"### {LIBS[lib.name]['title']} `{lib.name}`", '',
+                '| 表 | 列改名（迁移 RENAME COLUMN，代码改实体字段与 SQL） | 列改类型（迁移要换算回填） | 非空与键（迁移前先核存量） | 结构（拆表、增删列、整表） |',
+                '|---|---|---|---|---|']
+        order, rows = [], {}
+        for c in lib.changes:
+            if c[1] not in rows:
+                order.append(c[1])
+                rows[c[1]] = {'rename': [], 'type': [], 'ts': 0, 'key': [], 'shape': [], 'note': 0}
+            cell(rows[c[1]], c)
+        for name in order:
+            r = rows[name]
+            if r['ts']:
+                r['type'].append(f"`updated_at` 等 {r['ts']} 列 timestamp → datetime(3)" if r['ts'] > 1 else '`updated_at` timestamp → datetime(3)')
+            if r['note']:
+                r['shape'].append(f"注释 {r['note']} 处（不用迁移）")
+            out.append(f"| `{name}` | " + ' | '.join('；'.join(r[k]) or '—' for k in ('rename', 'type', 'key', 'shape')) + ' |')
+    return text[:a] + '\n'.join(out) + '\n\n' + text[b:]
+
+
+def cell(r, c):
+    _, table, obj, task, kind, before, after = c
+    if task == 'T7.3':
+        r['rename'].append(f'`{before}` → `{after}`')
+    elif task == 'T7.2' and kind.startswith('timestamp'):
+        r['ts'] += 1
+    elif task == 'T7.2':
+        old, new = before.split(' ')[0], after.split(' ')[0]
+        r['type'].append((f'`{old}` → `{new}`' if old != new else f'`{old}`') + ' 毫秒数 → datetime(3)')
+    elif kind in ('业务编号改非空', '唯一键里的范围列改非空', '键列改非空'):
+        r['key'].append(f'`{obj}` 非空')
+    elif kind == '名为 uk_ 的普通索引改成唯一键':
+        r['key'].append(f'`{obj}` 改唯一')
+    elif kind in ('补唯一键', '补索引', '补键'):
+        r['key'].append(('加唯一 ' if 'UNIQUE' in after else '加索引 ') + f"`{obj}`{after.split('；')[0].split('KEY ')[1]}")
+    elif kind in ('去键', '键随列移走或去掉'):
+        r['key'].append(f'去 `{obj}`')
+    elif kind == '物理主键引用改业务编号':
+        new = after.split('；')[0]
+        r['shape'].append(f'`{obj}` → ' + (f"`{new.split(' ')[0]}`" if new.strip() and ' ' in new else '去掉') + '（引用改业务编号）')
+    elif kind == '列移到扩展表':
+        r['shape'].append(f'`{obj}` 移到 `{after}`')
+    elif kind == '去掉重复状态列':
+        r['shape'].append(f'去掉 `{obj}`')
+    elif kind == '新建扩展表':
+        r['shape'].append('新建（自门店订单拆出，要回填）')
+    elif kind == '补进设计':
+        r['shape'].append('补进设计（迁移已建，不用再建）')
+    elif kind == '从业务库设计拿掉':
+        r['shape'].append('整表拿掉（迁移本来就没建）')
+    else:
+        r['note'] += 1
 
 
 # ---------- 字段文档：字段表与键按目标形态重出 ----------
