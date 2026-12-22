@@ -56,11 +56,12 @@ A–F 同时做，G 在 A、C 合并后做，H 最后。Pocket（T29、T30）由
 | 端点 | 权限 | 变化 |
 |---|---|---|
 | `POST /biz/x/food/table-token/rotate` | 不变 | 应答加 `url`：`shop.food.h5.table-url` 加 `#桌码`；没配置就不带 |
-| `POST /biz/x/food/table/list` | 不变 | `turnoverState` 会出现 `CLEANING`（待清） |
+| `POST /biz/x/food/table/list` | 不变 | `turnoverState` 会出现 `TO_CLEAN`（待清，沿用已有取值） |
 | `POST /biz/x/food/table/clean`（新） | `biz:verify` | 入参 `tableNo`、`version`。待清 → 空闲；不是待清回冲突 |
 | `POST /biz/x/food/table/occupancy/list`（新） | `biz:order:view` | 入参 `tableNo`、`from`、`to`、`page`、`size`。每行 `tableNo, sourceKind, sourceNo, partySize, startedAt, endedAt, endReason` |
 | `POST /biz/x/food/batch/place` | 不变 | 先付代客单可以没有会员号（要先在交易库执行 T25 的 53 号脚本） |
-| 顾客呼叫 | — | 走现有门店通知，事件 `CUSTOMER_CALL`；Pocket 用原来的领取与确认 |
+| 顾客呼叫 | — | 走现有门店通知，事件 `CUSTOMER_CALL`，`action` 与 `kind` 相同（`SERVICE`、`URGE`、`BILL`），文案可用 `{tableLabel}`；Pocket 用原来的领取与确认 |
+| `POST /biz/x/food/notice/claim` | 不变 | 每条加 `eventType` |
 
 服务员角色模板加 `mch:pay:collect`，不加 `pay:cash:receive`。
 
