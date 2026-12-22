@@ -40,7 +40,7 @@ public final class InMemoryAcquiring implements AcquiringOrderApi {
                 .thenReturn(new PaySourceLinkApi.Status("APPROVED", "PM1", "VERIFIED", null, null));
         var credentials = Map.of("MALL", "cred");
         initiation = new AcquiringPaymentInitiationPort(this, links, "MAIN", credentials, Clock.systemUTC(),
-                Duration.ofMinutes(30), industryBizType);
+                Duration.ofMinutes(30), industryBizType, no -> List.of());
         payments = new AcquiringPaymentPort(this, initiation, credentials, industryBizType);
         payOrders = new AcquiringPayOrderPort(this, refunds, credentials);
     }
@@ -59,6 +59,10 @@ public final class InMemoryAcquiring implements AcquiringOrderApi {
 
     public String bizType(String outOrderNo) {
         return find(outOrderNo).cmd.bizType();
+    }
+
+    public CreateOrder command(String outOrderNo) {
+        return find(outOrderNo).cmd;
     }
 
     /** 顾客在渠道付完 */
