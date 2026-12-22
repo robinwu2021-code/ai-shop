@@ -685,6 +685,11 @@ class BizEndpointPermTest {
                     put("/biz/member-grade/get", BizPerms.CUSTOMER);
                     put("/biz/member-grade/publish", BizPerms.STORE_ADMIN);
                     put("/biz/member-grade/stop", BizPerms.STORE_ADMIN);
+                    // 会员储值：方案
+                    put("/biz/stored-value/plan/list", BizPerms.SV_PLAN_READ);
+                    put("/biz/stored-value/plan/get", BizPerms.SV_PLAN_READ);
+                    put("/biz/stored-value/plan/create", BizPerms.SV_PLAN_MANAGE);
+                    put("/biz/stored-value/plan/status/update", BizPerms.SV_PLAN_MANAGE);
                     // 券是花钱的东西，与看会员不是一件事：店员该能看名单，不该能发券
                     put("/biz/coupons", BizPerms.CAMPAIGN);
                     put("/biz/coupons/{couponNo}", BizPerms.CAMPAIGN);

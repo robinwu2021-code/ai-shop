@@ -21,7 +21,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
-import ai.neargo.shop.trade.policy.CashStepPolicy;
+import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;

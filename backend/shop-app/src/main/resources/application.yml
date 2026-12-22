@@ -632,6 +632,13 @@ shop:
   settle:
     # 冻结窗口天数（TDD-账期推进与放款记录 §2.1 A）。freeze_expire_at = 本批最早成交 + 它
     freeze-days: ${SHOP_SETTLE_FREEZE_DAYS:7}
+  # 会员储值：两个开关默认关；关掉只挡新的充值和付款，查询、退回和补做照常
+  stored-value:
+    recharge-enabled: ${SHOP_STORED_VALUE_RECHARGE_ENABLED:false}
+    payment-enabled: ${SHOP_STORED_VALUE_PAYMENT_ENABLED:false}
+    confirm-minutes: ${SHOP_STORED_VALUE_CONFIRM_MINUTES:5}
+    # 顾客确认页地址，付款号拼在末尾；不配时返回空，端上自己拼
+    confirm-url: ${SHOP_STORED_VALUE_CONFIRM_URL:}
   promotion:
     # 券到期前提醒会员。顾客侧还没有消息页，默认关闭；days-before 是提前几天，逗号分隔可配多档。
     # 券类消息默认 7 天只发一条，两档间隔小于 7 天时第二档多半被频控跳过

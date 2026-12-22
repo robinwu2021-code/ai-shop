@@ -27219,7 +27219,7 @@ $$
 ALTER TABLE mbr_member ADD CONSTRAINT ck_mbr_member_scope CHECK ((scope_type = 'ENTITY' AND entity_no IS NOT NULL AND entity_no = scope_no) OR (scope_type <> 'ENTITY' AND entity_no IS NULL))
 $$
 CREATE TABLE IF NOT EXISTS pmt_platform_subsidy (
-  id bigint unsigned NOT NULL AUTO_INCREMENT,
+  id bigint NOT NULL AUTO_INCREMENT,
   tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
   entry_no varchar(64) NOT NULL,
   entry_kind varchar(16) NOT NULL,
@@ -27241,15 +27241,185 @@ CREATE TABLE IF NOT EXISTS pmt_platform_subsidy (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uk_subsidy_entry (tenant_no, entry_no),
-  UNIQUE KEY uk_subsidy_order_source (tenant_no, store_order_no, source_type, source_no, seq_no),
-  KEY ix_subsidy_order (store_order_no),
-  KEY ix_subsidy_entity (entity_no, store_no),
-  KEY ix_subsidy_status (status, id)
+  CONSTRAINT uk_subsidy_entry UNIQUE (tenant_no, entry_no),
+  CONSTRAINT uk_subsidy_order_source UNIQUE (tenant_no, store_order_no, source_type, source_no, seq_no)
 )
+$$
+DROP TABLE IF EXISTS sv_account
+$$
+CREATE TABLE IF NOT EXISTS sv_account (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  account_no varchar(64) NOT NULL,
+  customer_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  currency varchar(8) NOT NULL,
+  status varchar(16) NOT NULL DEFAULT 'ACTIVE',
+  principal_amount bigint NOT NULL DEFAULT 0,
+  bonus_amount bigint NOT NULL DEFAULT 0,
+  held_principal_amount bigint NOT NULL DEFAULT 0,
+  held_bonus_amount bigint NOT NULL DEFAULT 0,
+  account_seq bigint NOT NULL DEFAULT 0,
+  checked_at datetime(3) DEFAULT NULL,
+  check_status varchar(16) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_account UNIQUE (tenant_no, account_no),
+  CONSTRAINT uk_sv_account_owner UNIQUE (tenant_no, customer_no, entity_no, store_no, currency)
+)
+$$
+DROP TABLE IF EXISTS sv_lot
+$$
+CREATE TABLE IF NOT EXISTS sv_lot (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  lot_no varchar(64) NOT NULL,
+  account_no varchar(64) NOT NULL,
+  recharge_no varchar(64) NOT NULL,
+  plan_no varchar(64) DEFAULT NULL,
+  origin_principal_amount bigint NOT NULL DEFAULT 0,
+  origin_bonus_amount bigint NOT NULL DEFAULT 0,
+  principal_amount bigint NOT NULL DEFAULT 0,
+  bonus_amount bigint NOT NULL DEFAULT 0,
+  held_principal_amount bigint NOT NULL DEFAULT 0,
+  held_bonus_amount bigint NOT NULL DEFAULT 0,
+  credited_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_lot UNIQUE (tenant_no, lot_no),
+  CONSTRAINT uk_sv_lot_recharge UNIQUE (tenant_no, recharge_no)
+)
+$$
+DROP TABLE IF EXISTS sv_recharge
+$$
+CREATE TABLE IF NOT EXISTS sv_recharge (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  recharge_no varchar(64) NOT NULL,
+  request_id varchar(64) NOT NULL,
+  payload_hash char(64) NOT NULL,
+  plan_no varchar(64) NOT NULL,
+  plan_title varchar(100) NOT NULL,
+  customer_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  store_name varchar(100) DEFAULT NULL,
+  currency varchar(8) NOT NULL,
+  principal_amount bigint NOT NULL,
+  bonus_amount bigint NOT NULL,
+  status varchar(24) NOT NULL,
+  collection_method varchar(16) DEFAULT NULL,
+  actual_amount bigint DEFAULT NULL,
+  collection_note varchar(200) DEFAULT NULL,
+  collection_device_no varchar(64) DEFAULT NULL,
+  payment_record_no varchar(64) DEFAULT NULL,
+  operator_no varchar(64) DEFAULT NULL,
+  received_by varchar(64) DEFAULT NULL,
+  received_at datetime(3) DEFAULT NULL,
+  credited_at datetime(3) DEFAULT NULL,
+  cancelled_at datetime(3) DEFAULT NULL,
+  reversed_by varchar(64) DEFAULT NULL,
+  reversed_at datetime(3) DEFAULT NULL,
+  close_reason varchar(200) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_recharge UNIQUE (tenant_no, recharge_no),
+  CONSTRAINT uk_sv_recharge_request UNIQUE (tenant_no, entity_no, request_id)
+)
+$$
+DROP TABLE IF EXISTS sv_voucher
+$$
+CREATE TABLE IF NOT EXISTS sv_voucher (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  voucher_no varchar(64) NOT NULL,
+  account_no varchar(64) NOT NULL,
+  account_seq bigint NOT NULL,
+  biz_type varchar(24) NOT NULL,
+  biz_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  order_no varchar(64) DEFAULT NULL,
+  origin_voucher_no varchar(64) DEFAULT NULL,
+  title varchar(100) DEFAULT NULL,
+  operator_no varchar(64) DEFAULT NULL,
+  currency varchar(8) NOT NULL,
+  principal_delta_amount bigint NOT NULL,
+  bonus_delta_amount bigint NOT NULL,
+  after_principal_amount bigint NOT NULL,
+  after_bonus_amount bigint NOT NULL,
+  occurred_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_voucher UNIQUE (tenant_no, voucher_no),
+  CONSTRAINT uk_sv_voucher_biz UNIQUE (tenant_no, biz_type, biz_no),
+  CONSTRAINT uk_sv_voucher_seq UNIQUE (tenant_no, account_no, account_seq),
+  CONSTRAINT uk_sv_voucher_origin UNIQUE (tenant_no, biz_type, origin_voucher_no)
+)
+$$
+DROP TABLE IF EXISTS sv_entry
+$$
+CREATE TABLE IF NOT EXISTS sv_entry (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  voucher_no varchar(64) NOT NULL,
+  lot_no varchar(64) NOT NULL,
+  principal_delta_amount bigint NOT NULL,
+  bonus_delta_amount bigint NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_entry UNIQUE (tenant_no, voucher_no, lot_no)
+)
+$$
+DROP TABLE IF EXISTS sv_hold_allocation
+$$
+CREATE TABLE IF NOT EXISTS sv_hold_allocation (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  operation_no varchar(64) NOT NULL,
+  lot_no varchar(64) NOT NULL,
+  principal_amount bigint NOT NULL,
+  bonus_amount bigint NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_hold_allocation UNIQUE (tenant_no, operation_no, lot_no)
+)
+$$
+ALTER TABLE ent_use_intent ADD COLUMN pay_amount bigint DEFAULT NULL
 $$
 SET SESSION sql_mode = DEFAULT
 $$

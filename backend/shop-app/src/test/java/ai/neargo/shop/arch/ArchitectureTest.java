@@ -106,7 +106,9 @@ class ArchitectureTest {
             "invoice",
             // approval：审批适配器（approval_link，V690；TDD-OpsKit审批对接）。代码在 shop-opskit 模块、只在 profile opskit 构建，
             // 不启用时匹配不到类；登记进来是为了启用的那一刻边界规则立即生效
-            "approval"};
+            "approval",
+            // storedvalue：会员储值，与 trade 只经 spi 的两个端口互调
+            "storedvalue"};
 
     /** {@link #DOMAINS} 的 ArchUnit 包表达式形式（{@code ai.neargo.shop.x..}）。 */
     private static String[] domainPackages() {

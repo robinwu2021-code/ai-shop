@@ -10,6 +10,7 @@ import ai.neargo.shop.promotion.mapper.VisitMappers;
 import ai.neargo.shop.promotion.mapper.AttributionMappers;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers;
 import ai.neargo.shop.member.mapper.MemberMappers;
+import ai.neargo.shop.storedvalue.mapper.StoredValueMappers;
 import ai.neargo.shop.user.mapper.UserMappers;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,7 +56,17 @@ class MemberMapperRoutingTest {
             ai.neargo.shop.promotion.mapper.EntUsageMapper.class,
             // 裂变邀请台账（P6-F）；裂变活动本身是 pmt_activity，走 ActivityMapper
             ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper.class,
-            ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper.class);
+            ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper.class,
+            // 会员储值
+            StoredValueMappers.PlanMapper.class,
+            StoredValueMappers.AccountMapper.class,
+            StoredValueMappers.LotMapper.class,
+            StoredValueMappers.RechargeMapper.class,
+            StoredValueMappers.VoucherMapper.class,
+            StoredValueMappers.EntryMapper.class,
+            StoredValueMappers.HoldAllocationMapper.class,
+            StoredValueMappers.UseIntentMapper.class,
+            StoredValueMappers.UsageMapper.class);
 
     private static List<String> handlesOf(Class<?> mapper) {
         List<MapperScan> scans = List.of(ModuleMapperScanConfig.class.getAnnotationsByType(MapperScan.class));

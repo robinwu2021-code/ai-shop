@@ -69,7 +69,20 @@ public final class BizKey {
     public static final String PERSON = "PS";
     /** 会员：一个人 × 一家主体的关系。与 PERSON 分开 —— 一份人档可以是好几家店的会员 */
     public static final String MEMBER = "MB";
+    /** 储值方案（{@code ent_template}，{@code kind=STORED_VALUE}） */
     public static final String STORED_VALUE_PLAN = "SVP";
+    /** 储值账户（{@code sv_account}） */
+    public static final String STORED_VALUE_ACCOUNT = "SVN";
+    /** 储值批次（{@code sv_lot}） */
+    public static final String STORED_VALUE_LOT = "SVL";
+    /** 储值充值单（{@code sv_recharge}） */
+    public static final String STORED_VALUE_RECHARGE = "SVR";
+    /** 储值凭证（{@code sv_voucher}） */
+    public static final String STORED_VALUE_VOUCHER = "SVV";
+    /** 储值付款号，也是收款尝试号（{@code ord_terminal_payment.attempt_no}） */
+    public static final String STORED_VALUE_PAYMENT = "SVT";
+    /** 人档合并时的余额转移 */
+    public static final String STORED_VALUE_TRANSFER = "SVX";
     /** 轻量审批单（{@code sys_approval}）：店内、商户侧的快速审批 */
     public static final String LIGHT_APPROVAL = "LAP";
     /** 品牌、门店范围会员的旧号，不再发（新号用 {@link #MEMBER}）；存量重发完再删 */

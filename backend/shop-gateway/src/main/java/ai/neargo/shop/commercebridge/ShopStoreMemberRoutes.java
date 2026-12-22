@@ -208,6 +208,9 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,PUT", "/biz/member-settings"),
             HostRoute.of("GET", "/biz/member-grade/get"),
             HostRoute.of("POST", "/biz/member-grade/(?:publish|stop)"),
+            // 会员储值（TDD-会员储值账本迁入会员营销库 §2.9），权限在各接口上判
+            HostRoute.of("GET", "/biz/stored-value/plan/(?:list|get)"),
+            HostRoute.of("POST", "/biz/stored-value/plan/(?:create|status/update)"),
             // 优惠券与核销、门店积分
             HostRoute.of("GET,POST,PUT", "/biz/coupons(?:/.*)?"),
             HostRoute.of("GET", "/biz/coupon-issues"),
