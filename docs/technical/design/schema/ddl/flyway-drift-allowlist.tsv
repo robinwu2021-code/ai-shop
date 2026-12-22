@@ -258,16 +258,6 @@ n_service	设计独有表	notify_store_recipient	设计 DDL 有，迁移没有�
 n_service	设计独有表	notify_store_setting	设计 DDL 有，迁移没有建	待定	
 n_service	设计独有表	notify_subscribe	设计 DDL 有，迁移没有建	待定	
 n_service	设计独有表	notify_template	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_agent	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_attempt	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_batch	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_device_log	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_job	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_printer	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_request	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_route_catalog	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_scene_policy	设计 DDL 有，迁移没有建	待定	
-n_service	设计独有表	prn_template_catalog	设计 DDL 有，迁移没有建	待定	
 n_service	设计独有表	risk_banned_word	设计 DDL 有，迁移没有建	待定	
 n_service	设计独有表	risk_blacklist	设计 DDL 有，迁移没有建	待定	
 n_service	设计独有表	risk_event	设计 DDL 有，迁移没有建	待定	

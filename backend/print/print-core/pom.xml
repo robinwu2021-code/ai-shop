@@ -9,5 +9,9 @@
 <dependency><groupId>ai.neargo.shop</groupId><artifactId>shop-store-mybatis</artifactId><version>${project.version}</version></dependency>
 <!-- 打印中心 barcode / qrPair 版面块（发票证明联，TDD-发票模块 §2.4）；版本在父 POM -->
 <dependency><groupId>com.google.zxing</groupId><artifactId>core</artifactId></dependency>
+<!-- 打印表自己的迁移序列 db/print（PrintSchemaConfig）；版本由 Boot BOM 管 -->
+<dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>
+<dependency><groupId>org.flywaydb</groupId><artifactId>flyway-mysql</artifactId></dependency>
 <dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><scope>test</scope></dependency>
+<dependency><groupId>com.mysql</groupId><artifactId>mysql-connector-j</artifactId><scope>test</scope></dependency>
 </dependencies></project>
