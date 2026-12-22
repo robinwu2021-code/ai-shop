@@ -213,6 +213,7 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/stored-value/plan/(?:create|status/update)"),
             HostRoute.of("GET", "/biz/stored-value/recharge/get"),
             HostRoute.of("POST", "/biz/stored-value/recharge/(?:create|receive|cancel|reverse)"),
+            HostRoute.of("GET", "/biz/stored-value/(?:account|record)/(?:list|get)"),
             // 优惠券与核销、门店积分
             HostRoute.of("GET,POST,PUT", "/biz/coupons(?:/.*)?"),
             HostRoute.of("GET", "/biz/coupon-issues"),

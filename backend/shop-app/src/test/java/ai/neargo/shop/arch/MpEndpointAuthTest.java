@@ -83,6 +83,9 @@ class MpEndpointAuthTest {
             "GET /mp/after-sale/{afterSaleNo}",
             "GET /mp/cart",
             "GET /mp/coupon/mine",
+            "GET /mp/stored-value/store/list",
+            "GET /mp/stored-value/record/list",
+            "GET /mp/stored-value/record/get",
             "GET /mp/group-buy/hosted",
             "GET /mp/invoice/mine",
             // 电子发票（ADR-063 §8）：载具与开法都是「我的」，身份只取登录态
@@ -539,6 +542,9 @@ class MpEndpointAuthTest {
         };
         try {
             if (endpoint.equals("GET /mp/points/entries")) req.param("typeCode", "TYPE");
+            if (endpoint.startsWith("GET /mp/stored-value/")) {
+                req.param("storeNo", "S1").param("recordNo", "R1").param("paymentNo", "P1");
+            }
             return mvc().perform(req.header("Idempotency-Key", "AUTH-PROBE").contentType(MediaType.APPLICATION_JSON)
                             .content(PROBE_BODY.getOrDefault(endpoint, "{}")))
                     .andReturn().getResponse().getStatus();
