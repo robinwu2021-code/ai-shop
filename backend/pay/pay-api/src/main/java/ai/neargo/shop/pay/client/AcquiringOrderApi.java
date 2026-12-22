@@ -48,7 +48,7 @@ public interface AcquiringOrderApi {
                                 @RequestHeader(InternalHeaders.CALL_SOURCE) String source,
                                 @RequestBody CloseOrder cmd);
 
-    /** 关单：{@code payOrderNo} 与 {@code outOrderNo} 二选一，owner 必给。空字段不发。 */
+    /** 关单：{@code payOrderNo} 与 {@code outOrderNo} 二选一；owner 给了就核对，不给按支付单上的归属。空字段不发。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record CloseOrder(String bizType, String payOrderNo, String outOrderNo, Owner owner) { }
 

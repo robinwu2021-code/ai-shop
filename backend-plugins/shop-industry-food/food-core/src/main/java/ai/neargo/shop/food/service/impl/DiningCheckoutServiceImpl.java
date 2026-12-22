@@ -374,25 +374,25 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                             update(locked);
                             return row;
                         });
-        boolean dispatch =
+        // 同一次付款再点一遍也交给交易核心：它先查单，未付时才按支付侧的能力重取同一笔的参数，不会多出一笔
+        boolean confirmed =
                 transaction(
                         () -> {
                             var locked = charge(source, intent.getIntentNo(), true);
-                            if (!"PREPARED".equals(locked.getStatus())) return false;
-                            locked.setStatus("SENT");
-                            update(locked);
-                            return true;
+                            if ("PREPARED".equals(locked.getStatus())) {
+                                locked.setStatus("SENT");
+                                update(locked);
+                            }
+                            return "CONFIRMED".equals(locked.getStatus());
                         });
         final View actual;
         try {
             actual =
-                    dispatch
-                            ? core().pay(
-                                            json.readValue(
-                                                            intent.getRequestSnapshot(),
-                                                            PayFrozen.class)
-                                                    .command())
-                            : core().queryPayment(identity(batch), frozen.root());
+                    confirmed
+                            ? core().queryPayment(identity(batch), frozen.root())
+                            : core().pay(
+                                    json.readValue(intent.getRequestSnapshot(), PayFrozen.class)
+                                            .command());
         } catch (RuntimeException unknown) {
             LOG.warn("[food] 结帐单 {} 发起付款没有结果，记为未知：{}", source.getSettlementNo(), unknown.toString(), unknown);
             transaction(

@@ -254,7 +254,7 @@ near-pay 已上线 G6（按 outOrderNo 查单）、G7（回带 platformProduct�
 | 文件 | 动作 | 对应 |
 |---|---|---|
 | `pay/pay-api/.../client/AcquiringOrderApi.java` | 修改 | 新增 `query`（`OrderQuery` 二选一，空字段不发）；`OrderView`、`AttemptView` 加 `platformProduct` |
-| `shop-gateway/.../payclient/port/AcquiringPaymentPort.java` | 新增 | `OrdinaryPaymentPort` 的 v2 实现：`success / query / refresh / queryChannel` 都按订单号查；`open` 不支持（美业见 #77） |
+| `shop-gateway/.../payclient/port/AcquiringPaymentPort.java` | 新增 | `OrdinaryPaymentPort` 的 v2 实现：`success / query / refresh / queryChannel` 都按订单号查；`open` 起初不支持，2026-12-22 随行业单接入补上，见 [TDD-餐饮先付接收单v2](TDD-餐饮先付接收单v2.md) |
 | `RemoteOrdinaryPaymentPort` | 修改 | 加 `mode=legacy`（缺省）条件 |
 | `shop-gateway/.../paybridge/OrderPaymentResultService.java`、`impl/OrderPaymentResultServiceImpl.java` | 新增 | 推送处理 |
 | `shop-app/.../portal/internal/InternalOrderPaymentResultController.java` | 新增 | `POST /internal/payment-results/orders`，复用 `PaymentCollectionSecurity` 验签 |

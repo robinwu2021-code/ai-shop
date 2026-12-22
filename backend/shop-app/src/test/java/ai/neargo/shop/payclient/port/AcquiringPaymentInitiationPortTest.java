@@ -42,7 +42,7 @@ class AcquiringPaymentInitiationPortTest {
     private final AcquiringOrderApi api = mock(AcquiringOrderApi.class);
     private final PaySourceLinkApi links = mock(PaySourceLinkApi.class);
     private final AcquiringPaymentInitiationPort port = new AcquiringPaymentInitiationPort(
-            api, links, "MAIN", Map.of("MALL", "cred"), CLOCK, Duration.ofMinutes(30));
+            api, links, "MAIN", Map.of("MALL", "cred"), CLOCK, Duration.ofMinutes(30), "PAY_GROUP");
 
     private static SettlePort.PaymentOpen open(long amount, String currency) {
         var route = new PaymentRoute("E1", "ST1", null, "NEWEBPAY_CARD_ONETIME", null, null, null);

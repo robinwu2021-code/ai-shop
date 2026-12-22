@@ -169,7 +169,7 @@
 
 | 事项 | 影响 | 谁来做 |
 |---|---|---|
-| .81 用 `shop.pay.acquiring.mode=v2`，这种接法发起行业单付款时直接报不支持（`AcquiringPaymentPort#open`） | 顾客扫码自己付会失败；店员当面收款不受影响 | 支付模块，另立任务 |
+| `shop.pay.acquiring.mode=v2` 下行业单线上付款 | 代码已补（[TDD-餐饮先付接收单v2](TDD-餐饮先付接收单v2.md)）；部署并配好那份文档 §2 的几项之前，.81 上顾客扫码自己付仍会失败 | 打开前按清单配置，再用真实渠道验一笔 |
 | 库存服务给本店开的能力只有 `RESERVATION`，缺 `PRODUCTION`（`deploy/ume/inventory-svc-shop/profile-shop.json`、`03-onboard-81.sh`） | 带配方的菜，先吃后付时下不了单（10403） | 部署时加，要你批准 |
 | 门店要先开通至少一个收款通道 | 没有就不能先付（40190） | 门店 |
 | 先付单只扣成品库存，不按配方扣原料（记为 `BLOCKED` / `FINISHED_SKU_STOCK_PLAN`） | 先付店的原料库存不会减少 | 要你决定 |
