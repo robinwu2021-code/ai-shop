@@ -9,5 +9,5 @@ export const customerHttp: CustomerApi = {
   opsChainStores: chainNo => client.get("/ops/chain/stores", { chainNo }),
   opsBrands: q => client.get("/ops/brands", q),
   platformMembers: q => client.get("/ops/customers/members", q),
-  platformMember: personNo => client.get(`/ops/customers/members/${encodeURIComponent(personNo)}`),
+  platformMember: personNo => client.get("/ops/customers/member", { personNo }),
 };

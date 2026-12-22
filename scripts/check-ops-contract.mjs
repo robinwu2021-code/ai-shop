@@ -25,6 +25,7 @@
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { realEndpoint } from "./lib/noid-paths.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LIST = join(ROOT, "ops-web", "known-mock-endpoints.txt");
@@ -106,7 +107,8 @@ function opsCalls() {
     const RE = /client\.(get|post|put|delete)(?:<[^()]*>)?\(\s*(?:`([^`]*)`|"([^"]*)")/g;
     for (const m of src.matchAll(RE)) {
       for (const p of expand(m[2] ?? m[3])) {
-        out.push({ file: f, key: `${m[1].toUpperCase()} ${shape(p)}` });
+        const real = realEndpoint(m[1], p);
+        out.push({ file: f, key: `${real.method} ${shape(real.path)}` });
       }
     }
   }

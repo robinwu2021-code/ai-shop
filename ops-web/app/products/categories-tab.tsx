@@ -48,7 +48,7 @@ const EMPTY: Form = { name: "", i18nEn: "", parentNo: "", template: "STANDARD", 
 const TEMPLATES = ["STANDARD", "FRESH", "SERVICE", "VOUCHER", "VIRTUAL"] as const;
 
 /**
- * @param canEditSpec 类目上的「规格」抽屉保存走 POST /ops/category-specs/{no}，后端判 product:spec:update，
+ * @param canEditSpec 类目上的「规格」抽屉保存走 POST /ops/category-spec，后端判 product:spec:update，
  *   与类目本身的 category:update 分开传，免得「能改类目」的人点进去保存 403、「能改规格」的人反而只读
  */
 export function CategoriesTab({ c, canEdit, canEditSpec }: { c: ProductsCopy; canEdit: boolean; canEditSpec: boolean }) {

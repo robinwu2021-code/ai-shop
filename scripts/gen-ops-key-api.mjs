@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { buildMatrix, codeFor, permissionAlternatives } from "./gen-perm-endpoint-matrix.mjs";
+import { realEndpoint } from "./lib/noid-paths.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = (file) => readFileSync(root + file, "utf8");
@@ -24,6 +25,22 @@ const enumString = (...values) => ({ ...string, enum: values });
 const ref = (schema) => ({ $ref: `#/components/schemas/${schema}` });
 const json = (schema) => ({ "application/json": { schema } });
 const pathParam = (name, schema = string) => ({ name, in: "path", required: true, schema });
+/*
+ * 准入表按控制器的现有路径登记，而运营端契约写的是固定 URL：按改写后的现有端点索引，
+ * 路径上的编号从模板补回 —— 密钥调用方直接调控制器路径，不能少了这个参数。
+ */
+const donorOperations = new Map();
+for (const [path, item] of Object.entries(donor.paths)) {
+  for (const [method, operation] of Object.entries(item)) {
+    const real = realEndpoint(method, path);
+    const { requestBody, ...rest } = operation;
+    donorOperations.set(`${real.method} ${real.path}`, real.path === path ? operation : {
+      ...rest,
+      parameters: [...real.path.matchAll(/\{(\w+)\}/g)].map(([, name]) => pathParam(name)),
+      ...(requestBody ? { requestBody } : {}),
+    });
+  }
+}
 const queryParam = (name, schema = string) => ({ name, in: "query", schema });
 const body = (schema, required = true) => ({ required, content: json(schema) });
 const response = (schema) => ({
@@ -183,7 +200,7 @@ for (const signature of [...keyRoutes.keys(), ...Object.keys(sessionOperations)]
     throw new Error(`Unknown or missing permission: ${signature}`);
   }
   const name = moduleOf(path);
-  const operation = sessionOperations[signature] ?? donor.paths[path]?.[method.toLowerCase()];
+  const operation = sessionOperations[signature] ?? donorOperations.get(signature);
   if (!operation) throw new Error(`Missing operation schema: ${signature}`);
   const { description, ...contract } = operation;
   const overridesForOperation = overrides[signature];

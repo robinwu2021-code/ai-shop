@@ -24,6 +24,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { realEndpoint } from "../../../scripts/lib/noid-paths.mjs";
 
 const ROOT = join(import.meta.dirname, "../../..");
 const sourceCache = new Map<string, string>();
@@ -46,7 +47,9 @@ function methodPaths(): Record<string, string> {
       /(\w+):\s*\([^)]*\)\s*=>\s*client\.(get|post|put)\(\s*`?["'`]([^"'`$]+)/g,
     )) {
       // 只收静态路径；带模板变量的（`/ops/x/${no}`）在 $ 处被截断，跳过
-      if (!m[3]!.includes("$")) out[m[1]!] = `${m[2]!.toUpperCase()} ${m[3]!}`;
+      if (m[3]!.includes("$")) continue;
+      const real = realEndpoint(m[2]!, m[3]!);
+      out[m[1]!] = `${real.method} ${real.path}`;
     }
   }
   return out;

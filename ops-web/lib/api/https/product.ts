@@ -37,8 +37,8 @@ export const productHttp: ProductApi = {
   saveProductPolicy: (v) => client.post("/ops/product/policy", v),
   listGoodsAuditQueue: (q) => client.get("/ops/goods/audit-queue", q),
   auditGoods: (goodsNo, approved, reason) =>
-    client.post(`/ops/goods/${goodsNo}/audit`, { approved, reason }),
-  goodsDraftPreview: (goodsNo) => client.get(`/ops/goods/${goodsNo}/draft-preview`),
+    client.post("/ops/goods/audit", { goodsNo, approved, reason }),
+  goodsDraftPreview: (goodsNo) => client.get("/ops/goods/draft-preview", { goodsNo }),
 
   /**
    * 后端 `/ops/categories` 是 `{records,total,page,size}`。
@@ -59,15 +59,15 @@ export const productHttp: ProductApi = {
   listTopics: (q) => client.get("/ops/topics", q),
   saveTopic: (v) => client.post("/ops/topics", v),
   setTopicArchived: (topicNo, archived) =>
-    client.post(`/ops/topics/${topicNo}/archived`, { archived }),
-  listTopicGoods: (topicNo, q) => client.get(`/ops/topics/${topicNo}/goods`, q),
-  setTopicGoods: (topicNo, goodsNos) => client.post(`/ops/topics/${topicNo}/goods`, { goodsNos }),
-  archiveSpuStd: (no) => client.post(`/ops/spu-std/${no}/archive`),
-  unarchiveSpuStd: (no) => client.post(`/ops/spu-std/${no}/unarchive`),
+    client.post("/ops/topic/archived", { topicNo, archived }),
+  listTopicGoods: (topicNo, q) => client.get("/ops/topic/goods", { ...q, topicNo }),
+  setTopicGoods: (topicNo, goodsNos) => client.post("/ops/topic/goods", { topicNo, goodsNos }),
+  archiveSpuStd: (no) => client.post("/ops/spu-std/archive", { stdNo: no }),
+  unarchiveSpuStd: (no) => client.post("/ops/spu-std/unarchive", { stdNo: no }),
   bulkSpuStdStatus: (stdNos, status) => client.post("/ops/spu-std/bulk-status", { stdNos, status }),
 
-  archiveCategory: (no) => client.post(`/ops/categories/${no}/archive`),
-  unarchiveCategory: (no) => client.post(`/ops/categories/${no}/unarchive`),
+  archiveCategory: (no) => client.post("/ops/category/archive", { categoryNo: no }),
+  unarchiveCategory: (no) => client.post("/ops/category/unarchive", { categoryNo: no }),
 
   listGoods: (q) =>
     client.get<BackendGoodsPage>("/ops/goods", q).then((p) => ({
@@ -94,10 +94,10 @@ export const productHttp: ProductApi = {
       size: p.size,
     })),
 
-  getGoodsDetail: (goodsNo) => client.get(`/ops/goods/${goodsNo}`),
+  getGoodsDetail: (goodsNo) => client.get("/ops/goods/detail", { goodsNo }),
   // reason 进请求体，不进 query —— 它是处置的事实依据，会原样进商家 B 端，
   // 放 URL 里既进访问日志又有长度上限
-  forceOffGoods: (goodsNo, reason) => client.post(`/ops/goods/${goodsNo}/force-off`, { reason }),
+  forceOffGoods: (goodsNo, reason) => client.post("/ops/goods/force-off", { goodsNo, reason }),
 
   /*
    * sku 级动作 —— **已接真后端** `/ops/skus/**`（P-3.3，2026-08-13）。
@@ -109,9 +109,9 @@ export const productHttp: ProductApi = {
   listSkus: (q) =>
     client.get<BackendSkuPage>("/ops/skus", q).then((p) => ({ ...p, records: p.records.map(toSku) })),
   auditSku: (no, pass, reason) =>
-    client.post<BackendSku>(`/ops/skus/${no}/audit`, { pass, reason }).then(toSku),
+    client.post<BackendSku>("/ops/skus/audit", { skuNo: no, pass, reason }).then(toSku),
   forceOffSku: (no, reason) =>
-    client.post<BackendSku>(`/ops/skus/${no}/force-off`, { reason }).then(toSku),
+    client.post<BackendSku>("/ops/skus/force-off", { skuNo: no, reason }).then(toSku),
   // arriveAt 不传 = 不改（后端语义）——「不改」与「清空」必须分开，
   // 否则只改额度的那次提交会把到货时间抹掉，而「截单必须早于到货」正是靠它成立。
   //
@@ -120,7 +120,7 @@ export const productHttp: ProductApi = {
   // 夹在中间会让它认不出来 —— 后果不是报错，是**生成的 OpenAPI 里整条端点消失**，
   // 而后端照着那份规格写就会漏掉这个接口。
   setSkuPresale: (no, presaleQuota, cutoffAt, arriveAt) =>
-    client.post<BackendSku>(`/ops/skus/${no}/presale`, { presaleQuota, cutoffAt, arriveAt }).then(toSku),
+    client.post<BackendSku>("/ops/skus/presale", { skuNo: no, presaleQuota, cutoffAt, arriveAt }).then(toSku),
   listOversellSkus: () => client.get<BackendSku[]>("/ops/skus/oversell").then((rows) => rows.map(toSku)),
 
   // ── 规格模板（P-3.4 / E27）
@@ -128,28 +128,28 @@ export const productHttp: ProductApi = {
     client.get<Page<BackendSpecTemplate>>("/ops/spec-templates", q)
       .then((p) => ({ ...p, records: p.records.map(toSpecTemplate) })),
   categoryArchiveImpact: (no) =>
-    client.get<CategoryArchiveImpact>(`/ops/categories/${no}/archive-impact`),
+    client.get<CategoryArchiveImpact>("/ops/category/archive-impact", { categoryNo: no }),
   listCategorySpecs: () => client.get<CategorySpec[]>("/ops/category-specs"),
   listCategoryPayModes: () => client.get<CategoryPayMode[]>("/ops/category-pay-modes"),
   saveCategoryPayMode: (categoryNo, offlineAllowed) =>
-    client.post<CategoryPayMode[]>(`/ops/category-pay-modes/${categoryNo}`, { offlineAllowed }),
+    client.post<CategoryPayMode[]>("/ops/category-pay-mode", { categoryNo, offlineAllowed }),
 
   // ── 规格库（V195）
   listSpecDims: (q) => client.get<SpecDim[]>("/ops/spec-dims", q),
   saveSpecDim: (v) => client.post<SpecDim>("/ops/spec-dims", v),
-  archiveSpecDim: (no) => client.post<SpecDim>(`/ops/spec-dims/${no}/archive`),
-  unarchiveSpecDim: (no) => client.post<SpecDim>(`/ops/spec-dims/${no}/unarchive`),
+  archiveSpecDim: (no) => client.post<SpecDim>("/ops/spec-dim/archive", { dimNo: no }),
+  unarchiveSpecDim: (no) => client.post<SpecDim>("/ops/spec-dim/unarchive", { dimNo: no }),
   saveSpecValue: (v) => client.post<SpecValue>("/ops/spec-values", v),
-  archiveSpecValue: (no) => client.post<SpecValue>(`/ops/spec-values/${no}/archive`),
-  unarchiveSpecValue: (no) => client.post<SpecValue>(`/ops/spec-values/${no}/unarchive`),
-  promoteSpecValue: (no) => client.post<SpecValue>(`/ops/spec-values/${no}/promote`),
+  archiveSpecValue: (no) => client.post<SpecValue>("/ops/spec-value/archive", { valueNo: no }),
+  unarchiveSpecValue: (no) => client.post<SpecValue>("/ops/spec-value/unarchive", { valueNo: no }),
+  promoteSpecValue: (no) => client.post<SpecValue>("/ops/spec-value/promote", { valueNo: no }),
   saveCategorySpecs: (categoryNo, bindings) =>
-    client.post<CategorySpec[]>(`/ops/category-specs/${categoryNo}`, bindings),
+    client.post<CategorySpec[]>("/ops/category-spec", bindings, { categoryNo }),
   saveSpecTemplate: (v) => client.post<BackendSpecTemplate>("/ops/spec-templates", v).then(toSpecTemplate),
   archiveSpecTemplate: (no) =>
-    client.post<BackendSpecTemplate>(`/ops/spec-templates/${no}/archive`).then(toSpecTemplate),
+    client.post<BackendSpecTemplate>("/ops/spec-template/archive", { templateNo: no }).then(toSpecTemplate),
   unarchiveSpecTemplate: (no) =>
-    client.post<BackendSpecTemplate>(`/ops/spec-templates/${no}/unarchive`).then(toSpecTemplate),
+    client.post<BackendSpecTemplate>("/ops/spec-template/unarchive", { templateNo: no }).then(toSpecTemplate),
 };
 
 /** `GET /ops/skus` 的原样返回形状（`OpsSkuDetailVO`，见后端 product/dto）。 */

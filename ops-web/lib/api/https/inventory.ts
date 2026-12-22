@@ -18,7 +18,7 @@ export const inventoryHttp: InventoryApi = {
     client.post<InvRepairResult>("/ops/inventory/repair-projection",
       { apply: v.apply ?? false, limit: v.limit ?? 100 }),
   markStockDoubt: ({ entityNo, detail }) =>
-    client.post(`/ops/merchant/${encodeURIComponent(entityNo)}/stock-doubt`, { detail }),
+    client.post("/ops/merchant/stock-doubt", { entityNo, detail }),
 
   listInvBalances: (q) =>
     client.get<InvBalanceRow[]>("/ops/inventory/balances", {
@@ -43,5 +43,5 @@ export const inventoryHttp: InventoryApi = {
     client.post<InvCredentialIssued>("/ops/inventory/credentials", body),
 
   revokeInvCredential: (credentialId) =>
-    client.post<void>(`/ops/inventory/credentials/${credentialId}/revoke`),
+    client.post<void>("/ops/inventory/credential/revoke", { credentialId }),
 };

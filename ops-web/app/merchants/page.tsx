@@ -319,7 +319,7 @@ function MerchantsInner() {
                 （能不能做生意），不是审核状态（这次申请审到哪了）。
                 后端刻意分成两张表：一家已在正常经营、又提交了第二张执照的商家，
                 在合成一个字段的模型里 status 该填什么无解，而「一人多主体」是常见情形。
-                审核动作请到「入驻申请」页操作（/ops/merchant/apply/{no}/audit）。
+                审核动作请到「入驻申请」页操作（/ops/merchant/apply/audit）。
               */}
               {current.status === "ACTIVE" && canVerify && (
                 <Button

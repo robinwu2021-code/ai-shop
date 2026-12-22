@@ -152,7 +152,7 @@ function ProductsInner() {
     onSuccess: () => { invalidate(); setCurrent(null); setActiveSkuNo(null); setReason(""); notify.success(c.toastForcedOff); },
   });
   /*
-   * goods 级强制下架 —— **已接真后端** `POST /ops/goods/{goodsNo}/force-off`。
+   * goods 级强制下架 —— **已接真后端** `POST /ops/goods/force-off`。
    *
    * 与上面那个 sku 级的 forceOff 的差别**不在作用范围**（两者都作用于整件商品，
    * 后端把 skuNo 解析到父商品再执行），而在**撤不撤过审**：

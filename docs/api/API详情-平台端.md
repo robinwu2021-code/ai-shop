@@ -24,6 +24,78 @@
 
 ### aftersale
 
+#### POST `/ops/after-sale/decide`
+
+平台介入裁决（`ARBITRATING` 的唯一出口）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `afterSaleNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`AfterSale`](#aftersale)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `refundExecution` | [`RefundExecutionProgress`](#refundexecutionprogress) \| `null` | 否 | 原资金执行与独立资源恢复进度。 |
+| `afterSaleNo` | `string` | 是 | 售后单号 |
+| `subOrderNo` | `string` | 是 | 关联的子订单 |
+| `orderNo` | `string` | 是 | 关联的主订单 |
+| `merchantNo` | `string` | 是 | 涉事商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `buyerNickname` | `string` | 是 | 申请人昵称 |
+| `type` | [`AfterSaleType`](#aftersaletype) | 是 | 售后类型：仅退款 / 退货退款 / 换货 |
+| `status` | [`AfterSaleStatus`](#aftersalestatus) | 是 | 售后单状态。允许的流转见 `AFTERSALE_TRANSITIONS` |
+| `refundMinor` | `number` | 是 | 申请退款金额（分）。裁决只决定退不退，不改这个数 |
+| `reason` | `string` | 是 | 用户填写的售后原因 |
+| `images` | `string`\[\] | 是 | 举证材料（照片） |
+| `liability` | [`Liability`](#liability) | 否 | 裁定的责任方。平台介入后才有值 |
+| `share` | [`LiabilityShare`](#liabilityshare) | 否 | 赔付出资比例。**仅 finance 域 mock 队列使用**，真实后端未接（见上方说明） |
+| `verdict` | `string` | 否 | 裁决说明：用户与商家都会看到 |
+| `refundSplitPending` | `boolean` | 否 | E4 退款回退分账待办：finance 域「退款回退分账」mock 队列专用字段， 真实后端未接（见上方说明），售后本身的裁决流程不读写它。 |
+| `createdAt` | `string` | 是 | 售后发起时间 |
+
+
+#### POST `/ops/after-sale/recover`
+
+仅恢复原执行，不确认资金成功、不新建退款
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `afterSaleNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`AfterSale`](#aftersale)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `refundExecution` | [`RefundExecutionProgress`](#refundexecutionprogress) \| `null` | 否 | 原资金执行与独立资源恢复进度。 |
+| `afterSaleNo` | `string` | 是 | 售后单号 |
+| `subOrderNo` | `string` | 是 | 关联的子订单 |
+| `orderNo` | `string` | 是 | 关联的主订单 |
+| `merchantNo` | `string` | 是 | 涉事商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `buyerNickname` | `string` | 是 | 申请人昵称 |
+| `type` | [`AfterSaleType`](#aftersaletype) | 是 | 售后类型：仅退款 / 退货退款 / 换货 |
+| `status` | [`AfterSaleStatus`](#aftersalestatus) | 是 | 售后单状态。允许的流转见 `AFTERSALE_TRANSITIONS` |
+| `refundMinor` | `number` | 是 | 申请退款金额（分）。裁决只决定退不退，不改这个数 |
+| `reason` | `string` | 是 | 用户填写的售后原因 |
+| `images` | `string`\[\] | 是 | 举证材料（照片） |
+| `liability` | [`Liability`](#liability) | 否 | 裁定的责任方。平台介入后才有值 |
+| `share` | [`LiabilityShare`](#liabilityshare) | 否 | 赔付出资比例。**仅 finance 域 mock 队列使用**，真实后端未接（见上方说明） |
+| `verdict` | `string` | 否 | 裁决说明：用户与商家都会看到 |
+| `refundSplitPending` | `boolean` | 否 | E4 退款回退分账待办：finance 域「退款回退分账」mock 队列专用字段， 真实后端未接（见上方说明），售后本身的裁决流程不读写它。 |
+| `createdAt` | `string` | 是 | 售后发起时间 |
+
+
 #### GET `/ops/after-sales`
 
 listAfterSales
@@ -42,82 +114,6 @@ listAfterSales
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/after-sales/{afterSaleNo}/decide`
-
-平台介入裁决（`ARBITRATING` 的唯一出口）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `afterSaleNo` | path | `string` | 是 | 售后单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`AfterSale`](#aftersale)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `refundExecution` | [`RefundExecutionProgress`](#refundexecutionprogress) \| `null` | 否 | 原资金执行与独立资源恢复进度。 |
-| `afterSaleNo` | `string` | 是 | 售后单号 |
-| `subOrderNo` | `string` | 是 | 关联的子订单 |
-| `orderNo` | `string` | 是 | 关联的主订单 |
-| `merchantNo` | `string` | 是 | 涉事商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `buyerNickname` | `string` | 是 | 申请人昵称 |
-| `type` | [`AfterSaleType`](#aftersaletype) | 是 | 售后类型：仅退款 / 退货退款 / 换货 |
-| `status` | [`AfterSaleStatus`](#aftersalestatus) | 是 | 售后单状态。允许的流转见 `AFTERSALE_TRANSITIONS` |
-| `refundMinor` | `number` | 是 | 申请退款金额（分）。裁决只决定退不退，不改这个数 |
-| `reason` | `string` | 是 | 用户填写的售后原因 |
-| `images` | `string`\[\] | 是 | 举证材料（照片） |
-| `liability` | [`Liability`](#liability) | 否 | 裁定的责任方。平台介入后才有值 |
-| `share` | [`LiabilityShare`](#liabilityshare) | 否 | 赔付出资比例。**仅 finance 域 mock 队列使用**，真实后端未接（见上方说明） |
-| `verdict` | `string` | 否 | 裁决说明：用户与商家都会看到 |
-| `refundSplitPending` | `boolean` | 否 | E4 退款回退分账待办：finance 域「退款回退分账」mock 队列专用字段， 真实后端未接（见上方说明），售后本身的裁决流程不读写它。 |
-| `createdAt` | `string` | 是 | 售后发起时间 |
-
-
-#### POST `/ops/after-sales/{afterSaleNo}/recover`
-
-仅恢复原执行，不确认资金成功、不新建退款
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `afterSaleNo` | path | `string` | 是 | 售后单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`AfterSale`](#aftersale)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `refundExecution` | [`RefundExecutionProgress`](#refundexecutionprogress) \| `null` | 否 | 原资金执行与独立资源恢复进度。 |
-| `afterSaleNo` | `string` | 是 | 售后单号 |
-| `subOrderNo` | `string` | 是 | 关联的子订单 |
-| `orderNo` | `string` | 是 | 关联的主订单 |
-| `merchantNo` | `string` | 是 | 涉事商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `buyerNickname` | `string` | 是 | 申请人昵称 |
-| `type` | [`AfterSaleType`](#aftersaletype) | 是 | 售后类型：仅退款 / 退货退款 / 换货 |
-| `status` | [`AfterSaleStatus`](#aftersalestatus) | 是 | 售后单状态。允许的流转见 `AFTERSALE_TRANSITIONS` |
-| `refundMinor` | `number` | 是 | 申请退款金额（分）。裁决只决定退不退，不改这个数 |
-| `reason` | `string` | 是 | 用户填写的售后原因 |
-| `images` | `string`\[\] | 是 | 举证材料（照片） |
-| `liability` | [`Liability`](#liability) | 否 | 裁定的责任方。平台介入后才有值 |
-| `share` | [`LiabilityShare`](#liabilityshare) | 否 | 赔付出资比例。**仅 finance 域 mock 队列使用**，真实后端未接（见上方说明） |
-| `verdict` | `string` | 否 | 裁决说明：用户与商家都会看到 |
-| `refundSplitPending` | `boolean` | 否 | E4 退款回退分账待办：finance 域「退款回退分账」mock 队列专用字段， 真实后端未接（见上方说明），售后本身的裁决流程不读写它。 |
-| `createdAt` | `string` | 是 | 售后发起时间 |
 
 
 #### GET `/ops/after-sales/fast-refund-rule`
@@ -230,17 +226,15 @@ _无字段_
 | `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
 
 
-#### PUT `/ops/biz-mall/categories/{code}`
+#### POST `/ops/biz-mall/category/update`
 
 改分类：上级 / 名称 / 图标 / 排序 / 启停 */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `code` | path | `string` | 是 | 取货码 / 核销码 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `categoryCode` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -279,6 +273,442 @@ offlineCollectors
 类型：`object`
 
 
+#### GET `/ops/biz-mall/offline/order/action`
+
+Read the durable original outcome without replaying the command. */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+| `actionNo` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/biz-mall/offline/order/cash-receipts`
+
+mallCashReceipts
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`CashReceipt`](#cashreceipt)\[\]
+
+
+#### POST `/ops/biz-mall/offline/order/cash-refund/payout`
+
+payoutMallCashRefund
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+| `refundNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`CashRefund`](#cashrefund)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
+| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
+| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
+| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
+| `reason` | `string` | 是 | 原始退款申请理由。 |
+| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
+| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
+
+`actions[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
+| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
+| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
+
+
+#### POST `/ops/biz-mall/offline/order/cash-refund/recover`
+
+recoverMallCashRefund
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+| `refundNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`CashRefund`](#cashrefund)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
+| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
+| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
+| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
+| `reason` | `string` | 是 | 原始退款申请理由。 |
+| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
+| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
+
+`actions[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
+| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
+| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
+
+
+#### GET `/ops/biz-mall/offline/order/cash-refunds`
+
+mallCashRefunds
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`CashRefund`](#cashrefund)\[\]
+
+
+#### POST `/ops/biz-mall/offline/order/cash-refunds`
+
+requestMallCashRefund
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`CashRefund`](#cashrefund)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
+| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
+| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
+| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
+| `reason` | `string` | 是 | 原始退款申请理由。 |
+| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
+| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
+
+`actions[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
+| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
+| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
+
+
+#### POST `/ops/biz-mall/offline/order/claim/decline`
+
+拒绝申报：不等于无款，不释放占用 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+| `claimNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallOfflineClaimView`](#mallofflineclaimview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `claimNo` | `string` | 是 | 申报号 |
+| `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
+| `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
+| `declaredPaidAt` | `string` | 是 | 申报的付款时间 |
+| `submittedAt` | `string` | 是 | 提交时间 |
+| `bankReference` | `string` | 是 | 买家填的转账备注 / 流水号 —— 拿去银行流水里找这笔钱，**不是**到账证据 |
+| `evidenceKeys` | `string`\[\] | 是 | 买家上传的转账凭证（BUYER_RECEIPT）资产键；按键取 5 分钟签名地址查看 |
+
+
+#### GET `/ops/biz-mall/offline/order/claims`
+
+某订单的买家申报 */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`MallOfflineClaimView`](#mallofflineclaimview)\[\]
+
+
+#### POST `/ops/biz-mall/offline/order/confirmations`
+
+confirmOfflinePayment
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallOfflineActionView`](#mallofflineactionview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 动作号 |
+| `status` | [`MallOfflineActionStatus`](#mallofflineactionstatus) | 是 | 结果 |
+| `paymentNo` | `string,null` | 是 | 产生的支付号 |
+
+
+#### POST `/ops/biz-mall/offline/order/evidence`
+
+预留一个运营凭证资产键 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallOfflineEvidenceTicket`](#mallofflineevidenceticket)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `assetKey` | `string` | 是 | 资产键 |
+| `purpose` | `string` | 是 | 用途 |
+
+
+#### POST `/ops/biz-mall/offline/order/evidence/content`
+
+上传凭证字节（image/jpeg 或 image/png，≤10MB
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`MallOfflineEvidenceUploaded`](#mallofflineevidenceuploaded)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `assetKey` | `string` | 是 | 资产键 |
+
+
+#### GET `/ops/biz-mall/offline/order/evidence/url`
+
+读凭证（5 分钟签名地址） */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`MallOfflineSignedRead`](#mallofflinesignedread)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `url` | `string` | 是 | 地址 |
+
+
+#### POST `/ops/biz-mall/offline/order/instructions`
+
+代客发出付款指引（幂等） */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallOfflineInstructionsView`](#mallofflineinstructionsview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 收款方式；省略时按当前银行转账兼容规则处理 |
+| `platformMerchantNo` | `string` | 是 | Immutable receiver frozen with this order. |
+| `orderNo` | `string` | 是 | 订单号 |
+| `payable` | [`MallMoney`](#mallmoney) | 是 | 应付 |
+| `paymentDueAt` | `string` | 是 | 付款截止 |
+| `profileNo` | `string` | 是 | 档案号 |
+| `profileVersion` | `number` | 是 | 档案版本 |
+| `instructions` | [`Record<string,string>`](#recordstringstring) | 是 | 指引内容 |
+
+
+#### GET `/ops/biz-mall/offline/order/instructions`
+
+读已发出的指引
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`MallOfflineInstructionsView`](#mallofflineinstructionsview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 收款方式；省略时按当前银行转账兼容规则处理 |
+| `platformMerchantNo` | `string` | 是 | Immutable receiver frozen with this order. |
+| `orderNo` | `string` | 是 | 订单号 |
+| `payable` | [`MallMoney`](#mallmoney) | 是 | 应付 |
+| `paymentDueAt` | `string` | 是 | 付款截止 |
+| `profileNo` | `string` | 是 | 档案号 |
+| `profileVersion` | `number` | 是 | 档案版本 |
+| `instructions` | [`Record<string,string>`](#recordstringstring) | 是 | 指引内容 |
+
+
+#### GET `/ops/biz-mall/offline/order/receipt-documentation`
+
+offlineReceiptDocumentation
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/biz-mall/offline/order/receipt-documentation`
+
+supplementOfflineReceipt
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallOfflineActionView`](#mallofflineactionview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 动作号 |
+| `status` | [`MallOfflineActionStatus`](#mallofflineactionstatus) | 是 | 结果 |
+| `paymentNo` | `string,null` | 是 | 产生的支付号 |
+
+
+#### POST `/ops/biz-mall/offline/order/recover`
+
+Recover the original offline order workflow without replaying bank/release commands. */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/biz-mall/offline/order/refund/payouts`
+
+线下退款实际出款确认 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+| `refundNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallRefundView`](#mallrefundview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `hardware` | `object`（见下） \| `null` | 否 | 本次退款涉及的硬件订单组件及数量 |
+| `sourcePeriodNos` | `string`\[\] | 否 | 本次退款涉及的已交付权益周期编号 |
+| `refundNo` | `string` | 否 | 退款号 |
+| `orderNo` | `string` | 否 | 订单号 |
+| `status` | [`MallAsyncStatus`](#mallasyncstatus) | 否 | 资金动作状态 |
+| `cashAmount` | [`MallMoney`](#mallmoney) | 否 | 现金退款 |
+| `restoredCredit` | [`MallMoney`](#mallmoney) | 否 | 恢复的抵扣余额 |
+| `reviewStatus` | `string,null` | 否 | 审核状态（REQUESTED / APPROVED / DECLINED） |
+| `requestDigest` | `string,null` | 否 | 买家原始请求摘要 |
+| `reviewQuoteNo` | `string,null` | 否 | 绑定的审核报价 |
+
+
+#### POST `/ops/biz-mall/offline/order/voids`
+
+对账作废：之后来款仍入账并走退款 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallOfflineActionView`](#mallofflineactionview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 动作号 |
+| `status` | [`MallOfflineActionStatus`](#mallofflineactionstatus) | 是 | 结果 |
+| `paymentNo` | `string,null` | 是 | 产生的支付号 |
+
+
 #### POST `/ops/biz-mall/offline/orders`
 
 代客下单 */
@@ -299,464 +729,6 @@ _无字段_
 | `payable` | [`MallMoney`](#mallmoney) | 否 | 应付 |
 | `components` | [`MallQuoteComponent`](#mallquotecomponent)\[\] | 否 | 组件 |
 | `createdAt` | `string` | 否 | 创建时间 |
-
-
-#### GET `/ops/biz-mall/offline/orders/{order}/cash-receipts`
-
-mallCashReceipts
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `order` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`CashReceipt`](#cashreceipt)\[\]
-
-
-#### GET `/ops/biz-mall/offline/orders/{order}/cash-refunds`
-
-mallCashRefunds
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `order` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`CashRefund`](#cashrefund)\[\]
-
-
-#### POST `/ops/biz-mall/offline/orders/{order}/cash-refunds`
-
-requestMallCashRefund
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `order` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`CashRefund`](#cashrefund)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
-| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
-| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
-| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
-| `reason` | `string` | 是 | 原始退款申请理由。 |
-| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
-| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
-
-`actions[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
-| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
-| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
-
-
-#### POST `/ops/biz-mall/offline/orders/{order}/cash-refunds/{refund}/payout`
-
-payoutMallCashRefund
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `order` | path | `string` | 是 | — |
-| `refund` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`CashRefund`](#cashrefund)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
-| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
-| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
-| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
-| `reason` | `string` | 是 | 原始退款申请理由。 |
-| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
-| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
-
-`actions[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
-| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
-| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
-
-
-#### POST `/ops/biz-mall/offline/orders/{order}/cash-refunds/{refund}/recover`
-
-recoverMallCashRefund
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `order` | path | `string` | 是 | — |
-| `refund` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`CashRefund`](#cashrefund)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
-| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
-| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
-| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
-| `reason` | `string` | 是 | 原始退款申请理由。 |
-| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
-| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
-
-`actions[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
-| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
-| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
-
-
-#### GET `/ops/biz-mall/offline/orders/{order}/receipt-documentation`
-
-offlineReceiptDocumentation
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `order` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/biz-mall/offline/orders/{order}/receipt-documentation`
-
-supplementOfflineReceipt
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `order` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallOfflineActionView`](#mallofflineactionview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 动作号 |
-| `status` | [`MallOfflineActionStatus`](#mallofflineactionstatus) | 是 | 结果 |
-| `paymentNo` | `string,null` | 是 | 产生的支付号 |
-
-
-#### GET `/ops/biz-mall/offline/orders/{orderNo}/actions/{actionNo}`
-
-Read the durable original outcome without replaying the command. */
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-| `actionNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### GET `/ops/biz-mall/offline/orders/{orderNo}/claims`
-
-某订单的买家申报 */
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-**出参**（`data`）
-
-类型：[`MallOfflineClaimView`](#mallofflineclaimview)\[\]
-
-
-#### POST `/ops/biz-mall/offline/orders/{orderNo}/claims/{claimNo}/decline`
-
-拒绝申报：不等于无款，不释放占用 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-| `claimNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallOfflineClaimView`](#mallofflineclaimview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `claimNo` | `string` | 是 | 申报号 |
-| `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
-| `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
-| `declaredPaidAt` | `string` | 是 | 申报的付款时间 |
-| `submittedAt` | `string` | 是 | 提交时间 |
-| `bankReference` | `string` | 是 | 买家填的转账备注 / 流水号 —— 拿去银行流水里找这笔钱，**不是**到账证据 |
-| `evidenceKeys` | `string`\[\] | 是 | 买家上传的转账凭证（BUYER_RECEIPT）资产键；按键取 5 分钟签名地址查看 |
-
-
-#### POST `/ops/biz-mall/offline/orders/{orderNo}/confirmations`
-
-confirmOfflinePayment
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallOfflineActionView`](#mallofflineactionview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 动作号 |
-| `status` | [`MallOfflineActionStatus`](#mallofflineactionstatus) | 是 | 结果 |
-| `paymentNo` | `string,null` | 是 | 产生的支付号 |
-
-
-#### POST `/ops/biz-mall/offline/orders/{orderNo}/evidence`
-
-预留一个运营凭证资产键 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallOfflineEvidenceTicket`](#mallofflineevidenceticket)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `assetKey` | `string` | 是 | 资产键 |
-| `purpose` | `string` | 是 | 用途 |
-
-
-#### POST `/ops/biz-mall/offline/orders/{orderNo}/evidence/content`
-
-上传凭证字节（image/jpeg 或 image/png，≤10MB
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallOfflineEvidenceUploaded`](#mallofflineevidenceuploaded)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `assetKey` | `string` | 是 | 资产键 |
-
-
-#### GET `/ops/biz-mall/offline/orders/{orderNo}/evidence/url`
-
-读凭证（5 分钟签名地址） */
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-**出参**（`data`）
-
-类型：[`MallOfflineSignedRead`](#mallofflinesignedread)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `url` | `string` | 是 | 地址 |
-
-
-#### POST `/ops/biz-mall/offline/orders/{orderNo}/instructions`
-
-代客发出付款指引（幂等） */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallOfflineInstructionsView`](#mallofflineinstructionsview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 收款方式；省略时按当前银行转账兼容规则处理 |
-| `platformMerchantNo` | `string` | 是 | Immutable receiver frozen with this order. |
-| `orderNo` | `string` | 是 | 订单号 |
-| `payable` | [`MallMoney`](#mallmoney) | 是 | 应付 |
-| `paymentDueAt` | `string` | 是 | 付款截止 |
-| `profileNo` | `string` | 是 | 档案号 |
-| `profileVersion` | `number` | 是 | 档案版本 |
-| `instructions` | [`Record<string,string>`](#recordstringstring) | 是 | 指引内容 |
-
-
-#### GET `/ops/biz-mall/offline/orders/{orderNo}/instructions`
-
-读已发出的指引
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-**出参**（`data`）
-
-类型：[`MallOfflineInstructionsView`](#mallofflineinstructionsview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 收款方式；省略时按当前银行转账兼容规则处理 |
-| `platformMerchantNo` | `string` | 是 | Immutable receiver frozen with this order. |
-| `orderNo` | `string` | 是 | 订单号 |
-| `payable` | [`MallMoney`](#mallmoney) | 是 | 应付 |
-| `paymentDueAt` | `string` | 是 | 付款截止 |
-| `profileNo` | `string` | 是 | 档案号 |
-| `profileVersion` | `number` | 是 | 档案版本 |
-| `instructions` | [`Record<string,string>`](#recordstringstring) | 是 | 指引内容 |
-
-
-#### POST `/ops/biz-mall/offline/orders/{orderNo}/recover`
-
-Recover the original offline order workflow without replaying bank/release commands. */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/biz-mall/offline/orders/{orderNo}/refunds/{refundNo}/payouts`
-
-线下退款实际出款确认 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-| `refundNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallRefundView`](#mallrefundview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `hardware` | `object`（见下） \| `null` | 否 | 本次退款涉及的硬件订单组件及数量 |
-| `sourcePeriodNos` | `string`\[\] | 否 | 本次退款涉及的已交付权益周期编号 |
-| `refundNo` | `string` | 否 | 退款号 |
-| `orderNo` | `string` | 否 | 订单号 |
-| `status` | [`MallAsyncStatus`](#mallasyncstatus) | 否 | 资金动作状态 |
-| `cashAmount` | [`MallMoney`](#mallmoney) | 否 | 现金退款 |
-| `restoredCredit` | [`MallMoney`](#mallmoney) | 否 | 恢复的抵扣余额 |
-| `reviewStatus` | `string,null` | 否 | 审核状态（REQUESTED / APPROVED / DECLINED） |
-| `requestDigest` | `string,null` | 否 | 买家原始请求摘要 |
-| `reviewQuoteNo` | `string,null` | 否 | 绑定的审核报价 |
-
-
-#### POST `/ops/biz-mall/offline/orders/{orderNo}/voids`
-
-对账作废：之后来款仍入账并走退款 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallOfflineActionView`](#mallofflineactionview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 动作号 |
-| `status` | [`MallOfflineActionStatus`](#mallofflineactionstatus) | 是 | 结果 |
-| `paymentNo` | `string,null` | 是 | 产生的支付号 |
 
 
 #### GET `/ops/biz-mall/offline/profile`
@@ -823,6 +795,220 @@ _无字段_
 | `creditBreakdown` | [`MallQuoteCreditView`](#mallquotecreditview) \| `null` | 否 | 升级抵扣明细；普通报价为 null |
 
 
+#### GET `/ops/biz-mall/order`
+
+订单详情：paymentStatus / fulfillmentStatus / refundStatus 三维独立 */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`MallOrderDetailView`](#mallorderdetailview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `deliveredSources` | `object`（见下）\[\] | 否 | 订单已交付的权益周期、权益代码和状态 |
+| `hardwareItems` | `object`（见下）\[\] | 否 | 原订单的硬件组件、SKU 和数量 |
+| `summary` | [`MallOrderSummary`](#mallordersummary) | 否 | 概览与三维状态 |
+| `quote` | [`MallQuoteView`](#mallquoteview) | 否 | 冻结报价 |
+| `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 否 | 收货地址 |
+| `paymentAttempts` | [`MallPaymentAttempt`](#mallpaymentattempt)\[\] | 否 | 付款尝试 |
+| `shipments` | [`MallShipment`](#mallshipment)\[\] | 否 | 发货 |
+| `refunds` | [`MallRefundView`](#mallrefundview)\[\] | 否 | 退款 |
+
+`deliveredSources[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderComponentNo` | `string` | 是 | — |
+| `periodNo` | `string` | 是 | — |
+| `planVersionNo` | `string,null` | 否 | — |
+| `entitlementCodes` | `string`\[\] | 是 | — |
+| `lifecycle` | `string` | 是 | — |
+
+`hardwareItems[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderComponentNo` | `string` | 是 | — |
+| `hardwareSkuNo` | `string` | 是 | — |
+| `quantity` | `number` | 是 | — |
+
+
+#### POST `/ops/biz-mall/order/recover`
+
+重试履约：重跑一次结算 / 开通 / 到期处理（后端幂等）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallOrderDetailView`](#mallorderdetailview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `deliveredSources` | `object`（见下）\[\] | 否 | 订单已交付的权益周期、权益代码和状态 |
+| `hardwareItems` | `object`（见下）\[\] | 否 | 原订单的硬件组件、SKU 和数量 |
+| `summary` | [`MallOrderSummary`](#mallordersummary) | 否 | 概览与三维状态 |
+| `quote` | [`MallQuoteView`](#mallquoteview) | 否 | 冻结报价 |
+| `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 否 | 收货地址 |
+| `paymentAttempts` | [`MallPaymentAttempt`](#mallpaymentattempt)\[\] | 否 | 付款尝试 |
+| `shipments` | [`MallShipment`](#mallshipment)\[\] | 否 | 发货 |
+| `refunds` | [`MallRefundView`](#mallrefundview)\[\] | 否 | 退款 |
+
+`deliveredSources[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderComponentNo` | `string` | 是 | — |
+| `periodNo` | `string` | 是 | — |
+| `planVersionNo` | `string,null` | 否 | — |
+| `entitlementCodes` | `string`\[\] | 是 | — |
+| `lifecycle` | `string` | 是 | — |
+
+`hardwareItems[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderComponentNo` | `string` | 是 | — |
+| `hardwareSkuNo` | `string` | 是 | — |
+| `quantity` | `number` | 是 | — |
+
+
+#### POST `/ops/biz-mall/order/refund/approve`
+
+批准退款：绑定 reviewQuoteNo + approvalDigest，金额不超预览上限 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+| `refundNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallRefundView`](#mallrefundview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `hardware` | `object`（见下） \| `null` | 否 | 本次退款涉及的硬件订单组件及数量 |
+| `sourcePeriodNos` | `string`\[\] | 否 | 本次退款涉及的已交付权益周期编号 |
+| `refundNo` | `string` | 否 | 退款号 |
+| `orderNo` | `string` | 否 | 订单号 |
+| `status` | [`MallAsyncStatus`](#mallasyncstatus) | 否 | 资金动作状态 |
+| `cashAmount` | [`MallMoney`](#mallmoney) | 否 | 现金退款 |
+| `restoredCredit` | [`MallMoney`](#mallmoney) | 否 | 恢复的抵扣余额 |
+| `reviewStatus` | `string,null` | 否 | 审核状态（REQUESTED / APPROVED / DECLINED） |
+| `requestDigest` | `string,null` | 否 | 买家原始请求摘要 |
+| `reviewQuoteNo` | `string,null` | 否 | 绑定的审核报价 |
+
+
+#### POST `/ops/biz-mall/order/refund/reject`
+
+拒绝退款：只改变审核请求
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+| `refundNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallRefundView`](#mallrefundview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `hardware` | `object`（见下） \| `null` | 否 | 本次退款涉及的硬件订单组件及数量 |
+| `sourcePeriodNos` | `string`\[\] | 否 | 本次退款涉及的已交付权益周期编号 |
+| `refundNo` | `string` | 否 | 退款号 |
+| `orderNo` | `string` | 否 | 订单号 |
+| `status` | [`MallAsyncStatus`](#mallasyncstatus) | 否 | 资金动作状态 |
+| `cashAmount` | [`MallMoney`](#mallmoney) | 否 | 现金退款 |
+| `restoredCredit` | [`MallMoney`](#mallmoney) | 否 | 恢复的抵扣余额 |
+| `reviewStatus` | `string,null` | 否 | 审核状态（REQUESTED / APPROVED / DECLINED） |
+| `requestDigest` | `string,null` | 否 | 买家原始请求摘要 |
+| `reviewQuoteNo` | `string,null` | 否 | 绑定的审核报价 |
+
+
+#### POST `/ops/biz-mall/order/refund/review-quotes`
+
+退款审核报价：基于买家原请求摘要生成独立的 reviewQuoteNo */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+| `refundNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallRefundReviewQuoteView`](#mallrefundreviewquoteview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `reviewQuoteNo` | `string` | 否 | 审核报价号 |
+| `requestDigest` | `string` | 否 | 原请求摘要 |
+| `preview` | [`MallRefundPreviewView`](#mallrefundpreviewview) | 否 | 预览 |
+
+
+#### POST `/ops/biz-mall/order/shipments`
+
+shipMallOrder
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallOrderDetailView`](#mallorderdetailview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `deliveredSources` | `object`（见下）\[\] | 否 | 订单已交付的权益周期、权益代码和状态 |
+| `hardwareItems` | `object`（见下）\[\] | 否 | 原订单的硬件组件、SKU 和数量 |
+| `summary` | [`MallOrderSummary`](#mallordersummary) | 否 | 概览与三维状态 |
+| `quote` | [`MallQuoteView`](#mallquoteview) | 否 | 冻结报价 |
+| `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 否 | 收货地址 |
+| `paymentAttempts` | [`MallPaymentAttempt`](#mallpaymentattempt)\[\] | 否 | 付款尝试 |
+| `shipments` | [`MallShipment`](#mallshipment)\[\] | 否 | 发货 |
+| `refunds` | [`MallRefundView`](#mallrefundview)\[\] | 否 | 退款 |
+
+`deliveredSources[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderComponentNo` | `string` | 是 | — |
+| `periodNo` | `string` | 是 | — |
+| `planVersionNo` | `string,null` | 否 | — |
+| `entitlementCodes` | `string`\[\] | 是 | — |
+| `lifecycle` | `string` | 是 | — |
+
+`hardwareItems[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderComponentNo` | `string` | 是 | — |
+| `hardwareSkuNo` | `string` | 是 | — |
+| `quantity` | `number` | 是 | — |
+
+
 #### GET `/ops/biz-mall/orders`
 
 某门店的订单，按 orderNo 游标翻页 */
@@ -836,228 +1022,46 @@ _无字段_
 类型：[`MallOrderSummary`](#mallordersummary)\[\]
 
 
-#### GET `/ops/biz-mall/orders/{orderNo}`
+#### POST `/ops/biz-mall/product/skus`
 
-订单详情：paymentStatus / fulfillmentStatus / refundStatus 三维独立 */
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+新建/编辑 SKU 草稿版本 */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `productNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`MallOrderDetailView`](#mallorderdetailview)
+类型：[`MallDraftSaveResult`](#malldraftsaveresult)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `deliveredSources` | `object`（见下）\[\] | 否 | 订单已交付的权益周期、权益代码和状态 |
-| `hardwareItems` | `object`（见下）\[\] | 否 | 原订单的硬件组件、SKU 和数量 |
-| `summary` | [`MallOrderSummary`](#mallordersummary) | 否 | 概览与三维状态 |
-| `quote` | [`MallQuoteView`](#mallquoteview) | 否 | 冻结报价 |
-| `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 否 | 收货地址 |
-| `paymentAttempts` | [`MallPaymentAttempt`](#mallpaymentattempt)\[\] | 否 | 付款尝试 |
-| `shipments` | [`MallShipment`](#mallshipment)\[\] | 否 | 发货 |
-| `refunds` | [`MallRefundView`](#mallrefundview)\[\] | 否 | 退款 |
-
-`deliveredSources[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `orderComponentNo` | `string` | 是 | — |
-| `periodNo` | `string` | 是 | — |
-| `planVersionNo` | `string,null` | 否 | — |
-| `entitlementCodes` | `string`\[\] | 是 | — |
-| `lifecycle` | `string` | 是 | — |
-
-`hardwareItems[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `orderComponentNo` | `string` | 是 | — |
-| `hardwareSkuNo` | `string` | 是 | — |
-| `quantity` | `number` | 是 | — |
+| `entityNo` | `string` | 否 | 被保存的实体号（typeCode / planNo / productNo / skuNo） |
+| `draftVersionNo` | `string,null` | 否 | 新建或修改的草稿版本号；不涉及版本的实体为 null |
+| `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
 
 
-#### POST `/ops/biz-mall/orders/{orderNo}/recover`
+#### POST `/ops/biz-mall/product/update`
 
-重试履约：重跑一次结算 / 开通 / 到期处理（后端幂等）
+改商品 */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `productNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`MallOrderDetailView`](#mallorderdetailview)
+类型：[`MallDraftSaveResult`](#malldraftsaveresult)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `deliveredSources` | `object`（见下）\[\] | 否 | 订单已交付的权益周期、权益代码和状态 |
-| `hardwareItems` | `object`（见下）\[\] | 否 | 原订单的硬件组件、SKU 和数量 |
-| `summary` | [`MallOrderSummary`](#mallordersummary) | 否 | 概览与三维状态 |
-| `quote` | [`MallQuoteView`](#mallquoteview) | 否 | 冻结报价 |
-| `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 否 | 收货地址 |
-| `paymentAttempts` | [`MallPaymentAttempt`](#mallpaymentattempt)\[\] | 否 | 付款尝试 |
-| `shipments` | [`MallShipment`](#mallshipment)\[\] | 否 | 发货 |
-| `refunds` | [`MallRefundView`](#mallrefundview)\[\] | 否 | 退款 |
-
-`deliveredSources[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `orderComponentNo` | `string` | 是 | — |
-| `periodNo` | `string` | 是 | — |
-| `planVersionNo` | `string,null` | 否 | — |
-| `entitlementCodes` | `string`\[\] | 是 | — |
-| `lifecycle` | `string` | 是 | — |
-
-`hardwareItems[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `orderComponentNo` | `string` | 是 | — |
-| `hardwareSkuNo` | `string` | 是 | — |
-| `quantity` | `number` | 是 | — |
-
-
-#### POST `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/approve`
-
-批准退款：绑定 reviewQuoteNo + approvalDigest，金额不超预览上限 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-| `refundNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallRefundView`](#mallrefundview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `hardware` | `object`（见下） \| `null` | 否 | 本次退款涉及的硬件订单组件及数量 |
-| `sourcePeriodNos` | `string`\[\] | 否 | 本次退款涉及的已交付权益周期编号 |
-| `refundNo` | `string` | 否 | 退款号 |
-| `orderNo` | `string` | 否 | 订单号 |
-| `status` | [`MallAsyncStatus`](#mallasyncstatus) | 否 | 资金动作状态 |
-| `cashAmount` | [`MallMoney`](#mallmoney) | 否 | 现金退款 |
-| `restoredCredit` | [`MallMoney`](#mallmoney) | 否 | 恢复的抵扣余额 |
-| `reviewStatus` | `string,null` | 否 | 审核状态（REQUESTED / APPROVED / DECLINED） |
-| `requestDigest` | `string,null` | 否 | 买家原始请求摘要 |
-| `reviewQuoteNo` | `string,null` | 否 | 绑定的审核报价 |
-
-
-#### POST `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/reject`
-
-拒绝退款：只改变审核请求
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-| `refundNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallRefundView`](#mallrefundview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `hardware` | `object`（见下） \| `null` | 否 | 本次退款涉及的硬件订单组件及数量 |
-| `sourcePeriodNos` | `string`\[\] | 否 | 本次退款涉及的已交付权益周期编号 |
-| `refundNo` | `string` | 否 | 退款号 |
-| `orderNo` | `string` | 否 | 订单号 |
-| `status` | [`MallAsyncStatus`](#mallasyncstatus) | 否 | 资金动作状态 |
-| `cashAmount` | [`MallMoney`](#mallmoney) | 否 | 现金退款 |
-| `restoredCredit` | [`MallMoney`](#mallmoney) | 否 | 恢复的抵扣余额 |
-| `reviewStatus` | `string,null` | 否 | 审核状态（REQUESTED / APPROVED / DECLINED） |
-| `requestDigest` | `string,null` | 否 | 买家原始请求摘要 |
-| `reviewQuoteNo` | `string,null` | 否 | 绑定的审核报价 |
-
-
-#### POST `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/review-quotes`
-
-退款审核报价：基于买家原请求摘要生成独立的 reviewQuoteNo */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-| `refundNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallRefundReviewQuoteView`](#mallrefundreviewquoteview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `reviewQuoteNo` | `string` | 否 | 审核报价号 |
-| `requestDigest` | `string` | 否 | 原请求摘要 |
-| `preview` | [`MallRefundPreviewView`](#mallrefundpreviewview) | 否 | 预览 |
-
-
-#### POST `/ops/biz-mall/orders/{orderNo}/shipments`
-
-shipMallOrder
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallOrderDetailView`](#mallorderdetailview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `deliveredSources` | `object`（见下）\[\] | 否 | 订单已交付的权益周期、权益代码和状态 |
-| `hardwareItems` | `object`（见下）\[\] | 否 | 原订单的硬件组件、SKU 和数量 |
-| `summary` | [`MallOrderSummary`](#mallordersummary) | 否 | 概览与三维状态 |
-| `quote` | [`MallQuoteView`](#mallquoteview) | 否 | 冻结报价 |
-| `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 否 | 收货地址 |
-| `paymentAttempts` | [`MallPaymentAttempt`](#mallpaymentattempt)\[\] | 否 | 付款尝试 |
-| `shipments` | [`MallShipment`](#mallshipment)\[\] | 否 | 发货 |
-| `refunds` | [`MallRefundView`](#mallrefundview)\[\] | 否 | 退款 |
-
-`deliveredSources[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `orderComponentNo` | `string` | 是 | — |
-| `periodNo` | `string` | 是 | — |
-| `planVersionNo` | `string,null` | 否 | — |
-| `entitlementCodes` | `string`\[\] | 是 | — |
-| `lifecycle` | `string` | 是 | — |
-
-`hardwareItems[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `orderComponentNo` | `string` | 是 | — |
-| `hardwareSkuNo` | `string` | 是 | — |
-| `quantity` | `number` | 是 | — |
+| `entityNo` | `string` | 否 | 被保存的实体号（typeCode / planNo / productNo / skuNo） |
+| `draftVersionNo` | `string,null` | 否 | 新建或修改的草稿版本号；不涉及版本的实体为 null |
+| `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
 
 
 #### GET `/ops/biz-mall/products`
@@ -1092,53 +1096,7 @@ _无字段_
 | `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
 
 
-#### PUT `/ops/biz-mall/products/{productNo}`
-
-改商品 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `productNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallDraftSaveResult`](#malldraftsaveresult)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `entityNo` | `string` | 否 | 被保存的实体号（typeCode / planNo / productNo / skuNo） |
-| `draftVersionNo` | `string,null` | 否 | 新建或修改的草稿版本号；不涉及版本的实体为 null |
-| `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
-
-
-#### POST `/ops/biz-mall/products/{productNo}/skus`
-
-新建/编辑 SKU 草稿版本 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `productNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallDraftSaveResult`](#malldraftsaveresult)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `entityNo` | `string` | 否 | 被保存的实体号（typeCode / planNo / productNo / skuNo） |
-| `draftVersionNo` | `string,null` | 否 | 新建或修改的草稿版本号；不涉及版本的实体为 null |
-| `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
-
-
-#### GET `/ops/biz-mall/sku-versions/{versionNo}`
+#### GET `/ops/biz-mall/sku-version`
 
 读一个 SKU 版本 */
 
@@ -1148,7 +1106,7 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `versionNo` | path | `string` | 是 | — |
+| `versionNo` | query | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -1162,17 +1120,15 @@ _无字段_
 | `version` | `number` | 否 | 乐观锁版本 |
 
 
-#### POST `/ops/biz-mall/sku-versions/{versionNo}/publish`
+#### POST `/ops/biz-mall/sku-version/publish`
 
 发布单个 SKU 版本 */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `versionNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `versionNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -1185,17 +1141,15 @@ _无字段_
 | `publishedVersionNos` | `string`\[\] | 否 | 本次被冻结为已发布的版本号 |
 
 
-#### POST `/ops/biz-mall/skus/{skuNo}/off-sale`
+#### POST `/ops/biz-mall/skus/off-sale`
 
 SKU 停售（不改写已落单的快照） */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `skuNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `skuNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -1253,6 +1207,48 @@ _无字段_
 类型：[`MallDeploymentOption`](#malldeploymentoption)\[\]
 
 
+#### POST `/ops/business-type/plan-publications`
+
+行业发布：三档 + 候选 SKU 一起冻结 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `typeCode` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallPublicationResult`](#mallpublicationresult)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `publicationNo` | `string` | 否 | 发布单号（审计用） |
+| `catalogVersion` | `number` | 否 | 发布后的行业目录版本。**运营目录接口不回读它**，只在这里出现一次 |
+| `publishedVersionNos` | `string`\[\] | 否 | 本次被冻结为已发布的版本号 |
+
+
+#### POST `/ops/business-type/update`
+
+改经营类型
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `typeCode` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MallDraftSaveResult`](#malldraftsaveresult)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 否 | 被保存的实体号（typeCode / planNo / productNo / skuNo） |
+| `draftVersionNo` | `string,null` | 否 | 新建或修改的草稿版本号；不涉及版本的实体为 null |
+| `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
+
+
 #### GET `/ops/business-types`
 
 经营类型列表 */
@@ -1285,17 +1281,15 @@ _无字段_
 | `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
 
 
-#### PUT `/ops/business-types/{typeCode}`
+#### POST `/ops/industry-plan/off-sale`
 
-改经营类型
+Plan 停售（不改写已落单的快照） */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `typeCode` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `planNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -1308,27 +1302,25 @@ _无字段_
 | `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
 
 
-#### POST `/ops/business-types/{typeCode}/plan-publications`
+#### POST `/ops/industry-plan/versions`
 
-行业发布：三档 + 候选 SKU 一起冻结 */
+新建/编辑 Plan 草稿版本
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `typeCode` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `planNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`MallPublicationResult`](#mallpublicationresult)
+类型：[`MallDraftSaveResult`](#malldraftsaveresult)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `publicationNo` | `string` | 否 | 发布单号（审计用） |
-| `catalogVersion` | `number` | 否 | 发布后的行业目录版本。**运营目录接口不回读它**，只在这里出现一次 |
-| `publishedVersionNos` | `string`\[\] | 否 | 本次被冻结为已发布的版本号 |
+| `entityNo` | `string` | 否 | 被保存的实体号（typeCode / planNo / productNo / skuNo） |
+| `draftVersionNo` | `string,null` | 否 | 新建或修改的草稿版本号；不涉及版本的实体为 null |
+| `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
 
 
 #### GET `/ops/industry-plans`
@@ -1342,52 +1334,6 @@ Plan 定义（每个经营类型三条） */
 **出参**（`data`）
 
 类型：[`MallPlanDefinitionView`](#mallplandefinitionview)\[\]
-
-
-#### POST `/ops/industry-plans/{planNo}/off-sale`
-
-Plan 停售（不改写已落单的快照） */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `planNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallDraftSaveResult`](#malldraftsaveresult)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `entityNo` | `string` | 否 | 被保存的实体号（typeCode / planNo / productNo / skuNo） |
-| `draftVersionNo` | `string,null` | 否 | 新建或修改的草稿版本号；不涉及版本的实体为 null |
-| `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
-
-
-#### POST `/ops/industry-plans/{planNo}/versions`
-
-新建/编辑 Plan 草稿版本
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `planNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MallDraftSaveResult`](#malldraftsaveresult)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `entityNo` | `string` | 否 | 被保存的实体号（typeCode / planNo / productNo / skuNo） |
-| `draftVersionNo` | `string,null` | 否 | 新建或修改的草稿版本号；不涉及版本的实体为 null |
-| `version` | `number` | 否 | 保存后的乐观锁版本 —— 下一次写要带它 |
 
 
 #### GET `/ops/platform-mall/cash`
@@ -1429,7 +1375,7 @@ platformMallOrders
 类型：`object`
 
 
-#### GET `/ops/stores/{storeNo}/subscription`
+#### GET `/ops/store/subscription`
 
 门店权益来源与可访问时段 */
 
@@ -1439,7 +1385,7 @@ platformMallOrders
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
+| `storeNo` | query | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -1457,17 +1403,15 @@ platformMallOrders
 | `segments` | [`MallAccessSegment`](#mallaccesssegment)\[\] | 否 | 时段 |
 
 
-#### POST `/ops/stores/{storeNo}/subscription/grants`
+#### POST `/ops/store/subscription/grants`
 
 零金额独立端赠送（有期限
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -1485,18 +1429,16 @@ _无字段_
 | `segments` | [`MallAccessSegment`](#mallaccesssegment)\[\] | 否 | 时段 |
 
 
-#### POST `/ops/stores/{storeNo}/subscription/sources/{sourceNo}/revoke`
+#### POST `/ops/store/subscription/source/revoke`
 
 撤销零金额来源（付费来源必须走退款） */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-| `sourceNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | — |
+| `sourceNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -1534,211 +1476,6 @@ listCommunities
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/communities/{no}/archive`
-
-archiveCommunity
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Community`](#community)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
-| `name` | `string` | 是 | 社区名（小区名） |
-| `city` | `string` | 是 | 所属城市 |
-| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
-| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
-| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
-| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
-| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
-| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
-| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
-| `createdAt` | `string` | 是 | 建档时间 |
-| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
-| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
-| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
-| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
-
-
-#### POST `/ops/communities/{no}/fence`
-
-覆盖围栏半径，米（P-2.1.3）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Community`](#community)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
-| `name` | `string` | 是 | 社区名（小区名） |
-| `city` | `string` | 是 | 所属城市 |
-| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
-| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
-| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
-| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
-| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
-| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
-| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
-| `createdAt` | `string` | 是 | 建档时间 |
-| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
-| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
-| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
-| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
-
-
-#### GET `/ops/communities/{no}/fence-impact`
-
-改围栏之前先看影响：这个半径会圈进来多少条收货地址
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-**出参**（`data`）
-
-类型：[`FenceImpact`](#fenceimpact)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `currentRadiusM` | `number` | 是 | 当前服务半径，米 |
-| `previewRadiusM` | `number` | 是 | 预览服务半径，米 |
-| `currentInside` | `number` | 是 | 当前半径内对象数 |
-| `previewInside` | `number` | 是 | 预览半径内对象数 |
-| `addressesWithCoords` | `number` | 是 | 有坐标的收货地址总数。**分母要给** —— 「多进来 0 户」在一个没几条地址有坐标的库里说明不了任何事 |
-
-
-#### POST `/ops/communities/{no}/open`
-
-开城/停城（P-2.1.2）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Community`](#community)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
-| `name` | `string` | 是 | 社区名（小区名） |
-| `city` | `string` | 是 | 所属城市 |
-| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
-| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
-| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
-| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
-| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
-| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
-| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
-| `createdAt` | `string` | 是 | 建档时间 |
-| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
-| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
-| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
-| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
-
-
-#### POST `/ops/communities/{no}/region`
-
-把社区挂到行政区划下（ADR-013）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Community`](#community)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
-| `name` | `string` | 是 | 社区名（小区名） |
-| `city` | `string` | 是 | 所属城市 |
-| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
-| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
-| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
-| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
-| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
-| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
-| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
-| `createdAt` | `string` | 是 | 建档时间 |
-| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
-| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
-| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
-| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
-
-
-#### POST `/ops/communities/{no}/unarchive`
-
-unarchiveCommunity
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Community`](#community)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
-| `name` | `string` | 是 | 社区名（小区名） |
-| `city` | `string` | 是 | 所属城市 |
-| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
-| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
-| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
-| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
-| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
-| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
-| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
-| `createdAt` | `string` | 是 | 建档时间 |
-| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
-| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
-| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
-| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
 
 
 #### GET `/ops/communities/applies`
@@ -1899,6 +1636,201 @@ _无字段_
 类型：`object`
 
 
+#### POST `/ops/community/archive`
+
+archiveCommunity
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `communityNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Community`](#community)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
+| `name` | `string` | 是 | 社区名（小区名） |
+| `city` | `string` | 是 | 所属城市 |
+| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
+| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
+| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
+| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
+| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
+| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
+| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
+| `createdAt` | `string` | 是 | 建档时间 |
+| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
+| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
+| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
+| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
+
+
+#### POST `/ops/community/fence`
+
+覆盖围栏半径，米（P-2.1.3）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `communityNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Community`](#community)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
+| `name` | `string` | 是 | 社区名（小区名） |
+| `city` | `string` | 是 | 所属城市 |
+| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
+| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
+| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
+| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
+| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
+| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
+| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
+| `createdAt` | `string` | 是 | 建档时间 |
+| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
+| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
+| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
+| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
+
+
+#### GET `/ops/community/fence-impact`
+
+改围栏之前先看影响：这个半径会圈进来多少条收货地址
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `communityNo` | query | `string` | 是 | 社区单号 |
+
+**出参**（`data`）
+
+类型：[`FenceImpact`](#fenceimpact)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `currentRadiusM` | `number` | 是 | 当前服务半径，米 |
+| `previewRadiusM` | `number` | 是 | 预览服务半径，米 |
+| `currentInside` | `number` | 是 | 当前半径内对象数 |
+| `previewInside` | `number` | 是 | 预览半径内对象数 |
+| `addressesWithCoords` | `number` | 是 | 有坐标的收货地址总数。**分母要给** —— 「多进来 0 户」在一个没几条地址有坐标的库里说明不了任何事 |
+
+
+#### POST `/ops/community/open`
+
+开城/停城（P-2.1.2）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `communityNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Community`](#community)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
+| `name` | `string` | 是 | 社区名（小区名） |
+| `city` | `string` | 是 | 所属城市 |
+| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
+| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
+| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
+| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
+| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
+| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
+| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
+| `createdAt` | `string` | 是 | 建档时间 |
+| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
+| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
+| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
+| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
+
+
+#### POST `/ops/community/region`
+
+把社区挂到行政区划下（ADR-013）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `communityNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Community`](#community)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
+| `name` | `string` | 是 | 社区名（小区名） |
+| `city` | `string` | 是 | 所属城市 |
+| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
+| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
+| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
+| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
+| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
+| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
+| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
+| `createdAt` | `string` | 是 | 建档时间 |
+| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
+| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
+| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
+| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
+
+
+#### POST `/ops/community/unarchive`
+
+unarchiveCommunity
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `communityNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Community`](#community)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `communityNo` | `string` | 是 | 社区单号。平台端数据域裁剪的主键之一 |
+| `name` | `string` | 是 | 社区名（小区名） |
+| `city` | `string` | 是 | 所属城市 |
+| `grid` | `string` | 是 | 网格：城市与社区之间的运营划分单位 |
+| `opened` | `boolean` | 是 | 开城开关（P-2.1.2）：关掉后 C 端不再展示该社区，已有订单不受影响 |
+| `fenceRadius` | `number` | 是 | 覆盖围栏半径，米（P-2.1.3） |
+| `parentNo` | `string,null` | 否 | 所属聚落（楼栋 → 小区/园区）。空 = 顶层。列表要能看出谁在谁里面 |
+| `kind` | `string,null` | 否 | ESTATE / VILLAGE / BUILDING |
+| `source` | `string,null` | 否 | `MAP` 地图导入 / `OFFICIAL` 官方名录 / `MERCHANT` 商家提报 / `OPS` 运营手建。 **批量导入之后一个区有几千条**，不标出来源就没法把「机器扒进来的」 与「人一条条维护的」分开核对 —— 而前者是要抽查的，后者不是。 |
+| `pickupCount` | `number` | 是 | 本社区的自提点数量（列表直接给，避免逐行再查一次） |
+| `createdAt` | `string` | 是 | 建档时间 |
+| `regionCode` | `string` | 否 | 所属行政区划码（`sys_region.region_code`），空 = 尚未归属。 挂上之后「按区/按街道覆盖」才能命中这个社区（ADR-013）。 **空着不代表配错了** —— 平台不按名字猜归属：猜错不报错，只会让这个社区 悄悄出现在别人的经营范围里。 |
+| `regionPath` | `string` | 否 | 从省到自身的中文路径，如「浙江省 / 杭州市 / 西湖区 / 北山街道」。 **后端拼好给的**：只给一个 330106002 的话，端上要么显示一串数字， 要么自己按码长切片再逐级查 —— 而国标编码规则不是端该知道的事。 |
+| `latE6` | `number,null` | 否 | 聚落中心坐标（gcj02，×1e6）。**围栏那一屏要用** —— 没标点的聚落算不出任何圈，而「算不出」与「圈里没人」在界面上长得一样， 必须分开说：前者是待办，后者是事实。 |
+| `lngE6` | `number,null` | 否 | 经度乘以一百万的整数 |
+
+
 #### GET `/ops/coverage/distribution`
 
 位置分布（P-2.1）
@@ -2038,6 +1970,196 @@ _无字段_
 | `dryRun` | `boolean` | 是 | 试算。**默认就是它** —— 一次动几百行的接口，默认值要在安全那一边 |
 
 
+#### POST `/ops/pickup/archive`
+
+archivePickup
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `pickupNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`PickupPoint`](#pickuppoint)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `pickupNo` | `string` | 是 | 自提点单号 |
+| `name` | `string` | 是 | 自提点名称 |
+| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
+| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
+| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
+| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
+| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
+| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
+| `communityNo` | `string` | 是 | 归属社区 |
+| `communityName` | `string` | 是 | 社区名快照 |
+| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
+| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
+| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
+| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
+| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
+| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
+| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
+| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
+| `createdAt` | `string` | 是 | 建档时间 |
+
+
+#### POST `/ops/pickup/decide`
+
+裁决商家自建的自提点（P1）：PENDING → ACTIVE / REJECTED
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `pickupNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`PickupPoint`](#pickuppoint)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `pickupNo` | `string` | 是 | 自提点单号 |
+| `name` | `string` | 是 | 自提点名称 |
+| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
+| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
+| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
+| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
+| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
+| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
+| `communityNo` | `string` | 是 | 归属社区 |
+| `communityName` | `string` | 是 | 社区名快照 |
+| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
+| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
+| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
+| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
+| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
+| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
+| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
+| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
+| `createdAt` | `string` | 是 | 建档时间 |
+
+
+#### POST `/ops/pickup/service-fee`
+
+履约服务费费率，万分比（P-2.2.4）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `pickupNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`PickupPoint`](#pickuppoint)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `pickupNo` | `string` | 是 | 自提点单号 |
+| `name` | `string` | 是 | 自提点名称 |
+| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
+| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
+| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
+| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
+| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
+| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
+| `communityNo` | `string` | 是 | 归属社区 |
+| `communityName` | `string` | 是 | 社区名快照 |
+| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
+| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
+| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
+| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
+| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
+| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
+| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
+| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
+| `createdAt` | `string` | 是 | 建档时间 |
+
+
+#### POST `/ops/pickup/status`
+
+启停与迁移（P-2.2.2），非法迁移抛错
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `pickupNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`PickupPoint`](#pickuppoint)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `pickupNo` | `string` | 是 | 自提点单号 |
+| `name` | `string` | 是 | 自提点名称 |
+| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
+| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
+| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
+| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
+| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
+| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
+| `communityNo` | `string` | 是 | 归属社区 |
+| `communityName` | `string` | 是 | 社区名快照 |
+| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
+| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
+| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
+| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
+| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
+| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
+| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
+| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
+| `createdAt` | `string` | 是 | 建档时间 |
+
+
+#### POST `/ops/pickup/unarchive`
+
+unarchivePickup
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `pickupNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`PickupPoint`](#pickuppoint)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `pickupNo` | `string` | 是 | 自提点单号 |
+| `name` | `string` | 是 | 自提点名称 |
+| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
+| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
+| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
+| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
+| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
+| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
+| `communityNo` | `string` | 是 | 归属社区 |
+| `communityName` | `string` | 是 | 社区名快照 |
+| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
+| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
+| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
+| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
+| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
+| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
+| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
+| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
+| `createdAt` | `string` | 是 | 建档时间 |
+
+
 #### GET `/ops/pickups`
 
 listPickups
@@ -2094,206 +2216,6 @@ _无字段_
 | `createdAt` | `string` | 是 | 建档时间 |
 
 
-#### POST `/ops/pickups/{no}/archive`
-
-archivePickup
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`PickupPoint`](#pickuppoint)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `pickupNo` | `string` | 是 | 自提点单号 |
-| `name` | `string` | 是 | 自提点名称 |
-| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
-| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
-| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
-| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
-| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
-| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
-| `communityNo` | `string` | 是 | 归属社区 |
-| `communityName` | `string` | 是 | 社区名快照 |
-| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
-| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
-| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
-| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
-| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
-| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
-| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
-| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
-| `createdAt` | `string` | 是 | 建档时间 |
-
-
-#### POST `/ops/pickups/{no}/decide`
-
-裁决商家自建的自提点（P1）：PENDING → ACTIVE / REJECTED
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`PickupPoint`](#pickuppoint)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `pickupNo` | `string` | 是 | 自提点单号 |
-| `name` | `string` | 是 | 自提点名称 |
-| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
-| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
-| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
-| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
-| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
-| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
-| `communityNo` | `string` | 是 | 归属社区 |
-| `communityName` | `string` | 是 | 社区名快照 |
-| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
-| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
-| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
-| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
-| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
-| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
-| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
-| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
-| `createdAt` | `string` | 是 | 建档时间 |
-
-
-#### POST `/ops/pickups/{no}/service-fee`
-
-履约服务费费率，万分比（P-2.2.4）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`PickupPoint`](#pickuppoint)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `pickupNo` | `string` | 是 | 自提点单号 |
-| `name` | `string` | 是 | 自提点名称 |
-| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
-| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
-| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
-| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
-| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
-| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
-| `communityNo` | `string` | 是 | 归属社区 |
-| `communityName` | `string` | 是 | 社区名快照 |
-| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
-| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
-| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
-| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
-| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
-| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
-| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
-| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
-| `createdAt` | `string` | 是 | 建档时间 |
-
-
-#### POST `/ops/pickups/{no}/status`
-
-启停与迁移（P-2.2.2），非法迁移抛错
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`PickupPoint`](#pickuppoint)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `pickupNo` | `string` | 是 | 自提点单号 |
-| `name` | `string` | 是 | 自提点名称 |
-| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
-| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
-| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
-| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
-| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
-| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
-| `communityNo` | `string` | 是 | 归属社区 |
-| `communityName` | `string` | 是 | 社区名快照 |
-| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
-| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
-| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
-| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
-| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
-| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
-| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
-| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
-| `createdAt` | `string` | 是 | 建档时间 |
-
-
-#### POST `/ops/pickups/{no}/unarchive`
-
-unarchivePickup
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`PickupPoint`](#pickuppoint)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `pickupNo` | `string` | 是 | 自提点单号 |
-| `name` | `string` | 是 | 自提点名称 |
-| `type` | [`PickupPointType`](#pickuppointtype) | 是 | 自提点类型（ADR-005）。三类的报酬、脱敏、作用域规则完全不同。 ⚠️ 这里此前只有 STORE\|NEIGHBOR 两类，而后端还有 **PLATFORM**（平台提供、 线下协商费率）—— 少一类的后果是平台点在列表里渲染成 undefined 或被当成常驻点， 而它的费率规则与常驻点完全不同。 |
-| `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。目前只有 PLATFORM 有值，见 `PickupFeeMode` 的说明 |
-| `status` | [`PickupStatus`](#pickupstatus) | 是 | 自提点状态。`MIGRATING` = 不再接新单，存量单仍在本点核销完；`PENDING` = 商家自建待核实 |
-| `latE6` | `number,null` | 否 | 坐标（E6）。审自建点时要看：没坐标的点买家用定位找不到 |
-| `lngE6` | `number,null` | 否 | 经度 ×1e6（gcj02） |
-| `rejectReason` | `string,null` | 否 | 驳回理由，只有 REJECTED 有值 |
-| `communityNo` | `string` | 是 | 归属社区 |
-| `communityName` | `string` | 是 | 社区名快照 |
-| `storeNo` | `string` | 否 | 承接**门店**；NEIGHBOR 点为空（承接方是 C 端用户，不是商家）。 此前叫 `merchantNo` 且装的是主体号。自提点归属改到门店之后（后端 V16）， 名字与内容就对不上了 —— 一并改名，而不是让下一个人以为它还是主体号。 |
-| `merchantName` | `string` | 否 | 承接商家名快照；NEIGHBOR 点为空。名字仍挂在主体上，不是门店名 |
-| `address` | `string` | 是 | 自提点地址。NEIGHBOR 点**成团前只到楼栋**，付款后才给完整门牌 |
-| `openHours` | `string` | 是 | 营业/可取货时段，形如 "09:00-21:00" |
-| `arriveTime` | `string` | 是 | 到货时间（运营排车依据） |
-| `serviceFeeRate` | `number` | 是 | 履约服务费费率，万分比（P-2.2.4）。**NEIGHBOR 恒为 0**（库上有 CHECK 约束兜底）。 目前有值的只有 PLATFORM 点（线下逐点协商）；STORE 要等 B9 定口径。 存费率不存金额：口径（按单/按件/保底）未定，等定了只改结算不改主数据。 |
-| `serviceFeePerItemMinor` | `number` | 是 | 按件履约服务费（分）。与 serviceFeeRate 二选一，由 feeMode 决定用哪个 |
-| `acceptCount30d` | `number` | 是 | 近 30 天承接次数（P-2.2.5 职业化风控依据） |
-| `createdAt` | `string` | 是 | 建档时间 |
-
-
 #### GET `/ops/pickups/risky`
 
 疑似职业化的临时自提点（P-2.2.5）：近 30 天承接次数 ≥ 阈值
@@ -2314,6 +2236,54 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
+#### POST `/ops/region/rename`
+
+改名不动码，存量引用不受影响 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `regionCode` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Region`](#region)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `regionCode` | `string` | 是 | 统计用区划代码：省 2 位 / 市 4 位 / 区县 6 位 / 街道 9 位 |
+| `parentCode` | `string` | 否 | 上级区划码。省级为空 —— 逐级选择器据此判断自己是不是在顶层 |
+| `level` | `string` | 是 | PROVINCE / CITY / DISTRICT / STREET / VILLAGE（村委会·居委会，第五级） |
+| `name` | `string` | 是 | 本级名称，**不含上级**（「西湖区」不是「杭州市 / 西湖区」）。要整条路径的地方自己拼，见 CommunityApply.regionPath |
+| `enabled` | `boolean` | 是 | 开城开关：停用只影响新的选择，存量商家不动 |
+| `hasChild` | `boolean` | 是 | 下面还有没有下级。**据此决定还要不要再选一层**，而不是点进去才发现是空的 |
+
+
+#### POST `/ops/region/toggle`
+
+停用只影响新选择，存量商家的范围不动
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `regionCode` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Region`](#region)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `regionCode` | `string` | 是 | 统计用区划代码：省 2 位 / 市 4 位 / 区县 6 位 / 街道 9 位 |
+| `parentCode` | `string` | 否 | 上级区划码。省级为空 —— 逐级选择器据此判断自己是不是在顶层 |
+| `level` | `string` | 是 | PROVINCE / CITY / DISTRICT / STREET / VILLAGE（村委会·居委会，第五级） |
+| `name` | `string` | 是 | 本级名称，**不含上级**（「西湖区」不是「杭州市 / 西湖区」）。要整条路径的地方自己拼，见 CommunityApply.regionPath |
+| `enabled` | `boolean` | 是 | 开城开关：停用只影响新的选择，存量商家不动 |
+| `hasChild` | `boolean` | 是 | 下面还有没有下级。**据此决定还要不要再选一层**，而不是点进去才发现是空的 |
+
+
 #### GET `/ops/regions`
 
 某区划的直接下级
@@ -2332,58 +2302,6 @@ _无字段_
 区划人工维护（新增 / 停用 / 改名）
 
 **入参**
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Region`](#region)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `regionCode` | `string` | 是 | 统计用区划代码：省 2 位 / 市 4 位 / 区县 6 位 / 街道 9 位 |
-| `parentCode` | `string` | 否 | 上级区划码。省级为空 —— 逐级选择器据此判断自己是不是在顶层 |
-| `level` | `string` | 是 | PROVINCE / CITY / DISTRICT / STREET / VILLAGE（村委会·居委会，第五级） |
-| `name` | `string` | 是 | 本级名称，**不含上级**（「西湖区」不是「杭州市 / 西湖区」）。要整条路径的地方自己拼，见 CommunityApply.regionPath |
-| `enabled` | `boolean` | 是 | 开城开关：停用只影响新的选择，存量商家不动 |
-| `hasChild` | `boolean` | 是 | 下面还有没有下级。**据此决定还要不要再选一层**，而不是点进去才发现是空的 |
-
-
-#### POST `/ops/regions/{code}/rename`
-
-改名不动码，存量引用不受影响 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `code` | path | `string` | 是 | 取货码 / 核销码 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Region`](#region)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `regionCode` | `string` | 是 | 统计用区划代码：省 2 位 / 市 4 位 / 区县 6 位 / 街道 9 位 |
-| `parentCode` | `string` | 否 | 上级区划码。省级为空 —— 逐级选择器据此判断自己是不是在顶层 |
-| `level` | `string` | 是 | PROVINCE / CITY / DISTRICT / STREET / VILLAGE（村委会·居委会，第五级） |
-| `name` | `string` | 是 | 本级名称，**不含上级**（「西湖区」不是「杭州市 / 西湖区」）。要整条路径的地方自己拼，见 CommunityApply.regionPath |
-| `enabled` | `boolean` | 是 | 开城开关：停用只影响新的选择，存量商家不动 |
-| `hasChild` | `boolean` | 是 | 下面还有没有下级。**据此决定还要不要再选一层**，而不是点进去才发现是空的 |
-
-
-#### POST `/ops/regions/{code}/toggle`
-
-停用只影响新选择，存量商家的范围不动
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `code` | path | `string` | 是 | 取货码 / 核销码 |
 
 _无字段_
 
@@ -2429,37 +2347,15 @@ _无字段_
 
 ### content
 
-#### GET `/ops/contents/posts`
-
-listPosts
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`Post`](#post)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/contents/posts/{postNo}/decide`
+#### POST `/ops/contents/post/decide`
 
 裁决一条种草内容
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `postNo` | path | `string` | 是 | 种草内容单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `postNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -2484,6 +2380,26 @@ _无字段_
 | `decidedBy` | `string,null` | 否 | 审核人（STAFF 账号）。未审为 null |
 
 
+#### GET `/ops/contents/posts`
+
+listPosts
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | [`Post`](#post)\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
+
+
 #### POST `/ops/contents/posts/batch-pass`
 
 批量通过
@@ -2495,6 +2411,64 @@ _无字段_
 **出参**（`data`）
 
 类型：[`Post`](#post)\[\]
+
+
+#### POST `/ops/contents/question/answer`
+
+回答
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `questionNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Question`](#question)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `questionNo` | `string` | 是 | 提问单号 |
+| `skuNo` | `string` | 是 | 被提问的商品 |
+| `skuTitle` | `string` | 是 | 商品标题快照 |
+| `content` | `string` | 是 | 提问正文 |
+| `askedBy` | `string` | 是 | 提问人昵称 |
+| `answer` | `string,null` | 否 | 回答正文。未回答为 null |
+| `answeredBy` | `string,null` | 否 | 回答人（STAFF 或商家）。未回答为 null |
+| `answeredAt` | `string,null` | 否 | 回答时间。未回答为 null |
+| `status` | [`QuestionStatus`](#questionstatus) | 是 | 问答状态 |
+| `createdAt` | `string` | 是 | 提问时间 |
+| `hideReason` | `string,null` | 否 | 隐藏原因。隐藏也要写清为什么，否则用户来问时没人说得清 |
+
+
+#### POST `/ops/contents/question/hide`
+
+隐藏提问（如导流、辱骂）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `questionNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Question`](#question)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `questionNo` | `string` | 是 | 提问单号 |
+| `skuNo` | `string` | 是 | 被提问的商品 |
+| `skuTitle` | `string` | 是 | 商品标题快照 |
+| `content` | `string` | 是 | 提问正文 |
+| `askedBy` | `string` | 是 | 提问人昵称 |
+| `answer` | `string,null` | 否 | 回答正文。未回答为 null |
+| `answeredBy` | `string,null` | 否 | 回答人（STAFF 或商家）。未回答为 null |
+| `answeredAt` | `string,null` | 否 | 回答时间。未回答为 null |
+| `status` | [`QuestionStatus`](#questionstatus) | 是 | 问答状态 |
+| `createdAt` | `string` | 是 | 提问时间 |
+| `hideReason` | `string,null` | 否 | 隐藏原因。隐藏也要写清为什么，否则用户来问时没人说得清 |
 
 
 #### GET `/ops/contents/questions`
@@ -2517,66 +2491,30 @@ listQuestions
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/contents/questions/{questionNo}/answer`
+#### POST `/ops/contents/ranking/enabled`
 
-回答
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `questionNo` | path | `string` | 是 | 商品问答单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Question`](#question)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `questionNo` | `string` | 是 | 提问单号 |
-| `skuNo` | `string` | 是 | 被提问的商品 |
-| `skuTitle` | `string` | 是 | 商品标题快照 |
-| `content` | `string` | 是 | 提问正文 |
-| `askedBy` | `string` | 是 | 提问人昵称 |
-| `answer` | `string,null` | 否 | 回答正文。未回答为 null |
-| `answeredBy` | `string,null` | 否 | 回答人（STAFF 或商家）。未回答为 null |
-| `answeredAt` | `string,null` | 否 | 回答时间。未回答为 null |
-| `status` | [`QuestionStatus`](#questionstatus) | 是 | 问答状态 |
-| `createdAt` | `string` | 是 | 提问时间 |
-| `hideReason` | `string,null` | 否 | 隐藏原因。隐藏也要写清为什么，否则用户来问时没人说得清 |
-
-
-#### POST `/ops/contents/questions/{questionNo}/hide`
-
-隐藏提问（如导流、辱骂）
+setRankingEnabled
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `questionNo` | path | `string` | 是 | 商品问答单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `rankNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`Question`](#question)
+类型：[`Ranking`](#ranking)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `questionNo` | `string` | 是 | 提问单号 |
-| `skuNo` | `string` | 是 | 被提问的商品 |
-| `skuTitle` | `string` | 是 | 商品标题快照 |
-| `content` | `string` | 是 | 提问正文 |
-| `askedBy` | `string` | 是 | 提问人昵称 |
-| `answer` | `string,null` | 否 | 回答正文。未回答为 null |
-| `answeredBy` | `string,null` | 否 | 回答人（STAFF 或商家）。未回答为 null |
-| `answeredAt` | `string,null` | 否 | 回答时间。未回答为 null |
-| `status` | [`QuestionStatus`](#questionstatus) | 是 | 问答状态 |
-| `createdAt` | `string` | 是 | 提问时间 |
-| `hideReason` | `string,null` | 否 | 隐藏原因。隐藏也要写清为什么，否则用户来问时没人说得清 |
+| `rankNo` | `string` | 是 | 榜单单号 |
+| `name` | `string` | 是 | 榜单名，如「本周热销」 |
+| `kind` | [`RankingKind`](#rankingkind) | 是 | 榜单口径。**`MANUAL` 与其余三类校验路径完全不同** |
+| `size` | `number` | 是 | 取前 N 名 |
+| `manualSkus` | `string`\[\] | 是 | 仅 MANUAL：人工指定的商品，顺序即榜位 |
+| `enabled` | `boolean` | 是 | 是否启用。停用后 C 端不再展示该榜 |
+| `updatedAt` | `string` | 是 | 最后修改时间 |
+| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
 
 
 #### GET `/ops/contents/rankings`
@@ -2616,32 +2554,32 @@ _无字段_
 | `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
 
 
-#### POST `/ops/contents/rankings/{rankNo}/enabled`
+#### POST `/ops/material/published`
 
-setRankingEnabled
+setMaterialPublished
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `rankNo` | path | `string` | 是 | 榜单单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `materialNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`Ranking`](#ranking)
+类型：[`Material`](#material)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `rankNo` | `string` | 是 | 榜单单号 |
-| `name` | `string` | 是 | 榜单名，如「本周热销」 |
-| `kind` | [`RankingKind`](#rankingkind) | 是 | 榜单口径。**`MANUAL` 与其余三类校验路径完全不同** |
-| `size` | `number` | 是 | 取前 N 名 |
-| `manualSkus` | `string`\[\] | 是 | 仅 MANUAL：人工指定的商品，顺序即榜位 |
-| `enabled` | `boolean` | 是 | 是否启用。停用后 C 端不再展示该榜 |
-| `updatedAt` | `string` | 是 | 最后修改时间 |
-| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
+| `materialNo` | `string` | 是 | 素材单号 |
+| `title` | `string` | 是 | 素材标题，供商家在素材中心检索 |
+| `kind` | [`MaterialKind`](#materialkind) | 是 | 素材形态 |
+| `content` | `string` | 是 | 文案正文 / 图片或视频 URL（mock 阶段是 URL 字段，接后端换对象存储） |
+| `scope` | [`MaterialScope`](#materialscope) | 是 | 可见范围。**投给谁和素材本身是一件事** |
+| `scopeRefs` | `string`\[\] | 是 | scope=COMMUNITY 时的社区列表；=MERCHANT 时的商家列表。ALL 时为空 |
+| `langs` | `string`\[\] | 是 | 适用语言，空 = 不限 |
+| `published` | `boolean` | 是 | 是否已发布。未发布的素材商家看不到 |
+| `downloads` | `number` | 是 | 被下载次数，衡量素材有没有人用 |
+| `createdAt` | `string` | 是 | 创建时间 |
 
 
 #### GET `/ops/materials`
@@ -2669,36 +2607,6 @@ listMaterials
 保存素材（P-15.1.1–15.1.4）
 
 **入参**
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Material`](#material)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `materialNo` | `string` | 是 | 素材单号 |
-| `title` | `string` | 是 | 素材标题，供商家在素材中心检索 |
-| `kind` | [`MaterialKind`](#materialkind) | 是 | 素材形态 |
-| `content` | `string` | 是 | 文案正文 / 图片或视频 URL（mock 阶段是 URL 字段，接后端换对象存储） |
-| `scope` | [`MaterialScope`](#materialscope) | 是 | 可见范围。**投给谁和素材本身是一件事** |
-| `scopeRefs` | `string`\[\] | 是 | scope=COMMUNITY 时的社区列表；=MERCHANT 时的商家列表。ALL 时为空 |
-| `langs` | `string`\[\] | 是 | 适用语言，空 = 不限 |
-| `published` | `boolean` | 是 | 是否已发布。未发布的素材商家看不到 |
-| `downloads` | `number` | 是 | 被下载次数，衡量素材有没有人用 |
-| `createdAt` | `string` | 是 | 创建时间 |
-
-
-#### POST `/ops/materials/{no}/published`
-
-setMaterialPublished
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
 
 _无字段_
 
@@ -2788,6 +2696,23 @@ opsChainStores
 | `size` | `integer` | 是 | — |
 
 
+#### GET `/ops/customers/member`
+
+platformMember
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `personNo` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
 #### GET `/ops/customers/members`
 
 platformMembers
@@ -2806,23 +2731,6 @@ platformMembers
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### GET `/ops/customers/members/{personNo}`
-
-platformMember
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `personNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：`object`
 
 
 #### GET `/ops/customers/user/stores`
@@ -3064,7 +2972,7 @@ _无字段_
 
 ### finance
 
-#### GET `/ops/debts/{entityNo}`
+#### GET `/ops/debt`
 
 某商家的欠款余额与流水 */
 
@@ -3074,7 +2982,7 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `entityNo` | path | `string` | 是 | — |
+| `entityNo` | query | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -3087,17 +2995,15 @@ _无字段_
 | `txns` | [`DebtTxn`](#debttxn)\[\] | 是 | 流水，时间倒序。**余额从流水推得出来**，两者对不上时信流水 |
 
 
-#### POST `/ops/debts/{entityNo}/deposit-offset`
+#### POST `/ops/debt/deposit-offset`
 
 这个动作不是自然幂等的：它算 min(欠款, 请求额, 保证金可用)， 点第二次时三个数都变小了，于是会接着扣，而每次单看都「算得对」
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entityNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -3152,6 +3058,72 @@ _无字段_
 | `bankAccount` | `string` | 是 | 开户行与账号 |
 
 
+#### POST `/ops/finance/invoice/issue`
+
+开票
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `invoiceNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`InvoiceRequest`](#invoicerequest)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `invoiceNo` | `string` | 是 | 开票申请单号 |
+| `merchantNo` | `string` | 是 | 申请商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `period` | `string` | 是 | 开票周期，与结算周期同口径 |
+| `amount` | `number` | 是 | 申请开票金额（分） |
+| `settledAmount` | `number` | 是 | 该周期已结算金额（分）。开票金额不能超过它 —— 超了就是虚开 |
+| `titleType` | [`InvoiceTitleType`](#invoicetitletype) | 是 | 抬头类型。企业抬头必须有税号，个人抬头没有 —— 两条不同的校验路径 |
+| `title` | `string` | 是 | 发票抬头（公司全称或个人姓名） |
+| `taxNo` | `string,null` | 否 | 纳税人识别号。企业抬头必填 |
+| `status` | [`InvoiceStatus`](#invoicestatus) | 是 | 开票状态 |
+| `serialNo` | `string,null` | 否 | 开票后的发票流水号 |
+| `appliedAt` | `string` | 是 | 申请时间 |
+| `decidedAt` | `string,null` | 否 | 处理时间。未处理为 null |
+| `remark` | `string,null` | 否 | 驳回原因。原样回商家 B 端 |
+
+
+#### POST `/ops/finance/invoice/reject`
+
+rejectInvoice
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `invoiceNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`InvoiceRequest`](#invoicerequest)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `invoiceNo` | `string` | 是 | 开票申请单号 |
+| `merchantNo` | `string` | 是 | 申请商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `period` | `string` | 是 | 开票周期，与结算周期同口径 |
+| `amount` | `number` | 是 | 申请开票金额（分） |
+| `settledAmount` | `number` | 是 | 该周期已结算金额（分）。开票金额不能超过它 —— 超了就是虚开 |
+| `titleType` | [`InvoiceTitleType`](#invoicetitletype) | 是 | 抬头类型。企业抬头必须有税号，个人抬头没有 —— 两条不同的校验路径 |
+| `title` | `string` | 是 | 发票抬头（公司全称或个人姓名） |
+| `taxNo` | `string,null` | 否 | 纳税人识别号。企业抬头必填 |
+| `status` | [`InvoiceStatus`](#invoicestatus) | 是 | 开票状态 |
+| `serialNo` | `string,null` | 否 | 开票后的发票流水号 |
+| `appliedAt` | `string` | 是 | 申请时间 |
+| `decidedAt` | `string,null` | 否 | 处理时间。未处理为 null |
+| `remark` | `string,null` | 否 | 驳回原因。原样回商家 B 端 |
+
+
 #### GET `/ops/finance/invoices`
 
 listInvoiceRequests
@@ -3170,76 +3142,6 @@ listInvoiceRequests
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/finance/invoices/{invoiceNo}/issue`
-
-开票
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `invoiceNo` | path | `string` | 是 | 开票申请单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`InvoiceRequest`](#invoicerequest)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `invoiceNo` | `string` | 是 | 开票申请单号 |
-| `merchantNo` | `string` | 是 | 申请商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `period` | `string` | 是 | 开票周期，与结算周期同口径 |
-| `amount` | `number` | 是 | 申请开票金额（分） |
-| `settledAmount` | `number` | 是 | 该周期已结算金额（分）。开票金额不能超过它 —— 超了就是虚开 |
-| `titleType` | [`InvoiceTitleType`](#invoicetitletype) | 是 | 抬头类型。企业抬头必须有税号，个人抬头没有 —— 两条不同的校验路径 |
-| `title` | `string` | 是 | 发票抬头（公司全称或个人姓名） |
-| `taxNo` | `string,null` | 否 | 纳税人识别号。企业抬头必填 |
-| `status` | [`InvoiceStatus`](#invoicestatus) | 是 | 开票状态 |
-| `serialNo` | `string,null` | 否 | 开票后的发票流水号 |
-| `appliedAt` | `string` | 是 | 申请时间 |
-| `decidedAt` | `string,null` | 否 | 处理时间。未处理为 null |
-| `remark` | `string,null` | 否 | 驳回原因。原样回商家 B 端 |
-
-
-#### POST `/ops/finance/invoices/{invoiceNo}/reject`
-
-rejectInvoice
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `invoiceNo` | path | `string` | 是 | 开票申请单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`InvoiceRequest`](#invoicerequest)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `invoiceNo` | `string` | 是 | 开票申请单号 |
-| `merchantNo` | `string` | 是 | 申请商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `period` | `string` | 是 | 开票周期，与结算周期同口径 |
-| `amount` | `number` | 是 | 申请开票金额（分） |
-| `settledAmount` | `number` | 是 | 该周期已结算金额（分）。开票金额不能超过它 —— 超了就是虚开 |
-| `titleType` | [`InvoiceTitleType`](#invoicetitletype) | 是 | 抬头类型。企业抬头必须有税号，个人抬头没有 —— 两条不同的校验路径 |
-| `title` | `string` | 是 | 发票抬头（公司全称或个人姓名） |
-| `taxNo` | `string,null` | 否 | 纳税人识别号。企业抬头必填 |
-| `status` | [`InvoiceStatus`](#invoicestatus) | 是 | 开票状态 |
-| `serialNo` | `string,null` | 否 | 开票后的发票流水号 |
-| `appliedAt` | `string` | 是 | 申请时间 |
-| `decidedAt` | `string,null` | 否 | 处理时间。未处理为 null |
-| `remark` | `string,null` | 否 | 驳回原因。原样回商家 B 端 |
 
 
 #### GET `/ops/finance/tax-rule`
@@ -3282,6 +3184,68 @@ _无字段_
 | `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
 
 
+#### POST `/ops/invoice-request/issued`
+
+markBuyerInvoiceIssued
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `requestNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`BuyerInvoiceRequest`](#buyerinvoicerequest)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `requestNo` | `string` | 是 | 开票申请号 |
+| `orderNo` | `string` | 是 | 针对哪一单 |
+| `titleType` | `string` | 是 | PERSONAL / COMPANY |
+| `title` | `string` | 是 | 抬头 |
+| `taxNo` | `string,null` | 否 | 税号。单位抬头必填 |
+| `email` | `string,null` | 否 | 发到哪个邮箱。电子票唯一的交付方式 |
+| `amountMinor` | `number` | 是 | 价税合计（分） |
+| `status` | `string` | 是 | PENDING / ISSUED / REJECTED |
+| `invoiceNo` | `string,null` | 否 | 已开出的发票号 |
+| `issuedAt` | `number,null` | 否 | 开出来的时刻。空 = 还没开 |
+| `rejectReason` | `string,null` | 否 | 驳回原因。**要原样回商家** —— 只说「不通过」他不知道该补什么 |
+| `createdAt` | `number,null` | 否 | 申请时刻 |
+
+
+#### POST `/ops/invoice-request/reject`
+
+rejectBuyerInvoiceRequest
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `requestNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`BuyerInvoiceRequest`](#buyerinvoicerequest)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `requestNo` | `string` | 是 | 开票申请号 |
+| `orderNo` | `string` | 是 | 针对哪一单 |
+| `titleType` | `string` | 是 | PERSONAL / COMPANY |
+| `title` | `string` | 是 | 抬头 |
+| `taxNo` | `string,null` | 否 | 税号。单位抬头必填 |
+| `email` | `string,null` | 否 | 发到哪个邮箱。电子票唯一的交付方式 |
+| `amountMinor` | `number` | 是 | 价税合计（分） |
+| `status` | `string` | 是 | PENDING / ISSUED / REJECTED |
+| `invoiceNo` | `string,null` | 否 | 已开出的发票号 |
+| `issuedAt` | `number,null` | 否 | 开出来的时刻。空 = 还没开 |
+| `rejectReason` | `string,null` | 否 | 驳回原因。**要原样回商家** —— 只说「不通过」他不知道该补什么 |
+| `createdAt` | `number,null` | 否 | 申请时刻 |
+
+
 #### GET `/ops/invoice-requests`
 
 listBuyerInvoiceRequests
@@ -3293,72 +3257,6 @@ listBuyerInvoiceRequests
 **出参**（`data`）
 
 类型：[`BuyerInvoiceRequest`](#buyerinvoicerequest)\[\]
-
-
-#### POST `/ops/invoice-requests/{requestNo}/issued`
-
-markBuyerInvoiceIssued
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `requestNo` | path | `string` | 是 | 求团需求单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`BuyerInvoiceRequest`](#buyerinvoicerequest)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `requestNo` | `string` | 是 | 开票申请号 |
-| `orderNo` | `string` | 是 | 针对哪一单 |
-| `titleType` | `string` | 是 | PERSONAL / COMPANY |
-| `title` | `string` | 是 | 抬头 |
-| `taxNo` | `string,null` | 否 | 税号。单位抬头必填 |
-| `email` | `string,null` | 否 | 发到哪个邮箱。电子票唯一的交付方式 |
-| `amountMinor` | `number` | 是 | 价税合计（分） |
-| `status` | `string` | 是 | PENDING / ISSUED / REJECTED |
-| `invoiceNo` | `string,null` | 否 | 已开出的发票号 |
-| `issuedAt` | `number,null` | 否 | 开出来的时刻。空 = 还没开 |
-| `rejectReason` | `string,null` | 否 | 驳回原因。**要原样回商家** —— 只说「不通过」他不知道该补什么 |
-| `createdAt` | `number,null` | 否 | 申请时刻 |
-
-
-#### POST `/ops/invoice-requests/{requestNo}/reject`
-
-rejectBuyerInvoiceRequest
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `requestNo` | path | `string` | 是 | 求团需求单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`BuyerInvoiceRequest`](#buyerinvoicerequest)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `requestNo` | `string` | 是 | 开票申请号 |
-| `orderNo` | `string` | 是 | 针对哪一单 |
-| `titleType` | `string` | 是 | PERSONAL / COMPANY |
-| `title` | `string` | 是 | 抬头 |
-| `taxNo` | `string,null` | 否 | 税号。单位抬头必填 |
-| `email` | `string,null` | 否 | 发到哪个邮箱。电子票唯一的交付方式 |
-| `amountMinor` | `number` | 是 | 价税合计（分） |
-| `status` | `string` | 是 | PENDING / ISSUED / REJECTED |
-| `invoiceNo` | `string,null` | 否 | 已开出的发票号 |
-| `issuedAt` | `number,null` | 否 | 开出来的时刻。空 = 还没开 |
-| `rejectReason` | `string,null` | 否 | 驳回原因。**要原样回商家** —— 只说「不通过」他不知道该补什么 |
-| `createdAt` | `number,null` | 否 | 申请时刻 |
 
 
 #### GET `/ops/payables`
@@ -3543,6 +3441,34 @@ _无字段_
 | `totalMinor` | `number` | 是 | rows 的合计（分） |
 
 
+#### POST `/ops/payout-account/audit`
+
+审核
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `accountNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`PayoutAccount`](#payoutaccount)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `accountNo` | `string` | 是 | 平台内部单号，审核时按它定位 |
+| `entityNo` | `string` | 是 | 供应商主体。**账户挂主体不挂门店** —— 收款是主体的事，门店只是统计维度 |
+| `accountType` | `string` | 是 | PERSONAL_BANK_CARD 个人银行卡 / CORPORATE 对公 |
+| `accountName` | `string` | 是 | 户名。**必须等于营业执照主体名** —— 后端硬校验，对不上提交就被拒 |
+| `accountMasked` | `string` | 是 | 账号掩码，只留尾四位 |
+| `bankName` | `string,null` | 否 | 开户银行。商家可不填，所以可能为空 |
+| `bankBranch` | `string,null` | 否 | 开户支行。同上，转账时财务据它核对 |
+| `status` | `string` | 是 | PENDING 待审 / ACTIVE 生效中 / REJECTED 已驳回 / DISABLED 已被新卡顶替 |
+| `auditRemark` | `string,null` | 否 | 驳回原因，原样回商家 |
+| `auditedAt` | `number,null` | 否 | 审核时刻（毫秒）。未审为空 —— 与「审过但没写原因」是两回事 |
+
+
 #### GET `/ops/payout-accounts`
 
 listPayoutAccounts
@@ -3561,36 +3487,6 @@ listPayoutAccounts
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/payout-accounts/{accountNo}/audit`
-
-审核
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `accountNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`PayoutAccount`](#payoutaccount)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `accountNo` | `string` | 是 | 平台内部单号，审核时按它定位 |
-| `entityNo` | `string` | 是 | 供应商主体。**账户挂主体不挂门店** —— 收款是主体的事，门店只是统计维度 |
-| `accountType` | `string` | 是 | PERSONAL_BANK_CARD 个人银行卡 / CORPORATE 对公 |
-| `accountName` | `string` | 是 | 户名。**必须等于营业执照主体名** —— 后端硬校验，对不上提交就被拒 |
-| `accountMasked` | `string` | 是 | 账号掩码，只留尾四位 |
-| `bankName` | `string,null` | 否 | 开户银行。商家可不填，所以可能为空 |
-| `bankBranch` | `string,null` | 否 | 开户支行。同上，转账时财务据它核对 |
-| `status` | `string` | 是 | PENDING 待审 / ACTIVE 生效中 / REJECTED 已驳回 / DISABLED 已被新卡顶替 |
-| `auditRemark` | `string,null` | 否 | 驳回原因，原样回商家 |
-| `auditedAt` | `number,null` | 否 | 审核时刻（毫秒）。未审为空 —— 与「审过但没写原因」是两回事 |
 
 
 #### GET `/ops/payouts`
@@ -4262,17 +4158,15 @@ inspectOrderPoints
 | `pendingEvents` | `number` | 是 | 未处理完的原事件数量 |
 
 
-#### POST `/ops/points/order-integration/refunds/{afterSaleNo}/close`
+#### POST `/ops/points/order-integration/refund/close`
 
 closeOrderPointsRefund
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `afterSaleNo` | path | `string` | 是 | 售后单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `afterSaleNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -4285,17 +4179,15 @@ _无字段_
 | `status` | `string` | 是 | 服务端业务状态 |
 
 
-#### POST `/ops/points/order-integration/refunds/{afterSaleNo}/retry`
+#### POST `/ops/points/order-integration/refund/retry`
 
 retryOrderPointsRefund
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `afterSaleNo` | path | `string` | 是 | 售后单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `afterSaleNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -5441,6 +5333,66 @@ listSplitRecords
 
 ### fulfillment
 
+#### POST `/ops/freight-template/archive`
+
+archiveFreightTemplate
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `templateNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`FreightTemplate`](#freighttemplate)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `templateNo` | `string` | 是 | 模板单号 |
+| `name` | `string` | 是 | 模板名 |
+| `firstWeightGram` | `number` | 是 | 首重（克） |
+| `firstFee` | `number` | 是 | 首重费（分） |
+| `addWeightGram` | `number` | 是 | 续重单位（克） |
+| `addFee` | `number` | 是 | 每个续重单位的费用（分） |
+| `freeThreshold` | `number` | 是 | 满多少分免邮；0 = 不免邮 |
+| `isDefault` | `boolean` | 是 | 默认模板不可删：删掉之后新商家没有模板可用 |
+| `outOfRange` | [`OutOfRangeRule`](#outofrangerule)\[\] | 是 | 超区规则 |
+| `updatedAt` | `string` | 是 | 最后修改时间 |
+| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
+
+
+#### POST `/ops/freight-template/unarchive`
+
+unarchiveFreightTemplate
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `templateNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`FreightTemplate`](#freighttemplate)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `templateNo` | `string` | 是 | 模板单号 |
+| `name` | `string` | 是 | 模板名 |
+| `firstWeightGram` | `number` | 是 | 首重（克） |
+| `firstFee` | `number` | 是 | 首重费（分） |
+| `addWeightGram` | `number` | 是 | 续重单位（克） |
+| `addFee` | `number` | 是 | 每个续重单位的费用（分） |
+| `freeThreshold` | `number` | 是 | 满多少分免邮；0 = 不免邮 |
+| `isDefault` | `boolean` | 是 | 默认模板不可删：删掉之后新商家没有模板可用 |
+| `outOfRange` | [`OutOfRangeRule`](#outofrangerule)\[\] | 是 | 超区规则 |
+| `updatedAt` | `string` | 是 | 最后修改时间 |
+| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
+
+
 #### GET `/ops/freight-templates`
 
 `showArchived` 为真时连归档的一起返回（G1：归档不是删除，得看得见）
@@ -5489,70 +5441,6 @@ _无字段_
 | `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
 
 
-#### POST `/ops/freight-templates/{templateNo}/archive`
-
-archiveFreightTemplate
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `templateNo` | path | `string` | 是 | 模板单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`FreightTemplate`](#freighttemplate)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `templateNo` | `string` | 是 | 模板单号 |
-| `name` | `string` | 是 | 模板名 |
-| `firstWeightGram` | `number` | 是 | 首重（克） |
-| `firstFee` | `number` | 是 | 首重费（分） |
-| `addWeightGram` | `number` | 是 | 续重单位（克） |
-| `addFee` | `number` | 是 | 每个续重单位的费用（分） |
-| `freeThreshold` | `number` | 是 | 满多少分免邮；0 = 不免邮 |
-| `isDefault` | `boolean` | 是 | 默认模板不可删：删掉之后新商家没有模板可用 |
-| `outOfRange` | [`OutOfRangeRule`](#outofrangerule)\[\] | 是 | 超区规则 |
-| `updatedAt` | `string` | 是 | 最后修改时间 |
-| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
-
-
-#### POST `/ops/freight-templates/{templateNo}/unarchive`
-
-unarchiveFreightTemplate
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `templateNo` | path | `string` | 是 | 模板单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`FreightTemplate`](#freighttemplate)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `templateNo` | `string` | 是 | 模板单号 |
-| `name` | `string` | 是 | 模板名 |
-| `firstWeightGram` | `number` | 是 | 首重（克） |
-| `firstFee` | `number` | 是 | 首重费（分） |
-| `addWeightGram` | `number` | 是 | 续重单位（克） |
-| `addFee` | `number` | 是 | 每个续重单位的费用（分） |
-| `freeThreshold` | `number` | 是 | 满多少分免邮；0 = 不免邮 |
-| `isDefault` | `boolean` | 是 | 默认模板不可删：删掉之后新商家没有模板可用 |
-| `outOfRange` | [`OutOfRangeRule`](#outofrangerule)\[\] | 是 | 超区规则 |
-| `updatedAt` | `string` | 是 | 最后修改时间 |
-| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
-
-
 #### POST `/ops/freight-templates/draft`
 
 按发货城市从快递100 报价生成模板草稿（31 省 × 2 个重量的查价）
@@ -5577,6 +5465,34 @@ _无字段_
 | `unquoted` | `number` | 是 | 查不到价的省份数 |
 
 
+#### POST `/ops/fulfillment/batch/status`
+
+批次推进（计划→已发车→已到货→已签收），跳步抛错
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `batchNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`ArrivalBatch`](#arrivalbatch)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `batchNo` | `string` | 是 | 批次单号 |
+| `status` | [`BatchStatus`](#batchstatus) | 是 | 批次状态。**有序推进不允许跳步**，见 `BATCH_TRANSITIONS` |
+| `communityNo` | `string` | 是 | 目的社区 |
+| `communityName` | `string` | 是 | 社区名快照 |
+| `pickupNo` | `string` | 是 | 目的自提点 |
+| `pickupName` | `string` | 是 | 自提点名称快照 |
+| `planArriveAt` | `string` | 是 | 计划到货时间 |
+| `vehicle` | `string` | 是 | 车次/司机标识；一期人肉填，二期接运力系统 |
+| `itemCount` | `number` | 是 | 本批件数 |
+| `merchantCount` | `number` | 是 | 涉及的商家数（跨商家拆单后，一个批次会混装多家的货） |
+
+
 #### GET `/ops/fulfillment/batches`
 
 listArrivalBatches
@@ -5597,34 +5513,62 @@ listArrivalBatches
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/fulfillment/batches/{batchNo}/status`
+#### POST `/ops/fulfillment/carrier/enabled`
 
-批次推进（计划→已发车→已到货→已签收），跳步抛错
+启停一家运力
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `batchNo` | path | `string` | 是 | 到货批次号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `carrier` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`ArrivalBatch`](#arrivalbatch)
+类型：[`CarrierConfig`](#carrierconfig)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `batchNo` | `string` | 是 | 批次单号 |
-| `status` | [`BatchStatus`](#batchstatus) | 是 | 批次状态。**有序推进不允许跳步**，见 `BATCH_TRANSITIONS` |
-| `communityNo` | `string` | 是 | 目的社区 |
-| `communityName` | `string` | 是 | 社区名快照 |
-| `pickupNo` | `string` | 是 | 目的自提点 |
-| `pickupName` | `string` | 是 | 自提点名称快照 |
-| `planArriveAt` | `string` | 是 | 计划到货时间 |
-| `vehicle` | `string` | 是 | 车次/司机标识；一期人肉填，二期接运力系统 |
-| `itemCount` | `number` | 是 | 本批件数 |
-| `merchantCount` | `number` | 是 | 涉及的商家数（跨商家拆单后，一个批次会混装多家的货） |
+| `carrier` | [`Carrier`](#carrier) | 是 | 承运商标识 |
+| `name` | `string` | 是 | 展示名 |
+| `enabled` | `boolean` | 是 | 是否启用。**不能全停，也不能停掉还有在途单的那家** —— 会让快递链路当场断掉 |
+| `priority` | `number` | 是 | 优先级，数字越小越优先。 **不允许重复** —— 同优先级时选哪家取决于数组顺序，那是隐性行为。 |
+| `accountMasked` | `string` | 是 | 接入账号，展示一律脱敏 |
+| `apiKeyConfigured` | `boolean` | 是 | 密钥是否已配置。 只存布尔而**不存密钥本身** —— 密钥不该出现在前端契约里，哪怕是脱敏的。 |
+| `pickupCutoff` | `string` | 是 | 每日截单时间 HH:mm，过点的单顺延到次日 |
+| `slaHours` | `number` | 是 | 承诺时效（小时） |
+| `updatedAt` | `string` | 是 | 最后修改时间 |
+| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
+| `codes` | [`Record<string,string>`](#recordstringstring) | 否 | 这家承运商在各物流渠道里叫什么（`{ kuaidi100: "shentong", wx: "STO" }`）。 某个渠道没有这一项 = 那家渠道不覆盖它，订阅时会跳过 |
+
+
+#### POST `/ops/fulfillment/carrier/update`
+
+保存一家运力的接入配置
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `carrier` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`CarrierConfig`](#carrierconfig)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `carrier` | [`Carrier`](#carrier) | 是 | 承运商标识 |
+| `name` | `string` | 是 | 展示名 |
+| `enabled` | `boolean` | 是 | 是否启用。**不能全停，也不能停掉还有在途单的那家** —— 会让快递链路当场断掉 |
+| `priority` | `number` | 是 | 优先级，数字越小越优先。 **不允许重复** —— 同优先级时选哪家取决于数组顺序，那是隐性行为。 |
+| `accountMasked` | `string` | 是 | 接入账号，展示一律脱敏 |
+| `apiKeyConfigured` | `boolean` | 是 | 密钥是否已配置。 只存布尔而**不存密钥本身** —— 密钥不该出现在前端契约里，哪怕是脱敏的。 |
+| `pickupCutoff` | `string` | 是 | 每日截单时间 HH:mm，过点的单顺延到次日 |
+| `slaHours` | `number` | 是 | 承诺时效（小时） |
+| `updatedAt` | `string` | 是 | 最后修改时间 |
+| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
+| `codes` | [`Record<string,string>`](#recordstringstring) | 否 | 这家承运商在各物流渠道里叫什么（`{ kuaidi100: "shentong", wx: "STO" }`）。 某个渠道没有这一项 = 那家渠道不覆盖它，订阅时会跳过 |
 
 
 #### GET `/ops/fulfillment/carriers`
@@ -5638,68 +5582,6 @@ listCarriers
 **出参**（`data`）
 
 类型：[`CarrierConfig`](#carrierconfig)\[\]
-
-
-#### PUT `/ops/fulfillment/carriers/{carrier}`
-
-保存一家运力的接入配置
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `carrier` | path | `string` | 是 | 承运商标识 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`CarrierConfig`](#carrierconfig)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `carrier` | [`Carrier`](#carrier) | 是 | 承运商标识 |
-| `name` | `string` | 是 | 展示名 |
-| `enabled` | `boolean` | 是 | 是否启用。**不能全停，也不能停掉还有在途单的那家** —— 会让快递链路当场断掉 |
-| `priority` | `number` | 是 | 优先级，数字越小越优先。 **不允许重复** —— 同优先级时选哪家取决于数组顺序，那是隐性行为。 |
-| `accountMasked` | `string` | 是 | 接入账号，展示一律脱敏 |
-| `apiKeyConfigured` | `boolean` | 是 | 密钥是否已配置。 只存布尔而**不存密钥本身** —— 密钥不该出现在前端契约里，哪怕是脱敏的。 |
-| `pickupCutoff` | `string` | 是 | 每日截单时间 HH:mm，过点的单顺延到次日 |
-| `slaHours` | `number` | 是 | 承诺时效（小时） |
-| `updatedAt` | `string` | 是 | 最后修改时间 |
-| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
-| `codes` | [`Record<string,string>`](#recordstringstring) | 否 | 这家承运商在各物流渠道里叫什么（`{ kuaidi100: "shentong", wx: "STO" }`）。 某个渠道没有这一项 = 那家渠道不覆盖它，订阅时会跳过 |
-
-
-#### POST `/ops/fulfillment/carriers/{carrier}/enabled`
-
-启停一家运力
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `carrier` | path | `string` | 是 | 承运商标识 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`CarrierConfig`](#carrierconfig)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `carrier` | [`Carrier`](#carrier) | 是 | 承运商标识 |
-| `name` | `string` | 是 | 展示名 |
-| `enabled` | `boolean` | 是 | 是否启用。**不能全停，也不能停掉还有在途单的那家** —— 会让快递链路当场断掉 |
-| `priority` | `number` | 是 | 优先级，数字越小越优先。 **不允许重复** —— 同优先级时选哪家取决于数组顺序，那是隐性行为。 |
-| `accountMasked` | `string` | 是 | 接入账号，展示一律脱敏 |
-| `apiKeyConfigured` | `boolean` | 是 | 密钥是否已配置。 只存布尔而**不存密钥本身** —— 密钥不该出现在前端契约里，哪怕是脱敏的。 |
-| `pickupCutoff` | `string` | 是 | 每日截单时间 HH:mm，过点的单顺延到次日 |
-| `slaHours` | `number` | 是 | 承诺时效（小时） |
-| `updatedAt` | `string` | 是 | 最后修改时间 |
-| `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
-| `codes` | [`Record<string,string>`](#recordstringstring) | 否 | 这家承运商在各物流渠道里叫什么（`{ kuaidi100: "shentong", wx: "STO" }`）。 某个渠道没有这一项 = 那家渠道不覆盖它，订阅时会跳过 |
 
 
 #### GET `/ops/fulfillment/overdue-rule`
@@ -5797,54 +5679,30 @@ _无字段_
 类型：[`LogisticsChannel`](#logisticschannel)\[\]
 
 
-#### GET `/ops/shipments`
-
-listShipments
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`Shipment`](#shipment)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/shipments/{shipmentNo}/replay`
+#### POST `/ops/shipment/replay`
 
 重放（TDD-物流模块 O3）：重新订阅（可点名渠道）或重新换微信 token
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `shipmentNo` | path | `string` | 是 | 运单记录单号（平台侧主键，非快递单号） |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `shipmentNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
 类型：`object`
 
 
-#### POST `/ops/shipments/{shipmentNo}/waybill`
+#### POST `/ops/shipment/waybill`
 
 换运单号（录错了、或承运商重新出单）
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `shipmentNo` | path | `string` | 是 | 运单记录单号（平台侧主键，非快递单号） |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `shipmentNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -5891,7 +5749,56 @@ _无字段_
 | `nextRetryAt` | `number,null` | 否 | — |
 
 
+#### GET `/ops/shipments`
+
+listShipments
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | [`Shipment`](#shipment)\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
+
+
 ### group
+
+#### POST `/ops/demand/quotes`
+
+人肉指派商家报价（P-8.2.2，初期靠运营撮合）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `demandNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Quote`](#quote)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `quoteNo` | `string` | 是 | 报价单号 |
+| `demandNo` | `string` | 是 | 所报的需求单。**同一需求同一商家只能有一条** |
+| `demandTitle` | `string` | 是 | 需求标题快照 |
+| `merchantNo` | `string` | 是 | 报价商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `price` | `number` | 是 | 单价（分） |
+| `minQty` | `number` | 是 | 起订量 |
+| `validTo` | `number` | 是 | 报价有效期（毫秒时间戳）。过期不可被选定 —— 报价不能无限期挂着 |
+| `priceChanges` | `number` | 是 | 改价次数（P-8.2.4 改价留痕）。ADR-003：不禁止改价，但**每次都公示**， 超过阈值禁止再改 —— 频繁改价本身就是信号。 |
+| `breached` | `boolean` | 是 | 是否毁约（P-8.2.5）。毁约累计影响商家信用档案（P-11.1.5） |
+| `createdAt` | `number` | 是 | 报价时间（毫秒时间戳） |
+
 
 #### GET `/ops/demands`
 
@@ -5913,35 +5820,62 @@ listDemands
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/demands/{demandNo}/quotes`
+#### POST `/ops/group/audit`
 
-人肉指派商家报价（P-8.2.2，初期靠运营撮合）
+团模板审核（P-8.1.1）：起团人数 ≥2、团购价必须低于原价
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `demandNo` | path | `string` | 是 | 求团需求单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `groupNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`Quote`](#quote)
+类型：[`GroupCampaign`](#groupcampaign)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `quoteNo` | `string` | 是 | 报价单号 |
-| `demandNo` | `string` | 是 | 所报的需求单。**同一需求同一商家只能有一条** |
-| `demandTitle` | `string` | 是 | 需求标题快照 |
-| `merchantNo` | `string` | 是 | 报价商家 |
+| `groupNo` | `string` | 是 | 团单号 |
+| `merchantNo` | `string` | 是 | 开团商家 |
 | `merchantName` | `string` | 是 | 商家名快照 |
-| `price` | `number` | 是 | 单价（分） |
-| `minQty` | `number` | 是 | 起订量 |
-| `validTo` | `number` | 是 | 报价有效期（毫秒时间戳）。过期不可被选定 —— 报价不能无限期挂着 |
-| `priceChanges` | `number` | 是 | 改价次数（P-8.2.4 改价留痕）。ADR-003：不禁止改价，但**每次都公示**， 超过阈值禁止再改 —— 频繁改价本身就是信号。 |
-| `breached` | `boolean` | 是 | 是否毁约（P-8.2.5）。毁约累计影响商家信用档案（P-11.1.5） |
-| `createdAt` | `number` | 是 | 报价时间（毫秒时间戳） |
+| `skuTitle` | `string` | 是 | 商品标题快照 |
+| `originPrice` | `number` | 是 | 原价（分） |
+| `groupPrice` | `number` | 是 | 团购价（分）。**必须低于原价**，否则"团购"是假的 |
+| `minCount` | `number` | 是 | 起团人数，必须 ≥ 2（1 个人不叫团） |
+| `joined` | `number` | 是 | 已参团人数 |
+| `status` | [`GroupStatus`](#groupstatus) | 是 | 团状态。允许的流转见 `GROUP_TRANSITIONS` |
+| `endAt` | `number` | 是 | 成团截止时间（毫秒时间戳） |
+| `createdAt` | `number` | 是 | 开团时间（毫秒时间戳） |
+
+
+#### POST `/ops/group/status`
+
+setGroupStatus
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `groupNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`GroupCampaign`](#groupcampaign)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `groupNo` | `string` | 是 | 团单号 |
+| `merchantNo` | `string` | 是 | 开团商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `skuTitle` | `string` | 是 | 商品标题快照 |
+| `originPrice` | `number` | 是 | 原价（分） |
+| `groupPrice` | `number` | 是 | 团购价（分）。**必须低于原价**，否则"团购"是假的 |
+| `minCount` | `number` | 是 | 起团人数，必须 ≥ 2（1 个人不叫团） |
+| `joined` | `number` | 是 | 已参团人数 |
+| `status` | [`GroupStatus`](#groupstatus) | 是 | 团状态。允许的流转见 `GROUP_TRANSITIONS` |
+| `endAt` | `number` | 是 | 成团截止时间（毫秒时间戳） |
+| `createdAt` | `number` | 是 | 开团时间（毫秒时间戳） |
 
 
 #### GET `/ops/groups`
@@ -5964,66 +5898,62 @@ listGroupCampaigns
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/groups/{no}/audit`
+#### POST `/ops/quote/breach`
 
-团模板审核（P-8.1.1）：起团人数 ≥2、团购价必须低于原价
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`GroupCampaign`](#groupcampaign)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `groupNo` | `string` | 是 | 团单号 |
-| `merchantNo` | `string` | 是 | 开团商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `skuTitle` | `string` | 是 | 商品标题快照 |
-| `originPrice` | `number` | 是 | 原价（分） |
-| `groupPrice` | `number` | 是 | 团购价（分）。**必须低于原价**，否则"团购"是假的 |
-| `minCount` | `number` | 是 | 起团人数，必须 ≥ 2（1 个人不叫团） |
-| `joined` | `number` | 是 | 已参团人数 |
-| `status` | [`GroupStatus`](#groupstatus) | 是 | 团状态。允许的流转见 `GROUP_TRANSITIONS` |
-| `endAt` | `number` | 是 | 成团截止时间（毫秒时间戳） |
-| `createdAt` | `number` | 是 | 开团时间（毫秒时间戳） |
-
-
-#### POST `/ops/groups/{no}/status`
-
-setGroupStatus
+标记毁约（P-8.2.5）：累计进商家信用档案
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `quoteNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`GroupCampaign`](#groupcampaign)
+类型：[`Quote`](#quote)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `groupNo` | `string` | 是 | 团单号 |
-| `merchantNo` | `string` | 是 | 开团商家 |
+| `quoteNo` | `string` | 是 | 报价单号 |
+| `demandNo` | `string` | 是 | 所报的需求单。**同一需求同一商家只能有一条** |
+| `demandTitle` | `string` | 是 | 需求标题快照 |
+| `merchantNo` | `string` | 是 | 报价商家 |
 | `merchantName` | `string` | 是 | 商家名快照 |
-| `skuTitle` | `string` | 是 | 商品标题快照 |
-| `originPrice` | `number` | 是 | 原价（分） |
-| `groupPrice` | `number` | 是 | 团购价（分）。**必须低于原价**，否则"团购"是假的 |
-| `minCount` | `number` | 是 | 起团人数，必须 ≥ 2（1 个人不叫团） |
-| `joined` | `number` | 是 | 已参团人数 |
-| `status` | [`GroupStatus`](#groupstatus) | 是 | 团状态。允许的流转见 `GROUP_TRANSITIONS` |
-| `endAt` | `number` | 是 | 成团截止时间（毫秒时间戳） |
-| `createdAt` | `number` | 是 | 开团时间（毫秒时间戳） |
+| `price` | `number` | 是 | 单价（分） |
+| `minQty` | `number` | 是 | 起订量 |
+| `validTo` | `number` | 是 | 报价有效期（毫秒时间戳）。过期不可被选定 —— 报价不能无限期挂着 |
+| `priceChanges` | `number` | 是 | 改价次数（P-8.2.4 改价留痕）。ADR-003：不禁止改价，但**每次都公示**， 超过阈值禁止再改 —— 频繁改价本身就是信号。 |
+| `breached` | `boolean` | 是 | 是否毁约（P-8.2.5）。毁约累计影响商家信用档案（P-11.1.5） |
+| `createdAt` | `number` | 是 | 报价时间（毫秒时间戳） |
+
+
+#### POST `/ops/quote/price`
+
+改价（P-8.2.4）：留痕并公示，超过阈值禁止再改
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `quoteNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Quote`](#quote)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `quoteNo` | `string` | 是 | 报价单号 |
+| `demandNo` | `string` | 是 | 所报的需求单。**同一需求同一商家只能有一条** |
+| `demandTitle` | `string` | 是 | 需求标题快照 |
+| `merchantNo` | `string` | 是 | 报价商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `price` | `number` | 是 | 单价（分） |
+| `minQty` | `number` | 是 | 起订量 |
+| `validTo` | `number` | 是 | 报价有效期（毫秒时间戳）。过期不可被选定 —— 报价不能无限期挂着 |
+| `priceChanges` | `number` | 是 | 改价次数（P-8.2.4 改价留痕）。ADR-003：不禁止改价，但**每次都公示**， 超过阈值禁止再改 —— 频繁改价本身就是信号。 |
+| `breached` | `boolean` | 是 | 是否毁约（P-8.2.5）。毁约累计影响商家信用档案（P-11.1.5） |
+| `createdAt` | `number` | 是 | 报价时间（毫秒时间戳） |
 
 
 #### GET `/ops/quotes`
@@ -6044,68 +5974,6 @@ listQuotes
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/quotes/{no}/breach`
-
-标记毁约（P-8.2.5）：累计进商家信用档案
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Quote`](#quote)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `quoteNo` | `string` | 是 | 报价单号 |
-| `demandNo` | `string` | 是 | 所报的需求单。**同一需求同一商家只能有一条** |
-| `demandTitle` | `string` | 是 | 需求标题快照 |
-| `merchantNo` | `string` | 是 | 报价商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `price` | `number` | 是 | 单价（分） |
-| `minQty` | `number` | 是 | 起订量 |
-| `validTo` | `number` | 是 | 报价有效期（毫秒时间戳）。过期不可被选定 —— 报价不能无限期挂着 |
-| `priceChanges` | `number` | 是 | 改价次数（P-8.2.4 改价留痕）。ADR-003：不禁止改价，但**每次都公示**， 超过阈值禁止再改 —— 频繁改价本身就是信号。 |
-| `breached` | `boolean` | 是 | 是否毁约（P-8.2.5）。毁约累计影响商家信用档案（P-11.1.5） |
-| `createdAt` | `number` | 是 | 报价时间（毫秒时间戳） |
-
-
-#### POST `/ops/quotes/{no}/price`
-
-改价（P-8.2.4）：留痕并公示，超过阈值禁止再改
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Quote`](#quote)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `quoteNo` | `string` | 是 | 报价单号 |
-| `demandNo` | `string` | 是 | 所报的需求单。**同一需求同一商家只能有一条** |
-| `demandTitle` | `string` | 是 | 需求标题快照 |
-| `merchantNo` | `string` | 是 | 报价商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `price` | `number` | 是 | 单价（分） |
-| `minQty` | `number` | 是 | 起订量 |
-| `validTo` | `number` | 是 | 报价有效期（毫秒时间戳）。过期不可被选定 —— 报价不能无限期挂着 |
-| `priceChanges` | `number` | 是 | 改价次数（P-8.2.4 改价留痕）。ADR-003：不禁止改价，但**每次都公示**， 超过阈值禁止再改 —— 频繁改价本身就是信号。 |
-| `breached` | `boolean` | 是 | 是否毁约（P-8.2.5）。毁约累计影响商家信用档案（P-11.1.5） |
-| `createdAt` | `number` | 是 | 报价时间（毫秒时间戳） |
 
 
 ### growth
@@ -6174,6 +6042,35 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
+#### POST `/ops/fission-campaign/enabled`
+
+setFissionEnabled
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `fissionNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`FissionCampaign`](#fissioncampaign)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `fissionNo` | `string` | 是 | 活动单号 |
+| `name` | `string` | 是 | 活动名 |
+| `rewardType` | [`RewardType`](#rewardtype) | 是 | 奖励类型。**只能是券** —— 发现金会让职业薅羊毛立刻回来 |
+| `couponNo` | `string` | 是 | 奖励券模板号（对应营销域的 Coupon） |
+| `inviterCount` | `number` | 是 | 邀请人得几张 |
+| `inviteeCount` | `number` | 是 | 被邀请人得几张 |
+| `enabled` | `boolean` | 是 | 是否启用 |
+| `invitedCount` | `number` | 是 | 累计邀请人数 |
+| `convertedCount` | `number` | 是 | 其中转化（完成首单）的人数 |
+| `createdAt` | `string` | 是 | 创建时间 |
+
+
 #### GET `/ops/fission-campaigns`
 
 listFissionCampaigns
@@ -6199,37 +6096,6 @@ listFissionCampaigns
 邀请有礼（P-9.2.1）
 
 **入参**
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`FissionCampaign`](#fissioncampaign)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `fissionNo` | `string` | 是 | 活动单号 |
-| `name` | `string` | 是 | 活动名 |
-| `rewardType` | [`RewardType`](#rewardtype) | 是 | 奖励类型。**只能是券** —— 发现金会让职业薅羊毛立刻回来 |
-| `couponNo` | `string` | 是 | 奖励券模板号（对应营销域的 Coupon） |
-| `inviterCount` | `number` | 是 | 邀请人得几张 |
-| `inviteeCount` | `number` | 是 | 被邀请人得几张 |
-| `enabled` | `boolean` | 是 | 是否启用 |
-| `invitedCount` | `number` | 是 | 累计邀请人数 |
-| `convertedCount` | `number` | 是 | 其中转化（完成首单）的人数 |
-| `createdAt` | `string` | 是 | 创建时间 |
-
-
-#### POST `/ops/fission-campaigns/{no}/enabled`
-
-setFissionEnabled
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
 
 _无字段_
 
@@ -6712,6 +6578,21 @@ _无字段_
 | `deliveredTo` | `string,null` | 是 | mail 模式的掩码收件邮箱；response 模式为 null，不表示已送达收件箱 |
 
 
+#### POST `/ops/staffs/me/api-key/revoke`
+
+撤销本人持有的 API 密钥
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `keyNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
 #### GET `/ops/staffs/me/api-keys`
 
 查询本人的 API 密钥元数据
@@ -6757,21 +6638,6 @@ _无字段_
 | `status` | [`OpsApiKeyStatus`](#opsapikeystatus) | 是 | 服务端按到期和撤销时间计算的状态。 |
 
 
-#### POST `/ops/staffs/me/api-keys/{keyNo}/revoke`
-
-撤销本人持有的 API 密钥
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `keyNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：`object`
-
-
 ### inventory
 
 #### GET `/ops/inventory/balances`
@@ -6785,6 +6651,21 @@ _无字段_
 **出参**（`data`）
 
 类型：[`InvBalanceRow`](#invbalancerow)\[\]
+
+
+#### POST `/ops/inventory/credential/revoke`
+
+吊销
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `credentialId` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
 
 
 #### GET `/ops/inventory/credentials`
@@ -6817,23 +6698,6 @@ _无字段_
 | `credentialId` | `string` | 是 | 凭据号 |
 | `appKey` | `string` | 是 | 开放接口的调用方标识 |
 | `appSecret` | `string` | 是 | 密钥。**只在签发那一次返回**，之后取不回来 |
-
-
-#### POST `/ops/inventory/credentials/{credentialId}/revoke`
-
-吊销
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `credentialId` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
 
 
 #### GET `/ops/inventory/health`
@@ -6989,17 +6853,15 @@ _无字段_
 | `clean` | `boolean` | 是 | 未发现投影差异的数量 |
 
 
-#### POST `/ops/merchant/{entityNo}/stock-doubt`
+#### POST `/ops/merchant/stock-doubt`
 
 库存存疑打标（M2）
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entityNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -7007,6 +6869,21 @@ _无字段_
 
 
 ### invoice
+
+#### POST `/ops/invoice-channel-account/credentials`
+
+代录凭据（finance:invoice:credential）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `accountNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
 
 #### GET `/ops/invoice-channel-accounts`
 
@@ -7034,17 +6911,30 @@ _无字段_
 类型：`object`
 
 
-#### POST `/ops/invoice-channel-accounts/{accountNo}/credentials`
+#### POST `/ops/invoice-channel-request/claims`
 
-代录凭据（finance:invoice:credential）
+认领代办：SUBMITTED → PROCESSING */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `accountNo` | path | `string` | 是 | — |
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `requestNo` | `string` | 是 | — |
 
-_无字段_
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/invoice-channel-request/rejection`
+
+驳回代办
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `requestNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -7071,40 +6961,6 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/invoice-channel-requests/{requestNo}/claims`
-
-认领代办：SUBMITTED → PROCESSING */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `requestNo` | path | `string` | 是 | 求团需求单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/invoice-channel-requests/{requestNo}/rejection`
-
-驳回代办
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `requestNo` | path | `string` | 是 | 求团需求单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
 #### POST `/ops/invoice-channel-routes/activations`
 
 把已核验账户设为使用中 */
@@ -7116,6 +6972,69 @@ _无字段_
 **出参**（`data`）
 
 类型：`object`
+
+
+#### POST `/ops/sales-invoice-seller/provider-ranges`
+
+代商家向加值中心领号段
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/sales-invoice-seller/provider-verifications`
+
+代商家核验加值中心账号
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/sales-invoice-seller/range/store`
+
+把没用过的主体共用号段（"*"）改派到某家店 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `rangeNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/sales-invoice-seller/ranges`
+
+营业人的号段
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`\[\]
 
 
 #### GET `/ops/sales-invoice-sellers`
@@ -7138,75 +7057,6 @@ eInvoiceSellers
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/sales-invoice-sellers/{entityNo}/provider-ranges`
-
-代商家向加值中心领号段
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entityNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/sales-invoice-sellers/{entityNo}/provider-verifications`
-
-代商家核验加值中心账号
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entityNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### GET `/ops/sales-invoice-sellers/{entityNo}/ranges`
-
-营业人的号段
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entityNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：`object`\[\]
-
-
-#### PUT `/ops/sales-invoice-sellers/{entityNo}/ranges/{rangeNo}/store`
-
-把没用过的主体共用号段（"*"）改派到某家店 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entityNo` | path | `string` | 是 | — |
-| `rangeNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
 #### GET `/ops/sales-invoice-transmissions`
 
 eInvoiceTransmissions
@@ -7225,6 +7075,36 @@ eInvoiceTransmissions
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
+
+
+#### POST `/ops/sales-invoice/provider-checks`
+
+代商家向服务商查单并对账 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `invoiceNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/sales-invoice/retransmissions`
+
+代商家重传待人工处理的上传 */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `invoiceNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
 
 
 #### GET `/ops/sales-invoices`
@@ -7247,41 +7127,211 @@ eInvoices
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/sales-invoices/{invoiceNo}/provider-checks`
-
-代商家向服务商查单并对账 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `invoiceNo` | path | `string` | 是 | 开票申请单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/sales-invoices/{invoiceNo}/retransmissions`
-
-代商家重传待人工处理的上传 */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `invoiceNo` | path | `string` | 是 | 开票申请单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
 ### job
+
+#### GET `/ops/job`
+
+getJob
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `jobName` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`JobRow`](#jobrow)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
+| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
+| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
+| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
+| `cron` | `string` | 是 | 排期表达式 |
+| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
+| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
+| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
+| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
+| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
+| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
+| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
+| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
+| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
+| `runCount` | `number` | 是 | 累计执行轮次 |
+| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
+| `running` | `boolean` | 是 | 此刻正在跑 |
+| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
+| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
+
+
+#### POST `/ops/job/cron`
+
+改频率
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `jobName` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`JobRow`](#jobrow)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
+| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
+| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
+| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
+| `cron` | `string` | 是 | 排期表达式 |
+| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
+| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
+| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
+| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
+| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
+| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
+| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
+| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
+| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
+| `runCount` | `number` | 是 | 累计执行轮次 |
+| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
+| `running` | `boolean` | 是 | 此刻正在跑 |
+| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
+| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
+
+
+#### POST `/ops/job/disable`
+
+关
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `jobName` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`JobRow`](#jobrow)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
+| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
+| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
+| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
+| `cron` | `string` | 是 | 排期表达式 |
+| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
+| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
+| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
+| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
+| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
+| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
+| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
+| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
+| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
+| `runCount` | `number` | 是 | 累计执行轮次 |
+| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
+| `running` | `boolean` | 是 | 此刻正在跑 |
+| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
+| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
+
+
+#### POST `/ops/job/enable`
+
+开
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `jobName` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`JobRow`](#jobrow)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
+| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
+| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
+| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
+| `cron` | `string` | 是 | 排期表达式 |
+| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
+| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
+| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
+| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
+| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
+| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
+| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
+| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
+| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
+| `runCount` | `number` | 是 | 累计执行轮次 |
+| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
+| `running` | `boolean` | 是 | 此刻正在跑 |
+| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
+| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
+
+
+#### GET `/ops/job/logs`
+
+执行日志，倒序
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `jobName` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`JobLogRow`](#joblogrow)\[\]
+
+
+#### POST `/ops/job/trigger`
+
+立即执行一次
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `jobName` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`JobRow`](#jobrow)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
+| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
+| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
+| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
+| `cron` | `string` | 是 | 排期表达式 |
+| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
+| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
+| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
+| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
+| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
+| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
+| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
+| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
+| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
+| `runCount` | `number` | 是 | 累计执行轮次 |
+| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
+| `running` | `boolean` | 是 | 此刻正在跑 |
+| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
+| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
+
 
 #### GET `/ops/jobs`
 
@@ -7296,219 +7346,91 @@ _无字段_
 类型：[`JobRow`](#jobrow)\[\]
 
 
-#### GET `/ops/jobs/{name}`
-
-getJob
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `name` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`JobRow`](#jobrow)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
-| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
-| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
-| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
-| `cron` | `string` | 是 | 排期表达式 |
-| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
-| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
-| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
-| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
-| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
-| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
-| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
-| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
-| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
-| `runCount` | `number` | 是 | 累计执行轮次 |
-| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
-| `running` | `boolean` | 是 | 此刻正在跑 |
-| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
-| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
-
-
-#### PUT `/ops/jobs/{name}/cron`
-
-改频率
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `name` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`JobRow`](#jobrow)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
-| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
-| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
-| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
-| `cron` | `string` | 是 | 排期表达式 |
-| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
-| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
-| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
-| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
-| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
-| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
-| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
-| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
-| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
-| `runCount` | `number` | 是 | 累计执行轮次 |
-| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
-| `running` | `boolean` | 是 | 此刻正在跑 |
-| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
-| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
-
-
-#### POST `/ops/jobs/{name}/disable`
-
-关
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `name` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`JobRow`](#jobrow)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
-| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
-| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
-| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
-| `cron` | `string` | 是 | 排期表达式 |
-| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
-| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
-| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
-| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
-| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
-| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
-| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
-| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
-| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
-| `runCount` | `number` | 是 | 累计执行轮次 |
-| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
-| `running` | `boolean` | 是 | 此刻正在跑 |
-| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
-| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
-
-
-#### POST `/ops/jobs/{name}/enable`
-
-开
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `name` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`JobRow`](#jobrow)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
-| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
-| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
-| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
-| `cron` | `string` | 是 | 排期表达式 |
-| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
-| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
-| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
-| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
-| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
-| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
-| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
-| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
-| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
-| `runCount` | `number` | 是 | 累计执行轮次 |
-| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
-| `running` | `boolean` | 是 | 此刻正在跑 |
-| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
-| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
-
-
-#### GET `/ops/jobs/{name}/logs`
-
-执行日志，倒序
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `name` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`JobLogRow`](#joblogrow)\[\]
-
-
-#### POST `/ops/jobs/{name}/trigger`
-
-立即执行一次
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `name` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`JobRow`](#jobrow)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `jobName` | `string` | 是 | 任务的锁名（与 shedlock 同一个键）。**页面不显示它**，显示 displayName |
-| `displayName` | `string` | 是 | 给人看的中文名。**页面显示这个，不显示 jobName** —— 运营看不懂锁名 |
-| `description` | `string,null` | 是 | 这个任务做什么，运营看的一句话 |
-| `ownerModule` | `string,null` | 是 | 归哪个模块。出问题时据此找人 |
-| `cron` | `string` | 是 | 排期表达式 |
-| `enabled` | `boolean` | 是 | 开着没有。关掉的任务不会被调度器捡起来 |
-| `missing` | `boolean` | 是 | 代码里已经没有这个任务了。**不删行是有意的**：静默消失比留着危险 |
-| `manualTrigger` | `boolean` | 是 | 页面上显不显示「立即执行」。秒级任务给 false —— 它们本来就一直在跑 |
-| `lastRunAt` | `string,null` | 是 | `null` = **从未执行**。这是今天 17 个任务的普遍状态，要显示成一句话而不是空白 |
-| `lastStatus` | [`JobStatus`](#jobstatus) \| `null` | 是 | 上一轮的结局 |
-| `durationMs` | `number,null` | 是 | 耗时（毫秒） |
-| `detail` | `string,null` | 是 | 业务写的一句人话：「关闭 12 单，释放库存 34 件」。运营唯一能看懂的东西 |
-| `error` | `string,null` | 是 | 错误信息。**与 detail 分开**：detail 是业务说的话，这里是异常 |
-| `consecutiveFailures` | `number` | 是 | **只统计 FAILED**；SKIPPED / TIMEOUT / UNREACHABLE 都不算 —— 否则告警会在一切正常时响 |
-| `runCount` | `number` | 是 | 累计执行轮次 |
-| `nextRunAt` | `string,null` | 是 | 下一次预计执行时刻。任务停用或已消失时为空 |
-| `running` | `boolean` | 是 | 此刻正在跑 |
-| `triggerPending` | `boolean` | 是 | 点过「立即执行」但调度器还没捡起来。没有这一格的话，点完页面毫无反应 |
-| `updatedBy` | `string,null` | 是 | 上次改配置的人 |
-
-
 ### marketing
+
+#### POST `/ops/campaign/archive`
+
+archiveCampaign
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `campaignNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MerchantCampaign`](#merchantcampaign)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
+| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
+| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
+| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
+| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
+| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
+| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
+| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
+
+
+#### POST `/ops/campaign/toggle`
+
+停用 / 启用商家活动（矩阵 §2.3）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `campaignNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MerchantCampaign`](#merchantcampaign)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
+| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
+| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
+| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
+| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
+| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
+| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
+| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
+
+
+#### POST `/ops/campaign/unarchive`
+
+unarchiveCampaign
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `campaignNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MerchantCampaign`](#merchantcampaign)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
+| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
+| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
+| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
+| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
+| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
+| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
+| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
+
 
 #### GET `/ops/campaigns`
 
@@ -7530,94 +7452,116 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/campaigns/{no}/archive`
+#### POST `/ops/content-slot/archive`
 
-archiveCampaign
+archiveSlot
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `slotNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`MerchantCampaign`](#merchantcampaign)
+类型：[`ContentSlot`](#contentslot)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
-| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
-| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
-| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
-| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
-| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
-| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
-| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
+| `slotNo` | `string` | 是 | 内容位单号 |
+| `title` | `string` | 是 | 内容位标题 |
+| `kind` | [`SlotKind`](#slotkind) | 是 | 内容位形态：首页楼层 / 轮播 / 频道 |
+| `sort` | `number` | 是 | 同一 kind 内的展示顺序，小的在前 |
+| `communityNos` | `string`\[\] | 是 | 投放范围：社区编号列表，空 = 全部社区（P-7.3.4） |
+| `onlineAt` | `string` | 是 | 上线时间 |
+| `offlineAt` | `string` | 是 | 下线时间 |
+| `enabled` | `boolean` | 是 | 是否启用。关掉即刻不再展示，不等下线时间 |
+| `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
 
 
-#### POST `/ops/campaigns/{no}/toggle`
+#### POST `/ops/content-slot/enabled`
 
-停用 / 启用商家活动（矩阵 §2.3）
+setSlotEnabled
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `slotNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`MerchantCampaign`](#merchantcampaign)
+类型：[`ContentSlot`](#contentslot)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
-| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
-| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
-| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
-| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
-| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
-| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
-| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
+| `slotNo` | `string` | 是 | 内容位单号 |
+| `title` | `string` | 是 | 内容位标题 |
+| `kind` | [`SlotKind`](#slotkind) | 是 | 内容位形态：首页楼层 / 轮播 / 频道 |
+| `sort` | `number` | 是 | 同一 kind 内的展示顺序，小的在前 |
+| `communityNos` | `string`\[\] | 是 | 投放范围：社区编号列表，空 = 全部社区（P-7.3.4） |
+| `onlineAt` | `string` | 是 | 上线时间 |
+| `offlineAt` | `string` | 是 | 下线时间 |
+| `enabled` | `boolean` | 是 | 是否启用。关掉即刻不再展示，不等下线时间 |
+| `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
 
 
-#### POST `/ops/campaigns/{no}/unarchive`
+#### POST `/ops/content-slot/schedule`
 
-unarchiveCampaign
+定时上下线：下线必须晚于上线
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `slotNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`MerchantCampaign`](#merchantcampaign)
+类型：[`ContentSlot`](#contentslot)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
-| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
-| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
-| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
-| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
-| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
-| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
-| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
+| `slotNo` | `string` | 是 | 内容位单号 |
+| `title` | `string` | 是 | 内容位标题 |
+| `kind` | [`SlotKind`](#slotkind) | 是 | 内容位形态：首页楼层 / 轮播 / 频道 |
+| `sort` | `number` | 是 | 同一 kind 内的展示顺序，小的在前 |
+| `communityNos` | `string`\[\] | 是 | 投放范围：社区编号列表，空 = 全部社区（P-7.3.4） |
+| `onlineAt` | `string` | 是 | 上线时间 |
+| `offlineAt` | `string` | 是 | 下线时间 |
+| `enabled` | `boolean` | 是 | 是否启用。关掉即刻不再展示，不等下线时间 |
+| `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
+
+
+#### POST `/ops/content-slot/unarchive`
+
+unarchiveSlot
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `slotNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`ContentSlot`](#contentslot)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `slotNo` | `string` | 是 | 内容位单号 |
+| `title` | `string` | 是 | 内容位标题 |
+| `kind` | [`SlotKind`](#slotkind) | 是 | 内容位形态：首页楼层 / 轮播 / 频道 |
+| `sort` | `number` | 是 | 同一 kind 内的展示顺序，小的在前 |
+| `communityNos` | `string`\[\] | 是 | 投放范围：社区编号列表，空 = 全部社区（P-7.3.4） |
+| `onlineAt` | `string` | 是 | 上线时间 |
+| `offlineAt` | `string` | 是 | 下线时间 |
+| `enabled` | `boolean` | 是 | 是否启用。关掉即刻不再展示，不等下线时间 |
+| `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
 
 
 #### GET `/ops/content-slots`
@@ -7666,126 +7610,6 @@ _无字段_
 | `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
 
 
-#### POST `/ops/content-slots/{no}/archive`
-
-archiveSlot
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`ContentSlot`](#contentslot)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `slotNo` | `string` | 是 | 内容位单号 |
-| `title` | `string` | 是 | 内容位标题 |
-| `kind` | [`SlotKind`](#slotkind) | 是 | 内容位形态：首页楼层 / 轮播 / 频道 |
-| `sort` | `number` | 是 | 同一 kind 内的展示顺序，小的在前 |
-| `communityNos` | `string`\[\] | 是 | 投放范围：社区编号列表，空 = 全部社区（P-7.3.4） |
-| `onlineAt` | `string` | 是 | 上线时间 |
-| `offlineAt` | `string` | 是 | 下线时间 |
-| `enabled` | `boolean` | 是 | 是否启用。关掉即刻不再展示，不等下线时间 |
-| `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
-
-
-#### POST `/ops/content-slots/{no}/enabled`
-
-setSlotEnabled
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`ContentSlot`](#contentslot)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `slotNo` | `string` | 是 | 内容位单号 |
-| `title` | `string` | 是 | 内容位标题 |
-| `kind` | [`SlotKind`](#slotkind) | 是 | 内容位形态：首页楼层 / 轮播 / 频道 |
-| `sort` | `number` | 是 | 同一 kind 内的展示顺序，小的在前 |
-| `communityNos` | `string`\[\] | 是 | 投放范围：社区编号列表，空 = 全部社区（P-7.3.4） |
-| `onlineAt` | `string` | 是 | 上线时间 |
-| `offlineAt` | `string` | 是 | 下线时间 |
-| `enabled` | `boolean` | 是 | 是否启用。关掉即刻不再展示，不等下线时间 |
-| `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
-
-
-#### POST `/ops/content-slots/{no}/schedule`
-
-定时上下线：下线必须晚于上线
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`ContentSlot`](#contentslot)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `slotNo` | `string` | 是 | 内容位单号 |
-| `title` | `string` | 是 | 内容位标题 |
-| `kind` | [`SlotKind`](#slotkind) | 是 | 内容位形态：首页楼层 / 轮播 / 频道 |
-| `sort` | `number` | 是 | 同一 kind 内的展示顺序，小的在前 |
-| `communityNos` | `string`\[\] | 是 | 投放范围：社区编号列表，空 = 全部社区（P-7.3.4） |
-| `onlineAt` | `string` | 是 | 上线时间 |
-| `offlineAt` | `string` | 是 | 下线时间 |
-| `enabled` | `boolean` | 是 | 是否启用。关掉即刻不再展示，不等下线时间 |
-| `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
-
-
-#### POST `/ops/content-slots/{no}/unarchive`
-
-unarchiveSlot
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`ContentSlot`](#contentslot)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `slotNo` | `string` | 是 | 内容位单号 |
-| `title` | `string` | 是 | 内容位标题 |
-| `kind` | [`SlotKind`](#slotkind) | 是 | 内容位形态：首页楼层 / 轮播 / 频道 |
-| `sort` | `number` | 是 | 同一 kind 内的展示顺序，小的在前 |
-| `communityNos` | `string`\[\] | 是 | 投放范围：社区编号列表，空 = 全部社区（P-7.3.4） |
-| `onlineAt` | `string` | 是 | 上线时间 |
-| `offlineAt` | `string` | 是 | 下线时间 |
-| `enabled` | `boolean` | 是 | 是否启用。关掉即刻不再展示，不等下线时间 |
-| `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
-
-
 #### GET `/ops/coupon-issues`
 
 listCouponIssues
@@ -7804,6 +7628,178 @@ listCouponIssues
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
+
+
+#### POST `/ops/coupon/archive`
+
+archiveCoupon
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `couponNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Coupon`](#coupon)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `couponNo` | `string` | 是 | 券模板单号 |
+| `name` | `string` | 是 | 券名，展示给用户 |
+| `type` | [`CouponType`](#coupontype) | 是 | 券类型，决定 `value` 的口径 |
+| `status` | [`CouponStatus`](#couponstatus) | 是 | 券状态。允许的流转见 `COUPON_TRANSITIONS`；**ENDED 不影响已发出的券** |
+| `value` | `number` | 是 | 面额（满减/新人/定向）或折扣万分比（DISCOUNT，如 8500 = 85 折） |
+| `threshold` | `number` | 是 | 使用门槛，0 表示无门槛 |
+| `validFrom` | `number` | 是 | 生效开始时间（毫秒时间戳，后端全域口径） |
+| `validTo` | `number` | 是 | 生效结束时间（毫秒时间戳） |
+| `budget` | `number` | 是 | 预算（分）。**已发放金额不得超过它** —— 这是唯一挡住"发着发着超支"的地方， 且必须在服务端校验：客服也持有发券权限（矩阵 §2.3 补偿券）。 `0` = 不限。存量券全是这样：加预算列的迁移不改变已在跑的券的行为。 服务端的校验在领券那条 UPDATE 里与张数一起判（原子）， 见 `CouponMappers.tryReceive`。⚠️ 折扣券挡不住 —— 它的实际支出 取决于用券那一单的金额，发放时算不出来。 |
+| `issuedAmount` | `number` | 是 | 已发放金额（分）= 已领张数 × 面额。折扣券算不出来，恒为 0 |
+| `issued` | `number` | 是 | 已发放张数 |
+| `redeemed` | `number` | 是 | 已核销张数（P-7.1.4 效果） |
+| `createdAt` | `number` | 是 | 创建时间（毫秒时间戳） |
+| `totalCount` | `number` | 是 | 发行量。**建券时敞口 = totalCount × 单张最大优惠**（TDD-营销预算前置）， 是预算前置校验的另一半——只有它和面额/封顶一起，敞口才算得出来。 |
+| `perUserLimit` | `number` | 是 | 每人限领张数 |
+| `maxDiscountMinor` | `number` | 是 | 折扣券封顶（分）。仅 `type=DISCOUNT` 有意义，其余类型恒为 0。 **建券时必填 >0**——0 = 不封顶已取消，敞口在建券那一刻就必须算得出来。 与 `value`（折扣万分比）分开：一个决定打几折，一个决定最多减多少。 |
+
+
+#### POST `/ops/coupon/budget`
+
+调预算（P-7.1.3）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `couponNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Coupon`](#coupon)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `couponNo` | `string` | 是 | 券模板单号 |
+| `name` | `string` | 是 | 券名，展示给用户 |
+| `type` | [`CouponType`](#coupontype) | 是 | 券类型，决定 `value` 的口径 |
+| `status` | [`CouponStatus`](#couponstatus) | 是 | 券状态。允许的流转见 `COUPON_TRANSITIONS`；**ENDED 不影响已发出的券** |
+| `value` | `number` | 是 | 面额（满减/新人/定向）或折扣万分比（DISCOUNT，如 8500 = 85 折） |
+| `threshold` | `number` | 是 | 使用门槛，0 表示无门槛 |
+| `validFrom` | `number` | 是 | 生效开始时间（毫秒时间戳，后端全域口径） |
+| `validTo` | `number` | 是 | 生效结束时间（毫秒时间戳） |
+| `budget` | `number` | 是 | 预算（分）。**已发放金额不得超过它** —— 这是唯一挡住"发着发着超支"的地方， 且必须在服务端校验：客服也持有发券权限（矩阵 §2.3 补偿券）。 `0` = 不限。存量券全是这样：加预算列的迁移不改变已在跑的券的行为。 服务端的校验在领券那条 UPDATE 里与张数一起判（原子）， 见 `CouponMappers.tryReceive`。⚠️ 折扣券挡不住 —— 它的实际支出 取决于用券那一单的金额，发放时算不出来。 |
+| `issuedAmount` | `number` | 是 | 已发放金额（分）= 已领张数 × 面额。折扣券算不出来，恒为 0 |
+| `issued` | `number` | 是 | 已发放张数 |
+| `redeemed` | `number` | 是 | 已核销张数（P-7.1.4 效果） |
+| `createdAt` | `number` | 是 | 创建时间（毫秒时间戳） |
+| `totalCount` | `number` | 是 | 发行量。**建券时敞口 = totalCount × 单张最大优惠**（TDD-营销预算前置）， 是预算前置校验的另一半——只有它和面额/封顶一起，敞口才算得出来。 |
+| `perUserLimit` | `number` | 是 | 每人限领张数 |
+| `maxDiscountMinor` | `number` | 是 | 折扣券封顶（分）。仅 `type=DISCOUNT` 有意义，其余类型恒为 0。 **建券时必填 >0**——0 = 不封顶已取消，敞口在建券那一刻就必须算得出来。 与 `value`（折扣万分比）分开：一个决定打几折，一个决定最多减多少。 |
+
+
+#### POST `/ops/coupon/issue`
+
+主动发券（P-7.1.2）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `couponNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`CouponIssue`](#couponissue)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `issueNo` | `string` | 是 | 发放记录单号 |
+| `couponNo` | `string` | 是 | 发放的券模板 |
+| `couponName` | `string` | 是 | 券名快照 |
+| `target` | [`IssueTarget`](#issuetarget) | 是 | 发放对象类型 |
+| `targetDesc` | `string` | 是 | 定向说明：社区名 / 用户昵称 / 人群名 |
+| `count` | `number` | 是 | 本次发放张数 |
+| `amount` | `number` | 是 | 本次发放占用的预算（分） |
+| `operator` | `string` | 是 | 操作人（STAFF 账号）。**客服也持有发券权限**，留痕不能省 |
+| `createdAt` | `string` | 是 | 发放时间 |
+
+
+#### POST `/ops/coupon/status`
+
+改券状态（暂停 / 恢复 / 结束）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `couponNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Coupon`](#coupon)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `couponNo` | `string` | 是 | 券模板单号 |
+| `name` | `string` | 是 | 券名，展示给用户 |
+| `type` | [`CouponType`](#coupontype) | 是 | 券类型，决定 `value` 的口径 |
+| `status` | [`CouponStatus`](#couponstatus) | 是 | 券状态。允许的流转见 `COUPON_TRANSITIONS`；**ENDED 不影响已发出的券** |
+| `value` | `number` | 是 | 面额（满减/新人/定向）或折扣万分比（DISCOUNT，如 8500 = 85 折） |
+| `threshold` | `number` | 是 | 使用门槛，0 表示无门槛 |
+| `validFrom` | `number` | 是 | 生效开始时间（毫秒时间戳，后端全域口径） |
+| `validTo` | `number` | 是 | 生效结束时间（毫秒时间戳） |
+| `budget` | `number` | 是 | 预算（分）。**已发放金额不得超过它** —— 这是唯一挡住"发着发着超支"的地方， 且必须在服务端校验：客服也持有发券权限（矩阵 §2.3 补偿券）。 `0` = 不限。存量券全是这样：加预算列的迁移不改变已在跑的券的行为。 服务端的校验在领券那条 UPDATE 里与张数一起判（原子）， 见 `CouponMappers.tryReceive`。⚠️ 折扣券挡不住 —— 它的实际支出 取决于用券那一单的金额，发放时算不出来。 |
+| `issuedAmount` | `number` | 是 | 已发放金额（分）= 已领张数 × 面额。折扣券算不出来，恒为 0 |
+| `issued` | `number` | 是 | 已发放张数 |
+| `redeemed` | `number` | 是 | 已核销张数（P-7.1.4 效果） |
+| `createdAt` | `number` | 是 | 创建时间（毫秒时间戳） |
+| `totalCount` | `number` | 是 | 发行量。**建券时敞口 = totalCount × 单张最大优惠**（TDD-营销预算前置）， 是预算前置校验的另一半——只有它和面额/封顶一起，敞口才算得出来。 |
+| `perUserLimit` | `number` | 是 | 每人限领张数 |
+| `maxDiscountMinor` | `number` | 是 | 折扣券封顶（分）。仅 `type=DISCOUNT` 有意义，其余类型恒为 0。 **建券时必填 >0**——0 = 不封顶已取消，敞口在建券那一刻就必须算得出来。 与 `value`（折扣万分比）分开：一个决定打几折，一个决定最多减多少。 |
+
+
+#### POST `/ops/coupon/unarchive`
+
+unarchiveCoupon
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `couponNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Coupon`](#coupon)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
+| `couponNo` | `string` | 是 | 券模板单号 |
+| `name` | `string` | 是 | 券名，展示给用户 |
+| `type` | [`CouponType`](#coupontype) | 是 | 券类型，决定 `value` 的口径 |
+| `status` | [`CouponStatus`](#couponstatus) | 是 | 券状态。允许的流转见 `COUPON_TRANSITIONS`；**ENDED 不影响已发出的券** |
+| `value` | `number` | 是 | 面额（满减/新人/定向）或折扣万分比（DISCOUNT，如 8500 = 85 折） |
+| `threshold` | `number` | 是 | 使用门槛，0 表示无门槛 |
+| `validFrom` | `number` | 是 | 生效开始时间（毫秒时间戳，后端全域口径） |
+| `validTo` | `number` | 是 | 生效结束时间（毫秒时间戳） |
+| `budget` | `number` | 是 | 预算（分）。**已发放金额不得超过它** —— 这是唯一挡住"发着发着超支"的地方， 且必须在服务端校验：客服也持有发券权限（矩阵 §2.3 补偿券）。 `0` = 不限。存量券全是这样：加预算列的迁移不改变已在跑的券的行为。 服务端的校验在领券那条 UPDATE 里与张数一起判（原子）， 见 `CouponMappers.tryReceive`。⚠️ 折扣券挡不住 —— 它的实际支出 取决于用券那一单的金额，发放时算不出来。 |
+| `issuedAmount` | `number` | 是 | 已发放金额（分）= 已领张数 × 面额。折扣券算不出来，恒为 0 |
+| `issued` | `number` | 是 | 已发放张数 |
+| `redeemed` | `number` | 是 | 已核销张数（P-7.1.4 效果） |
+| `createdAt` | `number` | 是 | 创建时间（毫秒时间戳） |
+| `totalCount` | `number` | 是 | 发行量。**建券时敞口 = totalCount × 单张最大优惠**（TDD-营销预算前置）， 是预算前置校验的另一半——只有它和面额/封顶一起，敞口才算得出来。 |
+| `perUserLimit` | `number` | 是 | 每人限领张数 |
+| `maxDiscountMinor` | `number` | 是 | 折扣券封顶（分）。仅 `type=DISCOUNT` 有意义，其余类型恒为 0。 **建券时必填 >0**——0 = 不封顶已取消，敞口在建券那一刻就必须算得出来。 与 `value`（折扣万分比）分开：一个决定打几折，一个决定最多减多少。 |
 
 
 #### GET `/ops/coupons`
@@ -7831,188 +7827,6 @@ listCoupons
 建券 / 改券（TDD-营销预算前置）
 
 **入参**
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Coupon`](#coupon)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `couponNo` | `string` | 是 | 券模板单号 |
-| `name` | `string` | 是 | 券名，展示给用户 |
-| `type` | [`CouponType`](#coupontype) | 是 | 券类型，决定 `value` 的口径 |
-| `status` | [`CouponStatus`](#couponstatus) | 是 | 券状态。允许的流转见 `COUPON_TRANSITIONS`；**ENDED 不影响已发出的券** |
-| `value` | `number` | 是 | 面额（满减/新人/定向）或折扣万分比（DISCOUNT，如 8500 = 85 折） |
-| `threshold` | `number` | 是 | 使用门槛，0 表示无门槛 |
-| `validFrom` | `number` | 是 | 生效开始时间（毫秒时间戳，后端全域口径） |
-| `validTo` | `number` | 是 | 生效结束时间（毫秒时间戳） |
-| `budget` | `number` | 是 | 预算（分）。**已发放金额不得超过它** —— 这是唯一挡住"发着发着超支"的地方， 且必须在服务端校验：客服也持有发券权限（矩阵 §2.3 补偿券）。 `0` = 不限。存量券全是这样：加预算列的迁移不改变已在跑的券的行为。 服务端的校验在领券那条 UPDATE 里与张数一起判（原子）， 见 `CouponMappers.tryReceive`。⚠️ 折扣券挡不住 —— 它的实际支出 取决于用券那一单的金额，发放时算不出来。 |
-| `issuedAmount` | `number` | 是 | 已发放金额（分）= 已领张数 × 面额。折扣券算不出来，恒为 0 |
-| `issued` | `number` | 是 | 已发放张数 |
-| `redeemed` | `number` | 是 | 已核销张数（P-7.1.4 效果） |
-| `createdAt` | `number` | 是 | 创建时间（毫秒时间戳） |
-| `totalCount` | `number` | 是 | 发行量。**建券时敞口 = totalCount × 单张最大优惠**（TDD-营销预算前置）， 是预算前置校验的另一半——只有它和面额/封顶一起，敞口才算得出来。 |
-| `perUserLimit` | `number` | 是 | 每人限领张数 |
-| `maxDiscountMinor` | `number` | 是 | 折扣券封顶（分）。仅 `type=DISCOUNT` 有意义，其余类型恒为 0。 **建券时必填 >0**——0 = 不封顶已取消，敞口在建券那一刻就必须算得出来。 与 `value`（折扣万分比）分开：一个决定打几折，一个决定最多减多少。 |
-
-
-#### POST `/ops/coupons/{couponNo}/issue`
-
-主动发券（P-7.1.2）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `couponNo` | path | `string` | 是 | 券单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`CouponIssue`](#couponissue)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `issueNo` | `string` | 是 | 发放记录单号 |
-| `couponNo` | `string` | 是 | 发放的券模板 |
-| `couponName` | `string` | 是 | 券名快照 |
-| `target` | [`IssueTarget`](#issuetarget) | 是 | 发放对象类型 |
-| `targetDesc` | `string` | 是 | 定向说明：社区名 / 用户昵称 / 人群名 |
-| `count` | `number` | 是 | 本次发放张数 |
-| `amount` | `number` | 是 | 本次发放占用的预算（分） |
-| `operator` | `string` | 是 | 操作人（STAFF 账号）。**客服也持有发券权限**，留痕不能省 |
-| `createdAt` | `string` | 是 | 发放时间 |
-
-
-#### POST `/ops/coupons/{no}/archive`
-
-archiveCoupon
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Coupon`](#coupon)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `couponNo` | `string` | 是 | 券模板单号 |
-| `name` | `string` | 是 | 券名，展示给用户 |
-| `type` | [`CouponType`](#coupontype) | 是 | 券类型，决定 `value` 的口径 |
-| `status` | [`CouponStatus`](#couponstatus) | 是 | 券状态。允许的流转见 `COUPON_TRANSITIONS`；**ENDED 不影响已发出的券** |
-| `value` | `number` | 是 | 面额（满减/新人/定向）或折扣万分比（DISCOUNT，如 8500 = 85 折） |
-| `threshold` | `number` | 是 | 使用门槛，0 表示无门槛 |
-| `validFrom` | `number` | 是 | 生效开始时间（毫秒时间戳，后端全域口径） |
-| `validTo` | `number` | 是 | 生效结束时间（毫秒时间戳） |
-| `budget` | `number` | 是 | 预算（分）。**已发放金额不得超过它** —— 这是唯一挡住"发着发着超支"的地方， 且必须在服务端校验：客服也持有发券权限（矩阵 §2.3 补偿券）。 `0` = 不限。存量券全是这样：加预算列的迁移不改变已在跑的券的行为。 服务端的校验在领券那条 UPDATE 里与张数一起判（原子）， 见 `CouponMappers.tryReceive`。⚠️ 折扣券挡不住 —— 它的实际支出 取决于用券那一单的金额，发放时算不出来。 |
-| `issuedAmount` | `number` | 是 | 已发放金额（分）= 已领张数 × 面额。折扣券算不出来，恒为 0 |
-| `issued` | `number` | 是 | 已发放张数 |
-| `redeemed` | `number` | 是 | 已核销张数（P-7.1.4 效果） |
-| `createdAt` | `number` | 是 | 创建时间（毫秒时间戳） |
-| `totalCount` | `number` | 是 | 发行量。**建券时敞口 = totalCount × 单张最大优惠**（TDD-营销预算前置）， 是预算前置校验的另一半——只有它和面额/封顶一起，敞口才算得出来。 |
-| `perUserLimit` | `number` | 是 | 每人限领张数 |
-| `maxDiscountMinor` | `number` | 是 | 折扣券封顶（分）。仅 `type=DISCOUNT` 有意义，其余类型恒为 0。 **建券时必填 >0**——0 = 不封顶已取消，敞口在建券那一刻就必须算得出来。 与 `value`（折扣万分比）分开：一个决定打几折，一个决定最多减多少。 |
-
-
-#### POST `/ops/coupons/{no}/budget`
-
-调预算（P-7.1.3）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Coupon`](#coupon)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `couponNo` | `string` | 是 | 券模板单号 |
-| `name` | `string` | 是 | 券名，展示给用户 |
-| `type` | [`CouponType`](#coupontype) | 是 | 券类型，决定 `value` 的口径 |
-| `status` | [`CouponStatus`](#couponstatus) | 是 | 券状态。允许的流转见 `COUPON_TRANSITIONS`；**ENDED 不影响已发出的券** |
-| `value` | `number` | 是 | 面额（满减/新人/定向）或折扣万分比（DISCOUNT，如 8500 = 85 折） |
-| `threshold` | `number` | 是 | 使用门槛，0 表示无门槛 |
-| `validFrom` | `number` | 是 | 生效开始时间（毫秒时间戳，后端全域口径） |
-| `validTo` | `number` | 是 | 生效结束时间（毫秒时间戳） |
-| `budget` | `number` | 是 | 预算（分）。**已发放金额不得超过它** —— 这是唯一挡住"发着发着超支"的地方， 且必须在服务端校验：客服也持有发券权限（矩阵 §2.3 补偿券）。 `0` = 不限。存量券全是这样：加预算列的迁移不改变已在跑的券的行为。 服务端的校验在领券那条 UPDATE 里与张数一起判（原子）， 见 `CouponMappers.tryReceive`。⚠️ 折扣券挡不住 —— 它的实际支出 取决于用券那一单的金额，发放时算不出来。 |
-| `issuedAmount` | `number` | 是 | 已发放金额（分）= 已领张数 × 面额。折扣券算不出来，恒为 0 |
-| `issued` | `number` | 是 | 已发放张数 |
-| `redeemed` | `number` | 是 | 已核销张数（P-7.1.4 效果） |
-| `createdAt` | `number` | 是 | 创建时间（毫秒时间戳） |
-| `totalCount` | `number` | 是 | 发行量。**建券时敞口 = totalCount × 单张最大优惠**（TDD-营销预算前置）， 是预算前置校验的另一半——只有它和面额/封顶一起，敞口才算得出来。 |
-| `perUserLimit` | `number` | 是 | 每人限领张数 |
-| `maxDiscountMinor` | `number` | 是 | 折扣券封顶（分）。仅 `type=DISCOUNT` 有意义，其余类型恒为 0。 **建券时必填 >0**——0 = 不封顶已取消，敞口在建券那一刻就必须算得出来。 与 `value`（折扣万分比）分开：一个决定打几折，一个决定最多减多少。 |
-
-
-#### POST `/ops/coupons/{no}/status`
-
-改券状态（暂停 / 恢复 / 结束）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Coupon`](#coupon)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `couponNo` | `string` | 是 | 券模板单号 |
-| `name` | `string` | 是 | 券名，展示给用户 |
-| `type` | [`CouponType`](#coupontype) | 是 | 券类型，决定 `value` 的口径 |
-| `status` | [`CouponStatus`](#couponstatus) | 是 | 券状态。允许的流转见 `COUPON_TRANSITIONS`；**ENDED 不影响已发出的券** |
-| `value` | `number` | 是 | 面额（满减/新人/定向）或折扣万分比（DISCOUNT，如 8500 = 85 折） |
-| `threshold` | `number` | 是 | 使用门槛，0 表示无门槛 |
-| `validFrom` | `number` | 是 | 生效开始时间（毫秒时间戳，后端全域口径） |
-| `validTo` | `number` | 是 | 生效结束时间（毫秒时间戳） |
-| `budget` | `number` | 是 | 预算（分）。**已发放金额不得超过它** —— 这是唯一挡住"发着发着超支"的地方， 且必须在服务端校验：客服也持有发券权限（矩阵 §2.3 补偿券）。 `0` = 不限。存量券全是这样：加预算列的迁移不改变已在跑的券的行为。 服务端的校验在领券那条 UPDATE 里与张数一起判（原子）， 见 `CouponMappers.tryReceive`。⚠️ 折扣券挡不住 —— 它的实际支出 取决于用券那一单的金额，发放时算不出来。 |
-| `issuedAmount` | `number` | 是 | 已发放金额（分）= 已领张数 × 面额。折扣券算不出来，恒为 0 |
-| `issued` | `number` | 是 | 已发放张数 |
-| `redeemed` | `number` | 是 | 已核销张数（P-7.1.4 效果） |
-| `createdAt` | `number` | 是 | 创建时间（毫秒时间戳） |
-| `totalCount` | `number` | 是 | 发行量。**建券时敞口 = totalCount × 单张最大优惠**（TDD-营销预算前置）， 是预算前置校验的另一半——只有它和面额/封顶一起，敞口才算得出来。 |
-| `perUserLimit` | `number` | 是 | 每人限领张数 |
-| `maxDiscountMinor` | `number` | 是 | 折扣券封顶（分）。仅 `type=DISCOUNT` 有意义，其余类型恒为 0。 **建券时必填 >0**——0 = 不封顶已取消，敞口在建券那一刻就必须算得出来。 与 `value`（折扣万分比）分开：一个决定打几折，一个决定最多减多少。 |
-
-
-#### POST `/ops/coupons/{no}/unarchive`
-
-unarchiveCoupon
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
 
 _无字段_
 
@@ -8258,7 +8072,7 @@ _无字段_
 类型：[`ReachStat`](#reachstat)\[\]
 
 
-#### GET `/ops/persons/{personNo}`
+#### GET `/ops/person`
 
 人档：他是哪几家店的会员 —— 这正是人档存在的理由 */
 
@@ -8268,24 +8082,22 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `personNo` | path | `string` | 是 | — |
+| `personNo` | query | `string` | 是 | — |
 
 **出参**（`data`）
 
 类型：`object`
 
 
-#### POST `/ops/persons/{personNo}/reveal-phone`
+#### POST `/ops/person/reveal-phone`
 
 查看完整手机号（申诉处置）
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `personNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `personNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -8305,17 +8117,15 @@ _无字段_
 类型：[`OpsPromoActivity`](#opspromoactivity)\[\]
 
 
-#### POST `/ops/promotion/activities/{activityNo}/stop`
+#### POST `/ops/promotion/activity/stop`
 
 强制停止一个活动
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `activityNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `activityNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -8354,17 +8164,15 @@ _无字段_
 类型：[`OpsPromoCoupon`](#opspromocoupon)\[\]
 
 
-#### POST `/ops/promotion/enrollments/{enrollmentNo}/review`
+#### POST `/ops/promotion/enrollment/review`
 
 通过 / 驳回
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `enrollmentNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `enrollmentNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -8438,7 +8246,7 @@ _无字段_
 | `rejected` | `number` | 是 | 已驳回 |
 
 
-#### GET `/ops/promotion/platform-activities/{activityNo}/enrollments`
+#### GET `/ops/promotion/platform-activity/enrollments`
 
 一个平台活动的报名（s30）
 
@@ -8448,7 +8256,7 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `activityNo` | path | `string` | 是 | — |
+| `activityNo` | query | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -8457,7 +8265,7 @@ _无字段_
 
 ### merchant
 
-#### GET `/ops/admission/deposits/{merchantNo}`
+#### GET `/ops/admission/deposit`
 
 merchantDeposit
 
@@ -8467,7 +8275,7 @@ merchantDeposit
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
+| `merchantNo` | query | `string` | 是 | 商家单号 |
 
 **出参**（`data`）
 
@@ -8485,7 +8293,7 @@ merchantDeposit
 | `dailyAmountLimitMinor` | `number` | 是 | 日累计限额（分）；0 = 不限 |
 
 
-#### GET `/ops/admission/deposits/{merchantNo}/txns`
+#### GET `/ops/admission/deposit/txns`
 
 depositTxns
 
@@ -8495,31 +8303,29 @@ depositTxns
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
+| `merchantNo` | query | `string` | 是 | 商家单号 |
 
 **出参**（`data`）
 
 类型：[`DepositTxn`](#deposittxn)\[\]
 
 
-#### POST `/ops/admission/deposits/{merchantNo}/txns`
+#### POST `/ops/admission/deposit/txns`
 
 这张流水表只增不改、金额又是运营当场填的 —— 重复提交会实打实记两笔，而后端漏传时直接 400（不静默放行）
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `merchantNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
 类型：`object`
 
 
-#### GET `/ops/admission/pay-quotas/{merchantNo}`
+#### GET `/ops/admission/pay-quota`
 
 当前收款额度
 
@@ -8529,24 +8335,22 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
+| `merchantNo` | query | `string` | 是 | 商家单号 |
 
 **出参**（`data`）
 
 类型：[`PayQuota`](#payquota)\[\]
 
 
-#### PUT `/ops/admission/pay-quotas/{merchantNo}`
+#### POST `/ops/admission/pay-quota/update`
 
 设置收款额度上限
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `merchantNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -8566,17 +8370,15 @@ _无字段_
 类型：[`AdmissionPolicy`](#admissionpolicy)\[\]
 
 
-#### PUT `/ops/admission/policies/{legalForm}`
+#### POST `/ops/admission/policy/update`
 
 updateAdmissionPolicy
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `legalForm` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `legalForm` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -8619,7 +8421,7 @@ getMerchant
 | `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
 
 
-#### GET `/ops/merchant-plan-purchases/{e}`
+#### GET `/ops/merchant-plan-purchase`
 
 Authorized operator page; orderNo cursor, limit1..100. No legacy100-row fallback. */
 
@@ -8629,285 +8431,14 @@ Authorized operator page; orderNo cursor, limit1..100. No legacy100-row fallback
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
+| `entityNo` | query | `string` | 是 | — |
 
 **出参**（`data`）
 
 类型：[`EntityPlanPurchase`](#entityplanpurchase)\[\]
 
 
-#### GET `/ops/merchant-plan-purchases/{e}/{o}`
-
-entityPlanPurchase
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`EntityPlanPurchase`](#entityplanpurchase)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `mallOffline` | `boolean` | 否 | 该订单的收款资料可按门店号和原商城订单号查询。 |
-| `orderNo` | `string` | 是 | 主体套餐购买订单号。 |
-| `requestNo` | `string` | 是 | 创建订单的原始幂等请求号。 |
-| `entityNo` | `string` | 是 | 订单所属商家主体编号。 |
-| `storeNo` | `string` | 是 | 下单时服务器验证并冻结的门店编号。 |
-| `offer` | [`EntityPlanOffer`](#entityplanoffer) | 是 | 下单时冻结的销售报价及额度快照。 |
-| `status` | `string` | 是 | 购买业务状态；仅 APPLIED 表示权益开通，REFUNDED 表示退款完成，REFUND_PENDING 和 REFUND_REVIEW 分别表示门店撤权待完成和主体额度待人工复核。 |
-| `purchaseSource` | `string` | 否 | 创建来源 MERCHANT/OPERATOR；运营代购仍需真实银行核款。 |
-| `dueAt` | `string` | 是 | 本订单银行付款截止时间，ISO 8601。 |
-| `instructions` | `null` \| `object`（见下） | 是 | 冻结收款指引；尚未准备或未配置真实收款账户时为 null。 |
-| `claims` | `object`（见下）\[\] | 是 | 商家付款申报与审核记录，不等于真实到账。 |
-| `actions` | [`EntityPlanAction`](#entityplanaction)\[\] | 是 | 可按动作号核对及恢复的运营动作记录。 |
-
-`claims[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `claimNo` | `string` | 是 | 原商家付款申报号。 |
-| `status` | `string` | 是 | 申报状态；SUBMITTED 为待核款。 |
-| `declaration` | [`EntityPlanClaim`](#entityplanclaim) | 是 | 商家冻结的原始申报内容。 |
-| `reviewNote` | `string,null` | 是 | 审核说明；未审核时为 null。 |
-
-
-#### POST `/ops/merchant-plan-purchases/{e}/{o}/cancel`
-
-cancelEntityPlanPurchase
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`EntityPlanPurchase`](#entityplanpurchase)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `mallOffline` | `boolean` | 否 | 该订单的收款资料可按门店号和原商城订单号查询。 |
-| `orderNo` | `string` | 是 | 主体套餐购买订单号。 |
-| `requestNo` | `string` | 是 | 创建订单的原始幂等请求号。 |
-| `entityNo` | `string` | 是 | 订单所属商家主体编号。 |
-| `storeNo` | `string` | 是 | 下单时服务器验证并冻结的门店编号。 |
-| `offer` | [`EntityPlanOffer`](#entityplanoffer) | 是 | 下单时冻结的销售报价及额度快照。 |
-| `status` | `string` | 是 | 购买业务状态；仅 APPLIED 表示权益开通，REFUNDED 表示退款完成，REFUND_PENDING 和 REFUND_REVIEW 分别表示门店撤权待完成和主体额度待人工复核。 |
-| `purchaseSource` | `string` | 否 | 创建来源 MERCHANT/OPERATOR；运营代购仍需真实银行核款。 |
-| `dueAt` | `string` | 是 | 本订单银行付款截止时间，ISO 8601。 |
-| `instructions` | `null` \| `object`（见下） | 是 | 冻结收款指引；尚未准备或未配置真实收款账户时为 null。 |
-| `claims` | `object`（见下）\[\] | 是 | 商家付款申报与审核记录，不等于真实到账。 |
-| `actions` | [`EntityPlanAction`](#entityplanaction)\[\] | 是 | 可按动作号核对及恢复的运营动作记录。 |
-
-`claims[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `claimNo` | `string` | 是 | 原商家付款申报号。 |
-| `status` | `string` | 是 | 申报状态；SUBMITTED 为待核款。 |
-| `declaration` | [`EntityPlanClaim`](#entityplanclaim) | 是 | 商家冻结的原始申报内容。 |
-| `reviewNote` | `string,null` | 是 | 审核说明；未审核时为 null。 |
-
-
-#### POST `/ops/merchant-plan-purchases/{e}/{o}/confirm`
-
-confirmEntityPlanPurchase
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`EntityPlanAction`](#entityplanaction)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 原运营核款或对账关闭动作号。 |
-| `status` | `string` | 是 | 资金动作状态；ACCEPTED 仅为受理，APPLIED/REJECTED 为已核验结果。 |
-| `paymentNo` | `string,null` | 是 | 资金底座记录的真实支付号；尚无实收时为 null。 |
-| `reason` | `string` | 是 | 原审核理由或资金核验拒绝原因。 |
-
-
-#### POST `/ops/merchant-plan-purchases/{e}/{o}/decline`
-
-declineEntityPlanPurchase
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/merchant-plan-purchases/{e}/{o}/evidence`
-
-reserveEntityPlanEvidence
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`EntityPlanEvidenceTicket`](#entityplanevidenceticket)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `assetKey` | `string` | 是 | 绑定主体、门店、订单与凭证用途的私有资产键；上传接口仍须验证归属。 |
-
-
-#### POST `/ops/merchant-plan-purchases/{e}/{o}/evidence/content`
-
-uploadEntityPlanEvidence
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`EntityPlanEvidenceTicket`](#entityplanevidenceticket)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `assetKey` | `string` | 是 | 绑定主体、门店、订单与凭证用途的私有资产键；上传接口仍须验证归属。 |
-
-
-#### GET `/ops/merchant-plan-purchases/{e}/{o}/evidence/url`
-
-entityPlanEvidenceUrl
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`EntityPlanSignedRead`](#entityplansignedread)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `url` | `string` | 是 | 授权后签发的短时私有凭证读取地址。 |
-
-
-#### POST `/ops/merchant-plan-purchases/{e}/{o}/recover`
-
-recoverEntityPlanPurchase
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`EntityPlanPurchase`](#entityplanpurchase)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `mallOffline` | `boolean` | 否 | 该订单的收款资料可按门店号和原商城订单号查询。 |
-| `orderNo` | `string` | 是 | 主体套餐购买订单号。 |
-| `requestNo` | `string` | 是 | 创建订单的原始幂等请求号。 |
-| `entityNo` | `string` | 是 | 订单所属商家主体编号。 |
-| `storeNo` | `string` | 是 | 下单时服务器验证并冻结的门店编号。 |
-| `offer` | [`EntityPlanOffer`](#entityplanoffer) | 是 | 下单时冻结的销售报价及额度快照。 |
-| `status` | `string` | 是 | 购买业务状态；仅 APPLIED 表示权益开通，REFUNDED 表示退款完成，REFUND_PENDING 和 REFUND_REVIEW 分别表示门店撤权待完成和主体额度待人工复核。 |
-| `purchaseSource` | `string` | 否 | 创建来源 MERCHANT/OPERATOR；运营代购仍需真实银行核款。 |
-| `dueAt` | `string` | 是 | 本订单银行付款截止时间，ISO 8601。 |
-| `instructions` | `null` \| `object`（见下） | 是 | 冻结收款指引；尚未准备或未配置真实收款账户时为 null。 |
-| `claims` | `object`（见下）\[\] | 是 | 商家付款申报与审核记录，不等于真实到账。 |
-| `actions` | [`EntityPlanAction`](#entityplanaction)\[\] | 是 | 可按动作号核对及恢复的运营动作记录。 |
-
-`claims[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `claimNo` | `string` | 是 | 原商家付款申报号。 |
-| `status` | `string` | 是 | 申报状态；SUBMITTED 为待核款。 |
-| `declaration` | [`EntityPlanClaim`](#entityplanclaim) | 是 | 商家冻结的原始申报内容。 |
-| `reviewNote` | `string,null` | 是 | 审核说明；未审核时为 null。 |
-
-
-#### GET `/ops/merchant-plan-purchases/{e}/{o}/refund-review`
-
-entityPlanRefundReview
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/merchant-plan-purchases/{e}/{o}/refund-review`
-
-closeEntityPlanRefundReview
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `o` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### GET `/ops/merchant-plan-purchases/{e}/assistance-context`
+#### GET `/ops/merchant-plan-purchase/assistance-context`
 
 entityPlanAssistanceContext
 
@@ -8917,7 +8448,7 @@ entityPlanAssistanceContext
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
+| `entityNo` | query | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -8944,17 +8475,15 @@ entityPlanAssistanceContext
 | `name` | `string` | 是 | 门店展示名称。 |
 
 
-#### POST `/ops/merchant-plan-purchases/{e}/assisted`
+#### POST `/ops/merchant-plan-purchase/assisted`
 
 assistedEntityPlanPurchase
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -8985,7 +8514,332 @@ _无字段_
 | `reviewNote` | `string,null` | 是 | 审核说明；未审核时为 null。 |
 
 
-#### GET `/ops/merchant-plan-purchases/{e}/offers`
+#### POST `/ops/merchant-plan-purchase/cancel`
+
+cancelEntityPlanPurchase
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`EntityPlanPurchase`](#entityplanpurchase)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `mallOffline` | `boolean` | 否 | 该订单的收款资料可按门店号和原商城订单号查询。 |
+| `orderNo` | `string` | 是 | 主体套餐购买订单号。 |
+| `requestNo` | `string` | 是 | 创建订单的原始幂等请求号。 |
+| `entityNo` | `string` | 是 | 订单所属商家主体编号。 |
+| `storeNo` | `string` | 是 | 下单时服务器验证并冻结的门店编号。 |
+| `offer` | [`EntityPlanOffer`](#entityplanoffer) | 是 | 下单时冻结的销售报价及额度快照。 |
+| `status` | `string` | 是 | 购买业务状态；仅 APPLIED 表示权益开通，REFUNDED 表示退款完成，REFUND_PENDING 和 REFUND_REVIEW 分别表示门店撤权待完成和主体额度待人工复核。 |
+| `purchaseSource` | `string` | 否 | 创建来源 MERCHANT/OPERATOR；运营代购仍需真实银行核款。 |
+| `dueAt` | `string` | 是 | 本订单银行付款截止时间，ISO 8601。 |
+| `instructions` | `null` \| `object`（见下） | 是 | 冻结收款指引；尚未准备或未配置真实收款账户时为 null。 |
+| `claims` | `object`（见下）\[\] | 是 | 商家付款申报与审核记录，不等于真实到账。 |
+| `actions` | [`EntityPlanAction`](#entityplanaction)\[\] | 是 | 可按动作号核对及恢复的运营动作记录。 |
+
+`claims[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `claimNo` | `string` | 是 | 原商家付款申报号。 |
+| `status` | `string` | 是 | 申报状态；SUBMITTED 为待核款。 |
+| `declaration` | [`EntityPlanClaim`](#entityplanclaim) | 是 | 商家冻结的原始申报内容。 |
+| `reviewNote` | `string,null` | 是 | 审核说明；未审核时为 null。 |
+
+
+#### GET `/ops/merchant-plan-purchase/cash-receipts`
+
+entityCashReceipts
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | query | `string` | 是 | — |
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`CashReceipt`](#cashreceipt)\[\]
+
+
+#### POST `/ops/merchant-plan-purchase/cash-refund/payout`
+
+payoutEntityCashRefund
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `orderNo` | `string` | 是 | — |
+| `refundNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`CashRefund`](#cashrefund)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
+| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
+| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
+| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
+| `reason` | `string` | 是 | 原始退款申请理由。 |
+| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
+| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
+
+`actions[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
+| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
+| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
+
+
+#### POST `/ops/merchant-plan-purchase/cash-refund/recover`
+
+recoverEntityCashRefund
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `orderNo` | `string` | 是 | — |
+| `refundNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`CashRefund`](#cashrefund)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
+| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
+| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
+| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
+| `reason` | `string` | 是 | 原始退款申请理由。 |
+| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
+| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
+
+`actions[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
+| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
+| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
+
+
+#### GET `/ops/merchant-plan-purchase/cash-refunds`
+
+entityCashRefunds
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | query | `string` | 是 | — |
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`CashRefund`](#cashrefund)\[\]
+
+
+#### POST `/ops/merchant-plan-purchase/cash-refunds`
+
+requestEntityCashRefund
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`CashRefund`](#cashrefund)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
+| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
+| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
+| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
+| `reason` | `string` | 是 | 原始退款申请理由。 |
+| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
+| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
+
+`actions[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
+| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
+| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
+
+
+#### POST `/ops/merchant-plan-purchase/confirm`
+
+confirmEntityPlanPurchase
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`EntityPlanAction`](#entityplanaction)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actionNo` | `string` | 是 | 原运营核款或对账关闭动作号。 |
+| `status` | `string` | 是 | 资金动作状态；ACCEPTED 仅为受理，APPLIED/REJECTED 为已核验结果。 |
+| `paymentNo` | `string,null` | 是 | 资金底座记录的真实支付号；尚无实收时为 null。 |
+| `reason` | `string` | 是 | 原审核理由或资金核验拒绝原因。 |
+
+
+#### POST `/ops/merchant-plan-purchase/decline`
+
+declineEntityPlanPurchase
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/merchant-plan-purchase/detail`
+
+entityPlanPurchase
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | query | `string` | 是 | — |
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`EntityPlanPurchase`](#entityplanpurchase)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `mallOffline` | `boolean` | 否 | 该订单的收款资料可按门店号和原商城订单号查询。 |
+| `orderNo` | `string` | 是 | 主体套餐购买订单号。 |
+| `requestNo` | `string` | 是 | 创建订单的原始幂等请求号。 |
+| `entityNo` | `string` | 是 | 订单所属商家主体编号。 |
+| `storeNo` | `string` | 是 | 下单时服务器验证并冻结的门店编号。 |
+| `offer` | [`EntityPlanOffer`](#entityplanoffer) | 是 | 下单时冻结的销售报价及额度快照。 |
+| `status` | `string` | 是 | 购买业务状态；仅 APPLIED 表示权益开通，REFUNDED 表示退款完成，REFUND_PENDING 和 REFUND_REVIEW 分别表示门店撤权待完成和主体额度待人工复核。 |
+| `purchaseSource` | `string` | 否 | 创建来源 MERCHANT/OPERATOR；运营代购仍需真实银行核款。 |
+| `dueAt` | `string` | 是 | 本订单银行付款截止时间，ISO 8601。 |
+| `instructions` | `null` \| `object`（见下） | 是 | 冻结收款指引；尚未准备或未配置真实收款账户时为 null。 |
+| `claims` | `object`（见下）\[\] | 是 | 商家付款申报与审核记录，不等于真实到账。 |
+| `actions` | [`EntityPlanAction`](#entityplanaction)\[\] | 是 | 可按动作号核对及恢复的运营动作记录。 |
+
+`claims[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `claimNo` | `string` | 是 | 原商家付款申报号。 |
+| `status` | `string` | 是 | 申报状态；SUBMITTED 为待核款。 |
+| `declaration` | [`EntityPlanClaim`](#entityplanclaim) | 是 | 商家冻结的原始申报内容。 |
+| `reviewNote` | `string,null` | 是 | 审核说明；未审核时为 null。 |
+
+
+#### POST `/ops/merchant-plan-purchase/evidence`
+
+reserveEntityPlanEvidence
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`EntityPlanEvidenceTicket`](#entityplanevidenceticket)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `assetKey` | `string` | 是 | 绑定主体、门店、订单与凭证用途的私有资产键；上传接口仍须验证归属。 |
+
+
+#### POST `/ops/merchant-plan-purchase/evidence/content`
+
+uploadEntityPlanEvidence
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | query | `string` | 是 | — |
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`EntityPlanEvidenceTicket`](#entityplanevidenceticket)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `assetKey` | `string` | 是 | 绑定主体、门店、订单与凭证用途的私有资产键；上传接口仍须验证归属。 |
+
+
+#### GET `/ops/merchant-plan-purchase/evidence/url`
+
+entityPlanEvidenceUrl
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | query | `string` | 是 | — |
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+**出参**（`data`）
+
+类型：[`EntityPlanSignedRead`](#entityplansignedread)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `url` | `string` | 是 | 授权后签发的短时私有凭证读取地址。 |
+
+
+#### GET `/ops/merchant-plan-purchase/offers`
 
 entityPlanOffers
 
@@ -8995,24 +8849,22 @@ entityPlanOffers
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
+| `entityNo` | query | `string` | 是 | — |
 
 **出参**（`data`）
 
 类型：[`EntityPlanOffer`](#entityplanoffer)\[\]
 
 
-#### PUT `/ops/merchant-plan-purchases/{e}/offers`
+#### POST `/ops/merchant-plan-purchase/offers`
 
 saveEntityPlanOffer
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -9033,9 +8885,49 @@ _无字段_
 | `enabled` | `boolean` | 是 | 是否允许创建新的购买订单；不修改既有订单快照。 |
 
 
-#### GET `/ops/merchant-plan-purchases/{entity}/{order}/cash-receipts`
+#### POST `/ops/merchant-plan-purchase/recover`
 
-entityCashReceipts
+recoverEntityPlanPurchase
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`EntityPlanPurchase`](#entityplanpurchase)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `mallOffline` | `boolean` | 否 | 该订单的收款资料可按门店号和原商城订单号查询。 |
+| `orderNo` | `string` | 是 | 主体套餐购买订单号。 |
+| `requestNo` | `string` | 是 | 创建订单的原始幂等请求号。 |
+| `entityNo` | `string` | 是 | 订单所属商家主体编号。 |
+| `storeNo` | `string` | 是 | 下单时服务器验证并冻结的门店编号。 |
+| `offer` | [`EntityPlanOffer`](#entityplanoffer) | 是 | 下单时冻结的销售报价及额度快照。 |
+| `status` | `string` | 是 | 购买业务状态；仅 APPLIED 表示权益开通，REFUNDED 表示退款完成，REFUND_PENDING 和 REFUND_REVIEW 分别表示门店撤权待完成和主体额度待人工复核。 |
+| `purchaseSource` | `string` | 否 | 创建来源 MERCHANT/OPERATOR；运营代购仍需真实银行核款。 |
+| `dueAt` | `string` | 是 | 本订单银行付款截止时间，ISO 8601。 |
+| `instructions` | `null` \| `object`（见下） | 是 | 冻结收款指引；尚未准备或未配置真实收款账户时为 null。 |
+| `claims` | `object`（见下）\[\] | 是 | 商家付款申报与审核记录，不等于真实到账。 |
+| `actions` | [`EntityPlanAction`](#entityplanaction)\[\] | 是 | 可按动作号核对及恢复的运营动作记录。 |
+
+`claims[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `claimNo` | `string` | 是 | 原商家付款申报号。 |
+| `status` | `string` | 是 | 申报状态；SUBMITTED 为待核款。 |
+| `declaration` | [`EntityPlanClaim`](#entityplanclaim) | 是 | 商家冻结的原始申报内容。 |
+| `reviewNote` | `string,null` | 是 | 审核说明；未审核时为 null。 |
+
+
+#### GET `/ops/merchant-plan-purchase/refund-review`
+
+entityPlanRefundReview
 
 > 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 
@@ -9043,140 +8935,94 @@ entityCashReceipts
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `entity` | path | `string` | 是 | — |
-| `order` | path | `string` | 是 | — |
+| `entityNo` | query | `string` | 是 | — |
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
 
 **出参**（`data`）
 
-类型：[`CashReceipt`](#cashreceipt)\[\]
+类型：`object`
 
 
-#### GET `/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds`
+#### POST `/ops/merchant-plan-purchase/refund-review`
 
-entityCashRefunds
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+closeEntityPlanRefundReview
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entity` | path | `string` | 是 | — |
-| `order` | path | `string` | 是 | — |
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+| `orderNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`CashRefund`](#cashrefund)\[\]
+类型：`object`
 
 
-#### POST `/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds`
+#### POST `/ops/merchant-plan/grant`
 
-requestEntityCashRefund
+授予 / 延长
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entity` | path | `string` | 是 | — |
-| `order` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `merchantNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`CashRefund`](#cashrefund)
+类型：[`MerchantPlanRow`](#merchantplanrow)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
-| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
-| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
-| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
-| `reason` | `string` | 是 | 原始退款申请理由。 |
-| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
-| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
+| `merchantNo` | `string` | 是 | 商家主体号 |
+| `merchantName` | `string` | 是 | 商家名 |
+| `planCode` | `string` | 是 | 档位码。**文案用 name/planName，不要按 code 自己映射** —— 运营改了名端上不会跟着变 |
+| `storeQuota` | `number` | 是 | 生效额度（覆盖值优先于快照）。与 storeUsed 一起显示成 2/3 |
+| `staffQuota` | `number` | 是 | 员工数配额 |
+| `storeUsed` | `number` | 是 | 已用门店数。**只数 ACTIVE**，与建店时那道额度闸同一口径 |
+| `staffUsed` | `number` | 是 | 已用员工数 |
+| `crossStoreStats` | `boolean` | 是 | 这一档给不给跨店统计 |
+| `status` | [`PlanStatus`](#planstatus) | 是 | 状态 |
+| `startAt` | `number,null` | 否 | 生效时刻 |
+| `expireAt` | `number,null` | 否 | 到期时刻 |
+| `grantedBy` | `string,null` | 否 | PLATFORM（运营授予）/ SELF（一期没有这条路） |
+| `trialUsed` | `boolean` | 是 | 试用额度用过了 |
+| `downgradedAt` | `number,null` | 否 | 降级发生的时间。非空 = 已经压过店了（扫描靠它保证幂等） |
+| `quotaSource` | [`PlanQuotaSource`](#planquotasource) | 是 | 生效额度是哪来的。**运营必须看得出来** —— 否则「这家怎么是 5 家」只能翻审计日志 |
 
-`actions[]` 的字段：
 
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
-| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
-| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
+#### POST `/ops/merchant-plan/quota`
 
-
-#### POST `/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds/{refund}/payout`
-
-payoutEntityCashRefund
+单商家额度覆盖
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entity` | path | `string` | 是 | — |
-| `order` | path | `string` | 是 | — |
-| `refund` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `merchantNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`CashRefund`](#cashrefund)
+类型：[`MerchantPlanRow`](#merchantplanrow)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
-| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
-| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
-| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
-| `reason` | `string` | 是 | 原始退款申请理由。 |
-| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
-| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
-
-`actions[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
-| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
-| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
-
-
-#### POST `/ops/merchant-plan-purchases/{entity}/{order}/cash-refunds/{refund}/recover`
-
-recoverEntityCashRefund
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entity` | path | `string` | 是 | — |
-| `order` | path | `string` | 是 | — |
-| `refund` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`CashRefund`](#cashrefund)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `refundNo` | `string` | 是 | 服务器规范退款号；包括 cash- 申请和已有 late- 自动补偿退款。 |
-| `paymentNo` | `string` | 是 | 退款绑定的原始真实支付号。 |
-| `amount` | [`CashMoney`](#cashmoney) | 是 | 本次冻结的真实应退金额，不能以销售报价代替。 |
-| `status` | `string` | 是 | 退款阶段 PREPARED/AWAITING_PAYOUT/PAYOUT_ACCEPTED/REFUNDED/REJECTED；仅 REFUNDED 证明已退回。 |
-| `reason` | `string` | 是 | 原始退款申请理由。 |
-| `rejection` | `string,null` | 是 | 退款协调或银行核验拒绝原因；无拒绝时为 null。 |
-| `actions` | `object`（见下）\[\] | 是 | 买家安全的原核验动作状态集合；不包含原付款方、银行流水或平台凭证。 |
-
-`actions[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actionNo` | `string` | 是 | 原实际退回核验动作号。 |
-| `status` | `string` | 是 | 核验状态 ACCEPTED/APPLIED/REJECTED；ACCEPTED 不证明退款完成。 |
-| `rejection` | `string,null` | 是 | 本动作明确拒绝原因；无拒绝时为 null。 |
+| `merchantNo` | `string` | 是 | 商家主体号 |
+| `merchantName` | `string` | 是 | 商家名 |
+| `planCode` | `string` | 是 | 档位码。**文案用 name/planName，不要按 code 自己映射** —— 运营改了名端上不会跟着变 |
+| `storeQuota` | `number` | 是 | 生效额度（覆盖值优先于快照）。与 storeUsed 一起显示成 2/3 |
+| `staffQuota` | `number` | 是 | 员工数配额 |
+| `storeUsed` | `number` | 是 | 已用门店数。**只数 ACTIVE**，与建店时那道额度闸同一口径 |
+| `staffUsed` | `number` | 是 | 已用员工数 |
+| `crossStoreStats` | `boolean` | 是 | 这一档给不给跨店统计 |
+| `status` | [`PlanStatus`](#planstatus) | 是 | 状态 |
+| `startAt` | `number,null` | 否 | 生效时刻 |
+| `expireAt` | `number,null` | 否 | 到期时刻 |
+| `grantedBy` | `string,null` | 否 | PLATFORM（运营授予）/ SELF（一期没有这条路） |
+| `trialUsed` | `boolean` | 是 | 试用额度用过了 |
+| `downgradedAt` | `number,null` | 否 | 降级发生的时间。非空 = 已经压过店了（扫描靠它保证幂等） |
+| `quotaSource` | [`PlanQuotaSource`](#planquotasource) | 是 | 生效额度是哪来的。**运营必须看得出来** —— 否则「这家怎么是 5 家」只能翻审计日志 |
 
 
 #### GET `/ops/merchant-plans`
@@ -9199,76 +9045,6 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/merchant-plans/{merchantNo}/grant`
-
-授予 / 延长
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MerchantPlanRow`](#merchantplanrow)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `merchantNo` | `string` | 是 | 商家主体号 |
-| `merchantName` | `string` | 是 | 商家名 |
-| `planCode` | `string` | 是 | 档位码。**文案用 name/planName，不要按 code 自己映射** —— 运营改了名端上不会跟着变 |
-| `storeQuota` | `number` | 是 | 生效额度（覆盖值优先于快照）。与 storeUsed 一起显示成 2/3 |
-| `staffQuota` | `number` | 是 | 员工数配额 |
-| `storeUsed` | `number` | 是 | 已用门店数。**只数 ACTIVE**，与建店时那道额度闸同一口径 |
-| `staffUsed` | `number` | 是 | 已用员工数 |
-| `crossStoreStats` | `boolean` | 是 | 这一档给不给跨店统计 |
-| `status` | [`PlanStatus`](#planstatus) | 是 | 状态 |
-| `startAt` | `number,null` | 否 | 生效时刻 |
-| `expireAt` | `number,null` | 否 | 到期时刻 |
-| `grantedBy` | `string,null` | 否 | PLATFORM（运营授予）/ SELF（一期没有这条路） |
-| `trialUsed` | `boolean` | 是 | 试用额度用过了 |
-| `downgradedAt` | `number,null` | 否 | 降级发生的时间。非空 = 已经压过店了（扫描靠它保证幂等） |
-| `quotaSource` | [`PlanQuotaSource`](#planquotasource) | 是 | 生效额度是哪来的。**运营必须看得出来** —— 否则「这家怎么是 5 家」只能翻审计日志 |
-
-
-#### PUT `/ops/merchant-plans/{merchantNo}/quota`
-
-单商家额度覆盖
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MerchantPlanRow`](#merchantplanrow)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `merchantNo` | `string` | 是 | 商家主体号 |
-| `merchantName` | `string` | 是 | 商家名 |
-| `planCode` | `string` | 是 | 档位码。**文案用 name/planName，不要按 code 自己映射** —— 运营改了名端上不会跟着变 |
-| `storeQuota` | `number` | 是 | 生效额度（覆盖值优先于快照）。与 storeUsed 一起显示成 2/3 |
-| `staffQuota` | `number` | 是 | 员工数配额 |
-| `storeUsed` | `number` | 是 | 已用门店数。**只数 ACTIVE**，与建店时那道额度闸同一口径 |
-| `staffUsed` | `number` | 是 | 已用员工数 |
-| `crossStoreStats` | `boolean` | 是 | 这一档给不给跨店统计 |
-| `status` | [`PlanStatus`](#planstatus) | 是 | 状态 |
-| `startAt` | `number,null` | 否 | 生效时刻 |
-| `expireAt` | `number,null` | 否 | 到期时刻 |
-| `grantedBy` | `string,null` | 否 | PLATFORM（运营授予）/ SELF（一期没有这条路） |
-| `trialUsed` | `boolean` | 是 | 试用额度用过了 |
-| `downgradedAt` | `number,null` | 否 | 降级发生的时间。非空 = 已经压过店了（扫描靠它保证幂等） |
-| `quotaSource` | [`PlanQuotaSource`](#planquotasource) | 是 | 生效额度是哪来的。**运营必须看得出来** —— 否则「这家怎么是 5 家」只能翻审计日志 |
-
-
 #### GET `/ops/merchant-plans/upgrade-signals`
 
 升档信号：一个人名下多个主体 = 他已经在多店经营，只是绕过了额度
@@ -9282,91 +9058,30 @@ _无字段_
 类型：[`PlanUpgradeSignal`](#planupgradesignal)\[\]
 
 
-#### POST `/ops/merchant/{entityNo}/nudge`
-
-主动触达商家（M2）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entityNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MerchantNudgeResult`](#merchantnudgeresult)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `sent` | `number` | 是 | 实际发出几条（按收件人计） |
-| `alreadySentToday` | `boolean` | 是 | 今天已就同一事由提醒过。不是失败，但必须说出来 |
-| `noRecipient` | `boolean` | 是 | 这家店一个能收消息的人都没有 —— 该做的是去给这家店配人 |
-
-
-#### GET `/ops/merchant/{merchantNo}/pay-service`
-
-payServiceStatus
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/merchant/{merchantNo}/pay-service/apply`
-
-为主体申请支付服务（TDD-运营端申请支付服务）：在独立支付服务 near-pay 建平台商户、来源链接与门店关联
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/merchant/apply/{applyNo}/accept`
+#### POST `/ops/merchant/apply/accept`
 
 受理：告诉商家「有人在看了」
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `applyNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `applyNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
 类型：`object`
 
 
-#### POST `/ops/merchant/apply/{applyNo}/audit`
+#### POST `/ops/merchant/apply/audit`
 
 审核
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `applyNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `applyNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -9525,6 +9240,59 @@ _无字段_
 | `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
 | `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
 | `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
+
+
+#### POST `/ops/merchant/nudge`
+
+主动触达商家（M2）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MerchantNudgeResult`](#merchantnudgeresult)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `sent` | `number` | 是 | 实际发出几条（按收件人计） |
+| `alreadySentToday` | `boolean` | 是 | 今天已就同一事由提醒过。不是失败，但必须说出来 |
+| `noRecipient` | `boolean` | 是 | 这家店一个能收消息的人都没有 —— 该做的是去给这家店配人 |
+
+
+#### GET `/ops/merchant/pay-service`
+
+payServiceStatus
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/merchant/pay-service/apply`
+
+为主体申请支付服务（TDD-运营端申请支付服务）：在独立支付服务 near-pay 建平台商户、来源链接与门店关联
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
 
 
 #### GET `/ops/merchant/qualifications`
@@ -9979,30 +9747,15 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
-#### GET `/ops/plan-defs`
-
-档位定义
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：[`PlanDef`](#plandef)\[\]
-
-
-#### PUT `/ops/plan-defs/{planCode}`
+#### POST `/ops/plan-def/update`
 
 改档位定义
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `planCode` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `planCode` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -10018,6 +9771,19 @@ _无字段_
 | `trialDays` | `number` | 是 | 试用天数。0 = 这一档不提供试用 |
 | `enabled` | `boolean` | 是 | 启用中 |
 | `subscriberCount` | `number` | 是 | 当前有几家在用这一档。 **改定义的人必须看得到这个数** —— 它是「只影响之后新订阅的人」那句话的具体量。 不给这个数，改档位的人只能凭感觉判断影响面。 |
+
+
+#### GET `/ops/plan-defs`
+
+档位定义
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`PlanDef`](#plandef)\[\]
 
 
 #### POST `/ops/qualification/revoke`
@@ -10111,6 +9877,30 @@ _无字段_
 | `imageBase64` | `string` | 是 | 图形验证码的图，base64 |
 
 
+#### POST `/ops/faq/published`
+
+setFaqPublished
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `faqNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`FaqEntry`](#faqentry)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `faqNo` | `string` | 是 | 条目单号 |
+| `question` | `string` | 是 | 问题 |
+| `answer` | `string` | 是 | 答案正文 |
+| `category` | `string` | 是 | 所属分类，用于帮助中心分组 |
+| `published` | `boolean` | 是 | 是否已发布。未发布的用户看不到 |
+| `views` | `number` | 是 | 浏览量，用来发现「大家其实在问什么」 |
+
+
 #### GET `/ops/faqs`
 
 listFaqs
@@ -10136,32 +9926,6 @@ listFaqs
 帮助中心（P-14.2.4）
 
 **入参**
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`FaqEntry`](#faqentry)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `faqNo` | `string` | 是 | 条目单号 |
-| `question` | `string` | 是 | 问题 |
-| `answer` | `string` | 是 | 答案正文 |
-| `category` | `string` | 是 | 所属分类，用于帮助中心分组 |
-| `published` | `boolean` | 是 | 是否已发布。未发布的用户看不到 |
-| `views` | `number` | 是 | 浏览量，用来发现「大家其实在问什么」 |
-
-
-#### POST `/ops/faqs/{no}/published`
-
-setFaqPublished
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
 
 _无字段_
 
@@ -10212,17 +9976,15 @@ listInbox
 类型：[`InboxMessage`](#inboxmessage)\[\]
 
 
-#### POST `/ops/message/{no}/read`
+#### POST `/ops/message/read`
 
 readInbox
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `messageNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -10255,6 +10017,32 @@ _无字段_
 类型：`integer`
 
 
+#### POST `/ops/msg-template/enabled`
+
+setTemplateEnabled
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `templateNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`MsgTemplate`](#msgtemplate)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `templateNo` | `string` | 是 | 模板单号 |
+| `name` | `string` | 是 | 模板名 |
+| `channel` | [`MsgChannel`](#msgchannel) | 是 | 触达渠道 |
+| `lang` | `string` | 否 | 语言（zh-CN / en / ar）。 <p>同一个 templateNo 每种语言一行（V145）——**列表上必须显示它**， 否则运营看到的是两条一模一样的模板，改了其中一条还发现"没生效"。 |
+| `content` | `string` | 是 | 模板正文，含 {占位符}。**模拟发送靠它展示「会发出什么」并做预览** |
+| `providerTemplateId` | `string,null` | 否 | 渠道侧模板 ID（阿里云 `SMS_xxx` / 微信模板号）。站内信为空。 <p>后端 `TemplateVO` 一直有这个字段，端上类型此前漏了 —— 于是页面拿不到它， 而它正是运营核对「我们发的是哪个报备模板」的唯一凭据。 |
+| `enabled` | `boolean` | 是 | 是否启用。停用后引用它的推送任务发不出去 |
+| `sentCount` | `number` | 是 | 近 30 天发送量 |
+
+
 #### GET `/ops/msg-templates`
 
 listMsgTemplates
@@ -10273,34 +10061,6 @@ listMsgTemplates
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/msg-templates/{no}/enabled`
-
-setTemplateEnabled
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MsgTemplate`](#msgtemplate)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `templateNo` | `string` | 是 | 模板单号 |
-| `name` | `string` | 是 | 模板名 |
-| `channel` | [`MsgChannel`](#msgchannel) | 是 | 触达渠道 |
-| `lang` | `string` | 否 | 语言（zh-CN / en / ar）。 <p>同一个 templateNo 每种语言一行（V145）——**列表上必须显示它**， 否则运营看到的是两条一模一样的模板，改了其中一条还发现"没生效"。 |
-| `content` | `string` | 是 | 模板正文，含 {占位符}。**模拟发送靠它展示「会发出什么」并做预览** |
-| `providerTemplateId` | `string,null` | 否 | 渠道侧模板 ID（阿里云 `SMS_xxx` / 微信模板号）。站内信为空。 <p>后端 `TemplateVO` 一直有这个字段，端上类型此前漏了 —— 于是页面拿不到它， 而它正是运营核对「我们发的是哪个报备模板」的唯一凭据。 |
-| `enabled` | `boolean` | 是 | 是否启用。停用后引用它的推送任务发不出去 |
-| `sentCount` | `number` | 是 | 近 30 天发送量 |
 
 
 #### GET `/ops/notify-channels`
@@ -10355,17 +10115,15 @@ _无字段_
 类型：[`NotifyChannelRow`](#notifychannelrow)\[\]
 
 
-#### POST `/ops/notify-channels/registry/{channelNo}/enabled`
+#### POST `/ops/notify-channels/registry/enabled`
 
 软启停某条渠道（N2）
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `channelNo` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `channelNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -10535,6 +10293,36 @@ _无字段_
 | `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
 
 
+#### POST `/ops/push-task/cancel`
+
+取消广播（仅 QUEUED 可取消）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `taskNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`NotifyPushTask`](#notifypushtask)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `taskNo` | `string` | 是 | 任务号 |
+| `name` | `string` | 是 | 任务名（运营自己看的） |
+| `audienceType` | `string` | 是 | 人群 ALL_APP_USER（消费者）/ ALL_STAFF（商家员工） |
+| `channel` | `string` | 是 | 下发通道，一期仅 PUSH |
+| `title` | `string` | 是 | 标题 |
+| `body` | `string` | 是 | 正文 |
+| `link` | `string,null` | 否 | 点开落点，可空 |
+| `scheduledAt` | `string,null` | 否 | 定时下发时刻 ISO；空=尽快发 |
+| `status` | `string` | 是 | QUEUED / RUNNING / DONE / CANCELLED |
+| `estimatedCount` | `number` | 是 | 创建时预估触达人数 |
+| `sentCount` | `number` | 是 | 实际发出条数 |
+| `finishedAt` | `string,null` | 否 | 结束时刻。空 = 还在发 |
+
+
 #### GET `/ops/push-tasks`
 
 营销广播任务列表（N6）
@@ -10560,38 +10348,6 @@ _无字段_
 新建广播（N6）
 
 **入参**
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`NotifyPushTask`](#notifypushtask)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `taskNo` | `string` | 是 | 任务号 |
-| `name` | `string` | 是 | 任务名（运营自己看的） |
-| `audienceType` | `string` | 是 | 人群 ALL_APP_USER（消费者）/ ALL_STAFF（商家员工） |
-| `channel` | `string` | 是 | 下发通道，一期仅 PUSH |
-| `title` | `string` | 是 | 标题 |
-| `body` | `string` | 是 | 正文 |
-| `link` | `string,null` | 否 | 点开落点，可空 |
-| `scheduledAt` | `string,null` | 否 | 定时下发时刻 ISO；空=尽快发 |
-| `status` | `string` | 是 | QUEUED / RUNNING / DONE / CANCELLED |
-| `estimatedCount` | `number` | 是 | 创建时预估触达人数 |
-| `sentCount` | `number` | 是 | 实际发出条数 |
-| `finishedAt` | `string,null` | 否 | 结束时刻。空 = 还在发 |
-
-
-#### POST `/ops/push-tasks/{taskNo}/cancel`
-
-取消广播（仅 QUEUED 可取消）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `taskNo` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -10641,19 +10397,17 @@ _无字段_
 类型：[`SceneChannelCell`](#scenechannelcell)\[\]
 
 
-#### POST `/ops/scene-channel/{scene}/{audience}/{channel}`
+#### POST `/ops/scene-channel`
 
 切换某一格
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `scene` | path | `string` | 是 | — |
-| `audience` | path | `string` | 是 | — |
-| `channel` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `scene` | `string` | 是 | — |
+| `audience` | `string` | 是 | — |
+| `channel` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -10667,6 +10421,163 @@ _无字段_
 | `enabled` | `boolean` | 是 | 启用中 |
 | `pushLevel` | `string` | 是 | 推送等级（App 推送用；其它通道为空） |
 | `locked` | `boolean` | 是 | **恒锁定的格子**。站内信（INAPP）是事实记录，运营不可关 —— 后端会拒掉这一格的关闭请求，前端被绕过也兜得住，界面只是别让人白点。 |
+
+
+#### POST `/ops/ticket/assign`
+
+分派工单（P-14.2.1）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `ticketNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Ticket`](#ticket)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `ticketNo` | `string` | 是 | 工单号 |
+| `title` | `string` | 是 | 工单标题 |
+| `userNickname` | `string` | 是 | 提单用户昵称 |
+| `orderNo` | `string` | 否 | 关联订单，可空 |
+| `status` | [`TicketStatus`](#ticketstatus) | 是 | 工单状态。允许的流转见 `TICKET_TRANSITIONS` |
+| `assignee` | `string` | 否 | 处理人（员工登录名）；未分派为空 |
+| `proxyActions` | `string`\[\] | 否 | 代客操作留痕（P-14.2.3）：谁、对什么、做了什么。 **可选，不要去掉 `?`。** 后端 `TicketVO` 目前不下发这个字段 （`MessageVOs.java` 里只有 ticketNo/subject/content/orderNo/status/reply/createdAt/repliedAt）， 只有 mock 有。声明成必填数组 + `page.tsx` 直接 `.length` = 真接口下抛 TypeError。 与 `Merchant.qualifications` 同一形状，由 `ops-contract-fields` 守卫抓出。 |
+| `createdAt` | `string` | 是 | 提单时间 |
+| `reply` | `string` | 否 | 客服回复正文。**用户在 C 端工单详情页看的就是这个字段**。 此前它在三层上各缺一处：后端 `notify_ticket` 建表就留了 `reply`/`replied_at`/`replied_by` 且注释写明「代客操作要能追到人」，但没有任何代码写过它们； 契约里也从没定义过「回复」这个动作（只有分派、关闭、代客留痕）。 于是用户提单后反复点开详情，看到的永远是空的，而且不报任何错。 |
+| `repliedAt` | `string` | 否 | 回复时间；未回复为空 |
+| `repliedBy` | `string` | 否 | 回复人（员工登录名）。回复署的是平台的名，必须能追到人 |
+| `source` | [`TicketSource`](#ticketsource) | 否 | 来源：C 端用户工单 / 商户 App 回报 |
+| `category` | `string,null` | 否 | 商户回报分类 BUG / PAYMENT / IDEA / OTHER；读到不认识的按「其他」显示 |
+| `storeNo` | `string,null` | 否 | 提交时所在门店（已核对属于该账号） |
+| `storeDropped` | `boolean` | 否 | 带了门店号但不属于该账号而被丢弃 —— 他提交时已经进不去那家店了 |
+| `clientVersion` | `string,null` | 否 | App 版本 |
+| `clientPlatform` | `string,null` | 否 | ANDROID / IOS / OTHER |
+
+
+#### POST `/ops/ticket/close`
+
+closeTicket
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `ticketNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Ticket`](#ticket)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `ticketNo` | `string` | 是 | 工单号 |
+| `title` | `string` | 是 | 工单标题 |
+| `userNickname` | `string` | 是 | 提单用户昵称 |
+| `orderNo` | `string` | 否 | 关联订单，可空 |
+| `status` | [`TicketStatus`](#ticketstatus) | 是 | 工单状态。允许的流转见 `TICKET_TRANSITIONS` |
+| `assignee` | `string` | 否 | 处理人（员工登录名）；未分派为空 |
+| `proxyActions` | `string`\[\] | 否 | 代客操作留痕（P-14.2.3）：谁、对什么、做了什么。 **可选，不要去掉 `?`。** 后端 `TicketVO` 目前不下发这个字段 （`MessageVOs.java` 里只有 ticketNo/subject/content/orderNo/status/reply/createdAt/repliedAt）， 只有 mock 有。声明成必填数组 + `page.tsx` 直接 `.length` = 真接口下抛 TypeError。 与 `Merchant.qualifications` 同一形状，由 `ops-contract-fields` 守卫抓出。 |
+| `createdAt` | `string` | 是 | 提单时间 |
+| `reply` | `string` | 否 | 客服回复正文。**用户在 C 端工单详情页看的就是这个字段**。 此前它在三层上各缺一处：后端 `notify_ticket` 建表就留了 `reply`/`replied_at`/`replied_by` 且注释写明「代客操作要能追到人」，但没有任何代码写过它们； 契约里也从没定义过「回复」这个动作（只有分派、关闭、代客留痕）。 于是用户提单后反复点开详情，看到的永远是空的，而且不报任何错。 |
+| `repliedAt` | `string` | 否 | 回复时间；未回复为空 |
+| `repliedBy` | `string` | 否 | 回复人（员工登录名）。回复署的是平台的名，必须能追到人 |
+| `source` | [`TicketSource`](#ticketsource) | 否 | 来源：C 端用户工单 / 商户 App 回报 |
+| `category` | `string,null` | 否 | 商户回报分类 BUG / PAYMENT / IDEA / OTHER；读到不认识的按「其他」显示 |
+| `storeNo` | `string,null` | 否 | 提交时所在门店（已核对属于该账号） |
+| `storeDropped` | `boolean` | 否 | 带了门店号但不属于该账号而被丢弃 —— 他提交时已经进不去那家店了 |
+| `clientVersion` | `string,null` | 否 | App 版本 |
+| `clientPlatform` | `string,null` | 否 | ANDROID / IOS / OTHER |
+
+
+#### GET `/ops/ticket/diagnostics`
+
+商户 App 回报附带的诊断资料（TDD-商户App问题回报与版本 F7）
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `ticketNo` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`TicketDiagnostic`](#ticketdiagnostic)\[\]
+
+
+#### POST `/ops/ticket/proxy-actions`
+
+记录代客操作（P-14.2.3）：谁、对什么、做了什么
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `ticketNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Ticket`](#ticket)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `ticketNo` | `string` | 是 | 工单号 |
+| `title` | `string` | 是 | 工单标题 |
+| `userNickname` | `string` | 是 | 提单用户昵称 |
+| `orderNo` | `string` | 否 | 关联订单，可空 |
+| `status` | [`TicketStatus`](#ticketstatus) | 是 | 工单状态。允许的流转见 `TICKET_TRANSITIONS` |
+| `assignee` | `string` | 否 | 处理人（员工登录名）；未分派为空 |
+| `proxyActions` | `string`\[\] | 否 | 代客操作留痕（P-14.2.3）：谁、对什么、做了什么。 **可选，不要去掉 `?`。** 后端 `TicketVO` 目前不下发这个字段 （`MessageVOs.java` 里只有 ticketNo/subject/content/orderNo/status/reply/createdAt/repliedAt）， 只有 mock 有。声明成必填数组 + `page.tsx` 直接 `.length` = 真接口下抛 TypeError。 与 `Merchant.qualifications` 同一形状，由 `ops-contract-fields` 守卫抓出。 |
+| `createdAt` | `string` | 是 | 提单时间 |
+| `reply` | `string` | 否 | 客服回复正文。**用户在 C 端工单详情页看的就是这个字段**。 此前它在三层上各缺一处：后端 `notify_ticket` 建表就留了 `reply`/`replied_at`/`replied_by` 且注释写明「代客操作要能追到人」，但没有任何代码写过它们； 契约里也从没定义过「回复」这个动作（只有分派、关闭、代客留痕）。 于是用户提单后反复点开详情，看到的永远是空的，而且不报任何错。 |
+| `repliedAt` | `string` | 否 | 回复时间；未回复为空 |
+| `repliedBy` | `string` | 否 | 回复人（员工登录名）。回复署的是平台的名，必须能追到人 |
+| `source` | [`TicketSource`](#ticketsource) | 否 | 来源：C 端用户工单 / 商户 App 回报 |
+| `category` | `string,null` | 否 | 商户回报分类 BUG / PAYMENT / IDEA / OTHER；读到不认识的按「其他」显示 |
+| `storeNo` | `string,null` | 否 | 提交时所在门店（已核对属于该账号） |
+| `storeDropped` | `boolean` | 否 | 带了门店号但不属于该账号而被丢弃 —— 他提交时已经进不去那家店了 |
+| `clientVersion` | `string,null` | 否 | App 版本 |
+| `clientPlatform` | `string,null` | 否 | ANDROID / IOS / OTHER |
+
+
+#### POST `/ops/ticket/reply`
+
+客服回复（P-14.2.2）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `ticketNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Ticket`](#ticket)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `ticketNo` | `string` | 是 | 工单号 |
+| `title` | `string` | 是 | 工单标题 |
+| `userNickname` | `string` | 是 | 提单用户昵称 |
+| `orderNo` | `string` | 否 | 关联订单，可空 |
+| `status` | [`TicketStatus`](#ticketstatus) | 是 | 工单状态。允许的流转见 `TICKET_TRANSITIONS` |
+| `assignee` | `string` | 否 | 处理人（员工登录名）；未分派为空 |
+| `proxyActions` | `string`\[\] | 否 | 代客操作留痕（P-14.2.3）：谁、对什么、做了什么。 **可选，不要去掉 `?`。** 后端 `TicketVO` 目前不下发这个字段 （`MessageVOs.java` 里只有 ticketNo/subject/content/orderNo/status/reply/createdAt/repliedAt）， 只有 mock 有。声明成必填数组 + `page.tsx` 直接 `.length` = 真接口下抛 TypeError。 与 `Merchant.qualifications` 同一形状，由 `ops-contract-fields` 守卫抓出。 |
+| `createdAt` | `string` | 是 | 提单时间 |
+| `reply` | `string` | 否 | 客服回复正文。**用户在 C 端工单详情页看的就是这个字段**。 此前它在三层上各缺一处：后端 `notify_ticket` 建表就留了 `reply`/`replied_at`/`replied_by` 且注释写明「代客操作要能追到人」，但没有任何代码写过它们； 契约里也从没定义过「回复」这个动作（只有分派、关闭、代客留痕）。 于是用户提单后反复点开详情，看到的永远是空的，而且不报任何错。 |
+| `repliedAt` | `string` | 否 | 回复时间；未回复为空 |
+| `repliedBy` | `string` | 否 | 回复人（员工登录名）。回复署的是平台的名，必须能追到人 |
+| `source` | [`TicketSource`](#ticketsource) | 否 | 来源：C 端用户工单 / 商户 App 回报 |
+| `category` | `string,null` | 否 | 商户回报分类 BUG / PAYMENT / IDEA / OTHER；读到不认识的按「其他」显示 |
+| `storeNo` | `string,null` | 否 | 提交时所在门店（已核对属于该账号） |
+| `storeDropped` | `boolean` | 否 | 带了门店号但不属于该账号而被丢弃 —— 他提交时已经进不去那家店了 |
+| `clientVersion` | `string,null` | 否 | App 版本 |
+| `clientPlatform` | `string,null` | 否 | ANDROID / IOS / OTHER |
 
 
 #### GET `/ops/tickets`
@@ -10689,83 +10600,11 @@ listTickets
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/tickets/{no}/assign`
+### order
 
-分派工单（P-14.2.1）
+#### GET `/ops/order/cancel-impact`
 
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Ticket`](#ticket)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `ticketNo` | `string` | 是 | 工单号 |
-| `title` | `string` | 是 | 工单标题 |
-| `userNickname` | `string` | 是 | 提单用户昵称 |
-| `orderNo` | `string` | 否 | 关联订单，可空 |
-| `status` | [`TicketStatus`](#ticketstatus) | 是 | 工单状态。允许的流转见 `TICKET_TRANSITIONS` |
-| `assignee` | `string` | 否 | 处理人（员工登录名）；未分派为空 |
-| `proxyActions` | `string`\[\] | 否 | 代客操作留痕（P-14.2.3）：谁、对什么、做了什么。 **可选，不要去掉 `?`。** 后端 `TicketVO` 目前不下发这个字段 （`MessageVOs.java` 里只有 ticketNo/subject/content/orderNo/status/reply/createdAt/repliedAt）， 只有 mock 有。声明成必填数组 + `page.tsx` 直接 `.length` = 真接口下抛 TypeError。 与 `Merchant.qualifications` 同一形状，由 `ops-contract-fields` 守卫抓出。 |
-| `createdAt` | `string` | 是 | 提单时间 |
-| `reply` | `string` | 否 | 客服回复正文。**用户在 C 端工单详情页看的就是这个字段**。 此前它在三层上各缺一处：后端 `notify_ticket` 建表就留了 `reply`/`replied_at`/`replied_by` 且注释写明「代客操作要能追到人」，但没有任何代码写过它们； 契约里也从没定义过「回复」这个动作（只有分派、关闭、代客留痕）。 于是用户提单后反复点开详情，看到的永远是空的，而且不报任何错。 |
-| `repliedAt` | `string` | 否 | 回复时间；未回复为空 |
-| `repliedBy` | `string` | 否 | 回复人（员工登录名）。回复署的是平台的名，必须能追到人 |
-| `source` | [`TicketSource`](#ticketsource) | 否 | 来源：C 端用户工单 / 商户 App 回报 |
-| `category` | `string,null` | 否 | 商户回报分类 BUG / PAYMENT / IDEA / OTHER；读到不认识的按「其他」显示 |
-| `storeNo` | `string,null` | 否 | 提交时所在门店（已核对属于该账号） |
-| `storeDropped` | `boolean` | 否 | 带了门店号但不属于该账号而被丢弃 —— 他提交时已经进不去那家店了 |
-| `clientVersion` | `string,null` | 否 | App 版本 |
-| `clientPlatform` | `string,null` | 否 | ANDROID / IOS / OTHER |
-
-
-#### POST `/ops/tickets/{no}/close`
-
-closeTicket
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Ticket`](#ticket)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `ticketNo` | `string` | 是 | 工单号 |
-| `title` | `string` | 是 | 工单标题 |
-| `userNickname` | `string` | 是 | 提单用户昵称 |
-| `orderNo` | `string` | 否 | 关联订单，可空 |
-| `status` | [`TicketStatus`](#ticketstatus) | 是 | 工单状态。允许的流转见 `TICKET_TRANSITIONS` |
-| `assignee` | `string` | 否 | 处理人（员工登录名）；未分派为空 |
-| `proxyActions` | `string`\[\] | 否 | 代客操作留痕（P-14.2.3）：谁、对什么、做了什么。 **可选，不要去掉 `?`。** 后端 `TicketVO` 目前不下发这个字段 （`MessageVOs.java` 里只有 ticketNo/subject/content/orderNo/status/reply/createdAt/repliedAt）， 只有 mock 有。声明成必填数组 + `page.tsx` 直接 `.length` = 真接口下抛 TypeError。 与 `Merchant.qualifications` 同一形状，由 `ops-contract-fields` 守卫抓出。 |
-| `createdAt` | `string` | 是 | 提单时间 |
-| `reply` | `string` | 否 | 客服回复正文。**用户在 C 端工单详情页看的就是这个字段**。 此前它在三层上各缺一处：后端 `notify_ticket` 建表就留了 `reply`/`replied_at`/`replied_by` 且注释写明「代客操作要能追到人」，但没有任何代码写过它们； 契约里也从没定义过「回复」这个动作（只有分派、关闭、代客留痕）。 于是用户提单后反复点开详情，看到的永远是空的，而且不报任何错。 |
-| `repliedAt` | `string` | 否 | 回复时间；未回复为空 |
-| `repliedBy` | `string` | 否 | 回复人（员工登录名）。回复署的是平台的名，必须能追到人 |
-| `source` | [`TicketSource`](#ticketsource) | 否 | 来源：C 端用户工单 / 商户 App 回报 |
-| `category` | `string,null` | 否 | 商户回报分类 BUG / PAYMENT / IDEA / OTHER；读到不认识的按「其他」显示 |
-| `storeNo` | `string,null` | 否 | 提交时所在门店（已核对属于该账号） |
-| `storeDropped` | `boolean` | 否 | 带了门店号但不属于该账号而被丢弃 —— 他提交时已经进不去那家店了 |
-| `clientVersion` | `string,null` | 否 | App 版本 |
-| `clientPlatform` | `string,null` | 否 | ANDROID / IOS / OTHER |
-
-
-#### GET `/ops/tickets/{no}/diagnostics`
-
-商户 App 回报附带的诊断资料（TDD-商户App问题回报与版本 F7）
+整笔取消影响，权限不足时不返回隐藏明细
 
 > 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 
@@ -10773,88 +10612,135 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
 
 **出参**（`data`）
 
-类型：[`TicketDiagnostic`](#ticketdiagnostic)\[\]
+类型：[`CancellationImpact`](#cancellationimpact)
+
+_无字段_
 
 
-#### POST `/ops/tickets/{no}/proxy-actions`
+#### GET `/ops/order/detail`
 
-记录代客操作（P-14.2.3）：谁、对什么、做了什么
+getOrder
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 
 **入参**
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
 
 **出参**（`data`）
 
-类型：[`Ticket`](#ticket)
+类型：[`Order`](#order)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `ticketNo` | `string` | 是 | 工单号 |
-| `title` | `string` | 是 | 工单标题 |
-| `userNickname` | `string` | 是 | 提单用户昵称 |
-| `orderNo` | `string` | 否 | 关联订单，可空 |
-| `status` | [`TicketStatus`](#ticketstatus) | 是 | 工单状态。允许的流转见 `TICKET_TRANSITIONS` |
-| `assignee` | `string` | 否 | 处理人（员工登录名）；未分派为空 |
-| `proxyActions` | `string`\[\] | 否 | 代客操作留痕（P-14.2.3）：谁、对什么、做了什么。 **可选，不要去掉 `?`。** 后端 `TicketVO` 目前不下发这个字段 （`MessageVOs.java` 里只有 ticketNo/subject/content/orderNo/status/reply/createdAt/repliedAt）， 只有 mock 有。声明成必填数组 + `page.tsx` 直接 `.length` = 真接口下抛 TypeError。 与 `Merchant.qualifications` 同一形状，由 `ops-contract-fields` 守卫抓出。 |
-| `createdAt` | `string` | 是 | 提单时间 |
-| `reply` | `string` | 否 | 客服回复正文。**用户在 C 端工单详情页看的就是这个字段**。 此前它在三层上各缺一处：后端 `notify_ticket` 建表就留了 `reply`/`replied_at`/`replied_by` 且注释写明「代客操作要能追到人」，但没有任何代码写过它们； 契约里也从没定义过「回复」这个动作（只有分派、关闭、代客留痕）。 于是用户提单后反复点开详情，看到的永远是空的，而且不报任何错。 |
-| `repliedAt` | `string` | 否 | 回复时间；未回复为空 |
-| `repliedBy` | `string` | 否 | 回复人（员工登录名）。回复署的是平台的名，必须能追到人 |
-| `source` | [`TicketSource`](#ticketsource) | 否 | 来源：C 端用户工单 / 商户 App 回报 |
-| `category` | `string,null` | 否 | 商户回报分类 BUG / PAYMENT / IDEA / OTHER；读到不认识的按「其他」显示 |
-| `storeNo` | `string,null` | 否 | 提交时所在门店（已核对属于该账号） |
-| `storeDropped` | `boolean` | 否 | 带了门店号但不属于该账号而被丢弃 —— 他提交时已经进不去那家店了 |
-| `clientVersion` | `string,null` | 否 | App 版本 |
-| `clientPlatform` | `string,null` | 否 | ANDROID / IOS / OTHER |
+| `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
+| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
+| `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
+| `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
+| `communityName` | `string` | 是 | 社区名快照 |
+| `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
+| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
+| `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
+| `buyerNickname` | `string` | 是 | 买家昵称 |
+| `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
+| `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
+| `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
+| `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
 
 
-#### POST `/ops/tickets/{no}/reply`
+#### POST `/ops/order/intervene`
 
-客服回复（P-14.2.2）
+人工把订单推到另一个状态
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Order`](#order)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
+| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
+| `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
+| `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
+| `communityName` | `string` | 是 | 社区名快照 |
+| `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
+| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
+| `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
+| `buyerNickname` | `string` | 是 | 买家昵称 |
+| `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
+| `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
+| `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
+| `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
+
+
+#### GET `/ops/order/interventions`
+
+某单的人工干预历史
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 
 **入参**
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| `orderNo` | query | `string` | 是 | 订单单号（按商家拆单后的子订单） |
 
 **出参**（`data`）
 
-类型：[`Ticket`](#ticket)
+类型：[`OrderIntervention`](#orderintervention)\[\]
+
+
+#### POST `/ops/order/proxy-cancel`
+
+代客取消
+
+**入参**
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `ticketNo` | `string` | 是 | 工单号 |
-| `title` | `string` | 是 | 工单标题 |
-| `userNickname` | `string` | 是 | 提单用户昵称 |
-| `orderNo` | `string` | 否 | 关联订单，可空 |
-| `status` | [`TicketStatus`](#ticketstatus) | 是 | 工单状态。允许的流转见 `TICKET_TRANSITIONS` |
-| `assignee` | `string` | 否 | 处理人（员工登录名）；未分派为空 |
-| `proxyActions` | `string`\[\] | 否 | 代客操作留痕（P-14.2.3）：谁、对什么、做了什么。 **可选，不要去掉 `?`。** 后端 `TicketVO` 目前不下发这个字段 （`MessageVOs.java` 里只有 ticketNo/subject/content/orderNo/status/reply/createdAt/repliedAt）， 只有 mock 有。声明成必填数组 + `page.tsx` 直接 `.length` = 真接口下抛 TypeError。 与 `Merchant.qualifications` 同一形状，由 `ops-contract-fields` 守卫抓出。 |
-| `createdAt` | `string` | 是 | 提单时间 |
-| `reply` | `string` | 否 | 客服回复正文。**用户在 C 端工单详情页看的就是这个字段**。 此前它在三层上各缺一处：后端 `notify_ticket` 建表就留了 `reply`/`replied_at`/`replied_by` 且注释写明「代客操作要能追到人」，但没有任何代码写过它们； 契约里也从没定义过「回复」这个动作（只有分派、关闭、代客留痕）。 于是用户提单后反复点开详情，看到的永远是空的，而且不报任何错。 |
-| `repliedAt` | `string` | 否 | 回复时间；未回复为空 |
-| `repliedBy` | `string` | 否 | 回复人（员工登录名）。回复署的是平台的名，必须能追到人 |
-| `source` | [`TicketSource`](#ticketsource) | 否 | 来源：C 端用户工单 / 商户 App 回报 |
-| `category` | `string,null` | 否 | 商户回报分类 BUG / PAYMENT / IDEA / OTHER；读到不认识的按「其他」显示 |
-| `storeNo` | `string,null` | 否 | 提交时所在门店（已核对属于该账号） |
-| `storeDropped` | `boolean` | 否 | 带了门店号但不属于该账号而被丢弃 —— 他提交时已经进不去那家店了 |
-| `clientVersion` | `string,null` | 否 | App 版本 |
-| `clientPlatform` | `string,null` | 否 | ANDROID / IOS / OTHER |
+| `orderNo` | `string` | 是 | — |
 
+**出参**（`data`）
 
-### order
+类型：[`Order`](#order)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
+| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
+| `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
+| `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
+| `communityName` | `string` | 是 | 社区名快照 |
+| `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
+| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
+| `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
+| `buyerNickname` | `string` | 是 | 买家昵称 |
+| `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
+| `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
+| `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
+| `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
+
 
 #### GET `/ops/orders`
 
@@ -10874,150 +10760,6 @@ listOrders
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### GET `/ops/orders/{orderNo}`
-
-getOrder
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-**出参**（`data`）
-
-类型：[`Order`](#order)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
-| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
-| `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
-| `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
-| `communityName` | `string` | 是 | 社区名快照 |
-| `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
-| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
-| `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
-| `buyerNickname` | `string` | 是 | 买家昵称 |
-| `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
-| `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
-| `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
-| `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
-| `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
-
-
-#### GET `/ops/orders/{orderNo}/cancel-impact`
-
-整笔取消影响，权限不足时不返回隐藏明细
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-**出参**（`data`）
-
-类型：[`CancellationImpact`](#cancellationimpact)
-
-_无字段_
-
-
-#### POST `/ops/orders/{orderNo}/intervene`
-
-人工把订单推到另一个状态
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Order`](#order)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
-| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
-| `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
-| `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
-| `communityName` | `string` | 是 | 社区名快照 |
-| `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
-| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
-| `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
-| `buyerNickname` | `string` | 是 | 买家昵称 |
-| `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
-| `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
-| `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
-| `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
-| `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
-
-
-#### GET `/ops/orders/{orderNo}/interventions`
-
-某单的人工干预历史
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-**出参**（`data`）
-
-类型：[`OrderIntervention`](#orderintervention)\[\]
-
-
-#### POST `/ops/orders/{orderNo}/proxy-cancel`
-
-代客取消
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Order`](#order)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
-| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
-| `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
-| `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
-| `communityName` | `string` | 是 | 社区名快照 |
-| `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
-| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
-| `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
-| `buyerNickname` | `string` | 是 | 买家昵称 |
-| `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
-| `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
-| `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
-| `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
-| `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
 
 
 #### GET `/ops/orders/exceptions`
@@ -11040,7 +10782,7 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
-#### GET `/ops/orders/parent/{parentNo}`
+#### GET `/ops/orders/parent`
 
 同一次结算拆出的全部子订单（E3 按商家拆单，详情抽屉要能看到兄弟单）
 
@@ -11050,7 +10792,7 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `parentNo` | path | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
+| `parentNo` | query | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
 
 **出参**（`data`）
 
@@ -11315,6 +11057,22 @@ _无字段_
 
 ### payops
 
+#### POST `/ops/order-payment-resolution/refund`
+
+refundOrderPaymentResolution
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `payNo` | `string` | 是 | — |
+| `paymentNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
 #### GET `/ops/order-payment-resolutions`
 
 orderPaymentResolutions
@@ -11326,24 +11084,6 @@ orderPaymentResolutions
 **出参**（`data`）
 
 类型：`object`\[\]
-
-
-#### POST `/ops/order-payment-resolutions/{payNo}/{paymentNo}/refund`
-
-refundOrderPaymentResolution
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `payNo` | path | `string` | 是 | — |
-| `paymentNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
 
 
 ### print
@@ -11492,89 +11232,19 @@ _无字段_
 | `skuCount` | `number` | 是 | 该类目下的在售商品数（归档校验要用） |
 
 
-#### POST `/ops/categories/{no}/archive`
+#### POST `/ops/category-pay-mode`
 
-有子类目或有在售商品的类目不能归档 —— 归档后 C 端类目树会断枝
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Category`](#category)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `categoryNo` | `string` | 是 | 类目单号 |
-| `name` | `string` | 是 | 类目名（运营侧展示用中文名） |
-| `parentNo` | `string` | 否 | 顶级为空 |
-| `level` | `number` | 是 | 1–3，见 MAX_CATEGORY_LEVEL |
-| `template` | [`CategoryTemplate`](#categorytemplate) | 是 | 品类属性模板。**决定商家录入时看到哪些字段** |
-| `qualifications` | `string`\[\] | 是 | 类目资质要求（P-3.1.4）：人读的资质名称，展示给运营与商家看。 ⚠️ 它**不是**校验依据 —— 真正校验用下面的 `requiredCode`。 |
-| `requiredCode` | `string` | 否 | 经营该类目所需的**经营类目编码**，对应商家档案的 `categoryCodes`（入驻时申请、平台授权）。 空 = 无门槛。 为什么单列一个字段而不是拿 `qualifications` 的文案去匹配：文案是给人看的， 拿它做判据会写成「类目号以 CAT1 开头就认为需要生鲜资质」这类前缀魔法 —— 看起来在校验，实际上几乎总是通过。 ⚠️ 当前校验的是**入驻时申请的经营类目**，不是资质证件本身； 证件校验要等 B-11.1.2 资质上传落地后再收紧。 |
-| `i18n` | [`I18nText`](#i18ntext) | 是 | 类目名的三语文案，下发给 C 端展示 |
-| `sort` | `number` | 是 | 同级内的展示顺序，小的在前。**C 端类目栏就按它排** —— 不下发就等于运营改不了顺序，「把生鲜挪到第一个」只能改库。 |
-| `skuCount` | `number` | 是 | 该类目下的在售商品数（归档校验要用） |
-
-
-#### GET `/ops/categories/{no}/archive-impact`
-
-停用一个类目会影响什么
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+saveCategoryPayMode
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `categoryNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`CategoryArchiveImpact`](#categoryarchiveimpact)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `goodsCount` | `number` | 是 | 这个类目下有几件商品 |
-| `onSaleCount` | `number` | 是 | 其中在架几件。**归档前要看** —— 在架的会一起下架 |
-| `activeChildren` | `number` | 是 | 还开着的子类目数。**大于 0 时后端仍会拒** —— 会冒出渲染不出来的孤儿节点 |
-
-
-#### POST `/ops/categories/{no}/unarchive`
-
-unarchiveCategory
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Category`](#category)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `categoryNo` | `string` | 是 | 类目单号 |
-| `name` | `string` | 是 | 类目名（运营侧展示用中文名） |
-| `parentNo` | `string` | 否 | 顶级为空 |
-| `level` | `number` | 是 | 1–3，见 MAX_CATEGORY_LEVEL |
-| `template` | [`CategoryTemplate`](#categorytemplate) | 是 | 品类属性模板。**决定商家录入时看到哪些字段** |
-| `qualifications` | `string`\[\] | 是 | 类目资质要求（P-3.1.4）：人读的资质名称，展示给运营与商家看。 ⚠️ 它**不是**校验依据 —— 真正校验用下面的 `requiredCode`。 |
-| `requiredCode` | `string` | 否 | 经营该类目所需的**经营类目编码**，对应商家档案的 `categoryCodes`（入驻时申请、平台授权）。 空 = 无门槛。 为什么单列一个字段而不是拿 `qualifications` 的文案去匹配：文案是给人看的， 拿它做判据会写成「类目号以 CAT1 开头就认为需要生鲜资质」这类前缀魔法 —— 看起来在校验，实际上几乎总是通过。 ⚠️ 当前校验的是**入驻时申请的经营类目**，不是资质证件本身； 证件校验要等 B-11.1.2 资质上传落地后再收紧。 |
-| `i18n` | [`I18nText`](#i18ntext) | 是 | 类目名的三语文案，下发给 C 端展示 |
-| `sort` | `number` | 是 | 同级内的展示顺序，小的在前。**C 端类目栏就按它排** —— 不下发就等于运营改不了顺序，「把生鲜挪到第一个」只能改库。 |
-| `skuCount` | `number` | 是 | 该类目下的在售商品数（归档校验要用） |
+类型：[`CategoryPayMode`](#categorypaymode)\[\]
 
 
 #### GET `/ops/category-pay-modes`
@@ -11590,21 +11260,21 @@ _无字段_
 类型：[`CategoryPayMode`](#categorypaymode)\[\]
 
 
-#### POST `/ops/category-pay-modes/{categoryNo}`
+#### POST `/ops/category-spec`
 
-saveCategoryPayMode
+整份替换一个类目的绑定 */
 
 **入参**
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `categoryNo` | path | `string` | 是 | 类目单号 |
+| `categoryNo` | query | `string` | 是 | 类目单号 |
 
 _无字段_
 
 **出参**（`data`）
 
-类型：[`CategoryPayMode`](#categorypaymode)\[\]
+类型：[`CategorySpec`](#categoryspec)\[\]
 
 
 #### GET `/ops/category-specs`
@@ -11620,21 +11290,85 @@ _无字段_
 类型：[`CategorySpec`](#categoryspec)\[\]
 
 
-#### POST `/ops/category-specs/{categoryNo}`
+#### POST `/ops/category/archive`
 
-整份替换一个类目的绑定 */
+有子类目或有在售商品的类目不能归档 —— 归档后 C 端类目树会断枝
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `categoryNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Category`](#category)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `categoryNo` | `string` | 是 | 类目单号 |
+| `name` | `string` | 是 | 类目名（运营侧展示用中文名） |
+| `parentNo` | `string` | 否 | 顶级为空 |
+| `level` | `number` | 是 | 1–3，见 MAX_CATEGORY_LEVEL |
+| `template` | [`CategoryTemplate`](#categorytemplate) | 是 | 品类属性模板。**决定商家录入时看到哪些字段** |
+| `qualifications` | `string`\[\] | 是 | 类目资质要求（P-3.1.4）：人读的资质名称，展示给运营与商家看。 ⚠️ 它**不是**校验依据 —— 真正校验用下面的 `requiredCode`。 |
+| `requiredCode` | `string` | 否 | 经营该类目所需的**经营类目编码**，对应商家档案的 `categoryCodes`（入驻时申请、平台授权）。 空 = 无门槛。 为什么单列一个字段而不是拿 `qualifications` 的文案去匹配：文案是给人看的， 拿它做判据会写成「类目号以 CAT1 开头就认为需要生鲜资质」这类前缀魔法 —— 看起来在校验，实际上几乎总是通过。 ⚠️ 当前校验的是**入驻时申请的经营类目**，不是资质证件本身； 证件校验要等 B-11.1.2 资质上传落地后再收紧。 |
+| `i18n` | [`I18nText`](#i18ntext) | 是 | 类目名的三语文案，下发给 C 端展示 |
+| `sort` | `number` | 是 | 同级内的展示顺序，小的在前。**C 端类目栏就按它排** —— 不下发就等于运营改不了顺序，「把生鲜挪到第一个」只能改库。 |
+| `skuCount` | `number` | 是 | 该类目下的在售商品数（归档校验要用） |
+
+
+#### GET `/ops/category/archive-impact`
+
+停用一个类目会影响什么
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 
 **入参**
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `categoryNo` | path | `string` | 是 | 类目单号 |
-
-_无字段_
+| `categoryNo` | query | `string` | 是 | 类目单号 |
 
 **出参**（`data`）
 
-类型：[`CategorySpec`](#categoryspec)\[\]
+类型：[`CategoryArchiveImpact`](#categoryarchiveimpact)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `goodsCount` | `number` | 是 | 这个类目下有几件商品 |
+| `onSaleCount` | `number` | 是 | 其中在架几件。**归档前要看** —— 在架的会一起下架 |
+| `activeChildren` | `number` | 是 | 还开着的子类目数。**大于 0 时后端仍会拒** —— 会冒出渲染不出来的孤儿节点 |
+
+
+#### POST `/ops/category/unarchive`
+
+unarchiveCategory
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `categoryNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Category`](#category)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `categoryNo` | `string` | 是 | 类目单号 |
+| `name` | `string` | 是 | 类目名（运营侧展示用中文名） |
+| `parentNo` | `string` | 否 | 顶级为空 |
+| `level` | `number` | 是 | 1–3，见 MAX_CATEGORY_LEVEL |
+| `template` | [`CategoryTemplate`](#categorytemplate) | 是 | 品类属性模板。**决定商家录入时看到哪些字段** |
+| `qualifications` | `string`\[\] | 是 | 类目资质要求（P-3.1.4）：人读的资质名称，展示给运营与商家看。 ⚠️ 它**不是**校验依据 —— 真正校验用下面的 `requiredCode`。 |
+| `requiredCode` | `string` | 否 | 经营该类目所需的**经营类目编码**，对应商家档案的 `categoryCodes`（入驻时申请、平台授权）。 空 = 无门槛。 为什么单列一个字段而不是拿 `qualifications` 的文案去匹配：文案是给人看的， 拿它做判据会写成「类目号以 CAT1 开头就认为需要生鲜资质」这类前缀魔法 —— 看起来在校验，实际上几乎总是通过。 ⚠️ 当前校验的是**入驻时申请的经营类目**，不是资质证件本身； 证件校验要等 B-11.1.2 资质上传落地后再收紧。 |
+| `i18n` | [`I18nText`](#i18ntext) | 是 | 类目名的三语文案，下发给 C 端展示 |
+| `sort` | `number` | 是 | 同级内的展示顺序，小的在前。**C 端类目栏就按它排** —— 不下发就等于运营改不了顺序，「把生鲜挪到第一个」只能改库。 |
+| `skuCount` | `number` | 是 | 该类目下的在售商品数（归档校验要用） |
 
 
 #### GET `/ops/goods`
@@ -11657,67 +11391,15 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
-#### GET `/ops/goods/{goodsNo}`
-
-商品详情：三语文案、SKU 矩阵、规格组、驳回原因，审核抽屉读的就是它
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `goodsNo` | path | `string` | 是 | 商品单号 |
-
-**出参**（`data`）
-
-类型：[`GoodsDetail`](#goodsdetail)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `goodsNo` | `string` | 是 | 商品单号 |
-| `title` | `string` | 是 | 标题（按当前语言拍平后的那一份） |
-| `subtitle` | `string` | 否 | 副标题 / 卖点 |
-| `cover` | `string` | 否 | 封面图 |
-| `images` | `string`\[\] | 是 | 详情图。后端必发（可能是空数组） |
-| `type` | `string` | 是 | 商品形态 NORMAL/FRESH/SERVICE/VIRTUAL/CARD |
-| `categoryNo` | `string` | 否 | 平台类目 |
-| `merchant` | `object`（见下） | 否 | 归属商家 brief —— 审核要看得到是谁上的架 |
-| `titleI18n` | [`Partial<Record<("zh"|"en"|"ar"),string>>`](#partialrecordzhenarstring) | 否 | 三语标题原文（`prd_goods.title_i18n`）。 运营审文案看的是它，而不是拍平后的 `title` —— 拍平那份看不出缺译。 |
-| `subtitleI18n` | [`Partial<Record<("zh"|"en"|"ar"),string>>`](#partialrecordzhenarstring) | 否 | 三语副标题原文，同  {@link  titleI18n } |
-| `specGroups` | `object`（见下）\[\] | 是 | 规格组（如「重量」→「500g / 1kg」）。后端必发 |
-| `skus` | [`GoodsDetailSku`](#goodsdetailsku)\[\] | 是 | SKU 矩阵。后端必发 |
-| `fulfillments` | `string`\[\] | 是 | 支持的履约方式（自提 / 配送 …）。后端必发 |
-| `price` | `number` | 否 | 展示价 = 最低 SKU 价（分） |
-| `status` | `string` | 否 | 商品状态：AUDITING / ON_SALE / OFF_SALE / REJECTED |
-| `auditReason` | `string,null` | 否 | 最近一次驳回 / 强制下架的原因。 **它是商家能看到的那半边** —— 审计日志只有运营看得到， 没有它商家面对 REJECTED 只能猜要改什么。过审时清空。 |
-
-`merchant` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `merchantNo` | `string` | 是 | — |
-| `name` | `string` | 是 | — |
-
-`specGroups[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `name` | `string` | 是 | — |
-| `options` | `string`\[\] | 是 | — |
-
-
-#### POST `/ops/goods/{goodsNo}/audit`
+#### POST `/ops/goods/audit`
 
 审核商品
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `goodsNo` | path | `string` | 是 | 商品单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `goodsNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -11742,9 +11424,29 @@ _无字段_
 | `name` | `string` | 是 | — |
 
 
-#### GET `/ops/goods/{goodsNo}/draft-preview`
+#### GET `/ops/goods/audit-queue`
 
-待审草稿的字段级差异（双版本）
+待审队列
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | [`GoodsAudit`](#goodsaudit)\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
+
+
+#### GET `/ops/goods/detail`
+
+商品详情：三语文案、SKU 矩阵、规格组、驳回原因，审核抽屉读的就是它
 
 > 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 
@@ -11752,24 +11454,7 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `goodsNo` | path | `string` | 是 | 商品单号 |
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/goods/{goodsNo}/force-off`
-
-平台强制下架（P-3.2.3），goods 粒度 = **撤销过审**：商品回到 `REJECTED`
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `goodsNo` | path | `string` | 是 | 商品单号 |
-
-_无字段_
+| `goodsNo` | query | `string` | 是 | 商品单号 |
 
 **出参**（`data`）
 
@@ -11809,24 +11494,69 @@ _无字段_
 | `options` | `string`\[\] | 是 | — |
 
 
-#### GET `/ops/goods/audit-queue`
+#### GET `/ops/goods/draft-preview`
 
-待审队列
+待审草稿的字段级差异（双版本）
 
 > 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 
-**入参**：无
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `goodsNo` | query | `string` | 是 | 商品单号 |
 
 **出参**（`data`）
 
-类型：`object`（见下）
+类型：`object`
+
+
+#### POST `/ops/goods/force-off`
+
+平台强制下架（P-3.2.3），goods 粒度 = **撤销过审**：商品回到 `REJECTED`
+
+**入参**
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `records` | [`GoodsAudit`](#goodsaudit)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
+| `goodsNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`GoodsDetail`](#goodsdetail)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `goodsNo` | `string` | 是 | 商品单号 |
+| `title` | `string` | 是 | 标题（按当前语言拍平后的那一份） |
+| `subtitle` | `string` | 否 | 副标题 / 卖点 |
+| `cover` | `string` | 否 | 封面图 |
+| `images` | `string`\[\] | 是 | 详情图。后端必发（可能是空数组） |
+| `type` | `string` | 是 | 商品形态 NORMAL/FRESH/SERVICE/VIRTUAL/CARD |
+| `categoryNo` | `string` | 否 | 平台类目 |
+| `merchant` | `object`（见下） | 否 | 归属商家 brief —— 审核要看得到是谁上的架 |
+| `titleI18n` | [`Partial<Record<("zh"|"en"|"ar"),string>>`](#partialrecordzhenarstring) | 否 | 三语标题原文（`prd_goods.title_i18n`）。 运营审文案看的是它，而不是拍平后的 `title` —— 拍平那份看不出缺译。 |
+| `subtitleI18n` | [`Partial<Record<("zh"|"en"|"ar"),string>>`](#partialrecordzhenarstring) | 否 | 三语副标题原文，同  {@link  titleI18n } |
+| `specGroups` | `object`（见下）\[\] | 是 | 规格组（如「重量」→「500g / 1kg」）。后端必发 |
+| `skus` | [`GoodsDetailSku`](#goodsdetailsku)\[\] | 是 | SKU 矩阵。后端必发 |
+| `fulfillments` | `string`\[\] | 是 | 支持的履约方式（自提 / 配送 …）。后端必发 |
+| `price` | `number` | 否 | 展示价 = 最低 SKU 价（分） |
+| `status` | `string` | 否 | 商品状态：AUDITING / ON_SALE / OFF_SALE / REJECTED |
+| `auditReason` | `string,null` | 否 | 最近一次驳回 / 强制下架的原因。 **它是商家能看到的那半边** —— 审计日志只有运营看得到， 没有它商家面对 REJECTED 只能猜要改什么。过审时清空。 |
+
+`merchant` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `merchantNo` | `string` | 是 | — |
+| `name` | `string` | 是 | — |
+
+`specGroups[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `name` | `string` | 是 | — |
+| `options` | `string`\[\] | 是 | — |
 
 
 #### GET `/ops/product/policy`
@@ -11915,17 +11645,15 @@ sku 粒度全量查询
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/skus/{no}/audit`
+#### POST `/ops/skus/audit`
 
 商品审核（P-3.2.2），sku 粒度入口
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `skuNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -11950,52 +11678,15 @@ _无字段_
 | `reason` | `string` | 否 | 驳回/强制下架原因，原样进商家 B 端 |
 
 
-#### POST `/ops/skus/{no}/force-off`
+#### POST `/ops/skus/force-off`
 
 平台**压下架**（P-3.2.3）：必须带原因，原样进商家 B 端
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Sku`](#sku)
-
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `skuNo` | `string` | 是 | 商品单号 |
-| `title` | [`I18nText`](#i18ntext) | 是 | 商品标题（三语） |
-| `merchantNo` | `string` | 是 | 归属商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `categoryNo` | `string` | 是 | 归属类目 |
-| `categoryName` | `string` | 是 | 类目名快照 |
-| `status` | [`SkuStatus`](#skustatus) | 是 | 商品状态。`REJECTED` 不是终态，改完可重新提审，见 `SKU_TRANSITIONS` |
-| `prices` | [`Partial<Record<Market,number>>`](#partialrecordmarketnumber) | 是 | 各市场价格（分）。**缺任一市场价格不予通过**（B6） |
-| `stock` | `number` | 是 | 现货库存 |
-| `presaleQuota` | `number` | 是 | 预售额度（P-3.3.1）。0 = 不做预售 |
-| `soldCount` | `number` | 是 | 已售（预售期内） |
-| `cutoffAt` | `string` | 否 | 截单时间（P-3.3.2）。必须早于到货时间，否则货到了还能下单 |
-| `arriveAt` | `string` | 否 | 到货时间（与履约批次对齐） |
-| `createdAt` | `string` | 是 | 创建时间 |
-| `reason` | `string` | 否 | 驳回/强制下架原因，原样进商家 B 端 |
-
-
-#### POST `/ops/skus/{no}/presale`
-
-预售额度与截单时间（P-3.3.1 / 3.3.2）：截单必须早于到货
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| `skuNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -12031,6 +11722,103 @@ _无字段_
 **出参**（`data`）
 
 类型：[`Sku`](#sku)\[\]
+
+
+#### POST `/ops/skus/presale`
+
+预售额度与截单时间（P-3.3.1 / 3.3.2）：截单必须早于到货
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `skuNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Sku`](#sku)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `skuNo` | `string` | 是 | 商品单号 |
+| `title` | [`I18nText`](#i18ntext) | 是 | 商品标题（三语） |
+| `merchantNo` | `string` | 是 | 归属商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `categoryNo` | `string` | 是 | 归属类目 |
+| `categoryName` | `string` | 是 | 类目名快照 |
+| `status` | [`SkuStatus`](#skustatus) | 是 | 商品状态。`REJECTED` 不是终态，改完可重新提审，见 `SKU_TRANSITIONS` |
+| `prices` | [`Partial<Record<Market,number>>`](#partialrecordmarketnumber) | 是 | 各市场价格（分）。**缺任一市场价格不予通过**（B6） |
+| `stock` | `number` | 是 | 现货库存 |
+| `presaleQuota` | `number` | 是 | 预售额度（P-3.3.1）。0 = 不做预售 |
+| `soldCount` | `number` | 是 | 已售（预售期内） |
+| `cutoffAt` | `string` | 否 | 截单时间（P-3.3.2）。必须早于到货时间，否则货到了还能下单 |
+| `arriveAt` | `string` | 否 | 到货时间（与履约批次对齐） |
+| `createdAt` | `string` | 是 | 创建时间 |
+| `reason` | `string` | 否 | 驳回/强制下架原因，原样进商家 B 端 |
+
+
+#### POST `/ops/spec-dim/archive`
+
+archiveSpecDim
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `dimNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`SpecDim`](#specdim)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `dimNo` | `string` | 是 | 维度号 |
+| `code` | `string` | 是 | 语义码 COLOR / WEIGHT。值编号与 optionCode 都以它为前缀，**改码等于换一根聚合轴** |
+| `name` | `string` | 是 | 维度名（「颜色」「净重」） |
+| `valueType` | `string` | 是 | ENUM 枚举 / QUANT 数值+单位。QUANT 的值必须有归一量 |
+| `unit` | `string,null` | 否 | 单位。QUANT 型必填，ENUM 型为空 |
+| `usageType` | `string` | 是 | SALE 进 SKU 笛卡尔积 / PROP 只是描述 |
+| `universal` | `boolean` | 是 | 通用维度：所有类目都能用 |
+| `scope` | `string` | 是 | `PLATFORM` 平台的 / `MERCHANT` 商家自建的 |
+| `entityNo` | `string,null` | 否 | 哪家商家的票 |
+| `sort` | `number` | 是 | 排序权重 |
+| `status` | `string` | 是 | 状态 |
+| `valueCount` | `number` | 是 | 这个维度下有几个取值 |
+| `inUse` | `number` | 是 | 被几个类目绑着 —— 归档前要知道自己在动多大范围 |
+| `values` | [`SpecValue`](#specvalue)\[\] | 是 | 取值列表 |
+
+
+#### POST `/ops/spec-dim/unarchive`
+
+unarchiveSpecDim
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `dimNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`SpecDim`](#specdim)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `dimNo` | `string` | 是 | 维度号 |
+| `code` | `string` | 是 | 语义码 COLOR / WEIGHT。值编号与 optionCode 都以它为前缀，**改码等于换一根聚合轴** |
+| `name` | `string` | 是 | 维度名（「颜色」「净重」） |
+| `valueType` | `string` | 是 | ENUM 枚举 / QUANT 数值+单位。QUANT 的值必须有归一量 |
+| `unit` | `string,null` | 否 | 单位。QUANT 型必填，ENUM 型为空 |
+| `usageType` | `string` | 是 | SALE 进 SKU 笛卡尔积 / PROP 只是描述 |
+| `universal` | `boolean` | 是 | 通用维度：所有类目都能用 |
+| `scope` | `string` | 是 | `PLATFORM` 平台的 / `MERCHANT` 商家自建的 |
+| `entityNo` | `string,null` | 否 | 哪家商家的票 |
+| `sort` | `number` | 是 | 排序权重 |
+| `status` | `string` | 是 | 状态 |
+| `valueCount` | `number` | 是 | 这个维度下有几个取值 |
+| `inUse` | `number` | 是 | 被几个类目绑着 —— 归档前要知道自己在动多大范围 |
+| `values` | [`SpecValue`](#specvalue)\[\] | 是 | 取值列表 |
 
 
 #### GET `/ops/spec-dims`
@@ -12076,72 +11864,54 @@ _无字段_
 | `values` | [`SpecValue`](#specvalue)\[\] | 是 | 取值列表 |
 
 
-#### POST `/ops/spec-dims/{no}/archive`
+#### POST `/ops/spec-template/archive`
 
-archiveSpecDim
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`SpecDim`](#specdim)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `dimNo` | `string` | 是 | 维度号 |
-| `code` | `string` | 是 | 语义码 COLOR / WEIGHT。值编号与 optionCode 都以它为前缀，**改码等于换一根聚合轴** |
-| `name` | `string` | 是 | 维度名（「颜色」「净重」） |
-| `valueType` | `string` | 是 | ENUM 枚举 / QUANT 数值+单位。QUANT 的值必须有归一量 |
-| `unit` | `string,null` | 否 | 单位。QUANT 型必填，ENUM 型为空 |
-| `usageType` | `string` | 是 | SALE 进 SKU 笛卡尔积 / PROP 只是描述 |
-| `universal` | `boolean` | 是 | 通用维度：所有类目都能用 |
-| `scope` | `string` | 是 | `PLATFORM` 平台的 / `MERCHANT` 商家自建的 |
-| `entityNo` | `string,null` | 否 | 哪家商家的票 |
-| `sort` | `number` | 是 | 排序权重 |
-| `status` | `string` | 是 | 状态 |
-| `valueCount` | `number` | 是 | 这个维度下有几个取值 |
-| `inUse` | `number` | 是 | 被几个类目绑着 —— 归档前要知道自己在动多大范围 |
-| `values` | [`SpecValue`](#specvalue)\[\] | 是 | 取值列表 |
-
-
-#### POST `/ops/spec-dims/{no}/unarchive`
-
-unarchiveSpecDim
+归档：商家侧立刻不再下发
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `templateNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`SpecDim`](#specdim)
+类型：[`SpecTemplate`](#spectemplate)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `dimNo` | `string` | 是 | 维度号 |
-| `code` | `string` | 是 | 语义码 COLOR / WEIGHT。值编号与 optionCode 都以它为前缀，**改码等于换一根聚合轴** |
-| `name` | `string` | 是 | 维度名（「颜色」「净重」） |
-| `valueType` | `string` | 是 | ENUM 枚举 / QUANT 数值+单位。QUANT 的值必须有归一量 |
-| `unit` | `string,null` | 否 | 单位。QUANT 型必填，ENUM 型为空 |
-| `usageType` | `string` | 是 | SALE 进 SKU 笛卡尔积 / PROP 只是描述 |
-| `universal` | `boolean` | 是 | 通用维度：所有类目都能用 |
-| `scope` | `string` | 是 | `PLATFORM` 平台的 / `MERCHANT` 商家自建的 |
-| `entityNo` | `string,null` | 否 | 哪家商家的票 |
-| `sort` | `number` | 是 | 排序权重 |
-| `status` | `string` | 是 | 状态 |
-| `valueCount` | `number` | 是 | 这个维度下有几个取值 |
-| `inUse` | `number` | 是 | 被几个类目绑着 —— 归档前要知道自己在动多大范围 |
-| `values` | [`SpecValue`](#specvalue)\[\] | 是 | 取值列表 |
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `templateNo` | `string` | 是 | 模板单号 |
+| `scope` | `string` | 是 | 恒为 `PLATFORM`。后端写死，请求体里传什么都忽略 |
+| `categoryType` | [`CategoryTemplate`](#categorytemplate) \| `null` | 否 | 按五品类预置（与 `CategoryTemplate` 同一套取值）。**空 = 不限品类**。 商家建品时按这个轴筛（`GET /biz/goods/spec-templates?categoryType=`）。 |
+| `name` | `string` | 是 | 规格维度名，如「重量」「香型」 |
+| `options` | [`SpecTemplateOption`](#spectemplateoption)\[\] | 是 | 选项。整体替换，不做逐项 diff |
+| `createdAt` | `string` | 否 | 创建时刻 |
+
+
+#### POST `/ops/spec-template/unarchive`
+
+unarchiveSpecTemplate
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `templateNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`SpecTemplate`](#spectemplate)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `templateNo` | `string` | 是 | 模板单号 |
+| `scope` | `string` | 是 | 恒为 `PLATFORM`。后端写死，请求体里传什么都忽略 |
+| `categoryType` | [`CategoryTemplate`](#categorytemplate) \| `null` | 否 | 按五品类预置（与 `CategoryTemplate` 同一套取值）。**空 = 不限品类**。 商家建品时按这个轴筛（`GET /biz/goods/spec-templates?categoryType=`）。 |
+| `name` | `string` | 是 | 规格维度名，如「重量」「香型」 |
+| `options` | [`SpecTemplateOption`](#spectemplateoption)\[\] | 是 | 选项。整体替换，不做逐项 diff |
+| `createdAt` | `string` | 否 | 创建时刻 |
 
 
 #### GET `/ops/spec-templates`
@@ -12187,58 +11957,94 @@ _无字段_
 | `createdAt` | `string` | 否 | 创建时刻 |
 
 
-#### POST `/ops/spec-templates/{no}/archive`
+#### POST `/ops/spec-value/archive`
 
-归档：商家侧立刻不再下发
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`SpecTemplate`](#spectemplate)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `templateNo` | `string` | 是 | 模板单号 |
-| `scope` | `string` | 是 | 恒为 `PLATFORM`。后端写死，请求体里传什么都忽略 |
-| `categoryType` | [`CategoryTemplate`](#categorytemplate) \| `null` | 否 | 按五品类预置（与 `CategoryTemplate` 同一套取值）。**空 = 不限品类**。 商家建品时按这个轴筛（`GET /biz/goods/spec-templates?categoryType=`）。 |
-| `name` | `string` | 是 | 规格维度名，如「重量」「香型」 |
-| `options` | [`SpecTemplateOption`](#spectemplateoption)\[\] | 是 | 选项。整体替换，不做逐项 diff |
-| `createdAt` | `string` | 否 | 创建时刻 |
-
-
-#### POST `/ops/spec-templates/{no}/unarchive`
-
-unarchiveSpecTemplate
+archiveSpecValue
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `valueNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`SpecTemplate`](#spectemplate)
+类型：[`SpecValue`](#specvalue)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `templateNo` | `string` | 是 | 模板单号 |
-| `scope` | `string` | 是 | 恒为 `PLATFORM`。后端写死，请求体里传什么都忽略 |
-| `categoryType` | [`CategoryTemplate`](#categorytemplate) \| `null` | 否 | 按五品类预置（与 `CategoryTemplate` 同一套取值）。**空 = 不限品类**。 商家建品时按这个轴筛（`GET /biz/goods/spec-templates?categoryType=`）。 |
-| `name` | `string` | 是 | 规格维度名，如「重量」「香型」 |
-| `options` | [`SpecTemplateOption`](#spectemplateoption)\[\] | 是 | 选项。整体替换，不做逐项 diff |
-| `createdAt` | `string` | 否 | 创建时刻 |
+| `valueNo` | `string` | 是 | 取值编号 |
+| `dimNo` | `string` | 是 | 维度号 |
+| `code` | `string` | 是 | 语义码 |
+| `label` | `string` | 是 | 显示名 |
+| `numericValue` | `number,null` | 否 | 归一量：500g / 半斤 / 0.5kg 都是 500 |
+| `numericUnit` | `string,null` | 否 | 归一量的单位。与 numericValue 一起才有意义 |
+| `aliases` | `string`\[\] | 是 | 别名：识别、搜索与自动归一用 |
+| `scope` | `string` | 是 | PLATFORM / MERCHANT。商家自有值挂在平台维度下，仍在同一根轴上 |
+| `entityNo` | `string,null` | 否 | 哪家商家的票 |
+| `sort` | `number` | 是 | 排序权重 |
+| `status` | `string` | 是 | 状态 |
+| `merchantCount` | `number` | 是 | 多少个商家在用这个值 —— 停用前要知道影响面 |
+
+
+#### POST `/ops/spec-value/promote`
+
+商家自有值 → 平台值
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `valueNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`SpecValue`](#specvalue)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `valueNo` | `string` | 是 | 取值编号 |
+| `dimNo` | `string` | 是 | 维度号 |
+| `code` | `string` | 是 | 语义码 |
+| `label` | `string` | 是 | 显示名 |
+| `numericValue` | `number,null` | 否 | 归一量：500g / 半斤 / 0.5kg 都是 500 |
+| `numericUnit` | `string,null` | 否 | 归一量的单位。与 numericValue 一起才有意义 |
+| `aliases` | `string`\[\] | 是 | 别名：识别、搜索与自动归一用 |
+| `scope` | `string` | 是 | PLATFORM / MERCHANT。商家自有值挂在平台维度下，仍在同一根轴上 |
+| `entityNo` | `string,null` | 否 | 哪家商家的票 |
+| `sort` | `number` | 是 | 排序权重 |
+| `status` | `string` | 是 | 状态 |
+| `merchantCount` | `number` | 是 | 多少个商家在用这个值 —— 停用前要知道影响面 |
+
+
+#### POST `/ops/spec-value/unarchive`
+
+unarchiveSpecValue
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `valueNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`SpecValue`](#specvalue)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `valueNo` | `string` | 是 | 取值编号 |
+| `dimNo` | `string` | 是 | 维度号 |
+| `code` | `string` | 是 | 语义码 |
+| `label` | `string` | 是 | 显示名 |
+| `numericValue` | `number,null` | 否 | 归一量：500g / 半斤 / 0.5kg 都是 500 |
+| `numericUnit` | `string,null` | 否 | 归一量的单位。与 numericValue 一起才有意义 |
+| `aliases` | `string`\[\] | 是 | 别名：识别、搜索与自动归一用 |
+| `scope` | `string` | 是 | PLATFORM / MERCHANT。商家自有值挂在平台维度下，仍在同一根轴上 |
+| `entityNo` | `string,null` | 否 | 哪家商家的票 |
+| `sort` | `number` | 是 | 排序权重 |
+| `status` | `string` | 是 | 状态 |
+| `merchantCount` | `number` | 是 | 多少个商家在用这个值 —— 停用前要知道影响面 |
 
 
 #### POST `/ops/spec-values`
@@ -12246,102 +12052,6 @@ _无字段_
 saveSpecValue
 
 **入参**
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`SpecValue`](#specvalue)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `valueNo` | `string` | 是 | 取值编号 |
-| `dimNo` | `string` | 是 | 维度号 |
-| `code` | `string` | 是 | 语义码 |
-| `label` | `string` | 是 | 显示名 |
-| `numericValue` | `number,null` | 否 | 归一量：500g / 半斤 / 0.5kg 都是 500 |
-| `numericUnit` | `string,null` | 否 | 归一量的单位。与 numericValue 一起才有意义 |
-| `aliases` | `string`\[\] | 是 | 别名：识别、搜索与自动归一用 |
-| `scope` | `string` | 是 | PLATFORM / MERCHANT。商家自有值挂在平台维度下，仍在同一根轴上 |
-| `entityNo` | `string,null` | 否 | 哪家商家的票 |
-| `sort` | `number` | 是 | 排序权重 |
-| `status` | `string` | 是 | 状态 |
-| `merchantCount` | `number` | 是 | 多少个商家在用这个值 —— 停用前要知道影响面 |
-
-
-#### POST `/ops/spec-values/{no}/archive`
-
-archiveSpecValue
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`SpecValue`](#specvalue)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `valueNo` | `string` | 是 | 取值编号 |
-| `dimNo` | `string` | 是 | 维度号 |
-| `code` | `string` | 是 | 语义码 |
-| `label` | `string` | 是 | 显示名 |
-| `numericValue` | `number,null` | 否 | 归一量：500g / 半斤 / 0.5kg 都是 500 |
-| `numericUnit` | `string,null` | 否 | 归一量的单位。与 numericValue 一起才有意义 |
-| `aliases` | `string`\[\] | 是 | 别名：识别、搜索与自动归一用 |
-| `scope` | `string` | 是 | PLATFORM / MERCHANT。商家自有值挂在平台维度下，仍在同一根轴上 |
-| `entityNo` | `string,null` | 否 | 哪家商家的票 |
-| `sort` | `number` | 是 | 排序权重 |
-| `status` | `string` | 是 | 状态 |
-| `merchantCount` | `number` | 是 | 多少个商家在用这个值 —— 停用前要知道影响面 |
-
-
-#### POST `/ops/spec-values/{no}/promote`
-
-商家自有值 → 平台值
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`SpecValue`](#specvalue)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `valueNo` | `string` | 是 | 取值编号 |
-| `dimNo` | `string` | 是 | 维度号 |
-| `code` | `string` | 是 | 语义码 |
-| `label` | `string` | 是 | 显示名 |
-| `numericValue` | `number,null` | 否 | 归一量：500g / 半斤 / 0.5kg 都是 500 |
-| `numericUnit` | `string,null` | 否 | 归一量的单位。与 numericValue 一起才有意义 |
-| `aliases` | `string`\[\] | 是 | 别名：识别、搜索与自动归一用 |
-| `scope` | `string` | 是 | PLATFORM / MERCHANT。商家自有值挂在平台维度下，仍在同一根轴上 |
-| `entityNo` | `string,null` | 否 | 哪家商家的票 |
-| `sort` | `number` | 是 | 排序权重 |
-| `status` | `string` | 是 | 状态 |
-| `merchantCount` | `number` | 是 | 多少个商家在用这个值 —— 停用前要知道影响面 |
-
-
-#### POST `/ops/spec-values/{no}/unarchive`
-
-unarchiveSpecValue
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
 
 _无字段_
 
@@ -12425,61 +12135,15 @@ _无字段_
 | `templateNo` | `string` | 否 | — |
 
 
-#### POST `/ops/spu-std/{no}/archive`
+#### POST `/ops/spu-std/archive`
 
 归档
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`SpuStd`](#spustd)
-
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `stdNo` | `string` | 是 | 标准品号 |
-| `categoryNo` | `string` | 是 | 所属类目。商家取用后**改不掉**（服务端覆盖）：类目决定形态 |
-| `categoryName` | `string` | 否 | 类目名 |
-| `title` | `string` | 是 | 标题 |
-| `titleI18n` | [`Record<string,string>`](#recordstringstring) | 否 | 标题的多语言版本 |
-| `subtitle` | `string` | 否 | 副标题 |
-| `cover` | `string` | 否 | 封面图 |
-| `images` | `string`\[\] | 否 | 图集 |
-| `specGroups` | `object`（见下）\[\] | 是 | 每个选项都必须带 `optionCode` —— 这是标准品存在的唯一理由 |
-| `keywords` | `string` | 否 | 别名/品牌/俗称，空格分隔。商家搜「洋芋」也要能命中标题是「土豆」的那条 |
-| `status` | `string` | 否 | 状态 |
-| `refCount` | `number` | 否 | 被引用次数。只服务排序与去重判断，不参与任何校验 |
-| `barcode` | `string` | 否 | 商品条码。**空是常态** —— 生鲜、现做熟食、服务本来就没有条码 |
-| `source` | `string` | 否 | 出处：`OPS` 运营手录 / `OFF` 从开放库导入。 <p>导进来的那批标题是原始众包文案（品牌写法不一、错别字都有）， 所以全部落成归档态等人过目。运营靠这一列把「还没人看过的」与「自己录的」分开审。 |
-
-`specGroups[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `name` | `string` | 是 | — |
-| `options` | `string`\[\] | 是 | — |
-| `optionCodes` | `string`\[\] | 否 | — |
-| `templateNo` | `string` | 否 | — |
-
-
-#### POST `/ops/spu-std/{no}/unarchive`
-
-unarchiveSpuStd
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| `stdNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -12526,6 +12190,121 @@ _无字段_
 类型：`object`
 
 
+#### POST `/ops/spu-std/unarchive`
+
+unarchiveSpuStd
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `stdNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`SpuStd`](#spustd)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `stdNo` | `string` | 是 | 标准品号 |
+| `categoryNo` | `string` | 是 | 所属类目。商家取用后**改不掉**（服务端覆盖）：类目决定形态 |
+| `categoryName` | `string` | 否 | 类目名 |
+| `title` | `string` | 是 | 标题 |
+| `titleI18n` | [`Record<string,string>`](#recordstringstring) | 否 | 标题的多语言版本 |
+| `subtitle` | `string` | 否 | 副标题 |
+| `cover` | `string` | 否 | 封面图 |
+| `images` | `string`\[\] | 否 | 图集 |
+| `specGroups` | `object`（见下）\[\] | 是 | 每个选项都必须带 `optionCode` —— 这是标准品存在的唯一理由 |
+| `keywords` | `string` | 否 | 别名/品牌/俗称，空格分隔。商家搜「洋芋」也要能命中标题是「土豆」的那条 |
+| `status` | `string` | 否 | 状态 |
+| `refCount` | `number` | 否 | 被引用次数。只服务排序与去重判断，不参与任何校验 |
+| `barcode` | `string` | 否 | 商品条码。**空是常态** —— 生鲜、现做熟食、服务本来就没有条码 |
+| `source` | `string` | 否 | 出处：`OPS` 运营手录 / `OFF` 从开放库导入。 <p>导进来的那批标题是原始众包文案（品牌写法不一、错别字都有）， 所以全部落成归档态等人过目。运营靠这一列把「还没人看过的」与「自己录的」分开审。 |
+
+`specGroups[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `name` | `string` | 是 | — |
+| `options` | `string`\[\] | 是 | — |
+| `optionCodes` | `string`\[\] | 否 | — |
+| `templateNo` | `string` | 否 | — |
+
+
+#### POST `/ops/topic/archived`
+
+归档 / 取消归档
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `topicNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Topic`](#topic)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `topicNo` | `string` | 是 | 专题号 |
+| `title` | `string` | 是 | 标题 |
+| `subtitle` | `string` | 否 | 一句话说明，如「7 点前送到」。空 = 不展示副标题 |
+| `cover` | `string` | 否 | 封面图 |
+| `sort` | `number` | 是 | 首页排序，小的在前 |
+| `startAt` | `number` | 否 | 生效起止（毫秒）。**都可空 = 常设专题** —— 填一个假的结束时间会让它某天悄悄消失 |
+| `endAt` | `number` | 否 | 结束时刻 |
+| `status` | `string` | 否 | ACTIVE / ARCHIVED。归档不删：分享出去的海报还指着它 |
+| `goodsCount` | `number` | 是 | 专题里有几件商品。**空专题在 C 端是一个点进去什么都没有的入口**，列表要看得见 |
+
+
+#### GET `/ops/topic/goods`
+
+专题里的商品，按专题内排序 */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `topicNo` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | [`ProductGoods`](#productgoods)\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
+
+
+#### POST `/ops/topic/goods`
+
+整份替换专题里的商品，顺序即展示顺序
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `topicNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | [`ProductGoods`](#productgoods)\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
+
+
 #### GET `/ops/topics`
 
 专题列表
@@ -12564,84 +12343,36 @@ _无字段_
 | `goodsCount` | `number` | 是 | 专题里有几件商品。**空专题在 C 端是一个点进去什么都没有的入口**，列表要看得见 |
 
 
-#### POST `/ops/topics/{topicNo}/archived`
-
-归档 / 取消归档
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `topicNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Topic`](#topic)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `topicNo` | `string` | 是 | 专题号 |
-| `title` | `string` | 是 | 标题 |
-| `subtitle` | `string` | 否 | 一句话说明，如「7 点前送到」。空 = 不展示副标题 |
-| `cover` | `string` | 否 | 封面图 |
-| `sort` | `number` | 是 | 首页排序，小的在前 |
-| `startAt` | `number` | 否 | 生效起止（毫秒）。**都可空 = 常设专题** —— 填一个假的结束时间会让它某天悄悄消失 |
-| `endAt` | `number` | 否 | 结束时刻 |
-| `status` | `string` | 否 | ACTIVE / ARCHIVED。归档不删：分享出去的海报还指着它 |
-| `goodsCount` | `number` | 是 | 专题里有几件商品。**空专题在 C 端是一个点进去什么都没有的入口**，列表要看得见 |
-
-
-#### GET `/ops/topics/{topicNo}/goods`
-
-专题里的商品，按专题内排序 */
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `topicNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`ProductGoods`](#productgoods)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/topics/{topicNo}/goods`
-
-整份替换专题里的商品，顺序即展示顺序
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `topicNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`ProductGoods`](#productgoods)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
 ### review
+
+#### POST `/ops/review-appeal/decide`
+
+申诉裁决（P-13.1.3）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `appealNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`ReviewAppeal`](#reviewappeal)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `appealNo` | `string` | 是 | 申诉单号 |
+| `reviewNo` | `string` | 是 | 被申诉的评价 |
+| `merchantNo` | `string` | 是 | 申诉方商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `reviewRating` | `number` | 是 | 被申诉那条评价的星级与正文。 **裁决台必须显示它们** —— 要判断「这条差评是不是恶意的」， 而屏幕上只有单号和商家自己写的申诉理由的话，裁的是一面之词。 |
+| `reviewContent` | `string` | 是 | 被申诉的那条评价原文。**不带上它，审的人要跳去另一页** |
+| `reason` | `string` | 是 | 商家的申诉理由 |
+| `evidenceCount` | `number` | 是 | 举证材料数量（截图/聊天记录） |
+| `status` | [`AppealStatus`](#appealstatus) | 是 | 裁决状态。UPHELD = 支持商家（差评下架），REJECTED = 驳回申诉（差评保留） |
+| `submittedAt` | `string` | 是 | 申诉提交时间 |
+| `verdict` | `string` | 否 | 裁决说明：无论支持还是驳回都必须写，商家会看到 |
+
 
 #### GET `/ops/review-appeals`
 
@@ -12661,37 +12392,6 @@ listReviewAppeals
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/review-appeals/{no}/decide`
-
-申诉裁决（P-13.1.3）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`ReviewAppeal`](#reviewappeal)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `appealNo` | `string` | 是 | 申诉单号 |
-| `reviewNo` | `string` | 是 | 被申诉的评价 |
-| `merchantNo` | `string` | 是 | 申诉方商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `reviewRating` | `number` | 是 | 被申诉那条评价的星级与正文。 **裁决台必须显示它们** —— 要判断「这条差评是不是恶意的」， 而屏幕上只有单号和商家自己写的申诉理由的话，裁的是一面之词。 |
-| `reviewContent` | `string` | 是 | 被申诉的那条评价原文。**不带上它，审的人要跳去另一页** |
-| `reason` | `string` | 是 | 商家的申诉理由 |
-| `evidenceCount` | `number` | 是 | 举证材料数量（截图/聊天记录） |
-| `status` | [`AppealStatus`](#appealstatus) | 是 | 裁决状态。UPHELD = 支持商家（差评下架），REJECTED = 驳回申诉（差评保留） |
-| `submittedAt` | `string` | 是 | 申诉提交时间 |
-| `verdict` | `string` | 否 | 裁决说明：无论支持还是驳回都必须写，商家会看到 |
 
 
 #### GET `/ops/review-score-config`
@@ -12740,37 +12440,15 @@ _无字段_
 | `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
 
 
-#### GET `/ops/reviews`
-
-listReviews
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`Review`](#review)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/reviews/{no}/decide`
+#### POST `/ops/review/decide`
 
 审核裁决（P-13.1.1/13.1.2）
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `reviewNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -12795,7 +12473,55 @@ _无字段_
 | `reason` | `string` | 否 | 驳回原因：与门店审核同一条规矩 —— 驳回必须写清楚 |
 
 
+#### GET `/ops/reviews`
+
+listReviews
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | [`Review`](#review)\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
+
+
 ### risk
+
+#### POST `/ops/blacklist/appeal`
+
+解禁申诉裁决：接受则解除拉黑，两种结论都要写说明
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `blackNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`BlacklistEntry`](#blacklistentry)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `blackNo` | `string` | 是 | 黑名单单号 |
+| `subjectType` | [`SubjectType`](#subjecttype) | 是 | 主体类型 |
+| `subject` | `string` | 是 | 主体标识：用户昵称 / 商家名 / 设备号 |
+| `reason` | `string` | 是 | 拉黑原因，必填 |
+| `until` | `string` | 是 | 到期时间，必填 —— 无期限拉黑没有申诉出口，是产品事故不是风控严格 |
+| `appealStatus` | [`BlacklistAppealStatus`](#blacklistappealstatus) | 是 | 申诉状态。**与评价域的 `AppealStatus` 是两回事**，勿混用 |
+| `appealReason` | `string` | 否 | 被拉黑者提交的申诉理由 |
+| `appealVerdict` | `string` | 否 | 申诉裁决说明 |
+| `active` | `boolean` | 是 | 是否生效中。到期或申诉通过后置 false，记录保留 |
+| `createdAt` | `string` | 是 | 拉黑时间 |
+
 
 #### GET `/ops/blacklists`
 
@@ -12843,34 +12569,31 @@ _无字段_
 | `createdAt` | `string` | 是 | 拉黑时间 |
 
 
-#### POST `/ops/blacklists/{no}/appeal`
+#### POST `/ops/risk-event/decide`
 
-解禁申诉裁决：接受则解除拉黑，两种结论都要写说明
+事件处置（P-16.2.1–3）：确认或排除，都要写结论
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `eventNo` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`BlacklistEntry`](#blacklistentry)
+类型：[`RiskEvent`](#riskevent)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `blackNo` | `string` | 是 | 黑名单单号 |
-| `subjectType` | [`SubjectType`](#subjecttype) | 是 | 主体类型 |
-| `subject` | `string` | 是 | 主体标识：用户昵称 / 商家名 / 设备号 |
-| `reason` | `string` | 是 | 拉黑原因，必填 |
-| `until` | `string` | 是 | 到期时间，必填 —— 无期限拉黑没有申诉出口，是产品事故不是风控严格 |
-| `appealStatus` | [`BlacklistAppealStatus`](#blacklistappealstatus) | 是 | 申诉状态。**与评价域的 `AppealStatus` 是两回事**，勿混用 |
-| `appealReason` | `string` | 否 | 被拉黑者提交的申诉理由 |
-| `appealVerdict` | `string` | 否 | 申诉裁决说明 |
-| `active` | `boolean` | 是 | 是否生效中。到期或申诉通过后置 false，记录保留 |
-| `createdAt` | `string` | 是 | 拉黑时间 |
+| `eventNo` | `string` | 是 | 风险事件单号 |
+| `type` | [`RiskType`](#risktype) | 是 | 风险类型。**三类同表用 type 区分** —— 拆表就看不出「同时命中几类」 |
+| `subject` | `string` | 是 | 主体：用户昵称 / 商家名 / 设备号 |
+| `subjectType` | [`SubjectType`](#subjecttype) | 是 | 主体类型，决定 `subject` 是昵称、店名还是设备号 |
+| `signals` | `string`\[\] | 是 | 命中的信号。**不给分值** —— 分值口径要等有真实样本后由风控定， 现在编一个看起来很准的分数，只会让人照着它做决定。 |
+| `refs` | `string`\[\] | 是 | 关联证据：订单号 / 归因链路号 |
+| `status` | [`RiskStatus`](#riskstatus) | 是 | 处置状态 |
+| `createdAt` | `string` | 是 | 事件产生时间 |
+| `verdict` | `string` | 否 | 处置结论 |
 
 
 #### GET `/ops/risk-events`
@@ -12893,33 +12616,26 @@ listRiskEvents
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/risk-events/{no}/decide`
+#### POST `/ops/risk-rule`
 
-事件处置（P-16.2.1–3）：确认或排除，都要写结论
+拦截规则（P-16.2.5）
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `type` | `string` | 是 | — |
 
 **出参**（`data`）
 
-类型：[`RiskEvent`](#riskevent)
+类型：[`RiskRule`](#riskrule)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `eventNo` | `string` | 是 | 风险事件单号 |
-| `type` | [`RiskType`](#risktype) | 是 | 风险类型。**三类同表用 type 区分** —— 拆表就看不出「同时命中几类」 |
-| `subject` | `string` | 是 | 主体：用户昵称 / 商家名 / 设备号 |
-| `subjectType` | [`SubjectType`](#subjecttype) | 是 | 主体类型，决定 `subject` 是昵称、店名还是设备号 |
-| `signals` | `string`\[\] | 是 | 命中的信号。**不给分值** —— 分值口径要等有真实样本后由风控定， 现在编一个看起来很准的分数，只会让人照着它做决定。 |
-| `refs` | `string`\[\] | 是 | 关联证据：订单号 / 归因链路号 |
-| `status` | [`RiskStatus`](#riskstatus) | 是 | 处置状态 |
-| `createdAt` | `string` | 是 | 事件产生时间 |
-| `verdict` | `string` | 否 | 处置结论 |
+| `type` | [`RiskType`](#risktype) | 是 | 适用的风险类型，一类一条 |
+| `threshold` | `number` | 是 | 触发阈值（如同设备下单数、同 IP 邀请数、30 天退款次数），必须 > 0 |
+| `autoBlock` | `boolean` | 是 | 命中后是否自动拦截；false = 只记事件等人工 |
+| `updatedAt` | `string` | 是 | 最后修改时间 |
 
 
 #### GET `/ops/risk-rules`
@@ -12933,30 +12649,6 @@ listRiskRules
 **出参**（`data`）
 
 类型：[`RiskRule`](#riskrule)\[\]
-
-
-#### POST `/ops/risk-rules/{type}`
-
-拦截规则（P-16.2.5）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `type` | path | `string` | 是 | 类型筛选，取值见对应枚举 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`RiskRule`](#riskrule)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `type` | [`RiskType`](#risktype) | 是 | 适用的风险类型，一类一条 |
-| `threshold` | `number` | 是 | 触发阈值（如同设备下单数、同 IP 邀请数、30 天退款次数），必须 > 0 |
-| `autoBlock` | `boolean` | 是 | 命中后是否自动拦截；false = 只记事件等人工 |
-| `updatedAt` | `string` | 是 | 最后修改时间 |
 
 
 ### store
@@ -13053,6 +12745,83 @@ _无字段_
 | `deliveryMinOrderMinor` | `number` | 是 | 起送价（分） |
 | `deliveryFeeMinor` | `number` | 是 | 配送费（分） |
 | `deliveryFreeThresholdMinor` | `number` | 是 | 免配送费门槛（分） |
+
+
+#### GET `/ops/store/operational-review`
+
+Read explicit store operating admission; historic unsubmitted review stays null. */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `storeNo` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`StoreOperationalReview`](#storeoperationalreview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店业务号 |
+| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 当前门店经营状态，与审核结论独立 |
+| `review` | [`StoreOperationalReviewStatus`](#storeoperationalreviewstatus) \| `null` | 是 | 开业审核结论 |
+| `source` | [`StoreOperationalReviewSource`](#storeoperationalreviewsource) \| `null` | 是 | 审核发起来源 |
+| `orderNo` | `string,null` | 是 | 关联商城订单号；人工审核为空 |
+| `decidedAt` | `number,null` | 是 | 最近审核决定时间，Unix 毫秒；未决定为空 |
+| `submittedAt` | `number,null` | 是 | 最近送审时间，Unix 毫秒；未送审为空 |
+
+
+#### POST `/ops/store/operational-review/decide`
+
+Decide explicit operating admission with the existing application audit authority. */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`StoreOperationalReview`](#storeoperationalreview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店业务号 |
+| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 当前门店经营状态，与审核结论独立 |
+| `review` | [`StoreOperationalReviewStatus`](#storeoperationalreviewstatus) \| `null` | 是 | 开业审核结论 |
+| `source` | [`StoreOperationalReviewSource`](#storeoperationalreviewsource) \| `null` | 是 | 审核发起来源 |
+| `orderNo` | `string,null` | 是 | 关联商城订单号；人工审核为空 |
+| `decidedAt` | `number,null` | 是 | 最近审核决定时间，Unix 毫秒；未决定为空 |
+| `submittedAt` | `number,null` | 是 | 最近送审时间，Unix 毫秒；未送审为空 |
+
+
+#### POST `/ops/store/operational-review/submit`
+
+Submit this store for operating admission without changing legal or payment review. */
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`StoreOperationalReview`](#storeoperationalreview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店业务号 |
+| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 当前门店经营状态，与审核结论独立 |
+| `review` | [`StoreOperationalReviewStatus`](#storeoperationalreviewstatus) \| `null` | 是 | 开业审核结论 |
+| `source` | [`StoreOperationalReviewSource`](#storeoperationalreviewsource) \| `null` | 是 | 审核发起来源 |
+| `orderNo` | `string,null` | 是 | 关联商城订单号；人工审核为空 |
+| `decidedAt` | `number,null` | 是 | 最近审核决定时间，Unix 毫秒；未决定为空 |
+| `submittedAt` | `number,null` | 是 | 最近送审时间，Unix 毫秒；未送审为空 |
 
 
 #### POST `/ops/store/qrcode/issue`
@@ -13176,87 +12945,6 @@ _无字段_
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### GET `/ops/stores/{storeNo}/operational-review`
-
-Read explicit store operating admission; historic unsubmitted review stays null. */
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`StoreOperationalReview`](#storeoperationalreview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `storeNo` | `string` | 是 | 门店业务号 |
-| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 当前门店经营状态，与审核结论独立 |
-| `review` | [`StoreOperationalReviewStatus`](#storeoperationalreviewstatus) \| `null` | 是 | 开业审核结论 |
-| `source` | [`StoreOperationalReviewSource`](#storeoperationalreviewsource) \| `null` | 是 | 审核发起来源 |
-| `orderNo` | `string,null` | 是 | 关联商城订单号；人工审核为空 |
-| `decidedAt` | `number,null` | 是 | 最近审核决定时间，Unix 毫秒；未决定为空 |
-| `submittedAt` | `number,null` | 是 | 最近送审时间，Unix 毫秒；未送审为空 |
-
-
-#### POST `/ops/stores/{storeNo}/operational-review/decide`
-
-Decide explicit operating admission with the existing application audit authority. */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`StoreOperationalReview`](#storeoperationalreview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `storeNo` | `string` | 是 | 门店业务号 |
-| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 当前门店经营状态，与审核结论独立 |
-| `review` | [`StoreOperationalReviewStatus`](#storeoperationalreviewstatus) \| `null` | 是 | 开业审核结论 |
-| `source` | [`StoreOperationalReviewSource`](#storeoperationalreviewsource) \| `null` | 是 | 审核发起来源 |
-| `orderNo` | `string,null` | 是 | 关联商城订单号；人工审核为空 |
-| `decidedAt` | `number,null` | 是 | 最近审核决定时间，Unix 毫秒；未决定为空 |
-| `submittedAt` | `number,null` | 是 | 最近送审时间，Unix 毫秒；未送审为空 |
-
-
-#### POST `/ops/stores/{storeNo}/operational-review/submit`
-
-Submit this store for operating admission without changing legal or payment review. */
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`StoreOperationalReview`](#storeoperationalreview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `storeNo` | `string` | 是 | 门店业务号 |
-| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 当前门店经营状态，与审核结论独立 |
-| `review` | [`StoreOperationalReviewStatus`](#storeoperationalreviewstatus) \| `null` | 是 | 开业审核结论 |
-| `source` | [`StoreOperationalReviewSource`](#storeoperationalreviewsource) \| `null` | 是 | 审核发起来源 |
-| `orderNo` | `string,null` | 是 | 关联商城订单号；人工审核为空 |
-| `decidedAt` | `number,null` | 是 | 最近审核决定时间，Unix 毫秒；未决定为空 |
-| `submittedAt` | `number,null` | 是 | 最近送审时间，Unix 毫秒；未送审为空 |
 
 
 #### GET `/ops/stores/acquisition`
@@ -13546,31 +13234,16 @@ _无字段_
 | `proxy` | `boolean` | 是 | 当前部署是否打开了微服务链接转发 |
 
 
-#### GET `/ops/app-versions`
-
-每个平台一行，没配过的也列出来（revision=0） */
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：[`AppVersionPolicy`](#appversionpolicy)\[\]
-
-
-#### PUT `/ops/app-versions/{appCode}/{platform}`
+#### POST `/ops/app-version/update`
 
 改一行
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `appCode` | path | `string` | 是 | — |
-| `platform` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `appCode` | `string` | 是 | — |
+| `platform` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -13587,6 +13260,19 @@ _无字段_
 | `updatedBy` | `string,null` | 是 | 最后修改人 |
 | `updatedAt` | `number,null` | 是 | 最后修改时间（毫秒）；没配过为 null |
 | `revision` | `number` | 是 | 乐观锁版本：保存时原样带回 expectedRevision，别人先改了就 10409 |
+
+
+#### GET `/ops/app-versions`
+
+每个平台一行，没配过的也列出来（revision=0） */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`AppVersionPolicy`](#appversionpolicy)\[\]
 
 
 #### GET `/ops/appearance`
@@ -13694,6 +13380,21 @@ _无字段_
 | `categoryCount` | `number` | 是 | 引用该码的在用类目数。> 0 时停用会被拒（那些类目会变成永远拒绝所有人） |
 
 
+#### POST `/ops/feature-flag`
+
+开关与灰度（P-17.1.5）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `flagKey` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
+
+
 #### GET `/ops/feature-flags`
 
 listFeatureFlags
@@ -13705,23 +13406,6 @@ listFeatureFlags
 **出参**（`data`）
 
 类型：[`FeatureFlag`](#featureflag)\[\]
-
-
-#### POST `/ops/feature-flags/{key}`
-
-开关与灰度（P-17.1.5）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `key` | path | `string` | 是 | 开关标识（FeatureFlag.key） |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
 
 
 #### GET `/ops/industries`
@@ -13737,17 +13421,15 @@ listIndustries
 类型：[`Industry`](#industry)\[\]
 
 
-#### POST `/ops/industries/{industry}/enabled`
+#### POST `/ops/industry/enabled`
 
 停用后入驻表单里不再出现这个行业
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `industry` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `industry` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -13765,17 +13447,15 @@ _无字段_
 | `remark` | `string` | 否 | 备注：为什么这么配。改白名单是会被商家追问的操作 |
 
 
-#### POST `/ops/industries/{industry}/micro-allowed`
+#### POST `/ops/industry/micro-allowed`
 
 改某通道的小微白名单
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `industry` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `industry` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -13793,17 +13473,15 @@ _无字段_
 | `remark` | `string` | 否 | 备注：为什么这么配。改白名单是会被商家追问的操作 |
 
 
-#### POST `/ops/industries/{industry}/points-forced`
+#### POST `/ops/industry/points-forced`
 
 强制开启积分：商家不可自行关闭 */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `industry` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `industry` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -13819,6 +13497,21 @@ _无字段_
 | `alipayMicroAllowed` | `boolean` | 是 | 支付宝是否允许 |
 | `pointsForced` | `boolean` | 是 | 是否**强制开启积分**（商家不可自行关闭）。 它是 `mch_entity.points_forced` 的来源 —— 高毛利行业平台会要求让利。 |
 | `remark` | `string` | 否 | 备注：为什么这么配。改白名单是会被商家追问的操作 |
+
+
+#### POST `/ops/market`
+
+市场与汇率（P-17.1.3）
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `marketCode` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`
 
 
 #### GET `/ops/markets`
@@ -13832,23 +13525,6 @@ listMarkets
 **出参**（`data`）
 
 类型：[`MarketConfig`](#marketconfig)\[\]
-
-
-#### POST `/ops/markets/{code}`
-
-市场与汇率（P-17.1.3）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `code` | path | `string` | 是 | 取货码 / 核销码 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
 
 
 #### POST `/ops/media/backfill`
@@ -13870,6 +13546,28 @@ _无字段_
 | `skipped` | `number` | 是 | 跳过多少个 |
 
 
+#### GET `/ops/media/batch`
+
+getMediaBatch
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `batchNo` | query | `string` | 是 | 到货批次号 |
+
+**出参**（`data`）
+
+类型：[`MediaBatchDetail`](#mediabatchdetail)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `batch` | [`MediaPurgeBatch`](#mediapurgebatch) | 是 | 批次本身 |
+| `items` | [`MediaReclaimable`](#mediareclaimable)\[\] | 是 | 这一批里的每一张 |
+
+
 #### GET `/ops/media/batches`
 
 listMediaBatches
@@ -13881,28 +13579,6 @@ listMediaBatches
 **出参**（`data`）
 
 类型：[`MediaPurgeBatch`](#mediapurgebatch)\[\]
-
-
-#### GET `/ops/media/batches/{batchNo}`
-
-getMediaBatch
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `batchNo` | path | `string` | 是 | 到货批次号 |
-
-**出参**（`data`）
-
-类型：[`MediaBatchDetail`](#mediabatchdetail)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `batch` | [`MediaPurgeBatch`](#mediapurgebatch) | 是 | 批次本身 |
-| `items` | [`MediaReclaimable`](#mediareclaimable)\[\] | 是 | 这一批里的每一张 |
 
 
 #### GET `/ops/media/overview`
@@ -14169,17 +13845,15 @@ _无字段_
 | `items` | [`TestIdentity`](#testidentity)\[\] | 是 | 名单，含停用的 |
 
 
-#### POST `/ops/test-identities/{id}/enabled`
+#### POST `/ops/test-identity/enabled`
 
 setTestIdentityEnabled
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `id` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `testIdentityId` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -14191,17 +13865,15 @@ _无字段_
 | `items` | [`TestIdentity`](#testidentity)\[\] | 是 | 名单，含停用的 |
 
 
-#### POST `/ops/test-identities/{id}/remove`
+#### POST `/ops/test-identity/remove`
 
 物理删，删掉之后可以重新加 */
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `id` | path | `string` | 是 | — |
-
-_无字段_
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `testIdentityId` | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -14211,6 +13883,36 @@ _无字段_
 |---|---|:---:|---|
 | `switchOn` | `boolean` | 是 | 服务器总开关 `shop.auth.test-identity.enabled`。关着时名单在也不生效 |
 | `items` | [`TestIdentity`](#testidentity)\[\] | 是 | 名单，含停用的 |
+
+
+#### POST `/ops/test-phone/enabled`
+
+开 / 关
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `testPhoneId` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`OtpTestPhone`](#otptestphone)\[\]
+
+
+#### POST `/ops/test-phone/remove`
+
+删
+
+**入参**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `testPhoneId` | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`OtpTestPhone`](#otptestphone)\[\]
 
 
 #### GET `/ops/test-phones`
@@ -14231,40 +13933,6 @@ _无字段_
 录一条或改一条（按手机号认，不按 id）
 
 **入参**
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`OtpTestPhone`](#otptestphone)\[\]
-
-
-#### POST `/ops/test-phones/{id}/enabled`
-
-开 / 关
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `id` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`OtpTestPhone`](#otptestphone)\[\]
-
-
-#### POST `/ops/test-phones/{id}/remove`
-
-删
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `id` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -14829,7 +14497,7 @@ Trusted bank cash, independent of the sales quote.
 
 ### CategoryArchiveImpact
 
-停用一个类目的影响面（`GET /ops/categories/{no}/archive-impact`）。 **有在售商品不再是拦截**：运营停一个类目多半是政策要求（这一类这期不做、 资质链路没接上），拦住他并不能让那批商品消失。界面把后果说清楚，由他决定。
+停用一个类目的影响面（`GET /ops/category/archive-impact`）。 **有在售商品不再是拦截**：运营停一个类目多半是政策要求（这一类这期不做、 资质链路没接上），拦住他并不能让那批商品消失。界面把后果说清楚，由他决定。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
@@ -15752,7 +15420,7 @@ Reward rule history includes imported legacy revisions.
 
 ### GoodsDetail
 
-商品详情（后端 `GoodsVO`，`GET /ops/goods/{goodsNo}`）。 <p>**只声明运营端抽屉真的会读的字段** —— 后端那份 VO 是 C 端契约， 有近三十个字段（评分、销量、拼团配置、称重克重…），照抄一遍等于在前端 维护一份"我们从不显示"的清单，而它每次后端调整都会假性变更。 <p>与  {@link  ProductGoods }  的关系：那是**列表行**（一次给一页，字段窄）， 这是**单条详情**（一次一件，字段全）。两者故意不是同一个类型： 列表塞进详情的字段会让分页响应大一个量级。
+商品详情（后端 `GoodsVO`，`GET /ops/goods/detail`）。 <p>**只声明运营端抽屉真的会读的字段** —— 后端那份 VO 是 C 端契约， 有近三十个字段（评分、销量、拼团配置、称重克重…），照抄一遍等于在前端 维护一份"我们从不显示"的清单，而它每次后端调整都会假性变更。 <p>与  {@link  ProductGoods }  的关系：那是**列表行**（一次给一页，字段窄）， 这是**单条详情**（一次一件，字段全）。两者故意不是同一个类型： 列表塞进详情的字段会让分页响应大一个量级。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
@@ -20534,7 +20202,7 @@ REJECTED 不是终态：商家改完可以重新提审。
 
 ### TicketDiagnostic
 
-商户回报附带的一条诊断（`GET /ops/tickets/{ticketNo}/diagnostics`）。 `at` 以 Z 或 ±hh:mm 结尾的是 UTC；不带时区的是**设备本地时间**原文（服务端不猜时区）；null = 时间缺失。
+商户回报附带的一条诊断（`GET /ops/ticket/diagnostics`）。 `at` 以 Z 或 ±hh:mm 结尾的是 UTC；不带时区的是**设备本地时间**原文（服务端不猜时区）；null = 时间缺失。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|

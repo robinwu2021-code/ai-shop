@@ -14,28 +14,28 @@ export const marketingHttp: MarketingApi = {
       budgetMinor: v.budget, startAt: v.validFrom, endAt: v.validTo,
     }),
   setCouponStatus: (no, status, reason) =>
-    client.post(`/ops/coupons/${no}/status`, { status, reason }),
-  setCouponBudget: (no, budget) => client.post(`/ops/coupons/${no}/budget`, { budget }),
+    client.post("/ops/coupon/status", { couponNo: no, status, reason }),
+  setCouponBudget: (no, budget) => client.post("/ops/coupon/budget", { couponNo: no, budget }),
   issueCoupon: (v) =>
-    client.post(`/ops/coupons/${v.couponNo}/issue`, {
-      target: v.target, targetDesc: v.targetDesc, userNo: v.userNo, count: v.count,
+    client.post("/ops/coupon/issue", {
+      couponNo: v.couponNo, target: v.target, targetDesc: v.targetDesc, userNo: v.userNo, count: v.count,
     }),
   listCouponIssues: (q) => client.get("/ops/coupon-issues", q),
-  archiveCoupon: (no) => client.post(`/ops/coupons/${no}/archive`),
-  unarchiveCoupon: (no) => client.post(`/ops/coupons/${no}/unarchive`),
+  archiveCoupon: (no) => client.post("/ops/coupon/archive", { couponNo: no }),
+  unarchiveCoupon: (no) => client.post("/ops/coupon/unarchive", { couponNo: no }),
 
   listCampaigns: (q) => client.get("/ops/campaigns", q),
   toggleCampaign: (no, running, reason) =>
-    client.post(`/ops/campaigns/${no}/toggle`, { running, reason }),
-  archiveCampaign: (no) => client.post(`/ops/campaigns/${no}/archive`),
-  unarchiveCampaign: (no) => client.post(`/ops/campaigns/${no}/unarchive`),
+    client.post("/ops/campaign/toggle", { campaignNo: no, running, reason }),
+  archiveCampaign: (no) => client.post("/ops/campaign/archive", { campaignNo: no }),
+  unarchiveCampaign: (no) => client.post("/ops/campaign/unarchive", { campaignNo: no }),
 
   listContentSlots: (q) => client.get("/ops/content-slots", q),
   saveContentSlot: (v) => client.post("/ops/content-slots", v),
-  setSlotEnabled: (no, enabled) => client.post(`/ops/content-slots/${no}/enabled`, { enabled }),
-  setSlotSchedule: (no, onlineAt, offlineAt) => client.post(`/ops/content-slots/${no}/schedule`, { onlineAt, offlineAt }),
-  archiveSlot: (no) => client.post(`/ops/content-slots/${no}/archive`),
-  unarchiveSlot: (no) => client.post(`/ops/content-slots/${no}/unarchive`),
+  setSlotEnabled: (no, enabled) => client.post("/ops/content-slot/enabled", { slotNo: no, enabled }),
+  setSlotSchedule: (no, onlineAt, offlineAt) => client.post("/ops/content-slot/schedule", { slotNo: no, onlineAt, offlineAt }),
+  archiveSlot: (no) => client.post("/ops/content-slot/archive", { slotNo: no }),
+  unarchiveSlot: (no) => client.post("/ops/content-slot/unarchive", { slotNo: no }),
   listMemberCards: (q) => client.get("/ops/marketing/member-cards", q),
   saveMemberCard: (v) => client.post("/ops/marketing/member-cards", v),
   setMemberCardStatus: (cardNo, status) => client.post(`/ops/marketing/member-cards/${cardNo}/status`, { status }),

@@ -69,7 +69,7 @@ function RiskInner() {
 
   const canUpdateRule = allow("risk:rule:update");
   const canBlacklist = allow("risk:blacklist:update");
-  // 事件处置走 POST /ops/risk-events/{no}/decide，后端判 risk:event:handle（不是黑名单码）
+  // 事件处置走 POST /ops/risk-event/decide，后端判 risk:event:handle（不是黑名单码）
   const canHandleEvent = allow("risk:event:handle");
   const typeMap = useRiskTypeMap();
   const statusMap = useRiskStatusMap();

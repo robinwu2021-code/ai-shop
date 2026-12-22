@@ -44,5 +44,5 @@ it("does not turn read failure into an approval or a new submission",async()=>{
 });
 it("uses only the dedicated operating review endpoints",async()=>{
   await storeHttp.getStoreOperationalReview("S1");await storeHttp.submitStoreOperationalReview("S1");await storeHttp.decideStoreOperationalReview("S1",false,"incomplete");
-  expect(client.get).toHaveBeenCalledWith("/ops/stores/S1/operational-review");expect(client.post).toHaveBeenCalledWith("/ops/stores/S1/operational-review/submit");expect(client.post).toHaveBeenCalledWith("/ops/stores/S1/operational-review/decide",{approved:false,reason:"incomplete"});
+  expect(client.get).toHaveBeenCalledWith("/ops/store/operational-review",{storeNo:"S1"});expect(client.post).toHaveBeenCalledWith("/ops/store/operational-review/submit",{storeNo:"S1"});expect(client.post).toHaveBeenCalledWith("/ops/store/operational-review/decide",{storeNo:"S1",approved:false,reason:"incomplete"});
 });
