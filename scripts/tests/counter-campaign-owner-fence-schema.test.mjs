@@ -7,7 +7,8 @@ import { render } from '../gen-counter-campaign-owner-fence-schema.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const source = JSON.parse(readFileSync(`${root}docs/technical/design/schema/counter-campaign-owner-fence-schema.json`));
 const tables = ['mkt_campaign', 'pmt_activity', 'pmt_activity_version', 'pmt_activity_goods',
-  'pmt_activity_rule', 'pmt_enrollment', 'pmt_enrollment_goods'];
+  'pmt_activity_rule', 'pmt_enrollment'];
+const retired = 'pmt_enrollment_goods';
 
 test('render is deterministic and both committed artifacts are exact', () => {
   const first = render(source);
@@ -18,7 +19,7 @@ test('render is deterministic and both committed artifacts are exact', () => {
 
 test('every predicate table has exactly the three before mutation triggers', () => {
   const { triggers } = JSON.parse(render(source).descriptor);
-  assert.equal(triggers.length, 21);
+  assert.equal(triggers.length, 18);
   for (const table of tables) {
     assert.deepEqual(triggers.filter(t => t.table === table).map(t => t.event), ['INSERT', 'UPDATE', 'DELETE']);
     for (const trigger of triggers.filter(t => t.table === table)) {
@@ -29,7 +30,18 @@ test('every predicate table has exactly the three before mutation triggers', () 
   }
 });
 
-test('fence identities bind ten effective columns while kind and parent checks stay binary', () => {
+test('retired table keeps its frozen migration triggers but leaves the runtime contract', () => {
+  const { sql, descriptor } = render(source);
+  assert.deepEqual(source.retired, [retired]);
+  assert.equal(sql.match(/^CREATE TRIGGER /gm).length, 21);
+  assert.match(sql, new RegExp(`BEFORE INSERT ON ${retired}\\n`));
+  const contract = JSON.parse(descriptor);
+  assert.ok(!JSON.stringify([contract.triggers, contract.ownerIdentity]).includes(retired));
+  assert.deepEqual(contract.retiredTriggers.map(t => [t.table, t.event]),
+    ['INSERT', 'UPDATE', 'DELETE'].map(event => [retired, event]));
+});
+
+test('fence identities bind nine effective columns while kind and parent checks stay binary', () => {
   const { sql, descriptor } = render(source);
   const expected = JSON.parse(descriptor);
   assert.match(sql, /VALUES \('MAIN', 'PLATFORM', 'PLATFORM', 0\)/);
