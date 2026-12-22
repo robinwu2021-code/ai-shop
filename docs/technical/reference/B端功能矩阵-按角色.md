@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 627 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 631 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -26,7 +26,7 @@
 | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
 | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
-| `PRINT_READ` | 外部收款更正与作废，不含退款 | 15 | ✅ | — | — | — | — | — |
+| `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
 | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 15 | ✅ | — | — | — | — | — |
 | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
 | `AFTERSALE` | 售后同意/驳回/收货 | 13 | ✅ | — | — | — | — | — |
@@ -47,6 +47,8 @@
 | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | — | — | — | — | — |
 | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 3 | ✅ | — | ✅ | — | — | — |
 | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
+| `PRINT_SUBMIT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
+| `PRINT_REPRINT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `PRINT_EXPORT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read, draf | 2 | ✅ | — | — | — | — | — |
 | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
@@ -55,12 +57,10 @@
 | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `ENT_TEMPLATE_WRITE` | 编辑权益草稿，不能发布 | 2 | ✅ | — | — | — | — | — |
 | `ENT_TEMPLATE_PUBLISH` | 发布与停发影响全主体，需单独授权 | 2 | ✅ | — | — | — | — | — |
-| `PRINT_REPRINT` | 外部收款更正与作废，不含退款 | 2 | ✅ | — | — | — | — | — |
 | `PRINT_SIMULATE` | 外部收款更正与作废，不含退款 | 2 | ✅ | — | — | — | — | — |
 | `DELIVERY_SELF` | 装置软件更新 | 2 | ✅ | — | — | — | ✅ | — |
 | `ENT_ISSUE` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
 | `ENT_ISSUE_MANAGE` | 调整发行容量，不直接发放实例 | 1 | ✅ | — | — | — | — | — |
-| `PRINT_SUBMIT` | 外部收款更正与作废，不含退款 | 1 | ✅ | — | — | — | — | — |
 | `PRINT_EXTRA` | 外部收款更正与作废，不含退款 | 1 | ✅ | — | — | — | — | — |
 | `PRICING_TAX_READ` | 查看当前授权商家的有效税配置 | 0 | ✅ | — | — | — | — | — |
 | `ORDER_REPRICE` | 建门店零售单时按不同于商品价的成交价卖（改价） | 0 | ✅ | — | — | — | — | — |
@@ -75,7 +75,7 @@
 | `SERVICE_TASK_CLOSE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 | `SV_REFUND` | 装置软件更新 | 0 | ✅ | — | — | — | — | — |
 
-**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`GOODS`、`CAMPAIGN`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`INVOICE_SETUP`、`PRINT_CONFIG`、`AFTERSALE`、`PRINT_RESOLVE`、`SHIP`、`SV_RECHARGE_CREATE`、`INVOICE_ISSUE`、`SV_ACCOUNT_READ`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`INVOICE_VOID`、`ENT_USE`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`PRINT_REPRINT`、`PRINT_SIMULATE`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRINT_SUBMIT`、`PRINT_EXTRA`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`、`SV_REFUND`
+**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`GOODS`、`CAMPAIGN`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`INVOICE_SETUP`、`PRINT_CONFIG`、`AFTERSALE`、`PRINT_RESOLVE`、`SHIP`、`SV_RECHARGE_CREATE`、`INVOICE_ISSUE`、`SV_ACCOUNT_READ`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`INVOICE_VOID`、`ENT_USE`、`PRINT_SUBMIT`、`PRINT_REPRINT`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`PRINT_SIMULATE`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRINT_EXTRA`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`、`SV_REFUND`
 —— 它们是「能把钱和人改掉」的那几组，连店长都不下放。
 
 ## 二、每个权限点覆盖的端点
@@ -514,6 +514,7 @@
 - `/biz/print/requests`
 - `/biz/print/requests/{requestNo}`
 - `/biz/print/scenes`
+- `/biz/print/ticket/list`
 
 ### `INVOICE_SETUP`　（OWNER）
 
@@ -719,6 +720,18 @@
 - `/biz/entitlement-uses/preview`
 - `/biz/entitlement-uses/{operationNo}/cancel`
 
+### `PRINT_SUBMIT`　（OWNER）
+
+- `/biz/print/jobs/{jobNo}/cancellations`
+- `/biz/print/ticket/local/report`
+- `/biz/print/ticket/print`
+
+### `PRINT_REPRINT`　（OWNER）
+
+- `/biz/print/jobs/{jobNo}/reprints`
+- `/biz/print/reprints`
+- `/biz/print/ticket/reprint`
+
 ### `PRINT_EXPORT`　（OWNER）
 
 - `/biz/print/exports`
@@ -760,11 +773,6 @@
 - `/biz/entitlement-templates/{templateNo}/publish`
 - `/biz/entitlement-templates/{templateNo}/status`
 
-### `PRINT_REPRINT`　（OWNER）
-
-- `/biz/print/jobs/{jobNo}/reprints`
-- `/biz/print/reprints`
-
 ### `PRINT_SIMULATE`　（OWNER）
 
 - `/biz/print/simulations`
@@ -782,10 +790,6 @@
 ### `ENT_ISSUE_MANAGE`　（OWNER）
 
 - `/biz/entitlement-templates/{templateNo}/issue-policy`
-
-### `PRINT_SUBMIT`　（OWNER）
-
-- `/biz/print/jobs/{jobNo}/cancellations`
 
 ### `PRINT_EXTRA`　（OWNER）
 

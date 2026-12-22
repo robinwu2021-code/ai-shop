@@ -375,6 +375,7 @@ store.mapper.SpecMappers.SpecValueMapper	shop-store-mybatis	基座	product	n_tra
 store.mapper.VisitMappers.VisitAttendeeMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_visit_attendee		T6	
 store.mapper.VisitMappers.VisitLineMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_visit_line		T6	
 store.mapper.VisitMappers.VisitMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_visit		T6	
+trade.mapper.CashShiftMapper	shop-core	基座	trade	n_trade_full	ord_business_day,ord_cash_count,ord_cash_entry,ord_cash_shift,ord_day_close,ord_payment	ord_cash_count,ord_cash_entry,ord_cash_shift,ord_day_close	T1,T2	ord_cash_count→?; ord_cash_entry→?; ord_cash_shift→?; ord_day_close→?
 trade.mapper.ChannelAfterSaleMappers.CaseMapper	shop-core	基座	main	n_base	ord_channel_after_sale	ord_channel_after_sale	R3	ord_channel_after_sale→ord_after_sale
 trade.mapper.ChannelAfterSaleMappers.LineMapper	shop-core	基座	main	n_base	ord_channel_after_sale_line	ord_channel_after_sale_line	R3	ord_channel_after_sale_line→ord_after_sale_item
 trade.mapper.ChannelFulfillmentEvidenceMapper	shop-core	基座	main	n_base	ord_channel_fulfillment_evidence	ord_channel_fulfillment_evidence	R4	ord_channel_fulfillment_evidence→ord_fulfillment
@@ -448,6 +449,7 @@ trade.order.mapper.ShippingUploadMapper	shop-core	基座	main	n_base	trd_shippin
 trade.order.mapper.StatusCasMapper	shop-core	基座	trade	n_trade_full	ord_after_sale,ord_channel_import,ord_industry_fulfillment,ord_industry_order_source,ord_pay_group,ord_store_order	ord_channel_import,ord_industry_fulfillment,ord_industry_order_source	R3,R4,R6,T4	ord_channel_import→chn_order; ord_industry_fulfillment→ord_fulfillment; ord_industry_order_source→ord_sub_order
 trade.order.mapper.StoreOrderMapper	shop-core	基座	trade	n_trade_full	ord_industry_fulfillment,ord_industry_order_source,ord_store_order	ord_industry_fulfillment,ord_industry_order_source	R3,R4	ord_industry_fulfillment→ord_fulfillment; ord_industry_order_source→ord_sub_order
 trade.order.mapper.StoreOrderProjectionMapper	shop-core	基座	trade	n_trade_full	ord_create_intent,ord_item,ord_pay_group,ord_store_order	ord_create_intent	R2c,T1	ord_create_intent→不建表（下单结账的防重由应用层做）（下单结账操作）
+trade.order.mapper.StoreRefundReceiptMapper	shop-core	基座	trade	n_trade_full	ord_payment		T2	
 user.mapper.UserMappers.AddressMapper	shop-core	基座	main	n_base	usr_address	usr_address	R2b	usr_address→ord_address
 user.mapper.UserMappers.IdentityMapper	shop-core	基座	platform	n_base	usr_identity			
 user.mapper.UserMappers.OtpTestPhoneMapper	shop-core	基座	main	n_base	usr_otp_test_phone	usr_otp_test_phone		usr_otp_test_phone→?

@@ -1,8 +1,8 @@
 服务方法	类	API 数	页面数	直接调用的 Mapper 方法
-event.OutboxEventBus#publish	event.OutboxEventBus	25	43	event.SysOutboxMapper#findByEventNo；event.SysOutboxMapper#insert；event.SysOutboxMapper#insertIfAbsent
+event.OutboxEventBus#publish	event.OutboxEventBus	25	46	event.SysOutboxMapper#findByEventNo；event.SysOutboxMapper#insert；event.SysOutboxMapper#insertIfAbsent
 idem.EventIdempotency#firstSend	idem.EventIdempotency	1	1	idem.SysEventConsumedMapper#insert
 idem.port.RequestIdempotencyPortImpl#releasePending	idem.port.RequestIdempotencyPortImpl	3	6	idem.SysIdempotentMapper#delete
-marketing.port.CouponPortImpl#templateOf	marketing.port.CouponPortImpl	3	33	marketing.coupon.mapper.CouponMappers.CouponMapper#selectOne
+marketing.port.CouponPortImpl#templateOf	marketing.port.CouponPortImpl	3	36	marketing.coupon.mapper.CouponMappers.CouponMapper#selectOne
 merchant.funds.port.AdmissionPortImpl#merchantOf	merchant.funds.port.AdmissionPortImpl	3	2	merchant.mapper.MerchantMappers.MchEntityMapper#selectOne
 merchant.paymerchant.impl.MerchantPaymentServiceImpl#legalFormOf	merchant.paymerchant.impl.MerchantPaymentServiceImpl	1	14	merchant.mapper.MerchantMappers.MchEntityMapper#selectOne
 merchant.paymerchant.impl.MerchantPaymentServiceImpl#marketOf	merchant.paymerchant.impl.MerchantPaymentServiceImpl	1	14	merchant.mapper.MerchantMappers.MchEntityMapper#selectOne
@@ -103,7 +103,7 @@ platform.impl.OpsServiceImpl#myApply	platform.impl.OpsServiceImpl	1	2	platform.m
 platform.perm.impl.PermConfigServiceImpl#build	platform.perm.impl.PermConfigServiceImpl	4	4	platform.perm.mapper.PermMappers.FunctionMapper#selectList；platform.perm.mapper.PermMappers.FunctionPointMapper#selectList
 platform.port.AuditLogPortImpl#byTarget	platform.port.AuditLogPortImpl	3	3	platform.mapper.PlatformMappers.AuditLogMapper#selectList；platform.mapper.PlatformMappers.AuditRecordMapper#selectList
 platform.port.AuditLogPortImpl#write	platform.port.AuditLogPortImpl	35	51	platform.mapper.PlatformMappers.AuditLogMapper#insert；platform.mapper.PlatformMappers.AuditRecordMapper#insert
-user.port.UserQueryPortImpl#find	user.port.UserQueryPortImpl	11	49	user.mapper.UserMappers.UserMapper#selectOne
+user.port.UserQueryPortImpl#find	user.port.UserQueryPortImpl	11	52	user.mapper.UserMappers.UserMapper#selectOne
 user.service.impl.PersonServiceImpl#byHash	user.service.impl.PersonServiceImpl	1	2	user.mapper.UserMappers.PersonMapper#selectOne
 user.service.impl.PersonServiceImpl#find	user.service.impl.PersonServiceImpl	7	21	user.mapper.UserMappers.PersonMapper#selectOne
 user.service.impl.PersonServiceImpl#findByUser	user.service.impl.PersonServiceImpl	3	4	user.mapper.UserMappers.PersonMapper#selectOne
