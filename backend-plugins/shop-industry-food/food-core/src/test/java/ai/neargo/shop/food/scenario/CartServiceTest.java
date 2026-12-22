@@ -224,6 +224,40 @@ class CartServiceTest extends FoodWriteGuardFixture {
             }
         });
     }
+    /** 店员代客先付没有预点单也没有会话：只有先付店能建、能改；后付店、没开先付堂食的店、顾客自己的外带车都不行 */
+    @Test void staffPrepaidCartNeedsNeitherCheckNorSessionButOnlyInAPrepayStore() {
+        run(t -> {
+            var policy=mock(StoreOperationPolicyResultVO.class);
+            var operation=mock(StoreOperationService.class);
+            when(operation.getPolicy(any(),any(),any())).thenReturn(policy);
+            when(policy.capabilities()).thenReturn(List.of(StoreTradingOptions.PREPAY_DINE_IN));
+            @SuppressWarnings("unchecked")
+            var provider=(ObjectProvider<StoreOperationService>)mock(ObjectProvider.class);
+            when(provider.getIfAvailable()).thenReturn(operation);
+            t.service.setPolicies(provider);
+            var dineIn=new CreateCartReq(null,null,null,"POS","DINE_IN",null);
+
+            when(policy.payPolicy()).thenReturn("POSTPAY");
+            assertThatThrownBy(() -> t.service.createCart("E","A","staff",dineIn,"postpay"))
+                    .isInstanceOf(BizException.class);
+
+            when(policy.payPolicy()).thenReturn("PREPAY");
+            var cart=t.service.createCart("E","A","staff",dineIn,"prepay").cart();
+            assertThat(cart.checkNo()).isNull();
+            assertThat(t.service.replaceLine("E","A",cart.cartNo(),"L1","staff",
+                    new ReplaceCartLineReq(line("L1"),0L),"prepay-line").version()).isEqualTo(1L);
+
+            when(policy.capabilities()).thenReturn(List.of());
+            assertThatThrownBy(() -> t.service.createCart("E","A","staff",dineIn,"closed-dine-in"))
+                    .isInstanceOf(BizException.class);
+            assertThat(t.service.createCart("E","A","staff",new CreateCartReq(null,null,null,"POS","PICKUP",null),
+                    "prepay-pickup").cart().fulfillment()).isEqualTo("PICKUP");
+
+            t.f.sql().update("UPDATE fnb_check_cart SET buyer_no='U1' WHERE cart_no=?",cart.cartNo());
+            assertThatThrownBy(() -> t.service.replaceLine("E","A",cart.cartNo(),"L1","staff",
+                    new ReplaceCartLineReq(line("L1"),1L),"buyer-cart")).isInstanceOf(BizException.class);
+        });
+    }
     private static String status(State t,String cart) {
         return t.f.sql().queryForObject("SELECT status FROM fnb_check_cart WHERE cart_no=?",String.class,cart);
     }

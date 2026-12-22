@@ -877,12 +877,13 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     @Override
     public ConfigRevisionContentVO getRevision(String entity, String store, String number) {
         scope(entity, store); identifier(number);
-        return read.execute(tx -> {
+        // 同 resolveRevision：顾客报价、下单按版本号取菜单，不受登录顾客的数据范围限制
+        return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
             var row = revisions.findRevision(entity, number);
             if (row == null || !inStore(row, store)) throw BizException.of(ErrorCode.NOT_FOUND);
             validateFrozen(row);
             return new ConfigRevisionContentVO(view(row, now()), row.getDefinitionSnapshot());
-        });
+        }));
     }
 
     @Override
@@ -890,12 +891,13 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
             OffsetDateTime asOf) {
         scope(entity, store); kind(kind); identifier(number);
         if (asOf == null) throw bad();
-        return read.execute(tx -> {
+        // 生效版本是顾客看菜单、报价也要读的，按商家与门店取；登录顾客的数据范围里没有这张表，不关掉过滤就查成空
+        return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
             var row = selected(entity, store, kind, number, asOf.withOffsetSameInstant(ZoneOffset.UTC));
             if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
             validateFrozen(row);
             return new ConfigRevisionContentVO(view(row, asOf), row.getDefinitionSnapshot());
-        });
+        }));
     }
 
     private FnbConfigRevision selected(String entity, String store, String kind, String number, OffsetDateTime at) {

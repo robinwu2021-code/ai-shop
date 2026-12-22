@@ -596,7 +596,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             admission.admitStoreOrderPaid(sub);
         }
         // 餐饮点餐 M9 步骤 7c：餐饮先付单当面收齐 —— 合并支付单经 P7 置已付（与线上付款同一结果），门店订单进待履约（厨房照做），
-        // 不走零售的活动事实与 P1 结帐即完成；餐饮菜品不锁核心库存
+        // 不走零售的活动事实与 P1 结帐即完成
         boolean food = StoreOrderGate.foodPrepay(sub);
         if (food) payGroupCollected(sub, channel, now);
         var facts = beauty || food ? null : unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));
@@ -635,6 +635,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 .isNull("paid_at").set("paid_at", now)));
         // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）。美业单的库存走美业收款的原单处置
         if (!beauty && !food) stock.confirm(sub.getStoreOrderNo());
+        // 餐饮先付单下单时按合并支付单号锁了成品库存；不确认的话锁定到期会被回收，已付的菜又能再卖（与线上付清同一步）
+        if (food) {
+            boolean unified = Integer.valueOf(2).equals(sub.getInventoryLifecycleVersion());
+            stock.confirm(sub.getPayGroupNo(), unified ? 2 : 1);
+        }
         if (projection != null) {
             if (sub.getPayGroupNo() != null) projection.payGroup(sub.getPayGroupNo());
             else projection.storeOrder(sub.getStoreOrderNo());

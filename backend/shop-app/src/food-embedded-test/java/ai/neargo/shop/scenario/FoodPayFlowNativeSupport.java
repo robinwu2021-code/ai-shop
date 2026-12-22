@@ -1,0 +1,312 @@
+package ai.neargo.shop.scenario;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+
+import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.auth.TokenStore;
+import ai.neargo.shop.pay.client.PayCatalogInternalApi.CatalogChannel;
+import ai.neargo.shop.spi.food.FoodOutboxRouting;
+import ai.neargo.shop.spi.pay.CollectionRefundPort;
+import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.spi.settle.SettlePort;
+import ai.neargo.shop.support.FakeNearPay;
+import ai.neargo.shop.support.FakeNearPayCatalog;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 餐饮两条整链（先付、后付）共用的开店与各步动作，接真零售与真库存服务。
+ * 只有支付服务由假的顶替：渠道收到钱、原路退成。
+ */
+@Import(FoodNativeHost.class)
+@TestPropertySource(
+        properties = {
+            "shop.seed.enabled=true", "shop.merchant.default-market=TW",
+            "shop.food.menu-publication-enabled=true",
+            "shop.food.recipe-publication-enabled=true",
+            "shop.food.station-publication-enabled=true",
+            "shop.inventory.stock-authority=INVENTORY",
+            "shop.services.internal-token=food-native-only",
+            "shop.outbox.sources.platform.mode=UNIFIED"
+        })
+abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
+    static final String STORE = FoodNonPaymentNativeHttpIT.STORE;
+    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    static FoodChannelVerticalMenuFixture.Menu menu;
+
+    @LocalServerPort int port;
+    @Autowired ObjectMapper json;
+    @Autowired TokenStore tokens;
+    @MockitoSpyBean FakeNearPay nearPay;
+    @Autowired StoreOrderSettlementService settlements;
+    @MockitoSpyBean FakeNearPayCatalog channels;
+    @MockitoSpyBean CollectionRefundPort refunds;
+
+    FoodNonPaymentNativeHttpIT host;
+    String staff;
+
+    @DynamicPropertySource
+    static void inventoryService(DynamicPropertyRegistry registry) {
+        menu = null;
+        FoodInventoryService.bind(registry);
+    }
+
+    /** 门店的收款方案：PREPAY 或 POSTPAY */
+    abstract String payPolicy();
+
+    /** 开店：收款方案、收款号、菜单与工位；先付店另由平台打开先付堂食 */
+    @BeforeEach
+    void openStore() throws Exception {
+        var fixture = new FoodChannelVerticalMenuFixture(context, sql, json, port);
+        host = fixture.original;
+        staff = fixture.token;
+        // 共用的假通道目录把台湾通道都标成不可付；这里当作 LINE Pay 已开通
+        var linePay = new CatalogChannel("LINEPAY", "LINE Pay", "TW", "ONLINE", "ENABLED", true, true, 5,
+                List.of("TWD"), List.of("LINE_PAY"), List.of());
+        doReturn(List.of(linePay)).when(channels).channels("TW");
+        doReturn(linePay).when(channels).channel("LINEPAY");
+        // 行业单先登记一笔再发起；真支付方两步是同一笔，假的每次都另开一笔
+        doAnswer(call -> {
+            SettlePort.PaymentOpen request = call.getArgument(0);
+            String opened = nearPay.outTradeNo(request.orderNo()).orElseThrow();
+            return new SettlePort.PayInitResult(true, opened, request.payChannel(), Map.of("prepayId", opened), null);
+        }).when(nearPay).initiate(any());
+        // 当面收款的退款也要支付服务，这里当作它当场退成
+        doReturn(new CollectionRefundPort.Result("PR-NATIVE", "SUCCEEDED", System.currentTimeMillis()))
+                .when(refunds).refund(any(), any(), any(), anyLong(), any(), any());
+        if (menu != null) return;
+        host.post("/biz/x/food/store-policy/create", Map.of("timezone", "UTC", "cutoverMinute", 240,
+                "effectiveFrom", Instant.now().minus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS).toString(),
+                "payPolicy", payPolicy(), "capabilities", List.of(), "version", 0), staff, host.key());
+        // 先付要求门店已经开通收款；一种都没有时零售不收这张单
+        sql.update("INSERT INTO mch_payment_merchant(entity_no,pay_merchant_no,pay_channel,sub_mchid,apply_status,"
+                + "pay_methods,store_no,created_at,updated_at) VALUES('M0001','PM-NATIVE','LINEPAY','SUB-NATIVE',"
+                + "'ACTIVE','[\"LINE_PAY\"]','',UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+        sql.update("UPDATE mch_store SET pay_merchant_no='PM-NATIVE' WHERE store_no=?", STORE);
+        if ("PREPAY".equals(payPolicy())) openPrepayDineIn();
+        fixture.contexts = List.of(Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
+                Map.of("orderSource", "QR", "fulfillment", "DINE_IN"));
+        fixture.fulfillments = "[\"STORE_PICKUP\",\"DINE_IN\"]";
+        menu = fixture.publish(null, "RECIPE_MATERIAL");
+        host.awaitCapabilityWindow();
+    }
+
+    private void openPrepayDineIn() throws Exception {
+        String ops = tokens.issue(TokenStore.SessionData.of(
+                LoginUser.operator("NATIVE-OPS", "native ops", List.of("SUPER_ADMIN"), List.of("*"))));
+        var scope = Map.of("entityNo", "M0001", "storeNo", STORE);
+        var before = host.post("/ops/x/food/store-capability/get", scope, ops, host.key());
+        assertThat(before.path("prepayDineIn").asBoolean()).isFalse();
+        var opened = host.post("/ops/x/food/store-capability/save", Map.of("entityNo", "M0001", "storeNo", STORE,
+                "prepayDineIn", true, "prepayDiningMinutes", 90, "postpayDeferRetailOrder", false,
+                "version", before.path("version").asLong()), ops, host.key());
+        assertThat(opened.path("prepayDineIn").asBoolean()).isTrue();
+    }
+
+    record Buyer(String userNo, String token) {}
+
+    Buyer buyer() throws Exception {
+        String token = host.post("/mp/user/login", Map.of("grantType", "WECHAT_MP",
+                "principal", "prepay-" + UUID.randomUUID(), "agreed", true), null, host.key())
+                .path("token").asString();
+        return new Buyer(host.ok("GET", "/mp/user/profile", null, token).path("userNo").asString(), token);
+    }
+
+    /** 店员点两份送单：{@code cart} 是建车参数，{@code place} 是下单时另带的参数 */
+    JsonNode staffPlace(Map<String, Object> cart, Map<String, Object> place) throws Exception {
+        var opened = new HashMap<String, Object>(Map.of("storeNo", STORE, "orderSource", "POS",
+                "fulfillment", "DINE_IN"));
+        opened.putAll(cart);
+        var created = host.post("/biz/x/food/cart/create", opened, staff, host.key()).path("cart");
+        String cartNo = created.path("cartNo").asString();
+        long version = created.path("version").asLong();
+        for (String ref : List.of("A", "B"))
+            version = host.post("/biz/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
+                    "version", version, "line", line(ref)), staff, host.key()).path("version").asLong();
+        var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes",
+                Map.of("cartNo", cartNo, "version", version), staff, host.key());
+        var body = new HashMap<String, Object>(Map.of("storeNo", STORE, "cartNo", cartNo, "version", version,
+                "quoteNo", quote.path("quoteNo").asString(),
+                "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()));
+        body.putAll(place);
+        return host.post("/biz/x/food/batch/place", body, staff, host.key());
+    }
+
+    /** 店员出桌码，顾客扫码开会话 */
+    JsonNode scan(JsonNode table, Buyer buyer) throws Exception {
+        String tableNo = table.path("tableNo").asString();
+        String scanned = host.post("/biz/x/food/table-token/rotate", Map.of("tableNo", tableNo,
+                "expiresAt", Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS).toString(),
+                "version", sql.queryForObject("SELECT version FROM " + ind("fnb_table") + " WHERE table_no=?",
+                        Long.class, tableNo)),
+                staff, host.key()).path("token").asString();
+        return mp("/mp/x/food/session/start", Map.of("tableToken", scanned), buyer, null);
+    }
+
+    /** 店员当面收了一笔 */
+    void collect(String storeOrder, long amount) {
+        String payment = "PO" + host.key().replace("-", "").substring(0, 16);
+        assertThat(settlements.attachCollection(new PaidCollection(
+                payment, STORE, storeOrder, "TWD", amount, "LINEPAY"))).isTrue();
+    }
+
+    String await(String expected, String query, Object... args) throws InterruptedException {
+        String actual = null;
+        for (int i = 0; i < 50 && !expected.equals(actual); i++) {
+            Thread.sleep(100);
+            actual = sql.queryForObject(query, String.class, args);
+        }
+        return actual;
+    }
+
+    Map<String, Object> line(String ref) {
+        String item = sql.queryForObject("SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c"
+                + " ON i.category_no=c.category_no WHERE c.menu_no=?", String.class, menu.number());
+        String goods = sql.queryForObject("SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
+                String.class, menu.skuNo());
+        return Map.ofEntries(Map.entry("sourceLineRef", ref), Map.entry("menuNo", menu.number()),
+                Map.entry("menuItemNo", item), Map.entry("menuRevisionNo", menu.revision()),
+                Map.entry("goodsNo", goods), Map.entry("skuNo", menu.skuNo()), Map.entry("qty", 1),
+                Map.entry("selections", List.of()), Map.entry("bundleChoices", List.of()));
+    }
+
+    /** 零售付清后餐饮当场受理，再下达厨房 */
+    void acceptPaid(String batch, String storeOrder) throws Exception {
+        assertThat(storeOrderStatus(storeOrder)).isEqualTo("WAIT_FULFILL");
+        // 门店订单已付不落发件箱：提交后由后台线程当场通知餐饮，不用投递，等它一下
+        assertThat(await("ACCEPTED", "SELECT status FROM fnb_order_batch WHERE batch_no=?", batch))
+                .isEqualTo("ACCEPTED");
+        String root = sql.queryForObject("SELECT pay_group_no FROM ord_store_order WHERE store_order_no=?",
+                String.class, storeOrder);
+        host.deliver(event(root, "INV_MIRROR_ALLOCATE"), "inventory-lifecycle-svc");
+        assertThat(FoodInventoryService.get().sql().queryForObject(
+                "SELECT status FROM inv_reservation WHERE external_ref=?", String.class, root))
+                .as("付清后锁定转为已分配，不会到期退回").isEqualTo("ALLOCATED");
+        toKitchen(batch);
+    }
+
+    void toKitchen(String batch) throws Exception {
+        host.deliver(event(batch, "DINING_ORDER_ACCEPTED"), FoodOutboxRouting.KITCHEN_ACCEPTED_HANDLER);
+        assertThat(dishesInKitchen(batch)).as("两道菜都进了厨房").isEqualTo(2);
+    }
+
+    /** 做一道，核对开工扣了几份原料：后付按配方扣一份；先付单锁的是成品库存、不展开配方，不扣 */
+    void cookFirstLine(String batch, int consumed) throws Exception {
+        String task = sql.queryForObject("SELECT MIN(t.task_no) FROM " + ind("fnb_kitchen_task") + " t JOIN "
+                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no JOIN fnb_order_line l"
+                + " ON l.food_line_no=t.food_line_no WHERE k.batch_no=? AND k.kind='MAKE'"
+                + " AND t.task_role='MAKE' AND l.food_line_no=?",
+                String.class, batch, foodLines(batch).getFirst());
+        var stock = FoodInventoryService.get().sql();
+        String onHand = "SELECT SUM(on_hand) FROM inv_stock_balance";
+        var before = stock.queryForObject(onHand, BigDecimal.class);
+        for (String step : List.of("start", "ready"))
+            host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task), "qty", 1,
+                    "reason", "native " + step), staff, host.key());
+        assertThat(stock.queryForObject(onHand, BigDecimal.class))
+                .isEqualByComparingTo(before.subtract(BigDecimal.valueOf(consumed)));
+    }
+
+    /** 退还没做的那道：店员申请、批准；重放不再退一次 */
+    JsonNode returnOneDish(String batch) throws Exception {
+        String line = foodLines(batch).getLast();
+        var applied = host.post("/biz/x/food/batches/" + batch + "/business-returns", Map.of(
+                "batchVersion", batchVersion(batch), "lines", List.of(Map.of("foodLineNo", line, "qty", 1)),
+                "reason", "native return"), staff, host.key());
+        String number = applied.path("returnNo").asString();
+        var approval = Map.of("version", applied.path("version").asLong(), "reason", "native approve");
+        String key = host.key();
+        String approve = "/biz/x/food/business-returns/" + number + ":approve";
+        var result = host.post(approve, approval, staff, key);
+        if (result.path("pending").asBoolean()) {
+            var kitchen = host.ok("GET", "/biz/x/food/returns/" + number + "/kitchen", null, staff);
+            var decisions = new ArrayList<Map<String, String>>();
+            for (var item : kitchen.path("items"))
+                decisions.add(Map.of("returnItemNo", item.path("returnItemNo").asString(), "disposition", "KEEP"));
+            host.post("/biz/x/food/returns/" + number + "/kitchen", Map.of("version",
+                    kitchen.path("version").asLong(), "decisions", decisions, "reason", "native stop"),
+                    staff, host.key());
+            result = host.post(approve, approval, staff, key);
+        }
+        assertThat(host.post(approve, approval, staff, key)).as("重放不再退一次").isEqualTo(result);
+        return result;
+    }
+
+    List<String> guestMenus(String sessionNo, String access, Buyer buyer) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/mp/x/food/catalog?storeNo="
+                        + STORE + "&orderSource=QR&fulfillment=DINE_IN&sessionNo=" + sessionNo))
+                .timeout(Duration.ofSeconds(45)).header("Authorization", "Bearer " + buyer.token())
+                .header("X-Food-Session", access).GET();
+        var result = json.readTree(HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString()).body());
+        assertThat(result.path("code").asInt()).as(result.toString()).isZero();
+        var menus = new ArrayList<String>();
+        for (var each : result.path("data").path("menus")) menus.add(each.path("menuNo").asString());
+        return menus;
+    }
+
+    JsonNode mp(String path, Object body, Buyer buyer, String session) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .timeout(Duration.ofSeconds(45)).header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + buyer.token()).header("Idempotency-Key", host.key())
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        if (session != null) request.header("X-Food-Session", session);
+        var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as("%s %s", path, response.body()).isEqualTo(200);
+        var result = json.readTree(response.body());
+        assertThat(result.path("code").asInt()).as("%s %s", path, result).isZero();
+        return result.path("data");
+    }
+
+    String event(String aggregate, String type) {
+        return sql.queryForObject("SELECT event_no FROM sys_outbox WHERE aggregate_id=? AND event_type=?",
+                String.class, aggregate, type);
+    }
+
+    long dishesInKitchen(String batch) {
+        return sql.queryForObject("SELECT COUNT(DISTINCT t.food_line_no) FROM " + ind("fnb_kitchen_task") + " t JOIN "
+                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no WHERE k.batch_no=? AND k.kind='MAKE'",
+                Long.class, batch);
+    }
+
+    List<String> foodLines(String batch) {
+        return sql.queryForList("SELECT food_line_no FROM fnb_order_line WHERE batch_no=? ORDER BY id",
+                String.class, batch);
+    }
+
+    long batchVersion(String batch) {
+        return sql.queryForObject("SELECT version FROM fnb_order_batch WHERE batch_no=?", Long.class, batch);
+    }
+
+    String storeOrderStatus(String storeOrder) {
+        return sql.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class,
+                storeOrder);
+    }
+}

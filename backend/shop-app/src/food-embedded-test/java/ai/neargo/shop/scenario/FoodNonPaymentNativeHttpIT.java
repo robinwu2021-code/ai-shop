@@ -16,12 +16,10 @@ import ai.neargo.shop.event.outbox.RetryPolicy;
 import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.KitchenTaskService;
-import ai.neargo.shop.inventory.port.InventoryProductionPortImpl;
-import ai.neargo.inventory.domain.service.InventoryAclService;
-import ai.neargo.inventory.domain.service.StockPostingService;
 import ai.neargo.shop.product.dto.GoodsPricingPolicyCommands;
 import ai.neargo.shop.product.service.GoodsPricingPolicyService;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
+import ai.neargo.shop.spi.inventory.InventoryProductionPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
@@ -50,6 +48,9 @@ import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 import tools.jackson.databind.JsonNode;
@@ -64,7 +65,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -83,26 +83,29 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
-import javax.sql.DataSource;
-
 /**
  * Real loopback HTTP, original security/context, Service, MyBatis and disposable native databases.
  * Tokens are issued by the original store to seeded fixture members; no business owner is mocked.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+@Import(FoodNativeHost.class)
 @TestPropertySource(
         properties = {
-            "shop.seed.enabled=true",
+            "shop.seed.enabled=true", "shop.merchant.default-market=TW",
             "shop.food.menu-publication-enabled=true",
             "shop.food.bundle-publication-enabled=true",
             "shop.food.recipe-publication-enabled=true",
             "shop.food.station-publication-enabled=true",
             "shop.inventory.stock-authority=INVENTORY",
             "shop.services.internal-token=food-native-only",
-            "shop.outbox.sources.platform.mode=UNIFIED",
-            "shop.outbox.sources.inventory.mode=UNIFIED"
+            "shop.outbox.sources.platform.mode=UNIFIED"
         })
 class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
+    @DynamicPropertySource
+    static void inventoryService(DynamicPropertyRegistry registry) {
+        FoodInventoryService.bind(registry);
+    }
+
     @LocalServerPort int port;
     @Autowired TokenStore tokens;
     @Autowired ObjectMapper json;
@@ -147,13 +150,10 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     }
 
     void policy(String token) throws Exception {
-        if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM " + ind("ind_store_policy") + " WHERE industry_code='FOOD' AND store_no=?",
-                        Integer.class,
-                        STORE)
-                == 0)
+        // 没有生效方案时读取返回业务码（不是 0），才建
+        if (request("POST", "/biz/x/food/store-policy/get", Map.of(), token, null).path("code").asInt() != 0)
             post(
-                    "/biz/x/food/stores/" + STORE + "/policies",
+                    "/biz/x/food/store-policy/create",
                     Map.of(
                             "timezone",
                             "UTC",
@@ -179,7 +179,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         String tag = key().substring(0, 8);
         String area =
                 post(
-                                "/biz/x/food/stores/" + STORE + "/table-areas",
+                                "/biz/x/food/table-area/create",
                                 Map.of("code", tag, "name", "native area", "sortNo", 0),
                                 token,
                                 key())
@@ -339,8 +339,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         var response =
                 request(
                         "POST",
-                        "/biz/x/food/stores/ST-M0002/table-areas",
-                        Map.of("code", key().substring(0, 8), "name", "forged", "sortNo", 0),
+                        "/biz/x/food/table-area/create",
+                        Map.of("storeNo", "ST-M0002", "code", key().substring(0, 8), "name", "forged", "sortNo", 0),
                         token,
                         key());
         assertThat(response.path("code").asInt()).isEqualTo(10403);
@@ -775,10 +775,6 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     }
 
     void pricingConfiguration() throws Exception {
-        sql.update(
-                "INSERT IGNORE INTO"
-                    + " sys_market(market,name,currency,currency_scale,time_zone,display_rate,enabled,sort_no)"
-                    + " VALUES ('CN','Native China','CNY',2,'Asia/Shanghai',1,1,0)");
         var capabilities = new PricingCapabilities(0, 0, false, false, false);
         var platform =
                 new PricingConfigCommands.Context(
@@ -1088,27 +1084,9 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     }
 
     String prepareStock(String sku, String unit) {
-        var acl = context.getBean(InventoryAclService.class);
-        String owner = acl.ownerIdOf("M0001");
-        String item = acl.upsertItem("M0001", sku, "native food", "fixture", null, null, unit);
-        acl.locationIdOf("M0001", STORE);
-        String location = acl.stockLocationOfExistingStore("M0001", STORE);
-        assertThat(location).isNotBlank();
-        var posted =
-                context.getBean(StockPostingService.class)
-                        .post(
-                                new StockPostingService.PostingDoc(
-                                        owner,
-                                        "IN",
-                                        "NATIVE-" + key().substring(0, 20),
-                                        "PURCHASE",
-                                        LocalDateTime.now(ZoneOffset.UTC),
-                                        "NATIVE",
-                                        List.of(
-                                                new StockPostingService.Line(
-                                                        1, item, location, 10, 100L, null, null,
-                                                        "CNY", null))));
-        assertThat(posted).hasSize(1);
+        var inventory = FoodInventoryService.get();
+        String item = inventory.upsertItem("M0001", sku, "native food", unit);
+        inventory.receive("M0001", STORE, item, 10);
         return item;
     }
 
@@ -1565,7 +1543,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     void productionLostResponse(String token, String task) throws Exception {
         // A transport failure is injected AFTER the real inventory owner commits, never instead of
         // it.
-        var owner = (Advised) context.getBean(InventoryProductionPortImpl.class);
+        var owner = (Advised) context.getBean(InventoryProductionPort.class);
         var armed = new AtomicReference<String>("consume");
         MethodInterceptor drop =
                 invocation -> {
@@ -1576,7 +1554,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     return receipt;
                 };
         owner.addAdvice(0, drop);
-        var inv = new JdbcTemplate(context.getBean("invDataSource", DataSource.class));
+        var inv = FoodInventoryService.get().sql();
         long ledgerBefore = inv.queryForObject("SELECT COUNT(*) FROM inv_ledger", Long.class);
         try {
             String path = "/biz/x/food/production-tasks/" + task + ":adjust", key = key();
@@ -1674,7 +1652,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         var day = post(path, Map.of(), token, openKey);
         assertThat(post(path, Map.of(), token, openKey)).isEqualTo(day);
         String previewKey = key();
-        var previewBody = Map.of("businessDate", date, "currency", "CNY");
+        var previewBody = Map.of("businessDate", date, "currency", "TWD");
         var preview = post("/biz/x/food/closes:preview", previewBody, token, previewKey);
         assertThat(post("/biz/x/food/closes:preview", previewBody, token, previewKey))
                 .isEqualTo(preview);
@@ -2162,10 +2140,10 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             assertThat(tasks).hasSize(2);
             assertThat(tasks.stream().map(t -> t.get("station_no").toString()).toList())
                     .containsExactlyInAnyOrderElementsOf(stationNos);
-            var inv = new JdbcTemplate(context.getBean("invDataSource", DataSource.class));
-            var acl = context.getBean(InventoryAclService.class);
+            var inv = FoodInventoryService.get().sql();
+            var acl = FoodInventoryService.get();
             String inventoryOwner = acl.ownerIdOf("M0001");
-            String inventoryLocation = acl.stockLocationOfExistingStore("M0001", STORE);
+            String inventoryLocation = acl.stockLocationOf("M0001", STORE);
             String ingredient = acl.itemIdOf("M0001", "SK0003");
             assertThat(ingredient).isNotBlank();
             long ledgerBefore = inv.queryForObject("SELECT COUNT(*) FROM inv_ledger", Long.class);

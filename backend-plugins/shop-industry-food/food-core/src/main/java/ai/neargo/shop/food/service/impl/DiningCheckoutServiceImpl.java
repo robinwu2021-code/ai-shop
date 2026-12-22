@@ -83,7 +83,8 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                 owner.getForStore(
                         new Scope("MAIN", batch.getEntityNo(), batch.getStoreNo()),
                         "SYSTEM",
-                        binding(batch).getPaymentRootNo());
+                        // 顾客建结帐单也走这里，登录顾客的数据范围里没有绑定表
+                        sql(() -> binding(batch)).getPaymentRootNo());
         if (current.amendmentSourceHash() != null
                 || current.receivableAdjustmentMinor() != null
                         && current.receivableAdjustmentMinor() != 0) throw conflict();
@@ -393,6 +394,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                                                     .command())
                             : core().queryPayment(identity(batch), frozen.root());
         } catch (RuntimeException unknown) {
+            LOG.warn("[food] 结帐单 {} 发起付款没有结果，记为未知：{}", source.getSettlementNo(), unknown.toString(), unknown);
             transaction(
                     () -> {
                         var locked = charge(source, intent.getIntentNo(), true);

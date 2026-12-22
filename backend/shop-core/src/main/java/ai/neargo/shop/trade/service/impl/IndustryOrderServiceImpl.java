@@ -718,7 +718,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (reason == null || reason.isBlank() || reason.length() > 64) throw bad();
         var closer = unpaidCloser == null ? null : unpaidCloser.getIfAvailable();
         if (closer == null) throw unsupported();
-        closer.closeUnpaid(orderNo, reason);
+        // 归属已由上面的 read 核过；合并支付单没有登记商家范围，店员登录时不关掉过滤就查不到单、关不掉
+        DataScopeContext.executeWithoutScope(() -> {
+            closer.closeUnpaid(orderNo, reason);
+            return null;
+        });
         return read.get();
     }
 
