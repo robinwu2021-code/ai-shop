@@ -503,16 +503,17 @@ def list_doc(libs, text):
     for lib in libs:
         for c in lib.changes:
             total[c[3]] = total.get(c[3], 0) + 1
-    out += ['| 库 | 有改动的表 | 改动项 | T7.1 | T7.2 | T7.3 | T7.4 | T7.5 |', '|---|---:|---:|---:|---:|---:|---:|---:|']
+    tasks = ('T7.1', 'T7.2', 'T7.3', 'T7.4', 'T7.5')
+    out += ['| 库 | 有改动的表 | 改动项 | T7.1 | T7.2 | T7.3 | T7.4 | T7.5 | 其它任务连带 |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
     for lib in libs:
         by = {}
         for c in lib.changes:
             by[c[3]] = by.get(c[3], 0) + 1
         tables = {c[1] for c in lib.changes}
         out.append(f"| {LIBS[lib.name]['title']} `{lib.name}` | {len(tables)} | {len(lib.changes)} | "
-                   + ' | '.join(str(by.get(t, 0)) for t in ('T7.1', 'T7.2', 'T7.3', 'T7.4', 'T7.5')) + ' |')
+                   + ' | '.join(str(by.get(t, 0)) for t in tasks) + f" | {sum(v for k, v in by.items() if k not in tasks)} |")
     out.append(f"| 合计 | {sum(len({c[1] for c in lib.changes}) for lib in libs)} | {sum(total.values())} | "
-               + ' | '.join(str(total.get(t, 0)) for t in ('T7.1', 'T7.2', 'T7.3', 'T7.4', 'T7.5')) + ' |')
+               + ' | '.join(str(total.get(t, 0)) for t in tasks) + f" | {sum(v for k, v in total.items() if k not in tasks)} |")
     for lib in libs:
         out += ['', f"### {LIBS[lib.name]['title']} `{lib.name}`", '',
                 '| 表 | 列改名（迁移 RENAME COLUMN，代码改实体字段与 SQL） | 列改类型（迁移要换算回填） | 非空与键（迁移前先核存量） | 结构（拆表、增删列、整表） |',
