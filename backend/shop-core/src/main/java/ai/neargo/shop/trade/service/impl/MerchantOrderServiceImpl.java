@@ -12,7 +12,6 @@ import ai.neargo.shop.common.StoreMarkets;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.spi.entitlement.PaidCardPaymentGatePort;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
@@ -68,10 +67,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private static final org.slf4j.Logger LOG =
             org.slf4j.LoggerFactory.getLogger(MerchantOrderServiceImpl.class);
 
-    private PaidCardPaymentGatePort cardPaymentGate;
     private TransactionTemplate offlineTransactions;
-    @Autowired(required=false)
-    public void setCardPaymentGate(PaidCardPaymentGatePort gate) { this.cardPaymentGate=gate; }
     @Autowired
     public void setOfflineTransactions(@Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.offlineTransactions=new TransactionTemplate(manager);
@@ -462,8 +458,6 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if(order==null || !OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus())) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
-        // Source/pay checks run before acquiring a core write lock. Repeat ownership/state checks under the lock.
-        if(cardPaymentGate!=null) cardPaymentGate.requireReady(order.getTenantNo(),order.getPayGroupNo());
         return offlineTransactions.execute(status -> confirmOfflinePayLocked(merchantNo,storeNo,subOrderNo,operator));
     }
 

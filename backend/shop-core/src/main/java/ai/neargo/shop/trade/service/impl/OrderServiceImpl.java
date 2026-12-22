@@ -24,8 +24,6 @@ import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
-import ai.neargo.shop.spi.entitlement.CardSaleEvents;
-import ai.neargo.shop.spi.entitlement.PaidCardPaymentGatePort;
 import ai.neargo.shop.spi.fulfillment.FreightPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.marketing.CampaignPort;
@@ -35,7 +33,6 @@ import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.pay.PayOrderNumbers;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
-import ai.neargo.shop.spi.product.CardProductSalePort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.settle.SettlePort;
@@ -45,7 +42,6 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PickupQueryPort;
 import ai.neargo.shop.trade.dto.OrderPayMethodVO;
 import ai.neargo.shop.trade.dto.OrderVO;
-import ai.neargo.shop.trade.entitlement.CardSaleSnapshotPlan;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -304,31 +300,11 @@ public class OrderServiceImpl implements OrderService {
      */
     private ai.neargo.shop.spi.marketing.PeriodPort periodPort;
 
-    /** Pay facts for paid-card sale snapshots; optional until the paid-card product flow is wired. */
-    private ai.neargo.shop.trade.entitlement.CardSaleSnapshotService cardSaleSnapshotService;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setCardSaleSnapshotService(
-            ai.neargo.shop.trade.entitlement.CardSaleSnapshotService cardSaleSnapshotService) {
-        this.cardSaleSnapshotService = cardSaleSnapshotService;
-    }
-
-    private PaidCardPaymentGatePort cardPaymentGate;
-    @Autowired(required=false)
-    public void setCardPaymentGate(PaidCardPaymentGatePort gate) { this.cardPaymentGate=gate; }
-
     private ObjectProvider<OrderService> orderServiceProvider;
 
     @Autowired
     public void setOrderServiceProvider(ObjectProvider<OrderService> orderServiceProvider) {
         this.orderServiceProvider = orderServiceProvider;
-    }
-
-    private CardProductSalePort cardProductSales;
-
-    @Autowired
-    public void setCardProductSales(CardProductSalePort cardProductSales) {
-        this.cardProductSales = cardProductSales;
     }
 
     private TimesCardSalePort timesCards;
@@ -2050,21 +2026,6 @@ public class OrderServiceImpl implements OrderService {
                             new ai.neargo.shop.spi.points.PointsEarnPort.EarnLine(
                                     String.valueOf(item.getId()), item.getGoodsNo(), item.getCategoryNo(), item.getQty(), 0, 0, null));
                 }
-                if (cardProductSales != null && cardSaleSnapshotService != null) {
-                    var definition=cardProductSales.saleDefinition(g.merchantNo,line.snapshot.goodsNo(),line.skuNo());
-                    if (definition != null && definition.isPresent()) {
-                        var d=definition.get();
-                        if (!java.util.Objects.equals(order.getCurrency(),d.currency())) throw BizException.of(ErrorCode.CONFLICT);
-                        var rule =
-                                new CardSaleSnapshotPlan.EntitlementRule(
-                                        d.templateVersionNo(), "PAID_CARD", d.ruleSnapshot());
-                        cardSaleSnapshotService.capture(new CardSaleSnapshotPlan.OrderFacts(orderNo,userNo,order.getCurrency()),
-                                List.of(new CardSaleSnapshotPlan.SaleLine(CardSaleSnapshotPlan.orderLineIdentity(item.getId()),
-                                        subOrderNo,g.merchantNo,sub.getStoreNo(),line.snapshot.goodsNo(),line.skuNo(),item.getPrice(),line.qty,
-                                        java.util.Collections.nCopies(d.unitsPerItem(),rule))));
-                    }
-                }
-
                 int giftQty = gifts.getOrDefault(line.snapshot.skuNo(), 0);
                 if (giftQty > 0) {
                     /*
@@ -2398,7 +2359,6 @@ public class OrderServiceImpl implements OrderService {
         if (order.getPayDeadlineAt() != null && order.getPayDeadlineAt() < System.currentTimeMillis()) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
-        if (cardPaymentGate != null) cardPaymentGate.requireReady(order.getTenantNo(),orderNo);
         /*
          * **先在支付域记一行「发起了」，再把参数给端上。**
          *
@@ -2688,7 +2648,6 @@ public class OrderServiceImpl implements OrderService {
             if (entitlementOrderUses != null) {
                 entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), orderNo);
             }
-            if (cardSaleSnapshotService != null) cardSaleSnapshotService.recordPaidFromOrder(orderNo);
             return;   // 幂等：回调会重发，重复到达不能重复扣库存、重复发事件
         }
         if (Boolean.TRUE.equals(order.getPointsIntegrated()) && proof == null) {
@@ -2708,7 +2667,6 @@ public class OrderServiceImpl implements OrderService {
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), orderNo);
         }
-        if (cardSaleSnapshotService != null) cardSaleSnapshotService.recordPaidFromOrder(orderNo);
 
         // 锁定转实扣
         List<OrdSubOrder> paidSubOrders = subOrders(orderNo);
@@ -3138,10 +3096,6 @@ public class OrderServiceImpl implements OrderService {
                 new PaymentContext(offlinePay, true, true, false));
         order.setCancelReason(reason);
         orderMapper.updateById(order);
-        if (cardSaleSnapshotService != null
-                && cardSaleSnapshotService.recordCancelledFromOrder(order.getPayGroupNo()) > 0) {
-            eventBus.publish(new CardSaleEvents.Cancelled(order.getPayGroupNo()));
-        }
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), order.getPayGroupNo());
         }
@@ -3287,10 +3241,6 @@ public class OrderServiceImpl implements OrderService {
         }
         order.setCancelReason(reason);
         orderMapper.updateById(order);
-        if (cardSaleSnapshotService != null
-                && cardSaleSnapshotService.recordCancelledFromOrder(order.getPayGroupNo()) > 0) {
-            eventBus.publish(new CardSaleEvents.Cancelled(order.getPayGroupNo()));
-        }
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), order.getPayGroupNo());
         }
@@ -3565,13 +3515,9 @@ public class OrderServiceImpl implements OrderService {
             lines.add(new Line(s, item.qty()));
         }
         for (Line line : lines) {
-            if ("CARD".equals(line.snapshot.categoryType())) {
-                if (cardProductSales == null) throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
-                cardProductSales.requirePurchasable(line.snapshot.merchantNo(), line.snapshot.goodsNo(), line.skuNo());
-                if (timesCards != null) {
-                    // 线上下单一定有买家
-                    timesCards.requireSellable(line.snapshot.merchantNo(), List.of(line.skuNo()), true);
-                }
+            if (timesCards != null && TimesCardSalePort.GOODS_TYPE.equals(line.snapshot.categoryType())) {
+                // 线上下单一定有买家
+                timesCards.requireSellable(line.snapshot.merchantNo(), List.of(line.skuNo()), true);
             }
         }
         /*
