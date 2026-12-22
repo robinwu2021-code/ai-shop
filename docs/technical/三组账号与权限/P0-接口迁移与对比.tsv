@@ -1,7 +1,6 @@
 工作包	编号	方法与模板	处理器	执行位置	权限码	迁移后方法守卫	验证范围	责任域
 B1	A0026	GET /biz/auth/pos-pin	BizPosStaffPinController.status	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0027	GET /biz/auth/pos-pin/recovery/methods	BizPosStaffPinController.methods	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
-B1	A0055	GET /biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}	BizOfflineReceiptController.find	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0219	GET /biz/order	BizOrderController.orders	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0220	GET /biz/order/summary	BizOrderController.summary	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0221	GET /biz/order/worklist	BizOrderController.worklist	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
@@ -29,8 +28,6 @@ B1	A0257	GET /biz/payment/orders	BizPaymentController.paymentOrders	STATIC	mch:p
 B1	A0258	GET /biz/payment/orders/lookup	BizPaymentController.paymentLookup	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0260	GET /biz/payment/orders/{payOrderNo}	BizPaymentController.paymentDetail	ANY	mch:pay:collect | mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0262	GET /biz/payment/refund	BizPaymentController.refunds	ANY	mch:pay:refund | mch:pay:statement	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
-B1	A0338	GET /biz/service-orders/{orderNo}/manual-admission	BizManualServiceAdmissionController.query	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
-B1	A0339	GET /biz/service-orders/{orderNo}/manual-source	BizManualServiceAdmissionController.source	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0355	GET /biz/store-orders/{storeOrderNo}	BizStoreOrderController.get	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0356	GET /biz/store-orders/{storeOrderNo}/terminal-payments	BizStoreOrderTerminalPaymentController.list	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0357	GET /biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}	BizStoreOrderTerminalPaymentController.get	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
@@ -43,8 +40,6 @@ B1	A0429	GET /biz/stores/{storeNo}/receivables/{bizNo}	BizReceivableController.s
 B1	A0497	POST /biz/auth/pos-pin/recovery/challenges	BizPosStaffPinController.challenge	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0498	POST /biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	BizPosStaffPinController.proof	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0499	POST /biz/auth/pos-pin/verify	BizPosStaffPinController.verify	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
-B1	A0518	POST /biz/checkout/{operationNo}/offline-receipts	BizOfflineReceiptController.confirm	STATIC	pay:cash:receive	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
-B1	A0519	POST /biz/checkout/{operationNo}/offline-receipts/lookup	BizOfflineReceiptController.lookup	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0693	POST /biz/pay/v2/onboardings	BizPayOnboardingController.open	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
 B1	A0694	POST /biz/pay/v2/onboardings/{no}/cancel	BizPayOnboardingController.cancel	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
 B1	A0695	POST /biz/pay/v2/onboardings/{no}/draft/confirm	BizPayOnboardingController.confirm	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
