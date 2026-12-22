@@ -22,6 +22,11 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.food.service.DiningIdentityService;
+import org.mockito.ArgumentCaptor;
+import ai.neargo.shop.food.dto.DiningIdentityContracts.StaffPartyReq;
+import ai.neargo.shop.food.dto.DiningIdentityContracts.SessionCredentialVO;
+import ai.neargo.shop.food.dto.DiningIdentityContracts.PartyVO;
 import ai.neargo.shop.food.dto.CancelDiningOrderReq;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CartResultVO;
@@ -133,6 +138,22 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
 
     /** 门店设定替身返回的能力清单；要测开关的用例在 run 之前改它。 */
     private List<String> capabilities = List.of();
+
+    /** 散客桌送单时服务端建的代客方；非空时零售替身要求下单身份是它而不是会员。 */
+    private String tableParty;
+    private final DiningIdentityService identities = mock(DiningIdentityService.class);
+
+    private IndustryOrderPort.Identity placingIdentity(String actor) {
+        return new IndustryOrderPort.Identity(
+                "MAIN", "E", "A", tableParty == null ? "BUYER" : null, actor, tableParty);
+    }
+
+    private void tableParty(String number) {
+        tableParty = number;
+        when(identities.createStaffParty(anyString(), anyString(), anyString(), any(), anyString()))
+                .thenReturn(new SessionCredentialVO(new PartyVO("GUEST", "E", "A", number, null, "CHECK",
+                        CLOCK.instant().plusSeconds(3600), List.of("STAFF_PARTY"), "CHECK", null, 0, 0L), "secret"));
+    }
 
     private record Context(
             Fixture fixture,
@@ -396,12 +417,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                         String batch = call.getArgument(1);
                                         assertThat(command.identity())
                                                 .isEqualTo(
-                                                        new IndustryOrderPort.Identity(
-                                                                "MAIN",
-                                                                "E",
-                                                                "A",
-                                                                "BUYER",
-                                                                staff ? "STAFF" : "BUYER"));
+                                                        placingIdentity(staff ? "STAFF" : "BUYER"));
                                         assertThat(command.source()).isEqualTo(source);
                                         assertThat(
                                                         f.sql()
@@ -526,9 +542,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                                         IndustryOrderPort.Identity
                                                                                 .class))
                                                         .isEqualTo(
-                                                                new IndustryOrderPort.Identity(
-                                                                        "MAIN", "E", "A", "BUYER",
-                                                                        "STAFF"));
+                                                                placingIdentity("STAFF"));
                                                 return query.answer(call);
                                             });
                             when(core.get(any(), anyString()))
@@ -613,7 +627,8 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     postpay || staff ? publisher : null,
                                                     null,
                                                     null,
-                                                    sql.getMapper(ActionLogMapper.class));
+                                                    sql.getMapper(ActionLogMapper.class))
+                                                    .withIdentities(() -> identities);
                             test.accept(
                                     new Context(
                                             f,
@@ -1163,7 +1178,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                 assertThat(secondAuthority).hasValue(1);
                 IndustryOrderPort.Command command = call.getArgument(0);
                 String batch = call.getArgument(1);
-                assertThat(command.identity()).isEqualTo(new IndustryOrderPort.Identity("MAIN", "E", "A", "BUYER", "STAFF"));
+                assertThat(command.identity()).isEqualTo(placingIdentity("STAFF"));
                 assertThat(command.source()).isEqualTo(secondSource);
                 assertThat(call.getArgument(2, String.class)).isEqualTo("DINE_IN");
                 assertThat(db.queryForObject("SELECT cart_no FROM fnb_order_batch WHERE batch_no=?", String.class, batch)).isEqualTo("C2");
@@ -1430,6 +1445,80 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     Integer.class))
                             .isZero();
                 });
+    }
+
+    private static CreateStaffDiningOrderReq walkIn(String payMode) {
+        return new CreateStaffDiningOrderReq(null, "C", 0, "Q", DIGEST, payMode, null);
+    }
+
+    @Test
+    void walkInTableIsPlacedForAServerMadePartyRecordedOnlyOnTheBatchAndReplayMakesNoSecondOne() {
+        tableParty("TABLE-PARTY");
+        run(true, true, true, c -> {
+            var db = c.fixture.sql();
+            var placed = c.service.staffPlace("E", "A", "STAFF", walkIn("POSTPAY"), "WALK-IN-1");
+            assertThat(placed.status()).isEqualTo("ACCEPTED");
+            var batch = db.queryForMap("SELECT buyer_no,party_no,operator_no FROM fnb_order_batch");
+            assertThat(batch.get("buyer_no")).isNull();
+            assertThat(batch.get("party_no")).isEqualTo("TABLE-PARTY");
+            assertThat(batch.get("operator_no")).isEqualTo("STAFF");
+            assertThat(db.queryForObject("SELECT session_no FROM fnb_check_cart", String.class)).isNull();
+            assertThat(c.restart.get().staffPlace("E", "A", "STAFF", walkIn("POSTPAY"), "WALK-IN-1").batchNo())
+                    .isEqualTo(placed.batchNo());
+            assertThat(c.coreCalls).hasValue(1);
+            var request = ArgumentCaptor.forClass(StaffPartyReq.class);
+            verify(identities, times(1)).createStaffParty(eq("E"), eq("A"), eq("STAFF"), request.capture(), anyString());
+            assertThat(request.getValue().checkNo()).isEqualTo("CHECK");
+        });
+    }
+
+    /** 整单备注跟着批次冻结，绑定后抄到菜品行；同一个键换了备注算冲突。 */
+    @Test
+    void orderNoteIsFrozenOnTheLineAndPartOfTheReplayedRequest() {
+        tableParty("TABLE-PARTY");
+        run(true, true, true, c -> {
+            var db = c.fixture.sql();
+            c.service.staffPlace("E", "A", "STAFF", noted(" 赶时间 "), "NOTE-1");
+            var line = new ObjectMapper().readTree(
+                    db.queryForObject("SELECT display_snapshot FROM fnb_order_line", String.class));
+            assertThat(line.path("orderNote").asString()).isEqualTo("赶时间");
+            assertThat(line.path("skuNo").asString()).isEqualTo("SKU");
+            assertThat(c.service.staffPlace("E", "A", "STAFF", noted("赶时间"), "NOTE-1").status())
+                    .isEqualTo("ACCEPTED");
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", noted("不急"), "NOTE-1"))
+                    .isInstanceOf(BizException.class);
+        });
+    }
+
+    private static CreateStaffDiningOrderReq noted(String note) {
+        var plain = walkIn("POSTPAY");
+        return new CreateStaffDiningOrderReq(plain.buyerNo(), plain.cartNo(), plain.version(), plain.quoteNo(),
+                plain.confirmationDigest(), plain.payMode(), plain.partyNo(), plain.tableNo(), note);
+    }
+
+    @Test
+    void takeawayPrepayAndSessionCartsStillNeedACustomerAndMakeNoParty() {
+        tableParty("TABLE-PARTY");
+        run(true, true, c -> refusedWalkIn(c, "POSTPAY"));
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(false, true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET fulfillment='DINE_IN'");
+            refusedWalkIn(c, "PREPAY");
+        });
+        capabilities = List.of();
+        run(true, true, true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET session_no='SESSION'");
+            refusedWalkIn(c, "POSTPAY");
+        });
+        verify(identities, never()).createStaffParty(any(), any(), any(), any(), any());
+    }
+
+    private void refusedWalkIn(Context c, String payMode) {
+        assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", walkIn(payMode), "WALK-IN-NO"))
+                .isInstanceOfSatisfying(BizException.class,
+                        failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
+        assertThat(c.coreCalls).hasValue(0);
+        assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class)).isZero();
     }
 
     @Test

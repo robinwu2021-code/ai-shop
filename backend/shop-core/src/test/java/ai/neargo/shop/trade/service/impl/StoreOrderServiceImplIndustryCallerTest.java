@@ -270,7 +270,13 @@ class StoreOrderServiceImplIndustryCallerTest {
         when(writer.order(eq(sub), eq(OrderEvent.PAID), eq(Actor.SYSTEM), any(), any(), context.capture()))
                 .thenReturn(new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.COMPLETED, OrderEvent.PAID, Actor.SYSTEM, List.of()));
 
-        settlement.afterOfflineRecorded("E1", "S1", "OS9", "TWD", Instant.now());
+        var record = new ai.neargo.shop.trade.entity.OrdOfflineRecord();
+        record.setEntityNo("E1");
+        record.setStoreNo("S1");
+        record.setOrderNo("OS9");
+        record.setCurrency("TWD");
+        record.setAmountMinor(80000L);
+        settlement.afterOfflineRecorded(record, null, Instant.now());
 
         assertThat(context.getValue().deliveredAtCheckout()).as("付清即交付 → COMPLETED").isTrue();
         var published = ArgumentCaptor.forClass(ai.neargo.shop.event.DomainEvent.class);

@@ -364,6 +364,19 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " AND record_no = #{recordNo} AND split_share_no IS NULL")
     int linkShare(String recordNo, String shareNo);
 
+    /** 记了份额编号的一笔收款 */
+    record ShareRow(String shareNo, String recordNo, long amountMinor) { }
+
+    /** 门店订单上记了份额编号的收款，按入帐顺序；口径同「已收」：手记的只算端上补录的，作废的不算 */
+    @Select("""
+            SELECT split_share_no AS share_no, record_no, amount_minor FROM ord_payment
+            WHERE tenant_no='MAIN' AND store_order_no=#{sub} AND split_share_no IS NOT NULL AND purpose='PAY'
+                AND status='CONFIRMED' AND deleted=0
+                AND (source='STORE_COLLECT' OR (source='OFFLINE' AND offline_request_hash IS NOT NULL))
+            ORDER BY id
+            """)
+    List<ShareRow> shareLedger(String sub);
+
     /** 订单改造 K2：把一笔收款标成异常（LATE 取消后才到、DUPLICATE 付清后又到、AMOUNT_MISMATCH 多收） */
     @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET exception_reason = #{reason} WHERE tenant_no='MAIN'"
             + " AND pay_order_no = #{no} AND purpose='PAY' AND deleted=0 AND exception_reason IS NULL")

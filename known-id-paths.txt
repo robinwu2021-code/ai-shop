@@ -21,7 +21,6 @@
 /biz/auth/pos-pin/recovery/challenges/{challengeId}/verify
 /biz/business-types/{typeCode}/feature-matrix
 /biz/business-types/{typeCode}/plans
-/biz/campaign/{campaignNo}/toggle
 /biz/coupon-redeem/{code}
 /biz/coupons/{couponNo}
 /biz/coupons/{couponNo}/issue
@@ -662,9 +661,6 @@
 /ops/blacklists/{blackNo}/appeal
 /ops/business-types/{typeCode}
 /ops/business-types/{typeCode}/plan-publications
-/ops/campaigns/{campaignNo}/archive
-/ops/campaigns/{campaignNo}/toggle
-/ops/campaigns/{campaignNo}/unarchive
 /ops/categories/{categoryNo}/archive
 /ops/categories/{categoryNo}/archive-impact
 /ops/categories/{categoryNo}/unarchive

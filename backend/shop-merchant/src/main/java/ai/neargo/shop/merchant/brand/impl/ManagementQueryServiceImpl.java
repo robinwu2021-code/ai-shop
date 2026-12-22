@@ -13,6 +13,7 @@ import ai.neargo.shop.merchant.brand.ManagementModels;
 import ai.neargo.shop.merchant.brand.ManagementQueryService;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
+import ai.neargo.shop.merchant.paymerchant.CollectingMerchants;
 import ai.neargo.shop.merchant.brand.ManagementTokenCodec;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -29,7 +30,8 @@ import org.springframework.stereotype.Service;
 @Service("managementQueryService")
 public class ManagementQueryServiceImpl implements ManagementQueryService {
  private final ManagementRepository db;private final ManagementScopeService scopes;private final ManagementTokenCodec tokens;
- public ManagementQueryServiceImpl(ManagementRepository db,ManagementScopeService scopes,ManagementTokenCodec tokens){this.db=db;this.scopes=scopes;this.tokens=tokens;}
+ private final CollectingMerchants collecting;
+ public ManagementQueryServiceImpl(ManagementRepository db,ManagementScopeService scopes,ManagementTokenCodec tokens,CollectingMerchants collecting){this.db=db;this.scopes=scopes;this.tokens=tokens;this.collecting=collecting;}
  public Page list(Actor a,String m,String type,String brand,String keyword,String status,String cursor,int size){
   scopes.resolve(a,m);if(size<1||size>100)throw BizException.of(ErrorCode.BAD_REQUEST);
   String fingerprint=hash(db.encode(Arrays.asList(a.tenantNo(),a.actorKey(),m,type,brand,keyword,status)));long before=Long.MAX_VALUE;
@@ -84,18 +86,19 @@ public class ManagementQueryServiceImpl implements ManagementQueryService {
   String owned="";var entities=scopes.ownerAccounts(a).stream().map(r->str(r,"entity_no")).distinct().toList();
   if(!entities.isEmpty()){
    String slots=String.join(",",Collections.nCopies(entities.size(),"?"));
-   for(var spec:List.of(List.of("ENTITY","mch_entity","entity_no"),List.of("STORE","mch_store","store_no"),List.of("PAYMENT_MERCHANT","mch_payment_merchant","pay_merchant_no"))){
+   for(var spec:List.of(List.of("ENTITY","mch_entity","entity_no"),List.of("STORE","mch_store","store_no"))){
     owned+=" UNION SELECT '"+spec.getFirst()+"',"+spec.get(2)+" FROM "+spec.get(1)+" WHERE tenant_no=? AND deleted=0 AND entity_no IN ("+slots+")";
     args.add(a.tenantNo());args.addAll(entities);
    }
+   for(String entity:entities)for(String no:collecting.payMerchantNos(entity)){owned+=" UNION SELECT 'PAYMENT_MERCHANT',?";args.add(no);}
   }
   args.add(after);args.add(size+1);
   var candidates=db.rows("SELECT resource_type,resource_no FROM (SELECT DISTINCT resource_type,resource_no FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND management_no=? AND actor_no=? AND deleted=0 UNION SELECT 'SPACE',? UNION SELECT 'BRAND',?"+owned+") r WHERE CONCAT(resource_type,':',resource_no)>? ORDER BY resource_type,resource_no LIMIT ?",args.toArray());
   var chosen=candidates.stream().limit(size).toList();var items=new ArrayList<Map<String,Object>>();
   for(var row:chosen){String type=str(row,"resource_type"),no=str(row,"resource_no");var permissions=scopes.permissions(type).stream().filter(p->scopes.canDelegate(a,m,type,no,p)).sorted().toList();if(permissions.isEmpty())continue;
-   String table=switch(type){case "BRAND"->"mch_brand";case "CHAIN"->"mch_chain";case "STORE"->"mch_store";case "ENTITY"->"mch_entity";case "PAYMENT_MERCHANT"->"mch_payment_merchant";default->null;};
-   String column=switch(type){case "BRAND"->"brand_no";case "CHAIN"->"chain_no";case "STORE"->"store_no";case "ENTITY"->"entity_no";case "PAYMENT_MERCHANT"->"pay_merchant_no";default->null;};
-   String name=no;if("SPACE".equals(type))name=str(space,"name");else if(table!=null&&!"PAYMENT_MERCHANT".equals(type)){var resource=db.one("SELECT name FROM "+table+" WHERE tenant_no=? AND "+column+"=? AND deleted=0",a.tenantNo(),no);if(resource==null)continue;name=str(resource,"name");}
+   String table=switch(type){case "BRAND"->"mch_brand";case "CHAIN"->"mch_chain";case "STORE"->"mch_store";case "ENTITY"->"mch_entity";default->null;};
+   String column=switch(type){case "BRAND"->"brand_no";case "CHAIN"->"chain_no";case "STORE"->"store_no";case "ENTITY"->"entity_no";default->null;};
+   String name=no;if("SPACE".equals(type))name=str(space,"name");else if(table!=null){var resource=db.one("SELECT name FROM "+table+" WHERE tenant_no=? AND "+column+"=? AND deleted=0",a.tenantNo(),no);if(resource==null)continue;name=str(resource,"name");}
    items.add(Map.of("resourceType",type,"resourceNo",no,"name",name,"permissions",permissions));
   }
   String next=candidates.size()>size?tokens.encode("GRANT_OPTION_CURSOR",Map.of("scope",fingerprint,"after",str(chosen.getLast(),"resource_type")+":"+str(chosen.getLast(),"resource_no")),900):null;

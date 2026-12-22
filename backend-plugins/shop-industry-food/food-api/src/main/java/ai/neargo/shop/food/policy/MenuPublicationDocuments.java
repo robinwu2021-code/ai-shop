@@ -69,8 +69,10 @@ public final class MenuPublicationDocuments {
                             && number.equals(body.configNo()));
             PublicationMarketPolicy.validateSchema(body.contentSchema(), 4, body.marketContext());
             var c = body.menu();
-            String currency = body.contentSchema() == 6 ? body.marketContext().currency() : "CNY";
-            validateCapturedForCurrency(c, currency);
+            // 旧格式没有写明市场，这里只核对结构；币别对不对由发布时的门店市场与取价时的商品原价把关
+            String currency = body.contentSchema() == 6 ? body.marketContext().currency() : null;
+            if (currency == null) validateCapturedStructure(c);
+            else validateCapturedForCurrency(c, currency);
             if (body.contentSchema() == 6) {
                 require(c.entityNo().equals(body.marketContext().entityNo())
                         && c.storeNo().equals(body.marketContext().storeNo()));
@@ -80,7 +82,8 @@ public final class MenuPublicationDocuments {
             }
             for (var category : c.definition().composition().categories())
                 for (var item : category.items()) {
-                    var prices = MenuPricePolicy.normalizeForCurrency(item.skuPrices(), currency);
+                    var prices = currency == null ? MenuPricePolicy.normalizeStructure(item.skuPrices())
+                            : MenuPricePolicy.normalizeForCurrency(item.skuPrices(), currency);
                     if (prices != null)
                         for (var price : prices)
                             require(
@@ -224,10 +227,6 @@ public final class MenuPublicationDocuments {
         } catch (RuntimeException failure) {
             throw new IllegalStateException("Invalid frozen menu document", failure);
         }
-    }
-
-    public static void validateCaptured(Captured c) {
-        validateCapturedForCurrency(c, "CNY");
     }
 
     /** Historical frozen currency is supplied explicitly, without reading current owner configuration. */

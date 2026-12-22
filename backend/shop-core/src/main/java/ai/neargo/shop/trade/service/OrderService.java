@@ -169,6 +169,9 @@ public interface OrderService {
      */
     void closeUnpaid(String orderNo, String reason);
 
+    /** 同上，但是有人要取消，不是到点：取消事件的 {@code event} 是 {@code CANCEL}，流水记下操作人（没有店员的传 {@code SYSTEM}） */
+    void cancelUnpaid(String orderNo, String reason, String operatorNo);
+
     /** 订单列表：**子单粒度**（Q6）—— 用户心智里「订单」就是按店分的。 */
     /**
      * 买家订单列表。

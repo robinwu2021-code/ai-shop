@@ -280,6 +280,14 @@ class CatalogCurrencyBusinessTest {
         verify(source.goods, never()).getCatalogSku(any());
     }
 
+    @Test void withoutPerStoreMarketsTheMenuUsesTheDeploymentCurrency() {
+        var source = new Sources();
+        var local = new CatalogCurrencyServiceImpl(source.goods, () -> { throw new AssertionError(); }, false,
+                Clock.systemUTC());
+        assertThat(local.open("E", "A").currency()).isEqualTo("CNY");
+        assertThat(local.withLocalCurrency(() -> "TWD").open("E", "A").currency()).isEqualTo("TWD");
+        assertThat(local.open("E", "A").managed()).isFalse();
+    }
     @Test void marketRefreshAndDependencyContextCannotSilentlySwitchCurrency() {
         var source = new Sources();
         CatalogCurrencySession session = source.currencies.open("E", "A");

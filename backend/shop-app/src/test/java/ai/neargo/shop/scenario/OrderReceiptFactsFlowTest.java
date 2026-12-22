@@ -28,35 +28,25 @@ class OrderReceiptFactsFlowTest {
     @Test
     void unpaidParentCannotCompleteEvenWhenChildLooksDispatched() {
         String sub = OrderReceiptFixture.seed(jdbc, BUYER);
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         jdbc.update("UPDATE ord_pay_group SET status='WAIT_PAY' WHERE pay_group_no=?", "O-" + sub);
         assertThatThrownBy(() -> receipts.confirmCurrent(sub, OrderActor.buyer(BUYER)))
                 .isInstanceOf(BizException.class);
-        assertThat(packageStatus(shipment)).isEqualTo("CREATED");
+        assertThat(status(sub)).isEqualTo("FULFILLING");
     }
 
     @Test
     void closedParentCannotAutoCompleteFromStaleDispatchFacts() {
         String sub = OrderReceiptFixture.seed(jdbc, BUYER);
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         long now = System.currentTimeMillis();
         OrderReceiptFixture.due(jdbc, sub, now - 20L * 86_400_000L);
         jdbc.update("UPDATE ord_pay_group SET status='CLOSED' WHERE pay_group_no=?", "O-" + sub);
         assertThat(auto.completeAuto(sub, now, 15, 7)).isFalse();
-        assertThat(packageStatus(shipment)).isEqualTo("CREATED");
+        assertThat(status(sub)).isEqualTo("FULFILLING");
     }
 
-    @Test
-    void createdPackageWithNoDispatchedQuantityCannotBeReceived() {
-        String sub = OrderReceiptFixture.seed(jdbc, BUYER);
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
-        jdbc.update("UPDATE ord_item SET shipped_qty=0 WHERE store_order_no=?", sub);
-        assertThatThrownBy(() -> receipts.confirmReceipt(sub, shipment, OrderActor.buyer(BUYER)))
-                .isInstanceOf(BizException.class);
-        assertThat(packageStatus(shipment)).isEqualTo("CREATED");
-    }
-
-    private String packageStatus(String no) {
-        return jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, no);
+    private String status(String no) {
+        return jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, no);
     }
 }

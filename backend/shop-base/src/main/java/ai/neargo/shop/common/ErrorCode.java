@@ -1571,6 +1571,9 @@ public enum ErrorCode {
      */
     BEAUTY_IDENTITY_REQUIRED(80108, "err.beauty.identity_required"),
 
+    /** 这桌还有退菜没审完，先批准或驳回才能结帐。不复用 CONFLICT：收银员要知道去哪里处理。 */
+    FOOD_RETURN_PENDING(80109, "err.food.return_pending"),
+
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**
      * 开班被拒：这位收银员在这家店还有没交的班，或这台收银机上有别人没交的班。

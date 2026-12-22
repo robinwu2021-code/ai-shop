@@ -107,10 +107,6 @@ public final class MenuCompositionSource {
         return result;
     }
 
-    public MenuCompositionVO read(String entity, String number) {
-        return read(entity, number, "CNY");
-    }
-
     /** Only structural interpretation is allowed during an owning publication transaction. */
     public MenuCompositionVO readStructure(String entity, String number) {
         return read(entity, number, null);

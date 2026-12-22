@@ -21,6 +21,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.StockPort;
@@ -300,7 +301,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (staff) validateStaff(command, key, onSite);
         else validate(command, key);
         // 餐饮点餐 M9 步骤 7a：先付只收在店内完成的 —— 登录顾客（M11）、员工代下（含无买家的匿名方）都收；
-        // 员工代下的由店员当面收（步骤 7c；柜台收款认哪些单由 StoreOrderGate 定，目前只认餐饮）
+        // 员工代下的由店员当面收（步骤 7c；柜台收款认哪些单由 StoreOrderGate 定）
         // 到店服务只收先付：不占库存，后付单靠库存回执确认接单，走不通
         if (command.mode() == Mode.PREPAY
                 ? !onSite
@@ -667,7 +668,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                 .eq("tenant_no", scope.tenantNo())
                                                 .eq("entity_no", scope.entityNo())
                                                 .eq("store_no", scope.storeNo())
-                                                .eq("pay_group_no", orderNo)
+                                                .eq("order_no", orderNo)
                                                 .eq("deleted", 0)));
         if (binding == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return result(binding);
@@ -766,6 +767,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         audit(intent, identity);
                         intent.setPayNo(order.value());
                         intent.setUserNo(identity.buyerNo());
+                        if (identity.partyNo() != null) {
+                            // 代客方没有会员号：记清是哪家店的哪个行业，库里的约束凭这三项放行
+                            intent.setCaller(command.source().sourceSystem());
+                            intent.setEntityNo(identity.entityNo());
+                            intent.setStoreNo(identity.storeNo());
+                        }
                         intent.setIdentityRevision(1L);
                         intent.setEndpoint(endpoint(identity));
                         intent.setIdemKey(key);
@@ -1155,7 +1162,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : OrdSubOrder.TRAFFIC_MERCHANT_OWNED;
         if (!Set.of(OrdSubOrder.TRAFFIC_MERCHANT_OWNED, OrdSubOrder.TRAFFIC_PLATFORM)
                 .contains(traffic)) throw unsupported();
+        // 报价的币别既要与来源价格一致，也要是主体所在市场的币别
         if (!prepared.source().prices().currency().equals(quote.currency())
+                || !entityCurrency(identity.entityNo()).equals(quote.currency())
                 || quote.totals().discountMinor() < 0
                 || quote.totals().discountMinor() > quote.totals().goodsMinor()
                 || mode == Mode.PREPAY && !declaration.prepaidConcession() && quote.totals().discountMinor() != 0
@@ -1173,6 +1182,20 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 party,
                 delivery,
                 deliveryOrigin);
+    }
+
+    private MarketPort markets;
+
+    @Autowired(required = false)
+    public void setMarkets(MarketPort markets) {
+        this.markets = markets;
+    }
+
+    /** 订单币别只能是主体所在市场的币别；没装市场主数据的部署只有人民币。 */
+    private String entityCurrency(String entityNo) {
+        if (markets == null) return "CNY";
+        return markets.find(merchants.marketOf(entityNo)).map(MarketPort.MarketBrief::currency)
+                .orElseThrow(IndustryOrderServiceImpl::unsupported);
     }
 
     private long paidToday(Identity identity) {
@@ -1388,7 +1411,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         .eq("store_no", identity.storeNo())
                         .eq("buyer_no", identity.buyerNo())
                         .eq("actor_no", identity.actorNo())
-                        .eq("pay_group_no", orderNo)
+                        .eq("order_no", orderNo)
                         .eq(identity.partyNo() != null, "party_no", identity.partyNo())
                         .isNull(identity.partyNo() == null, "party_no")
                         .eq("deleted", 0);

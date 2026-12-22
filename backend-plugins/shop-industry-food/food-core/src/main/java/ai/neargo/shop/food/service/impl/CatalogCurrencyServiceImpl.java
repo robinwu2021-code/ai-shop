@@ -15,6 +15,7 @@ public final class CatalogCurrencyServiceImpl implements CatalogCurrencyService 
     private final Supplier<CatalogPriceSourcePort> markets;
     private final boolean enabled;
     private final Clock clock;
+    private Supplier<String> localCurrency = () -> "CNY";
 
     /** Lazy owner resolution keeps disabled deployments independent of a new market-provider bean. */
     public CatalogCurrencyServiceImpl(GoodsCatalogQueryPort goods, Supplier<CatalogPriceSourcePort> markets,
@@ -25,9 +26,15 @@ public final class CatalogCurrencyServiceImpl implements CatalogCurrencyService 
         this.clock = clock;
     }
 
+    /** 本部署市场的币别；用时才取，市场主数据的装配顺序不影响启动。 */
+    public CatalogCurrencyServiceImpl withLocalCurrency(Supplier<String> localCurrency) {
+        this.localCurrency = localCurrency;
+        return this;
+    }
+
     @Override
     public CatalogCurrencySession open(String entity, String store) {
-        if (!enabled) return CatalogCurrencySession.legacy(goods, entity, store);
+        if (!enabled) return CatalogCurrencySession.legacy(goods, entity, store, localCurrency.get());
         var owner = markets.get();
         if (owner == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         return CatalogCurrencySession.capture(goods, owner, entity, store, clock);

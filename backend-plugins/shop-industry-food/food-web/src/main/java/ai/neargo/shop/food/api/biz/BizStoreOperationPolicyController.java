@@ -50,7 +50,7 @@ public class BizStoreOperationPolicyController {
 
     /** Returns configuration even while closed; reading policy is not acceptance of a dining order. */
     @PostMapping("/biz/x/food/store-policy/get")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
     public StoreOperationPolicyResultVO getPolicy(@Valid @RequestBody PolicyCommands.Get req,
             HttpServletRequest request) {
         String storeNo = store(req.storeNo());
@@ -61,7 +61,7 @@ public class BizStoreOperationPolicyController {
     /** 旧路径：Pocket 还在调，换完后删。 */
     @Deprecated
     @GetMapping("/biz/x/food/stores/{storeNo}/policy")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
     public StoreOperationPolicyResultVO getPolicyByPath(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
             @Valid @ModelAttribute GetPolicyQuery query, HttpServletRequest request) {
         BizContext context = requireStore(storeNo, request);

@@ -69,6 +69,12 @@ public final class ModuleDataSources {
      */
     public static final String JOB = "job";
 
+    /**
+     * 服务库上的物流模块（{@code ai.neargo.shop.logistics}）：运单、轨迹、承运商编码
+     * （TDD-订单售后与收款商户读对库）。未绑定时指向主库。
+     */
+    public static final String LOGISTICS = "logistics";
+
     /** 会员营销库的绑定键：主应用不连支付库，必须显式绑定。 */
     public static final String MEMBER_MARKETING_BINDING = "shop.modules.member-marketing.datasource";
     public static final String MEMBER_MARKETING = "memberMarketing";
@@ -110,10 +116,14 @@ public final class ModuleDataSources {
     public static final String JOB_DATA_SOURCE = "jobDataSource";
     public static final String JOB_SQL_SESSION_FACTORY = "jobSqlSessionFactory";
 
+    public static final String LOGISTICS_TX_MANAGER = "logisticsTxManager";
+    public static final String LOGISTICS_DATA_SOURCE = "logisticsDataSource";
+    public static final String LOGISTICS_SQL_SESSION_FACTORY = "logisticsSqlSessionFactory";
+
     /** 守卫测试也读这份清单；常量名与这里的规则对不上会在那里变红。 */
     public static final List<String> MODULES = List.of(
             INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION,
-            RISK, JOB);
+            RISK, JOB, LOGISTICS);
 
     /**
      * 旧库名单（用户 2026-11-27：业务不再访问旧库）。具名数据源的地址指向这些库就拒绝启动，

@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
 public class PricingCheckoutPortImpl implements PricingCheckoutPort {
     private final PricingCheckoutService service;
     public PricingCheckoutPortImpl(PricingCheckoutService service) { this.service = service; }
+    @Override public boolean configured(Scope scope, String sourceSystem) {
+        return service.configured(scope, sourceSystem);
+    }
     @Override public QuoteVO quoteStaff(Scope scope, String actor, PricingSourceRef source, Selection selection, String key) {
         return service.quoteStaff(scope, actor, source, selection, key);
     }

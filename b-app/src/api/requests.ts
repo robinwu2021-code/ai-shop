@@ -18,7 +18,6 @@ import type { PayStoreMethodMode } from "./pay";
 import type {
   ArrivalIssueKind,
   AudienceItem,
-  CampaignDraft,
   SettleAccountType,
   StaffRole,
   DeliveryRule,
@@ -648,13 +647,6 @@ export interface AppealReviewReq {
 }
 
 // ---------------------------------------------------------------- 营销
-
-export type SaveCampaignReqBody = CampaignDraft;
-
-export interface ToggleCampaignReq {
-  /** 目标状态：true 启动、false 暂停。暂停不影响已领取的券 */
-  running: boolean;
-}
 
 /**
  * 提交收款进件。

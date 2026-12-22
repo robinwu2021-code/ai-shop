@@ -209,7 +209,7 @@ Pocket 的日结页因此要读两处：现金部分读日结接口，营业统�
 ### 契约变更
 
 - 端点：§2.6 的 11 个商户端接口。
-- 库表 / 迁移号：门店交易库 `V8__cash_shift.sql`（建四张表）；主库 `V777__cash_shift_actions.sql`（接口资源与权限规则，只有数据）。
+- 库表 / 迁移号：门店交易库 `V8__cash_shift.sql`（建四张表）；主库 `V778__cash_shift_actions.sql`（接口资源与权限规则，只有数据）。
 - 权限码：不新增。
 - i18n 词条：`err.shift.already_open`、`err.shift.day_closed`、`err.day_close.shift_open`，三份文案。
 - 配置项：无。
@@ -229,7 +229,7 @@ Pocket 的日结页因此要读两处：现金部分读日结接口，营业统�
 | 修改 | `backend/shop-base/src/main/java/ai/neargo/shop/common/BizKey.java` | 五个编号前缀 |
 | 修改 | `backend/shop-base/src/main/java/ai/neargo/shop/common/ErrorCode.java`、`backend/shop-app/src/main/resources/i18n/messages*.properties` | 三个错误码与文案 |
 | 修改 | `backend/shop-gateway/src/main/resources/gateway/biz-p0-legacy.tsv`、`…/commercebridge/ShopStoreMemberRoutes.java` | 接口登记 |
-| 新增 | `backend/shop-app/src/main/resources/db/migration/V777__cash_shift_actions.sql` | 接口资源与权限规则 |
+| 新增 | `backend/shop-app/src/main/resources/db/migration/V778__cash_shift_actions.sql` | 接口资源与权限规则 |
 | 修改 | `backend/shop-app/src/test/java/ai/neargo/shop/arch/BizEndpointPermTest.java`、`…/config/TradeSchemaMysqlTest.java` | 权限对照表、迁移条数 |
 | 新增 | `backend/shop-app/src/test/java/ai/neargo/shop/config/CashShiftMysqlTest.java` | 模块迁移建出的库上走全流程 |
 

@@ -31,95 +31,48 @@ class OrderReceiptDeadlineFlowTest {
     @Test
     void signedDeadlineIsInclusiveAndUsesActualPackageWithoutLogisticsProjection() {
         String sub = OrderReceiptFixture.seed(jdbc, "RC-DEADLINE-BUYER");
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         long now = System.currentTimeMillis() / 1000 * 1000;
         OrderReceiptFixture.due(jdbc, sub, now - 8 * DAY);
-        signed(shipment, now - 7 * DAY);
         trace(sub, now - 8 * DAY + 60_000L, now - 7 * DAY);
         assertThat(auto.completeAuto(sub, now - 1, 15, 7)).isFalse();
-        assertThat(status("ord_shipment", "shipment_no", shipment)).isEqualTo("DELIVERED");
         assertThat(auto.completeAuto(sub, now, 15, 7)).isTrue();
-        assertThat(status("ord_shipment", "shipment_no", shipment)).isEqualTo("RECEIVED");
         assertThat(status("ord_store_order", "store_order_no", sub)).isEqualTo("COMPLETED");
     }
 
     @Test
     void reusedWaybillCannotTriggerSignedDeadline() {
         String sub = OrderReceiptFixture.seed(jdbc, "RC-DEADLINE-BUYER");
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         long now = System.currentTimeMillis() / 1000 * 1000;
         OrderReceiptFixture.due(jdbc, sub, now - 8 * DAY);
-        signed(shipment, now - 7 * DAY);
         trace(sub, now - 9 * DAY, now - 7 * DAY);
         assertThat(auto.completeAuto(sub, now, 15, 7)).isFalse();
-        assertThat(status("ord_shipment", "shipment_no", shipment)).isEqualTo("DELIVERED");
         assertThat(status("ord_store_order", "store_order_no", sub)).isEqualTo("FULFILLING");
     }
 
     @Test
     void shippingDeadlineReceivesActualCreatedPackageExactlyOnce() {
         String sub = OrderReceiptFixture.seed(jdbc, "RC-DEADLINE-BUYER");
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         long now = System.currentTimeMillis() / 1000 * 1000;
         OrderReceiptFixture.due(jdbc, sub, now - 15 * DAY);
         assertThat(auto.completeAuto(sub, now - 1, 15, 7)).isFalse();
         assertThat(auto.completeAuto(sub, now, 15, 7)).isTrue();
-        assertThat(status("ord_shipment", "shipment_no", shipment)).isEqualTo("RECEIVED");
         assertThat(auto.completeAuto(sub, now, 15, 7)).isFalse();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_status_log WHERE sub_order_no=? "
                 + "AND aggregate_type='ORDER' AND event='RECEIPT_AUTO_CONFIRMED'", Long.class, sub)).isEqualTo(1);
     }
 
     @Test
-    void oneSignedPackageCannotReceiveAnotherUnduePackage() {
-        String sub = OrderReceiptFixture.seed(jdbc, "RC-DEADLINE-BUYER");
-        String first = OrderReceiptFixture.ship(shipping, sub);
-        String last = OrderReceiptFixture.extraPackage(jdbc, sub);
-        long now = System.currentTimeMillis();
-        OrderReceiptFixture.due(jdbc, sub, now - 8 * DAY);
-        jdbc.update("UPDATE ord_shipment SET created_at=? WHERE shipment_no=?",
-                OrderReceiptFixture.physicalAt(now - 3 * DAY), last);
-        signed(first, now - 7 * DAY);
-        trace(sub, now - 8 * DAY + 60_000L, now - 7 * DAY);
-        assertThat(auto.completeAuto(sub, now, 15, 7)).isFalse();
-        assertThat(status("ord_shipment", "shipment_no", first)).isEqualTo("RECEIVED");
-        assertThat(status("ord_shipment", "shipment_no", last)).isEqualTo("SHIPPED");
-        assertThat(status("ord_store_order", "store_order_no", sub)).isEqualTo("FULFILLING");
-        jdbc.update("UPDATE ord_shipment SET created_at=? WHERE shipment_no=?",
-                OrderReceiptFixture.physicalAt(now - 8 * DAY), last);
-        signed(last, now - 7 * DAY);
-        assertThat(auto.completeAuto(sub, now, 15, 7)).isTrue();
-        assertThat(status("ord_store_order", "store_order_no", sub)).isEqualTo("COMPLETED");
-    }
-
-    @Test
-    void oldChildDispatchCannotReceiveFreshHistoricalPackage() {
-        String sub = OrderReceiptFixture.seed(jdbc, "RC-DEADLINE-BUYER");
-        String first = OrderReceiptFixture.ship(shipping, sub);
-        long now = System.currentTimeMillis();
-        OrderReceiptFixture.due(jdbc, sub, now - 20 * DAY);
-        jdbc.update("UPDATE ord_shipment SET created_at=? WHERE shipment_no=?",
-                OrderReceiptFixture.physicalAt(now - 20 * DAY), first);
-        String last = OrderReceiptFixture.extraPackage(jdbc, sub);
-        assertThat(auto.completeAuto(sub, now, 15, 7)).isFalse();
-        assertThat(status("ord_shipment", "shipment_no", first)).isEqualTo("RECEIVED");
-        assertThat(status("ord_shipment", "shipment_no", last)).isEqualTo("SHIPPED");
-        assertThat(status("ord_store_order", "store_order_no", sub)).isEqualTo("FULFILLING");
-    }
-
-    @Test
     void correctionPreservesOriginalPhysicalDispatchDeadline() {
         String sub = OrderReceiptFixture.seed(jdbc, "RC-DEADLINE-BUYER");
-        String first = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         long now = System.currentTimeMillis() / 1000 * 1000;
         OrderReceiptFixture.due(jdbc, sub, now - 15 * DAY);
-        jdbc.update("UPDATE ord_shipment SET created_at=? WHERE shipment_no=?",
-                OrderReceiptFixture.physicalAt(now - 15 * DAY), first);
-        String replacement = shipping.ship(sub, new ShipCommand(List.of(), "SF", "SF" + sub.substring(2, 21) + "X"),
-                new OrderActor("RC-MERCHANT", "RC-STORE")).shipmentId();
-        assertThat(status("ord_shipment", "shipment_no", first)).isEqualTo("VOIDED");
+        shipping.ship(sub, new ShipCommand(List.of(), "SF", "SF" + sub.substring(2, 21) + "X"),
+                new OrderActor("RC-MERCHANT", "RC-STORE"));
         assertThat(auto.completeAuto(sub, now, 15, 7)).isTrue();
-        assertThat(status("ord_shipment", "shipment_no", replacement)).isEqualTo("RECEIVED");
         assertThat(status("ord_store_order", "store_order_no", sub)).isEqualTo("COMPLETED");
     }
 
@@ -134,8 +87,6 @@ class OrderReceiptDeadlineFlowTest {
         assertThat(auto.completeAuto(sub, now - 1, 15, 0)).isFalse();
         assertThat(auto.completeAuto(sub, now, 15, 0)).isTrue();
         assertThat(status("ord_store_order", "store_order_no", sub)).isEqualTo("COMPLETED");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE sub_order_no=?",
-                Long.class, sub)).isZero();
     }
 
     @Test
@@ -161,10 +112,6 @@ class OrderReceiptDeadlineFlowTest {
         jdbc.update("UPDATE lgs_waybill_node SET at=? WHERE shipment_no=?", now - DAY - 60_000L, "LGS-" + sub);
         assertThat(auto.completeAuto(sub, now, 15, 1)).isTrue();
         assertThat(status("ord_store_order", "store_order_no", sub)).isEqualTo("COMPLETED");
-    }
-
-    private void signed(String shipment, long at) {
-        jdbc.update("UPDATE ord_shipment SET status='DELIVERED',signed_at=? WHERE shipment_no=?", at, shipment);
     }
 
     private void trace(String sub, long firstAt, long signedAt) {

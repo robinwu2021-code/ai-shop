@@ -320,6 +320,7 @@ public interface MerchantGovernService {
      *                       ⚠️ 当前多数商家会拿到<b>空数组</b>：入驻审核通过时不会把申请单里的
      *                       资质转存进 {@code mch_qualification}，那张表实际恒空。补齐转存之前，
      *                       运营端「需资质的类目」会全部呈禁用 —— 这是正确行为，不是新缺陷。
+     * @param settleAccountReady 能不能收钱；{@code null} = 支付服务此刻查不到，不等于「没有」
      * @param fundsMode      资金路径（轴②）：{@code AGGREGATED} 归集 / {@code DIRECT} 直连。
      *                       <b>与经营模式（轴③）是两件事</b> —— 这个说钱先进谁的账户，
      *                       那个说谁是销售主体。运营看不到它，就理解不了
@@ -330,7 +331,7 @@ public interface MerchantGovernService {
     record MerchantProfileVO(String merchantNo, String name, String tier, String status,
                              List<String> communityNos, String contactName, String contactPhone,
                              List<String> categoryCodes, boolean verified, int breachCount,
-                             boolean settleAccountReady, long createdAt, String auditRemark,
+                             Boolean settleAccountReady, long createdAt, String auditRemark,
                              boolean asPickupPoint, String archivedAt, String legalForm,
                              List<String> qualifications,
                              String fundsMode, boolean agriProducer,

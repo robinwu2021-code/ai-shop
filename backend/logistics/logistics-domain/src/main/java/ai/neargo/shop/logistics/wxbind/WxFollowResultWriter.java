@@ -1,5 +1,6 @@
 package ai.neargo.shop.logistics.wxbind;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.logistics.domain.WaybillProgress;
 import ai.neargo.shop.logistics.domain.WaybillSourceIdentity;
 import ai.neargo.shop.logistics.entity.LgsWaybill;
@@ -29,7 +30,7 @@ public class WxFollowResultWriter {
         this.progress = progress;
     }
 
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER)
     public void recordSuccess(LgsWaybill snapshot, String token, Optional<TraceResult> trace) {
         LgsWaybill current = waybills.selectOne(Wrappers.<LgsWaybill>query()
                 .eq("id", snapshot.getId()).last("FOR UPDATE"));

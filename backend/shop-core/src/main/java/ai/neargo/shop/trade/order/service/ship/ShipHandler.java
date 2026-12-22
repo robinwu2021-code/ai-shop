@@ -4,7 +4,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
 import ai.neargo.shop.trade.order.transition.Operator;
 import ai.neargo.shop.trade.order.transition.OrderTransitions;
 
@@ -39,73 +38,66 @@ public class ShipHandler {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         List<OrdItem> items = read.itemsOf(subOrderNo);
-        OrdShipment duplicate = read.findActiveWaybill(carrier, waybill);
-        if (duplicate != null) {
-            return replay(subOrderNo, duplicate, items, itemIds);
+        OrderDispatch current = OrderDispatch.of(order, items);
+        if (same(current, carrier, waybill)) {
+            return replay(current, items, itemIds);
         }
-        List<OrdShipment> active = read.activeOf(subOrderNo);
-        if (active.size() > 1) {
-            throw BizException.of(ErrorCode.CONFLICT);
-        }
-        OrdShipment old = active.isEmpty() ? null : active.getFirst();
         List<OrdItem> rows = items.stream().filter(i -> i.getShipmentNo() == null
-                || old != null && old.getShipmentNo().equals(i.getShipmentNo())).toList();
+                || current != null && current.shipmentNo().equals(i.getShipmentNo())).toList();
         requireWholeContent(rows, itemIds);
-        return create(order, carrier, waybill, rows, old, op, "商家更正运单");
+        return create(order, carrier, waybill, rows, current, op, "商家更正运单");
     }
 
     /** Ops correction reuses whole-order binding and uniqueness without impersonating a merchant. */
     public String correct(String subOrderNo, String carrier, String waybillNo, Operator operator, String reason) {
         OrdSubOrder order = read.findOrder(subOrderNo);
-        List<OrdShipment> active = read.activeOf(subOrderNo);
-        if (order == null || active.size() != 1) {
+        List<OrdItem> items = read.itemsOf(subOrderNo);
+        OrderDispatch current = order == null ? null : OrderDispatch.of(order, items);
+        if (current == null) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         String normalized = WaybillNormalizer.normalize(waybillNo);
         if (!WaybillFormat.isValid(normalized)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        OrdShipment duplicate = read.findActiveWaybill(carrier, normalized);
-        if (duplicate != null) {
-            return replay(subOrderNo, duplicate, read.itemsOf(subOrderNo), List.of());
+        if (same(current, carrier, normalized)) {
+            return replay(current, items, List.of());
         }
-        OrdShipment old = active.getFirst();
-        List<OrdItem> rows = read.itemsOf(subOrderNo).stream()
-                .filter(i -> old.getShipmentNo().equals(i.getShipmentNo())).toList();
-        requireWholeContent(rows, List.of());
-        return create(order, carrier, normalized, rows, old, operator, reason);
+        List<OrdItem> rows = items.stream().filter(i -> current.shipmentNo().equals(i.getShipmentNo())).toList();
+        return create(order, carrier, normalized, rows, current, operator, reason);
     }
 
-    private String replay(String subOrderNo, OrdShipment duplicate, List<OrdItem> items, List<Long> ids) {
-        if (!subOrderNo.equals(duplicate.getSubOrderNo())) {
-            throw BizException.of(ErrorCode.WAYBILL_DUPLICATED);
-        }
-        List<OrdItem> bound = items.stream().filter(i -> duplicate.getShipmentNo().equals(i.getShipmentNo())).toList();
+    private static boolean same(OrderDispatch current, String carrier, String waybill) {
+        return current != null && carrier.equals(current.carrier()) && waybill.equals(current.waybillNo());
+    }
+
+    private static String replay(OrderDispatch current, List<OrdItem> items, List<Long> ids) {
         // A whole-order retry cannot silently ignore new unbound content.
         if (items.stream().anyMatch(i -> i.getShipmentNo() == null)) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        requireWholeContent(bound, ids);
-        return duplicate.getShipmentNo();
+        requireWholeContent(items, ids);
+        return current.shipmentNo();
     }
 
     private String create(OrdSubOrder order, String carrier, String waybill, List<OrdItem> rows,
-                          OrdShipment old, Operator operator, String reason) {
-        String no = shipmentNoGen.get();
-        OrdShipment shipment = ShipmentDraftFactory.express(no, order.getStoreOrderNo(), order.getStoreNo(),
-                carrier, waybill);
-        shipment.setTenantNo("MAIN");
-        shipment.setVersion(0L);
-        write.saveShipment(shipment);
-        if (old != null) {
-            write.supersede(old, no, operator, reason);
+                          OrderDispatch old, Operator operator, String reason) {
+        if (read.waybillTaken(carrier, waybill, order.getStoreOrderNo())) {
+            throw BizException.of(ErrorCode.WAYBILL_DUPLICATED);
         }
-        rows.forEach(item -> ShipmentDraftFactory.bind(item, no));
+        String no = shipmentNoGen.get();
+        if (old != null) {
+            write.corrected(old, operator, reason);
+        }
+        rows.forEach(item -> {
+            item.setShipmentNo(no);
+            item.setShippedQty(item.getQty() == null ? 0 : item.getQty());
+        });
         write.bindItems(rows);
         if (!OrdSubOrder.FULFILLING.equals(order.getStatus())) {
             transitions.applyMerchantSub(order, OrdSubOrder.FULFILLING, operator, "商家发货：" + waybill);
         }
-        write.saveLegacyFields(order, carrier, waybill);
+        write.saveExpress(order, carrier, waybill);
         return no;
     }
 

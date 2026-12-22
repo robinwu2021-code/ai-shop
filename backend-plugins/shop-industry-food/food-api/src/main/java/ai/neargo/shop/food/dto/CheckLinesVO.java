@@ -27,8 +27,15 @@ public record CheckLinesVO(String checkNo, long checkVersion, List<CheckLineVO> 
             String courseNo,
             String kitchenStatus,
             Instant orderedAt,
-            List<KitchenTaskVO> tasks) {
+            List<KitchenTaskVO> tasks,
+            /** 选了什么：口味、加料、套餐的菜，下单时的名称；没有或旧单为空数组。 */
+            List<String> options,
+            /** 这道菜的备注。 */
+            String note,
+            /** 所在批次的整单备注。 */
+            String orderNote) {
         public CheckLineVO {
+            options = options == null ? List.of() : List.copyOf(options);
             tasks = tasks == null ? List.of() : List.copyOf(tasks);
         }
     }

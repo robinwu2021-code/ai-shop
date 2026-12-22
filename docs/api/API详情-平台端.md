@@ -7348,110 +7348,6 @@ getJob
 
 ### marketing
 
-#### POST `/ops/campaign/archive`
-
-archiveCampaign
-
-**入参**
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `campaignNo` | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`MerchantCampaign`](#merchantcampaign)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
-| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
-| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
-| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
-| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
-| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
-| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
-| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
-
-
-#### POST `/ops/campaign/toggle`
-
-停用 / 启用商家活动（矩阵 §2.3）
-
-**入参**
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `campaignNo` | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`MerchantCampaign`](#merchantcampaign)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
-| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
-| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
-| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
-| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
-| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
-| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
-| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
-
-
-#### POST `/ops/campaign/unarchive`
-
-unarchiveCampaign
-
-**入参**
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `campaignNo` | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`MerchantCampaign`](#merchantcampaign)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
-| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
-| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
-| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
-| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
-| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
-| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
-| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
-
-
-#### GET `/ops/campaigns`
-
-**商家自建的店铺活动**（平台治理视角）
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`MerchantCampaign`](#merchantcampaign)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
 #### POST `/ops/content-slot/archive`
 
 archiveSlot
@@ -8134,6 +8030,7 @@ _无字段_
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `activityNo` | `string` | 是 | 活动号 |
+| `documentNo` | `string,null` | 否 | 给人看的单号；历史数据可能没有 |
 | `entityNo` | `string` | 是 | 所属商家 |
 | `entityName` | `string` | 是 | 商家名 |
 | `name` | `string` | 是 | 活动名 |
@@ -8149,6 +8046,11 @@ _无字段_
 | `status` | `string` | 是 | 状态 |
 | `endedReason` | `string,null` | 是 | 为什么停的：到期 / 限量用尽 / 预算用尽 / 人工停。商家问「怎么停了」要有答案 |
 | `flags` | `string`\[\] | 是 | 风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见 |
+| `storeNo` | `string,null` | 否 | 只在这家门店生效；空 = 这个商家的全部门店 |
+| `startAt` | `number,null` | 否 | 开始时间（毫秒）。长期、周期活动没有 |
+| `endAt` | `number,null` | 否 | 结束时间（毫秒）。长期、周期活动没有 |
+| `goodsCount` | `number` | 否 | 圈了几件商品；与 `categoryCount` 都是 0 = 全部商品 |
+| `categoryCount` | `number` | 否 | 圈了几个类目；与 `goodsCount` 都是 0 = 全部商品 |
 
 
 #### GET `/ops/promotion/coupons`
@@ -8411,7 +8313,7 @@ getMerchant
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9164,7 +9066,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9232,7 +9134,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9371,7 +9273,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9442,7 +9344,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9478,7 +9380,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -17046,7 +16948,7 @@ SKU 版本行；PUBLISHED 之后只读
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -17086,34 +16988,6 @@ SKU 版本行；PUBLISHED 之后只读
 | `auditedAt` | `number` | 否 | 审核完成时间。待审期间为空 |
 | `onBehalf` | `boolean` | 否 | <b>这张单是运营代填的</b>（三期）。审核台要看到它 —— 资料不是商户自己录的，核验那一步该更仔细。 <p>⚠️ 看到这个标记<b>不等于你审得动</b>：后端还拦「代填的人审自己填的那一张」 （403）。BD 同时持有审核码与代填码，光靠角色配置挡不住，所以分离钉在数据上。 |
 | `agreedAt` | `number` | 否 | 商户本人同意《商家服务协议》的时刻（毫秒）；<b>0 / 空 = 尚未同意</b>。 <p>代填的单子这一栏一律为空 —— 运营不能替商户勾，等他首次登录自己补。 <b>存量单子同样是空的</b>（协议勾选此前从没落过库），所以「空」不等于 「他拒绝了」，也不等于「这是代填单」：要分开看  {@link  onBehalf } 。 |
-
-### MerchantCampaign
-
-**商家自建的店铺活动**（`GET /ops/campaigns` 真正返回的东西）。 <p>平台对它只有治理权：看得见、能停、能归档，**不能建也不能改内容** —— 那是商家自己的经营决定（矩阵 §2.3「平台停券与停活动」）。 <p>字段对齐后端 `CampaignVO`。与  {@link  PlatformSlot }  是两个领域对象， 曾经被一根 HTTP 路径连着，见 `docs/technical/运营端营销列表契约错配.md`。
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动号。跨端唯一，平台治理与商家自己看到的是同一个 |
-| `merchantNo` | `string` | 是 | 所属商家（主体号）。平台视角要按它归堆 |
-| `name` | `string` | 是 | 活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人 |
-| `type` | [`MerchantCampaignType`](#merchantcampaigntype) | 是 | COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种 |
-| `status` | `string` | 是 | RUNNING / ENDED / PAUSED |
-| `startAt` | `number` | 是 | 开始时间（毫秒时间戳） |
-| `endAt` | `number` | 是 | 结束时间（毫秒时间戳） |
-| `goodsNos` | `string`\[\] \| `null` | 否 | 参与的商品号。**列表上只显示条数**，明细进详情看 |
-
-### MerchantCampaignType
-
-商家能建的活动类型。与 shared 的 `CampaignType` 同源（b-app 建的就是它）
-
-枚举取值：
-
-- `COUPON`
-- `FULL_CUT`
-- `FLASH`
-- `BUY_GIFT`
 
 ### MerchantCoverage
 
@@ -17571,6 +17445,7 @@ SKU 版本行；PUBLISHED 之后只读
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `activityNo` | `string` | 是 | 活动号 |
+| `documentNo` | `string,null` | 否 | 给人看的单号；历史数据可能没有 |
 | `entityNo` | `string` | 是 | 所属商家 |
 | `entityName` | `string` | 是 | 商家名 |
 | `name` | `string` | 是 | 活动名 |
@@ -17586,6 +17461,11 @@ SKU 版本行；PUBLISHED 之后只读
 | `status` | `string` | 是 | 状态 |
 | `endedReason` | `string,null` | 是 | 为什么停的：到期 / 限量用尽 / 预算用尽 / 人工停。商家问「怎么停了」要有答案 |
 | `flags` | `string`\[\] | 是 | 风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见 |
+| `storeNo` | `string,null` | 否 | 只在这家门店生效；空 = 这个商家的全部门店 |
+| `startAt` | `number,null` | 否 | 开始时间（毫秒）。长期、周期活动没有 |
+| `endAt` | `number,null` | 否 | 结束时间（毫秒）。长期、周期活动没有 |
+| `goodsCount` | `number` | 否 | 圈了几件商品；与 `categoryCount` 都是 0 = 全部商品 |
+| `categoryCount` | `number` | 否 | 圈了几个类目；与 `goodsCount` 都是 0 = 全部商品 |
 
 ### OpsPromoCoupon
 
@@ -17606,6 +17486,11 @@ SKU 版本行；PUBLISHED 之后只读
 | `maxExposureMinor` | `number,null` | 是 | 最大敞口 = 限量 × 单张优惠。**这一页真正要看的数** —— 不限量时它算不出来 |
 | `status` | `string` | 是 | 状态 |
 | `flags` | `string`\[\] | 是 | 风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见 |
+| `storeNo` | `string,null` | 否 | 只对这家门店生效；空 = 全主体 |
+| `startAt` | `number,null` | 否 | 开始时间（毫秒）；长期活动为空 |
+| `endAt` | `number,null` | 否 | 结束时间（毫秒）；长期活动为空 |
+| `goodsCount` | `number` | 否 | 圈定的商品条数 |
+| `categoryCount` | `number` | 否 | 圈定的类目条数。与 `goodsCount` 都为 0 = 不限商品 |
 
 ### Order
 
