@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 public class MemberScopeServiceImpl implements MemberScopeService {
  private final MemberScopeRepository db;private final MemberOperatingScopePort organizations;private final MemberIdentityFactsPort identities;
  public MemberScopeServiceImpl(MemberScopeRepository db,MemberOperatingScopePort organizations,MemberIdentityFactsPort identities){this.db=db;this.organizations=organizations;this.identities=identities;}
+ public boolean available(){return db.scopeTablesPresent();}
  public MemberOperatingScopePort.Scope scope(String tenant,String entity,String store){var scope=organizations.resolve(tenant,entity,store);if(scope==null||!tenant.equals(scope.tenantNo())||!entity.equals(scope.entityNo())||!store.equals(scope.storeNo())||!Set.of("BRAND","STORE").contains(scope.scopeType()))throw BizException.of(ErrorCode.NOT_FOUND);return scope;}
  public MemberIdentityFactsPort.Identity identity(String tenant,String customer){var id=identities.find(tenant,customer).orElseThrow(()->BizException.of(ErrorCode.NOT_FOUND));if(!id.consistent()||!customer.equals(id.customerNo()))throw BizException.of(ErrorCode.CONFLICT);return id;}
  public MemberScopeModels.ScopeMember enroll(String tenant,String entity,String store,String customer,String actor,String remark){
