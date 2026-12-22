@@ -64,6 +64,12 @@ public interface StoreOrderService {
     StoreSaleView cancel(Scope scope, String storeOrderNo, String reason);
 
     /**
+     * 行业取消自己没付款的单：门店销售单同 {@link #cancel}；到店服务的先付单连合并支付单一起关，券、活动名额照超时关单归还。
+     * 已取消的原样返回，已付、收过一部分、收款进行中的拒绝。
+     */
+    StoreSaleView cancelForIndustry(Scope scope, String storeOrderNo, String reason);
+
+    /**
      * @param mayReprice     操作人有 {@code biz:order:reprice}：SKU 行可按不同于商品价的成交价卖
      * @param mayOverrideTax 操作人有 {@code biz:invoice:tax-override}：可选零税率 / 免税
      */

@@ -16,7 +16,7 @@ import ai.neargo.shop.trade.entity.OrdOfflineRecord;
  */
 public interface StoreOrderSettlementService {
 
-    /** 餐饮先付单当面收齐时合并支付单的交易号前缀（餐饮点餐 M9 步骤 7c）：后面接门店订单号；线上付款结果见到它就把线上那笔记晚到 */
+    /** 行业先付单当面收齐时合并支付单的交易号前缀（餐饮点餐 M9 步骤 7c）：后面接门店订单号；线上付款结果见到它就把线上那笔记晚到 */
     String COUNTER_TRADE_PREFIX = "COUNTER:";
 
     /**
@@ -80,6 +80,16 @@ public interface StoreOrderSettlementService {
      * @return 这次真的记了（重放回 false）
      */
     boolean recordOrderRefund(OrderRefund refund);
+
+    /**
+     * 执行方的退款号是后来才记到计划上的（成功事件比应答先到）：把流水已记的几笔收掉，按行退的份数随之记上。锁门店订单，可重复调用。
+     */
+    void closeRefund(String storeOrderNo);
+
+    /**
+     * 行业先付单先锁合并支付单。要接着锁门店订单并收款的都先调它：与付清、超时关单同序，不互等。须在事务内调用；不是先付单什么都不做。
+     */
+    void lockPayGroup(String storeOrderNo);
 
     /**
      * 订单改造 C8：收款单（出码、付款链接）的退款成功结果（near-pay 事件或回查）。找不到那笔收款挂在哪张门店订单上回 false。

@@ -17,11 +17,13 @@ class RegisterProductTest {
                 null, 50L, "23456", null, null);
         var item = mock(GoodsVO.class);
         when(item.skus()).thenReturn(List.of(sku, standard));
+        when(item.type()).thenReturn("SERVICE");
         var result = BizRegisterController.RegisterProduct.from(item);
+        assertThat(result.type()).isEqualTo("SERVICE");
         assertThat(result.skus().getFirst().price()).isEqualTo(125L);
         assertThat(result.skus().get(1).price()).isEqualTo(200L);
         assertThat(result.getClass().getRecordComponents()).extracting(java.lang.reflect.RecordComponent::getName)
-                .containsExactly("goodsNo", "title", "cover", "skus");
+                .containsExactly("goodsNo", "title", "cover", "skus", "type");
         assertThat(result.skus().getFirst().getClass().getRecordComponents())
                 .extracting(java.lang.reflect.RecordComponent::getName)
                 .containsExactly("skuNo", "optionValues", "barcode", "price", "stock");

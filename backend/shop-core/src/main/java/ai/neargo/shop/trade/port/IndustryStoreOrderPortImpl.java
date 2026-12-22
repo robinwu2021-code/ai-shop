@@ -44,7 +44,7 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
 
     @Override
     public View cancel(String entityNo, String storeNo, String operatorNo, String storeOrderNo, String reason) {
-        return view(orders.cancel(scope(entityNo, storeNo, operatorNo), storeOrderNo, reason));
+        return view(orders.cancelForIndustry(scope(entityNo, storeNo, operatorNo), storeOrderNo, reason));
     }
 
     private static StoreOrderService.Scope scope(String entity, String store, String operator) {
