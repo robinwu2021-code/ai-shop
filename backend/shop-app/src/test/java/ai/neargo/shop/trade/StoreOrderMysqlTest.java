@@ -3491,6 +3491,10 @@ class StoreOrderMysqlTest {
             var jdbc = new JdbcTemplate(new DriverManagerDataSource(Db.URL, Db.USER, Db.PASS));
             jdbc.execute("DROP DATABASE " + Db.SCHEMA);
             jdbc.execute("DROP DATABASE IF EXISTS " + Db.SCHEMA + "_platform");
+            // 同包的退款退库测试沿用这套建库：删库后清掉句柄，下一个测试类重新建
+            Db.ds = null;
+            Db.platform = null;
+            Db.created = false;
         }
     }
 

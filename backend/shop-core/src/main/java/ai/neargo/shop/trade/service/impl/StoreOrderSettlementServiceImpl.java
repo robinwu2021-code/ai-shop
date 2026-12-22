@@ -478,7 +478,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 }
             }
             if (qty.isEmpty()) return;
-            stock.restore("SRF" + sub.getStoreOrderNo(), qty.entrySet().stream()
+            stock.restoreSale("SRF" + sub.getStoreOrderNo(), sub.getStoreOrderNo(), qty.entrySet().stream()
                     .map(e -> new StockPort.SkuQty(e.getKey(), e.getValue(), sub.getStoreNo())).toList());
         } catch (RuntimeException e) {
             log.warn("[store-order] {} 已退完，归还库存失败，待人工：{}", sub.getStoreOrderNo(), e.toString());
