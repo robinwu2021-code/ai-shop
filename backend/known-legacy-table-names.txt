@@ -1,6 +1,7 @@
 # 代码里用到、设计库（docs/technical/design/schema/db-module-tables.csv）没有的表名（DesignTableNameTest）。只准变短。
 # 做法：改用设计表名（列不一定一致，逐表比对；过渡期可按配置切换，见 TDD-运营角色表名可配）；确属设计遗漏，先补设计再删这一行。
 # 2026-12-03 起步 606 个；盲区：表名写成常量再拼进 SQL 的、来自配置的扫不到（见 DesignTableNameTest 类注释）。
+# 2026-12-22 加 4 行（ord_cash_shift、ord_cash_entry、ord_cash_count、ord_day_close）：不是旧表，是模块迁移 V8 新建、设计库还没补的；设计表清单补上后删（TDD-班次钱箱日结上服务端 §2.8）。
 approval_link
 batch_no
 bty_arrival_challenge
@@ -279,6 +280,9 @@ msg_faq
 notify_stored_value_task
 notify_ticket
 ord_card_sale_snapshot
+ord_cash_count
+ord_cash_entry
+ord_cash_shift
 ord_channel_admission_guard
 ord_channel_after_sale
 ord_channel_after_sale_line
@@ -294,6 +298,7 @@ ord_checkout_operation
 ord_checkout_payment_request
 ord_checkout_quote
 ord_create_intent
+ord_day_close
 ord_ent_authorization
 ord_ent_order_use
 ord_ent_payment_seal

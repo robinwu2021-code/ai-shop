@@ -34251,6 +34251,12 @@
           "ar": "لا يمكن استخدام قسائم المنصة مع الدفع غير المتصل"
         },
         {
+          "key": "err.day_close.shift_open",
+          "zh-CN": "还有没交的班，先交班再日结",
+          "en": "Some shifts are still open. Close them before the day-end close.",
+          "ar": "ما زالت هناك ورديات لم تُسلَّم. سلّمها قبل إقفال اليوم."
+        },
+        {
           "key": "err.device.offline_orders_pending",
           "zh-CN": "本机还有未上传的离线单，请先上传再切换门店。",
           "en": "This device still has offline orders that have not been uploaded. Upload them before switching stores.",
@@ -35689,6 +35695,18 @@
           "zh-CN": "该提现单当前状态不允许此操作，请刷新后重试",
           "en": "This withdrawal cannot be handled in its current state — refresh and retry",
           "ar": "لا يمكن تنفيذ هذا الإجراء على طلب السحب في حالته الحالية، يرجى التحديث وإعادة المحاولة"
+        },
+        {
+          "key": "err.shift.already_open",
+          "zh-CN": "你或这台收银机还有没交的班，先交班再开班",
+          "en": "You or this register still have an open shift. Close it before opening a new one.",
+          "ar": "لديك أو لدى هذا الجهاز وردية لم تُسلَّم بعد. سلّمها قبل فتح وردية جديدة."
+        },
+        {
+          "key": "err.shift.day_closed",
+          "zh-CN": "今天已经日结，不能再开班",
+          "en": "Today has already been closed out, so a new shift cannot be opened.",
+          "ar": "تم إقفال هذا اليوم، ولا يمكن فتح وردية جديدة."
         },
         {
           "key": "err.sms.verification_disabled",
@@ -39105,6 +39123,41 @@
         "name": "OFFLINE_RECORD",
         "value": "OFR",
         "zh": "App 外收款记录（ord_offline_record）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "CASH_SHIFT",
+        "value": "CSH",
+        "zh": "收银班次（ord_cash_shift.shift_no，TDD-班次钱箱日结上服务端）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "CASH_ENTRY",
+        "value": "CSE",
+        "zh": "钱箱流水（ord_cash_entry.entry_no）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "CASH_COUNT",
+        "value": "CSC",
+        "zh": "现金清点单（ord_cash_count.count_no）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "DAY_CLOSE",
+        "value": "DCL",
+        "zh": "日结单（ord_day_close.close_no）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "BUSINESS_DAY",
+        "value": "BDY",
+        "zh": "营业日（ord_business_day.day_no）",
         "module": "shop-base"
       },
       {
@@ -45373,6 +45426,153 @@
         "module": "shop-core"
       },
       {
+        "host": "ShiftStatus",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "当班中",
+        "module": "shop-core"
+      },
+      {
+        "host": "ShiftStatus",
+        "name": "CLOSED",
+        "value": "CLOSED",
+        "zh": "已交班",
+        "module": "shop-core"
+      },
+      {
+        "host": "DayStatus",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "营业中",
+        "module": "shop-core"
+      },
+      {
+        "host": "DayStatus",
+        "name": "CLOSED",
+        "value": "CLOSED",
+        "zh": "已日结",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "OPENING",
+        "value": "OPENING",
+        "zh": "备用金：开班时一笔",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "PAY_IN",
+        "value": "PAY_IN",
+        "zh": "存入",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "PAY_OUT",
+        "value": "PAY_OUT",
+        "zh": "取出",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "OVER",
+        "value": "OVER",
+        "zh": "清点长款：实点比应有多",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "SHORT",
+        "value": "SHORT",
+        "zh": "清点短款：实点比应有少",
+        "module": "shop-core"
+      },
+      {
+        "host": "CountPurpose",
+        "name": "SPOT",
+        "value": "SPOT",
+        "zh": "班中点钞：只留记录，不动账",
+        "module": "shop-core"
+      },
+      {
+        "host": "CountPurpose",
+        "name": "CLOSE",
+        "value": "CLOSE",
+        "zh": "交班清点",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "CHANGE_FUND",
+        "value": "CHANGE_FUND",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "OWNER_DEPOSIT",
+        "value": "OWNER_DEPOSIT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "BANK_DEPOSIT",
+        "value": "BANK_DEPOSIT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "EXPENSE",
+        "value": "EXPENSE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "WITHDRAW",
+        "value": "WITHDRAW",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "OTHER",
+        "value": "OTHER",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Payment",
+        "name": "CASH",
+        "value": "CASH",
+        "zh": "method：现金",
+        "module": "shop-core"
+      },
+      {
+        "host": "Payment",
+        "name": "CONFIRMED",
+        "value": "CONFIRMED",
+        "zh": "status：已收",
+        "module": "shop-core"
+      },
+      {
+        "host": "Payment",
+        "name": "REVERSED",
+        "value": "REVERSED",
+        "zh": "status：已冲正（钱当时进过钱箱，退出去的是另一行负数）",
+        "module": "shop-core"
+      },
+      {
+        "host": "CashShiftCodes",
+        "name": "NATURAL_DAY_POLICY",
+        "value": "NATURAL",
+        "zh": "ord_business_day.policy_no：零售没有切日规则，按门店时区的自然日。",
+        "module": "shop-core"
+      },
+      {
         "host": "CollectionEntry",
         "name": "TERMINAL_READER",
         "value": "TERMINAL_READER",
@@ -48038,7 +48238,10 @@
           "BEAUTY_SOURCE_CUSTOMER_REQUIRED",
           "BEAUTY_DEPENDENCY_UNAVAILABLE",
           "BEAUTY_IDENTITY_REQUIRED",
-          "FOOD_RETURN_PENDING"
+          "FOOD_RETURN_PENDING",
+          "SHIFT_ALREADY_OPEN",
+          "SHIFT_DAY_CLOSED",
+          "DAY_CLOSE_SHIFT_OPEN"
         ],
         "zh": "错误码（分段见 docs/api/响应格式规范.md §3，与本枚举的同步有守卫测试锁住）。",
         "module": "shop-base"
@@ -48520,6 +48723,29 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "LocalPrintOutcome",
+        "values": [
+          "RECORDED",
+          "TRACE_ONLY",
+          "IN_FLIGHT",
+          "NO_JOB",
+          "REPLAYED"
+        ],
+        "zh": "本机打印回报在服务端的落点（TDD-零售小票并入打印任务 §2.5）。",
+        "module": "print"
+      },
+      {
+        "name": "LocalPrintReason",
+        "values": [
+          "OFFLINE",
+          "CLAIM_TIMEOUT",
+          "NO_JOB",
+          "PRINTER_FAULT"
+        ],
+        "zh": "收银机为什么没等服务端任务、自己在本机打了这张票（TDD-零售小票并入打印任务 §2.5）。",
+        "module": "print"
       },
       {
         "name": "LoginEvent",
@@ -49182,7 +49408,8 @@
           "NONE",
           "DEVICE_CONFIRMED",
           "PROVIDER_CONFIRMED",
-          "MANUAL_CONFIRMED"
+          "MANUAL_CONFIRMED",
+          "LOCAL_FALLBACK"
         ],
         "zh": "",
         "module": "print"
@@ -60072,6 +60299,14 @@
       "type": "String",
       "value": "\"taxType\"",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Reason",
+      "name": "PATTERN",
+      "type": "String",
+      "value": "\"CHANGE_FUND|OWNER_DEPOSIT|BANK_DEPOSIT|EXPENSE|WITHDRAW|OTHER\"",
+      "zh": "入口校验用的写法",
       "module": "shop-core"
     },
     {

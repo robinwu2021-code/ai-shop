@@ -1925,10 +1925,11 @@
 营销活动	B端	GET	/biz/platform-activity/{activityNo}	GET	/biz/platform-activity/detail	activityNo	查询串	已上线（网关别名）		BizPlatformActivityController#detail	mch_entity, pmt_activity, pmt_activity_scope, pmt_enrollment, pmt_enrollment_goods, rvw_review
 营销活动	B端	POST	/biz/platform-activity/{activityNo}/enrollment	POST	/biz/platform-activity/enrollment	activityNo	body	已上线（网关别名）		BizPlatformActivityController#enroll	mch_entity, pmt_activity, pmt_activity_scope, pmt_enrollment, pmt_enrollment_goods, prd_sku, rvw_review
 营销活动	B端	POST	/biz/platform-activity/{activityNo}/withdraw	POST	/biz/platform-activity/withdraw	activityNo	body	已上线（网关别名）		BizPlatformActivityController#withdraw	mch_entity, pmt_activity_scope, pmt_enrollment, pmt_enrollment_goods, rvw_review
-营销活动	B端	GET	/biz/unified-activities	GET	/biz/unified-activities			不变		BizVersionedActivityController#find	
-营销活动	B端	POST	/biz/unified-activities	POST	/biz/unified-activities			不变		BizVersionedActivityController#saveDraft	mbr_segment, mch_entity, mch_store, pmt_activity, pmt_preset_template, prd_category, prd_goods
-营销活动	B端	GET	/biz/unified-activity	GET	/biz/unified-activity			不变		BizVersionedActivityController#get	
+营销活动	B端	GET	/biz/unified-activity/get	GET	/biz/unified-activity/get			不变		BizVersionedActivityController#get	
+营销活动	B端	GET	/biz/unified-activity/list	GET	/biz/unified-activity/list			不变		BizVersionedActivityController#find	
+营销活动	B端	POST	/biz/unified-activity/publish	POST	/biz/unified-activity/publish			不变		BizVersionedActivityController#publishDraft	mbr_segment, mch_entity, mch_store, pmt_activity, pmt_activity_scope, pmt_activity_version, pmt_preset_template, pmt_quota, pmt_recharge_tier, prd_category, prd_goods
 营销活动	B端	POST	/biz/unified-activity/status/update	POST	/biz/unified-activity/status/update			不变		BizVersionedActivityController#updateStatus	mbr_segment, mch_entity, mch_store, pmt_activity, pmt_activity_scope, pmt_activity_version, pmt_preset_template, pmt_quota, pmt_recharge_tier, prd_category, prd_goods
+营销活动	B端	POST	/biz/unified-activity/update	POST	/biz/unified-activity/update			不变		BizVersionedActivityController#saveDraft	mbr_segment, mch_entity, mch_store, pmt_activity, pmt_preset_template, prd_category, prd_goods
 营销活动	内部	POST	/internal/core/promotion/brand-coupons/audience	POST	/internal/core/promotion/brand-coupons/audience			外部契约，不改		InternalEntitlementFactsEndpoint#brandCouponAudience	
 营销活动	内部	POST	/internal/core/promotion/brand-coupons/template-validation	POST	/internal/core/promotion/brand-coupons/template-validation			外部契约，不改		InternalEntitlementFactsEndpoint#validateBrandCouponTemplate	
 营销活动	内部	POST	/internal/core/promotion/brand-coupons/use-validation	POST	/internal/core/promotion/brand-coupons/use-validation			外部契约，不改		InternalEntitlementFactsEndpoint#validateBrandCouponUse	
@@ -2123,6 +2124,10 @@
 打印与设备	B端	POST	/biz/print/templates/{templateNo}/versions	POST	/biz/print/template/versions	templateNo	body	已上线（网关别名）		BizPrintTemplateController#createTemplateVersion	prn_template_catalog, sys_audit_log, sys_idempotent
 打印与设备	B端	GET	/biz/print/templates	GET	/biz/print/templates			不变		BizPrintTemplateController#listTemplates	prn_template_catalog
 打印与设备	B端	POST	/biz/print/templates	POST	/biz/print/templates			不变		BizPrintTemplateController#createTemplate	prn_template_catalog, sys_audit_log, sys_idempotent
+打印与设备	B端	GET	/biz/print/ticket/list	GET	/biz/print/ticket/list			不变		BizPrintTicketController#list	prn_job, prn_request
+打印与设备	B端	POST	/biz/print/ticket/local/report	POST	/biz/print/ticket/local/report			不变		BizPrintTicketController#reportLocalPrint	prn_attempt, prn_job, prn_printer, prn_request, sys_audit_log, sys_idempotent, sys_outbox
+打印与设备	B端	POST	/biz/print/ticket/print	POST	/biz/print/ticket/print			不变		BizPrintTicketController#print	file_export, prn_job, prn_printer, prn_request, prn_route_catalog, prn_scene_policy, prn_template_catalog, sys_audit_log, sys_idempotent, sys_outbox
+打印与设备	B端	POST	/biz/print/ticket/reprint	POST	/biz/print/ticket/reprint			不变		BizPrintTicketController#reprint	prn_job, prn_printer, prn_request, sys_audit_log, sys_idempotent
 打印与设备	callbacks	POST	/callbacks/print/{adapterCode}/{accountRef}	POST	/callbacks/print/{adapterCode}/{accountRef}			外部契约，不改		PrintVendorCallbackController#callback	prn_attempt, prn_job
 打印与设备	device	GET	/device/print/v1/attempts/{attemptNo}	GET	/device/print/v1/attempts/{attemptNo}			外部契约，不改		DevicePrintController#getAttempt	prn_agent, prn_attempt, prn_job, prn_printer
 打印与设备	device	POST	/device/print/v1/attempts/{attemptNo}/result	POST	/device/print/v1/attempts/{attemptNo}/result			外部契约，不改		DevicePrintController#reportResult	prn_agent, prn_attempt, prn_job, prn_printer
@@ -2694,6 +2699,17 @@ AI	内部	POST	/internal/ai/v1/session/verify	POST	/internal/ai/v1/session/verif
 系统	运营端	GET	/ops/menu	GET	/ops/menu			不变		OpsPermConfigController#menu	sys_function, sys_function_point, sys_role_member, sys_role_point
 系统	运营端	GET	/ops/scene-channel	GET	/ops/scene-channel			不变		OpsNotifyController#sceneChannels	notify_scene_channel
 系统	运营端	POST	/ops/scene-channel/{scene}/{audience}/{channel}	POST	/ops/scene-channel	scene、audience、channel	body	已上线（网关别名）		OpsNotifyController#setSceneChannel	notify_scene_channel, sys_audit_log
+其他	B端	POST	/biz/cash-count/create	POST	/biz/cash-count/create			不变		BizCashShiftController#count	mch_entity, ord_cash_count
+其他	B端	POST	/biz/cash-entry/create	POST	/biz/cash-entry/create			不变		BizCashShiftController#record	mch_entity, ord_cash_entry
+其他	B端	GET	/biz/cash-entry/list	GET	/biz/cash-entry/list			不变		BizCashShiftController#entries	mch_entity
+其他	B端	POST	/biz/cash-shift/close	POST	/biz/cash-shift/close			不变		BizCashShiftController#close	mch_entity, ord_cash_count, ord_cash_entry, ord_cash_shift, ord_payment
+其他	B端	GET	/biz/cash-shift/current	GET	/biz/cash-shift/current			不变		BizCashShiftController#current	mch_entity, ord_cash_count
+其他	B端	GET	/biz/cash-shift/get	GET	/biz/cash-shift/get			不变		BizCashShiftController#get	mch_entity, ord_cash_count
+其他	B端	GET	/biz/cash-shift/list	GET	/biz/cash-shift/list			不变		BizCashShiftController#list	mch_entity, ord_cash_count
+其他	B端	POST	/biz/cash-shift/open	POST	/biz/cash-shift/open			不变		BizCashShiftController#open	mch_entity, ord_cash_count, ord_cash_entry, ord_cash_shift
+其他	B端	POST	/biz/day-close/create	POST	/biz/day-close/create			不变		BizDayCloseController#close	mch_entity, ord_business_day, ord_cash_count, ord_cash_shift, ord_day_close, ord_payment
+其他	B端	GET	/biz/day-close/get	GET	/biz/day-close/get			不变		BizDayCloseController#get	mch_entity, ord_cash_count, ord_cash_shift
+其他	B端	GET	/biz/day-close/list	GET	/biz/day-close/list			不变		BizDayCloseController#list	mch_entity
 其他	B端	DELETE	/biz/devices/current	DELETE	/biz/devices/current			不变		BizDeviceController#unbind	cmt_pickup_point, mch_account, mch_device_binding, mch_entity, mch_store
 其他	B端	POST	/biz/devices/current/delete	POST	/biz/devices/current/delete			不变		BizDeviceController#delete	cmt_pickup_point, mch_account, mch_device_binding, mch_entity, mch_store
 其他	B端	POST	/biz/number/segment/allocate	POST	/biz/number/segment/allocate			不变	SYS-SYNC	BizNumberSegmentController#allocate	
