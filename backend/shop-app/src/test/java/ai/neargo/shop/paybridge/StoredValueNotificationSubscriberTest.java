@@ -5,6 +5,7 @@ import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.notify.StoredValueNotificationService;
 import ai.neargo.shop.payclient.StoredValueConsumerQueryAppService;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementUsed;
+import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueCredited;
 import ai.neargo.shop.spi.storedvalue.StoredValueConsumerViews.NotificationFact;
 import java.time.Instant;
 import java.util.Map;
@@ -16,6 +17,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class StoredValueNotificationSubscriberTest {
@@ -69,5 +71,16 @@ class StoredValueNotificationSubscriberTest {
         assertThatThrownBy(() -> consumer.consume(row("STORED_VALUE")))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(tasks, never()).enqueue(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void unregisteredCustomerCreditDoesNotInventAConsumerInboxRecipient() {
+        var event = new StoredValueCredited("E1", "R1", "A1", null, "M1", "S1", 100, 120, "CNY", 1000, "PERSON1");
+        var row = new SysOutbox();
+        row.setEventNo(event.eventNo());
+        row.setEventType(event.eventType());
+        row.setPayload(json.writeValueAsString(event));
+        consumer.consume(row);
+        verifyNoInteractions(messages);
     }
 }

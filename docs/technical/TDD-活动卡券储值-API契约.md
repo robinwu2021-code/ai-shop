@@ -386,7 +386,7 @@ C03/C04/C06及活动详情沿原URL，以`model=unified`选择新Handler；缺�
 
 core内部POST `/internal/core/promotion/participation/{reserve,confirm,release,query}`使用ActivityParticipationInternal共享DTO和X-Internal-Token；未配置或错误token拒绝。context不是业务凭据，reserve核验来源拥有者事实，confirm/release核验可信终态、同租户及完整原命令绑定。未接pay来源提供者明确不可用；UNKNOWN不按TTL释放。此为JB-041的core子集，不代表pay远程协议已完成。
 
-GET `/biz/marketing-summary?from=ISO-UTC&to=ISO-UTC&storeNo=...`返回币种分组及ORDER优惠额/事件数，最长366天，按可信员工门店过滤；可选 activityNo 同时限定订单及 Pay 投影事件。旧`/biz/marketing/summary`保留，不把缺币种历史金额混合统计。C端账单/核销与pay业务接口留在第二阶段。
+GET `/biz/marketing-summary?from=ISO-UTC&to=ISO-UTC&storeNo=...`返回币种分组及ORDER优惠额/事件数，最长366天，按可信员工门店过滤；可选 activityNo 限定单个活动。2026-12-22 起全部从使用记录实时算，`metrics` 只有 ORDER_DISCOUNT、COUPON_DISCOUNT、RIGHTS_USED，见 [TDD-会员营销通用能力-权益接口下线](TDD-会员营销通用能力-权益接口下线.md)。旧`/biz/marketing/summary`保留，不把缺币种历史金额混合统计。C端账单/核销与pay业务接口留在第二阶段。
 
 46项预置目录展示真实readiness与missingCapabilities；统一可执行预置仅AP009/AP010、MAIN/CNY固定CUT。其他预置返回PRESET_EXECUTOR等诊断；仅开部署开关或目录行不能绕过执行器校验。服务端资格证据核验商家、行业、门店，冻结人群条件与规则随已发布版本读取。
 
@@ -786,9 +786,9 @@ O06明确沿既有两类日志：当前INAPP消息查GET `/ops/inapp-messages`�
 
 C10继续复用ActivityMarketingSummaryService，Metric细化为effectKind,currency?,amountMinor?,eventCount,units?；旧ORDER_DISCOUNT四字段构造保留兼容。RECHARGE记录实际实收事件，CREDITED记录到账总额，CONSUMED记录储值消费，COUPON_ISSUED/RIGHTS_USED记录数量，COUPON_DISCOUNT/COUPON_RESTORED记录优惠兑现/受限回补。不同阶段不相加为收益，数量不冒充金额；同一消费跨多个活动分配时，金额按真实批次贡献归因，商家汇总eventCount按源事件去重。
 
-新增内部EntitlementMarketingFactsPort.usage(context,entityNo,usageNo,afterActivityNo,limit)，经token保护POST `/internal/pay/entitlement/marketing/usage-effects`。limit1–100，UsageEffects返回租户/使用号/用户/主体/门店/资产种类及号/币种/原消费金额或次数/发生时间、Attribution(activityNo,amountMinor?,units?)列表和nextCursor。储值按已提交voucher→entry→lot→recharge.activityNo分组，不按最后充值猜测，分币种且全归因金额须等于真实消费；权益按原实例grant冻结的活动permit归因，无活动来源的直接售卡/定向权益不伪造活动归属。不回传本金/赠金、命令、授权、凭证。
+（2026-12-22 已下线，仅留作记录）新增内部EntitlementMarketingFactsPort.usage(context,entityNo,usageNo,afterActivityNo,limit)，经token保护POST `/internal/pay/entitlement/marketing/usage-effects`。limit1–100，UsageEffects返回租户/使用号/用户/主体/门店/资产种类及号/币种/原消费金额或次数/发生时间、Attribution(activityNo,amountMinor?,units?)列表和nextCursor。储值按已提交voucher→entry→lot→recharge.activityNo分组，不按最后充值猜测，分币种且全归因金额须等于真实消费；权益按原实例grant冻结的活动permit归因，无活动来源的直接售卡/定向权益不伪造活动归属。不回传本金/赠金、命令、授权、凭证。
 
-app投影订阅者只处理提交后的Received/Credited/Granted/Used/Reversed事实；发放/充值先匹配core原冻结计划，使用先匹配pay原账本安全事实。远程事实查询在core写事务之外，每个活动完整贡献幂等落pmt_effect_projection；重投/乱序不重计、不改财务。统计侧不能重放收款、发放或核销命令。core校验活动主体归属，允许已结束活动与历史门店事实，不用当前活动运行状态改写历史。
+（2026-12-22 已下线，仅留作记录）app投影订阅者只处理提交后的Received/Credited/Granted/Used/Reversed事实；发放/充值先匹配core原冻结计划，使用先匹配pay原账本安全事实。远程事实查询在core写事务之外，每个活动完整贡献幂等落pmt_effect_projection；重投/乱序不重计、不改财务。统计侧不能重放收款、发放或核销命令。core校验活动主体归属，允许已结束活动与历史门店事实，不用当前活动运行状态改写历史。
 
 
 ### N10精确owner登记基础（2026-10-19）

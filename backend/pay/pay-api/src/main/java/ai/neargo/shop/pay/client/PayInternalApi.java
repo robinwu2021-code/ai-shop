@@ -10,7 +10,6 @@ import ai.neargo.shop.spi.storedvalue.StoredValueConsumerViews;
 import ai.neargo.shop.pay.entitlement.dto.LifecycleViews.ReminderPage;
 
 import ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.OwnerRef;
-import ai.neargo.shop.spi.entitlement.EntitlementMarketingFactsPort.UsageEffects;
 import ai.neargo.shop.spi.storedvalue.StoredValueCapabilityPort.Status;
 import ai.neargo.shop.pay.entitlement.dto.LifecycleViews.ExpireResult;
 
@@ -320,8 +319,6 @@ public interface PayInternalApi {
     Status storedValueCapabilities(@RequestBody PayStoredValueRequests.Capabilities request);
     @PostExchange(PayInternalPaths.LIFECYCLE_EXPIRE)
     ExpireResult entitlementExpire(@RequestBody PayLifecycleRequests.Expire request);
-    @PostExchange(PayInternalPaths.MARKETING_USAGE)
-    UsageEffects marketingUsage(@RequestBody PayMarketingRequests.Usage request);
     @PostExchange(PayInternalPaths.OWNER_RESOLVE)
     OwnerRef entitlementOwnerResolve(@RequestBody PayOwnerRequests.Resolve request);
     @PostExchange(PayInternalPaths.ENT_PRICING_CAPABILITIES)
