@@ -276,6 +276,11 @@ class BizEndpointPermTest {
                     put("/biz/print/printers/{printerNo}/status-changes", BizPerms.PRINT_DEVICE);
                     put("/biz/print/printers/{printerNo}/test-jobs", BizPerms.PRINT_DEVICE);
                     put("/biz/print/reprints", BizPerms.PRINT_REPRINT);
+                    // 零售小票并入打印任务（TDD-零售小票并入打印任务 §2）
+                    put("/biz/print/ticket/list", BizPerms.PRINT_READ);
+                    put("/biz/print/ticket/print", BizPerms.PRINT_SUBMIT);
+                    put("/biz/print/ticket/reprint", BizPerms.PRINT_REPRINT);
+                    put("/biz/print/ticket/local/report", BizPerms.PRINT_SUBMIT);
                     put("/biz/print/requests", BizPerms.PRINT_READ);
                     put("/biz/print/requests/{requestNo}", BizPerms.PRINT_READ);
                     put(
