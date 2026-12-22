@@ -3,10 +3,12 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.marketing.group.GroupRequestService;
 import ai.neargo.shop.promotion.dto.PeriodVOs.Decision;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodDetailVO;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodVO;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PurchaseLineVO;
+import ai.neargo.shop.promotion.service.GroupService;
 import ai.neargo.shop.promotion.service.MarketingSummaryService;
 import ai.neargo.shop.promotion.service.MarketingSummaryService.SummaryVO;
 import ai.neargo.shop.promotion.service.PeriodService;
@@ -32,13 +34,15 @@ public class BizPeriodController {
 
     private final PeriodService periodService;
     private final MarketingSummaryService summaryService;
-    private final ai.neargo.shop.marketing.group.GroupService groupService;
+    private final GroupService groupService;
+    private final GroupRequestService requestService;
 
     public BizPeriodController(PeriodService periodService, MarketingSummaryService summaryService,
-                               ai.neargo.shop.marketing.group.GroupService groupService) {
+                               GroupService groupService, GroupRequestService requestService) {
         this.periodService = periodService;
         this.summaryService = summaryService;
         this.groupService = groupService;
+        this.requestService = requestService;
     }
 
     /** 营销入口的一屏数字（s01）。集单排在团前，需处理的项由端上标黄 */
@@ -48,7 +52,7 @@ public class BizPeriodController {
         String entityNo = BizContext.requireMerchantNo();
         int groupsShort = (int) groupService.merchantGroups(entityNo).stream()
                 .filter(g -> "OPEN".equals(g.status())).count();
-        return summaryService.summary(entityNo).withGroups(groupsShort, groupService.quotableCount(entityNo));
+        return summaryService.summary(entityNo).withGroups(groupsShort, requestService.quotableCount(entityNo));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")

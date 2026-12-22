@@ -3,11 +3,10 @@ package ai.neargo.shop.marketing.visit.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.marketing.attribution.entity.MktAttributionLog;
-import ai.neargo.shop.marketing.attribution.mapper.AttributionMappers.AttributionLogMapper;
 import ai.neargo.shop.marketing.visit.StoreVisitService;
 import ai.neargo.shop.marketing.visit.entity.MktStoreVisit;
 import ai.neargo.shop.marketing.visit.mapper.VisitMappers.StoreVisitMapper;
+import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.slf4j.Logger;
@@ -17,10 +16,10 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * 获客漏斗：一次 group by 出扫码，一次 group by 出后三段，再按主体拼起来。
@@ -40,13 +39,13 @@ public class StoreVisitServiceImpl implements StoreVisitService {
     private static final Logger log = LoggerFactory.getLogger(StoreVisitServiceImpl.class);
 
     private final StoreVisitMapper visitMapper;
-    private final AttributionLogMapper logMapper;
+    private final AttributionPort attributionPort;
     private final MerchantQueryPort merchantPort;
 
-    public StoreVisitServiceImpl(StoreVisitMapper visitMapper, AttributionLogMapper logMapper,
+    public StoreVisitServiceImpl(StoreVisitMapper visitMapper, AttributionPort attributionPort,
                                  MerchantQueryPort merchantPort) {
         this.visitMapper = visitMapper;
-        this.logMapper = logMapper;
+        this.attributionPort = attributionPort;
         this.merchantPort = merchantPort;
     }
 
@@ -97,7 +96,7 @@ public class StoreVisitServiceImpl implements StoreVisitService {
          * 与旧码本身的去向、与店铺码页的扫码数完全一致。丢掉它们的话，
          * 老商家的获客数会在升级当天归零：数字不见了比数字归错店更难解释。
          */
-        Set<String> entityNos = new java.util.LinkedHashSet<>();
+        Set<String> entityNos = new LinkedHashSet<>();
         for (Grp g : scanGrps) {
             entityNos.add(g.entityNo());
         }
@@ -131,7 +130,7 @@ public class StoreVisitServiceImpl implements StoreVisitService {
             acc[2] += g.metrics()[2];
         }
 
-        Set<String> keys = new java.util.LinkedHashSet<>(scans.keySet());
+        Set<String> keys = new LinkedHashSet<>(scans.keySet());
         keys.addAll(funnels.keySet());
         Map<String, MerchantQueryPort.MerchantBrief> briefs = merchantPort.findAll(entityNos);
         Map<String, String> storeNames = merchantPort.storeNames(keys);
@@ -251,29 +250,14 @@ public class StoreVisitServiceImpl implements StoreVisitService {
     /**
      * entityNo -> [enter, register, firstOrder]，全部来自归因留痕。
      *
-     * <p>只算 {@code source=STORE_CODE}：获客看板问的是「店铺码带来了什么」，
+     * <p>只算店铺码来源：获客看板问的是「店铺码带来了什么」，
      * 把邀请与渠道也算进来的话，商家会看到一个自己没法解释的数。
      */
     private List<Grp> funnelGroups(long from, long to) {
-        var w = Wrappers.<MktAttributionLog>query()
-                .select("entity_no AS entityNo", "store_no AS storeNo",
-                        "COUNT(DISTINCT user_no) AS enterUsers",
-                        // CREATED = 此前没有任何归属。**不等于平台新注册**，见 AcquisitionRow 的注释
-                        "COUNT(DISTINCT CASE WHEN decision = 'CREATED' THEN user_no END) AS registerUsers",
-                        "COUNT(DISTINCT CASE WHEN order_no IS NOT NULL THEN user_no END) AS firstOrderUsers")
-                .eq("source", ai.neargo.shop.marketing.attribution.entity.MktAttribution.STORE_CODE)
-                .between("at", from, to)
-                .groupBy("entity_no", "store_no");
-        List<Grp> out = new ArrayList<>();
-        for (Map<String, Object> r : logMapper.selectMaps(w)) {
-            String no = str(r, "entityNo");
-            if (no == null) {
-                continue;   // 归因到邀请人/渠道的行没有主体号，不属于任何一家店
-            }
-            out.add(new Grp(no, str(r, "storeNo"),
-                    new long[]{num(r, "enterUsers"), num(r, "registerUsers"), num(r, "firstOrderUsers")}));
-        }
-        return out;
+        return attributionPort.storeCodeFunnels(from, to).stream()
+                .map(f -> new Grp(f.entityNo(), f.storeNo(),
+                        new long[]{f.enterUsers(), f.registerUsers(), f.firstOrderUsers()}))
+                .toList();
     }
 
     /**

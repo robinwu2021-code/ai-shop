@@ -4,8 +4,8 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.marketing.attribution.AttributionService;
-import ai.neargo.shop.marketing.attribution.dto.AttributionVO;
+import ai.neargo.shop.promotion.service.AttributionService;
+import ai.neargo.shop.promotion.dto.AttributionVO;
 import ai.neargo.shop.product.dto.FrequentItemVO;
 import ai.neargo.shop.product.dto.RebuyResultVO;
 import ai.neargo.shop.product.dto.ReorderResultVO;
@@ -131,7 +131,7 @@ public class MpStoreController {
         if (userNo != null && !userNo.isBlank()) {
             try {
                 attributionService.report(userNo,
-                        new ai.neargo.shop.marketing.attribution.AttributionService.Clue(
+                        new AttributionService.Clue(
                                 // 门店号一路带进归因 —— 看板的后三环靠它才拆得开到分店
                                 merchantNo, null, null, target.storeNo()));
             } catch (RuntimeException e) {

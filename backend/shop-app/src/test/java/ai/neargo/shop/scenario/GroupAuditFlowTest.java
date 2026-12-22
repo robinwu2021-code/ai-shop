@@ -1,7 +1,8 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.marketing.group.entity.MktGroupBuy;
-import ai.neargo.shop.marketing.group.mapper.GroupMappers.GroupBuyMapper;
+import ai.neargo.shop.promotion.service.GroupService;
+import ai.neargo.shop.promotion.entity.MktGroupBuy;
+import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import ai.neargo.shop.common.BizException;
 import java.util.List;
@@ -53,7 +54,7 @@ class GroupAuditFlowTest {
     @Autowired
     private GroupBuyMapper groupBuyMapper;
     @Autowired
-    private ai.neargo.shop.marketing.group.GroupService groupService;
+    private GroupService groupService;
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 

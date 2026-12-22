@@ -6,7 +6,7 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 
-import ai.neargo.shop.marketing.attribution.entity.MktAttribution;
+import ai.neargo.shop.promotion.entity.MktAttribution;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.service.ProxyLimitService;

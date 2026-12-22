@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.promotion.service.AttributionService;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.user.service.PersonService;
@@ -30,7 +31,7 @@ class MemberEnrollFlowTest {
     private PersonService personService;
 
     @Autowired
-    private ai.neargo.shop.marketing.attribution.AttributionService attributionService;
+    private AttributionService attributionService;
 
     /** 这些表都在会员营销库：走会员营销句柄（单库时它就是主库） */
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -117,7 +118,7 @@ class MemberEnrollFlowTest {
 
         // 先扫码：归因落到这家店（来源 STORE_CODE）
         attributionService.report(u,
-                new ai.neargo.shop.marketing.attribution.AttributionService.Clue(e, null, null));
+                new AttributionService.Clue(e, null, null));
 
         memberService.onOrderPaid("SUB-SCAN" + seq, u, p, e, "ST-1", 3300, now);
 

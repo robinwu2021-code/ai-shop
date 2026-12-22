@@ -1,9 +1,6 @@
 package ai.neargo.shop.marketing.group.mapper;
 
 import ai.neargo.shop.common.config.TradeTableMapper;
-import ai.neargo.shop.common.config.MemberMarketingTableMapper;
-import ai.neargo.shop.marketing.group.entity.MktGroupBuy;
-import ai.neargo.shop.marketing.group.entity.MktGroupMember;
 import ai.neargo.shop.marketing.group.entity.MktQuote;
 import ai.neargo.shop.marketing.group.entity.MktQuoteRevision;
 import ai.neargo.shop.marketing.group.entity.MktRequest;
@@ -12,16 +9,10 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-/** 团购与求团的 Mapper 集合。 */
+/** 求团与商家报价的 Mapper 集合。拼团的在 {@code promotion.mapper.GroupBuyMappers}。 */
 public final class GroupMappers {
 
     private GroupMappers() {
-    }
-
-    public interface GroupBuyMapper extends MemberMarketingTableMapper<MktGroupBuy> {
-    }
-
-    public interface GroupMemberMapper extends MemberMarketingTableMapper<MktGroupMember> {
     }
 
     public interface RequestMapper extends TradeTableMapper<MktRequest> {
