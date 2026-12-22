@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 612 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 600 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -22,9 +22,9 @@
 | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | — | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | — | — | — | — | — |
 | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
-| `ORDER_VIEW` | 订单列表与详情、工作台待办 | 21 | ✅ | ✅ | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 20 | ✅ | — | — | — | — | — |
 | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
+| `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `PRINT_READ` | 外部收款更正与作废，不含退款 | 15 | ✅ | — | — | — | — | — |
 | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
@@ -40,12 +40,12 @@
 | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read, draf | 5 | ✅ | — | — | — | — | — |
 | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 5 | ✅ | — | ✅ | — | — | — |
-| `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 5 | ✅ | — | ✅ | — | — | — |
 | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 5 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_READ` | Shared pricing configuration: read, draf | 4 | ✅ | — | — | — | — | — |
 | `ENT_READ` | 查看主体级权益目录，不授予变更能力 | 4 | ✅ | — | — | — | — | — |
 | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | — | — | — | — | — |
 | `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 3 | ✅ | — | — | — | — | — |
+| `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 3 | ✅ | — | ✅ | — | — | — |
 | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `PRINT_EXPORT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read, draf | 2 | ✅ | — | — | — | — | — |
@@ -406,30 +406,6 @@
 - `/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled`
 - `/biz/stores/{storeNo}/fulfillment/{channel}/impact`
 
-### `ORDER_VIEW`　（OWNER、MANAGER）
-
-- `/biz/auth/pos-pin`
-- `/biz/auth/pos-pin/recovery`
-- `/biz/auth/pos-pin/recovery/challenges`
-- `/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify`
-- `/biz/auth/pos-pin/recovery/methods`
-- `/biz/auth/pos-pin/verify`
-- `/biz/checkout/{operationNo}/offline-receipts/lookup`
-- `/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}`
-- `/biz/order`
-- `/biz/order/summary`
-- `/biz/order/worklist`
-- `/biz/order/{subOrderNo}`
-- `/biz/order/{subOrderNo}/full`
-- `/biz/order/{subOrderNo}/inventory-trace`
-- `/biz/order/{subOrderNo}/logistics-updates`
-- `/biz/order/{subOrderNo}/trace`
-- `/biz/service-orders/{orderNo}/manual-admission`
-- `/biz/service-orders/{orderNo}/manual-source`
-- `/biz/store-orders/{storeOrderNo}`
-- `/biz/x/food/checks/{checkNo}/tender`
-- `/biz/x/food/settlements/{settlementNo}`
-
 ### `FINANCE`　（OWNER）
 
 - `/biz/deposit`
@@ -472,6 +448,26 @@
 - `/biz/x/food/service-entitlements/extend`
 - `/biz/x/food/service-entitlements/grant`
 - `/biz/x/food/service-entitlements/list`
+
+### `ORDER_VIEW`　（OWNER、MANAGER）
+
+- `/biz/auth/pos-pin`
+- `/biz/auth/pos-pin/recovery`
+- `/biz/auth/pos-pin/recovery/challenges`
+- `/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify`
+- `/biz/auth/pos-pin/recovery/methods`
+- `/biz/auth/pos-pin/verify`
+- `/biz/order`
+- `/biz/order/summary`
+- `/biz/order/worklist`
+- `/biz/order/{subOrderNo}`
+- `/biz/order/{subOrderNo}/full`
+- `/biz/order/{subOrderNo}/inventory-trace`
+- `/biz/order/{subOrderNo}/logistics-updates`
+- `/biz/order/{subOrderNo}/trace`
+- `/biz/store-orders/{storeOrderNo}`
+- `/biz/x/food/checks/{checkNo}/tender`
+- `/biz/x/food/settlements/{settlementNo}`
 
 ### `INVOICE_READ`　（OWNER）
 
@@ -664,14 +660,6 @@
 - `/biz/store-orders/{storeOrderNo}/cancel`
 - `/biz/x/food/checks/checkout`
 
-### `CASH_RECEIVE`　（OWNER、CLERK）
-
-- `/biz/checkout/{operationNo}/offline-receipts`
-- `/biz/register/hold-claims`
-- `/biz/register/hold-payments`
-- `/biz/register/hold-releases`
-- `/biz/service-orders/{orderNo}/manual-receipts`
-
 ### `SV_CONSUME_CREATE`　（OWNER）
 
 - `/biz/stored-value/consumptions`
@@ -706,6 +694,12 @@
 - `/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy`
 - `/biz/pricing-tax-settings`
 - `/biz/pricing-tax-settings/reset`
+
+### `CASH_RECEIVE`　（OWNER、CLERK）
+
+- `/biz/register/hold-claims`
+- `/biz/register/hold-payments`
+- `/biz/register/hold-releases`
 
 ### `ENT_USE`　（OWNER）
 

@@ -100,12 +100,9 @@ class FulfillmentStockIssueConsumerTest {
         when(locks.lockFulfillmentCurrent("SUB-1")).thenReturn(List.of());
         var original=new ai.neargo.shop.product.port.StockPortImpl(sku,locks,stores,
                 mock(ai.neargo.shop.product.service.StoreStockReader.class));
-        var guard=mock(ai.neargo.shop.product.policy.ExecutionStockRetentionGuard.class);
-        original.setRetentionGuard(guard);
         var bridge=new FulfillmentStockIssueConsumer(original,new ObjectMapper(),children,parents,sources,items,providers);
         bridge.consume(event); bridge.consume(event);
         verify(locks,org.mockito.Mockito.times(2)).lockFulfillmentCurrent("SUB-1");
-        verify(guard,org.mockito.Mockito.times(2)).checkLocked(List.of());
         verifyNoInteractions(sku,stores,inventory); verify(locks,never()).updateById(any(ai.neargo.shop.store.entity.PrdStockLock.class));
     }
     @Test void lifecycleThreeRefundedChildStillRequiresReconciliation() {

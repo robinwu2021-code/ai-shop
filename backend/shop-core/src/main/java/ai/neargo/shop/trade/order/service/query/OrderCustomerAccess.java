@@ -8,7 +8,7 @@ import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.member.GuestRegistrationPort.ConsumerScope;
 import ai.neargo.shop.spi.member.GuestRegistrationPort.GuestRef;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.policy.CheckoutAccessPolicy;
+import ai.neargo.shop.trade.policy.CurrentBuyerPolicy;
 
 import org.springframework.stereotype.Component;
 
@@ -20,9 +20,9 @@ import java.util.HashSet;
 @Component
 public class OrderCustomerAccess {
     private final GuestRegistrationPort members;
-    private final CheckoutAccessPolicy access;
+    private final CurrentBuyerPolicy access;
 
-    public OrderCustomerAccess(GuestRegistrationPort members, CheckoutAccessPolicy access) {
+    public OrderCustomerAccess(GuestRegistrationPort members, CurrentBuyerPolicy access) {
         this.members = members;
         this.access = access;
     }

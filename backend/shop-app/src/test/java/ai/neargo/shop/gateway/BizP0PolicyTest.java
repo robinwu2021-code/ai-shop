@@ -117,7 +117,7 @@ class BizP0PolicyTest {
 
     @Test
     void compareEveryRouteWithFrozenSpel() throws Exception {
-        assertThat(baseline).hasSize(94);
+        assertThat(baseline).hasSize(89);
         assertThat(jdbc.queryForObject("select count(*) from sys_api_action_rule", Integer.class)).isEqualTo(102);
         int cases = 0;
         for (String line : baseline) {
@@ -142,7 +142,7 @@ class BizP0PolicyTest {
                 cases++;
             }
         }
-        assertThat(cases).isEqualTo(384);
+        assertThat(cases).isEqualTo(364);
         assertThat(guard.mismatches()).isZero();
     }
 

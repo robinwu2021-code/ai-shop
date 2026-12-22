@@ -17,8 +17,6 @@ import ai.neargo.shop.invbridge.MerchantStockDigestService;
 import ai.neargo.shop.invbridge.impl.RemoteInventoryHealthService;
 import ai.neargo.shop.invbridge.impl.RemoteMerchantStockDigestService;
 import ai.neargo.shop.invbridge.port.RemoteInventoryReportFactsPort;
-import ai.neargo.shop.invbridge.port.RemoteInventoryExecutionStockRetentionPort;
-import ai.neargo.shop.spi.product.InventoryExecutionStockRetentionPort;
 import ai.neargo.shop.portal.ops.OpsInventoryHealthController;
 import ai.neargo.shop.portal.ops.OpsInventoryRemoteUnavailableController;
 import ai.neargo.shop.portal.biz.BizStockSyncController;
@@ -141,16 +139,14 @@ class InventoryRemoteAssemblyTest {
     }
 
     @Test
-    @DisplayName("★★★ 美业执行留存、运营健康 / 概况 / 报表源在远程形态装配；搬运、对差、链路健康明确 403（§2.33 AC-33.5～AC-33.8）")
+    @DisplayName("★★★ 运营健康 / 概况 / 报表源在远程形态装配；搬运、对差、链路健康明确 403（§2.33 AC-33.5～AC-33.8）")
     void opsFactsAssemble() {
         for (Class<?> c : List.of(OpsInventoryHealthController.class, OpsInventoryRemoteUnavailableController.class,
                 RemoteInventoryHealthService.class, RemoteMerchantStockDigestService.class,
-                RemoteInventoryReportFactsPort.class, RemoteInventoryExecutionStockRetentionPort.class)) {
+                RemoteInventoryReportFactsPort.class)) {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
         assertThat(ctx.getBeanNamesForType(InventoryHealthService.class)).hasSize(1);
-        // 美业执行留存：库存组件只有经服务这一份
-        assertThat(ctx.getBeanNamesForType(InventoryExecutionStockRetentionPort.class)).hasSize(1);
         assertThat(ctx.getBeanNamesForType(MerchantStockDigestService.class)).hasSize(1);
     }
 

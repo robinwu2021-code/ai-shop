@@ -22,9 +22,6 @@
 /biz/business-types/{typeCode}/feature-matrix
 /biz/business-types/{typeCode}/plans
 /biz/campaign/{campaignNo}/toggle
-/biz/checkout/{operationNo}/offline-receipts
-/biz/checkout/{operationNo}/offline-receipts/lookup
-/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}
 /biz/coupon-redeem/{code}
 /biz/coupons/{couponNo}
 /biz/coupons/{couponNo}/issue
@@ -267,13 +264,6 @@
 /biz/review/{reviewNo}/reply
 /biz/role/{roleCode}
 /biz/role/{roleCode}/delete
-/biz/service-orders/counter-quotes/{operationNo}
-/biz/service-orders/counter-quotes/{operationNo}/acceptances
-/biz/service-orders/counter-quotes/{operationNo}/orders
-/biz/service-orders/counter-quotes/{operationNo}/state
-/biz/service-orders/{orderNo}/manual-admission
-/biz/service-orders/{orderNo}/manual-receipts
-/biz/service-orders/{orderNo}/manual-source
 /biz/spec-dims/{dimNo}/values
 /biz/spec-override/{categoryNo}
 /biz/staff/{mchAccountNo}/status
@@ -557,12 +547,6 @@
 /mp/after-sale/{afterSaleNo}/cancel
 /mp/after-sale/{afterSaleNo}/escalate
 /mp/after-sale/{afterSaleNo}/ship
-/mp/checkout/{operationNo}
-/mp/checkout/{operationNo}/confirmations
-/mp/checkout/{operationNo}/orders
-/mp/checkout/{operationNo}/payments
-/mp/checkout/{operationNo}/payments/lookup
-/mp/checkout/{operationNo}/payments/{paymentOperationNo}
 /mp/community/{communityNo}
 /mp/coupon/{couponNo}/receive
 /mp/entitlement-claims/{intentNo}

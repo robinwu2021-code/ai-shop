@@ -40,7 +40,7 @@ class OrderCreationNumberReservationsTest {
     @Test void proxyOrderReservesItsOwnItemUpperBoundOutsideItsOuterTransaction() {
         var command = new PlatformOrderService.ProxyOrderCommand("U", null, "M", List.of(new PlatformOrderService.ProxyOrderCommand.Item("S", 2)), "STORE_PICKUP", null, "OFFLINE", "phone");
         assertTrue(OrderCreationNumberReservations.owns("PlatformOrderServiceImpl", "createProxyOrder"));
-        assertEquals(Map.of(DocumentType.TRADE_ORDER, 1, DocumentType.TRADE_SUBORDER, 1), OrderCreationNumberReservations.creationBudget("PlatformOrderServiceImpl", new Object[]{command}));
+        assertEquals(Map.of(DocumentType.TRADE_ORDER, 1, DocumentType.TRADE_SUBORDER, 1), OrderCreationNumberReservations.creationBudget(new Object[]{command}));
     }
     @Test void cancellationReservesWhenPaymentChangesFromWaitingToPaidAfterPlanning() {
         var numbers = mock(DocumentNumberCoordinator.class);

@@ -84,6 +84,7 @@ class TableHasProducerTest {
         NO_PRODUCER.put("pts_user_account", "积分 V3 已下线旧余额入口，生产使用 pts_account");
         NO_PRODUCER.put("pts_user_ledger", "积分 V3 已下线旧流水入口，生产使用 pts_voucher/pts_entry");
         NO_PRODUCER.put("stl_points_pool", "积分 V3 废除商家返分费入池，生产使用 pts_fund_pool");
+        NO_PRODUCER.put("ord_manual_service_admission", "旧美业柜台收款记录，宿主退役后只读（ADR-072），只供历史单退款归还库存");
         // 已核实：有意让范围
         // stl_withdraw 已于 2026-09-02（V288）落地 B 端申请入口，从本表移除 —— 闸门自己报的陈行
         NO_PRODUCER.put("stl_settle_invoice",

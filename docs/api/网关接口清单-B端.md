@@ -3,19 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1309** 个入口：支付 244、零售 686、餐饮 254、服务业 38、库存 45、平台与通用 42。
+共 **1297** 个入口：支付 238、零售 680、餐饮 254、服务业 38、库存 45、平台与通用 42。
 
-## 支付（244）
+## 支付（238）
 
-网关判权：能提前判 123、只要求登录 99、留给入口判 22。构建：默认构建 244。生产：已入网关 185、未部署 59。
-
-### checkout（3）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| POST | `/biz/checkout/{operationNo}/offline-receipts` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOfflineReceiptController |
-| POST | `/biz/checkout/{operationNo}/offline-receipts/lookup` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOfflineReceiptController |
-| GET | `/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOfflineReceiptController |
+网关判权：能提前判 120、只要求登录 99、留给入口判 19。构建：默认构建 238。生产：已入网关 179、未部署 59。
 
 ### deposit（2）
 
@@ -270,14 +262,6 @@
 | GET | `/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizPricingManualAdjustmentController |
 | PUT | `/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizPricingManualAdjustmentController |
 
-### service-orders（3）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| POST | `/biz/service-orders/counter-quotes/{operationNo}/acceptances` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view') and @perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
-| POST | `/biz/service-orders/counter-quotes/{operationNo}/orders` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view') and @perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
-| POST | `/biz/service-orders/{orderNo}/manual-receipts` | `@perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
-
 ### store-orders（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -358,9 +342,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（686）
+## 零售（680）
 
-网关判权：能提前判 438、只要求登录 175、留给入口判 73。构建：默认构建 618、插件 shop-commerce-integration 68。生产：已入网关 420、未部署 266。
+网关判权：能提前判 434、只要求登录 175、留给入口判 71。构建：默认构建 612、插件 shop-commerce-integration 68。生产：已入网关 414、未部署 266。
 
 ### activities（6）
 
@@ -1206,17 +1190,6 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/role-templates` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizRoleTemplateController |
-
-### service-orders（6）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| POST | `/biz/service-orders/counter-quotes` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
-| GET | `/biz/service-orders/counter-quotes/{operationNo}` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
-| GET | `/biz/service-orders/counter-quotes/{operationNo}/state` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
-| POST | `/biz/service-orders/manual-quotes` | `@perm.canBiz('trade:checkout:prepare')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
-| GET | `/biz/service-orders/{orderNo}/manual-admission` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
-| GET | `/biz/service-orders/{orderNo}/manual-source` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 
 ### sku-identity（4）
 
