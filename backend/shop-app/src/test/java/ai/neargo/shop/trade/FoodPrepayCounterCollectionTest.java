@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
@@ -85,12 +86,33 @@ class FoodPrepayCounterCollectionTest {
     @DisplayName("有收款在进行中（码已出、终端在收）：这一轮不关")
     void openCollectionAttemptHoldsTheClose() {
         var o = foodPrepay(1000);
-        jdbc.update("INSERT INTO ord_terminal_payment (tenant_no, attempt_no, entity_no, store_no, pay_group_no,"
-                + " store_order_no, entry, present_as, amount_minor, currency, status, idem_key, request_sha256, expire_at)"
-                + " VALUES ('MAIN', ?, 'FPE', 'FPS', ?, ?, 'QR', 'QR', 1000, 'CNY', 'PENDING', ?, ?, ?)",
-                "TPA" + o.so(), o.pg(), o.so(), "K" + o.so(), "0".repeat(64),
-                java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(600)));
+        openAttempt(o);
         orders.closeUnpaid(o.pg(), "支付超时");
+        assertThat(group(o.pg())).isEqualTo("WAIT_PAY");
+        assertThat(sub(o.so())).isEqualTo("WAIT_PAY");
+    }
+
+    @Test
+    @DisplayName("★★★ 平台代取消：已当面收了部分款、或有收款在进行中，都拒绝，单和钱原样不动；没收过款的照常取消")
+    void platformCancelIsRefusedWhileTheCounterIsCollecting() {
+        var partial = foodPrepay(1000);
+        pay(partial.so(), 400);
+        assertCancelRefused(partial);
+
+        var open = foodPrepay(1000);
+        openAttempt(open);
+        assertCancelRefused(open);
+
+        var untouched = foodPrepay(1000);
+        orders.cancelByPlatform(untouched.pg(), "顾客来电", "OP1");
+        assertThat(group(untouched.pg())).isEqualTo("CANCELLED");
+        assertThat(sub(untouched.so())).isEqualTo("CANCELLED");
+    }
+
+    private void assertCancelRefused(Order o) {
+        assertThatThrownBy(() -> orders.cancelByPlatform(o.pg(), "顾客来电", "OP1"))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.STORE_ORDER_COLLECTION_PENDING));
         assertThat(group(o.pg())).isEqualTo("WAIT_PAY");
         assertThat(sub(o.so())).isEqualTo("WAIT_PAY");
     }
@@ -133,6 +155,15 @@ class FoodPrepayCounterCollectionTest {
     }
 
     record Order(String pg, String so) { }
+
+    /** 一笔还没了结的出码收款 */
+    private void openAttempt(Order o) {
+        jdbc.update("INSERT INTO ord_terminal_payment (tenant_no, attempt_no, entity_no, store_no, pay_group_no,"
+                + " store_order_no, entry, present_as, amount_minor, currency, status, idem_key, request_sha256, expire_at)"
+                + " VALUES ('MAIN', ?, 'FPE', 'FPS', ?, ?, 'QR', 'QR', 1000, 'CNY', 'PENDING', ?, ?, ?)",
+                "TPA" + o.so(), o.pg(), o.so(), "K" + o.so(), "0".repeat(64),
+                java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(600)));
+    }
 
     private String pay(String so, long minor) {
         String p = "PO" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);

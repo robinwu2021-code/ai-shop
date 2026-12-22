@@ -3119,9 +3119,14 @@ public class OrderServiceImpl implements OrderService {
             }
             order = current;
         }
+        // 与逾期关单同一个判断；那边跳过等下一轮，这里有人在等结果，要明确拒绝
+        if (OrdOrder.WAIT_PAY.equals(order.getStatus()) && counterCollecting(order)) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
+        }
         boolean pointsIntegrated = Boolean.TRUE.equals(order.getPointsIntegrated());
+        boolean offlinePay = OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus());
         statusWriter.payment(order, PaymentEvent.CANCEL, actor, operatorNo, label,
-                new PaymentContext(OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus()), true, true, false));
+                new PaymentContext(offlinePay, true, true, false));
         order.setCancelReason(reason);
         orderMapper.updateById(order);
         if (cardSaleSnapshotService != null
@@ -3153,6 +3158,27 @@ public class OrderServiceImpl implements OrderService {
             resumePointsAfterCommit(order.getPayGroupNo());
 
         }
+        // 待当面收款的单从没建过在线支付单，不去找支付服务
+        if (!offlinePay) closeOnlinePayOrder(order, reason);
+    }
+
+    /**
+     * 未付的单关了 / 取消了，把它的在线支付单也关掉（R18 · TDD-支付服务-I3支付单退款流水 S7 · TDD-取消未付单关支付单）。
+     * 逾期关单、对账关单、买家取消、平台代取消都走这一处。
+     *
+     * <p>提交之后再关：关单回滚而支付单已关的话，下一次付款会被当成关单后到账。支付侧关前必查单，查到已付就不关，
+     * 那笔钱按晚到付款处理。关不掉只记日志，不影响取消。
+     */
+    private void closeOnlinePayOrder(OrdOrder order, String reason) {
+        if (paymentPort == null) return;
+        String orderNo = order.getPayGroupNo();
+        boolean industry = industryOwned(order);
+        if (onlinePayments != null) {
+            onlinePayments.closeAfterCommit(orderNo, industry, reason);
+            return;
+        }
+        String bizType = industry ? PaymentPort.FOOD_CHECK : PaymentPort.MALL_ORDER;
+        AfterCommit.run("关支付单 orderNo=" + orderNo, () -> paymentPort.closePayment(bizType, orderNo, reason));
     }
 
     /**
@@ -3289,19 +3315,7 @@ public class OrderServiceImpl implements OrderService {
             resumePointsAfterCommit(order.getPayGroupNo());
 
         }
-        if (paymentPort != null) {
-            // 关到支付这一层（R18 · TDD-支付服务-I3支付单退款流水 S7）：提交之后再关 —— 关单回滚而支付单已关的话，
-            // 下一次付款会被当成关单后到账。支付侧关前必查单，查到已付就不关
-            String orderNo = order.getPayGroupNo();
-            boolean industry = industryOwned(order);
-            if (onlinePayments != null) {
-                onlinePayments.closeAfterCommit(orderNo, industry, reason);
-            } else {
-                String bizType = industry ? PaymentPort.FOOD_CHECK : PaymentPort.MALL_ORDER;
-                AfterCommit.run("关支付单 orderNo=" + orderNo,
-                        () -> paymentPort.closePayment(bizType, orderNo, reason));
-            }
-        }
+        closeOnlinePayOrder(order, reason);
         return true;
     }
 
@@ -3309,8 +3323,8 @@ public class OrderServiceImpl implements OrderService {
     private ObjectProvider<ai.neargo.shop.trade.service.StoreTerminalPaymentService> counterAttempts;
 
     /**
-     * 行业先付单（餐饮点餐 M9 步骤 7c；美业）正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点也不关 ——
-     * 关了会把收到的钱晾在已取消的单上。等收齐（转已付）或店员处理；下一轮再看。
+     * 行业先付单（餐饮点餐 M9 步骤 7c；美业）正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点不关，买家、平台也不能取消 ——
+     * 关了会把收到的钱晾在已取消的单上。等收齐（转已付）或店员处理；逾期关单下一轮再看。
      */
     private boolean counterCollecting(OrdOrder order) {
         var subs = subOrders(order.getPayGroupNo()).stream().filter(StoreOrderGate::industryPrepay).toList();
