@@ -83,8 +83,11 @@ def braces(text, i):
 
 
 def expr_end(t, i):
-    """表达式体的结尾：括号配平后遇到换行，且下一行不是以 . ?: 等续行开头"""
+    """表达式体的结尾：括号配平后遇到换行，且下一行不是以 . ?: 等续行开头。
+    `fun f(): T =` 之后换行才写表达式的，先跳过开头的空白，否则函数体会被算成空的。"""
     depth, n = 0, len(t)
+    while i < n and t[i] in " \t\r\n":
+        i += 1
     while i < n:
         c = t[i]
         if c == '"':
@@ -109,22 +112,53 @@ def strip_kt_comments(t):
     return re.sub(r"(?m)//[^\n]*", lambda m: " " * len(m.group(0)), t)
 
 
+TYPE_REF = r"(?:[a-z_]\w*\.)*[A-Z][\w.]*"      # 类型可以写全名：ai.neargo.….NotificationSource
 TYPE_DECL = re.compile(r"\b(?:(?:data|sealed|abstract|open|private|internal|enum|inner|fun)\s+)*"
                        r"(class|interface|object)\s+(\w+)")
+ANON_DECL = re.compile(r"(?<!companion )\bobject\s*:")       # 匿名对象：object : 接口 { … }
 FUN_DECL = re.compile(r"\bfun\s+(?:<[^>]*>\s*)?(?:([\w.]+)\.)?(\w+)\s*\(")
-DECL_TYPE = re.compile(r"\b(\w+)\s*:\s*([A-Z][\w.]*)")
+DECL_TYPE = re.compile(r"\b(\w+)\s*:\s*(" + TYPE_REF + ")")
 INJECT = re.compile(r"\b(?:val|var)\s+(\w+)(?:\s*:\s*[\w.<>?]+)?\s*(?:=|by)\s*(?:remember\s*(?:\([^)]*\))?\s*\{\s*)?"
                     r"(?:koinInject|inject|get|getKoin\(\)\.get)\s*<\s*([\w.]+)\s*>")
+INJECT_PROP = re.compile(INJECT.pattern + r"\s*\(\s*\)\s*\.(\w+)\b(?!\s*\()")
 CTOR = re.compile(r"\b(?:val|var)\s+(\w+)(?:\s*:\s*[\w.<>?]+)?\s*=\s*(?:remember\s*(?:\([^)]*\))?\s*\{\s*)?([A-Z]\w*)\s*\(")
 GETALL = re.compile(r"getAll\s*<\s*([\w.]+)\s*>")
+PROVIDER = re.compile(r"(?<![\w.])(?:single|factory|scoped|viewModel)\s*(?:<[^>{}()]*>)?\s*(?:\((?:[^(){}]|\([^(){}]*\))*\))?\s*\{")
+
+
+def supers_of(head):
+    """类型头（名字之后、类体之前）→ 父类型名。去掉类型参数与主构造器的括号，剩下 ": A, B(...)" 才是父类型"""
+    h = re.sub(r"^\s*<[^>]*>", "", head)
+    depth, flat = 0, []
+    for ch in h:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif depth == 0:
+            flat.append(ch)
+    out = set()
+    sm = re.search(r":\s*([^{]+)$", "".join(flat).strip())
+    if sm:
+        for sup in sm.group(1).split(","):
+            sup = sup.strip().split("<")[0].split(".")[-1].split()[0] if sup.strip() else ""
+            if sup and sup[0].isupper():
+                out.add(sup)
+    return out
 
 
 class Kt:
     def __init__(self):
-        self.types = {}            # 名 → dict(file, module, supers, fields{名:类型}, funs{名:[(体起, 体止)]}, text)
-        self.top = collections.defaultdict(list)   # 顶层函数名 → [(module, rel, 起, 止, text)]
+        self.types = {}            # 名 → dict(file, module, supers, fields{名:类型}, funs{名:[函数]}, span, text, outer)
+        self.top = collections.defaultdict(list)   # 顶层函数名 → [函数]
+        self.funs = collections.defaultdict(list)  # 文件 → [函数]（类方法、匿名对象里的方法、顶层函数都在）
+        self.fun_by_pos = {}       # (文件, 声明位置) → 函数
         self.files = {}
+        self.spans = collections.defaultdict(list)     # 文件 → [(体起, 体止, 类型键)]
         self.bindings = collections.defaultdict(set)   # 接口 → Koin 绑定的实现
+        self.providers = collections.defaultdict(list)  # 类型 → 构造它的 Koin 装配块 [(module, 文件, 起, 止)]
+        self._ext = []
+        self._impls, self._owners = {}, {}
         for base in ("core", "feature", "app"):
             for dp, dn, fn in os.walk(POCKET / base):
                 dn[:] = [d for d in dn if d not in ("build", "test", "androidTest", ".gradle")]
@@ -136,15 +170,40 @@ class Kt:
                     if "/src/main/" not in rel:
                         continue
                     self._file(rel, strip_kt_comments(full.read_text(encoding="utf-8")))
+        # 扩展函数挂到接收者类型上；接收者可能定义在后读到的文件里，所以等全部读完再挂
+        for F in self._ext:
+            k = self.key(F["recv"], F["module"])
+            F["recv"] = k if k in self.types else None
+            if F["recv"]:
+                self.types[k]["funs"][F["name"]].append(F)
+        # 匿名对象看得见所在函数的形参与局部变量；所在函数是扩展函数时，接收者也是它的隐式接收者
+        for info in self.types.values():
+            if info.get("anon"):
+                F = self.fun_at(info["file"], info["span"][0])
+                info["closure"] = F
+                info["recv"] = F["recv"] if F else None
 
     def _file(self, rel, t):
         module = "/".join(rel.split("/")[:2])
         self.files[rel] = t
         spans = []
+
+        def add(name, head, body, anon=False):
+            fields = {}
+            for fm in DECL_TYPE.finditer(head):
+                fields.setdefault(fm.group(1), fm.group(2).split(".")[-1])
+            info = {"file": rel, "module": module, "supers": supers_of(head), "fields": fields, "head": head,
+                    "funs": collections.defaultdict(list), "span": body, "text": t, "anon": anon, "outer": None}
+            if name in self.types and self.types[name]["module"] != module:
+                first = self.types[name]
+                self.types.setdefault(name + "@" + first["module"], first)
+                name = name + "@" + module      # 同名类在不同模块（如 mall 与 orders 各有 OrdersController）
+            self.types.setdefault(name, info)
+            if self.types[name] is info:
+                spans.append((body[0], body[1], name))
+
         for m in TYPE_DECL.finditer(t):
-            name = m.group(2)
             head_end = t.find("{", m.end())
-            nl = t.find("\n\n", m.end())
             # 无类体（data class X(...)）：头一直到行尾或下一个声明
             stop = re.search(r"\n(?=\S)", t[m.end():])
             plain_end = m.end() + (stop.start() if stop else len(t) - m.end())
@@ -166,41 +225,31 @@ class Kt:
                     x += 1
                 head = t[m.end():x]
                 body = braces(t, x) if x < len(t) and t[x] == "{" else (x, x)
-            supers = set()
-            # 去掉类型参数与主构造器的括号，剩下 ": A, B(...)" 才是父类型
-            h = re.sub(r"^\s*<[^>]*>", "", head)
-            depth, flat = 0, []
-            for ch in h:
-                if ch == "(":
+            add(m.group(2), head, body)
+        # 匿名对象当成一个类型：父类型是它实现的接口，这样「接口变量.方法」能分派进来
+        for m in ANON_DECL.finditer(t):
+            depth, x = 0, m.end()
+            while x < len(t) and x < m.end() + 400:
+                c = t[x]
+                if c == "(":
                     depth += 1
-                elif ch == ")":
+                elif c == ")":
                     depth -= 1
-                elif depth == 0:
-                    flat.append(ch)
-            sm = re.search(r":\s*([^{]+)$", "".join(flat).strip())
-            if sm:
-                for sup in sm.group(1).split(","):
-                    sup = sup.strip().split("<")[0].split(".")[-1].split()[0] if sup.strip() else ""
-                    if sup and sup[0].isupper():
-                        supers.add(sup)
-            fields = {}
-            for fm in DECL_TYPE.finditer(head):
-                fields.setdefault(fm.group(1), fm.group(2).split(".")[-1])
-            info = {"file": rel, "module": module, "supers": supers, "fields": fields, "funs": collections.defaultdict(list),
-                    "span": body, "text": t}
-            if name in self.types and self.types[name]["module"] != module:
-                first = self.types[name]
-                self.types.setdefault(name + "@" + first["module"], first)
-                name = name + "@" + module      # 同名类在不同模块（如 mall 与 orders 各有 OrdersController）
-            self.types.setdefault(name, info)
-            spans.append((body[0], body[1], name))
-        # 类体里的属性与方法
-        for s0, s1, name in spans:
-            info = self.types.get(name)
-            if not info or info["file"] != rel:
+                elif c == "{" and depth == 0:
+                    break
+                x += 1
+            if x >= len(t) or t[x] != "{":
                 continue
+            add(f"Anon_{Path(rel).stem}_{t[:m.start()].count(chr(10)) + 1}", ":" + t[m.end():x], braces(t, x), anon=True)
+        for s0, s1, name in spans:
+            outer = [(o1 - o0, oname) for o0, o1, oname in spans if o0 < s0 and s1 <= o1]
+            self.types[name]["outer"] = min(outer)[1] if outer else None
+        self.spans[rel] = spans
+        # 类体里的属性
+        for s0, s1, name in spans:
+            info = self.types[name]
             seg = t[s0:s1]
-            for fm in re.finditer(r"\b(?:val|var)\s+(\w+)\s*:\s*([A-Z][\w.]*)", seg):
+            for fm in re.finditer(r"\b(?:val|var)\s+(\w+)\s*:\s*(" + TYPE_REF + ")", seg):
                 info["fields"].setdefault(fm.group(1), fm.group(2).split(".")[-1])
             for fm in INJECT.finditer(seg):
                 info["fields"].setdefault(fm.group(1), fm.group(2).split(".")[-1])
@@ -221,21 +270,26 @@ class Kt:
                 body = braces(t, x)
             else:
                 body = (x, expr_end(t, x + rest.end()))
-            owner = None
-            for s0, s1, cname in spans:
-                if s0 < m.start() < s1:
-                    if owner is None or s0 > self.types[owner]["span"][0]:
-                        owner = cname if self.types.get(cname, {}).get("file") == rel else owner
-            entry = (body[0], body[1], params, m.start())
-            if m.group(1):           # 扩展函数：挂在接收者类型上
-                self.types.get(m.group(1).split(".")[-1], {"funs": collections.defaultdict(list)})["funs"][name].append(entry)
-                self.top[name].append((module, rel, *entry))
-            elif owner:
-                self.types[owner]["funs"][name].append(entry)
+            inside = [(s1 - s0, cname) for s0, s1, cname in spans if s0 < m.start() < s1]
+            F = {"cls": min(inside)[1] if inside else None, "name": name, "b0": body[0], "b1": body[1], "params": params,
+                 "st": m.start(), "rel": rel, "module": module, "recv": None,
+                 "private": bool(re.search(r"\bprivate\s+(?:\w+\s+)*$", t[max(0, m.start() - 60):m.start()]))}
+            self.funs[rel].append(F)
+            self.fun_by_pos[(rel, F["st"])] = F
+            if m.group(1):           # 扩展函数：挂在接收者类型上，同时按名字当顶层函数
+                F["recv"] = m.group(1).split(".")[-1]
+                self._ext.append(F)
+                self.top[name].append(F)
+            elif F["cls"]:
+                self.types[F["cls"]]["funs"][name].append(F)
             else:
-                self.top[name].append((module, rel, *entry))
+                self.top[name].append(F)
         for m in re.finditer(r"\b(?:single|factory|scoped)\s*<\s*([\w.]+)\s*>\s*\{\s*([A-Z]\w*)\s*\(", t):
             self.bindings[m.group(1).split(".")[-1]].add(m.group(2))
+        for m in PROVIDER.finditer(t):
+            b0, b1 = braces(t, m.end() - 1)
+            for made in set(re.findall(r"(?<![\w.])([A-Z]\w*)\s*\(", t[b0:b1])):
+                self.providers[made].append((module, rel, b0, b1))
 
     def key(self, name, module):
         """类型名 → 索引键：同名类按调用方所在模块取"""
@@ -244,6 +298,11 @@ class Kt:
 
     def impls(self, t):
         """类型 → 运行时可能的实现（接口取非 Fake 实现与 Koin 绑定）"""
+        if t not in self._impls:
+            self._impls[t] = self._impls_of(t)
+        return self._impls[t]
+
+    def _impls_of(self, t):
         if t not in self.types:
             return []
         out = {t}
@@ -258,126 +317,186 @@ class Kt:
 
     def owners(self, cls, meth, seen=None):
         """方法所在的类：本类没有就沿父类型找（继承来的 load() 等）"""
+        if seen is None:
+            if (cls, meth) not in self._owners:
+                self._owners[(cls, meth)] = self._owners_of(cls, meth, set())
+            return self._owners[(cls, meth)]
+        return self._owners_of(cls, meth, seen)
+
+    def _owners_of(self, cls, meth, seen):
         info = self.types.get(cls)
         if not info:
             return []
         if meth in info["funs"]:
             return [cls]
-        seen = (seen or set()) | {cls}
+        seen = seen | {cls}
         out = []
         for sup in sorted(info["supers"]):
             sup = self.key(sup, info["module"])
             if sup not in seen:
-                out += self.owners(sup, meth, seen)
+                out += self._owners_of(sup, meth, seen)
         return out
 
-    def line_owner(self, rel, line):
-        """文件行 → (类名或 None, 函数名)"""
-        t = self.files[rel]
-        pos = sum(len(x) + 1 for x in t.split("\n")[:line - 1])
-        best = (None, "")
-        best_start = -1
-        for name, info in self.types.items():
-            if info["file"] != rel:
-                continue
-            for fn, bodies in info["funs"].items():
-                for b0, b1, _p, st in bodies:
-                    if st <= pos < b1 and st > best_start:
-                        best, best_start = (name, fn), st
-        for fn, defs in self.top.items():
-            for _mod, r, b0, b1, _p, st in defs:
-                if r == rel and st <= pos < b1 and st > best_start:
-                    best, best_start = (None, fn), st
+    def fun_at(self, rel, pos):
+        """文件位置 → 包住它的最内层函数。按位置而不是按行：
+        `override suspend fun list() = client.request(ApiRequest(…))` 这种声明与请求同在一行的，按行首会落到函数外面"""
+        best = None
+        for F in self.funs.get(rel, []):
+            if F["st"] <= pos < F["b1"] and (best is None or F["st"] > best["st"]):
+                best = F
         return best
 
 
 EFFECT = re.compile(r"\b(?:LaunchedEffect|produceState|DisposableEffect|init)\b[^{]*\{")
+# Pocket 端的公共上下文：零售库存、会员与营销的每个请求先经它取行业端会话头（EndContext.headers），
+# 它自己会调 entitlements / end-sessions。展开的话这两个接口与它们的表会挂到几乎所有页面上；
+# 链路在这里截断（同服务端的 CONTEXT_CLASSES）；它调的两个接口因此不出现在各页面名下，README 里还没有单列（待补）。
+KT_CONTEXT_CLASSES = {"EndContext"}
 
 
 class PageTracer:
-    """先建调用图（节点 = 类方法 / 顶层函数 / 一段函数体），再按页做广度遍历；缓存只存节点的直接边，不存可达结果"""
+    """先建调用图（节点 = 类方法 / 顶层函数 / 一段函数体），再按页做广度遍历；缓存只存节点的直接边，不存可达结果。
+    类方法节点带「进来时的实际类型」：父类或接口默认方法里不带接收者的调用，按这个类型找覆写的实现"""
 
     MAX_DEPTH = 10
 
     def __init__(self, kt, sites):
         self.kt = kt
-        self.sites = sites      # (类或 None, 文件, 函数) → [调用点]
+        self.sites = sites      # (文件, 函数声明位置) → [调用点]
         self.edges = {}
+        self.blocks = {}
 
-    def local_types(self, text, params, cls):
-        env = {}
-        if cls:
-            env.update(self.kt.types[cls]["fields"])
+    @staticmethod
+    def decls(text, params, types, env):
         for fm in DECL_TYPE.finditer(params):
             env[fm.group(1)] = fm.group(2).split(".")[-1]
         for fm in INJECT.finditer(text):
             env[fm.group(1)] = fm.group(2).split(".")[-1]
         for fm in CTOR.finditer(text):
-            if fm.group(2) in self.kt.types:
+            if fm.group(2) in types:
                 env[fm.group(1)] = fm.group(2)
-        for fm in re.finditer(r"\b(?:val|var)\s+(\w+)\s*:\s*([A-Z][\w.]*)", text):
+        for fm in re.finditer(r"\b(?:val|var)\s+(\w+)\s*:\s*(" + TYPE_REF + ")", text):
             env.setdefault(fm.group(1), fm.group(2).split(".")[-1])
         for fm in re.finditer(r"\b(?:val|var)\s+(\w+)\s*=\s*remember\s*(?:\([^)]*\))?\s*\{[^}]*?\?:\s*(\w+)\s*\}", text):
             if fm.group(2) in env:
                 env[fm.group(1)] = env[fm.group(2)]
+        # `val wallet = koinInject<CardCheckout>().wallet`：变量是那个属性的类型，不是 CardCheckout
+        for fm in INJECT_PROP.finditer(text):
+            owner = types.get(fm.group(2).split(".")[-1])
+            env.pop(fm.group(1), None)
+            if owner and fm.group(3) in owner["fields"]:
+                env[fm.group(1)] = owner["fields"][fm.group(3)]
+        # 别名：`val w = wallet ?: return`
+        for fm in re.finditer(r"\b(?:val|var)\s+(\w+)\s*=\s*(\w+)\s*(?:\?:|\n)", text):
+            if fm.group(2) in env:
+                env.setdefault(fm.group(1), env[fm.group(2)])
+
+    def lexical(self, cls):
+        """本类 → 外层类 → …（嵌套类、匿名对象看得见外层的属性与方法）"""
+        out = []
+        while cls in self.kt.types and cls not in out:
+            out.append(cls)
+            cls = self.kt.types[cls]["outer"]
+        return out
+
+    def local_types(self, text, params, cls):
+        env = {}
+        for c in reversed(self.lexical(cls)):
+            info = self.kt.types[c]
+            cl = info.get("closure")
+            if cl:      # 匿名对象：所在函数的形参与局部变量
+                self.decls(self.kt.files[cl["rel"]][cl["b0"]:cl["b1"]], cl["params"], self.kt.types, env)
+            env.update(info["fields"])
+        self.decls(text, params, self.kt.types, env)
         return env
 
-    def body_edges(self, module, rel, b0, b1, params, cls, env=None):
+    def dispatch(self, t, meth):
+        return {("m", owner, meth, impl) for impl in (self.kt.impls(t) or [t]) for owner in self.kt.owners(impl, meth)}
+
+    def body_edges(self, module, rel, b0, b1, params, cls, dyn=None, recv=None, env=None):
         text = self.kt.files[rel][b0:b1]
         env = env if env is not None else self.local_types(text, params, cls)
+        # 隐式接收者：实际类型（或本类）→ 外层类 → 扩展函数的接收者
+        chain = []
+        for i, c in enumerate(self.lexical(cls)):
+            chain.append(dyn if i == 0 and dyn else c)
+            if self.kt.types[c].get("recv"):
+                chain.append(self.kt.types[c]["recv"])
+        if recv:
+            chain.append(recv)
         out = set()
         for m in re.finditer(r"\b(\w+)(?:\?\.|\.|::)(\w+)\b", text):
             var, meth = m.group(1), m.group(2)
             t = env.get(var)
             if t is None and var[0].isupper() and var in self.kt.types:
                 t = var             # object 单例或伴生
+            if t is None and var == "this" and chain:
+                t = chain[0]
             if not t:
                 continue
-            t = self.kt.key(t, module)
-            for impl in self.kt.impls(t) or [t]:
-                for owner in self.kt.owners(impl, meth):
-                    out.add(("m", owner, meth))
+            out |= self.dispatch(self.kt.key(t, module), meth)
         for t in GETALL.findall(text):
             for impl in self.kt.impls(self.kt.key(t.split(".")[-1], module)):
                 for meth in set(re.findall(r"\.(\w+)\s*\(", text)):
                     if meth in self.kt.types[impl]["funs"]:
-                        out.add(("m", impl, meth))
-        for m in re.finditer(r"(?<![\w.])(\w+)\s*[({]", text):
-            name = m.group(1)
-            if cls and self.kt.owners(cls, name):
-                for owner in self.kt.owners(cls, name):
-                    out.add(("m", owner, name))
+                        out.add(("m", impl, meth, impl))
+        for m in re.finditer(r"(?<![\w.])(\w+)\s*[({]|(?<![\w.:)\]])::(\w+)", text):
+            name = m.group(1) or m.group(2)
+            hit = set()
+            for r in chain:
+                hit = self.dispatch(r, name)
+                if hit:
+                    break
+            if hit:
+                out |= hit
             elif name in self.kt.top:
                 defs = self.kt.top[name]
-                same = [d for d in defs if d[0] == module] or (defs if len(defs) == 1 else [])
-                for d in same:
-                    out.add(("t", d, name))
-            elif name in self.kt.types and self.kt.key(name, module) != cls:
-                out.add(("m", self.kt.key(name, module), "<init>"))   # 构造即运行 init 块
+                same = [F for F in defs if F["module"] == module] or (defs if len(defs) == 1 else [])
+                for F in same:
+                    out.add(("t", (F["rel"], F["st"]), name))
+            elif m.group(1) and name in self.kt.types and self.kt.key(name, module) != cls:
+                k = self.kt.key(name, module)
+                out.add(("m", k, "<init>", k))   # 构造即运行 init 块
         return out
+
+    def provided(self, cls):
+        """Koin 装配块里交给这个类的顶层函数（`single { X(get(), remoteSummary(get())) }`、`{ a -> ownCash(koin, a) }`）：
+        装配时传进去、由 X 的方法调用，算作 X 的每个方法都可达（偏多）"""
+        bare = cls.split("@")[0]
+        if bare not in self.blocks:
+            out = set()
+            for module, rel, b0, b1 in self.kt.providers.get(bare, []):
+                out |= {e for e in self.body_edges(module, rel, b0, b1, "", None) if e[0] == "t"}
+            self.blocks[bare] = out
+        return self.blocks[bare]
 
     def succ(self, node):
         if node in self.edges:
             return self.edges[node]
         sites, nxt = set(), set()
+        module = (self.kt.types.get(node[1]) or {}).get("module") if node[0] == "m" else self.kt.fun_by_pos[node[1]]["module"]
+        if module in EXCLUDED_MODULES or (node[0] == "m" and node[1].split("@")[0] in KT_CONTEXT_CLASSES):
+            # 行业模块（美业、餐饮）对共用接口的实现不进零售链；公共上下文不展开
+            self.edges[node] = (sites, nxt)
+            return self.edges[node]
         if node[0] == "m":
-            _k, cls, meth = node
+            _k, cls, meth, dyn = node
             info = self.kt.types.get(cls)
             if info:
                 if meth == "<init>":
                     seg0, seg1 = info["span"]
                     for im in re.finditer(r"\binit\s*\{", info["text"][seg0:seg1]):
                         b0, b1 = braces(info["text"], seg0 + im.start())
-                        nxt |= self.body_edges(info["module"], info["file"], b0, b1, "", cls)
+                        nxt |= self.body_edges(info["module"], info["file"], b0, b1, "", cls, dyn)
                 else:
-                    for b0, b1, params, _st in info["funs"].get(meth, []):
-                        sites |= set(self.sites.get((cls, info["file"], meth), []))
-                        nxt |= self.body_edges(info["module"], info["file"], b0, b1, params, cls)
+                    for F in info["funs"].get(meth, []):
+                        sites |= set(self.sites.get((F["rel"], F["st"]), []))
+                        nxt |= self.body_edges(F["module"], F["rel"], F["b0"], F["b1"], F["params"], cls, dyn)
+                    nxt |= self.provided(cls) | self.provided(dyn)
         elif node[0] == "t":
-            module, rel, b0, b1, params, _st = node[1]
-            name = node[2]
-            sites |= set(self.sites.get((None, rel, name), []))
-            nxt |= self.body_edges(module, rel, b0, b1, params, None)
+            F = self.kt.fun_by_pos[node[1]]
+            sites |= set(self.sites.get(node[1], []))
+            nxt |= self.body_edges(F["module"], F["rel"], F["b0"], F["b1"], F["params"], F["cls"], None, F["recv"])
         self.edges[node] = (sites, nxt)
         return self.edges[node]
 
@@ -402,41 +521,432 @@ class PageTracer:
         text = self.kt.files[rel]
         env = self.local_types(text[b0:b1], params, None)
         visited = set()
-        allc = self.reach(self.body_edges(module, rel, b0, b1, params, None, env), visited)
+        allc = self.reach(self.body_edges(module, rel, b0, b1, params, None, env=env), visited)
         first = set()
         for m in EFFECT.finditer(text, b0, b1):
             e0, e1 = braces(text, m.end() - 1)
-            first |= self.reach(self.body_edges(module, rel, e0, e1, params, None, env))
+            first |= self.reach(self.body_edges(module, rel, e0, e1, params, None, env=env))
         return first, allc, visited
 
 
-def wrapper_calls(kt, known):
-    """补 parse_pocket 漏掉的一类调用点：ApiRequest 的路径是参数，调用方传的是常量名（如 listPages(PAYMENT_PATH, …)）"""
-    out = []
-    for rel, t in kt.files.items():
-        consts = dict(re.findall(r'\b(?:const\s+)?val\s+([A-Z_][A-Z0-9_]*)\s*(?::\s*String)?\s*=\s*"([^"$]*)"', t))
-        if not consts:
+# ================================================================ 请求调用点
+def split_top(s, angle=False):
+    """按顶层逗号切；括号、字符串里的逗号不算。angle=True 时尖括号也算括号（形参表里的 Map<String, String>）"""
+    out, depth, cur, i, n = [], 0, [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if c == '"':
+            j = i + 1
+            while j < n and s[j] != '"':
+                j += 2 if s[j] == "\\" else 1
+            cur.append(s[i:j + 1])
+            i = j + 1
             continue
-        module = "/".join(rel.split("/")[:2])
-        for m in re.finditer(r"ApiRequest(?:<[^>]*>)?\(\s*([a-z]\w*)\s*,", t):
-            line = t[:m.start()].count("\n") + 1
-            cls, wrapper = kt.line_owner(rel, line)
-            if not wrapper:
-                continue
-            tail = t[m.end():m.end() + 400]
-            verb = (re.search(r'\bmethod\s*=\s*"([A-Z]+)"', tail.split("ctx()")[0]) or [None, "GET"])[1]
-            for cm in re.finditer(r"(?<![\w.])" + re.escape(wrapper) + r"\(\s*([A-Z_][A-Z0-9_]*)\b", t):
-                path = consts.get(cm.group(1))
-                if not path:
-                    continue
-                cline = t[:cm.start()].count("\n") + 1
-                ccls, caller = kt.line_owner(rel, cline)
-                site = f"{rel}:{cline}"
-                if (site, path) in known:
-                    continue
-                out.append({"module": module, "file": site, "func": caller, "verb": verb, "path": path,
-                            "key": inv.api_key(verb, path), "via": wrapper})
+        if c in "([{" or (angle and c == "<"):
+            depth += 1
+        elif c in ")]}" or (angle and c == ">" and s[i - 1:i] != "-"):
+            depth -= 1
+        elif c == "," and depth == 0:
+            out.append("".join(cur).strip())
+            cur = []
+            i += 1
+            continue
+        cur.append(c)
+        i += 1
+    if "".join(cur).strip():
+        out.append("".join(cur).strip())
     return out
+
+
+def call_args(t, i):
+    """t[i] 是 '(' 之后的第一个字符 → (实参列表, 右括号之后的位置)"""
+    depth, x, n = 1, i, len(t)
+    while x < n and depth:
+        c = t[x]
+        if c == '"':
+            x += 1
+            while x < n and t[x] != '"':
+                x += 2 if t[x] == "\\" else 1
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        x += 1
+    return split_top(t[i:x - 1]), x
+
+
+STR = re.compile(r'"((?:[^"\\]|\\.)*)"')
+PLAIN = re.compile(r'"([^"$\\]*)"')
+CONST = re.compile(r'\b(?:const\s+)?va[lr]\s+(\w+)\s*(?::\s*String)?\s*=\s*"((?:[^"\\]|\\.)*)"')
+VERBS = r"GET|POST|PUT|DELETE|PATCH"
+
+
+class CallSites:
+    """`ApiRequest(…)` 调用点 → (方法, 路径模板)。路径与方法按 Kotlin 的写法求值，认这几种：
+    - 字面量与 `$常量` 插值；常量按作用域取（一个文件里每个类各有一个 `PATH` 时取本类的）
+    - 路径或方法是所在函数的形参（封装的请求函数）：到每个调用处按位置 / 具名 / 默认值取实参，调用点记在调用处
+    - 字面量里插了形参（`"/biz/order/$no/$action"`）：全部调用处都传纯字面量时按调用处展开，否则记 `{}`
+    - `template = "…"` 有就以它为准
+    - 局部变量（`val (path, body) = if (…) "/a" to … else "/b" to …`）、返回路径的小函数、`"…" + x` 拼接
+    求不出来的记进 unresolved，不猜"""
+
+    MAX_DEPTH = 3
+
+    def __init__(self, kt):
+        self.kt = kt
+        self.consts = collections.defaultdict(list)     # 文件 → [(位置, 名, 字面量内容)]
+        self.global_consts = collections.defaultdict(set)
+        for rel, t in kt.files.items():
+            for m in CONST.finditer(t):
+                self.consts[rel].append((m.start(), m.group(1), m.group(2)))
+                self.global_consts[m.group(1)].add((rel, m.start(), m.group(2)))
+        self.unresolved = []
+        self.calls = []
+        self.seen = set()
+        for rel in sorted(kt.files):
+            self._file(rel)
+
+    # ---- 形参
+    def plist(self, F):
+        if "plist" not in F:
+            out = []
+            for p in split_top(F["params"], angle=True):
+                m = re.match(r"(?:@\w+(?:\([^)]*\))?\s*)*(?:(?:private|public|internal|protected|override|vararg|noinline|crossinline|val|var)\s+)*(\w+)\s*:", p)
+                if not m:
+                    continue
+                depth, default = 0, None
+                for i, c in enumerate(p):
+                    if c in "([{<":
+                        depth += 1
+                    elif c in ")]}" or (c == ">" and p[i - 1:i] != "-"):
+                        depth -= 1
+                    elif c == "=" and depth == 0 and p[i + 1:i + 2] != "=":
+                        default = p[i + 1:].strip()
+                        break
+                out.append((m.group(1), default))
+            F["plist"] = out
+        return F["plist"]
+
+    def callers(self, F):
+        """调用 F 的地方。成员函数只认本类范围里不带接收者的调用；顶层函数认本文件，非 private 且全工程只有一个同名的再认其他文件"""
+        if "callers" in F:
+            return F["callers"]
+        pat = re.compile(r"(?<![\w.])(?:this\.)?" + re.escape(F["name"]) + r"\s*(?:<[^<>()]*>)?\s*\(")
+        ranges = []
+        if F["cls"]:
+            ranges.append((F["rel"],) + tuple(self.kt.types[F["cls"]]["span"]))
+        else:
+            ranges.append((F["rel"], 0, len(self.kt.files[F["rel"]])))
+            if not F["private"] and len(self.kt.top.get(F["name"], [])) == 1:
+                ranges += [(r, 0, len(t)) for r, t in self.kt.files.items() if r != F["rel"] and F["name"] in t]
+        out = []
+        for rel, s0, s1 in ranges:
+            t = self.kt.files[rel]
+            for m in pat.finditer(t, s0, s1):
+                if re.search(r"\bfun\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?$", t[max(0, m.start() - 80):m.start()]):
+                    continue        # 声明本身（含同名重载的声明）
+                G = self.kt.fun_at(rel, m.start())
+                if G is F:
+                    continue
+                args, _end = call_args(t, m.end())
+                bound, i, plist = {}, 0, self.plist(F)
+                for a in args:
+                    nm = re.match(r"(\w+)\s*=(?!=)\s*(.*)$", a, re.S)
+                    if nm and any(p[0] == nm.group(1) for p in plist):
+                        bound[nm.group(1)] = nm.group(2)
+                    elif i < len(plist):
+                        bound[plist[i][0]] = a
+                        i += 1
+                out.append({"rel": rel, "pos": m.start(), "fn": G, "bound": bound})
+        F["callers"] = out
+        return out
+
+    def argval(self, c, F, name):
+        """调用处给形参 name 的值：实参表达式（字符串，到调用方那一层求值）或默认值（已在定义处求值的候选列表）"""
+        if name in c["bound"]:
+            return c["bound"][name]
+        default = dict(self.plist(F)).get(name)
+        return self.static(default, F["rel"], F["b0"]) if default else []
+
+    # ---- 求值
+    def const(self, name, rel, pos, seen=()):
+        qual, _, bare = name.rpartition(".")
+        F = self.kt.fun_at(rel, pos)
+        if not qual and F and any(p[0] == bare for p in self.plist(F)):
+            return None             # 形参遮住同名常量
+        if qual:
+            info = self.kt.types.get(self.kt.key(qual.split(".")[-1], "/".join(rel.split("/")[:2])))
+            if info:
+                s0, s1 = info["span"]
+                hit = [(p, v) for p, n, v in self.consts.get(info["file"], []) if n == bare and s0 <= p < s1]
+                if hit:
+                    return self.interp(hit[0][1], info["file"], hit[0][0], seen)
+        cands = []
+        for p, n, v in self.consts.get(rel, []):
+            if n != bare:
+                continue
+            G = self.kt.fun_at(rel, p)
+            if G is None or G is F:     # 别的函数里的局部变量不算
+                cands.append((p, v))
+        if len(cands) > 1:
+            # 同名常量（各类自己的 PATH）：取与使用处共处的最内层类里的那个
+            for _size, s0, s1 in sorted((s1 - s0, s0, s1) for s0, s1, _n in self.kt.spans.get(rel, []) if s0 <= pos < s1):
+                inner = [c for c in cands if s0 <= c[0] < s1]
+                if inner:
+                    cands = inner
+                    break
+            before = [c for c in cands if c[0] <= pos]
+            cands = [before[-1] if before else cands[0]]
+        if cands:
+            return self.interp(cands[0][1], rel, cands[0][0], seen)
+        glob = self.global_consts.get(bare, ())
+        if (qual or bare.isupper()) and len({v for _r, _p, v in glob}) == 1:
+            r, p, v = sorted(glob)[0]
+            return self.interp(v, r, p, seen)
+        return None
+
+    def interp(self, s, rel, pos, seen=(), bind=None):
+        """字面量内容 → 路径模板：`$常量` 代入，调用处绑定的形参代入，其余插值记 `{}`"""
+        s = re.sub(r"\$\{[^}]*[^\w}][^}]*\}", "{}", s)
+
+        def sub(m):
+            n = m.group(1)
+            if bind and n in bind:
+                return bind[n]
+            if (rel, n) in seen:
+                return "{}"
+            v = self.const(n, rel, pos, seen + ((rel, n),))
+            return v if v is not None else "{}"
+        return re.sub(r"\$\{?(\w+)\}?", sub, s)
+
+    def static(self, e, rel, pos):
+        """表达式在它所在位置能求出的路径候选（求不出给空列表）"""
+        if e is None:
+            return []
+        if isinstance(e, list):
+            return e
+        e = e.strip()
+        m = STR.fullmatch(e)
+        if m:
+            return [self.interp(m.group(1), rel, pos)]
+        t = self.kt.files[rel]
+        F = self.kt.fun_at(rel, pos)
+        if re.fullmatch(r"[\w.]+", e):
+            if F and "." not in e:
+                # 局部变量：`val path = if (…) "/a" else "/b"`、`val (path, body) = if (…) "/a" to … else "/b" to …`
+                decl = None
+                for decl in re.finditer(r"\bva[lr]\s+(?:" + re.escape(e) + r"\b|(\(\s*" + re.escape(e) + r"\s*,[^)]*\)))\s*(?::[^=\n]+)?=(?!=)", t[F["b0"]:pos]):
+                    pass
+                if decl:
+                    start = F["b0"] + decl.end()
+                    init = t[start:expr_end(t, start)]
+                    if decl.group(1):
+                        return [self.interp(x, rel, pos) for x in re.findall(r'"(/(?:[^"\\]|\\.)*)"\s+to\b', init)]
+                    return self.static(init, rel, start)
+            v = self.const(e, rel, pos)
+            return [v] if v is not None else []
+        parts = split_plus(e)
+        if len(parts) > 1:          # "…" + x + "…"：字面量照抄，其余记 {}
+            out = [""]
+            for p in parts:
+                vals = self.static(p, rel, pos) if STR.fullmatch(p.strip()) or re.fullmatch(r"[\w.]+", p.strip()) else []
+                out = [a + b for a in out for b in (vals or ["{}"])]
+            return [re.sub(r"(?:\{\})+", "{}", x) for x in out if x.startswith("/")]
+        m = re.match(r"(?:this\.)?(\w+)\s*\(", e)
+        if m and m.group(1) not in ("if", "when", "listOf", "run", "with"):
+            # 返回路径的小函数：把实参绑到它的形参上，取函数体里的路径
+            H = self.helper(m.group(1), rel, pos)
+            if not H:
+                return []
+            args, _end = call_args(e, m.end())
+            bind, i, plist = {}, 0, self.plist(H)
+            for a in args:
+                nm = re.match(r"(\w+)\s*=(?!=)\s*(.*)$", a, re.S)
+                if nm and any(p[0] == nm.group(1) for p in plist):
+                    pn, val = nm.group(1), nm.group(2)
+                elif i < len(plist):
+                    pn, val = plist[i][0], a
+                    i += 1
+                else:
+                    continue
+                pm = PLAIN.fullmatch(val.strip())
+                bind[pn] = pm.group(1) if pm else "{}"
+            for pn, default in plist:
+                pm = PLAIN.fullmatch(default.strip()) if default else None
+                bind.setdefault(pn, pm.group(1) if pm else "{}")
+            body = self.kt.files[H["rel"]][H["b0"]:H["b1"]]
+            whole = self.static_concat(body, H, bind)
+            return whole if whole else [self.interp(x, H["rel"], H["b0"], bind=bind) for x in re.findall(r'"(/(?:[^"\\]|\\.)*)"', body)]
+        if re.match(r"(?:if|when)\b", e):
+            return [self.interp(x, rel, pos) for x in re.findall(r'"(/(?:[^"\\]|\\.)*)"', e)]
+        return []
+
+    def static_concat(self, body, H, bind):
+        """小函数体整个是 `"…" + x + …` 拼接时：字面量照抄（形参按绑定代入），`形参.属性` 在形参是枚举时取各枚举项的值，其余记 {}"""
+        expr = re.sub(r"^\s*(?:=|\{\s*return\b)?", "", body.strip().rstrip("}")).strip()
+        parts = split_plus(expr)
+        if len(parts) < 2 or not STR.fullmatch(parts[0].strip()):
+            return []
+        out = [""]
+        for p in parts:
+            p = p.strip()
+            m = STR.fullmatch(p)
+            if m:
+                vals = [self.interp(m.group(1), H["rel"], H["b0"], bind=bind)]
+            elif re.fullmatch(r"\w+", p):
+                vals = [bind.get(p, "{}")]
+            else:
+                em = re.fullmatch(r"(\w+)\.(\w+)", p)
+                vals = (self.enum_values(H, em.group(1), em.group(2)) if em else []) or ["{}"]
+            out = [a + b for a in out for b in vals]
+        return [re.sub(r"(?:\{\})+", "{}", x) for x in out]
+
+    def enum_values(self, H, param, prop):
+        """形参 param 是枚举、prop 是它构造参数里的一个属性 → 各枚举项给这个属性的字面量"""
+        tm = re.search(r"\b" + re.escape(param) + r"\s*:\s*(" + TYPE_REF + ")", H["params"])
+        info = self.kt.types.get(self.kt.key(tm.group(1).split(".")[-1], H["module"])) if tm else None
+        if not info or not re.search(r"\benum\s+class\s+" + re.escape(tm.group(1).split(".")[-1]) + r"\b", info["text"]):
+            return []
+        cm = re.match(r"\s*\(", info["head"])
+        names = [re.sub(r"^(?:(?:private|val|var)\s+)*", "", a).split(":")[0].strip()
+                 for a in (call_args(info["head"], cm.end())[0] if cm else [])]
+        if prop not in names:
+            return []
+        body = info["text"][info["span"][0] + 1:info["span"][1]].split(";")[0]
+        out = []
+        for m in re.finditer(r"(?m)^\s*\w+\s*\(", body):
+            args = call_args(body, m.end())[0]
+            pm = PLAIN.fullmatch(args[names.index(prop)].strip()) if len(args) > names.index(prop) else None
+            if pm:
+                out.append(pm.group(1))
+        return out
+
+    def helper(self, name, rel, pos):
+        F = self.kt.fun_at(rel, pos)
+        cls = F["cls"] if F else None
+        while cls in self.kt.types:
+            hit = [H for H in self.kt.types[cls]["funs"].get(name, []) if H["rel"] == rel]
+            if hit:
+                return hit[0]
+            cls = self.kt.types[cls]["outer"]
+        hit = [H for H in self.kt.top.get(name, []) if H["rel"] == rel]
+        return hit[0] if hit else None
+
+    def expand(self, F, rel, pos, exprs, depth=0):
+        """→ [(文件, 位置, {名: 候选列表})]。表达式用到所在函数的形参时，换到每个调用处那一层去求值"""
+        plist = self.plist(F) if F else []
+        pnames = {p[0] for p in plist}
+        need, callers = set(), []
+        if pnames and depth < self.MAX_DEPTH:
+            direct = {e.strip() for e in exprs.values() if isinstance(e, str) and e.strip() in pnames}
+            inlit = {n for e in exprs.values() if isinstance(e, str) and STR.fullmatch(e.strip())
+                     for n in re.findall(r"\$\{?(\w+)\}?", re.sub(r"\$\{[^}]*[^\w}][^}]*\}", "", e)) if n in pnames}
+            if direct or inlit:
+                callers = self.callers(F)
+                need = set(direct) if callers else set()
+                for n in inlit:
+                    if callers and all(self.plain(self.argval(c, F, n)) is not None for c in callers):
+                        need.add(n)
+        if not need:
+            return [(rel, pos, {k: self.static(e, rel, pos) for k, e in exprs.items()})]
+        out = []
+        for c in callers:
+            new = {}
+            for k, e in exprs.items():
+                if not isinstance(e, str):
+                    new[k] = e
+                elif e.strip() in need:
+                    new[k] = self.argval(c, F, e.strip())
+                elif STR.fullmatch(e.strip()):
+                    bind = {n: self.plain(self.argval(c, F, n)) for n in need if self.plain(self.argval(c, F, n)) is not None}
+                    new[k] = [self.interp(e.strip()[1:-1], rel, pos, bind=bind)]
+                else:
+                    new[k] = self.static(e, rel, pos)
+            out += self.expand(c["fn"], c["rel"], c["pos"], new, depth + 1)
+        return out
+
+    @staticmethod
+    def plain(v):
+        """纯字面量（不带插值）的内容；不是就 None"""
+        if isinstance(v, list):
+            return v[0] if len(v) == 1 and "{" not in v[0] and "$" not in v[0] else None
+        m = PLAIN.fullmatch(v.strip()) if isinstance(v, str) else None
+        return m.group(1) if m else None
+
+    def _file(self, rel):
+        t = self.kt.files[rel]
+        module = "/".join(rel.split("/")[:2])
+        for m in re.finditer(r"\bApiRequest(?:<[^()]*?>)?\(", t):
+            if re.search(r"\bclass\s+$", t[max(0, m.start() - 12):m.start()]):
+                continue            # ApiRequest 类的定义
+            args, _end = call_args(t, m.end())
+            pos_args, named = [], {}
+            for a in args:
+                nm = re.match(r"(\w+)\s*=(?!=)\s*(.*)$", a, re.S)
+                if nm:
+                    named[nm.group(1)] = nm.group(2).strip()
+                else:
+                    pos_args.append(a)
+            path = named.get("path") or (pos_args[0] if pos_args else None)
+            verb = named.get("method") or (pos_args[2] if len(pos_args) > 2 else None)
+            tmpl = named.get("template")
+            if path is None:
+                continue
+            exprs = {"verb": verb if verb is not None else ["GET"]}
+            exprs["tmpl" if tmpl is not None else "path"] = tmpl if tmpl is not None else path
+            F = self.kt.fun_at(rel, m.start())
+            found = False
+            for srel, spos, vals in self.expand(F, rel, m.start(), exprs):
+                paths = vals.get("tmpl") or vals.get("path") or []
+                verbs = vals.get("verb") or []
+                v = next((x for x in verbs if re.fullmatch(VERBS, x)), None)
+                if v is None:
+                    vm = re.search(r'"(' + VERBS + r')"', verb if isinstance(verb, str) else "")
+                    v = vm.group(1) if vm else "GET"
+                G = self.kt.fun_at(srel, spos)
+                line = self.kt.files[srel][:spos].count("\n") + 1
+                for p in paths:
+                    found = True
+                    key = inv.api_key(v, p) if not p.startswith("<") else f"{v} {p}"
+                    if (srel, line, key) in self.seen:
+                        continue
+                    self.seen.add((srel, line, key))
+                    self.calls.append({"module": "/".join(srel.split("/")[:2]), "file": f"{srel}:{line}",
+                                       "func": G["name"] if G else "", "owner": (G["cls"] or "") if G else "",
+                                       "fkey": (G["rel"], G["st"]) if G else None, "verb": v, "path": p,
+                                       "key": key,
+                                       "via": F["name"] if F and (srel, spos) != (rel, m.start()) else ""})
+            if not found:
+                self.unresolved.append({"module": module, "file": f"{rel}:{t[:m.start()].count(chr(10)) + 1}",
+                                        "func": ((F["cls"] or "") + "#" + F["name"]) if F else "",
+                                        "expr": re.sub(r"\s+", " ", str(tmpl if tmpl is not None else path))[:80]})
+
+
+def split_plus(e):
+    """按顶层 + 切（字符串、括号里的不算）"""
+    out, depth, cur, i, n = [], 0, [], 0, len(e)
+    while i < n:
+        c = e[i]
+        if c == '"':
+            j = i + 1
+            while j < n and e[j] != '"':
+                j += 2 if e[j] == "\\" else 1
+            cur.append(e[i:j + 1])
+            i = j + 1
+            continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "+" and depth == 0:
+            out.append("".join(cur))
+            cur = []
+            i += 1
+            continue
+        cur.append(c)
+        i += 1
+    out.append("".join(cur))
+    return [p for p in out if p.strip()]
 
 
 # ================================================================ 页面
@@ -645,15 +1155,13 @@ def main():
     check = "--check" in sys.argv
     if not POCKET.is_dir():
         sys.exit(f"找不到 Pocket 源码：{POCKET}")
-    calls, screens = inv.parse_pocket()
+    _calls, screens = inv.parse_pocket()     # 只取 Screen 清单；调用点由 CallSites 按 Kotlin 写法求值
     kt = Kt()
-    calls += wrapper_calls(kt, {(c["file"], c["path"]) for c in calls})
+    parser = CallSites(kt)
+    calls = parser.calls
     sites = collections.defaultdict(list)
     for c in calls:
-        rel, line = c["file"].rsplit(":", 1)
-        cls, fn = kt.line_owner(rel, int(line))
-        c["owner"] = cls or ""
-        sites[(cls, rel, c["func"] or fn)].append(c["file"] + "|" + c["key"])
+        sites[c["fkey"]].append(c["file"] + "|" + c["key"])
     tracer = PageTracer(kt, sites)
     navs = nav_blocks(kt)
     codes = load_codes()
@@ -665,11 +1173,10 @@ def main():
         if module in EXCLUDED_MODULES:
             continue
         rel = loc.rsplit(":", 1)[0]
-        defs = [d for d in kt.top.get(name, []) if d[1] == rel]
+        defs = [F for F in kt.top.get(name, []) if F["rel"] == rel]
         if not defs:
             continue
-        _m, _r, b0, b1, params, _st = defs[0]
-        first, allc, visited = tracer.page(module, rel, b0, b1, params)
+        first, allc, visited = tracer.page(module, rel, defs[0]["b0"], defs[0]["b1"], defs[0]["params"])
         routes = []
         for route, nrel, n0, n1 in navs.get(name, []):
             routes.append(route)
