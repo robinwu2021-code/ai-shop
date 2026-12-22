@@ -617,7 +617,7 @@ merchant.service.impl.MerchantStaffServiceImpl#newStaff	merchant.service.impl.Me
 merchant.service.impl.MerchantStaffServiceImpl#nextEmployeeCode	merchant.service.impl.MerchantStaffServiceImpl	1	1	
 merchant.service.impl.MerchantStaffServiceImpl#normalized	merchant.service.impl.MerchantStaffServiceImpl	1	1	
 merchant.service.impl.MerchantStaffServiceImpl#notManageable	merchant.service.impl.MerchantStaffServiceImpl	1	1	
-merchant.service.impl.MerchantStaffServiceImpl#operatorOf	merchant.service.impl.MerchantStaffServiceImpl	14	13	merchant.mapper.MerchantMappers.MchAccountMapper#selectOne
+merchant.service.impl.MerchantStaffServiceImpl#operatorOf	merchant.service.impl.MerchantStaffServiceImpl	13	13	merchant.mapper.MerchantMappers.MchAccountMapper#selectOne
 merchant.service.impl.MerchantStaffServiceImpl#passwordTarget	merchant.service.impl.MerchantStaffServiceImpl	1	1	merchant.mapper.MerchantMappers.MchAccountMapper#selectList
 merchant.service.impl.MerchantStaffServiceImpl#phoneOf	merchant.service.impl.MerchantStaffServiceImpl	1	2	
 merchant.service.impl.MerchantStaffServiceImpl#profileDetails	merchant.service.impl.MerchantStaffServiceImpl	1	2	merchant.mapper.MerchantMappers.MchAccountMapper#selectOne
@@ -782,6 +782,8 @@ merchantbridge.impl.ManagerGrantService#normalize	merchantbridge.impl.ManagerGra
 merchantbridge.impl.ManagerGrantService#passwordApprover	merchantbridge.impl.ManagerGrantService	1	1	
 merchantbridge.impl.ManagerGrantService#pinApprover	merchantbridge.impl.ManagerGrantService	1	1	
 merchantbridge.impl.ManagerGrantService#requireGrantable	merchantbridge.impl.ManagerGrantService	1	1	
+merchantbridge.impl.ManagerGrantService#requireOther	merchantbridge.impl.ManagerGrantService	1	1	
+merchantbridge.impl.ManagerGrantService#requireSelf	merchantbridge.impl.ManagerGrantService	1	1	
 merchantbridge.impl.MerchantCredentialVerifier#Verified	merchantbridge.impl.MerchantCredentialVerifier	2	2	
 merchantbridge.impl.MerchantCredentialVerifier#globalLogin	merchantbridge.impl.MerchantCredentialVerifier	1	1	
 merchantbridge.impl.MerchantCredentialVerifier#normalizedPhoneOrNull	merchantbridge.impl.MerchantCredentialVerifier	2	2	
@@ -813,7 +815,7 @@ merchantbridge.impl.StoreOnlyStaffService#confirmContact	merchantbridge.impl.Sto
 merchantbridge.impl.StoreOnlyStaffService#create	merchantbridge.impl.StoreOnlyStaffService	1	1	
 merchantbridge.impl.StoreOnlyStaffService#startContact	merchantbridge.impl.StoreOnlyStaffService	1	1	
 merchantbridge.impl.StoreOnlyStaffService#toString	merchantbridge.impl.StoreOnlyStaffService	1	1	
-merchantbridge.port.StaffOperatorPortImpl#staffNo	merchantbridge.port.StaffOperatorPortImpl	10	9	
+merchantbridge.port.StaffOperatorPortImpl#staffNo	merchantbridge.port.StaffOperatorPortImpl	9	9	
 message.api.ops.ReplyReq#reply	message.api.ops.ReplyReq	1	1	
 message.impl.MessageServiceImpl#atMarketingDailyLimit	message.impl.MessageServiceImpl	4	3	
 message.impl.MessageServiceImpl#inboxMarketing	message.impl.MessageServiceImpl	1	1	message.mapper.MessageMappers.MessageMapper#countByDedupKeyIncludingDeleted；message.mapper.MessageMappers.MessageMapper#insert
@@ -903,7 +905,7 @@ payclient.impl.RemoteBizPaymentAppService#sandboxStore	payclient.impl.RemoteBizP
 payclient.impl.RemoteBizPaymentAppService#saveStoreMethods	payclient.impl.RemoteBizPaymentAppService	1	1	
 payclient.impl.RemoteBizPaymentAppService#storeMethods	payclient.impl.RemoteBizPaymentAppService	1	1	
 payclient.impl.RemoteBizPaymentAppService#terminalProfile	payclient.impl.RemoteBizPaymentAppService	1	3	
-payclient.impl.RemoteBizPaymentAppService#voidLink	payclient.impl.RemoteBizPaymentAppService	1	3	
+payclient.impl.RemoteBizPaymentAppService#voidLink	payclient.impl.RemoteBizPaymentAppService	1	4	
 payclient.impl.RemoteEntitlementManagementAppService#status	payclient.impl.RemoteEntitlementManagementAppService	1	2	
 payclient.impl.SandboxSkuSettlement#appliesTo	payclient.impl.SandboxSkuSettlement	5	9	
 payclient.port.AcquiringStoreTerminalPaymentPort#create	payclient.port.AcquiringStoreTerminalPaymentPort	1	2	
@@ -913,8 +915,9 @@ payclient.port.AcquiringStoreTerminalRefundPort#prepare	payclient.port.Acquiring
 payclient.port.RemoteCollectingAccountPort#livePayMerchantNos	payclient.port.RemoteCollectingAccountPort	10	53	
 payclient.port.RemotePayChannelMasterPort#codes	payclient.port.RemotePayChannelMasterPort	1	14	
 payclient.port.RemotePayChannelMasterPort#enabledChannels	payclient.port.RemotePayChannelMasterPort	1	14	
+payclient.port.RemotePayChannelMasterPort#list	payclient.port.RemotePayChannelMasterPort	1	14	
 payclient.port.TaiwanMarketPort#all	payclient.port.TaiwanMarketPort	1	1	
-payclient.port.TaiwanMarketPort#find	payclient.port.TaiwanMarketPort	14	42	
+payclient.port.TaiwanMarketPort#find	payclient.port.TaiwanMarketPort	15	42	
 platform.impl.AppVersionServiceImpl#blankToEmpty	platform.impl.AppVersionServiceImpl	1	1	
 platform.impl.AppVersionServiceImpl#current	platform.impl.AppVersionServiceImpl	1	1	
 platform.impl.AppVersionServiceImpl#find	platform.impl.AppVersionServiceImpl	1	1	platform.mapper.PlatformMappers.AppVersionMapper#selectOne
@@ -1058,8 +1061,6 @@ product.assembler.GoodsDetailAssembler#stringMap	product.assembler.GoodsDetailAs
 product.assembler.GoodsDetailAssembler#strings	product.assembler.GoodsDetailAssembler	7	35	
 product.assembler.StandardGoodsAssembler#vo	product.assembler.StandardGoodsAssembler	2	1	
 product.assembler.StandardGoodsAssembler#vos	product.assembler.StandardGoodsAssembler	2	1	
-product.policy.ExecutionStockRetentionGuard#checkLocked	product.policy.ExecutionStockRetentionGuard	9	9	
-product.policy.ExecutionStockRetentionGuard#lockedLinks	product.policy.ExecutionStockRetentionGuard	9	9	product.legacy.LegacyStockMappers.ExecutionRetentionMapper#lockOriginalLinks
 product.policy.GoodsPricingPolicyAccessPolicy#context	product.policy.GoodsPricingPolicyAccessPolicy	2	1	
 product.policy.GoodsPricingPolicyAccessPolicy#forbidden	product.policy.GoodsPricingPolicyAccessPolicy	2	1	
 product.port.CategoryUsagePortImpl#countGoodsInCategory	product.port.CategoryUsagePortImpl	2	2	store.mapper.GoodsMappers.GoodsMapper#selectCount
@@ -1080,6 +1081,7 @@ product.port.GoodsQueryPortImpl#storeOffSaleAt	product.port.GoodsQueryPortImpl	3
 product.port.GoodsQueryPortImpl#storePricesAt	product.port.GoodsQueryPortImpl	3	4	store.mapper.CatalogMappers.StoreSkuMapper#selectList
 product.port.ProductScopeFactsPortImpl#categoriesActive	product.port.ProductScopeFactsPortImpl	2	3	store.mapper.GoodsMappers.CategoryMapper#selectCount
 product.port.ProductScopeFactsPortImpl#goodsOwned	product.port.ProductScopeFactsPortImpl	7	5	store.mapper.GoodsMappers.GoodsMapper#selectCount
+product.port.StockPortImpl#PartialLockException	product.port.StockPortImpl	3	4	
 product.port.StockPortImpl#checked	product.port.StockPortImpl	8	8	
 product.port.StockPortImpl#confirm	product.port.StockPortImpl	4	6	product.mapper.StockLockSqlMapper#updateById
 product.port.StockPortImpl#deductLocked	product.port.StockPortImpl	4	6	product.mapper.StoreSkuSqlMapper#confirmPool；product.mapper.StoreSkuSqlMapper#confirmStock
@@ -1674,6 +1676,7 @@ trade.service.impl.StoreOrderSettlementServiceImpl#recordReturn	trade.service.im
 trade.service.impl.StoreOrderSettlementServiceImpl#refundCash	trade.service.impl.StoreOrderSettlementServiceImpl	1	2	trade.mapper.TradeMappers.SubOrderMapper#update
 trade.service.impl.StoreOrderSettlementServiceImpl#refundedOf	trade.service.impl.StoreOrderSettlementServiceImpl	2	2	trade.mapper.OfflinePaymentMapper#orderRefunds
 trade.service.impl.StoreOrderSettlementServiceImpl#requireNoTerminalCharge	trade.service.impl.StoreOrderSettlementServiceImpl	2	5	
+trade.service.impl.StoreOrderSettlementServiceImpl#restoreHistoricalManual	trade.service.impl.StoreOrderSettlementServiceImpl	3	3	trade.mapper.HistoricalManualReceiptMapper#selectOne
 trade.service.impl.StoreOrderSettlementServiceImpl#restoreStock	trade.service.impl.StoreOrderSettlementServiceImpl	3	3	trade.mapper.TradeMappers.OrderItemMapper#selectList
 trade.service.impl.StoreOrderSettlementServiceImpl#settle	trade.service.impl.StoreOrderSettlementServiceImpl	4	6	trade.mapper.PosActivitySaleMapper#canonicalFacts；trade.mapper.PosActivitySaleMapper#decideAllocations；trade.mapper.PosActivitySaleMapper#recordCanonicalMembership；trade.mapper.TradeMappers.OrderMapper#update；trade.mapper.TradeMappers.SubOrderMapper#update
 trade.service.impl.StoreOrderSettlementServiceImpl#storeSale	trade.service.impl.StoreOrderSettlementServiceImpl	5	8	
