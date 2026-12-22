@@ -501,6 +501,35 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
      * 已有确认收款的不动（零售已付就不会关单，到这里是账不平，要人看）。
      */
     @Override
+    public String openSettlementNo(String entity, String store, String buyerNo, String root) {
+        var row = sql(() -> settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, entity)
+                .eq(FnbSettlement::getStoreNo, store)
+                .eq(FnbSettlement::getBuyerNo, buyerNo)
+                .eq(FnbSettlement::getCoreCashierRef, root)
+                .ne(FnbSettlement::getStatus, "CANCELLED")
+                .orderByDesc(FnbSettlement::getId)
+                .last("LIMIT 1")));
+        return row == null ? null : row.getSettlementNo();
+    }
+
+    @Override
+    public Instant payDeadline(String entity, String store, String batchNo) {
+        outside();
+        try {
+            var batch = sql(() -> batch(entity, store, batchNo));
+            var root = sql(() -> binding(batch)).getPaymentRootNo();
+            var deadline = core().get(identity(batch), root).payDeadlineAt();
+            return deadline == null ? null : Instant.ofEpochMilli(deadline);
+        } catch (RuntimeException unavailable) {
+            // 截止时间只是展示，读不到不挡看单
+            LOG.warn("先付单付款截止读不到 batch={} reason={}", batchNo, unavailable.toString());
+            return null;
+        }
+    }
+
+    @Override
     public int cancelClosedUnpaid(String entity, String store, String root) {
         outside();
         CartInputPolicy.key(entity);

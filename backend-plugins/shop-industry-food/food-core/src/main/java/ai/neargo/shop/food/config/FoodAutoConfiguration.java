@@ -564,11 +564,12 @@ public class FoodAutoConfiguration {
             ObjectProvider<IndustryOrderPort> orders,
             ObjectProvider<PricingCheckoutPort> pricing, ObjectMapper json, @Qualifier("transactionManager") PlatformTransactionManager manager,
             KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
-            ObjectProvider<DiningCheckoutService> checkout, ObjectProvider<DiningIdentityService> identities) {
+            ObjectProvider<DiningCheckoutService> checkout, ObjectProvider<DiningIdentityService> identities,
+            ObjectProvider<BusinessReturnService> returns) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
                 bindings, lines, allocations, orders::getIfUnique, pricing::getIfUnique, json, Clock.systemUTC(), manager,
                 kitchen, publisher, components, modifiers, actions).withSettlements(checkout::getIfAvailable)
-                .withIdentities(identities::getIfAvailable);
+                .withIdentities(identities::getIfAvailable).withReturns(returns::getIfAvailable);
     }
 
     @Bean

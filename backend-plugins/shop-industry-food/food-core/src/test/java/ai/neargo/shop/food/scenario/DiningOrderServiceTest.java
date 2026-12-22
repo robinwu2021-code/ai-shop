@@ -18,6 +18,8 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeSpec;
+import ai.neargo.shop.food.service.BusinessReturnService;
+import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.auth.ScopeDim;
 import ai.neargo.shop.common.BizException;
@@ -1793,6 +1795,50 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             // 店员代下的不算本人下单，还是要核对车
             c.fixture.sql().update("UPDATE fnb_order_batch SET actor_realm='MERCHANT'");
             assertThatThrownBy(() -> c.service.customerGet(BUYER, batch)).isInstanceOf(BizException.class);
+        });
+    }
+
+    /** 换一台手机：本人凭登录身份看先付单，续付与退菜要的都带上；桌码会话、店员、列表、下单回执都没有。 */
+    @Test
+    void ownerSeesWhatIsNeededToPayAndReturnButTheTableSessionAndStaffDoNot() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            prepayTableCart(c);
+            var checkout = mock(DiningCheckoutService.class);
+            var returns = mock(BusinessReturnService.class);
+            var deadline = Instant.parse("2026-12-22T10:00:00Z");
+            var placed = c.service.customerPlace("A", BUYER, request(), "OWN-FIELDS");
+            ((DiningOrderServiceImpl) c.service).withSettlements(() -> checkout).withReturns(() -> returns);
+            String batch = placed.batchNo();
+            assertThat(c.service.customerGet(BUYER, batch)).satisfies(empty -> {
+                assertThat(empty.settlementNo()).isNull();
+                assertThat(empty.payExpiresAt()).isNull();
+                assertThat(empty.returnNos()).isNull();
+            });
+            when(checkout.openSettlementNo("E", "A", "BUYER", placed.orderNo())).thenReturn("FSET1");
+            when(checkout.payDeadline("E", "A", batch)).thenReturn(deadline);
+            when(returns.returnNos("E", "A", batch)).thenReturn(List.of("R2", "R1"));
+
+            var own = c.service.customerGet(BUYER, batch);
+
+            assertThat(own.settlementNo()).isEqualTo("FSET1");
+            assertThat(own.confirmationDigest()).isEqualTo(request().confirmationDigest());
+            assertThat(own.payExpiresAt()).isEqualTo(deadline);
+            assertThat(own.returnNos()).containsExactly("R2", "R1");
+            assertThat(own.items()).singleElement().satisfies(item -> assertThat(item.sourceLineRef()).isEqualTo(
+                    c.fixture.sql().queryForObject("SELECT source_line_ref FROM fnb_order_line WHERE batch_no=?",
+                            String.class, batch)));
+
+            c.fixture.sql().update("UPDATE fnb_order_batch SET party_no='SESSION'");
+            var table = c.service.customerGet(new CartAccess("SESSION", "secret", null), batch);
+            for (var seen : List.of(table, c.service.staffGet("E", "A", "STAFF", batch),
+                    c.service.customerPlace("A", BUYER, request(), "OWN-FIELDS"))) {
+                assertThat(seen.settlementNo()).isNull();
+                assertThat(seen.confirmationDigest()).isNull();
+                assertThat(seen.payExpiresAt()).isNull();
+                assertThat(seen.returnNos()).isNull();
+                assertThat(seen.items()).isNotEmpty().allSatisfy(item -> assertThat(item.sourceLineRef()).isNull());
+            }
         });
     }
 

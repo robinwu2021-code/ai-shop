@@ -422,6 +422,18 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     }
 
     @Override
+    public List<String> returnNos(String entity, String store, String batchNo) {
+        return read(() -> returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                .select(FnbReturn::getReturnNo)
+                .eq(FnbReturn::getTenantNo, "MAIN")
+                .eq(FnbReturn::getEntityNo, entity)
+                .eq(FnbReturn::getStoreNo, store)
+                .eq(FnbReturn::getBatchNo, batchNo)
+                .eq(FnbReturn::getFinancialStatus, FnbReturn.NOT_REQUESTED)
+                .orderByDesc(FnbReturn::getId))).stream().map(FnbReturn::getReturnNo).toList();
+    }
+
+    @Override
     public CustomerReturnVO customerCancel(CartAccess access, String returnNo, String key) {
         outside();
         var row = ownReturn(access, returnNo);

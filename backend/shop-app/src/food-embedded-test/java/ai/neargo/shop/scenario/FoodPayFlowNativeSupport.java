@@ -180,9 +180,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 顾客扫桌码、看菜单、点两份、报价、下先付单 */
     CustomerOrder customerPlace() throws Exception {
-        var table = host.table(staff);
         var buyer = buyer();
-        var session = scan(table, buyer);
+        return customerPlace(scan(host.table(staff), buyer), buyer);
+    }
+
+    /** 同上，用已经扫开的会话 */
+    CustomerOrder customerPlace(JsonNode session, Buyer buyer) throws Exception {
         String sessionNo = session.path("sessionNo").asString();
         String access = session.path("accessToken").asString();
         assertThat(guestMenus(sessionNo, access, buyer)).as("登录了的顾客也看得到菜单").containsExactly(menu.number());
