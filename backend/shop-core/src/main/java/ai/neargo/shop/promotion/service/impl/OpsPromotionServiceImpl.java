@@ -10,6 +10,7 @@ import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsActivityVO;
 import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsCouponVO;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
+import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.promotion.service.OpsPromotionService;
@@ -20,6 +21,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class OpsPromotionServiceImpl implements OpsPromotionService {
@@ -67,14 +70,17 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
          * `entityNo` 参数仍然保留：它是运营主动筛某一家，与数据域是两回事
          * （数据域答「你能看到哪些」，参数答「你现在想看哪一家」）。
          */
-        return documentNumbers.load(ai.neargo.shop.numbering.DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
+        List<PmtActivity> rows = documentNumbers.load(ai.neargo.shop.numbering.DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
                         .eq(entityNo != null && !entityNo.isBlank(),
                                 PmtActivity::getEntityNo, entityNo)
                         // 这一页是「商家的活动会不会失控」；平台活动在「平台活动」那一栏看（s29 · s30）
                         .ne(PmtActivity::getOwner, PmtActivity.OWNER_PLATFORM)
                         .isNull(PmtActivity::getDraftSnapshot)
-                        .orderByDesc(PmtActivity::getId)), PmtActivity::getActivityNo, PmtActivity::setDocumentNo)
-                .stream().map(this::vo)
+                        .orderByDesc(PmtActivity::getId)), PmtActivity::getActivityNo, PmtActivity::setDocumentNo);
+        // 商品范围一次查全，再按活动号数；逐个活动查是 N 次往返
+        Map<String, List<PmtActivityGoods>> goods = scopes.goods(rows.stream().map(PmtActivity::getActivityNo).toList())
+                .stream().collect(Collectors.groupingBy(PmtActivityGoods::getActivityNo));
+        return rows.stream().map(a -> vo(a, goods.getOrDefault(a.getActivityNo(), List.of())))
                 // 常驻无门槛直减置顶（P7）：它们是最容易出现「被薅」的一类，运营要一眼找到
                 .sorted(java.util.Comparator.comparing(
                         (OpsActivityVO v) -> !v.flags().contains(FLAG_ALWAYS_ON_FREE_CUT)))
@@ -113,7 +119,7 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
             auditLogPort.record("ACTIVITY_FORCE_STOP", activityNo,
                     "平台强制停止，原因：" + reason.trim());
             log.info("[活动] {} 被平台停止 by {}，原因：{}", activityNo, operatorNo, reason);
-            return vo(a);
+            return vo(a, scopes.goods(List.of(activityNo)));
         });
     }
 
@@ -156,7 +162,7 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
         this.applyMapper = applyMapper;
     }
 
-    private OpsActivityVO vo(PmtActivity a) {
+    private OpsActivityVO vo(PmtActivity a, List<PmtActivityGoods> goods) {
         int audiences = scopes.audience(java.util.List.of(a.getActivityNo())).size();
         List<String> flags = new ArrayList<>();
         boolean capped = a.getQuota() != null || nz(a.getBudgetMinor()) > 0;
@@ -180,7 +186,13 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
                 a.getName(), a.getTriggerType(), a.getBenefitType(), a.getScheduleType(),
                 a.getQuota(), nz(a.getQuotaUsed()), a.getBudgetMinor(), nz(a.getBudgetUsedMinor()),
                 audiences, a.getStatus(), a.getEndedReason(), flags,
-                applyMapper == null ? 0 : applyMapper.releasedCount(a.getActivityNo())).withDocumentNo(a.getDocumentNo());
+                applyMapper == null ? 0 : applyMapper.releasedCount(a.getActivityNo()),
+                a.getStoreNo(), a.getStartAt(), a.getEndAt(),
+                count(goods, PmtActivityGoods.GOODS), count(goods, PmtActivityGoods.CATEGORY), a.getDocumentNo());
+    }
+
+    private static int count(List<PmtActivityGoods> goods, String scopeType) {
+        return (int) goods.stream().filter(g -> scopeType.equals(g.getScopeType())).count();
     }
 
     private String entityName(String entityNo) {

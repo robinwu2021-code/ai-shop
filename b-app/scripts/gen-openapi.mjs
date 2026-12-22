@@ -700,9 +700,6 @@ mSvFinancialBrandResume:"SvFinancialBrandChange",
   mReviewList: "Review[]",
   mReplyReview: "Review",
   mAppealReview: "Review",
-  mCampaignList: "MarketingCampaign[]",
-  mSaveCampaign: "MarketingCampaign",
-  mToggleCampaign: "MarketingCampaign",
   mCustomers: "MerchantCustomer[]",
   mSettleList: "SettleBill[]",
   mBizScope: "BizScope",
@@ -929,8 +926,6 @@ mSvFinancialBrandStart:"SvFinancialBrandRequest",mSvFinancialBrandChange:"SvFina
   mQuote: "QuoteReq",
   mReplyReview: "ReplyReviewReq",
   mAppealReview: "AppealReviewReq",
-  mSaveCampaign: "SaveCampaignReqBody",
-  mToggleCampaign: "ToggleCampaignReq",
   mReportShortage: "ReportShortageReq",
 };
 

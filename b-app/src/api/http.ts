@@ -83,7 +83,6 @@ import type {
   StoreEditReq,
   StoreFulfillmentSaveReq,
   SubmitPaymentReq,
-  ToggleCampaignReq,
   ToggleGoodsReq,
   VerifyBatchReq,
   VerifyReq,
@@ -98,7 +97,6 @@ import type {
   BatchPurchaseLine,
   BatchTagResult,
   BizScope,
-  CampaignDraft,
   Carrier,
   Category,
   CertRecognition,
@@ -129,7 +127,6 @@ import type {
   InvCategorySetting,
   InvModeChange,
   LoginReq,
-  MarketingCampaign,
   MarketingSummary,
   MasterData,
   Member,
@@ -672,13 +669,6 @@ export const httpApi: MerchantApi = {
       reason,
       images,
     } satisfies AppealReviewReq),
-
-  mCampaignList: () => http.get<MarketingCampaign[]>(E.mCampaignList.path),
-  mSaveCampaign: (payload) => http.post<MarketingCampaign>(E.mSaveCampaign.path, payload),
-  mToggleCampaign: (campaignNo, running) =>
-    http.post<MarketingCampaign>(buildPath(E.mToggleCampaign.path, { campaignNo }), {
-      running,
-    } satisfies ToggleCampaignReq),
 
   mCustomers: () => http.get<MerchantCustomer[]>(E.mCustomers.path),
   mResolveMemberCode: (payload) =>

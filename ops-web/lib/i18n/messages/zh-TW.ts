@@ -260,10 +260,10 @@ export const zhTW: Messages = {
   storeAuditStatus: { PENDING: "待稽核", PASSED: "已通過", REJECTED: "已駁回" },
   couponType: { FULL_CUT: "滿減", DISCOUNT: "折扣" },
   couponStatus: { DRAFT: "草稿", ACTIVE: "啟用中", PAUSED: "已暫停", ENDED: "已結束" },
-  // 商家自建活动的四种（/ops/campaigns 真正返回的取值）。与 platformSlotType 是两套 ——
-  // 共用一套的表现是 FULL_CUT / COUPON / BUY_GIFT 译不出来，原始枚举码直接打给用户
-  merchantCampaignType: { COUPON: "發券", FULL_CUT: "滿減", FLASH: "限時特價", BUY_GIFT: "買贈" },
-  merchantCampaignStatus: { RUNNING: "進行中", PAUSED: "已停用", ENDED: "已結束" },
+  // 商家活動（新模型）。類型由「觸發 × 優惠」得出，見 lib/types 的 opsActivityTypeOf；與 platformSlotType 是兩套
+  opsActivityType: { FULL_CUT: "滿減", QTY_CUT: "滿件減", DIRECT_CUT: "直減", FLASH: "限時特價", BUY_GIFT: "買贈", COUPON: "發券", GROUP: "團購", CUTOFF: "截單預購", COMBO: "組合優惠", FISSION: "裂變" },
+  opsActivityStatus: { DRAFT: "草稿", RUNNING: "進行中", PAUSED: "已暫停", ENDED: "已結束" },
+  opsActivitySchedule: { ONE_OFF: "短期", ALWAYS_ON: "長期", RECURRING: "週期" },
   platformSlotType: { SECKILL: "秒殺", FLASH: "限時特價", FULL_REDUCE: "滿減", GIFT: "買贈", NEWCOMER: "新人禮包" },
   platformSlotStatus: { DRAFT: "草稿", SCHEDULED: "待開始", RUNNING: "進行中", ENDED: "已結束" },
   slotKind: { HOME_FLOOR: "首頁樓層", BANNER: "Banner", CHANNEL: "頻道位" },
