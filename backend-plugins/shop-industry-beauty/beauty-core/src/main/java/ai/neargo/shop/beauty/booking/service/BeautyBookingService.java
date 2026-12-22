@@ -6,7 +6,9 @@ import ai.neargo.shop.beauty.booking.entity.RsvBookingSegment;
 import ai.neargo.shop.beauty.booking.entity.RsvBookingUnit;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.entity.RsvResourceBucket;
+import ai.neargo.shop.beauty.booking.entity.RsvScheduleRule;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
+import ai.neargo.shop.beauty.booking.mapper.SegmentUsageRow;
 import ai.neargo.shop.beauty.booking.policy.CapacityProjection;
 import ai.neargo.shop.beauty.booking.policy.ResourceDemandNormalizer;
 import ai.neargo.shop.beauty.booking.policy.ResourceDemandNormalizer.Demand;
@@ -37,6 +39,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
@@ -281,30 +284,72 @@ public class BeautyBookingService implements BeautyBooking {
                     q -> new Group(q.resourceNo(), q.sourceLineRef())));
             // 实际使用段是按时间计容量的依据：确认量在消耗时从桶里扣掉，改由开着的段计入
             for (var demand : item.demands()) {
-                var fact = facts.get(demand.resourceNo());
                 var number = segmentNo(hold.getHoldNo(), demand);
-                var segment = new RsvBookingSegment();
-                segment.setTenantNo(scope.tenantNo());
-                segment.setEntityNo(scope.entityNo());
-                segment.setOccupationNo(hold.getHoldNo());
-                segment.setSegmentNo(number);
-                segment.setLogicalDemandNo(number);
-                segment.setResourceNo(fact.resourceNo());
-                segment.setPersonnelNo(fact.personnelNo());
-                segment.setSourceGroupRef(demand.sourceLineRef());
-                segment.setRoleSlot(fact.type().name());
-                segment.setQty(demand.quantity());
-                segment.setQualificationJson(json.writeValueAsString(
+                var segment = segment(scope, hold.getHoldNo(), number, demand, facts.get(demand.resourceNo()),
                         qualifications.getOrDefault(new Group(demand.resourceNo(), demand.sourceLineRef()),
-                                List.of())));
-                segment.setActualStartAt(at);
-                segment.setExpectedEndAt(utc(expectedEnd(demand, now)));
+                                List.of()), at, utc(expectedEnd(demand, now)));
+                segment.setLogicalDemandNo(number);
                 one(tables.segments().insertSegment(segment));
             }
             if (first) {
                 one(tables.bookings().start(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
                         hold.getVersion(), at));
             }
+            return success(scope, hold.getHoldNo());
+        });
+    }
+
+    @Override
+    public Outcome handOver(Scope scope, Source source, Target target, String frozenPlan, String itemNo,
+            HandOver change) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            text(itemNo, 32);
+            text(change.from(), 32);
+            text(change.to(), 32);
+            text(change.reason(), 255);
+            var item = itemOf(ResourcePlanCodec.decode(frozenPlan), itemNo);
+            var hold = lockInUse(scope, source, target);
+            var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+            var next = successors(item, currentSegments(scope, item, hold.getHoldNo()), change, now);
+            var facts = lockRoots(scope, Set.of(change.from()), Set.of(change.to()), true);
+            admitTakeover(scope, planOf(next), facts, List.of(), now);
+            var at = utc(now);
+            var numbers = next.stream().map(s -> s.previous().number()).toList();
+            if (tables.segments().finish(scope.tenantNo(), scope.entityNo(), hold.getHoldNo(), numbers, at)
+                    != numbers.size()) {
+                throw unavailable();
+            }
+            for (var successor : next) {
+                var previous = successor.previous();
+                var segment = segment(scope, hold.getHoldNo(), successorNo(previous.number()), successor.demand(),
+                        facts.get(change.to()), successor.qualifications(), at, previous.expectedEnd());
+                segment.setLogicalDemandNo(previous.demand());
+                segment.setPreviousSegmentNo(previous.number());
+                segment.setChangeReason(change.reason());
+                one(tables.segments().insertSegment(segment));
+            }
+            return success(scope, hold.getHoldNo());
+        });
+    }
+
+    @Override
+    public Outcome reassignItem(Scope scope, Source source, Target target, String frozenPlan, String nextPlan,
+            String itemNo) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            text(itemNo, 32);
+            var hold = lockTarget(scope, source, target.holdNo());
+            if (!STATUS_WORKING.contains(hold.getStatus()) || !current(hold)) {
+                throw unavailable();
+            }
+            requireVersion(hold, target);
+            var change = rearrangement(scope, hold.getHoldNo(), frozenPlan, nextPlan, itemNo);
+            var facts = lockRoots(scope, resourcesOfUnits(change.released()), resourcesOf(change.added()), true);
+            var now = clock.instant();
+            var plan = admitTakeover(scope, change.added(), facts, change.released(), now);
+            releaseUnits(scope, hold.getHoldNo(), RsvBookingUnit.CONFIRMED, change.released(), utc(now));
+            insertUnits(scope, facts, plan, hold.getHoldNo(), RsvBookingUnit.CONFIRMED);
             return success(scope, hold.getHoldNo());
         });
     }
@@ -347,6 +392,40 @@ public class BeautyBookingService implements BeautyBooking {
     }
 
     // ---------------------------------------------------------------- 读
+
+    @Override
+    public boolean canHandOver(Scope scope, String holdNo, String frozenPlan, String itemNo, HandOver change) {
+        requireScope(scope);
+        var item = itemOf(ResourcePlanCodec.decode(frozenPlan), itemNo);
+        var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        return admissible(scope, now, () -> new Rearrangement(planOf(successors(item, currentSegments(item, holdNo,
+                tables.segments().selectByOccupation(scope.tenantNo(), scope.entityNo(), holdNo)), change, now)),
+                List.of()));
+    }
+
+    @Override
+    public boolean canReassignItem(Scope scope, String holdNo, String frozenPlan, String nextPlan, String itemNo) {
+        requireScope(scope);
+        return admissible(scope, clock.instant(), () -> rearrangement(scope, holdNo, frozenPlan, nextPlan, itemNo));
+    }
+
+    private boolean admissible(Scope scope, Instant now, Supplier<Rearrangement> change) {
+        return read(() -> {
+            var wanted = change.get();
+            var resources = resourcesOf(wanted.added());
+            var facts = loadFacts(scope, resources, now).stream().filter(fact -> !fact.openOccupied())
+                    .collect(Collectors.toMap(Fact::resourceNo, fact -> fact));
+            if (!facts.keySet().equals(resources)) {
+                return false;
+            }
+            try {
+                admitTakeover(scope, wanted.added(), facts, wanted.released(), now);
+                return true;
+            } catch (Rejected rejected) {
+                return false;
+            }
+        });
+    }
 
     @Override
     public Optional<Hold> hold(Scope scope, String holdNo) {
@@ -469,6 +548,90 @@ public class BeautyBookingService implements BeautyBooking {
             }
         }
         return plan;
+    }
+
+    /**
+     * 换人的准入（写之前与查名单共用）：在班、没请假、会做、没有别的占用。{@code released} 是同一步要放掉的单元，不算占用。
+     * 此刻已经结束的使用段也不算：前一位客人刚做完，随即可以接手，与 {@link #requireFree} 同一口径。
+     */
+    private Plan admitTakeover(Scope scope, FrozenPlan added, Map<String, Fact> facts, List<RsvBookingUnit> released,
+            Instant now) {
+        var resources = List.copyOf(facts.values());
+        var plan = ResourceDemandNormalizer.normalize(added.demands(), resources);
+        var start = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::startAt)
+                .min(Instant::compareTo).orElseThrow();
+        var end = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
+                .max(Instant::compareTo).orElseThrow();
+        qualify(scope, added, plan, facts, this::loadWithoutLeave, start, end);
+        var at = utc(now);
+        var credit = released.stream().collect(Collectors.toMap(
+                unit -> new Slot(unit.getResourceNo(), instant(unit.getStartAt())), RsvBookingUnit::getQty,
+                Math::addExact));
+        var used = slots(load(scope, resources, start, end, null, row -> !ended(row, at)));
+        for (var demand : plan.buckets()) {
+            var slot = new Slot(demand.resourceNo(), demand.startAt());
+            var capacity = used.get(slot);
+            if ((long) capacity.used() - credit.getOrDefault(slot, 0) + demand.quantity() > capacity.capacity()) {
+                throw new Rejected("CAPACITY_UNAVAILABLE");
+            }
+        }
+        return plan;
+    }
+
+    private static boolean ended(SegmentUsageRow row, LocalDateTime now) {
+        return row.actualEndAt() != null && !row.actualEndAt().isAfter(now)
+                && (row.cleaningFrom() == null
+                    || row.cleaningCompletedAt() != null && !row.cleaningCompletedAt().isAfter(now));
+    }
+
+    /** 换下的那位开着的每一段，由接手的人从此刻做到预计结束；已经超时的只要此刻这一格。 */
+    private static List<Successor> successors(FrozenPlan item, List<ActualSegment> current, HandOver change,
+            Instant now) {
+        List<Successor> result = new ArrayList<>();
+        for (int i = 0; i < current.size(); i++) {
+            var previous = current.get(i);
+            if (!change.from().equals(previous.resource())) {
+                continue;
+            }
+            // 资质在冻结计划里记在最初那一位名下，换人不改
+            var origin = item.demands().get(i);
+            var qualifications = item.qualifications().stream()
+                    .filter(q -> q.resourceNo().equals(origin.resourceNo())
+                            && q.sourceLineRef().equals(origin.sourceLineRef()))
+                    .map(q -> new ResourcePlanCodec.Qualification(change.to(), q.sourceLineRef(), q.goodsNo(),
+                            q.skuNo(), q.required())).toList();
+            var expected = instant(previous.expectedEnd());
+            var until = expected.isAfter(now) ? expected : now.plusMillis(1);
+            result.add(new Successor(previous, new Demand(change.to(), origin.sourceLineRef(), origin.quantity(),
+                    List.of(new ResourceDemandNormalizer.Interval(now, until))), qualifications));
+        }
+        if (result.isEmpty()) {
+            throw unavailable();
+        }
+        return result;
+    }
+
+    private static FrozenPlan planOf(List<Successor> successors) {
+        return new FrozenPlan(successors.stream().map(Successor::demand).toList(),
+                successors.stream().flatMap(s -> s.qualifications().stream()).toList());
+    }
+
+    /** 两份计划里这个项目差在哪：要放掉的单元与要占的需求。 */
+    private Rearrangement rearrangement(Scope scope, String holdNo, String frozenPlan, String nextPlan,
+            String itemNo) {
+        var before = itemOf(ResourcePlanCodec.decode(frozenPlan), itemNo);
+        var after = itemOf(ResourcePlanCodec.decode(nextPlan), itemNo);
+        var removed = before.demands().stream().filter(d -> !after.demands().contains(d))
+                .map(d -> new Group(d.resourceNo(), d.sourceLineRef())).collect(Collectors.toSet());
+        var added = after.demands().stream().filter(d -> !before.demands().contains(d)).toList();
+        var groups = added.stream().map(d -> new Group(d.resourceNo(), d.sourceLineRef())).collect(Collectors.toSet());
+        var released = confirmedUnits(scope, holdNo).stream()
+                .filter(unit -> removed.contains(new Group(unit.getResourceNo(), unit.getSourceLineRef()))).toList();
+        if (added.isEmpty() || released.isEmpty()) {
+            throw unavailable();
+        }
+        return new Rearrangement(new FrozenPlan(added, after.qualifications().stream()
+                .filter(q -> groups.contains(new Group(q.resourceNo(), q.sourceLineRef()))).toList()), released);
     }
 
     private void qualify(Scope scope, FrozenPlan frozen, Plan plan, Map<String, Fact> facts, WindowSource source,
@@ -759,10 +922,15 @@ public class BeautyBookingService implements BeautyBooking {
 
     /** 一个项目现在开着的段；别的项目的段不看。 */
     private List<ActualSegment> currentSegments(Scope scope, FrozenPlan item, String holdNo) {
-        var rows = CapacityProjection.bounded(tables.segments().lockByOccupation(scope.tenantNo(), scope.entityNo(),
-                holdNo)).stream().map(s -> new ActualSegment(s.getSegmentNo(), s.getLogicalDemandNo(),
-                s.getPreviousSegmentNo(), s.getResourceNo(), s.getSourceGroupRef(), s.getQty(),
-                s.getActualStartAt(), s.getActualEndAt())).toList();
+        return currentSegments(item, holdNo,
+                tables.segments().lockByOccupation(scope.tenantNo(), scope.entityNo(), holdNo));
+    }
+
+    /** 与 {@code item} 的需求一一对应、同一顺序。 */
+    private static List<ActualSegment> currentSegments(FrozenPlan item, String holdNo, List<RsvBookingSegment> found) {
+        var rows = CapacityProjection.bounded(found).stream().map(s -> new ActualSegment(s.getSegmentNo(),
+                s.getLogicalDemandNo(), s.getPreviousSegmentNo(), s.getResourceNo(), s.getSourceGroupRef(),
+                s.getQty(), s.getActualStartAt(), s.getExpectedEndAt(), s.getActualEndAt())).toList();
         var groups = rows.stream().collect(Collectors.groupingBy(ActualSegment::demand));
         List<ActualSegment> current = new ArrayList<>();
         for (var demand : item.demands()) {
@@ -807,6 +975,29 @@ public class BeautyBookingService implements BeautyBooking {
         return "RS" + IdempotencyScope.requestHash(hold, demand.resourceNo(), demand.sourceLineRef()).substring(0, 30);
     }
 
+    /** 接手的那一段：一段只有一个后继，按上一段编号取就不会重。 */
+    private static String successorNo(String previous) {
+        return "RS" + IdempotencyScope.requestHash(previous).substring(0, 30);
+    }
+
+    private RsvBookingSegment segment(Scope scope, String holdNo, String number, Demand demand, Fact fact,
+            List<ResourcePlanCodec.Qualification> qualifications, LocalDateTime start, LocalDateTime expectedEnd) {
+        var segment = new RsvBookingSegment();
+        segment.setTenantNo(scope.tenantNo());
+        segment.setEntityNo(scope.entityNo());
+        segment.setOccupationNo(holdNo);
+        segment.setSegmentNo(number);
+        segment.setResourceNo(fact.resourceNo());
+        segment.setPersonnelNo(fact.personnelNo());
+        segment.setSourceGroupRef(demand.sourceLineRef());
+        segment.setRoleSlot(fact.type().name());
+        segment.setQty(demand.quantity());
+        segment.setQualificationJson(json.writeValueAsString(qualifications));
+        segment.setActualStartAt(start);
+        segment.setExpectedEndAt(expectedEnd);
+        return segment;
+    }
+
     private boolean isOpen(Scope scope, String resource, Instant start) {
         return tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), resource, utc(start)).stream()
                 .map(RsvResourceBucket::getStatus).toList().equals(List.of(RsvResourceBucket.OPEN));
@@ -821,6 +1012,12 @@ public class BeautyBookingService implements BeautyBooking {
     }
 
     private List<Capacity> load(Scope scope, List<Fact> resources, Instant from, Instant to, String creditedHold) {
+        return load(scope, resources, from, to, creditedHold, segment -> true);
+    }
+
+    /** {@code counted}：哪些使用段算占用。 */
+    private List<Capacity> load(Scope scope, List<Fact> resources, Instant from, Instant to, String creditedHold,
+            Predicate<SegmentUsageRow> counted) {
         if (resources.isEmpty()) {
             return List.of();
         }
@@ -831,7 +1028,7 @@ public class BeautyBookingService implements BeautyBooking {
                         window.end()),
                 tables.units().selectUsage(scope.tenantNo(), scope.entityNo(), numbers, window.start(), window.end()),
                 tables.segments().selectUsage(scope.tenantNo(), scope.entityNo(), numbers, window.start(),
-                        window.end()),
+                        window.end()).stream().filter(counted).toList(),
                 creditedHold, utc(clock.instant()));
     }
 
@@ -864,8 +1061,19 @@ public class BeautyBookingService implements BeautyBooking {
     /** 新的安排用：每周班表扣掉本店的请假与停约。 */
     private List<Window> loadWindows(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
         return ScheduleWindowAssembler.subtract(loadRoster(scope, resourceNos, from, to),
-                tables.rules().selectExceptions(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
-                        utc(from).toLocalDate().minusDays(2), utc(to).toLocalDate().plusDays(2)), from, to);
+                exceptions(scope, from, to), from, to);
+    }
+
+    /** 店里的客人换技师用：只扣请假；停约是不接新的客人，这位已经在店里了。 */
+    private List<Window> loadWithoutLeave(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
+        return ScheduleWindowAssembler.subtract(loadRoster(scope, resourceNos, from, to),
+                exceptions(scope, from, to).stream().filter(rule -> RsvScheduleRule.LEAVE.equals(rule.getRuleType()))
+                        .toList(), from, to);
+    }
+
+    private List<RsvScheduleRule> exceptions(Scope scope, Instant from, Instant to) {
+        return tables.rules().selectExceptions(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                utc(from).toLocalDate().minusDays(2), utc(to).toLocalDate().plusDays(2));
     }
 
     private List<Window> loadRoster(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
@@ -1022,7 +1230,7 @@ public class BeautyBookingService implements BeautyBooking {
         return BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
     }
 
-    /** 可用时段取哪一种：{@link #loadWindows} 或 {@link #loadRoster}。 */
+    /** 可用时段取哪一种：{@link #loadWindows}、{@link #loadWithoutLeave} 或 {@link #loadRoster}。 */
     private interface WindowSource {
         List<Window> load(Scope scope, Collection<String> resourceNos, Instant from, Instant to);
     }
@@ -1034,7 +1242,14 @@ public class BeautyBookingService implements BeautyBooking {
     private record BucketKey(String resource, String number) {}
 
     private record ActualSegment(String number, String demand, String previous, String resource, String group,
-            Integer qty, LocalDateTime start, LocalDateTime end) {}
+            Integer qty, LocalDateTime start, LocalDateTime expectedEnd, LocalDateTime end) {}
+
+    /** 接手的一段：接在 {@code previous} 后面。 */
+    private record Successor(ActualSegment previous, Demand demand,
+            List<ResourcePlanCodec.Qualification> qualifications) {}
+
+    /** 一次换安排：放掉这些单元，占上这些需求。 */
+    private record Rearrangement(FrozenPlan added, List<RsvBookingUnit> released) {}
 
     /** 业务拒绝：在第一笔写之前抛出，{@link #write} 转成 {@link Outcome#rejected}。 */
     private static final class Rejected extends RuntimeException {

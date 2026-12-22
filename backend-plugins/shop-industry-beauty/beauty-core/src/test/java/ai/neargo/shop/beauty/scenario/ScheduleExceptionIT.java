@@ -13,10 +13,8 @@ import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.ChangeAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
-import ai.neargo.shop.beauty.dto.MyAppointmentVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.dto.PreviewAppointmentChangeReq;
-import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.PublicAvailabilityQuery;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.ScheduleExceptionVO;
@@ -385,15 +383,6 @@ class ScheduleExceptionIT extends StoreSaleFixture {
         return context.getBean(AppointmentAvailabilityService.class).queryPublicAvailability(
                 new PublicAvailabilityQuery("S", List.of(new AppointmentItemReq("SKU", 1)), start.plusHours(1),
                         start.plusHours(2))).candidates().size();
-    }
-
-    private MyAppointmentVO bookWith(ApplicationContext context, String personnelNo, OffsetDateTime at, String key) {
-        login(LoginUser.consumer("USR1", "customer"));
-        var appointments = context.getBean(AppointmentService.class);
-        var preview = appointments.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S",
-                List.of(new AppointmentItemReq("SKU", 1)), at, personnelNo));
-        return appointments.createMyAppointment("USR1", new CreateMyAppointmentReq(preview.previewNo(), List.of(),
-                null, CreateMyAppointmentReq.AT_STORE), key);
     }
 
     /** 店里改约：换技师或换时间。 */

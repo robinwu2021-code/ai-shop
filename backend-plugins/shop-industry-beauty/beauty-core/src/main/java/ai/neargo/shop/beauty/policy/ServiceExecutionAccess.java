@@ -40,9 +40,13 @@ public final class ServiceExecutionAccess {
                 || observed.personnel().validTo() != null && !now.isBefore(observed.personnel().validTo())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
-        return new Current(identity, observed.personnel(), IdempotencyScope.requestHash("BEAUTY_EXECUTION_ACTOR_V1",
-                identity.tenantNo(), entityNo, storeNo, identity.realm(), identity.subjectKind(),
-                identity.actorNo()));
+        return new Current(identity, observed.personnel(), namespace(identity, entityNo, storeNo));
+    }
+
+    /** 请求键按操作人与门店分开：别人拿到同一个键也重放不了。 */
+    public static String namespace(DelegatedIdentity identity, String entityNo, String storeNo) {
+        return IdempotencyScope.requestHash("BEAUTY_EXECUTION_ACTOR_V1", identity.tenantNo(), entityNo, storeNo,
+                identity.realm(), identity.subjectKind(), identity.actorNo());
     }
 
     /** Slow IO cannot turn a prior observed link into permission for the final local mutation. */

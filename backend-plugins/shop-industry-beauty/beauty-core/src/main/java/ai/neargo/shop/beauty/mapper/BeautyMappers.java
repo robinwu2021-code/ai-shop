@@ -504,7 +504,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 OR (t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}' AND (t.done_qty<>0 OR t.voided_qty<>t.qty))
                 OR (t.done_qty>0 AND ((SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
                 WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=t.entity_no AND b.task_no=t.task_no
-                AND b.binding_revision=t.binding_revision AND b.deleted=0 AND b.uom=t.uom)<>t.qty-t.voided_qty
+                AND b.binding_revision=t.binding_revision AND b.deleted=0 AND b.uom=t.uom)<>t.qty
                 OR EXISTS (SELECT 1 FROM bty_trade_binding b WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=t.entity_no
                 AND b.task_no=t.task_no AND b.binding_revision=t.binding_revision AND b.deleted=0 AND
                 b.uom<>t.uom)))
@@ -683,6 +683,51 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
 
+        /**
+         * 提前结束：做了的记 {@code doneQty}，其余作废；一点没做的是 {@code VOIDED}，否则 {@code DONE}
+         * （TDD-美业换人接手与提前结束 规则 12、13）。只认服务中或暂停、还没记过数量的任务。
+         */
+        @Update(
+                """
+                UPDATE bty_service_task SET
+                status=CASE WHEN #{doneQty}=0 THEN '${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}' ELSE '${@ai.neargo.shop.beauty.entity.BtyServiceTask@DONE}' END,
+                done_qty=#{doneQty}, voided_qty=qty-#{doneQty}, finished_at=#{finishedAt}, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{finishedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0
+                AND version=#{expectedVersion} AND done_qty=0 AND voided_qty=0 AND #{doneQty}>=0 AND #{doneQty}<qty
+                AND status IN ('${@ai.neargo.shop.beauty.entity.BtyServiceTask@IN_SERVICE}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@PAUSED}')
+                AND started_at IS NOT NULL AND #{finishedAt}>=started_at
+                AND EXISTS (SELECT 1 FROM bty_work_order w
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                AND w.work_order_no=bty_service_task.work_order_no AND w.deleted=0
+                AND w.status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@IN_SERVICE}' AND w.scope_frozen=0)
+                """)
+        int stop(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("taskNo") String taskNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("doneQty") BigDecimal doneQty,
+                @Param("finishedAt") LocalDateTime finishedAt,
+                @Param("actorNo") String actorNo);
+
+        /** 换技师：改任务的执行快照（里面的安排就是当前由谁做）。只改还没了结的任务，状态不动。 */
+        @Update(
+                """
+                UPDATE bty_service_task SET execution_snapshot=#{snapshot}, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0
+                AND version=#{expectedVersion}
+                AND status IN (${@ai.neargo.shop.beauty.entity.BtyServiceTask@UNFINISHED_SQL})
+                """)
+        int changeAssignments(
+                @Param("entityNo") String entityNo,
+                @Param("taskNo") String taskNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("snapshot") String snapshot,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
         /** 记下这次执行动作的键与参数摘要（同键重放按它核对），与动作同一事务。 */
         @Update(
                 """
@@ -847,6 +892,20 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
 
+        /** 提前结束时，没做完的步骤记跳过；做完的不动。调用者已锁任务。 */
+        @Update(
+                """
+                UPDATE bty_service_step SET status='${@ai.neargo.shop.beauty.entity.BtyServiceStep@SKIPPED}', version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0
+                AND status NOT IN (${@ai.neargo.shop.beauty.entity.BtyServiceStep@PASSED_SQL})
+                """)
+        int skipUnfinished(
+                @Param("entityNo") String entityNo,
+                @Param("taskNo") String taskNo,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
         /** 开始下一步：前面的步骤都已完成或跳过、没有进行中的步骤，任务在服务中。 */
         @Update(
                 """
@@ -915,6 +974,22 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("participationNo") String participationNo,
                 @Param("expectedVersion") long expectedVersion,
                 @Param("endedAt") LocalDateTime endedAt,
+                @Param("reason") String reason,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
+        /** 已经结束的参与段补记原因（暂停中换人或提前结束时，那一段在暂停时就结束了）。 */
+        @Update(
+                """
+                UPDATE ind_assignment SET handover_reason=#{reason}, version=version+1, updated_by=#{actorNo},
+                updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND assignment_no=#{participationNo}
+                AND target_type='TASK' AND deleted=0 AND version=#{expectedVersion} AND ended_at IS NOT NULL
+                """)
+        int recordReason(
+                @Param("entityNo") String entityNo,
+                @Param("participationNo") String participationNo,
+                @Param("expectedVersion") long expectedVersion,
                 @Param("reason") String reason,
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);

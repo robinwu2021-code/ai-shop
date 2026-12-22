@@ -102,6 +102,8 @@ public final class StoreSaleCheckout {
     public static final String APPOINTMENT_CHANGED = "BEAUTY_APPOINTMENT_CHANGED";
     public static final String APPOINTMENT_CANCELLED = "BEAUTY_APPOINTMENT_CANCELLED";
     public static final String APPOINTMENT_NO_SHOW = "BEAUTY_APPOINTMENT_NO_SHOW";
+    /** 已经收尾的工单：占用随收尾一起收掉了，任务再作废也没有要处理的。 */
+    private static final Set<String> SETTLED = Set.of(BtyWorkOrder.SERVICE_FINISHED, BtyWorkOrder.CLOSED);
     /** 零售正有一笔收款尝试、暂不能取消（R10）。 */
     private static final Set<ErrorCode> COLLECTING = Set.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING,
             ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
@@ -453,21 +455,23 @@ public final class StoreSaleCheckout {
     }
 
     /**
-     * 任务作废之后的了结，全额退款、按项退与到店撤单共用（调用者已锁预约、工单与任务，任务已作废）：工单没有剩余任务时取消预约、
-     * 释放占用、作废工单；还有别的任务时，作废的项目立即放掉自己的时段，其余都已完工的工单随即收尾。
+     * 任务作废之后的了结，全额退款、按项退与到店撤单共用（调用者已锁预约、工单与任务，任务已作废）：从没开过工的工单没有剩余
+     * 任务时取消预约、释放占用、作废工单；开过工的（有一项开了工但一点没做，提前结束记了作废）不能作废，与还有别的任务时一样，
+     * 作废的项目立即放掉自己的时段，任务都已了结的工单随即收尾。已经收尾的工单没有要做的。
      *
      * @param reason 整单释放占用时记的原因
      * @return 有没有全部做成；占用不是当前的或引擎拒绝时为 false，那一部分保持原状
      */
     boolean settleVoided(BtyWorkOrder root, BtyAppointment appointment, List<BtyServiceTask> voided, String reason,
             String actor) {
-        if (tasks.selectForWorkOrder(root.getEntityNo(), root.getStoreNo(), root.getWorkOrderNo()).stream()
+        if (SETTLED.contains(root.getStatus())) return true;
+        if (!BtyWorkOrder.IN_SERVICE.equals(root.getStatus()) && tasks.selectForWorkOrder(root.getEntityNo(),
+                root.getStoreNo(), root.getWorkOrderNo()).stream()
                 .allMatch(task -> BtyServiceTask.VOIDED.equals(task.getStatus()))) {
             return voidWorkOrder(root, appointment, reason, actor);
         }
-        // 还有别的任务：作废的项目立即放掉自己的时段
         boolean settled = appointment == null || releaseItems(appointment, voided);
-        // 其余任务都已完工：作废的是最后一个了结的，工单在这里收尾（还有在做的由它完工时收尾）
+        // 任务都已了结：作废的是最后一个，工单在这里收尾（还有在做的由它完工时收尾）
         if (completion.finishIfSettled(root, actor, now()) && appointment != null) settled &= finishHold(appointment);
         return settled;
     }

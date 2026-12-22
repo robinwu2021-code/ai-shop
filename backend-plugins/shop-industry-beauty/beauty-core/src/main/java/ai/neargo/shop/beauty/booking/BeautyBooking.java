@@ -59,6 +59,26 @@ public interface BeautyBooking {
      */
     Outcome start(Scope scope, Source source, Target target, String frozenPlan, String itemNo);
 
+    /**
+     * 做到一半换技师：前一位开着的使用段在此刻结束，后一位从同一时刻接上，预计结束不变；房间与别的项目不动，冻结计划也不动
+     * （{@link #end} 顺着上一段编号找到最新一段）。接手的人从此刻到预计结束要在班、没请假、会做、没有别的占用，已经超时的至少
+     * 空出此刻这一格；停约不挡，客人已经在店里了。不满足时拒绝 {@code RESOURCE_UNAVAILABLE} 或 {@code CAPACITY_UNAVAILABLE}。
+     */
+    Outcome handOver(Scope scope, Source source, Target target, String frozenPlan, String itemNo, HandOver change);
+
+    /**
+     * 没开始的项目换安排：放掉 {@code frozenPlan} 里有、{@code nextPlan} 里没有的确认单元，占上新的，两份计划只有这个项目不同
+     * （见 {@code ItemReplacement}）。新的需求按 {@link #handOver} 同一套条件核，自己放掉的份额不算占用。
+     */
+    Outcome reassignItem(Scope scope, Source source, Target target, String frozenPlan, String nextPlan,
+            String itemNo);
+
+    /** 现在调 {@link #handOver} 行不行；只读，提交时会再核。 */
+    boolean canHandOver(Scope scope, String holdNo, String frozenPlan, String itemNo, HandOver change);
+
+    /** 现在调 {@link #reassignItem} 行不行；只读，提交时会再核。 */
+    boolean canReassignItem(Scope scope, String holdNo, String frozenPlan, String nextPlan, String itemNo);
+
     /** 一个预约项目做完：结束它的实际使用段，资源立即可用；占用仍是 IN_USE。 */
     Outcome end(Scope scope, Source source, Target target, String frozenPlan, String itemNo);
 
@@ -93,6 +113,10 @@ public interface BeautyBooking {
     }
 
     record Target(String holdNo, long holdVersion) {
+    }
+
+    /** 换下 {@code from}、换上 {@code to}（资源号）；{@code reason} 记到后一段的 change_reason。 */
+    record HandOver(String from, String to, String reason) {
     }
 
     record Hold(String holdNo, String sourceType, String sourceNo, String status, long version, boolean current,

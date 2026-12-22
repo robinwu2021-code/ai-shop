@@ -75,14 +75,15 @@ class ServiceTaskWorkflowIT extends StoreSaleFixture {
             assertThat(sql.queryForObject("SELECT status FROM bty_appointment", String.class)).isEqualTo("IN_SERVICE");
             assertThat(holdStatus()).isEqualTo("IN_USE");
 
-            // 暂停不动占用；再开工是继续，不重复建步骤与参与段
+            // 暂停不动占用；再开工是继续，不重复建步骤，参与另起一段
             flow.pauseTask("E", "S", "A", order, task, taskRevision(task), "K-PAUSE");
             assertThat(taskStatus(task)).isEqualTo("PAUSED");
             assertThat(holdStatus()).isEqualTo("IN_USE");
             flow.startTask("E", "S", "A", order, task, taskRevision(task), "K-RESUME");
             assertThat(taskStatus(task)).isEqualTo("IN_SERVICE");
             assertThat(count("SELECT COUNT(*) FROM bty_service_step")).isOne();
-            assertThat(count("SELECT COUNT(*) FROM ind_assignment")).isOne();
+            assertThat(count("SELECT COUNT(*) FROM ind_assignment")).isEqualTo(2);
+            assertThat(count("SELECT COUNT(*) FROM ind_assignment WHERE ended_at IS NULL")).isOne();
 
             conflict(() -> flow.completeTask("E", "S", "A", order, task, taskRevision(task), "K-EARLY"),
                     "STEPS_UNFINISHED");
