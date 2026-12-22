@@ -2,7 +2,7 @@
 """URL 命名四条规则的唯一出处（2026-12-22 用户定）。
 
 规范正文：.claude/skills/ai-shop-dev-standards/references/java.md §4.1、
-docs/technical/TDD-接口路径不带参数-全量.md「附 · URL 命名四条规则」。
+docs/technical/TDD-接口路径不带参数-全量.md「附二 · URL 命名四条规则」（两处同文）。
 读这个模块的有两处：闸门 scripts/check-url-naming.py、对照清单生成器 scripts/gen-retail-url-rename.py。
 改词表、改例外只改这里。
 
@@ -84,26 +84,25 @@ SYNONYMS = {
 VERBS = {
     # 流程：提交、审核、发布
     'submit', 'approve', 'reject', 'publish', 'confirm', 'accept', 'decline', 'withdraw', 'revoke',
-    'resume', 'pause', 'stop', 'retry', 'resolve', 'decide', 'revise', 'discard', 'archive', 'rollback',
-    'reset', 'refresh', 'apply', 'adopt', 'activate', 'close', 'dissolve', 'release', 'claim', 'reserve',
-    'dispute', 'reconcile', 'generate', 'upgrade', 'initialize', 'prepare', 'copy', 'fork', 'merge',
-    'assign', 'link', 'grant', 'bind', 'designate', 'invite', 'nudge', 'enroll', 'map', 'start',
+    'resume', 'pause', 'stop', 'start', 'retry', 'resolve', 'decide', 'revise', 'discard', 'archive',
+    'rollback', 'reset', 'refresh', 'apply', 'adopt', 'activate', 'open', 'close', 'dissolve', 'release',
+    'claim', 'reserve', 'reconcile', 'generate', 'upgrade', 'initialize', 'prepare', 'copy', 'fork',
+    'merge', 'assign', 'link', 'grant', 'bind', 'nudge', 'enroll', 'map', 'execute', 'sync', 'cutoff',
     # 试算、预览、校验（不落库或只读）
     'preview', 'quote', 'check', 'precheck', 'verify', 'lookup', 'plan', 'parse', 'recognize',
-    'describe', 'geocode', 'reverse', 'compare', 'probe', 'test', 'dry-run', 'peek', 'export',
-    # 交易与收款
-    'pay', 'collect', 'refund', 'issue', 'reissue', 'redeem', 'consume', 'correct', 'return',
-    'allocate', 'adjust', 'receive', 'ship', 'deliver', 'arrive', 'post', 'complete', 'park',
+    'describe', 'geocode', 'probe', 'test', 'dry-run',
+    # 交易、收款、库存
+    'pay', 'refund', 'issue', 'reissue', 'redeem', 'correct', 'return', 'allocate', 'adjust',
+    'receive', 'ship', 'deliver', 'arrive', 'post', 'complete', 'consume', 'reverse',
     # 发票与打印
-    'allowance', 'resend', 'retransmit', 'reprint', 'rotate', 'download', 'print', 'seal',
+    'print', 'resend', 'retransmit', 'reprint', 'rotate', 'download', 'seal',
     # 文件
     'upload', 'import',
     # 账号与登录
     'login', 'logout', 'enter', 'register', 'unregister', 'deregister', 'send', 'challenge',
     'rename', 'switch',
-    # 消息
-    'read', 'read-all', 'subscribe', 'ack', 'stream', 'schedule', 'report', 'reply', 'appeal',
-    'tag', 'select', 'open', 'execute', 'sync', 'cutoff',
+    # 消息与会员
+    'read', 'read-all', 'subscribe', 'ack', 'stream', 'schedule', 'report', 'reply', 'appeal', 'tag',
 }
 ACTIONS = set(STANDARD) | VERBS
 

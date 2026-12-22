@@ -159,6 +159,22 @@ SELFTEST = [
 ]
 
 
+SPEC = ('.claude/skills/ai-shop-dev-standards/references/java.md', 'docs/technical/TDD-接口路径不带参数-全量.md')
+SPEC_BLOCK = re.compile(r'<!-- url-naming:begin.*?<!-- url-naming:end -->', re.S)
+
+
+def spec_in_sync():
+    """规范写在两处，必须逐字相同。"""
+    blocks = [SPEC_BLOCK.search((ROOT / f).read_text(encoding='utf-8')) for f in SPEC]
+    if not all(blocks):
+        print('  ✗ 规范里找不到 url-naming:begin … end 这一段：' + '、'.join(f for f, b in zip(SPEC, blocks) if not b))
+        return False
+    if blocks[0].group(0) != blocks[1].group(0):
+        print(f'  ✗ 规范两处不一致：{SPEC[0]} 与 {SPEC[1]} 的 url-naming 段要逐字相同')
+        return False
+    return True
+
+
 def selftest():
     bad = 0
     for verb, path, want in SELFTEST:
@@ -203,7 +219,7 @@ def main():
         write_baseline(keep)
         print(f'基线 {len(known)} → {len(keep)} 行')
         return 0
-    if selftest():
+    if selftest() or not spec_in_sync():
         return 1
     added = sorted(k for k in found if k not in known)
     gone = sorted(k for k in known if k not in found)
