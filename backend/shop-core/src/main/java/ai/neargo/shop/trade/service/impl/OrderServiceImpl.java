@@ -3164,8 +3164,12 @@ public class OrderServiceImpl implements OrderService {
         }
 
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
-            statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, operatorNo, label,
+            var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, operatorNo, label,
                     OrderContext.authorizedOnly());
+            // 与超时关单、店员取消一致：行业靠取消事件收尾（零售任务 T4.7）
+            if (fired.changed()) eventBus.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(),
+                    sub.getPayGroupNo(), sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(),
+                    OrderEvent.CANCEL.name(), reason));
         }
         stockPort.release(order.getPayGroupNo());
         couponPort.release(order.getPayGroupNo());
