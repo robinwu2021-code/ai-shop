@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,11 +34,19 @@ public class BizStoreShipController {
         return service.get(BizContext.requireMerchantNo(), storeNo);
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     /** 门店号在请求体 {@code storeNo}，不传 = 所选门店（X-Store-No，09-API设计 §0.6） */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PostMapping("/biz/store/ship-setting/update")
+    public ShipSettingVO update(@RequestBody ShipSettingReq req) {
+        return service.save(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()), req.command());
+    }
+
+    /** @deprecated 用 {@code POST /biz/store/ship-setting/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PutMapping("/biz/store/ship-setting")
     public ShipSettingVO save(@RequestBody ShipSettingReq req) {
-        return service.save(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()), req.command());
+        return update(req);
     }
 
     /** {@link ShipSettingCmd} 加上门店号 */

@@ -73,11 +73,19 @@ public class BizInvoiceController {
 
     /** 付款前记下买受人（载具 / 统编 / 捐赠）；主体打开自动开立时，付款成功即按它开票。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_ISSUE + "')")
-    @PutMapping("/biz/invoices/buyer-preferences")
-    public void rememberBuyer(@Valid @RequestBody BuyerPreferenceReq req) {
+    @PostMapping("/biz/invoices/buyer-preferences/update")
+    public void updateBuyerPreference(@Valid @RequestBody BuyerPreferenceReq req) {
         var b = req.buyer();
         invoices.rememberBuyer(BizInvoiceScope.current(), req.sourceType(), req.sourceNo(),
                 new Buyer(b.taxId(), b.name(), b.carrierType(), b.carrierId(), b.donateCode()));
+    }
+
+    /** @deprecated 用 {@code POST /biz/invoices/buyer-preferences/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_ISSUE + "')")
+    @PutMapping("/biz/invoices/buyer-preferences")
+    public void rememberBuyer(@Valid @RequestBody BuyerPreferenceReq req) {
+        updateBuyerPreference(req);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_READ + "')")

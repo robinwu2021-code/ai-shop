@@ -30,6 +30,7 @@ class NoIdPathAliasFilterTest {
                     + "POST\t/ops/merchant/plan/confirm\t/ops/merchants/{entityNo}/plans/{orderNo}/confirm\tPOST\tentityNo\n"
                     + "POST\t/biz/device/delete\t/biz/devices/{deviceNo}\tDELETE\n"
                     + "GET\t/mp/store\t/mp/store/{storeNo}\n"
+                    + "POST\t/biz/auth/pos-pin/update\t/biz/auth/pos-pin\tPUT\n"
                     + "POST\t/biz/x/food/batch/cancel\t/biz/x/food/batches/{batchNo}:cancel\n")
                     .getBytes(StandardCharsets.UTF_8))), JSON);
 
@@ -161,6 +162,25 @@ class NoIdPathAliasFilterTest {
         assertEquals("/biz/devices/D1", del.request().getRequestURI());
         assertEquals("/biz/x/food/batches/B1:cancel",
                 run(json("POST", "/biz/x/food/batch/cancel", "{\"batchNo\":\"B1\"}")).request().getRequestURI());
+    }
+
+    /** TDD-零售接口方法合规 AC1：现有端点没有路径参数、只是方法不合规的，一行只改方法，body 与查询串原样往下传 */
+    @Test
+    void a_row_without_parameters_only_changes_the_method() throws Exception {
+        var req = json("POST", "/biz/auth/pos-pin/update", "{\"newPin\":\"1234\",\"price\":1.10}");
+        req.setQueryString("trace=1");
+        var out = run(req);
+        assertEquals("PUT", out.request().getMethod());
+        assertEquals("/biz/auth/pos-pin", out.request().getRequestURI());
+        assertEquals("{\"newPin\":\"1234\",\"price\":1.10}", out.body());
+        assertEquals("trace=1", out.request().getQueryString());
+        assertEquals("POST", run(json("POST", "/biz/auth/pos-pin", "{}")).request().getMethod(), "原来的地址不受影响");
+        // 不带参数又不改方法的行什么也没做，是写错了；不带参数的行也没有「保留字段」可言
+        for (String row : new String[] {"POST\t/biz/a/update\t/biz/a\n", "POST\t/biz/a/update\t/biz/a\tPOST\n",
+                "POST\t/biz/a/update\t/biz/a\tPUT\tx\n"}) {
+            assertThrows(IllegalStateException.class, () -> NoIdPathAliasFilter.load(
+                    new ByteArrayInputStream(row.getBytes(StandardCharsets.UTF_8))), row);
+        }
     }
 
     /** 转发类端点把查询串与字节流原样带给下游：编号不残留，上传的流不被表单解析消费 */
