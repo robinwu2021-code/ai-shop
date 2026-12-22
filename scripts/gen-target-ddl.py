@@ -3,6 +3,9 @@
 
     python3 scripts/gen-target-ddl.py            # 生成
     python3 scripts/gen-target-ddl.py --check    # 只核对产物是否最新
+    python3 scripts/gen-target-ddl.py --gate [--check | --write-allowlist]
+        # 用目标形态跑一遍比对闸门（scripts/check-ddl-vs-flyway.py 的逻辑，临时 MySQL）：先把每个目标库实建一遍，
+        # 再与模块迁移比表名和主键/唯一键；白名单用 ddl-target/flyway-drift-allowlist.tsv，不动现行设计的那份
 
 输入：docs/technical/design/schema/ddl/<库>.sql（现行结构，实体生成器与测试建库在读，本脚本不改它）
       docs/technical/design/schema/ddl-target/rules.json（规则：拆表、改名、键、注释，一处改）
@@ -454,7 +457,36 @@ def build():
     return outputs
 
 
+def gate(argv):
+    """目标形态过比对闸门：借用 check-ddl-vs-flyway.py，只把设计目录和白名单换成目标形态的。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('ddlchk', ROOT / 'scripts/check-ddl-vs-flyway.py')
+    chk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(chk)
+    chk.DDL_DIR = OUT
+    chk.ALLOWLIST = OUT / 'flyway-drift-allowlist.tsv'
+    server = chk.Server(None, None)
+    failed = []
+    try:  # 没有迁移序列的库闸门不建表，这里先全部实建一遍，保证目标形态的语句能执行
+        for name, cfg in LIBS.items():
+            db = f'zz_target_{name}'
+            server.run(f'DROP DATABASE IF EXISTS `{db}`; CREATE DATABASE `{db}` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;')
+            code, _, err = server.run(chk.design_sql(OUT / cfg['file']), db, check=False)
+            _, out, _ = server.run(f"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{db}'")
+            print(f"  实建 {name:<10} " + (f'失败：{chk.first_error(err)}' if code else f'{out.strip()} 张表'), file=sys.stderr)
+            if code:
+                failed.append(name)
+    finally:
+        server.close()
+    if failed:
+        sys.exit('目标形态建表失败：' + '、'.join(failed))
+    sys.argv = [sys.argv[0]] + [a for a in argv if a != '--gate'] + [x for name in LIBS for x in ('--lib', name)]
+    sys.exit(chk.main())
+
+
 def main():
+    if '--gate' in sys.argv:
+        gate(sys.argv[1:])
     outputs = build()
     stale = []
     for name, text in outputs.items():
