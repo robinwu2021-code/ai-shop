@@ -179,10 +179,9 @@ public class MemberServiceImpl implements MemberService {
             m = create(entityNo, personNo,
                     byScan ? MbrMember.SOURCE_SCAN : MbrMember.SOURCE_ORDER, storeNo, paidAt);
         }
-        m.setLastOrderAt(paidAt);
-        if (m.getFirstOrderAt() == null) {
-            m.setFirstOrderAt(paidAt);
-        }
+        // 事件会晚到：最近取晚的、首次取早的
+        m.setLastOrderAt(m.getLastOrderAt() == null ? paidAt : Math.max(m.getLastOrderAt(), paidAt));
+        m.setFirstOrderAt(m.getFirstOrderAt() == null ? paidAt : Math.min(m.getFirstOrderAt(), paidAt));
         m.setOrderCount(nz(m.getOrderCount()) + 1);
         m.setTotalSpentMinor(nz(m.getTotalSpentMinor()) + amountMinor);
         if (paidAt >= System.currentTimeMillis() - D90) {
@@ -191,7 +190,9 @@ public class MemberServiceImpl implements MemberService {
         }
         m.setLevel(levelService.policy().levelOf(m.getD90OrderCount(), m.getLastOrderAt(),
                 System.currentTimeMillis()));
-        memberMapper.updateById(m);
+        if (memberMapper.updateById(m) != 1) {
+            throw BizException.of(ErrorCode.CONFLICT);   // 同一个人的另一单刚改过，事件会重投
+        }
         grades.regrade(TENANT, entityNo, m.getMemberNo());
 
         syncScope(m,storeNo,"SYSTEM",null);
@@ -845,11 +846,11 @@ public class MemberServiceImpl implements MemberService {
             s.setMemberNo(m.getMemberNo());
             s.setEntityNo(m.getEntityNo());
             s.setIsFirstStore(firstEver ? 1 : 0);
-            s.setFirstOrderAt(paidAt);
         } else if (!s.getMemberNo().equals(m.getMemberNo()) || !m.getEntityNo().equals(s.getEntityNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        s.setLastOrderAt(paidAt);
+        s.setFirstOrderAt(s.getFirstOrderAt() == null ? paidAt : Math.min(s.getFirstOrderAt(), paidAt));
+        s.setLastOrderAt(s.getLastOrderAt() == null ? paidAt : Math.max(s.getLastOrderAt(), paidAt));
         s.setOrderCount(nz(s.getOrderCount()) + 1);
         s.setTotalSpentMinor(nz(s.getTotalSpentMinor()) + amountMinor);
         if (paidAt >= System.currentTimeMillis() - D90) {

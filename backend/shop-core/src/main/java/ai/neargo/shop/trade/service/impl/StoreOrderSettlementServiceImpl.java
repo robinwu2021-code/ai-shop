@@ -213,7 +213,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         restoreStock(sub);
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true));
+                sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true,
+                sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt()));
     }
 
     // ------------------------------------------------------------------ 收款码 / 付款链接
@@ -501,7 +502,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 sub.getStoreNo(), payOrderNo, refundNo, refundMinor, refunded, full,
                 kind));
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), refundNo, refundMinor, refunded, full));
+                sub.getEntityNo(), sub.getStoreNo(), refundNo, refundMinor, refunded, full, sub.getUserNo(),
+                sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt()));
         log.info("[store-order] {} {} {}：退 {} / 累计 {}{}", sub.getStoreOrderNo(),
                 label, refundNo, refundMinor, refunded,
                 full ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
@@ -700,7 +702,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getEntityNo(),
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount(), offline(sub)));
         events.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel));
+                sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel,
+                sub.getUserNo(), currency, now));
         // 在线支付单提交后关掉（支付侧关前查单，已付不关；已付的由线上结果记晚到、自动原路退）
         if (prepay && onlinePayments != null) onlinePayments.closeAfterCommit(sub.getPayGroupNo(), true, "门店当面收款");
         log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getStoreOrderNo(), paid, sub.getPayAmount(),

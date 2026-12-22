@@ -1,6 +1,6 @@
 package ai.neargo.shop.promotion.service;
 
-import ai.neargo.shop.promotion.entity.PmtApply;
+import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import java.util.List;
 
@@ -9,8 +9,10 @@ public interface UnifiedOrderActivityPricingService {
 
     List<CampaignPort.AppliedActivity> candidates(String userNo, List<CampaignPort.MerchantAmount> groups);
     boolean commit(String userNo, String orderNo, CampaignPort.AppliedActivity selected);
-    boolean commitPos(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String currency);
+    /** @return 使用记录号；不是新模型活动为空 */
+    String commitPos(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String currency);
     /** 柜台试算：这一组此刻能减多少，只读；不可用为 0。判据与 {@link #commitPos} 相同，只是不读订单、不占额度 */
     long quotePos(String userNo, String activityNo, CampaignPort.MerchantAmount group, String currency);
-    boolean release(PmtApply row);
+    /** 新模型活动只在订单取消或整单退完后才退名额，别的状态报错；旧模型活动不管 */
+    void checkReturnable(EntUsage use);
 }

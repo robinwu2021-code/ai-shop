@@ -22,7 +22,8 @@
 | `52-trade-dine-batch-pay-state.sql` | `n_trade_full` | 堂食后付点菜单没收钱也记成已付款的，改回未付款（只改数据；TDD-订单改造V2V3-餐饮结帐与先付） | 是 | **未执行，要用户批准**；新包起来、旧包停掉之后 |
 | `61-member-coupon-grant-precheck.sql` | `n_member` | 券迁移上线前核对六张 `ent_*` 表与额度表索引（只读） | 是 | 12-17 已在 .61 跑过，62 之后四段都没有输出 |
 | `62-member-coupon-grant-expand.sql` | `n_member` | `ent_use_intent` 补七列、两个索引，`pmt_quota` 加一个索引（TDD-券迁移 P2～P4） | 否（列已存在会报错） | **.61 已执行，不要重跑**（12-17 09:08Z，见执行记录）；先于含 `ad7333993` 的包 |
-| `64-member-scope-expand.sql` | `n_member` | `mbr_member` 现有行标成主体范围（`scope_type=ENTITY`、`scope_no=entity_no`），`scope_type` 改成非空默认 `ENTITY`（TDD-会员模型合并-范围会员并入 第一期） | 是 | **未执行**。要在发第一期代码之前执行，含改表语句，需 root；先发代码会员名单会变空 |
+| `64-member-scope-expand.sql` | `n_member` | `mbr_member` 现有行标成主体范围（`scope_type=ENTITY`、`scope_no=entity_no`），`scope_type` 改成非空默认 `ENTITY`（TDD-会员模型合并-范围会员并入 第一期） | 是 | **.61 已执行（2026-12-22 12:30Z，备份 .61 `~/backup/member-usage-ledger-20261222/before-64-65.sql`）**。要在发第一期代码之前执行，含改表语句，需 root；先发代码会员名单会变空 |
+| `65-member-usage-ledger.sql` | `n_member` | `ent_usage` 加唯一键和订单索引，20 张表的 `tenant_no` 默认 `MAIN`（TDD-会员营销通用能力-第三批） | 否（键已存在会报错） | **.61 已执行（2026-12-22 12:30Z，备份同上），不要重跑** |
 
 ## 为什么要这些（本机演练，2026-11-29）
 

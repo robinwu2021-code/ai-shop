@@ -22,4 +22,22 @@ public final class H2JsonFunctions {
         }
         return 1;
     }
+
+    /** MySQL 的 JSON_VALUE，只支持取顶层字段（{@code $.name}） */
+    public static String value(String json, String path) {
+        if (json == null) {
+            return null;
+        }
+        var node = new tools.jackson.databind.ObjectMapper().readTree(json).get(path.substring(2));
+        return node == null || node.isNull() ? null : node.asString();
+    }
+
+    /** MySQL 的 JSON_SET，只支持把顶层字段写成整数 */
+    public static String set(String json, String path, Integer value) {
+        if (json == null) {
+            return null;
+        }
+        var root = (tools.jackson.databind.node.ObjectNode) new tools.jackson.databind.ObjectMapper().readTree(json);
+        return root.put(path.substring(2), value).toString();
+    }
 }

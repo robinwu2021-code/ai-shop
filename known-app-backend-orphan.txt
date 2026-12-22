@@ -168,3 +168,10 @@ b-app POST /biz/staff/temp-password
 b-app GET /biz/invoice-channel-routes/activations/check
 b-app POST /biz/invoice-channel-accounts/*/verification
 b-app POST /biz/invoice-channel-routes/activations
+
+# 2026-12-22：会员营销通用能力第二批（TDD-会员营销通用能力-第二批）。后端先做好，页面还没有；
+# 等级规则 3 个等「会员等级」页，核销记录 1 个等 Pocket 核销页。页面接上后从这里删。
+b-app GET /biz/coupon/usage/list
+b-app GET /biz/member-grade/get
+b-app POST /biz/member-grade/publish
+b-app POST /biz/member-grade/stop

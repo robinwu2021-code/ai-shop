@@ -1573,6 +1573,25 @@ class StoreOrderMysqlTest {
                 quick.storeOrderNo());
         assertEquals(Map.of("order_kind", "QUICK_PAY", "remark", "二號桌", "operator_no", "U1", "user_no", "USER-OD1"), row,
                 "没选活动也记会员");
+
+        // 会员模块按这条事件记单数和消费：顾客号、币种、付款时间都要带
+        pay(quick, 500);
+        var paid = storeEvent(quick, "STORE_ORDER_PAID");
+        assertEquals(List.of("USER-OD1", "TWD"), List.of(paid.path("userNo").asString(), paid.path("currency").asString()));
+        assertEquals(jdbc.queryForObject("SELECT paid_at FROM ord_store_order WHERE store_order_no=?", Long.class,
+                quick.storeOrderNo()), paid.path("paidAt").asLong());
+        assertTrue(json(orderPaid(quick)).path("userNo").isNull(), "柜台单不给买家发「凭取货码自提」");
+        pay(normal, 2500);
+        assertTrue(storeEvent(normal, "STORE_ORDER_PAID").path("userNo").isNull(), "散客");
+    }
+
+    private static tools.jackson.databind.JsonNode json(SysOutbox event) {
+        return new tools.jackson.databind.ObjectMapper().readTree(event.getPayload());
+    }
+
+    private tools.jackson.databind.JsonNode storeEvent(StoreSaleView view, String type) {
+        return json(outbox.selectList(null).stream().filter(e -> type.equals(e.getEventType())
+                && view.storeOrderNo().equals(e.getAggregateId())).findFirst().orElseThrow());
     }
 
     @Test
@@ -3576,7 +3595,7 @@ class StoreOrderMysqlTest {
         static final String PASS = System.getenv("COMMERCE_MYSQL_PASSWORD");
         static final List<String> TABLES = List.of("ord_pay_group", "ord_store_order", "ord_item",
                 "ord_industry_order_source", "ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
-                "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "pmt_apply", "ord_after_sale",
+                "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "ord_after_sale",
                 "ord_after_sale_item", "ord_status_log", "ord_create_intent",
                 "ord_manual_service_admission");
         static DataSource ds;

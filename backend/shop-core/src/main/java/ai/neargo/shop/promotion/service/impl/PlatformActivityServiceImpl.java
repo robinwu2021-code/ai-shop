@@ -15,11 +15,9 @@ import ai.neargo.shop.promotion.dto.PlatformVOs.PlatformDraft;
 import ai.neargo.shop.promotion.approval.EnrollmentApprovalSubject;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtEnrollment;
-import ai.neargo.shop.promotion.entity.PmtEnrollmentGoods;
 import ai.neargo.shop.promotion.entity.PmtActivityScope;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.EnrollmentGoodsMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.EnrollmentMapper;
 import ai.neargo.shop.promotion.service.PlatformActivityService;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -69,7 +67,6 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
 
     private final ActivityMapper activityMapper;
     private final EnrollmentMapper enrollmentMapper;
-    private final EnrollmentGoodsMapper enrollmentGoodsMapper;
     private final PmtActivityScopeMapper scopes;
     private final MerchantQueryPort merchantPort;
     private final GoodsQueryPort goodsPort;
@@ -84,12 +81,11 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
     }
 
     public PlatformActivityServiceImpl(ActivityMapper activityMapper, EnrollmentMapper enrollmentMapper,
-                                       EnrollmentGoodsMapper enrollmentGoodsMapper, PmtActivityScopeMapper scopes,
+                                       PmtActivityScopeMapper scopes,
                                        MerchantQueryPort merchantPort, GoodsQueryPort goodsPort,
                                        ObjectMapper json) {
         this.activityMapper = activityMapper;
         this.enrollmentMapper = enrollmentMapper;
-        this.enrollmentGoodsMapper = enrollmentGoodsMapper;
         this.scopes = scopes;
         this.merchantPort = merchantPort;
         this.goodsPort = goodsPort;
@@ -397,12 +393,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
             if (updated != 1) throw BizException.of(ErrorCode.CONFLICT);
         }
         int sort = 0;
-        enrollmentGoodsMapper.hardDeleteByEnrollment(row.getEnrollmentNo());
         for (String g : cmd.goodsNos().stream().distinct().toList()) {
-            PmtEnrollmentGoods eg = new PmtEnrollmentGoods();
-            eg.setEnrollmentNo(row.getEnrollmentNo());
-            eg.setGoodsNo(g);
-            enrollmentGoodsMapper.insert(eg);
             var scope = new PmtActivityScope();
             scope.setTenantNo(row.getTenantNo());
             scope.setOwnerType("ENROLLMENT");

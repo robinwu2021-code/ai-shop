@@ -36415,7 +36415,7 @@
     {
       "table": "ent_usage",
       "class": "EntUsage",
-      "zh": "使用记录：用了哪张券、抵了多少。",
+      "zh": "使用记录：用了哪张券、哪个活动，减了多少。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -37603,13 +37603,6 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
-      "table": "pmt_apply",
-      "class": "PmtApply",
-      "zh": "优惠发生记录：一单命中了什么、一张券被用了第几次。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
       "table": "pmt_benefit_intent",
       "class": "PmtBenefitIntent",
       "zh": "",
@@ -37634,13 +37627,6 @@
       "table": "pmt_enrollment",
       "class": "PmtEnrollment",
       "zh": "平台活动报名单（详细设计 §1.6）：一个商家对一个平台活动的一次报名。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_enrollment_goods",
-      "class": "PmtEnrollmentGoods",
-      "zh": "报名的商品。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -37673,13 +37659,6 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
-      "table": "pmt_preset_template",
-      "class": "PmtPresetTemplate",
-      "zh": "A recommendation is configuration; its existence never enables an execution capability.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
       "table": "pmt_quota",
       "class": "PmtActivityBudget",
       "zh": "额度的总量行（每个活动或券模板一行）：数量上限与已用、预算与已用、每人限量。",
@@ -37697,13 +37676,6 @@
       "table": "pmt_recharge_intent",
       "class": "PmtRechargeIntent",
       "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_recharge_tier",
-      "class": "PmtRechargeTier",
-      "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -39343,9 +39315,9 @@
       },
       {
         "host": "BizKey",
-        "name": "PROMO_APPLY",
-        "value": "PA",
-        "zh": "优惠发生记录：一单命中了什么、一张券被用了第几次",
+        "name": "PROMO_RESERVATION",
+        "value": "ERS",
+        "zh": "活动名额的一次占用（pmt_reservation）",
         "module": "shop-base"
       },
       {
@@ -43437,6 +43409,13 @@
         "module": "shop-core"
       },
       {
+        "host": "EntTemplate",
+        "name": "STORED_VALUE",
+        "value": "STORED_VALUE",
+        "zh": "储值卡：储值活动的一个充值档位",
+        "module": "shop-core"
+      },
+      {
         "host": "EntUsage",
         "name": "USE",
         "value": "USE",
@@ -43459,6 +43438,13 @@
       },
       {
         "host": "EntUsage",
+        "name": "ACTIVITY",
+        "value": "ACTIVITY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
         "name": "STANDARD",
         "value": "STANDARD",
         "zh": "",
@@ -43476,6 +43462,20 @@
         "name": "REVERTED",
         "value": "REVERTED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "POS_ORDER",
+        "value": "POS_ORDER",
+        "zh": "使用方式：柜台建单时用的活动",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "QUOTA_OVERRUN",
+        "value": "QUOTA_OVERRUN",
+        "zh": "使用方式：限量或预算已满仍成交（并发下必然有的一点重叠）。",
         "module": "shop-core"
       },
       {
@@ -43822,34 +43822,6 @@
         "module": "shop-core"
       },
       {
-        "host": "PmtApply",
-        "name": "COUPON",
-        "value": "COUPON",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtApply",
-        "name": "ACTIVITY",
-        "value": "ACTIVITY",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtApply",
-        "name": "POINTS",
-        "value": "POINTS",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtApply",
-        "name": "QUOTA_OVERRUN",
-        "value": "QUOTA_OVERRUN",
-        "zh": "redeem_mode 的一个取值：活动限量 / 预算已满仍命中的那一单（并发下必然有的一点重叠）。",
-        "module": "shop-core"
-      },
-      {
         "host": "PmtCoupon",
         "name": "CASH",
         "value": "CASH",
@@ -44085,6 +44057,20 @@
         "name": "BY_SYSTEM",
         "value": "SYSTEM",
         "zh": "超时自动取消时写进 decided_by 的值：与人工处理区分开，商家问「谁取消的」要答得上",
+        "module": "shop-core"
+      },
+      {
+        "host": "ActivityPresetCatalog",
+        "name": "ACTIVITY",
+        "value": "ACTIVITY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "ActivityPresetCatalog",
+        "name": "PAID_PRODUCT",
+        "value": "PAID_PRODUCT",
+        "zh": "",
         "module": "shop-core"
       },
       {
@@ -47468,6 +47454,16 @@
         ],
         "zh": "",
         "module": "commerce"
+      },
+      {
+        "name": "Counter",
+        "values": [
+          "PUBLISHED",
+          "MERCHANT",
+          "PLATFORM"
+        ],
+        "zh": "名额记在哪一种计数上",
+        "module": "shop-core"
       },
       {
         "name": "CouponMode",
