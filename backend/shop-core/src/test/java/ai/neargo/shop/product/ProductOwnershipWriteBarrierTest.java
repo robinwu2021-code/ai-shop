@@ -53,8 +53,8 @@ class ProductOwnershipWriteBarrierTest {
     private static ai.neargo.shop.product.service.impl.MerchantGoodsEditServiceImpl editService(
             ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goods, StoreOwnershipWritePort gate) {
         var writes=new ai.neargo.shop.product.service.impl.GoodsWriteSupport(goods,gate);
-        var engine=new ai.neargo.shop.product.service.impl.GoodsSaveEngine(writes,goods,null,null,null,null,null,null,null,null,null);
-        return new ai.neargo.shop.product.service.impl.MerchantGoodsEditServiceImpl(engine,writes,null,null,null,null,null,null,null,null,null,null);
+        var engine=new ai.neargo.shop.product.service.impl.GoodsSaveEngine(writes,goods,null,null,null,null,null,null,null,null,null,null);
+        return new ai.neargo.shop.product.service.impl.MerchantGoodsEditServiceImpl(engine,writes,null,null,null,null,null,null,null,null,null,null,null);
     }
 
     private static ai.neargo.shop.product.service.impl.MerchantGoodsStoreServiceImpl storeService(

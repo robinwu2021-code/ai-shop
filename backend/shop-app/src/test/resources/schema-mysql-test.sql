@@ -1013,6 +1013,7 @@ CREATE TABLE IF NOT EXISTS prd_goods (
   sale_mode varchar(16) NOT NULL DEFAULT 'NORMAL',
   audit_status varchar(10) NOT NULL DEFAULT 'DRAFT',
   audit_reason varchar(512) DEFAULT NULL,
+  platform_suspended tinyint NOT NULL DEFAULT 0,
   review_no varchar(32) DEFAULT NULL,
   online_revision_no int DEFAULT NULL,
   cutoff_at bigint DEFAULT NULL,

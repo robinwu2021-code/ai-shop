@@ -81,6 +81,7 @@ public class MerchantGoodsView {
                 o.drafted().contains(g.getGoodsNo()), storeOnSale, null, base.saleMode(), null, null, null, null,
                 base.restrictedRegions())
                 .withFreightTemplateNo(g.getFreightTemplateNo())
+                .withPlatformSuspended(Integer.valueOf(1).equals(g.getPlatformSuspended()))
                 .withDurationByDefinition(o.definitionOwned().contains(g.getGoodsNo()) ? Boolean.TRUE : null);
     }
 
