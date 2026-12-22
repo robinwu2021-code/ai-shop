@@ -1,5 +1,7 @@
 package ai.neargo.shop.realtime.core.api.mp;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.realtime.core.RealtimeAccess;
@@ -15,13 +17,11 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
@@ -56,13 +56,13 @@ public class MpRealtimeController {
     public SseEmitter stream(@Valid @RequestBody StreamRequest body,
                              @RequestHeader(value = SESSION_HEADER, required = false) @Size(max = 128) String token,
                              HttpServletRequest request, HttpServletResponse response) {
-        if (!properties.isEnabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        if (!request.getParameterMap().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!properties.isEnabled()) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (!request.getParameterMap().isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
         String buyer = SecurityUtils.currentUser().filter(LoginUser::isConsumer).map(LoginUser::userNo).orElse(null);
         var subscriber = access.customer(body.clientCode(), body.sessionNo(), token, buyer)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+                .orElseThrow(() -> BizException.of(ErrorCode.FORBIDDEN));
         var granted = access.grant(subscriber, body.bizCodes());
-        if (granted.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (granted.isEmpty()) throw BizException.of(ErrorCode.FORBIDDEN);
         response.setHeader("Cache-Control", "no-cache, no-transform");
         response.setHeader("X-Accel-Buffering", "no");
         return hub.open(subscriber, granted,

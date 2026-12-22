@@ -203,6 +203,30 @@ class RealtimeHubTest {
     }
 
     @Test
+    @DisplayName("顾客端刚入桌：信号里带了没认领过的单号，马上重核，不等兜底就能收到只按单号发的刷新")
+    void customerScopeFollowsJoin() throws Exception {
+        var atTable = new RealtimeSubscriber(RealtimeClients.CUSTOMER_H5, "E1", "S1", "S:SESS1", null, Set.of(),
+                Set.of("TABLE:T1"));
+        var joined = new RealtimeSubscriber(RealtimeClients.CUSTOMER_H5, "E1", "S1", "S:SESS1", null, Set.of(),
+                Set.of("TABLE:T1", "CHECK:K9"));
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        var emitter = new CapturingEmitter();
+        next.push(emitter);
+        hub.open(atTable, access.grant(atTable, null), current -> {
+            checks.incrementAndGet();
+            return java.util.Optional.of(joined);
+        });
+        settle();
+        deliver(signal("J1", RealtimeBiz.FOOD_TABLE, "S1", RealtimeTarget.refs(List.of("CHECK:K9", "TABLE:T1"))));
+        await(() -> checks.get() == 1);
+        settle();
+        int base = emitter.frames("refresh").size();
+        deliver(signal("J2", RealtimeBiz.FOOD_TABLE, "S1", RealtimeTarget.refs(List.of("CHECK:K9"))));
+        await(() -> emitter.frames("refresh").size() == base + 1);
+        assertThat(checks).hasValue(1);
+    }
+
+    @Test
     @DisplayName("慢连接：写不出去、队满即断开，别的连接照常收")
     void slowConnectionIsDropped() throws Exception {
         properties.setQueueCapacity(4);

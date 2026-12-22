@@ -442,6 +442,30 @@ fetch / 小程序没有原生 `Last-Event-ID`，由 SDK 记住最后一个 `id`�
 | 打印代理 | 打印设备协议现有凭证 | 打印复用设备协议认证 |
 
 重核验每 30 秒一轮（§2.8），失败发 `access_revoked` 后关流。令牌只走请求头；**不用 `EventSource`**（带不了头），统一 POST + 流式读取；新端点拒绝任何查询串（AC12）。
+店端重核时设备也按现状再核一次：停用即断开，厨显改订的工位从此生效。顾客端除 30 秒一轮外，收到的信号里带了还没认领的对象（刚入桌挂上的预点单）时立刻重核，
+此后只按单号发的刷新马上收得到。
+
+**收银员、服务员的 `biz:receive`（12-22 本机实测，部署时处理）**
+
+判权有两条来源，结论不同：
+
+| 主体 | 角色来源 | 收银员实测 |
+|---|---|---|
+| 老主体（`mch_role_local` 没有登记） | 共用预置角色 `mch_role.entity_no='*'` | `CLERK`、`MANAGER` 本来就有 `biz:receive`：建连、P4 领取都通过，**不用处理** |
+| 新主体（登记在 `mch_role_local`） | 角色模板投影的 `@SYSTEM` 角色（`n_base/V7__role_catalog.sql`） | 模板 `CLERK` 只有 `biz:order:create`、`pay:cash:receive`、`pos:shift:own`：建连、P4 领取、看桌台、看预点单都回 `70006` |
+
+**建议：加授权，不换权限码，不改代码。** 部署时在运营端「角色模板」新建并发布两个餐饮角色，由商家授给对应员工；**不改通用 `CLERK` 模板**：
+
+| 模板 | 权限码 |
+|---|---|
+| 餐饮收银员 | `CLERK` 现有三项 + `biz:order:view`、`biz:verify`、`biz:receive` |
+| 餐饮服务员 | `biz:order:view`、`biz:verify`、`biz:receive` |
+
+- 理由一：新主体的收银员连桌台、预点单都看不到（缺 `biz:order:view`、`biz:verify`），只给实时端点换码，点餐仍用不了，反正要给餐饮配角色。
+- 理由二：换码要一起改建连与确认、`RealtimeAccess` 重核、P4 领取与确认、工位语音、设备列表，加上后厨那组同码接口，Pocket 也要跟着核对。
+- 理由三：`biz:receive` 还管到货登记、分拣和线下收款确认（`/biz/order/{no}/confirm-offline-pay`），所以只给餐饮角色，不放进零售也在用的 `CLERK`。
+- 要走模板发布流程：判权按角色版本缓存，直接插权限行不升版本不生效（实测）。
+- 部署前只读核对：`SELECT entity_no FROM mch_role_local`，列出的餐饮主体才需要授新角色。
 
 ### 2.10 帧协议（v1）与三端接法
 
@@ -487,6 +511,10 @@ data: {"v":1,"retryAfterMs":3200}
 | `POST /biz/realtime/ack` | 同上 | `{acks:[{inboxNo, result}]}`（≤ 50，`result` ∈ PLAYED/SHOWN/SKIPPED_STALE/FAILED）；回 `{acked}` | 第一步已实现 |
 | `POST /mp/realtime/stream`、`/mp/realtime/ack` | `CUSTOMER_H5`、`CUSTOMER_MP` | `{clientCode, sessionNo, bizCodes?[]}` | 第二步（顾客会话核对由餐饮授权给） |
 | `POST /device/realtime/v1/stream` | `PRINT_AGENT` | `{sessionEpoch}` | 打印接入时 |
+
+**错误与 `Accept`**：拒绝一律回业务码（`10403` 端 / 设备 / 会话不对，`10404` 模块没开，`10400` 参数，`10505` 连接数满），HTTP 200 + JSON。
+端上要写 `Accept: text/event-stream, application/json`，按响应的 `Content-Type` 判断是流还是错误；只写 `text/event-stream` 时统一错误处理写不出 JSON，
+会得到 HTTP 500 空内容（现有餐饮流同样如此）。收到 `10403` 不要自动重连。
 
 **三端接法**：
 
@@ -637,10 +665,10 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 
 | AC | 测试 | 跑过（12-21） | 有效性说明 |
 |---|---|---|---|
-| AC1 | `FoodRealtimeTest#refreshIsMirroredToRealtime`（`TABLE` 信号 → `FOOD_TABLE`、按 refs）；`RealtimeHubTest#targets`（POS 连接收到带 refs 的 refresh） | ✅ | 「2 秒内」未在本机起 shop-app 实测（本机无 RabbitMQ，进程内替身路径由 `RealtimeMqPathTest#inProcessStandIn` 覆盖） |
-| AC2 | `FoodNoticeServiceTest#newDeliveriesWakeTheirTargetsThroughRealtime`（任一收银机 → `STORE`+`CASHIER_POS`；指定点单屏 → `DEVICE`；重投不再唤醒）；`FoodStationRuntimePersistenceTest#voiceCommandWakesTheDeviceThroughRealtime`（`FOOD_VOICE` → 那台厨显） | ✅ | claim / acknowledge 契约未动，原测试照绿 |
+| AC1 | `FoodRealtimeTest#refreshIsMirroredToRealtime`（`TABLE` 信号 → `FOOD_TABLE`、按 refs）；`RealtimeHubTest#targets`（POS 连接收到带 refs 的 refresh） | ✅ | 12-22 整机实连：开台、入桌、清台后 1.5 秒内收到（进程内替身） |
+| AC2 | `FoodNoticeServiceTest#newDeliveriesWakeTheirTargetsThroughRealtime`（任一收银机 → `STORE`+`CASHIER_POS`；指定点单屏 → `DEVICE`；重投不再唤醒）；`FoodStationRuntimePersistenceTest#voiceCommandWakesTheDeviceThroughRealtime`（`FOOD_VOICE` → 那台厨显） | ✅ | claim / acknowledge 契约未动，原测试照绿；12-22 整机实连：开台 → `task{FOOD_NOTICE}` → 领取 → `DONE/PLAYED`，再领为空 |
 | AC3 | `RealtimeHubTest#openSendsReadyAndCatchUp`（ready + REFRESH 全量 + TASK 提醒）、`#storeEachGoesToEveryDevice`（有效期内新连上的设备补到 MESSAGE） | ✅ | 断言帧名与载荷逐字段 |
-| AC4 | `RealtimeHubTest#customerScope`（顾客只收自己 refs；重核给新范围即生效；会话失效 `access_revoked`）；`FoodRealtimeTest#sessionVerifier`、`#authorizer` | ✅ | 端点本身（`MpRealtimeController`）只经 shop-app 装配与 `MpEndpointAuthTest` 登记，未实弹建连 |
+| AC4 | `RealtimeHubTest#customerScope`（顾客只收自己 refs；重核给新范围即生效；会话失效 `access_revoked`）；`FoodRealtimeTest#sessionVerifier`、`#authorizer` | ✅ | 端点本身（`MpRealtimeController`）12-22 整机实连：入桌、离桌、凭证不对都符合；补 `#customerScopeFollowsJoin` |
 | AC5 | （打印接入时） | — | |
 | AC6 | `RealtimeMqPathTest#endToEnd`：两个 Hub 各订一份广播、共用一个收件箱；两实例上的连接都收到刷新，「任一台」只一个实例推出 | ✅ | 中间件是进程内回环桩，**真 RabbitMQ 两实例未跑**（本机无 RabbitMQ） |
 | AC7 | `RealtimeMqPathTest#inProcessStandIn`（开了没真 MQ 经替身走通；没开不发不收）；`MqRealtimeNotifierTest#publishes`（信封、载荷读回）/`#neverThrows`（不合格丢弃、没 MQ、MQ 抛错、null 都不抛）；`RealtimeMqPathTest#dedupAndReject`（同 `noticeId` 第二次 DUPLICATE、冒发 SOURCE_MISMATCH）/`#unreadablePayload` | ✅ | |
@@ -652,7 +680,26 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 | AC13 | `RealtimeRegistryTest`（常量 ↔ JSON、矩阵只用登记过的代码、各端那一列）；`RealtimeNoticeRulesTest`（每个拒收原因一条） | ✅ | |
 
 其余：`RealtimeHubTest#targets`（门店 / 设备 / 工位 / 业务对象 / 端代码收窄，别的店与没订的端不推）、`#revoked`（重核不过推 `access_revoked` 后关流）、`#evictsOldestOfSameIdentity`。
-`realtime-api` 9 个、`realtime-core` 12 个测试全绿。
+`RealtimeAccessTest`（12-22）：厨显改订工位重核后生效；设备停用、登录失效重核不过。
+`realtime-api` 9 个、`realtime-core` 16 个测试全绿；餐饮 api 51、core 896（68 个缺库跳过）、web 289 全绿（12-22）。
+
+**整机实连（12-22，本机）**：`food-embedded` 主程序 + 一次性 MySQL 9.7（主库、行业库、服务库三个库），`SHOP_REALTIME_ENABLED=true`，进程内 MQ 替身，`curl -N` 连接。
+
+| 场景 | 结果 |
+|---|---|
+| 收银、点单屏、顾客端同时建连 | 各自 `ready` + 全量刷新；店端另有任务提醒 |
+| 店员开台 | 收银、点单屏收到 `refresh{refs:[CHECK]}`；按规则生成 P4 待播，只有收银收到 `task`，点单屏没有 |
+| P4 领取、确认 | 领到 1 条 → `PLAYED` → `DONE`；再领为空 |
+| 店员确认入桌，随后清台 | 顾客端两次都即时收到（第二次只带单号，修复前收不到） |
+| 收件箱消息（直接插 `rt_inbox` 一行，目前没有业务发 `STORE_MESSAGE`） | 收到 `message`；`/biz/realtime/ack` 后 `ACKED/SHOWN`；重复确认不改结果 |
+| 同一设备第 5 条连接 | 最早一条收到 `replaced` 后断开 |
+| 顾客离桌、设备停用 | 30 秒内 `access_revoked` 后断开 |
+| 设备类型不符、设备不存在、凭证不对、顾客要通知业务 | `10403` |
+
+实连发现并修复：① 拒绝时抛 `ResponseStatusException`，统一错误处理不认，变成 `10500` 并刷错误堆栈 → 改业务异常；② 店端重核漏了设备，停用后连接还活着；
+③ 顾客刚入桌到下一轮兜底之间，只按单号发的刷新收不到；④ 餐饮主程序起不来（不是本模块引入）：`03fbf4d03` 订单改名时误改了冻结的餐饮 `V1` 脚本与 `FoodSchemaValidator` 的一个列名，
+已还原，与 166 登记的迁移校验和一致，原来一直红的 2 个 `FoodSchemaValidatorTest` 转绿。
+仍未验证：真 RabbitMQ、两实例。
 shop-app（MySQL 本机测试库）：`BizEndpointPermTest` 13/13、`ControllerProfileTest` 2/2 绿；`ArchitectureTest` 新增两条与顶层包登记通过；`MapperSmokeTest` 里 `RtInboxMapper` 在真表上查询通过；主程序上下文在模块默认关时起得来。
 同批 arch 测试另有既有失败（与本模块无关，报告里不含 realtime）：`ArchitectureTest` 的 paybridge Port 包位置、跨域依赖、`OnlinePaymentService` 命名三条；`MapperSmokeTest` 的 `prn_device_log` 缺表与 topic 两列；`DesignTableNameTest`（fnb_notice_* 等）；`BizKeyConventionTest`（ActivityOrderQuota）；`ConditionalBeanWiringTest`（AcquiringRefundPort）；`TableHasProducerTest` 等。
 
@@ -677,7 +724,7 @@ shop-app（MySQL 本机测试库）：`BizEndpointPermTest` 13/13、`ControllerP
 | 厨显 `kitchen-stream` 内部改订本模块 | 厨显旧流与 P3 两条桌面流**原样保留**；刷新信号由 `RealtimeFoodDeviceRefresh` 包在原刷新器外面，原路照发、另经本模块发 | M10 会话指定「旧流保留」；包一层最小改动，模块关时行为完全不变 |
 | 授权「复用 `FoodKdsService.authorize`」 | 设备核对用 `FoodKdsService.list`（`FoodRealtimeDeviceVerifier`）按端代码登记的设备类型比对 | `authorize` 只认厨显与叫号屏，收银机、点单屏也要核 |
 | `/mp/realtime/ack` | 不做 | 顾客端只有 `FOOD_TABLE` 刷新，没有要确认的消息 |
-| 本机起 shop-app 用 curl 实测 2 秒内收帧 | 未做 | 本机无 RabbitMQ；路由、替身、两实例回环都有单测 |
+| 本机起 shop-app 用 curl 实测 2 秒内收帧 | 12-22 补做（进程内 MQ 替身） | 结果见 §5「整机实连」 |
 
 第二步新增与修改：
 
@@ -714,6 +761,7 @@ shop-app（MySQL 本机测试库）：`BizEndpointPermTest` 13/13、`ControllerP
 | 2026-12-21 | M10 会话转用户定「全程自动、不再确认」：§8 十项一律按建议；模块默认关、部署时按需打开；本机与测试用进程内 MQ 替身。第二步待 M9、M11 合进 v2 后变基再做 |
 | 2026-12-21 | 第二步点餐接入实现（M9、M11 合进 v2 后变基）：餐饮授权与设备 / 会话核对、刷新信号另经本模块发、P4 与工位语音发唤醒、顾客端 `/mp/realtime/stream`；旧流保留。见 §5、§6 |
 | 2026-12-21 | 用户「照单做第一步」。实现中用户问「是否只需要一个发送工具」、并定「**先简化，目前只支持基于 MQ 的方式**」：取消 HTTP / service 投递与 `realtime-client`，收成 `realtime-api`（发送工具 + 格式 + 登记表）与 `realtime-core`；接收由两跳收成一条广播订阅（§2.2）。第一步实现并提交本地，见 §5、§6 |
+| 2026-12-22 | 本机整机实连两条流通过，修 4 处缺陷（§5）；收银员 / 服务员权限建议写入 §2.9，待部署时处理 |
 
 ---
 ## §8 待定（12-21 用户定：一律按下表建议）

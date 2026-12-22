@@ -101,8 +101,8 @@ final class RealtimeTestSupport {
         }
 
         @Override
-        public boolean stillValid(LoginUser user, String bearer, RealtimeSubscriber s) {
-            return valid;
+        public java.util.Optional<RealtimeSubscriber> revalidate(LoginUser user, String bearer, RealtimeSubscriber s) {
+            return valid ? java.util.Optional.of(s) : java.util.Optional.empty();
         }
     }
 

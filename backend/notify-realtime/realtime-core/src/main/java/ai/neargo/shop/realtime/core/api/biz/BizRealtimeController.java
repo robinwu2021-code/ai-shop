@@ -1,5 +1,7 @@
 package ai.neargo.shop.realtime.core.api.biz;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -19,14 +21,12 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
@@ -63,12 +63,12 @@ public class BizRealtimeController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.RECEIVE + "')")
     public SseEmitter stream(@RequestHeader("Authorization") String authorization,
                              @Valid @RequestBody StreamRequest body, HttpServletResponse response) {
-        if (!properties.isEnabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!properties.isEnabled()) throw BizException.of(ErrorCode.NOT_FOUND);
         var user = SecurityUtils.currentUser().orElseThrow();
         var subscriber = access.subscriber(user, BizContext.current(), body.clientCode(), body.deviceNo())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+                .orElseThrow(() -> BizException.of(ErrorCode.FORBIDDEN));
         var granted = access.grant(subscriber, body.bizCodes());
-        if (granted.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (granted.isEmpty()) throw BizException.of(ErrorCode.FORBIDDEN);
         response.setHeader("Cache-Control", "no-cache, no-transform");
         response.setHeader("X-Accel-Buffering", "no");
         return hub.open(subscriber, user, authorization.substring(7), granted);
@@ -80,7 +80,7 @@ public class BizRealtimeController {
     public Map<String, Object> ack(@Valid @RequestBody AckRequest body) {
         var ctx = BizContext.current();
         String store = ctx.currentStoreNo();
-        if (store == null || !ctx.hasStoreAccess(store)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (store == null || !ctx.hasStoreAccess(store)) throw BizException.of(ErrorCode.FORBIDDEN);
         int acked = 0;
         var byResult = body.acks().stream().collect(java.util.stream.Collectors.groupingBy(Ack::result,
                 java.util.stream.Collectors.mapping(Ack::inboxNo, java.util.stream.Collectors.toList())));

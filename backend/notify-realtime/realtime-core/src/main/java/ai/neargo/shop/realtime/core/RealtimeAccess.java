@@ -105,13 +105,17 @@ public class RealtimeAccess {
         return RealtimeBiz.STORE_MESSAGE.equals(code);
     }
 
-    /** 重核：会话还在、同一个人、店还能进、还有 biz:receive */
-    public boolean stillValid(LoginUser user, String bearer, RealtimeSubscriber s) {
+    /**
+     * 重核：会话还在、同一个人、店还能进、还有 biz:receive，设备仍在册在用；
+     * 给出按现状重建的身份（厨显改订的工位从此生效），任一不过给空。
+     */
+    public Optional<RealtimeSubscriber> revalidate(LoginUser user, String bearer, RealtimeSubscriber s) {
         var session = tokens.get(bearer);
-        if (session.isEmpty() || !session.get().user().equals(user)) return false;
+        if (session.isEmpty() || !session.get().user().equals(user)) return Optional.empty();
         BizContext ctx = identities.resolveStrict(user, s.storeNo());
-        return s.entityNo().equals(ctx.merchantNo()) && ctx.hasStoreAccess(s.storeNo())
-                && ctx.withStore(s.storeNo()).can(BizPerms.RECEIVE);
+        if (!s.entityNo().equals(ctx.merchantNo()) || !ctx.hasStoreAccess(s.storeNo())) return Optional.empty();
+        BizContext store = ctx.withStore(s.storeNo());
+        return store.can(BizPerms.RECEIVE) ? subscriber(user, store, s.clientCode(), s.deviceNo()) : Optional.empty();
     }
 
     List<String> authorizedCodes() {
