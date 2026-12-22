@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1325** 个入口：支付 243、零售 696、餐饮 258、服务业 36、库存 46、平台与通用 46。
+共 **1326** 个入口：支付 243、零售 697、餐饮 258、服务业 36、库存 46、平台与通用 46。
 
 ## 支付（243）
 
@@ -347,9 +347,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（696）
+## 零售（697）
 
-网关判权：能提前判 442、只要求登录 183、留给入口判 71。构建：默认构建 628、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 285。
+网关判权：能提前判 443、只要求登录 183、留给入口判 71。构建：默认构建 629、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 286。
 
 ### activities（6）
 
@@ -1435,19 +1435,15 @@
 | GET | `/biz/stores/{storeNo}/receivables/{bizNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizReceivableController |
 | GET | `/biz/stores/{storeNo}/subscription` | `@perm.memberOfSelectedStore(#storeNo)` | 留给入口判 | 默认构建 | 已入网关 | BizFoundationController |
 
-### unified-activities（2）
+### unified-activity（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/unified-activities` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
-| POST | `/biz/unified-activities` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
-
-### unified-activity（2）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/biz/unified-activity` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| GET | `/biz/unified-activity/get` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| GET | `/biz/unified-activity/list` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| POST | `/biz/unified-activity/publish` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
 | POST | `/biz/unified-activity/status/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| POST | `/biz/unified-activity/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
 
 ### x/commerce/account-operations（4）
 

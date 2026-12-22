@@ -1925,10 +1925,11 @@
 营销活动	B端	GET	/biz/platform-activity/{activityNo}	GET	/biz/platform-activity/detail	activityNo	查询串	已上线（网关别名）		BizPlatformActivityController#detail	mch_entity, pmt_activity, pmt_activity_scope, pmt_enrollment, pmt_enrollment_goods, rvw_review
 营销活动	B端	POST	/biz/platform-activity/{activityNo}/enrollment	POST	/biz/platform-activity/enrollment	activityNo	body	已上线（网关别名）		BizPlatformActivityController#enroll	mch_entity, pmt_activity, pmt_activity_scope, pmt_enrollment, pmt_enrollment_goods, prd_sku, rvw_review
 营销活动	B端	POST	/biz/platform-activity/{activityNo}/withdraw	POST	/biz/platform-activity/withdraw	activityNo	body	已上线（网关别名）		BizPlatformActivityController#withdraw	mch_entity, pmt_activity_scope, pmt_enrollment, pmt_enrollment_goods, rvw_review
-营销活动	B端	GET	/biz/unified-activities	GET	/biz/unified-activities			不变		BizVersionedActivityController#find	
-营销活动	B端	POST	/biz/unified-activities	POST	/biz/unified-activities			不变		BizVersionedActivityController#saveDraft	mbr_segment, mch_entity, mch_store, pmt_activity, pmt_preset_template, prd_category, prd_goods
-营销活动	B端	GET	/biz/unified-activity	GET	/biz/unified-activity			不变		BizVersionedActivityController#get	
+营销活动	B端	GET	/biz/unified-activity/get	GET	/biz/unified-activity/get			不变		BizVersionedActivityController#get	
+营销活动	B端	GET	/biz/unified-activity/list	GET	/biz/unified-activity/list			不变		BizVersionedActivityController#find	
+营销活动	B端	POST	/biz/unified-activity/publish	POST	/biz/unified-activity/publish			不变		BizVersionedActivityController#publishDraft	mbr_segment, mch_entity, mch_store, pmt_activity, pmt_activity_scope, pmt_activity_version, pmt_preset_template, pmt_quota, pmt_recharge_tier, prd_category, prd_goods
 营销活动	B端	POST	/biz/unified-activity/status/update	POST	/biz/unified-activity/status/update			不变		BizVersionedActivityController#updateStatus	mbr_segment, mch_entity, mch_store, pmt_activity, pmt_activity_scope, pmt_activity_version, pmt_preset_template, pmt_quota, pmt_recharge_tier, prd_category, prd_goods
+营销活动	B端	POST	/biz/unified-activity/update	POST	/biz/unified-activity/update			不变		BizVersionedActivityController#saveDraft	mbr_segment, mch_entity, mch_store, pmt_activity, pmt_preset_template, prd_category, prd_goods
 营销活动	内部	POST	/internal/core/promotion/brand-coupons/audience	POST	/internal/core/promotion/brand-coupons/audience			外部契约，不改		InternalEntitlementFactsEndpoint#brandCouponAudience	
 营销活动	内部	POST	/internal/core/promotion/brand-coupons/template-validation	POST	/internal/core/promotion/brand-coupons/template-validation			外部契约，不改		InternalEntitlementFactsEndpoint#validateBrandCouponTemplate	
 营销活动	内部	POST	/internal/core/promotion/brand-coupons/use-validation	POST	/internal/core/promotion/brand-coupons/use-validation			外部契约，不改		InternalEntitlementFactsEndpoint#validateBrandCouponUse	
