@@ -355,6 +355,8 @@
 | 测试库 | `schema-test-extra.sql`、`schema-mysql-test.sql` 按 V5 换键；`gen-mysql-test-schema.py` 支持 `DROP CONSTRAINT IF EXISTS` | — |
 | 设计 DDL | `ddl/07`、`ddl-target/07`、字段文档；`rules.json` 删掉已完成的换键规则 | `changes.tsv` 与《库表目标形态》清单等汇总时统一重出 |
 
+同日把 `MemberServiceImpl` 按职责拆开（代码-11），§2.4 清单里它名下的方法现在在这几处：档案 `MemberProfiles`（`find`、`create`、`join`、`enroll`、认领、`patch`、退订、范围行同步）、来源 `MemberSources`、汇总 `MemberTotals`（下单退款累计、门店档案、四个数字）、查询 `MemberQueries`（名单、匹配、详情、会员卡）。`MemberServiceImpl` 只留事务边界与付款退款的次序，对外接口与行为不变。
+
 ## §7 确认与完成
 
 | 日期 | 事件 |

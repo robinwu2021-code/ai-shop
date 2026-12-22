@@ -30,7 +30,6 @@ shop-core/src/main/java/ai/neargo/shop/member/port/MemberCustomerIdentityPortImp
 shop-core/src/main/java/ai/neargo/shop/member/port/MemberQueryPortImpl.java 2
 shop-core/src/main/java/ai/neargo/shop/member/service/MemberService.java 1
 shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberCodeResolveServiceImpl.java 5
-shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberServiceImpl.java 5
 shop-core/src/main/java/ai/neargo/shop/member/service/impl/ScheduledReachServiceImpl.java 1
 shop-core/src/main/java/ai/neargo/shop/message/NotificationConsumer.java 6
 shop-core/src/main/java/ai/neargo/shop/message/api/biz/BizNotifySettingController.java 2
