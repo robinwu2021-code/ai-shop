@@ -15,7 +15,6 @@
 
 fulfillment -> trade  fulfillment.service.impl.PickupServiceImpl import trade.entity.OrdSubOrder
 marketing -> promotion  marketing.attribution.impl.FissionServiceImpl import promotion.entity.PmtCoupon
-marketing -> promotion  marketing.campaign.impl.CampaignServiceImpl import promotion.entity.PmtCoupon
 marketing -> promotion  marketing.coupon.impl.OpsCouponServiceImpl import promotion.entity.PmtActivity
 marketing -> promotion  marketing.coupon.impl.OpsCouponServiceImpl import promotion.entity.PmtCoupon
 trade -> product  trade.service.impl.AfterSaleServiceImpl import product.policy.GoodsKinds

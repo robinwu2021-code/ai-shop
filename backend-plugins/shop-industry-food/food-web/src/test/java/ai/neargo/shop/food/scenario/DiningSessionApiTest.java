@@ -11,6 +11,7 @@ import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartSessionGrantVO;
@@ -20,10 +21,14 @@ import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.RevokeTableTokenReq;
 import ai.neargo.shop.food.dto.RotateTableTokenReq;
+import ai.neargo.shop.food.dto.SessionCommands;
+import ai.neargo.shop.food.dto.SessionRejectionVO;
 import ai.neargo.shop.food.dto.StartDiningSessionReq;
 import ai.neargo.shop.food.dto.TableTokenVO;
+import ai.neargo.shop.food.dto.WaitingSessionVO;
 import ai.neargo.shop.food.service.DiningSessionService;
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -146,6 +151,16 @@ class DiningSessionApiTest {
                         AuthorizeCartSessionReq req,String key) {
                     assertThat(e).isEqualTo("E");assertThat(s).isEqualTo("A");assertThat(actor).isEqualTo("staff");
                     return new CartSessionGrantVO(req.sessionNo(),check,req.version()+1);
+                }
+                @Override public PageData<WaitingSessionVO> waitingSessions(String e,String s,
+                        SessionCommands.WaitingList query) {
+                    assertThat(e).isEqualTo("E");assertThat(s).isEqualTo("A");
+                    return PageData.of(List.of(new WaitingSessionVO("S1",0,"T1",Instant.EPOCH)),1,1,20);
+                }
+                @Override public SessionRejectionVO rejectSession(String e,String s,String actor,
+                        SessionCommands.Reject req,String key) {
+                    trusted(e,s,actor,key);
+                    return new SessionRejectionVO(req.sessionNo(),req.version()+1,"REJECTED");
                 }
                 private void trusted(String e,String s,String a,String k) {
                     assertThat(e).isEqualTo("E");assertThat(s).isEqualTo("A");

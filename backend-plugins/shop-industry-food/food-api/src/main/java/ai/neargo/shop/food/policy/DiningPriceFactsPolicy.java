@@ -63,7 +63,8 @@ public final class DiningPriceFactsPolicy {
         require(
                 "OPEN".equals(c.status())
                         && (c.scheduledAt() == null || c.scheduledAt().getNano() % 1000000 == 0)
-                        && "CNY".equals(p.currency()));
+                        && p.currency() != null
+                        && p.currency().matches("[A-Z]{3}"));
         if ("DELIVERY".equals(c.fulfillment())) {
             var delivery = p.delivery();
             require(
@@ -153,6 +154,7 @@ public final class DiningPriceFactsPolicy {
             require(
                     DishOfferFacts.valid(offer, p.entityNo(), c.storeNo(), offerIds)
                             && "KNOWN".equals(offer.pricingStatus())
+                            && p.currency().equals(offer.currency())
                             && offer.onSale()
                             && offer.goodsNo().equals(owners.get(offer.skuNo())));
             offers.put(offer.skuNo(), offer);

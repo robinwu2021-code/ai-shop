@@ -350,7 +350,7 @@ public final class FoodMappers {
          * 取消、失败的批次不列。按下单先后，最多 500 行。
          */
         @Select("SELECT l.food_line_no,l.batch_no,b.status AS batch_status,l.goods_no,l.sku_no,l.qty,l.unit,l.seat_no,"
-                +"l.course_no,b.created_at AS ordered_at FROM fnb_order_line l JOIN fnb_order_batch b ON"
+                +"l.course_no,b.created_at AS ordered_at,l.display_snapshot FROM fnb_order_line l JOIN fnb_order_batch b ON"
                 +" b.tenant_no=l.tenant_no AND b.entity_no=l.entity_no AND b.batch_no=l.batch_no AND b.deleted=0"
                 +" LEFT JOIN fnb_check_line_membership lm ON lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no"
                 +" AND lm.deleted=0 AND lm.active_line_no=l.food_line_no LEFT JOIN fnb_check_batch_membership bm ON"
@@ -361,7 +361,8 @@ public final class FoodMappers {
                 +" ORDER BY b.created_at,l.batch_no,l.food_line_no LIMIT 500")
         List<LineRow> currentLines(@Param("entity") String entity,@Param("store") String store,@Param("check") String check);
         record LineRow(String foodLineNo,String batchNo,String batchStatus,String goodsNo,String skuNo,
-                java.math.BigDecimal qty,String unit,String seatNo,String courseNo,LocalDateTime orderedAt) { }
+                java.math.BigDecimal qty,String unit,String seatNo,String courseNo,LocalDateTime orderedAt,
+                String displaySnapshot) { }
     }
     public interface TableOccupancyMapper extends IndustryTableMapper<FnbTableOccupancy> {
         @Select("SELECT * FROM fnb_table_occupancy WHERE entity_no=#{entity} AND table_no=#{table} AND ended_at IS NULL ORDER BY occupancy_no")

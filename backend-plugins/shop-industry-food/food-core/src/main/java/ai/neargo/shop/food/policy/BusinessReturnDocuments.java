@@ -43,6 +43,7 @@ public final class BusinessReturnDocuments {
                     || !Set.of(
                                     FnbReturn.BUSINESS_REQUESTED,
                                     "CANCELLED",
+                                    "REJECTED",
                                     FnbReturn.APPROVAL_PENDING,
                                     FnbReturn.APPROVAL_UNKNOWN,
                                     "APPROVED")

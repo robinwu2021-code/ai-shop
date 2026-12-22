@@ -25,6 +25,7 @@ import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import java.time.Clock;
@@ -92,7 +93,7 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
 
     @Override
     public Begun begin(String entityNo, String storeNo, String storeOrderNo, String presentAs, String attemptNo,
-                       long amountMinor, String currency, Instant expireAt, String operatorNo) {
+                       long amountMinor, String currency, Instant expireAt, String operatorNo, String shareNo) {
         String entry = CollectionEntry.ofPresentAs(presentAs);
         return unscoped(() -> writes.execute(tx -> {
             OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
@@ -101,6 +102,11 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
             OrdTerminalPayment same = byAttempt(attemptNo);
             if (same != null) {
                 if (!storeOrderNo.equals(same.getStoreOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
+                // 按份收的请求键只认这一份、只认还没了结的那笔；作废过的要换新键
+                boolean byShare = shareNo != null || shareOf(same) != null;
+                if (byShare && (!CollectionShares.matches(same, shareNo) || !UNRESOLVED.contains(same.getStatus()))) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
                 return new Begun(attemptNo, true, null, null);
             }
             // 锁内再核一次：等锁期间可能已收清（记现金）或取消，按旧金额出码会让顾客多付一次
@@ -108,6 +114,7 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
             if (!currency.equals(sub.getCurrency())) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
             long due = sub.getPayAmount() - settlements.paidMinor(entityNo, storeNo, storeOrderNo, currency);
             if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            if (shareNo != null) due = Math.min(due, splits().shareDue(entityNo, storeNo, storeOrderNo, shareNo));
             if (amountMinor != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
             OrdTerminalPayment active = activeOf(storeOrderNo);
             String replaced = null, replacedStatus = null;
@@ -115,7 +122,8 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
                 if (!CollectionEntry.COLLECT.contains(active.getEntry())) {
                     throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
                 }
-                if (!PENDING.equals(active.getStatus()) || !transition(active.getAttemptNo(), Set.of(PENDING), REPLACED, null)) {
+                if (!sameTarget(active, shareNo) || !PENDING.equals(active.getStatus())
+                        || !transition(active.getAttemptNo(), Set.of(PENDING), REPLACED, null)) {
                     throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
                 }
                 replaced = active.getAttemptNo();
@@ -134,7 +142,7 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
             row.setCurrency(currency);
             row.setStatus(CREATING);
             row.setIdemKey(attemptNo);
-            row.setRequestSha256(StoreTerminalPaymentServiceImpl.sha256(entry + "|" + amountMinor + "|" + currency));
+            row.setRequestSha256(CollectionShares.collectDigest(entry, amountMinor, currency, shareNo));
             row.setExpireAt(local(expireAt));
             row.setOperatorNo(operatorNo);
             attempts.insert(row);
@@ -167,6 +175,54 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
         OrdTerminalPayment active = unscoped(() -> activeOf(storeOrderNo));
         if (active == null || !CollectionEntry.COLLECT.contains(active.getEntry())) return true;
         return revoke(active, operatorNo);
+    }
+
+    @Override
+    public boolean revokeFor(String storeNo, String storeOrderNo, String shareNo, String operatorNo) {
+        OrdTerminalPayment active = unscoped(() -> activeOf(storeOrderNo));
+        if (active == null || !CollectionEntry.COLLECT.contains(active.getEntry())) return true;
+        return unscoped(() -> sameTarget(active, shareNo)) && revoke(active, operatorNo);
+    }
+
+    @Override
+    public java.util.Optional<Collected> collected(String attemptNo, String storeOrderNo, String shareNo) {
+        OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
+        if (row == null) return java.util.Optional.empty();
+        if (!storeOrderNo.equals(row.getStoreOrderNo()) || !CollectionShares.matches(row, shareNo)) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        return SUCCEEDED.equals(row.getStatus()) ? java.util.Optional.of(new Collected(row.getPayOrderNo(),
+                row.getAmountMinor(), row.getCurrency(), row.getEntry(),
+                row.getExpireAt().atZone(clock.getZone()).toInstant())) : java.util.Optional.empty();
+    }
+
+    /** 分帐（TDD-餐饮分账收款）；没装分帐服务的装配里没有按份收款 */
+    private ObjectProvider<StoreOrderSplitService> splitService;
+
+    @Autowired(required = false)
+    public void setSplits(ObjectProvider<StoreOrderSplitService> splits) {
+        this.splitService = splits;
+    }
+
+    private StoreOrderSplitService splits() {
+        var found = splitService == null ? null : splitService.getIfAvailable();
+        if (found == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return found;
+    }
+
+    /** 待付的那笔与这次收的是不是同一个目标：同一份，或者都不是按份收 */
+    private boolean sameTarget(OrdTerminalPayment active, String shareNo) {
+        return java.util.Objects.equals(shareNo, shareOf(active));
+    }
+
+    /** 这笔收的是当前方案的哪一份；没分帐、没按份收为 null */
+    private String shareOf(OrdTerminalPayment row) {
+        var found = splitService == null ? null : splitService.getIfAvailable();
+        if (found == null) return null;
+        var plan = found.current(new StoreOrderSplitService.Scope(row.getEntityNo(), row.getStoreNo(), "SYSTEM"),
+                row.getStoreOrderNo());
+        return plan == null ? null : CollectionShares.shareOf(row,
+                plan.shares().stream().map(StoreOrderSplitService.ShareView::shareNo).toList());
     }
 
     @Override

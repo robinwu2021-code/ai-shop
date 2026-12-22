@@ -1,10 +1,13 @@
 package ai.neargo.shop.trade;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -88,6 +91,18 @@ class PricingConfigEvidenceServiceTest {
             assertThat(source.scopeVersion()).isEqualTo(1);
         });
     }
+    @Test void taiwanStoreIsAcceptedOnlyOnATaiwanDeploymentWithItsOwnCurrency() throws Exception {
+        ready(); when(merchants.marketOf("E")).thenReturn("TW");
+        when(markets.find("TW")).thenReturn(Optional.of(new MarketPort.MarketBrief("TW", "Taiwan", "TWD", 2,
+                "Asia/Taipei", 4.4, true)));
+        assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
+        var taiwan = service(NOW);
+        ReflectionTestUtils.invokeMethod(taiwan, "setHomeMarket", "TW");
+        assertThat(taiwan.load(scope).capabilities())
+                .isEqualTo(new PricingCapabilities(0, 0, false, false, false));
+        verify(funding, atLeastOnce()).inspect(Family.ORDER_COUPON,
+                new PricingFundingCapabilities.Scope("MAIN", "E", "A", "FOOD", "CART", "TWD"));
+    }
     @Test void absentOrUnavailableFundingOwnerDoesNotTurnIntoZeroCapability() throws Exception {
         ready();
         org.mockito.Mockito.doThrow(BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED))
@@ -140,7 +155,9 @@ class PricingConfigEvidenceServiceTest {
     /** 非餐饮行业、台湾门店也能取到能力证据；来源按声明的主类型核对 */
     @Test void registeredIndustryInItsOwnMarketGetsEvidenceForItsDeclaredSource() throws Exception {
         ready(); industry("DEMO_SERVICE"); market("TWD", 2);
-        assertThat(service(NOW).load(scope).capabilities())
+        var deployed = service(NOW);
+        ReflectionTestUtils.invokeMethod(deployed, "setHomeMarket", merchants.marketOf("E"));
+        assertThat(deployed.load(scope).capabilities())
                 .isEqualTo(new PricingCapabilities(0, 0, false, false, false));
         var asked = org.mockito.ArgumentCaptor.forClass(PricingFundingCapabilities.Scope.class);
         org.mockito.Mockito.verify(funding, org.mockito.Mockito.atLeastOnce()).inspect(any(), asked.capture());

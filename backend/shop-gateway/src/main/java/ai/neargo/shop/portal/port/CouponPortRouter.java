@@ -1,18 +1,15 @@
 package ai.neargo.shop.portal.port;
 
-import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.marketing.port.CouponPortImpl;
 import ai.neargo.shop.paybridge.LegacyCouponWalletProjectionService;
 import ai.neargo.shop.paybridge.impl.LegacyCouponRouteResolver;
-import ai.neargo.shop.promotion.migration.LegacyCouponSourceFenceService;
 import ai.neargo.shop.promotion.service.CouponAllocService;
 import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.OwnerSystem;
-import ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.SourceSystem;
 import ai.neargo.shop.spi.entitlement.LegacyCouponCheckoutSourcePort.MerchantGroup;
 import ai.neargo.shop.spi.entitlement.LegacyCouponUsePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -22,9 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
-
 import java.util.List;
-
 
 /**
  * 下单用券的入口：<b>按这张券在哪张表里分流，不按开关</b>。
@@ -52,49 +47,6 @@ public class CouponPortRouter implements CouponPort {
         this.legacy = legacy;
         this.promo = promo;
         this.uses = uses;
-    }
-
-    @Autowired private LegacyCouponSourceFenceService ordinaryFences;
-
-
-    @Override
-    public Allocation quoteOrdinary(
-            String userNo, String userCouponNo, List<MerchantAmount> groups) {
-        if (userCouponNo == null) {
-            return Allocation.none();
-        }
-        if (uses.owns(userNo, userCouponNo)) {
-            uses.requireOrdinary(userNo, userCouponNo);
-            return uses.quote(userNo, userCouponNo, groups);
-        }
-        return DataScopeContext.executeWithoutScope(
-                () -> {
-                    var source = ordinaryFences.ordinarySource("MAIN", userNo, userCouponNo);
-                    return source == SourceSystem.PMT
-                            ? promo.quoteOrdinary(userNo, userCouponNo, groups)
-                            : legacy.quoteOrdinary(userNo, userCouponNo, groups);
-                });
-    }
-
-    @Override
-    public void lockOrdinary(String userNo, String userCouponNo) {
-        if (userCouponNo == null) {
-            return;
-        }
-        if (uses.owns(userNo, userCouponNo)) {
-            // 规则是发放时冻结的，算价之后不会变；占用在 markUsed 里锁着券行再判一次
-            uses.requireOrdinary(userNo, userCouponNo);
-            return;
-        }
-        DataScopeContext.executeWithoutScope(
-                () -> {
-                    var source = ordinaryFences.lockOrdinarySource("MAIN", userNo, userCouponNo);
-                    if (source == SourceSystem.PMT) {
-                        promo.lockOrdinary(userNo, userCouponNo);
-                    } else {
-                        legacy.lockOrdinary(userNo, userCouponNo);
-                    }
-                });
     }
 
     @Override

@@ -193,7 +193,9 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
                 .eq(FnbGuestSession::getEntityNo, guest.getEntityNo())
                 .eq(FnbGuestSession::getStoreNo, guest.getStoreNo())
                 .isNull(FnbGuestSession::getRevokedAt)
-                .gt(FnbGuestSession::getExpiresAt, now);
+                .gt(FnbGuestSession::getExpiresAt, now)
+                // 店员替散客送单时建的代客方不是坐在桌边的人
+                .notLike(FnbGuestSession::getScope, "STAFF_PARTY");
         if (guest.getCheckNo() != null) query.eq(FnbGuestSession::getCheckNo, guest.getCheckNo());
         else if (guest.getTableNo() != null)
             query.eq(FnbGuestSession::getTableNo, guest.getTableNo()).isNull(FnbGuestSession::getCheckNo);

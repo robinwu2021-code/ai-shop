@@ -250,7 +250,8 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         var definition = MenuCompositionDefinitions.normalizeForCurrency(canonical, currency.currency());
         var previous = read.execute(tx -> {
             head(entity, store, number, false);
-            return currency.managed() ? composition.readStructure(entity, number) : composition.read(entity, number);
+            return currency.managed() ? composition.readStructure(entity, number)
+                    : composition.read(entity, number, currency.currency());
         });
         var facts = composition.facts(entity, store, definition, currency);
         currency.refresh();
@@ -261,7 +262,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
                 editable(entity, store, row, req.version()); timezone(entity, store, row.getTimezone());
                 var before = view(row, store);
                 var locked = currency.managed() ? composition.readStructure(entity, number)
-                        : composition.read(entity, number);
+                        : composition.read(entity, number, currency.currency());
                 if (!previous.equals(locked)) throw BizException.of(ErrorCode.CONFLICT);
                 var result = composition.replace(entity, store, number, definition, locked, facts);
                 if (heads.update(null, Wrappers.<FnbMenu>lambdaUpdate().eq(FnbMenu::getEntityNo, entity)

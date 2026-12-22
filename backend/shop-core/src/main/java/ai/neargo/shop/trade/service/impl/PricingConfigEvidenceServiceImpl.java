@@ -33,9 +33,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -51,6 +53,12 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
     private final PricingFundingCapabilityService funding;
     private final PricingTaxSettingPort taxes;
     private final Clock clock;
+    private String homeMarket = "CN";
+
+    @Value("${shop.merchant.default-market:CN}")
+    void setHomeMarket(String market) {
+        this.homeMarket = market.trim().toUpperCase(Locale.ROOT);
+    }
 
     @Autowired
     public PricingConfigEvidenceServiceImpl(StorePricingConfigMapper configs, PricingTemplateRevisionMapper templates,
@@ -103,6 +111,8 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
         if (card == null || !scope.storeNo().equals(card.storeNo()) || !scope.entityNo().equals(card.entityNo())
                 || !card.active()) throw blocked();
         var market = markets.require(scope.entityNo());
+        // 商品取价只读本部署市场那一行；主体属于别的市场时不能拿来换个币别用
+        if (!homeMarket.equals(market.market())) throw blocked();
         var owned = resource(scope);
         var resource = owned.resource();
         var ownerScope = new PricingFundingCapabilities.Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo(),

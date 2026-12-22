@@ -95,6 +95,11 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
     }
 
     @Override
+    public boolean configured(Scope scope, String sourceSystem) {
+        return preparations.configured(scope, sourceSystem);
+    }
+
+    @Override
     public QuoteVO quoteStaff(
             Scope scope, String actor, PricingSourceRef source, Selection selection, String key) {
         baseline(selection);

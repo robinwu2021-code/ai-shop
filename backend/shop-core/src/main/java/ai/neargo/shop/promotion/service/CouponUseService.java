@@ -16,9 +16,6 @@ public interface CouponUseService {
     /** 能减多少、怎么分。用不了抛 COUPON_NOT_APPLICABLE */
     CouponPort.Allocation quote(String userNo, String userCouponNo, List<CouponPort.MerchantAmount> groups);
 
-    /** 柜台结账只支持全店、单次、无件数门槛的抵扣券，其余抛 CHECKOUT_UNSUPPORTED_SELECTION */
-    void requireOrdinary(String userNo, String userCouponNo);
-
     /** 在下单事务里调用：占住这张券，随订单的结局算用掉或放开 */
     void use(String userNo, String userCouponNo, String orderNo, CouponPort.Allocation allocation);
 

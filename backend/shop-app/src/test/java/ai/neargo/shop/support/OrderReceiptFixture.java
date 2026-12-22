@@ -37,19 +37,14 @@ public final class OrderReceiptFixture {
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub, shipment, shipment == null ? 0 : 1);
     }
 
-    public static String extraPackage(JdbcTemplate jdbc, String sub) {
-        String shipment = "SH" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_shipment (shipment_no,sub_order_no,ship_store_no,fulfillment,carrier,"
-                + "waybill_no,status,created_at,updated_at) VALUES (?,?,'RC-STORE','EXPRESS','SF',?,'SHIPPED',"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
-                shipment, sub, "SF" + shipment.substring(2, 22).toUpperCase());
-        item(jdbc, sub, shipment);
-        return shipment;
+    /** 当前这次发货的编号（TDD-快递发货改写运单 §1.1：记在订单行上） */
+    public static String dispatchNo(JdbcTemplate jdbc, String sub) {
+        return jdbc.queryForObject("SELECT DISTINCT shipment_no FROM ord_item WHERE store_order_no=?",
+                String.class, sub);
     }
 
     public static void due(JdbcTemplate jdbc, String sub, long at) {
         jdbc.update("UPDATE ord_status_log SET at=? WHERE sub_order_no=? AND status='FULFILLING'", at, sub);
-        jdbc.update("UPDATE ord_shipment SET created_at=? WHERE sub_order_no=?", physicalAt(at), sub);
     }
 
     /** Match production audit fields; JDBC Timestamp would shift fixtures through the driver's UTC conversion. */

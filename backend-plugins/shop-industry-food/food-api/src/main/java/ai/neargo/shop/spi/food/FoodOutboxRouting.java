@@ -17,12 +17,15 @@ public final class FoodOutboxRouting {
     public static final String CHECK_SESSIONS_HANDLER = "food-check-closed-sessions-v1";
     /** 桌面同步（TDD-餐饮点餐事件与旁路 P3）：事件 → 受影响的桌 → 推送连接刷新；只发信号，不写库。 */
     public static final String TABLE_SYNC_HANDLER = "food-table-sync-v1";
+    /** 改单一侧：厨房缺货停做 → 自动生成待批准的退菜。 */
+    public static final String SHORTAGE_RETURN_HANDLER = "food-shortage-return-v1";
     private static final String KDS_HANDLER = "food-kds-business-events-v1";
     public static final Map<String, Map<String, Boolean>> DELIVERY_TARGETS =
             Map.of(
                     "DINING_ORDER_ACCEPTED",
                             Map.of(KITCHEN_ACCEPTED_HANDLER, true, KDS_HANDLER, true, TABLE_SYNC_HANDLER, true),
-                    "DINING_SERVICE_EVENT", Map.of(KDS_HANDLER, true, TABLE_SYNC_HANDLER, true),
+                    "DINING_SERVICE_EVENT",
+                            Map.of(KDS_HANDLER, true, TABLE_SYNC_HANDLER, true, SHORTAGE_RETURN_HANDLER, true),
                     "DINING_CUSTODY_HANDOVER", Map.of(KDS_HANDLER, true),
                     "FOOD_CHECK_CHANGED",
                             Map.of(KDS_HANDLER, true, CHECK_SESSIONS_HANDLER, true, TABLE_SYNC_HANDLER, true),

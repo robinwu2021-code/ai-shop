@@ -80,15 +80,19 @@ class DiningPricingFactsServiceTest {
         return new CartVO("C", "A", "CHECK", "SESSION", "BUYER", "OPEN", "POS", "DINE_IN", null, 4L,
                 List.of(line("L")));
     }
-    private CatalogVO display(long price) {
+    private CatalogVO display(long price) { return display(price, "CNY"); }
+    private CatalogVO display(long price, String currency) {
         return new CatalogVO("A", "POS", "DINE_IN", Instant.now(),
                 List.of(new CatalogMenuVO("M", "R", 1L, "Menu", 0, null, List.of())),
                 List.of(new CatalogItemVO("M", "I", "CAT", "Category", "G", "Dish", null,
                         new DishVO("G", "SINGLE", 0, null, new MeasurementPolicy("EA", "COUNT", 0, null), 0, 0),
-                        List.of(), List.of(new CatalogSkuVO("S", null, null, price, "CNY", "KNOWN", 10, "KNOWN",
+                        List.of(), List.of(new CatalogSkuVO("S", null, null, price, currency, "KNOWN", 10, "KNOWN",
                                 true, false, null, true, false, null)))));
     }
-    private Offer offer(long price) { return new Offer("S", "G", "E", "A", price, "CNY", "KNOWN", 10, "KNOWN", true); }
+    private Offer offer(long price) { return offer(price, "CNY"); }
+    private Offer offer(long price, String currency) {
+        return new Offer("S", "G", "E", "A", price, currency, "KNOWN", 10, "KNOWN", true);
+    }
     private void prepare() {
         var item = new MenuItemInput("I", "G", 0, true, "EXPLICIT", List.of("S"), "REPLACE", List.of(), List.of());
         var config = new MenuConfigResultVO(new MenuVO("M", "A", "Menu", "TIME", "UTC", 0, null,
@@ -124,6 +128,35 @@ class DiningPricingFactsServiceTest {
         assertThat(result.sourceHash()).isEqualTo(PricingSnapshotHash.of(result.payload()));
         assertThat(json.writeValueAsString(result)).doesNotContain("accessToken", "asOf", "token_hash");
         verify(carts, times(2)).getCart("E", "A", "C");
+    }
+    @Test void cartLockedForPlacementKeepsTheConfirmedEvidence() {
+        prepare();
+        var quoted = service.staff("E", "A", "C", 4);
+        var c = cart();
+        when(carts.getCart("E", "A", "C")).thenReturn(new CartResultVO(new CartVO(c.cartNo(), c.storeNo(),
+                c.checkNo(), c.sessionNo(), c.buyerNo(), "SUBMITTING", c.orderSource(), c.fulfillment(), null, 4L,
+                c.lines())));
+        // 下单先锁车再重算价：锁住的车版本与内容都没变，证据必须与报价时一致
+        assertThat(service.staff("E", "A", "C", 4).sourceHash()).isEqualTo(quoted.sourceHash());
+        when(carts.getCart("E", "A", "C")).thenReturn(new CartResultVO(new CartVO(c.cartNo(), c.storeNo(),
+                c.checkNo(), c.sessionNo(), c.buyerNo(), "CLOSED", c.orderSource(), c.fulfillment(), null, 4L,
+                c.lines())));
+        assertThatThrownBy(() -> service.staff("E", "A", "C", 4)).isInstanceOf(BizException.class);
+    }
+    @Test void taiwanDollarOffersPriceTheWholeCartInTaiwanDollars() {
+        prepare();
+        when(catalog.read(anyString(), anyString(), any())).thenAnswer(a -> display(101, "TWD"));
+        when(offers.getOffers("E", "A", List.of("S"))).thenReturn(List.of(offer(101, "TWD")));
+        var result = service.staff("E", "A", "C", 4);
+        assertThat(result.payload().currency()).isEqualTo("TWD");
+        assertThat(result.payload().amountMinor()).isEqualTo(202);
+        DiningPriceFactsPolicy.validate(result, "E", "A", "C", 4, null);
+        var p = result.payload();
+        var relabelled = new DiningPriceFacts.Payload(p.entityNo(), p.subjectNo(), p.cart(), p.menus(),
+                p.identities(), p.offers(), p.restrictions(), p.units(), p.composition(), "CNY", p.amountMinor());
+        assertThatThrownBy(() -> DiningPriceFactsPolicy.validate(new DiningPriceFacts(1, relabelled,
+                PricingSnapshotHash.of(relabelled)), "E", "A", "C", 4, null))
+                .isInstanceOf(IllegalArgumentException.class);
     }
     @Test void authorizationFailurePrecedesAnyPriceOrCatalogRead() {
         when(carts.getCart("E", "A", "C")).thenThrow(BizException.of(ErrorCode.FORBIDDEN));

@@ -2,10 +2,7 @@ package ai.neargo.shop.product.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.auth.Realm;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -34,7 +31,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -73,7 +69,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
     public StoreSalesCatalogServiceImpl(ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper catalogs,
             StoreDirectoryPort stores, GoodsQueryPort quotes,
             RequestIdempotencyPort idempotency,
-            // 商品库句柄（第 4 批）：与交易绑同一个数据源名时就是同一个连接池，结账事务里的 hasResource 判据照旧成立
+            // 商品库句柄（第 4 批）：与交易绑同一个数据源名时就是同一个连接池
             @Qualifier(ModuleDataSources.PRODUCT_DATA_SOURCE) DataSource source, ObjectMapper json,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
@@ -89,61 +85,6 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
         reads = new TransactionTemplate(manager);
         reads.setReadOnly(true);
         reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-    }
-
-    @Autowired
-    @Qualifier("checkoutClock")
-    private ObjectProvider<Clock> checkoutClocks;
-
-    @Override
-    public Snapshot lockForCheckout(String buyerNo, String entityNo, String storeNo, Instant at) {
-        var current = SecurityUtils.requireUser();
-        if (current.realm() != Realm.CONSUMER
-                || current.subjectKind() != SubjectKind.USR
-                || !"MAIN".equals(current.tenantNo())
-                || !current.userNo().equals(buyerNo)
-                || SecurityUtils.currentToken().filter(t -> !t.isBlank()).isEmpty()) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        return lockCurrentCatalog(entityNo, storeNo, at);
-    }
-
-    @Override
-    public Snapshot lockForCounterCheckout(String tenant, String entity, String store, Instant at) {
-        var current = SecurityUtils.requireUser();
-        if (current.realm() != Realm.MERCHANT
-                || !"MAIN".equals(tenant)
-                || !tenant.equals(current.tenantNo())
-                || !(current.subjectKind() == SubjectKind.MCH
-                        || current.subjectKind() == SubjectKind.USR)) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        return lockCurrentCatalog(entity, store, at);
-    }
-
-    private Snapshot lockCurrentCatalog(String entityNo, String storeNo, Instant at) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(source)) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        if (at == null) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        return DataScopeContext.executeWithoutScope(
-                () -> {
-                    stores.checkoutCardInCurrentTransaction("MAIN", entityNo, storeNo);
-                    var locked = catalogSql.lockLatest(entityNo, storeNo);
-                    if (locked == null) {
-                        throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                    }
-                    // Acquiring the lock may have crossed a scheduled version boundary.
-                    var currentTime = checkoutClocks.getIfAvailable(Clock::systemUTC).instant();
-                    var version = effective(entityNo, storeNo, locked.getCatalogNo(), currentTime);
-                    if (version == null) {
-                        throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                    }
-                    return snapshot(locked, version);
-                });
     }
 
     @Override

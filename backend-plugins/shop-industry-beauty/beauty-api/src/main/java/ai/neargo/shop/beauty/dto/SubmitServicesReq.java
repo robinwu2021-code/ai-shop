@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
@@ -96,12 +97,14 @@ public record SubmitServicesReq(
      * @param mode 只有 {@link #STORE_SALE}
      * @param activityChoices 兼容已发布的端：可以不带，带了必须为空
      * @param lines 同上
+     * @param quote 改价、免单后零售给的试算单；不带就由美业自己试算（TDD-美业接零售试算与记履约 §2.1）
      */
     public record SourceSelection(
             String mode,
             Map<String, String> activityChoices,
             List<Object> lines,
-            CounterCustomerRef counterCustomer) {
+            CounterCustomerRef counterCustomer,
+            @JsonInclude(JsonInclude.Include.NON_NULL) QuoteRef quote) {
         public static final String STORE_SALE = "STORE_SALE";
 
         public SourceSelection {
@@ -112,6 +115,14 @@ public record SubmitServicesReq(
                             && (lines == null || lines.isEmpty()));
         }
 
+        public SourceSelection(
+                String mode,
+                Map<String, String> activityChoices,
+                List<Object> lines,
+                CounterCustomerRef counterCustomer) {
+            this(mode, activityChoices, lines, counterCustomer, null);
+        }
+
         @JsonAnySetter
         public void unknown(String field, Object value) {
             throw invalid();
@@ -120,6 +131,19 @@ public record SubmitServicesReq(
         @Override
         public String toString() {
             return "SourceSelection[mode=" + mode + ", proof=REDACTED]";
+        }
+    }
+
+    /** 零售试算单的号与确认摘要；金额不经过端上，建单时零售重新核对。 */
+    public record QuoteRef(String quoteNo, String confirmationDigest) {
+        public QuoteRef {
+            reference(quoteNo, 32);
+            require(confirmationDigest != null && confirmationDigest.matches("[0-9a-f]{64}"));
+        }
+
+        @JsonAnySetter
+        public void unknown(String field, Object value) {
+            throw invalid();
         }
     }
 

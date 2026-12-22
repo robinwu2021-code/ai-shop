@@ -11,6 +11,7 @@ import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -51,8 +52,9 @@ class BeautyStoreOrderEventConsumerTest {
                 mock(BeautyMappers.AppointmentArrangementMapper.class), mock(BeautyMappers.AppointmentItemMapper.class),
                 mock(BeautyBooking.class), new ObjectMapper(), mock(PlatformTransactionManager.class));
         return new StoreSaleCheckout(db, mock(ServiceSubmissionQuery.class), orders, tasks, submissions(), bindings,
-                mock(BeautyMappers.SourceAllocationGuardMapper.class), retail, mock(ObjectProvider.class),
-                mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
+                mock(BeautyMappers.SourceAllocationGuardMapper.class), retail,
+                new StorePrices(mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class)),
+                null, mock(ObjectProvider.class),
                 Clock.fixed(Instant.parse("2026-12-21T02:00:00Z"), ZoneOffset.UTC));
     }
 

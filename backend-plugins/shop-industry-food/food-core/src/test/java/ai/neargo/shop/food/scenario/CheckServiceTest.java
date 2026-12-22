@@ -707,7 +707,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 +"batch_no VARCHAR(32),check_no VARCHAR(32),detached_at DATETIME(3),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_order_line (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),food_line_no VARCHAR(32),"
                 +"batch_no VARCHAR(32),goods_no VARCHAR(32),sku_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16),seat_no VARCHAR(32),"
-                +"course_no VARCHAR(32),deleted INT DEFAULT 0)");
+                +"course_no VARCHAR(32),display_snapshot VARCHAR(2000),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check_line_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 +"check_no VARCHAR(32),active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),task_no VARCHAR(32),"
@@ -740,7 +740,13 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             line(f,"L1","B1","G1","2");line(f,"L2","B1","G2","1");line(f,"L3","B2","G1","1");
             line(f,"L4","B3","G1","1");line(f,"L5","B4","G1","1");
             task(f,"L1","SERVED");task(f,"L1","VOIDED");task(f,"L2","MAKING");task(f,"L2","QUEUED");
+            f.sql().update("UPDATE fnb_order_line SET display_snapshot='{\"note\":\"不要葱\",\"options\":[\"少辣\"],"
+                    +"\"orderNote\":\"赶时间\"}' WHERE food_line_no='L1'");
             var result=s.listLines("E","A",check.checkNo());
+            assertThat(result.lines().getFirst().options()).containsExactly("少辣");
+            assertThat(result.lines().getFirst().note()).isEqualTo("不要葱");
+            assertThat(result.lines().getFirst().orderNote()).isEqualTo("赶时间");
+            assertThat(result.lines().get(1).options()).isEmpty();
             assertThat(result.checkNo()).isEqualTo(check.checkNo());
             assertThat(result.checkVersion()).isZero();
             assertThat(result.lines()).extracting(l -> l.foodLineNo()).containsExactly("L1","L2","L3");
