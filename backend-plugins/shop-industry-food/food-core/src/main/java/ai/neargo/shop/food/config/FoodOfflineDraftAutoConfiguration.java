@@ -23,7 +23,8 @@ import java.time.Clock;
 import javax.sql.DataSource;
 
 /** Default off, original FOOD primary owner only; no independent offline commerce engine. */
-@AutoConfiguration(after = {FoodAutoConfiguration.class, DiningIdentityAutoConfiguration.class})
+@AutoConfiguration(after = {FoodAutoConfiguration.class, DiningIdentityAutoConfiguration.class},
+        afterName = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration")
 @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
 @ConditionalOnProperty(
         name = {"shop.food.enabled", "shop.food.offline-drafts.enabled"},

@@ -19,7 +19,8 @@ import tools.jackson.databind.ObjectMapper;
         after = {
             FoodStoreBusinessAvailabilityAutoConfiguration.class,
             FoodCatalogInternalAutoConfiguration.class
-        })
+        },
+        afterName = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration")
 @ConditionalOnProperty(name = "shop.food.commerce.internal.enabled", havingValue = "true")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class FoodStoreBusinessAvailabilityInternalAutoConfiguration {

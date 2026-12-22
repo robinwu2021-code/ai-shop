@@ -527,6 +527,8 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
             prepaid(s, "OPEN_RETAIL", null, "2026-10-23 11:40:00");
             prepaid(s, "FRESH", null, "2026-10-23 11:58:00");
             prepaid(s, "ON_CHECK", "CHECK1", "2026-10-23 11:00:00");
+            prepaid(s, "PICKUP", null, "2026-10-23 11:45:00");
+            s.f.sql().update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no='PICKUP'");
             when(s.orders.unpaidPrepay("E", "A", "STALE")).thenAnswer(call -> {
                 outside();
                 return retail("CANCELLED");
@@ -540,6 +542,7 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
             order.verify(s.orders).unpaidPrepay("E", "A", "STALE");
             order.verify(s.checkout).cancelClosedUnpaid("E", "A", "ROOT");
             order.verify(s.orders).expirePrepaid("E", "A", "STALE", "EXPIRED");
+            verify(s.orders).unpaidPrepay("E", "A", "PICKUP");
             // 零售还没关的只问不动；没过宽限期、挂在预点单上的不问
             verify(s.orders).unpaidPrepay("E", "A", "OPEN_RETAIL");
             verify(s.orders, never()).expirePrepaid(eq("E"), eq("A"), eq("OPEN_RETAIL"), anyString());

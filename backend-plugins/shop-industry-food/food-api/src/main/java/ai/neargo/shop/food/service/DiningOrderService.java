@@ -45,7 +45,7 @@ public interface DiningOrderService {
         }
     }
 
-    /** 先付堂食批次还是待付（BOUND、不挂预点单）就按原身份读一次零售，否则回 null；只读，不写。 */
+    /** 先付批次（堂食、自提）还是待付（BOUND、不挂预点单）就按原身份读一次零售，否则回 null；顾客自提已付的也回 null（由结帐单收尾）。只读，不写。 */
     default UnpaidPrepay unpaidPrepay(String entity, String store, String batchNo) {
         return null;
     }

@@ -26,6 +26,11 @@ public interface BusinessReturnApprovalInternalApi {
             ReplacementReq request,
             String key) {}
 
+    record Retry(String entity, String store, String actor, String returnNo, String key) {}
+
+    @PostExchange("/internal/food/return-approval/refund-retry")
+    ApprovalVO retryRefund(@RequestBody Retry c);
+
     @PostExchange("/internal/food/return-approval/approve")
     ApprovalVO approve(@RequestBody Approve c);
 

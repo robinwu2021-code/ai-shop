@@ -41,4 +41,17 @@ class CoreDiningRoomOrderPortTest {
         verify(api).cancelForStore(new IndustryOrderInternalApi.StoreCancel(command, "BATCH", "DINE_IN"));
         verify(api, never()).cancel(any());
     }
+    @Test void cancelUnpaidReachesRetailWhenFoodIsDeployedAlone() {
+        var api = mock(IndustryOrderInternalApi.class);
+        var buyer = new IndustryOrderPort.Identity("MAIN", "E", "S", "BUYER", "BUYER");
+        var scope = new ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope("MAIN", "E", "S");
+        var receipt = new IndustryOrderPort.Result("ORDER", "SUB", "QUOTE", "CANCELLED", "CNY", 100L,
+                3, 2, List.of(), "PREPAY", null, false);
+        when(api.cancelUnpaid(new IndustryOrderInternalApi.CancelUnpaid(buyer, "ORDER", "R"))).thenReturn(receipt);
+        when(api.cancelUnpaidForStore(new IndustryOrderInternalApi.StoreCancelUnpaid(scope, "STAFF", "ORDER", "R")))
+                .thenReturn(receipt);
+        var port = new CoreIndustryOrderPortImpl(() -> api);
+        assertThat(port.cancelUnpaid(buyer, "ORDER", "R")).isEqualTo(receipt);
+        assertThat(port.cancelUnpaidForStore(scope, "STAFF", "ORDER", "R")).isEqualTo(receipt);
+    }
 }

@@ -13,8 +13,10 @@ import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
+import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreSeatingOptions;
+import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbServiceCalendar;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
@@ -30,13 +32,16 @@ import ai.neargo.shop.spi.food.StorePolicyPublished;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Conditional;
@@ -110,6 +115,57 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+    }
+
+    @Override
+    public OperationVO saveTradingOptions(String entityNo, String storeNo, String actorNo,
+            SaveTradingOptionsReq req, String key) {
+        if (blank(entityNo) || entityNo.length() > 32 || blank(storeNo) || storeNo.length() > 32
+                || blank(actorNo) || actorNo.length() > 32) throw BizException.of(ErrorCode.FORBIDDEN);
+        if (blank(key) || key.length() > 128 || req == null || req.version() == null || req.prepayDineIn() == null
+                || req.postpayDeferRetailOrder() == null || req.prepayDiningMinutes() == null
+                || req.prepayDiningMinutes() < 1 || req.prepayDiningMinutes() > 1440) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Trading options cannot join an existing transaction");
+        }
+        String scope = FoodCommandFingerprint.scope("SAVE_TRADING_OPTIONS", entityNo, storeNo);
+        String hash = FoodCommandFingerprint.hash("trading-options:v1", req.prepayDineIn().toString(),
+                req.prepayDiningMinutes().toString(), req.postpayDeferRetailOrder().toString(),
+                req.version().toString());
+        try {
+            return transaction.execute(status -> idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
+                    () -> switchTrading(entityNo, storeNo, actorNo, req, FoodCommandFingerprint.hash(scope, key))));
+        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    private OperationVO switchTrading(String entityNo, String storeNo, String actorNo, SaveTradingOptionsReq req,
+            String requestNo) {
+        var head = policies.lockCurrent(entityNo, storeNo);
+        if (head == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        long version = head.getVersion();
+        if (version == Long.MAX_VALUE || req.version() != version) throw BizException.of(ErrorCode.CONFLICT);
+        var capabilities = new ArrayList<>(capabilities(head).stream()
+                .filter(name -> !StoreTradingOptions.owns(name)).toList());
+        capabilities.addAll(StoreTradingOptions.write(req.prepayDineIn(), req.prepayDiningMinutes(),
+                req.postpayDeferRetailOrder()));
+        if (policies.update(null, Wrappers.<FnbStorePolicy>lambdaUpdate()
+                .eq(FnbStorePolicy::getId, head.getId())
+                .eq(FnbStorePolicy::getVersion, version)
+                .set(FnbStorePolicy::getCapabilities, json.writeValueAsString(capabilities))
+                .set(FnbStorePolicy::getUpdatedBy, actorNo)
+                .set(FnbStorePolicy::getVersion, version + 1)) != 1) throw BizException.of(ErrorCode.CONFLICT);
+        return published(head, version, "TRADING_OPTIONS", actorNo, requestNo,
+                clock.instant().truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    private List<String> capabilities(FnbStorePolicy row) {
+        var names = new ArrayList<String>();
+        json.readTree(row.getCapabilities()).forEach(item -> names.add(item.asString()));
+        return names;
     }
 
     @Override
@@ -187,7 +243,13 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         var head = policies.lockCurrent(entityNo, storeNo);
         long version = head == null ? 0 : head.getVersion();
         if (version == Long.MAX_VALUE || req.version() != version) throw BizException.of(ErrorCode.CONFLICT);
-        String before = head == null ? null : head.getPolicyNo() + ":" + version;
+        // 归平台的开关商家改不了：原来有的保留；带回来的只能是已经打开的。
+        var kept = head == null ? List.<String>of()
+                : capabilities(head).stream().filter(name -> !StoreSeatingOptions.ALL.contains(name)).toList();
+        var seating = req.capabilities().stream().filter(StoreSeatingOptions.ALL::contains).distinct().toList();
+        if (!kept.containsAll(req.capabilities().stream().filter(StoreTradingOptions::owns).toList()))
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        String capabilities = json.writeValueAsString(Stream.concat(seating.stream(), kept.stream()).toList());
         var policy = head == null ? new FnbStorePolicy() : head;
         if (head == null) {
             // 新库唯一键含可空的 tenant_no，必须显式写 MAIN（TDD §2.5）。
@@ -200,7 +262,7 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         policy.setTimezone(req.timezone());
         policy.setCutoverMinute(req.cutoverMinute());
         policy.setPayPolicy(req.payPolicy());
-        policy.setCapabilities(json.writeValueAsString(req.capabilities()));
+        policy.setCapabilities(capabilities);
         policy.setStatus(FnbStorePolicy.ACTIVE);
         if (head == null) {
             policy.setVersion(1L);
@@ -213,27 +275,35 @@ public class StoreOperationServiceImpl implements StoreOperationService {
                                 .set(FnbStorePolicy::getTimezone, req.timezone())
                                 .set(FnbStorePolicy::getCutoverMinute, req.cutoverMinute())
                                 .set(FnbStorePolicy::getPayPolicy, req.payPolicy())
-                                .set(FnbStorePolicy::getCapabilities, policy.getCapabilities())
+                                .set(FnbStorePolicy::getCapabilities, capabilities)
                                 .set(FnbStorePolicy::getStatus, FnbStorePolicy.ACTIVE)
                                 .set(FnbStorePolicy::getUpdatedBy, actorNo)
                                 .set(FnbStorePolicy::getVersion, version + 1))
                 != 1) throw BizException.of(ErrorCode.CONFLICT);
+        return published(policy, version, "PUBLISH", actorNo, requestNo, req.effectiveFrom());
+    }
+
+    /** 留痕并发事件；{@code before} 是改之前的版本，0 表示第一次设定。 */
+    private OperationVO published(FnbStorePolicy policy, long before, String action, String actorNo,
+            String requestNo, Instant effectiveFrom) {
+        long version = before + 1;
         var audit = new FnbActionLog();
-        audit.setEntityNo(entityNo);
-        audit.setStoreNo(storeNo);
+        audit.setEntityNo(policy.getEntityNo());
+        audit.setStoreNo(policy.getStoreNo());
         audit.setActionNo(BizKey.next(ACTION_PREFIX));
         audit.setObjectType("STORE_POLICY");
         audit.setObjectNo(policy.getPolicyNo());
-        audit.setAction("PUBLISH");
+        audit.setAction(action);
         audit.setOperatorNo(actorNo);
         audit.setRequestNo(requestNo);
-        audit.setBeforeRef(before);
-        audit.setAfterRef(policy.getPolicyNo() + ":" + (version + 1));
+        audit.setBeforeRef(before == 0 ? null : policy.getPolicyNo() + ":" + before);
+        audit.setAfterRef(policy.getPolicyNo() + ":" + version);
         actions.insert(audit);
-        publisher.publish(new StorePolicyPublished(entityNo, storeNo, policy.getPolicyNo(), version + 1,
-                        req.effectiveFrom(), audit.getActionNo()),
-                new PublishOptions("FOOD_POLICY:" + FoodCommandFingerprint.hash(entityNo, storeNo), 1));
-        return new OperationVO(audit.getActionNo(), "SUCCEEDED", version + 1, policy.getPolicyNo());
+        publisher.publish(new StorePolicyPublished(policy.getEntityNo(), policy.getStoreNo(), policy.getPolicyNo(),
+                        version, effectiveFrom, audit.getActionNo()),
+                new PublishOptions("FOOD_POLICY:"
+                        + FoodCommandFingerprint.hash(policy.getEntityNo(), policy.getStoreNo()), 1));
+        return new OperationVO(audit.getActionNo(), "SUCCEEDED", version, policy.getPolicyNo());
     }
 
     private void validate(CreatePolicyReq req) {
@@ -253,8 +323,9 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         } catch (DateTimeException invalid) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        // 能力清单里只放行入桌的两项门店设定；其余能力仍要走审批，这里没有审批入口，一律拒绝。
-        if (!StoreSeatingOptions.ALL.containsAll(req.capabilities()) || !blank(req.approvalRef())) {
+        // 能力清单里商家只能改入桌的两项；归平台的开关先放过，锁住门店设定后核对是不是已经打开的；其余一律拒绝。
+        if (!req.capabilities().stream().allMatch(name -> StoreSeatingOptions.ALL.contains(name)
+                || StoreTradingOptions.owns(name)) || !blank(req.approvalRef())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
         // 不支持未来生效（TDD §2.5，用户 2026-11-27 定）：策略改了立即生效，未来时间拒绝。

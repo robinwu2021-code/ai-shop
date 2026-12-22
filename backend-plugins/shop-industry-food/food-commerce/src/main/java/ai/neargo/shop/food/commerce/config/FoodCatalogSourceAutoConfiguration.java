@@ -29,6 +29,7 @@ import java.time.Clock;
  */
 @AutoConfiguration(
         afterName = {
+            "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration",
             "ai.neargo.shop.food.commerce.config.FoodCatalogPricePolicyAutoConfiguration",
             "ai.neargo.shop.food.commerce.config.FoodCatalogBindingAutoConfiguration",
             "ai.neargo.shop.food.config.FoodAutoConfiguration",

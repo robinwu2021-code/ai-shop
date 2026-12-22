@@ -21,7 +21,8 @@ public final class StoreOrderGate {
 
     /**
      * 行业先付单（餐饮点餐 M9 步骤 7c；TDD-美业与零售隔离 §2.1）：行业端口建的、待付款的单，认行业策略表里的每个行业。
-     * 只用于当面收款的入口与入帐。后付点菜单（{@code DINE_BATCH}）的钱由结帐单收，不在内。
+     * 当面收款、入帐与统一退款都认它（餐饮见 TDD-餐饮付款后退菜退款）；零售列表、取消等仍只认 {@link #COLLECTABLE}。
+     * 后付点菜单（{@code DINE_BATCH}）的钱由结帐单收，不在内。
      */
     public static final String INDUSTRY_PREPAY = "(caller IN ('" + String.join("','", StoreOrderIndustryPolicy.callers())
             + "') AND admission_kind = 'LEGACY_FUNDED' AND order_kind = 'NORMAL')";
@@ -29,9 +30,8 @@ public final class StoreOrderGate {
     /** 到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单，加旧人工收款单 —— 停收之前出的码还可能到账，钱不能丢 */
     public static final String ATTACHABLE = "(" + COLLECTABLE + " OR " + INDUSTRY_PREPAY + ")";
 
-    /** 能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单。其余行业先付单（餐饮）的退款走行业售后 */
-    public static final String REFUNDABLE = "(" + COLLECTABLE + " OR (" + INDUSTRY_PREPAY + " AND fulfillment = '"
-            + Fulfillments.STORE_VERIFY + "'))";
+    /** 能查收款明细、能走统一退款的单：收得进钱的就退得出去，与 {@link #ATTACHABLE} 同一类 */
+    public static final String REFUNDABLE = ATTACHABLE;
 
     /** 旧柜台结帐建的人工收款单：只供历史单读取、退款，不再收款、不再转已付（ADR-072） */
     public static boolean historicalManual(OrdSubOrder sub) {

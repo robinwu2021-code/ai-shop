@@ -8,6 +8,7 @@ import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApprovalVO;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApproveReq;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ReplacementReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.Frozen;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -26,6 +27,7 @@ import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.food.service.support.OrderChangeEvents;
+import ai.neargo.shop.food.service.support.PaidReturnApproval;
 import ai.neargo.shop.spi.trade.IndustryAmendmentSourcePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort;
@@ -71,6 +73,15 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
     public void orderChangePublisher(@Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
         outbox = publisher;
     }
+
+    private PaidReturnApproval paid;
+
+    /** 付过钱的退菜走这里：停做、放库存、退款；没装配时这种退菜批不了。 */
+    @Autowired(required = false)
+    public void paidReturns(PaidReturnApproval paid) {
+        this.paid = paid;
+    }
+
     private final TransactionTemplate tx;
     private final OrderBatchLock batchLock;
     @Autowired private CheckBusinessGuardService checkGuard;
@@ -117,17 +128,19 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                 hash =
                         FoodCommandFingerprint.hash(
                                 "return-approval:v1", actor, number, json.writeValueAsString(req));
+        var source = read(() -> head(e, s, number, false));
+        var paidReturn = paidReturn(source);
+        if (paidReturn != null) return paid.approve(source, paidReturn, actor, req, operation, hash);
         var previous = read(() -> intent(e, s, number, false));
         if (previous != null) {
             if (!operation.equals(previous.getOperationKey())
                     || !hash.equals(previous.getRequestHash())) throw conflict();
             return execute(previous);
         }
-        var origin = read(() -> head(e, s, number, false));
         Runnable checksFirst =
-                checkGuard == null ? null : () -> checkGuard.lockBatchChecks(e, s, origin.getBatchNo());
+                checkGuard == null ? null : () -> checkGuard.lockBatchChecks(e, s, source.getBatchNo());
         var row =
-                read(() -> batchLock.hold(e, s, origin.getBatchNo(), checksFirst, batch -> tx.execute(
+                read(() -> batchLock.hold(e, s, source.getBatchNo(), checksFirst, batch -> tx.execute(
                         status -> {
                             var current = head(e, s, number, true);
                             var frozen = BusinessReturnDocuments.read(current, json);
@@ -189,10 +202,33 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
         return execute(row);
     }
 
+    @Override
+    public ApprovalVO retryRefund(String e, String s, String actor, String number, String key) {
+        outside();
+        keys(e, s, actor, number);
+        if (key == null || key.isBlank() || key.length() > 128) throw bad();
+        var source = read(() -> head(e, s, number, false));
+        var frozen = paidReturn(source);
+        if (frozen == null) throw conflict();
+        return paid.retry(source, frozen, actor,
+                FoodCommandFingerprint.hash("return-refund-retry-key:v1", e, s, number, key));
+    }
+
+    /** 这张退菜要退钱时回它的冻结内容；没收过钱的、以及旧的顾客售后回空 */
+    private Frozen paidReturn(FnbReturn row) {
+        if (!FnbReturn.NOT_REQUESTED.equals(row.getFinancialStatus())) return null;
+        var frozen = BusinessReturnDocuments.read(row, json);
+        if (frozen.refund() == null) return null;
+        if (paid == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        return frozen;
+    }
+
     private ApprovalVO execute(FnbReturnAmendment initial) {
         String e = initial.getEntityNo(), s = initial.getStoreNo(), number = initial.getReturnNo();
-        if ("CONFIRMED".equals(initial.getStatus())) return view(initial);
         var row = read(() -> head(e, s, number, false));
+        var paidReturn = paidReturn(row);
+        if (paidReturn != null) return paid.execute(initial, paidReturn);
+        if ("CONFIRMED".equals(initial.getStatus())) return view(initial);
         if (!"HANDLED".equals(row.getKitchenStatus())) return view(initial);
         try {
             if (checkGuard != null)
@@ -452,7 +488,8 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                 confirmed,
                 receipt,
                 row.getReplacementBatchNo(),
-                row.getReplacementOrderNo());
+                row.getReplacementOrderNo(),
+                null);
     }
 
     private FnbReturnAmendment intent(String e, String s, String n, boolean required) {

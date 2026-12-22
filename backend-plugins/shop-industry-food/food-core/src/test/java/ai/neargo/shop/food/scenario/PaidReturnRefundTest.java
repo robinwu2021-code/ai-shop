@@ -1,0 +1,715 @@
+package ai.neargo.shop.food.scenario;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApprovalVO;
+import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApproveReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.CreateReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerApplyReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerLine;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.Line;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.ListReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.RejectReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
+import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.DiningPriceFacts.Unit;
+import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbCheck;
+import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
+import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
+import ai.neargo.shop.food.entity.FnbCourse;
+import ai.neargo.shop.food.entity.FnbKitchenEvent;
+import ai.neargo.shop.food.entity.FnbKitchenTask;
+import ai.neargo.shop.food.entity.FnbKitchenTicket;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.entity.FnbOrderComponent;
+import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbReturn;
+import ai.neargo.shop.food.entity.FnbReturnAmendment;
+import ai.neargo.shop.food.entity.FnbReturnItem;
+import ai.neargo.shop.food.entity.FnbSettlement;
+import ai.neargo.shop.food.entity.FnbSettlementItem;
+import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CourseMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
+import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
+import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.KitchenTaskService;
+import ai.neargo.shop.food.service.impl.BusinessReturnApprovalServiceImpl;
+import ai.neargo.shop.food.service.impl.BusinessReturnServiceImpl;
+import ai.neargo.shop.food.service.impl.KitchenTaskServiceImpl;
+import ai.neargo.shop.food.service.support.PaidBatchRefunds;
+import ai.neargo.shop.food.service.support.PaidReturnApproval;
+import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
+import ai.neargo.shop.food.service.support.ReturnRefundRecords;
+import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import ai.neargo.shop.spi.trade.IndustryAmendmentSourcePort;
+import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort;
+import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * 付款后退菜退款（TDD-餐饮付款后退菜退款 §5）：真实的批次、退菜、审批意图、厨房任务表，
+ * 交易那边的退款是一份内存账（同键回同一笔、额度会用完、可以让它失败或断线）。
+ */
+class PaidReturnRefundTest extends FoodWriteGuardFixture {
+    private static final String MAIN = "a".repeat(64);
+    private static final String ADDON = "c".repeat(64);
+    private static final CartAccess TABLE = new CartAccess("SES1", "TOKEN", null);
+    private static final List<Class<?>> TABLES = List.of(FnbCheck.class, FnbOrderBatch.class, FnbOrderLine.class,
+            FnbOrderComponent.class, FnbKitchenTicket.class, FnbKitchenTask.class, FnbKitchenEvent.class,
+            FnbCourse.class, FnbCoreOrderBinding.class, FnbCoreLineAllocation.class, FnbReturn.class,
+            FnbReturnItem.class, FnbReturnAmendment.class, FnbSettlement.class, FnbSettlementItem.class,
+            FnbActionLog.class);
+    private static final List<Class<?>> MAPPERS = List.of(CheckMapper.class, OrderBatchMapper.class,
+            OrderLineMapper.class, OrderComponentMapper.class, KitchenTicketMapper.class, KitchenTaskMapper.class,
+            KitchenEventMapper.class, CourseMapper.class, CoreOrderBindingMapper.class,
+            CoreLineAllocationMapper.class, ReturnMapper.class, ReturnItemMapper.class,
+            FoodReturnAmendmentMapper.class, SettlementMapper.class, SettlementItemMapper.class,
+            ActionLogMapper.class);
+
+    /** 交易那边：每行的单价与件数，退过的记账 */
+    private static final class Ledger implements IndustryOrderRefundPort {
+        final Map<Long, Item> items = new LinkedHashMap<>();
+        final Map<Long, Long> amounts = new HashMap<>();
+        final Map<Long, Integer> refunded = new HashMap<>();
+        final Map<String, View> byKey = new LinkedHashMap<>();
+        final List<Command> executed = new ArrayList<>();
+        final List<List<Release>> releases = new ArrayList<>();
+        String outcome = SUCCEEDED;
+        boolean lostReply;
+        boolean refuse;
+        boolean stockDown;
+
+        @Override public List<Item> items(String entity, String store, String order) {
+            outsideTransaction();
+            return List.copyOf(items.values());
+        }
+
+        @Override public synchronized View preview(Command c) {
+            outsideTransaction();
+            return refuse ? refused(c) : view(null, c, PROCESSING, amount(c), 0);
+        }
+
+        @Override public synchronized View refund(Command c) {
+            outsideTransaction();
+            if (byKey.containsKey(c.requestKey())) return byKey.get(c.requestKey());
+            if (refuse) return refused(c);
+            executed.add(c);
+            long amount = c.amountMinor() != null ? c.amountMinor() : amount(c);
+            if (c.lines() != null) c.lines().forEach(l -> refunded.merge(l.orderItemId(), l.quantity(), Integer::sum));
+            var result = view("SRX" + executed.size(), c, outcome, amount, FAILED.equals(outcome) ? amount : 0);
+            byKey.put(c.requestKey(), result);
+            if (lostReply) {
+                lostReply = false;
+                throw new IllegalStateException("reply lost");
+            }
+            return result;
+        }
+
+        @Override public synchronized View get(String entity, String store, String order, String refundNo) {
+            outsideTransaction();
+            return byKey.values().stream().filter(v -> refundNo.equals(v.refundNo())).findFirst().orElseThrow();
+        }
+
+        /** 通道后来有了结果 */
+        void settle(String status) {
+            byKey.replaceAll((k, v) -> new View(v.refundNo(), v.storeOrderNo(), status, v.amountMinor(),
+                    FAILED.equals(status) ? v.amountMinor() : 0, v.currency(), v.legs(), null, null));
+        }
+
+        @Override public void releaseStock(String entity, String store, String order, String operation,
+                List<Release> cumulative) {
+            outsideTransaction();
+            if (stockDown) throw new IllegalStateException("inventory down");
+            releases.add(cumulative);
+        }
+
+        private long amount(Command c) {
+            return c.lines().stream().mapToLong(l -> amounts.get(l.orderItemId()) * l.quantity()
+                    / items.get(l.orderItemId()).quantity()).sum();
+        }
+
+        private static View view(String no, Command c, String status, long amount, long failed) {
+            return new View(no, c.storeOrderNo(), status, amount, failed, "CNY",
+                    no == null ? List.of() : List.of(new Leg("CASH", "CASH", null, amount, status, null)), null, null);
+        }
+
+        private static View refused(Command c) {
+            return new View(null, c.storeOrderNo(), REFUSED, 0, 0, null, List.of(), "PAY_REFUND_EXCEEDS", 0L);
+        }
+
+        private static void outsideTransaction() {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+        }
+    }
+
+    private record Context(JdbcTemplate db, Ledger ledger, BusinessReturnServiceImpl returns,
+            BusinessReturnApprovalServiceImpl approvals, KitchenTaskService kitchen, List<String> events,
+            ObjectMapper json) {
+        ReturnVO request(String key, String qty) {
+            return request(key, "L", qty, null);
+        }
+
+        ReturnVO request(String key, String line, String qty, String component) {
+            return returns.create("E", "S", "CLERK", "B", new CreateReq(0L,
+                    List.of(new Line(line, new BigDecimal(qty), component)), "太咸"), key);
+        }
+
+        ApprovalVO approve(ReturnVO row, String key) {
+            return approvals.approve("E", "S", "BOSS", row.returnNo(), new ApproveReq(row.version(), "同意", null), key);
+        }
+
+        String text(String sql, Object... args) {
+            return db.queryForObject(sql, String.class, args);
+        }
+
+        BigDecimal task(String task, String column) {
+            return db.queryForObject("SELECT " + column + " FROM fnb_kitchen_task WHERE task_no=?", BigDecimal.class,
+                    task).stripTrailingZeros();
+        }
+
+        String disposition(ReturnVO row) {
+            return text("SELECT kitchen_disposition FROM fnb_return_item WHERE return_no=?", row.returnNo());
+        }
+    }
+
+    /** 先付堂食单：一道菜 3 份，每份 1000，配一份加料 200；两行都在零售订单上 */
+    private void prepaid(Consumer<Context> test) {
+        run(c -> {
+            batch(c, "PREPAY", null, List.of(unit("SRC", MAIN, "MAIN", "SKU", "3"),
+                    unit("SRC", ADDON, "ADDON", "SKU_A", "3")));
+            line(c, "L", "SRC", "SKU", "3");
+            component(c, "CM", "L", unit("SRC", MAIN, "MAIN", "SKU", "3"));
+            component(c, "CA", "L", unit("SRC", ADDON, "ADDON", "SKU_A", "3"));
+            binding(c);
+            c.db().update("INSERT INTO fnb_core_line_allocation(tenant_no,entity_no,allocation_no,food_line_no,"
+                    + "source_component_ref,order_item_id,qty,version,deleted) VALUES('MAIN','E','AL1','L',?,11,3,0,0),"
+                    + "('MAIN','E','AL2','L',?,12,3,0,0)", MAIN, ADDON);
+            item(c, 11, null, MAIN, "SKU", 3, 3000);
+            item(c, 12, null, ADDON, "SKU_A", 3, 600);
+            task(c, "T1", "L", "CM", "3", "0", "0");
+            test.accept(c);
+        });
+    }
+
+    /** 已结帐的后付桌：两批共一张结帐单，本批一道菜 2 份共 2000，订单上只有一行，加料并在里面 */
+    private void settled(boolean retailOrder, Consumer<Context> test) {
+        run(c -> {
+            batch(c, "POSTPAY", "C1", List.of(unit("SRC", MAIN, "MAIN", "SKU", "2"),
+                    unit("SRC", ADDON, "ADDON", "SKU_A", "2")));
+            line(c, "L", "SRC", "SKU", "2");
+            component(c, "CM", "L", unit("SRC", MAIN, "MAIN", "SKU", "2"));
+            component(c, "CA", "L", unit("SRC", ADDON, "ADDON", "SKU_A", "2"));
+            if (retailOrder) binding(c);
+            c.db().update("INSERT INTO fnb_check(tenant_no,entity_no,store_no,check_no,status,version,deleted) "
+                    + "VALUES('MAIN','E','S','C1','CLOSED',0,0)");
+            c.db().update("INSERT INTO fnb_settlement(tenant_no,entity_no,store_no,settlement_no,status,"
+                    + "core_cashier_ref,request_snapshot,version,deleted) "
+                    + "VALUES('MAIN','E','S','SET1','SETTLED','SO1',?,0,0)", c.json().writeValueAsString(Map.of(
+                    "lines", List.of(snapshotLine("B0", "SKU"), snapshotLine("B", "SKU"), snapshotLine("B", null)),
+                    "foodLineNos", List.of("L0", "L", ""))));
+            c.db().update("INSERT INTO fnb_settlement_item(tenant_no,entity_no,scope_no,settlement_no,check_no,"
+                    + "scope_key,version,deleted) VALUES('MAIN','E','SC1','SET1','C1','CHECK:C1:B',0,0)");
+            item(c, 20, "B0", null, "SKU", 1, 900);
+            item(c, 21, "B", null, "SKU", 2, 2000);
+            item(c, 22, "B", null, "OTHER", 1, 100);
+            task(c, "T1", "L", "CM", "2", "0", "0");
+            test.accept(c);
+        });
+    }
+
+    private void run(Consumer<Context> test) {
+        runner().run(context -> {
+            var db = prepare(context).sql();
+            var sql = context.getBean(SqlSessionTemplate.class);
+            for (var type : MAPPERS) {
+                if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+            }
+            for (var type : TABLES) create(db, type);
+            var manager = context.getBean(PlatformTransactionManager.class);
+            var json = new ObjectMapper();
+            var ledger = new Ledger();
+            var events = new ArrayList<String>();
+            var batches = sql.getMapper(OrderBatchMapper.class);
+            var lines = sql.getMapper(OrderLineMapper.class);
+            var components = sql.getMapper(OrderComponentMapper.class);
+            var bindings = sql.getMapper(CoreOrderBindingMapper.class);
+            var allocations = sql.getMapper(CoreLineAllocationMapper.class);
+            var returns = sql.getMapper(ReturnMapper.class);
+            var items = sql.getMapper(ReturnItemMapper.class);
+            var actions = sql.getMapper(ActionLogMapper.class);
+            var intents = sql.getMapper(FoodReturnAmendmentMapper.class);
+            var kitchen = new KitchenTaskServiceImpl(batches, lines, components, mock(ConfigRevisionMapper.class),
+                    sql.getMapper(KitchenTicketMapper.class), sql.getMapper(KitchenTaskMapper.class),
+                    sql.getMapper(KitchenEventMapper.class), sql.getMapper(CourseMapper.class),
+                    sql.getMapper(CheckMapper.class), items, new Receipts(), json, manager, (event, options) -> null);
+            var paid = new PaidBatchRefunds(lines, bindings, allocations, sql.getMapper(SettlementMapper.class),
+                    sql.getMapper(SettlementItemMapper.class), returns, () -> ledger, json);
+            var service = new BusinessReturnServiceImpl(batches, bindings, lines, allocations, components, returns,
+                    items, actions, () -> mock(IndustryOrderPort.class), json, Clock.systemUTC(), manager);
+            service.paidRefunds(paid, new ReturnRefundRecords(intents, json));
+            service.kitchenTasks(provider(KitchenTaskService.class, kitchen));
+            service.orderChangePublisher((event, options) -> null);
+            var carts = mock(CheckCartService.class);
+            when(carts.customerGetCart(anyString(), any())).thenAnswer(call -> {
+                if (!TABLE.equals(call.getArgument(1)) || !"CART".equals(call.getArgument(0))) {
+                    throw BizException.of(ErrorCode.FORBIDDEN);
+                }
+                return null;
+            });
+            service.customerAccess(provider(CheckCartService.class, carts));
+            var approvals = new BusinessReturnApprovalServiceImpl(intents, returns, batches, bindings,
+                    mock(CheckCartMapper.class), mock(IndustryAmendmentSourcePort.class),
+                    provider(IndustryOrderAmendmentPort.class, null), json, manager);
+            approvals.paidReturns(new PaidReturnApproval(intents, returns, items, batches,
+                    new ReturnKitchenSettlement(returns, items, batches, actions, kitchen, manager), paid,
+                    () -> ledger, json, manager).withEvents((event, options) -> {
+                        events.add(event.eventType());
+                        return null;
+                    }));
+            test.accept(new Context(db, ledger, service, approvals, kitchen, events, json));
+        });
+    }
+
+    @Test
+    void prepaidDishIsStoppedRestockedAndRefundedForWhatWasPaid() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            assertThat(asked.refundRequested()).isTrue();
+            assertThat(asked.refund().status()).isEqualTo("WAIT_APPROVAL");
+            assertThat(asked.refund().amountMinor()).isEqualTo(1200);
+            assertThat(c.ledger().executed).isEmpty();
+
+            var done = c.approve(asked, "a1");
+            assertThat(done.status()).isEqualTo("CONFIRMED");
+            assertThat(done.pending()).isFalse();
+            assertThat(done.originalPayableChanged()).isFalse();
+            assertThat(done.refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(done.refund().amountMinor()).isEqualTo(1200);
+            // 一道菜连加料各退一份，请求键就是审批号
+            assertThat(c.ledger().executed).singleElement().satisfies(command -> {
+                assertThat(command.requestKey()).isEqualTo(done.approvalNo());
+                assertThat(command.lines()).containsExactlyInAnyOrder(new IndustryOrderRefundPort.Line(11, 1),
+                        new IndustryOrderRefundPort.Line(12, 1));
+            });
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("1");
+            assertThat(c.disposition(asked)).isEqualTo("CANCEL");
+            assertThat(released(c)).containsOnly(Map.entry(MAIN, "1"), Map.entry(ADDON, "1"));
+            assertThat(c.text("SELECT status FROM fnb_return WHERE return_no=?", asked.returnNo()))
+                    .isEqualTo("APPROVED");
+            assertThat(c.events()).containsExactly("DINING_ORDER_CHANGED");
+        });
+    }
+
+    @Test
+    void madePortionsAreLossesOnlyTheUntouchedOnesGoBackToStock() {
+        prepaid(c -> {
+            c.db().update("UPDATE fnb_kitchen_task SET making_qty=2,ready_qty=1,served_qty=1,status='MAKING'");
+            var asked = c.request("k1", "3");
+            assertThat(c.approve(asked, "a1").refund().amountMinor()).isEqualTo(3600);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("1");
+            assertThat(c.db().queryForObject("SELECT SUM(qty) FROM fnb_kitchen_event WHERE event_type IN "
+                    + "('LOSS','RETURN_LOSS')", BigDecimal.class)).isEqualByComparingTo("2");
+            assertThat(c.disposition(asked)).isEqualTo("LOSS");
+            assertThat(released(c)).containsOnly(Map.entry(MAIN, "1"), Map.entry(ADDON, "1"));
+        });
+    }
+
+    @Test
+    void secondReturnReleasesTheRunningTotalAndTheLastOneTakesWhatIsLeft() {
+        prepaid(c -> {
+            c.approve(c.request("k1", "1"), "a1");
+            c.approve(c.request("k2", "2"), "a2");
+            assertThat(released(c)).containsOnly(Map.entry(MAIN, "3"), Map.entry(ADDON, "3"));
+            assertThat(c.ledger().refunded).containsOnly(Map.entry(11L, 3), Map.entry(12L, 3));
+            assertThat(code(() -> c.request("k3", "1"))).isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
+    @Test
+    void replayAndConcurrentApprovalRefundOnce() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            assertThat(c.request("k1", "1").returnNo()).isEqualTo(asked.returnNo());
+            var barrier = new CyclicBarrier(2);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var racing = List.of("a1", "a2").stream().map(key -> pool.submit((Callable<String>) () -> {
+                    barrier.await();
+                    try {
+                        return c.approve(asked, key).refund().status();
+                    } catch (BizException refused) {
+                        return refused.errorCode().name();
+                    }
+                })).toList();
+                var results = new ArrayList<String>();
+                for (var one : racing) results.add(one.get());
+                assertThat(results).containsExactlyInAnyOrder("SUCCEEDED", "CONFLICT");
+            } catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
+            assertThat(c.ledger().executed).hasSize(1);
+            String key = c.text("SELECT status FROM fnb_return_amendment");
+            assertThat(key).isEqualTo("CONFIRMED");
+        });
+    }
+
+    @Test
+    void lostReplyIsFinishedByRecoveryWithoutASecondRefund() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.ledger().lostReply = true;
+            assertThatThrownBy(() -> c.approve(asked, "a1"))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(c.text("SELECT status FROM fnb_return_amendment")).isEqualTo("UNKNOWN");
+            assertThat(c.approvals().recover(10).processed()).isEqualTo(1);
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(c.ledger().executed).hasSize(1);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("1");
+        });
+    }
+
+    @Test
+    void stockThatCouldNotBeReleasedIsReleasedLater() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.ledger().stockDown = true;
+            var first = c.approve(asked, "a1");
+            assertThat(first.refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(first.pending()).isTrue();
+            assertThat(c.ledger().releases).isEmpty();
+            c.ledger().stockDown = false;
+            assertThat(c.approvals().recover(10).processed()).isEqualTo(1);
+            assertThat(c.ledger().releases).hasSize(1);
+            assertThat(c.ledger().executed).hasSize(1);
+            assertThat(c.events()).hasSize(1);
+        });
+    }
+
+    @Test
+    void processingRefundIsPolledToItsEnd() {
+        prepaid(c -> {
+            c.ledger().outcome = IndustryOrderRefundPort.PROCESSING;
+            var asked = c.request("k1", "1");
+            assertThat(c.approve(asked, "a1").refund().status()).isEqualTo("PROCESSING");
+            assertThat(c.text("SELECT status FROM fnb_return")).isEqualTo("APPROVAL_PENDING");
+            assertThat(c.approvals().recover(10).processed()).isZero();
+            c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
+            assertThat(c.approvals().recover(10).processed()).isEqualTo(1);
+            assertThat(c.text("SELECT status FROM fnb_return")).isEqualTo("APPROVED");
+            assertThat(c.ledger().executed).hasSize(1);
+        });
+    }
+
+    @Test
+    void failedRefundWaitsForAPersonAndRetriesOnlyTheFailedPart() {
+        prepaid(c -> {
+            c.ledger().outcome = IndustryOrderRefundPort.FAILED;
+            var asked = c.request("k1", "1");
+            assertThat(c.approve(asked, "a1").status()).isEqualTo(ReturnRefundRecords.REFUND_FAILED);
+            assertThat(c.approvals().recover(10).processed()).isZero();
+            assertThat(c.ledger().executed).hasSize(1);
+
+            c.ledger().outcome = IndustryOrderRefundPort.SUCCEEDED;
+            var retried = c.approvals().retryRefund("E", "S", "BOSS", asked.returnNo(), "r1");
+            assertThat(retried.status()).isEqualTo("CONFIRMED");
+            assertThat(retried.refund().amountMinor()).isEqualTo(1200);
+            assertThat(retried.refund().failedMinor()).isZero();
+            assertThat(c.approvals().retryRefund("E", "S", "BOSS", asked.returnNo(), "r1").status())
+                    .isEqualTo("CONFIRMED");
+            assertThat(c.approvals().retryRefund("E", "S", "BOSS", asked.returnNo(), "r2").status())
+                    .isEqualTo("CONFIRMED");
+            // 补退只按没退成的金额，不再动行上的已退件数
+            assertThat(c.ledger().executed).hasSize(2);
+            assertThat(c.ledger().executed.getLast().lines()).isNull();
+            assertThat(c.ledger().executed.getLast().amountMinor()).isEqualTo(1200);
+            assertThat(c.ledger().releases).hasSize(1);
+        });
+    }
+
+    @Test
+    void refundThatNoLongerFitsTheOrderIsRefusedBeforeTheKitchenStops() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.ledger().refuse = true;
+            assertThat(code(() -> c.approve(asked, "a1"))).isEqualTo(ErrorCode.FOOD_RETURN_REFUND_EXCEEDS);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("0");
+            assertThat(c.text("SELECT status FROM fnb_return")).isEqualTo("BUSINESS_REQUESTED");
+            assertThat(code(() -> c.request("k2", "1"))).isEqualTo(ErrorCode.FOOD_RETURN_REFUND_EXCEEDS);
+            c.ledger().refuse = false;
+            assertThat(c.approve(asked, "a2").status()).isEqualTo("CONFIRMED");
+        });
+    }
+
+    @Test
+    void quantityThatHasNoWholePortionOnTheOrderIsRefused() {
+        prepaid(c -> {
+            assertThat(code(() -> c.request("k1", "0.5"))).isEqualTo(ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE);
+            // 先付单的加料在订单上有自己的一行，可以单独退
+            assertThat(c.request("k2", "L", "1", "CA").refund().amountMinor()).isEqualTo(200);
+        });
+    }
+
+    @Test
+    void settledTableRefundsItsOwnLineOfTheCheckoutOrder() {
+        settled(false, c -> {
+            assertThat(code(() -> c.request("k0", "L", "1", "CA"))).isEqualTo(ErrorCode.FOOD_RETURN_COMPONENT_SETTLED);
+            var asked = c.request("k1", "1");
+            assertThat(asked.refund().storeOrderNo()).isEqualTo("SO1");
+            var done = c.approve(asked, "a1");
+            assertThat(done.refund().amountMinor()).isEqualTo(1000);
+            assertThat(c.ledger().executed).singleElement().satisfies(command -> assertThat(command.lines())
+                    .containsExactly(new IndustryOrderRefundPort.Line(21, 1)));
+            // 没有零售订单的批次没锁过库存
+            assertThat(c.ledger().releases).isEmpty();
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("1");
+            assertThat(c.approve(c.request("k2", "1"), "a2").refund().amountMinor()).isEqualTo(1000);
+        });
+    }
+
+    @Test
+    void settledTableWithARetailOrderReleasesItsStock() {
+        settled(true, c -> {
+            c.approve(c.request("k1", "1"), "a1");
+            assertThat(released(c)).containsOnly(Map.entry(MAIN, "1"), Map.entry(ADDON, "1"));
+        });
+    }
+
+    @Test
+    void oldCheckoutSnapshotIsUsableOnlyWhenTheDishIsUnambiguous() {
+        settled(false, c -> {
+            c.db().update("UPDATE fnb_settlement SET request_snapshot=?", c.json().writeValueAsString(Map.of("lines",
+                    List.of(snapshotLine("B0", "SKU"), snapshotLine("B", "SKU"), snapshotLine("B", null)))));
+            assertThat(c.request("k1", "1").refund().amountMinor()).isEqualTo(1000);
+            line(c, "L2", "SRC2", "SKU", "1");
+            assertThat(code(() -> c.request("k2", "1"))).isEqualTo(ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE);
+        });
+    }
+
+    @Test
+    void customerAppliesFromTheTableAndOnlyStaffCanRefund() {
+        prepaid(c -> {
+            var ask = new CustomerApplyReq("SES1", "B", List.of(new CustomerLine("SRC", BigDecimal.ONE)), "太咸");
+            var applied = c.returns().customerApply(TABLE, ask, "c1");
+            assertThat(applied.status()).isEqualTo("BUSINESS_REQUESTED");
+            assertThat(applied.refund().status()).isEqualTo("WAIT_APPROVAL");
+            assertThat(applied.lines()).containsExactly(new CustomerLine("SRC", BigDecimal.ONE));
+            assertThat(c.returns().customerApply(TABLE, ask, "c1").returnNo()).isEqualTo(applied.returnNo());
+            assertThat(c.ledger().executed).isEmpty();
+            assertThat(c.returns().list("E", "S", new ListReq(null, null, null, null)).records())
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.origin()).isEqualTo("CUSTOMER");
+                        assertThat(row.refund().amountMinor()).isEqualTo(1200);
+                    });
+
+            var other = new CartAccess("SES2", "TOKEN2", null);
+            assertThat(code(() -> c.returns().customerApply(other, ask, "c2"))).isEqualTo(ErrorCode.FORBIDDEN);
+            assertThat(code(() -> c.returns().customerGet(other, applied.returnNo()))).isEqualTo(ErrorCode.FORBIDDEN);
+            assertThat(code(() -> c.returns().customerCancel(other, applied.returnNo(), "x1")))
+                    .isEqualTo(ErrorCode.FORBIDDEN);
+
+            assertThat(c.returns().customerCancel(TABLE, applied.returnNo(), "x1").status()).isEqualTo("CANCELLED");
+            assertThat(c.returns().customerCancel(TABLE, applied.returnNo(), "x1").status()).isEqualTo("CANCELLED");
+
+            // 店员建的、顾客撤不掉；顾客申请的，店员批准后才退钱
+            var staff = c.request("k1", "1");
+            assertThat(code(() -> c.returns().customerCancel(TABLE, staff.returnNo(), "x2")))
+                    .isEqualTo(ErrorCode.NOT_FOUND);
+            var again = c.returns().customerApply(TABLE, ask, "c3");
+            var row = c.returns().get("E", "S", again.returnNo());
+            assertThat(c.approve(row, "a1").refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(c.returns().customerGet(TABLE, again.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
+        });
+    }
+
+    @Test
+    void anotherStoreCannotSeeOrApproveAndRejectionReleasesThePortion() {
+        prepaid(c -> {
+            var asked = c.request("k1", "3");
+            assertThat(code(() -> c.approvals().approve("E", "S2", "BOSS", asked.returnNo(),
+                    new ApproveReq(asked.version(), "同意", null), "a1"))).isEqualTo(ErrorCode.NOT_FOUND);
+            assertThat(code(() -> c.returns().create("E", "S2", "CLERK", "B", new CreateReq(0L,
+                    List.of(new Line("L", BigDecimal.ONE, null)), "太咸"), "k9"))).isEqualTo(ErrorCode.NOT_FOUND);
+            c.returns().reject("E", "S", "BOSS", new RejectReq(asked.returnNo(), asked.version(), "不退"), "j1");
+            assertThat(c.ledger().executed).isEmpty();
+            assertThat(c.approve(c.request("k2", "3"), "a2").refund().amountMinor()).isEqualTo(3600);
+        });
+    }
+
+    @Test
+    void kitchenShortageOnAPaidOrderAsksForTheRefundAndIsNotCountedTwice() {
+        prepaid(c -> {
+            // 退两份：一份停做、一份已经在做（整行记报损）；厨房再说缺货停一份：只为后面那一份生成退菜
+            c.db().update("UPDATE fnb_kitchen_task SET making_qty=2,status='MAKING'");
+            c.approve(c.request("k1", "2"), "a1");
+            c.db().update("UPDATE fnb_kitchen_task SET void_qty=void_qty+1,making_qty=1");
+            c.returns().shortage(new ShortageFact("E", "S", "CHEF", "B", "T1", "EV1", BigDecimal.ONE, "没货"));
+            var made = c.returns().list("E", "S", new ListReq(null, null, null, null)).records();
+            assertThat(made).singleElement().satisfies(row -> {
+                assertThat(row.origin()).isEqualTo("SHORTAGE");
+                assertThat(row.lines().getFirst().qty()).isEqualByComparingTo("1");
+            });
+            var row = c.returns().get("E", "S", made.getFirst().returnNo());
+            assertThat(c.approve(row, "a2").refund().amountMinor()).isEqualTo(1200);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("2");
+        });
+    }
+
+    private static Map<String, String> released(Context c) {
+        var result = new HashMap<String, String>();
+        c.ledger().releases.getLast().forEach(r ->
+                result.put(r.sourceComponentRef(), r.cancelled().stripTrailingZeros().toPlainString()));
+        return result;
+    }
+
+    private static Map<String, Object> snapshotLine(String batchNo, String skuNo) {
+        var line = new HashMap<String, Object>();
+        line.put("sourceBatchNo", batchNo);
+        line.put("skuNo", skuNo);
+        line.put("quantity", 1);
+        return line;
+    }
+
+    private static Unit unit(String line, String ref, String kind, String sku, String qty) {
+        return new Unit(line, ref, kind, "G" + sku, sku, "REV", new BigDecimal(qty), 100L, 300L);
+    }
+
+    private static void batch(Context c, String payMode, String check, List<Unit> units) {
+        c.db().update("INSERT INTO fnb_order_batch(tenant_no,entity_no,store_no,batch_no,check_no,status,pay_mode,"
+                + "fulfillment,buyer_no,party_no,cart_no,cart_version,quote_ref,accepted_at,frozen_request,version,"
+                + "deleted) VALUES('MAIN','E','S','B',?,'ACCEPTED',?,'DINE_IN',NULL,'SES1','CART',1,'Q',?,?,0,0)",
+                check, payMode, LocalDateTime.of(2026, 12, 22, 12, 0), c.json().writeValueAsString(
+                        Map.of("facts", Map.of("payload", Map.of("units", units)))));
+    }
+
+    private static void line(Context c, String no, String ref, String sku, String qty) {
+        c.db().update("INSERT INTO fnb_order_line(tenant_no,entity_no,food_line_no,batch_no,sku_no,qty,"
+                + "source_line_ref,version,deleted) VALUES('MAIN','E',?,'B',?,?,?,0,0)", no, sku, new BigDecimal(qty),
+                ref);
+    }
+
+    private static void component(Context c, String no, String line, Unit unit) {
+        c.db().update("INSERT INTO fnb_order_component(tenant_no,entity_no,component_no,food_line_no,component_kind,"
+                + "source_component_ref,sku_no,qty,selection_snapshot,version,deleted) "
+                + "VALUES('MAIN','E',?,?,?,?,?,?,?,0,0)", no, line, unit.kind(), unit.componentRef(), unit.skuNo(),
+                unit.quantity(), c.json().writeValueAsString(unit));
+    }
+
+    private static void binding(Context c) {
+        c.db().update("INSERT INTO fnb_core_order_binding(tenant_no,entity_no,binding_no,batch_no,payment_root_no,"
+                + "store_order_no,status,version,deleted) VALUES('MAIN','E','BIND','B','PG1','SO1','BOUND',0,0)");
+    }
+
+    private static void item(Context c, long id, String batch, String component, String sku, int qty, long amount) {
+        c.ledger().items.put(id, new IndustryOrderRefundPort.Item(id, batch, component, sku, qty, 0));
+        c.ledger().amounts.put(id, amount);
+    }
+
+    private static void task(Context c, String no, String line, String component, String qty, String making,
+            String served) {
+        c.db().update("INSERT INTO fnb_kitchen_ticket(tenant_no,entity_no,ticket_no,batch_no,kind,status,version,"
+                + "deleted) VALUES('MAIN','E','K1','B','MAKE','QUEUED',0,0)");
+        c.db().update("INSERT INTO fnb_kitchen_task(tenant_no,entity_no,task_no,ticket_no,food_line_no,component_no,"
+                + "station_no,route_version,task_role,status,qty,making_qty,ready_qty,served_qty,void_qty,version,"
+                + "deleted) VALUES('MAIN','E',?,'K1',?,?,'ST',1,'MAKE','QUEUED',?,?,0,?,0,0,0)", no, line, component,
+                new BigDecimal(qty), new BigDecimal(making), new BigDecimal(served));
+    }
+
+    private static void create(JdbcTemplate db, Class<?> entity) {
+        var table = TableInfoHelper.getTableInfo(entity);
+        var columns = new StringBuilder("id BIGINT AUTO_INCREMENT PRIMARY KEY");
+        for (var field : table.getFieldList()) {
+            Class<?> type = field.getPropertyType();
+            String column = field.getColumn();
+            columns.append(',').append(column).append(' ').append(
+                    type == Long.class || type == Integer.class ? "BIGINT"
+                    : type == BigDecimal.class ? "DECIMAL(18,6)"
+                    : type == LocalDateTime.class ? "DATETIME(3)"
+                    : column.endsWith("_snapshot") || "frozen_request".equals(column) ? "TEXT" : "VARCHAR(255)")
+                    .append("tenant_no".equals(column) ? " DEFAULT 'MAIN'"
+                            : "deleted".equals(column) || "version".equals(column) ? " DEFAULT 0" : "");
+        }
+        if (entity == FnbReturn.class) columns.append(",UNIQUE(entity_no,store_no,request_key)");
+        if (entity == FnbReturnAmendment.class) columns.append(",UNIQUE(entity_no,return_no)");
+        db.execute("CREATE TABLE " + table.getTableName() + " (" + columns + ")");
+    }
+
+    private static ErrorCode code(Runnable action) {
+        try {
+            action.run();
+        } catch (BizException refused) {
+            return refused.errorCode();
+        }
+        throw new AssertionError("expected BizException");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> ObjectProvider<T> provider(Class<T> type, T bean) {
+        ObjectProvider<T> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(bean);
+        return provider;
+    }
+
+    private static final class Receipts implements RequestIdempotencyPort {
+        private final Map<String, Object> done = new HashMap<>();
+
+        @Override public <T> T execute(String key, String endpoint, String user, Class<T> type, Supplier<T> action) {
+            return execute(key, endpoint, user, null, type, action);
+        }
+
+        @Override public synchronized <T> T execute(String key, String endpoint, String user, String hash,
+                Class<T> type, Supplier<T> action) {
+            if (!done.containsKey(key)) done.put(key, action.get());
+            return type.cast(done.get(key));
+        }
+
+        @Override public <T> Optional<T> findCompleted(String key, String endpoint, String user, String hash,
+                Class<T> type) {
+            return Optional.ofNullable(type.cast(done.get(key)));
+        }
+    }
+}
