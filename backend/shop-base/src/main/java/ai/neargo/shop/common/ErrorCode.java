@@ -1572,7 +1572,18 @@ public enum ErrorCode {
     BEAUTY_IDENTITY_REQUIRED(80108, "err.beauty.identity_required"),
 
     /** 这桌还有退菜没审完，先批准或驳回才能结帐。不复用 CONFLICT：收银员要知道去哪里处理。 */
-    FOOD_RETURN_PENDING(80109, "err.food.return_pending");
+    FOOD_RETURN_PENDING(80109, "err.food.return_pending"),
+
+    // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
+    /**
+     * 开班被拒：这位收银员在这家店还有没交的班，或这台收银机上有别人没交的班。
+     * <b>不复用 CONFLICT</b>：收银员的下一步是去交班（或找店长代交），不是重试。
+     */
+    SHIFT_ALREADY_OPEN(80201, "err.shift.already_open"),
+    /** 开班被拒：这个营业日已经日结。<b>不复用 CONFLICT</b>：下一步是等下一个营业日，不是去交班。 */
+    SHIFT_DAY_CLOSED(80202, "err.shift.day_closed"),
+    /** 日结被拒：这个营业日还有没交的班。<b>不复用 CONFLICT</b>：下一步是先把班交了。 */
+    DAY_CLOSE_SHIFT_OPEN(80203, "err.day_close.shift_open");
 
     // ---- 9xxxx 保留给电子元器件，**本仓库不要再用** ----
     // 2026-09-30 元器件独立成项目 ai-hxkey，9xxxx 整段搬到 ai-hxkey 的 ElecErrorCode（码值不变，端上按码分流）。

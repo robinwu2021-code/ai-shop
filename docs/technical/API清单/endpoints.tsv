@@ -2694,6 +2694,17 @@ AI	内部	POST	/internal/ai/v1/session/verify	POST	/internal/ai/v1/session/verif
 系统	运营端	GET	/ops/menu	GET	/ops/menu			不变		OpsPermConfigController#menu	sys_function, sys_function_point, sys_role_member, sys_role_point
 系统	运营端	GET	/ops/scene-channel	GET	/ops/scene-channel			不变		OpsNotifyController#sceneChannels	notify_scene_channel
 系统	运营端	POST	/ops/scene-channel/{scene}/{audience}/{channel}	POST	/ops/scene-channel	scene、audience、channel	body	已上线（网关别名）		OpsNotifyController#setSceneChannel	notify_scene_channel, sys_audit_log
+其他	B端	POST	/biz/cash-count/create	POST	/biz/cash-count/create			不变		BizCashShiftController#count	mch_entity, ord_cash_count
+其他	B端	POST	/biz/cash-entry/create	POST	/biz/cash-entry/create			不变		BizCashShiftController#record	mch_entity, ord_cash_entry
+其他	B端	GET	/biz/cash-entry/list	GET	/biz/cash-entry/list			不变		BizCashShiftController#entries	mch_entity
+其他	B端	POST	/biz/cash-shift/close	POST	/biz/cash-shift/close			不变		BizCashShiftController#close	mch_entity, ord_cash_count, ord_cash_entry, ord_cash_shift, ord_payment
+其他	B端	GET	/biz/cash-shift/current	GET	/biz/cash-shift/current			不变		BizCashShiftController#current	mch_entity, ord_cash_count
+其他	B端	GET	/biz/cash-shift/get	GET	/biz/cash-shift/get			不变		BizCashShiftController#get	mch_entity, ord_cash_count
+其他	B端	GET	/biz/cash-shift/list	GET	/biz/cash-shift/list			不变		BizCashShiftController#list	mch_entity, ord_cash_count
+其他	B端	POST	/biz/cash-shift/open	POST	/biz/cash-shift/open			不变		BizCashShiftController#open	mch_entity, ord_cash_count, ord_cash_entry, ord_cash_shift
+其他	B端	POST	/biz/day-close/create	POST	/biz/day-close/create			不变		BizDayCloseController#close	mch_entity, ord_business_day, ord_cash_count, ord_cash_shift, ord_day_close, ord_payment
+其他	B端	GET	/biz/day-close/get	GET	/biz/day-close/get			不变		BizDayCloseController#get	mch_entity, ord_cash_count, ord_cash_shift
+其他	B端	GET	/biz/day-close/list	GET	/biz/day-close/list			不变		BizDayCloseController#list	mch_entity
 其他	B端	DELETE	/biz/devices/current	DELETE	/biz/devices/current			不变		BizDeviceController#unbind	cmt_pickup_point, mch_account, mch_device_binding, mch_entity, mch_store
 其他	B端	POST	/biz/devices/current/delete	POST	/biz/devices/current/delete			不变		BizDeviceController#delete	cmt_pickup_point, mch_account, mch_device_binding, mch_entity, mch_store
 其他	B端	POST	/biz/number/segment/allocate	POST	/biz/number/segment/allocate			不变	SYS-SYNC	BizNumberSegmentController#allocate	

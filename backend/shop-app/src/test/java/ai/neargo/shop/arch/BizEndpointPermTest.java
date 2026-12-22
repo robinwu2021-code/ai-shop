@@ -529,6 +529,18 @@ class BizEndpointPermTest {
                     // ---- 商品：改库存与改价是两件事 ----
                     put("/biz/goods", BizPerms.STOCK);
                     put("/biz/payment/shift-cash", BizPerms.POS_SHIFT_OWN);
+                    // 班次、钱箱、日结（TDD-班次钱箱日结上服务端 §2.6）：动别人的班另由服务判「看别人的班次」
+                    put("/biz/cash-shift/open", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-shift/close", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-shift/current", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-shift/get", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-shift/list", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-entry/create", BizPerms.POS_CASH_OUT);
+                    put("/biz/cash-entry/list", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-count/create", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/day-close/create", BizPerms.POS_SHIFT_DAYEND);
+                    put("/biz/day-close/get", BizPerms.POS_SHIFT_DAYEND);
+                    put("/biz/day-close/list", BizPerms.POS_SHIFT_DAYEND);
                     put("/biz/register/hold-claims", BizPerms.CASH_RECEIVE);
                     put("/biz/register/hold-releases", BizPerms.CASH_RECEIVE);
                     put("/biz/register/hold-payments", BizPerms.CASH_RECEIVE);
@@ -1436,6 +1448,8 @@ class BizEndpointPermTest {
                                     || s.startsWith("mch:pay:")
                                     || s.equals(BizPerms.CASH_RECEIVE)
                                     || s.equals(BizPerms.POS_SHIFT_OWN)
+                                    || s.equals(BizPerms.POS_CASH_OUT)
+                                    || s.equals(BizPerms.POS_SHIFT_DAYEND)
                                     // 宿主端点已退役（ADR-072），码仍给美业模块的开单权限用
                                     || s.equals(BizPerms.CHECKOUT_PREPARE)
                                     || s.equals(BizPerms.MANUAL_CONFIRM))) {
@@ -1458,7 +1472,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(140);
+        assertThat(ledger).hasSize(151);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {

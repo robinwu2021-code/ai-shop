@@ -179,7 +179,7 @@ mch_debt_txn	主库（旧表）		是		4	DebtTxnMapper
 mch_deposit	主库（旧表）		是		10	DepositMapper
 mch_deposit_txn	主库（旧表）		是		4	DepositTxnMapper
 mch_device_binding	平台基础库（旧表）		是		6	DeviceBindingMapper
-mch_entity	平台基础库（旧表）		是	是	412	MchEntityMapper, MchStoreMapper, OperatorAccessMapper, OpsChainMapper, PersonnelMapper, PersonnelStoreMapper
+mch_entity	平台基础库（旧表）		是	是	423	MchEntityMapper, MchStoreMapper, OperatorAccessMapper, OpsChainMapper, PersonnelMapper, PersonnelStoreMapper
 mch_entity_apply	主库（旧表）		是		25	MerchantApplyMapper
 mch_entity_plan	主库（旧表）		是		18	EntityPlanMapper
 mch_grant	平台基础库（旧表）			是	5	OperatorAccessMapper
@@ -229,8 +229,12 @@ notify_ticket	主库（旧表）		是		13	TicketMapper
 ops_staff	平台基础库（旧表）		是		17	StaffMapper
 ord_after_sale	设计（n_trade_full）		是	是	71	AfterSaleMapper, MoneySummaryMapper, RefundObligationMapper, StatusCasMapper
 ord_after_sale_item	设计（n_trade_full）		是	是	25	AfterSaleItemMapper, RefundLedgerMapper
+ord_business_day	设计（n_trade_full）			是	1	CashShiftMapper
 ord_card_sale_snapshot	门店交易库（旧表）		是	是	5	CardSaleSnapshotMapper
 ord_cart_item	设计（n_trade_full）		是		11	CartItemMapper
+ord_cash_count	门店交易库（旧表）			是	8	CashShiftMapper
+ord_cash_entry	门店交易库（旧表）			是	3	CashShiftMapper
+ord_cash_shift	门店交易库（旧表）			是	4	CashShiftMapper
 ord_channel_admission_guard	门店交易库（旧表）		是		12	ChannelAdmissionGuardMapper
 ord_channel_funding_history	主库（旧表）		是		11	ChannelFundingHistoryMapper
 ord_channel_import	门店交易库（旧表）		是		14	ChannelImportMapper
@@ -238,6 +242,7 @@ ord_channel_policy	门店交易库（旧表）		是		15	ChannelPolicyMapper
 ord_channel_preparation	主库（旧表）		是		12	ChannelPreparationMapper
 ord_channel_quote	门店交易库（旧表）		是		11	ChannelQuoteMapper
 ord_create_intent	门店交易库（旧表）		是	是	45	CreateIntentMapper, StoreOrderProjectionMapper
+ord_day_close	门店交易库（旧表）			是	1	CashShiftMapper
 ord_ent_authorization	门店交易库（旧表）		是		2	EntitlementAuthorizationMapper
 ord_ent_order_use	门店交易库（旧表）		是		4	EntitlementOrderUseMapper
 ord_ent_payment_seal	门店交易库（旧表）		是		1	EntitlementPaymentSealMapper
@@ -255,7 +260,7 @@ ord_legacy_coupon_checkout	门店交易库（旧表）			是	18	LegacyCouponChec
 ord_manual_service_admission	门店交易库（旧表）		是		12	HistoricalManualReceiptMapper
 ord_offline_draft	设计（n_trade_full）	是			12	OfflineDraftMapper
 ord_pay_group	设计（n_trade_full）		是	是	77	HistoricalManualReceiptMapper, OrderMapper, PaymentMapper, RefundObligationMapper, StatusCasMapper
-ord_payment	设计（n_trade_full）			是	36	MoneySummaryMapper, OfflinePaymentMapper, OpsStoreOrderMapper, StoreOrderRefundMapper
+ord_payment	设计（n_trade_full）			是	38	CashShiftMapper, MoneySummaryMapper, OfflinePaymentMapper, OpsStoreOrderMapper, StoreOrderRefundMapper
 ord_payment_resolution	门店交易库（旧表）		是		23	PaymentResolutionMapper
 ord_points_refund_binding	门店交易库（旧表）			是	58	OrderPointsRefundBindingMapper, RefundObligationMapper
 ord_points_refund_execution	门店交易库（旧表）			是	12	RefundExecutionMapper, RefundLedgerMapper, RefundObligationMapper
