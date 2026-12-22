@@ -2123,6 +2123,10 @@
 打印与设备	B端	POST	/biz/print/templates/{templateNo}/versions	POST	/biz/print/template/versions	templateNo	body	已上线（网关别名）		BizPrintTemplateController#createTemplateVersion	prn_template_catalog, sys_audit_log, sys_idempotent
 打印与设备	B端	GET	/biz/print/templates	GET	/biz/print/templates			不变		BizPrintTemplateController#listTemplates	prn_template_catalog
 打印与设备	B端	POST	/biz/print/templates	POST	/biz/print/templates			不变		BizPrintTemplateController#createTemplate	prn_template_catalog, sys_audit_log, sys_idempotent
+打印与设备	B端	GET	/biz/print/ticket/list	GET	/biz/print/ticket/list			不变		BizPrintTicketController#list	prn_job, prn_request
+打印与设备	B端	POST	/biz/print/ticket/local-report	POST	/biz/print/ticket/local-report			不变		BizPrintTicketController#reportLocalPrint	prn_attempt, prn_job, prn_printer, prn_request, sys_audit_log, sys_idempotent, sys_outbox
+打印与设备	B端	POST	/biz/print/ticket/print	POST	/biz/print/ticket/print			不变		BizPrintTicketController#print	file_export, prn_job, prn_printer, prn_request, prn_route_catalog, prn_scene_policy, prn_template_catalog, sys_audit_log, sys_idempotent, sys_outbox
+打印与设备	B端	POST	/biz/print/ticket/reprint	POST	/biz/print/ticket/reprint			不变		BizPrintTicketController#reprint	prn_job, prn_printer, prn_request, sys_audit_log, sys_idempotent
 打印与设备	callbacks	POST	/callbacks/print/{adapterCode}/{accountRef}	POST	/callbacks/print/{adapterCode}/{accountRef}			外部契约，不改		PrintVendorCallbackController#callback	prn_attempt, prn_job
 打印与设备	device	GET	/device/print/v1/attempts/{attemptNo}	GET	/device/print/v1/attempts/{attemptNo}			外部契约，不改		DevicePrintController#getAttempt	prn_agent, prn_attempt, prn_job, prn_printer
 打印与设备	device	POST	/device/print/v1/attempts/{attemptNo}/result	POST	/device/print/v1/attempts/{attemptNo}/result			外部契约，不改		DevicePrintController#reportResult	prn_agent, prn_attempt, prn_job, prn_printer

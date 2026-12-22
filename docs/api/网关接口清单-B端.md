@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1325** 个入口：支付 243、零售 696、餐饮 258、服务业 36、库存 46、平台与通用 46。
+共 **1329** 个入口：支付 243、零售 700、餐饮 258、服务业 36、库存 46、平台与通用 46。
 
 ## 支付（243）
 
@@ -347,9 +347,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（696）
+## 零售（700）
 
-网关判权：能提前判 442、只要求登录 183、留给入口判 71。构建：默认构建 628、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 285。
+网关判权：能提前判 446、只要求登录 183、留给入口判 71。构建：默认构建 632、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 289。
 
 ### activities（6）
 
@@ -1030,7 +1030,7 @@
 | POST | `/biz/pricing-tax-settings/reset` | `@perm.canBiz('biz:pricing:tax:update')` | 能提前判 | 默认构建 | 已入网关 | BizPricingTaxSettingController |
 | POST | `/biz/pricing-tax-settings/update` | `@perm.canBiz('biz:pricing:tax:update')` | 能提前判 | 默认构建 | 未部署 | BizPricingTaxSettingController |
 
-### print（66）
+### print（70）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1100,6 +1100,10 @@
 | PUT | `/biz/print/templates/{templateNo}/versions/{versionNo}` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 未部署 | BizPrintTemplateController |
 | POST | `/biz/print/templates/{templateNo}/versions/{versionNo}/preview` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 未部署 | BizPrintTemplateController |
 | POST | `/biz/print/templates/{templateNo}/versions/{versionNo}/publish` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 未部署 | BizPrintTemplateController |
+| GET | `/biz/print/ticket/list` | `@perm.canBiz('biz:print:read')` | 能提前判 | 默认构建 | 未部署 | BizPrintTicketController |
+| POST | `/biz/print/ticket/local-report` | `@perm.canBiz('biz:print:submit')` | 能提前判 | 默认构建 | 未部署 | BizPrintTicketController |
+| POST | `/biz/print/ticket/print` | `@perm.canBiz('biz:print:submit')` | 能提前判 | 默认构建 | 未部署 | BizPrintTicketController |
+| POST | `/biz/print/ticket/reprint` | `@perm.canBiz('biz:print:reprint')` | 能提前判 | 默认构建 | 未部署 | BizPrintTicketController |
 
 ### push-token（2）
 
