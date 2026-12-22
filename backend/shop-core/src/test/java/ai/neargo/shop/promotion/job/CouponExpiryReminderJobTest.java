@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.promotion.config.PromotionFeatureProperties;
 import ai.neargo.shop.promotion.service.CouponExpiryReminderService;
+import ai.neargo.shop.promotion.service.CouponExpiryReminderService.Progress;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,13 +32,26 @@ class CouponExpiryReminderJobTest {
     @Test
     void openedByConfiguration() {
         features.getCouponExpiryReminder().setEnabled(true);
-        when(reminders.remind(any())).thenReturn(2);
-        assertThat(job.run(null).detail()).contains("2");
+        when(reminders.remind(any())).thenReturn(new Progress(2, 0, true));
+        var result = job.run(null);
+        assertThat(result.status()).isEqualTo(JobStatus.SUCCESS);
+        assertThat(result.detail()).contains("2").contains("下一轮");
         verify(reminders).remind(any());
     }
 
     @Test
-    void declarationMatchesTheHandler() {
-        assertThat(job.couponExpiryReminderDeclaration().handlerName()).isEqualTo(job.name());
+    void failedBatchesAreReported() {
+        features.getCouponExpiryReminder().setEnabled(true);
+        when(reminders.remind(any())).thenReturn(new Progress(1, 1, false));
+        assertThat(job.run(null).status()).isEqualTo(JobStatus.FAILED);
+    }
+
+    @Test
+    @DisplayName("声明默认停用，台北每天 10 点（进程是 UTC）")
+    void declarationIsStoppedByDefault() {
+        var declaration = job.couponExpiryReminderDeclaration();
+        assertThat(declaration.handlerName()).isEqualTo(job.name()).isEqualTo("coupon-expiry-reminder");
+        assertThat(declaration.enabled()).isFalse();
+        assertThat(declaration.defaultCron()).isEqualTo("0 0 2 * * *");
     }
 }

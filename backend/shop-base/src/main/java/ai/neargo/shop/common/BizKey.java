@@ -109,6 +109,8 @@ public final class BizKey {
     public static final String PROMO_LEDGER = "ELG";
     /** 一次用券意图（{@code ent_use_intent}） */
     public static final String PROMO_USE = "EUI";
+    /** 券到期提醒的一批 */
+    public static final String PROMO_EXPIRY_BATCH = "EXB";
     /** 使用记录（{@code ent_usage}） */
     public static final String PROMO_USAGE = "EUG";
     /** 活动名额的一次占用（{@code pmt_reservation}） */

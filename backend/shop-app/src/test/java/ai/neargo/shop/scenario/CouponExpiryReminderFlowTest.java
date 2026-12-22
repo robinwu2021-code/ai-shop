@@ -81,30 +81,70 @@ class CouponExpiryReminderFlowTest {
                 entity, memberNo);
     }
 
+    private Integer remindedDays(String couponNo) {
+        return db.queryForObject("SELECT expiry_reminded_days FROM ent_instance WHERE instance_no=?", Integer.class,
+                couponNo);
+    }
+
     @Test
-    @DisplayName("三天后到期的提醒，两天后、四天后的不提醒；一人多张只收一条；非会员不发")
-    void remindsHoldersOfCouponsExpiringOnTheConfiguredDay() {
+    @DisplayName("三天后到期的提醒，四天后的不提醒；一人多张只收一条；非会员不发；进度记在券上")
+    void remindsHoldersOfCouponsExpiringWithinTheConfiguredDays() {
         Holder due = member();
-        Holder sooner = member();
-        Holder later = member();
+        String first = holding(due.userNo(), 3);
         holding(due.userNo(), 3);
-        holding(due.userNo(), 3);
-        holding(sooner.userNo(), 2);
-        holding(later.userNo(), 4);
+        String later = holding(member().userNo(), 4);
         holding("U-CER-STRANGER-" + seq, 3);
 
         reminders.remind(now);
         scheduled.dispatchDue(100);
 
-        var sent = reach.task(entity, tasks().getFirst()).orElseThrow();
         assertThat(tasks()).hasSize(1);
+        var sent = reach.task(entity, tasks().getFirst()).orElseThrow();
         assertThat(sent.matched()).isOne();
         assertThat(sent.sent()).isOne();
         assertThat(outcome(due.memberNo())).isEqualTo("SENT");
+        assertThat(remindedDays(first)).isEqualTo(3);
+        assertThat(remindedDays(later)).isNull();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM ent_instance WHERE entity_no=? "
+                + "AND expiry_remind_batch IS NOT NULL", Integer.class, entity)).isZero();
         assertThat(db.queryForObject("SELECT scene FROM mbr_reach_task WHERE entity_no=?", String.class, entity))
                 .isEqualTo("COUPON");
         assertThat(db.queryForObject("SELECT body FROM mbr_reach_task WHERE entity_no=?", String.class, entity))
                 .contains(now.atZone(ZONE).toLocalDate().plusDays(3).toString());
+    }
+
+    @Test
+    @DisplayName("漏跑一天：第二天补上，文案写券真正的到期日")
+    void missedRoundIsCaughtUp() {
+        Holder due = member();
+        holding(due.userNo(), 3);
+
+        reminders.remind(now.plusSeconds(86_400));
+        scheduled.dispatchDue(100);
+
+        assertThat(outcome(due.memberNo())).isEqualTo("SENT");
+        assertThat(db.queryForObject("SELECT body FROM mbr_reach_task WHERE entity_no=?", String.class, entity))
+                .contains(now.atZone(ZONE).toLocalDate().plusDays(3).toString());
+    }
+
+    @Test
+    @DisplayName("占了批次、发送前后断掉：下一轮用同一个批次号接着发，已经发过的不再发")
+    void interruptedBatchIsResumedOnce() {
+        String coupon = holding(member().userNo(), 3);
+        String batch = "EXB-" + seq;
+        String interrupt = "UPDATE ent_instance SET expiry_reminded_days=3,expiry_remind_batch=? WHERE instance_no=?";
+        db.update(interrupt, batch, coupon);
+
+        reminders.remind(now);
+        assertThat(tasks()).hasSize(1);
+        assertThat(db.queryForObject("SELECT request_key FROM mbr_reach_task WHERE entity_no=?", String.class, entity))
+                .isEqualTo("coupon-expiry:" + batch);
+
+        db.update(interrupt, batch, coupon);
+        reminders.remind(now);
+        assertThat(tasks()).hasSize(1);
+        assertThat(db.queryForObject("SELECT expiry_remind_batch FROM ent_instance WHERE instance_no=?", String.class,
+                coupon)).isNull();
     }
 
     @Test

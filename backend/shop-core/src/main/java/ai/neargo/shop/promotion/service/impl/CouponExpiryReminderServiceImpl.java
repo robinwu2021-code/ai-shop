@@ -1,44 +1,43 @@
 package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.StoreMarkets;
 import ai.neargo.shop.promotion.config.PromotionFeatureProperties;
 import ai.neargo.shop.promotion.entity.EntInstance;
-import ai.neargo.shop.promotion.entity.EntTemplate;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.mapper.EntInstanceMapper;
 import ai.neargo.shop.promotion.service.CouponExpiryReminderService;
 import ai.neargo.shop.spi.member.MemberReachPort;
 import ai.neargo.shop.spi.member.MemberReachPort.Notice;
 import ai.neargo.shop.spi.pay.MarketPort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * 到期日 = 今天 + N（平台市场的日历日）。按主体、按主键分页，一页一个触达任务。
+ * 三步一批：把券占进一个批次（同时记下提醒到哪一档）→ 用批次号作防重键建触达任务 → 清掉批次号。
  *
- * <p>防重靠触达任务的唯一键（主体 + 防重键）。键里有页号，所以<b>分页要把已用、已撤的券也算进去</b>：
- * 只翻还能用的，中途有人用掉一张，后面每一页的边界都会挪，重跑就会把人漏掉或再发一遍。
+ * <p>批次先落库再发，所以断在哪一步都能接：没清掉批次号的下一轮先补，名单和防重键都不变，发过的不会再发。
  */
 @Service
 public class CouponExpiryReminderServiceImpl implements CouponExpiryReminderService {
 
+    private static final Logger log = LoggerFactory.getLogger(CouponExpiryReminderServiceImpl.class);
     private static final String TENANT = "MAIN";
-    /** 一页多少张券，也就是一个触达任务最多点名多少会员 */
-    private static final int PAGE = 200;
-    /** 次卡、储值不在这里提醒 */
-    private static final List<String> COUPON_KINDS = List.of(EntTemplate.ORDER_COUPON, EntTemplate.STORE_EXCHANGE);
-    private static final List<String> EVERY_STATUS = List.of(EntInstance.ACTIVE, EntInstance.EXHAUSTED,
-            EntInstance.EXPIRED, EntInstance.REVOKED);
+    /** 一批多少张券，也就是一个触达任务最多点名多少会员 */
+    private static final int BATCH = 200;
+    /** 一轮最多新开多少批；上一轮没发完的另算，也是这个上限 */
+    private static final int MAX_BATCHES = 50;
 
     private final EntInstanceMapper instances;
     private final MemberReachPort reach;
@@ -57,56 +56,77 @@ public class CouponExpiryReminderServiceImpl implements CouponExpiryReminderServ
     }
 
     @Override
-    public int remind(Instant now) {
+    public Progress remind(Instant now) {
         ZoneId zone = marketFacts.find(markets.platform()).map(market -> ZoneId.of(market.timeZone()))
                 .orElseThrow(() -> BizException.of(ErrorCode.BAD_REQUEST));
-        int tasks = 0;
-        for (int days : features.getCouponExpiryReminder().getDaysBefore()) {
-            Tier tier = Tier.of(days, now.atZone(zone).toLocalDate().plusDays(days), zone);
-            for (String entityNo : instances.entitiesWithExpiring(TENANT, PmtActivity.PLATFORM_ENTITY,
-                    tier.from(), tier.to())) {
-                tasks += remindEntity(entityNo, tier, LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+        LocalDateTime at = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+        Progress done = new Progress(0, 0, false);
+        for (String batch : instances.unfinishedReminders(TENANT, MAX_BATCHES)) {
+            done = send(batch, zone, at, done);
+        }
+        int opened = 0;
+        for (Window window : windows(now, zone)) {
+            for (String entityNo : instances.reminderEntities(TENANT, PmtActivity.PLATFORM_ENTITY, window.days(), at,
+                    window.from(), window.to())) {
+                List<Long> due;
+                while (!(due = instances.reminderDue(TENANT, entityNo, window.days(), at, window.from(),
+                        window.to(), BATCH)).isEmpty()) {
+                    if (opened++ == MAX_BATCHES) return new Progress(done.tasks(), done.failed(), true);
+                    String batch = BizKey.next(BizKey.PROMO_EXPIRY_BATCH);
+                    // 另一个实例抢先占走的不算在这一批里；一张都没占到就再查一次
+                    if (instances.claimReminder(TENANT, due, window.days(), batch) > 0) {
+                        done = send(batch, zone, at, done);
+                    }
+                }
             }
         }
-        return tasks;
+        return done;
     }
 
-    private int remindEntity(String entityNo, Tier tier, LocalDateTime now) {
-        int tasks = 0;
-        long last = 0;
-        for (int page = 0; ; page++) {
-            List<EntInstance> rows = instances.selectList(Wrappers.<EntInstance>lambdaQuery()
-                    .eq(EntInstance::getTenantNo, TENANT).eq(EntInstance::getEntityNo, entityNo)
-                    .in(EntInstance::getStatus, EVERY_STATUS).in(EntInstance::getKind, COUPON_KINDS)
-                    .ge(EntInstance::getEffectiveUntil, tier.from()).lt(EntInstance::getEffectiveUntil, tier.to())
-                    .gt(EntInstance::getId, last).orderByAsc(EntInstance::getId).last("LIMIT " + PAGE));
-            if (rows.isEmpty()) return tasks;
-            List<String> holders = rows.stream().filter(coupon -> coupon.usableAt(now))
-                    .map(EntInstance::getUserNo).distinct().toList();
-            if (!holders.isEmpty() && reach.couponNotice(entityNo, holders, tier.notice(), tier.key(page))) tasks++;
-            if (rows.size() < PAGE) return tasks;
-            last = rows.getLast().getId();
+    /** 一批失败不拦住后面的；批次号留在券上，下一轮重试 */
+    private Progress send(String batch, ZoneId zone, LocalDateTime at, Progress done) {
+        try {
+            int sent = notifyHolders(batch, instances.reminderBatch(TENANT, batch), zone, at) ? 1 : 0;
+            instances.finishReminder(TENANT, batch);
+            return new Progress(done.tasks() + sent, done.failed(), done.more());
+        } catch (RuntimeException e) {
+            log.error("券到期提醒这一批没发成 batch={}", batch, e);
+            return new Progress(done.tasks(), done.failed() + 1, done.more());
         }
     }
 
-    /** 一档提醒：{@code from}、{@code to} 是到期日那一天的起止，UTC（与 {@code effective_until} 一致） */
-    private record Tier(int days, LocalDate day, LocalDateTime from, LocalDateTime to) {
+    private boolean notifyHolders(String batch, List<EntInstance> coupons, ZoneId zone, LocalDateTime at) {
+        List<String> holders = coupons.stream().filter(coupon -> coupon.usableAt(at)).map(EntInstance::getUserNo)
+                .distinct().toList();
+        if (holders.isEmpty()) return false;
+        // 一批只装同一主体、同一天到期的券
+        EntInstance any = coupons.getFirst();
+        String day = any.getEffectiveUntil().atOffset(ZoneOffset.UTC).atZoneSameInstant(zone).toLocalDate().toString();
+        return reach.couponNotice(any.getEntityNo(), holders, new Notice(Messages.get("coupon.expiry.audience", day),
+                Messages.get("coupon.expiry.title"), Messages.get("coupon.expiry.body", day)),
+                "coupon-expiry:" + batch);
+    }
 
-        static Tier of(int days, LocalDate day, ZoneId zone) {
-            return new Tier(days, day, utc(day, zone), utc(day.plusDays(1), zone));
+    /** 从今天起每个到期日一段，归到够得着的最近一档：1、7 两档时，今明两天算 1 天档，其余算 7 天档 */
+    private List<Window> windows(Instant now, ZoneId zone) {
+        LocalDate today = now.atZone(zone).toLocalDate();
+        List<Window> windows = new ArrayList<>();
+        int ahead = 0;
+        for (int days : features.getCouponExpiryReminder().getDaysBefore().stream().sorted().toList()) {
+            for (; ahead <= days; ahead++) {
+                LocalDate day = today.plusDays(ahead);
+                LocalDateTime from = ahead == 0 ? LocalDateTime.ofInstant(now, ZoneOffset.UTC) : utc(day, zone);
+                windows.add(new Window(days, from, utc(day.plusDays(1), zone)));
+            }
         }
+        return windows;
+    }
 
-        private static LocalDateTime utc(LocalDate day, ZoneId zone) {
-            return LocalDateTime.ofInstant(day.atStartOfDay(zone).toInstant(), ZoneOffset.UTC);
-        }
+    private static LocalDateTime utc(LocalDate day, ZoneId zone) {
+        return LocalDateTime.ofInstant(day.atStartOfDay(zone).toInstant(), ZoneOffset.UTC);
+    }
 
-        String key(int page) {
-            return "coupon-expiry:" + days + ":" + day.format(DateTimeFormatter.BASIC_ISO_DATE) + ":" + page;
-        }
-
-        Notice notice() {
-            return new Notice(Messages.get("coupon.expiry.audience", day.toString()),
-                    Messages.get("coupon.expiry.title"), Messages.get("coupon.expiry.body", day.toString()));
-        }
+    /** 一个到期日的起止，UTC（与 {@code effective_until} 一致） */
+    private record Window(int days, LocalDateTime from, LocalDateTime to) {
     }
 }

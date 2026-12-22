@@ -6,9 +6,16 @@ import java.time.Instant;
 public interface CouponExpiryReminderService {
 
     /**
-     * 给每一档「{@code now} 之后第 N 天到期」的券建提醒任务。同一天重跑、多实例同时跑都不会重复提醒。
-     *
-     * @return 涉及的触达任务数
+     * 提醒 {@code now} 之后 N 天内到期、还没提醒过这一档的券。进度记在券上：重跑、补跑、多实例同时跑都不会重复提醒，
+     * 漏跑的和一次没处理完的，下一轮接着发。
      */
-    int remind(Instant now);
+    Progress remind(Instant now);
+
+    /**
+     * @param tasks  涉及的触达任务数
+     * @param failed 没发成的批次数，下一轮重试
+     * @param more   到了一次处理的上限，还有没处理的
+     */
+    record Progress(int tasks, int failed, boolean more) {
+    }
 }

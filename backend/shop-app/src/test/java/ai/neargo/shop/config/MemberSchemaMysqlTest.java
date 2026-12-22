@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-/** 会员营销库 V1（任务清单 库-01）：空库建出 41 张表；已有表的存量库只记基线、不执行、数据不动。 */
+/** 会员营销库（任务清单 库-01）：空库从 V1 建出 41 张表再跑后续迁移；存量库 V1 只记基线，只跑后续迁移、数据不动。 */
 class MemberSchemaMysqlTest {
 
     @Test
@@ -24,7 +24,7 @@ class MemberSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(MemberSchemaConfig.migrate(freshDs)).isEqualTo(1);
+            int all = MemberSchemaConfig.migrate(freshDs);
             assertThat(tables(root, fresh)).as("41 张表加历史表").isEqualTo(42);
             var db = new JdbcTemplate(freshDs);
             // 不写会员范围就是主体；不写租户号也能插入（现场 64、65 两个脚本的结果都在 V1 里）
@@ -38,8 +38,12 @@ class MemberSchemaMysqlTest {
             var old = new JdbcTemplate(oldDs);
             old.execute("CREATE TABLE mbr_member (id bigint PRIMARY KEY, member_no varchar(32))");
             old.update("INSERT INTO mbr_member VALUES (1, 'KEEP')");
-            assertThat(MemberSchemaConfig.migrate(oldDs)).as("只有 V1，存量库没有可跑的").isZero();
-            assertThat(tables(root, existing)).as("原来那张加历史表").isEqualTo(2);
+            old.execute("CREATE TABLE ent_instance (id bigint PRIMARY KEY, tenant_no varchar(32), asset_seq bigint)");
+            assertThat(MemberSchemaConfig.migrate(oldDs)).as("V1 不执行，后面的都执行").isEqualTo(all - 1);
+            assertThat(tables(root, existing)).as("原来两张加历史表").isEqualTo(3);
+            assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? "
+                    + "AND column_name IN ('expiry_reminded_days', 'expiry_remind_batch')", Integer.class, existing))
+                    .isEqualTo(2);
             assertThat(old.queryForObject("SELECT member_no FROM mbr_member", String.class)).isEqualTo("KEEP");
             assertThat(old.queryForObject("SELECT type FROM " + MemberSchemaConfig.HISTORY_TABLE + " WHERE version = '1'",
                     String.class)).isEqualTo("BASELINE");
