@@ -292,7 +292,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     public Result placeForService(Command command, String key, String fulfillment, boolean staff) {
         outside();
         if (staff) validateStaff(command, key, Fulfillments.DINE_IN.equals(fulfillment));
-        else validate(command, key);
+        else validate(command, key, Fulfillments.DINE_IN.equals(fulfillment));
         // 餐饮点餐 M9 步骤 7a：先付堂食 —— 登录顾客（M11）、员工代下（含无买家的匿名方）都收；员工代下的由店员当面收（步骤 7c）
         boolean prepaidDineIn = command.mode() == Mode.PREPAY && Fulfillments.DINE_IN.equals(fulfillment);
         if (command.mode() != Mode.POSTPAY && !prepaidDineIn
@@ -674,7 +674,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var intent = intent(identity, key);
         if (intent == null) throw BizException.of(ErrorCode.NOT_FOUND);
         var binding = binding(identity, intent.getPayNo(), false);
-        if (staff && !"POSTPAY".equals(binding.getOrderMode())) throw unsupported();
+        // 渠道单不走这里；员工代下的先付堂食结果不明时也靠这一段补查
+        if (staff && !Set.of("POSTPAY", "PREPAY").contains(binding.getOrderMode())) throw unsupported();
         if ("ACCEPTED".equals(binding.getStatus())) return result(binding);
         if ("BOUND".equals(binding.getStatus()))
             return "POSTPAY".equals(binding.getOrderMode())
@@ -700,14 +701,24 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
 
     @Override
     public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
-        var current = get(identity, orderNo);
+        return closeUnpaid(() -> get(identity, orderNo), orderNo, reason);
+    }
+
+    @Override
+    public Result cancelUnpaidForStore(Scope scope, String actorNo, String orderNo, String reason) {
+        return closeUnpaid(() -> getForStore(scope, actorNo, orderNo), orderNo, reason);
+    }
+
+    /** {@code read} 负责核对归属；关单前后各读一次 */
+    private Result closeUnpaid(Supplier<Result> read, String orderNo, String reason) {
+        var current = read.get();
         if (!"PREPAY".equals(current.orderMode())) throw unsupported();
         if (!"WAIT_PAY".equals(current.status())) return current;
         if (reason == null || reason.isBlank() || reason.length() > 64) throw bad();
         var closer = unpaidCloser == null ? null : unpaidCloser.getIfAvailable();
         if (closer == null) throw unsupported();
         closer.closeUnpaid(orderNo, reason);
-        return get(identity, orderNo);
+        return read.get();
     }
 
     private OrdCreateIntent prepare(
@@ -1496,6 +1507,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     }
 
     private static void validate(Command command, String key) {
+        validate(command, key, false);
+    }
+
+    /**
+     * @param tableSession 先付堂食：桌车凭扫码会话才读得到，登录顾客下单要连会话凭证一起带来；付款人仍是登录的顾客。
+     *     其余先付单不收会话
+     */
+    private static void validate(Command command, String key, boolean tableSession) {
         if (command == null) throw bad();
         identity(command.identity());
         key(key);
@@ -1506,6 +1525,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 || !"CART".equals(command.source().sourceType())
                 || command.source().scopeNo() != null
                 || command.mode() == Mode.PREPAY
+                        && !tableSession
                         && (command.credentials().sessionNo() != null
                                 || command.credentials().accessToken() != null)
                 || command.identity().partyNo() == null

@@ -31,6 +31,14 @@ public class CoreIndustryOrderPortImpl implements IndustryOrderPort {
     @Override public Result cancel(Command command, String key) {
         return invoke(() -> api.get().cancel(new IndustryOrderInternalApi.Place(command, key)), null);
     }
+    @Override public Result cancelUnpaid(Identity identity, String order, String reason) {
+        return invoke(() -> api.get().cancelUnpaid(
+                new IndustryOrderInternalApi.CancelUnpaid(identity, order, reason)), order);
+    }
+    @Override public Result cancelUnpaidForStore(Scope scope, String actor, String order, String reason) {
+        return invoke(() -> api.get().cancelUnpaidForStore(
+                new IndustryOrderInternalApi.StoreCancelUnpaid(scope, actor, order, reason)), order);
+    }
     @Override public Result getForStore(Scope scope, String actor, String order) {
         return invoke(() -> api.get().getForStore(new IndustryOrderInternalApi.StoreGet(scope, actor, order)), order);
     }
