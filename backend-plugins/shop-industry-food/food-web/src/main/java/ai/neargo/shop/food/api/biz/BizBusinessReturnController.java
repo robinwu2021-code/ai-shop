@@ -4,12 +4,16 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CancelReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CreateReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.ListReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.RejectReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnSummaryVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -60,6 +64,21 @@ public class BizBusinessReturnController {
         noQuery(http);var context=scope.current(http);
         return service.cancel(context.merchantNo(),context.currentStoreNo(),SecurityUtils.currentUserNo(),
                 returnNo,request,key);
+    }
+    /** 退菜列表；不传状态就是还没定案的。 */
+    @PostMapping("/biz/x/food/return/list")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
+    public PageData<ReturnSummaryVO> list(@Valid @RequestBody ListReq request,HttpServletRequest http) {
+        var context=scope.current(http);
+        return service.list(context.merchantNo(),context.currentStoreNo(),request);
+    }
+    @PostMapping("/biz/x/food/return/reject")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.AFTERSALE+"')")
+    public ReturnVO reject(@Valid @RequestBody RejectReq request,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest http) {
+        var context=scope.current(http);
+        return service.reject(context.merchantNo(),context.currentStoreNo(),SecurityUtils.currentUserNo(),
+                request,key);
     }
     private static void noQuery(HttpServletRequest request) {
         if (!request.getParameterMap().isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);

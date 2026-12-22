@@ -34,6 +34,7 @@ public class InternalDiningCheckoutController {
     @ExceptionHandler(BizException.class) public ResponseEntity<Void> failure(BizException error) {
         int status = switch (error.errorCode()) {
             case BAD_REQUEST -> 400; case FORBIDDEN -> 403; case NOT_FOUND -> 404; case CONFLICT -> 409;
+            case FOOD_RETURN_PENDING -> 423;
             case PRICING_OWNER_UNSUPPORTED -> 503; default -> 500;
         }; return ResponseEntity.status(status).build();
     }

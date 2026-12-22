@@ -34233,6 +34233,12 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.return_pending",
+          "zh-CN": "这桌还有退菜没审完，请先批准或驳回，再结账。",
+          "en": "This table still has returns waiting for review. Approve or reject them before checking out.",
+          "ar": "لا تزال هناك طلبات إرجاع أطباق بانتظار المراجعة لهذه الطاولة. وافق عليها أو ارفضها قبل إغلاق الحساب."
+        },
+        {
           "key": "err.forbidden",
           "zh-CN": "没有操作权限",
           "en": "Permission denied",
@@ -48148,7 +48154,8 @@
           "BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE",
           "BEAUTY_SOURCE_CUSTOMER_REQUIRED",
           "BEAUTY_DEPENDENCY_UNAVAILABLE",
-          "BEAUTY_IDENTITY_REQUIRED"
+          "BEAUTY_IDENTITY_REQUIRED",
+          "FOOD_RETURN_PENDING"
         ],
         "zh": "错误码（分段见 docs/api/响应格式规范.md §3，与本枚举的同步有守卫测试锁住）。",
         "module": "shop-base"
