@@ -1,5 +1,6 @@
 package ai.neargo.shop.logistics.port;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
@@ -124,7 +125,7 @@ public class LogisticsAdminPortImpl implements LogisticsAdminPort {
     // ---------------------------------------------------------------- O2 换单号
 
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public Shipment changeWaybill(String shipmentNo, String carrier, String waybillNo, String reason,
                                   Set<String> entityNos) {
         // 原因必填：之后对不上时这是唯一线索，而用户可能已拿着旧号在查件
@@ -194,7 +195,7 @@ public class LogisticsAdminPortImpl implements LogisticsAdminPort {
     // ---------------------------------------------------------------- O3 重放
 
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public void replay(String shipmentNo, String action, String channel, Set<String> entityNos) {
         LgsWaybill w = require(shipmentNo, entityNos);
         if (WaybillStatus.isTerminal(w.getStatus())) {
@@ -339,7 +340,7 @@ public class LogisticsAdminPortImpl implements LogisticsAdminPort {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER)
     public void saveCarrierCodes(String carrier, Map<String, String> next) {
         codeMapper.delete(Wrappers.<LgsCarrierCode>query().eq("carrier", carrier));
         for (var e : next.entrySet()) {

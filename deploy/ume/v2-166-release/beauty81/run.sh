@@ -19,7 +19,7 @@ ARGS="--shop.member.guest.existing-schema=n_member --shop.booking.rsv-canonical.
  --shop.obs.controller-timing=true --shop.master-data.common-dictionary-enabled=true --shop.beauty.enabled=true --shop.beauty.deployment=embedded --shop.food.enabled=false \
  $(ds industry81 n_industry) $(ds member81 n_member) \
  --shop.modules.industry.datasource=industry81 \
- --shop.modules.member-marketing.datasource=member81 --shop.modules.risk.datasource=service61 --shop.risk.banned-word-table=risk_banned_word --shop.inventory.enabled=false --inventory.enabled=false --shop.inventory.stock-authority=PLATFORM \
+ --shop.modules.member-marketing.datasource=member81 --shop.modules.risk.datasource=service61 --shop.modules.logistics.datasource=service61 --shop.risk.banned-word-table=risk_banned_word --shop.inventory.enabled=false --inventory.enabled=false --shop.inventory.stock-authority=PLATFORM \
  --shop.capabilities.onboarding-v2=true --shop.capabilities.plan-confirmation=true --commerce.mall.enabled=true --commerce.mall.http.enabled=true --commerce.mall.http.buyer.enabled=true --commerce.mall.http.operator.enabled=true --commerce.mall.payment.enabled=true --commerce.mall.offline.enabled=true --commerce.mall.refund.enabled=true --commerce.catalog.enabled=true --commerce.mall.payment.mode=ZERO_ONLY --commerce.mall.payment.routes=INTERNAL:ZERO"
 case "$A" in
   start|restart) docker rm -f $NAME >/dev/null 2>&1 || true

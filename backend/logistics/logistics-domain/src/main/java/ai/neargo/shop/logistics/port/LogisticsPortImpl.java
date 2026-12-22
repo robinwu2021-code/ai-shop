@@ -1,5 +1,9 @@
 package ai.neargo.shop.logistics.port;
 
+import ai.neargo.shop.common.config.AbsentTables;
+import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
+import org.springframework.beans.factory.annotation.Qualifier;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.logistics.capability.StatusProbe;
 import ai.neargo.shop.logistics.config.LogisticsProperties;
 import ai.neargo.shop.logistics.domain.PhoneCipher;
@@ -89,7 +93,10 @@ public class LogisticsPortImpl implements LogisticsPort {
     @Autowired(required = false)
     public void setChannelRows(ChannelSubscriptionMapper channelRows) { this.channelRows = channelRows; }
     @Autowired(required = false)
-    public void setPrecheckDb(JdbcTemplate precheckDb) { this.precheckDb = precheckDb; }
+    public void setPrecheckDb(@Qualifier(PlatformJdbcConfiguration.LOGISTICS_JDBC_TEMPLATE) JdbcTemplate precheckDb) {
+        // 预检缓存表没建时不缓存
+        this.precheckDb = AbsentTables.present(precheckDb, "lgs_precheck_cache") ? precheckDb : null;
+    }
     @Autowired(required = false)
     public void setAudit(WaybillUpdateAudit audit) {
         this.audit = audit;
@@ -115,7 +122,7 @@ public class LogisticsPortImpl implements LogisticsPort {
     }
 
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public Optional<TrackView> track(TrackQuery q) {
         LgsWaybill w = find(q.bizType(), q.bizRef());
         if (w == null) {

@@ -48883,6 +48883,7 @@
           "RETAIL_REFUND",
           "PAYMENT_CURRENCY",
           "PLATFORM_MALL_CASH_REPORT",
+          "COLLECTING_MERCHANT_MANAGE",
           "REFUND_APPROVAL_OUTCOME"
         ],
         "zh": "near-pay 还没有接口、主应用暂时下线的能力（TDD-主应用对接near-pay-v2 §2.1 ⑤，§1.2–§1.4）。",
@@ -61455,6 +61456,14 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "LOGISTICS",
+      "type": "String",
+      "value": "\"logistics\"",
+      "zh": "服务库上的物流模块（ai.neargo.shop.logistics）：运单、轨迹、承运商编码 （TDD-订单售后与收款商户读对库）。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MEMBER_MARKETING_BINDING",
       "type": "String",
       "value": "\"shop.modules.member-marketing.datasource\"",
@@ -61759,9 +61768,33 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "LOGISTICS_TX_MANAGER",
+      "type": "String",
+      "value": "\"logisticsTxManager\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "LOGISTICS_DATA_SOURCE",
+      "type": "String",
+      "value": "\"logisticsDataSource\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "LOGISTICS_SQL_SESSION_FACTORY",
+      "type": "String",
+      "value": "\"logisticsSqlSessionFactory\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MODULES",
       "type": "List<String>",
-      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB)",
+      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB, LOGISTICS)",
       "zh": "守卫测试也读这份清单。",
       "module": "shop-store-mybatis"
     },
@@ -61794,6 +61827,14 @@
       "name": "COMMON_JDBC_TEMPLATE",
       "type": "String",
       "value": "\"commonJdbcTemplate\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "PlatformJdbcConfiguration",
+      "name": "LOGISTICS_JDBC_TEMPLATE",
+      "type": "String",
+      "value": "\"logisticsJdbcTemplate\"",
       "zh": "",
       "module": "shop-store-mybatis"
     },

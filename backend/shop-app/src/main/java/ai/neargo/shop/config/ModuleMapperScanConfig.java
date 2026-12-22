@@ -37,6 +37,9 @@ import org.springframework.context.annotation.Import;
 // 通知整包在服务库（TDD-通知与基础能力换句柄 N1）；全局扫描按包排除
 @MapperScan(basePackages = "ai.neargo.shop.message.mapper", markerInterface = BaseMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.NOTIFICATION_SQL_SESSION_FACTORY)
+// 物流整包（运单、轨迹、承运商编码）在服务库（TDD-订单售后与收款商户读对库）；全局扫描按包排除
+@MapperScan(basePackages = "ai.neargo.shop.logistics.mapper", markerInterface = BaseMapper.class,
+        sqlSessionFactoryRef = ModuleDataSources.LOGISTICS_SQL_SESSION_FACTORY)
 // 实时通知收件箱 rt_inbox 同在服务库（TDD-实时通知模块SSE §2.5）
 @MapperScan(basePackages = "ai.neargo.shop.realtime.core.mapper", markerInterface = BaseMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.NOTIFICATION_SQL_SESSION_FACTORY)

@@ -8609,7 +8609,7 @@ getMerchant
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9449,7 +9449,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9517,7 +9517,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9603,7 +9603,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9674,7 +9674,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -9710,7 +9710,7 @@ _无字段_
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
@@ -17378,7 +17378,7 @@ SKU 版本行；PUBLISHED 之后只读
 | `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
 | `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
 | `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `settleAccountReady` | `boolean,null` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备 |
 | `createdAt` | `string` | 是 | 入驻申请提交时间 |
 | `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
 | `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |

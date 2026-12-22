@@ -54,6 +54,13 @@ class ModuleMapperHandleTest {
                 RiskMappers.RiskSignalHitMapper.class, RiskMappers.RiskBlacklistMapper.class, RiskMappers.RiskRuleMapper.class));
     }
 
+    @Test
+    @DisplayName("运单、轨迹、承运商编码的 Mapper 在物流句柄上")
+    void logisticsIsOnTheLogisticsHandle() {
+        onHandle(ModuleDataSources.LOGISTICS_SQL_SESSION_FACTORY,
+                List.of(ai.neargo.shop.logistics.mapper.LogisticsMappers.class.getDeclaredClasses()));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"lockExecutionSourceLines", "lockLine"})
     @DisplayName("锁结账行的语句只用表里有的列：结账行没有 order_no，订单号从操作头核对")

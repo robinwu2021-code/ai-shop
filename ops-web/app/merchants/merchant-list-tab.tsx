@@ -147,7 +147,7 @@ export function MerchantListTab({ c }: { c: Copy }) {
     },
     { header: c.colStatus, cell: (m) => <MerchantStatusBadge value={m.status} /> },
     // 分账接收方未报备 = 结算走不通（ADR-002），列表就要能看出来，别等到打款那天
-    { header: c.colSettleAccount, cell: (m) => (m.settleAccountReady ? c.settleReady : <span className="text-[var(--warning)]">{c.settleNotReady}</span>) },
+    { header: c.colSettleAccount, cell: (m) => (m.settleAccountReady == null ? c.settleUnknown : m.settleAccountReady ? c.settleReady : <span className="text-[var(--warning)]">{c.settleNotReady}</span>) },
     { header: c.colCreatedAt, cell: (m) => fmtTime(m.createdAt) },
     {
       header: c.colActions,
@@ -238,7 +238,7 @@ export function MerchantListTab({ c }: { c: Copy }) {
               {/* 手机号在平台端也只展示掩码：完整号码属于越权边界（矩阵 §2.3 / M11） */}
               <Field className="mb-3" label={c.fieldPhone}>{current.contactPhone}</Field>
               <Field className="mb-3" label={c.fieldBreach}>{current.breachCount}</Field>
-              <Field className="mb-3" label={c.colSettleAccount}>{current.settleAccountReady ? c.settleReady : c.settleNotReady}</Field>
+              <Field className="mb-3" label={c.colSettleAccount}>{current.settleAccountReady == null ? c.settleUnknown : current.settleAccountReady ? c.settleReady : c.settleNotReady}</Field>
               <Field className="mb-3" label={c.fieldPickupIntent}>
                 {current.asPickupPoint ? c.pickupWanted : c.pickupNo}
               </Field>

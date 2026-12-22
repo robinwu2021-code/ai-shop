@@ -945,7 +945,14 @@ public class BizMerchantController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.FINANCE + "')")
     @GetMapping("/biz/merchant/pay-channel")
     public List<PaymentApplymentVO> payChannels(@RequestParam(required = false) String entityNo, HttpServletRequest request) {
-        return paymentService.availableChannels(paymentAccess.require(request, ownedEntity(entityNo), null).entityNo());
+        String entity = paymentAccess.require(request, ownedEntity(entityNo), null).entityNo();
+        List<PaymentApplymentVO> notOpened = paymentService.notOpened(entity);
+        List<PaymentApplymentVO> rows = new java.util.ArrayList<>(
+                channelListing == null ? List.of() : channelListing.list(entity, List::of));
+        // 支付侧还没有的渠道补「未开通」占位：这一页要回答「我还能开什么」
+        var known = rows.stream().map(PaymentApplymentVO::payChannel).collect(java.util.stream.Collectors.toSet());
+        notOpened.stream().filter(row -> !known.contains(row.payChannel())).forEach(rows::add);
+        return rows;
     }
 
     /**

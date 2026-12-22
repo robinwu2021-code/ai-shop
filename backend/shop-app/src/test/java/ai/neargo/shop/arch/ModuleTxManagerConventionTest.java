@@ -46,6 +46,8 @@ class ModuleTxManagerConventionTest {
             Map.entry("shop-core/src/main/java/ai/neargo/shop/message", "ModuleDataSources.NOTIFICATION_TX_MANAGER"),
             // 风控事件、黑名单、规则在服务库
             Map.entry("shop-core/src/main/java/ai/neargo/shop/risk", "ModuleDataSources.RISK_TX_MANAGER"),
+            // 物流在服务库：TDD-订单售后与收款商户读对库
+            Map.entry("logistics/logistics-domain/src/main/java/ai/neargo/shop/logistics", "ModuleDataSources.LOGISTICS_TX_MANAGER"),
             // 设置 sys_setting 在基础能力库：TDD-通知与基础能力换句柄 C2
             Map.entry("shop-core/src/main/java/ai/neargo/shop/platform/impl/SettingServiceImpl.java",
                     "ModuleDataSources.COMMON_TX_MANAGER"));
@@ -201,5 +203,10 @@ class ModuleTxManagerConventionTest {
         assertThat(ModuleDataSources.NOTIFICATION_SQL_SESSION_FACTORY)
                 .isEqualTo(ModuleDataSources.sqlSessionFactory(ModuleDataSources.NOTIFICATION));
         assertThat(ModuleDataSources.MODULES).contains(ModuleDataSources.NOTIFICATION);
+        assertThat(ModuleDataSources.LOGISTICS_TX_MANAGER).isEqualTo(ModuleDataSources.txManager(ModuleDataSources.LOGISTICS));
+        assertThat(ModuleDataSources.LOGISTICS_DATA_SOURCE).isEqualTo(ModuleDataSources.dataSource(ModuleDataSources.LOGISTICS));
+        assertThat(ModuleDataSources.LOGISTICS_SQL_SESSION_FACTORY)
+                .isEqualTo(ModuleDataSources.sqlSessionFactory(ModuleDataSources.LOGISTICS));
+        assertThat(ModuleDataSources.MODULES).contains(ModuleDataSources.LOGISTICS);
     }
 }

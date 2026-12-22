@@ -29,6 +29,8 @@ public enum NearPayCapability {
     PAYMENT_CURRENCY("支付币种查询"),
     /** 平台商城资金流水报表 */
     PLATFORM_MALL_CASH_REPORT("platform-mall-cash-report"),
+    /** 收款商户的进件看板、人工回查、额度：near-pay 只有按主体查账户的接口 */
+    COLLECTING_MERCHANT_MANAGE("收款商户进件与额度"),
     /** 运营退款两人复核结果回写：v1 {@code approval-outcome} 在 v2 没有（§1.2） */
     REFUND_APPROVAL_OUTCOME("退款复核结果回写");
 

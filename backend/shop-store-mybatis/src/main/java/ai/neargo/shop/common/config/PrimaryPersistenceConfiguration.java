@@ -193,6 +193,8 @@ public class PrimaryPersistenceConfiguration {
         // 运营角色表按库选（TDD-运营角色表名可配）：只在配了 shop.perm.role-member-table 时存在
         roleMemberTable.ifAvailable(interceptor::addInnerInterceptor);
         bannedWordTable.ifAvailable(interceptor::addInnerInterceptor);
+        // 只在现场没建可选表时改写（TDD-订单售后与收款商户读对库 §1.2）
+        interceptor.addInnerInterceptor(new AbsentTables());
         interceptor.addInnerInterceptor(new PaginationInnerInterceptor());
         interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
         return interceptor;
