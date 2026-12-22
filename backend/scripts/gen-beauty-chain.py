@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""美业接口清单、库表清单生成器：Controller 方法 → 服务方法 → Mapper 方法 → 表，以及调用的宿主接口。
+"""美业接口清单、库表清单、对齐明细生成器：Controller 方法 → 服务方法 → Mapper 方法 → 表，以及调用的宿主接口。
 
 范围：美业插件（backend-plugins/shop-industry-beauty）的 B 端、C 端接口与后台任务。
 只读源码与 SQL 文件，不连库、不编译。
@@ -7,6 +7,7 @@
 产出（docs/technical/）：
 - 美业-接口清单.tsv：每个接口走到哪些服务、零售接口、平台接口，读写哪些行业库表，Pocket 有没有在调，命名合不合规。
 - 美业-库表清单.tsv：每张行业库表谁读谁写、属于哪些节点、设计 DDL 与迁移脚本里有没有。
+- 美业-对齐明细.tsv：把人写的 美业-节点映射.tsv（应有）与上面两份（实际）逐节点比，一行一项检查。
 
 读法：
 - 「读」「写」是**走得到**的表，不分支。同一个方法按参数走不同分支时，两边的表都会列出。
@@ -14,7 +15,9 @@
 - 只跟到本插件为止。经零售或平台接口改的表不在这里，看零售与平台自己的清单。
 
 用法：POCKET_DIR=/path/to/pocket python3 backend/scripts/gen-beauty-chain.py [--check]
---check 不写文件：清单与代码对不上、代码用的表在设计 DDL 或迁移里找不到，返回 1；没有代码写的表只提示。
+--check 不写文件，有任何一条「不符」就返回 1。除了清单与代码是否一致，还查：
+C1 每个接口属于某个节点；C2 映射的接口都存在；C3 映射的表都存在；C4 每张表有节点写，或登记成问题；
+C5 应写表与实际写表一致，差异都有问题号；C6 状态值能在代码里找到；C7 场景、流程、节点不断链；C8 每个问题有任务号或写明不做。
 """
 import collections
 import csv
@@ -29,7 +32,11 @@ PLUGIN = ROOT / "backend-plugins/shop-industry-beauty"
 DOCS = ROOT / "docs/technical"
 API_OUT = DOCS / "美业-接口清单.tsv"
 TABLE_OUT = DOCS / "美业-库表清单.tsv"
-MAPPING = DOCS / "美业-节点映射.tsv"        # 整理第 4 步产出；没有时「节点」一列留空
+ALIGN_OUT = DOCS / "美业-对齐明细.tsv"
+MAPPING = DOCS / "美业-节点映射.tsv"        # 人写的「应有」
+SCENES, FLOWS = DOCS / "美业-场景清单.md", DOCS / "美业-节点清单与流程.md"
+ISSUES, TASKS = DOCS / "美业-功能接口库表对齐.md", DOCS / "美业-任务清单.md"
+HOST_APIS = (DOCS / "零售-接口改名对照.tsv", DOCS / "API清单/endpoints.tsv")
 DDL = DOCS / "design/schema/ddl/06-n_industry.sql"
 MIGRATIONS = PLUGIN / "beauty-core/src/main/resources/db/industry/beauty"
 NAMING = ROOT / "known-url-naming.txt"
@@ -40,6 +47,13 @@ JOBS = {
     "ReceptionRecoveryJob": "任务：接待恢复",
     "BeautyStoreSaleRecoveryJob": "任务：建单与收款恢复",
     "BeautyStoreOrderEventConsumer": "事件：零售订单付款、取消、退款",
+}
+EVENTS = {                                   # 零售事件 → 美业处理它的方法
+    "STORE_ORDER_PAID": "onPaid", "STORE_ORDER_CANCELLED": "onCancelled", "STORE_ORDER_REFUNDED": "onRefunded",
+}
+STATES = {                                   # 节点映射「状态」列的对象 → 状态常量在哪个类
+    "预约": "BtyAppointment", "版本": "BtyAppointmentArrangement", "工单": "BtyWorkOrder", "任务": "BtyServiceTask",
+    "步骤": "BtyServiceStep", "送审": "TradeState", "接待操作": "BtyReceptionOperation", "占用": "RsvBooking",
 }
 RETAIL = {"trade", "pricing"}                # spi 下属于零售交易的包，其余算平台
 BEAN = {"getObject", "getIfAvailable", "getIfUnique"}
@@ -335,6 +349,137 @@ def ddl_tables(text):
     return out
 
 
+def rows_of(path):
+    return list(csv.DictReader(path.open(encoding="utf-8"), delimiter="\t")) if path.exists() else []
+
+
+def pairs(text, sep):
+    """「a=b；c=d」→ [(a, b…)]"""
+    return [tuple(x.strip() for x in part.split(sep)) for part in text.split("；") if part.strip()]
+
+
+def align(ix, tr, apis, known_tables):
+    """节点映射（应有）对代码（实际）。返回 (明细行, 不符)"""
+    api = {f"{r[0]} {r[1]}": r for r in apis}
+    host = "\n".join(f.read_text("utf-8") for f in HOST_APIS)
+    plugin = "\n".join(ix.src.values())
+    out, failed, covered = [], [], set()
+    for row in rows_of(MAPPING):
+        node, done = row["节点"], row["状况"] == "已有"
+        noted = {d[0]: d for d in pairs(row["差异"], "=")}
+        used = set()
+
+        def add(check, want, got, ok, verdict="", issue="", node=node, name=row["名称"]):
+            if not ok and not issue:
+                _, verdict, issue = noted.get(check, (check, verdict, ""))
+                used.add(check)
+                if not issue:
+                    failed.append(f"{node} {check}：应有「{want}」，实际「{got}」，没有问题号")
+            out.append([node, name, check, want, got, "一致" if ok else verdict, "" if ok else issue])
+
+        writes, reads, ports, mine = set(), set(), set(), []
+        for trigger in (x.strip() for x in row["接口或触发器"].split("；") if x.strip()):
+            kind, _, name = trigger.partition(" ")
+            if kind in ("零售", "平台"):
+                verb, _, path = name.partition(" ")
+                if not re.search(r"%s\t%s(?:\t|\n)" % (verb, re.escape(path)), host):
+                    failed.append(f"C2 {node} 的 {name} 在零售与平台接口清单里没有")
+                continue
+            if trigger in api:
+                mine.append(api[trigger])
+                covered.add(trigger)
+                r = api[trigger]
+                reads |= set(r[6].split())
+                writes |= set(r[7].split())
+                ports |= set((r[4] + " " + r[5]).split())
+                continue
+            entry = {"事件": ("StoreSaleCheckout", EVENTS.get(name)), "任务": (name, "run")}.get(kind)
+            if not entry or not entry[1] or entry[1] not in ix.methods.get(entry[0], {}):
+                failed.append(f"C2 {node} 的「{trigger}」在代码里没有")
+                continue
+            t, p, _ = tr.trace(*entry)
+            reads |= {k for k, v in t.items() if v == "R"}
+            writes |= {k for k, v in t.items() if v == "W"}
+            ports |= p
+        add("接口", row["接口或触发器"] or "要有", "有" if row["接口或触发器"] else "没有", bool(row["接口或触发器"]), "缺")
+
+        want = set(row["写表"].split())
+        by_way = {t for d in pairs(row["顺带写表"], "=") for t in d[0].split()}
+        for t in (want | by_way | set(row["读表"].split())) - known_tables:
+            failed.append(f"C3 {node} 的表 {t} 在设计 DDL 与迁移里都没有")
+        for t in sorted(by_way - writes):
+            failed.append(f"C5 {node} 登记顺带写 {t}，代码走不到，该删")
+        if want or writes:
+            got = writes - by_way
+            add("写表", " ".join(sorted(want)) or "不写", " ".join(sorted(got)) or "不写", want == got, "缺" if want - got else "多")
+        if done and row["读表"]:
+            need = set(row["读表"].split())
+            add("读表", " ".join(sorted(need)), " ".join(sorted(need & (reads | writes))), need <= reads | writes, "缺")
+        if row["零售接口"]:
+            need = row["零售接口"].removeprefix("平台 ")
+            add("零售或平台接口", need, need if need in ports else "没调", need in ports, "缺")
+        if done:
+            for obj, value in (x.split(":") for x in row["状态"].split()):
+                body = ix.cls[STATES[obj]][3]
+                constant = re.search(r'static final String \w+ = "%s"' % value, body)
+                if not constant and not re.search(r"""["']%s["']""" % value, plugin):
+                    failed.append(f"C6 {node} 的状态 {obj} {value} 在代码里没有")
+                add("状态", f"{obj} {value}", "常量" if constant else "字面量", bool(constant), "不符", "Q19")
+        for r in mine:
+            path, mp = f"{r[0]} {r[1]}", r[1].startswith("/mp")
+            if row["端"] != "—" and r[8] != "在调":
+                add("H5" if mp else "端", path, "没有页面在调", False, "未接")
+            if r[9] != "合规":
+                add("命名", "合规", f"{path}：{r[9]}", False, "不符", "Q07")
+        for d in noted.values():
+            if d[0] in used:
+                continue
+            if d[0] in ("写表", "接口") and done and d[1] != "多" or d[0] in ("端", "H5") and d[1] == "未接" and mine:
+                failed.append(f"{node} 登记了「{'='.join(d)}」，代码已经对上，该删")
+            out.append([node, row["名称"], d[0], "见问题", "见问题", d[1], d[2]])
+    failed += [f"C1 {k} 不属于任何节点" for k in api if k not in covered]
+    return out, failed
+
+
+def links(details, tables):
+    """C4、C7、C8：文档之间不断链"""
+    failed = []
+    scene, flow, node = (SCENES.read_text("utf-8"), FLOWS.read_text("utf-8"), rows_of(MAPPING))
+    defined = set(re.findall(r"(?m)^\| (N\d{3}) ", flow))
+    for x in sorted(defined ^ {r["节点"] for r in node}):
+        failed.append(f"C7 {x} 只在{'节点清单' if x in defined else '节点映射'}里有")
+    parts = {m.group(1): m.group(2) for m in re.finditer(r"(?ms)^### (F\d\d) (.*?)(?=^##)", flow)}
+    where = {f: set(re.findall(r"S\d\d", (re.search(r"(?m)^场景：(.*)$", t) or [""])[0])) for f, t in parts.items()}
+    # 功能号也有 F 开头的，只取「流程」那一列
+    scenes = {m.group(1): set(re.findall(r"F\d\d", m.group(0).split("|")[5])) for m in re.finditer(r"(?m)^\| (S\d\d) \|.*$", scene)}
+    for s, fs in scenes.items():
+        for f in fs:
+            if f not in parts:
+                failed.append(f"C7 {s} 的流程 {f} 没有写")
+            elif s not in where[f]:
+                failed.append(f"C7 {s} 归 {f}，{f} 的「场景」里没列")
+    failed += [f"C7 {f} 列了 {s}，场景清单没归到它" for f, ss in where.items() for s in ss if f not in scenes.get(s, ())]
+    inflow = set(re.findall(r"N\d{3}", "".join(parts.values())))
+    failed += [f"C7 流程用了没定义的 {n}" for n in sorted(inflow - defined)]
+    failed += [f"C7 {n} 不在任何流程里" for n in sorted(defined - inflow)]
+
+    text = ISSUES.read_text("utf-8") if ISSUES.exists() else ""
+    issues = {m.group(1): m.group(0) for m in re.finditer(r"(?m)^\| (Q\d\d) \|.*$", text)}
+    tasks = set(re.findall(r"(?m)^\| (\d\.\d+)[ （]", TASKS.read_text("utf-8")))
+    for q, line in issues.items():
+        last = line.rstrip(" |").split("|")[-1]
+        ids = re.findall(r"\b\d\.\d+\b", last)
+        failed += [f"C8 {q} 的任务 {t} 在任务清单里没有" for t in ids if t not in tasks]
+        if not ids and "不做" not in last:
+            failed.append(f"C8 {q} 没有任务号，也没写不做的理由")
+    failed += [f"C8 明细用了 {q}，对齐文档没列" for q in sorted({r[6] for r in details if r[6]} - set(issues))]
+    planned = {t for r in node for t in f"{r['写表']}".split()}
+    for t in (r[1] for r in tables if r[1].startswith(("bty_", "rsv_"))):
+        if t not in planned and t not in "".join(issues.values()):
+            failed.append(f"C4 {t} 没有节点写它，也没登记成问题")
+    return failed
+
+
 def tsv(rows):
     buf = io.StringIO()
     csv.writer(buf, delimiter="\t", lineterminator="\n").writerows(rows)
@@ -366,10 +511,9 @@ def build():
     stray = sorted(p for p in used if p not in known)
 
     nodes = collections.defaultdict(list)
-    if MAPPING.exists():
-        for row in csv.DictReader(MAPPING.open(encoding="utf-8"), delimiter="\t"):
-            for t in re.findall(r"\b(?:bty|rsv|ind)_\w+", f"{row.get('读表', '')} {row.get('写表', '')}"):
-                nodes[t].append(row["节点"])
+    for row in rows_of(MAPPING):
+        for t in f"{row['读表']} {row['写表']}".split():
+            nodes[t].append(row["节点"])
     design = ddl_tables(DDL.read_text("utf-8"))
     migrated = ddl_tables("\n".join(f.read_text("utf-8") for f in sorted(MIGRATIONS.glob("V*.sql"))))
     own = {t for t in {*design, *migrated} if t.startswith(("bty_", "rsv_"))}
@@ -382,13 +526,15 @@ def build():
     # ind_* 由餐饮与美业共用，建表不归美业迁移（V1 头部有说明）
     head_a = ["方法", "路径", "控制器方法", "服务方法", "零售接口", "平台接口", "读表", "写表", "Pocket", "命名"]
     head_t = ["库", "表", "用途", "谁读", "谁写", "节点", "设计DDL", "迁移脚本"]
-    return {API_OUT: tsv([head_a] + apis), TABLE_OUT: tsv([head_t] + tables)}, apis, tables, stray
+    head_d = ["节点", "名称", "检查", "应有", "实际", "判定", "问题"]
+    details, failed = align(ix, tr, apis, set(design) | set(migrated))
+    failed += links(details, tables) + [f"Pocket 在调 {p}，后端没有这个接口" for p in stray]
+    return {API_OUT: tsv([head_a] + apis), TABLE_OUT: tsv([head_t] + tables), ALIGN_OUT: tsv([head_d] + details)}, apis, tables, details, failed
 
 
 def main():
     check = "--check" in sys.argv
-    outputs, apis, tables, stray = build()
-    failed = []
+    outputs, apis, tables, details, failed = build()
     for path, text in outputs.items():
         if check:
             if not path.exists() or path.read_text("utf-8") != text:
@@ -399,8 +545,8 @@ def main():
         gone = [n for n, v in (("设计 DDL", r[6]), ("迁移脚本", r[7])) if v == "没有"]
         if (r[3] or r[4]) and gone:
             failed.append(f"代码用了 {r[1]}，{'、'.join(gone)}里没有")
-    failed += [f"Pocket 在调 {p}，后端没有这个接口" for p in stray]
     print(f"接口 {len(apis)} 个（Pocket 在调 {sum(r[8] == '在调' for r in apis)}，命名不合规 {sum(r[9] != '合规' for r in apis)}）；表 {len(tables)} 张")
+    print("对齐 %d 项：" % len(details) + "，".join(f"{k} {n}" for k, n in collections.Counter(r[5] for r in details).most_common()))
     for r in tables:
         if not r[4]:
             print(f"提示：{r[1]} 没有代码写" + ("，也没有代码读" if not r[3] else ""))
