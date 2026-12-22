@@ -27,6 +27,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /** 工单送审：在一个行业库事务里选定并锁住任务、写下送审行，再由 {@link StoreSaleCheckout} 在事务外建零售门店订单并绑定。 */
 public final class ServiceSubmissionServiceImpl implements ServiceSubmissionService {
@@ -40,6 +41,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
     private final Clock clock;
     private final WorkOrderPreparation preparation;
     private final StoreSaleCheckout storeSaleCheckout;
+    private final PricedCheckout pricedCheckout;
 
     public ServiceSubmissionServiceImpl(
             AppointmentPersistence db,
@@ -51,8 +53,10 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             BeautyMappers.TradeBindingMapper bindings,
             Clock clock,
             WorkOrderPreparation preparation,
-            StoreSaleCheckout storeSaleCheckout) {
+            StoreSaleCheckout storeSaleCheckout,
+            PricedCheckout pricedCheckout) {
         this.storeSaleCheckout = storeSaleCheckout;
+        this.pricedCheckout = pricedCheckout;
         this.db = db;
         this.access = access;
         this.query = query;
@@ -77,7 +81,17 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             long bindingRevision,
             String executionHash,
             String clientLineRef,
-            String sourceLineNo) {}
+            String sourceLineNo) {
+        /** 会改变「卖的是什么」的事实都没变，还能按它建单、绑定；指派技师等改了任务版本不妨碍。 */
+        boolean stillOpen(BtyServiceTask current, String workOrderNo, BeautyMappers.TradeBindingMapper bindings) {
+            return current != null
+                    && workOrderNo.equals(current.getWorkOrderNo())
+                    && qty.compareTo(current.getQty()) == 0
+                    && skuNo.equals(current.getSkuNo())
+                    && current.getBindingRevision() == bindingRevision
+                    && TaskBindingState.open(current, bindings);
+        }
+    }
 
     @Override
     public ServiceSubmissionVO submitForWorkOrder(
@@ -110,6 +124,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             AppointmentPersistence.require(payloadHash.equals(previous.getPayloadHash()));
             return storeSaleCheckout.place(previous, actor);
         }
+        var terms = terms(entity, store, actor, root, req);
         var preparedScope =
                 req.additions().isEmpty()
                         ? null
@@ -197,6 +212,8 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                         selected,
                                         selectionRefs);
                                 locked = orders.selectScopedForUpdate(entity, store, workOrder);
+                                var pricing = terms == null ? null
+                                        : pricedCheckout.freeze(locked, selected, terms, actor, now());
                                 var grouped = new TreeMap<String, List<BtyServiceTask>>();
                                 selected.forEach(
                                         task ->
@@ -241,7 +258,10 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                                 IdempotencyScope.requestHash(
                                                                         task
                                                                                 .getExecutionSnapshot()),
-                                                                ref,
+                                                                // 走试算的一项任务一行：退哪项、做完哪项都按行记
+                                                                pricing == null
+                                                                        ? ref
+                                                                        : task.getTaskNo(),
                                                                 null));
                                             }
                                         });
@@ -260,7 +280,9 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                 current.original().originalScopeRevision(),
                                                 locked.getScopeRevision()),
                                         frozen,
-                                        req.source().counterCustomer());
+                                        req.source().counterCustomer(),
+                                        pricing,
+                                        terms == null ? null : terms.quote());
                             });
         } catch (DuplicateKeyException collision) {
             // REQUIRES_NEW has rolled back before reading the winning permanent endpoint receipt.
@@ -270,6 +292,22 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             }
         }
         return storeSaleCheckout.place(accepted, actor);
+    }
+
+    /** 门店启用了试算就备好买家、价格与带来的试算单；没启用返回 null，此时不能带试算单。必须在事务外调用。 */
+    private PricedCheckout.Terms terms(
+            String entity, String store, String actor, ServiceSubmissionQuery.Root root, SubmitServicesReq req) {
+        var quote = req.source().quote();
+        boolean enabled = pricedCheckout.enabled(entity, store);
+        // 试算单是照当时的工单算的：没启用试算、或这次还要加项的，用不了它
+        AppointmentPersistence.require(quote == null || enabled && req.additions().isEmpty());
+        if (!enabled) return null;
+        var skus = new TreeSet<String>();
+        root.tasks().stream().filter(task -> overlaps(List.of(task.getTaskNo()), req))
+                .forEach(task -> skus.add(task.getSkuNo()));
+        req.additions().forEach(added -> skus.add(added.skuNo()));
+        return pricedCheckout.terms(entity, store, actor, root.order().getWorkOrderNo(), req.expectedRevision(),
+                access.customer(entity, store, req.source().counterCustomer()), skus, quote);
     }
 
     /**
@@ -361,11 +399,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
 
     private void firstBinding(BtyServiceTask task) {
         AppointmentPersistence.require(
-                "PENDING".equals(task.getStatus())
-                        && task.getStartedAt() == null
-                        && task.getDoneQty().signum() == 0
-                        && task.getVoidedQty().signum() == 0
-                        && TaskBindingState.unbound(task, bindings)
+                TaskBindingState.open(task, bindings)
                         && "COUNT".equals(task.getUom())
                         && task.getQty().intValueExact() > 0
                         && task.getQty().intValueExact() <= 10);

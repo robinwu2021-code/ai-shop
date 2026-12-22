@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.entity;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -126,4 +127,18 @@ public class BtyServiceSubmission extends BaseEntity {
     private LocalDateTime tradeObservedAt;
     /** 预约号（{@link Action#APPOINTMENT_PREPAY}）。 */
     private String appointmentNo;
+    /** 零售试算单号（只有按试算建单的送审行有）；重放建单必须带原试算单。 */
+    private String quoteNo;
+    /** 零售试算单的确认摘要。 */
+    private String quoteDigest;
+    /** 试算单到期时刻（UTC）；过期后零售不会再按它建单。 */
+    private LocalDateTime quoteExpiresAt;
+    /** 零售支付组号；有值表示按试算建的单，完工要向零售记履约。 */
+    private String payGroupNo;
+    /** 已向零售记到的累计完成份数；小于已完工份数就要补记。 */
+    private BigDecimal fulfilledQty;
+    /** 最近一次报履约后的零售子单版本；和零售现在的不同就要重报。 */
+    private Long fulfilledVersion;
+    /** 零售订单已完成或已终结的时刻（UTC）；有值就不再记。 */
+    private LocalDateTime fulfilledAt;
 }
