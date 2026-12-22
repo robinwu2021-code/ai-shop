@@ -1,6 +1,6 @@
 // 覆盖范围：优惠券（P-7.1）、活动（P-7.2）、内容位（P-7.3）、会员卡（P-7.4）。
-import type { MerchantCampaign, PlatformSlot, ContentSlot, SlotSaveReq, Coupon, CouponIssue, CouponSaveReq, CouponStatus, IssueTarget, MemberCard, MemberCardStatus, Page } from "@/lib/types";
-import type { CampaignQ, CouponQ, PageQ, SlotQ } from "../query";
+import type { PlatformSlot, ContentSlot, SlotSaveReq, Coupon, CouponIssue, CouponSaveReq, CouponStatus, IssueTarget, MemberCard, MemberCardStatus, Page } from "@/lib/types";
+import type { CouponQ, PageQ, SlotQ } from "../query";
 
 export interface MarketingApi {
   listCoupons(q?: CouponQ): Promise<Page<Coupon>>;
@@ -39,18 +39,6 @@ export interface MarketingApi {
   archiveCoupon(couponNo: string): Promise<Coupon>;
   unarchiveCoupon(couponNo: string): Promise<Coupon>;
 
-  /**
-   * **商家自建的店铺活动**（平台治理视角）。
-   *
-   * 不是平台投放场次 —— 那个对象后端还没有，见 `PlatformSlot` 的说明。
-   */
-  listCampaigns(q?: CampaignQ): Promise<Page<MerchantCampaign>>;
-  /**
-   * 停用 / 启用商家活动（矩阵 §2.3）。**理由必填** —— 停别人的活动要说得出为什么，
-   * 后端把它写进审计。这是平台对商家活动的**全部**能力：看得见、能停，
-   * 不能建也不能改内容，那是商家自己的经营决定。
-   */
-  toggleCampaign(campaignNo: string, running: boolean, reason: string): Promise<MerchantCampaign>;
   /*
    * 这里曾有 saveCampaign（保存平台投放场次 P-7.2）。**2026-08-12 删除**：
    *
@@ -63,8 +51,6 @@ export interface MarketingApi {
    *
    * 一期不做就把它删掉，而不是留在契约里等人以为能用。
    */
-  archiveCampaign(campaignNo: string): Promise<MerchantCampaign>;
-  unarchiveCampaign(campaignNo: string): Promise<MerchantCampaign>;
 
   listContentSlots(q?: SlotQ): Promise<Page<ContentSlot>>;
   /** 上下线开关（P-7.3.5）。 */

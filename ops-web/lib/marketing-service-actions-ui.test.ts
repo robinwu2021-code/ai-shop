@@ -10,7 +10,6 @@ const api = vi.hoisted(() => ({
   listPlatformActivities: vi.fn(), savePlatformActivity: vi.fn(), listEnrollments: vi.fn(), reviewEnrollment: vi.fn(),
   listCoupons: vi.fn(), issueCoupon: vi.fn(), setCouponBudget: vi.fn(), setCouponStatus: vi.fn(),
   listMemberCards: vi.fn(), setMemberCardStatus: vi.fn(),
-  listCampaigns: vi.fn(), toggleCampaign: vi.fn(),
   listTickets: vi.fn(), assignTicket: vi.fn(), addProxyAction: vi.fn(), closeTicket: vi.fn(),
   listPushTasks: vi.fn(), cancelPushTask: vi.fn(),
   listNotifyChannels: vi.fn(), listChannelRegistry: vi.fn(), setChannelEnabled: vi.fn(), getDefaultLang: vi.fn(),
@@ -189,15 +188,24 @@ it("券：发券、改预算、暂停各一个弹窗，内部券号不变", asyn
   await click(top(), "confirm.ok");
   expect(api.setCouponStatus).toHaveBeenCalledExactlyOnceWith("CP1", "PAUSED", "面额有误");
 });
-it("停用商家活动在「更多」里，确认并写理由才提交", async () => {
-  api.listCampaigns.mockResolvedValue(paged({ campaignNo: "CA1", name: "满减", merchantNo: "M1", type: "FULL_CUT", startAt: 0, endAt: 0, goodsNos: [], status: "RUNNING" }));
-  api.toggleCampaign.mockResolvedValue({});
-  await render(h(MerchantCampaignsTab, { c: mk, canEdit: true }));
-  await menu(mk.btnPause);
-  await type(top().querySelector("input")!, "规则有误");
-  expect(api.toggleCampaign).not.toHaveBeenCalled();
-  await click(top(), "confirm.ok");
-  expect(api.toggleCampaign).toHaveBeenCalledExactlyOnceWith("CA1", false, "规则有误");
+it("商家活动读新模型：只有进行中与暂停的能强制停止，原因不足四个字不提交", async () => {
+  api.listOpsPromoActivities.mockResolvedValue([
+    { activityNo: "A1", documentNo: "PT1", name: "满减", entityNo: "M1", entityName: "店", triggerType: "AMOUNT", benefitType: "CUT", scheduleType: "ONE_OFF", quota: null, quotaUsed: 0, audienceCount: 0, flags: [], status: "RUNNING", startAt: 0, endAt: 0, goodsCount: 0, categoryCount: 0 },
+    { activityNo: "A2", documentNo: "PT2", name: "已结束的", entityNo: "M1", entityName: "店", triggerType: "GOODS", benefitType: "PRICE", scheduleType: "ONE_OFF", quota: null, quotaUsed: 0, audienceCount: 0, flags: [], status: "ENDED", startAt: 0, endAt: 0, goodsCount: 2, categoryCount: 0 },
+  ]);
+  api.stopOpsActivity.mockResolvedValue({});
+  await render(h(MerchantCampaignsTab, { c: mk, canStop: true }));
+  expect(host.textContent).toContain(mk.scopeAllGoods);
+  expect(host.textContent).toContain(mk.scopeGoodsCount.replace("{n}", "2"));
+  // 两行里只有进行中的那一行有「更多」：已结束的没有「停」这回事
+  expect(host.querySelectorAll('[aria-label="common.more"]')).toHaveLength(1);
+  await menu(mk.exposureStop);
+  await type(top().querySelector("input")!, "太短");
+  await click(top(), mk.exposureStop);
+  expect(api.stopOpsActivity).not.toHaveBeenCalled();
+  await type(top().querySelector("input")!, "规则写错了");
+  await click(top(), mk.exposureStop);
+  expect(api.stopOpsActivity).toHaveBeenCalledExactlyOnceWith("A1", "规则写错了");
 });
 it("会员卡：详情只读，停售要确认", async () => {
   api.listMemberCards.mockResolvedValue(paged({ cardNo: "K1", name: "金卡", level: 1, priceMonthly: 900, benefits: [{ kind: "FREE_SHIPPING", value: 1 }], holderCount: 3, status: "ACTIVE", updatedAt: "2026-12-01T00:00:00Z", updatedBy: "ops" }));

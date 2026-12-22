@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1297** 个入口：支付 238、零售 680、餐饮 254、服务业 38、库存 45、平台与通用 42。
+共 **1325** 个入口：支付 243、零售 696、餐饮 258、服务业 36、库存 46、平台与通用 46。
 
-## 支付（238）
+## 支付（243）
 
-网关判权：能提前判 120、只要求登录 99、留给入口判 19。构建：默认构建 238。生产：已入网关 179、未部署 59。
+网关判权：能提前判 125、只要求登录 99、留给入口判 19。构建：默认构建 243。生产：已入网关 179、未部署 64。
 
 ### deposit（2）
 
@@ -61,13 +61,14 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/entity/stored-value/financial-permissions` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoredValueSettlementController |
 
-### invoices（19）
+### invoices（20）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/invoices` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceController |
 | POST | `/biz/invoices` | `@perm.canBiz('biz:invoice:issue')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceController |
 | PUT | `/biz/invoices/buyer-preferences` | `@perm.canBiz('biz:invoice:issue')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceController |
+| POST | `/biz/invoices/buyer-preferences/update` | `@perm.canBiz('biz:invoice:issue')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceController |
 | GET | `/biz/invoices/upload-backlog` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceController |
 | GET | `/biz/invoices/{invoiceNo}` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceController |
 | POST | `/biz/invoices/{invoiceNo}/allowances` | `@perm.canBiz('biz:invoice:void')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceController |
@@ -205,7 +206,7 @@
 | POST | `/biz/pay/v2/onboardings/{no}/newebpay-materials` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizPayOnboardingController |
 | GET | `/biz/pay/v2/onboardings/{no}/readiness` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizPayOnboardingController |
 
-### payment（32）
+### payment（35）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -232,6 +233,7 @@
 | GET | `/biz/payment/qr-code` | `@perm.canBiz('mch:pay:qr')` | 能提前判 | 默认构建 | 已入网关 | BizPaymentController |
 | POST | `/biz/payment/qr-code` | `@perm.canBiz('mch:pay:qr')` | 能提前判 | 默认构建 | 已入网关 | BizPaymentController |
 | PUT | `/biz/payment/qr-code/disabled` | `@perm.canBiz('mch:pay:qr')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
+| POST | `/biz/payment/qr-code/disabled/update` | `@perm.canBiz('mch:pay:qr')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
 | GET | `/biz/payment/refund` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizPaymentController |
 | POST | `/biz/payment/refund` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizPaymentController |
 | GET | `/biz/payment/shift-cash` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizOfflineRecordController |
@@ -240,6 +242,8 @@
 | PUT | `/biz/payment/store-method` | `@perm.canBiz('mch:pay:store-method')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
 | GET | `/biz/payment/store-method-preference` | `@perm.canBiz('mch:pay:store-method')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
 | PUT | `/biz/payment/store-method-preference` | `@perm.canBiz('mch:pay:store-method')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
+| POST | `/biz/payment/store-method-preference/update` | `@perm.canBiz('mch:pay:store-method')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
+| POST | `/biz/payment/store-method/update` | `@perm.canBiz('mch:pay:store-method')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
 | POST | `/biz/payment/terminal-profile` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
 
 ### payout-account（2）
@@ -262,12 +266,13 @@
 | GET | `/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizPricingManualAdjustmentController |
 | PUT | `/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizPricingManualAdjustmentController |
 
-### store-orders（5）
+### store-orders（6）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/store-orders/abnormal-payments` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
 | POST | `/biz/store-orders/abnormal-payments/return` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
+| GET | `/biz/store-orders/split-plan` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
 | POST | `/biz/store-orders/split-plans/cancel` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
 | POST | `/biz/store-orders/split-plans/create` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
 | POST | `/biz/store-orders/split-plans/get` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
@@ -342,9 +347,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（680）
+## 零售（696）
 
-网关判权：能提前判 434、只要求登录 175、留给入口判 71。构建：默认构建 612、插件 shop-commerce-integration 68。生产：已入网关 414、未部署 266。
+网关判权：能提前判 442、只要求登录 183、留给入口判 71。构建：默认构建 628、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 285。
 
 ### activities（6）
 
@@ -401,7 +406,7 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/appointment-slots/{slotNo}/close` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizStoreFulfillmentController |
 
-### brand（8）
+### brand（10）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -412,7 +417,9 @@
 | PUT | `/biz/brand/legal-entity` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandController |
 | GET | `/biz/brand/legal-entity-candidates` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandController |
 | GET | `/biz/brand/legal-entity/commands` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandController |
+| POST | `/biz/brand/legal-entity/update` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandController |
 | POST | `/biz/brand/status-changes` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandController |
+| POST | `/biz/brand/update` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandController |
 
 ### brands（2）
 
@@ -428,14 +435,6 @@
 | GET | `/biz/business-types` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizFoundationController |
 | GET | `/biz/business-types/{typeCode}/feature-matrix` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoreFeatureController |
 | GET | `/biz/business-types/{typeCode}/plans` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizFoundationController |
-
-### campaign（3）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/biz/campaign` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizCampaignController |
-| POST | `/biz/campaign` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizCampaignController |
-| POST | `/biz/campaign/{campaignNo}/toggle` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizCampaignController |
 
 ### card-product-bindings（1）
 
@@ -455,7 +454,7 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/category/tree` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizGoodsQueryController |
 
-### chain（26）
+### chain（29）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -471,6 +470,7 @@
 | GET | `/biz/chain/franchise` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainFranchiseController |
 | PATCH | `/biz/chain/franchise` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainFranchiseController |
 | POST | `/biz/chain/franchise-invitations` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainFranchiseController |
+| POST | `/biz/chain/franchise/update` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainFranchiseController |
 | GET | `/biz/chain/hq-roles` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainStoreGroupController |
 | GET | `/biz/chain/overview` | `@perm.memberOfSelectedStore(#store)` | 留给入口判 | 默认构建 | 未部署 | BizChainStoreSideController |
 | GET | `/biz/chain/peer` | `@perm.memberOfSelectedStore(#store)` | 留给入口判 | 默认构建 | 未部署 | BizChainStoreSideController |
@@ -484,7 +484,9 @@
 | POST | `/biz/chain/store-dispatches/apply` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizChainStoreSideController |
 | GET | `/biz/chain/store-groups` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainStoreGroupController |
 | PUT | `/biz/chain/store-groups` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainStoreGroupController |
+| POST | `/biz/chain/store-groups/update` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainStoreGroupController |
 | GET | `/biz/chain/stores` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
+| POST | `/biz/chain/update` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
 
 ### chains（2）
 
@@ -551,11 +553,12 @@
 | GET | `/biz/delivery/rule` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizDashboardController |
 | POST | `/biz/delivery/rule` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizDashboardController |
 
-### devices（2）
+### devices（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | DELETE | `/biz/devices/current` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizDeviceController |
+| POST | `/biz/devices/current/delete` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizDeviceController |
 | POST | `/biz/devices/current/store` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizDeviceController |
 
 ### entities（15）
@@ -734,12 +737,13 @@
 | POST | `/biz/invoice-channel-routes/activations` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
 | GET | `/biz/invoice-channel-routes/activations/check` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
 
-### invoice-setup（15）
+### invoice-setup（17）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/invoice-setup/profile` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | PUT | `/biz/invoice-setup/profile` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
+| POST | `/biz/invoice-setup/profile/update` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | POST | `/biz/invoice-setup/provider-ranges` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | GET | `/biz/invoice-setup/provider-tracks` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | POST | `/biz/invoice-setup/provider-tracks` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
@@ -753,6 +757,7 @@
 | PUT | `/biz/invoice-setup/store-items/{storeItemNo}` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceStoreSetupController |
 | GET | `/biz/invoice-setup/store-settings` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceStoreSetupController |
 | PUT | `/biz/invoice-setup/store-settings` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceStoreSetupController |
+| POST | `/biz/invoice-setup/store-settings/update` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceStoreSetupController |
 
 ### management（12）
 
@@ -810,12 +815,13 @@
 | GET | `/biz/member-segments/{segmentNo}` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 已入网关 | BizMemberController |
 | POST | `/biz/member-segments/{segmentNo}/remove` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 已入网关 | BizMemberController |
 
-### member-settings（2）
+### member-settings（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/member-settings` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 已入网关 | BizMemberController |
 | PUT | `/biz/member-settings` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizMemberController |
+| POST | `/biz/member-settings/update` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizMemberController |
 
 ### member-tags（5）
 
@@ -1015,13 +1021,14 @@
 | GET | `/biz/pricing-manual-adjustments/{no}` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizPricingManualAdjustmentController |
 | POST | `/biz/pricing-manual-adjustments/{no}:quote` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizPricingManualAdjustmentController |
 
-### pricing-tax-settings（3）
+### pricing-tax-settings（4）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/pricing-tax-settings` | `@perm.canBiz('biz:pricing:tax:read')` | 能提前判 | 默认构建 | 已入网关 | BizPricingTaxSettingController |
 | PUT | `/biz/pricing-tax-settings` | `@perm.canBiz('biz:pricing:tax:update')` | 能提前判 | 默认构建 | 已入网关 | BizPricingTaxSettingController |
 | POST | `/biz/pricing-tax-settings/reset` | `@perm.canBiz('biz:pricing:tax:update')` | 能提前判 | 默认构建 | 已入网关 | BizPricingTaxSettingController |
+| POST | `/biz/pricing-tax-settings/update` | `@perm.canBiz('biz:pricing:tax:update')` | 能提前判 | 默认构建 | 未部署 | BizPricingTaxSettingController |
 
 ### print（66）
 
@@ -1200,7 +1207,7 @@
 | POST | `/biz/sku-identity/import` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
 | POST | `/biz/sku-identity/import/plan` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
 
-### space（8）
+### space（9）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1208,6 +1215,7 @@
 | DELETE | `/biz/space/grant` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizManagementController |
 | GET | `/biz/space/grant-command` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizManagementController |
 | GET | `/biz/space/grant-options` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizManagementController |
+| POST | `/biz/space/grant/delete` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizManagementController |
 | POST | `/biz/space/grants` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizManagementController |
 | GET | `/biz/space/recipients` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizManagementController |
 | GET | `/biz/space/resources` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizManagementController |
@@ -1272,7 +1280,7 @@
 | POST | `/biz/staff/{mchAccountNo}/status` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizStaffController |
 | POST | `/biz/staff/{mchAccountNo}/store` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizStaffController |
 
-### store（65）
+### store（68）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1293,9 +1301,11 @@
 | GET | `/biz/store/entity/relink-check` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStoreEntityController |
 | GET | `/biz/store/fulfillment` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 未部署 | BizStoreFulfillmentController |
 | PUT | `/biz/store/fulfillment` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 未部署 | BizStoreFulfillmentController |
+| POST | `/biz/store/fulfillment/update` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 未部署 | BizStoreFulfillmentController |
 | GET | `/biz/store/list` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizMerchantController |
 | GET | `/biz/store/pay-setting` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 未部署 | BizStorePayController |
 | PUT | `/biz/store/pay-setting` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStorePayController |
+| POST | `/biz/store/pay-setting/update` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStorePayController |
 | POST | `/biz/store/payment` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizMerchantController |
 | GET | `/biz/store/photo/preview` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStorePhotoController |
 | GET | `/biz/store/photos` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStorePhotoController |
@@ -1311,6 +1321,7 @@
 | POST | `/biz/store/settings/hours` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizStoreSettingsController |
 | GET | `/biz/store/share-kit` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizDashboardController |
 | PUT | `/biz/store/ship-setting` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStoreShipController |
+| POST | `/biz/store/ship-setting/update` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStoreShipController |
 | POST | `/biz/store/slug` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizMerchantController |
 | GET | `/biz/store/snapshots/beauty-products` | `@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizStoreSyncController |
 | GET | `/biz/store/snapshots/beauty-services` | `@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizStoreSyncController |
@@ -1342,13 +1353,14 @@
 | GET | `/biz/store/{storeNo}/stock-sync` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 | PUT | `/biz/store/{storeNo}/stock-sync` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 
-### store-orders（16）
+### store-orders（17）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/store-orders` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizStoreOrderController |
 | POST | `/biz/store-orders/collections` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizStoreOrderCollectionController |
 | POST | `/biz/store-orders/offline-import` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
+| GET | `/biz/store-orders/refund` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderRefundController |
 | POST | `/biz/store-orders/refunds` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderRefundController |
 | POST | `/biz/store-orders/refunds/get` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderRefundController |
 | POST | `/biz/store-orders/refunds/preview` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderRefundController |
@@ -1422,6 +1434,20 @@
 | GET | `/biz/stores/{storeNo}/pos/access` | `@perm.canBiz('biz:receive')` | 能提前判 | 默认构建 | 已入网关 | CommerceEndController |
 | GET | `/biz/stores/{storeNo}/receivables/{bizNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizReceivableController |
 | GET | `/biz/stores/{storeNo}/subscription` | `@perm.memberOfSelectedStore(#storeNo)` | 留给入口判 | 默认构建 | 已入网关 | BizFoundationController |
+
+### unified-activities（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/unified-activities` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| POST | `/biz/unified-activities` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+
+### unified-activity（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/unified-activity` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
+| POST | `/biz/unified-activity/status/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizVersionedActivityController |
 
 ### x/commerce/account-operations（4）
 
@@ -1556,9 +1582,9 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（254）
+## 餐饮（258）
 
-网关判权：能提前判 254。构建：插件 shop-industry-food 254。生产：未部署 254。
+网关判权：能提前判 258。构建：插件 shop-industry-food 258。生产：未部署 258。
 
 ### x/food/batch（9）
 
@@ -1579,7 +1605,7 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/food/batches/{batchNo}` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOrderBatchController |
-| POST | `/biz/x/food/batches/{batchNo}/business-returns` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessReturnController |
+| POST | `/biz/x/food/batches/{batchNo}/business-returns` | `@perm.canAnyBiz('biz:aftersale','biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessReturnController |
 | GET | `/biz/x/food/batches/{batchNo}/custody-receipts` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningHandoverController |
 | POST | `/biz/x/food/batches/{batchNo}:handover` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningHandoverController |
 
@@ -1913,6 +1939,13 @@
 | POST | `/biz/x/food/reservations/{reservationNo}:change` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizReservationController |
 | POST | `/biz/x/food/reservations/{reservationNo}:no-show` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizReservationController |
 
+### x/food/return（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/food/return/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessReturnController |
+| POST | `/biz/x/food/return/reject` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessReturnController |
+
 ### x/food/returns（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -1932,11 +1965,13 @@
 | POST | `/biz/x/food/service-entitlements/grant` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizServiceEntitlementController |
 | POST | `/biz/x/food/service-entitlements/list` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizServiceEntitlementController |
 
-### x/food/session（1）
+### x/food/session（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/food/session/authorize` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableTokenController |
+| POST | `/biz/x/food/session/reject` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableTokenController |
+| POST | `/biz/x/food/session/waiting/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableTokenController |
 
 ### x/food/settlements（1）
 
@@ -1956,7 +1991,7 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/food/store-policy/create` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStoreOperationPolicyController |
-| POST | `/biz/x/food/store-policy/get` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStoreOperationPolicyController |
+| POST | `/biz/x/food/store-policy/get` | `@perm.canAnyBiz('biz:store','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStoreOperationPolicyController |
 
 ### x/food/stores（47）
 
@@ -1970,7 +2005,7 @@
 | POST | `/biz/x/food/stores/{storeNo}/bundles/{configNo}:publish` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizConfigRevisionController |
 | PUT | `/biz/x/food/stores/{storeNo}/calendar/{localDate}` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizServiceCalendarController |
 | POST | `/biz/x/food/stores/{storeNo}/carts` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCartController |
-| GET | `/biz/x/food/stores/{storeNo}/catalog` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCatalogController |
+| GET | `/biz/x/food/stores/{storeNo}/catalog` | `@perm.canAnyBiz('biz:goods','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCatalogController |
 | GET | `/biz/x/food/stores/{storeNo}/checks` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 | POST | `/biz/x/food/stores/{storeNo}/checks` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 | GET | `/biz/x/food/stores/{storeNo}/dishes` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDishController |
@@ -1989,7 +2024,7 @@
 | POST | `/biz/x/food/stores/{storeNo}/option-groups` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOptionGroupController |
 | GET | `/biz/x/food/stores/{storeNo}/option-groups/{configNo}` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOptionGroupController |
 | POST | `/biz/x/food/stores/{storeNo}/option-groups/{configNo}:publish` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizConfigRevisionController |
-| GET | `/biz/x/food/stores/{storeNo}/policy` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStoreOperationPolicyController |
+| GET | `/biz/x/food/stores/{storeNo}/policy` | `@perm.canAnyBiz('biz:store','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStoreOperationPolicyController |
 | GET | `/biz/x/food/stores/{storeNo}/production-consumptions` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizProductionConsumptionController |
 | GET | `/biz/x/food/stores/{storeNo}/production-pending` | `@perm.canBiz('biz:stock')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizProductionConsumptionController |
 | POST | `/biz/x/food/stores/{storeNo}/quotes` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningPricingController |
@@ -1997,13 +2032,13 @@
 | POST | `/biz/x/food/stores/{storeNo}/recipes` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizRecipeController |
 | GET | `/biz/x/food/stores/{storeNo}/reservations` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizReservationController |
 | POST | `/biz/x/food/stores/{storeNo}/reservations` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizReservationController |
-| GET | `/biz/x/food/stores/{storeNo}/sales-restrictions` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizSalesRestrictionController |
+| GET | `/biz/x/food/stores/{storeNo}/sales-restrictions` | `@perm.canAnyBiz('biz:goods','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizSalesRestrictionController |
 | POST | `/biz/x/food/stores/{storeNo}/sales-restrictions` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizSalesRestrictionController |
 | GET | `/biz/x/food/stores/{storeNo}/sku-routes/{skuNo}` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStationController |
 | PUT | `/biz/x/food/stores/{storeNo}/sku-routes/{skuNo}` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStationController |
-| GET | `/biz/x/food/stores/{storeNo}/stations` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStationController |
+| GET | `/biz/x/food/stores/{storeNo}/stations` | `@perm.canAnyBiz('biz:goods','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStationController |
 | POST | `/biz/x/food/stores/{storeNo}/stations` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStationController |
-| GET | `/biz/x/food/stores/{storeNo}/stations/{configNo}` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStationController |
+| GET | `/biz/x/food/stores/{storeNo}/stations/{configNo}` | `@perm.canAnyBiz('biz:goods','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStationController |
 | PUT | `/biz/x/food/stores/{storeNo}/stations/{configNo}` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizStationController |
 | POST | `/biz/x/food/stores/{storeNo}/stations/{configNo}:publish` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizConfigRevisionController |
 | GET | `/biz/x/food/stores/{storeNo}/table-areas` | `@perm.canAnyBiz('biz:store','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableAreaController |
@@ -2059,9 +2094,9 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（38）
+## 服务业（36）
 
-网关判权：只要求登录 33、能提前判 5。构建：插件 shop-industry-beauty 38。生产：未部署 38。
+网关判权：只要求登录 31、能提前判 5。构建：插件 shop-industry-beauty 36。生产：未部署 36。
 
 ### x/beauty/appointment（6）
 
@@ -2144,12 +2179,11 @@
 | GET | `/biz/x/beauty/service-definitions` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizServiceDefinitionController |
 | POST | `/biz/x/beauty/service-definitions/versions` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizServiceDefinitionController |
 
-### x/beauty/service-submission（2）
+### x/beauty/service-submission（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/service-submission` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
-| POST | `/biz/x/beauty/service-submission/recovery-requests` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
 
 ### x/beauty/store-policies（2）
 
@@ -2170,7 +2204,7 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/walk-ins` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizReceptionController |
 
-### x/beauty/work-order（10）
+### x/beauty/work-order（9）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -2182,7 +2216,6 @@
 | POST | `/biz/x/beauty/work-order/step-completions` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/task-completions` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/task-pauses` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
-| POST | `/biz/x/beauty/work-order/task-preparations` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | POST | `/biz/x/beauty/work-order/task-starts` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 
 ### x/beauty/work-orders（1）
@@ -2191,11 +2224,11 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/work-orders` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 
-## 库存（45）
+## 库存（46）
 
-网关判权：能提前判 44、留给入口判 1。构建：默认构建 45。生产：已入网关 45。
+网关判权：能提前判 45、留给入口判 1。构建：默认构建 46。生产：已入网关 45、未部署 1。
 
-### inventory（44）
+### inventory（45）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -2233,6 +2266,7 @@
 | GET | `/biz/inventory/report/monthly` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 已入网关 | BizStockReportController |
 | GET | `/biz/inventory/report/ranking` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 已入网关 | BizStockReportController |
 | PUT | `/biz/inventory/safety-stock` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockController |
+| POST | `/biz/inventory/safety-stock/update` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 未部署 | BizStockController |
 | GET | `/biz/inventory/summary` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockController |
 | GET | `/biz/inventory/suppliers` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizSupplierController |
 | POST | `/biz/inventory/suppliers` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizSupplierController |
@@ -2250,9 +2284,9 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/{subOrderNo}/inventory-trace` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOrderInventoryTraceController |
 
-## 平台与通用（42）
+## 平台与通用（46）
 
-网关判权：只要求登录 18、留给入口判 12、公开 10、能提前判 2。构建：默认构建 42。生产：已入网关 29、未部署 13。
+网关判权：只要求登录 22、留给入口判 12、公开 10、能提前判 2。构建：默认构建 46。生产：已入网关 29、未部署 17。
 
 ### auth（31）
 
@@ -2297,16 +2331,20 @@
 | GET | `/biz/dashboard/stats` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 已入网关 | BizDashboardController |
 | GET | `/biz/dashboard/todo` | `@perm.canAnyBiz('biz:order:view','biz:receive','biz:verify','biz:ship','biz:aftersale','biz:review','biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizDashboardController |
 
-### notify（6）
+### notify（10）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | PUT | `/biz/notify/email` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
+| POST | `/biz/notify/email/update` | 登录即可 | 只要求登录 | 默认构建 | 未部署 | BizNotifySettingController |
 | GET | `/biz/notify/setting` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
 | PUT | `/biz/notify/setting` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
+| POST | `/biz/notify/setting/update` | 登录即可 | 只要求登录 | 默认构建 | 未部署 | BizNotifySettingController |
 | PUT | `/biz/notify/sms-phones` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
+| POST | `/biz/notify/sms-phones/update` | 登录即可 | 只要求登录 | 默认构建 | 未部署 | BizNotifySettingController |
 | PUT | `/biz/notify/wecom` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
 | POST | `/biz/notify/wecom/test` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
+| POST | `/biz/notify/wecom/update` | 登录即可 | 只要求登录 | 默认构建 | 未部署 | BizNotifySettingController |
 
 ### roles（2）
 

@@ -2,7 +2,7 @@ package ai.neargo.shop.marketing.coupon.dto;
 
 /**
  * 建券 / 改券入参（{@code POST /ops/coupons}）。只建平台券——{@code funder} 不开放，
- * 商家券走既有的活动同步（{@code CampaignServiceImpl.syncCoupon}），两条路不重合。
+ * 商家券由商家在自己的券里建，两条路不重合。
  *
  * @param couponNo         为空新建，非空编辑
  * @param type             {@code FULL_CUT} / {@code DISCOUNT}。NEWCOMER/TARGETED

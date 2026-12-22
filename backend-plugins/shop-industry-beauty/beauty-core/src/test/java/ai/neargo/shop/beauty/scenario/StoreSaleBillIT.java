@@ -17,6 +17,7 @@ import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 
@@ -51,6 +52,7 @@ class StoreSaleBillIT extends SourceFixture {
     ApplicationContextRunner business() {
         return super.business()
                 .withBean(IndustryStoreOrderPort.class, this::storeOrders)
+                .withBean(PricingCheckoutPort.class, SourceFixture::pricingDisabled)
                 .withBean(ServiceProductFactsPort.class, () -> (entity, store, sku) ->
                         new ServiceProductFactsPort.Fact(entity, store, sku, "G", 1000, 17, 7L, 0L))
                 .withBean(MerchantQueryPort.class, () -> (MerchantQueryPort) Proxy.newProxyInstance(

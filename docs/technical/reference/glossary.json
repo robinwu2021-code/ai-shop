@@ -32927,48 +32927,6 @@
           "ar": null
         },
         {
-          "key": "merchantCampaignStatus.ENDED",
-          "zh-CN": "已结束",
-          "en": "Ended",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignStatus.PAUSED",
-          "zh-CN": "已停用",
-          "en": "Paused",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignStatus.RUNNING",
-          "zh-CN": "进行中",
-          "en": "Running",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.BUY_GIFT",
-          "zh-CN": "买赠",
-          "en": "Buy & gift",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.COUPON",
-          "zh-CN": "发券",
-          "en": "Coupon",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.FLASH",
-          "zh-CN": "限时特价",
-          "en": "Flash price",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.FULL_CUT",
-          "zh-CN": "满减",
-          "en": "Spend & save",
-          "ar": null
-        },
-        {
           "key": "merchantStatus.ACTIVE",
           "zh-CN": "正常经营",
           "en": "Active",
@@ -33098,6 +33056,108 @@
           "key": "nav.switchSystem",
           "zh-CN": "切换系统",
           "en": "Switch system",
+          "ar": null
+        },
+        {
+          "key": "opsActivitySchedule.ALWAYS_ON",
+          "zh-CN": "长期",
+          "en": "Always on",
+          "ar": null
+        },
+        {
+          "key": "opsActivitySchedule.ONE_OFF",
+          "zh-CN": "短期",
+          "en": "One-off",
+          "ar": null
+        },
+        {
+          "key": "opsActivitySchedule.RECURRING",
+          "zh-CN": "周期",
+          "en": "Recurring",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.DRAFT",
+          "zh-CN": "草稿",
+          "en": "Draft",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.ENDED",
+          "zh-CN": "已结束",
+          "en": "Ended",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.PAUSED",
+          "zh-CN": "已暂停",
+          "en": "Paused",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.RUNNING",
+          "zh-CN": "进行中",
+          "en": "Running",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.BUY_GIFT",
+          "zh-CN": "买赠",
+          "en": "Buy & gift",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.COMBO",
+          "zh-CN": "组合优惠",
+          "en": "Bundle deal",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.COUPON",
+          "zh-CN": "发券",
+          "en": "Coupon",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.CUTOFF",
+          "zh-CN": "截单预售",
+          "en": "Pre-order cutoff",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.DIRECT_CUT",
+          "zh-CN": "直减",
+          "en": "Instant discount",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.FISSION",
+          "zh-CN": "裂变",
+          "en": "Referral",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.FLASH",
+          "zh-CN": "限时特价",
+          "en": "Flash price",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.FULL_CUT",
+          "zh-CN": "满减",
+          "en": "Spend & save",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.GROUP",
+          "zh-CN": "团购",
+          "en": "Group buy",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.QTY_CUT",
+          "zh-CN": "满件减",
+          "en": "Buy more, save",
           "ar": null
         },
         {
@@ -34231,6 +34291,12 @@
           "zh-CN": "门店寄件信息不全：请在店铺设置里填好门店地址，并确认店主账号绑定了手机号",
           "en": "Store sender details are incomplete: set the store address in shop settings and make sure the owner account has a phone number",
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
+        },
+        {
+          "key": "err.food.return_pending",
+          "zh-CN": "这桌还有退菜没审完，请先批准或驳回，再结账。",
+          "en": "This table still has returns waiting for review. Approve or reject them before checking out.",
+          "ar": "لا تزال هناك طلبات إرجاع أطباق بانتظار المراجعة لهذه الطاولة. وافق عليها أو ارفضها قبل إغلاق الحساب."
         },
         {
           "key": "err.forbidden",
@@ -37420,13 +37486,6 @@
       "zh": "退款义务：一次售后要退的各项——现金、券、积分、库存，各自执行、各自重试 表 ord_refund_obligation（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_shipment",
-      "class": "OrdShipment",
-      "zh": "发货单（交易域，订单服务 2.0）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.order.entity"
     },
     {
       "table": "ord_split_plan",
@@ -40631,13 +40690,6 @@
         "module": "shop-base"
       },
       {
-        "host": "ExecutionStockRetentionPreparationObservation",
-        "name": "SCHEMA",
-        "value": "EXECUTION_STOCK_PREPARATION_OBSERVATION_V1",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "host": "Payment",
         "name": "NOT_FOUND",
         "value": "NOT_FOUND",
@@ -40711,20 +40763,6 @@
         "host": "RetailChannelFulfillmentSealed",
         "name": "TYPE",
         "value": "RETAIL_CHANNEL_FULFILLMENT_SEALED",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "ServiceExecutionContract",
-        "name": "SCHEMA",
-        "value": "MANUAL_EXECUTION_V1",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "ServiceExecutionContract",
-        "name": "UOM",
-        "value": "COUNT",
         "zh": "",
         "module": "shop-base"
       },
@@ -44209,6 +44247,13 @@
       },
       {
         "host": "RiskEvent",
+        "name": "KIND_RISK",
+        "value": "RISK",
+        "zh": "风险判定。",
+        "module": "shop-core"
+      },
+      {
+        "host": "RiskEvent",
         "name": "PENDING",
         "value": "PENDING",
         "zh": "",
@@ -44226,6 +44271,13 @@
         "name": "DISMISSED",
         "value": "DISMISSED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "RiskRule",
+        "name": "KIND_RISK",
+        "value": "RISK",
+        "zh": "风险识别规则。",
         "module": "shop-core"
       },
       {
@@ -45142,41 +45194,6 @@
         "host": "OrdRefundExecution",
         "name": "DONE",
         "value": "DONE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdShipment",
-        "name": "CREATED",
-        "value": "CREATED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdShipment",
-        "name": "SHIPPED",
-        "value": "SHIPPED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdShipment",
-        "name": "DELIVERED",
-        "value": "DELIVERED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdShipment",
-        "name": "RECEIVED",
-        "value": "RECEIVED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdShipment",
-        "name": "VOIDED",
-        "value": "VOIDED",
         "zh": "",
         "module": "shop-core"
       },
@@ -47169,15 +47186,6 @@
         "module": "shop-gateway"
       },
       {
-        "name": "Applicability",
-        "values": [
-          "REQUIRED",
-          "NOT_APPLICABLE"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "AssetKind",
         "values": [
           "ORDER_COUPON",
@@ -47416,25 +47424,6 @@
         ],
         "zh": "",
         "module": "commerce"
-      },
-      {
-        "name": "ComponentKind",
-        "values": [
-          "PLATFORM",
-          "INVENTORY"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "ContinuityState",
-        "values": [
-          "READY_UNCHANGED",
-          "PENDING",
-          "SUSPENDED"
-        ],
-        "zh": "",
-        "module": "shop-base"
       },
       {
         "name": "CouponMode",
@@ -48048,7 +48037,8 @@
           "BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE",
           "BEAUTY_SOURCE_CUSTOMER_REQUIRED",
           "BEAUTY_DEPENDENCY_UNAVAILABLE",
-          "BEAUTY_IDENTITY_REQUIRED"
+          "BEAUTY_IDENTITY_REQUIRED",
+          "FOOD_RETURN_PENDING"
         ],
         "zh": "错误码（分段见 docs/api/响应格式规范.md §3，与本枚举的同步有守卫测试锁住）。",
         "module": "shop-base"
@@ -48071,17 +48061,6 @@
           "TAX_FINALIZATION",
           "TAX_PRESENTATION",
           "TAX_HISTORY"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "EvidenceOutcome",
-        "values": [
-          "PROVEN",
-          "PENDING",
-          "UNKNOWN",
-          "UNSUPPORTED"
         ],
         "zh": "",
         "module": "shop-base"
@@ -48196,20 +48175,6 @@
         "module": "shop-base"
       },
       {
-        "name": "GrantState",
-        "values": [
-          "PREPARED",
-          "SUSPEND_REQUESTED",
-          "STARTED",
-          "STARTED_SUSPENDED",
-          "RELEASING",
-          "RELEASED",
-          "FULFILLED"
-        ],
-        "zh": "Durable grant state does not imply actual participation or a successful resource effect.",
-        "module": "shop-base"
-      },
-      {
         "name": "GrantStatus",
         "values": [
           "GRANTED",
@@ -48315,18 +48280,6 @@
           "CHECKOUT"
         ],
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "IntentState",
-        "values": [
-          "FROZEN",
-          "EXECUTION_PENDING",
-          "PREPARED_OBSERVED",
-          "REJECTED",
-          "SUSPEND_REQUESTED"
-        ],
-        "zh": "Pending observation retains the last durable intent rather than granting or releasing it.",
         "module": "shop-base"
       },
       {
@@ -48498,7 +48451,6 @@
         "values": [
           "COUPON",
           "PICKUP",
-          "CAMPAIGN",
           "COMMUNITY",
           "CONTENT_SLOT"
         ],
@@ -48588,16 +48540,6 @@
           "AMOUNT",
           "WAIVER",
           "ROUNDING"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "ManualMethod",
-        "values": [
-          "CASH",
-          "OFFLINE_TRANSFER",
-          "STORE_ORDER"
         ],
         "zh": "",
         "module": "shop-base"
@@ -48743,6 +48685,7 @@
           "RETAIL_REFUND",
           "PAYMENT_CURRENCY",
           "PLATFORM_MALL_CASH_REPORT",
+          "COLLECTING_MERCHANT_MANAGE",
           "REFUND_APPROVAL_OUTCOME"
         ],
         "zh": "near-pay 还没有接口、主应用暂时下线的能力（TDD-主应用对接near-pay-v2 §2.1 ⑤，§1.2–§1.4）。",
@@ -48904,19 +48847,6 @@
           "ACCEPT",
           "DUPLICATE",
           "REJECT"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "Outcome",
-        "values": [
-          "RETAINED",
-          "RELEASED_NO_EFFECT",
-          "PENDING",
-          "UNKNOWN",
-          "UNAVAILABLE",
-          "CONFLICT"
         ],
         "zh": "",
         "module": "shop-base"
@@ -49383,15 +49313,6 @@
         "module": "commerce"
       },
       {
-        "name": "ProofMode",
-        "values": [
-          "NATIVE_CONFIRMATION",
-          "DUAL_MIRROR"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "Provider",
         "values": [
           "EMBEDDED",
@@ -49502,24 +49423,6 @@
           "INSUFFICIENT_APPLICABLE_BALANCE"
         ],
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "Reason",
-        "values": [
-          "SOURCE_UNKNOWN",
-          "SOURCE_SUSPENDED",
-          "SOURCE_REVISION_CONFLICT",
-          "SOURCE_IDENTITY_MISMATCH",
-          "SOURCE_QUANTITY_EXCEEDED",
-          "TASK_CHANGED",
-          "PERMANENT_UNIT_CONFLICT",
-          "RESOURCE_PLAN_REQUIRED",
-          "UNSUPPORTED_TASK_QUANTITY",
-          "RESOURCE_EXECUTION_UNAVAILABLE",
-          "EXECUTION_SCHEMA_UNAVAILABLE"
-        ],
-        "zh": "Internal bounded causes use existing transport error codes at their eventual adapters.",
         "module": "shop-base"
       },
       {
@@ -49642,15 +49545,6 @@
         "module": "invoice"
       },
       {
-        "name": "RetentionState",
-        "values": [
-          "RETAINED",
-          "RELEASED_NO_EFFECT"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "ReturnQuality",
         "values": [
           "SALEABLE",
@@ -49751,15 +49645,6 @@
         "module": "shop-base"
       },
       {
-        "name": "SealState",
-        "values": [
-          "NEVER_ACCEPTED_SEALED",
-          "CANCELLED_BEFORE_EFFECT"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "SecretFormat",
         "values": [
           "ALNUM_32",
@@ -49779,31 +49664,6 @@
         ],
         "zh": "命名空间：每个域一套主密钥，进程只能解本域（表结构说明 §3.0）。",
         "module": "secret"
-      },
-      {
-        "name": "ShipmentEvent",
-        "values": [
-          "CREATE",
-          "PICKED_UP",
-          "SIGNED",
-          "RECEIPT_CONFIRMED",
-          "CORRECT_WAYBILL",
-          "CANCEL"
-        ],
-        "zh": "发货单事件（完整方案 §4 H1–H6）。",
-        "module": "shop-core"
-      },
-      {
-        "name": "ShipmentStatus",
-        "values": [
-          "CREATED",
-          "SHIPPED",
-          "DELIVERED",
-          "RECEIVED",
-          "VOIDED"
-        ],
-        "zh": "发货单（ord_shipment）状态。",
-        "module": "shop-core"
       },
       {
         "name": "SimulationFixtureCode",
@@ -49893,14 +49753,6 @@
           "TEMPLATE",
           "INSTANCE",
           "USAGE"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "SourceKind",
-        "values": [
-          "STORE_ORDER"
         ],
         "zh": "",
         "module": "shop-base"
@@ -50066,6 +49918,16 @@
           "EXPIRED"
         ],
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "name": "State",
+        "values": [
+          "OPEN",
+          "APPLIED",
+          "VOID"
+        ],
+        "zh": "份数还没记到行上、已经记上了、没退成又被后一次取代",
         "module": "shop-core"
       },
       {
@@ -50400,17 +50262,6 @@
         ],
         "zh": "这一轮是怎么被触发的。",
         "module": "job"
-      },
-      {
-        "name": "UnitState",
-        "values": [
-          "BOUND",
-          "RESERVED",
-          "PERFORMED",
-          "VOIDED"
-        ],
-        "zh": "",
-        "module": "shop-base"
       },
       {
         "name": "Usage",
@@ -52032,17 +51883,6 @@
         "zh": "入驻申请的审核状态。"
       },
       {
-        "name": "MerchantCampaignType",
-        "client": "ops-web",
-        "values": [
-          "COUPON",
-          "FULL_CUT",
-          "FLASH",
-          "BUY_GIFT"
-        ],
-        "zh": "商家能建的活动类型。"
-      },
-      {
         "name": "MerchantChainStuck",
         "client": "ops-web",
         "values": [
@@ -52268,6 +52108,23 @@
           "FROZEN"
         ],
         "zh": "进件（收款开户）状态：占位 / 审核中 / 已开通 / 被拒 / 冻结。"
+      },
+      {
+        "name": "OpsActivityType",
+        "client": "ops-web",
+        "values": [
+          "FULL_CUT",
+          "QTY_CUT",
+          "DIRECT_CUT",
+          "FLASH",
+          "BUY_GIFT",
+          "COUPON",
+          "GROUP",
+          "CUTOFF",
+          "COMBO",
+          "FISSION"
+        ],
+        "zh": "运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4）。"
       },
       {
         "name": "OpsApiKeyAccess",
@@ -57002,14 +56859,6 @@
       "module": "shop-base"
     },
     {
-      "host": "ServiceExecutionContract",
-      "name": "QUANTITY",
-      "type": "int",
-      "value": "1",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
       "host": "AccountStatus",
       "name": "USABLE",
       "type": "List<String>",
@@ -60186,22 +60035,6 @@
       "module": "shop-core"
     },
     {
-      "host": "ShipmentMachine",
-      "name": "MACHINE",
-      "type": "StateMachine<ShipmentStatus, ShipmentEvent, ShipmentContext>",
-      "value": "StateMachine.<ShipmentStatus, ShipmentEvent, ShipmentContext>builder(\"shipment\") // H1 建发货单（录运单号） .create().on(CREATE).by(MERCHANT).when(AUTHORIZED, WAYBILL_VALID, WAYBILL_FREE).to(CREATED) .emit(\"ShipmentCreated\").add() // H2 揽收（轨迹） .from(CREATED).on(PICKED_UP).by(CHANNEL).to(SHIPPED).emit(\"ShipmentPickedUp\").add() // H3 承运商签收（轨迹） .from(SHIPPED).on(SIGNED).by(CHANNEL).to(DELIVERED).emit(\"ShipmentSigned\").add() // Actual merchant dispatch can be confirmed before a carrier pickup callback arrives. .from(CREATED).on(RECEIPT_CONFIRMED).by(BUYER, SYSTEM).when(AUTHORIZED, DISPATCHED).to(RECEIVED) .emit(\"ShipmentReceived\").add() // H4 买家确认 / 自动确认收货 .from(SHIPPED, DELIVERED).on(RECEIPT_CONFIRMED).by(BUYER, SYSTEM).to(RECEIVED) .emit(\"ShipmentReceived\").add() // H5 改单号：旧单作废（新号先过与建单相同的守卫） // A wrongly reused number can arrive already signed",
-      "zh": "",
-      "module": "shop-core"
-    },
-    {
-      "host": "ShipmentMachine",
-      "name": "TERMINALS",
-      "type": "Set<ShipmentStatus>",
-      "value": "Set.of(RECEIVED, VOIDED)",
-      "zh": "",
-      "module": "shop-core"
-    },
-    {
       "host": "AfterSaleRules",
       "name": "QUALITY_REASONS",
       "type": "List<String>",
@@ -60366,23 +60199,31 @@
       "name": "COLLECTABLE",
       "type": "String",
       "value": "\"(admission_kind = 'STORE_SALE' OR (admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))\"",
-      "zh": "SQL 片段：能查收款明细、能走统一退款的单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，只供历史单读取与退款）。",
+      "zh": "SQL 片段：零售自己的门店订单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，只供历史单读取与退款）。",
       "module": "shop-core"
     },
     {
       "host": "StoreOrderGate",
-      "name": "FOOD_PREPAY",
+      "name": "INDUSTRY_PREPAY",
       "type": "String",
-      "value": "\"(caller = 'FOOD' AND admission_kind = 'LEGACY_FUNDED' AND order_kind = 'NORMAL')\"",
-      "zh": "餐饮先付单（餐饮点餐 M9 步骤 7c）：行业端口建的、待在线付的餐饮单。",
+      "value": "\"(caller IN ('\" + String.join(\"','\", StoreOrderIndustryPolicy.callers()) + \"') AND admission_kind = 'LEGACY_FUNDED' AND order_kind = 'NORMAL')\"",
+      "zh": "行业先付单（餐饮点餐 M9 步骤 7c。",
       "module": "shop-core"
     },
     {
       "host": "StoreOrderGate",
       "name": "ATTACHABLE",
       "type": "String",
-      "value": "\"(\" + COLLECTABLE + \" OR \" + FOOD_PREPAY + \")\"",
-      "zh": "到账能挂上去的单（入帐、收款对帐）：门店零售单、餐饮先付单，加旧人工收款单 —— 停收之前出的码还可能到账，钱不能丢",
+      "value": "\"(\" + COLLECTABLE + \" OR \" + INDUSTRY_PREPAY + \")\"",
+      "zh": "到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单，加旧人工收款单 —— 停收之前出的码还可能到账，钱不能丢",
+      "module": "shop-core"
+    },
+    {
+      "host": "StoreOrderGate",
+      "name": "REFUNDABLE",
+      "type": "String",
+      "value": "\"(\" + COLLECTABLE + \" OR (\" + INDUSTRY_PREPAY + \" AND fulfillment = '\" + Fulfillments.STORE_VERIFY + \"'))\"",
+      "zh": "能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单。",
       "module": "shop-core"
     },
     {
@@ -61331,6 +61172,14 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "LOGISTICS",
+      "type": "String",
+      "value": "\"logistics\"",
+      "zh": "服务库上的物流模块（ai.neargo.shop.logistics）：运单、轨迹、承运商编码 （TDD-订单售后与收款商户读对库）。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MEMBER_MARKETING_BINDING",
       "type": "String",
       "value": "\"shop.modules.member-marketing.datasource\"",
@@ -61635,9 +61484,33 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "LOGISTICS_TX_MANAGER",
+      "type": "String",
+      "value": "\"logisticsTxManager\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "LOGISTICS_DATA_SOURCE",
+      "type": "String",
+      "value": "\"logisticsDataSource\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "LOGISTICS_SQL_SESSION_FACTORY",
+      "type": "String",
+      "value": "\"logisticsSqlSessionFactory\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MODULES",
       "type": "List<String>",
-      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB)",
+      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB, LOGISTICS)",
       "zh": "守卫测试也读这份清单。",
       "module": "shop-store-mybatis"
     },
@@ -61670,6 +61543,14 @@
       "name": "COMMON_JDBC_TEMPLATE",
       "type": "String",
       "value": "\"commonJdbcTemplate\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "PlatformJdbcConfiguration",
+      "name": "LOGISTICS_JDBC_TEMPLATE",
+      "type": "String",
+      "value": "\"logisticsJdbcTemplate\"",
       "zh": "",
       "module": "shop-store-mybatis"
     },

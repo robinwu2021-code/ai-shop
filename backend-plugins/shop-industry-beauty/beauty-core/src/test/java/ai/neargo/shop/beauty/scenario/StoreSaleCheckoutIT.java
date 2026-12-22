@@ -684,6 +684,28 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
         });
     }
 
+    /** 选了线上付却一直没付：不自动取消预约，也不取消订单；到店在柜台收同一张单（12-21 用户定） */
+    @Test
+    void onlineAppointmentLeftUnpaidIsNeverCancelledAutomatically() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String submission = sql.queryForObject(
+                    "SELECT submission_no FROM bty_service_submission WHERE store_order_no='SO1'", String.class);
+            for (int round = 0; round < 3; round++) {
+                observedAgo(submission, java.time.Duration.ofDays(2));
+                runRecoveryJob(context);
+            }
+            assertThat(cancels).isEmpty();
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.AWAITING_PAYMENT);
+            assertThat(sql.queryForObject("SELECT status FROM bty_appointment WHERE appointment_no=?", String.class,
+                    booked.appointmentNo())).isEqualTo("CONFIRMED");
+
+            arrive(context, booked.appointmentNo());
+            assertThat(creates).hasSize(1);
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding WHERE source_no='SO1'")).isOne();
+        });
+    }
+
     @Test
     void unpaidItemChangeReplacesOrder() {
         business().run(context -> {

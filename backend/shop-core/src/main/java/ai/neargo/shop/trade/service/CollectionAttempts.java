@@ -24,8 +24,25 @@ public interface CollectionAttempts {
      *
      * @param attemptNo 即 near-pay 的 outOrderNo（SOC…，同一请求键同一个号）
      */
+    default Begun begin(String entityNo, String storeNo, String storeOrderNo, String presentAs, String attemptNo,
+                long amountMinor, String currency, Instant expireAt, String operatorNo) {
+        return begin(entityNo, storeNo, storeOrderNo, presentAs, attemptNo, amountMinor, currency, expireAt, operatorNo,
+                null);
+    }
+
+    /**
+     * 同上，{@code shareNo} 是分帐时收的那一份（空 = 整单剩余）：锁内核对金额等于这一份还没收的。只替下收同一份的旧码；
+     * 别的份额（或整单）还在收时抛 {@code STORE_ORDER_COLLECTION_IN_PROGRESS}，不作废别人的码。同一个号换了份额抛 {@code CONFLICT}。
+     */
     Begun begin(String entityNo, String storeNo, String storeOrderNo, String presentAs, String attemptNo,
-                long amountMinor, String currency, Instant expireAt, String operatorNo);
+                long amountMinor, String currency, Instant expireAt, String operatorNo, String shareNo);
+
+    /** 已收成的一笔 */
+    record Collected(String payOrderNo, long amountMinor, String currency, String entry, Instant expireAt) {
+    }
+
+    /** 按份收款的请求重送：这个号已经收成就回那一笔（没收成为空）；这个号收的不是这一份抛 {@code CONFLICT} */
+    java.util.Optional<Collected> collected(String attemptNo, String storeOrderNo, String shareNo);
 
     /** near-pay 建成：PENDING，记支付单号与过期时间 */
     void created(String attemptNo, String payOrderNo, Instant expireAt);
@@ -42,6 +59,12 @@ public interface CollectionAttempts {
      * @return {@code true} 已没有占着子单的收款码 / 链接；{@code false} 顾客可能正在付款、或已付还没入账，调用方不能继续
      */
     boolean revokeActive(String storeNo, String storeOrderNo, String operatorNo);
+
+    /**
+     * 收这一份（{@code shareNo} 为空 = 整单剩余）之前撤回待付的收款码 / 付款链接：同 {@link #revokeActive}，但分帐时
+     * 待付的那笔收的是别的份额就不撤，返回 {@code false}。
+     */
+    boolean revokeFor(String storeNo, String storeOrderNo, String shareNo, String operatorNo);
 
     /** 店员撤回这一笔（与 {@link #revokeActive} 同一套作废）；撤不了抛 {@code STORE_ORDER_COLLECTION_IN_PROGRESS} */
     void cancel(String attemptNo, String operatorNo);

@@ -43,7 +43,6 @@ import type {
   BatchPurchaseLine,
   BatchTagResult,
   BizScope,
-  CampaignDraft,
   Carrier,
   Category,
   CertRecognition,
@@ -80,7 +79,6 @@ import type {
   InvModeChange,
   LoginReq,
   MarketId,
-  MarketingCampaign,
   MarketingSummary,
   MasterData,
   Member,
@@ -1827,12 +1825,6 @@ export interface MerchantApi extends SalesInvoiceApi,ManagementApi,IssuerApi,Sto
    * 裁决在平台端（P-13.1），这里只负责把单送进去。
    */
   mAppealReview(reviewNo: string, reason: string, images?: string[]): Promise<Review>;
-
-  // ---- 营销（B-11.8）
-  mCampaignList(): Promise<MarketingCampaign[]>;
-  mSaveCampaign(payload: CampaignDraft): Promise<MarketingCampaign>;
-  /** 启停。**只允许 RUNNING ↔ PAUSED** —— 已结束的活动不可复活，否则时段与预算全乱 */
-  mToggleCampaign(campaignNo: string, running: boolean): Promise<MarketingCampaign>;
 
   // ---- 客户与复购（B-11.2.8）
   mCustomers(): Promise<MerchantCustomer[]>;

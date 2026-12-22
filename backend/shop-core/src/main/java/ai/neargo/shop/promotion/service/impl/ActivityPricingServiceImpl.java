@@ -6,20 +6,11 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.entity.PmtActivity;
-import ai.neargo.shop.promotion.entity.PmtActivityVersion;
 import ai.neargo.shop.promotion.entity.PmtActivityRule;
 import ai.neargo.shop.promotion.entity.PmtEnrollment;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
-import ai.neargo.shop.promotion.mapper.PmtActivityVersionMapper;
-import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
-import ai.neargo.shop.promotion.policy.ActivityRuleValidator;
-import ai.neargo.shop.spi.marketing.CounterCampaignContract;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.core.StreamReadFeature;
 import java.time.Instant;
-import java.time.LocalTime;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.entity.PmtApply;
@@ -39,13 +30,9 @@ import org.springframework.transaction.annotation.Propagation;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.apache.ibatis.session.SqlSessionFactory;
-import org.mybatis.spring.SqlSessionUtils;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -56,14 +43,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
-import javax.sql.DataSource;
 
 @Service
 public class ActivityPricingServiceImpl implements ActivityPricingService {
-
-    @Autowired
-    @Qualifier("sqlSessionFactory")
-    private SqlSessionFactory counterSessions;
 
     @Autowired private MerchantQueryPort posMerchants;
     @Autowired private MarketPort posMarkets;
@@ -140,7 +122,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             off = combo == null || combo.points() != 0 ? 0 : combo.off();
         } else throw posUnavailable();
         if (expectedMinor != off) throw posUnavailable();
-        String snapshot = counterJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
+        String snapshot = snapshotJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
                 head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
                 currency,goodsScopes.stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),rules,
                 head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),market.timeZone(),
@@ -163,370 +145,8 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     private static BizException posUnavailable() { return BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE); }
-
-    private void currentCounterReads() {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(checkoutSource)) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        var session = SqlSessionUtils.getSqlSession(counterSessions);
-        try {
-            session.clearCache();
-        } finally {
-            SqlSessionUtils.closeSqlSession(session, counterSessions);
-        }
-    }
-
     @Autowired
-    @Qualifier("dataSource")
-    private DataSource checkoutSource;
-
-    @Autowired
-    private PmtActivityVersionMapper counterVersions;
-    @Autowired
-    private ObjectMapper counterJson;
-
-    @Override
-    public void rejectUnsupportedCounterChoices(List<CampaignPort.MerchantAmount> groups,
-            Map<String, String> choices) {
-        rejectUnsupportedCounterChoices(groups, choices, System.currentTimeMillis());
-    }
-
-    @Override
-    public void rejectUnsupportedCounterChoices(List<CampaignPort.MerchantAmount> groups,
-            Map<String, String> choices, long ownerNowMillis) {
-        var canonical = CounterCampaignContract.canonicalGroups(groups);
-        var choice = CounterCampaignContract.resolveChoices(canonical, choices).getFirst();
-        probeCounter(canonical.getFirst(), choice.mode(), choice.activityNo(), ownerNowMillis, false);
-    }
-
-    @Override
-    public void rejectUnsupportedCounterPriceEffects(List<CampaignPort.MerchantAmount> groups, long ownerNowMillis) {
-        probeCounter(CounterCampaignContract.canonicalGroups(groups).getFirst(), "NONE", null,
-                ownerNowMillis, true);
-    }
-
-    private void probeCounter(CampaignPort.MerchantAmount group, String mode, String explicit,
-            long now, boolean mandatoryOnly) {
-        currentCounterReads();
-        try {
-            DataScopeContext.executeWithoutScope(() -> {
-                var heads = activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
-                        .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
-                        .eq(PmtActivity::getEntityNo, group.merchantNo()));
-                var storeIds = new HashSet<>(activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
-                        .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
-                        .eq(PmtActivity::getEntityNo, group.merchantNo())
-                        .eq(PmtActivity::getStoreNo, group.storeNo())).stream().map(PmtActivity::getId).toList());
-                for (var head : heads) {
-                    if (head.getStoreNo() != null && !head.getStoreNo().isBlank()
-                            && !storeIds.contains(head.getId())) {
-                        continue;
-                    }
-                    if (!mandatoryOnly && explicit != null && explicit.equals(head.getActivityNo())) {
-                        throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                    }
-                    requireCounterEffect(head, group, now, mandatoryOnly || !"AUTO".equals(mode));
-                }
-                if (enrollmentMapper == null || enrollmentScopes == null) {
-                    throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                }
-                // Capacity and audience are not evidence of objective irrelevance.
-                var enrollments = enrollmentMapper.selectList(Wrappers.<PmtEnrollment>lambdaQuery()
-                        .eq(PmtEnrollment::getTenantNo, "MAIN").eq(PmtEnrollment::getDeleted, 0)
-                        .eq(PmtEnrollment::getEntityNo, group.merchantNo())
-                        .eq(PmtEnrollment::getStatus, PmtEnrollment.APPROVED));
-                for (var enrollment : enrollments) {
-                    var enrolled = enrollmentScopes.enrollmentGoods(enrollment.getTenantNo(),
-                            enrollment.getEnrollmentNo(), enrollment.getScopeVersionNo());
-                    var lines = group.lines().stream().filter(l -> enrolled.contains(l.goodsNo())).toList();
-                    if (lines.isEmpty()) {
-                        continue;
-                    }
-                    long amount = 0;
-                    int qty = 0;
-                    for (var line : lines) {
-                        amount = Math.addExact(amount, line.amount());
-                        qty = Math.addExact(qty, line.qty());
-                    }
-                    var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
-                            .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
-                            .eq(PmtActivity::getOwner, PmtActivity.OWNER_PLATFORM)
-                            .eq(PmtActivity::getActivityNo, enrollment.getActivityNo()));
-                    if (head == null) {
-                        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                    }
-                    if (!mandatoryOnly && explicit != null && explicit.equals(head.getActivityNo())) {
-                        throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                    }
-                    requireCounterEffect(head, new CampaignPort.MerchantAmount(group.merchantNo(), amount, qty,
-                            group.storeNo(), lines, false), now, mandatoryOnly || !"AUTO".equals(mode));
-                }
-                return null;
-            });
-        } catch (BizException failure) {
-            throw failure;
-        } catch (RuntimeException invalid) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-    }
-
-    private void requireCounterEffect(PmtActivity head, CampaignPort.MerchantAmount group,
-            long now, boolean mandatoryOnly) {
-        if (!PmtActivity.RUNNING.equals(head.getStatus()) || head.getArchivedAt() != null) {
-            return;
-        }
-        if (head.getCurrentVersionNo() != null && head.getDraftSnapshot() != null) {
-            var version = counterVersions.selectOne(Wrappers.<PmtActivityVersion>lambdaQuery()
-                    .eq(PmtActivityVersion::getTenantNo, "MAIN").eq(PmtActivityVersion::getDeleted, 0)
-                    .eq(PmtActivityVersion::getActivityNo, head.getActivityNo())
-                    .eq(PmtActivityVersion::getVersionNo, head.getCurrentVersionNo()));
-            if (version == null) {
-                throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-            }
-            ActivityVersionServiceImpl.PublishedSnapshot snapshot =
-                    counterJson.readerFor(ActivityVersionServiceImpl.PublishedSnapshot.class)
-                    .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(version.getRuleSnapshot());
-            publishedCounterEffect(snapshot.definition(), group, now, mandatoryOnly);
-            return;
-        }
-        if (!head.isActiveAt(now, marketZone())) {
-            return;
-        }
-        var scopeRows = scopes.goods(List.of(head.getActivityNo()));
-        boolean scopeHit = scopeRows.isEmpty() || scopeRows.stream().anyMatch(row ->
-                PmtActivityGoods.ALL.equals(row.getScopeType())
-                        || PmtActivityGoods.CATEGORY.equals(row.getScopeType())
-                        || PmtActivityGoods.GOODS.equals(row.getScopeType())
-                        && group.lines().stream().anyMatch(line -> row.getRefNo().equals(line.goodsNo())));
-        if (!scopeHit) {
-            return;
-        }
-        if (scopeRows.stream().anyMatch(row -> !List.of("ALL", "CATEGORY", "GOODS")
-                .contains(row.getScopeType()))) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        if (PmtActivity.BENEFIT_COMBO.equals(head.getBenefitType())) {
-            if (counterComboEffect(head, group, mandatoryOnly)) {
-                throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-            }
-            return;
-        }
-        boolean mandatory = PmtActivity.BENEFIT_PRICE.equals(head.getBenefitType())
-                || PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType());
-        if (mandatory && scopeRows.isEmpty()) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        if (mandatory || !mandatoryOnly && (cutTriggerHits(head, group)
-                && (!PmtActivity.BENEFIT_CUT.equals(head.getBenefitType())
-                        || nz(head.getBenefitAmountMinor()) > 0)
-                || !List.of("NONE", "AMOUNT", "QTY").contains(head.getTriggerType() == null
-                        ? "NONE" : head.getTriggerType()))) {
-            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-        }
-    }
-
-    private boolean counterComboEffect(PmtActivity head, CampaignPort.MerchantAmount group, boolean mandatoryOnly) {
-        var rows = scopes.rules(head.getActivityNo());
-        if (rows.isEmpty()) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        var parameters = rows.stream().map(row -> counterJson.reader()
-                .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(row.getParams())).toList();
-        var lines = group.lines();
-        for (int index = 0; index < rows.size(); index++) {
-            var row = rows.get(index);
-            var params = parameters.get(index);
-            if (!params.isObject()) {
-                throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-            }
-            if ("CONDITION".equals(row.getKind()) && "GOODS".equals(row.getRuleType())) {
-                var goods = params.get("goodsNos");
-                if (goods == null || !goods.isArray() || goods.isEmpty()) {
-                    throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                }
-                var refs = new HashSet<String>();
-                for (var value : goods) {
-                    if (!value.isString() || value.asString().isBlank()
-                            || !value.asString().equals(value.asString().strip())) {
-                        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                    }
-                    refs.add(value.asString());
-                }
-                lines = lines.stream().filter(line -> refs.contains(line.goodsNo())).toList();
-            }
-        }
-        if (lines.isEmpty()) {
-            return false;
-        }
-        long amount = 0;
-        int quantity = 0;
-        for (var line : lines) {
-            amount = Math.addExact(amount, line.amount());
-            quantity = Math.addExact(quantity, line.qty());
-        }
-        for (int index = 0; index < rows.size(); index++) {
-            var row = rows.get(index);
-            var params = parameters.get(index);
-            if ("CONDITION".equals(row.getKind())) {
-                switch (row.getRuleType()) {
-                    case "GOODS" -> { }
-                    case "AMOUNT" -> {
-                        if (amount < counterPositive(params, "amountMinor")) {
-                            return false;
-                        }
-                    }
-                    case "QTY" -> {
-                        if (quantity < counterPositive(params, "n")) {
-                            return false;
-                        }
-                    }
-                    default -> throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                }
-            } else if (!"BENEFIT".equals(row.getKind())) {
-                throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-            }
-        }
-        long off = 0;
-        boolean effect = false;
-        for (int index = 0; index < rows.size(); index++) {
-            var row = rows.get(index);
-            var params = parameters.get(index);
-            if (!"BENEFIT".equals(row.getKind())) {
-                continue;
-            }
-            switch (row.getRuleType()) {
-                case "CUT" -> off = Math.addExact(off, Math.min(counterPositive(params, "amountMinor"), amount - off));
-                case "PERCENT" -> {
-                    var bp = params.get("bp");
-                    if (bp == null || !bp.isIntegralNumber() || bp.longValue() < 0 || bp.longValue() > 10000) {
-                        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                    }
-                    long cut = Math.multiplyExact(amount - off, 10000 - bp.longValue()) / 10000;
-                    off = Math.addExact(off, Math.min(cut, counterPositive(params, "capMinor")));
-                }
-                case "POINTS" -> effect |= counterPositive(params, "n") > 0 && !mandatoryOnly;
-                case "PRICE", "GIFT" -> effect = true;
-                case "COUPON", "ENTITLEMENT" -> effect |= !mandatoryOnly;
-                default -> throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-            }
-        }
-        return effect || !mandatoryOnly && off > 0;
-    }
-
-    private static long counterPositive(JsonNode params, String field) {
-        var value = params.get(field);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() <= 0) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        return value.longValue();
-    }
-
-    private void publishedCounterEffect(UnifiedActivityDefinition definition, CampaignPort.MerchantAmount group,
-            long nowMillis, boolean mandatoryOnly) {
-        try {
-            new ActivityRuleValidator().validate(definition);
-        } catch (RuntimeException malformed) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        var scope = definition.storeParticipationScope();
-        if (!"ALL".equals(scope.mode()) && !scope.refs().contains(group.storeNo())) {
-            return;
-        }
-        var now = Instant.ofEpochMilli(nowMillis);
-        var schedule = definition.schedule();
-        if (now.isBefore(schedule.startAt()) || schedule.endAt() != null && !now.isBefore(schedule.endAt())) {
-            return;
-        }
-        if ("RECURRING".equals(schedule.type())) {
-            var local = now.atZone(ZoneId.of(schedule.zone()));
-            if (!schedule.weekdays().contains(local.getDayOfWeek().getValue())
-                    || local.toLocalTime().isBefore(LocalTime.parse(schedule.from()))
-                    || !local.toLocalTime().isBefore(LocalTime.parse(schedule.to()))) {
-                return;
-            }
-        }
-        var trigger = definition.rule().trigger();
-        if ("AMOUNT".equals(trigger.type()) && group.goodsAmount() < trigger.amountMinor()
-                || "QTY".equals(trigger.type()) && group.goodsQty() < trigger.quantity()) {
-            return;
-        }
-        boolean effect = false;
-        for (var benefit : definition.rule().benefits()) {
-            boolean mandatory = List.of("PRICE", "GIFT").contains(benefit.kind());
-            if ((mandatory || !mandatoryOnly) && (!"CUT".equals(benefit.kind())
-                    || benefit.amountMinor() == null || benefit.amountMinor() > 0)) {
-                effect = true;
-            }
-        }
-        if (effect || !mandatoryOnly && !definition.rule().tiers().isEmpty()) {
-            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-        }
-    }
-
-    @Override
-    public void rejectUnsupportedCounterPriceEffects(Collection<String> goodsNos) {
-        if (goodsNos == null) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        if (goodsNos.isEmpty()) {
-            return;
-        }
-        DataScopeContext.executeWithoutScope(() -> {
-            long now = System.currentTimeMillis();
-            var references = scopes.goodsReferencing(null, null, goodsNos);
-            for (var reference : references) {
-                var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
-                        .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
-                        .eq(PmtActivity::getActivityNo, reference.getActivityNo()));
-                if (head != null && head.getArchivedAt() == null && head.isActiveAt(now, marketZone())
-                        && (head.getDraftSnapshot() != null
-                                || List.of("PRICE", "GIFT", "COMBO").contains(head.getBenefitType()))) {
-                    throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                }
-            }
-            return null;
-        });
-    }
-
-    @Override
-    public void requireOrdinarySelection(String buyerNo, CampaignPort.Discount selected) {
-        boolean locked = TransactionSynchronizationManager.isActualTransactionActive();
-        if (locked && !TransactionSynchronizationManager.hasResource(checkoutSource)) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        DataScopeContext.executeWithoutScope(
-                () -> {
-                    for (var selectedRow :
-                            selected.applied().stream()
-                                    .sorted(
-                                            Comparator.comparing(
-                                                    CampaignPort.AppliedActivity::activityNo))
-                                    .toList()) {
-                        var row =
-                                activityMapper.selectOne(
-                                        Wrappers.<PmtActivity>lambdaQuery()
-                                                .eq(PmtActivity::getTenantNo, "MAIN")
-                                                .eq(
-                                                        PmtActivity::getActivityNo,
-                                                        selectedRow.activityNo())
-                                                .last(locked ? "FOR UPDATE" : ""));
-                        boolean ordinary =
-                                row != null
-                                        && (row.getDraftSnapshot() == null
-                                                ? PmtActivity.BENEFIT_CUT.equals(
-                                                        row.getBenefitType())
-                                                : unifiedOrders != null
-                                                        && unifiedOrders.supportsOrdinarySelection(
-                                                                row.getActivityNo()));
-                        if (!ordinary) {
-                            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                        }
-                    }
-                });
-    }
+    private ObjectMapper snapshotJson;
 
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(ActivityPricingServiceImpl.class);
@@ -548,7 +168,6 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     public void setUnifiedOrders(UnifiedOrderActivityPricingService unifiedOrders) {
         this.unifiedOrders = unifiedOrders;
     }
-
 
     /**
      * 平台活动的报名单与报名的货（P3）。setter 注入：切片测试里没有它们时，平台活动不参与算价，
@@ -626,13 +245,6 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                     newOnly));
         }
         return out;
-    }
-
-    @Override
-    public boolean ownsActivity(String activityNo) {
-        Long n = DataScopeContext.executeWithoutScope(() -> activityMapper.selectCount(
-                Wrappers.<PmtActivity>lambdaQuery().eq(PmtActivity::getActivityNo, activityNo)));
-        return n != null && n > 0;
     }
 
     /**
@@ -1049,39 +661,21 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     @Override
-    public Map<String, CampaignPort.PriceOffer> flashOffers(String userNo, Collection<String> goodsNos,
-            Map<String, Long> competingPrices, boolean ordinary) {
+    public Map<String, CampaignPort.PriceOffer> flashOffers(String userNo, Collection<String> goodsNos) {
         Map<String, CampaignPort.PriceOffer> out = new HashMap<>();
-        flashWinners(userNo, goodsNos, competingPrices, ordinary).forEach((goodsNo, activity) ->
+        flashWinners(userNo, goodsNos).forEach((goodsNo, activity) ->
                 out.put(goodsNo, new CampaignPort.PriceOffer(
                         activity.getActivityNo(), nz(activity.getBenefitAmountMinor()))));
         return out;
     }
 
-    @Override
-    public Map<String, Long> ordinaryFlashPrices(
-            String userNo, Collection<String> goodsNos, Map<String, Long> competingPrices) {
-        if (goodsNos == null || goodsNos.isEmpty()) return Map.of();
-        Map<String, Long> out = new HashMap<>(competingPrices);
-        flashWinners(userNo, goodsNos, competingPrices, true).forEach((goodsNo, activity) ->
-                out.merge(goodsNo, nz(activity.getBenefitAmountMinor()), Math::min));
-        return out;
-    }
-
     /** 每件货此刻胜出的限时特价活动（取最低价）。价与「扣哪个活动的量」共用候选与归属判据。 */
     private Map<String, PmtActivity> flashWinners(String userNo, Collection<String> goodsNos) {
-        return flashWinners(userNo, goodsNos, Map.of(), false);
-    }
-
-    private Map<String, PmtActivity> flashWinners(String userNo, Collection<String> goodsNos,
-            Map<String, Long> competingPrices, boolean ordinary) {
         if (goodsNos == null || goodsNos.isEmpty()) {
             return Map.of();
         }
         Map<String, PmtActivity> out = new HashMap<>();
         Map<String, Boolean> owned = new HashMap<>();
-        Map<String, Long> lowestPrices = new HashMap<>(competingPrices);
-        var unsupportedWinners = new HashSet<String>();
         for (PmtActivity a : liveByGoods(goodsNos, PmtActivity.BENEFIT_PRICE)) {
             /*
              * ★ **团购的成团价不是限时特价**（2026-09-18）。
@@ -1108,25 +702,9 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                     continue;
                 }
                 // **取最低价**：与满减「取最优」同一侧 —— 都往对用户有利的方向走
-                long price = nz(a.getBenefitAmountMinor());
-                long previous = lowestPrices.getOrDefault(goodsNo, Long.MAX_VALUE);
-                if (ordinary && price <= previous) {
-                    boolean supported =
-                            PmtActivity.TRIGGER_NONE.equals(a.getTriggerType())
-                                    || PmtActivity.TRIGGER_GOODS.equals(a.getTriggerType());
-                    if (!supported) {
-                        unsupportedWinners.add(goodsNo);
-                    } else if (price < previous) {
-                        unsupportedWinners.remove(goodsNo);
-                    }
-                }
-                lowestPrices.merge(goodsNo, price, Math::min);
                 out.merge(goodsNo, a, (current, candidate) ->
                         nz(candidate.getBenefitAmountMinor()) < nz(current.getBenefitAmountMinor()) ? candidate : current);
             }
-        }
-        if (!unsupportedWinners.isEmpty()) {
-            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
         }
         return out;
     }

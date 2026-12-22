@@ -73,8 +73,6 @@ class OrderAutoReceiptFlowTest {
         int rows = jdbc.update(
                 "update ord_status_log set at = ? where sub_order_no = ? and status = 'FULFILLING'",
                 at, subOrderNo);
-        jdbc.update("update ord_shipment set created_at = ? where sub_order_no = ?",
-                OrderReceiptFixture.physicalAt(at), subOrderNo);
         assertThat(rows)
                 .as("没有拨到任何一行 —— 子单 %s 没有 FULFILLING 流水？那说明它根本没发货", subOrderNo)
                 .isGreaterThan(0);
@@ -102,8 +100,6 @@ class OrderAutoReceiptFlowTest {
     /** 把这张子单的运单标成「几天前签收」。签收时间落在运单上（V386；V387 起表名 lgs_waybill、子单号列 biz_ref） */
     private void backdateSigned(String subOrderNo, String waybillNo, int daysAgo) {
         long at = System.currentTimeMillis() - (long) daysAgo * 86_400_000L;
-        jdbc.update("update ord_shipment set status = 'DELIVERED', signed_at = ? where sub_order_no = ? "
-                + "and status <> 'VOIDED'", at, subOrderNo);
         int updated = jdbc.update("update lgs_waybill set carrier='SF', waybill_no=?, status='DELIVERED',"
                         + " signed_at=?, updated_at=now() where biz_ref=?",
                 waybillNo, at, subOrderNo);

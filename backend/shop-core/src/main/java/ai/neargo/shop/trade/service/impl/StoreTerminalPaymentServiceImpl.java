@@ -35,6 +35,7 @@ import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.CardView;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -131,12 +132,13 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) throw BizException.of(ErrorCode.PAY_OPERATOR_REQUIRED);
         StoreTerminalPaymentPort port = port();
         // ADR-071 Q2：同单有待付的收款码 / 付款链接就先作废它；顾客可能正在付款时不发起
-        if (collections != null && !collections.revokeActive(scope.storeNo(), storeOrderNo, scope.operatorNo())) {
+        if (collections != null && !collections.revokeFor(scope.storeNo(), storeOrderNo, cmd.splitShareNo(),
+                scope.operatorNo())) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
         }
         // 摘要末段原是 productCode（S-5 起恒为空串），现放收款方式：刷卡仍为空串，已落库尝试的同 key 重放不会误判冲突
-        String sha = sha256(cmd.terminalNo() + "|" + (cmd.amountMinor() == null ? "" : cmd.amountMinor()) + "|"
-                + cmd.currency() + "|" + productCode(cmd.method()));
+        String sha = CollectionShares.terminalDigest(cmd.terminalNo(), cmd.amountMinor(), cmd.currency(),
+                productCode(cmd.method()), cmd.splitShareNo());
         OrdTerminalPayment row;
         boolean replayed;
         try {
@@ -174,6 +176,12 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         long due = order.getPayAmount() - settlements.paidMinor(order.getEntityNo(), order.getStoreNo(),
                 sub.getStoreOrderNo(), order.getCurrency());
         if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (cmd.splitShareNo() != null) {
+            var split = splits == null ? null : splits.getIfAvailable();
+            if (split == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+            due = Math.min(due, split.shareDue(order.getEntityNo(), order.getStoreNo(), sub.getStoreOrderNo(),
+                    cmd.splitShareNo()));
+        }
         long amount = cmd.amountMinor() == null ? due : cmd.amountMinor();
         if (amount != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
         // near-pay 对 TWD 只收整数元（G4）：建单前就拦，不留一行注定失败的占位
@@ -386,7 +394,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             return Outcome.EXCEPTION;
         }
         return unscoped(() -> writes.execute(tx -> {
-            // 锁序与发起一致：先子单、后尝试
+            // 锁序：合并支付单（行业先付单才有）→ 子单 → 尝试；下面入账要锁合并支付单，后锁会与现金收款、关单互等
+            settlements.lockPayGroup(row.getStoreOrderNo());
             OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                     .eq("store_order_no", row.getStoreOrderNo()).last("LIMIT 1 FOR UPDATE"));
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
@@ -434,6 +443,14 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Autowired(required = false)
     public void setCollectionAttempts(CollectionAttempts collections) {
         this.collections = collections;
+    }
+
+    /** 分帐（TDD-餐饮分账收款）；没有这个 bean 的装配里不能按份收 */
+    private ObjectProvider<StoreOrderSplitService> splits;
+
+    @Autowired(required = false)
+    public void setSplits(ObjectProvider<StoreOrderSplitService> splits) {
+        this.splits = splits;
     }
 
     /** 22 号 D2 的异常原因：原单已被收银端另开的新单替代（新单未取消） */
@@ -736,7 +753,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     }
 
     /** 请求摘要末段（06 号契约 §7.2，原 product_code）：刷卡为空串，钱包扫码 {@code WALLET_QR}；已落库尝试的同 key 重放照旧 */
-    private static String productCode(String method) {
+    static String productCode(String method) {
         return StoreTerminalPaymentPort.WALLET_QR.equals(CollectionEntry.terminalMethod(CollectionEntry.ofTerminalMethod(method)))
                 ? StoreTerminalPaymentPort.WALLET_QR : "";
     }

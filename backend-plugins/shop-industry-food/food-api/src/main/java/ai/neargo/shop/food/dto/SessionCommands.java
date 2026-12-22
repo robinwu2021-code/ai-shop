@@ -48,6 +48,13 @@ public final class SessionCommands {
             @NotBlank @Size(max = 32) String checkNo, @JsonUnwrapped @Valid @NotNull AuthorizeCartSessionReq grant) {
     }
 
+    /** 等店员放行的会话。 */
+    public record WaitingList(@Min(1) Integer page, @Min(1) @Max(100) Integer size) {
+    }
+
+    public record Reject(@NotBlank @Size(max = 32) String sessionNo, @NotNull @Min(0) Long version) {
+    }
+
     public record End(@NotBlank @Size(max = 32) String sessionNo) {
     }
 

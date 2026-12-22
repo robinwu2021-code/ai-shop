@@ -14,11 +14,9 @@ import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.contract.StoreOrderQuery;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
-import ai.neargo.shop.trade.order.mapper.ShipmentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.service.OrderStatusView;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -37,16 +35,14 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
     private final PaymentMapper payments;
     private final OrderItemMapper items;
     private final OrderStatusLogMapper logs;
-    private final ShipmentMapper shipments;
     private final MerchantQueryPort merchants;
 
     public MybatisStoreOrderReadStore(StoreOrderMapper orders, PaymentMapper payments, OrderItemMapper items,
-                                     OrderStatusLogMapper logs, ShipmentMapper shipments, MerchantQueryPort merchants) {
+                                     OrderStatusLogMapper logs, MerchantQueryPort merchants) {
         this.orders = orders;
         this.payments = payments;
         this.items = items;
         this.logs = logs;
-        this.shipments = shipments;
         this.merchants = merchants;
     }
 
@@ -262,9 +258,6 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         Map<String, List<OrdStatusLog>> timeline = logs.selectList(Wrappers.<OrdStatusLog>lambdaQuery()
                 .in(OrdStatusLog::getSubOrderNo, subs).orderByAsc(OrdStatusLog::getAt)
                 .orderByAsc(OrdStatusLog::getId)).stream().collect(Collectors.groupingBy(OrdStatusLog::getSubOrderNo));
-        Map<String, List<OrdShipment>> packages = shipments.selectList(Wrappers.<OrdShipment>lambdaQuery()
-                .in(OrdShipment::getSubOrderNo, subs).ne(OrdShipment::getStatus, OrdShipment.VOIDED)
-                .orderByAsc(OrdShipment::getId)).stream().collect(Collectors.groupingBy(OrdShipment::getSubOrderNo));
         List<String> stores = owned.stream().map(OrdSubOrder::getStoreNo)
                 .filter(Objects::nonNull).filter(no -> !no.isBlank()).distinct().toList();
         Map<String, String> names = stores.isEmpty() ? Map.of()
@@ -272,7 +265,6 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         return owned.stream().map(row -> new StoreOrderMaterial(row, parents.get(row.getPayGroupNo()),
                 lines.getOrDefault(row.getStoreOrderNo(), List.of()),
                 timeline.getOrDefault(row.getStoreOrderNo(), List.of()),
-                row.getStoreNo() == null ? null : names.get(row.getStoreNo()),
-                packages.getOrDefault(row.getStoreOrderNo(), List.of()))).toList();
+                row.getStoreNo() == null ? null : names.get(row.getStoreNo()))).toList();
     }
 }

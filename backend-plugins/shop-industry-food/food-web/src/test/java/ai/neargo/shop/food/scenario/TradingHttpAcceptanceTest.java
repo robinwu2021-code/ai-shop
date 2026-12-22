@@ -143,6 +143,24 @@ class TradingHttpAcceptanceTest {
         });
     }
 
+    @Test void returnListAndRejectUseFixedPathsAndKeepRoleAndStoreScope() {
+        runner.run(c -> {
+            var owner=c.getBean(BusinessReturnService.class);
+            when(owner.list("E","A",new BusinessReturnContracts.ListReq("C1",null,null,null)))
+                    .thenReturn(PageData.of(List.of(),0,1,20));
+            mvc(c).perform(command(c,"/biz/x/food/return/list","{\"checkNo\":\"C1\"}","unused"))
+                    .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.total").value(0));
+            String path="/biz/x/food/return/reject", body="{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"served\"}";
+            mvc(c).perform(command(c,path,body,"reject-key")).andExpect(jsonPath("$.code").value(0));
+            verify(owner).reject("E","A","staff",new BusinessReturnContracts.RejectReq("R1",3L,"served"),"reject-key");
+            mvc(c).perform(command(c,path,"{\"returnNo\":\"R1\",\"version\":3}","key")).andExpect(jsonPath("$.code").value(10400));
+            mvc(c).perform(command(c,path,body,"key").header("X-Store-No","B")).andExpect(jsonPath("$.code").value(10403));
+            mvc(c).perform(post(path).header("Authorization",token(c,"cashier")).header("Idempotency-Key","key").contentType("application/json").content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            verify(owner,times(1)).reject(any(),any(),any(),any(),any());
+        });
+    }
+
     @Test void productionAdjustAndReversePreserveDecimalQuantityOriginalVersionAndUnknownOutcome() {
         runner.run(c -> {
             var owner=c.getBean(ProductionConsumptionService.class);
@@ -214,6 +232,8 @@ class TradingHttpAcceptanceTest {
         @Bean BusinessShareService shares() { return mock(BusinessShareService.class); }
         @Bean DiningOrderService orders() { return mock(DiningOrderService.class); }
         @Bean DiningPricingService pricing() { return mock(DiningPricingService.class); }
+        @Bean BusinessReturnService returns() { return mock(BusinessReturnService.class); }
+        @Bean BizBusinessReturnController returnController(BusinessReturnService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessReturnController(s,d,v); }
         @Bean BusinessReturnApprovalService approvals() { return mock(BusinessReturnApprovalService.class); }
         @Bean ProductionConsumptionService production() { return mock(ProductionConsumptionService.class); }
         @Bean CheckCollaborationService collaboration() { return mock(CheckCollaborationService.class); }

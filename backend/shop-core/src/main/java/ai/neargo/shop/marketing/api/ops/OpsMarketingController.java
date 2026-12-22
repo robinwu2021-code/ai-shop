@@ -1,14 +1,11 @@
 package ai.neargo.shop.marketing.api.ops;
 
-import ai.neargo.shop.archive.ArchiveService;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.marketing.coupon.OpsCouponService;
 import ai.neargo.shop.marketing.coupon.dto.CouponIssueVO;
 import ai.neargo.shop.marketing.coupon.dto.OpsCouponVO;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.marketing.campaign.CampaignService;
-import ai.neargo.shop.marketing.campaign.dto.CampaignVO;
 import ai.neargo.shop.marketing.coupon.dto.CouponVO;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import org.springframework.context.annotation.Profile;
@@ -21,18 +18,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 
 /**
- * 平台端 · 营销治理（P-7.1 / P-7.2）：优惠券与店铺活动。
+ * 平台端 · 营销治理（P-7.1）：优惠券。
  *
- * <p>此前平台对这两块零干预：商家发了一张面额超过商品价的券、或者把满减门槛写成 0
- * （等于白送），运营只能去改数据库。现在有四类动作：
+ * <p>此前平台对券零干预：商家发了一张面额超过商品价的券，运营只能去改数据库。现在有四类动作：
  * <ul>
  *   <li><b>停</b>（{@code status}）——出事时的止损手段，不改内容</li>
- *   <li><b>建 / 改</b>（{@code POST /ops/coupons}）——只建<b>平台券</b>
- *       （{@code funder=PLATFORM}）；商家自己的店铺券走活动同步
- *       （{@code CampaignServiceImpl.syncCoupon}），这里不管</li>
+ *   <li><b>建 / 改</b>（{@code POST /ops/coupons}）——只建<b>平台券</b>（{@code funder=PLATFORM}）</li>
  *   <li><b>调预算</b>（{@code /ops/coupons/{no}/budget}）——建券时已经把
  *       「预算 ≥ 最大敞口」钉死了，这条端点是后续单独调整用</li>
  *   <li><b>发</b>（{@code issue} / {@code coupon-issues}）——只有 {@code SINGLE_USER}
@@ -41,6 +34,9 @@ import java.util.List;
  *
  * <p>暂停券**不影响已领到手的券**——那是用户已有的权益，
  * 平台单方面作废会引发比「多发了几张券」严重得多的纠纷。
+ *
+ * <p>商家活动的治理在新模型的 {@code OpsPromotionController}；旧活动（{@code mkt_campaign}）的
+ * 四个接口已下线（TDD-旧活动接口下线）。
  */
 @Profile("ops")
 @RestController
@@ -48,16 +44,11 @@ import java.util.List;
 public class OpsMarketingController {
 
     private final OpsCouponService couponService;
-    private final CampaignService campaignService;
     private final AuditLogPort auditLogPort;
-    private final ArchiveService archiveService;
 
-    public OpsMarketingController(OpsCouponService couponService, CampaignService campaignService,
-                                  AuditLogPort auditLogPort, ArchiveService archiveService) {
+    public OpsMarketingController(OpsCouponService couponService, AuditLogPort auditLogPort) {
         this.couponService = couponService;
-        this.campaignService = campaignService;
         this.auditLogPort = auditLogPort;
-        this.archiveService = archiveService;
     }
 
     /** @param status 为空给全部；{@code ACTIVE} / {@code PAUSED} / {@code ENDED} */
@@ -105,28 +96,6 @@ public class OpsMarketingController {
     public CouponVO setCouponStatus(@PathVariable String couponNo, @RequestBody StatusReq req) {
         CouponVO vo = couponService.setStatus(couponNo, req.status(), req.reason());
         auditLogPort.record("COUPON_STATUS", couponNo, req.status() + "｜" + req.reason());
-        return vo;
-    }
-
-    @GetMapping("/ops/campaigns")
-    @PreAuthorize("@perm.can('" + Perms.MARKETING_CAMPAIGN_READ + "')")
-    public PageData<CampaignVO> campaigns(@RequestParam(required = false) String status,
-                                          @RequestParam(defaultValue = "false") boolean showArchived,
-                                          @RequestParam(defaultValue = "1") long page,
-                                          @RequestParam(defaultValue = "50") long size) {
-        // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(campaignService.opsCampaigns(status, showArchived), page, size);
-    }
-
-    /** 停/启商家活动。与商家自己的开关走同一个状态字段，但不校验归属。 */
-    @PostMapping("/ops/campaigns/{campaignNo}/toggle")
-    @PreAuthorize("@perm.can('" + Perms.MARKETING_CAMPAIGN_UPDATE + "')")
-    public CampaignVO toggleCampaign(@PathVariable String campaignNo, @RequestBody ToggleReq req) {
-        String operator = SecurityUtils.currentUserNo();
-        CampaignVO vo = campaignService.opsToggle(campaignNo,
-                Boolean.TRUE.equals(req.running()), req.reason(), operator);
-        auditLogPort.record("CAMPAIGN_TOGGLE", campaignNo,
-                (Boolean.TRUE.equals(req.running()) ? "启用" : "停用") + "｜" + req.reason());
         return vo;
     }
 
@@ -182,21 +151,6 @@ public class OpsMarketingController {
         return java.util.Map.of("couponNo", couponNo);
     }
 
-    @PostMapping("/ops/campaigns/{campaignNo}/archive")
-    @PreAuthorize("@perm.can('" + Perms.MARKETING_CAMPAIGN_UPDATE + "')")
-    public java.util.Map<String, Object> archiveCampaign(@PathVariable String campaignNo) {
-        long at = archiveService.archive(ArchiveService.Kind.CAMPAIGN, campaignNo,
-                SecurityUtils.currentUserNo());
-        return java.util.Map.of("campaignNo", campaignNo, "archivedAt", at);
-    }
-
-    @PostMapping("/ops/campaigns/{campaignNo}/unarchive")
-    @PreAuthorize("@perm.can('" + Perms.MARKETING_CAMPAIGN_UPDATE + "')")
-    public java.util.Map<String, Object> unarchiveCampaign(@PathVariable String campaignNo) {
-        archiveService.unarchive(ArchiveService.Kind.CAMPAIGN, campaignNo, SecurityUtils.currentUserNo());
-        return java.util.Map.of("campaignNo", campaignNo);
-    }
-
     /**
      * @param userNo SINGLE_USER 时的收券人。**其余目标类型给不出它** ——
      *               ops-web 的「定向说明」是自由文本，所以那三种当场拒绝
@@ -209,8 +163,5 @@ public class OpsMarketingController {
     }
 
     public record StatusReq(String status, String reason) {
-    }
-
-    public record ToggleReq(Boolean running, String reason) {
     }
 }

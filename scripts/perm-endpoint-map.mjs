@@ -459,8 +459,6 @@ export const RULES = [
   ["POST", /^\/ops\/coupons\/[^/]+\/issue$/, "marketing:coupon:issue"],
   ["GET", /^\/ops\/(coupons|coupon-issues)/, "marketing:coupon:read"],
   ["*", /^\/ops\/coupons/, "marketing:coupon:update"],
-  ["GET", /^\/ops\/campaigns/, "marketing:campaign:read"],
-  ["*", /^\/ops\/campaigns/, "marketing:campaign:update"],
   // 内容位：读写分开 —— 改的是首页第一屏给谁看，比改一张券影响面大
   ["GET", /^\/ops\/content-slots/, "marketing:slot:read"],
   ["*", /^\/ops\/content-slots/, "marketing:slot:update"],

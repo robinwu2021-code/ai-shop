@@ -368,7 +368,7 @@ class MerchantRoleFlowTest {
         // 反面：没授的码不能凭空出现
         assertThat(scope).doesNotContain("biz:store:admin");
         // 而且它确实能调 —— 判权与下发是同一个来源
-        mvc().perform(get("/biz/campaign").header("Authorization", "Bearer " + staff))
+        mvc().perform(get("/biz/activities").header("Authorization", "Bearer " + staff))
                 .andExpect(jsonPath("$.code").value(0));
     }
 

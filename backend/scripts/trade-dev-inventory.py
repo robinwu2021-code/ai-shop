@@ -76,7 +76,6 @@ CLASS_PLAN = {
     'LegacyCouponCheckoutJournalImpl': ('R2f', '退役'),
     'PricingSourceServiceImpl': ('T5', '删除回调：来源快照随报价请求带入'),
     'FoodPricingSourceFactsPortImpl': ('T5', '删除（回调实现）'),
-    'ServiceExecutionSourcePortImpl': ('T5', '删除（回调实现）'),
     'FoodAmendmentSourcePortImpl': ('T5', '删除（回调实现）'),
     'DiningOrderServiceImpl': ('F3,F4,T8', '后付走 WAIT_OFFLINE_PAY；选配明细进 ord_item_component'),
     'DiningCheckoutServiceImpl': ('T2,F5', '收款经统一收款端口'),
@@ -85,7 +84,6 @@ CLASS_PLAN = {
     'WorkOrderCoordinator': ('T6,B4', '工单容器改用到店单'),
     'ServiceSubmissionServiceImpl': ('B4,T5,T8', '结账走统一报价开单；轮询改订阅事件'),
     'WorkOrderBillServiceImpl': ('B4,T5', '账单读报价与收款'),
-    'ServiceTaskExecutionServiceImpl': ('B3,T3', '经统一履约端口'),
 }
 
 # 表 → 方案（设计表按主干段；旧表按缺表清单「计划步骤」与拆库清单）

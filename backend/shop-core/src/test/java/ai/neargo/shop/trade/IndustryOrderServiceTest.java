@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -278,6 +280,23 @@ class IndustryOrderServiceTest {
         verifyNoInteractions(preparations, inventoryProviders, payments, quotes);
     }
 
+    /** 来源表自己的列叫 order_no；改名只动了支付组与门店订单表（TDD-订单改名D1a）。 */
+    @Test
+    void originalSourceIsLookedUpByItsOwnColumnName() {
+        when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
+        when(ownerScopes.storesOwned("MAIN", "E", Set.of("S"))).thenReturn(true);
+        var columns = new ArrayList<String>();
+        when(bindings.selectOne(any())).thenAnswer(call -> {
+            columns.add(((Wrapper<?>) call.getArgument(0)).getSqlSegment());
+            return null;
+        });
+        assertThatThrownBy(() -> service.getForStore(new PricingSourceFactsPort.Scope("MAIN", "E", "S"), "A", "O"))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.get(identity, "O")).isInstanceOf(BizException.class);
+        assertThat(columns).hasSize(2).allSatisfy(sql ->
+                assertThat(sql).contains("order_no =").doesNotContain("pay_group_no"));
+    }
+
     @Test
     void sameKeyWithDifferentQuoteNeverLoadsCurrentOwnersOrStock() {
         var command = command(identity, new Credentials(null, null, "U"), Mode.PREPAY);
@@ -320,21 +339,25 @@ class IndustryOrderServiceTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
-        "100,PREPAY,false,0,STORE_PICKUP",
-        "0,PREPAY,false,0,STORE_PICKUP",
-        "100,POSTPAY,false,0,STORE_PICKUP",
-        "0,POSTPAY,false,0,STORE_PICKUP",
-        "100,POSTPAY,true,0,STORE_PICKUP",
-        "0,POSTPAY,true,0,STORE_PICKUP",
-        "100,POSTPAY,true,20,STORE_PICKUP",
-        "100,POSTPAY,true,20,DINE_IN",
-        "0,POSTPAY,true,0,DINE_IN",
+        "100,PREPAY,false,0,STORE_PICKUP,CNY",
+        "0,PREPAY,false,0,STORE_PICKUP,CNY",
+        "100,POSTPAY,false,0,STORE_PICKUP,CNY",
+        "0,POSTPAY,false,0,STORE_PICKUP,CNY",
+        "100,POSTPAY,true,0,STORE_PICKUP,CNY",
+        "0,POSTPAY,true,0,STORE_PICKUP,CNY",
+        "100,POSTPAY,true,20,STORE_PICKUP,CNY",
+        "100,POSTPAY,true,20,DINE_IN,CNY",
+        "0,POSTPAY,true,0,DINE_IN,CNY",
         // 餐饮点餐 M9 步骤 7a：登录顾客先付堂食（M11）；员工代下先付堂食（当面收，步骤 7c）
-        "100,PREPAY,false,0,DINE_IN",
-        "100,PREPAY,true,0,DINE_IN"
+        "100,PREPAY,false,0,DINE_IN,CNY",
+        "100,PREPAY,true,0,DINE_IN,CNY",
+        // 台湾门店的两条主线：桌边后付、柜台先付
+        "100,POSTPAY,true,0,DINE_IN,TWD",
+        "100,PREPAY,true,0,DINE_IN,TWD"
     })
     void frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote(
-            long price, Mode mode, boolean staff, long discount, String fulfillment) {
+            long price, Mode mode, boolean staff, long discount, String fulfillment, String currency) {
+        markets(currency);
         long goodsAmount = price * 2;
         long tax = price == 0 ? 0 : 10;
         long net = goodsAmount - discount;
@@ -352,8 +375,8 @@ class IndustryOrderServiceTest {
                         "INVOICE",
                         BigDecimal.ZERO,
                         new BigDecimal("2"),
-                        new MoneyMinor("CNY", price),
-                        new MoneyMinor("CNY", goodsAmount));
+                        new MoneyMinor(currency, price),
+                        new MoneyMinor(currency, goodsAmount));
         var snapshot =
                 PricingSourceFacts.freeze(
                         new PricingSourceFactsPort.Scope("MAIN", "E", "S"),
@@ -388,7 +411,7 @@ class IndustryOrderServiceTest {
                         Instant.now().plusSeconds(120).toString(),
                         1,
                         "b".repeat(64),
-                        "CNY",
+                        currency,
                         List.of(line),
                         new PricingCheckoutPort.TotalsVO(goodsAmount, discount, net, tax, due, due),
                         "a".repeat(64));
@@ -561,6 +584,8 @@ class IndustryOrderServiceTest {
                                 : service.place(command, "KEY");
         assertThat(result.status()).isEqualTo("WAIT_PAY");
         assertThat(result.payAmountMinor()).isEqualTo(due);
+        assertThat(result.currency()).isEqualTo(currency);
+        assertThat(writtenOrder.get().getCurrency()).isEqualTo(currency);
         assertThat(writtenSub.get().getFulfillment()).isEqualTo(fulfillment);
         // 餐饮单记行业：主单、子单 caller=FOOD，列表「零售」不再把它算进去（订单页完整方案 S03）
         assertThat(writtenOrder.get().getCaller()).isEqualTo("FOOD");
@@ -632,6 +657,16 @@ class IndustryOrderServiceTest {
         verify(quotes).retain(any(), eq("PQ"), eq(orderNo));
         verify(limits).requireMeasured("U", Map.of("G", new BigDecimal("2")), Map.of("G", 10));
         verify(events).publish(any());
+    }
+
+    /** 门店在台湾就只认台币，在大陆就只认人民币。 */
+    private void markets(String currency) {
+        if ("CNY".equals(currency)) return;
+        var markets = mock(MarketPort.class);
+        when(merchants.marketOf("E")).thenReturn("TW");
+        when(markets.find("TW")).thenReturn(Optional.of(
+                new MarketPort.MarketBrief("TW", "Taiwan", currency, 2, "Asia/Taipei", 4.4, true)));
+        service.setMarkets(markets);
     }
 
     @ParameterizedTest
@@ -1467,6 +1502,7 @@ class IndustryOrderServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void registeredIndustryPlacesPrepaidStoreServiceWithoutTouchingStock(boolean member) {
+        markets("TWD");
         var f = new ServiceOrder(member, "SERVICE", "TWD", "TWD");
         var result = service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true);
         assertThat(result.status()).isEqualTo("WAIT_PAY");

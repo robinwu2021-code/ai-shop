@@ -217,6 +217,19 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 选项、菜的备注、整单备注都要让厨房看到；整单备注每张单只印一次。 */
+    @Test void kitchenTicketShowsOptionsAndNotes() {
+        run(c -> {
+            c.f().sql().update("UPDATE fnb_order_line SET display_snapshot="
+                    + "'{\"note\":\"不要葱\",\"options\":[\"少辣\",\"加蛋 ×2\"],\"orderNote\":\"赶时间\"}'"
+                    + " WHERE batch_no='B1'");
+            var line = c.document(c.service().kitchen("E", "A", "B1").get(0)).path("lines").get(0);
+            assertThat(line.path("title").asString()).isEqualTo("宫保鸡丁");
+            assertThat(line.path("variant").asString()).isEqualTo("少辣、加蛋 ×2");
+            assertThat(line.path("preparationNote").asString()).isEqualTo("不要葱；整单：赶时间");
+        });
+    }
+
     @Test void prepaidDineInBatchPrintsItsFrozenTable() {
         run(c -> {
             // 先付堂食（TDD-餐饮先付堂食 第 2 步）：没有预点单，桌号冻结在批次上
@@ -287,6 +300,7 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
                     .isInstanceOfSatisfying(BizException.class,
                             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
             settlement(c.f(), "FS2", "COLLECTING");
+            c.f().sql().update("UPDATE fnb_order_line SET display_snapshot='{\"options\":[\"少辣\"]}'");
             var bill = c.service().preBill("E", "A", "C1");
             assertThat(bill.scene()).isEqualTo("PRE_BILL");
             assertThat(bill.sourceNo()).isEqualTo("FS2");
@@ -298,6 +312,7 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
                     new PrintSourceReference("FOOD_BILL", "FS2", bill.factNo(), null, "PRE_BILL"), scope);
             var doc = c.document(ref);
             assertThat(doc.path("fields").path("billRevision").asString()).isEqualTo("FS2");
+            assertThat(doc.path("lines").get(0).path("variant").asString()).isEqualTo("少辣");
             assertThat(doc.has("payments")).isFalse();
         });
     }

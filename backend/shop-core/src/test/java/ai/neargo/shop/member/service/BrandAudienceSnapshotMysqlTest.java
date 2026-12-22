@@ -259,8 +259,9 @@ class BrandAudienceSnapshotMysqlTest {
                     return new BrandPromotionScopePort.Brand("M1", "B1", "E1", 0, 0, List.of());
                 });
                 var json = new ObjectMapper();
-                service = new BrandAudienceSnapshotServiceImpl(new MemberScopeRepository(jdbc,
-                        new DataSourceTransactionManager(source), json), identityPort, userPort, brands, json);
+                var tx = new DataSourceTransactionManager(source);
+                service = new BrandAudienceSnapshotServiceImpl(new MemberScopeRepository(source, tx, tx, json),
+                        identityPort, userPort, brands, json);
             } catch (Exception failure) {
                 close();
                 throw failure;

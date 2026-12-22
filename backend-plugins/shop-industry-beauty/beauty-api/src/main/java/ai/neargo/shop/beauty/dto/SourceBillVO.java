@@ -7,12 +7,12 @@ import java.util.List;
 /**
  * 工单账单的一个来源 = 一张零售门店订单（TDD-美业结账改走零售门店订单 AC8、AC17），金额与状态取自零售。
  *
- * <p>{@code dueMinor} = 订单总额，{@code netReceivedMinor} = 实收；只有零售 {@code PAID}（或已全额退款）才算完整。
+ * <p>{@code dueMinor} = 订单总额，{@code netReceivedMinor} = 实收 − 已退；只有零售 {@code PAID}（或已全额退款）才算完整。
  *
  * @param checkoutOperationNo 送审号
  * @param storeOrderNo 门店订单号；还在建单时没有
  * @param status 零售对外状态（AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED）
- * @param paidMinor 零售已收
+ * @param paidMinor 零售已收，退款不减
  * @param tradeState 送审行记的交易进度（美业的观察值，可能落后于 {@code status}）
  * @param unusedLines 已付但没绑到任务的行（「已付未用」），没有则为空表
  */

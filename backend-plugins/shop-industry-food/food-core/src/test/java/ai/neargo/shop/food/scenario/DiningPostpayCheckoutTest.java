@@ -311,6 +311,27 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    @Test void undecidedReturnBlocksCheckoutAndGivesTheTableBack() {
+        run(c -> {
+            var sql = c.sql();
+            for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class, OrderComponentMapper.class))
+                if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+            create(c.f(), FnbReturn.class);
+            create(c.f(), FnbReturnItem.class);
+            create(c.f(), FnbOrderComponent.class);
+            c.service().withReturns(sql.getMapper(OrderComponentMapper.class), sql.getMapper(ReturnMapper.class),
+                    sql.getMapper(ReturnItemMapper.class));
+            // 有零售订单的批次（默认模式）
+            c.f().sql().update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','B1','BUSINESS_REQUESTED')");
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1")))
+                    .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            c.f().sql().update("UPDATE fnb_return SET status='REJECTED'");
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k2").dueMinor()).isEqualTo(4500);
+        });
+    }
+
     private static void create(Fixture f, Class<?> entity) {
         var table = TableInfoHelper.getTableInfo(entity);
         var columns = new StringBuilder("id BIGINT AUTO_INCREMENT PRIMARY KEY");
