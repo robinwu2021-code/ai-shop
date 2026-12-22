@@ -54,10 +54,18 @@ public class AttributionServiceImpl implements AttributionService {
             return current(userNo);
         }
 
-        MktAttribution existing = find(userNo);
         long now = System.currentTimeMillis();
-        boolean expired = existing != null
-                && (existing.getExpireAt() == null || existing.getExpireAt() < now);
+        String entityNo = notBlank(clue.merchantNo()) ? clue.merchantNo() : MktAttribution.NO_ENTITY;
+        if (MktAttribution.NO_ENTITY.equals(entityNo)) {
+            MktAttribution stronger = strongerStoreRow(userNo, source, rule.priorityList(), now);
+            if (stronger != null) {
+                log(userNo, clue, source, MktAttributionLog.KEPT, stronger,
+                        "已有更强来源 " + stronger.getSource() + "，本次 " + source + " 不覆盖");
+                return toVO(stronger);
+            }
+        }
+        MktAttribution existing = find(userNo, entityNo);
+        boolean expired = existing != null && !active(existing, now);
 
         /*
          * KEEP_FIRST：窗口期内先来的说了算，任何来源都不覆盖。
@@ -91,8 +99,9 @@ public class AttributionServiceImpl implements AttributionService {
         MktAttribution row = existing == null ? new MktAttribution() : existing;
         row.setUserNo(userNo);
         row.setSource(source);
-        // 只写命中来源对应的字段，其余留空 —— 混着写会让「到底按哪个算的」变成猜谜
-        row.setEntityNo(MktAttribution.STORE_CODE.equals(source) ? clue.merchantNo() : null);
+        // 主体是这一行的身份（唯一键），不随来源变；命中的是不是店铺码看 source
+        row.setEntityNo(entityNo);
+        // 其余只写命中来源对应的字段 —— 混着写会让「到底按哪个算的」变成猜谜
         row.setInviterNo(MktAttribution.INVITER.equals(source) ? clue.inviterNo() : null);
         row.setChannel(MktAttribution.CHANNEL.equals(source) ? clue.channel() : null);
         // 窗口期取规则值（配置项只在规则表还没有行时兜底）
@@ -105,11 +114,21 @@ public class AttributionServiceImpl implements AttributionService {
 
     @Override
     public AttributionVO current(String userNo) {
-        MktAttribution row = find(userNo);
-        if (row == null || row.getExpireAt() == null || row.getExpireAt() < System.currentTimeMillis()) {
+        return currentAll(userNo).stream().findFirst().orElse(null);
+    }
+
+    @Override
+    public AttributionVO current(String userNo, String entityNo) {
+        if (!notBlank(entityNo)) {
             return null;
         }
-        return toVO(row);
+        MktAttribution row = find(userNo, entityNo);
+        return row != null && active(row, System.currentTimeMillis()) ? toVO(row) : null;
+    }
+
+    @Override
+    public List<AttributionVO> currentAll(String userNo) {
+        return activeRows(userNo, System.currentTimeMillis()).stream().map(this::toVO).toList();
     }
 
     /**
@@ -146,10 +165,32 @@ public class AttributionServiceImpl implements AttributionService {
         return idx < 0 ? 0 : priority.size() - idx;
     }
 
-    private MktAttribution find(String userNo) {
+    private MktAttribution find(String userNo, String entityNo) {
         return DataScopeContext.executeWithoutScope(() ->
                 attributionMapper.selectOne(Wrappers.<MktAttribution>lambdaQuery()
-                        .eq(MktAttribution::getUserNo, userNo).last("limit 1")));
+                        .eq(MktAttribution::getUserNo, userNo)
+                        .eq(MktAttribution::getEntityNo, entityNo).last("limit 1")));
+    }
+
+    /** 仍在窗口期内的归因，最近的在前（窗口期从判定时算起，到期越晚判定越近）。 */
+    private List<MktAttribution> activeRows(String userNo, long now) {
+        return DataScopeContext.executeWithoutScope(() ->
+                attributionMapper.selectList(Wrappers.<MktAttribution>lambdaQuery()
+                        .eq(MktAttribution::getUserNo, userNo)
+                        .ge(MktAttribution::getExpireAt, now)
+                        .orderByDesc(MktAttribution::getExpireAt, MktAttribution::getId)));
+    }
+
+    /** 没带商家的线索不该压过已有的店铺归因：找出最近一条比它强的。 */
+    private MktAttribution strongerStoreRow(String userNo, String source, List<String> priority, long now) {
+        return activeRows(userNo, now).stream()
+                .filter(r -> notBlank(r.getEntityNo()))
+                .filter(r -> weightOf(r.getSource(), priority) > weightOf(source, priority))
+                .findFirst().orElse(null);
+    }
+
+    private static boolean active(MktAttribution row, long now) {
+        return row.getExpireAt() != null && row.getExpireAt() >= now;
     }
 
     private void log(String userNo, Clue clue, String source, String decision,
@@ -174,10 +215,10 @@ public class AttributionServiceImpl implements AttributionService {
     }
 
     private AttributionVO toVO(MktAttribution row) {
-        // 只有店铺码归因算商家自带客流（ADR-004 §6）
-        String traffic = MktAttribution.STORE_CODE.equals(row.getSource())
-                ? AttributionPort.MERCHANT_OWNED : AttributionPort.PLATFORM;
-        return new AttributionVO(row.getEntityNo(), row.getInviterNo(), row.getChannel(),
+        // 只有店铺码归因算商家自带客流（ADR-004 §6），也只有它对外给出商家号
+        boolean storeCode = MktAttribution.STORE_CODE.equals(row.getSource());
+        String traffic = storeCode ? AttributionPort.MERCHANT_OWNED : AttributionPort.PLATFORM;
+        return new AttributionVO(storeCode ? row.getEntityNo() : null, row.getInviterNo(), row.getChannel(),
                 row.getSource(), traffic, row.getExpireAt() == null ? 0L : row.getExpireAt());
     }
 

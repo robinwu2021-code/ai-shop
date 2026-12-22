@@ -3,7 +3,7 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.marketing.group.GroupRequestService;
+import ai.neargo.shop.trade.rfq.service.GroupRequestService;
 import ai.neargo.shop.promotion.dto.PeriodVOs.Decision;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodDetailVO;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodVO;

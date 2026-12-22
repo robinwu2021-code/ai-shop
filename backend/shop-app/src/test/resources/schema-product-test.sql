@@ -624,6 +624,51 @@ CREATE TABLE IF NOT EXISTS prd_sellable_rule (
   CONSTRAINT prd_sellable_rule__uk_prd_sell_rule UNIQUE (store_no, scope_type, scope_ref)
 );
 
+CREATE TABLE IF NOT EXISTS prd_topic (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  topic_no varchar(64) NOT NULL,
+  topic_type varchar(16) NOT NULL DEFAULT 'TOPIC',
+  rank_kind varchar(16) DEFAULT NULL,
+  capacity int DEFAULT NULL,
+  title varchar(128) NOT NULL,
+  subtitle varchar(128) DEFAULT NULL,
+  cover varchar(512) DEFAULT NULL,
+  community_nos text NULL,
+  sort int NOT NULL DEFAULT 0,
+  start_at datetime(3) DEFAULT NULL,
+  end_at datetime(3) DEFAULT NULL,
+  enabled tinyint NOT NULL DEFAULT 1,
+  status varchar(16) NOT NULL DEFAULT 'ACTIVE',
+  archived_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT prd_topic__uk_prd_topic_no UNIQUE (topic_no)
+);
+
+CREATE TABLE IF NOT EXISTS prd_topic_goods (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  topic_no varchar(64) NOT NULL,
+  goods_no varchar(64) NOT NULL,
+  sku_no varchar(64) NOT NULL DEFAULT '',
+  entity_no varchar(64) NOT NULL,
+  sort int NOT NULL DEFAULT 0,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT prd_topic_goods__uk_prd_topic_goods UNIQUE (topic_no, goods_no, sku_no)
+);
+
 CREATE TABLE IF NOT EXISTS mbr_favorite (
   id bigint NOT NULL AUTO_INCREMENT,
   user_no varchar(32) DEFAULT NULL,
@@ -641,4 +686,185 @@ CREATE TABLE IF NOT EXISTS mbr_favorite (
   PRIMARY KEY (id),
   CONSTRAINT mbr_favorite__uk_user_store UNIQUE (user_no, store_no),
   CONSTRAINT mbr_favorite__uk_mbr_favorite_goods UNIQUE (tenant_no, user_no, favorite_type, goods_no)
+);
+
+CREATE TABLE IF NOT EXISTS pmt_invite (
+  id bigint NOT NULL AUTO_INCREMENT,
+  invite_no varchar(32) DEFAULT NULL,
+  activity_no varchar(64) NOT NULL,
+  activity_version_no int DEFAULT NULL,
+  inviter_user_no varchar(64) NOT NULL,
+  invitee_user_no varchar(64) NOT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  status varchar(10) DEFAULT NULL,
+  qualify_order_no varchar(32) DEFAULT NULL,
+  qualified_at datetime(3) DEFAULT NULL,
+  reward_type varchar(16) DEFAULT NULL,
+  reward_ref varchar(64) DEFAULT NULL,
+  rewarded_at datetime(3) DEFAULT NULL,
+  invalid_reason varchar(255) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  device_id varchar(64) DEFAULT NULL,
+  phone_tail varchar(8) DEFAULT NULL,
+  is_new_user tinyint NOT NULL DEFAULT 1,
+  reward_error varchar(255) DEFAULT NULL,
+  reward_on varchar(10) NOT NULL DEFAULT 'REGISTER',
+  first_paid_order_no varchar(64) DEFAULT NULL,
+  first_paid_at datetime(3) DEFAULT NULL,
+  reward_retry_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT pmt_invite__uk_pmt_invite_invitee UNIQUE (tenant_no, activity_no, invitee_user_no)
+);
+
+CREATE TABLE IF NOT EXISTS mkt_attribution (
+  id bigint NOT NULL AUTO_INCREMENT,
+  user_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL DEFAULT '',
+  inviter_no varchar(32) DEFAULT NULL,
+  channel varchar(32) DEFAULT NULL,
+  source varchar(16) NOT NULL,
+  rule_version_no varchar(32) DEFAULT NULL,
+  expire_at bigint NOT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mkt_attribution__uk_user_entity UNIQUE (user_no, entity_no)
+);
+
+CREATE TABLE IF NOT EXISTS mkt_store_visit (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  visit_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_code varchar(64) DEFAULT NULL,
+  store_no varchar(64) DEFAULT NULL,
+  user_no varchar(64) DEFAULT NULL,
+  device_id varchar(64) DEFAULT NULL,
+  ip varchar(64) DEFAULT NULL,
+  ua_hash varchar(64) DEFAULT NULL,
+  visited_at datetime(3) NOT NULL,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT mkt_store_visit__uk_store_visit_no UNIQUE (visit_no)
+);
+
+CREATE TABLE IF NOT EXISTS cmt_period (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  period_no varchar(32) NOT NULL,
+  activity_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  period_date varchar(10) NOT NULL,
+  cutoff_at datetime(3) NOT NULL,
+  pickup_date varchar(10) NOT NULL,
+  status varchar(10) NOT NULL DEFAULT 'OPEN',
+  decide_deadline datetime(3) DEFAULT NULL,
+  decided_by varchar(32) DEFAULT NULL,
+  decided_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT cmt_period__uk_pmt_period_day UNIQUE (tenant_no, activity_no, period_date),
+  CONSTRAINT cmt_period__uk_pmt_period_no UNIQUE (period_no)
+);
+
+CREATE TABLE IF NOT EXISTS rfq_request (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  request_no varchar(32) NOT NULL,
+  owner_id varchar(32) NOT NULL,
+  pickup_no varchar(32) DEFAULT NULL,
+  title varchar(255) NOT NULL,
+  description text NULL,
+  images text NULL,
+  expect_count int NOT NULL,
+  budget_amount bigint DEFAULT NULL,
+  interest_count int NOT NULL,
+  status varchar(10) NOT NULL,
+  chosen_quote_no varchar(32) DEFAULT NULL,
+  locked_price_amount bigint DEFAULT NULL,
+  group_no varchar(32) DEFAULT NULL,
+  end_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT rfq_request__uk_request_no UNIQUE (request_no)
+);
+
+CREATE TABLE IF NOT EXISTS rfq_request_interest (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  request_no varchar(32) NOT NULL,
+  user_no varchar(32) NOT NULL,
+  at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT rfq_request_interest__uk_request_user UNIQUE (request_no, user_no)
+);
+
+CREATE TABLE IF NOT EXISTS rfq_quote (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  quote_no varchar(32) NOT NULL,
+  request_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  unit_price_amount bigint NOT NULL,
+  min_qty int NOT NULL,
+  note varchar(512) DEFAULT NULL,
+  valid_until datetime(3) NOT NULL,
+  revision_count int NOT NULL,
+  chosen tinyint NOT NULL,
+  status varchar(10) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT rfq_quote__uk_quote_no UNIQUE (quote_no),
+  CONSTRAINT rfq_quote__uk_request_entity UNIQUE (request_no, entity_no)
+);
+
+CREATE TABLE IF NOT EXISTS rfq_quote_revision (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  quote_no varchar(32) NOT NULL,
+  request_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  from_price_amount bigint NOT NULL,
+  to_price_amount bigint NOT NULL,
+  raised tinyint NOT NULL DEFAULT 0,
+  revised_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id)
 );

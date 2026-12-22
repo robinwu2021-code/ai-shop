@@ -2,7 +2,7 @@ package ai.neargo.shop.paybridge.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.marketing.coupon.dto.UserCouponVO;
+import ai.neargo.shop.promotion.dto.UserCouponVO;
 import ai.neargo.shop.paybridge.CouponBestAppService;
 import ai.neargo.shop.paybridge.CouponBestAppService.BestResult.Unusable;
 import ai.neargo.shop.spi.marketing.CouponPort;

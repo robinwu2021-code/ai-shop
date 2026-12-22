@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.support.TestStoreCategory;
@@ -43,7 +44,7 @@ class BizDashboardAndReviewFlowTest {
     private ObjectMapper json;
 
     @Autowired
-    private ai.neargo.shop.marketing.visit.mapper.VisitMappers.StoreVisitMapper visitMapper;
+    private ai.neargo.shop.promotion.mapper.VisitMappers.StoreVisitMapper visitMapper;
 
 
     private MockMvc mvc() {
@@ -845,11 +846,11 @@ class BizDashboardAndReviewFlowTest {
 
     /** 直接落一行到访（mkt_store_visit 是带域表，插入要绕域，与 service.record 同一个口径） */
     private void insertVisit(String entityNo, String deviceId, long at) {
-        var row = new ai.neargo.shop.marketing.visit.entity.MktStoreVisit();
+        var row = new ai.neargo.shop.promotion.entity.MktStoreVisit();
         row.setVisitNo("VISIT-" + java.util.UUID.randomUUID().toString().substring(0, 8));
         row.setEntityNo(entityNo);
         row.setDeviceId(deviceId);
-        row.setAt(at);
+        row.setVisitedAt(UtcTime.of(at));
         row.setCreatedAt(java.time.LocalDateTime.now());   // NOT NULL 无默认，auto-fill 在直插时不一定触发
         ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> visitMapper.insert(row));
     }

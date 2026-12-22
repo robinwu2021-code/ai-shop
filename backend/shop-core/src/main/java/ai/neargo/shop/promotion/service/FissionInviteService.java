@@ -1,12 +1,12 @@
 package ai.neargo.shop.promotion.service;
 
 /**
- * 裂变邀请台账：**落行 → 判新客 → 发奖 → 首单回填**。
+ * 裂变邀请台账：**落行 → 判新客 → 首单回填**。发奖在 {@link FissionRewardService}。
  *
  * <p>与 {@link FissionService} 分开：那一层管**活动本身**（建、改、启停），
  * 这一层管**一次具体的邀请**。混在一起的话，运营端的写操作会和 C 端触发的
  * 写入共用一个入口 —— 而后端注释里明确写着运营不能手工补发奖，
- * 因为那会绕开幂等键 {@code uk_fission_invitee}。
+ * 因为那会绕开唯一键 {@code uk_pmt_invite_invitee}。
  */
 public interface FissionInviteService {
 
@@ -17,7 +17,7 @@ public interface FissionInviteService {
      * <ul>
      *   <li><b>非新客照样落行、但不发奖</b> —— 不落行的话「邀了 100 个只有 3 个算数」
      *       在数据里看不见，运营只会看到一个莫名其妙偏低的数</li>
-     *   <li><b>发奖失败不打断主流程</b> —— 失败写进 rewardError，注册照常完成</li>
+     *   <li><b>登记时不发奖</b> —— 奖励等好友首单付清满期限再发（{@link FissionRewardService}）</li>
      *   <li><b>幂等</b> —— 同一个 (fissionNo, inviteeNo) 只算一次，靠唯一键兜底</li>
      * </ul>
      *

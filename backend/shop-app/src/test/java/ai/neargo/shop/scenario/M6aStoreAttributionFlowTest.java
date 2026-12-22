@@ -176,23 +176,45 @@ class M6aStoreAttributionFlowTest {
     }
 
     @Test
-    @DisplayName("★ 已归属 A 店的用户扫 B 店码：**覆盖**，且留痕可回放（P-9.1.5）")
-    void laterStoreCodeOverridesEarlier() throws Exception {
+    @DisplayName("★★ 一个顾客同时归因给多家店：先扫 A 再扫 B，两家的单都算自带客流（库-11）")
+    void attributionIsKeptPerStore() throws Exception {
         String token = login("13100131013");
         enterStore(token, "M0001");
         enterStore(token, "M0002");
 
         mvc().perform(get("/mp/store/mine").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                // 最后扫的那家排在「我的店」第一：用户用脚投票，不该由先到先得决定。
+                // 两家都在，最后扫的那家排第一
                 // 门店化之后单位是门店 —— 老链接带主体号进来，落到它的默认门店
                 .andExpect(jsonPath("$.data[0].storeNo").value("ST-M0002"))
                 .andExpect(jsonPath("$.data[1].storeNo").value("ST-M0001"));
 
         addToCart(token, "G0003", "SK0004", 1);
-        createOrder(token, "m6a-override");
+        createOrder(token, "m6a-second-store");
         mvc().perform(get("/mp/order").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.data.records[0].trafficSource").value("MERCHANT_OWNED"));
+
+        // A 店的归因没有被 B 店顶掉：在 A 店下单仍算 A 店自带
+        addToCart(token, "G0001", "SK0001", 1);
+        createOrder(token, "m6a-first-store");
+        mvc().perform(get("/mp/order").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.data.records[0].trafficSource").value("MERCHANT_OWNED"));
+    }
+
+    @Test
+    @DisplayName("★ 重复扫同一家店仍是一条归因：同一主体内的裁决规则不变（库-11）")
+    void sameStoreKeepsSingleRow() throws Exception {
+        String token = login("13100131015");
+        enterStore(token, "M0001");
+        enterStore(token, "M0001");
+        enterStore(token, "M0002");
+
+        String userNo = json.readTree(mvc().perform(get("/mp/user/profile")
+                        .header("Authorization", "Bearer " + token))
+                .andReturn().getResponse().getContentAsString()).get("data").get("userNo").asString();
+        assertThat(stockJdbc.queryForList(
+                "SELECT entity_no FROM mkt_attribution WHERE user_no=? ORDER BY entity_no", String.class, userNo))
+                .containsExactly("M0001", "M0002");
     }
 
     @Test

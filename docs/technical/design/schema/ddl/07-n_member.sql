@@ -396,7 +396,7 @@ CREATE TABLE `pmt_invite` (
   `inviter_user_no` varchar(64) NOT NULL COMMENT '邀请人',
   `invitee_user_no` varchar(64) NOT NULL COMMENT '被邀请人',
   `store_no` varchar(32) DEFAULT NULL COMMENT '在哪家门店发生',
-  `status` varchar(10) DEFAULT NULL COMMENT '状态：INVITED 已邀请 / QUALIFIED 已达成 / REWARDED 已发奖励 / INVALID 无效',
+  `status` varchar(10) DEFAULT NULL COMMENT '状态：INVITED 已邀请 / QUALIFIED 首单已付清待发奖 / REWARDED 已发奖励 / INVALID 无效',
   `qualify_order_no` varchar(32) DEFAULT NULL COMMENT '使邀请达成的那一单',
   `qualified_at` datetime(3) DEFAULT NULL COMMENT '达成时间',
   `reward_type` varchar(16) DEFAULT NULL COMMENT '奖励类型：COUPON 券 / POINTS 积分',
@@ -408,6 +408,10 @@ CREATE TABLE `pmt_invite` (
   `phone_tail` varchar(8) DEFAULT NULL COMMENT '被邀请人手机号后四位，新客判定因子 PHONE',
   `is_new_user` tinyint NOT NULL DEFAULT 1 COMMENT '是否新客：1 是 / 0 否（非新客照样落行、不发奖）',
   `reward_error` varchar(255) DEFAULT NULL COMMENT '发奖失败原因（券停用、预算耗尽）',
+  `reward_on` varchar(10) NOT NULL DEFAULT 'REGISTER' COMMENT '发奖时机：REGISTER 好友登记时已发（旧数据，不再补发）/ FIRST_PAID 好友首单付清满期限后发',
+  `first_paid_order_no` varchar(64) DEFAULT NULL COMMENT '好友付清时间最早的门店订单号',
+  `first_paid_at` datetime(3) DEFAULT NULL COMMENT '那张单的付清时间（UTC），发奖期限从这里算',
+  `reward_retry_at` datetime(3) DEFAULT NULL COMMENT '发奖失败后下一次重试的时间（UTC），没失败过为空',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -417,7 +421,8 @@ CREATE TABLE `pmt_invite` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_pmt_invite_invitee` (`tenant_no`, `activity_no`, `invitee_user_no`),
   KEY `idx_pmt_invite_inviter` (`activity_no`, `inviter_user_no`),
-  KEY `idx_pmt_invite_invitee_user` (`invitee_user_no`)
+  KEY `idx_pmt_invite_invitee_user` (`invitee_user_no`),
+  KEY `idx_pmt_invite_reward_due` (`reward_on`, `status`, `first_paid_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='裂变邀请：谁邀请了谁、是否达成、奖励发了没有';
 
 CREATE TABLE `pmt_activity_scope` (
@@ -1038,7 +1043,7 @@ CREATE TABLE `mbr_reach_log` (
 CREATE TABLE `mkt_attribution` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `user_no` varchar(32) NOT NULL COMMENT '被归因的顾客',
-  `entity_no` varchar(32) DEFAULT NULL COMMENT '店铺码归因命中的商家主体',
+  `entity_no` varchar(32) NOT NULL DEFAULT '' COMMENT '归因所属的商家主体；空串 = 只带邀请人或渠道，不属于任何一家店',
   `inviter_no` varchar(32) DEFAULT NULL COMMENT '带来这位顾客的分享人',
   `channel` varchar(32) DEFAULT NULL COMMENT '归因渠道',
   `source` varchar(16) NOT NULL COMMENT '来源：SHARE 分享 / SCAN 扫码 / SEARCH 搜索 等',
@@ -1053,7 +1058,7 @@ CREATE TABLE `mkt_attribution` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_entity` (`entity_no`),
-  UNIQUE KEY `uk_user` (`user_no`)
+  UNIQUE KEY `uk_user_entity` (`user_no`, `entity_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归因关系：这位顾客算谁带来的';
 
 CREATE TABLE `mkt_attribution_log` (
@@ -1080,6 +1085,26 @@ CREATE TABLE `mkt_attribution_log` (
   KEY `idx_user_at` (`user_no`, `at`),
   KEY `idx_attr_log_store` (`entity_no`, `store_no`, `at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归因留痕：每次归因判定一行（含保留原归属的），运营端归因轨迹与门店获客看板由此计算';
+
+CREATE TABLE `mkt_store_visit` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `visit_no` varchar(64) NOT NULL COMMENT '到店访问编号',
+  `entity_no` varchar(64) NOT NULL COMMENT '商家主体号',
+  `store_code` varchar(64) DEFAULT NULL COMMENT '扫的是哪个店铺码',
+  `store_no` varchar(64) DEFAULT NULL COMMENT '门店号；一主体一码年代的历史行为空',
+  `user_no` varchar(64) DEFAULT NULL COMMENT '登录用户；空 = 匿名访客，漏斗第一层靠它区分',
+  `device_id` varchar(64) DEFAULT NULL COMMENT '端上生成并保存的设备号，匿名访客按它去重',
+  `ip` varchar(64) DEFAULT NULL COMMENT '来源地址',
+  `ua_hash` varchar(64) DEFAULT NULL COMMENT '浏览器标识的摘要，不存原文',
+  `visited_at` datetime(3) NOT NULL COMMENT '扫码时间（UTC）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_store_visit_no` (`visit_no`),
+  KEY `idx_store_visit_entity_at` (`entity_no`, `visited_at`),
+  KEY `idx_store_visit_store_at` (`store_no`, `visited_at`),
+  KEY `idx_store_visit_device_at` (`device_id`, `visited_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='到店访问：扫店铺码落地即记一行，匿名也记，只追加';
 
 CREATE TABLE `mkt_attribution_rule` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

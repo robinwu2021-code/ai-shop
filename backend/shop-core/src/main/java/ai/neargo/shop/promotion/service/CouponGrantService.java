@@ -35,8 +35,12 @@ public interface CouponGrantService {
     record DirectTarget(String target, String targetDesc) {
     }
 
-    /** 活动奖励：给一个人发 {@code count} 张，要么都发要么都不发 */
-    void reward(String userNo, String couponNo, int count, String activityNo);
+    /**
+     * 活动奖励：给一个人发 {@code count} 张，要么都发要么都不发。
+     *
+     * @param requestKey 这一份奖励的键。同一个活动、同一个人、同一个键只发一次，重复调用什么都不做
+     */
+    void reward(String userNo, String couponNo, int count, String activityNo, String requestKey);
 
     /** 商家定向发放的记录，新的在前。{@code couponNo} 为空取全部 */
     List<CouponIssueVO> issues(String entityNo, String couponNo);

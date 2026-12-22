@@ -661,6 +661,53 @@ CREATE TABLE `prd_sellable_rule` (
   UNIQUE KEY `uk_prd_sell_rule` (`store_no`, `scope_type`, `scope_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='可售量规则：库存里拿多少出来卖——全部、给线下留几件、按比例；范围是整店、类目或商品'
 $$
+CREATE TABLE `prd_topic` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `topic_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '专题 / 运营位编号',
+  `topic_type` varchar(16) NOT NULL DEFAULT 'TOPIC' COMMENT '类型：TOPIC 主题专题 / RANKING 榜单 / HOME_FLOOR 首页楼层 / BANNER 轮播 / CHANNEL 频道',
+  `rank_kind` varchar(16) DEFAULT NULL COMMENT 'RANKING：MANUAL 人工挑选 / 其余为按规则计算的榜单类型',
+  `capacity` int DEFAULT NULL COMMENT 'RANKING：榜单容量，人工条目数不能超过它；空表示不限',
+  `title` varchar(128) NOT NULL COMMENT '名称；专题在 C 端直接展示，运营位只给运营自己认',
+  `subtitle` varchar(128) DEFAULT NULL COMMENT '一句话说明，如「7 点前送到」',
+  `cover` varchar(512) DEFAULT NULL COMMENT '封面图',
+  `community_nos` text NULL COMMENT '投放社区编号 JSON 数组，空 = 全部社区',
+  `sort` int NOT NULL DEFAULT 0 COMMENT '同类型内展示顺序，小的在前',
+  `start_at` datetime(3) DEFAULT NULL COMMENT '上线时间，空 = 立即',
+  `end_at` datetime(3) DEFAULT NULL COMMENT '下线时间，空 = 长期',
+  `enabled` tinyint NOT NULL DEFAULT 1 COMMENT '开关；关掉立即下线，不等 end_at',
+  `status` varchar(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE 使用中 / ARCHIVED 已归档（C 端历史链接仍指向它）',
+  `archived_at` datetime(3) DEFAULT NULL COMMENT '归档时间，未归档为空',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_prd_topic_no` (`topic_no`),
+  KEY `idx_prd_topic_type_status_sort` (`topic_type`, `status`, `sort`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='专题与运营位：主题专题、榜单、首页楼层、轮播、频道'
+$$
+CREATE TABLE `prd_topic_goods` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `topic_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '专题 / 运营位编号',
+  `goods_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '商品号',
+  `sku_no` varchar(64) COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '规格号，榜单按规格挑选时有值；按商品挑选时为空串（不用 NULL：唯一键里 NULL 互不相等）',
+  `entity_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '商品所属主体',
+  `sort` int NOT NULL DEFAULT 0 COMMENT '专题内排序，小的在前',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_prd_topic_goods` (`topic_no`, `goods_no`, `sku_no`),
+  KEY `idx_prd_topic_goods_goods_no` (`goods_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='专题下的商品：有序，按商品或按规格挑选'
+$$
 CREATE TABLE `ord_cart` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户号，沿用统一租户上下文，一期为 MAIN',
@@ -2055,12 +2102,12 @@ CREATE TABLE `cmt_period` (
   `activity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '所属团购活动编号',
   `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '商家经营主体编号，数据域锚点',
   `period_date` varchar(10) NOT NULL COMMENT '截单日（YYYY-MM-DD，市场时区）',
-  `cutoff_at` bigint NOT NULL COMMENT '截单时刻（毫秒时间戳），提前截单时改写',
+  `cutoff_at` datetime(3) NOT NULL COMMENT '截单时刻（UTC），提前截单时改写',
   `pickup_date` varchar(10) NOT NULL COMMENT '提货日（YYYY-MM-DD），写进订单的到货日',
   `status` varchar(10) NOT NULL DEFAULT 'OPEN' COMMENT '周期状态：OPEN 收单中 / SHORT 未达起订量待处理 / CONFIRMED 已成团 / CANCELLED 已取消',
-  `decide_deadline` bigint DEFAULT NULL COMMENT 'SHORT 状态的处理截止时刻（毫秒），过点商家未处理即自动取消；进入 SHORT 时按活动设置写死',
+  `decide_deadline` datetime(3) DEFAULT NULL COMMENT 'SHORT 状态的处理截止时刻（UTC），过点商家未处理即自动取消；进入 SHORT 时按活动设置写死',
   `decided_by` varchar(32) DEFAULT NULL COMMENT 'SHORT 的处理人；SYSTEM 表示超时自动取消',
-  `decided_at` bigint DEFAULT NULL COMMENT 'SHORT 处理时刻（毫秒时间戳）',
+  `decided_at` datetime(3) DEFAULT NULL COMMENT 'SHORT 处理时刻（UTC）',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
@@ -2112,7 +2159,7 @@ CREATE TABLE `cmt_pickup_point` (
 $$
 CREATE TABLE `rfq_request` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `request_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '求购编号，业务唯一',
   `owner_id` varchar(32) NOT NULL COMMENT '发起求购的买家编号',
   `pickup_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '需求所属自提点（小区），邻里求购的范围',
@@ -2120,13 +2167,13 @@ CREATE TABLE `rfq_request` (
   `description` text NULL COMMENT '需求描述',
   `images` text NULL COMMENT '参考图片地址，JSON 数组',
   `expect_count` int NOT NULL COMMENT '期望购买份数',
-  `budget_minor` bigint DEFAULT NULL COMMENT '发起人心理价位（分），可不填',
+  `budget_amount` bigint DEFAULT NULL COMMENT '发起人心理价位（分），可不填',
   `interest_count` int NOT NULL COMMENT '+1 意向人数（意向，不是订单），由关注表累计',
   `status` varchar(10) NOT NULL COMMENT '求购状态：COLLECTING 征集中 / QUOTED 已有报价 / LOCKED 已选定报价锁价 / CONFIRMED 已成团 / CLOSED 已关闭',
   `chosen_quote_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '选定的报价编号',
-  `locked_price` bigint DEFAULT NULL COMMENT '锁定的单价快照（分）',
+  `locked_price_amount` bigint DEFAULT NULL COMMENT '锁定的单价快照（分）',
   `group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '选定报价转成的正式团编号，成团后回填',
-  `end_at` bigint NOT NULL COMMENT '征集截止时间（毫秒时间戳）',
+  `end_at` datetime(3) NOT NULL COMMENT '征集截止时间（UTC）',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
@@ -2142,10 +2189,10 @@ CREATE TABLE `rfq_request` (
 $$
 CREATE TABLE `rfq_request_interest` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `request_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '关注的求购编号',
   `user_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '表达意向的用户编号',
-  `at` bigint NOT NULL COMMENT '+1 时间（毫秒时间戳）',
+  `at` datetime(3) NOT NULL COMMENT '+1 时间（UTC）',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
@@ -2158,14 +2205,14 @@ CREATE TABLE `rfq_request_interest` (
 $$
 CREATE TABLE `rfq_quote` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `quote_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '报价编号，业务唯一',
   `request_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '回应的求购编号',
   `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '报价商家经营主体编号',
-  `unit_price_minor` bigint NOT NULL COMMENT '报价单价（分）',
+  `unit_price_amount` bigint NOT NULL COMMENT '报价单价（分）',
   `min_qty` int NOT NULL COMMENT '起订量',
   `note` varchar(512) DEFAULT NULL COMMENT '报价说明',
-  `valid_until` bigint NOT NULL COMMENT '报价有效期截止（毫秒时间戳）',
+  `valid_until` datetime(3) NOT NULL COMMENT '报价有效期截止（UTC）',
   `revision_count` int NOT NULL COMMENT '已修改报价的次数',
   `chosen` tinyint NOT NULL COMMENT '是否被发起人选中：1 选中 / 0 未选中',
   `status` varchar(10) NOT NULL COMMENT '报价状态：ACTIVE 有效 / WITHDRAWN 商家撤回 / BREACH 违约（平台判定，同时记一条商家违规）',
@@ -2179,6 +2226,27 @@ CREATE TABLE `rfq_quote` (
   UNIQUE KEY `uk_quote_no` (`quote_no`),
   UNIQUE KEY `uk_request_entity` (`request_no`, `entity_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='报价回复：商家对求购给出的价格'
+$$
+CREATE TABLE `rfq_quote_revision` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `quote_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '被改价的报价编号',
+  `request_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '报价回应的求购编号',
+  `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '报价商家经营主体编号',
+  `from_price_amount` bigint NOT NULL COMMENT '改价前单价（分）',
+  `to_price_amount` bigint NOT NULL COMMENT '改价后单价（分）',
+  `raised` tinyint NOT NULL DEFAULT 0 COMMENT '是否涨价：1 是 / 0 否；C 端公示涨价读它',
+  `revised_at` datetime(3) NOT NULL COMMENT '改价时间（UTC）',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  KEY `idx_rfq_quote_revision_quote` (`quote_no`),
+  KEY `idx_rfq_quote_revision_request` (`request_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='报价修订：每次改价留一行，C 端公示涨价'
 $$
 CREATE TABLE `biz_print_fact` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

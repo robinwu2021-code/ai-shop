@@ -119,7 +119,7 @@ public final class BizKey {
     public static final String PROMO_RESERVATION = "ERS";
     /** 活动（新模型 pmt_activity）。与老 mkt_campaign 的号分开 */
     public static final String PROMO_ACTIVITY = "PT";
-    /** 集单的一期（pmt_period） */
+    /** 集单的一期（cmt_period） */
     public static final String PROMO_PERIOD = "PD";
     /** 平台活动报名单（pmt_enrollment） */
     public static final String PROMO_ENROLLMENT = "PE";

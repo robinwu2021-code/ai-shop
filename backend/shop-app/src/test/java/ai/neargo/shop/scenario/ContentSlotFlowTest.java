@@ -1,7 +1,10 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.marketing.slot.entity.MktContentSlot;
-import ai.neargo.shop.marketing.slot.mapper.SlotMappers.ContentSlotMapper;
+import ai.neargo.shop.product.policy.TopicTypes;
+import ai.neargo.shop.store.entity.PrdTopic;
+import ai.neargo.shop.store.entity.PrdTopicGoods;
+import ai.neargo.shop.store.mapper.TopicMappers.TopicGoodsMapper;
+import ai.neargo.shop.store.mapper.TopicMappers.TopicMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +18,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,7 +48,9 @@ class ContentSlotFlowTest {
     @Autowired
     private ObjectMapper json;
     @Autowired
-    private ContentSlotMapper slotMapper;
+    private TopicMapper topicMapper;
+    @Autowired
+    private TopicGoodsMapper topicGoodsMapper;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
@@ -55,7 +61,7 @@ class ContentSlotFlowTest {
     /** 建过的位子一律删掉 —— 见类注释。 */
     @AfterEach
     void cleanup() {
-        slotMapper.delete(Wrappers.<MktContentSlot>lambdaQuery().likeRight(MktContentSlot::getTitle, "★测试"));
+        topicMapper.delete(Wrappers.<PrdTopic>lambdaQuery().likeRight(PrdTopic::getTitle, "★测试"));
     }
 
     @Test
@@ -119,7 +125,7 @@ class ContentSlotFlowTest {
     @DisplayName("★★ 空楼层 / 打错的货号 / 下线不晚于上线，都存不进去")
     void badSlotsAreRejected() throws Exception {
         String ops = opsLogin();
-        long before = slotMapper.selectCount(Wrappers.emptyWrapper());
+        long before = topicMapper.selectCount(Wrappers.emptyWrapper());
 
         saveRaw(ops, body("★测试 空楼层", List.of(), List.of(), "2026-09-01T00:00:00Z", "2026-10-01T00:00:00Z"))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
@@ -128,7 +134,7 @@ class ContentSlotFlowTest {
         saveRaw(ops, body("★测试 排期反了", List.of("G0004"), List.of(), "2026-10-01T00:00:00Z", "2026-09-01T00:00:00Z"))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
 
-        assertThat(slotMapper.selectCount(Wrappers.emptyWrapper()))
+        assertThat(topicMapper.selectCount(Wrappers.emptyWrapper()))
                 .as("★ 被拒的配置却落库了 —— 首页上那一格会静默变空")
                 .isEqualTo(before);
     }
@@ -144,16 +150,24 @@ class ContentSlotFlowTest {
         List<String> fallback = promoted("C0001");
         // G9998 不存在，所以走 saveSlot 的校验是过不了的 —— 这里直接种一条脏配置，
         // 模拟「配的时候在售、后来下架/删除」这个真实过程
-        MktContentSlot dirty = new MktContentSlot();
-        dirty.setSlotNo("SL-TEST-STALE");
+        String slotNo = "SL-STALE-" + System.nanoTime();
+        PrdTopic dirty = new PrdTopic();
+        dirty.setTopicNo(slotNo);
         dirty.setTitle("★测试 全下架");
-        dirty.setKind(MktContentSlot.HOME_FLOOR);
-        dirty.setSortNo(0);
-        dirty.setGoodsNos("[\"G9998\"]");
-        dirty.setOnlineAt(System.currentTimeMillis() - 86_400_000L);
-        dirty.setOfflineAt(System.currentTimeMillis() + 86_400_000L);
-        dirty.setEnabled(true);
-        slotMapper.insert(dirty);
+        dirty.setTopicType(TopicTypes.HOME_FLOOR);
+        dirty.setStatus(TopicTypes.ACTIVE);
+        dirty.setSort(0);
+        dirty.setStartAt(LocalDateTime.now().minusDays(1));
+        dirty.setEndAt(LocalDateTime.now().plusDays(1));
+        dirty.setEnabled(1);
+        topicMapper.insert(dirty);
+        PrdTopicGoods goods = new PrdTopicGoods();
+        goods.setTopicNo(slotNo);
+        goods.setGoodsNo("G9998");
+        goods.setSkuNo("");
+        goods.setEntityNo("M-NONE");
+        goods.setSort(0);
+        topicGoodsMapper.insert(goods);
 
         assertThat(promoted("C0001"))
                 .as("★ 一条过期配置就把首页第一屏清空了")
@@ -185,6 +199,39 @@ class ContentSlotFlowTest {
                 .containsExactly("G0004", "G0002");
     }
 
+    @Test
+    @DisplayName("★★ 归档后首页不再出、默认列表看不到；恢复后都回来")
+    void archivedSlotLeavesHomeAndComesBack() throws Exception {
+        String ops = opsLogin();
+        List<String> fallback = promoted("C0001");
+        String slotNo = createSlot(ops, "★测试 归档", List.of("G0004", "G0002"), List.of());
+
+        mvc().perform(post("/ops/content-slots/" + slotNo + "/archive").header("Authorization", "Bearer " + ops))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.archivedAt").isNumber());
+        assertThat(promoted("C0001")).containsExactlyElementsOf(fallback);
+        assertThat(slotNos(ops, false)).doesNotContain(slotNo);
+        assertThat(slotNos(ops, true)).contains(slotNo);
+
+        mvc().perform(post("/ops/content-slots/" + slotNo + "/unarchive").header("Authorization", "Bearer " + ops))
+                .andExpect(jsonPath("$.code").value(0));
+        assertThat(promoted("C0001")).containsExactly("G0004", "G0002");
+        assertThat(slotNos(ops, false)).contains(slotNo);
+    }
+
+    /** 专题与内容位同一张表：两边都只能看到、改到自己那一类 */
+    @Test
+    @DisplayName("★★ 内容位不出现在专题里，专题号也不能当内容位改")
+    void slotsAndTopicsDoNotMix() throws Exception {
+        String ops = opsLogin();
+        String slotNo = createSlot(ops, "★测试 不混", List.of("G0004"), List.of());
+        String topics = mvc().perform(get("/mp/topics")).andReturn().getResponse().getContentAsString();
+        assertThat(topics).contains("TP0001").doesNotContain(slotNo);
+        assertThat(slotNos(ops, true)).doesNotContain("TP0001");
+        mvc().perform(post("/ops/content-slots/TP0001/archive").header("Authorization", "Bearer " + ops))
+                .andExpect(jsonPath("$.code").value(10404));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** C 端首页推荐位现在出的货号，按展示顺序。 */
@@ -195,6 +242,17 @@ class ContentSlotFlowTest {
         List<String> out = new ArrayList<>();
         for (var g : json.readTree(body).get("data")) {
             out.add(g.get("goodsNo").asString());
+        }
+        return out;
+    }
+
+    private List<String> slotNos(String ops, boolean showArchived) throws Exception {
+        String body = mvc().perform(get("/ops/content-slots").param("showArchived", String.valueOf(showArchived))
+                        .header("Authorization", "Bearer " + ops))
+                .andReturn().getResponse().getContentAsString();
+        List<String> out = new ArrayList<>();
+        for (var r : json.readTree(body).get("data").get("records")) {
+            out.add(r.get("slotNo").asString());
         }
         return out;
     }

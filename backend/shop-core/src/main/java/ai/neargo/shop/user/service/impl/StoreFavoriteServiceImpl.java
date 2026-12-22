@@ -44,11 +44,7 @@ public class StoreFavoriteServiceImpl implements StoreFavoriteService {
             return List.of();
         }
         // 顺序刻意：**归因命中的店排最前** —— 刚扫码进来的那家就是他现在要买的那家
-        Set<String> merchantNos = new LinkedHashSet<>();
-        String attributed = attributionPort.attributedMerchant(userNo);
-        if (attributed != null) {
-            merchantNos.add(attributed);
-        }
+        Set<String> merchantNos = new LinkedHashSet<>(attributionPort.attributedMerchants(userNo));
         favoriteMapper.selectList(StoreFavoriteMapper.storesOf(userNo)
                         .orderByDesc(UsrStoreFavorite::getId))
                 .forEach(f -> merchantNos.add(f.getStoreNo() == null ? f.getEntityNo() : f.getStoreNo()));

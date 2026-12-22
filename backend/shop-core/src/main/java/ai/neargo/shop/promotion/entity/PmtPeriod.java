@@ -5,8 +5,10 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
+
 /**
- * 社区集单的一期：一个集单活动在一个截单日的全部订单（ADR-024）。
+ * 社区集单的一期：一个集单活动在一个截单日的全部订单（ADR-024）。表在门店交易库。
  *
  * <p><b>份数与金额不存</b>，从挂在它上面的订单现算 —— 存一份计数，
  * 迟早「总览 86、点进去 85」。这里只存状态机需要的东西。
@@ -20,7 +22,7 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-@TableName("pmt_period")
+@TableName("cmt_period")
 public class PmtPeriod extends BaseEntity {
 
     public static final String OPEN = "OPEN";
@@ -36,13 +38,14 @@ public class PmtPeriod extends BaseEntity {
     private String entityNo;
     /** YYYY-MM-DD，截单日（市场时区） */
     private String periodDate;
-    /** 截单时刻；提前截单时改写 */
-    private Long cutoffAt;
+    /** 截单时刻（UTC）；提前截单时改写 */
+    private LocalDateTime cutoffAt;
     /** YYYY-MM-DD，写进订单的 arrive_date */
     private String pickupDate;
     private String status;
-    /** SHORT 时：过了这个点商家未处理即自动取消。进入 SHORT 那一刻写死，之后改活动不影响 */
-    private Long decideDeadline;
+    /** SHORT 时（UTC）：过了这个点商家未处理即自动取消。进入 SHORT 那一刻写死，之后改活动不影响 */
+    private LocalDateTime decideDeadline;
     private String decidedBy;
-    private Long decidedAt;
+    /** 处理时刻（UTC） */
+    private LocalDateTime decidedAt;
 }

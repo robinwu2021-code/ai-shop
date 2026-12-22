@@ -142,6 +142,8 @@ module,usage,database_cn,database,table,name_cn
 门店目录与可售,主用,门店交易库,n_trade,prd_catalog_item_sku,目录条目的 SKU
 门店目录与可售,主用,门店交易库,n_trade,prd_sales_quota,限量与估清
 门店目录与可售,主用,门店交易库,n_trade,prd_sellable_rule,可售量规则
+门店目录与可售,主用,门店交易库,n_trade,prd_topic,专题与运营位
+门店目录与可售,主用,门店交易库,n_trade,prd_topic_goods,专题下的商品
 门店目录与可售,还用到,门店交易库,n_trade,prd_store_category,门店展示分类
 门店目录与可售,还用到,门店交易库,n_trade,prd_goods,商品
 门店目录与可售,还用到,门店交易库,n_trade,prd_sku,SKU
@@ -288,6 +290,7 @@ module,usage,database_cn,database,table,name_cn
 询价求购,主用,门店交易库,n_trade,rfq_request,求购
 询价求购,主用,门店交易库,n_trade,rfq_request_interest,求购的关注
 询价求购,主用,门店交易库,n_trade,rfq_quote,报价回复
+询价求购,主用,门店交易库,n_trade,rfq_quote_revision,报价修订
 询价求购,还用到,平台基础库,n_base,mch_entity,经营主体
 询价求购,还用到,平台基础库,n_base,usr_account,消费者账号
 询价求购,还用到,门店交易库,n_trade,prd_category,平台类目
@@ -318,13 +321,12 @@ module,usage,database_cn,database,table,name_cn
 活动与营销,主用,会员营销库,n_member,pmt_group,团
 活动与营销,主用,会员营销库,n_member,pmt_group_member,团成员
 活动与营销,主用,会员营销库,n_member,pmt_preset_template,活动预设模板
-活动与营销,主用,会员营销库,n_member,pmt_topic,专题与运营位
-活动与营销,主用,会员营销库,n_member,pmt_topic_goods,专题商品
 活动与营销,主用,会员营销库,n_member,pmt_quota,额度
 活动与营销,主用,会员营销库,n_member,pmt_reservation,预留
 活动与营销,主用,会员营销库,n_member,mbr_reach_task,触达任务
 活动与营销,主用,会员营销库,n_member,mkt_attribution,归因关系
 活动与营销,主用,会员营销库,n_member,mkt_attribution_rule,归因规则
+活动与营销,主用,会员营销库,n_member,mkt_store_visit,到店访问
 活动与营销,主用,会员营销库,n_member,pmt_brand_cost_rule,分摊规则
 活动与营销,主用,会员营销库,n_member,pmt_brand_cost_source,分摊依据
 活动与营销,还用到,平台基础库,n_base,mch_brand,品牌

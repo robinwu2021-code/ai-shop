@@ -3,7 +3,7 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizPerms;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.marketing.group.GroupRequestService;
+import ai.neargo.shop.trade.rfq.service.GroupRequestService;
 import ai.neargo.shop.product.review.ReviewService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.service.AfterSaleService;
@@ -43,7 +43,7 @@ public class BizDashboardController {
     private final StoreCodeService storeCodeService;
     private final ai.neargo.shop.merchant.service.StoreLinkService storeLinkService;
     private final PosterService posterService;
-    private final ai.neargo.shop.marketing.visit.StoreVisitService storeVisitService;
+    private final ai.neargo.shop.promotion.service.StoreVisitService storeVisitService;
 
     public BizDashboardController(MerchantOrderService orderService, AfterSaleService afterSaleService,
                                   ReviewService reviewService, GroupRequestService requestService,
@@ -51,7 +51,7 @@ public class BizDashboardController {
                                   StoreCodeService storeCodeService,
                                   ai.neargo.shop.merchant.service.StoreLinkService storeLinkService,
                                   PosterService posterService,
-                                  ai.neargo.shop.marketing.visit.StoreVisitService storeVisitService) {
+                                  ai.neargo.shop.promotion.service.StoreVisitService storeVisitService) {
         this.storeService = storeService;
         this.storeCodeService = storeCodeService;
         this.storeLinkService = storeLinkService;

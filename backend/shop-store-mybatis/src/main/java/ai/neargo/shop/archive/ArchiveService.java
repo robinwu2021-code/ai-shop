@@ -26,7 +26,7 @@ public interface ArchiveService {
      * 这样端点与实现之间不需要再维护一张映射表。
      */
     enum Kind {
-        PICKUP, COMMUNITY, CONTENT_SLOT
+        PICKUP, COMMUNITY
     }
 
     /**

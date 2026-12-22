@@ -148,7 +148,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     @Override
     public String issueTo(String couponNo, String userNo, int count, DirectTarget target, String operatorNo) {
         String batchNo = BizKey.next(BizKey.PROMO_ISSUE);
-        direct(couponNo, userNo, count, EntGrant.BATCH, batchNo, batchNo, operatorNo, (t, now) -> {
+        direct(couponNo, userNo, count, BizKey.next(BizKey.PROMO_GRANT), EntGrant.BATCH, batchNo, batchNo, operatorNo,
+                (t, now) -> {
             EntIssueBatch batch = new EntIssueBatch();
             batch.setTenantNo(TENANT);
             batch.setBatchNo(batchNo);
@@ -162,14 +163,18 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     }
 
     @Override
-    public void reward(String userNo, String couponNo, int count, String activityNo) {
+    public void reward(String userNo, String couponNo, int count, String activityNo, String requestKey) {
         if (count > 0) {
-            direct(couponNo, userNo, count, EntGrant.ACTIVITY, activityNo, null, null, (t, now) -> { });
+            // 发放号由键算出，重复发放在下面按发放号认出来
+            String grantNo = BizKey.PROMO_GRANT
+                    + digest(activityNo, userNo, requestKey).substring(BizKey.PROMO_GRANT.length());
+            direct(couponNo, userNo, count, grantNo, EntGrant.ACTIVITY, activityNo, null, null, (t, now) -> { });
         }
     }
 
-    private void direct(String couponNo, String userNo, int count, String sourceType, String sourceNo, String batchNo,
-            String operatorNo, BiConsumer<EntTemplate, LocalDateTime> record) {
+    /** @param grantNo 发放号；已经发过这个号就什么都不做 */
+    private void direct(String couponNo, String userNo, int count, String grantNo, String sourceType, String sourceNo,
+            String batchNo, String operatorNo, BiConsumer<EntTemplate, LocalDateTime> record) {
         DataScopeContext.executeWithoutScope(() -> {
             String entityNo = require(couponNo, null).getEntityNo();
             return documentNumbers.transaction(Map.of(DocumentType.MARKETING_COUPON_ISSUE, 1,
@@ -177,6 +182,10 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                         lockOwner(entityNo);
                         return memberTx.execute(tx -> {
                             PmtActivityBudget quota = lock(couponNo);
+                            if (grants.exists(Wrappers.<EntGrant>lambdaQuery().eq(EntGrant::getTenantNo, TENANT)
+                                    .eq(EntGrant::getGrantNo, grantNo))) {
+                                return null;
+                            }
                             EntTemplate t = require(couponNo, null);
                             LocalDateTime now = now();
                             if (!issuable(t) || !open(t, now)) {
@@ -187,7 +196,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                                 throw BizException.of(ErrorCode.COUPON_SOLD_OUT);
                             }
                             spend(quota, count, exposure(t));
-                            EntGrant grant = grant(BizKey.next(BizKey.PROMO_GRANT), sourceType, sourceNo, batchNo, t,
+                            EntGrant grant = grant(grantNo, sourceType, sourceNo, batchNo, t,
                                     userNo, operatorNo, now);
                             grant.setQuantity(count);
                             give(grant, t, snapshot(t), mine, now);

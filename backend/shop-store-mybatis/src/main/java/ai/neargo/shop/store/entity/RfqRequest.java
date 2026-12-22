@@ -2,6 +2,7 @@ package ai.neargo.shop.store.entity;
 
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -37,7 +38,7 @@ public class RfqRequest extends BaseEntity {
     private Integer expectCount;
 
     /** 发起人心理价位（分），可不填 */
-    private Long budgetMinor;
+    private Long budgetAmount;
 
     /** +1 意向人数（意向，不是订单），由关注表累计 */
     private Integer interestCount;
@@ -49,11 +50,11 @@ public class RfqRequest extends BaseEntity {
     private String chosenQuoteNo;
 
     /** 锁定的单价快照（分） */
-    private Long lockedPrice;
+    private Long lockedPriceAmount;
 
     /** 选定报价转成的正式团编号，成团后回填 */
     private String groupNo;
 
-    /** 征集截止时间（毫秒时间戳） */
-    private Long endAt;
+    /** 征集截止时间（UTC） */
+    private LocalDateTime endAt;
 }

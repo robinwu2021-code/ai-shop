@@ -2,46 +2,33 @@ package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.InvitationDocumentNumberReservationAdvisor;
 import ai.neargo.shop.promotion.entity.MktAttributionRule;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtInvite;
 import ai.neargo.shop.promotion.mapper.AttributionMappers.AttributionRuleMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper;
-import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.promotion.service.FissionInviteService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
  * 见 {@link FissionInviteService}。活动是 {@code pmt_activity} 的 FISSION 行，台账是 {@code pmt_invite}，
  * 都在会员营销库（TDD-会员营销库收敛 P6-F），奖励券也在那里。
  *
- * <p>奖励先发、邀请行后写，各自提交。已知取舍：券已发出而邀请行写入失败时，
- * 同一被邀请人重试会再发 —— 窗口只在写库异常时出现。
+ * <p>登记时只记关系，不发奖；奖励由 {@link FissionRewardServiceImpl} 在好友首单付清满期限后发。
  */
 @Service
 public class FissionInviteServiceImpl implements FissionInviteService {
-    private CoreMarketingDocumentNumbers documentNumbers;
-    @Autowired
-    public void setDocumentNumbers(CoreMarketingDocumentNumbers documentNumbers) {
-        this.documentNumbers = documentNumbers;
-    }
-
 
     private static final Logger log = LoggerFactory.getLogger(FissionInviteServiceImpl.class);
 
@@ -52,16 +39,13 @@ public class FissionInviteServiceImpl implements FissionInviteService {
     private final InviteMapper inviteMapper;
     private final ActivityMapper activityMapper;
     private final AttributionRuleMapper ruleMapper;
-    private final CouponGrantService coupons;
 
     public FissionInviteServiceImpl(InviteMapper inviteMapper,
                                     ActivityMapper activityMapper,
-                                    AttributionRuleMapper ruleMapper,
-                                    CouponGrantService coupons) {
+                                    AttributionRuleMapper ruleMapper) {
         this.inviteMapper = inviteMapper;
         this.activityMapper = activityMapper;
         this.ruleMapper = ruleMapper;
-        this.coupons = coupons;
     }
 
     @Override
@@ -70,25 +54,12 @@ public class FissionInviteServiceImpl implements FissionInviteService {
         if (blank(fissionNo) || blank(inviterNo) || blank(inviteeNo)) {
             return;
         }
-        PmtActivity campaign = InvitationDocumentNumberReservationAdvisor.hasSnapshot()
-                ? InvitationDocumentNumberReservationAdvisor.currentCampaign()
-                        .filter(selected -> fissionNo.equals(selected.getActivityNo())).orElse(null)
-                : DataScopeContext.executeWithoutScope(() ->
+        PmtActivity campaign = DataScopeContext.executeWithoutScope(() ->
                 activityMapper.selectOne(FissionServiceImpl.campaigns()
                         .eq(PmtActivity::getActivityNo, fissionNo).last("limit 1")));
         if (campaign == null || !PmtActivity.RUNNING.equals(campaign.getStatus())) {
             return;
         }
-        int upperBound = Math.addExact(Math.max(0, nz(campaign.getInviterRewardCount())),
-                Math.max(0, nz(campaign.getInviteeRewardCount())));
-        documentNumbers.transaction(Map.of(DocumentType.MARKETING_USER_COUPON, upperBound), () -> {
-            recordNumbered(fissionNo, inviterNo, inviteeNo, deviceId, phoneTail, campaign);
-            return null;
-        });
-    }
-
-    private void recordNumbered(String fissionNo, String inviterNo, String inviteeNo,
-            String deviceId, String phoneTail, PmtActivity campaign) {
         /*
          * **自己邀自己直接不落行。** 它不是「非新客」那一类（那类要落行让运营看得见），
          * 而是压根不成立的一次邀请 —— 落进去只会让 invitedCount 虚高。
@@ -99,7 +70,7 @@ public class FissionInviteServiceImpl implements FissionInviteService {
         /*
          * **幂等靠先查一次 + 唯一键兜底**，两道都要：
          * 先查挡住绝大多数重复（省掉一次异常），唯一键挡住并发那一次 ——
-         * 只有前者的话，同一个人同时点两下邀请链接会落两行、发两次奖。
+         * 只有前者的话，同一个人同时点两下邀请链接会落两行。
          */
         boolean exists = DataScopeContext.executeWithoutScope(() ->
                 inviteMapper.exists(Wrappers.<PmtInvite>lambdaQuery()
@@ -119,50 +90,18 @@ public class FissionInviteServiceImpl implements FissionInviteService {
         row.setIsNewUser(isNew ? 1 : 0);
         row.setStatus(isNew ? PmtInvite.INVITED : PmtInvite.INVALID);
         row.setInvalidReason(isNew ? null : PmtInvite.NOT_NEW_USER);
+        row.setRewardOn(PmtInvite.REWARD_ON_FIRST_PAID);
 
         /*
          * **非新客照样落行、但不发奖**（表结构注释里的原话）。
          * 不落行的话，运营只会看到一个莫名其妙偏低的 invitedCount，
          * 而「邀了 100 个只有 3 个算数」这件事在数据里看不见。
          */
-        if (isNew) {
-            grantReward(campaign, row);
-        }
         try {
             DataScopeContext.executeWithoutScope(() -> inviteMapper.insert(row));
         } catch (DuplicateKeyException e) {
             // 并发下的第二次：唯一键 uk_pmt_invite_invitee 挡住了，这不是异常情况
             log.debug("[裂变] 重复邀请被唯一键挡下 fission={} invitee={}", fissionNo, inviteeNo);
-        }
-    }
-
-    /**
-     * 发奖。**失败只记不抛** —— 表结构给 reward_error 留了一列就是为此：
-     * 券停用、预算耗尽都是常态，让它去回滚一次已经完成的注册，代价方向完全反了。
-     */
-    private void grantReward(PmtActivity campaign, PmtInvite row) {
-        if (!PmtActivity.BENEFIT_COUPON.equals(campaign.getBenefitType())
-                || blank(campaign.getBenefitRef())) {
-            return;
-        }
-        try {
-            int inviter = nz(campaign.getInviterRewardCount());
-            int invitee = nz(campaign.getInviteeRewardCount());
-            coupons.reward(row.getInviterUserNo(), campaign.getBenefitRef(), inviter, campaign.getActivityNo());
-            coupons.reward(row.getInviteeUserNo(), campaign.getBenefitRef(), invitee, campaign.getActivityNo());
-            if (inviter + invitee > 0) {
-                row.setStatus(PmtInvite.REWARDED);
-                row.setRewardType(PmtActivity.BENEFIT_COUPON);
-                row.setRewardRef(campaign.getBenefitRef());
-                row.setRewardedAt(LocalDateTime.now());
-            }
-        } catch (RuntimeException e) {
-            row.setStatus(PmtInvite.INVITED);
-            // 截断到列宽（255）：写不进去的话这一列就永远是空的，而它是唯一的线索
-            String msg = String.valueOf(e.getMessage());
-            row.setRewardError(msg.length() > 200 ? msg.substring(0, 200) : msg);
-            log.warn("[裂变] 发奖失败 fission={} inviter={} 券={} 原因={}",
-                    campaign.getActivityNo(), row.getInviterUserNo(), campaign.getBenefitRef(), msg);
         }
     }
 
@@ -230,9 +169,5 @@ public class FissionInviteServiceImpl implements FissionInviteService {
 
     private static boolean blank(String s) {
         return s == null || s.isBlank();
-    }
-
-    private static int nz(Integer v) {
-        return v == null ? 0 : v;
     }
 }
