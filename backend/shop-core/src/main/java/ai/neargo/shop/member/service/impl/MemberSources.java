@@ -6,6 +6,7 @@ import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.entity.MbrMemberSource;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberSourceMapper;
 import ai.neargo.shop.spi.marketing.AttributionPort;
+import ai.neargo.shop.spi.marketing.AttributionPort.Acquisition;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -47,8 +48,19 @@ class MemberSources {
         return port != null && entityNo != null && port.attributedMerchants(userNo).contains(entityNo);
     }
 
+    /** 新会员是谁带来的；取不到营销域就当不知道，不影响入会 */
+    Acquisition acquiredBy(String userNo, String entityNo, String storeOrderNo) {
+        var port = attributionPort.getIfAvailable();
+        return port == null || userNo == null ? Acquisition.NONE : port.acquiredBy(userNo, entityNo, storeOrderNo);
+    }
+
     void record(MbrMember m, String type, String storeNo, boolean first, long at,
                 String operatorNo, String refNo) {
+        record(m, type, storeNo, first, at, operatorNo, refNo, Acquisition.NONE);
+    }
+
+    void record(MbrMember m, String type, String storeNo, boolean first, long at,
+                String operatorNo, String refNo, Acquisition from) {
         MbrMemberSource row = new MbrMemberSource();
         row.setSourceNo(BizKey.next(BizKey.MEMBER_SOURCE));
         row.setMemberNo(m.getMemberNo());
@@ -57,6 +69,9 @@ class MemberSources {
         row.setStoreNo(storeNo);
         row.setOperatorNo(operatorNo);
         row.setRefNo(refNo);
+        row.setInviterUserNo(from.inviterUserNo());
+        row.setInviterRole(from.inviterRole());
+        row.setActivityNo(from.activityNo());
         row.setIsFirst(first ? 1 : 0);
         row.setOccurredAt(at);
         sourceMapper.insert(row);

@@ -116,6 +116,12 @@ public interface MemberService {
      */
     void setReachOptOutByUser(String userNo, String entityNo, boolean optOut);
 
+    /** 他自己填这家店的生日，只有月日 {@code MM-DD}，空 = 清空。定位方式同上 */
+    void setBirthdayByUser(String userNo, String entityNo, String birthday);
+
+    /** 商家代填生日 */
+    void setBirthday(String entityNo, String memberNo, String birthday);
+
     /**
      * 买家自己关掉/打开这家店的消息（C 端会员卡上的开关，P7）。
      *

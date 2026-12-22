@@ -5316,6 +5316,7 @@ CREATE TABLE IF NOT EXISTS mbr_member
     level VARCHAR(16) DEFAULT NULL,
     reach_opt_out TINYINT(4) NOT NULL DEFAULT 0,
     remark VARCHAR(255) DEFAULT NULL,
+    birthday CHAR(5) DEFAULT NULL,
     joined_at BIGINT(20) NOT NULL,
     claimed_at BIGINT(20) DEFAULT NULL,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
@@ -27250,6 +27251,31 @@ CREATE TABLE IF NOT EXISTS pmt_platform_subsidy (
   KEY ix_subsidy_order (store_order_no),
   KEY ix_subsidy_entity (entity_no, store_no),
   KEY ix_subsidy_status (status, id)
+)
+$$
+CREATE TABLE IF NOT EXISTS pmt_auto_coupon_rule (
+  id bigint unsigned NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  rule_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  trigger_type varchar(16) NOT NULL,
+  coupon_no varchar(32) NOT NULL,
+  idle_days int DEFAULT NULL,
+  total_limit int NOT NULL,
+  enabled tinyint NOT NULL DEFAULT 0,
+  scan_after_id bigint NOT NULL DEFAULT 0,
+  scanned_at datetime(3) DEFAULT NULL,
+  last_error varchar(64) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_auto_coupon_rule (tenant_no, rule_no),
+  UNIQUE KEY uk_auto_coupon_type (tenant_no, entity_no, trigger_type),
+  KEY ix_auto_coupon_due (enabled, trigger_type, scanned_at)
 )
 $$
 SET SESSION sql_mode = DEFAULT

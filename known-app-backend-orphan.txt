@@ -179,3 +179,9 @@ b-app POST /biz/times-card/create
 b-app POST /biz/times-card/status/update
 b-app POST /biz/times-card/update
 b-app POST /biz/times-card/usage/cancel
+
+# 2026-12-23：会员生日与自动发券规则（TDD-会员生日来源与自动发券）。后端先行，页面随会员营销功能-15 做。
+b-app GET /biz/auto-coupon/list
+b-app POST /biz/auto-coupon/update
+b-app POST /biz/member/birthday/update
+c-app POST /mp/my-membership/birthday/update

@@ -166,10 +166,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     @Override
     public void reward(String userNo, String couponNo, int count, String activityNo, String requestKey) {
         if (count > 0) {
-            // 发放号由键算出，重复发放在下面按发放号认出来
-            String grantNo = BizKey.PROMO_GRANT
-                    + digest(activityNo, userNo, requestKey).substring(BizKey.PROMO_GRANT.length());
-            direct(couponNo, userNo, count, grantNo, EntGrant.ACTIVITY, activityNo, null, null, (t, now) -> { });
+            direct(couponNo, userNo, count, rewardGrantNo(activityNo, userNo, requestKey), EntGrant.ACTIVITY,
+                    activityNo, null, null, (t, now) -> { });
         }
     }
 
@@ -253,6 +251,11 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         if (surplus > 0) {
             changed(quotas.addUsed(quota.getId(), -surplus, 0L));
         }
+    }
+
+    @Override
+    public String rewardGrantNo(String activityNo, String userNo, String requestKey) {
+        return BizKey.PROMO_GRANT + digest(activityNo, userNo, requestKey).substring(BizKey.PROMO_GRANT.length());
     }
 
     /** 发放号由订单行算出，同一行只发得出一次 */

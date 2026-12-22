@@ -3557,6 +3557,7 @@ CREATE TABLE IF NOT EXISTS mbr_member
     level VARCHAR(16) DEFAULT NULL,
     reach_opt_out TINYINT(4) NOT NULL DEFAULT 0,
     remark VARCHAR(255) DEFAULT NULL,
+    birthday CHAR(5) DEFAULT NULL,
     joined_at BIGINT(20) NOT NULL,
     claimed_at BIGINT(20) DEFAULT NULL,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',

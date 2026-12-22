@@ -735,6 +735,9 @@ class BizEndpointPermTest {
                     put("/biz/coupon-redeem/{code}", BizPerms.VERIFY);
                     put("/biz/coupon-redeem", BizPerms.VERIFY);
                     // 次卡：定义是老板的事，扣错撤销是店员的事
+                    put("/biz/auto-coupon/list", BizPerms.CAMPAIGN);
+                    put("/biz/auto-coupon/update", BizPerms.CAMPAIGN);
+                    put("/biz/member/birthday/update", BizPerms.CUSTOMER);
                     put("/biz/times-card/list", BizPerms.CAMPAIGN);
                     put("/biz/times-card/get", BizPerms.CAMPAIGN);
                     put("/biz/times-card/create", BizPerms.CAMPAIGN);

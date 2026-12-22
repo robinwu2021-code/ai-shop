@@ -16,6 +16,11 @@ import java.util.List;
  */
 public final class MemberVOs {
 
+    /** 生日的月日，各月天数对得上（2 月给到 29）；空串 = 清空 */
+    public static final String BIRTHDAY = "|(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])"
+            + "|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|[12]\\d)";
+
+
     private MemberVOs() {
     }
 
@@ -170,7 +175,7 @@ public final class MemberVOs {
      */
     public record MemberDetailVO(MemberVO member, List<MemberStoreVO> stores,
                                  List<MemberSourceVO> sources, List<TagVO> tags, LastReach lastReach,
-                                 String gradeCode, String levelRuleVersionNo) {
+                                 String gradeCode, String levelRuleVersionNo, String birthday) {
     }
 
     /** 一个人身上最近的一次触达：场景、时刻、之后来没来、下没下单 */
@@ -213,7 +218,7 @@ public final class MemberVOs {
      */
     public record MyMembershipVO(String entityNo, String entityName, String level,
                                  int orderCount, long totalSpentMinor,
-                                 boolean reachOptOut, long joinedAt) {
+                                 boolean reachOptOut, long joinedAt, String birthday) {
     }
 
     /**

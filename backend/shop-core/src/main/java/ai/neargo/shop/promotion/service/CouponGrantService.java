@@ -43,6 +43,9 @@ public interface CouponGrantService {
      */
     void reward(String userNo, String couponNo, int count, String activityNo, String requestKey);
 
+    /** 上面这份奖励的发放号，由键算出。批量发之前先用它筛掉发过的人 */
+    String rewardGrantNo(String activityNo, String userNo, String requestKey);
+
     /** 卖出去的次卡：没发过就按下单时那一版发，发过而现在该有的变少了就收回。重复调用结果一样 */
     void syncSold(SoldCards sold);
 

@@ -372,6 +372,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         // 平台补贴明细：只看某些商家的运营只看到那些商家的；记账与商家端绕域，边界是单号或 entity_no = 自己
         registry.register("pmt_platform_subsidy", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
+        registry.register("pmt_auto_coupon_rule", Map.of(ScopeDim.MERCHANT, "entity_no"));
 
         /*
          * 触达流水。**登记它今天不改变任何可见行为，这一点要写清楚**。
