@@ -30,7 +30,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 到店服务单按行退（TDD-美业与零售隔离 §2.1）：算这几份该退多少钱，钱退成后把份数记到订单行上。
+ * 门店订单按行退：到店服务单（TDD-美业与零售隔离 §2.1）与零售门店单（TDD-柜台按商品退）共用。
+ * 算这几份该退多少钱，钱退成后把份数记到订单行上。
  *
  * <p>退哪几行、值多少钱记在这次退款第一笔义务的 {@code result_json}。记履约按「买的 − 退掉的」算还要做几份，
  * 所以份数早记会让没退到钱的顾客少做服务，晚记会让单子完不了工：钱退够了才记。
@@ -54,6 +55,9 @@ public class ServiceLineRefunds {
     record Lines(State state, List<Line> lines, long worthMinor) { }
 
     record Plan(long amountMinor, String json) { }
+
+    /** 这一次退款的份数刚记到行上 */
+    record Applied(String executionNo, List<Line> lines) { }
 
     private final OrderItemMapper items;
     private final StoreOrderRefundMapper plans;
@@ -119,11 +123,15 @@ public class ServiceLineRefunds {
         return new Plan(amount, json.writeValueAsString(new Lines(State.OPEN, lines, amount + balance)));
     }
 
-    /** 退款流水记上之后：余额够的那几次把份数记到行上；没做的都退掉了、做过的都做完了，订单随之完成 */
-    void settle(OrdSubOrder sub) {
+    /**
+     * 退款流水记上之后：余额够的那几次把份数记到行上；没做的都退掉了、做过的都做完了，订单随之完成。
+     *
+     * @return 这次记上的那几次退款，各退了哪几行（调用方据此归还库存）；每次退款只会出现一回
+     */
+    List<Applied> settle(OrdSubOrder sub) {
         var executions = executions(sub);
         long balance = balance(executions);
-        boolean applied = false;
+        var applied = new ArrayList<Applied>();
         for (var e : executions) {
             if (e.lines().state() != State.OPEN || e.row().openLegs() > 0) continue;
             // 有几笔没退成的，只有最近一次能靠余额补齐，且不能动用别的只退成一部分的那次付出的钱
@@ -144,9 +152,18 @@ public class ServiceLineRefunds {
             }
             save(e, State.APPLIED);
             balance -= e.lines().worthMinor();
-            applied = true;
+            applied.add(new Applied(e.row().executionNo(), e.lines().lines()));
         }
-        if (applied) completeIfNothingLeft(sub);
+        if (!applied.isEmpty()) completeIfNothingLeft(sub);
+        return applied;
+    }
+
+    /** 每行按行退已经记上的份数（行号 → 份数）；没按行退过的单是空的 */
+    Map<Long, Integer> appliedQty(OrdSubOrder sub) {
+        var out = new HashMap<Long, Integer>();
+        executions(sub).stream().filter(e -> e.lines().state() == State.APPLIED)
+                .flatMap(e -> e.lines().lines().stream()).forEach(l -> out.merge(l.orderItemId(), l.qty(), Integer::sum));
+        return out;
     }
 
     /** 要定新的一次按行退了：之前有结果、没退成的作废 */
