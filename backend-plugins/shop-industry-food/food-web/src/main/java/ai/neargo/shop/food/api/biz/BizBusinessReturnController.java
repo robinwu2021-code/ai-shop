@@ -28,7 +28,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Store staff request local disposition; no route grants authority to refund or adjust the original amount. */
+/**
+ * Store staff request local disposition; no route grants authority to refund or adjust the original amount.
+ * 能送单的店员（{@code biz:verify}）就能申请；批准在 {@link BizBusinessReturnApprovalController}，只认售后权限。
+ */
 @RestController
 @Profile("api")
 @ConditionalOnFoodWebEnabled
@@ -40,7 +43,7 @@ public class BizBusinessReturnController {
     public BizBusinessReturnController(BusinessReturnService service,StoreDirectoryPort stores,
             FoodRequestScopeValidator validator) { this.service=service;scope=new FoodBizStoreScope(stores,validator); }
     @PostMapping("/biz/x/food/batches/{batchNo}/business-returns")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.AFTERSALE+"')")
+    @PreAuthorize("@perm.canAnyBiz('"+BizPerms.AFTERSALE+"','"+BizPerms.VERIFY+"')")
     public ReturnVO create(@PathVariable @NotBlank @Size(max=32) String batchNo,@Valid @RequestBody CreateReq request,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest http) {
         noQuery(http);var context=scope.current(http);

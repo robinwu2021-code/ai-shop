@@ -57,6 +57,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.impl.FoodTableViewServiceImpl;
+import ai.neargo.shop.food.dto.SessionCommands;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.service.StoreOperationService;
@@ -306,6 +307,24 @@ class CartServiceTest extends FoodWriteGuardFixture {
             t.f.sql().update("UPDATE fnb_order_batch SET status='ACCEPTED' WHERE batch_no='B1'");
             assertThat(t.service.settleStaleSubmissions(later,50)).isOne();
             assertThat(status(t,cart)).isEqualTo("CLOSED");
+        });
+    }
+    @Test void approvedGuestCanOrderWhileRejectedGuestCannot() {
+        run(t -> {
+            var order=new CreateCustomerCartReq("CHECK","G1","DINE_IN",null);
+            assertThatThrownBy(() -> t.service.customerCreateCart("A",guest("G1"),order,"before"))
+                    .isInstanceOf(BizException.class);
+            t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant");
+            var cart=t.service.customerCreateCart("A",guest("G1"),order,"g1-create").cart();
+            t.service.customerReplaceLine(cart.cartNo(),"L1",guest("G1"),new ReplaceCartLineReq(line("L1"),0L),"g1-add");
+
+            t.seating.rejectSession("E","A","staff",new SessionCommands.Reject("G2",0L),"reject");
+            assertThatThrownBy(() -> t.service.customerCreateCart("A",guest("G2"),
+                    new CreateCustomerCartReq("CHECK","G2","DINE_IN",null),"g2-create"))
+                    .isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+            assertThatThrownBy(() -> t.service.customerGetCart(cart.cartNo(),guest("G2")))
+                    .isInstanceOf(BizException.class);
         });
     }
     @Test void prepaySessionsAtOneTableShareOneTableCart() {

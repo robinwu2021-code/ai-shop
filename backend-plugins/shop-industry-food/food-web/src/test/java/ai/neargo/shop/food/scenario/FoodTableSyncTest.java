@@ -196,8 +196,8 @@ class FoodTableSyncTest {
         // 自取批次查不到预点单：不发
         assertThat(seen).extracting(Signal::refs).containsExactly(
                 List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"),
-                List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("TABLE:T1"),
-                List.of("CHECK:CHECK1", "TABLE:T1"), List.of("TABLE:T2"));
+                List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("TABLE:T1", "SESSION:G1"),
+                List.of("CHECK:CHECK1", "TABLE:T1", "SESSION:G2"), List.of("TABLE:T2"));
         // 查批次失败也不交回重试：信号靠兜底刷新补
         when(views.checkOfBatch(anyString(), anyString())).thenThrow(new IllegalStateException("offline"));
         consumer.handle(new OutboxEnvelope("N9", "PLATFORM", "N9", "X", "X", "DINING_SERVICE_EVENT", 1, "S", 0,
