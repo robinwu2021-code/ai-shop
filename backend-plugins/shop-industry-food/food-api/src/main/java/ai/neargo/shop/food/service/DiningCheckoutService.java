@@ -30,10 +30,12 @@ public interface DiningCheckoutService {
     }
 
     /**
-     * 先付堂食已在零售付清（店员当面收、或顾客扫店员出的码；第 5 步）：取消顾客还没开始付的结帐单，受理批次、关车。
-     * 零售已付由调用方读过；已受理的直接返回。
+     * 先付堂食、自提已在零售付清（店员当面收、或顾客扫店员出的码；第 5 步）：取消顾客还没开始付的结帐单，受理批次、关车。
+     * 零售已付由调用方读过；已受理的直接返回。回 {@code false} = 这次不受理：顾客自己下的自提单是线上付的
+     * （由结帐单收尾），或当面收清了但库存还没确认（下一轮再来）。
      */
-    default void acceptPaidPrepay(String entity, String store, String batchNo, String paymentRootNo,
+    default boolean acceptPaidPrepay(String entity, String store, String batchNo, String paymentRootNo,
             String storeOrderNo) {
+        return false;
     }
 }
