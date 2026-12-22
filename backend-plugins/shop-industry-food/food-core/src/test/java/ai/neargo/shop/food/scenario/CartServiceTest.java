@@ -255,6 +255,29 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(status(t,cart)).isEqualTo("CLOSED");
         });
     }
+    /** 改车先拿到行、下单后到：下单等它提交，随后按版本不符拒绝，不会拿旧内容去送厨 */
+    @Test void editHoldingTheCartRowWinsOverAPlacementOfTheOldVersion() {
+        run(t -> {
+            String cart=cart(t);
+            try (var executor=Executors.newSingleThreadExecutor(); var edit=t.f.source().getConnection()) {
+                edit.setAutoCommit(false);
+                try (var update=edit.prepareStatement("UPDATE fnb_check_cart SET version=version+1 WHERE cart_no=?")) {
+                    update.setString(1,cart);
+                    assertThat(update.executeUpdate()).isOne();
+                }
+                var placement=executor.submit(() -> t.service.lockForPlacement("E","A",cart,0L,"staff","place-1"));
+                assertThatThrownBy(() -> placement.get(300,TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                edit.commit();
+                assertThatThrownBy(() -> placement.get(5,TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(BizException.class)
+                        .satisfies(e -> assertThat(((BizException) e.getCause()).errorCode())
+                                .isEqualTo(ErrorCode.CONFLICT));
+            } catch(java.sql.SQLException failure) { throw new IllegalStateException(failure); }
+            assertThat(status(t,cart)).isEqualTo("OPEN");
+            assertThat(t.f.sql().queryForObject("SELECT version FROM fnb_check_cart WHERE cart_no=?",Long.class,cart))
+                    .isEqualTo(1L);
+        });
+    }
     @Test void staleSubmissionIsSettledByWhatHappenedToItsBatch() {
         run(t -> {
             String cart=cart(t);
