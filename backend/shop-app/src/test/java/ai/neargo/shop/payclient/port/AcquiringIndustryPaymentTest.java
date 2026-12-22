@@ -22,11 +22,15 @@ import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentPort;
 import ai.neargo.shop.spi.settle.SettlePort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort.PaymentRoute;
 import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.trade.payment.OnlinePaymentService;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /** TDD-餐饮先付接收单v2：行业单在收单 v2 下登记、发起、查单、关单都是同一张支付单 */
@@ -105,6 +109,26 @@ class AcquiringIndustryPaymentTest {
         var cmd = new PaymentPort.InternalRefundCmd("PAY_GROUP", "PO1", "R1", "R1", 100, "x", "OP", CallSources.current());
         when(refunds.requestRefund(cmd)).thenReturn(new PaymentPort.RefundHandle("PR1", "SUCCEEDED", null));
         assertThat(pay.payOrders.requestRefund(cmd).payRefundNo()).isEqualTo("PR1");
+    }
+
+    /** 统一口径是全店开关：打开后商城单仍以 MALL_ORDER 发起，关单、退款要能回落到它 */
+    @Test
+    void withTheUnifiedSwitchOnMallOrdersAreStillClosedAndRefunded() {
+        var online = new OnlinePaymentService(
+                new StaticListableBeanFactory(Map.of("p", pay.payOrders)).getBeanProvider(PaymentPort.class),
+                new StaticListableBeanFactory().getBeanProvider(MerchantQueryPort.class), true);
+        when(refunds.requestRefund(any())).thenReturn(new PaymentPort.RefundHandle("PR1", "SUCCEEDED", null));
+        pay.initiation.initiate(request(10000));
+        assertThat(pay.bizType("PG1")).isEqualTo("MALL_ORDER");
+
+        assertThat(online.refund(false, "PO1", 5000, "R1", "OP", "退货").payRefundNo()).isEqualTo("PR1");
+        var cmd = ArgumentCaptor.forClass(PaymentPort.InternalRefundCmd.class);
+        verify(refunds).requestRefund(cmd.capture());
+        assertThat(cmd.getValue().bizType()).isEqualTo("MALL_ORDER");
+        assertThat(cmd.getValue().payOrderNo()).isEqualTo("PO1");
+
+        online.closeAfterCommit("PG1", false, "取消");
+        assertThat(pay.status("PG1")).isEqualTo("CLOSED");
     }
 
     @Test

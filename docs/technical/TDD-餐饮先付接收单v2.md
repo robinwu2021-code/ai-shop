@@ -76,11 +76,24 @@
 
 | 配置 | 说明 |
 |---|---|
-| `shop.order.online-pay.unified=true` | 行业单用 `PAY_GROUP`；商城单关单查不到时会回落到 `MALL_ORDER` |
+| `shop.order.online-pay.unified=true` | 行业单用 `PAY_GROUP`。**全店共用，商城单也受影响，打开前要连商城单一起验**，见下 |
 | `shop.pay.internal-caller-credentials.MALL` | 12-11 已配，打开前确认还在 |
 | near-pay 的 `STORE_ORDER` 投递目的地 | 打开前确认 166 上已列出并配好 |
 | `shop.inventory.stock-authority=INVENTORY` 与独立库存服务 | `run.sh` 现在是 `PLATFORM`，行业单付款会直接拒绝 |
 | 交易库的 `ord_industry_order_source` | 12-04 的记录说 `n_trade_full` 没有这张表；打开前只读核对 |
+
+### 统一开关对商城单的影响
+
+`shop.order.online-pay.unified` 不分行业。打开后，v2 下商城单仍以 `MALL_ORDER` 发起，变的是下面几处：
+
+| 动作 | 打开后 | 依据 |
+|---|---|---|
+| 关单 | 先按 `PAY_GROUP` 关，查无再按 `MALL_ORDER` 关 | `AcquiringIndustryPaymentTest`；near-pay 业务类型不符回 `PAY_ORDER_NOT_FOUND`（读代码，`origin/main` 与 `a0b20841` 一致） |
+| 按支付单退款 | 先按 `PAY_GROUP` 查，查无用 `MALL_ORDER` 退 | 同上 |
+| 关单后才到账的退回 | 用到账记录里存的业务类型，不看开关 | 读代码，`LateCollectionReturnJob` |
+| 售后退款 | 与开关无关：商城单这条路现在就不可用，`StandaloneSettlePort` 没有实现 | 读代码 |
+
+打开前在验收环境用商城单各验一次：发起、付款后转已付、未付关单、关单后到账自动退回。商城单在 v2 下的发起要先由另立的任务补好。
 
 ## §5 对账三 · 测试
 
@@ -88,7 +101,7 @@
 
 | AC | 测试 | 结果 |
 |---|---|---|
-| AC1、AC2、AC4、AC5 | `AcquiringIndustryPaymentTest`：同一张单、重复不新增、金额变了拒绝、已付不能再发起、关的是同一张、按 `mode` 只装一个 `PaymentPort` | 7/7 |
+| AC1、AC2、AC4、AC5 | `AcquiringIndustryPaymentTest`：同一张单、重复不新增、金额变了拒绝、已付不能再发起、关的是同一张、按 `mode` 只装一个 `PaymentPort`、统一开关下商城单的关单与退款 | 8/8 |
 | AC7 | `AcquiringPaymentPortTest`、`AcquiringPaymentInitiationPortTest`、`RemoteOrdinary*Test`：商城单请求与 `legacy` 不变 | 4/4、5/5、6/6 |
 | AC6 | `AcquiringRefundPortTest`、`OnlinePaymentServiceTest`、`RefundFinancialOwnerServiceTest` | 5/5、3/3、1/1 |
 | AC2、AC3、AC5 | `IndustryCheckoutServiceTest`：不明后先查单再取同一笔参数、已付已关不再发起、`legacy` 只发一次 | 15/15 |
