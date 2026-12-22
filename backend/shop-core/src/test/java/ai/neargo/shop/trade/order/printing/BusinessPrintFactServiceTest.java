@@ -19,7 +19,7 @@ class BusinessPrintFactServiceTest {
     final PaymentMapper orders=mock(PaymentMapper.class);
     final OrderItemMapper items=mock(OrderItemMapper.class);
     final BusinessPrintFactService service = new ai.neargo.shop.trade.order.printing.service.impl.BusinessPrintFactServiceImpl(rows, orders, items,
-            mock(StoreOrderMapper.class), mock(ai.neargo.shop.store.mapper.PaymentMappers.PaymentMapper.class), json, events);
+            mock(StoreOrderMapper.class), mock(StoreRefundReceiptMapper.class), json, events);
     StoredValueReceiptConfirmed credited(String store) {
         return new StoredValueReceiptConfirmed("EV1", "MAIN", "R".repeat(64), "A1", "M".repeat(64), store, 100, 20, 5120, "CNY", 1700000000000L);
     }

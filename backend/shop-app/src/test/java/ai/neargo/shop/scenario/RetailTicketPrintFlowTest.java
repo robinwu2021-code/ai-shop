@@ -7,6 +7,7 @@ import ai.neargo.secret.api.SecretRef;
 import ai.neargo.secret.api.SecretVault;
 import ai.neargo.shop.auth.TokenStores;
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.event.SysOutboxMapper;
 import ai.neargo.shop.print.api.*;
@@ -19,12 +20,13 @@ import ai.neargo.shop.printing.center.dispatch.PrintReceiptService;
 import ai.neargo.shop.printing.center.support.PrintJsonCodec;
 import ai.neargo.shop.printing.center.template.PrintSceneRegistry;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.printing.PrintDispatchPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.support.TestLogin;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.service.OfflineRecordService;
-import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -52,12 +54,14 @@ import tools.jackson.databind.json.JsonMapper;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -70,7 +74,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 零售小票并入打印任务（TDD-零售小票并入打印任务 §5）：POS 现金付清只得一张销售小票任务；显式要一张不多出一张；
  * 补打是新任务且挂在原任务名下；门店订单退款落帐后各得一张退款小票；收银端本机兜底打印回报后服务端不再出纸。
  *
- * <p>打印机是本地桩（不出网），业务入口是真实的建单、现金记账与统一退款服务。
+ * <p>打印机是本地桩（不出网），建单与现金记账走真实服务；退款落帐的 SQL 只能在 MySQL 上跑，这里用它留下的流水行与事件接着测。
  */
 @SpringBootTest(properties = "shop.print.enabled=true")
 @ActiveProfiles("test")
@@ -97,7 +101,8 @@ class RetailTicketPrintFlowTest {
     @Autowired MarketPort markets;
     @Autowired MerchantQueryPort merchantPort;
     @Autowired StoreOrderService storeOrders;
-    @Autowired StoreOrderRefundService refunds;
+    @Autowired OfflinePaymentMapper ledger;
+    @Autowired OutboxEventBus events;
     @Autowired OfflineRecordService cash;
     @Autowired TicketCloud cloud;
     MockMvc mvc;
@@ -179,10 +184,10 @@ class RetailTicketPrintFlowTest {
         assertEquals("INITIAL", ticket.path("jobs").path(0).path("jobKind").asText());
         assertEquals("PENDING", ticket.path("jobs").path(0).path("status").asText());
 
-        int before = cloud.submissions;
+        long before = outputs(owner);
         runPrinter();
         runPrinter();
-        assertEquals(1, cloud.submissions - before, "同一张小票只送打印机一次");
+        assertEquals(1, outputs(owner) - before, "同一张小票只送打印机一次");
         assertEquals("COMPLETED", single(tickets(owner, order, RECEIPT)).path("jobs").path(0).path("status").asText());
     }
 
@@ -243,9 +248,9 @@ class RetailTicketPrintFlowTest {
                 .content(json.writeValueAsString(Map.of("sourceNo", order, "scene", RECEIPT, "reason", "客人要求"))),
                 owner).path("jobs").size());
 
-        int before = cloud.submissions;
+        long before = outputs(owner);
         runPrinter();
-        assertEquals(1, cloud.submissions - before, "补打出一张");
+        assertEquals(1, outputs(owner) - before, "补打出一张");
         var after = single(tickets(owner, order, RECEIPT));
         assertEquals("COMPLETED", after.path("jobs").path(1).path("status").asText());
         assertEquals(1L, count("select count(*) from prn_job where store_no=? and job_kind='INITIAL'", owner.store()));
@@ -261,9 +266,7 @@ class RetailTicketPrintFlowTest {
         drainFactEvents();
         runPrinter();
 
-        var scope = new StoreOrderRefundService.Scope(owner.entity(), owner.store(), "T4-CLERK", true, true);
-        var partial = refunds.refund(scope, new StoreOrderRefundService.RefundCmd(order, 500L, "客人退一件", "T4-REFUND-1"));
-        assertEquals(500L, partial.amountMinor());
+        refundRecorded(owner, order, "T4-REFUND-1", 500, 500, false);
         drainRefundEvents();
         // 退款事件重投：同一个退款单号只有一条事实
         for (var row : refundEvents()) refundConsumer.consume(row);
@@ -281,14 +284,17 @@ class RetailTicketPrintFlowTest {
                 "select printability from biz_print_fact where store_order_no=? and scene=?", String.class, order, REFUND));
 
         // 再退剩下的：第二个退款单号、第二张退款小票
-        refunds.refund(scope, new StoreOrderRefundService.RefundCmd(order, null, "整单退", "T4-REFUND-2"));
+        refundRecorded(owner, order, "T4-REFUND-2", 700, 1200, true);
         drainRefundEvents();
         drainFactEvents();
         assertEquals(2L, jobs(order, REFUND));
+        assertEquals(1L, count("select count(*) from biz_print_fact where store_order_no=? and scene=? and snapshot like ?",
+                order, REFUND, "%整单退款%"));
 
-        int before = cloud.submissions;
+        long before = outputs(owner);
         runPrinter();
-        assertEquals(2, cloud.submissions - before, "两笔退款各出一张");
+        runPrinter();
+        assertEquals(2, outputs(owner) - before, "两笔退款各出一张");
 
         var all = tickets(owner, order, null);
         assertEquals(3, all.size(), all.toString());
@@ -316,9 +322,9 @@ class RetailTicketPrintFlowTest {
         assertEquals("COMPLETED", job.path("status").asText());
         assertEquals("LOCAL_FALLBACK", job.path("resultEvidence").asText());
 
-        int before = cloud.submissions;
+        long before = outputs(owner);
         runPrinter();
-        assertEquals(0, cloud.submissions - before, "本机已打，服务端不再出纸");
+        assertEquals(0, outputs(owner) - before, "本机已打，服务端不再出纸");
 
         // 同一台机同一个本机键重放：只认第一次
         var replay = data(post("/biz/print/ticket/local-report").contentType(MediaType.APPLICATION_JSON)
@@ -355,7 +361,7 @@ class RetailTicketPrintFlowTest {
         assertEquals("COMPLETED", json.readTree(summary).path("jobStageBefore").asText(), summary);
 
         // 断网期间的本机补打：联网后回报，服务端补出一张补打任务并直接记为已打
-        int before = cloud.submissions;
+        long before = outputs(owner);
         var reprint = data(post("/biz/print/ticket/local-report").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(localReport(order, "reprint:" + order + ":1", "REPRINT", "OFFLINE", "客人要求"))),
                 owner);
@@ -366,7 +372,7 @@ class RetailTicketPrintFlowTest {
         assertEquals("LOCAL_FALLBACK", after.path("jobs").path(1).path("resultEvidence").asText());
         assertEquals("客人要求", after.path("jobs").path(1).path("reprintReason").asText());
         runPrinter();
-        assertEquals(0, cloud.submissions - before, "本机补打已记，服务端不重复出纸");
+        assertEquals(0, outputs(owner) - before, "本机补打已记，服务端不重复出纸");
     }
 
     // ------------------------------------------------------------------ 业务数据
@@ -381,6 +387,21 @@ class RetailTicketPrintFlowTest {
                 new OfflineRecordService.RecordCmd(tag + "-CASH", amountMinor, currency(owner), "CASH", sale.storeOrderNo(),
                         null, null, null));
         return sale.storeOrderNo();
+    }
+
+    /**
+     * 一笔现金退款落帐后留下的两样东西：流水上的退款行（用落帐那条写入语句）和 {@code STORE_ORDER_REFUNDED} 事件。
+     * 落帐服务本身的 SQL 是 MySQL 写法（UPDATE … JOIN），H2 测试库跑不了，它由 {@code StoreOrderMysqlTest} 另测；
+     * 这里验证的是事件之后的那一段。
+     */
+    private void refundRecorded(Owner owner, String order, String refundNo, long amountMinor, long refundedTotal,
+                                boolean full) {
+        String cashRecord = jdbc.queryForObject(
+                "select record_no from ord_payment where store_order_no=? and purpose='PAY'", String.class, order);
+        ledger.insertOrderRefund(owner.entity(), owner.store(), "RF-" + refundNo, -amountMinor, currency(owner), "CASH",
+                order, "OFFLINE", null, null, refundNo, cashRecord, "REFUND", LocalDateTime.now(), "T4-CLERK");
+        events.publish(new OrderEvents.StoreOrderRefunded(order, null, "POS", owner.entity(), owner.store(), refundNo,
+                amountMinor, refundedTotal, full));
     }
 
     private Map<String, Object> localReport(String order, String localKey, String kind, String reason, String reprintReason) {
@@ -421,6 +442,12 @@ class RetailTicketPrintFlowTest {
     private long jobs(String order, String scene) {
         return count("select count(*) from prn_job j join prn_request r on r.request_no=j.request_no"
                 + " join biz_print_fact f on f.print_fact_no=r.biz_no where f.store_order_no=? and r.scene=?", order, scene);
+    }
+
+    /** 这家门店的任务送到打印机的次数。几条测试共用一个库，打印轮次会顺带送出别家的任务，所以按门店数。 */
+    private long outputs(Owner owner) {
+        var mine = new HashSet<>(jdbc.queryForList("select job_no from prn_job where store_no=?", String.class, owner.store()));
+        return cloud.submitted.stream().filter(mine::contains).count();
     }
 
     private long count(String sql, Object... args) {
@@ -527,7 +554,7 @@ class RetailTicketPrintFlowTest {
     /** 云打印机桩：受理即回厂商单号，查询即回「已打印」。 */
     static class TicketCloud implements PrintDispatchPort {
         static final String CODE = "TICKET_CLOUD";
-        int submissions;
+        final List<String> submitted = new CopyOnWriteArrayList<>();
 
         public String adapterCode() {
             return CODE;
@@ -539,7 +566,7 @@ class RetailTicketPrintFlowTest {
         }
 
         public DispatchResult submit(PrintDispatch d) {
-            submissions++;
+            submitted.add(d.jobNo());
             return new DispatchResult(DispatchOutcome.ACCEPTED, "VENDOR-" + d.jobNo(),
                     new PrintJsonCodec().freeze(Map.of("queueTerminated", false, "partialOutput", false)), null);
         }

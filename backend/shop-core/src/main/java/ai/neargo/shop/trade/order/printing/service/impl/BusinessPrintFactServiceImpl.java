@@ -6,8 +6,6 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.store.entity.BizPrintFact;
-import ai.neargo.shop.store.entity.OrdPayment;
-import ai.neargo.shop.store.mapper.PaymentMappers;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueReceiptConfirmed;
 import ai.neargo.shop.spi.entitlement.PayEntitlementEventCodec;
@@ -31,16 +29,14 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
     private final PaymentMapper orders;
     private final OrderItemMapper items;
     private final StoreOrderMapper storeOrders;
-    /** 门店订单的收款流水 ord_payment；与上面的支付单 Mapper 同名，所以带外层类引用。 */
-    private final PaymentMappers.PaymentMapper payments;
+    /** 门店订单收款流水 ord_payment 上的退款行（只读）。 */
+    private final StoreRefundReceiptMapper refundRows;
     private final ObjectMapper json;
     private final OutboxEventBus events;
-    /** ord_payment.purpose：门店订单退款落帐行。 */
-    private static final String PURPOSE_REFUND="REFUND";
     public BusinessPrintFactServiceImpl(PrintFactMapper rows, PaymentMapper orders, OrderItemMapper items,
-                                   StoreOrderMapper storeOrders, PaymentMappers.PaymentMapper payments,
+                                   StoreOrderMapper storeOrders, StoreRefundReceiptMapper refundRows,
                                    ObjectMapper json, OutboxEventBus events) {
-        this.rows=rows; this.orders=orders; this.items=items; this.storeOrders=storeOrders; this.payments=payments;
+        this.rows=rows; this.orders=orders; this.items=items; this.storeOrders=storeOrders; this.refundRows=refundRows;
         this.json=json; this.events=events;
     }
 
@@ -158,36 +154,33 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         var sub=storeOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no",e.storeOrderNo())
                 .eq("entity_no",e.entityNo()).eq("store_no",e.storeNo()));
         if(sub==null) throw new IllegalArgumentException("Refund receipt order binding mismatch");
-        var ledger=new QueryWrapper<OrdPayment>().eq("tenant_no",sub.getTenantNo()).eq("entity_no",sub.getEntityNo())
-                .eq("store_order_no",sub.getStoreOrderNo());
-        var refund=payments.selectOne(ledger.clone().eq("purpose",PURPOSE_REFUND)
-                .and(w->w.eq("request_key",e.refundNo()).or().eq("refund_no",e.refundNo())).last("LIMIT 1"));
+        var refund=refundRows.refundRow(sub.getTenantNo(),sub.getEntityNo(),sub.getStoreOrderNo(),e.refundNo());
         // 整单现金退款不写退款行：事件里的退款单号就是原现金收款的记录编号
-        var origin=refund!=null ? null : payments.selectOne(ledger.clone().eq("record_no",e.refundNo()));
-        var row=refund!=null ? refund : origin;
-        String currency=sub.getCurrency()!=null ? sub.getCurrency() : row==null ? null : row.getCurrency();
+        var row=refund!=null ? refund
+                : refundRows.paymentRow(sub.getTenantNo(),sub.getEntityNo(),sub.getStoreOrderNo(),e.refundNo());
+        String currency=sub.getCurrency()!=null ? sub.getCurrency() : row==null ? null : row.currency();
         if(currency==null) throw new IllegalArgumentException("Refund currency or order binding mismatch");
         String originalNo=refund==null ? e.refundNo()
-                : refund.getCorrectsRecordNo()!=null ? refund.getCorrectsRecordNo() : refund.getPayOrderNo();
-        String channel=row==null ? null : row.getPayChannel()!=null ? row.getPayChannel() : row.getMethod();
+                : refund.correctsRecordNo()!=null ? refund.correctsRecordNo() : refund.payOrderNo();
+        String channel=row==null ? null : row.payChannel()!=null ? row.payChannel() : row.method();
         var fields=new LinkedHashMap<String,Object>();
         fields.put("refundNo",e.refundNo());
         fields.put("originalPaymentNo",originalNo);
         fields.put("refundedAmount",money(e.refundMinor(),currency));
         fields.put("refundChannel",channel);
-        fields.put("refundReason",refund==null||refund.getNote()==null ? PURPOSE_REFUND : refund.getNote());
+        fields.put("refundReason",refund==null||refund.note()==null ? StoreRefundReceiptMapper.PURPOSE_REFUND : refund.note());
         fields.put("refundedTotal",money(e.refundedMinorTotal(),currency));
         fields.put("orderNo",sub.getStoreOrderNo());
         fields.put("fullRefund",e.full());
-        if(row!=null && row.getRecordedBy()!=null) fields.put("operatorNo",row.getRecordedBy());
+        if(row!=null && row.recordedBy()!=null) fields.put("operatorNo",row.recordedBy());
         var diagnostics=new ArrayList<String>();
         if(row==null || originalNo==null || channel==null) diagnostics.add("print.sourceRefundEvidenceMissing");
         var lines=List.<Map<String,Object>>of(Map.of("lineRef",e.refundNo(),"title",e.full()?"整单退款":"部分退款",
                 "quantity","1","unit","笔","refundAmount",money(e.refundMinor(),currency)));
         var owner=new LinkedHashMap<String,Object>();
         owner.put("event",e); owner.put("fields",fields); owner.put("currency",currency);
-        Instant at=refund!=null && refund.getReceivedAt()!=null
-                ? refund.getReceivedAt().atZone(ZoneId.systemDefault()).toInstant() : recordedAt;
+        Instant at=refund!=null && refund.receivedAt()!=null
+                ? refund.receivedAt().atZone(ZoneId.systemDefault()).toInstant() : recordedAt;
         return save(sub.getTenantNo(),sub.getEntityNo(),sub.getStoreNo(),"REFUND",e.refundNo(),
                 sub.getPayGroupNo(),sub.getStoreOrderNo(),"REFUND_RECEIPT","REFUND_CONFIRMED",at,
                 currency,fields,lines,json.writeValueAsString(owner),diagnostics);
