@@ -13,8 +13,8 @@
   模块/<模块>.md           按模块看
   pocket页面.tsv           pocket 每个页面调用的接口 → 后端现路径 / 新路径 / 缺口
 
-路径规则（09-API设计 §0.6，2026-12-02 用户定）：
-  1. 路径里不出现 {编号}：GET / DELETE 走查询串，POST / PUT / PATCH 走 JSON body；
+路径规则（09-API设计 §0.6，2026-12-22 用户定）：
+  1. 路径里不出现 {编号}：查询用 GET + 查询串，写操作用 POST + JSON body（PUT → …/update，DELETE → …/delete）；
   2. 编号前的集合名改单数（/ops/merchants/{merchantNo}/status → POST /ops/merchant/status）；
   3. 去掉 /biz/management 前缀；
   4. 外部契约（回调、开放接口、收银终端、设备、库存系统 API、内部接口、短链）不改。
@@ -30,7 +30,8 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SRC = os.path.join(ROOT, 'docs/technical/交易开发清单/60-API到数据库/endpoints.tsv')
 NBASE = os.path.join(ROOT, 'docs/technical/design/数据库设计/n_base/07-API清单.tsv')
-POCKET = os.path.abspath(os.path.join(ROOT, '..', 'pocket', 'android/app/src/debug/assets/api-catalog.json'))
+# 在工作树里跑时用 POCKET_DIR 指到 pocket 仓库
+POCKET = os.path.abspath(os.path.join(os.environ.get('POCKET_DIR', os.path.join(ROOT, '..', 'pocket')), 'android/app/src/debug/assets/api-catalog.json'))
 OUT = os.path.join(ROOT, 'docs/technical/API清单')
 # 已上线的新路径：网关别名表（TDD-pocket接口路径对齐），每行「方法 新路径 现有端点模板」
 ALIASES = os.path.join(ROOT, 'backend/shop-gateway/src/main/resources/gateway/biz-noid-aliases.tsv')
@@ -132,7 +133,7 @@ def derive(method, path):
 
 def norm(path):
     """把 {x} 与 :x 统一成 {}，用于不同写法的同一模板比对。"""
-    return re.sub(r'\{[^}]*\}|:\w+', '{}', path.rstrip('/'))
+    return re.sub(r'\{[^}]*\}|(?<=/):\w+', '{}', path.rstrip('/'))
 
 
 def pocket_matches(eps, method, template):
@@ -183,7 +184,7 @@ def load_nbase():
 
 
 def load_aliases():
-    """(方法, 归一化现路径) → (新路径, 参数)；模板里的 {名} 就是端上参数名。"""
+    """(方法, 归一化现路径) → (新路径, 参数, 新方法)；模板里的 {名} 就是端上参数名。"""
     out = {}
     if not os.path.exists(ALIASES):
         return out
@@ -195,7 +196,10 @@ def load_aliases():
             method, new, template = cols[:3]
             # 第 4 列：现有端点的方法（22 号 D4「一律 POST」，与新路径方法不同时才写）
             target = cols[3] if len(cols) > 3 else method
-            out[(target, norm(template))] = (new, re.findall(r'\{(\w+)}', template))
+            # 同一端点有多个别名时，以符合现行规范的那条为准（GET 查询优先于 12-14 的 POST …/get）
+            hit = out.get((target, norm(template)))
+            if hit is None or (target == 'GET' and method == 'GET') or (target != 'GET' and method == 'POST' and hit[2] != 'POST'):
+                out[(target, norm(template))] = (new, re.findall(r'\{(\w+)}', template), method)
     return out
 
 
@@ -239,12 +243,13 @@ def build():
 
     for e in eps:
         e['模块'] = module_of(e['路径'])
+        e['新方法'] = e['方法']
         key = (e['方法'], norm(e['路径']))
         paired = legacy_pair(e) if '{' in e['路径'] else None
         if not own(e['路径']):
             e['新路径'], e['参数'], e['来源'] = e['路径'], [], '外部契约，不改'
         elif key in aliases:
-            e['新路径'], e['参数'] = aliases[key]
+            e['新路径'], e['参数'], e['新方法'] = aliases[key]
             e['来源'] = '已上线（网关别名）'
         elif paired:
             e['新路径'], e['参数'] = paired, re.findall(r'\{(\w+)}', e['路径'])
@@ -262,7 +267,7 @@ def build():
     def resolve():
         seen = collections.defaultdict(list)
         for e in eps:
-            seen[(e['方法'], e['新路径'])].append(e)
+            seen[(e['新方法'], e['新路径'])].append(e)
         hit = 0
         for (m, p), group in seen.items():
             if len(group) < 2:
@@ -282,7 +287,7 @@ def build():
         return hit
     renamed = resolve()
     renamed += resolve()
-    dup = collections.Counter((e['方法'], e['新路径']) for e in eps if e['来源'] != PAIRED)
+    dup = collections.Counter((e['新方法'], e['新路径']) for e in eps if e['来源'] != PAIRED)
     collisions = sorted(k for k, n in dup.items() if n > 1)
 
     # pocket 页面 → 接口
@@ -299,6 +304,7 @@ def build():
                 page_rows.append({'页面': rid, '页面名': r.get('name', ''), '方法': a['method'],
                                   'pocket 现调用': a['template'],
                                   '后端现路径': e['路径'] if e else '（后端没有）',
+                                  '新方法': e['新方法'] if e else a['method'],
                                   '新路径': e['新路径'] if e else sug[0] + '（建议）',
                                   '参数': '、'.join(e['参数'] if e else sug[1]),
                                   '模块': e['模块'] if e else module_of(a['template']),
@@ -325,17 +331,17 @@ def render(eps, page_rows, missing, collisions, renamed, pocket):
         return '、'.join('%s %s' % (c, pages.get(c, {}).get('name', '')) for c in codes)
 
     # endpoints.tsv
-    cols = ['模块', '端', '方法', '现路径', '新路径', '编号参数', '参数位置', '来源', 'pocket 页面', 'Controller#方法', '触达表']
+    cols = ['模块', '端', '方法', '现路径', '新方法', '新路径', '编号参数', '参数位置', '来源', 'pocket 页面', 'Controller#方法', '触达表']
     lines = ['\t'.join(cols)]
     for m, rows in mods.items():
         for e in sorted(rows, key=lambda e: (e['新路径'], e['方法'])):
-            lines.append('\t'.join([m, e['端'], e['方法'], e['路径'], e['新路径'], '、'.join(e['参数']),
-                                    param_where(e['方法']) if e['参数'] else '', e['来源'],
+            lines.append('\t'.join([m, e['端'], e['方法'], e['路径'], e['新方法'], e['新路径'], '、'.join(e['参数']),
+                                    param_where(e['新方法']) if e['参数'] else '', e['来源'],
                                     '、'.join(e['pocket']), '、'.join(e['ctl']), '、'.join(e['tables'])]))
     files['endpoints.tsv'] = '\n'.join(lines) + '\n'
 
     # pocket页面.tsv
-    pc = ['页面', '页面名', '方法', 'pocket 现调用', '后端现路径', '新路径', '参数', '模块', '要改']
+    pc = ['页面', '页面名', '方法', 'pocket 现调用', '后端现路径', '新方法', '新路径', '参数', '模块', '要改']
     files['pocket页面.tsv'] = '\n'.join(['\t'.join(pc)] + ['\t'.join(r[c] for c in pc) for r in page_rows]) + '\n'
 
     # pocket页面.md：按页面看
@@ -350,10 +356,10 @@ def render(eps, page_rows, missing, collisions, renamed, pocket):
     for (code, name), rows in by_page.items():
         need = sum(1 for r in rows if r['要改'] != '否')
         out += ['## %s %s（%d 个接口%s）' % (code, name, len(rows), '，%d 处要动' % need if need else ''), '',
-                '| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |', '|---|---|---|---|---|---|']
+                '| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |', '|---|---|---|---|---|---|---|']
         for r in rows:
-            out.append('| %s | `%s` | %s | %s | %s | %s |' % (
-                r['方法'], r['pocket 现调用'], '`%s`' % r['新路径'] if r['新路径'] else '—',
+            out.append('| %s | `%s` | %s | %s | %s | %s | %s |' % (
+                r['方法'], r['pocket 现调用'], r['新方法'], '`%s`' % r['新路径'] if r['新路径'] else '—',
                 r['参数'], r['模块'], r['要改']))
         out.append('')
     files['pocket页面.md'] = '\n'.join(out)
@@ -374,9 +380,9 @@ def render(eps, page_rows, missing, collisions, renamed, pocket):
             for e in sorted(sub, key=lambda e: (e['新路径'], e['方法'])):
                 same = e['新路径'] == e['路径']
                 out.append('| %s | `%s` | %s | %s | %s |' % (
-                    e['方法'], e['新路径'],
-                    ('%s（%s）' % ('、'.join(e['参数']), param_where(e['方法']))) if e['参数'] else '',
-                    '同左' if same else '`%s`' % e['路径'], page_names(e['pocket'])))
+                    e['新方法'], e['新路径'],
+                    ('%s（%s）' % ('、'.join(e['参数']), param_where(e['新方法']))) if e['参数'] else '',
+                    '同左' if same else '`%s%s`' % ('' if e['新方法'] == e['方法'] else e['方法'] + ' ', e['路径']), page_names(e['pocket'])))
             out.append('')
         rest = [e for e in rows if e['端'] not in ('B端', '运营端', 'C端')]
         if rest:
@@ -398,17 +404,17 @@ def render(eps, page_rows, missing, collisions, renamed, pocket):
            '> 输入：[60-API到数据库/endpoints.tsv](../交易开发清单/60-API到数据库/endpoints.tsv)（`backend` 与 `backend-plugins` 全部端点）、'
            '[n_base 07 清单](../design/数据库设计/n_base/07-API清单.tsv)（四个基础域已定的新路径，以它为准）、'
            'pocket 仓库 `android/app/src/debug/assets/api-catalog.json`（页面 ↔ 接口，pocket 生成）。', '',
-           '状态：设计稿（2026-12-02）。只定路径与归属，**代码还没改**；按模块排期改造时，契约变化先写进对应 TDD。', '',
+           '状态：新路径已全部可用（网关改写到现有端点，旧路径照常可用）；进度见 [TDD-接口路径不带参数-全量](../TDD-接口路径不带参数-全量.md)。', '',
            '## 规则', '',
-           '1. **路径里不出现 `{编号}`**：GET / DELETE 的编号走查询串，POST / PUT / PATCH 走 JSON body'
-           '（[09-API设计 §0.6](../design/数据库设计/n_base/09-API设计.md)，2026-12-02 用户定）。',
+           '1. **路径里不出现 `{编号}`**：查询用 GET，参数放 `?` 后面；写操作用 POST，参数放 JSON body（PUT → `…/update`，DELETE → `…/delete`）'
+           '（[09-API设计 §0.6](../design/数据库设计/n_base/09-API设计.md)，2026-12-22 用户定）。',
            '2. **编号前的集合名改单数**：`POST /ops/merchants/{merchantNo}/status` → `POST /ops/merchant/status {merchantNo}`；'
            '列表、新建仍用复数。不可数名词（goods、staff、inventory…）不变，撞名时详情加 `/detail`。',
            '3. 去掉 `/biz/management` 前缀（`/biz/management/spaces/{managementNo}/grants` → `/biz/space/grants`）。',
            '4. **作用域编号可省**：B 端 `storeNo` 不传取 `X-Store-No`，`entityNo` 取 `X-Entity-No`，`chainNo` 取 `X-Chain-No` 或当前门店所在连锁。',
            '5. **外部契约不改**：回调、开放接口（`/open`、`/pay-ops`、`/checkout/v1`）、收银终端、设备打印、库存系统 API（`/api/inventory`）、'
            '内部接口（`/internal`）、短链（`/s/`、`/l/`）。',
-           '6. **过渡**：pocket 已接的旧路径保留为弃用别名，pocket 新版上线后删；b-app、ops-web、C 端与后端同版本改完，不留别名。', '',
+           '6. **过渡**：旧路径都保留为别名，运营端与 pocket 切换、旧路径没有流量后再删。', '',
            '## 总数', '',
            '| 项 | 数 |', '|---|---:|',
            '| 端点 | %d |' % len(eps),
@@ -449,7 +455,7 @@ def render(eps, page_rows, missing, collisions, renamed, pocket):
     if collisions:
         out += ['## 仍撞名（要人工定）', '', '| 方法 | 新路径 | 现路径 |', '|---|---|---|']
         for m, p in collisions:
-            olds = [e['路径'] for e in eps if e['方法'] == m and e['新路径'] == p]
+            olds = [e['路径'] for e in eps if e['新方法'] == m and e['新路径'] == p]
             out.append('| %s | `%s` | %s |' % (m, p, '<br>'.join('`%s`' % o for o in olds)))
         out.append('')
     files['README.md'] = '\n'.join(out)

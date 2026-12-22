@@ -127,6 +127,55 @@ class NoIdPathAliasFlowTest {
         return req.contentType(MediaType.APPLICATION_JSON).content(content);
     }
 
+    /**
+     * 编号取到后默认从 body 删掉。现有请求体自己也声明了这个字段的，不登记在第 5 列就会被静默清空 ——
+     * 用处理方法的真实签名逐行核对（本容器装得到的控制器；插件的由各插件契约测试覆盖）。
+     */
+    @Test
+    void kept_fields_match_the_real_request_bodies() throws Exception {
+        var mapping = context.getBean("requestMappingHandlerMapping",
+                org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        java.util.Map<String, java.lang.reflect.Method> handlers = new java.util.HashMap<>();
+        mapping.getHandlerMethods().forEach((info, handler) -> info.getPatternValues().forEach(pattern ->
+                info.getMethodsCondition().getMethods().forEach(verb ->
+                        handlers.put(verb + " " + pattern.replaceAll("\\{[^}]+}", "{}"), handler.getMethod()))));
+        var wrong = new java.util.ArrayList<String>();
+        int checked = 0;
+        for (var a : aliases.aliases()) {
+            var method = handlers.get(a.targetMethod() + " " + a.template().replaceAll("\\{[^}]+}", "{}"));
+            if (method == null) continue;
+            checked++;
+            var declared = new java.util.TreeSet<String>();
+            for (var p : method.getParameters()) {
+                if (p.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)) {
+                    json.acceptJsonFormatVisitor(json.constructType(p.getParameterizedType()),
+                            new tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper.Base() {
+                                @Override
+                                public tools.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor expectObjectFormat(
+                                        tools.jackson.databind.JavaType type) {
+                                    return new tools.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor.Base(getContext()) {
+                                        @Override
+                                        public void optionalProperty(tools.jackson.databind.BeanProperty prop) {
+                                            declared.add(prop.getName());
+                                        }
+
+                                        @Override
+                                        public void property(tools.jackson.databind.BeanProperty prop) {
+                                            declared.add(prop.getName());
+                                        }
+                                    };
+                                }
+                            });
+                }
+            }
+            var expected = new java.util.TreeSet<String>();
+            for (String name : declared) if (a.template().contains("{" + name + "}")) expected.add(name);
+            if (!expected.equals(new java.util.TreeSet<>(a.kept()))) wrong.add(a.path() + " 应登记 " + expected + "，现为 " + a.kept());
+        }
+        assertEquals(java.util.List.of(), wrong);
+        assertTrue(checked > 500, "核对到的行太少：" + checked);
+    }
+
     @Test
     void new_paths_behave_like_old_ones_on_a_new_model_store() throws Exception {
         String[] o = newModelOwner("15965031001");

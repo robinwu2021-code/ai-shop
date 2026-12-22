@@ -10,7 +10,7 @@ class BeautyBookingRoutesTest {
                 {"biz.BizAvailabilityController", "/biz/x/beauty/availability"},
                 {"mp.MpAvailabilityController", "/mp/x/beauty/availability"},
                 {"biz.BizAppointmentController", "/biz/x/beauty"},
-                {"mp.MpAppointmentController", "/mp/x/beauty/appointments"},
+                {"mp.MpAppointmentController", "/mp/x/beauty"},
                 {"biz.BizServiceOperationController", "/biz/x/beauty"},
                 {"biz.BizSchedulingReportController", "/biz/x/beauty/reports"}}) {
             Class<?> type = assertDoesNotThrow(() -> Class.forName("ai.neargo.shop.beauty.api." + route[0]));

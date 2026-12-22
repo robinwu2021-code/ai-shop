@@ -1,5 +1,5 @@
 # 立闸时（2026-12-14，22 号 D4）已有的带编号路径，由 scripts/check-no-id-paths.py 读。
-# 只准变短：D4 第二到第四批改掉一条就跑 --shrink 删一条；新写的接口一律 POST、编号放请求体。
+# 只准变短：控制器改掉一条就跑 --shrink 删一条；新写的接口查询用 GET ?、写操作用 POST + body（TDD-接口路径不带参数-全量）。
 # 2026-12-14 用户批准例外登记 3 条：v2-1 门店商城移植带入，契约先于本闸——Pocket 预览沿用已有路径；/internal/platstore/* 为与 platstore 约定的内部契约（platstore-internal-v1.openapi.yaml）。
 # 2026-12-16 用户批准补登记 d650e90e2e 已在 81 使用的发票账户验证路径，保留现有客户端兼容性。
 /active-address/{addressId}
@@ -863,10 +863,6 @@
 /orders/{orderNo}/refund-previews
 /orders/{orderNo}/refunds
 /sources/{sourceNo}/revoke
-/{appointmentNo}
-/{appointmentNo}/cancellations
-/{appointmentNo}/changes
-/{appointmentNo}/changes/previews
 /{claimNo}
 /{claimNo}/commands/{requestNo}
 /{claimNo}/files
