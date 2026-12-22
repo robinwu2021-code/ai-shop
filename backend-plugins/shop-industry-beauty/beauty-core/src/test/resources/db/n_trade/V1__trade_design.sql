@@ -2188,7 +2188,7 @@ CREATE TABLE `biz_print_fact` (
   `snapshot` json NOT NULL COMMENT '冻结的凭证字段（商品、金额、收款分配等），补打一律用它，不按当前数据重算',
   `snapshot_hash` char(64) NOT NULL COMMENT '冻结内容摘要',
   `printability` varchar(16) NOT NULL COMMENT '可打印性：READY 可渲染 / BLOCKED 暂不能渲染（事实已留存不等于可打）',
-  `block_code` varchar(32) DEFAULT NULL COMMENT '不能渲染的原因码',
+  `block_code` varchar(64) DEFAULT NULL COMMENT '不能渲染的原因码',
   `diagnostics` json DEFAULT NULL COMMENT '脱敏诊断信息，如不支持的金额组成；不伪造默认金额',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',

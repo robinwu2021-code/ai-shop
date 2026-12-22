@@ -28,7 +28,7 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(8);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(9);
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
             assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
             assertThat(column(root, fresh, "ord_terminal_payment", "entry")).as("V3（ADR-071）").isEqualTo(1);
@@ -36,6 +36,8 @@ class TradeSchemaMysqlTest {
             for (String table : new String[]{"ord_cash_shift", "ord_cash_entry", "ord_cash_count", "ord_day_close"}) {
                 assertThat(count(root, fresh, table)).as("V8（零售 T2.4）：空库建出 " + table).isEqualTo(1);
             }
+
+            assertThat(columnType(root, fresh, "biz_print_fact", "block_code")).as("V9：小票原因码").isEqualTo("varchar(64)");
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
             var old = new JdbcTemplate(oldDs);
@@ -55,6 +57,8 @@ class TradeSchemaMysqlTest {
             old.execute("CREATE TABLE ord_split_plan (id bigint PRIMARY KEY, tenant_no varchar(32) NOT NULL,"
                     + " check_no varchar(32) COLLATE utf8mb4_bin NOT NULL, plan_no varchar(32) NOT NULL, status varchar(10) NOT NULL)");
             old.execute("CREATE TABLE ord_split_share (id bigint PRIMARY KEY, share_no varchar(32) NOT NULL, plan_no varchar(32) NULL)");
+            old.execute("CREATE TABLE biz_print_fact (id bigint PRIMARY KEY, block_code varchar(32) NULL)");
+            old.update("INSERT INTO biz_print_fact (id, block_code) VALUES (1, 'print.sourceStoreMissing')");
             old.update("INSERT INTO ord_store_order (id, caller, inventory_lifecycle_version) VALUES (1, 'RETAIL', 1),"
                     + " (2, 'FOOD', 3), (3, 'FOOD', 2), (4, 'MEITUAN', 3), (5, NULL, NULL)");
             // 餐饮的外部渠道单同样写库存口径 3，但它是真实成交
@@ -67,7 +71,7 @@ class TradeSchemaMysqlTest {
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
                     + " items, status, expires_at, created_by) VALUES ('MAIN', 'E1', 'S1', 'H1', REPEAT('a', 64), 'TWD', 100,"
                     + " '[]', 'OPEN', NOW(3), 'U1')");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V8").isEqualTo(7);
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V9").isEqualTo(8);
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));
@@ -103,6 +107,10 @@ class TradeSchemaMysqlTest {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> old.update("INSERT INTO ord_split_plan"
                     + " (id, tenant_no, check_no, store_order_no, plan_no, status) VALUES (4, 'MAIN', NULL, NULL, 'P4', 'DRAFT')"))
                     .hasMessageContaining("ck_split_plan_owner");
+            // V9（小票原因码列宽）：最长的原因码 40 位，原来 32 位放不下；已有的行不变
+            old.update("INSERT INTO biz_print_fact (id, block_code) VALUES (2, 'print.sourceRefundCompositionUnsupported')");
+            assertThat(old.queryForList("SELECT block_code FROM biz_print_fact ORDER BY id", String.class))
+                    .containsExactly("print.sourceStoreMissing", "print.sourceRefundCompositionUnsupported");
             assertThat(new JdbcTemplate(oldDs).queryForObject(
                     "SELECT type FROM " + TradeSchemaConfig.HISTORY_TABLE + " WHERE version = '1'", String.class))
                     .isEqualTo("BASELINE");
@@ -127,6 +135,11 @@ class TradeSchemaMysqlTest {
     private static int column(JdbcTemplate root, String schema, String table, String column) {
         return root.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
                 + " AND column_name = ?", Integer.class, schema, table, column);
+    }
+
+    private static String columnType(JdbcTemplate root, String schema, String table, String column) {
+        return root.queryForObject("SELECT column_type FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
+                + " AND column_name = ?", String.class, schema, table, column);
     }
 
     private static int count(JdbcTemplate root, String schema, String table) {

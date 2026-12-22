@@ -10474,7 +10474,7 @@ CREATE TABLE IF NOT EXISTS biz_print_fact
     snapshot TEXT NOT NULL,
     snapshot_hash CHAR(64) NOT NULL,
     printability VARCHAR(16) NOT NULL,
-    block_code VARCHAR(32) DEFAULT NULL,
+    block_code VARCHAR(64) DEFAULT NULL,
     diagnostics TEXT DEFAULT NULL,
     deleted TINYINT NOT NULL DEFAULT 0,
     version BIGINT NOT NULL DEFAULT 0,
