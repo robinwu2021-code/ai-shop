@@ -932,9 +932,34 @@ Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14
 - **V6 从此算已执行，不能再改。** 仍是手工执行、没有 `ord_flyway_history`；以后打开 `shop.trade.flyway.enabled` 之前，基线要记到 6（取代上一条的 5）。
 - **回退**：四张新表都是空表，确认没有包在用后可删；V6 要先确认两张分帐表仍为 0 行，再按备份里的 `ord_split.sql` 恢复结构。
 
-### 换包未执行：缺美业 V2
+### 换包暂停：缺美业 V2（12-22 已补上并换包，见下一条）
 
 - 包 `76886f7ab`（profile beauty-embedded、commerce-embedded、retail-commerce-embedded、food-embedded，sha256 `78e51d96…c144b`）已构建，**没有上传，没有换**。.81 仍是 `…-standee-b92319d3-status160`。
 - **原因**：该包的 `BeautyIndustrySchemaCheck` 启动时会查美业实体的全部列。.61 `n_industry.bty_service_submission` 没有 `store_order_no`、`trade_state`、`trade_paid_minor`、`trade_observed_at`、`appointment_no`，`bty_trade_binding`、`bty_source_allocation_guard` 的约束也没有 `STORE_SALE` 一支。直接换包会启动失败。
 - **要先做**：在 `n_industry` 执行 `beauty-core/src/main/resources/db/industry/beauty/V2__store_sale.sql`。[TDD-美业结账改走零售门店订单](../../../docs/technical/TDD-美业结账改走零售门店订单.md) S8 写明须用户批准，本次没有执行。现有数据：送审 4 行、绑定 2 行、仲裁 0 行。
 - **换包后的已知问题**：补开票资料会报缺表 `ord_invoice_data_fill`（`n_trade_full` 没有这张表）；立牌状态端点、立牌网址设定、补开票资料改记审计这三处热补丁不在 v2，用户已定不保留（由原会话转达）。
+
+## 执行记录：美业 V2 与 .81 换包 `76886f7ab-beauty`（2026-12-22 00:02–00:04Z）
+
+- **依据**：美业 V2 由用户在部署会话「批准執行」；换包依据用户「全程自动部署」与「丢掉热补丁直接换」（后一句由原会话转达）。
+- **.61 `n_industry` 美业 V2**（00:02:36Z）：`V2__store_sale.sql`，sha256 `81b0a9a5…4c84`，root 经 `mysqlw`，`EXIT=0`。
+  - 执行前：5 列都不在，两条旧约束没有 `STORE_SALE`，无 5 秒以上事务；送审 4 行、绑定 2 行、仲裁 0 行，执行后行数不变。
+  - 执行后：5 列、2 个索引、`ck_bty_service_submission_trade` 都在，两条约束已含 `STORE_SALE`。
+  - 备份：`.61:~/backup/beauty-store-sale-20261222T000234Z/`（`n_industry` 全库含数据，不带 GTID 语句；没有做过恢复演练）。
+  - 手工执行，没有 `bty_flyway_history`；启动日志会有一条 WARN 提示，不影响启动。**V2 从此算已执行，不能再改。**
+- **换包**（00:03:46Z 重启）：`release-ref` 由 `…-standee-b92319d3-status160` 改为 `76886f7ab-beauty`，包 sha256 `78e51d96…c144b`，上传后一致。`run.sh` 与环境文件没有改；餐饮关、实时通知不开。
+  - 备份：`.81:~/backup/ai-shop-v2-beauty-before-76886f7ab-20261222T000344Z/`（旧包、`run.sh`、`release-ref`、`conf`，已逐字节比对；`conf` 含凭据）。
+- **启动**：60 秒起好，health 200，重启 0 次，内存 735 MiB / 1400 MiB；`beauty=开`、`food=关`；RabbitMQ 1 条外部订阅，发票本地任务 3 个。没有 `Unknown column`、`doesn't exist`；ERROR 只有原有的 ship-track 密钥未配。
+
+| 冒烟项 | 结果 |
+|---|---|
+| 零售公开读：`/mp/goods`、`/mp/goods/{goodsNo}` | 200，有数据；外网 `tw.neargo.ai` 的 `/mp/goods` 也是 200 |
+| 美业公开读：`/mp/x/beauty/stores/ST2611247EB2YDAA8E` | 200，返回门店与预约规则 |
+| 两端登录接口 `/biz/auth/login`、`/ops/auth/login` | 空请求体按参数校验拒绝（10400）；**没有真的登录** |
+| 需登录的 `/biz/**` | 未登录 401 |
+| 餐饮新端点 `/biz/x/food/check/print`、`/biz/x/food/notice-rule/get` | 404，餐饮关闭时如此 |
+| 实体与库结构静态比对（脚本解析，不含餐饮） | v2 相对 `53aa668007` 没有新增缺表缺列 |
+
+- **没有验证**：登录后的全部流程（零售建单收款、美业送审结帐、运营端菜单）。.81 的测试身份登录是关的，部署会话不能用真实帐密登录。换包后到 00:06Z 也没有真实业务请求进来。餐饮流程没有验证。没有做真实扣款。
+- **已知问题**：补开票资料会报缺表 `ord_invoice_data_fill`；立牌状态端点、立牌网址设定、补开票资料改记审计已随热补丁去掉。`conf/ops-entity.properties` 里的 `shop.standee.base-url` 还在，新包不读。
+- **回退**：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-76886f7ab-20261222T000344Z $B/release-ref && sudo $B/run.sh restart`。库改动只加可空列、放宽约束，不用回退。
