@@ -376,7 +376,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 |---|---|
 | `b58d87860` | 活动只读求值：`PosActivityPort.evaluate` / `running`，`apply` 复用同一段算法；新模型活动的 `quotePos` |
 | `87e835caa` | `CounterQuoteService(Impl)`、`BizStoreOrderQuoteController`（三个端点）、`CreateCmd.quoted`、`StoreOrderServiceImpl` 建单占券与标报价、取消退券、`PosSaleQuote` 记券额、`ActivityOrderFactsPortImpl.placed` 认门店订单号、旧端点开关 |
-| 本次 | 带库测试 3 条、开关测试、端点权限与网关登记、点名的活动或券用不上改为整笔报错、全限定类名改 import；本文与生成物 |
+| `ac6be7a7c` 与随后的文档提交 | 带库测试 3 条、开关测试、端点权限与网关登记、点名的活动或券用不上改为整笔报错、全限定类名改 import；本文与生成物 |
 
 **与设计稿不同的地方**
 - 试算端点不收 `Idempotency-Key`（§2.2）。
