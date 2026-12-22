@@ -1,5 +1,6 @@
 package ai.neargo.shop.payclient.port;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
@@ -17,17 +18,23 @@ import ai.neargo.shop.spi.pay.PayInstruction;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
 import ai.neargo.shop.spi.settle.SettlePort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.payment.OnlinePaymentService;
 import ai.neargo.svc.client.ServiceCalls;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -56,21 +63,25 @@ public class AcquiringPaymentInitiationPort implements OrdinaryPaymentInitiation
     private final Clock clock;
     private final Duration orderTtl;
     private final String industryBizType;
+    /** 商城单的子单（按合并支付单号）：收款门店与主体从这里取 */
+    private final Function<String, List<OrdSubOrder>> subOrdersOf;
 
     @Autowired
     public AcquiringPaymentInitiationPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks,
                                           ObjectProvider<StoreSyncProperties> storeSync, Environment env,
-                                          OnlinePaymentService online) {
+                                          OnlinePaymentService online, TradeMappers.SubOrderMapper subOrders) {
         this(api, sourceLinks,
                 storeSync.getIfAvailable() == null ? "MAIN" : storeSync.getIfAvailable().sourceScope(),
                 NearPayClients.credentials(env), Clock.systemUTC(),
                 env.getProperty("shop.pay.acquiring.order-ttl", Duration.class, Duration.ofMinutes(30)),
-                online.bizType(true));
+                online.bizType(true),
+                orderNo -> DataScopeContext.executeWithoutScope(() -> subOrders.selectList(
+                        Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getPayGroupNo, orderNo))));
     }
 
     AcquiringPaymentInitiationPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks, String sourceScope,
                                    Map<String, String> credentials, Clock clock, Duration orderTtl,
-                                   String industryBizType) {
+                                   String industryBizType, Function<String, List<OrdSubOrder>> subOrdersOf) {
         this.api = api;
         this.sourceLinks = sourceLinks;
         this.sourceScope = sourceScope;
@@ -78,11 +89,29 @@ public class AcquiringPaymentInitiationPort implements OrdinaryPaymentInitiation
         this.clock = clock;
         this.orderTtl = orderTtl;
         this.industryBizType = industryBizType;
+        this.subOrdersOf = subOrdersOf;
     }
 
     @Override
     public SettlePort.PayInitResult initiate(SettlePort.PaymentOpen request) {
-        return initiate(request, PaymentPort.MALL_ORDER);
+        return initiate(withPayee(request), PaymentPort.MALL_ORDER);
+    }
+
+    /**
+     * 商城单的请求不带主体、门店，这里从子单补上。near-pay 一张支付单只归一家门店、钱进那家的账户，
+     * 而本形态没有分账，所以恰好一家门店才收；多门店的线上单在下单时已拒绝，这里挡住切换前建的单。
+     */
+    private SettlePort.PaymentOpen withPayee(SettlePort.PaymentOpen request) {
+        List<OrdSubOrder> subs = subOrdersOf.apply(request.orderNo());
+        if (subs.isEmpty() || subs.stream().map(OrdSubOrder::getStoreNo).distinct().count() != 1) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        String entityNo = subs.getFirst().getEntityNo();
+        var stores = subs.stream().map(s -> new SettlePort.PaymentStore(s.getStoreOrderNo(),
+                new MerchantQueryPort.PaymentRoute(entityNo, s.getStoreNo(), null, request.payChannel(), null, null, null)))
+                .toList();
+        return new SettlePort.PaymentOpen(request.orderNo(), request.userNo(), entityNo, request.payChannel(),
+                request.amountMinor(), request.subject(), request.currency(), stores);
     }
 
     /** 建单请求与 {@link #openIndustry} 相同，near-pay 按订单号返回同一张支付单 */
