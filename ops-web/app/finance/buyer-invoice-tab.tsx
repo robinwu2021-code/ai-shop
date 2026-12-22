@@ -15,22 +15,25 @@ import { money } from "@/lib/utils";
 import type { BuyerInvoiceRequest } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { HelpNote } from "@/components/ui/help-note";
 import { SectionHeader } from "@/components/ui/section-header";
+import { SingleFieldDialog } from "./single-field-dialog";
 import type { FinanceCopy } from "./copy";
 
 export function BuyerInvoiceTab({ c, canIssue }: { c: FinanceCopy; canIssue: boolean }) {
   const qc = useQueryClient();
-  const [acting, setActing] = useState<{ no: string; kind: "issue" | "reject" } | null>(null);
-  const [text, setText] = useState("");
+  const { confirm, dialog } = useConfirm();
+  const [issuing, setIssuing] = useState<BuyerInvoiceRequest | null>(null);
 
   const list = useQuery({
     queryKey: ["buyer-invoice-requests"],
     queryFn: () => api.listBuyerInvoiceRequests(),
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["buyer-invoice-requests"] });
-  const done = () => { setActing(null); setText(""); refresh(); };
+  const done = () => { setIssuing(null); refresh(); };
 
   const issued = useMutation({
     mutationFn: (v: { no: string; invoiceNo: string }) => api.markBuyerInvoiceIssued(v.no, v.invoiceNo),
@@ -39,6 +42,12 @@ export function BuyerInvoiceTab({ c, canIssue }: { c: FinanceCopy; canIssue: boo
   const reject = useMutation({
     mutationFn: (v: { no: string; reason: string }) => api.rejectBuyerInvoiceRequest(v.no, v.reason),
     onSuccess: done,
+  });
+
+  const askReject = (r: BuyerInvoiceRequest) => confirm({
+    title: c.brRejectTitle, desc: `${r.orderNo} · ${r.title}`, danger: true, confirmText: c.brReject,
+    requireReason: true, reasonHint: c.brRejectPlaceholder,
+    action: (reason) => reject.mutateAsync({ no: r.requestNo, reason }),
   });
 
   const rows = list.data ?? [];
@@ -86,43 +95,13 @@ export function BuyerInvoiceTab({ c, canIssue }: { c: FinanceCopy; canIssue: boo
       width: "10rem",
     },
     {
-      header: "",
-      cell: (r) => {
-        if (!canIssue || r.status !== "PENDING") return null;
-        if (acting?.no === r.requestNo) {
-          const isIssue = acting.kind === "issue";
-          return (
-            <div className="flex items-center gap-1.5">
-              <input
-                className="focus-ring h-[calc(var(--ctl-h)-4px)] w-44 rounded-input border border-border bg-background px-1.5 txt-caption"
-                placeholder={isIssue ? c.brInvoiceNoPlaceholder : c.brRejectPlaceholder}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <Button size="sm" disabled={!text.trim()}
-                onClick={() => (isIssue
-                  ? issued.mutate({ no: r.requestNo, invoiceNo: text.trim() })
-                  : reject.mutate({ no: r.requestNo, reason: text.trim() }))}>
-                {c.confirm}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => { setActing(null); setText(""); }}>
-                {c.cancel}
-              </Button>
-            </div>
-          );
-        }
-        return (
-          <div className="flex items-center gap-1.5">
-            <Button size="sm" onClick={() => setActing({ no: r.requestNo, kind: "issue" })}>
-              {c.brMarkIssued}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setActing({ no: r.requestNo, kind: "reject" })}>
-              {c.brReject}
-            </Button>
-          </div>
-        );
-      },
-      width: "20rem",
+      header: c.colActions,
+      cell: (r) => canIssue && r.status === "PENDING" && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setIssuing(r)}>{c.brMarkIssued}</Button>
+          <RowActions actions={[{ label: c.brReject, danger: true, onSelect: () => void askReject(r) }]} />
+        </div>
+      ),
     },
   ];
 
@@ -137,6 +116,12 @@ export function BuyerInvoiceTab({ c, canIssue }: { c: FinanceCopy; canIssue: boo
         rowKey={(r) => r.requestNo}
         empty={c.brEmpty}
       />
+      {issuing && (
+        <SingleFieldDialog title={c.brMarkIssued} desc={`${issuing.orderNo} · ${issuing.title} · ${money(issuing.amountMinor)}`}
+          label={c.brInvoiceNoPlaceholder} submitText={c.confirm} submitting={issued.isPending} onClose={() => setIssuing(null)}
+          onSubmit={(invoiceNo) => issued.mutate({ no: issuing.requestNo, invoiceNo })} />
+      )}
+      {dialog}
     </>
   );
 }

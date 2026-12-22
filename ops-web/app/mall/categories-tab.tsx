@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer } from "@/components/ui/drawer";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { HelpNote } from "@/components/ui/help-note";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -99,7 +100,7 @@ export function CategoriesTab({ c, canEdit }: { c: MallCopy; canEdit: boolean })
         {r.level < CATEGORY_MAX_DEPTH && r.status === "ENABLED" && (
           <Button size="sm" variant="outline" onClick={() => setForm(blank(r.categoryCode))}>{c.btnNewChild}</Button>
         )}
-        <Button size="sm" variant="outline" onClick={() => toggle(r)}>{r.status === "ENABLED" ? c.btnDisable : c.btnEnable}</Button>
+        <RowActions actions={[{ label: r.status === "ENABLED" ? c.btnDisable : c.btnEnable, onSelect: () => toggle(r), danger: r.status === "ENABLED" }]} />
       </span>
     ) },
   ];

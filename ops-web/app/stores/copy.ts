@@ -57,7 +57,6 @@ const zh = {
   colSubmittedAt: "提交时间",
   colStatus: "状态",
   colActions: "操作",
-  actionAudit: "审核",
   actionView: "查看",
   none: "无",
 
@@ -120,6 +119,8 @@ const zh = {
 
   btnReject: "驳回",
   btnPass: "通过",
+  passTitle: "通过这条内容？",
+  rejectTitle: "驳回这条内容？",
   fieldPending: "待审内容",
   fieldHits: "机审命中",
   fieldRejectReason: "驳回原因",
@@ -182,7 +183,6 @@ const en: typeof zh = {
   colSubmittedAt: "Submitted at",
   colStatus: "Status",
   colActions: "Actions",
-  actionAudit: "Review",
   actionView: "View",
   none: "None",
 
@@ -245,6 +245,8 @@ const en: typeof zh = {
 
   btnReject: "Reject",
   btnPass: "Approve",
+  passTitle: "Approve this content?",
+  rejectTitle: "Reject this content?",
   fieldPending: "Submitted content",
   fieldHits: "Auto-screen hits",
   fieldRejectReason: "Rejection reason",

@@ -17,11 +17,16 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { fill } from "@/lib/use-copy";
 import type { Region } from "@/lib/types";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { RowActions } from "@/components/ui/dropdown-menu";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Toolbar } from "@/components/ui/toolbar";
 import type { COMMUNITIES_COPY } from "./copy";
 
@@ -32,12 +37,9 @@ export function RegionTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
   // 面包屑：从省级往下钻，一次一层 —— 66 万行的树不可能整棵渲染
   const [trail, setTrail] = useState<Region[]>([]);
   const parent = trail[trail.length - 1]?.regionCode;
-  // 行内编辑：当前在改名的码 + 草稿
-  const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  // 新增：父级就是当前层
-  const [adding, setAdding] = useState(false);
-  const [addName, setAddName] = useState("");
+  /** 名称弹窗：改名（带被改的那条）或在当前层新增下级 */
+  const [naming, setNaming] = useState<{ mode: "rename"; region: Region } | { mode: "create"; parentNo: string } | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   const list = useQuery({
     queryKey: ["opsRegions", parent ?? ""],
@@ -47,32 +49,16 @@ export function RegionTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["opsRegions"] });
 
-  const rename = useMutation({
-    mutationFn: () => api.renameRegion(editing!, draft.trim()),
-    onSuccess: () => { setEditing(null); refresh(); notify.success(c.rgRenamed); },
-  });
   const toggle = useMutation({
     mutationFn: (r: Region) => api.toggleRegion(r.regionCode, !r.enabled),
     onSuccess: () => { refresh(); notify.success(c.rgToggled); },
-  });
-  const create = useMutation({
-    mutationFn: () => api.createRegion(parent!, addName.trim()),
-    onSuccess: () => { setAdding(false); setAddName(""); refresh(); notify.success(c.rgCreated); },
   });
 
   const columns: Column<Region>[] = [
     {
       header: c.colRgNodeName,
       cell: (r) =>
-        editing === r.regionCode ? (
-          <span className="flex items-center gap-2">
-            <Input value={draft} onChange={(e) => setDraft(e.target.value)} className="w-48" />
-            <Button size="sm" loading={rename.isPending} disabled={!draft.trim()} onClick={() => rename.mutate()}>
-              {c.rgSave}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>{c.rgCancel}</Button>
-          </span>
-        ) : r.hasChild ? (
+        r.hasChild ? (
           <button className="focus-ring link" onClick={() => setTrail([...trail, r])}>{r.name} ›</button>
         ) : (
           <span>{r.name}</span>
@@ -89,17 +75,25 @@ export function RegionTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
       ),
     },
     {
-      header: "",
+      header: c.colActions,
       cell: (r) =>
-        canDecide && editing !== r.regionCode ? (
-          <span className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={() => { setEditing(r.regionCode); setDraft(r.name); }}>
-              {c.rgRename}
-            </Button>
-            <Button size="sm" variant="ghost" loading={toggle.isPending} onClick={() => toggle.mutate(r)}>
-              {r.enabled ? c.rgDisable : c.rgEnable}
-            </Button>
-          </span>
+        canDecide ? (
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setNaming({ mode: "rename", region: r })}>{c.rgRename}</Button>
+            {!r.enabled && (
+              <Button size="sm" variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate(r)}>{c.rgEnable}</Button>
+            )}
+            <RowActions actions={[
+              r.enabled && {
+                label: c.rgDisable, danger: true,
+                onSelect: () => void confirm({
+                  title: fill(c.rgDisableTitle, { name: r.name }), desc: c.rgDisableDesc,
+                  danger: true, confirmText: c.rgDisable,
+                  action: () => toggle.mutateAsync(r),
+                }),
+              },
+            ]} />
+          </div>
         ) : null,
     },
   ];
@@ -120,17 +114,7 @@ export function RegionTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
           ))}
         </span>
         {canDecide && parent && !atStreet && (
-          adding ? (
-            <span className="flex items-center gap-2">
-              <Input value={addName} onChange={(e) => setAddName(e.target.value)} className="w-48" placeholder={c.rgAddPh} />
-              <Button size="sm" loading={create.isPending} disabled={!addName.trim()} onClick={() => create.mutate()}>
-                {c.rgSave}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>{c.rgCancel}</Button>
-            </span>
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => setAdding(true)}>{c.rgAdd}</Button>
-          )
+          <Button size="sm" className="ms-auto" onClick={() => setNaming({ mode: "create", parentNo: parent })}>{c.rgAdd}</Button>
         )}
       </Toolbar>
 
@@ -143,6 +127,40 @@ export function RegionTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
         rowKey={(r) => r.regionCode}
         empty={atStreet ? c.rgStreetLeaf : c.rgEmpty}
       />
+
+      {naming && (
+        <NameDialog c={c} target={naming} onClose={() => setNaming(null)}
+          onDone={() => { setNaming(null); refresh(); }} />
+      )}
+      {dialog}
     </>
+  );
+}
+
+/** 改名与新增下级都只填一个名称，共用一个弹窗 */
+function NameDialog({ c, target, onClose, onDone }: {
+  c: Copy;
+  target: { mode: "rename"; region: Region } | { mode: "create"; parentNo: string };
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const renaming = target.mode === "rename";
+  const [name, setName] = useState(renaming ? target.region.name : "");
+  const save = useMutation({
+    mutationFn: async () => {
+      if (target.mode === "rename") await api.renameRegion(target.region.regionCode, name.trim());
+      else await api.createRegion(target.parentNo, name.trim());
+    },
+    onSuccess: () => { notify.success(renaming ? c.rgRenamed : c.rgCreated); onDone(); },
+  });
+  return (
+    <FormDialog open title={renaming ? c.rgRename : c.rgAddTitle}
+      desc={renaming ? `${target.region.name} · ${target.region.regionCode}` : undefined} onClose={onClose}
+      submitText={c.rgSave} disabled={!name.trim()} submitting={save.isPending} onSubmit={() => save.mutate()}>
+      <div className="space-y-1">
+        <Label htmlFor="rg-name" required>{c.colRgNodeName}</Label>
+        <Input id="rg-name" className="w-full" value={name} placeholder={c.rgAddPh} onChange={(e) => setName(e.target.value)} />
+      </div>
+    </FormDialog>
   );
 }

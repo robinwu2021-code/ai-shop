@@ -19,11 +19,9 @@ import { FilterSelect, TextFilter } from "@/components/ui/filter-select";
 import { HelpNote } from "@/components/ui/help-note";
 import { PagedTable } from "@/components/ui/paged-table";
 import { Toolbar } from "@/components/ui/toolbar";
-import type { ChainDesignation, OpsBrand, OpsChain, OpsChainMember } from "@/lib/api/contracts/customer";
+import type { ChainDesignation, OpsChain, OpsChainMember } from "@/lib/api/contracts/customer";
 import { CUSTOMERS_COPY, type CustomersCopy } from "./copy";
-
-function statusText(c: CustomersCopy, s: string) { return s === "ACTIVE" ? c.statusActive : s === "INACTIVE" ? c.statusInactive : s; }
-function pagingProps(p: ReturnType<typeof usePaging>) { return { page: p.page, size: p.size, onPage: p.setPage, onSize: p.setSize }; }
+import { pagingProps, statusText } from "./shared";
 
 function DesignationFields({ c, d }: { c: CustomersCopy; d: ChainDesignation | null }) {
   if (!d) return <p className="text-muted-foreground">{c.missing}</p>;
@@ -91,28 +89,5 @@ export function ChainsTab() {
         <DataTable columns={memberCols} rows={members.data} loading={members.isLoading} error={members.error} onRetry={() => members.refetch()} rowKey={r => r.storeNo} empty={c.empty} />
       </DrawerSection>
     </Drawer>
-  </>;
-}
-
-export function BrandsTab() {
-  const identity = useReportingIdentity();
-  const c = useCopy(CUSTOMERS_COPY), paging = usePaging();
-  const [keyword, setKeyword] = useState("");
-  const [managementNo, setManagementNo] = useState("");
-  const filter = { keyword: keyword || undefined, managementNo: managementNo || undefined, page: paging.page, size: paging.size };
-  const q = useQuery({ queryKey: [...identity, "ops-brands", filter], queryFn: () => api.opsBrands(filter) });
-  const cols: Column<OpsBrand>[] = [
-    { header: c.brand, cell: r => <span>{r.name}<br /><small>{r.brandNo}</small></span> },
-    { header: c.management, cell: r => r.managementName ?? r.managementNo },
-    { header: c.trademarkHolder, cell: r => r.trademarkHolderEntityNo ?? c.missing },
-    { header: c.status, cell: r => statusText(c, r.status) },
-    { header: c.chainCount, numeric: true, cell: r => r.chainCount },
-    { header: c.detail, cell: r => r.chainCount > 0 ? <Link className="focus-ring underline" href={`/customers?tab=chains&brandNo=${encodeURIComponent(r.brandNo)}`}>{c.viewChains}</Link> : c.missing },
-  ];
-  return <><HelpNote>{c.brandHint}</HelpNote>
-    <Toolbar search={keyword} onSearch={v => { setKeyword(v); paging.setPage(1); }} searchPlaceholder={c.searchBrands}>
-      <TextFilter value={managementNo} onChange={v => { setManagementNo(v); paging.setPage(1); }} placeholder={c.managementFilter} aria-label={c.managementFilter} />
-    </Toolbar>
-    <PagedTable query={q} {...pagingProps(paging)} columns={cols} rowKey={r => r.brandNo} empty={c.empty} />
   </>;
 }

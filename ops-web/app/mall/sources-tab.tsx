@@ -14,6 +14,7 @@ import type { MallAccessSegment, MallEntitlementSource } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { HelpNote } from "@/components/ui/help-note";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,12 +33,13 @@ export function SourcesTab({ c, canGrant, canRevoke }: { c: MallCopy; canGrant: 
   const ends = useQuery({ queryKey: ["mall-ends"], queryFn: () => api.mallBusinessEnds() });
   const grantable = (ends.data ?? []).filter((e) => e.draft?.scope === "STORE" && e.draft.releaseStatus === "VERIFIED" && !e.draft.bootstrapRequired && e.draft.enabled);
   const [g, setG] = React.useState({ code: "", days: "30", reason: "" });
+  const [granting, setGranting] = React.useState(false);
   const [opNo, setOpNo] = React.useState(() => newOpNo("GRANT"));
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["mall-sub", storeNo] });
   const grant = useMutation({
     mutationFn: () => api.grantMallEnd(storeNo, { operationNo: opNo, entitlementCode: g.code, durationDays: Number(g.days), reason: g.reason.trim() }),
-    onSuccess: () => { refresh(); setOpNo(newOpNo("GRANT")); setG({ code: "", days: "30", reason: "" }); notify.success(c.toastGranted); },
+    onSuccess: () => { refresh(); setOpNo(newOpNo("GRANT")); setG({ code: "", days: "30", reason: "" }); setGranting(false); notify.success(c.toastGranted); },
   });
   const revoke = (s: MallEntitlementSource) => confirm({
     title: c.revokeTitle, desc: fill(c.revokeDesc, { no: s.sourceNo ?? "" }), danger: true, requireReason: true,
@@ -71,37 +73,38 @@ export function SourcesTab({ c, canGrant, canRevoke }: { c: MallCopy; canGrant: 
       <StoreBar c={c} id="src-store" value={storeNo} onSubmit={setStoreNo} />
       {!storeNo ? <p className="txt-caption text-muted-foreground">{c.storeFirst}</p> : (
         <>
-          <SectionHeader title={c.secSources} summary={sub.data && fill(c.entitlementVersionN, { v: sub.data.entitlementVersion ?? 0 })} />
+          <SectionHeader title={c.secSources} summary={
+            <span className="flex items-center gap-3">
+              {sub.data && fill(c.entitlementVersionN, { v: sub.data.entitlementVersion ?? 0 })}
+              {canGrant && <Button size="sm" onClick={() => setGranting(true)}>{c.secGrant}</Button>}
+            </span>
+          } />
           <DataTable columns={sourceColumns} rows={sub.data?.sources} loading={sub.isLoading} error={showErr(sub.error)} onRetry={() => sub.refetch()}
             rowKey={(s) => s.sourceNo ?? ""} empty={c.sourcesEmpty} />
           <SectionHeader title={c.secSegments} />
           <DataTable columns={segColumns} rows={sub.data?.segments} loading={sub.isLoading} error={showErr(sub.error)} onRetry={() => sub.refetch()} rowKey={(s) => `${s.sourceNo}/${s.startsAt}`} empty={c.segmentsEmpty} />
-          {canGrant && (
-            <div className="space-y-3 rounded-card border border-border p-4">
-              <div className="txt-strong">{c.secGrant}</div>
-              <p className="txt-caption text-muted-foreground">{c.grantHint}</p>
-              <div className="grid gap-3 md:grid-cols-3">
-                <div className="space-y-1">
-                  <Label htmlFor="gr-end" required>{c.fieldEntitlement}</Label>
-                  <Select id="gr-end" className="w-full" value={g.code} onChange={(e) => setG((x) => ({ ...x, code: e.target.value }))}>
-                    <option value="">{grantable.length ? c.pickEnd : c.noGrantable}</option>
-                    {grantable.map((e) => <option key={e.draft?.code} value={e.draft?.entitlementCode}>{e.draft?.name} ({e.draft?.entitlementCode})</option>)}
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="gr-days" required>{c.fieldDays}</Label>
-                  <Input id="gr-days" inputMode="numeric" value={g.days} onChange={(e) => setG((x) => ({ ...x, days: e.target.value }))} />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="gr-reason" required>{c.fieldReason}</Label>
-                <Textarea id="gr-reason" value={g.reason} placeholder={c.reasonPh} onChange={(v) => setG((x) => ({ ...x, reason: v }))} />
-              </div>
-              <div className="flex justify-end"><Button disabled={!valid} loading={grant.isPending} onClick={() => grant.mutate()}>{c.btnGrant}</Button></div>
-            </div>
-          )}
         </>
       )}
+      {/* 操作号留在页面上：响应丢失后重开弹窗再提交，仍是同一次赠送 */}
+      <FormDialog open={granting} onClose={() => setGranting(false)} title={c.secGrant} desc={storeNo} submitText={c.btnGrant}
+        disabled={!valid} submitting={grant.isPending} onSubmit={() => grant.mutate()}>
+        <p className="txt-caption text-muted-foreground">{c.grantHint}</p>
+        <div className="space-y-1">
+          <Label htmlFor="gr-end" required>{c.fieldEntitlement}</Label>
+          <Select id="gr-end" className="w-full" value={g.code} onChange={(e) => setG((x) => ({ ...x, code: e.target.value }))}>
+            <option value="">{grantable.length ? c.pickEnd : c.noGrantable}</option>
+            {grantable.map((e) => <option key={e.draft?.code} value={e.draft?.entitlementCode}>{e.draft?.name} ({e.draft?.entitlementCode})</option>)}
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="gr-days" required>{c.fieldDays}</Label>
+          <Input id="gr-days" inputMode="numeric" value={g.days} onChange={(e) => setG((x) => ({ ...x, days: e.target.value }))} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="gr-reason" required>{c.fieldReason}</Label>
+          <Textarea id="gr-reason" value={g.reason} placeholder={c.reasonPh} onChange={(v) => setG((x) => ({ ...x, reason: v }))} />
+        </div>
+      </FormDialog>
       {dialog}
     </div>
   );

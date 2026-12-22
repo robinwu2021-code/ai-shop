@@ -19,9 +19,9 @@ async function settle(){await act(async()=>{await new Promise(r=>setTimeout(r,40
 async function mount(canReadSubscription:boolean){await act(async()=>root.render(h(QueryClientProvider,{client:q},h(ApplyTab,{c:MERCHANTS_COPY.zh,canAudit:true,canReadSubscription}))));await settle();}
 async function click(text:string){const button=[...document.querySelectorAll("button")].find(b=>b.textContent===text)!;expect(button).toBeDefined();await act(async()=>button.click());await settle();}
 it("approval keeps the server receipt visible and reads the actual FREE source for the returned store",async()=>{
- await mount(true);expect(calls.subscription).not.toHaveBeenCalled();await click(MERCHANTS_COPY.zh.actionView);expect(document.body.textContent).toContain("TARGET-OWNER");await click(MERCHANTS_COPY.zh.applyActionApprove);await settle();
+ await mount(true);expect(calls.subscription).not.toHaveBeenCalled();await click(MERCHANTS_COPY.zh.actionView);expect(document.body.textContent).toContain("TARGET-OWNER");await click(MERCHANTS_COPY.zh.applyActionApprove);await click(MERCHANTS_COPY.zh.applyApproveConfirm);await settle();
  expect(calls.audit).toHaveBeenCalledWith("MA-TEST",true,"","CITY",[],[]);expect(calls.subscription).toHaveBeenCalledWith("STORE-RESULT");expect(document.body.textContent).toContain("ENTITY-RESULT");expect(document.body.textContent).toContain("STORE-RESULT");expect(document.body.textContent).toContain(`${MERCHANTS_COPY.zh.applyFreePlan} · TWD · RETAIL`);expect([...document.querySelectorAll("button")].some(b=>b.textContent===MERCHANTS_COPY.zh.applyActionApprove)).toBe(false);
 });
 it("an approver without subscription permission still sees the creation receipt without making a forbidden read",async()=>{
- await mount(false);await click(MERCHANTS_COPY.zh.actionView);await click(MERCHANTS_COPY.zh.applyActionApprove);expect(document.body.textContent).toContain("ENTITY-RESULT");expect(document.body.textContent).toContain("STORE-RESULT");expect(calls.subscription).not.toHaveBeenCalled();
+ await mount(false);await click(MERCHANTS_COPY.zh.actionView);await click(MERCHANTS_COPY.zh.applyActionApprove);await click(MERCHANTS_COPY.zh.applyApproveConfirm);expect(document.body.textContent).toContain("ENTITY-RESULT");expect(document.body.textContent).toContain("STORE-RESULT");expect(calls.subscription).not.toHaveBeenCalled();
 });
