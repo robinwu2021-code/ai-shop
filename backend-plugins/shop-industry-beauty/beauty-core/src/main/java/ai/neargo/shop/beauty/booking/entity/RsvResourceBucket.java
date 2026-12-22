@@ -11,6 +11,9 @@ import lombok.Setter;
 @Setter
 @TableName("rsv_resource_bucket")
 public class RsvResourceBucket extends BaseEntity {
+    /** 桶状态：可约、关闭。 */
+    public static final String OPEN = "OPEN";
+    public static final String CLOSED = "CLOSED";
     private String entityNo;
     private String bucketNo;
     private String resourceNo;

@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.dto.ActivityPresetViews.PresetView;
-import ai.neargo.shop.promotion.mapper.PmtPresetTemplateMapper;
+import ai.neargo.shop.promotion.config.PromotionFeatureProperties;
+import ai.neargo.shop.promotion.policy.ActivityPreset;
+import ai.neargo.shop.promotion.policy.ActivityPresetCatalog;
 import ai.neargo.shop.promotion.service.ActivityPresetService;
 import ai.neargo.shop.spi.promotion.ActivityCapability;
 import java.nio.file.Files;
@@ -14,12 +16,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import tools.jackson.databind.ObjectMapper;
 
 /** Inspect every shipped recommendation against actual trusted owner evidence, never a client capability list. */
 @SpringBootTest(properties={"shop.member-code.enabled=true","shop.core.entitlement.authorization.enabled=true",
@@ -31,38 +33,36 @@ import tools.jackson.databind.ObjectMapper;
 @ActiveProfiles("test")
 class PresetCapabilityAcceptanceTest {
     @Autowired ActivityPresetService presets;
-    @Autowired PmtPresetTemplateMapper rows;
+    @Autowired ActivityPresetCatalog rows;
+    @Autowired PromotionFeatureProperties features;
     @Autowired JdbcTemplate jdbc;
-    @Autowired ObjectMapper json;
     @Test void allFortyActivitiesAndSixPaidProductsHaveKnownRequirementsAndTruthfulAvailability() throws Exception {
         String entity=UUID.randomUUID().toString(),actor=UUID.randomUUID().toString();
         jdbc.update("INSERT INTO mch_entity(entity_no,owner_user_no,name,status,industry,market,tenant_no,"
                 + "created_at,updated_at) VALUES(?,?,'matrix','ACTIVE','LIFE_SERVICE','CN','MAIN',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",entity,actor);
         var owner=new ActivityActor("MAIN",entity,actor,null);
-        var all=new ArrayList<>(rows.catalog("MAIN","ACTIVITY"));
-        all.addAll(rows.catalog("MAIN","PAID_PRODUCT"));
+        var all=new ArrayList<>(rows.list(ActivityPresetCatalog.ACTIVITY));
+        all.addAll(rows.list(ActivityPresetCatalog.PAID_PRODUCT));
         assertThat(all).hasSize(46);
         var known=Arrays.stream(ActivityCapability.values()).map(Enum::name).toList();
         for(var row:all) {
-            assertThat(row.getEnabled()).as(row.getTemplateCode()+" shipped opt-in").isZero();
-            for(var requirement:json.readTree(row.getRequiredCapabilities())) {
-                assertThat(known).as(row.getTemplateCode()+" requirement").contains(requirement.asText());
-            }
+            assertThat(known).as(row.templateCode()+" requirement").containsAll(row.requiredCapabilities());
         }
+        assertThat(features.getPresets().getEnabledCodes()).as("随包发布的预置默认一条都不开放").isEmpty();
         assertThat(presets.list(owner,"ACTIVITY",null,null,null,1,100).records())
                 .allSatisfy(p -> assertThat(p.available()).isFalse());
         assertThat(presets.list(owner,"PAID_PRODUCT",null,null,null,1,100).records())
                 .allSatisfy(p -> assertThat(p.available()).isFalse());
-        // Isolated test DB only: reveal capability evidence without changing any shipped configuration.
-        jdbc.update("UPDATE pmt_preset_template SET enabled=1 WHERE tenant_no='MAIN'");
+        // This context only: reveal capability evidence without changing any shipped configuration.
+        features.getPresets().setEnabledCodes(all.stream().map(ActivityPreset::templateCode).collect(Collectors.toSet()));
         var views=new ArrayList<>(presets.list(owner,"ACTIVITY",null,null,null,1,100).records());
         views.addAll(presets.list(owner,"PAID_PRODUCT",null,null,null,1,100).records());
         var executable=Set.of("AP004","AP008","AP009","AP010","AP024","AP030","AP034","AP037",
                 "EP001","EP002","EP003","EP004","EP005","EP006");
         var report=new ArrayList<>(List.of("# 预置活动与付费卡能力矩阵", "",
                 "状态：后端能力验收矩阵；正式预置默认关闭，生产部署另行验收。", "",
-                "来源：PresetCapabilityAcceptanceTest。仅隔离测试库显式开启开关及预置；正式种子46项仍默认关闭。",
+                "来源：PresetCapabilityAcceptanceTest。仅测试环境显式开启开关及预置；随包发布的46项仍默认关闭。",
                 "可执行表示当前实现与运行门禁均满足，不表示每一业态已通过生产部署验收。", "",
                 "| 编号 | 名称 | 分类 | 业态 | 场景/模型 | 测试配置可执行 | 缺口 |", "|---|---|---|---|---|---|---|"));
         for(PresetView p:views) {

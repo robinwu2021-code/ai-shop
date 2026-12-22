@@ -290,10 +290,6 @@ public class OrderServiceImpl implements OrderService {
     private final ai.neargo.shop.spi.user.CommunityQueryPort communityPort;
     private final RequestIdempotencyPort idempotency;
     private final OutboxEventBus eventBus;
-    /** 支付成功后告诉会员域「他买了一单」。trade 不认识会员表，也不该认识 */
-    private final ai.neargo.shop.spi.member.MemberEventPort memberEventPort;
-    /** 买家的人档号。没有（微信登录未授权手机号）就不入会 */
-    private final ai.neargo.shop.spi.user.PersonPort personPort;
     private final ai.neargo.shop.spi.user.AppointmentSlotPort appointmentSlotPort;
     /** 订单详情要说「评价过没有」与「有没有挂着售后单」。**只在详情用**，列表不查 */
     private final ai.neargo.shop.spi.product.ReviewQueryPort reviewQueryPort;
@@ -519,8 +515,6 @@ public class OrderServiceImpl implements OrderService {
                             ai.neargo.shop.spi.user.CommunityQueryPort communityPort,
                             RequestIdempotencyPort idempotency, OutboxEventBus eventBus,
                             ai.neargo.shop.spi.user.AdmissionPort admissionPort,
-                            ai.neargo.shop.spi.member.MemberEventPort memberEventPort,
-                            ai.neargo.shop.spi.user.PersonPort personPort,
                             CloseRuleService closeRuleService,
                             ShipmentTraceQueryPort shipmentTracePort,
                             OrderNoGenerator orderNoGenerator,
@@ -556,8 +550,6 @@ public class OrderServiceImpl implements OrderService {
         this.communityPort = communityPort;
         this.idempotency = idempotency;
         this.eventBus = eventBus;
-        this.memberEventPort = memberEventPort;
-        this.personPort = personPort;
     }
 
     // ---------------------------------------------------------------- 预览与下单
@@ -2764,29 +2756,6 @@ public class OrderServiceImpl implements OrderService {
             }
 
             /*
-             * 入会与会员指标（P1）。**在发分之前** —— 两者互不依赖，
-             * 但会员那条更靠近「他是谁」，出问题也更好排查。
-             *
-             * <p><b>没有人档就什么都不做</b>：微信登录没授权手机号的人不入会。
-             * 会员必须有已验证手机号是准入规则，而交易永远优先 ——
-             * 他照常买到东西，商家会在会员页顶部看到「另有 N 位买家未绑手机号，未计入」。
-             *
-             * <p>失败不阻塞支付：这一步是派生数据，夜里的全量重算会兜住；
-             * 而支付回调抛异常会让渠道重试，重试又会撞上「订单已支付」的幂等分支。
-             */
-            // 会员营销库有独立事务：推迟到订单提交之后，回滚的订单不会在会员库留下指标；onOrderPaid 按子单号幂等。
-            final String memberSub = sub.getStoreOrderNo();
-            AfterCommit.runOutsideTransaction("会员入会 sub=" + memberSub, sourceTransactions.getTransactionManager(), () -> {
-                String personNo = personPort.findByUser(order.getUserNo())
-                        .map(ai.neargo.shop.spi.user.PersonPort.PersonView::personNo).orElse(null);
-                memberEventPort.onOrderPaid(new ai.neargo.shop.spi.member.MemberEventPort.OrderPaid(
-                        memberSub, order.getUserNo(), personNo,
-                        sub.getEntityNo(), sub.getStoreNo(),
-                        sub.getPayAmount() == null ? 0L : sub.getPayAmount(),
-                        order.getPaidAt()));
-            });
-
-            /*
              * 累加收款额度用量（P2-3）。
              *
              * 放在这个循环里而不是主单上：额度是**按商家**算的，
@@ -2834,7 +2803,7 @@ public class OrderServiceImpl implements OrderService {
             // 订单改造 K5：带 caller 的门店订单事件，行业（餐饮、美业）按 caller 认领
             eventBus.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getCaller(),
                     sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(),
-                    payChannel));
+                    payChannel, order.getUserNo(), order.getCurrency(), order.getPaidAt()));
         }
         // 订单改造 Q4：付款后在同一事务里刷新门店订单投影（pay_state、progress），线上订单页不用等兜底任务
         if (projection != null) projection.payGroup(orderNo);
@@ -2893,7 +2862,7 @@ public class OrderServiceImpl implements OrderService {
                                             .toInstant().toEpochMilli()));
             /*
              * **优惠依据只在详情查**（与上面那三样同一条理由：列表一次几十条）。
-             * 读的是当时落下的 `pmt_apply`，不是按现在的规则重算 —— 规则可能早改了。
+             * 读的是当时落下的使用记录（`ent_usage`），不是按现在的规则重算 —— 规则可能早改了。
              */
             var lines = discountLinesOf(sub);
             if (!lines.isEmpty()) {
@@ -3164,8 +3133,12 @@ public class OrderServiceImpl implements OrderService {
         }
 
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
-            statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, operatorNo, label,
+            var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, operatorNo, label,
                     OrderContext.authorizedOnly());
+            // 与超时关单、店员取消一致：行业靠取消事件收尾（零售任务 T4.7）
+            if (fired.changed()) eventBus.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(),
+                    sub.getPayGroupNo(), sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(),
+                    OrderEvent.CANCEL.name(), reason));
         }
         stockPort.release(order.getPayGroupNo());
         couponPort.release(order.getPayGroupNo());

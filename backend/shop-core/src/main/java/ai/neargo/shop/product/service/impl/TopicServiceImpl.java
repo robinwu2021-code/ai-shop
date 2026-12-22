@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.product.topic.entity.PrdTopic;
 import ai.neargo.shop.product.topic.entity.PrdTopicGoods;
@@ -35,7 +36,6 @@ public class TopicServiceImpl implements TopicService {
 
     private static final String ACTIVE = "ACTIVE";
     private static final String ARCHIVED = "ARCHIVED";
-    private static final String APPROVED = "APPROVED";
 
     private final TopicMapper topicMapper;
     private final TopicGoodsMapper topicGoodsMapper;
@@ -146,7 +146,7 @@ public class TopicServiceImpl implements TopicService {
                         Wrappers.<PrdGoods>lambdaQuery()
                                 .in(PrdGoods::getGoodsNo, want)
                                 .eq(PrdGoods::getOnSale, 1)
-                                .eq(PrdGoods::getAuditStatus, APPROVED)))
+                                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)))
                 .stream().collect(Collectors.toMap(PrdGoods::getGoodsNo, Function.identity(), (a, b) -> a));
         for (String no : want) {
             if (!live.containsKey(no)) {

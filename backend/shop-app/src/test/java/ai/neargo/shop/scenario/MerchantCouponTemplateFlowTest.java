@@ -156,12 +156,6 @@ class MerchantCouponTemplateFlowTest {
             int from = schema.indexOf(MYSQL ? "CREATE TABLE `" + table + "` (" : "CREATE TABLE IF NOT EXISTS " + table + "\n");
             rights.execute(schema.substring(from, schema.indexOf("\n)", from) + 2));
         }
-        if (MYSQL) {
-            // .61 还留着这一过渡列（见设计 DDL 的表注释），活动代码也在写它
-            rights.execute("ALTER TABLE pmt_activity_scope ADD COLUMN rule_snapshot TEXT NULL");
-            // .61 上已有、设计 DDL 里没有的列
-            rights.execute("ALTER TABLE ent_issue_batch ADD COLUMN audience_snapshot JSON NULL");
-        }
         entity = "M" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         main.update("INSERT INTO mch_entity(entity_no,name,status,tenant_no,created_at,updated_at) "
                 + "VALUES(?,?,'ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", entity, entity);

@@ -134,7 +134,7 @@ public record OrderVO(String orderNo,
                        *
                        * <p>合计仍在 {@code amount.discountMinor}，这里只是把它拆开：
                        * 买家看到的「优惠 −¥10」此前来历不明（活动？券？两者叠加？），
-                       * 而后端一直知道 —— `pmt_apply` 每一笔都记着是哪个活动减的。
+                       * 而后端一直知道 —— 使用记录（`ent_usage`）每一笔都记着是哪个活动减的。
                        *
                        * <p>明细是**解释不是账**：与合计对不上时以合计为准。
                        * 老订单（走老模型 mkt_campaign 的那些）没有明细，为空。

@@ -17,6 +17,7 @@
         ⑤ 每个节点要么有接口或服务方法，要么现状标明「未实现」「未核」
 
 场景步骤表的表头固定为  | 步 | 谁 | 做什么 | 节点 | 功能 |，放在各场景的三级标题 ### GS-xx 之下。
+「节点」一栏：写 GN 号；别的域做的步骤写「外：域名」；两个域里该有而没有的写「缺」。
 
 用法  python3 scripts/check-general-retail.py            # 打印对账结果
       python3 scripts/check-general-retail.py --strict   # 提醒也算不通过
@@ -79,8 +80,8 @@ def main():
         step_nodes.update(ns)
         for f in fs:
             step_feats[f].add(gs)
-        if not ns:
-            notes["② 场景里有步骤没落在节点上"].append(f"{gs} 第 {row['步']} 步：{row['做什么'][:30]}")
+        if not ns and not row["节点"].startswith("外："):  # 「外：支付」这类是别的域做的步骤，不算漏
+            notes["② 场景里有步骤没落在节点上（写「缺」的是该有而没有的节点）"].append(f"{gs} 第 {row['步']} 步：{row['做什么'][:30]}")
 
     feats, nodes, objs, trans = {}, {}, {}, []
     done = []

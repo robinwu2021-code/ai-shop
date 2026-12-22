@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Real order facts, accounting mappers, projector and transaction boundaries; only admission is a fixture. */
-@SpringBootTest(properties={"shop.promotion.activity.enabled=true","shop.promotion.presets.enabled=true",
+@SpringBootTest(properties={"shop.promotion.activity.enabled=true","shop.promotion.presets.enabled=true","shop.promotion.presets.enabled-codes=AP009",
         "spring.datasource.url=jdbc:h2:mem:unified-order-activity-tx;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
         "shop.inventory.datasource.url=jdbc:h2:mem:unified-order-activity-inv;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"})
 @ActiveProfiles("test")
@@ -57,16 +57,16 @@ class UnifiedOrderActivityTransactionTest {
         tx().executeWithoutResult(status->pricing.commit("U-TX",order,discount));
         tx().executeWithoutResult(status->pricing.commit("U-TX",order,discount));
         assertUsage(fixture,1,100,1);
-        assertThat(jdbc.queryForList("SELECT activity_version_no FROM pmt_apply WHERE promo_no=?",
+        assertThat(jdbc.queryForList("SELECT activity_version_no FROM ent_usage WHERE activity_no=?",
                 String.class,fixture.activity())).containsExactly(fixture.version());
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_effect_projection WHERE activity_no=?",Integer.class,fixture.activity())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE activity_no=?",Integer.class,fixture.activity())).isEqualTo(1);
         var before=summary.summarize(fixture.actor(),null,Instant.now().minusSeconds(120),Instant.now().plusSeconds(120));
         assertThat(before.metrics()).hasSize(1);
         assertThat(before.metrics().getFirst().amountMinor()).isEqualTo(100);
         orders.cancelByPlatform(order,"未付款取消","OP-TX");
         tx().executeWithoutResult(status->pricing.release(order));
         assertUsage(fixture,0,0,0);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_apply WHERE promo_no=? AND reverted_at IS NOT NULL",Integer.class,fixture.activity())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE activity_no=? AND usage_type='REVERSAL'",Integer.class,fixture.activity())).isEqualTo(1);
         assertThat(summary.summarize(fixture.actor(),null,Instant.now().minusSeconds(120),Instant.now().plusSeconds(120)).metrics()).isEmpty();
     }
 
@@ -81,8 +81,8 @@ class UnifiedOrderActivityTransactionTest {
         assertUsage(fixture,1,100,1);
         assertThat(jdbc.queryForObject("SELECT quota_held+budget_held_minor FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no=?",Long.class,fixture.activity())).isZero();
         assertThat(jdbc.queryForObject("SELECT quota_held FROM pmt_quota WHERE quota_dimension='PER_USER' AND activity_no=? AND user_no='U-TX'",Integer.class,fixture.activity())).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_apply WHERE order_no=?",Integer.class,second)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_effect_projection WHERE activity_no=?",Integer.class,fixture.activity())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE source_order_no=?",Integer.class,second)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE activity_no=?",Integer.class,fixture.activity())).isEqualTo(1);
     }
 
     @Test void activityFilterAppliesToOrderDiscountsAndPayEffects() {
@@ -114,7 +114,6 @@ class UnifiedOrderActivityTransactionTest {
 
     private Fixture activity() { return activity("TWD"); }
     private Fixture activity(String currency) {
-        jdbc.update("UPDATE pmt_preset_template SET enabled=1 WHERE tenant_no='MAIN' AND template_code='AP009'");
         var actor=new ActivityActor("MAIN","M-TX-"+UUID.randomUUID(),"OP-TX",null);
         String store="S-TX-"+UUID.randomUUID();
         var definition=new UnifiedActivityDefinition("满额优惠","ORDER","AP009",1,new RedemptionScope("STORES",List.of(store)),null,

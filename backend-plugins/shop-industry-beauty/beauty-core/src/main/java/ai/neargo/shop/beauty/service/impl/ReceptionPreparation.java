@@ -56,7 +56,7 @@ public final class ReceptionPreparation {
         op.setActorNo(user.userNo()); op.setActorRealm(user.realm().name()); op.setActorKind(user.subjectKind().name());
         op.setEndpoint("BAPI-032"); op.setAction("CLAIM_GUEST");
         op.setKeyHash(IdempotencyScope.requestHash(IdempotencyScope.requireKey(key))); op.setRequestHash(hash);
-        op.setIdentityKind("USER"); op.setIdentityRef(target); op.setPhase("RECEIVED");
+        op.setIdentityKind("USER"); op.setIdentityRef(target); op.setPhase(BtyReceptionOperation.RECEIVED);
         op.setDerivedKeyHash(derived(entity, store, "BAPI-032", key));
         op.setFrozenPayload(db.json.writeValueAsString(new ClaimPayload(1, guest, target)));
         try { steps.insert(op, ownershipGuard(user.tenantNo(), entity, store)); }
@@ -137,11 +137,11 @@ public final class ReceptionPreparation {
         op.setKeyHash(IdempotencyScope.requestHash(IdempotencyScope.requireKey(key))); op.setRequestHash(hash);
         op.setAppointmentNo(payload instanceof WalkInPayload ? null : payload.appointmentNo());
         op.setPhase(
-                payload instanceof WorkOrderCoordinator.OpenPayload ? BtyReceptionOperation.OPEN_PENDING : "RECEIVED");
+                payload instanceof WorkOrderCoordinator.OpenPayload ? BtyReceptionOperation.OPEN_PENDING : BtyReceptionOperation.RECEIVED);
         if (identity != null) { op.setIdentityKind(identity.kind()); op.setIdentityRef(identity.reference()); }
         op.setDerivedKeyHash(derived(entity, store, endpoint, key));
         op.setFrozenPayload(db.json.writeValueAsString(payload));
-        // 接待操作在行业库，受理自己一个行业事务；调用方不得在交易事务里调用（ReceptionSteps）
+        // 受理自己一个事务，先于业务步骤提交；调用方不得在事务里调用（ReceptionSteps）
         AppointmentPersistence.require(!TransactionSynchronizationManager.isActualTransactionActive());
         try { steps.insert(op, ownershipGuard(user.tenantNo(), entity, store)); }
         catch (DuplicateKeyException raced) {
@@ -165,7 +165,7 @@ public final class ReceptionPreparation {
                                     && row.getDerivedKeyHash()
                                             .equals(observed.getDerivedKeyHash()));
                     var payload = db.json.readValue(row.getFrozenPayload(), WalkInPayload.class);
-                    if (!"RECEIVED".equals(row.getPhase()) || payload.matched() != null) {
+                    if (!BtyReceptionOperation.RECEIVED.equals(row.getPhase()) || payload.matched() != null) {
                         return row;
                     }
                     AppointmentPersistence.require(
@@ -185,7 +185,7 @@ public final class ReceptionPreparation {
                     return row;
                 });
     }
-    /** 门店归属锁（宿主能力，主库）：受理前在交易事务里核对，没有这项能力时为 null。 */
+    /** 门店归属锁（宿主能力，主库）：受理前单开一个事务核对，没有这项能力时为 null。 */
     private Runnable ownershipGuard(String tenant, String entity, String store) {
         return ownershipWrites == null ? null : () -> ownershipWrites.lockAndCheck(tenant, entity, store);
     }
@@ -216,7 +216,7 @@ public final class ReceptionPreparation {
                     appointmentRequestHash, rootVersion, null, at);
         }
     }
-    /** 到店受理：{@code arriveAt} 受理时定好（UTC 毫秒），交易事务按它标到店，重做时按它认出是不是这次标的。 */
+    /** 到店受理：{@code arriveAt} 受理时定好（UTC 毫秒），标到店时用它，重做时按它认出是不是这次标的。 */
     public record ArrivalPayload(int schemaVersion, String appointmentNo, long expectedRevision,
             java.time.LocalDateTime arriveAt) implements ReceptionPayload { }
     /** 接待异常申请：整笔记在接待操作行上（申请号就是接待操作号，原因在这里，申请内容随结果落库）。 */

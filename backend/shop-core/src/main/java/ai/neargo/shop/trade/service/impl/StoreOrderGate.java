@@ -60,13 +60,14 @@ public final class StoreOrderGate {
     }
 
     /**
-     * 能按行退、钱退成了才记份数的单：到店服务的行业单，按试算建的（{@link #servicePrepay}）与按门店现价建的都算。
-     * 堂食结帐单不在内，它按菜退、定计划时就占住份数。
+     * 能按行退、钱退成了才记份数的单：零售门店单（TDD-柜台按商品退），以及到店服务的行业单 —— 按试算建的
+     * （{@link #servicePrepay}）与按门店现价建的都算。堂食结帐单不在内，它按菜退、定计划时就占住份数；
+     * 旧人工收款单也不在内，它只按金额退。
      */
     static boolean lineRefundable(OrdSubOrder sub) {
-        return servicePrepay(sub) || StoreOrderIndustryPolicy.industry(sub.getCaller())
-                && StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
-                && Fulfillments.STORE_VERIFY.equals(sub.getFulfillment());
+        return servicePrepay(sub) || StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
+                && (!StoreOrderIndustryPolicy.industry(sub.getCaller())
+                        || Fulfillments.STORE_VERIFY.equals(sub.getFulfillment()));
     }
 
     /** 能新收钱（出码、付款链接、指定终端、现金、分帐）的单：门店零售单加行业先付单。旧人工收款单不再收新钱 */

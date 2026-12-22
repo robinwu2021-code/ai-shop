@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2440 760" width="2440" height="760" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" role="img" aria-labelledby="t d">
+<title id="t">泛零售订单域对象关系图</title>
+<desc id="d">订单域的聚合各画成一张卡片，聚合根在表头，成员逐行。线从读的一方指向被读的一方：实线是引用，虚线是派生。别的域不画线，卡片底部的紫字写明被哪些域读、读哪些域。共 23 张卡片、26 条线。</desc>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker><marker id="ahd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#B45309"/></marker></defs>
+<rect width="2440" height="760" fill="#fff"/>
+<text x="24" y="32" font-size="17" font-weight="600" fill="#1F2933">泛零售 · 订单域对象关系</text>
+<text x="24" y="54" font-size="12" fill="#52606D">一个聚合一张卡片；线从读的一方指向被读的一方，两张卡片之间一种关系只画一条；细节见文档里的「对象关系」表</text>
+<path d="M24 74H58" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/><text x="66" y="78" font-size="12" fill="#1F2933">引用</text>
+<path d="M118 74H152" stroke="#B45309" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ahd)"/><text x="160" y="78" font-size="12" fill="#1F2933">派生自</text>
+<text x="224" y="78" font-size="12" fill="#6D4FC4">被读：别的域经端口读这个聚合　读：这个聚合读别的域</text>
+<path d="M2137.0 300.0C2197.0 300.0 2197.0 349.0 2257.0 349.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M1012.4 267.0C1072.4 267.0 1072.4 319.5 1132.4 319.5" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M1012.4 455.0C1072.4 455.0 1072.4 425.5 1132.4 425.5" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M1012.4 363.0C1072.4 363.0 1072.4 399.0 1132.4 399.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M2137.0 622.0C2197.0 622.0 2197.0 716.7 2257.0 716.7" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M1847.4 389.0C1907.4 389.0 1907.4 300.0 1967.4 300.0" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-end="url(#ahd)"/>
+<path d="M1847.4 369.0C1907.4 369.0 1907.4 269.0 1967.4 269.0L2137.0 269.0C2197.0 269.0 2197.0 265.0 2257.0 265.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M1847.4 349.0C1907.4 349.0 1907.4 210.0 1967.4 210.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M174.0 448.3C234.0 448.3 234.0 436.0 294.0 436.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M722.8 359.3C782.8 359.3 782.8 267.0 842.8 267.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M722.8 378.7C782.8 378.7 782.8 312.0 842.8 312.0L1012.4 312.0C1072.4 312.0 1072.4 346.0 1132.4 346.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M452.8 423.5C512.8 423.5 512.8 378.7 572.8 378.7" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-end="url(#ahd)"/>
+<path d="M452.8 438.5C512.8 438.5 512.8 448.0 572.8 448.0L722.8 448.0C782.8 448.0 782.8 576.0 842.8 576.0L1012.4 576.0C1072.4 576.0 1072.4 535.0 1132.4 535.0L1556.4 535.0C1616.4 535.0 1616.4 479.0 1676.4 479.0L1847.4 479.0C1907.4 479.0 1907.4 392.0 1967.4 392.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M452.8 431.0C512.8 431.0 512.8 428.0 572.8 428.0L722.8 428.0C782.8 428.0 782.8 332.0 842.8 332.0L1012.4 332.0C1072.4 332.0 1072.4 372.5 1132.4 372.5" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M2137.0 518.0C2197.0 518.0 2197.0 623.0 2257.0 623.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M2137.0 392.0C2197.0 392.0 2197.0 444.0 2257.0 444.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M452.8 361.0C512.8 361.0 512.8 359.3 572.8 359.3" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M2137.0 210.0C2197.0 210.0 2197.0 195.0 2257.0 195.0" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-end="url(#ahd)"/>
+<path d="M1556.4 335.4C1616.4 335.4 1616.4 369.0 1676.4 369.0" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-end="url(#ahd)"/>
+<path d="M174.0 467.7C234.0 467.7 234.0 496.0 294.0 496.0L452.8 496.0C512.8 496.0 512.8 468.0 572.8 468.0L722.8 468.0C782.8 468.0 782.8 536.0 842.8 536.0L1012.4 536.0C1072.4 536.0 1072.4 452.0 1132.4 452.0" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-start="url(#ahd)"/>
+<path d="M1556.4 462.6C1616.4 462.6 1616.4 499.0 1676.4 499.0L1847.4 499.0C1907.4 499.0 1907.4 577.0 1967.4 577.0L2137.0 577.0C2197.0 577.0 2197.0 697.3 2257.0 697.3" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M1556.4 420.2C1616.4 420.2 1616.4 459.0 1676.4 459.0L1847.4 459.0C1907.4 459.0 1907.4 518.0 1967.4 518.0" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-end="url(#ahd)"/>
+<path d="M1556.4 377.8C1616.4 377.8 1616.4 439.0 1676.4 439.0L1847.4 439.0C1907.4 439.0 1907.4 473.0 1967.4 473.0L2137.0 473.0C2197.0 473.0 2197.0 539.0 2257.0 539.0" fill="none" stroke="#B45309" stroke-width="1.3" opacity="0.85" stroke-dasharray="6 4" marker-end="url(#ahd)"/>
+<path d="M174.0 374.0C234.0 374.0 234.0 426.0 294.0 426.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M174.0 359.5C234.0 359.5 234.0 361.0 294.0 361.0" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<path d="M174.0 388.5C234.0 388.5 234.0 476.0 294.0 476.0L452.8 476.0C512.8 476.0 512.8 488.0 572.8 488.0L722.8 488.0C782.8 488.0 782.8 556.0 842.8 556.0L1012.4 556.0C1072.4 556.0 1072.4 478.5 1132.4 478.5" fill="none" stroke="#475569" stroke-width="1.3" opacity="0.85" marker-end="url(#ah)"/>
+<rect x="24.0" y="345.0" width="150.0" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M24.0 375.0H174.0V351.0a6 6 0 0 0 -6 -6H30.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="36.0" y="365.0" font-size="13" font-weight="600" fill="#1F2933">GO-O22 门店退款单</text>
+<text x="36.0" y="392.0" font-size="11" fill="#6D4FC4">被读：行业</text>
+<rect x="24.0" y="429.0" width="150.0" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M24.0 459.0H174.0V435.0a6 6 0 0 0 -6 -6H30.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="36.0" y="449.0" font-size="13" font-weight="600" fill="#1F2933">GO-O02 挂单</text>
+<text x="36.0" y="476.0" font-size="11" fill="#6D4FC4">读：商品域</text>
+<rect x="294.0" y="332.0" width="158.8" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M294.0 362.0H452.8V338.0a6 6 0 0 0 -6 -6H300.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="306.0" y="352.0" font-size="13" font-weight="600" fill="#1F2933">GO-O23 终端退款尝试</text>
+<text x="306.0" y="379.0" font-size="11" fill="#6D4FC4">读：支付</text>
+<rect x="294.0" y="416.0" width="158.8" height="30.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<text x="306.0" y="436.0" font-size="13" font-weight="600" fill="#1F2933">GO-O17 收款记录</text>
+<rect x="572.8" y="340.0" width="150.0" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M572.8 370.0H722.8V346.0a6 6 0 0 0 -6 -6H578.8a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="584.8" y="360.0" font-size="13" font-weight="600" fill="#1F2933">GO-O16 收款尝试</text>
+<text x="584.8" y="387.0" font-size="11" fill="#6D4FC4">读：支付</text>
+<rect x="842.8" y="252.0" width="169.6" height="30.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<text x="854.8" y="272.0" font-size="13" font-weight="600" fill="#1F2933">GO-O18 分次付款方案</text>
+<rect x="842.8" y="348.0" width="169.6" height="30.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<text x="854.8" y="368.0" font-size="13" font-weight="600" fill="#1F2933">GO-O20 履约单</text>
+<rect x="842.8" y="404.0" width="169.6" height="102.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M842.8 434.0H1012.4V410.0a6 6 0 0 0 -6 -6H848.8a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="854.8" y="424.0" font-size="13" font-weight="600" fill="#1F2933">GO-O24 售后单</text>
+<text x="854.8" y="451.0" font-size="12" fill="#3E4C59">GO-O25 退款执行 · 实体</text>
+<text x="854.8" y="473.0" font-size="11" fill="#6D4FC4">被读：行业</text>
+<text x="854.8" y="495.0" font-size="11" fill="#6D4FC4">读：库存域、支付</text>
+<rect x="1132.4" y="293.0" width="424.0" height="212.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M1132.4 323.0H1556.4V299.0a6 6 0 0 0 -6 -6H1138.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="1144.4" y="313.0" font-size="13" font-weight="600" fill="#1F2933">GO-O09 门店订单</text>
+<text x="1144.4" y="340.0" font-size="12" fill="#3E4C59">GO-O10 订单行 · 实体</text>
+<text x="1144.4" y="362.0" font-size="12" fill="#3E4C59">GO-O11 行业来源记录 · 实体</text>
+<text x="1144.4" y="384.0" font-size="12" fill="#3E4C59">GO-O12 卡售卖快照 · 实体</text>
+<text x="1144.4" y="406.0" font-size="12" fill="#3E4C59">GO-O13 开票资料 · 值对象</text>
+<text x="1144.4" y="428.0" font-size="12" fill="#3E4C59">GO-O14 订单状态日志 · 实体</text>
+<text x="1144.4" y="450.0" font-size="12" fill="#3E4C59">GO-O21 核销记录 · 实体</text>
+<text x="1144.4" y="472.0" font-size="11" fill="#6D4FC4">被读：行业、权益、发票、打印、会员营销、报表、结算、社区团购</text>
+<text x="1144.4" y="494.0" font-size="11" fill="#6D4FC4">读：平台基础、会员营销、库存域、履约网点、物流、商品域、权益、行业、渠道</text>
+<rect x="1676.4" y="329.0" width="171.0" height="80.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M1676.4 359.0H1847.4V335.0a6 6 0 0 0 -6 -6H1682.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="1688.4" y="349.0" font-size="13" font-weight="600" fill="#1F2933">GO-O08 报价</text>
+<text x="1688.4" y="376.0" font-size="11" fill="#6D4FC4">被读：行业</text>
+<text x="1688.4" y="398.0" font-size="11" fill="#6D4FC4">读：商品域、会员营销、行业</text>
+<rect x="1967.4" y="181.0" width="169.6" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M1967.4 211.0H2137.0V187.0a6 6 0 0 0 -6 -6H1973.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="1979.4" y="201.0" font-size="13" font-weight="600" fill="#1F2933">GO-O04 门店计价配置</text>
+<text x="1979.4" y="228.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="1967.4" y="285.0" width="169.6" height="30.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<text x="1979.4" y="305.0" font-size="13" font-weight="600" fill="#1F2933">GO-O07 人工改价单</text>
+<rect x="1967.4" y="341.0" width="169.6" height="102.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M1967.4 371.0H2137.0V347.0a6 6 0 0 0 -6 -6H1973.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="1979.4" y="361.0" font-size="13" font-weight="600" fill="#1F2933">GO-O26 班次</text>
+<text x="1979.4" y="388.0" font-size="12" fill="#3E4C59">GO-O27 钱箱流水 · 实体</text>
+<text x="1979.4" y="410.0" font-size="12" fill="#3E4C59">GO-O28 现金清点 · 实体</text>
+<text x="1979.4" y="432.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="1967.4" y="489.0" width="169.6" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M1967.4 519.0H2137.0V495.0a6 6 0 0 0 -6 -6H1973.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="1979.4" y="509.0" font-size="13" font-weight="600" fill="#1F2933">GO-O32 渠道来单</text>
+<text x="1979.4" y="536.0" font-size="11" fill="#6D4FC4">读：渠道、商品域</text>
+<rect x="1967.4" y="593.0" width="169.6" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M1967.4 623.0H2137.0V599.0a6 6 0 0 0 -6 -6H1973.4a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="1979.4" y="613.0" font-size="13" font-weight="600" fill="#1F2933">GO-O19 异常收款</text>
+<text x="1979.4" y="640.0" font-size="11" fill="#6D4FC4">读：支付</text>
+<rect x="2257.0" y="96.0" width="158.8" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M2257.0 126.0H2415.8V102.0a6 6 0 0 0 -6 -6H2263.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="2269.0" y="116.0" font-size="13" font-weight="600" fill="#1F2933">GO-O01 购物车</text>
+<text x="2269.0" y="143.0" font-size="11" fill="#6D4FC4">读：商品域、平台基础</text>
+<rect x="2257.0" y="180.0" width="158.8" height="30.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<text x="2269.0" y="200.0" font-size="13" font-weight="600" fill="#1F2933">GO-O03 计价模板</text>
+<rect x="2257.0" y="236.0" width="158.8" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M2257.0 266.0H2415.8V242.0a6 6 0 0 0 -6 -6H2263.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="2269.0" y="256.0" font-size="13" font-weight="600" fill="#1F2933">GO-O05 税设置</text>
+<text x="2269.0" y="283.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="2257.0" y="320.0" width="158.8" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M2257.0 350.0H2415.8V326.0a6 6 0 0 0 -6 -6H2263.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="2269.0" y="340.0" font-size="13" font-weight="600" fill="#1F2933">GO-O06 人工改价策略</text>
+<text x="2269.0" y="367.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="2257.0" y="404.0" width="158.8" height="80.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M2257.0 434.0H2415.8V410.0a6 6 0 0 0 -6 -6H2263.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="2269.0" y="424.0" font-size="13" font-weight="600" fill="#1F2933">GO-O29 营业日</text>
+<text x="2269.0" y="451.0" font-size="12" fill="#3E4C59">GO-O30 日结单 · 实体</text>
+<text x="2269.0" y="473.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="2257.0" y="510.0" width="158.8" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M2257.0 540.0H2415.8V516.0a6 6 0 0 0 -6 -6H2263.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="2269.0" y="530.0" font-size="13" font-weight="600" fill="#1F2933">GO-O31 离线记录</text>
+<text x="2269.0" y="557.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="2257.0" y="594.0" width="158.8" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M2257.0 624.0H2415.8V600.0a6 6 0 0 0 -6 -6H2263.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="2269.0" y="614.0" font-size="13" font-weight="600" fill="#1F2933">GO-O33 渠道接单策略</text>
+<text x="2269.0" y="641.0" font-size="11" fill="#6D4FC4">读：平台基础</text>
+<rect x="2257.0" y="678.0" width="158.8" height="58.0" rx="6" fill="#fff" stroke="#94A3B8"/>
+<path d="M2257.0 708.0H2415.8V684.0a6 6 0 0 0 -6 -6H2263.0a6 6 0 0 0 -6 6z" fill="#F1F5F9" stroke="#94A3B8"/>
+<text x="2269.0" y="698.0" font-size="13" font-weight="600" fill="#1F2933">GO-O15 支付组</text>
+<text x="2269.0" y="725.0" font-size="11" fill="#6D4FC4">读：支付</text>
+</svg>

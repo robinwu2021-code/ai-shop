@@ -15,6 +15,7 @@ import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.trade.OrderEvents;
+import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOfflineRecord;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStoreCollection;
@@ -213,7 +214,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         restoreStock(sub);
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true));
+                sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true,
+                sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt()));
     }
 
     // ------------------------------------------------------------------ 收款码 / 付款链接
@@ -292,7 +294,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     .last("LIMIT 1 FOR UPDATE")));
             if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
             if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), r.source(), r.requestKey())) > 0) {
-                closePlans(sub);
+                closePlans(sub, !OrdSubOrder.REFUNDED.equals(sub.getStatus()));
                 return false;
             }
             long refunded = refundedOf(sub)[0];
@@ -318,18 +320,21 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                     .eq("store_order_no", storeOrderNo).apply(StoreOrderGate.REFUNDABLE).last("LIMIT 1 FOR UPDATE")));
             if (sub == null) return;
-            closePlans(sub);
+            closePlans(sub, !OrdSubOrder.REFUNDED.equals(sub.getStatus()));
             if (projection != null) projection.storeOrder(storeOrderNo);
         });
     }
 
-    /** 收掉流水已记的计划；按行退的一并把份数记上。两步同一事务，不会出现钱退成了、份数没记 */
-    private void closePlans(OrdSubOrder sub) {
+    /**
+     * 收掉流水已记的计划；按行退的一并把份数记上，记上的那几件归还库存（TDD-柜台按商品退）。同一事务，不会出现钱退成了、份数没记。
+     *
+     * @param restoreLines 这张单还没整单归还过库存。已退款之后才记上的份数不再还：整单归还时已经全还了
+     */
+    private void closePlans(OrdSubOrder sub, boolean restoreLines) {
         unscoped(() -> refundPlans.closeRecorded(sub.getStoreOrderNo(), System.currentTimeMillis()));
-        if (StoreOrderGate.lineRefundable(sub)) unscoped(() -> {
-            serviceRefunds.settle(sub);
-            return null;
-        });
+        if (!StoreOrderGate.lineRefundable(sub)) return;
+        var applied = unscoped(() -> serviceRefunds.settle(sub));
+        if (restoreLines) applied.forEach(a -> restoreLines(sub, a));
     }
 
     @Override
@@ -467,6 +472,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
      */
     private void applyRefund(OrdSubOrder sub, String payOrderNo, String refundNo, long refundMinor, String kind,
                              String reason, String label) {
+        boolean wasRefunded = OrdSubOrder.REFUNDED.equals(sub.getStatus()), becameRefunded = false;
         long[] sums = refundedOf(sub);
         // 还没退回的异常款也不算这张订单的钱，否则正常那笔退完了订单仍显示部分退款
         long refunded = sums[0], returned = Math.max(sums[1], unscoped(() -> offlinePayments.abnormalDue(sub.getStoreOrderNo())));
@@ -487,27 +493,63 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             try {
                 var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, null,
                         reason, OrderContext.authorizedOnly().withFullyRefunded(true)));
-                if (fired.changed()) restoreStock(sub);
+                becameRefunded = fired.changed();
             } catch (BizException illegal) {
                 // 同上：不抛，免得 near-pay 无限重推；状态留给人工 / 兜底核对
                 log.warn("[store-order] {} 退款 {} 已退完但状态 {} 转不到 REFUNDED：{}", sub.getStoreOrderNo(),
                         refundNo, sub.getStatus(), illegal.getMessage());
             }
         }
-        closePlans(sub);
+        // 先记份数、按行归还，再整单归还：最后一次是按行退完的，那几件已由按行归还还掉，整单归还只还剩下的
+        closePlans(sub, !wasRefunded);
+        if (becameRefunded) restoreStock(sub);
         if (this.projection != null) this.projection.storeOrder(sub.getStoreOrderNo());
         // 旧人工收款单付清时没发 SUB_ORDER_PAID（不开票、不积分），退款也不发对应的这条
         if (!StoreOrderGate.historicalManual(sub)) events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), sub.getStoreOrderNo(), sub.getEntityNo(),
                 sub.getStoreNo(), payOrderNo, refundNo, refundMinor, refunded, full,
                 kind));
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), refundNo, refundMinor, refunded, full));
+                sub.getEntityNo(), sub.getStoreNo(), refundNo, refundMinor, refunded, full, sub.getUserNo(),
+                sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt()));
         log.info("[store-order] {} {} {}：退 {} / 累计 {}{}", sub.getStoreOrderNo(),
                 label, refundNo, refundMinor, refunded,
                 full ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
     }
 
-    /** 退完归还库存（订单改造 C8）：只在本次转成已退款时调一次，按本单 SKU 行；库存那边失败只告警，不回滚退款 */
+    /** 按行退成的那几件归还库存（TDD-柜台按商品退）：一次退款一个来源号；自订行、只补零头的行不碰库存。失败只告警，同整单归还 */
+    private void restoreLines(OrdSubOrder sub, ServiceLineRefunds.Applied applied) {
+        if (itemLines == null || !StoreOrderGate.restoresCoreStock(sub)) return;
+        try {
+            var skus = new java.util.HashMap<Long, String>();
+            for (var line : skuLines(sub)) skus.put(line.getId(), line.getSkuNo());
+            var qty = new java.util.LinkedHashMap<String, Integer>();
+            for (var line : applied.lines()) {
+                String skuNo = skus.get(line.orderItemId());
+                if (skuNo != null && line.qty() > 0) qty.merge(skuNo, line.qty(), Integer::sum);
+            }
+            restoreSale(sub, "SRF" + applied.executionNo(), qty);
+        } catch (RuntimeException e) {
+            log.warn("[store-order] {} 退款 {} 按行归还库存失败，待人工：{}", sub.getStoreOrderNo(), applied.executionNo(),
+                    e.toString());
+        }
+    }
+
+    private List<OrdItem> skuLines(OrdSubOrder sub) {
+        return unscoped(() -> itemLines.selectList(new QueryWrapper<OrdItem>()
+                .eq("tenant_no", "MAIN").eq("store_order_no", sub.getStoreOrderNo()))).stream()
+                .filter(line -> OrdItem.LINE_SKU.equals(line.getLineKind())).toList();
+    }
+
+    private void restoreSale(OrdSubOrder sub, String restoreNo, java.util.Map<String, Integer> qty) {
+        if (qty.isEmpty()) return;
+        stock.restoreSale(restoreNo, sub.getStoreOrderNo(), qty.entrySet().stream()
+                .map(e -> new StockPort.SkuQty(e.getKey(), e.getValue(), sub.getStoreNo())).toList());
+    }
+
+    /**
+     * 退完归还库存（订单改造 C8）：只在本次转成已退款时调一次，按本单 SKU 行，减掉按行退已经还过的件数；
+     * 库存那边失败只告警，不回滚退款
+     */
     private void restoreStock(OrdSubOrder sub) {
         if (StoreOrderGate.historicalManual(sub)) {
             AfterCommit.runOutsideTransaction("旧人工收款单归还库存 " + sub.getStoreOrderNo(), writes.getTransactionManager(),
@@ -516,16 +558,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         }
         if (itemLines == null || !StoreOrderGate.restoresCoreStock(sub)) return;
         try {
+            var returned = StoreOrderGate.lineRefundable(sub) ? unscoped(() -> serviceRefunds.appliedQty(sub))
+                    : java.util.Map.<Long, Integer>of();
             var qty = new java.util.LinkedHashMap<String, Integer>();
-            for (var line : unscoped(() -> itemLines.selectList(new QueryWrapper<ai.neargo.shop.trade.entity.OrdItem>()
-                    .eq("tenant_no", "MAIN").eq("store_order_no", sub.getStoreOrderNo())))) {
-                if (ai.neargo.shop.trade.entity.OrdItem.LINE_SKU.equals(line.getLineKind())) {
-                    qty.merge(line.getSkuNo(), line.getQty(), Integer::sum);
-                }
+            for (var line : skuLines(sub)) {
+                int left = line.getQty() - returned.getOrDefault(line.getId(), 0);
+                if (left > 0) qty.merge(line.getSkuNo(), left, Integer::sum);
             }
-            if (qty.isEmpty()) return;
-            stock.restoreSale("SRF" + sub.getStoreOrderNo(), sub.getStoreOrderNo(), qty.entrySet().stream()
-                    .map(e -> new StockPort.SkuQty(e.getKey(), e.getValue(), sub.getStoreNo())).toList());
+            restoreSale(sub, "SRF" + sub.getStoreOrderNo(), qty);
         } catch (RuntimeException e) {
             log.warn("[store-order] {} 已退完，归还库存失败，待人工：{}", sub.getStoreOrderNo(), e.toString());
         }
@@ -700,7 +740,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getEntityNo(),
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount(), offline(sub)));
         events.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel));
+                sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel,
+                sub.getUserNo(), currency, now));
         // 在线支付单提交后关掉（支付侧关前查单，已付不关；已付的由线上结果记晚到、自动原路退）
         if (prepay && onlinePayments != null) onlinePayments.closeAfterCommit(sub.getPayGroupNo(), true, "门店当面收款");
         log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getStoreOrderNo(), paid, sub.getPayAmount(),

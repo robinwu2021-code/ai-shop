@@ -11,6 +11,9 @@ import lombok.Setter;
 @Setter
 @TableName("rsv_schedule_rule")
 public class RsvScheduleRule extends BaseEntity {
+    /** 班表规则状态：在用、停用。 */
+    public static final String ACTIVE = "ACTIVE";
+    public static final String INACTIVE = "INACTIVE";
     private String entityNo;
     private String ruleNo;
     private String ruleType;

@@ -1,7 +1,7 @@
 # TDD-美业库表第一批
 
 状态：已实现，.61 已执行（2026-12-22 10:25Z，[记录](../../deploy/ume/beauty-industry-standard/README.md)）；已合入本地 v2
-关联：[美业-任务清单](美业-任务清单.md) 3.20、3.19、3.22（只加新列）、[字段规范](design/数据库设计/02-命名与字段规范.md) §3、§4
+关联：[美业-任务清单](美业-任务清单.md) 3.20、3.19、3.22（加新列、两列都写）、[字段规范](design/数据库设计/02-命名与字段规范.md) §3、§4
 创建：2026-12-22 · 最后更新：2026-12-22
 
 换包之前先把美业的表改到位：只加列、只放宽，.81 现在的包照跑。
@@ -16,6 +16,7 @@
 | AC4 | 从空库建和从旧库升级，结果与设计 DDL 一致 | 设计 DDL 与测试建表脚本同步改 |
 | AC5 | 能回退 | `deploy/ume/beauty-industry-standard/02-rollback-v4.sql` |
 | AC6 | 改名第一步：新列先在库里 | V4 给送审表加 `trade_paid_amount` |
+| AC7 | 改名第二步：新旧两列都写，值一样 | `ServiceSubmissionMapper` 的 `casTradeState`、`observeTrade` |
 
 **孤立项**：无。
 
@@ -45,7 +46,7 @@
 ### `trade_paid_amount` 分几步
 
 1. 这一批：只加列，没有代码读写。
-2. 下一个包：两列都写，仍读旧列。
+2. 下一个包：两列都写，仍读旧列。**代码已写完**：两处更新都用同一个值写两列；这次没带金额时，按旧列补齐新列。
 3. 再下一个包：先把新列补齐，再改成只读写新列。
 4. 确认不会退回旧包后，删旧列。
 
@@ -80,12 +81,13 @@
 | AC4 | `beautyFlywayBuildsTheDesignShapeOnAnIndustryDatabaseWithoutBeautyTables`、`existingUntrackedBeautyTablesAreAdoptedAtBaselineOne` | ✅ |
 | AC5 | 演练最后执行回退脚本，与 V3 的结构比对 | ✅ 只差一条约束的字符集标记，含义不变 |
 | AC6 | AC4 的第一个用例逐列比对，新列在内 | ✅ |
+| AC7 | `tradeStateOnlyMovesForwardAndKeepsItsStoreOrder`、`observingAnOldRowFillsTheRenamedColumn` | ✅ 改前失败 |
 
 代码在新结构上照常工作：美业核心 45 个测试类、393 个用例，0 失败；餐饮读这份建表脚本的 4 个测试类、40 个用例，0 失败；`BeautyBm04AssemblyTest` 3 个 0 失败。`BeautyStandaloneEndToEndIT` 仍然失败，是独立部署时缺一个 Bean，以前就这样，与库表无关。
 
 ## §6 对账二 · 设计 → 实现
 
-**与设计一致**：没有改接口、权限码、词条、配置，业务代码只改了最新版本号。
+**与设计一致**：没有改接口、权限码、词条、配置。第一步业务代码只改了最新版本号；第二步只改两处更新语句。
 
 **实现时多出来的**
 

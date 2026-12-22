@@ -5,6 +5,7 @@ import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
+import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
@@ -142,8 +143,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                 && locked.getScopeRevision()
                                                         == req.expectedScopeRevision()
                                                 && !locked.getScopeFrozen()
-                                                && List.of("OPEN", "IN_SERVICE")
-                                                        .contains(locked.getStatus()));
+                                                && BtyWorkOrder.WORKING.contains(locked.getStatus()));
                                 var current = query.root(entity, store, workOrder);
                                 for (var active :
                                         submissions.selectActiveForWorkOrder(

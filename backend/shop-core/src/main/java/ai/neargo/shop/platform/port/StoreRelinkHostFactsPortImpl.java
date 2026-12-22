@@ -66,7 +66,7 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
 
     private static final List<String> STORE_HISTORY = List.of(
             "ord_checkout_operation", "ord_checkout_confirmation", "ord_ent_service_order",
-            "ord_external_certificate_use", "pmt_apply", "ord_industry_order_source", "ord_channel_import", "ord_channel_admission_guard");
+            "ord_external_certificate_use", "ord_industry_order_source", "ord_channel_import", "ord_channel_admission_guard");
 
     @Override
     @Transactional(readOnly = true)
@@ -81,6 +81,9 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
         // 券在会员营销库。发放、持有、使用都要先有模板，所以只看模板
         trades |= Boolean.TRUE.equals(member.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM ent_template WHERE tenant_no=:tenant AND entity_no=:entity)", scope, Boolean.class));
+        // 用过活动的单：使用记录同在会员营销库
+        trades |= Boolean.TRUE.equals(member.queryForObject("SELECT EXISTS(SELECT 1 FROM ent_usage WHERE tenant_no=:tenant "
+                + "AND (store_no=:store OR (entity_no=:entity AND (store_no IS NULL OR store_no=''))))", scope, Boolean.class));
         // Product data is not moved by N1. Even drafts, deleted goods and zero stock
         // retain the old entity owner; a sibling's entity-wide catalog also blocks retirement.
         for (String table : List.of("prd_goods", "prd_store_sku", "prd_catalog_item")) {

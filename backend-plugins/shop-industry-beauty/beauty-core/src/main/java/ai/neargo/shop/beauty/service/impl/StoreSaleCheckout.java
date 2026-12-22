@@ -51,6 +51,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * 美业插件内：一次送审对应一张零售门店销售单（TDD-美业结账改走零售门店订单 规则 1–3、8，评审修订 R1、R6–R8）。
@@ -78,6 +79,8 @@ public final class StoreSaleCheckout {
     static final Duration AWAITING_POLL = Duration.ofMinutes(5);
     /** 记过履约、零售订单还没完成的，隔这么久看一次子单有没有变。 */
     static final Duration FULFILLMENT_RECHECK = Duration.ofMinutes(30);
+    /** 已付、还有没开工的项目的工单，开单后这么久之内复查有没有退掉的；再久的等开工、完工时查。 */
+    static final Duration REFUND_WATCH = Duration.ofDays(3);
     /** 恢复任务一轮最多推几行。 */
     static final int RECOVERY_BATCH = 100;
     /** 全额退款释放资源占用时记的原因（{@code rsv_booking.termination_reason}）。 */
@@ -530,8 +533,8 @@ public final class StoreSaleCheckout {
 
     /**
      * 恢复任务一轮（规则 8）：挑出到期的送审行——建单中、结果不明、取消中的观察后超过 30 秒，待付的超过 5 分钟——逐行
-     * {@link #recover}；再补记没记完的履约（失败的隔 5 分钟再试；记过、
-     * 订单还没完成的隔 30 分钟看一次，防部分退款的通知丢了）。一行失败不影响其余行。必须在事务外调用。
+     * {@link #recover}；再补记没记完的履约（失败的隔 5 分钟再试；记过、订单还没完成的隔 30 分钟看一次，防部分退款的通知
+     * 丢了）；最后把已付、工单还在做的隔 5 分钟复查一次（{@link #recheckPaid}）。一行失败不影响其余行。必须在事务外调用。
      */
     public RecoveryRound recoverDue() {
         var now = now();
@@ -549,6 +552,11 @@ public final class StoreSaleCheckout {
         }
         var unrecorded = db.read(() -> submissions.selectFulfillmentDue(now.minus(AWAITING_POLL),
                 now.minus(FULFILLMENT_RECHECK), RECOVERY_BATCH));
+        var recording = unrecorded.stream().map(BtyServiceSubmission::getSubmissionNo).collect(Collectors.toSet());
+        // 两份名单按同一个观察时刻挑，先一起查出来：先处理的会刷新观察时刻；要补记履约的那一步自己会查退掉的项目
+        var watched = db.read(() -> submissions.selectPaidRecheckDue(now.minus(AWAITING_POLL),
+                now.minus(REFUND_WATCH), RECOVERY_BATCH)).stream()
+                .filter(row -> !recording.contains(row.getSubmissionNo())).toList();
         for (var row : unrecorded) {
             try {
                 voidRefundedQuietly(row.getEntityNo(), row.getStoreOrderNo());
@@ -559,7 +567,33 @@ public final class StoreSaleCheckout {
                 log.warn("[beauty-fulfillment] 恢复送审 {} 的履约失败：{}", row.getSubmissionNo(), failure.toString());
             }
         }
-        return new RecoveryRound(due.size() + unrecorded.size(), advanced, failed);
+        for (var row : watched) {
+            try {
+                if (recheckPaid(row)) advanced++;
+            } catch (RuntimeException failure) {
+                failed++;
+                log.warn("[beauty-store-sale] 复查已付送审 {} 失败：{}", row.getSubmissionNo(), failure.toString());
+            }
+        }
+        return new RecoveryRound(due.size() + unrecorded.size() + watched.size(), advanced, failed);
+    }
+
+    /**
+     * 已付、工单还在做的送审行：预约线上付的到店时没绑上，再绑一次；绑着的查有没有退掉、还没作废的项目（退款通知丢了，或比
+     * 零售记份数早到）。先记下这次观察，做不成也隔 5 分钟再来。
+     *
+     * @return 这次有没有绑上
+     */
+    private boolean recheckPaid(BtyServiceSubmission row) {
+        String entity = row.getEntityNo();
+        if (db.industryTx(() -> submissions.observeTrade(entity, row.getSubmissionNo(), TradeState.PAID, null, now(),
+                SYSTEM)) == 0) return false;
+        if (row.getWorkOrderNo() != null) {
+            voidRefundedLines(entity, row.getStoreOrderNo());
+            return false;
+        }
+        AppointmentPersistence.require(settlePlacedPrepay(row).getWorkOrderNo() != null);
+        return true;
     }
 
     /** 恢复任务一轮的结果：挑到几行、几行前进了、几行失败。 */
@@ -951,7 +985,7 @@ public final class StoreSaleCheckout {
         var lockedGuards = lockGuards(entity, storeOrderNo, lines);
         var root = orders.selectScopedForUpdate(entity, store, workOrderNo);
         if (root == null || Boolean.TRUE.equals(root.getScopeFrozen())
-                || !List.of(BtyWorkOrder.OPEN, BtyWorkOrder.IN_SERVICE).contains(root.getStatus())) {
+                || !BtyWorkOrder.WORKING.contains(root.getStatus())) {
             return null;
         }
         // 先按预约项号对行，对不上的再按 SKU 对剩下的行（确定的顺序：任务号、冻结的行序），重调得到同一组配对
@@ -1237,7 +1271,7 @@ public final class StoreSaleCheckout {
         }
         var root = orders.selectScopedForUpdate(entity, store, row.getWorkOrderNo());
         require(root != null && !root.getScopeFrozen()
-                && List.of(BtyWorkOrder.OPEN, BtyWorkOrder.IN_SERVICE).contains(root.getStatus()),
+                && BtyWorkOrder.WORKING.contains(root.getStatus()),
                 "WORK_ORDER_CHANGED");
         var locked = new ArrayList<BtyServiceTask>();
         for (var task : frozen.tasks().stream().sorted(Comparator.comparing(FrozenTask::taskNo)).toList()) {

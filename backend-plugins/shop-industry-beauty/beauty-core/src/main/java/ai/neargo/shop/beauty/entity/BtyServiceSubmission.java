@@ -17,6 +17,8 @@ import lombok.Setter;
 @Setter
 @TableName("bty_service_submission")
 public class BtyServiceSubmission extends BaseEntity {
+    /** 状态：已收下，还没绑定（开单意图）。 */
+    public static final String STATUS_RECEIVED = "RECEIVED";
     /** 状态：已绑定。零售门店订单送审（{@link Action#STORE_SALE}、{@link Action#APPOINTMENT_PREPAY}）插入即是它，交易进度只看 {@link #tradeState}。 */
     public static final String STATUS_BOUND = "BOUND";
     /** 状态：被拒（终态）。零售门店订单送审的行不写它，只在投影里由交易进度 {@link TradeState#REJECTED} 得出。 */

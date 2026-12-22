@@ -3,6 +3,7 @@ package ai.neargo.shop.product.service.impl;
 import static ai.neargo.shop.product.policy.GoodsKinds.APPROVED;
 import static ai.neargo.shop.product.policy.GoodsKinds.AUDITING;
 import static ai.neargo.shop.product.policy.GoodsKinds.DRAFT;
+import static ai.neargo.shop.product.policy.GoodsKinds.REJECTED;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
@@ -23,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OpsGoodsAuditServiceImpl.class);
-    private static final String REJECTED = "REJECTED";
     /** 过审换版的发布人是平台审核，不是商家：历史里要分得开 */
     private static final String PLATFORM_AUDIT = "PLATFORM_AUDIT";
 

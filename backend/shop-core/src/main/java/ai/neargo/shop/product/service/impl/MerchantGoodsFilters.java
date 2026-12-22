@@ -1,6 +1,8 @@
 package ai.neargo.shop.product.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.policy.GoodsViewStatuses;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
@@ -23,11 +25,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class MerchantGoodsFilters {
 
-    static final String APPROVED = "APPROVED";
-    static final String AUDITING = "AUDITING";
-    static final String REJECTED = "REJECTED";
-    static final String DRAFT = "DRAFT";
-    static final String OUT_OF_STOCK = "OUT_OF_STOCK";
     private static final String STORE_LEVEL = "";
 
     private final CatalogItemMapper catalogItems;
@@ -49,7 +46,7 @@ public class MerchantGoodsFilters {
         Set<String> managed = goodsNos(rows, r -> true);
         Set<String> onHere = goodsNos(rows, r -> storeNo.equals(r.getStoreNo()) && on(r));
         Set<String> offHere = managed.stream().filter(no -> !onHere.contains(no)).collect(Collectors.toSet());
-        w.eq(PrdGoods::getAuditStatus, APPROVED);
+        w.eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED);
         if (wantOnSale) {
             w.eq(PrdGoods::getOnSale, 1).notIn(!offHere.isEmpty(), PrdGoods::getGoodsNo, offHere);
         } else {
@@ -66,18 +63,21 @@ public class MerchantGoodsFilters {
         Set<String> offHere = goodsNos(rows, r -> true);
         offHere.removeAll(goodsNos(rows, r -> storeNo.equals(r.getStoreNo()) && on(r)));
         if (!offHere.isEmpty()) {
-            w.and(q -> q.ne(PrdGoods::getAuditStatus, APPROVED).or(x -> x.notIn(PrdGoods::getGoodsNo, offHere)));
+            w.and(q -> q.ne(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)
+                    .or(x -> x.notIn(PrdGoods::getGoodsNo, offHere)));
         }
     }
 
     /** 主体级状态页签（审核态与未按店时的在售/下架） */
     public void status(LambdaQueryWrapper<PrdGoods> w, String status) {
         switch (status == null ? "" : status) {
-            case "ON_SALE" -> w.eq(PrdGoods::getOnSale, 1);
-            case "OFF_SALE" -> w.eq(PrdGoods::getOnSale, 0).eq(PrdGoods::getAuditStatus, APPROVED);
-            case "PENDING", AUDITING -> w.eq(PrdGoods::getAuditStatus, AUDITING);
-            case REJECTED -> w.eq(PrdGoods::getAuditStatus, REJECTED);
-            case DRAFT -> w.eq(PrdGoods::getAuditStatus, DRAFT);
+            case GoodsViewStatuses.ON_SALE -> w.eq(PrdGoods::getOnSale, 1);
+            case GoodsViewStatuses.OFF_SALE ->
+                    w.eq(PrdGoods::getOnSale, 0).eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED);
+            case GoodsViewStatuses.PENDING, GoodsKinds.AUDITING ->
+                    w.eq(PrdGoods::getAuditStatus, GoodsKinds.AUDITING);
+            case GoodsViewStatuses.REJECTED -> w.eq(PrdGoods::getAuditStatus, GoodsKinds.REJECTED);
+            case GoodsViewStatuses.DRAFT -> w.eq(PrdGoods::getAuditStatus, GoodsKinds.DRAFT);
             default -> { }
         }
     }

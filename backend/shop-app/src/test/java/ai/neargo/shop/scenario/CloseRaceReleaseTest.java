@@ -128,8 +128,52 @@ class CloseRaceReleaseTest {
         }
     }
 
+    @Test
+    @DisplayName("★★★ 买家取消未付单也对每张门店订单发取消事件（event=CANCEL），与超时关单一致（零售任务 T4.7）")
+    void buyerCancelPublishesStoreOrderCancelled() throws Exception {
+        String token = TestLogin.consumer(mvc(), json, otpStore, "13400152003");
+        String payNo = placeOrderAs(token, "cancel-by-buyer-event");
+        var subs = subOrderNos(payNo);
+
+        mvc().perform(post("/mp/order/" + payNo + "/cancel").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"不想要了\"}"))
+                .andExpect(jsonPath("$.code").value(0));
+
+        assertCancelPublished(payNo, subs, "不想要了");
+    }
+
+    @Test
+    @DisplayName("★★★ 平台代客取消未付单同样发取消事件（event=CANCEL）")
+    void platformCancelPublishesStoreOrderCancelled() throws Exception {
+        String payNo = placeOrder("13400152004", "cancel-by-platform-event");
+        var subs = subOrderNos(payNo);
+
+        orderService.cancelByPlatform(payNo, "顾客来电", "OP1");
+
+        assertCancelPublished(payNo, subs, "顾客来电");
+    }
+
+    private java.util.List<String> subOrderNos(String payNo) {
+        var subs = jdbc.queryForList("select store_order_no from ord_store_order where pay_group_no = ?",
+                String.class, payNo);
+        assertThat(subs).isNotEmpty();
+        return subs;
+    }
+
+    private void assertCancelPublished(String payNo, java.util.List<String> subs, String reason) {
+        assertThat(paymentStatus(payNo)).isEqualTo("CANCELLED");
+        for (String sub : subs) {
+            verify(events).publish(argThat((DomainEvent d) -> d instanceof StoreOrderCancelled e
+                    && sub.equals(e.storeOrderNo()) && payNo.equals(e.payGroupNo())
+                    && "CANCEL".equals(e.event()) && reason.equals(e.reason())));
+        }
+    }
+
     private String placeOrder(String phone, String key) throws Exception {
-        String token = TestLogin.consumer(mvc(), json, otpStore, phone);
+        return placeOrderAs(TestLogin.consumer(mvc(), json, otpStore, phone), key);
+    }
+
+    private String placeOrderAs(String token, String key) throws Exception {
         mvc().perform(post("/mp/cart/add").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"goodsNo\":\"G0002\",\"skuNo\":\"SK0003\",\"qty\":1}"))
                 .andExpect(status().isOk());

@@ -40,8 +40,10 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>排在安全链之前。认证、门店准入（路由登记、路径门店核对）、{@code @PreAuthorize} 与业务方法看到的都是现有端点，
  * 新旧两条路径行为逐字一致，不必在每个控制器和路由表里各写一遍。
  *
- * <p>编号从哪来：查询串；写操作的 JSON body 顶层字段（取到后从 body 删掉，现有端点的 body 从来不含它）；
- * B 端 {@code storeNo}、{@code entityNo} 都没传时取 {@code X-Store-No}、{@code X-Entity-No}。
+ * <p>编号从哪来，一个编号只认一处（TDD-网关改写取参顺序）：查询（GET）只认查询串；写操作的请求体是 JSON 对象时只认
+ * 请求体顶层字段（取到后从 body 删掉，现有端点的 body 从来不含它）；请求体放不下编号的写操作（数组、原始字节、空）
+ * 认查询串，表单再认表单栏位。放错位置回 400；同名参数在查询串和请求体顶层都有而值不同，也回 400。
+ * B 端 {@code storeNo}、{@code entityNo} 两处都没传时取 {@code X-Store-No}、{@code X-Entity-No}。
  * 取不到或不是编号的样子回 400。编号只认 {@code [A-Za-z0-9_.:-]{1,64}}，拼进路径前就挡住 {@code ../}、{@code %}。
  *
  * <p>新路径只有两种写法（TDD-接口路径不带参数-全量）：查询用 GET + 查询串，写操作用 POST + JSON body。
@@ -142,27 +144,48 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
             }
         }
         req.setAttribute(BODY_FIELDS, Map.copyOf(fields));
+        boolean form = isForm(req);
+        // 同名参数两处都有而值不同：不挑一个用，直接拒绝（不限于路径里的编号）
+        for (var e : fields.entrySet()) {
+            for (String given : inQuery(req, e.getKey(), form)) {
+                if (!given.equals(e.getValue())) {
+                    badRequest(resp);
+                    return;
+                }
+            }
+        }
         var target = new StringBuilder();
         Matcher m = VAR.matcher(alias.template());
         boolean biz = path.startsWith("/biz/");
+        boolean query = "GET".equals(req.getMethod());
         boolean bodyChanged = false;
         while (m.find()) {
             String name = m.group(1);
-            // 先认查询串：上传类转发（/biz/pay/v2/…/files）要原样转字节流，读表单参数会把流消费掉
-            String value = inQuery(req.getQueryString(), name);
-            if (value == null) value = req.getParameter(name);
-            if (value == null && body != null) {
-                JsonNode field = body.get(name);
-                if (field != null && field.isValueNode() && !field.isNull()) {
-                    value = field.asString();
-                    if (!alias.kept().contains(name)) {
-                        body.remove(name);
-                        bodyChanged = true;
-                    }
+            List<String> given = inQuery(req, name, form);
+            if (given.stream().distinct().count() > 1) {
+                badRequest(resp);
+                return;
+            }
+            String value;
+            boolean misplaced;
+            if (query || body == null) {
+                // 查询、请求体放不下编号的写操作：认查询串。表单在查询串没有时才读栏位 ——
+                // 上传类转发（/biz/pay/v2/…/files）要原样转字节流，读表单参数会把流消费掉
+                value = !given.isEmpty() ? given.get(0) : form ? req.getParameter(name) : null;
+                misplaced = fields.containsKey(name);
+            } else {
+                value = fields.get(name);
+                misplaced = !given.isEmpty();
+                if (value != null && !alias.kept().contains(name)) {
+                    body.remove(name);
+                    bodyChanged = true;
                 }
             }
-            if (value == null && biz && "storeNo".equals(name)) value = req.getHeader(BizContextFilter.STORE_HEADER);
-            if (value == null && biz && "entityNo".equals(name)) value = req.getHeader(ENTITY_HEADER);
+            // 放错位置不退到请求头：否则路径用请求头的值，另一处那个值还留在请求里
+            if (value == null && !misplaced && biz) {
+                if ("storeNo".equals(name)) value = req.getHeader(BizContextFilter.STORE_HEADER);
+                if ("entityNo".equals(name)) value = req.getHeader(ENTITY_HEADER);
+            }
             if (value == null || !VALUE.matcher(value).matches()) {
                 badRequest(resp);
                 return;
@@ -173,11 +196,11 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
         Map<String, String> params = Map.of();
         boolean toGet = "GET".equals(alias.targetMethod()) && !"GET".equals(alias.method());
         if (toGet) {
-            // 查询类 POST：剩下的顶层标量字段当查询参数（查询串里已有的同名参数优先），body 不往下传
+            // 查询类 POST：剩下的顶层标量字段当查询参数（查询串里已有同名的，值必然相同，不重复加），body 不往下传
             var extra = new LinkedHashMap<String, String>();
             if (body != null) {
                 for (var e : body.properties()) {
-                    if (!e.getValue().isValueNode() || e.getValue().isNull() || req.getParameter(e.getKey()) != null) continue;
+                    if (!e.getValue().isValueNode() || e.getValue().isNull() || !inQuery(req, e.getKey(), form).isEmpty()) continue;
                     extra.put(e.getKey(), e.getValue().asString());
                 }
             }
@@ -201,12 +224,23 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
-    private static String inQuery(String query, String name) {
-        if (query == null) return null;
-        for (String pair : query.split("&")) {
-            if (pair.startsWith(name + "=")) return URLDecoder.decode(pair.substring(name.length() + 1), StandardCharsets.UTF_8);
+    /**
+     * 查询串里这个名字的全部取值。非表单请求的参数表只有查询串，查询串里没有时也看参数表（测试桩常常只设参数）；
+     * 表单请求的参数表含表单栏位，读它会消费请求体，这里不读。
+     */
+    private static List<String> inQuery(HttpServletRequest req, String name, boolean form) {
+        var out = new ArrayList<String>();
+        String query = req.getQueryString();
+        if (query != null) {
+            for (String pair : query.split("&")) {
+                if (pair.startsWith(name + "=")) out.add(URLDecoder.decode(pair.substring(name.length() + 1), StandardCharsets.UTF_8));
+            }
         }
-        return null;
+        if (out.isEmpty() && !form) {
+            String[] values = req.getParameterValues(name);
+            if (values != null) out.addAll(List.of(values));
+        }
+        return out;
     }
 
     /** 往下传的查询串：已拼进路径的编号去掉（转发类端点原样带给下游，多一个参数会被拒），body 变成的查询参数加上。 */
@@ -224,10 +258,18 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
     }
 
     private static boolean isJson(HttpServletRequest req) {
+        return isType(req, MediaType.APPLICATION_JSON);
+    }
+
+    private static boolean isForm(HttpServletRequest req) {
+        return isType(req, MediaType.MULTIPART_FORM_DATA) || isType(req, MediaType.APPLICATION_FORM_URLENCODED);
+    }
+
+    private static boolean isType(HttpServletRequest req, MediaType expected) {
         String type = req.getContentType();
         if (type == null) return false;
         try {
-            return MediaType.APPLICATION_JSON.isCompatibleWith(MediaType.parseMediaType(type));
+            return expected.isCompatibleWith(MediaType.parseMediaType(type));
         } catch (RuntimeException e) {
             return false;
         }

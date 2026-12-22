@@ -181,7 +181,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private AppointmentChangePreviewVO changePreview(BtyAppointment root, Long expected, List<AppointmentItemReq> items,
             OffsetDateTime start, List<AppointmentAssignmentReq> assignments, String person, boolean publicOnly) {
         revision(root, expected);
-        AppointmentPersistence.require(db.currentRevision(root) != null && "CONFIRMED".equals(root.getStatus()));
+        AppointmentPersistence.require(db.currentRevision(root) != null && BtyAppointment.CONFIRMED.equals(root.getStatus()));
         var match = matching.match(matching.scope(root.getStoreNo()), publicOnly, items, assignments, person, start,
                 coordinator.replacement(root));
         var preview = preparations.save(match, root.getCustomerRef(), root, expected);
@@ -201,7 +201,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
         String hash = IdempotencyScope.requestHash("CHANGE", root.getAppointmentNo(), db.json.writeValueAsString(req));
         var prior = preparations.find(root.getEntityNo(), root.getStoreNo(), "CHANGE", key, hash);
         if (prior != null) { return outcome(coordinator.advance(prior.operationNo())); }
-        revision(root, req.expectedRevision()); AppointmentPersistence.require("CONFIRMED".equals(root.getStatus()));
+        revision(root, req.expectedRevision()); AppointmentPersistence.require(BtyAppointment.CONFIRMED.equals(root.getStatus()));
         var preview = db.preview(req.previewNo()); preparations.own(preview);
         AppointmentPersistence.require(root.getAppointmentNo().equals(preview.getAppointmentNo())
                 && req.expectedRevision().equals(preview.getBasedOnRevision()));
@@ -299,7 +299,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private AppointmentDetailVO detail(BtyAppointment root, String workOrderNo) {
         var s = snapshot(root);
         return new AppointmentDetailVO(summary(root), s == null ? List.of() : s.items(),
-                s == null ? List.of() : s.assignments(), s != null && "CONFIRMED".equals(root.getStatus())
+                s == null ? List.of() : s.assignments(), s != null && BtyAppointment.CONFIRMED.equals(root.getStatus())
                         ? List.of("CHANGE", "CANCEL") : List.of(), workOrderNo, payment(root));
     }
     private AppointmentMatching.Snapshot snapshot(BtyAppointment root) {

@@ -2,11 +2,17 @@ package ai.neargo.shop.promotion.mapper;
 
 import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.promotion.entity.EntUsage;
+import java.time.LocalDateTime;
 import java.util.List;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-/** 使用记录（会员营销库）。 */
+/**
+ * 使用记录（会员营销库）。
+ *
+ * <p>一单用一个活动可能是两行（平台出一份、商家出一份），数次数时按 {@code operation_no} 去重。
+ */
 public interface EntUsageMapper extends MemberMarketingTableMapper<EntUsage> {
 
     /** 用掉几次、减了多少；已退回的不算 */
@@ -40,4 +46,33 @@ public interface EntUsageMapper extends MemberMarketingTableMapper<EntUsage> {
             </script>
             """)
     List<Used> byBatch(@Param("tenant") String tenant, @Param("entity") String entity, @Param("nos") List<String> nos);
+
+    /** 活动这段时间减了多少、多少单；已退回的不算 */
+    record Discounted(String currency, long amountMinor, long orders) {}
+
+    @Select("""
+            <script>
+            SELECT currency, CAST(SUM(amount_minor) AS SIGNED) AS amount_minor, COUNT(DISTINCT operation_no) AS orders
+            FROM ent_usage
+            WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND promo_type='ACTIVITY' AND usage_type='USE'
+            AND status='COMMITTED' AND amount_minor &gt; 0 AND deleted=0
+            AND occurred_at &gt;= #{from} AND occurred_at &lt; #{to}
+            <if test='activity != null'> AND activity_no=#{activity}</if>
+            <if test='stores != null'> AND store_no IN
+            <foreach collection='stores' item='store' open='(' separator=',' close=')'>#{store}</foreach></if>
+            GROUP BY currency ORDER BY currency
+            </script>
+            """)
+    List<Discounted> activityDiscounts(@Param("tenant") String tenant, @Param("entity") String entity,
+            @Param("stores") List<String> stores, @Param("activity") String activity,
+            @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /** 这个活动有几单取消退回了：运营据此知道「已用」里有几份是没成交的 */
+    @Select("SELECT COUNT(DISTINCT operation_no) FROM ent_usage WHERE activity_no=#{activity} AND promo_type='ACTIVITY' "
+            + "AND usage_type='USE' AND status='REVERTED' AND deleted=0")
+    int returnedOrders(@Param("activity") String activity);
+
+    /** 订单没成，这次占用从没成立过：真删，不留账 */
+    @Delete("DELETE FROM ent_usage WHERE tenant_no=#{tenant} AND source_order_no=#{order} AND operation_no=#{operation}")
+    int discard(@Param("tenant") String tenant, @Param("order") String order, @Param("operation") String operation);
 }
