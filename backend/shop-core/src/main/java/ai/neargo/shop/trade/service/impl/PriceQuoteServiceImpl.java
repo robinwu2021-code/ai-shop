@@ -114,12 +114,12 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
                 .eq("store_no", context.storeNo()).eq("revision_no", request.storeRevisionNo()).eq("deleted", 0));
         if (revision == null || !request.templateRevisionNo().equals(revision.getTemplateRevisionNo())
                 || !request.engineSpecVersion().equals(revision.getEngineSpecVersion())
-                || !request.industry().name().equals(revision.getIndustryCode())
+                || !request.industry().equals(revision.getIndustryCode())
                 || !Integer.valueOf(3).equals(revision.getSchemaVersion())) throw conflict();
         var config = configs.selectOne(new QueryWrapper<OrdStorePricingConfig>()
                 .eq("tenant_no", context.tenantNo()).eq("entity_no", context.entityNo())
                 .eq("store_no", context.storeNo()).eq("config_no", revision.getConfigNo())
-                .eq("active_revision_no", revision.getRevisionNo()).eq("industry_code", request.industry().name())
+                .eq("active_revision_no", revision.getRevisionNo()).eq("industry_code", request.industry())
                 .eq("status", "ACTIVE").eq("deleted", 0).last("FOR UPDATE"));
         if (config == null) throw conflict();
         var prepared = validated(() -> assembler.prepare(context, request, revision.getEffectiveSnapshot()));
@@ -130,7 +130,7 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
         row.setEntityNo(context.entityNo());
         row.setStoreNo(context.storeNo());
         row.setSubjectNo(context.subjectNo());
-        row.setIndustryCode(request.industry().name());
+        row.setIndustryCode(request.industry());
         row.setSourceSystem(request.source().sourceSystem());
         row.setSourceType(request.source().sourceType());
         row.setSourceNo(request.source().sourceNo());

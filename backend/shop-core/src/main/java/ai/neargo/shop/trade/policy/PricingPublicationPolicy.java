@@ -67,6 +67,7 @@ public class PricingPublicationPolicy {
     private final RequestIdempotencyPort idempotency;
     private final TransactionTemplate transactions;
     private final ObjectMapper json;
+    private final IndustrySourceRegistry industries;
     private final PricingConfigCompiler compiler = new PricingConfigCompiler();
     private final JsonMapper strictJson = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .build();
@@ -74,7 +75,7 @@ public class PricingPublicationPolicy {
     public PricingPublicationPolicy(PricingTemplateMapper templates, PricingTemplateRevisionMapper templateRevisions,
             StorePricingConfigMapper stores, StorePricingRevisionMapper storeRevisions, RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
-            ObjectMapper json) {
+            ObjectMapper json, IndustrySourceRegistry industries) {
         this.templates = templates;
         this.templateRevisions = templateRevisions;
         this.stores = stores;
@@ -82,13 +83,14 @@ public class PricingPublicationPolicy {
         this.idempotency = idempotency;
         this.transactions = new TransactionTemplate(manager);
         this.json = json;
+        this.industries = industries;
     }
 
     /** A template draft is not active until an explicit preview and publication. */
     public DraftVO create(Context c, CreateTemplateReq req, String key) {
         return authorized(c, true, () -> {
             PricingConfigCommands.identity(req.templateCode());
-            if (!Set.of("FOOD", "RETAIL", "BEAUTY_SERVICE").contains(req.industryCode())) {
+            if (!industries.knownIndustry(req.industryCode())) {
                 throw bad();
             }
             if (req.name() == null || req.name().isBlank() || req.name().length() > 128) throw bad();

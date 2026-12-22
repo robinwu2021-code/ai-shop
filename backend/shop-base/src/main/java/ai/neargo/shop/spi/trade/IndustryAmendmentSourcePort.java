@@ -20,5 +20,12 @@ public interface IndustryAmendmentSourcePort {
         }
     }
 
+    /**
+     * 这份证据属于哪个来源系统；每个行业各登记一个实现。默认餐饮：在允许其他行业改单之前，实现只有餐饮。
+     */
+    default String sourceSystem() {
+        return IndustrySourceDeclaration.FOOD.sourceSystem();
+    }
+
     Evidence get(Reference reference, String sourceReturnNo);
 }

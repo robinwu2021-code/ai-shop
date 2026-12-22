@@ -126,7 +126,8 @@ class IndustryOrderAmendmentProjectionTest {
                             null,
                             null,
                             null,
-                            null);
+                            null,
+                            IndustrySourceFixture.registry());
         }
     }
 }

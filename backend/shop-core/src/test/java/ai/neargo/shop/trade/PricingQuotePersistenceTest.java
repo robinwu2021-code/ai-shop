@@ -75,7 +75,6 @@ import ai.neargo.shop.trade.dto.PricingQuoteCommands.Amounts;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funder;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funding;
-import ai.neargo.shop.trade.dto.PricingQuoteCommands.Industry;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Intent;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Kind;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Line;
@@ -336,7 +335,7 @@ class PricingQuotePersistenceTest {
         var amounts = new Amounts(10000, 0, 0, 0, 0, 0, 0, 0, 10000, 500, 10500, 0);
         var rows = PricingRuntimeFixture.rows();
         jdbc.update("UPDATE ord_store_pricing_revision SET effective_snapshot=?", rows.revision().getEffectiveSnapshot());
-        return new SaveReq(old.source(), Industry.FOOD, "H5", Phase.LIVE, "PR1", "TR1", "ENGINE_V1", old.facts(),
+        return new SaveReq(old.source(), "FOOD", "H5", Phase.LIVE, "PR1", "TR1", "ENGINE_V1", old.facts(),
                 old.tax(), old.intent(), List.of(new Line(unit, null, LineKind.GOODS, TaxClass.STANDARD,
                 amounts, 10000, policy(unit))), List.of(), 120);
     }
@@ -734,7 +733,7 @@ class PricingQuotePersistenceTest {
         var allocations = new ArrayList<Allocation>();
         allocations.add(allocation(PricingPortion.from(unit), Kind.COUPON_DISCOUNT, 0, 10000, 1000, "MERCHANT"));
         if (inclusive) allocations.add(allocation(PricingPortion.from(unit), Kind.CASH_PLAN, 1, gross, gross, "CASH"));
-        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART1", 1, null, null), Industry.FOOD, "CASHIER",
+        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART1", 1, null, null), "FOOD", "CASHIER",
                 Phase.LIVE, "PR1", "TR1", "ENGINE_V1", new PricingFacts("AED", "b".repeat(64), 1, List.of(unit)),
                 snapshot, new Intent(new BenefitSelection(BenefitSelection.Mode.EXPLICIT, List.of(), List.of()),
                         new Funding(0, inclusive ? gross : 0, inclusive ? gross : 0, inclusive ? 10000L : null)),

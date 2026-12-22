@@ -23,7 +23,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Comparator;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -48,7 +47,7 @@ public class PricingRuntimeConfigServiceImpl implements PricingRuntimeConfigServ
         this.clock = clock;
     }
     @Override public RuntimeConfig resolve(Scope scope, String industry) {
-        if (scope == null || industry == null || !Set.of("FOOD", "RETAIL", "BEAUTY_SERVICE").contains(industry)) {
+        if (scope == null || industry == null) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if (TransactionSynchronizationManager.isActualTransactionActive()) throw blocked();
