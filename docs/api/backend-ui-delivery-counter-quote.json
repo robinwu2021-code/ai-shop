@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "零售任务 T2.1：后端已合入，由 Pocket 收银机接入（零售任务清单 §23.4），本仓库的旧 b-app 不接。",
+  "plan": "docs/technical/TDD-零售柜台服务端算价.md",
+  "contract": "docs/api/counter-quote.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/零售-任务清单.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store-order/quote/create",
+      "task": "T2.1"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/store-order/quote/get",
+      "task": "T2.1"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store-order/quote/confirm",
+      "task": "T2.1"
+    }
+  ]
+}
