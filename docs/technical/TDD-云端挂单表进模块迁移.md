@@ -1,6 +1,6 @@
 # TDD-云端挂单表进模块迁移
 
-状态：草稿
+状态：已实现（分支 `claude/retail-t14-pos-hold-f8821e`，未合入 v2）
 关联需求：`docs/technical/零售-任务清单.md` T1.4、T8.12（挂单状态常量那一部分）；出处 `零售-功能接口库表对齐.md` Q2、`零售-接口库表代码评审.md` D3、C15；功能 RTL-D09、节点 R26
 创建：2026-12-22 · 最后更新：2026-12-22
 
@@ -144,10 +144,48 @@ AC4 的一次性比对：把改之前的 `PosHoldMapper` 单独编译，和改�
 
 ## §6 对账二 · 设计 → 实现
 
-实现后回填。
+```
+975329ac9 feat(trade): 云端挂单表进门店交易库模块迁移，挂单状态收成常量
+
+ .../src/test/java/ai/neargo/shop/config/PosHoldSchemaMysqlTest.java         |  89 +++++++++++++++++++++
+ .../shop-app/src/test/java/ai/neargo/shop/config/TradeSchemaMysqlTest.java  |  31 +++++++-
+ backend/shop-app/src/test/java/ai/neargo/shop/gateway/PosHoldTest.java      |   3 +-
+ .../shop-core/src/main/java/ai/neargo/shop/trade/mapper/PosHoldMapper.java  |  30 ++++---
+ .../shop-core/src/main/java/ai/neargo/shop/trade/service/PosHoldStatus.java |  18 +++++
+ .../src/main/java/ai/neargo/shop/trade/service/impl/PosHoldServiceImpl.java |  11 +--
+ backend/shop-core/src/main/resources/db/n_trade/V7__pos_hold.sql            |  26 ++++++
+ docs/technical/README.md                                                    |   1 +
+ docs/technical/TDD-云端挂单表进模块迁移.md                                  | 153 ++++++++++++++++++++++++++++++++++++
+ docs/technical/reference/glossary.json                                      |  21 +++++
+ docs/technical/reference/中英文对照-实体与字典.md                           |  12 ++-
+ docs/technical/reference/静态常量清单.md                                    |   2 +-
+ 12 files changed, 374 insertions(+), 23 deletions(-)
+```
+
+| 差异 | 说明 |
+|---|---|
+| TDD 里没有、实际改了的文件 | `docs/technical/reference/` 下三份生成物（`glossary.json`、`中英文对照-实体与字典.md`、`静态常量清单.md`）：新增常量类后 `scripts/gen-glossary.mjs` 的产物变了，差异只有 `PosHoldStatus` 这一组 |
+| TDD 列了、实际没动的文件 | 无 |
+
+### 偏差说明
+
+- AC4 原来写「SQL 逐字相同」。Java 文本块在拼接处会丢掉行尾空白，`insert`、`list` 两条的换行和缩进与原来不同，其余 5 条逐字相同。改成「只差空白」，并按这个口径比对过。
+
+### 闸门
+
+| 闸门 | 结果 | 扫了什么 |
+|---|---|---|
+| `node scripts/check-sql-portability.mjs --check` | 红，27 个文件，**去掉本迁移也是 27 个**，名单里没有 `V7__pos_hold.sql` | 全仓 SQL |
+| `python3 scripts/check-ddl-vs-flyway.py --lib n_trade` | 报 1 处未登记差异：`n_trade · 迁移独有表 · ord_pos_hold · 迁移建了，设计 DDL 没有` | 设计 DDL `05-n_trade.sql` 对 `db/n_trade` V1–V7 的表名和主键、唯一键 |
+| `node scripts/check-generated-docs.mjs --check` | 先红（常量清单三份），重新生成后只剩本篇引起的差异，已一起提交 | 全部登记的生成物 |
+| `ArchitectureTest` | 31 条里 3 条红：`implsMustLiveInDedicatedPackage`（`paybridge.StoreOrder*` 三个类）、`serviceMustBeInterface`（`trade.payment.OnlinePaymentService`）、`svcModulesMustNotDependOnEachOther`（marketing → promotion）。违规的类都不是本篇改的，日志里没有 `PosHold` | `shop-app` 测试类路径上的全部类 |
+| `BizP0PolicyTest` | 3 条全过 | 挂单五个接口的权限规则 |
+
+比对闸门那一条差异没有登记：白名单 `flyway-drift-allowlist.tsv` 和设计 DDL 都在 `docs/technical/design/schema/` 下，本批约定不改。这道闸门不在 `pre-push` 里，不挡推送；`--check` 会因为这一条失败。处置等用户定：把表补进设计 DDL（处置「改设计」），或先在白名单登记。
 
 ## §7 确认与完成
 
 | 日期 | 事件 |
 |---|---|
 | 2026-12-22 | 按零售任务清单 T1.4 开工（12-10 用户已定建库只认模块迁移） |
+| 2026-12-22 | 已实现，提交 `975329ac9`；闸门见 §6 |
