@@ -12,7 +12,9 @@ import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.OutboxHandler;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
+import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreSeatingOptions;
+import ai.neargo.shop.food.dto.StoreTradingOptionsVO;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.OperationVO;
@@ -85,6 +87,54 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
         });
     }
 
+    private static SaveTradingOptionsReq trading(boolean prepay, int minutes, boolean defer, long version) {
+        return new SaveTradingOptionsReq(prepay, minutes, defer, version);
+    }
+    private static CreatePolicyReq seating(List<String> capabilities, long version) {
+        return new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "PREPAY", capabilities, null, version);
+    }
+    @Test void platformSwitchesOneStoreAndTheMerchantCanNeitherDropNorOpenThem() {
+        runner().withUserConfiguration(Publication.class).run(c -> {
+            var f = fixture(c);
+            var service = c.getBean(StoreOperationService.class);
+            var latest = new GetPolicyQuery(null);
+            assertCode(() -> service.saveTradingOptions("E", "A", "ops", trading(true, 120, false, 0), "early"),
+                    ErrorCode.NOT_FOUND);
+            service.createPolicy("E", "A", "actor", seating(List.of(StoreSeatingOptions.GUEST_AUTO_JOIN), 0), "a");
+            service.createPolicy("E", "B", "actor", seating(List.of(), 0), "b");
+
+            var opened = service.saveTradingOptions("E", "A", "ops", trading(true, 120, false, 1), "open");
+            assertThat(opened.version()).isEqualTo(2);
+            assertThat(service.saveTradingOptions("E", "A", "ops", trading(true, 120, false, 1), "open"))
+                    .isEqualTo(opened);
+            assertThat(StoreTradingOptionsVO.of("E", "A", service.getPolicy("E", "A", latest)))
+                    .isEqualTo(new StoreTradingOptionsVO("E", "A", "PREPAY", true, 120, false, 2));
+            assertThat(service.getPolicy("E", "B", latest).capabilities()).isEmpty();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE action='TRADING_OPTIONS' "
+                    + "AND operator_no='ops'", Integer.class)).isOne();
+
+            // 商家改自己的设定：不带也不会清掉；带回已打开的可以；自己打开不行
+            service.createPolicy("E", "A", "actor", seating(List.of(StoreSeatingOptions.GUEST_OPEN_CHECK), 2), "c");
+            assertThat(service.getPolicy("E", "A", latest).capabilities()).containsExactlyInAnyOrder(
+                    StoreSeatingOptions.GUEST_OPEN_CHECK, "PREPAY_DINE_IN", "PREPAY_DINING_MINUTES:120");
+            service.createPolicy("E", "A", "actor",
+                    seating(List.of("PREPAY_DINE_IN", "PREPAY_DINING_MINUTES:120"), 3), "d");
+            assertThat(service.getPolicy("E", "A", latest).capabilities())
+                    .containsExactlyInAnyOrder("PREPAY_DINE_IN", "PREPAY_DINING_MINUTES:120");
+            assertCode(() -> service.createPolicy("E", "A", "actor",
+                    seating(List.of("POSTPAY_DEFER_RETAIL_ORDER"), 4), "e"), ErrorCode.FORBIDDEN);
+            assertCode(() -> service.createPolicy("E", "B", "actor", seating(List.of("PREPAY_DINE_IN"), 1), "f"),
+                    ErrorCode.FORBIDDEN);
+
+            // 关掉；旧版本号冲突；时长超界拒绝
+            assertCode(() -> service.saveTradingOptions("E", "A", "ops", trading(false, 90, false, 2), "stale"),
+                    ErrorCode.CONFLICT);
+            assertCode(() -> service.saveTradingOptions("E", "A", "ops", trading(false, 1441, false, 4), "long"),
+                    ErrorCode.BAD_REQUEST);
+            service.saveTradingOptions("E", "A", "ops", trading(false, 90, false, 4), "close");
+            assertThat(service.getPolicy("E", "A", latest).capabilities()).isEmpty();
+        });
+    }
     private static CreatePolicyReq request(long version, Instant time) {
         return new CreatePolicyReq("Asia/Shanghai", 240, time, "POSTPAY", List.of(), null, version);
     }

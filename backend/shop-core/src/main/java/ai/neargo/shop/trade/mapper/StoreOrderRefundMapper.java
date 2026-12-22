@@ -1,10 +1,12 @@
 package ai.neargo.shop.trade.mapper;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
+import java.util.Collection;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -73,7 +75,7 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
     @Select("""
             SELECT o.id,o.execution_no,o.store_order_no,o.kind,o.source_no,o.currency,o.amount_minor,
                 o.payload_json AS pay_order_no,o.state,o.authority_proof,o.error_code,o.input_hash,
-                p.method,p.pay_channel,t.status AS terminal_status
+                p.method,p.pay_channel,p.source AS pay_source,t.status AS terminal_status
             FROM ord_refund_obligation o
             LEFT JOIN ord_payment p ON p.tenant_no='MAIN' AND p.record_no=o.source_no
             LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN' AND t.refund_attempt_no=o.authority_proof
@@ -118,7 +120,22 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
             ) s GROUP BY store_order_no
             </script>
             """)
-    List<RefundState> states(@org.apache.ibatis.annotations.Param("nos") java.util.Collection<String> storeOrderNos);
+    List<RefundState> states(@Param("nos") Collection<String> storeOrderNos);
+
+    /**
+     * 同一张门店订单走售后（{@code RF-}）原路退的线上款：{@code done} 为真只算已退成的，为假连处理中的一起算（占着额度）。
+     * 售后不写负数收款行，统一退款要从这里把它扣掉。
+     */
+    @Select("""
+            <script>
+            SELECT COALESCE(SUM(amount_minor),0) FROM ord_refund_obligation
+            WHERE tenant_no='MAIN' AND store_order_no=#{no} AND kind='CASH' AND execution_no LIKE 'RF-%' AND deleted=0
+                <if test="done"> AND state='SUCCEEDED'</if>
+                <if test="!done"> AND state&lt;&gt;'FAILED'</if>
+            </script>
+            """)
+    long afterSaleRefunds(@Param("no") String storeOrderNo,
+            @Param("done") boolean done);
 
     /** 别的退款还在途、占着这笔收款的金额 */
     @Select("""

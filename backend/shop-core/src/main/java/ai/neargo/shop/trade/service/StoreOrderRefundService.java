@@ -23,8 +23,8 @@ public interface StoreOrderRefundService {
     record LineQty(Long orderItemId, Integer qty) { }
 
     /**
-     * {@code amountMinor} 为空 = 退剩余可退全额。{@code lines} 只收到店服务的行业先付单（零售单按商品退走售后）：给了就按行退，
-     * 金额由后端算，同时给 {@code amountMinor} 时两者须一致；不给就只退钱，不减要做的份数。
+     * {@code amountMinor} 为空 = 退剩余可退全额。{@code lines} 只收到店服务的行业先付单（零售单按商品退走售后，餐饮按菜退走
+     * {@link #refundLines}）：给了就按行退，金额由后端算，同时给 {@code amountMinor} 时两者须一致；不给就只退钱，不减要做的份数。
      */
     record RefundCmd(String storeOrderNo, Long amountMinor, String reason, String requestKey, List<LineQty> lines) {
         public RefundCmd {
@@ -69,12 +69,21 @@ public interface StoreOrderRefundService {
 
     RefundResult refund(Scope scope, RefundCmd cmd);
 
+    /**
+     * 行业侧批准后按行退（餐饮退菜）：金额由服务端按这几行的实付分摊算，{@code amountMinor} 不看；定计划时行上就记下已退件数与金额，
+     * 和售后共用同一份余量。只给行业端口用，不对外：直接从接口按行退不会通知厨房。到店服务单照 {@link #refund} 的规则。
+     */
+    RefundResult refundLines(Scope scope, RefundCmd cmd);
+
     /** 退之前先看：还能退多少、这个金额或这几行会怎么退（都不给 = 全额）。只读，不占额度；不能退的订单可退为 0 */
     Preview preview(Scope scope, String storeOrderNo, Long amountMinor, List<LineQty> lines);
 
     default Preview preview(Scope scope, String storeOrderNo, Long amountMinor) {
         return preview(scope, storeOrderNo, amountMinor, List.of());
     }
+
+    /** 按行退之前先看：这几行该退多少、会怎么退。只读，不占额度；超过剩余件数或剩余可退时报 {@code PAY_REFUND_EXCEEDS} */
+    Preview previewLines(Scope scope, String storeOrderNo, List<LineQty> lines);
 
     /** 同 {@link #preview}，只知道支付单号时用；这笔收款不属于任何门店订单时 {@code storeOrderNo} 为空，照旧单独退 */
     Preview previewByPayment(Scope scope, String payOrderNo, Long amountMinor);

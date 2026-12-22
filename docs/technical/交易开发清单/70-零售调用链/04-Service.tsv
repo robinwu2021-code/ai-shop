@@ -1631,11 +1631,13 @@ trade.service.impl.ServiceLineRefunds#save	trade.service.impl.ServiceLineRefunds
 trade.service.impl.ServiceLineRefunds#settle	trade.service.impl.ServiceLineRefunds	2	2	trade.mapper.StoreOrderRefundMapper#addRefundedQty
 trade.service.impl.ServiceLineRefunds#share	trade.service.impl.ServiceLineRefunds	2	6	
 trade.service.impl.ServiceLineRefunds#supersede	trade.service.impl.ServiceLineRefunds	1	1	
+trade.service.impl.StoreOrderRefundServiceImpl#LineRefund	trade.service.impl.StoreOrderRefundServiceImpl	1	1	
 trade.service.impl.StoreOrderRefundServiceImpl#Source	trade.service.impl.StoreOrderRefundServiceImpl	2	6	
 trade.service.impl.StoreOrderRefundServiceImpl#Take	trade.service.impl.StoreOrderRefundServiceImpl	2	6	
 trade.service.impl.StoreOrderRefundServiceImpl#allocate	trade.service.impl.StoreOrderRefundServiceImpl	2	6	
 trade.service.impl.StoreOrderRefundServiceImpl#byLines	trade.service.impl.StoreOrderRefundServiceImpl	2	6	
 trade.service.impl.StoreOrderRefundServiceImpl#canonical	trade.service.impl.StoreOrderRefundServiceImpl	1	1	
+trade.service.impl.StoreOrderRefundServiceImpl#claim	trade.service.impl.StoreOrderRefundServiceImpl	1	1	trade.order.mapper.RefundLedgerMapper#addItemRefund
 trade.service.impl.StoreOrderRefundServiceImpl#closeLines	trade.service.impl.StoreOrderRefundServiceImpl	2	2	
 trade.service.impl.StoreOrderRefundServiceImpl#col	trade.service.impl.StoreOrderRefundServiceImpl	3	6	
 trade.service.impl.StoreOrderRefundServiceImpl#collectionDone	trade.service.impl.StoreOrderRefundServiceImpl	2	2	
@@ -1644,10 +1646,12 @@ trade.service.impl.StoreOrderRefundServiceImpl#get	trade.service.impl.StoreOrder
 trade.service.impl.StoreOrderRefundServiceImpl#hash	trade.service.impl.StoreOrderRefundServiceImpl	2	2	
 trade.service.impl.StoreOrderRefundServiceImpl#kindOf	trade.service.impl.StoreOrderRefundServiceImpl	2	6	
 trade.service.impl.StoreOrderRefundServiceImpl#left	trade.service.impl.StoreOrderRefundServiceImpl	2	6	
+trade.service.impl.StoreOrderRefundServiceImpl#lineRefund	trade.service.impl.StoreOrderRefundServiceImpl	1	1	trade.mapper.TradeMappers.OrderItemMapper#selectList
 trade.service.impl.StoreOrderRefundServiceImpl#mark	trade.service.impl.StoreOrderRefundServiceImpl	2	2	trade.mapper.StoreOrderRefundMapper#mark
 trade.service.impl.StoreOrderRefundServiceImpl#methodOf	trade.service.impl.StoreOrderRefundServiceImpl	3	6	
 trade.service.impl.StoreOrderRefundServiceImpl#now	trade.service.impl.StoreOrderRefundServiceImpl	2	2	
 trade.service.impl.StoreOrderRefundServiceImpl#num	trade.service.impl.StoreOrderRefundServiceImpl	3	6	
+trade.service.impl.StoreOrderRefundServiceImpl#nz	trade.service.impl.StoreOrderRefundServiceImpl	1	1	
 trade.service.impl.StoreOrderRefundServiceImpl#plan	trade.service.impl.StoreOrderRefundServiceImpl	1	1	trade.mapper.StoreOrderRefundMapper#insertLeg；trade.mapper.StoreOrderRefundMapper#insertNothingToPay；trade.mapper.StoreOrderRefundMapper#legs；trade.mapper.StoreOrderRefundMapper#saveLines
 trade.service.impl.StoreOrderRefundServiceImpl#preview	trade.service.impl.StoreOrderRefundServiceImpl	1	6	
 trade.service.impl.StoreOrderRefundServiceImpl#previewByPayment	trade.service.impl.StoreOrderRefundServiceImpl	1	6	
@@ -1657,7 +1661,7 @@ trade.service.impl.StoreOrderRefundServiceImpl#requireLeg	trade.service.impl.Sto
 trade.service.impl.StoreOrderRefundServiceImpl#requireOrder	trade.service.impl.StoreOrderRefundServiceImpl	3	6	trade.mapper.TradeMappers.SubOrderMapper#selectOne
 trade.service.impl.StoreOrderRefundServiceImpl#result	trade.service.impl.StoreOrderRefundServiceImpl	2	2	trade.mapper.StoreOrderRefundMapper#legs
 trade.service.impl.StoreOrderRefundServiceImpl#routeOf	trade.service.impl.StoreOrderRefundServiceImpl	3	6	
-trade.service.impl.StoreOrderRefundServiceImpl#sources	trade.service.impl.StoreOrderRefundServiceImpl	2	6	trade.mapper.OfflinePaymentMapper#refundSources；trade.mapper.StoreOrderRefundMapper#inFlight
+trade.service.impl.StoreOrderRefundServiceImpl#sources	trade.service.impl.StoreOrderRefundServiceImpl	2	6	trade.mapper.OfflinePaymentMapper#refundSources；trade.mapper.StoreOrderRefundMapper#afterSaleRefunds；trade.mapper.StoreOrderRefundMapper#inFlight
 trade.service.impl.StoreOrderRefundServiceImpl#terminalDone	trade.service.impl.StoreOrderRefundServiceImpl	2	2	
 trade.service.impl.StoreOrderRefundServiceImpl#terminalState	trade.service.impl.StoreOrderRefundServiceImpl	2	2	
 trade.service.impl.StoreOrderServiceImpl#Plan	trade.service.impl.StoreOrderServiceImpl	3	4	
@@ -1701,6 +1705,7 @@ trade.service.impl.StoreOrderSettlementServiceImpl#closePlans	trade.service.impl
 trade.service.impl.StoreOrderSettlementServiceImpl#closeRefund	trade.service.impl.StoreOrderSettlementServiceImpl	2	2	trade.mapper.TradeMappers.SubOrderMapper#selectOne
 trade.service.impl.StoreOrderSettlementServiceImpl#col	trade.service.impl.StoreOrderSettlementServiceImpl	10	14	
 trade.service.impl.StoreOrderSettlementServiceImpl#collectionsOf	trade.service.impl.StoreOrderSettlementServiceImpl	14	14	trade.mapper.OfflinePaymentMapper#collections
+trade.service.impl.StoreOrderSettlementServiceImpl#fundedMinor	trade.service.impl.StoreOrderSettlementServiceImpl	2	2	trade.mapper.OfflinePaymentMapper#onlinePaid
 trade.service.impl.StoreOrderSettlementServiceImpl#isReturn	trade.service.impl.StoreOrderSettlementServiceImpl	2	2	trade.mapper.OfflinePaymentMapper#abnormalPayments；trade.mapper.StoreOrderRefundMapper#inFlight
 trade.service.impl.StoreOrderSettlementServiceImpl#lockPayGroup	trade.service.impl.StoreOrderSettlementServiceImpl	5	8	trade.mapper.TradeMappers.OrderMapper#selectOne；trade.mapper.TradeMappers.SubOrderMapper#selectOne
 trade.service.impl.StoreOrderSettlementServiceImpl#lockStoreSale	trade.service.impl.StoreOrderSettlementServiceImpl	5	8	trade.mapper.TradeMappers.SubOrderMapper#selectOne
@@ -1712,7 +1717,7 @@ trade.service.impl.StoreOrderSettlementServiceImpl#recordCollectionRefund	trade.
 trade.service.impl.StoreOrderSettlementServiceImpl#recordOrderRefund	trade.service.impl.StoreOrderSettlementServiceImpl	2	2	trade.mapper.OfflinePaymentMapper#countRefundKey；trade.mapper.OfflinePaymentMapper#insertOrderRefund；trade.mapper.TradeMappers.SubOrderMapper#selectOne
 trade.service.impl.StoreOrderSettlementServiceImpl#recordReturn	trade.service.impl.StoreOrderSettlementServiceImpl	2	2	trade.mapper.OfflinePaymentMapper#countRefundKey；trade.mapper.OfflinePaymentMapper#insertOrderRefund；trade.mapper.TradeMappers.SubOrderMapper#selectOne
 trade.service.impl.StoreOrderSettlementServiceImpl#refundCash	trade.service.impl.StoreOrderSettlementServiceImpl	1	2	trade.mapper.TradeMappers.SubOrderMapper#update
-trade.service.impl.StoreOrderSettlementServiceImpl#refundedOf	trade.service.impl.StoreOrderSettlementServiceImpl	2	2	trade.mapper.OfflinePaymentMapper#orderRefunds
+trade.service.impl.StoreOrderSettlementServiceImpl#refundedOf	trade.service.impl.StoreOrderSettlementServiceImpl	2	2	trade.mapper.OfflinePaymentMapper#onlinePaid；trade.mapper.OfflinePaymentMapper#orderRefunds；trade.mapper.StoreOrderRefundMapper#afterSaleRefunds
 trade.service.impl.StoreOrderSettlementServiceImpl#requireNoTerminalCharge	trade.service.impl.StoreOrderSettlementServiceImpl	2	5	
 trade.service.impl.StoreOrderSettlementServiceImpl#restoreHistoricalManual	trade.service.impl.StoreOrderSettlementServiceImpl	3	3	trade.mapper.HistoricalManualReceiptMapper#selectOne
 trade.service.impl.StoreOrderSettlementServiceImpl#restoreStock	trade.service.impl.StoreOrderSettlementServiceImpl	3	3	trade.mapper.TradeMappers.OrderItemMapper#selectList

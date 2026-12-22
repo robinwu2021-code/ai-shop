@@ -1,11 +1,18 @@
 package ai.neargo.shop.trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
+import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
@@ -34,7 +41,9 @@ class FoodPrepayCounterCollectionTest {
     @Autowired private StoreOrderSettlementService settlements;
     @Autowired private OrderService orders;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private IndustryOrderPort industry;
     @MockitoSpyBean private OutboxEventBus events;
+    @MockitoSpyBean private MerchantScopeFactsPort ownerScopes;
     /** 活动事实查询用 MySQL 的 JSON_VALUE，H2 跑不了；这里没有活动，替身回 null */
     @MockitoBean private PosActivitySaleMapper posFacts;
 
@@ -84,6 +93,33 @@ class FoodPrepayCounterCollectionTest {
         orders.closeUnpaid(o.pg(), "支付超时");
         assertThat(group(o.pg())).isEqualTo("WAIT_PAY");
         assertThat(sub(o.so())).isEqualTo("WAIT_PAY");
+    }
+
+    @Test
+    @DisplayName("店员撤代客开的未付单：按门店归属关单；顾客口径要求操作人就是顾客，别的门店读不到")
+    void staffCancelsTheirUnpaidOrderAsTheStore() {
+        var o = foodPrepay(1000);
+        jdbc.update("INSERT INTO ord_industry_order_source (tenant_no, order_no, sub_order_no, entity_no, store_no,"
+                + " buyer_no, actor_no, source_system, source_type, source_no, source_version, source_hash, quote_no,"
+                + " confirmation_digest, request_hash, order_mode, status, allocations_json, created_at, updated_at)"
+                + " VALUES ('MAIN', ?, ?, 'FPE', 'FPS', 'U-FP', 'STAFF', 'FOOD', 'CART', ?, 1, ?, 'PQ', ?, ?, 'PREPAY',"
+                + " 'BOUND', '{\"allocations\":[]}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                o.pg(), o.so(), "C" + o.so(), "a".repeat(64), "b".repeat(64), "c".repeat(64));
+        doReturn(true).when(ownerScopes).entityActive("MAIN", "FPE");
+        doReturn(true).when(ownerScopes).storesOwned(eq("MAIN"), eq("FPE"), any());
+
+        assertThatThrownBy(() -> industry.cancelUnpaid(
+                new IndustryOrderPort.Identity("MAIN", "FPE", "FPS", "U-FP", "STAFF"), o.pg(), "店员取消"))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> industry.cancelUnpaidForStore(
+                new Scope("MAIN", "FPE", "OTHER"), "STAFF", o.pg(), "店员取消")).isInstanceOf(BizException.class);
+        assertThat(group(o.pg())).isEqualTo("WAIT_PAY");
+
+        var closed = industry.cancelUnpaidForStore(new Scope("MAIN", "FPE", "FPS"), "STAFF", o.pg(), "店员取消");
+
+        assertThat(closed.status()).isEqualTo("CLOSED");
+        assertThat(group(o.pg())).isEqualTo("CLOSED");
+        assertThat(sub(o.so())).isEqualTo("CANCELLED");
     }
 
     @Test

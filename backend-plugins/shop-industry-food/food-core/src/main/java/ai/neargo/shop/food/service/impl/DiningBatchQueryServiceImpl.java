@@ -8,6 +8,7 @@ import ai.neargo.shop.food.dto.DiningBatchSummaryVO;
 import ai.neargo.shop.food.dto.DiningBatchSummaryVO.OriginalBindingVO;
 import ai.neargo.shop.food.dto.ListDiningBatchesQuery;
 import ai.neargo.shop.food.mapper.DiningBatchQueryMapper;
+import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import java.time.Instant;
@@ -65,11 +66,13 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
             var original=bindings.stream().collect(Collectors.groupingBy(DiningBatchQueryMapper.BindingRow::batchNo,
                     Collectors.mapping(k -> new OriginalBindingVO(k.bindingNo(),k.paymentRootNo(),k.storeOrderNo(),
                             k.bindingStatus()),Collectors.toList())));
-            var records=rows.stream().map(row -> new DiningBatchSummaryVO(row.batchNo(),row.storeNo(),row.originalCheckNo(),
+            var records=rows.stream().map(row -> { var ordered=OrderedSummary.read(row.frozenRequest());
+                return new DiningBatchSummaryVO(row.batchNo(),row.storeNo(),row.originalCheckNo(),
                     current.getOrDefault(row.batchNo(),List.of()).stream().distinct().sorted().toList(),
                     row.membershipAuthoritative(),row.status(),row.orderSource(),row.businessDate(),row.fulfillment(),
                     row.payMode(),row.quoteNo(),row.quoteHash(),instant(row.createdAt()),instant(row.acceptedAt()),
-                    instant(row.scheduledAt()),row.version(),original.getOrDefault(row.batchNo(),List.of()))).toList();
+                    instant(row.scheduledAt()),row.version(),original.getOrDefault(row.batchNo(),List.of()),
+                    ordered.tableNo(),ordered.quotedAmountMinor(),ordered.currency(),ordered.items()); }).toList();
             return PageData.of(records,total,page,size);
         });
     }

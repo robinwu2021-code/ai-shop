@@ -18,7 +18,8 @@ import java.time.Clock;
         after = {
             FoodSourceWithdrawalAutoConfiguration.class,
             FoodCatalogInternalAutoConfiguration.class
-        })
+        },
+        afterName = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration")
 @ConditionalOnProperty(
         name = {"shop.food.commerce.internal.enabled", "shop.commerce.catalog.withdrawal.enabled"},
         havingValue = "true")

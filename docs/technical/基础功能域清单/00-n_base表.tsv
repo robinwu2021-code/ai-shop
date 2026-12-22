@@ -69,7 +69,7 @@ sys_dict_item	1.4 公共能力	设计	有	88	统一字典：经营类型与子�
 sys_document_number	1.4 公共能力	设计（编号）	有	81	单据号登记：已发出的单据号及其来源	0	0	0		1	JdbcDocumentNumberRepository
 sys_event_consumed	1.4 公共能力	设计（事件外发）	有	79	事件级幂等：一个事件在一个消费者上只生效一次	1	1	2		4	DbEventLedger、OutboxConfiguration、SysEventConsumed、TransactionalOutboxHandler
 sys_idempotent	1.4 公共能力	过渡（以后退役，或改放缓存）	有	56	幂等记录：下单/支付/退款/核销必接	6	3	38		2	PlatformWritePrerequisites、SysIdempotent
-sys_outbox	1.4 公共能力	设计（事件外发）	有	3492	事件：各库发出的业务事件	46	25	95		5	JdbcOutboxStore、PlatformOutboxJobHandler、PlatformWritePrerequisites、SysOutbox、SysOutboxMapper
+sys_outbox	1.4 公共能力	设计（事件外发）	有	3492	事件：各库发出的业务事件	46	25	97		5	JdbcOutboxStore、PlatformOutboxJobHandler、PlatformWritePrerequisites、SysOutbox、SysOutboxMapper
 sys_outbox_attempt	1.4 公共能力	设计（事件外发）	有	0	投递尝试：一次投递的每一次发送，时间、对方返回、耗时	0	0	0		0	
 sys_outbox_delivery	1.4 公共能力	设计（事件外发）	有	2943	事件投递记录：每个接收方各自的进度与重试	0	0	0		2	JdbcOutboxStore、PlatformWritePrerequisites
 sys_outbox_operation	1.4 公共能力	设计（事件外发）	有	100	投递的人工操作：重放、跳过	0	0	0		2	JdbcOutboxStore、PlatformWritePrerequisites

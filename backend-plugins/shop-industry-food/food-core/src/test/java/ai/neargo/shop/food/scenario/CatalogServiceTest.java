@@ -62,6 +62,7 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -76,6 +77,8 @@ import tools.jackson.databind.ObjectMapper;
 /** Reads original persisted bindings and frozen publications; dynamic offers never become frozen availability. */
 class CatalogServiceTest extends FoodWriteGuardFixture {
     private static final Instant NOW = Instant.parse("2026-10-21T12:00:00Z");
+    /** 门店付款方式；要测先付店的用例在 run 之前改它。 */
+    private String payPolicy = "POSTPAY";
     record Context(Fixture f, CatalogServiceImpl service, Map<String, MenuPublicationSnapshot> snapshots,
             AtomicReference<List<DishOfferQueryPort.Offer>> offers,
             AtomicReference<SalesRestrictionEvaluationVO> limits) { }
@@ -165,8 +168,8 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
                                 PublicationDocuments.hash(json, doc), "EFFECTIVE"), doc);
                     });
             var operation = mock(StoreOperationService.class);
-            when(operation.getPolicy(anyString(), anyString(), any())).thenReturn(
-                    new StoreOperationPolicyResultVO("P", "UTC", 0, "PREPAY", List.of(), 0));
+            when(operation.getPolicy(anyString(), anyString(), any())).thenAnswer(call ->
+                    new StoreOperationPolicyResultVO("P", "UTC", 0, payPolicy, List.of(), 0));
             var stores = mock(StoreDirectoryPort.class);
             when(stores.cards(any())).thenReturn(Map.of("A", new StoreDirectoryPort.StoreCard("A", "Store", "E",
                     null, "ACTIVE", true, "00:00-23:59", null, null, null, 0, 0)));
@@ -386,6 +389,62 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(missing.path("transactable").asBoolean()).isFalse();
         });
     }
+    private void addonGroup(Context c, String minQty, boolean flavor) {
+        var json = new ObjectMapper(); var base = modifierSnapshot("ADDON");
+        var old = base.menu().dependencies();
+        var items = new ArrayList<OptionGroupConfigVO.Item>();
+        items.add(new OptionGroupConfigVO.Item("OPTION", "MODIFIER", null, "MOD", BigDecimal.ZERO, BigDecimal.ONE,
+                BigDecimal.ZERO, 0));
+        if (flavor) items.add(new OptionGroupConfigVO.Item("LESS", "SPEC_VALUE", "VALUE", null, BigDecimal.ZERO,
+                BigDecimal.ONE, BigDecimal.ZERO, 1));
+        var values = flavor ? List.of(new SpecValueFact("VALUE", "DIM", "少糖", "Sugar", "ENUM", "PROP", "MERCHANT",
+                "E", "PLATFORM", null, 2, 3)) : List.<SpecValueFact>of();
+        var group = new PublicationSnapshot(1, "OPTION_GROUP", "GROUP", 0, null,
+                new OptionGroupConfigVO("GROUP", "OPTION_GROUP", 0, "DRAFT", new OptionGroupConfigVO.Data("Options",
+                        new BigDecimal(minQty), BigDecimal.ONE, null, Map.of(), items)),
+                List.of(new PublicationSnapshot.Dependency("MODREV", "MODIFIER", "MOD", 1,
+                        old.getFirst().contentHash())), List.of(), values, null);
+        String doc = PublicationDocuments.freeze(json, group);
+        var captured = new MenuPublicationSnapshot.Captured("E", "A", base.menu().definition(),
+                base.menu().dishes(), base.menu().itemOptions(), List.of(old.getFirst(),
+                        new MenuPublicationSnapshot.Dependency("GROUPREV", "OPTION_GROUP", "GROUP", 1, 1,
+                                PublicationDocuments.hash(json, doc), doc)), List.of());
+        c.snapshots.put("M1", new MenuPublicationSnapshot(4, "MENU", "M1", 0, captured, base.skuFacts(),
+                base.goodsFacts(), null));
+        c.f.sql().update("UPDATE fnb_menu SET status='DISABLED' WHERE menu_no='M2'");
+    }
+    @Test void prepaidStoreHidesAddonsButKeepsFlavorsAndRevisionIdentity() {
+        var query = new CatalogQuery("POS", "DINE_IN", null);
+        payPolicy = "PREPAY";
+        run(c -> {
+            addonGroup(c, "0", true);
+            var result = c.service.read("E", "A", query);
+            var group = result.menus().getFirst().dependencies().get(1);
+            assertThat(group.optionGroup().data().items()).extracting(i -> i.optionItemNo()).containsExactly("LESS");
+            assertThat(result.items().getFirst().optionGroupNos()).containsExactly("GROUP");
+            payPolicy = "POSTPAY";
+            var postpaid = c.service.read("E", "A", query);
+            var full = postpaid.menus().getFirst().dependencies().get(1);
+            assertThat(full.optionGroup().data().items()).hasSize(2);
+            assertThat(group.revisionNo()).isEqualTo(full.revisionNo());
+            assertThat(group.contentHash()).isEqualTo(full.contentHash());
+        });
+    }
+    @Test void prepaidStoreDropsAnEmptiedOptionalGroupAndHidesADishThatCannotBeChosen() {
+        var query = new CatalogQuery("POS", "DINE_IN", null);
+        payPolicy = "PREPAY";
+        run(c -> {
+            addonGroup(c, "0", false);
+            var item = c.service.read("E", "A", query).items().getFirst();
+            assertThat(item.optionGroupNos()).isEmpty();
+            assertThat(item.skus().getFirst().transactable()).isTrue();
+            // 必选一份，而选项全是加料：先付店选不了，整道菜不出现；后付店照常
+            addonGroup(c, "1", false);
+            assertThat(c.service.read("E", "A", query).items()).isEmpty();
+            payPolicy = "POSTPAY";
+            assertThat(c.service.read("E", "A", query).items()).hasSize(1);
+        });
+    }
     @Test void comboSalesPriceDoesNotClaimComponentStockOrExposeItsStructure() {
         run(c -> {
             c.snapshots.put("M1", modifierSnapshot("COMBO"));
@@ -434,6 +493,10 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).menus().getFirst()
                     .dependencies().getFirst().bundleSkus()).singleElement()
                     .isEqualTo(new CatalogBundleSkuVO("ADD", "ADDG", "可乐", "大杯", 300L, "CNY", true, false));
+            // 先付店不出套餐
+            payPolicy = "PREPAY";
+            assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items())
+                    .noneMatch(i -> "BUNDLE".equals(i.dish().dishKind()));
         });
     }
     @Test void guestRequiresOriginalHashedCredentialBuyerScopeAndStoreAndForcesQrDineIn() {

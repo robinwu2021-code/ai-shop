@@ -517,7 +517,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
     }
 
     /**
-     * 先付堂食已在零售付清、不经顾客结帐单（第 5 步：店员当面收，或顾客扫店员出的码）：顾客还没开始付的结帐单取消，
+     * 先付堂食、自提已在零售付清、不经顾客结帐单（第 5 步：店员当面收，或顾客扫店员出的码）：顾客还没开始付的结帐单取消，
      * 受理批次（下单模块的受理，在批次库的事务里），再关车。顾客线上付着的结帐单不动，照常由完成付款收尾。
      */
     @Override
@@ -529,7 +529,8 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         CartInputPolicy.key(root);
         CartInputPolicy.key(storeOrderNo);
         var batch = sql(() -> batch(entity, store, batchNo));
-        if (!prepaidDineIn(batch) || batch.getCheckNo() != null) throw conflict();
+        if (!"PREPAY".equals(batch.getPayMode()) || !Set.of("DINE_IN", "PICKUP").contains(batch.getFulfillment())
+                || batch.getCheckNo() != null) throw conflict();
         transaction(() -> {
             for (var row : settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
                     .eq(FnbSettlement::getTenantNo, "MAIN")
