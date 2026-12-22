@@ -197,8 +197,8 @@ GS-21	1	店员	看待取的单与拣货清单	GN-O95	订单域	读待取的单�
 GS-21	2	店员	备货，记下备货时刻	GN-O89	订单域	备货	GO-O09	`POST /biz/order/{subOrderNo}/prepare`	`MerchantOrderService#prepare`	`ord_store_order`	`biz:ship`	已实现
 GS-21	3	店员	货到自提点，标记到货，订单转履约中	GN-O92	订单域	货到自提点	GO-O09	`POST /biz/pickup/arrived`	`BizPickupController`（控制器）→ `PickupService`（方法未核）	`ord_store_order`	`biz:receive`	已实现
 GS-21	4	店员	顾客出示取货码，店员按码找到这张单	GN-O95	订单域	读待取的单、拣货清单、按码找单（只读）	GO-O09	`GET /biz/pickup/orders`；`GET /biz/pickup/overview`；`GET /biz/pickup/picking`；`GET /biz/pickup/verify/search`	`BizPickupController`（控制器）→ `PickupService`	`ord_store_order`	`biz:verify`；`biz:receive`	已实现
-GS-21	5	店员	核销取货码	GN-O93	订单域	核销取货码或服务凭据	GO-O09	`POST /biz/pickup/verify`；`POST /biz/pickup/verify/batch`；`POST /mp/group-buy/{groupNo}/verify`	`PickupService#verify`（`PickupServiceImpl#doVerify`）	`ord_store_order`	`biz:verify`	部分
-GS-21	6	系统	记核销记录，订单完成	GN-O94	订单域	记核销记录	GO-O21	无	`PickupServiceImpl#doVerify`	`ful_verify_log`	无	已实现
+GS-21	5	店员	核销取货码	GN-O93	订单域	核销取货码或服务凭据	GO-O09	`POST /biz/pickup/verify`；`POST /biz/pickup/verify/batch`；`POST /mp/group-buy/{groupNo}/verify`	`PickupService#verify`（`PickupServiceImpl#mayVerify`、`#complete`）	`ord_store_order`	`biz:verify`	已实现
+GS-21	6	系统	记核销记录，订单完成	GN-O94	订单域	记核销记录	GO-O21	无	`PickupServiceImpl#log`	`ful_verify_log`	无	已实现
 GS-22	1	店员	在订单列表与待办里看到待发货的单	GN-O83	订单域	商家侧查订单：列表、计数、金额合计、详情、待办（只读）	GO-O09	`GET /biz/order`；`GET /biz/order/summary`；`GET /biz/order/money-summary`；`GET /biz/order/worklist`；`GET /biz/order/{subOrderNo}`；`GET /biz/order/{subOrderNo}/full`；`GET /biz/store-orders/{storeOrderNo}`	`MerchantOrderService#list`、`#full`、`#detail`、`#worklist`；`MoneySummaryService`；`StoreOrderService#get`	`ord_store_order`、`ord_item`、`ord_payment`、`ord_terminal_payment`、`ord_status_log`	`biz:order:view`；`mch:pay:statement`	已实现
 GS-22	2	店员	备货，只记时刻，不改状态	GN-O89	订单域	备货	GO-O09	`POST /biz/order/{subOrderNo}/prepare`	`MerchantOrderService#prepare`	`ord_store_order`	`biz:ship`	已实现
 GS-22	3	店员	填快递公司与单号发货，订单转履约中	GN-O91	订单域	快递发货（含预检、改运单）	GO-O09	`POST /biz/order/{subOrderNo}/ship`；`POST /biz/order/{subOrderNo}/ship/precheck`（只读）；`POST /biz/order/{subOrderNo}/waybill`	`MerchantOrderService#ship`	`ord_store_order`、`ord_status_log`	`biz:ship`	已实现
@@ -211,9 +211,9 @@ GS-23	3	店员	配送的店员看指给自己的任务	GN-O102	订单域	列出�
 GS-23	4	店员	送到后回报，任务完成	GN-O103	订单域	完成配送任务	GO-O20	`POST /biz/order/delivery-completions`	`CourierTaskService#complete`	`ord_fulfillment`	`biz:delivery:self`	已实现
 GS-23	5	系统	订单标送达并完成	GN-O96	订单域	商家标送达	GO-O09	`POST /biz/order/{subOrderNo}/delivered`	`MerchantOrderService#delivered`	`ord_store_order`	`biz:ship`	已实现
 GS-24	1	顾客	带着订单上的核销码到店（码在付款成功时写下，见 GS-16 第 7 步）	GN-O84	订单域	顾客侧查订单：我的订单、详情、物流轨迹（只读）	GO-O09	`GET /mp/order`；`GET /mp/order/{orderNo}`；`GET /mp/order/{orderNo}/trace`	`OrderService#list`、`#detail`、`#logisticsTrace`	`ord_store_order`、`ord_item`、`ord_pay_group`	无注解	已实现
-GS-24	2	店员	按码找到这张单	GN-O95	订单域	读待取的单、拣货清单、按码找单（只读）	GO-O09	`GET /biz/pickup/orders`；`GET /biz/pickup/overview`；`GET /biz/pickup/picking`；`GET /biz/pickup/verify/search`	`BizPickupController`（控制器）→ `PickupService`	`ord_store_order`	`biz:verify`；`biz:receive`	已实现
-GS-24	3	店员	核销：现在要求订单的自提点在核销人能管的范围里	GN-O93	订单域	核销取货码或服务凭据	GO-O09	`POST /biz/pickup/verify`；`POST /biz/pickup/verify/batch`；`POST /mp/group-buy/{groupNo}/verify`	`PickupService#verify`（`PickupServiceImpl#doVerify`）	`ord_store_order`	`biz:verify`	部分
-GS-24	4	系统	记核销记录，订单完成	GN-O94	订单域	记核销记录	GO-O21	无	`PickupServiceImpl#doVerify`	`ful_verify_log`	无	已实现
+GS-24	2	店员	按码找到这张单（服务单要扫码或输全码：按后几位搜只搜得到自提单）	GN-O95	订单域	读待取的单、拣货清单、按码找单（只读）	GO-O09	`GET /biz/pickup/orders`；`GET /biz/pickup/overview`；`GET /biz/pickup/picking`；`GET /biz/pickup/verify/search`	`BizPickupController`（控制器）→ `PickupService`	`ord_store_order`	`biz:verify`；`biz:receive`	已实现
+GS-24	3	店员	核销：要能管这张单所属的门店，并且在那家店有核销权限	GN-O93	订单域	核销取货码或服务凭据	GO-O09	`POST /biz/pickup/verify`；`POST /biz/pickup/verify/batch`；`POST /mp/group-buy/{groupNo}/verify`	`PickupService#verify`（`PickupServiceImpl#mayVerify`、`#complete`）	`ord_store_order`	`biz:verify`	已实现
+GS-24	4	系统	记核销记录，订单完成	GN-O94	订单域	记核销记录	GO-O21	无	`PickupServiceImpl#log`	`ful_verify_log`	无	已实现
 GS-24	5	系统	把「已核销」交给行业，让行业开始执行（缺：核销之后交给行业的交接点）	缺								
 GS-24	6	行业服务	按交付要求安排人与资源，执行服务	外：行业								
 GS-25	1	店员	录预订：商品、数量、约定的取货时间	GN-O104	订单域	预订：先订货、付订金，货到后付尾款取货	GO-O09	无	无	无	无	未实现
@@ -239,7 +239,7 @@ GS-27	6	收银员	刷卡那笔：预建终端退款，到终端上执行	GN-O116
 GS-27	6	收银员	刷卡那笔：预建终端退款，到终端上执行	GN-O117	订单域	终端退款推进：预建成功、结果不明、终端执行中	GO-O23	`GET /biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}`（读，带回查）	`StoreTerminalRefundService#get`、`#reconcile`	`ord_terminal_refund`	无注解	已实现
 GS-27	6	收银员	刷卡那笔：预建终端退款，到终端上执行	GN-O118	订单域	终端退款了结：成功、失败、过期	GO-O23	无	`StoreTerminalRefundService#succeeded`、`#reconcile`	`ord_terminal_refund`	无	已实现
 GS-27	7	系统	每笔落帐后重算已退；没退完记部分退款，订单状态不变	GN-O119	订单域	退款落帐，重算已退	GO-O09	无	`StoreOrderSettlementService#recordOrderRefund`、`#recordTerminalRefund`、`#recordCollectionRefund`	`ord_store_order`、`ord_item`	无	已实现
-GS-27	8	系统	全部退完：订单转已退款，库存如数归还，发退款事件	GN-O120	订单域	退完：转已退款并归还库存	GO-O09	无	`StoreOrderSettlementService#closeRefund`；归还经 `StockPort#restoreSale`；退券经 `CounterQuoteCoupons#release`	`ord_store_order`	无	已实现
+GS-27	8	系统	全部退完：订单转已退款，库存如数归还，发退款事件	GN-O120	订单域	退完：转已退款并归还库存	GO-O09	无	`StoreOrderSettlementService#closeRefund`；归还经 `StockPort#restoreSale`；退券与活动名额经 `StoreOrderBenefitReturnConsumer`（`CouponPort#release`、`PosActivityPort#cancel`）	`ord_store_order`	无	已实现
 GS-27	9	系统	按退款事件作废或折让发票；退款小票按同一事件出	外：发票								
 GS-28	1	收银员	找到订单，看每一行	GN-O83	订单域	商家侧查订单：列表、计数、金额合计、详情、待办（只读）	GO-O09	`GET /biz/order`；`GET /biz/order/summary`；`GET /biz/order/money-summary`；`GET /biz/order/worklist`；`GET /biz/order/{subOrderNo}`；`GET /biz/order/{subOrderNo}/full`；`GET /biz/store-orders/{storeOrderNo}`	`MerchantOrderService#list`、`#full`、`#detail`、`#worklist`；`MoneySummaryService`；`StoreOrderService#get`	`ord_store_order`、`ord_item`、`ord_payment`、`ord_terminal_payment`、`ord_status_log`	`biz:order:view`；`mch:pay:statement`	已实现
 GS-28	2	收银员	预览：每行还能退几件	GN-O110	订单域	预览柜台退款（只读）	GO-O22	`POST /biz/store-orders/refunds/preview`；`POST /internal/trade/order-refunds/preview`；`POST /internal/trade/order-refunds/items`	`StoreOrderRefundService#preview`；`IndustryOrderRefundPort#preview`、`#items`	`ord_store_order`、`ord_item`、`ord_payment`、`ord_refund_obligation`	无注解（方法里按退款、现金退款两个权限判）	已实现
@@ -259,7 +259,7 @@ GS-29	4	系统	售后单进到退款，建退款执行并推进	GN-O148	订单�
 GS-29	5	系统	调支付服务原路退款	外：支付								
 GS-29	6	系统	退款成功，售后单转已退款，发售后已退事件	GN-O135	订单域	售后退款成功	GO-O24	无	`AfterSaleServiceImpl#doRefund`（`:945`、`:1011`）	`ord_after_sale`	无	已实现
 GS-29	7	系统	订单落帐：重算已退；全部退完的转已退款并归还库存	GN-O119	订单域	退款落帐，重算已退	GO-O09	无	`StoreOrderSettlementService#recordOrderRefund`、`#recordTerminalRefund`、`#recordCollectionRefund`	`ord_store_order`、`ord_item`	无	已实现
-GS-29	7	系统	订单落帐：重算已退；全部退完的转已退款并归还库存	GN-O120	订单域	退完：转已退款并归还库存	GO-O09	无	`StoreOrderSettlementService#closeRefund`；归还经 `StockPort#restoreSale`；退券经 `CounterQuoteCoupons#release`	`ord_store_order`	无	已实现
+GS-29	7	系统	订单落帐：重算已退；全部退完的转已退款并归还库存	GN-O120	订单域	退完：转已退款并归还库存	GO-O09	无	`StoreOrderSettlementService#closeRefund`；归还经 `StockPort#restoreSale`；退券与活动名额经 `StoreOrderBenefitReturnConsumer`（`CouponPort#release`、`PosActivityPort#cancel`）	`ord_store_order`	无	已实现
 GS-30	1	顾客	申请退货退款，写原因	GN-O122	订单域	顾客申请售后（只退款、退货退款）	GO-O24	`POST /mp/order/{orderNo}/after-sale`；`GET /mp/after-sale/reasons`（只读）	`AfterSaleService#apply`、`#applyForBuyer`	`ord_after_sale`、`ord_after_sale_item`	无注解	已实现
 GS-30	2	店员	同意，售后单转待寄回	GN-O126	订单域	商家同意	GO-O24	`POST /biz/after-sale/{afterSaleNo}/approve`	`AfterSaleService#approve`	`ord_after_sale`	`biz:aftersale`	已实现
 GS-30	3	顾客	把货寄回，填快递公司与单号	GN-O131	订单域	顾客寄回	GO-O24	`POST /mp/after-sale/{afterSaleNo}/ship`	`AfterSaleService#shipBack`	`ord_after_sale`	无注解	已实现
@@ -269,7 +269,7 @@ GS-30	6	系统	建退款执行，原路退款	GN-O147	订单域	建退款执行	
 GS-30	6	系统	建退款执行，原路退款	GN-O148	订单域	退款执行推进到了结	GO-O25	无	`RefundExecutionServiceImpl`（方法未核）	`ord_refund_execution`	无	未核
 GS-30	7	系统	退款成功，售后单转已退款	GN-O135	订单域	售后退款成功	GO-O24	无	`AfterSaleServiceImpl#doRefund`（`:945`、`:1011`）	`ord_after_sale`	无	已实现
 GS-30	8	系统	订单落帐：重算已退；全部退完的转已退款	GN-O119	订单域	退款落帐，重算已退	GO-O09	无	`StoreOrderSettlementService#recordOrderRefund`、`#recordTerminalRefund`、`#recordCollectionRefund`	`ord_store_order`、`ord_item`	无	已实现
-GS-30	8	系统	订单落帐：重算已退；全部退完的转已退款	GN-O120	订单域	退完：转已退款并归还库存	GO-O09	无	`StoreOrderSettlementService#closeRefund`；归还经 `StockPort#restoreSale`；退券经 `CounterQuoteCoupons#release`	`ord_store_order`	无	已实现
+GS-30	8	系统	订单落帐：重算已退；全部退完的转已退款	GN-O120	订单域	退完：转已退款并归还库存	GO-O09	无	`StoreOrderSettlementService#closeRefund`；归还经 `StockPort#restoreSale`；退券与活动名额经 `StoreOrderBenefitReturnConsumer`（`CouponPort#release`、`PosActivityPort#cancel`）	`ord_store_order`	无	已实现
 GS-31	1	收银员	找到原订单	GN-O83	订单域	商家侧查订单：列表、计数、金额合计、详情、待办（只读）	GO-O09	`GET /biz/order`；`GET /biz/order/summary`；`GET /biz/order/money-summary`；`GET /biz/order/worklist`；`GET /biz/order/{subOrderNo}`；`GET /biz/order/{subOrderNo}/full`；`GET /biz/store-orders/{storeOrderNo}`	`MerchantOrderService#list`、`#full`、`#detail`、`#worklist`；`MoneySummaryService`；`StoreOrderService#get`	`ord_store_order`、`ord_item`、`ord_payment`、`ord_terminal_payment`、`ord_status_log`	`biz:order:view`；`mch:pay:statement`	已实现
 GS-31	2	收银员	选要换掉的商品行，收回原商品	GN-O149	订单域	换货	GO-O24	无	无	无	无	未实现
 GS-31	3	收银员	在在售清单里选新商品	GN-P75	商品域	取收银的在售清单（只读）	GO-P16	`GET /biz/register/products`	`MerchantGoodsListService#list`	`prd_goods`、`prd_sku`、`prd_store_sku`、`prd_catalog_item`	`biz:order:create`	已实现
