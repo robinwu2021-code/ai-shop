@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.AuditMetaObjectHandler;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodIndustryTables;
@@ -13,8 +14,10 @@ import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.CreateTableAreaReq;
 import ai.neargo.shop.food.dto.CreateTableReq;
 import ai.neargo.shop.food.dto.OpenCheckReq;
+import ai.neargo.shop.food.dto.SaveCheckSeatsReq;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
+import ai.neargo.shop.food.dto.TransferCheckReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.ClaimReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.CreateReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.SlotVO;
@@ -34,6 +37,7 @@ import org.springframework.boot.test.context.assertj.AssertableApplicationContex
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -303,6 +307,90 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
+    private TableVersionReq version(String tableNo) {
+        return new TableVersionReq(tableNo, ind.queryForObject(
+                "SELECT version FROM fnb_table WHERE table_no=?", Long.class, tableNo));
+    }
+
+    private long checkVersion(String checkNo) {
+        return trade.queryForObject("SELECT version FROM fnb_check WHERE check_no=?", Long.class, checkNo);
+    }
+
+    private List<String> occupiedTables(String checkNo) {
+        return ind.queryForList("SELECT table_no FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL"
+                + " AND deleted=0", String.class, checkNo);
+    }
+
+    /** 换台：账单能不能动在交易库问，占台在行业库挪；重放答回原操作。 */
+    @Test
+    void transferringMovesTheIndustryOccupancyAndBumpsTheTradeCheck() {
+        runner().run(c -> {
+            var s = store(c);
+            var t1 = s.table("T1");
+            var t2 = s.table("T2");
+            var check = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "open").check();
+            var req = new TransferCheckReq(check.version(), "换到窗边", null, List.of(t2.tableNo()),
+                    List.of(version(t1.tableNo()), version(t2.tableNo())));
+            var done = s.checks().transferCheck("E", "A", check.checkNo(), "actor", req, "transfer");
+            assertThat(done.operation().status()).isEqualTo("SUCCEEDED");
+            assertThat(occupiedTables(check.checkNo())).containsExactly(t2.tableNo());
+            assertThat(checkVersion(check.checkNo())).isEqualTo(check.version() + 1);
+            assertThat(s.checks().transferCheck("E", "A", check.checkNo(), "actor", req, "transfer")).isEqualTo(done);
+        });
+    }
+
+    /** 改人数、部分清台也在行业事务里先问账单能不能动。 */
+    @Test
+    void reseatingAndPartialClearingAskTheTradeCheckFirst() {
+        runner().run(c -> {
+            var s = store(c);
+            var t1 = s.table("T1");
+            var t2 = s.table("T2");
+            var check = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "open").check();
+            var seated = s.checks().saveSeats("E", "A", check.checkNo(), "actor",
+                    new SaveCheckSeatsReq(check.version(), 3, List.of(), "加人"), "seats").check();
+            assertThat(seated.partySize()).isEqualTo(3);
+            s.checks().combineTables("E", "A", check.checkNo(), "actor",
+                    new CombineTablesReq(seated.version(), List.of(version(t2.tableNo())), "并台"), "combine");
+            var occupancy = ind.queryForList("SELECT occupancy_no FROM fnb_table_occupancy WHERE check_no=?"
+                    + " AND table_no=? AND ended_at IS NULL", String.class, check.checkNo(), t2.tableNo());
+            s.checks().clearCheck("E", "A", check.checkNo(), "actor",
+                    new ClearCheckReq(checkVersion(check.checkNo()), "撤一桌", null, occupancy), "clear");
+            assertThat(occupiedTables(check.checkNo())).containsExactly(t1.tableNo());
+            assertThat(trade.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class,
+                    check.checkNo())).isEqualTo("OPEN");
+        });
+    }
+
+    /** 账单被冻结时，三种桌台改动都拒绝，且行业库、交易库都不留痕迹。 */
+    @Test
+    void frozenTradeCheckRefusesEveryTableChange() {
+        runner().run(c -> {
+            var s = store(c);
+            var t1 = s.table("T1");
+            var t2 = s.table("T2");
+            var check = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "open").check();
+            freeze(check.checkNo());
+            DiningSessionTest.code(() -> s.checks().transferCheck("E", "A", check.checkNo(), "actor",
+                    new TransferCheckReq(check.version(), "换台", null, List.of(t2.tableNo()),
+                            List.of(version(t1.tableNo()), version(t2.tableNo()))), "transfer"), ErrorCode.CONFLICT);
+            DiningSessionTest.code(() -> s.checks().combineTables("E", "A", check.checkNo(), "actor",
+                    new CombineTablesReq(check.version(), List.of(version(t2.tableNo())), "并台"), "combine"), ErrorCode.CONFLICT);
+            DiningSessionTest.code(() -> s.checks().saveSeats("E", "A", check.checkNo(), "actor",
+                    new SaveCheckSeatsReq(check.version(), 3, List.of(), "加人"), "seats"), ErrorCode.CONFLICT);
+            assertThat(occupiedTables(check.checkNo())).containsExactly(t1.tableNo());
+            assertThat(checkVersion(check.checkNo())).isEqualTo(check.version());
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_table_operation", Long.class)).isZero();
+        });
+    }
+
+    private void freeze(String checkNo) {
+        trade.update("INSERT INTO fnb_check_freeze(entity_no,created_at,created_by,updated_at,updated_by,store_no,"
+                + "freeze_no,check_no,active_check_no,source_hash,status,reason)"
+                + " VALUES('E',NOW(3),'actor',NOW(3),'actor','A','FREEZE',?,?,REPEAT('0',64),'ACTIVE','结帐')",
+                checkNo, checkNo);
+    }
+
     private SlotVO slot(AssertableApplicationContext c, TransactionTemplate tradeTx) {
         return tradeTx.execute(t -> c.getBean(ServiceSlotService.class).create("E", "A", "actor",
                 new CreateReq(Instant.parse("2099-01-01T12:00:00Z"), Instant.parse("2099-01-01T13:00:00Z"),
@@ -528,7 +616,9 @@ class FoodCrossDomainDatabaseTest {
                 + " AND table_name=?", Long.class, schema, table) > 0;
     }
 
+    /** 声明式事务与应用一样开着：少了它，守卫的 MANDATORY 不生效，跨库用错事务的地方测不出来。 */
     @Configuration(proxyBeanMethods = false)
+    @EnableTransactionManagement(proxyTargetClass = true)
     @Import({PrimaryPersistenceConfiguration.class, ModuleDataSourceRegistrar.class})
     static class PrimaryWithModuleHandles {
         /** 平台发件箱在主库（与应用一致），餐饮事件照常入箱。 */
