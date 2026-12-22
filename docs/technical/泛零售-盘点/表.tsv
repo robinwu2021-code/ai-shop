@@ -62,7 +62,7 @@
 订单域	ord_invoice_request	OrdInvoiceRequest	shop-core	trade.entity	21	实体字段（含基类）	无	无	无	7		表名是开票；方案 §2 发票只到「提出申请、记下事实」
 订单域	ord_item	OrdItem；OrdItem	shop-core；shop-store-mybatis	trade.entity；store.entity	47	现行设计 DDL	05-n_trade.sql	无	有	134	订单行	
 订单域	ord_item_component	OrdItemComponent	shop-store-mybatis	store.entity	19	现行设计 DDL	05-n_trade.sql	无	有	0	订单行组成	
-订单域	ord_legacy_coupon_checkout	OrdLegacyCouponCheckout	shop-core	trade.entitlement.entity	26	实体字段（含基类）	无	无	无	18		实体在 trade.entitlement 包（权益、券、卡的使用）；方案 §2 会员与营销只画边界
+订单域	ord_legacy_coupon_checkout	—	—	—		只在接口触达表里出现，没有结构来源	无	无	无	18		
 订单域	ord_manual_price_adjustment	OrdManualPriceAdjustment	shop-core	trade.entity	30	实体字段（含基类）	无	无	无	0		
 订单域	ord_manual_price_policy	OrdManualPricePolicy	shop-core	trade.entity	18	实体字段（含基类）	无	无	无	0		计价与改价的配置；方案 §3.1 把定价列在商品域能力组，表前缀是 ord_
 订单域	ord_manual_service_admission	OrdManualServiceAdmission	shop-core	trade.entity	47	实体字段（含基类）	无	无	无	14		到店单与执行；方案 §2 行业执行环节经端口接入，是否在内待定
@@ -121,7 +121,6 @@
 （未归）	lgs_waybill	LgsWaybill；FulShipment	logistics；shop-core	logistics.entity；fulfillment.entity	74	现行设计 DDL	12-n_service.sql	无	无	31	运单	表前缀是 lgs_，不是 prd_ / ord_；实体在 fulfillment.entity、logistics.entity 包
 （未归）	lgs_waybill_node	LgsWaybillNode；FulShipmentTrace	logistics；shop-core	logistics.entity；fulfillment.entity	15	现行设计 DDL	12-n_service.sql	无	无	25	运单轨迹	表前缀是 lgs_，不是 prd_ / ord_；实体在 fulfillment.entity、logistics.entity 包
 （未归）	mbr_favorite	PrdGoodsFavorite	shop-core	product.favorite.entity	13	现行设计 DDL	07-n_member.sql	无	有	3	收藏	表前缀是 mbr_，不是 prd_ / ord_；实体在 product.favorite.entity 包
-（未归）	pmt_migration_return	PmtMigrationReturn	shop-core	trade.entity	17	实体字段（含基类）	无	无	无	0		表前缀是 pmt_，不是 prd_ / ord_；实体在 trade.entity 包
 （未归）	rfq_quote	RfqQuote	shop-store-mybatis	store.entity	18	现行设计 DDL	05-n_trade.sql	无	有	2	报价回复	表前缀是 rfq_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包
 （未归）	rfq_request	RfqRequest	shop-store-mybatis	store.entity	22	现行设计 DDL	05-n_trade.sql	无	有	2	求购	表前缀是 rfq_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包
 （未归）	rfq_request_interest	RfqRequestInterest	shop-store-mybatis	store.entity	11	现行设计 DDL	05-n_trade.sql	无	有	0	求购的关注	表前缀是 rfq_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包

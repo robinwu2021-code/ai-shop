@@ -2,6 +2,8 @@ package ai.neargo.shop.beauty.booking.policy;
 
 import ai.neargo.shop.beauty.booking.BeautyBooking.Capacity;
 import ai.neargo.shop.beauty.booking.BeautyBooking.Fact;
+import ai.neargo.shop.beauty.booking.entity.RsvBooking;
+import ai.neargo.shop.beauty.booking.entity.RsvBookingUnit;
 import ai.neargo.shop.beauty.booking.entity.RsvResourceBucket;
 import ai.neargo.shop.beauty.booking.mapper.SegmentUsageRow;
 import ai.neargo.shop.beauty.booking.mapper.UnitUsageRow;
@@ -74,7 +76,7 @@ public final class CapacityProjection {
                 long used = Math.addExact(booking.total() - booking.credit(), use.total());
                 if (bucket != null) {
                     bucket.verify(resource, booking, use);
-                    if ("CLOSED".equals(bucket.status())) {
+                    if (RsvResourceBucket.CLOSED.equals(bucket.status())) {
                         used = Math.max(used, resource.capacity());
                     }
                 }
@@ -156,8 +158,8 @@ public final class CapacityProjection {
                     || !Objects.equals(bucket.end(), unit.endAt()) || unit.bookingStatus() == null || unit.qty() <= 0) {
                 throw unavailable();
             }
-            if ("RELEASED".equals(unit.status()) || "CONSUMED".equals(unit.status())) {
-                if (released != "RELEASED".equals(unit.status()) || consumed != "CONSUMED".equals(unit.status())) {
+            if (RsvBookingUnit.RELEASED.equals(unit.status()) || RsvBookingUnit.CONSUMED.equals(unit.status())) {
+                if (released != RsvBookingUnit.RELEASED.equals(unit.status()) || consumed != RsvBookingUnit.CONSUMED.equals(unit.status())) {
                     throw unavailable();
                 }
                 continue;
@@ -165,9 +167,9 @@ public final class CapacityProjection {
             if (released || consumed) {
                 throw unavailable();
             }
-            boolean held = "HELD".equals(unit.status()) && "HELD".equals(unit.bookingStatus());
-            boolean confirmed = "CONFIRMED".equals(unit.status())
-                    && ("CONFIRMED".equals(unit.bookingStatus()) || "IN_USE".equals(unit.bookingStatus()));
+            boolean held = RsvBookingUnit.HELD.equals(unit.status()) && RsvBooking.HELD.equals(unit.bookingStatus());
+            boolean confirmed = RsvBookingUnit.CONFIRMED.equals(unit.status())
+                    && (RsvBooking.CONFIRMED.equals(unit.bookingStatus()) || RsvBooking.IN_USE.equals(unit.bookingStatus()));
             if (!held && !confirmed) {
                 throw unavailable();
             }
@@ -190,8 +192,8 @@ public final class CapacityProjection {
             var cleaning = row.cleaningFrom();
             var cleaned = row.cleaningCompletedAt();
             if (row.qty() <= 0 || start == null || row.expectedEndAt() == null
-                    || (!"IN_USE".equals(status) && !"FINISHED".equals(status))
-                    || (end == null && (!"IN_USE".equals(status) || cleaning != null))
+                    || (!RsvBooking.IN_USE.equals(status) && !RsvBooking.FINISHED.equals(status))
+                    || (end == null && (!RsvBooking.IN_USE.equals(status) || cleaning != null))
                     || (end != null && end.isBefore(start))
                     || (cleaning != null && cleaning.isBefore(end))
                     || (cleaned != null && (cleaning == null || cleaned.isBefore(cleaning)))) {
@@ -217,7 +219,7 @@ public final class CapacityProjection {
         void verify(Fact fact, Reserved reserved, Usage use) {
             if (capacity != fact.capacity() || reserved.held() != held || reserved.confirmed() != confirmed
                     || occupied < 0 || occupied > use.occupied() || cleaning < 0 || cleaning > use.cleaning()
-                    || (!"OPEN".equals(status) && !"CLOSED".equals(status))) {
+                    || (!RsvResourceBucket.OPEN.equals(status) && !RsvResourceBucket.CLOSED.equals(status))) {
                 throw unavailable();
             }
         }

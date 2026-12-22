@@ -108,7 +108,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
         }
         var sub = unscoped(() -> requireOrder(scope, cmd.storeOrderNo(), false));
-        // 餐饮按菜退：定计划时就占住份数；到店服务单钱退成了才记份数（ServiceLineRefunds）
+        // 餐饮按菜退：定计划时就占住份数；零售门店单、到店服务单钱退成了才记份数（ServiceLineRefunds）
         boolean claimed = industryLines && !StoreOrderGate.lineRefundable(sub);
         String executionNo = StoreOrderRefundMapper.PREFIX + hash(scope.entityNo(), scope.storeNo(),
                 sub.getStoreOrderNo(), key).substring(0, 29).toUpperCase(java.util.Locale.ROOT);

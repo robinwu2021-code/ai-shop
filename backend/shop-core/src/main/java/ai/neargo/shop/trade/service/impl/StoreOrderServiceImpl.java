@@ -887,8 +887,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         }));
         // 单取消成了才退券，放在交易事务之后：先退券而取消没成，就成了「单还能付、券已回到顾客手里」。
         // 退回幂等；这一步没做成，再取消一次（已取消的单走到这里）会补上
-        if (unscoped(() -> counterQuotes.selectCount(counterQuote(scope).eq("retained_ref", order.getStoreOrderNo())
-                .gt("coupon_discount_minor", 0))) > 0) posCoupons.release(order.getStoreOrderNo());
+        CounterQuoteCoupons.release(counterQuotes, posCoupons, order);
         return get(scope, storeOrderNo);
     }
 

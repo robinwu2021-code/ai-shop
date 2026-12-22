@@ -1,6 +1,6 @@
 # TDD-会员消费接付清与退款事件
 
-状态：已实现（未提交，未部署） · 2026-12-22
+状态：已实现（未部署） · 2026-12-22
 
 依据：[会员营销任务清单](会员营销-任务清单.md) 接口-02、代码-01；[需求清单](../requirements/会员营销-需求清单.md) A02、M02；
 用户 12-22「开工」。
@@ -107,5 +107,4 @@
 
 - `.81` 用的是每个消费者单独投递（`SHOP_OUTBOX_PLATFORM_MODE=unified`），会员失败只重试会员自己。默认的旧模式里，
   同一事件的消费者共用一次投递，一个失败会带着别的一起重试；会员这边按单号防重，不会多计。
-- 合并 v2 时，v2 新增的退券（`StoreOrderSettlementServiceImpl#returnCoupon`）和第三批的 `StoreOrderBenefitReturnConsumer` 做同一件事，
-  两边都幂等，但要定留哪一个。
+- 12-22 合并 v2 时，v2 新增的退券和第三批的 `StoreOrderBenefitReturnConsumer` 做同一件事，留了后者：失败会重投，活动名额一起退。

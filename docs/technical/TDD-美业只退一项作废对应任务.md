@@ -80,6 +80,7 @@
 | AC7 | `refundingOneLineVoidsOnlyItsTask` 里同一通知发两次 | ✅ |
 | AC8 | `storePricedServiceOrderIsRefundedByLineToo` | ✅ 改前失败 |
 | AC9 | `pickedServicesAreRefundedByLine`、`linesThatDoNotMatchTheOrderFallBackToAmount` | ✅ |
+| 任务 1.36 | `recoveryVoidsTheLineWhoseNoticeCameBeforeItsQuantity`、`recoveryFinishesTheWorkOrderWhenTheRefundNoticeIsLost` | ✅ 改前失败 |
 
 改了两条旧用例：`refundedLineDoesNotBlockTheOthers`、`finishingARefundedTaskStillClosesTheOrder` 原来是先退掉再开工，现在开不了工，改成做着的时候被退掉。
 
@@ -95,9 +96,7 @@
 **已知限制**
 
 - 预约线上付、到店前退掉一项：到店开单才作废，在那之前那一项的时段还占着。
-- 刷卡机的退款结果推送，抢在退款尝试号记上之前到时，零售晚一步才记份数，那时不再发退款通知。退掉的那一项开不了工，但时段要等下一次开工、完工或到店才放出。
-- 以前付出去的钱刚好抵掉这几份时，零售只记份数、不发退款通知。美业要等下一次开工、完工或到店才作废。
-- 退款通知丢了、其余又都做完的门店现价单，没有定时任务来查。前台对那一项点一次开工就会作废并收尾。
+- 退款结果抢在零售记份数之前到、或者通知丢了：恢复任务每 5 分钟复查一次还没开工的项目，退掉的作废、时段放出（`StoreSaleCheckout#recheckPaid`，12-22 补）。在这几分钟里那一项开不了工，但时段还占着。工单开出超过 3 天的不再复查，等开工、完工时查。
 - 零售暂时查不到时，已付的照常开工，不拦。
 - 做着的时候被退掉的那一项不动，归任务 2.20。
 

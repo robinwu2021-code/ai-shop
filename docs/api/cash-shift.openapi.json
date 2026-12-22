@@ -1,0 +1,519 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "收银班次、钱箱、日结",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-班次钱箱日结上服务端.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。"
+  },
+  "paths": {
+    "/biz/cash-shift/open": {
+      "post": {
+        "summary": "开班；同一本机班次号重发返回原班",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "X-Device-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "收银机编号"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceShiftId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "openingMinor": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "maximum": 99999999999
+                  },
+                  "openedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "deviceShiftId",
+                  "openingMinor"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ShiftView{shiftNo,status,businessDate,deviceNo,cashierNo,currency,openedAt,closedAt,closedBy,openingMinor,payInMinor,payOutMinor,cashSaleMinor,cashRefundMinor,expectedMinor,countedMinor,varianceMinor,varianceReason,lateCashMinor}"
+          }
+        }
+      }
+    },
+    "/biz/cash-shift/close": {
+      "post": {
+        "summary": "交班",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "shiftNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "countedMinor": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "maximum": 99999999999
+                  },
+                  "pieces": {
+                    "type": "object",
+                    "maxProperties": 30,
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 0,
+                      "maximum": 99999
+                    },
+                    "description": "面额 → 张数"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "closedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "shiftNo",
+                  "countedMinor"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ShiftView{shiftNo,status,businessDate,deviceNo,cashierNo,currency,openedAt,closedAt,closedBy,openingMinor,payInMinor,payOutMinor,cashSaleMinor,cashRefundMinor,expectedMinor,countedMinor,varianceMinor,varianceReason,lateCashMinor}"
+          }
+        }
+      }
+    },
+    "/biz/cash-shift/current": {
+      "get": {
+        "summary": "本人当班中的班；没有时 data 为空",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ShiftView{shiftNo,status,businessDate,deviceNo,cashierNo,currency,openedAt,closedAt,closedBy,openingMinor,payInMinor,payOutMinor,cashSaleMinor,cashRefundMinor,expectedMinor,countedMinor,varianceMinor,varianceReason,lateCashMinor}"
+          }
+        }
+      }
+    },
+    "/biz/cash-shift/get": {
+      "get": {
+        "summary": "按班次号查",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "shiftNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ShiftView{shiftNo,status,businessDate,deviceNo,cashierNo,currency,openedAt,closedAt,closedBy,openingMinor,payInMinor,payOutMinor,cashSaleMinor,cashRefundMinor,expectedMinor,countedMinor,varianceMinor,varianceReason,lateCashMinor}"
+          }
+        }
+      }
+    },
+    "/biz/cash-shift/list": {
+      "get": {
+        "summary": "某营业日的班次；不传日期为门店今天",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "businessDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ShiftView[]"
+          }
+        }
+      }
+    },
+    "/biz/cash-entry/create": {
+      "post": {
+        "summary": "钱箱存入 / 取出",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "shiftNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "PAY_IN",
+                      "PAY_OUT"
+                    ]
+                  },
+                  "amountMinor": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1,
+                    "maximum": 99999999999
+                  },
+                  "reasonCode": {
+                    "type": "string",
+                    "enum": [
+                      "CHANGE_FUND",
+                      "OWNER_DEPOSIT",
+                      "BANK_DEPOSIT",
+                      "EXPENSE",
+                      "WITHDRAW",
+                      "OTHER"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "deviceEntryId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "occurredAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "amountMinor",
+                  "reasonCode",
+                  "deviceEntryId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "EntryView{entryNo,shiftNo,kind,amountMinor,currency,reasonCode,note,operatorNo,occurredAt}"
+          }
+        }
+      }
+    },
+    "/biz/cash-entry/list": {
+      "get": {
+        "summary": "某班的钱箱出入记录",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "shiftNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "EntryView[]：EntryView{entryNo,shiftNo,kind,amountMinor,currency,reasonCode,note,operatorNo,occurredAt}"
+          }
+        }
+      }
+    },
+    "/biz/cash-count/create": {
+      "post": {
+        "summary": "班中点钞：只留记录，不动账",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "shiftNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "countedMinor": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "maximum": 99999999999
+                  },
+                  "pieces": {
+                    "type": "object",
+                    "maxProperties": 30,
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 0,
+                      "maximum": 99999
+                    },
+                    "description": "面额 → 张数"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "countedMinor"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "CountView{countNo,shiftNo,purpose,expectedMinor,countedMinor,varianceMinor,pieces,reason,countedBy,countedAt}"
+          }
+        }
+      }
+    },
+    "/biz/day-close/create": {
+      "post": {
+        "summary": "日结；还有没交的班回 80203，已日结返回同一张",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "businessDate": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "businessDate"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "DayView{businessDate,status,closeNo,currency,shiftCount,openShiftCount,openingMinor,cashSaleMinor,cashRefundMinor,payInMinor,payOutMinor,expectedMinor,countedMinor,varianceMinor,lateCashMinor,unassignedCashMinor,lateAfterCloseMinor,closedBy,closedAt,shifts}"
+          }
+        }
+      }
+    },
+    "/biz/day-close/get": {
+      "get": {
+        "summary": "某营业日：没结为预览，结了为日结单；不传日期为门店今天",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "businessDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DayView{businessDate,status,closeNo,currency,shiftCount,openShiftCount,openingMinor,cashSaleMinor,cashRefundMinor,payInMinor,payOutMinor,expectedMinor,countedMinor,varianceMinor,lateCashMinor,unassignedCashMinor,lateAfterCloseMinor,closedBy,closedAt,shifts}"
+          }
+        }
+      }
+    },
+    "/biz/day-close/list": {
+      "get": {
+        "summary": "已结的日结单，不带班次明细；不传日期为最近 30 天",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DayView[]"
+          }
+        }
+      }
+    }
+  }
+}

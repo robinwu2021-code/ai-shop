@@ -99,7 +99,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     }
 
     private static boolean finished(BtyServiceStep step) {
-        return BtyServiceStep.DONE.equals(step.getStatus()) || "SKIPPED".equals(step.getStatus());
+        return BtyServiceStep.DONE.equals(step.getStatus()) || BtyServiceStep.SKIPPED.equals(step.getStatus());
     }
 
     @Override

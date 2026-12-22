@@ -1,0 +1,263 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "收银端小票",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-零售小票并入打印任务.md §2.7。仅 shop.print.enabled=true 时装配。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。"
+  },
+  "paths": {
+    "/biz/print/ticket/list": {
+      "get": {
+        "summary": "按业务单号查小票",
+        "x-permission": "biz:print:read",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "sourceNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "scene",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "TicketVO[]：TicketVO{scene,sourceType,factNo,occurredAt,requestNo,requestStatus,blockCode,jobs[]}"
+          }
+        }
+      }
+    },
+    "/biz/print/ticket/print": {
+      "post": {
+        "summary": "要一张小票",
+        "x-permission": "biz:print:submit",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sourceNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "scene": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "factNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  }
+                },
+                "required": [
+                  "sourceNo",
+                  "scene"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "TicketVO{scene,sourceType,factNo,occurredAt,requestNo,requestStatus,blockCode,jobs[]}"
+          }
+        }
+      }
+    },
+    "/biz/print/ticket/reprint": {
+      "post": {
+        "summary": "补打",
+        "x-permission": "biz:print:reprint",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sourceNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "scene": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "factNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "printerNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  }
+                },
+                "required": [
+                  "sourceNo",
+                  "scene",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "TicketVO{scene,sourceType,factNo,occurredAt,requestNo,requestStatus,blockCode,jobs[]}"
+          }
+        }
+      }
+    },
+    "/biz/print/ticket/local/report": {
+      "post": {
+        "summary": "回报本机兜底打印",
+        "x-permission": "biz:print:submit",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sourceNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "scene": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "factNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "localKey": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "deviceId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "INITIAL",
+                      "REPRINT"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "OFFLINE",
+                      "CLAIM_TIMEOUT",
+                      "NO_JOB",
+                      "PRINTER_FAULT"
+                    ]
+                  },
+                  "printedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "printerName": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "reprintReason": {
+                    "type": "string",
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "sourceNo",
+                  "scene",
+                  "localKey",
+                  "deviceId",
+                  "kind",
+                  "reason",
+                  "printedAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "LocalPrintReportVO{outcome,jobNo}"
+          }
+        }
+      }
+    }
+  }
+}

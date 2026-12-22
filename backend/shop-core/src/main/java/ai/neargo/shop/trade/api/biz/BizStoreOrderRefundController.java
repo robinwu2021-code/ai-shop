@@ -95,7 +95,7 @@ public class BizStoreOrderRefundController {
                 ctx.can(BizPerms.CASH_REFUND), ctx.can(BizPerms.PAY_REFUND));
     }
 
-    /** {@code lines} 只收到店服务的行业先付单；零售单按商品退走售后 */
+    /** {@code lines} 给了就按行退（零售门店单、到店服务的行业单），金额由后端按行算；同时给 {@code amountMinor} 须与它一致 */
     public record RefundBody(
             @NotBlank @Size(max = 64) String storeOrderNo,
             @Positive Long amountMinor,

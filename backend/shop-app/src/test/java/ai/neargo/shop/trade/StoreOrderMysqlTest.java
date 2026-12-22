@@ -11,7 +11,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -59,6 +62,7 @@ import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.trade.service.impl.StoreOrderBenefitReturnConsumer;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
@@ -199,6 +203,7 @@ class StoreOrderMysqlTest {
     @Autowired SubOrderMapper subOrders;
     @Autowired ai.neargo.shop.trade.service.CounterQuoteService counter;
     @Autowired FakeCoupons coupons;
+    @Autowired tools.jackson.databind.ObjectMapper objectMapper;
 
     @BeforeEach
     void reset() {
@@ -578,6 +583,172 @@ class StoreOrderMysqlTest {
                 view.storeOrderNo(), null);
         assertEquals(rest.refundNo(), latest.refundNo());
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refund(view, null, "C8-CASH-0004"));
+    }
+
+    // ------------------------------------------------------------------ 柜台按商品退（T2.3）
+
+    private long itemId(StoreSaleView view) {
+        return jdbc.queryForObject("SELECT id FROM ord_item WHERE store_order_no=? ORDER BY id LIMIT 1", Long.class,
+                view.storeOrderNo());
+    }
+
+    private ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult refundLines(StoreSaleView view,
+            Long amount, String key, long itemId, int qty) {
+        return refunds.refund(REFUND_SCOPE, new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(
+                view.storeOrderNo(), amount, "客人退货", key, List.of(lineQty(itemId, qty))));
+    }
+
+    private static ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty lineQty(long itemId, int qty) {
+        return new ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty(itemId, qty);
+    }
+
+    /** 行上的已退件数|已退金额 */
+    private String itemRefunded(long itemId) {
+        return jdbc.queryForObject("SELECT CONCAT(refunded_qty,'|',refunded_minor) FROM ord_item WHERE id=?",
+                String.class, itemId);
+    }
+
+    private List<String> restores() {
+        synchronized (stock.calls) {
+            return stock.calls.stream().filter(c -> c.startsWith("restore:")).toList();
+        }
+    }
+
+    private List<Integer> refundableQty(StoreSaleView view) {
+        return refunds.preview(REFUND_SCOPE, view.storeOrderNo(), null).lines().stream()
+                .map(ai.neargo.shop.trade.service.StoreOrderRefundService.RefundableLine::refundableQty).toList();
+    }
+
+    /** T2.3 AC1–AC3：金额按行的实付分摊算，退成的那几件归还库存；分三次退与一次退完合计相同，库存合计只还一遍 */
+    @Test
+    void t23LineRefundTakesTheLinesShareRestoresThoseUnitsAndTheRestCanFollow() {
+        var view = create(MANAGER, "POS-T23-LINES", "K-T23-LINES", List.of(sku("SKU-A", 3, 2500)),
+                List.of(new AdjustmentCmd("DISCOUNT", "整單折扣", -500)), null);
+        pay(view, 7000);
+        long item = itemId(view);
+        assertEquals(List.of(3), refundableQty(view));
+        var asked = refunds.preview(REFUND_SCOPE, view.storeOrderNo(), null, List.of(lineQty(item, 1)));
+        assertEquals(List.of("CASH|2300"), asked.legs().stream().map(l -> l.route() + "|" + l.amountMinor()).toList());
+
+        var first = refundLines(view, null, "T23-LINES-0001", item, 1);
+        assertEquals(2300, first.amountMinor(), "7000 分 3 件，台币取到元");
+        assertEquals("COMPLETED|2300", orderState(view));
+        assertEquals("1|2300", itemRefunded(item));
+        assertEquals(List.of("restore:SRF" + first.refundNo() + ":SKU-A*1@S1"), restores(), "只还退成的这一件");
+        assertTrue(refundLines(view, null, "T23-LINES-0001", item, 1).replayed());
+        assertEquals("1|2300", itemRefunded(item), "重放不多退");
+        assertEquals(1, restores().size(), "重放不多还");
+
+        // 同时给金额：须与按行算的一致
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, 2500L, "T23-LINES-0002", item, 1));
+        var second = refundLines(view, 2300L, "T23-LINES-0002", item, 1);
+        assertEquals("COMPLETED|4600", orderState(view));
+        assertEquals("2|4600", itemRefunded(item));
+        assertEquals(List.of(1), refundableQty(view));
+
+        // 剩下的全退：退剩余可退全额，取整的零头一并退掉
+        var last = refundLines(view, null, "T23-LINES-0003", item, 1);
+        assertEquals(2400, last.amountMinor());
+        assertEquals("REFUNDED|7000", orderState(view));
+        assertEquals("3|7000", itemRefunded(item));
+        assertEquals(List.of("restore:SRF" + first.refundNo() + ":SKU-A*1@S1",
+                "restore:SRF" + second.refundNo() + ":SKU-A*1@S1", "restore:SRF" + last.refundNo() + ":SKU-A*1@S1"),
+                restores(), "三件各还一次，整单退完不再重复还");
+    }
+
+    /** T2.3 AC3：按行退过一件，剩下的按金额退完，整单归还只还剩下的那一件 */
+    @Test
+    void t23RefundingTheRestByAmountAfterALineRefundRestoresOnlyWhatIsLeft() {
+        var view = create(CLERK, "POS-T23-MIX", "K-T23-MIX", List.of(sku("SKU-A", 2, 2500)), List.of(), null);
+        pay(view, 5000);
+        var first = refundLines(view, null, "T23-MIX-0001", itemId(view), 1);
+        assertEquals(2500, first.amountMinor());
+        var rest = refund(view, null, "T23-MIX-0002");
+        assertEquals(2500, rest.amountMinor());
+        assertEquals("REFUNDED|5000", orderState(view));
+        assertEquals(List.of("restore:SRF" + first.refundNo() + ":SKU-A*1@S1",
+                "restore:SRF" + view.storeOrderNo() + ":SKU-A*1@S1"), restores());
+    }
+
+    /** T2.3 AC4：行不属于这张单、同一行给两次、件数不对、金额对不上、没付清，都拒绝且不留痕 */
+    @Test
+    void t23LineRefundRefusesBadLinesAndQuantities() {
+        var view = create(CLERK, "POS-T23-BAD", "K-T23-BAD", List.of(sku("SKU-A", 2, 2500)), List.of(), null);
+        pay(view, 5000);
+        var other = sale("POS-T23-OTHER");
+        pay(other, 1000);
+        long item = itemId(view);
+        assertCode(ErrorCode.BAD_REQUEST, () -> refundLines(view, null, "T23-BAD-0001", itemId(other), 1));
+        assertCode(ErrorCode.BAD_REQUEST, () -> refundLines(view, null, "T23-BAD-0002", item, 0));
+        assertCode(ErrorCode.BAD_REQUEST, () -> refunds.refund(REFUND_SCOPE,
+                new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(view.storeOrderNo(), null, "客人退货",
+                        "T23-BAD-0003", List.of(lineQty(item, 1), lineQty(item, 1)))));
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, null, "T23-BAD-0004", item, 3));
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, 2000L, "T23-BAD-0005", item, 1));
+        var unpaid = create(CLERK, "POS-T23-UNPAID", "K-T23-UNPAID", List.of(sku("SKU-A", 1, 2500)), List.of(), null);
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID,
+                () -> refundLines(unpaid, null, "T23-BAD-0006", itemId(unpaid), 1));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_refund_obligation WHERE store_order_no='" + view.storeOrderNo() + "'"));
+        assertEquals("COMPLETED|0", orderState(view));
+        assertEquals("0|0", itemRefunded(item));
+        assertTrue(restores().isEmpty(), restores().toString());
+
+        // 退过一件之后，再要两件超过剩余
+        refundLines(view, null, "T23-BAD-0007", item, 1);
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, null, "T23-BAD-0008", item, 2));
+        assertEquals("1|2500", itemRefunded(item));
+    }
+
+    /** T2.3 AC6：刷卡的那一笔到终端退成之前，件数不记、库存不还；在途的件数占着 */
+    @Test
+    void t23LineRefundOnACardPaymentCountsAndRestoresOnlyWhenTheTerminalRefundSucceeds() {
+        var view = create(CLERK, "POS-T23-CARD", "K-T23-CARD", List.of(sku("SKU-A", 2, 2500)), List.of(), null);
+        var a = charge(view, "TP-T23-CARD", null);
+        terminalPay.pay(a.attemptNo(), 5000);
+        assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-T23-CARD"));
+        long item = itemId(view);
+
+        var r = refundLines(view, null, "T23-CARD-0001", item, 1);
+        assertEquals("TERMINAL_REQUIRED", r.legs().getFirst().outcome());
+        assertEquals("0|0", itemRefunded(item));
+        assertTrue(restores().isEmpty(), restores().toString());
+        assertEquals(List.of(1), refundableQty(view), "在途的一件占着");
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, null, "T23-CARD-0002", item, 2));
+
+        String no = jdbc.queryForObject("SELECT refund_no FROM ord_terminal_refund WHERE refund_attempt_no=?",
+                String.class, r.legs().getFirst().refundNo());
+        terminalPay.refund(a.attemptNo(), "PARTIALLY_REFUNDED", 2500L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + no + "|1",
+                refundFacts(terminal.get(TILL, view.storeOrderNo(), a.attemptNo(), false), no, 2500, 2500)));
+        assertEquals("CARD|SUCCEEDED", legState(r.refundNo()));
+        assertEquals("1|2500", itemRefunded(item));
+        assertEquals(List.of("restore:SRF" + r.refundNo() + ":SKU-A*1@S1"), restores());
+    }
+
+    /** §23.3 遗留、T2.3 AC7 / AC8：按报价建、用了券的单，部分退不退券；整单退完券退回，能再用 */
+    @Test
+    void t23QuotedOrderGivesTheCouponBackOnlyWhenTheWholeOrderIsRefunded() {
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        coupons.amounts.put("CP-RF", 200L);
+        var order = quotedOrder(counter.create(CLERK, quoteCmd("POS-CP-RF", "M1", "NONE", "CP-RF", quoteSku("SKU-A", 2))),
+                "K-CP-RF");
+        assertEquals(4800, order.totalMinor());
+        pay(order, 4800);
+        assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-RF"));
+
+        assertEquals(2400, refundLines(order, null, "CP-RF-0001", itemId(order), 1).amountMinor(), "每件退的是摊掉券之后的实付");
+        deliverRefunds(order);
+        assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-RF"), "部分退不退券");
+        verify(activities, never()).cancel(order.storeOrderNo());
+
+        refund(order, null, "CP-RF-0002");
+        assertEquals("REFUNDED|4800", orderState(order));
+        deliverRefunds(order);
+        assertFalse(coupons.usedBy.containsKey("CP-RF"), "整单退完券退回");
+        verify(activities, atLeastOnce()).cancel(order.storeOrderNo());
+        var again = quotedOrder(counter.create(CLERK, quoteCmd("POS-CP-RF2", "M1", "NONE", "CP-RF", quoteSku("SKU-A", 1))),
+                "K-CP-RF2");
+        assertEquals(again.storeOrderNo(), coupons.usedBy.get("CP-RF"), "退回的券能再用");
     }
 
     /** 订单改造 C8：现金 + 扫码混合，倒序先退扫码（原路退，结果走事件 / 回查）再退现金；未付的单不能退 */
@@ -1583,6 +1754,14 @@ class StoreOrderMysqlTest {
         assertTrue(json(orderPaid(quick)).path("userNo").isNull(), "柜台单不给买家发「凭取货码自提」");
         pay(normal, 2500);
         assertTrue(storeEvent(normal, "STORE_ORDER_PAID").path("userNo").isNull(), "散客");
+    }
+
+    /** 把这张单的门店退款事件逐条交给退券、退名额的消费者：线上由发件箱投递，这里没起发件箱 */
+    private void deliverRefunds(StoreSaleView view) {
+        var consumer = new StoreOrderBenefitReturnConsumer(subOrders, activities, coupons, (key, def) -> def, objectMapper);
+        jdbc.queryForList("SELECT event_no, payload FROM sys_outbox WHERE event_type='STORE_ORDER_REFUNDED' AND aggregate_id=?"
+                + " ORDER BY id", view.storeOrderNo()).forEach(row -> consumer.consumePayload(String.valueOf(row.get("event_no")),
+                view.storeOrderNo(), String.valueOf(row.get("payload"))));
     }
 
     private static tools.jackson.databind.JsonNode json(SysOutbox event) {

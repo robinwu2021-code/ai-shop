@@ -43,7 +43,7 @@ public final class ReceptionReassignment {
                 db.json.writeValueAsString(assignments), db.json.writeValueAsString(startAt));
         var prior = appointmentPreparations.find(entity, store, "RECEPTION_CHANGE", key, hash);
         if (prior != null) { return appointments.advance(prior.operationNo()); }
-        AppointmentPersistence.require(root.getVersion() == revision && "ARRIVED".equals(root.getStatus()));
+        AppointmentPersistence.require(root.getVersion() == revision && BtyAppointment.ARRIVED.equals(root.getStatus()));
         var replacement = appointments.replacementForReception(root);
         var prepared = workOrders.fromAppointment(root);
         List<AppointmentAssignmentReq> existing = new ArrayList<>();
