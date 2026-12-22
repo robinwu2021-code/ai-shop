@@ -1013,11 +1013,6 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
         return new Split(booked.appointmentNo(), opened, first, bound, second, other);
     }
 
-    /** 各时段桶里还约着的份数合计。 */
-    int reserved() {
-        return count("SELECT COALESCE(SUM(held_qty+confirmed_qty),0) FROM rsv_resource_bucket");
-    }
-
     /** 第一项已完工、第二项还没开工时整单退款：作废第二项的同时工单收尾，能关单；重复的退款事件不再动它。 */
     @Test
     void refundAfterTheRestIsDoneFinishesTheWorkOrder() {

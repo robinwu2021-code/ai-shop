@@ -362,6 +362,31 @@ class PricedCheckoutIT extends StoreSaleFixture {
         });
     }
 
+    /** 绑不上、零售一时不让取消的试算单：取消成功之后，改过的工单还能再试算、再送审。 */
+    @Test
+    void pricedOrderCancelledLaterYieldsTheWorkOrderVersion() {
+        business().run(context -> {
+            pricedRetail.enabled = true;
+            var root = open(context, 2, "OPEN");
+            pricedRetail.loseResponse = true;
+            var pending = submitAll(context, root, "SALE");
+            pricedRetail.loseResponse = false;
+            String gone = root.taskNos().getLast();
+            sql.update("UPDATE bty_service_task SET voided_qty=qty, status='VOIDED' WHERE task_no=?", gone);
+            refuseCancel = true;
+            observedBefore(Duration.ofMinutes(1));
+            runRecoveryJob(context);
+            assertThat(state(pending)).isEqualTo(TradeState.CANCELLING);
+
+            refuseCancel = false;
+            observedBefore(Duration.ofMinutes(1));
+            runRecoveryJob(context);
+            assertThat(state(pending)).isEqualTo(TradeState.CANCELLED);
+            var again = resubmit(context, root.workOrderNo(), "SALE-2", List.of(root.taskNos().getFirst()));
+            assertThat(again.storeOrder().storeOrderNo()).isEqualTo("SO2");
+        });
+    }
+
     @Test
     void orderThatCannotBeBoundIsCancelled() {
         business().run(context -> {

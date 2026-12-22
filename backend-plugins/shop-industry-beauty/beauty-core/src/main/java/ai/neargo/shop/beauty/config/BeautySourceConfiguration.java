@@ -19,6 +19,7 @@ import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.PricedCheckout;
 import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
+import ai.neargo.shop.beauty.service.impl.TradeExceptionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.TaskTradeAdmission;
 import ai.neargo.shop.beauty.service.impl.WorkOrderBillServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
@@ -211,7 +212,7 @@ public class BeautySourceConfiguration {
     @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
     JobDeclaration beautyStoreSaleRecoveryDeclaration() {
         return new JobDeclaration("beauty-store-sale-recovery", "美业门店订单送审恢复",
-                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新、补记没记完的履约", "beauty-core",
+                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新、补记没记完的履约、补上漏掉的退款并收尾", "beauty-core",
                 "*/30 * * * * *", true, 120, 120, true, false);
     }
 
@@ -238,6 +239,17 @@ public class BeautySourceConfiguration {
                 clock,
                 storeSaleCheckout,
                 pricedCheckout);
+    }
+
+    /** 收退款异常待办（TDD-美业收退款异常待办）。 */
+    @Bean
+    TradeExceptionServiceImpl tradeExceptionServiceImpl(
+            AppointmentPersistence db,
+            ServiceSubmissionAccess access,
+            BeautyMappers.ServiceSubmissionMapper submissions,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new TradeExceptionServiceImpl(db, access, submissions, storeOrders, clock);
     }
 
     @Bean

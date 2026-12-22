@@ -1093,7 +1093,8 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
 
         /**
          * 恢复任务复查已付的送审行：工单还在做、观察时刻早于 {@code observedBefore}，并且——预约线上付的还没绑到工单上；
-         * 或者工单在 {@code openedSince} 之后开的、绑着还没开工的任务（可能已被退掉）。最早观察的先来，时刻一律 UTC。
+         * 或者工单在 {@code openedSince} 之后开的、绑着还没开工的任务（可能已被退掉）。预约线上付、还没到店的，观察时刻早于
+         * {@code upcomingBefore}（可能已整单退掉）。最早观察的先来，时刻一律 UTC。
          */
         @Select(
                 """
@@ -1116,6 +1117,15 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                     AND q.submission_no=b.submission_no AND q.work_order_no=w.work_order_no
                   WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.deleted=0 AND w.scope_frozen=0
                     AND w.created_at>=#{openedSince} AND w.status IN (${@ai.neargo.shop.beauty.entity.BtyWorkOrder@WORKING_SQL})
+                  UNION
+                  SELECT u.id FROM bty_service_submission u
+                  JOIN bty_appointment a ON a.tenant_no=u.tenant_no AND a.entity_no=u.entity_no
+                    AND a.appointment_no=u.appointment_no AND a.deleted=0
+                    AND a.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}'
+                  WHERE u.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND u.deleted=0 AND u.work_order_no IS NULL
+                    AND u.action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}'
+                    AND u.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
+                    AND u.trade_observed_at &lt;= #{upcomingBefore}
                 ) due ON due.id=s.id
                 WHERE s.deleted=0 AND s.trade_observed_at &lt;= #{observedBefore}
                 AND s.action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
@@ -1127,6 +1137,124 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
         List<BtyServiceSubmission> selectPaidRecheckDue(
                 @Param("observedBefore") LocalDateTime observedBefore,
                 @Param("openedSince") LocalDateTime openedSince,
+                @Param("upcomingBefore") LocalDateTime upcomingBefore,
+                @Param("limit") int limit);
+
+        /**
+         * 退了款没收尾的送审行（TDD-美业收退款异常待办 规则 2），恢复任务与待办列表共用：还没到店就全额退、预约却还留着（没有
+         * 新的有效预约单）；或者绑着的任务已作废，但工单还开着又没有没做完的任务，或作废的那项还占着没过去的时段。
+         *
+         * @param entityNo 为空 = 全部主体（恢复任务）；有值时 {@code storeNo} 也要给
+         * @param observedBefore 为空 = 不论什么时候看过
+         * @param now UTC
+         */
+        @Select(
+                """
+                <script>
+                SELECT s.* FROM bty_service_submission s JOIN (
+                  SELECT p.id FROM bty_service_submission p
+                  JOIN bty_appointment a ON a.tenant_no=p.tenant_no AND a.entity_no=p.entity_no
+                    AND a.appointment_no=p.appointment_no AND a.deleted=0
+                    AND a.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}'
+                  WHERE p.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND p.deleted=0 AND p.work_order_no IS NULL
+                    <if test="entityNo != null">AND p.entity_no=#{entityNo} AND p.store_no=#{storeNo}</if>
+                    AND p.action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}'
+                    AND p.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@REFUNDED}'
+                    AND NOT EXISTS (SELECT 1 FROM bty_service_submission n WHERE n.tenant_no=p.tenant_no
+                      AND n.entity_no=p.entity_no AND n.appointment_no=p.appointment_no AND n.deleted=0
+                      AND n.trade_state IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@ACTIVE_SQL}))
+                  UNION
+                  SELECT q.id FROM bty_service_task t
+                  JOIN bty_trade_binding b ON b.tenant_no=t.tenant_no AND b.entity_no=t.entity_no
+                    AND b.task_no=t.task_no AND b.binding_revision=t.binding_revision AND b.deleted=0
+                  JOIN bty_service_submission q ON q.tenant_no=b.tenant_no AND q.entity_no=b.entity_no
+                    AND q.submission_no=b.submission_no AND q.deleted=0
+                    AND q.trade_state IN ('${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}',
+                      '${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@REFUNDED}')
+                  JOIN bty_work_order w ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no
+                    AND w.work_order_no=t.work_order_no AND w.deleted=0
+                  LEFT JOIN bty_appointment a ON a.tenant_no=w.tenant_no AND a.entity_no=w.entity_no
+                    AND a.appointment_no=w.appointment_no AND a.deleted=0
+                  WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.deleted=0
+                    <if test="entityNo != null">AND t.entity_no=#{entityNo} AND w.store_no=#{storeNo}</if>
+                    AND t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}'
+                    AND ((w.status IN (${@ai.neargo.shop.beauty.entity.BtyWorkOrder@WORKING_SQL})
+                      AND NOT EXISTS (SELECT 1 FROM bty_service_task o WHERE o.tenant_no=w.tenant_no
+                        AND o.entity_no=w.entity_no AND o.work_order_no=w.work_order_no AND o.deleted=0
+                        AND o.status NOT IN ('${@ai.neargo.shop.beauty.entity.BtyServiceTask@DONE}',
+                          '${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}')))
+                      OR EXISTS (SELECT 1 FROM rsv_booking_unit u WHERE u.tenant_no=a.tenant_no AND u.entity_no=a.entity_no
+                        AND u.hold_no=a.hold_no AND u.deleted=0 AND u.released_at IS NULL AND u.consumed_at IS NULL
+                        AND u.end_at &gt; #{now} AND u.source_line_ref LIKE CONCAT(t.appointment_item_no, ':%')))
+                ) due ON due.id=s.id
+                <if test="observedBefore != null">WHERE s.trade_observed_at &lt;= #{observedBefore}</if>
+                ORDER BY s.trade_observed_at, s.id
+                LIMIT <choose><when test="limit &gt; 0 and limit &lt;= 100">#{limit}</when><otherwise>0</otherwise></choose>
+                </script>
+                """)
+        List<BtyServiceSubmission> selectRefundUnsettled(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("observedBefore") LocalDateTime observedBefore,
+                @Param("now") LocalDateTime now,
+                @Param("limit") int limit);
+
+        /** 还占着的时段（UTC）。 */
+        record HeldSlot(String appointmentNo, LocalDateTime startAt, LocalDateTime endAt) {}
+
+        /**
+         * {@link #selectRefundUnsettled} 查出的那一行还占着哪段时间：还没到店的看整张预约，到店的只看作废的那几项；没占着时
+         * 起止为空，没有预约时整行为空。
+         *
+         * @param now UTC
+         */
+        @Select(
+                """
+                SELECT a.appointment_no, MIN(u.start_at) AS start_at, MAX(u.end_at) AS end_at
+                FROM bty_service_submission s
+                LEFT JOIN bty_work_order w ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no
+                  AND w.work_order_no=s.work_order_no AND w.deleted=0
+                JOIN bty_appointment a ON a.tenant_no=s.tenant_no AND a.entity_no=s.entity_no
+                  AND a.appointment_no=COALESCE(w.appointment_no,s.appointment_no) AND a.deleted=0
+                LEFT JOIN rsv_booking_unit u ON u.tenant_no=a.tenant_no AND u.entity_no=a.entity_no AND u.hold_no=a.hold_no
+                  AND u.deleted=0 AND u.released_at IS NULL AND u.consumed_at IS NULL AND u.end_at > #{now}
+                  AND (s.work_order_no IS NULL OR EXISTS (SELECT 1 FROM bty_service_task t
+                    WHERE t.tenant_no=s.tenant_no AND t.entity_no=s.entity_no AND t.work_order_no=s.work_order_no
+                    AND t.deleted=0 AND t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}'
+                    AND u.source_line_ref LIKE CONCAT(t.appointment_item_no, ':%')))
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo}
+                  AND s.submission_no=#{submissionNo} AND s.deleted=0
+                GROUP BY a.appointment_no
+                """)
+        HeldSlot selectHeldSlot(
+                @Param("entityNo") String entityNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("now") LocalDateTime now);
+
+        /**
+         * 收了款没用上的送审行（TDD-美业收退款异常待办 规则 1）：已付，那张门店订单一项服务都没绑上过，并且是柜台送审的、
+         * 已挂到工单上的，或预约已取消的。还没到店、刚开单等着补绑的不算；付过又爽约的也不算（店里可能按规则不退）。新的在前。
+         */
+        @Select(
+                """
+                SELECT s.* FROM bty_service_submission s
+                LEFT JOIN bty_appointment a ON a.tenant_no=s.tenant_no AND a.entity_no=s.entity_no
+                  AND a.appointment_no=s.appointment_no AND a.deleted=0
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo}
+                  AND s.store_no=#{storeNo} AND s.deleted=0
+                  AND s.action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                  AND s.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
+                  AND (s.work_order_no IS NOT NULL
+                    OR a.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@CANCELLED}')
+                  AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b WHERE b.tenant_no=s.tenant_no
+                    AND b.entity_no=s.entity_no
+                    AND b.source_kind='${@ai.neargo.shop.beauty.entity.BtyTradeBinding@SOURCE_STORE_ORDER}'
+                    AND b.source_no=s.store_order_no AND b.deleted=0)
+                ORDER BY s.id DESC LIMIT #{limit}
+                """)
+        List<BtyServiceSubmission> selectPaidUnused(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
                 @Param("limit") int limit);
 
         /** 预约线上付送审行里仍有效的那一行（交易进度在 {@code TradeState.ACTIVE}）；一个预约最多一行。 */

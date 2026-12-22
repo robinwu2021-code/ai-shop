@@ -54,7 +54,7 @@ public class BtyServiceSubmission extends BaseEntity {
         public static final String REJECTED = "REJECTED";
         /** 零售已建单、未付清。 */
         public static final String AWAITING_PAYMENT = "AWAITING_PAYMENT";
-        /** 要取消，但零售那边收款尝试进行中，恢复任务下一轮再取消。 */
+        /** 要取消，但零售这次没让取消（收款尝试进行中），恢复任务下一轮再取消；绑不上的未付单也走这里。 */
         public static final String CANCELLING = "CANCELLING";
         /** 已付清。 */
         public static final String PAID = "PAID";
@@ -73,8 +73,8 @@ public class BtyServiceSubmission extends BaseEntity {
 
         /** 只前进：每个进度能去哪些进度。同值不算前进（观察值刷新用单独的更新）。 */
         private static final Map<String, Set<String>> FORWARD = Map.of(
-                PLACING, Set.of(UNKNOWN, REJECTED, AWAITING_PAYMENT, PAID, CANCELLED),
-                UNKNOWN, Set.of(REJECTED, AWAITING_PAYMENT, PAID, CANCELLED),
+                PLACING, Set.of(UNKNOWN, REJECTED, AWAITING_PAYMENT, CANCELLING, PAID, CANCELLED),
+                UNKNOWN, Set.of(REJECTED, AWAITING_PAYMENT, CANCELLING, PAID, CANCELLED),
                 AWAITING_PAYMENT, Set.of(CANCELLING, PAID, CANCELLED),
                 CANCELLING, Set.of(PAID, CANCELLED),
                 PAID, Set.of(REFUNDED),

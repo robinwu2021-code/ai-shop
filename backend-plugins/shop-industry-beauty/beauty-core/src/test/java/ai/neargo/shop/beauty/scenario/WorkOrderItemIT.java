@@ -303,10 +303,6 @@ class WorkOrderItemIT extends StoreSaleFixture {
                 new CancelWorkOrderReq(workOrderRevision(opened), List.of(taskNos), "不做了"), key);
     }
 
-    private int reserved() {
-        return count("SELECT COALESCE(SUM(held_qty+confirmed_qty),0) FROM rsv_resource_bucket");
-    }
-
     private List<String> unitStatuses(String task) {
         return sql.queryForList("SELECT DISTINCT u.status FROM rsv_booking_unit u JOIN bty_service_task t"
                 + " ON u.source_line_ref LIKE CONCAT(t.appointment_item_no, ':%') WHERE t.task_no=?", String.class,
