@@ -201,7 +201,6 @@
 ① GET /biz/stored-value/settlement-bill/payment-resolutions
 ① GET /biz/stored-value/settlement-bill/payments
 ① GET /biz/stores/mine
-① GET /biz/unified-activities
 ① GET /biz/x/beauty/appointments
 ① GET /biz/x/beauty/reports/scheduling
 ① GET /biz/x/beauty/service-definitions
@@ -685,7 +684,6 @@
 ① POST /biz/stored-value/settlement-bill/reconciliation-confirmations
 ① POST /biz/stored-value/settlement-payment/receipt-confirmations
 ① POST /biz/stored-value/settlement-payment/voids
-① POST /biz/unified-activities
 ① POST /biz/x/beauty/appointment/cancellations
 ① POST /biz/x/beauty/appointment/changes
 ① POST /biz/x/beauty/appointment/changes/previews
@@ -1018,8 +1016,6 @@
 ② GET /biz/store-order
 ② GET /biz/store-sales-catalog
 ② GET /biz/store-spec-dims
-② GET /biz/unified-activities
-② GET /biz/unified-activity
 ② GET /biz/x/food/bottle-custody/detail
 ② GET /biz/x/food/store/menus/detail
 ② GET /common/master-data
@@ -1453,7 +1449,6 @@
 ② POST /biz/stored-value/settlement-bill/reconciliation-confirmations
 ② POST /biz/stored-value/settlement-payment/receipt-confirmations
 ② POST /biz/stored-value/settlement-payment/voids
-② POST /biz/unified-activities
 ② POST /biz/upload/image
 ② POST /biz/x/beauty/appointment/cancellations
 ② POST /biz/x/beauty/appointment/changes

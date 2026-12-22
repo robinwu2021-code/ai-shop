@@ -764,10 +764,11 @@ K01	PUT	/biz/activities/{activityNo}/status	PUT	/biz/activity/status	POST	/biz/a
 K01	PUT	/biz/activities/{activityNo}/status	PUT	/biz/activity/status	POST	/biz/unified-activity/status/update	方法②	是	BizVersionedActivityController#status	是
 K01	POST	/biz/activity-conflicts	POST	/biz/activity-conflicts	POST	/biz/activity/conflict/check	①②	是	BizActivityController#conflicts	是
 K01	GET	/biz/activity-presets	GET	/biz/activity-presets	GET	/biz/activity-preset/list	①②	是	BizActivityPresetController#activities	
-K01	GET	/biz/unified-activities	GET	/biz/unified-activities	GET	/biz/unified-activity/list	①②	是	BizVersionedActivityController#find	
-K01	POST	/biz/unified-activities	POST	/biz/unified-activities	POST	/biz/unified-activity/update	①②	是	BizVersionedActivityController#saveDraft	
-K01	GET	/biz/unified-activity	GET	/biz/unified-activity	GET	/biz/unified-activity/get	②	是	BizVersionedActivityController#get	
+K01	GET	/biz/unified-activity/list	GET	/biz/unified-activity/list	GET	/biz/unified-activity/list			BizVersionedActivityController#find	
+K01	POST	/biz/unified-activity/update	POST	/biz/unified-activity/update	POST	/biz/unified-activity/update			BizVersionedActivityController#saveDraft	
+K01	GET	/biz/unified-activity/get	GET	/biz/unified-activity/get	GET	/biz/unified-activity/get			BizVersionedActivityController#get	
 K01	POST	/biz/unified-activity/status/update	POST	/biz/unified-activity/status/update	POST	/biz/unified-activity/status/update			BizVersionedActivityController#updateStatus	
+K01	POST	/biz/unified-activity/publish	POST	/biz/unified-activity/publish	POST	/biz/unified-activity/publish			BizVersionedActivityController#publishDraft	
 K02	GET	/biz/coupons	GET	/biz/coupons	GET	/biz/coupon/list	①②	是	BizCouponController#coupons	是
 K02	POST	/biz/coupons	POST	/biz/coupons	POST	/biz/coupon/update	①②	是	BizCouponController#save	是
 K02	GET	/biz/coupons/{couponNo}	GET	/biz/coupon	GET	/biz/coupon/get	②	是	BizCouponController#coupon	

@@ -267,9 +267,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/member-settings/update"),
             HostRoute.of("POST", "/biz/notify/(?:setting|sms-phones|email|wecom)/update"),
             HostRoute.of("GET", "/biz/store-orders/(?:refund|split-plan)"),
-            HostRoute.of("GET,POST", "/biz/unified-activities"),
-            HostRoute.of("GET", "/biz/unified-activity"),
-            HostRoute.of("POST", "/biz/unified-activity/status/update"));
+            HostRoute.of("GET", "/biz/unified-activity/(?:list|get)"),
+            HostRoute.of("POST", "/biz/unified-activity/(?:update|status/update|publish)"));
 
     private ShopStoreMemberRoutes() {
     }

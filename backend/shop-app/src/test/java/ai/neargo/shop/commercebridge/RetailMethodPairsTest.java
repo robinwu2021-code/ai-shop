@@ -124,9 +124,9 @@ class RetailMethodPairsTest {
     }
 
     @Test
-    @DisplayName("★★★ 对照表的每一对，新旧写法都真的有处理方法；一共 41 对")
+    @DisplayName("★★★ 对照表的每一对，新旧写法都真的有处理方法；一共 42 对")
     void every_new_form_is_served() {
-        assertThat(PAIRS).hasSize(41);
+        assertThat(PAIRS).hasSize(42);
         for (Pair p : PAIRS) {
             land(p.oldMethod(), p.oldPath());
             land(p.newMethod(), p.newPath());
@@ -195,7 +195,7 @@ class RetailMethodPairsTest {
             assertThat(sources).as(before.name() + " 的注释要写明替代地址")
                     .contains("@deprecated 用 {@code " + p.newMethod() + " " + p.newPath());
         }
-        // 29 对各有两个处理方法；其余 12 对新旧写法经映射表落到同一个处理方法
-        assertThat(separate).isEqualTo(29);
+        // 30 对各有两个处理方法；其余 12 对新旧写法经映射表落到同一个处理方法
+        assertThat(separate).isEqualTo(30);
     }
 }

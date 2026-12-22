@@ -759,15 +759,16 @@ K01	POST	/biz/activities	POST	/biz/activities	合规	同路径两个处理器	Bi
 K01	POST	/biz/activities	POST	/biz/activities	合规	同路径两个处理器	BizVersionedActivityController#save	是
 K01	GET	/biz/activities/{activityNo}	GET	/biz/activity	固定 URL 已有，控制器未改	同路径两个处理器	BizActivityController#activity	
 K01	GET	/biz/activities/{activityNo}	GET	/biz/activity	固定 URL 已有，控制器未改	同路径两个处理器	BizVersionedActivityController#detail	
-K01	POST	/biz/activities/{activityNo}/publish	POST	/biz/activity/publish	固定 URL 已有，控制器未改		BizVersionedActivityController#publish	
+K01	POST	/biz/activities/{activityNo}/publish	POST	/biz/activity/publish	旧路径待删（新路径已有处理器）		BizVersionedActivityController#publish	
 K01	PUT	/biz/activities/{activityNo}/status	PUT	/biz/activity/status	固定 URL 已有，方法仍是 PUT	同路径两个处理器	BizActivityController#setStatus	是
 K01	PUT	/biz/activities/{activityNo}/status	PUT	/biz/activity/status	固定 URL 已有，方法仍是 PUT	同路径两个处理器	BizVersionedActivityController#status	是
 K01	POST	/biz/activity-conflicts	POST	/biz/activity-conflicts	合规		BizActivityController#conflicts	是
 K01	GET	/biz/activity-presets	GET	/biz/activity-presets	合规		BizActivityPresetController#activities	
-K01	GET	/biz/unified-activities	GET	/biz/unified-activities	合规		BizVersionedActivityController#find	
-K01	POST	/biz/unified-activities	POST	/biz/unified-activities	合规		BizVersionedActivityController#saveDraft	
-K01	GET	/biz/unified-activity	GET	/biz/unified-activity	合规		BizVersionedActivityController#get	
+K01	GET	/biz/unified-activity/list	GET	/biz/unified-activity/list	合规		BizVersionedActivityController#find	
+K01	POST	/biz/unified-activity/update	POST	/biz/unified-activity/update	合规		BizVersionedActivityController#saveDraft	
+K01	GET	/biz/unified-activity/get	GET	/biz/unified-activity/get	合规		BizVersionedActivityController#get	
 K01	POST	/biz/unified-activity/status/update	POST	/biz/unified-activity/status/update	合规		BizVersionedActivityController#updateStatus	
+K01	POST	/biz/unified-activity/publish	POST	/biz/unified-activity/publish	合规		BizVersionedActivityController#publishDraft	
 K02	GET	/biz/coupons	GET	/biz/coupons	合规		BizCouponController#coupons	是
 K02	POST	/biz/coupons	POST	/biz/coupons	合规		BizCouponController#save	是
 K02	GET	/biz/coupons/{couponNo}	GET	/biz/coupon	固定 URL 已有，控制器未改		BizCouponController#coupon	
