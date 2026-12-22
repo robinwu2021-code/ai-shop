@@ -97,9 +97,9 @@ class ApiActionGuardTest {
     }
 
     @Test
-    void sixteenDecisionsMatchLegacy() {
+    void everyDecisionMatchesLegacy() {
         assertThat(jdbc.queryForObject("select count(*) from sys_api_action_rule", Integer.class)).isEqualTo(4);
-        for (Set<String> grants : List.of(Set.<String>of(), Set.of(BizPerms.CASH_RECEIVE),
+        for (Set<String> grants : List.of(Set.<String>of(), Set.of(BizPerms.PAY_COLLECT), Set.of(BizPerms.CASH_RECEIVE),
                 Set.of(BizPerms.PAY_OFFLINE_RECORD), Set.of(BizPerms.CASH_RECEIVE, BizPerms.PAY_OFFLINE_RECORD))) {
             login(grants);
             for (String method : List.of("CASH", "OTHER", "EXTERNAL_POS", "BANK_TRANSFER")) {

@@ -119,6 +119,8 @@ class FoodRolePermissionTest {
         verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN), OK);
         verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN, CHECKOUT), NO_PERMISSION);
         verify("FNB_WAITER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, PUBLISH_POLICY), NO_PERMISSION);
+        // 先付的钱服务员能收刷卡与扫码；现金登记要另一个权限，不给
+        assertThat(seeded("FNB_WAITER")).contains(BizPerms.PAY_COLLECT).doesNotContain(BizPerms.CASH_RECEIVE);
     }
 
     @Test
