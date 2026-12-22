@@ -1,0 +1,91 @@
+# TDD-美业与零售隔离
+
+状态：实施中（2026-12-22 用户定：整理美业与零售的隔离，零售核心功能美业统一调 API；分会话并行，全部完成后合并、统一打包）
+档位：2（删端点、跨插件与宿主交易、跨 Pocket；库表只停用不删）
+关联：[美业-节点清单与流程](美业-节点清单与流程.md) §0、§1（规则出处）· [TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md) · [美业-任务清单](美业-任务清单.md) 1.10、1.11、1.15、1.17、3.1
+创建：2026-12-22 · 基线 ai-shop v2@4e6149512、Pocket main@c5821672 + 三个未合并分支
+
+## 0. 规则
+
+1. **零售的核心功能只有一份，在零售侧。** 商品、价格、试算、订单、收款、退款、履约、库存、会员、发票、打印，美业一律调零售的 API，不自己存、不自己算、不读写对方的表。
+2. **「调 API」在后端指 `shop-base` 的 `spi.*` 接口。** 内嵌部署时进程内调用，独立部署时由 `beauty-channel` 的 `Remote*Port` 走 `/internal`，接口是同一套。端上（Pocket、H5）直接调零售的 HTTP 接口。
+3. **零售不认行业。** `caller`、`sourceSystem` 是调用方传来的数据，零售原样存回。行业差异只准写在 `StoreOrderIndustryPolicy` 一张表，或由行业插件登记的端口提供，不准散写 `"BEAUTY"`、`"FOOD"` 判断。
+4. **回写靠事件，消费者放在美业插件里。** 宿主里不放美业的消费者、任务和端点。
+5. **表只停用不删。** 删表另批、由 root 执行。
+
+## 1. 归属
+
+### 1.1 能力
+
+| 能力 | 归谁 | 美业怎么用 | 现在 |
+|---|---|---|---|
+| 门店营业策略、资源、班表、技能、预约、资源占用 | 美业 | 自己的服务，`n_industry` | 符合 |
+| 到店、接待、工单、任务、步骤、参与人员、关单 | 美业 | 同上 | 符合 |
+| 服务项目建档、门店价、上下架、销售目录 | 零售 | `StoreSalesCatalogPort`、`ServiceCatalogFactsPort`、`ServiceProductFactsPort` | 符合 |
+| 服务定义的发布与事实 | 零售存，美业编 | `ServiceDefinitionPort` | 符合 |
+| 门店订单：建单、取消、读取 | 零售 | `IndustryStoreOrderPort` | 新路符合；旧路还在（§1.2） |
+| 收款：现金、刷卡、出码、付款链接；退款 | 零售 | 端上直接调门店订单接口；付款链接 `StoreOrderCollectionPort` | 新路符合；旧路还在 |
+| 试算、会员价、券、改价、免单 | 零售 | `PricingCheckoutPort` + 美业登记 `PricingSourceFactsPort` | **零售端口锁成餐饮，美业没接** |
+| 记履约（服务已完成） | 零售 | `IndustryFulfillmentPort` | **零售端口锁成餐饮，美业没接** |
+| 库存、耗料 | 零售 / 进销存 | 与餐饮共用 `InventoryReservationPort` | 旧接口 `ExecutionStockRetentionPort` 随旧路停用；新接法待用户定 |
+| 会员、顾客、人员、门店 | 平台 / 会员 | `CustomerIdentityPort`、`GuestRegistrationPort`、`Personnel*Port`、`StoreDirectoryPort` | 符合 |
+| 发票、小票、日报 | 零售 | 跟着门店订单走，美业不另做 | 符合 |
+
+### 1.2 后端代码：已经干净的和还混着的
+
+**已经干净**：美业插件的 SQL 只读写 `bty_*`、`rsv_*`、`ind_*`；宿主没有任何代码读写这些表；餐饮、运营端、H5、Pocket 新分支都不调美业旧结账接口。
+
+**还混着的**（约 1.4 万行，都在宿主）：
+
+| 块 | 位置 | 处理 |
+|---|---|---|
+| 旧结账与准入 | `CheckoutPort`、`ManualServiceAdmissionPort` 及 `CheckoutService*`、`CheckoutPayment*`、`CounterOrder*`、`CounterEconomic*`、`ManualServiceAdmission*`、`OfflineReceipt*` | 退役 |
+| 旧执行授权 | `ServiceExecutionPort`、`…SourcePort`、`…PreparationPort`、`…EvidencePort` 及实现、恢复任务 | 退役 |
+| 旧耗料保留 | `ExecutionStockRetention*`、`ExecutionRetention*`、`ExecutionStockMirror*` | 退役；库存侧对它的守卫一并去掉 |
+| 旧端点 | `/biz/service-orders/*`、`/biz/checkout/*/offline-receipts`、`/mp/checkout/*`、`/internal/trade/checkout*`、`…/manual-service-admission*`、`…/service-execution*` | 删除，连同映射表、权限表与接口清单里的行 |
+| 宿主里的美业消费者 | `BeautyStoreOrderPaidConsumer` | 删除，插件自己消费 |
+| 写死的行业判断 | `IndustryOrderServiceImpl`、`IndustryFulfillmentServiceImpl`、`IndustryOrderAmendmentServiceImpl`、`PricingManualPlanCompiler`、`Pricing*` | 改成「来源系统已登记」 |
+
+### 1.3 Pocket
+
+| 部分 | 归谁 | 现在 |
+|---|---|---|
+| 预约、服务单、服务项目展示、技师排班页 | `feature:beauty` | 符合；只依赖 `core:*`，不依赖别的 feature |
+| 结账收款页、现金、刷卡、出码、退款、订单页 | `feature:sale`、`feature:orders` | 符合；美业把已建好的门店订单交过去收 |
+| 店售商品（`beauty-products`） | 零售商品 | 用专门的快照种类，要核对是否等于零售商品 |
+| 顾客查询 `/biz/members`、人员 `/biz/personnel` | 会员、员工 | 美业自己又写了一套调用 |
+| 技师任务动作 `/biz/x/beauty/work-order/task-*` | 美业 | 写在共用的 `feature:staff` 里 |
+
+## 2. 任务
+
+| # | 任务 | 改哪里 | 依赖 | 状态 |
+|---|---|---|---|---|
+| A | **美业插件只走零售 API**：去掉旧结账、旧准入、旧执行授权、旧耗料保留的调用与 `Remote*`；开工只看零售订单已付；加白名单测试，插件只准用 §1.1 列的零售端口 | `backend-plugins/shop-industry-beauty` | — | 进行中 |
+| B | **宿主退役美业旧交易代码**（§1.2 前五行）；写 ADR；补「宿主不得再出现美业交易代码」的守卫 | `backend/`（不含 C 的文件） | 删端口定义要等 A 合入 | 进行中 |
+| C | **零售行业端口放开**：来源已登记即可用，餐饮行为不变 | `IndustryOrder*`、`IndustryFulfillment*`、`IndustryOrderAmendment*`、`Pricing*` | — | 进行中 |
+| D | **Pocket 隔离**：合三个待合分支；技师任务调用搬回 `feature:beauty`；会员、人员、店售商品改用共用接口；加模块依赖守卫 | `../pocket` | — | 进行中 |
+| E | **美业接零售试算与记履约**：登记 `PricingSourceFactsPort`，完工记履约（任务清单 1.10、1.15） | 美业插件 | A、C 合入 | 等 A、C |
+| F | 合并、整体回归、统一打包（后端含美业插件、运营端、Pocket） | — | A～E | 待做 |
+
+**文件不交叉**：A 只动美业插件，B、C 都动 `shop-core` 交易代码但按上表分文件；共用的 `core-industry-neutral-baseline.txt`、映射表与生成文档各删各的行，由 F 合并时统一重出。
+
+**不在这次范围**：删表；库存耗料新接法；H5 预约页；关单与技师开始/完成（任务清单 1.5、1.6）；旧 V4 柜台单的数据处理。
+
+## 3. 验收
+
+| AC | 内容 | 谁 |
+|---|---|---|
+| AC1 | 美业插件主代码引用的零售端口都在白名单内，由测试守住 | A |
+| AC2 | 宿主主代码里没有美业交易代码；`CoreIndustryNeutralTest` 转绿，基线只剩有理由的条目 | B、C |
+| AC3 | 餐饮、零售、美业现有用例全过（既有失败除外），餐饮行为不变 | A～C |
+| AC4 | 预约到店、现场开单 → 送审建单 → 收款 → 开工 → 完工 → 退款，走新路全通 | A |
+| AC5 | Pocket 各 feature 互不依赖，`feature:staff` 里没有 `/biz/x/beauty` 调用 | D |
+| AC6 | 美业工单能走零售试算与改价，完工后零售侧能看到履约 | E |
+
+## 4. 风险
+
+- **旧单**：退役后，还没结清的 V4 柜台单在美业账单里读不到收款状态。代码可以先合并；**换包之前要在 .61 只读核一次有没有未结旧单**，有就先处理。
+- **回退**：换包后回退到旧包可行，表没有删，新单数据两边都认。
+- **旧版 Pocket**：仍调旧结账接口的版本在换包后不能结账，要与新版 Pocket 一起发。
+
+## 5. 实现记录
