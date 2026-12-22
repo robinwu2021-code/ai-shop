@@ -14,6 +14,7 @@
 - 分层清单与关联键遵循 [整理策略](../../docs/technical/交易开发清单/00-整理策略.md) §3。
 
 用法：python3 backend/scripts/gen-retail-chain.py [--check]
+在工作树里跑：POCKET_DIR=/path/to/pocket python3 backend/scripts/gen-retail-chain.py
 """
 import collections
 import importlib.util
@@ -24,9 +25,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/technical/交易开发清单/70-零售调用链"
-POCKET = (ROOT / ".." / "pocket" / "android").resolve()
+# 在工作树里跑时用 POCKET_DIR 指到 pocket 仓库（同 gen-api-catalog.py）
+POCKET_REPO = Path(os.environ.get("POCKET_DIR") or ROOT / ".." / "pocket").resolve()
+POCKET = POCKET_REPO / "android"
 NAV = POCKET / "app/src/main/kotlin/ai/neargo/pos/handheld/nav/PosNavHost.kt"
-MATRIX = (ROOT / ".." / "pocket" / "docs" / "手持收银机v58页面与套餐功能矩阵-2026-11-25.csv").resolve()
+MATRIX = POCKET_REPO / "docs" / "手持收银机v58页面与套餐功能矩阵-2026-11-25.csv"
 CODES = OUT / "页面编号.tsv"          # 人工维护：模块/Screen → 原型编号、页面名（生成器只读）
 EXCLUDED_MODULES = {"feature/beauty", "feature/dine"}
 MODULE_GROUP = {
@@ -48,6 +51,7 @@ def load(name, file):
 
 
 inv = load("trade_inv", "trade-dev-inventory.py")
+inv.POCKET = str(POCKET)        # 两边读同一份 Pocket 源码
 dbmap = load("api_db_map", "gen-api-db-map.py")
 
 
