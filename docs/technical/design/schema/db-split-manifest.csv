@@ -127,10 +127,10 @@ fnb_business_organization,shop 库,0,餐饮,改归属,抽象,会员营销,会员
 fnb_business_share_plan,shop 库,0,餐饮,改归属,抽象,零售,门店交易库,订单,ord_split_plan,分摊方案：一张到店单怎么分给几个人付,按电商、餐饮、美业的业务抽象复核后采纳
 fnb_capacity_claim,shop 库,0,餐饮,并入,抽象,,,,,mch_booking_unit,预订改用平台资源预约
 fnb_cart_delivery,shop 库,0,餐饮,并入,抽象,,,,,trd_cart,配送信息是购物车的属性
-fnb_cash_count,shop 库,0,餐饮,并入,抽象,,,,,pay_cash_entry,点钞是一条现金收支
-fnb_cash_entry,shop 库,0,餐饮,改归属,抽象,支付,支付库,现金（收款、退款、通知、订阅扣款）,pay_cash_entry,班次内现金收支与点钞,门店营业不是一个独立的域
-fnb_cash_payment_link,shop 库,0,餐饮,并入,抽象,,,,,pay_cash_entry（一笔收款就是一条现金收支）,交班、日结、离线下单改为门店通用能力
-fnb_cash_shift,shop 库,0,餐饮,改归属,抽象,支付,支付库,现金（收款、退款、通知、订阅扣款）,pay_cash_shift,收银班次：谁在哪台终端从何时当班到何时，收款归到他名下；含交班清点,支付两库复核：通用能力用平台的
+fnb_cash_count,shop 库,0,餐饮,改归属,抽象,零售,门店交易库,订单,ord_cash_count,现金清点：班中点钞与交班清点，记应有、实点、差异和面额张数,用户 12-22 定：班次、钱箱、日结的表建在门店交易库（TDD-班次钱箱日结上服务端）；2026-12-22 对齐
+fnb_cash_entry,shop 库,0,餐饮,改归属,抽象,零售,门店交易库,订单,ord_cash_entry,钱箱流水：班次里不是销售的现金进出（备用金、存入、取出、清点长短款）,用户 12-22 定：班次、钱箱、日结的表建在门店交易库（TDD-班次钱箱日结上服务端）；2026-12-22 对齐
+fnb_cash_payment_link,shop 库,0,餐饮,并入,抽象,,,,,ord_payment（现金销售与退款就在订单收款记录里，带班次号 cash_shift_no，不抄到钱箱流水）,用户 12-22 定：班次、钱箱、日结的表建在门店交易库（TDD-班次钱箱日结上服务端）；2026-12-22 对齐
+fnb_cash_shift,shop 库,0,餐饮,改归属,抽象,零售,门店交易库,订单,ord_cash_shift,收银班次：一位收银员在一台收银机上的一段当班，从开班到交班,用户 12-22 定：班次、钱箱、日结的表建在门店交易库（TDD-班次钱箱日结上服务端）；2026-12-22 对齐
 fnb_channel_import_guard,shop 库,0,餐饮,并入,去冗余,,,,,cim_order,门店交易库清理（第二轮：渠道账号与订单、再减 5 张）
 fnb_channel_order_source,shop 库,0,餐饮,并入,去冗余,,,,,cim_order,门店交易库清理（第二轮：渠道账号与订单、再减 5 张）
 fnb_channel_party,shop 库,0,餐饮,并入,去冗余,,,,,一张渠道参与方表（并入 cim_connection）,
@@ -418,7 +418,7 @@ mch_entity,shop 库,751,平台基础,保留,,平台基础,平台基础库,商户
 mch_entity_apply,shop 库,16,平台基础,退役,抽象,,,,,由独立的审核与工单服务承担（含申请内容、审核、通过后的执行编排），本库不建表；业务表只存审核单号,平台基础库主数据设计优化
 mch_entity_community,shop 库,0,平台基础,并入,抽象,,,,,mch_store_service_area（小区是经营范围的一级）,主体覆盖的小区与经营范围项记的是同一件事
 mch_entity_creation_request,shop 库,5,平台基础,并入,去冗余,,,,,独立的审核与工单服务（含通过后的执行编排）,
-mch_entity_plan,shop 库,18,平台商城,保留,,商户域,,主体套餐,mch_entity_plan,商户域保留原表；商城承接交易,
+mch_entity_plan,shop 库,18,平台商城,待确认,,,,,,待确认：原写「商户域保留原表」但没给目标库，设计 DDL 也没有这张。两种可能：留平台基础库作主体档位与额度；或并入平台商城库 sub_account、sub_period。见 01-清单 待确认项,2026-12-22 对齐
 mch_entity_profile_projection,shop 库,6,平台基础,并入,抽象,,,,,mch_entity（支付进件状态与已核准的资料版本）,支付侧审核结果的投影与主体一对一
 mch_fulfillment_channel,shop 库,5,平台基础,保留,,平台基础,平台基础库,商户与门店,mch_store_fulfillment,门店履约方式：这家店开了哪些（自提、配送、快递、堂食、到店服务）及各自的配置,平台基础库主数据设计优化
 mch_login_log,shop 库,430,平台基础,保留,,平台基础,平台基础库,会话与登录,mch_login_log,B 端登录日志,B 端与运营端的认证、角色权限各用一套
@@ -501,7 +501,7 @@ mkt_quote,shop 库,0,会员营销,改归属,去冗余,零售,门店交易库,询
 mkt_quote_revision,shop 库,0,会员营销,并入,抽象,,,,,基础能力库统一审计,报价修改历史是审计
 mkt_request,shop 库,0,会员营销,改归属,去冗余,零售,门店交易库,询价求购,mkt_request,询价求购是交易前环节,
 mkt_request_interest,shop 库,0,会员营销,改归属,去冗余,零售,门店交易库,询价求购,mkt_request_interest,询价求购是交易前环节,
-mkt_store_visit,shop 库,0,会员营销,并入,抽象,,,,,mbr_store_view（到店记录，归因也读它）,第二轮业务复核后采纳
+mkt_store_visit,shop 库,0,会员营销,待确认,抽象,,,,,待确认：原定并入的 mbr_store_view 已在 12-03 取消；去向见 01-清单 待确认项（留会员营销库作访问记录，或归到归因记录）。没定之前不得下线,12-03 会员营销库收敛 R4；2026-12-22 对齐
 mkt_user_coupon,shop 库,0,会员营销,兼容期保留,去冗余,,,,,ent_instance,旧 MKT 来源保留编号与路由；核清别名及历史后再退役
 msg_faq,shop 库,0,平台基础,保留,,平台服务,平台服务库,通知,msg_faq,常见问题,
 notify_channel,shop 库,0,平台基础,保留,,平台服务,平台服务库,通知,notify_channel,,
@@ -609,7 +609,7 @@ ord_status_log,shop 库,6,零售,并入,抽象,,,,,基础能力库统一审计,�
 ord_store_collection,shop 库,0,零售,并入,抽象,,,,,ord_payment,一笔订单收到的一笔款：线上回执、线下记账、门店代收各一张
 ord_store_pricing_config,shop 库,0,零售,并入,抽象,,,,,ord_pricing_definition（范围 = 门店）,计价收敛
 ord_store_pricing_revision,shop 库,0,零售,并入,抽象,,,,,ord_pricing_definition,计价收敛
-ord_sub_order,shop 库,29,零售,保留,,零售,门店交易库,订单,ord_sub_order,,
+ord_sub_order,shop 库,29,零售,保留,,零售,门店交易库,订单,ord_store_order,门店订单主表。目标形态（T7.1）把团购与自提、收货、积分、分润、预约拆到 5 张 ord_store_order_* 扩展表，并去掉 pay_state、progress,2026-12-22 对齐表名并记拆表
 ord_visit_attendee,新建,0,,新建,抽象,零售,门店交易库,订单,ord_visit_attendee,同行人：一张到店单上的每个人，成人或儿童、座位、各自的权益,按电商、餐饮、美业的业务抽象复核后采纳
 pay_admission_policy,新建,0,,新建,抽象,支付商户,支付商户库,进件与主体资料,pay_admission_policy,准入规则：按主体类型定的应缴保证金、单笔与日累计限额、禁售类目；有明确字段，不放在字典属性里；每行一版，带版本号、状态、生效起止，已发生的业务记下用的是哪一版,规则与定义一张表、每行一版
 pay_alert_event,支付库,0,支付,并入,抽象,,,,,平台服务库 risk_event（触发、认领、处置）,支付两库复核：通用能力用平台的
@@ -775,7 +775,7 @@ pay_terminal_execution_slot,支付库,0,支付,并入,去冗余,,,,,pay_channel_
 pay_terminal_execution_task,支付库,0,支付,并入,去冗余,,,,,pay_channel_transaction_context,终端交易执行两套
 pay_terminal_manager_authorization,支付库,0,支付,并入,去冗余,,,,,基础能力库 sys_approval（店长在终端上批准一笔退款，是一次轻量审批）,独立复核后采纳
 pay_terminal_merchant_command,支付库,0,支付,并入,去冗余,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,各对象各建一张指令幂等表
-pay_terminal_operator_session,支付库,0,支付,并入,抽象,,,,,平台基础库 mch_session（按列是登录令牌；谁当班由 pay_cash_shift 承担）,支付两库复核：通用能力用平台的
+pay_terminal_operator_session,支付库,0,支付,并入,抽象,,,,,平台基础库 mch_session（按列是登录令牌；谁当班由 门店交易库 ord_cash_shift 承担）,支付两库复核：通用能力用平台的
 pay_terminal_payment_binding,支付库,0,支付,保留,,支付商户,支付商户库,支付商户、门店与终端,pay_terminal_payment_binding,,
 pay_terminal_product,支付库,0,支付,并入,去冗余,,,,,pay_pos_configuration_profile,终端配置两套
 pay_terminal_retirement_command,支付库,0,支付,并入,去冗余,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,各对象各建一张指令幂等表
@@ -820,7 +820,7 @@ pmt_brand_cost_statement,shop 库,0,会员营销,并入,抽象,,,,,支付库 stl
 pmt_brand_coupon_command,shop 库,0,会员营销,并入,去冗余,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,
 pmt_brand_coupon_source,shop 库,0,会员营销,并入,抽象,,,,,ent_template,品牌券来源是卡券模板的属性
 pmt_brand_marketing_command,shop 库,0,会员营销,并入,去冗余,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,
-pmt_command_dedup,shop 库,1,会员营销,并入,去冗余,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,
+pmt_command_dedup,shop 库,1,会员营销,兼容期保留,去冗余,会员营销,会员营销库,活动,pmt_command_dedup,防重是功能能力，本不该在业务库建表；12-03 用户确认暂留，设计 DDL 里保留这一张，换成统一防重端口后退役,2026-12-22 注明（T7.5）
 pmt_coupon,shop 库,2,会员营销,并入,去冗余,,,,,ent_template（卡券模板版本；适用范围另迁 pmt_activity_scope）,
 pmt_coupon_version,shop 库,,会员营销,并入,抽象,,,,,ent_template,V708 商家自发券的发放时规则版本
 pmt_coupon_issue,shop 库,2,会员营销,并入,去冗余,,,,,ent_issue_batch,
@@ -833,10 +833,10 @@ pmt_migration_return,shop 库,0,会员营销,退役,去冗余,,,,,券迁入卡�
 pmt_migration_source,shop 库,0,会员营销,退役,去冗余,,,,,券迁入卡券的过渡表，迁完退役,
 pmt_pay_coupon_projection,shop 库,0,会员营销,退役,去冗余,,,,,券迁入卡券的过渡表，迁完退役,
 pmt_period,shop 库,0,会员营销,改归属,抽象,零售,门店交易库,社区团购,cmt_period,团购周期：截单时间、提货日,第二轮业务复核后采纳
-pmt_preset_template,shop 库,0,会员营销,保留,,会员营销,会员营销库,活动,pmt_preset_template,,
+pmt_preset_template,shop 库,0,会员营销,退役,抽象,,,,,不建表：预置目录改成随版本发布的种子数据（12-03 定）。R3 待确认：运营若要在线维护，回退为保留在会员营销库,12-03 会员营销库表评审；2026-12-22 对齐
 pmt_recharge_intent,shop 库,0,支付,待确认,储值迁出,,,,,待确认：保留营销侧真实充值意图、档位与许可快照、请求幂等及结果回写，按充值号关联 sv_recharge,营销来源意图与支付实收、入账使用不同事务边界
-pmt_recharge_tier,shop 库,0,支付,待确认,储值迁出,,,,,待确认：活动版本下的精确充值档位，可映射版本化储值额度定义；保留活动、金额唯一约束和可用范围快照,活动档位规则与实收、入账凭证分开
-pmt_sv_approval,shop 库,0,支付,待确认,储值迁出,,,,,待确认：储值活动审批证据由业务申请关联通用审批或审核与工单服务,审批进度和决定不写入卡券模板
+pmt_recharge_tier,shop 库,0,支付,并入,储值迁出,,,,,ent_template（储值类模板的版本行，一档一行）；可用范围放 pmt_activity_scope。保留「活动版本 + 实收金额」唯一,12-03 会员营销库表评审定，不再待确认；2026-12-22 对齐
+pmt_sv_approval,shop 库,0,支付,退役,抽象,,,,,由独立的审核与工单服务承担，本库不建表；储值活动上只存审核单号与审核状态（ent_template.review_no、review_status）,审核用独立服务，业务库不建审批表；2026-12-22（T7.5）
 pmt_sv_release_link,shop 库,0,支付,待确认,储值迁出,,,,,待确认：储值活动发布结果与支付侧发布号映射归充值活动发布流程,保留发布结果及重试对账关联
 pmt_user_coupon,shop 库,0,会员营销,并入,去冗余,,,,,ent_instance,
 prd_category,shop 库,6,零售,保留,,零售,门店交易库,分类与规格,prd_category,,
@@ -972,8 +972,8 @@ rpt_job_watermark,报表库,0,报表,并入,抽象,,,,,rpt_source_checkpoint,位
 rpt_log_daily_dirty,报表库,2,报表,并入,抽象,,,,,rpt_dirty_day,待重算的日子两套
 rpt_log_daily_expectation,报表库,4,报表,保留,,报表,报表库,构建,rpt_daily_expectation,应出的日报：哪一天该出哪份报表、何时就绪、何时截止,报表库整理
 rpt_log_daily_summary,报表库,3,报表,并入,抽象,,,,,rpt_publication_revision,发布版本两套
-rpt_log_event,报表库,156,报表,保留,,报表,报表库,事件摄入,rpt_event,摄入的业务事件：报表计算的原料，归档用分区而不另建表,报表库整理
-rpt_log_event_archive,报表库,0,报表,并入,抽象,,,,,rpt_event（按时间分区归档）,归档是存储方式
+rpt_log_event,报表库,156,报表,退役,抽象,,,,,不建表：事件是公共能力，报表从基础能力库的统一事件（sys_outbox 投递、sys_event_consumed 消费去重）取数，读到哪了记在 rpt_source_checkpoint,库里只存业务数据；2026-12-22（T7.5）
+rpt_log_event_archive,报表库,0,报表,退役,抽象,,,,,不建表：随 rpt_event 一起拿掉，事件归档由公共事件能力负责,库里只存业务数据；2026-12-22（T7.5）
 rpt_log_ingest_watermark,报表库,1,报表,并入,抽象,,,,,rpt_source_checkpoint,位点与水位三张
 rpt_log_source_checkpoint,报表库,2,报表,保留,,报表,报表库,事件摄入,rpt_source_checkpoint,摄入位点：从各业务库读事件读到哪了,报表库整理
 rpt_scope_cursor,报表库,0,报表,保留,,报表,报表库,构建,rpt_scope_cursor,构建范围：哪些门店、哪种口径在出日报，排到哪一天,
@@ -1067,7 +1067,7 @@ sys_dict_item,新建,0,,新建,抽象,基础能力,基础能力库,统一字典,
 sys_event_consumed,shop 库,71,平台基础,改归属,抽象,基础能力,基础能力库,统一事件,sys_event_consumed,公共的事件收发：各业务库不再各建一套,库里只存业务数据：事件是公共能力，防重是功能能力
 sys_function,shop 库,18,平台基础,改归属,抽象,基础能力,基础能力库,权限,sys_function,各端共用的角色、功能点、接口资源,权限统一：运营、商户、支付各一套角色授权
 sys_function_point,shop 库,351,平台基础,改归属,抽象,基础能力,基础能力库,权限,sys_function_point,各端共用的角色、功能点、接口资源,权限统一：运营、商户、支付各一套角色授权
-sys_idempotent,shop 库,9,平台基础,退役,抽象,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,库里只存业务数据：事件是公共能力，防重是功能能力
+sys_idempotent,shop 库,9,平台基础,兼容期保留,抽象,,,,,请求防重走统一端口，回执不进业务库；本表作为回执表留到换库（11-27 用户定），换库后不建,库里只存业务数据：事件是公共能力，防重是功能能力；2026-12-22 对齐
 sys_industry,shop 库,7,平台基础,并入,抽象,,,,,基础能力库 sys_dict_item；支付通道的编码与小微进件规则归支付商户库,平台基础库主数据设计优化
 sys_industry_plan,shop 库,15,平台商城,保留,,平台商城,平台商城库,plan,sys_industry_plan,；每行一版，带版本号、状态、生效起止，已发生的业务记下用的是哪一版,规则与定义一张表、每行一版
 sys_industry_plan_version,shop 库,13,平台商城,并入,抽象,,,,,sys_industry_plan（每行就是一版，带版本号、状态、生效起止）,规则与定义一张表、每行一版
@@ -1076,7 +1076,7 @@ sys_legal_form,shop 库,3,平台基础,并入,抽象,,,,,基础能力库 sys_dic
 sys_market,shop 库,6,平台基础,并入,抽象,,,,,sys_dict_item（统一字典）,字典、事件、轻量审批用统一模型；App 不在这里管
 sys_media_asset,shop 库,33,平台基础,保留,,平台服务,平台服务库,地理、媒体、短链与导出,sys_media_asset,,
 sys_media_purge_batch,shop 库,0,平台基础,并入,抽象,,,,,任务库 job_log,清理批次是一次任务运行
-sys_merchant_plan_def,shop 库,3,平台商城,保留,,商户域,,主体套餐,sys_merchant_plan_def,商户域保留原表；商城承接交易,
+sys_merchant_plan_def,shop 库,3,平台商城,待确认,,,,,,待确认：原写「商户域保留原表」但没给目标库，设计 DDL 也没有这张。两种可能：留平台基础库作主体档位与额度；或并入平台商城库 plan_industry_plan。见 01-清单 待确认项,2026-12-22 对齐
 sys_notify_log,shop 库,44,平台基础,保留,,平台服务,平台服务库,通知,notify_delivery,发送记录：一条通知在每个渠道的一次发送，各有成败与服务商回执,平台基础复核后采纳（2026-11-25）
 sys_ops_api_key,shop 库,0,平台基础,并入,抽象,,,,,密钥库 sec_key（运营人员的接口密钥是属于某个运营账号的一把密钥）,接入应用、密钥与支付运营权限的归属
 sys_ops_staff,shop 库,24,平台基础,保留,,平台基础,平台基础库,运营端账号,sys_ops_staff,,
@@ -1114,3 +1114,15 @@ usr_store_favorite,shop 库,0,平台基础,改归属,抽象,会员营销,会员�
 usr_store_view,shop 库,0,平台基础,改归属,抽象,会员营销,会员营销库,会员,mbr_store_view,到店足迹,按电商、餐饮、美业的业务抽象复核后采纳
 usr_test_identity,shop 库,9,平台基础,退役,抽象,,,,,不建表：放基础能力库的系统设置，一条一行，运营可随时增删停用,独立复核后采纳
 ord_service_refund_recovery_owner,shop 库,,交易,保留,,交易,门店交易库,订单恢复,ord_service_refund_recovery_owner,按租户控制储值退款恢复扫描归属,V720
+ord_store_order_pickup,新建,0,,新建,抽象,零售,门店交易库,订单,ord_store_order_pickup,门店订单的团购与自提信息：团号、期号、自提点及承接方，只有这类单有一行,门店订单表过宽，按业务拆扩展表；2026-12-22（T7.1），设计先行、待迁移
+ord_store_order_delivery,新建,0,,新建,抽象,零售,门店交易库,订单,ord_store_order_delivery,门店订单的收货与快递信息：所选地址、收货人快照、快递单号，只有要送货的单有一行,门店订单表过宽，按业务拆扩展表；2026-12-22（T7.1），设计先行、待迁移
+ord_store_order_points,新建,0,,新建,抽象,零售,门店交易库,订单,ord_store_order_points,门店订单的积分信息：抵扣积分数与金额、积分手续费，只有用了积分的单有一行,门店订单表过宽，按业务拆扩展表；2026-12-22（T7.1），设计先行、待迁移
+ord_store_order_fee,新建,0,,新建,抽象,零售,门店交易库,订单,ord_store_order_fee,门店订单的分润与手续费快照：商家实收、通道费、佣金、履约服务费，只有走平台分账的单有一行,门店订单表过宽，按业务拆扩展表；2026-12-22（T7.1），设计先行、待迁移
+ord_store_order_appointment,新建,0,,新建,抽象,零售,门店交易库,订单,ord_store_order_appointment,门店订单的预约信息：预约时间、占用的时段名额及归还时间，只有预约单有一行,门店订单表过宽，按业务拆扩展表；2026-12-22（T7.1），设计先行、待迁移
+ord_pos_hold,门店交易库,2,零售,保留,,零售,门店交易库,订单,ord_pos_hold,云端挂单：店员挂出、收银员限时认领后收现金。模块迁移 n_trade V7 已建，目标形态已收录,2026-12-22 补登记（T5.4、T7.4）
+mch_role_local,平台基础库,763,平台基础,待确认,,,,,,待确认：主体是否已切到「本主体独立角色」的标记，一主体一行。两种可能：并成 mch_role 所属主体上的一个标记，全部切完后退役；或随角色模板四张表一起补进平台基础库设计。见 01-清单 待确认项,2026-12-22 补登记（T5.4）
+mch_device_binding,平台基础库,89,平台基础,待确认,,,,,,待确认：设备当前绑在哪家店、谁绑的，及门店代码登录用的设备密钥摘要。两种可能：平台基础库补设计表保留；或与 mch_trusted_device 合并。见 01-清单 待确认项,2026-12-22 补登记（T5.4）
+ord_day_close,门店交易库,0,零售,保留,,零售,门店交易库,订单,ord_day_close,日结单：门店一个营业日一张，定格当天各班的现金交接数字。模块迁移 n_trade V8 已建,2026-12-22 补登记（T2.4）
+ord_cash_shift,门店交易库,0,零售,保留,,零售,门店交易库,订单,ord_cash_shift,收银班次。模块迁移 n_trade V8 已建；餐饮的 fnb_cash_shift 也归到这里,2026-12-22 补登记（T2.4）
+ord_cash_entry,门店交易库,0,零售,保留,,零售,门店交易库,订单,ord_cash_entry,钱箱流水。模块迁移 n_trade V8 已建；餐饮的 fnb_cash_entry 也归到这里,2026-12-22 补登记（T2.4）
+ord_cash_count,门店交易库,0,零售,保留,,零售,门店交易库,订单,ord_cash_count,现金清点。模块迁移 n_trade V8 已建；餐饮的 fnb_cash_count 也归到这里,2026-12-22 补登记（T2.4）
