@@ -151,9 +151,6 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/auth/manager-grants(?:/offline)?"),
             // 离线号段（D1）：控制器 merchantAccount
             HostRoute.of("POST", "/biz/number/segment/allocate"),
-            // 离线收款补录（现金等）：控制器 canBiz 判 cash-receive / order-view
-            HostRoute.of("POST", "/biz/checkout/" + ID + "/offline-receipts(?:/lookup)?"),
-            HostRoute.of("GET", "/biz/checkout/" + ID + "/offline-receipts/" + ID),
             // 门店照片（台湾 P0 S7b）：所选门店，控制器 canBiz biz:store:admin
             HostRoute.of("GET,POST", "/biz/store/photos"),
             HostRoute.of("GET", "/biz/store/photo/preview"),
@@ -182,13 +179,6 @@ final class ShopStoreMemberRoutes {
             // 美业插件（开发计划 B3）：26 个商家接口在服务层判权（AppointmentAccess / ReceptionAccess /
             // ServiceSubmissionAccess / ServiceExecutionAccess），另 5 个 @PreAuthorize；逐条审计见开发计划第八节
             HostRoute.of("GET,POST", "/biz/x/beauty/.+"),
-            // 美业柜台结帐与人工收款（订单改造 V4，BizManualServiceAdmissionController）：各接口 @PreAuthorize
-            // checkout-prepare / order-view（收款另要 cash-receive），范围取所选门店；结帐建的门店订单之后走上面的 /biz/store-orders 收款
-            HostRoute.of("POST", "/biz/service-orders/(?:counter-quotes|manual-quotes)"),
-            HostRoute.of("GET", "/biz/service-orders/counter-quotes/" + ID + "(?:/state)?"),
-            HostRoute.of("POST", "/biz/service-orders/counter-quotes/" + ID + "/(?:acceptances|orders)"),
-            HostRoute.of("POST", "/biz/service-orders/" + ID + "/manual-receipts"),
-            HostRoute.of("GET", "/biz/service-orders/" + ID + "/(?:manual-admission|manual-source)"),
             // 服务业共用的人员（shop-merchant）：各接口 @PreAuthorize biz:store:admin。资源与周排班的旧端点已随平台预约引擎
             // 删除（TDD-美业预约收口行业库 B5/Q5），美业的维护入口在 /biz/x/beauty 下（美业清单 P2），不再登记旧路径
             HostRoute.of("GET,POST", "/biz/personnel(?:/.*)?"),
@@ -268,7 +258,18 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/issuer-records/" + ID),
             HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/issuers"),
             HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/recharge-options"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/store-summary"));
+            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/store-summary"),
+            // —— 方法合规（TDD-零售接口方法合规 §2）：原来 PUT 的 POST 写法、POST 查询的 GET 写法、活动新模型的独立地址。
+            // 与各自的旧写法同一判法（RetailMethodPairsTest 逐对核对）；落在上面按族登记里的（/biz/payment、/biz/inventory、
+            // /biz/invoices）不重复登记。/biz/store/ 下的两条第二段是资源名不是门店号，用 storeless
+            HostRoute.storeless("POST", "/biz/store/(?:ship-setting|fulfillment)/update"),
+            HostRoute.of("POST", "/biz/invoice-setup/(?:profile|store-settings)/update"),
+            HostRoute.of("POST", "/biz/member-settings/update"),
+            HostRoute.of("POST", "/biz/notify/(?:setting|sms-phones|email|wecom)/update"),
+            HostRoute.of("GET", "/biz/store-orders/(?:refund|split-plan)"),
+            HostRoute.of("GET,POST", "/biz/unified-activities"),
+            HostRoute.of("GET", "/biz/unified-activity"),
+            HostRoute.of("POST", "/biz/unified-activity/status/update"));
 
     private ShopStoreMemberRoutes() {
     }

@@ -15,52 +15,44 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import type { OtpTestPhone } from "@/lib/types";
-import { DataTable, type Column } from "@/components/ui/data-table";
-import { HelpNote } from "@/components/ui/help-note";
-import { Notice } from "@/components/ui/notice";
+import { fill } from "@/lib/use-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { RowActions } from "@/components/ui/dropdown-menu";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { HelpNote } from "@/components/ui/help-note";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/ui/notice";
+import { Toolbar } from "@/components/ui/toolbar";
 import type { SystemCopy } from "./copy";
-
-const EMPTY = { phone: "", code: "", remark: "" };
 
 export function TestPhoneTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean }) {
   const qc = useQueryClient();
-  const [current, setCurrent] = useState<OtpTestPhone | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState(EMPTY);
+  const { confirm, dialog } = useConfirm();
+  /** `row` 为空 = 新录一个 */
+  const [form, setForm] = useState<{ row: OtpTestPhone | null } | null>(null);
 
   const list = useQuery({ queryKey: ["test-phones"], queryFn: () => api.listTestPhones() });
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["test-phones"] });
-  const close = () => { setCurrent(null); setCreating(false); };
-
-  const save = useMutation({
-    mutationFn: () => api.saveTestPhone({
-      phone: form.phone.trim(),
-      code: form.code.trim(),
-      remark: form.remark.trim() || undefined,
-    }),
-    onSuccess: () => { invalidate(); close(); notify.success(c.tpSaved); },
-  });
+  const done = () => { qc.invalidateQueries({ queryKey: ["test-phones"] }); notify.success(c.tpSaved); };
 
   const enabled = useMutation({
     mutationFn: (v: { id: number; enabled: boolean }) => api.setTestPhoneEnabled(v.id, v.enabled),
-    onSuccess: () => { invalidate(); close(); notify.success(c.tpSaved); },
+    onSuccess: done,
   });
+  const remove = useMutation({ mutationFn: (id: number) => api.removeTestPhone(id), onSuccess: done });
 
-  const remove = useMutation({
-    mutationFn: (id: number) => api.removeTestPhone(id),
-    onSuccess: () => { invalidate(); close(); notify.success(c.tpSaved); },
+  const toggle = (r: OtpTestPhone) => void confirm({
+    title: fill(r.enabled ? c.disableTitle : c.enableTitle, { name: r.phone }),
+    desc: r.enabled ? c.tpDisableDesc : c.tpEnableDesc, danger: r.enabled,
+    action: () => enabled.mutateAsync({ id: r.id, enabled: !r.enabled }),
   });
-
-  const open = (row: OtpTestPhone) => {
-    setCurrent(row);
-    setCreating(false);
-    setForm({ phone: row.phone, code: row.code, remark: row.remark ?? "" });
-  };
+  const askRemove = (r: OtpTestPhone) => void confirm({
+    title: fill(c.removeTitle, { name: r.phone }), desc: c.tpRemoveDesc, danger: true, confirmText: c.tpRemoveAct,
+    action: () => remove.mutateAsync(r.id),
+  });
 
   const columns: Column<OtpTestPhone>[] = [
     { header: c.tpColPhone, cell: (r) => <code className="txt-caption">{r.phone}</code>, align: "start" },
@@ -75,27 +67,25 @@ export function TestPhoneTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean
       header: c.tpColRemark,
       cell: (r) => r.remark ?? <span className="text-muted-foreground">{c.tpNoRemark}</span>,
     },
-    {
+    ...(canWrite ? [{
       header: c.tpColActions,
-      cell: (r) => <Button size="sm" variant="outline" onClick={() => open(r)}>{c.tpEdit}</Button>,
-    },
+      cell: (r: OtpTestPhone) => (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setForm({ row: r })}>{c.tpEdit}</Button>
+          <RowActions actions={[
+            { label: r.enabled ? c.tpDisableAct : c.tpEnableAct, danger: r.enabled, onSelect: () => toggle(r) },
+            { label: c.tpRemoveAct, danger: true, onSelect: () => askRemove(r) },
+          ]} />
+        </div>
+      ),
+    }] : []),
   ];
 
   return (
     <>
       <HelpNote className="mb-3">{c.tpNotice}</HelpNote>
       <Notice className="mb-3">{c.tpGuard}</Notice>
-
-      {canWrite && (
-        <div className="mb-3">
-          <Button
-            variant="outline"
-            onClick={() => { setCreating(true); setCurrent(null); setForm(EMPTY); }}
-          >
-            {c.tpNew}
-          </Button>
-        </div>
-      )}
+      {canWrite && <Toolbar onAdd={() => setForm({ row: null })} addLabel={c.tpNew} />}
 
       <DataTable
         columns={columns}
@@ -106,83 +96,47 @@ export function TestPhoneTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean
         rowKey={(r) => String(r.id)}
         empty={c.tpEmpty}
       />
-
-      <Drawer
-        open={!!current || creating}
-        onOpenChange={(o) => !o && close()}
-        title={creating ? c.tpNew : (current?.phone ?? "")}
-      >
-        {(current || creating) && (
-          <>
-            {current && (
-              <DrawerSection title={c.tpSectionNow}>
-                <FieldGrid>
-                  <Field label={c.tpColPhone}>{current.phone}</Field>
-                  <Field label={c.tpColCode}>{current.code}</Field>
-                  <Field label={c.tpColEnabled}>{current.enabled ? c.tpEnabled : c.tpDisabled}</Field>
-                </FieldGrid>
-              </DrawerSection>
-            )}
-
-            {canWrite && (
-              <DrawerSection title={creating ? c.tpSectionNew : c.tpEdit}>
-                <div className="space-y-1">
-                  <Label htmlFor="tp-phone" required>{c.tpFieldPhone}</Label>
-                  <Input
-                    id="tp-phone" value={form.phone} disabled={!creating}
-                    placeholder={c.tpFieldPhonePh}
-                    onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
-                  />
-                  {!creating && <p className="txt-caption text-muted-foreground">{c.tpPhoneLocked}</p>}
-                </div>
-                <div className="mt-3 space-y-1">
-                  <Label htmlFor="tp-code" required>{c.tpFieldCode}</Label>
-                  <Input
-                    id="tp-code" value={form.code} placeholder={c.tpFieldCodePh}
-                    onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
-                  />
-                </div>
-                <div className="mt-3 space-y-1">
-                  <Label htmlFor="tp-remark">{c.tpFieldRemark}</Label>
-                  <Input
-                    id="tp-remark" value={form.remark} placeholder={c.tpFieldRemarkPh}
-                    onChange={(e) => setForm((p) => ({ ...p, remark: e.target.value }))}
-                  />
-                  {/* 理由放常驻说明不放 placeholder：placeholder 一打字就消失，
-                      而最该看见「不写清楚半年后没人敢删」的那一刻正是在打字 */}
-                  <p className="txt-caption text-muted-foreground">{c.tpRemarkWhy}</p>
-                </div>
-
-                <div className="mt-4">
-                  <Button onClick={() => save.mutate()} disabled={save.isPending}>{c.tpSave}</Button>
-                </div>
-
-                {current && (
-                  <>
-                    <div className="mt-6 flex gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => enabled.mutate({ id: current.id, enabled: !current.enabled })}
-                      >
-                        {current.enabled ? c.tpDisableAct : c.tpEnableAct}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          if (confirm(c.tpRemoveConfirm)) remove.mutate(current.id);
-                        }}
-                      >
-                        {c.tpRemoveAct}
-                      </Button>
-                    </div>
-                    <Notice className="mt-3">{c.tpEnabledNote}</Notice>
-                  </>
-                )}
-              </DrawerSection>
-            )}
-          </>
-        )}
-      </Drawer>
+      {form && <TestPhoneDialog c={c} row={form.row} onClose={() => setForm(null)} onDone={() => { setForm(null); done(); }} />}
+      {dialog}
     </>
+  );
+}
+
+function TestPhoneDialog({ c, row, onClose, onDone }: {
+  c: SystemCopy; row: OtpTestPhone | null; onClose: () => void; onDone: () => void;
+}) {
+  const [form, setForm] = useState({ phone: row?.phone ?? "", code: row?.code ?? "", remark: row?.remark ?? "" });
+  const save = useMutation({
+    mutationFn: () => api.saveTestPhone({
+      phone: form.phone.trim(),
+      code: form.code.trim(),
+      remark: form.remark.trim() || undefined,
+    }),
+    onSuccess: onDone,
+  });
+  return (
+    <FormDialog open title={row ? c.tpEdit : c.tpNew} desc={row?.phone} onClose={onClose}
+      submitText={c.tpSave} submitting={save.isPending} disabled={!form.phone.trim() || !form.code.trim()}
+      onSubmit={() => save.mutate()}>
+      <div className="space-y-1">
+        <Label htmlFor="tp-phone" required>{c.tpFieldPhone}</Label>
+        <Input id="tp-phone" className="w-full" value={form.phone} disabled={!!row} placeholder={c.tpFieldPhonePh}
+          onChange={(e) => { const phone = e.target.value; setForm((p) => ({ ...p, phone })); }} />
+        {row && <p className="txt-caption text-muted-foreground">{c.tpPhoneLocked}</p>}
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="tp-code" required>{c.tpFieldCode}</Label>
+        <Input id="tp-code" className="w-full" value={form.code} placeholder={c.tpFieldCodePh}
+          onChange={(e) => { const code = e.target.value; setForm((p) => ({ ...p, code })); }} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="tp-remark">{c.tpFieldRemark}</Label>
+        <Input id="tp-remark" className="w-full" value={form.remark} placeholder={c.tpFieldRemarkPh}
+          onChange={(e) => { const remark = e.target.value; setForm((p) => ({ ...p, remark })); }} />
+        {/* 理由放常驻说明不放 placeholder：placeholder 一打字就消失，
+            而最该看见「不写清楚半年后没人敢删」的那一刻正是在打字 */}
+        <p className="txt-caption text-muted-foreground">{c.tpRemarkWhy}</p>
+      </div>
+    </FormDialog>
   );
 }

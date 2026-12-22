@@ -11,6 +11,7 @@ import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -19,6 +20,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -26,6 +28,10 @@ import java.util.stream.Stream;
 /**
  * 门店订单只有一个写入点（TDD-订单域调用链对齐与修复 批次二）：生产代码里建 {@link OrdSubOrder} 的类，
  * 落库必须经 {@link StoreOrderWriter}，不得自己调 Mapper 的 insert。
+ *
+ * <p>同一张表 {@code ord_store_order} 还有别的实体映射着（共用持久层的 {@code store.entity.OrdStoreOrder}）。
+ * 建那种实体的类同样在写门店订单，却进不了 {@link StoreOrderWriter}（它只收 {@link OrdSubOrder}），
+ * 由 {@link #noOtherEntityOfTheSameTableIsBuiltOutsideTheWriter()} 管。
  */
 class StoreOrderWriteGateTest {
 
@@ -52,6 +58,53 @@ class StoreOrderWriteGateTest {
         }
         assertThat(hits).as("建门店订单却不经 StoreOrderWriter 落库的生产类").isEmpty();
     }
+
+    /**
+     * 门店订单表的另一套实体不得在写入点之外被构造（零售评审 C13、§4.7；任务 T8.13）。
+     *
+     * <p><b>挡的是什么</b>：上面那条只认 {@code new OrdSubOrder(}。换一套映射同一张表的实体来建单，
+     * 它一个字都看不到 —— 而那样建出来的订单不经 {@link StoreOrderWriter}：类型、受理方式、行业三列的
+     * 默认值与取值校验都不做，投影列也只能靠建单的人自己记得刷。
+     *
+     * <p><b>判法</b>：不写死实体名。先在生产源码里找出所有 {@code @TableName("ord_store_order")} 的实体，
+     * 除 {@link OrdSubOrder} 外的每一个，谁 {@code new} 它谁就是旁路。以后再多出一套实体，这条规则自动认得。
+     * 立闸那天的存量记在基线里，只许变短（去留归任务 T8.7）。
+     */
+    @Test
+    @DisplayName("★★ 门店订单表的另一套实体（store.entity.OrdStoreOrder 等）不得在唯一写入点之外被构造 —— 存量只减不增")
+    void noOtherEntityOfTheSameTableIsBuiltOutsideTheWriter() throws IOException {
+        List<Path> sources;
+        try (Stream<Path> a = Files.walk(BACKEND); Stream<Path> b = Files.walk(PLUGINS)) {
+            sources = Stream.concat(a, b)
+                    .filter(p -> p.toString().contains("/src/main/java/") && p.toString().endsWith(".java"))
+                    .toList();
+        }
+        List<String> entities = sources.stream()
+                .filter(p -> MAPS_STORE_ORDER.matcher(read(p)).find())
+                .map(p -> p.getFileName().toString().replace(".java", ""))
+                .sorted().toList();
+        assertThat(entities).as("映射 ord_store_order 的实体一个都没找到的话，下面的规则对空集恒绿")
+                .contains(OrdSubOrder.class.getSimpleName());
+
+        List<String> bypass = new ArrayList<>();
+        for (String entity : entities) {
+            if (entity.equals(OrdSubOrder.class.getSimpleName())) {
+                continue;
+            }
+            Pattern builds = Pattern.compile("new\\s+" + Pattern.quote(entity) + "\\s*\\(");
+            for (Path p : sources) {
+                if (builds.matcher(read(p)).find()) {
+                    bypass.add(p.getFileName() + " -> " + entity);
+                }
+            }
+        }
+        ArchBaseline.assertOnlyShrinks(bypass, BYPASS_BASELINE,
+                "这个类用另一套实体建门店订单，绕过了唯一写入点 StoreOrderWriter。"
+                        + "改成组装 OrdSubOrder 后经 StoreOrderWriter.insert 落库。");
+    }
+
+    private static final Pattern MAPS_STORE_ORDER = Pattern.compile("@TableName\\(\\s*\"ord_store_order\"");
+    private static final Path BYPASS_BASELINE = BACKEND.resolve("known-store-order-bypass.txt");
 
     @Test
     void writerFillsDefaultsDerivesChannelAndRejectsUnknownValues() {

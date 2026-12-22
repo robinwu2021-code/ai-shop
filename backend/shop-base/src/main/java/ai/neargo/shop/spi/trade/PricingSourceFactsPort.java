@@ -21,6 +21,13 @@ public interface PricingSourceFactsPort {
     String sourceSystem();
 
     /**
+     * 本行业能用零售的哪些接口、允许哪些来源类型与履约方式。没有声明（{@code null}）的来源，零售一律拒绝。
+     */
+    default IndustrySourceDeclaration declaration() {
+        return null;
+    }
+
+    /**
      * Original source authenticates anonymous/device parties; this grants no account or payment
      * permission.
      */

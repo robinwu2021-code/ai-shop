@@ -65,16 +65,16 @@ function ManualRefundDetails({ row, storeNo, canEdit, onResult, onBusyChange }: 
 }) {
   const { t } = usePointsText(); const qc = useQueryClient();
   const { confirm, dialog } = useConfirm();
-  const [reason, setReason] = useState(""); const [confirming, setConfirming] = useState(false);
-  const action = useMutation({ mutationFn: (kind: "close" | "retry") => kind === "close" ? api.closeOrderPointsRefund(row.afterSaleNo, reason.trim()) : api.retryOrderPointsRefund(row.afterSaleNo, reason.trim()) });
+  const [confirming, setConfirming] = useState(false);
+  const action = useMutation({ mutationFn: ({ kind, reason }: { kind: "close" | "retry"; reason: string }) => kind === "close" ? api.closeOrderPointsRefund(row.afterSaleNo, reason) : api.retryOrderPointsRefund(row.afterSaleNo, reason) });
   async function process(kind: "close" | "retry") {
-    if (!canEdit || IS_MOCK || confirming || !reason.trim()) return;
+    if (!canEdit || IS_MOCK || confirming) return;
     setConfirming(true); onBusyChange(true);
     let completed: { afterSaleNo: string; status: string } | undefined;
     try {
       const ok = await confirm({ title: kind === "close" ? t("确认关闭原售后？", "Close the original case?") : t("确认新建退款重试？", "Create a new refund attempt?"),
         desc: `${row.afterSaleNo} · ${kind === "close" ? t("保留原单，不会创建新的退款。", "Retains the original case without a new refund.") : t("原单将关闭，并创建新的退款尝试，请勿重复处理。", "Closes the original case and creates a new refund attempt. Do not duplicate this action.")}`,
-        danger: true, action: async () => { completed = await action.mutateAsync(kind); } });
+        danger: true, requireReason: true, reasonHint: t("操作原因（写入审计）", "Reason (recorded in the audit log)"), action: async (reason) => { completed = await action.mutateAsync({ kind, reason }); } });
       if (ok) {
         void qc.invalidateQueries({ queryKey: ["points-manual-refunds", storeNo] });
         void qc.invalidateQueries({ queryKey: ["points-transactions"] });
@@ -87,8 +87,9 @@ function ManualRefundDetails({ row, storeNo, canEdit, onResult, onBusyChange }: 
       <div><dt>{t("门店编号", "Store number")}</dt><dd>{storeNo}</dd></div><div><dt>{t("售后编号", "After-sale number")}</dt><dd>{row.afterSaleNo}</dd></div>
       <div><dt>{t("关联子单号", "Sub-order number")}</dt><dd>{row.subOrderNo}</dd></div><div><dt>{t("创建时间", "Created at")}</dt><dd>{new Date(row.createdAt).toLocaleString()}</dd></div>
     </dl></section>
-    {canEdit && <div className="space-y-3"><label className="space-y-1 block">{t("处理原因", "Reason")}<Input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} disabled={confirming} required /></label>
-      <div className="flex gap-2"><Button variant="outline" disabled={!reason.trim() || confirming || IS_MOCK} onClick={() => void process("close")}>{t("关闭原售后", "Close original")}</Button><Button disabled={!reason.trim() || confirming || IS_MOCK} onClick={() => void process("retry")}>{t("新建退款重试", "Retry as new case")}</Button></div>
+    {canEdit && <div className="flex gap-2">
+      <Button variant="outline" disabled={confirming || IS_MOCK} onClick={() => void process("close")}>{t("关闭原售后", "Close original")}</Button>
+      <Button disabled={confirming || IS_MOCK} onClick={() => void process("retry")}>{t("新建退款重试", "Retry as new case")}</Button>
     </div>}
     {action.error && <Notice tone="warning">{action.error.message}</Notice>}
     {dialog}

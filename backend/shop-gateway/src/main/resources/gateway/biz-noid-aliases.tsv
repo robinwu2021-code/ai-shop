@@ -30,7 +30,6 @@ GET	/biz/store/features	/biz/stores/{storeNo}/features
 GET	/biz/store/mall/order	/biz/stores/{storeNo}/mall/orders/{orderNo}
 GET	/biz/store/subscription	/biz/stores/{storeNo}/subscription
 POST	/biz/auth/pos-pin/recovery/challenge/verify	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify
-POST	/biz/checkout/offline-receipts	/biz/checkout/{operationNo}/offline-receipts
 POST	/biz/coupon/issue	/biz/coupons/{couponNo}/issue
 POST	/biz/goods/store-price	/biz/goods/{goodsNo}/store-price
 POST	/biz/goods/store-stock	/biz/goods/{goodsNo}/store-stock
@@ -71,8 +70,6 @@ POST	/biz/payment/order/query	/biz/payment/orders/{payOrderNo}/query
 POST	/biz/print/export/download-grants	/biz/print/exports/{exportNo}/download-grants
 POST	/biz/print/job/reprints	/biz/print/jobs/{jobNo}/reprints
 POST	/biz/print/request/generation-retries	/biz/print/requests/{requestNo}/generation-retries
-POST	/biz/service-orders/counter-quote/acceptances	/biz/service-orders/counter-quotes/{operationNo}/acceptances
-POST	/biz/service-orders/counter-quote/orders	/biz/service-orders/counter-quotes/{operationNo}/orders
 POST	/biz/store-order/cancel	/biz/store-orders/{storeOrderNo}/cancel
 POST	/biz/store/end-sessions	/biz/stores/{storeNo}/end-sessions
 POST	/biz/store/mall/offline/order/instructions	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions
@@ -442,8 +439,6 @@ GET	/biz/print/template/versions	/biz/print/templates/{templateNo}/versions
 POST	/biz/print/template/versions	/biz/print/templates/{templateNo}/versions
 
 # ── 收款支付
-GET	/biz/checkout/offline-receipt	/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}
-POST	/biz/checkout/offline-receipts/lookup	/biz/checkout/{operationNo}/offline-receipts/lookup
 POST	/biz/merchant/payment/store	/biz/merchant/payment/store/{storeNo}	POST	storeNo
 GET	/biz/pay/v2/channel-account-claim	/biz/pay/v2/channel-account-claims/{claimNo}
 GET	/biz/pay/v2/channel-account-claim/command	/biz/pay/v2/channel-account-claims/{claimNo}/commands/{requestNo}
@@ -471,12 +466,6 @@ POST	/biz/payment/offline-record/void	/biz/payment/offline-records/{recordNo}/vo
 GET	/biz/store/mall/order/payments	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments
 POST	/biz/store/mall/order/payments	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments
 POST	/biz/store/mall/order/payments/refresh	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments/refresh
-GET	/mp/checkout	/mp/checkout/{operationNo}
-POST	/mp/checkout/confirmations	/mp/checkout/{operationNo}/confirmations
-POST	/mp/checkout/orders	/mp/checkout/{operationNo}/orders
-GET	/mp/checkout/payment	/mp/checkout/{operationNo}/payments/{paymentOperationNo}
-POST	/mp/checkout/payments	/mp/checkout/{operationNo}/payments
-POST	/mp/checkout/payments/lookup	/mp/checkout/{operationNo}/payments/lookup
 POST	/mp/order/pay	/mp/order/{orderNo}/pay
 POST	/ops/payments/app/credential/revoke	/ops/payments/apps/{appNo}/credentials/{kind}/{version}/revoke
 GET	/ops/payments/app/credentials	/ops/payments/apps/{appNo}/credentials
@@ -728,11 +717,6 @@ POST	/biz/plan/purchase/evidence/content	/biz/plan/purchases/{orderNo}/evidence/
 GET	/biz/plan/purchase/evidence/url	/biz/plan/purchases/{orderNo}/evidence/url
 GET	/biz/print/order/summary	/biz/print/orders/{orderNo}/summary
 POST	/biz/quote/revise	/biz/quote/{quoteNo}/revise
-GET	/biz/service-order/manual-admission	/biz/service-orders/{orderNo}/manual-admission
-POST	/biz/service-order/manual-receipts	/biz/service-orders/{orderNo}/manual-receipts
-GET	/biz/service-order/manual-source	/biz/service-orders/{orderNo}/manual-source
-GET	/biz/service-orders/counter-quote	/biz/service-orders/counter-quotes/{operationNo}
-GET	/biz/service-orders/counter-quote/state	/biz/service-orders/counter-quotes/{operationNo}/state
 GET	/biz/store/mall/offline/order/claims	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims
 POST	/biz/store/mall/offline/order/claims	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims
 POST	/biz/store/mall/offline/order/evidence	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence
@@ -1005,3 +989,16 @@ POST	/mp/x/food/store/offline-drafts/replay	/mp/x/food/stores/{storeNo}/offline-
 POST	/mp/x/food/store/offline-drafts/state	/mp/x/food/stores/{storeNo}/offline-drafts/state
 POST	/mp/x/food/store/quotes	/mp/x/food/stores/{storeNo}/quotes
 POST	/mp/x/food/store/returns	/mp/x/food/stores/{storeNo}/returns
+
+# ── 零售：方法合规（TDD-零售接口方法合规 §2）。只追加：PUT 固定 URL 的 POST 写法、守卫判权的 3 个只改方法、POST 查询的 GET 写法
+POST	/biz/activity/status/update	/biz/activities/{activityNo}/status	PUT
+POST	/biz/coupon/status/update	/biz/coupons/{couponNo}/status	PUT
+POST	/biz/goods/skus/pricing-policy/update	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy	PUT
+POST	/biz/inventory/count/lines/update	/biz/inventory/counts/{countNo}/lines	PUT
+POST	/biz/member-tag/update	/biz/member-tags/{tagNo}	PUT
+POST	/biz/auth/pos-pin/update	/biz/auth/pos-pin	PUT
+POST	/biz/auth/pos-pin/policy/update	/biz/auth/pos-pin/policy	PUT
+POST	/biz/auth/pos-pin/recovery/update	/biz/auth/pos-pin/recovery	PUT
+GET	/biz/store-order/terminal-payments	/biz/store-orders/{storeOrderNo}/terminal-payments
+GET	/biz/store-order/terminal-payment	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}
+GET	/biz/store-order/terminal-refund	/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}

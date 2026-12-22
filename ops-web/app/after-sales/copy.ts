@@ -92,7 +92,6 @@ const zh = {
   none: "无",
   fieldReason: "申请原因",
   secDecide: "平台裁决",
-  secDecideDesc: "退不退款与责任方互相牵连，请一起确认",
   fieldRefund: "裁决结果",
   refundYes: "支持退款",
   refundNo: "维持商家决定",
@@ -201,7 +200,6 @@ const en: typeof zh = {
   none: "None",
   fieldReason: "Reason given",
   secDecide: "Platform decision",
-  secDecideDesc: "Whether to refund and the liable party are interdependent — settle them together",
   fieldRefund: "Decision",
   refundYes: "Support the refund",
   refundNo: "Uphold the merchant's decision",
@@ -217,3 +215,6 @@ const en: typeof zh = {
 };
 
 export const AFTER_SALES_COPY: PageCopy<typeof zh> = { zh, en };
+
+/** 拆出去的 tab 组件靠它接文案。 */
+export type AfterSalesCopy = typeof zh;

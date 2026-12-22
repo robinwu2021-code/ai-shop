@@ -162,3 +162,6 @@ const en: typeof zh = {
 };
 
 export const GROWTH_COPY: PageCopy<typeof zh> = { zh, en };
+
+/** 拆出去的 tab 组件靠它接文案。 */
+export type GrowthCopy = typeof zh;

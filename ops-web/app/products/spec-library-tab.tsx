@@ -13,9 +13,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import type { SpecDim, SpecValue } from "@/lib/types";
-import { ArchiveActions, ShowArchivedToggle } from "@/components/archive";
+import { ArchiveActions, archiveConfirm, ShowArchivedToggle } from "@/components/archive";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, Field } from "@/components/ui/drawer";
 import { Input, Select } from "@/components/ui/input";
@@ -51,6 +52,7 @@ export function SpecLibraryTab({ c, universal, canEdit }: {
   c: ProductsCopy; universal: boolean; canEdit: boolean;
 }) {
   const qc = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const [keyword, setKeyword] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [dimForm, setDimForm] = useState<DimForm | null>(null);
@@ -167,7 +169,8 @@ export function SpecLibraryTab({ c, universal, canEdit }: {
       header: c.tplColStatus,
       cell: (d) => (
         <ArchiveActions archived={d.status === "ARCHIVED"} canWrite={canEdit}
-          onArchive={async () => { await api.archiveSpecDim(d.dimNo); invalidate(); }}
+          onArchive={() => void confirm(archiveConfirm(c.slColName, d.name, undefined,
+            async () => { await api.archiveSpecDim(d.dimNo); invalidate(); }))}
           onUnarchive={async () => { await api.unarchiveSpecDim(d.dimNo); invalidate(); }} />
       ),
       width: "9rem",
@@ -274,6 +277,8 @@ export function SpecLibraryTab({ c, universal, canEdit }: {
           </div>
         )}
       </Drawer>
+
+      {dialog}
     </>
   );
 }

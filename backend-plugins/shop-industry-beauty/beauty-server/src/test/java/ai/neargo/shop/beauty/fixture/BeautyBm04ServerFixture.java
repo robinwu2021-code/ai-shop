@@ -1,9 +1,7 @@
 package ai.neargo.shop.beauty.fixture;
 
-import ai.neargo.shop.beauty.port.RemoteCheckoutPort;
 import ai.neargo.shop.beauty.server.BeautyApplication;
 import ai.neargo.shop.beauty.service.WorkOrderService;
-import ai.neargo.shop.spi.trade.CheckoutPort;
 
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -52,10 +50,6 @@ public final class BeautyBm04ServerFixture {
                         .web(WebApplicationType.SERVLET)
                         .profiles("api")
                         .run(arguments);
-        var checkout = context.getBean(CheckoutPort.class);
-        if (!(checkout instanceof RemoteCheckoutPort)) {
-            throw new IllegalStateException("missing real reverse provider");
-        }
         var workOrders = context.getBean(WorkOrderService.class);
         if (!workOrders.getClass().getName().contains("WorkOrderServiceImpl")) {
             throw new IllegalStateException(
@@ -75,8 +69,6 @@ public final class BeautyBm04ServerFixture {
                                                 + ((WebServerApplicationContext) context)
                                                         .getWebServer()
                                                         .getPort(),
-                                        "checkoutBean",
-                                        checkout.getClass().getName(),
                                         "workOrderBean",
                                         workOrders.getClass().getName(),
                                         "classpath",

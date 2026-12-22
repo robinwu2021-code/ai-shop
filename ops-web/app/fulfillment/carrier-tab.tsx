@@ -12,8 +12,10 @@ import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
 import { fmtTime } from "@/lib/utils";
 import type { CarrierConfig } from "@/lib/types";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { HelpNote } from "@/components/ui/help-note";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +40,7 @@ const channelsOf = (codes: Record<string, string>) =>
 
 export function CarrierTab({ c, canEdit }: { c: FulfillmentCopy; canEdit: boolean }) {
   const qc = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const [editing, setEditing] = useState<Form | null>(null);
 
   const list = useQuery({ queryKey: ["carriers"], queryFn: () => api.listCarriers() });
@@ -111,18 +114,32 @@ export function CarrierTab({ c, canEdit }: { c: FulfillmentCopy; canEdit: boolea
         const g = gate(x);
         return (
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" disabled={!canEdit}
-              onClick={() => setEditing({
-                carrier: x.carrier, name: x.name, priority: String(x.priority),
-                pickupCutoff: x.pickupCutoff, slaHours: String(x.slaHours),
-                codes: { ...(x.codes ?? {}) },
-              })}>
-              {c.actionEditCarrier}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={!canEdit || !g.can}
-              onClick={() => toggle.mutate({ carrier: x.carrier, enabled: !x.enabled })}>
-              {x.enabled ? c.actionCarrierOff : c.actionCarrierOn}
-            </Button>
+            {canEdit && (
+              <Button size="sm" variant="ghost"
+                onClick={() => setEditing({
+                  carrier: x.carrier, name: x.name, priority: String(x.priority),
+                  pickupCutoff: x.pickupCutoff, slaHours: String(x.slaHours),
+                  codes: { ...(x.codes ?? {}) },
+                })}>
+                {c.actionEditCarrier}
+              </Button>
+            )}
+            {canEdit && !x.enabled && (
+              <Button size="sm" variant="ghost" disabled={!g.can}
+                onClick={() => toggle.mutate({ carrier: x.carrier, enabled: true })}>
+                {c.actionCarrierOn}
+              </Button>
+            )}
+            <RowActions actions={[
+              canEdit && x.enabled && {
+                label: c.actionCarrierOff, danger: true, disabled: !g.can, hint: g.why,
+                onSelect: () => void confirm({
+                  title: fill(c.confirmCarrierOffTitle, { name: x.name }), desc: c.confirmCarrierOffDesc,
+                  danger: true, confirmText: c.actionCarrierOff,
+                  action: () => toggle.mutateAsync({ carrier: x.carrier, enabled: false }),
+                }),
+              },
+            ]} />
             {/* 不能点的原因直接写在旁边，而不是等点了才报错 */}
             {g.why && <span className="txt-caption text-muted-foreground">{g.why}</span>}
           </div>
@@ -199,6 +216,8 @@ export function CarrierTab({ c, canEdit }: { c: FulfillmentCopy; canEdit: boolea
           </div>
         )}
       </Drawer>
+
+      {dialog}
     </>
   );
 }

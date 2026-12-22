@@ -2368,6 +2368,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                         long observed = 0;
                         boolean blocked = false;
+                        // 下单不再自己锁购物车行：等在写批次前的锁车命令上（staged → lockForPlacement）
                         while (System.nanoTime() < deadline) {
                             Thread current = thread.get();
                             StackTraceElement[] stack =
@@ -2382,7 +2383,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                                                     .endsWith(
                                                                                             ".DiningOrderServiceImpl")
                                                                             && frame.getMethodName()
-                                                                                    .equals("cart"))
+                                                                                    .equals("staged"))
                                             && Arrays.stream(stack)
                                                     .anyMatch(
                                                             frame ->
@@ -2430,6 +2431,13 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     BigDecimal.class))
                             .isEqualByComparingTo("0");
                     assertThat(c.coreCalls).hasValue(0);
+                    assertThat(
+                                    c.fixture
+                                            .sql()
+                                            .queryForObject(
+                                                    "SELECT status FROM fnb_check_cart",
+                                                    String.class))
+                            .isEqualTo("OPEN");
                 });
     }
 }

@@ -18,16 +18,8 @@ public class BtyServiceTask extends BaseEntity {
     public static final String PAUSED = "PAUSED";
     public static final String DONE = "DONE";
     public static final String VOIDED = "VOIDED";
-    /**
-     * 以下是执行围栏的意向状态与开工原件（提交行）的状态，不是任务状态（清单 M4）；零售域状态短值换值表的短值，
-     * 只在这里写字面量，别处引用本常量。
-     */
-    public static final String EXECUTION_PENDING = "TO_EXEC";
-    public static final String EXECUTION_PREPARED = "EXEC_READY";
-    public static final String EXECUTION_SUSPENDED = "SUSPENDED";
-    public static final String PREPARED_OBSERVED = "PREP_SEEN";
+    /** 不是任务状态：送审投影里「还在向零售建单」的状态短值。 */
     public static final String SOURCE_PENDING = "TO_SOURCE";
-    public static final String SUSPEND_REQUESTED = "TO_SUSPEND";
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 任务号。 */

@@ -1,0 +1,13 @@
+# 用另一套实体建门店订单、绕过唯一写入点的类 —— 只准变短，不准变长。
+#
+# 守卫：StoreOrderWriteGateTest#noOtherEntityOfTheSameTableIsBuiltOutsideTheWriter（shop-app 的架构测试）。
+# 规则：门店订单表 ord_store_order 只有一个写入点 StoreOrderWriter，它只收 trade.entity.OrdSubOrder。
+#       同一张表还有别的实体映射着（store.entity.OrdStoreOrder）；谁 new 那种实体，谁就在写入点之外建单：
+#       类型、受理方式、行业三列的默认值与取值校验不做，投影列靠自己记得刷（零售评审 C13）。
+#
+# 这里是立闸那天（2026-12-22）已有的类。去留归任务 T8.7：要么接到唯一写入点，要么删。
+#
+# 一行 = 「文件名 -> 被构造的实体」。
+# 重写：-Darch.baseline.record=true（只在确认收敛后用，见 ArchBaseline）。
+
+OrderPlacementPortImpl.java -> OrdStoreOrder

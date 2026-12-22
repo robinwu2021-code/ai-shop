@@ -14,7 +14,9 @@ import { notify } from "@/lib/notify";
 import { money } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
@@ -50,12 +52,29 @@ export function PlatformAuditTab({ c, canReview }: { c: MarketingCopy; canReview
     onError: (e: Error) => notify.error(e.message),
   });
 
+  const { confirm, dialog } = useConfirm();
+  const nameOf = (e: OpsEnrollment) => e.merchantName || e.entityNo;
+  /** 通过即占平台预算，所以确认框里把这一份的出资写出来 */
+  const askPass = (e: OpsEnrollment) => void confirm({
+    title: fill(c.auditPassTitle, { name: nameOf(e) }),
+    desc: fill(c.auditPassDesc, { amount: money(e.platformMaxMinor) }),
+    confirmText: c.auditPass,
+    action: () => review.mutateAsync({ no: e.enrollmentNo, pass: true }),
+  });
+  /** 理由商家原样看到：空理由等于让他猜自己错在哪 */
+  const askReject = (e: OpsEnrollment) => void confirm({
+    title: fill(c.auditRejectTitle, { name: nameOf(e) }),
+    danger: true, confirmText: c.auditReject,
+    requireReason: true, reasonHint: c.auditRejectReason,
+    action: (reason) => review.mutateAsync({ no: e.enrollmentNo, pass: false, reason }),
+  });
+
   const all = rows.data ?? [];
   const shown = all.filter((e) => e.status === status);
   const count = (s: string) => all.filter((e) => e.status === s).length;
 
   const cols: Column<OpsEnrollment>[] = [
-    { header: c.auditColMerchant, cell: (e) => e.merchantName || e.entityNo },
+    { header: c.auditColMerchant, cell: nameOf },
     { header: c.auditColGoods, cell: (e) => fill(c.auditGoodsN, { n: String(e.goodsNos.length) }) },
     { header: c.auditColQuota, numeric: true, cell: (e) => String(e.quota) },
     { header: c.auditColPlatform, numeric: true, cell: (e) => money(e.platformMaxMinor) },
@@ -65,16 +84,10 @@ export function PlatformAuditTab({ c, canReview }: { c: MarketingCopy; canReview
         {(c as unknown as Record<string, string>)["enrollStatus_" + e.status] ?? e.status}
       </Badge>
     ) },
-    { header: "", cell: (e) => (canReview && e.status === "SUBMITTED" ? (
-      <div className="flex gap-2">
-        <Button size="sm" loading={review.isPending} onClick={() => review.mutate({ no: e.enrollmentNo, pass: true })}>
-          {c.auditPass}
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => {
-          // 理由商家原样看到：空理由等于让他猜自己错在哪
-          const reason = window.prompt(c.auditRejectReason) ?? "";
-          if (reason.trim()) review.mutate({ no: e.enrollmentNo, pass: false, reason: reason.trim() });
-        }}>{c.auditReject}</Button>
+    { header: c.colActions, cell: (e) => (canReview && e.status === "SUBMITTED" ? (
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="ghost" onClick={() => askPass(e)}>{c.auditPass}</Button>
+        <RowActions actions={[{ label: c.auditReject, danger: true, onSelect: () => askReject(e) }]} />
       </div>
     ) : e.status === "REJECTED" ? <span className="text-muted-foreground">{e.rejectReason}</span> : null) },
   ];
@@ -111,6 +124,7 @@ export function PlatformAuditTab({ c, canReview }: { c: MarketingCopy; canReview
 
       <DataTable columns={cols} rows={shown} rowKey={(e) => e.enrollmentNo}
         loading={rows.isLoading} error={rows.error} onRetry={() => rows.refetch()} empty={c.auditEmpty} />
+      {dialog}
     </div>
   );
 }

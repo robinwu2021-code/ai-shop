@@ -9,6 +9,7 @@ import ai.neargo.shop.trade.mapper.PosHoldMapper.Row;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.PosHoldService;
+import ai.neargo.shop.trade.service.PosHoldStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import java.util.List;
 import java.util.Map;
@@ -83,7 +84,7 @@ public class PosHoldServiceImpl implements PosHoldService {
     public Ticket claim(Counter c, String no, String token) {
         String hash = CheckoutDigests.hash(token);
         Row r = lock(c, no);
-        if ("OPEN".equals(r.status())) {
+        if (PosHoldStatus.OPEN.equals(r.status())) {
             if (holds.claim(c, no, hash) != 1) throw BizException.of(ErrorCode.CONFLICT);
             r = lock(c, no);
         }
@@ -92,7 +93,7 @@ public class PosHoldServiceImpl implements PosHoldService {
     }
 
     private boolean active(Row r) {
-        return "CLAIMED".equals(r.status()) && r.live() == 1 && r.leased() == 1;
+        return PosHoldStatus.CLAIMED.equals(r.status()) && r.live() == 1 && r.leased() == 1;
     }
 
     public static void checkLease(String owner, String expected, String actor, String token, boolean valid) {
@@ -113,7 +114,7 @@ public class PosHoldServiceImpl implements PosHoldService {
         if (prior == null) throw BizException.of(ErrorCode.NOT_FOUND);
         String hash = CheckoutDigests.hash(token);
         validatePayment(c, prior, hash, amount, currency);
-        if ("PAID".equals(prior.status())) return new Receipt(prior.storeOrderNo(), prior.recordNo(), amount);
+        if (PosHoldStatus.PAID.equals(prior.status())) return new Receipt(prior.storeOrderNo(), prior.recordNo(), amount);
         var lines = ticket(prior).lines().stream().map(l -> new StoreOrderService.LineCmd("SKU", l.skuNo(),
                 l.quantity(), l.unitPriceMinor(), null, null, null)).toList();
         var scope = new StoreOrderService.Scope(c.entity(), c.store(), c.actor(), false, false);
@@ -123,7 +124,7 @@ public class PosHoldServiceImpl implements PosHoldService {
         return orders.withHeldSale(scope, cmd, create -> {
             Row current = lock(c, no);
             validatePayment(c, current, hash, amount, currency);
-            if ("PAID".equals(current.status())) return new Receipt(current.storeOrderNo(), current.recordNo(), amount);
+            if (PosHoldStatus.PAID.equals(current.status())) return new Receipt(current.storeOrderNo(), current.recordNo(), amount);
             var order = create.get();
             if (order.totalMinor() != amount || order.paidMinor() != 0) throw BizException.of(ErrorCode.CONFLICT);
             String sale = order.storeOrderNo();
@@ -135,7 +136,7 @@ public class PosHoldServiceImpl implements PosHoldService {
     }
 
     private void validatePayment(Counter c, Row r, String hash, long amount, String currency) {
-        checkLease(r.cashierNo(), r.claimHash(), c.actor(), hash, "PAID".equals(r.status()) || active(r));
+        checkLease(r.cashierNo(), r.claimHash(), c.actor(), hash, PosHoldStatus.PAID.equals(r.status()) || active(r));
         if (!r.currency().equals(currency) || r.amountMinor() != amount) throw BizException.of(ErrorCode.CONFLICT);
     }
 }

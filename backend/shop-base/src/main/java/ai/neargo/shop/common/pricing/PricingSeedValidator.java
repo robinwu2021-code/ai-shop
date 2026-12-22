@@ -23,6 +23,11 @@ public final class PricingSeedValidator {
             "taxClasses", "unknownClassPolicy", "storeMayEditRate", "allowManualTaxOverride", "allowCashRounding",
             "adjustmentTreatmentSource", "sourceRefs", "requiresContextEvidence");
 
+    /** 种子自带模板的行业码 */
+    public static Set<String> industryCodes() {
+        return Set.copyOf(TEMPLATES.values());
+    }
+
     /** The registry version is backend-selected, not an instruction to load a dynamic evaluator. */
     public SeedPlan validate(String source, String registryVersion) {
         try {

@@ -3,22 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **220** 个入口：支付 22、零售 150、餐饮 33、服务业 13、平台与通用 2。
+共 **214** 个入口：支付 16、零售 150、餐饮 33、服务业 13、平台与通用 2。
 
-## 支付（22）
+## 支付（16）
 
-网关判权：网关放行，登录由业务层判 22。构建：默认构建 22。生产：已入网关 22。
-
-### checkout（6）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/mp/checkout/{operationNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| POST | `/mp/checkout/{operationNo}/confirmations` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| POST | `/mp/checkout/{operationNo}/orders` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| POST | `/mp/checkout/{operationNo}/payments` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| POST | `/mp/checkout/{operationNo}/payments/lookup` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| GET | `/mp/checkout/{operationNo}/payments/{paymentOperationNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
+网关判权：网关放行，登录由业务层判 16。构建：默认构建 16。生产：已入网关 16。
 
 ### entitlements（6）
 

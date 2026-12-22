@@ -1,0 +1,128 @@
+# 用全限定名书写注解与跨域类型的存量 —— 每个文件的条数只准变小，不准变大，也不准冒出新文件。
+#
+# 守卫：ArchitectureTest#noFullyQualifiedReferences（shop-app 的架构测试）。
+# 规则：`@org.springframework...` 与 `ai.neargo.shop.spi....` 不得在代码里写全限定名，要 import。
+#       按文本扫代码的工具（契约比对、依赖扫描、文档生成）都会漏掉全限定写法，已因此出过三次问题。
+#
+# 扫描面：shop-app、shop-gateway、shop-core 的 src/main/java。前两个模块立规则时就是 0，这里没有它们的行，
+# 所以仍然一处都不许有。shop-core 是 2026-12-22 才加进扫描面的（零售评审 §4.7），下面是那天的存量。
+# 没扫的：shop-base（约 486 行）、shop-merchant（约 142 行）等其余模块。
+#
+# 一行 = 「相对 backend/ 的路径 条数」。改掉几处就把条数改小，清零就删行；不改会红。
+# 重写：-Darch.baseline.record=true（只在确认收敛后用，见 ArchBaseline）。
+
+shop-core/src/main/java/ai/neargo/shop/community/api/ops/OpsCommunityController.java 4
+shop-core/src/main/java/ai/neargo/shop/community/api/ops/OpsCoverageController.java 3
+shop-core/src/main/java/ai/neargo/shop/community/port/CommunityQueryPortImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/community/service/CommunityService.java 1
+shop-core/src/main/java/ai/neargo/shop/community/service/impl/CommunityAdminServiceImpl.java 21
+shop-core/src/main/java/ai/neargo/shop/community/service/impl/CommunityServiceImpl.java 5
+shop-core/src/main/java/ai/neargo/shop/fulfillment/service/impl/LogisticsServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/fulfillment/service/impl/PickupServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/marketing/attribution/api/ops/OpsGrowthController.java 1
+shop-core/src/main/java/ai/neargo/shop/marketing/attribution/impl/FissionInviteServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/marketing/attribution/impl/FissionServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/marketing/campaign/impl/CampaignServiceImpl.java 4
+shop-core/src/main/java/ai/neargo/shop/marketing/coupon/impl/CouponServiceImpl.java 6
+shop-core/src/main/java/ai/neargo/shop/marketing/group/impl/GroupServiceImpl.java 10
+shop-core/src/main/java/ai/neargo/shop/marketing/group/port/GroupJoinPortImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/marketing/port/CampaignPortImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/member/dto/MemberVOs.java 4
+shop-core/src/main/java/ai/neargo/shop/member/port/MemberCustomerIdentityPortImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/member/port/MemberQueryPortImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/member/service/MemberService.java 1
+shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberCodeResolveServiceImpl.java 5
+shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberReachServiceImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberScopeServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberServiceImpl.java 5
+shop-core/src/main/java/ai/neargo/shop/member/service/impl/ScheduledReachServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/message/NotificationConsumer.java 6
+shop-core/src/main/java/ai/neargo/shop/message/api/biz/BizNotifySettingController.java 2
+shop-core/src/main/java/ai/neargo/shop/message/api/ops/OpsNotifyLogController.java 2
+shop-core/src/main/java/ai/neargo/shop/message/entity/MsgPushToken.java 1
+shop-core/src/main/java/ai/neargo/shop/message/impl/MessageServiceImpl.java 6
+shop-core/src/main/java/ai/neargo/shop/message/notify/impl/NotifyChannelServiceImpl.java 7
+shop-core/src/main/java/ai/neargo/shop/message/notify/port/NotifyLoggingWxSubscribePort.java 2
+shop-core/src/main/java/ai/neargo/shop/platform/auth/OpsApiKeyStore.java 1
+shop-core/src/main/java/ai/neargo/shop/platform/config/impl/BootstrapConfigServiceImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/platform/impl/DashboardServiceImpl.java 8
+shop-core/src/main/java/ai/neargo/shop/platform/impl/OpsServiceImpl.java 13
+shop-core/src/main/java/ai/neargo/shop/platform/impl/PlatformConfigServiceImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/platform/perm/RolePermResolver.java 1
+shop-core/src/main/java/ai/neargo/shop/platform/perm/impl/PermConfigServiceImpl.java 4
+shop-core/src/main/java/ai/neargo/shop/product/api/biz/BizGoodsAssistController.java 11
+shop-core/src/main/java/ai/neargo/shop/product/api/biz/BizGoodsShelfController.java 4
+shop-core/src/main/java/ai/neargo/shop/product/port/CardProductSalePortImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/product/port/GoodsCatalogQueryPortImpl.java 5
+shop-core/src/main/java/ai/neargo/shop/product/port/GoodsQueryPortImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/product/review/impl/ReviewServiceImpl.java 10
+shop-core/src/main/java/ai/neargo/shop/product/service/StoreService.java 2
+shop-core/src/main/java/ai/neargo/shop/product/service/impl/CategoryServiceImpl.java 3
+shop-core/src/main/java/ai/neargo/shop/product/service/impl/GoodsServiceImpl.java 15
+shop-core/src/main/java/ai/neargo/shop/product/service/impl/GoodsVisibility.java 4
+shop-core/src/main/java/ai/neargo/shop/product/service/impl/SpecLibraryServiceImpl.java 3
+shop-core/src/main/java/ai/neargo/shop/product/service/impl/SpecTemplateBook.java 1
+shop-core/src/main/java/ai/neargo/shop/product/service/impl/StockSyncServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/product/service/impl/StoreSalesCatalogServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/product/service/impl/StoreServiceImpl.java 10
+shop-core/src/main/java/ai/neargo/shop/promotion/approval/EnrollmentApprovalSubject.java 3
+shop-core/src/main/java/ai/neargo/shop/promotion/dto/CouponVOs.java 2
+shop-core/src/main/java/ai/neargo/shop/promotion/migration/LegacyCouponSourceFenceService.java 3
+shop-core/src/main/java/ai/neargo/shop/promotion/port/RechargeSourcePortImpl.java 7
+shop-core/src/main/java/ai/neargo/shop/promotion/service/ActivityPricingService.java 3
+shop-core/src/main/java/ai/neargo/shop/promotion/service/CouponAllocService.java 1
+shop-core/src/main/java/ai/neargo/shop/promotion/service/CouponService.java 4
+shop-core/src/main/java/ai/neargo/shop/promotion/service/PeriodService.java 1
+shop-core/src/main/java/ai/neargo/shop/promotion/service/StoredValueActivityJournal.java 2
+shop-core/src/main/java/ai/neargo/shop/promotion/service/StoredValueActivityModels.java 1
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityParticipationServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityPricingServiceImpl.java 8
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityServiceImpl.java 11
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityVersionServiceImpl.java 5
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/CouponAllocServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/MarketingSummaryServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/OpsPromotionServiceImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/PeriodServiceImpl.java 5
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/PlatformActivityServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/PmtCouponServiceImpl.java 6
+shop-core/src/main/java/ai/neargo/shop/trade/api/biz/BizOrderController.java 2
+shop-core/src/main/java/ai/neargo/shop/trade/api/mp/MpTradeController.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/api/ops/OpsAbnormalPaymentController.java 2
+shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdIndustryFulfillment.java 2
+shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdSubOrder.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/order/points/OrderPointsCoordinator.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/order/points/OrderPointsOutboxConsumer.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/order/points/PointsOrderPlacementCoordinator.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/order/points/impl/OrderPointsCoordinatorImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/trade/order/points/impl/OrderPointsSourceOrdersImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/order/points/impl/PointsOrderPlacementCoordinatorImpl.java 5
+shop-core/src/main/java/ai/neargo/shop/trade/order/refund/service/impl/RefundExecutionServiceImpl.java 3
+shop-core/src/main/java/ai/neargo/shop/trade/order/refund/service/impl/RefundObligationServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/order/refund/service/impl/RefundPreparationServiceImpl.java 3
+shop-core/src/main/java/ai/neargo/shop/trade/order/refund/service/impl/RefundResultServiceImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/trade/order/transition/TradeStatusWriter.java 3
+shop-core/src/main/java/ai/neargo/shop/trade/placement/port/OrderPlacementPortImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/port/FulfillmentQueryPortImpl.java 6
+shop-core/src/main/java/ai/neargo/shop/trade/port/GroupOrderPortImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/port/PeriodOrderPortImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/AfterSaleRuleServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/AfterSaleServiceImpl.java 25
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/CartServiceImpl.java 6
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/EntitlementServiceOrderServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryChannelOrderCommitter.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryChannelOrderServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryChannelStockPreparation.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryOrderServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/InvoiceRequestServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/MerchantOrderServiceImpl.java 11
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OrderServiceImpl.java 95
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreOrderServiceImpl.java 9
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreOrderSettlementServiceImpl.java 4
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreTerminalPaymentServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreTerminalRefundServiceImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/user/entity/UsrAccount.java 2
+shop-core/src/main/java/ai/neargo/shop/user/port/StoredValueCustomerProfilePortImpl.java 3
+shop-core/src/main/java/ai/neargo/shop/user/port/UserProvisionPortImpl.java 1
+shop-core/src/main/java/ai/neargo/shop/user/service/impl/AuthServiceImpl.java 7
+shop-core/src/main/java/ai/neargo/shop/user/service/impl/PersonServiceImpl.java 2
+shop-core/src/main/java/ai/neargo/shop/user/service/impl/UserServiceImpl.java 2

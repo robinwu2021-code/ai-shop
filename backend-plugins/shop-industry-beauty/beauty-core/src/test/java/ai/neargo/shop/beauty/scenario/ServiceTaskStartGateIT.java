@@ -4,13 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.LoginUser;
-import ai.neargo.shop.beauty.dto.PrepareServiceTaskReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
-import ai.neargo.shop.beauty.service.ServiceTaskPreparationService;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -19,7 +17,7 @@ import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
-import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CounterCustomerRef;
+import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -99,9 +97,8 @@ class ServiceTaskStartGateIT extends SourceFixture {
         String task = root.taskNos().getFirst();
         context.getBean(ServiceSubmissionService.class).submitForWorkOrder("E", "S", "A", root.workOrderNo(),
                 new SubmitServicesReq(0, root.scopeRevision(), List.of(new SubmitServicesReq.TaskSelection(task, 0, 0)),
-                        List.of(), new SubmitServicesReq.SourceSelection(SubmitServicesReq.SourceSelection.STORE_SALE,
-                                null, null, null, Map.of(), null, null, null, null, null, List.of(),
-                                new CounterCustomerRef("USER", "M1", null, null))), "SALE");
+                        List.of(), new SubmitServicesReq.SourceSelection(SubmitServicesReq.SourceSelection.STORE_SALE, null, null,
+                        new CounterCustomerRef("USER", "M1", null, null))), "SALE");
         sql.update("UPDATE bty_service_task SET appointment_item_no='ITEM1', execution_snapshot=JSON_SET("
                 + "execution_snapshot, '$.assignmentState', 'ASSIGNED', '$.assignments', JSON_ARRAY(JSON_OBJECT("
                 + "'appointmentItemNo', 'ITEM1', 'personnelNo', 'P1'))) WHERE task_no=?", task);
@@ -203,53 +200,40 @@ class ServiceTaskStartGateIT extends SourceFixture {
 
             assertThat(gets).hasValue(0);
             assertThat(status(task)).isEqualTo("IN_SERVICE");
-            assertThat(count("SELECT COUNT(*) FROM bty_service_execution_fence")).isZero();
         });
     }
 
     @Test
-    void paidStoreSaleStartsWithoutPreparation() {
+    void paidStoreSaleStartsWithoutAskingRetailAgain() {
         business().run(context -> {
             String task = storeSaleTask(context);
             sql.update("UPDATE bty_service_submission SET trade_state='PAID' WHERE action='STORE_SALE'");
 
             start(context, task, "K-START");
 
-            // 已付：不再向零售查，也不需要执行准备（没有执行围栏）
+            // 已付：不再向零售查
             assertThat(gets).hasValue(0);
             assertThat(status(task)).isEqualTo("IN_SERVICE");
-            assertThat(count("SELECT COUNT(*) FROM bty_service_execution_fence")).isZero();
         });
     }
 
+    /** 开工只认零售门店订单：没送审的、换装前绑在旧准入上的任务一律当未付。 */
     @Test
-    void manualOfflineBindingStillRequiresPreparation() {
+    void taskWithoutStoreOrderNeverStarts() {
         business().run(context -> {
             String task = storeSaleTask(context);
-            // 旧 V4 单：绑定是人工准入（MANUAL_OFFLINE）。交易进度即使是已付也不看，仍要执行准备
             sql.update("UPDATE bty_service_submission SET trade_state='PAID' WHERE action='STORE_SALE'");
-            sql.update("UPDATE bty_source_allocation_guard SET admission_kind='MANUAL_OFFLINE', customer_kind='USER',"
-                    + " buyer_no='M1', manual_source_revision=1, manual_source_hash=REPEAT('a',64)");
-            sql.update("UPDATE bty_trade_binding SET admission_kind='MANUAL_OFFLINE', customer_kind='USER',"
-                    + " buyer_no='M1', manual_source_revision=1, manual_source_hash=REPEAT('a',64)");
+            sql.update("UPDATE bty_trade_binding SET source_kind='SERVICE_USE', admission_kind='MANUAL_OFFLINE',"
+                    + " customer_kind='USER', buyer_no='M1', manual_source_revision=1,"
+                    + " manual_source_hash=REPEAT('a',64)");
+            conflict(() -> start(context, task, "K-LEGACY"), "TRADE_ORDER_UNPAID");
 
-            conflict(() -> start(context, task, "K-START"), "EXECUTION_NOT_PREPARED");
+            sql.update("DELETE FROM bty_trade_binding");
+            sql.update("UPDATE bty_service_task SET binding_revision=0");
+            conflict(() -> start(context, task, "K-UNBOUND"), "TRADE_ORDER_UNPAID");
 
             assertThat(gets).hasValue(0);
             assertThat(status(task)).isEqualTo("PENDING");
-        });
-    }
-
-    @Test
-    void preparationNotRequiredForStoreSale() {
-        business().run(context -> {
-            String task = storeSaleTask(context);
-            login(LoginUser.merchant("A", "operator"));
-
-            conflict(() -> context.getBean(ServiceTaskPreparationService.class).prepareTask("E", "S", "A",
-                    workOrder(), task, new PrepareServiceTaskReq(version(task), 1, 1), "K-PREP"), "NOT_REQUIRED");
-
-            assertThat(count("SELECT COUNT(*) FROM bty_service_execution_fence")).isZero();
         });
     }
 }

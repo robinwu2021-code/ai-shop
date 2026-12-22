@@ -5,6 +5,8 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type Column, type SortDir } from "@/components/ui/data-table";
+import { Textarea } from "@/components/ui/textarea";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { FormDrawer, type FieldDef } from "@/components/ui/form-drawer";
 import { Drawer, Field } from "@/components/ui/drawer";
 import { Toolbar } from "@/components/ui/toolbar";
@@ -23,6 +25,7 @@ export function CompositeSections() {
     <>
       <DataTableSection />
       <FormDrawerSection />
+      <FormDialogSection />
       <DrawerSection />
       <ToolbarSection />
       <TabHeaderSection />
@@ -175,6 +178,21 @@ function FormDrawerSection() {
       <Hint>
         「保存按钮不因校验错误而禁用」是**刻意设计**（注释里有理由），不是缺陷 —— 别在 P2 顺手改掉。
       </Hint>
+    </Section>
+  );
+}
+
+// ────────────────────────────────────────────────────────────── FormDialog
+function FormDialogSection() {
+  const [open, setOpen] = React.useState(false);
+  const [reason, setReason] = React.useState("");
+  return (
+    <Section id="form-dialog" name="FormDialog" layer="组合件" file="ui/form-dialog.tsx" purpose="单任务弹窗：一件事、一个提交按钮。">
+      <Row label="驳回（理由必填）"><Button size="sm" onClick={() => { setReason(""); setOpen(true); }}>打开弹窗</Button></Row>
+      <FormDialog open={open} onClose={() => setOpen(false)} title="驳回申请" desc="M901 · 邻家便利" danger
+        submitText="确认驳回" disabled={!reason.trim()} onSubmit={() => setOpen(false)}>
+        <Textarea value={reason} onChange={setReason} placeholder="写明原因" />
+      </FormDialog>
     </Section>
   );
 }

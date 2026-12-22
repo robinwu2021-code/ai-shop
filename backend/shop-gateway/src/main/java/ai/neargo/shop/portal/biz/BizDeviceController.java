@@ -83,10 +83,18 @@ public class BizDeviceController {
     }
 
     /** 解绑本机；没绑过或已解绑时照常成功。只有对本机当前门店有授权的人能解。 */
+    @PostMapping("/biz/devices/current/delete")
+    @PreAuthorize("@perm.merchantAccount()")
+    public void delete(@RequestHeader("X-Device-Id") @NotBlank @Size(max = 64) String deviceId) {
+        var user = SecurityUtils.requireUser();
+        devices.unbind(user, deviceId, store -> store.equals(resolver.resolveStrict(user, store).currentStoreNo()));
+    }
+
+    /** @deprecated 用 {@code POST /biz/devices/current/delete}（TDD-零售接口方法合规） */
+    @Deprecated
     @DeleteMapping("/biz/devices/current")
     @PreAuthorize("@perm.merchantAccount()")
     public void unbind(@RequestHeader("X-Device-Id") @NotBlank @Size(max = 64) String deviceId) {
-        var user = SecurityUtils.requireUser();
-        devices.unbind(user, deviceId, store -> store.equals(resolver.resolveStrict(user, store).currentStoreNo()));
+        delete(deviceId);
     }
 }

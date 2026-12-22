@@ -50,7 +50,7 @@ class PricingPreparationServiceTest {
     private final PricingTaxSettingPort taxes = mock(PricingTaxSettingPort.class);
     private final GoodsPricingPolicyPort catalog = mock(GoodsPricingPolicyPort.class);
     private final PricingPreparationServiceImpl service = new PricingPreparationServiceImpl(sources, rules, taxes, catalog,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            IndustrySourceFixture.registry(), IndustrySourceFixture.market("CN", "CNY"), Clock.fixed(NOW, ZoneOffset.UTC));
     private Snapshot source(String subject, long amount) {
         return PricingSourceFacts.freeze(scope, subject, source, "POS", "a".repeat(64), List.of(new Component(Kind.MAIN,
                 new PricingUnit("L", null, "G", "S", "V", "L", BigDecimal.ZERO, BigDecimal.ONE,
@@ -65,13 +65,14 @@ class PricingPreparationServiceTest {
         return new MerchantTaxSnapshot("MAIN", "E", "A", managedVersion, MerchantTaxSnapshot.Source.PLATFORM_DEFAULT,
                 "PLATFORM", 1, 500, PriceTaxMode.EXCLUSIVE, definition.snapshotHash("PLATFORM_DEFAULT:PLATFORM", 1));
     }
-    private RuntimeConfig config(String digest) throws Exception {
+    private RuntimeConfig config(String digest) throws Exception { return config("FOOD", digest); }
+    private RuntimeConfig config(String industry, String digest) throws Exception {
         var rows = PricingRuntimeFixture.rows();
         var evidence = new PricingConfigEvidencePort.Evidence(new PricingConfigEvidencePort.Scope("MAIN", "E", "A",
                 "CONF", false), PricingRuntimeFixture.CAPS, "CAP", NOW.plusSeconds(180), Set.of(), List.of(source));
         var compiled = PricingRuntimeConfigPolicy.verify(rows.revision(), rows.template(),
                 evidence.capabilities());
-        return new RuntimeConfig(scope, "FOOD", "CONF", "R", 1, "TR", "PRICING_RULE_SPEC_V5",
+        return new RuntimeConfig(scope, industry, "CONF", "R", 1, "TR", "PRICING_RULE_SPEC_V5",
                 rows.revision().getRuleCatalogVersion(), compiled, evidence, digest);
     }
     private void ready() throws Exception {
@@ -145,5 +146,46 @@ class PricingPreparationServiceTest {
     @Test void malformedExpectedHashDoesNotReadAnySource() {
         assertThatThrownBy(() -> service.confirmStaff(scope, source, "invalid")).isInstanceOf(BizException.class);
         verifyNoInteractions(sources, rules, taxes);
+    }
+
+    /** 行业码与来源系统可以不同名：按声明找配置，不把来源系统当行业码 */
+    @Test void registeredIndustryIsPreparedWithItsDeclaredIndustryCodeAndLocalCurrency() throws Exception {
+        var demo = IndustrySourceFixture.DEMO_SOURCE;
+        when(sources.staff(scope, demo)).thenReturn(demoSource("TWD"));
+        when(rules.resolve(scope, "DEMO_SERVICE")).thenReturn(config("DEMO_SERVICE", "b".repeat(64)));
+        when(taxes.resolve(any())).thenReturn(tax(0));
+        when(catalog.resolve(any(), any())).thenReturn(catalog(1));
+        var prepared = demoService("TW", "TWD").staff(scope, demo);
+        assertThat(prepared.source().prices().currency()).isEqualTo("TWD");
+        assertThat(prepared.source().source()).isEqualTo(demo);
+    }
+    /** 来源报的币种与门店市场不一致时拒绝：不能把人民币价当成台币价 */
+    @Test void sourcePriceInAnotherMarketsCurrencyIsRejected() {
+        var demo = IndustrySourceFixture.DEMO_SOURCE;
+        when(sources.staff(scope, demo)).thenReturn(demoSource("CNY"));
+        assertUnsupported(demoService("TW", "TWD"), demo);
+        verify(rules, org.mockito.Mockito.never()).resolve(any(), any());
+    }
+    @Test void undeclaredSourcesAndSourceTypesAreRejectedBeforeAnyRuleIsRead() {
+        for (var undeclared : List.of(new PricingSourceRef("OTHER", "WORK_ORDER", "W1", 1, null, null),
+                new PricingSourceRef("BEAUTY", "CART", "W1", 1, null, null),
+                new PricingSourceRef("FOOD", "ORDER", "C", 4, null, null))) {
+            assertUnsupported(demoService("CN", "CNY"), undeclared);
+        }
+        org.mockito.Mockito.verifyNoInteractions(sources, rules, taxes, catalog);
+    }
+    private PricingPreparationServiceImpl demoService(String market, String currency) {
+        return new PricingPreparationServiceImpl(sources, rules, taxes, catalog,
+                IndustrySourceFixture.registry(IndustrySourceFixture.DEMO),
+                IndustrySourceFixture.market(market, currency), Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+    private Snapshot demoSource(String currency) {
+        return PricingSourceFacts.freeze(scope, null, IndustrySourceFixture.DEMO_SOURCE, "POS", "a".repeat(64),
+                List.of(new Component(Kind.MAIN, new PricingUnit("L", null, "G", "S", "V", "L", BigDecimal.ZERO,
+                        BigDecimal.ONE, new MoneyMinor(currency, 100), new MoneyMinor(currency, 100)))));
+    }
+    private void assertUnsupported(PricingPreparationServiceImpl target, PricingSourceRef ref) {
+        assertThatThrownBy(() -> target.staff(scope, ref)).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
     }
 }

@@ -8,9 +8,7 @@ import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.CustomerOwnership;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
-import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
 import ai.neargo.shop.beauty.service.ServiceCatalogQueryService;
-import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.impl.AppointmentAvailabilityServiceImpl;
 import ai.neargo.shop.beauty.service.impl.AppointmentCoordinator;
 import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
@@ -18,14 +16,11 @@ import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentPreparation;
 import ai.neargo.shop.beauty.service.impl.AppointmentRecovery;
 import ai.neargo.shop.beauty.service.impl.AppointmentServiceImpl;
-import ai.neargo.shop.beauty.service.impl.ServiceTaskExecutionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
 import ai.neargo.shop.beauty.service.impl.SchedulingReportServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceOperationQueryServiceImpl;
-import ai.neargo.shop.beauty.service.impl.ServiceTaskStockPreparationCoordinator;
 import ai.neargo.shop.beauty.service.impl.ServiceOperationRecoveryServiceImpl;
-import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -35,7 +30,6 @@ import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -112,16 +106,8 @@ public class BeautyAppointmentConfiguration {
     ServiceOperationQueryServiceImpl serviceOperationQueryServiceImpl(
             AppointmentPersistence db,
             AppointmentAccess access,
-            BeautyMappers.ReceptionOperationMapper receptions,
-            BeautyMappers.ServiceSubmissionMapper submissions,
-            ServiceSubmissionQuery query,
-            ServiceSubmissionAccess sourceAccess,
-            ServiceTaskStockPreparationCoordinator taskPreparation) {
-        var service =
-                new ServiceOperationQueryServiceImpl(
-                        db, access, receptions, submissions, query, sourceAccess);
-        service.setTaskPreparation(taskPreparation);
-        return service;
+            BeautyMappers.ReceptionOperationMapper receptions) {
+        return new ServiceOperationQueryServiceImpl(db, access, receptions);
     }
     @Bean
     AppointmentRecovery appointmentRecovery(AppointmentPersistence db) {
@@ -150,23 +136,8 @@ public class BeautyAppointmentConfiguration {
             ReceptionAccess receptionAccess,
             ReceptionCoordinator reception,
             WorkOrderCoordinator orders,
-            GuestRegistrationServiceImpl guests,
-            BeautyMappers.ServiceSubmissionMapper submissions,
-            ServiceSubmissionService sources,
-            ServiceTaskStockPreparationCoordinator taskPreparation) {
-        var service =
-                new ServiceOperationRecoveryServiceImpl(
-                        db,
-                        access,
-                        coordinator,
-                        receptions,
-                        receptionAccess,
-                        reception,
-                        orders,
-                        guests,
-                        submissions,
-                        sources);
-        service.setTaskPreparation(taskPreparation);
-        return service;
+            GuestRegistrationServiceImpl guests) {
+        return new ServiceOperationRecoveryServiceImpl(
+                db, access, coordinator, receptions, receptionAccess, reception, orders, guests);
     }
 }

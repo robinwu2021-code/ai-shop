@@ -104,6 +104,14 @@ public interface PricingCheckoutPort {
         }
     }
 
+    /**
+     * 这家门店能不能用这个来源试算：来源已登记，且门店有唯一一份启用的定价配置（TDD-美业与零售隔离 §2.1）。
+     * 只看配置，不代表这次试算一定成功；行业据此决定走试算还是门店现价。
+     */
+    default boolean configured(Scope scope, String sourceSystem) {
+        return false;
+    }
+
     QuoteVO quoteStaff(
             Scope scope, String actorNo, PricingSourceRef source, Selection selection, String key);
 

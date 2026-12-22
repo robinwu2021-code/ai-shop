@@ -134,9 +134,12 @@ public class StoreOrderCollectionService {
                 || orderNo == null || orderNo.isBlank()) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        return DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>()
+        OrdSubOrder sub = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>()
                 .eq("tenant_no", TENANT).eq("entity_no", merchantNo).eq("store_no", storeNo)
-                .eq("store_order_no", orderNo).apply(StoreOrderGate.COUNTER)));
+                .eq("store_order_no", orderNo).apply(StoreOrderGate.ATTACHABLE)));
+        // 旧人工收款单停收（ADR-072）：明确拒绝，不能当成不认识的单号去建一个无主收款
+        if (sub != null && StoreOrderGate.historicalManual(sub)) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        return sub;
     }
 
     private String storeOrderNo(String merchantNo, String storeNo, String bizNo) {

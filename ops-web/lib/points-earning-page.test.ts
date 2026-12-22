@@ -58,8 +58,11 @@ it("offers audited resubmission only for manually recoverable events",async()=>{
  expect(host.textContent).toContain("平台预算不足，请补足预算后重试");
  expect([...host.querySelectorAll("dd")].map(dd=>dd.textContent)).toContain("POINTS_POOL_INSUFFICIENT");
  expect(host.textContent).toContain("重新提交处理");
- (host.querySelector('input[name="remark"]') as HTMLInputElement).value="预算已补足";
- await act(async()=>host.querySelector("form")!.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+ await act(async()=>[...host.querySelectorAll("button")].find(b=>b.textContent==="重新提交处理")!.click());
+ expect(mock.retry).not.toHaveBeenCalled();
+ const popup=document.querySelector('[role="dialog"]')!;const field=popup.querySelector("input")!;
+ await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(field,"预算已补足");field.dispatchEvent(new Event("input",{bubbles:true}));});
+ await act(async()=>[...popup.querySelectorAll("button")].find(b=>b.textContent==="确认")!.click());
  expect(mock.retry).toHaveBeenCalledTimes(1);
  expect(mock.retry.mock.calls[0][0]).toEqual({requestId:expect.any(String),typeCode:"P",eventId:1,expectedVersion:3,reason:"预算已补足"});
  expect(mock.retry.mock.calls[0][0].requestId).not.toBe("");

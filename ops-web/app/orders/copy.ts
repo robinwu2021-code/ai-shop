@@ -28,8 +28,7 @@ const zh = {
   stuckValue: "{n} 分钟",
   actionIntervene: "人工干预",
   emptyException: "没有超时的订单 —— 所有在途单都在各自状态的时限内。有单卡住时会自动出现在这里。",
-  interveneTitle: "干预 {no}",
-  secIntervene: "改状态",
+  interveneTitle: "异常单详情 {no}",
   secHistory: "干预记录",
   fieldTo: "推到哪个状态",
   toPick: "请选择目标状态",
@@ -40,10 +39,7 @@ const zh = {
   toastIntervened: "已改状态，原因已留痕",
   proxyNotice: "客服代顾客下单或取消。「单落在顾客名下」（先按手机后四位找到本人），钱由他自己付：线下付是当面付给商家，线上付是他在小程序里付。券和积分不代用，地址不代填。一次只能下一个商家的货。",
   proxyCreateTitle: "代客下单",
-  fieldBuyer: "下单人",
-  fieldCommunity: "社区",
   fieldMerchant: "商家",
-  pickCommunity: "请选择社区",
   pickMerchant: "请选择商家",
   merchantHint: "全站按商家拆单，一张单只能有一个商家的商品。",
   fieldFulfill: "履约方式",
@@ -68,7 +64,6 @@ const zh = {
   customerPicked: "已选：尾号 {tail}",
   customerNotFound: "没找到 —— 这个号还没在平台上留下过记录",
   customerNoAccount: "未绑账号",
-  customerNoAccountHint: "这个人还没绑账号 —— 填完整手机号就行，下面会按这个号给他建一个。",
   fieldFullPhone: "完整手机号",
   fullPhonePlaceholder: "11 位手机号",
   fullPhoneHint: "没装过小程序的顾客走这条：按这个号给他建账号。他日后用同一个号登录，就能看到这张单并付款。",
@@ -83,7 +78,6 @@ const zh = {
 
   // ── 代客限额（M6）：留痕回答「谁干的」，闸门回答「能干多大」
   save: "保存",
-  limitTitle: "代客限额",
   /** `{amount}` 单笔上限，`{n}` 每人每天笔数 */
   limitSummary: "单笔不超过 {amount} · 每人每天不超过 {n} 笔",
   limitEdit: "改限额",
@@ -91,7 +85,6 @@ const zh = {
   limitPerDay: "每人每天（笔）",
   limitHint: "超了不是不让做 —— 让顾客自己下单那条路本来就通。改限额要「系统参数」权限，客服不能给自己松绑。",
   toastLimitSaved: "已保存限额",
-  cancel: "取消",
   toastProxyCreated: "已生成 {no}，待用户支付",
   actionProxyCancel: "代客取消",
   cancelTitle: "代客取消 {no}",
@@ -143,7 +136,7 @@ const zh = {
   actionResolve: "处置",
   none: "—",
 
-  drawerRecon: "处置差异 {no}",
+  drawerRecon: "差异详情 {no}",
   fieldAction: "处置方式",
   actionCreateOrder: "补单（按渠道实收）",
   actionRefund: "原路退款",
@@ -219,6 +212,11 @@ const zh = {
   axisOpened: "新增 {n} 条",
   axisCounts: "扫 {scanned} · 自动收口 {resolved} · 判不了 {deferred}",
 
+  ignoreTitle: "忽略差异 {no}",
+  resolveTitle: "处置差异",
+  secRecon: "差异概况",
+  fieldResolvedAt: "处置时间",
+  interveneDialogTitle: "改订单状态",
 };
 
 const en: typeof zh = {
@@ -245,8 +243,7 @@ const en: typeof zh = {
   stuckValue: "{n} min",
   actionIntervene: "Intervene",
   emptyException: "No orders are overdue — everything in flight is within the limit for its state. Anything that gets stuck shows up here on its own.",
-  interveneTitle: "Intervene on {no}",
-  secIntervene: "Change state",
+  interveneTitle: "Stuck order {no}",
   secHistory: "Intervention log",
   fieldTo: "Move to",
   toPick: "Choose the target state",
@@ -257,10 +254,7 @@ const en: typeof zh = {
   toastIntervened: "State changed — the reason is recorded",
   proxyNotice: "Place or cancel an order for a customer. The order lands in their name (find them by the last 4 digits of their phone) and they pay for it — in person to the merchant, or in the app. Coupons, points and addresses are never filled in for them. One order covers one merchant only.",
   proxyCreateTitle: "Place a proxy order",
-  fieldBuyer: "Customer",
-  fieldCommunity: "Community",
   fieldMerchant: "Merchant",
-  pickCommunity: "Choose a community",
   pickMerchant: "Choose a merchant",
   merchantHint: "Orders split by merchant platform-wide, so one order carries one merchant’s goods.",
   fieldFulfill: "Fulfilment",
@@ -285,7 +279,6 @@ const en: typeof zh = {
   customerPicked: "Chosen: …{tail}",
   customerNotFound: "No match — this number has no record on the platform yet",
   customerNoAccount: "no account",
-  customerNoAccountHint: "No account yet — just type their full phone number below and one gets created for them.",
   fieldFullPhone: "Full phone number",
   fullPhonePlaceholder: "11 digits",
   fullPhoneHint: "For customers who have never used the app: an account is created for this number. When they later sign in with it, this order is waiting for them.",
@@ -300,7 +293,6 @@ const en: typeof zh = {
 
   // ── Proxy limits (M6)
   save: "Save",
-  limitTitle: "Proxy limits",
   /** `{amount}` per-order cap, `{n}` orders per day */
   limitSummary: "Up to {amount} per order · {n} orders per person per day",
   limitEdit: "Change",
@@ -308,7 +300,6 @@ const en: typeof zh = {
   limitPerDay: "Per person per day",
   limitHint: "Hitting the cap does not block the sale — the customer can still place it themselves. Changing these needs the system-parameter permission, so agents cannot raise their own ceiling.",
   toastLimitSaved: "Limits saved",
-  cancel: "Cancel",
   toastProxyCreated: "{no} created — awaiting the customer’s payment",
   actionProxyCancel: "Cancel for customer",
   cancelTitle: "Cancel {no} for the customer",
@@ -360,7 +351,7 @@ const en: typeof zh = {
   actionResolve: "Resolve",
   none: "—",
 
-  drawerRecon: "Resolve difference {no}",
+  drawerRecon: "Difference {no}",
   fieldAction: "How to handle it",
   actionCreateOrder: "Create the order (at the amount the channel took)",
   actionRefund: "Refund to source",
@@ -434,6 +425,11 @@ const en: typeof zh = {
   axisOpened: "{n} new",
   axisCounts: "{scanned} scanned · {resolved} auto-closed · {deferred} undecidable",
 
+  ignoreTitle: "Ignore difference {no}",
+  resolveTitle: "Resolve difference",
+  secRecon: "Difference overview",
+  fieldResolvedAt: "Resolved at",
+  interveneDialogTitle: "Change order state",
 };
 
 export const ORDERS_COPY: PageCopy<typeof zh> = { zh, en };

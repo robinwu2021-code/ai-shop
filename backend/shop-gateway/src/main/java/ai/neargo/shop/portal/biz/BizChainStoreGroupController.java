@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -56,6 +57,16 @@ public class BizChainStoreGroupController {
     }
 
     /** 整组覆盖：不在列表里的分组删除 */
+    @PostMapping("/biz/chain/store-groups/update")
+    public List<Map<String, Object>> update(@RequestHeader(value = CHAIN, required = false) String chain,
+            @RequestHeader(value = STORE, required = false) String store,
+            @RequestBody @NotNull @Size(max = 200) List<@NotNull @Valid StoreGroupItem> body,
+            @RequestHeader("Idempotency-Key") @Size(min = 1, max = 64) String key) {
+        return groups.replace(access.actor(), current(chain, store), body, key);
+    }
+
+    /** @deprecated 用 {@code POST /biz/chain/store-groups/update}（TDD-零售接口方法合规） */
+    @Deprecated
     @PutMapping("/biz/chain/store-groups")
     public List<Map<String, Object>> replace(@RequestHeader(value = CHAIN, required = false) String chain,
             @RequestHeader(value = STORE, required = false) String store,

@@ -13,56 +13,40 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import type { AuthCodeAdmin } from "@/lib/types";
-import { DataTable, type Column } from "@/components/ui/data-table";
-import { HelpNote } from "@/components/ui/help-note";
-import { Notice } from "@/components/ui/notice";
+import { fill } from "@/lib/use-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { RowActions } from "@/components/ui/dropdown-menu";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { HelpNote } from "@/components/ui/help-note";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Toolbar } from "@/components/ui/toolbar";
 import type { SystemCopy } from "./copy";
-
-/** 新建时的空表单。`code` 只有新建能填 —— 建成之后改它等于换一张证 */
-const EMPTY = { code: "", name: "", requiredQualification: "", sort: 0 };
 
 export function AuthCodeTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean }) {
   const qc = useQueryClient();
-  const [current, setCurrent] = useState<AuthCodeAdmin | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState(EMPTY);
-  const [reason, setReason] = useState("");
+  const { confirm, dialog } = useConfirm();
+  /** `row` 为空 = 新建 */
+  const [form, setForm] = useState<{ row: AuthCodeAdmin | null } | null>(null);
 
   const list = useQuery({ queryKey: ["auth-codes"], queryFn: () => api.listAuthCodeDict() });
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["auth-codes"] });
-  const close = () => { setCurrent(null); setCreating(false); setReason(""); };
-
-  const save = useMutation({
-    mutationFn: () => api.saveAuthCodeDict({
-      code: form.code.trim(),
-      name: form.name.trim(),
-      requiredQualification: form.requiredQualification.trim() || undefined,
-      sort: Number(form.sort) || 0,
-    }),
-    onSuccess: () => { invalidate(); close(); notify.success(c.acSaved); },
-  });
+  const done = () => { qc.invalidateQueries({ queryKey: ["auth-codes"] }); notify.success(c.acSaved); };
 
   const enabled = useMutation({
-    mutationFn: (v: { code: string; enabled: boolean }) =>
-      api.setAuthCodeDictEnabled(v.code, v.enabled, reason),
-    onSuccess: (row) => { invalidate(); setCurrent(row); notify.success(c.acSaved); },
+    mutationFn: (v: { code: string; enabled: boolean; reason: string }) =>
+      api.setAuthCodeDictEnabled(v.code, v.enabled, v.reason),
+    onSuccess: done,
   });
-
-  const open = (row: AuthCodeAdmin) => {
-    setCurrent(row);
-    setCreating(false);
-    setReason("");
-    setForm({
-      code: row.code, name: row.name,
-      requiredQualification: row.requiredQualification ?? "", sort: row.sort,
-    });
-  };
+  // 停用与恢复都要写原因：它决定一批商家还能不能上新品，事后要能查到依据
+  const toggle = (r: AuthCodeAdmin) => void confirm({
+    title: fill(r.enabled ? c.disableTitle : c.enableTitle, { name: r.name }),
+    desc: r.enabled ? c.acDisableNote : undefined, danger: r.enabled,
+    requireReason: true, reasonHint: c.acReasonLabel,
+    action: (reason) => enabled.mutateAsync({ code: r.code, enabled: !r.enabled, reason }),
+  });
 
   const columns: Column<AuthCodeAdmin>[] = [
     { header: c.acColCode, cell: (r) => <code className="txt-caption">{r.code}</code>, align: "start" },
@@ -76,28 +60,21 @@ export function AuthCodeTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean 
     // 两个计数就是「敢不敢动这个码」的全部依据
     { header: c.acColMerchants, cell: (r) => r.merchantCount, numeric: true },
     { header: c.acColCategories, cell: (r) => r.categoryCount, numeric: true },
-    {
+    ...(canWrite ? [{
       header: c.acColActions,
-      cell: (r) => (
-        <Button size="sm" variant="outline" onClick={() => open(r)}>{c.acConfigure}</Button>
+      cell: (r: AuthCodeAdmin) => (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setForm({ row: r })}>{c.acEdit}</Button>
+          <RowActions actions={[{ label: r.enabled ? c.acDisableAct : c.acEnableAct, danger: r.enabled, onSelect: () => toggle(r) }]} />
+        </div>
       ),
-    },
+    }] : []),
   ];
 
   return (
     <>
       <HelpNote className="mb-3">{c.acNotice}</HelpNote>
-
-      {canWrite && (
-        <div className="mb-3">
-          <Button
-            variant="outline"
-            onClick={() => { setCreating(true); setCurrent(null); setForm(EMPTY); setReason(""); }}
-          >
-            {c.acNew}
-          </Button>
-        </div>
-      )}
+      {canWrite && <Toolbar onAdd={() => setForm({ row: null })} addLabel={c.acNew} />}
 
       <DataTable
         columns={columns}
@@ -108,79 +85,54 @@ export function AuthCodeTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean 
         rowKey={(r) => r.code}
         empty={c.acEmpty}
       />
-
-      <Drawer
-        open={!!current || creating}
-        onOpenChange={(o) => !o && close()}
-        title={creating ? c.acNew : (current?.name ?? "")}
-      >
-        {(current || creating) && (
-          <>
-            {current && (
-              <DrawerSection title={c.acSectionNow}>
-                <FieldGrid>
-                  <Field label={c.acColCode}>{current.code}</Field>
-                  <Field label={c.acColEnabled}>{current.enabled ? c.acEnabled : c.acDisabled}</Field>
-                  <Field label={c.acColMerchants}>{current.merchantCount}</Field>
-                  <Field label={c.acColCategories}>{current.categoryCount}</Field>
-                </FieldGrid>
-              </DrawerSection>
-            )}
-
-            {canWrite && (
-              <DrawerSection title={creating ? c.acNew : c.acSectionEdit}>
-                <div className="space-y-1">
-                  <Label htmlFor="ac-code" required>{c.acFieldCode}</Label>
-                  <Input
-                    id="ac-code" value={form.code} disabled={!creating}
-                    placeholder={c.acFieldCodePh}
-                    onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
-                  />
-                  {!creating && <p className="txt-caption text-muted-foreground">{c.acCodeLocked}</p>}
-                </div>
-                <div className="mt-3 space-y-1">
-                  <Label htmlFor="ac-name" required>{c.acFieldName}</Label>
-                  <Input id="ac-name" value={form.name}
-                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
-                </div>
-                <div className="mt-3 space-y-1">
-                  <Label htmlFor="ac-qual">{c.acFieldQual}</Label>
-                  <Input id="ac-qual" value={form.requiredQualification} placeholder={c.acFieldQualPh}
-                    onChange={(e) => setForm((p) => ({ ...p, requiredQualification: e.target.value }))} />
-                </div>
-                <div className="mt-3 space-y-1">
-                  <Label htmlFor="ac-sort">{c.acFieldSort}</Label>
-                  <Input id="ac-sort" className="w-24" value={String(form.sort)}
-                    onChange={(e) => setForm((p) => ({ ...p, sort: Number(e.target.value) || 0 }))} />
-                </div>
-
-                <div className="mt-4">
-                  <Button onClick={() => save.mutate()} disabled={save.isPending}>{c.acSave}</Button>
-                </div>
-
-                {current && (
-                  <>
-                    {/* 原因放在开关**上面**：改完再补原因，多半就不补了 */}
-                    <div className="mt-6 space-y-1">
-                      <Label>{c.acReasonLabel}</Label>
-                      <Textarea value={reason} onChange={(v) => setReason(v)} placeholder={c.acReasonPh} />
-                    </div>
-                    <div className="mt-3">
-                      <Button
-                        variant="outline"
-                        onClick={() => enabled.mutate({ code: current.code, enabled: !current.enabled })}
-                      >
-                        {current.enabled ? c.acDisableAct : c.acEnableAct}
-                      </Button>
-                    </div>
-                    <Notice className="mt-3">{c.acDisableNote}</Notice>
-                  </>
-                )}
-              </DrawerSection>
-            )}
-          </>
-        )}
-      </Drawer>
+      {form && <AuthCodeDialog c={c} row={form.row} onClose={() => setForm(null)} onDone={() => { setForm(null); done(); }} />}
+      {dialog}
     </>
+  );
+}
+
+/** `code` 只有新建能填 —— 建成之后改它等于换一张证 */
+function AuthCodeDialog({ c, row, onClose, onDone }: {
+  c: SystemCopy; row: AuthCodeAdmin | null; onClose: () => void; onDone: () => void;
+}) {
+  const [form, setForm] = useState({
+    code: row?.code ?? "", name: row?.name ?? "",
+    requiredQualification: row?.requiredQualification ?? "", sort: row?.sort ?? 0,
+  });
+  const save = useMutation({
+    mutationFn: () => api.saveAuthCodeDict({
+      code: form.code.trim(),
+      name: form.name.trim(),
+      requiredQualification: form.requiredQualification.trim() || undefined,
+      sort: Number(form.sort) || 0,
+    }),
+    onSuccess: onDone,
+  });
+  return (
+    <FormDialog open title={row ? c.acEdit : c.acNew} desc={row?.code} onClose={onClose}
+      submitText={c.acSave} submitting={save.isPending} disabled={!form.code.trim() || !form.name.trim()}
+      onSubmit={() => save.mutate()}>
+      <div className="space-y-1">
+        <Label htmlFor="ac-code" required>{c.acFieldCode}</Label>
+        <Input id="ac-code" className="w-full" value={form.code} disabled={!!row} placeholder={c.acFieldCodePh}
+          onChange={(e) => { const code = e.target.value; setForm((p) => ({ ...p, code })); }} />
+        {row && <p className="txt-caption text-muted-foreground">{c.acCodeLocked}</p>}
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="ac-name" required>{c.acFieldName}</Label>
+        <Input id="ac-name" className="w-full" value={form.name}
+          onChange={(e) => { const name = e.target.value; setForm((p) => ({ ...p, name })); }} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="ac-qual">{c.acFieldQual}</Label>
+        <Input id="ac-qual" className="w-full" value={form.requiredQualification} placeholder={c.acFieldQualPh}
+          onChange={(e) => { const v = e.target.value; setForm((p) => ({ ...p, requiredQualification: v })); }} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="ac-sort">{c.acFieldSort}</Label>
+        <Input id="ac-sort" className="w-24" value={String(form.sort)}
+          onChange={(e) => { const sort = Number(e.target.value) || 0; setForm((p) => ({ ...p, sort })); }} />
+      </div>
+    </FormDialog>
   );
 }

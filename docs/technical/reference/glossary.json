@@ -37128,41 +37128,6 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
-      "table": "ord_checkout_confirmation",
-      "class": "OrdCheckoutConfirmation",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_checkout_line",
-      "class": "OrdCheckoutLine",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_checkout_operation",
-      "class": "OrdCheckoutOperation",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_checkout_payment_request",
-      "class": "OrdCheckoutPaymentRequest",
-      "zh": "Permanent original request identity and frozen owner instruction; amounts remain financial-owner facts.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_checkout_quote",
-      "class": "OrdCheckoutQuote",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
       "table": "ord_create_intent",
       "class": "OrdCreateIntent",
       "zh": "Durable ownership and original stock references survive a failed order transaction.",
@@ -37317,13 +37282,6 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
-      "table": "ord_manual_service_admission_action",
-      "class": "OrdManualServiceAdmissionAction",
-      "zh": "Durable original merchant declaration evidence; never a Pay receipt or balance.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
       "table": "ord_offline_draft",
       "class": "OrdOfflineDraft",
       "zh": "离线草稿单：断网时在设备上签名暂存的订单，联网后转正 表 ord_offline_draft（门店交易库 n_trade_full）。",
@@ -37462,27 +37420,6 @@
       "zh": "退款义务：一次售后要退的各项——现金、券、积分、库存，各自执行、各自重试 表 ord_refund_obligation（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_service_execution",
-      "class": "OrdServiceExecution",
-      "zh": "Durable original execution evidence; immutable associations survive every terminal state.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_service_execution_action",
-      "class": "OrdServiceExecutionAction",
-      "zh": "Durable original execution evidence; immutable associations survive every terminal state.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_service_execution_unit",
-      "class": "OrdServiceExecutionUnit",
-      "zh": "Durable original execution evidence; immutable associations survive every terminal state.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
     },
     {
       "table": "ord_shipment",
@@ -37819,13 +37756,6 @@
       "zh": "平台类目：全平台统一的商品分类树，决定规格模板、资质要求、可用支付方式 表 prd_category（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "prd_execution_retention",
-      "class": "PrdExecutionRetention",
-      "zh": "Permanent links protect existing stock rows; original quantities are immutable evidence only.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.legacy"
     },
     {
       "table": "prd_fulfillment_requirement",
@@ -44817,20 +44747,6 @@
         "module": "shop-core"
       },
       {
-        "host": "OrdServiceExecution",
-        "name": "STARTED_SUSPENDED",
-        "value": "STARTED_SUSPENDED",
-        "zh": "状态取值（零售域状态短值换值表）：只在这里写字面量，别处引用本常量。",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdServiceExecution",
-        "name": "SUSPEND_REQUESTED",
-        "value": "SUSPEND_REQUESTED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "OrdStatusLog",
         "name": "BY_USER",
         "value": "USER",
@@ -45363,20 +45279,6 @@
         "module": "shop-core"
       },
       {
-        "host": "FoodPricingSources",
-        "name": "CART",
-        "value": "CART",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "FoodPricingSources",
-        "name": "CHECK",
-        "value": "CHECK",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "InvoiceReadinessPolicy",
         "name": "NOT_PAID",
         "value": "NOT_PAID",
@@ -45486,6 +45388,27 @@
         "name": "COLLECT_STANDEE",
         "value": "COLLECT_STANDEE",
         "zh": "顾客扫门店立牌，自己输金额付",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "待取：已挂出，等收银员认领",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
+        "name": "CLAIMED",
+        "value": "CLAIMED",
+        "zh": "已认领：一位收银员领走，租约内只有他能收款或放回",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
+        "name": "PAID",
+        "value": "PAID",
+        "zh": "已收款：已建门店订单并记了现金",
         "module": "shop-core"
       },
       {
@@ -47514,15 +47437,6 @@
         "module": "shop-base"
       },
       {
-        "name": "CounterPolicy",
-        "values": [
-          "CURRENT_FULL_CUT",
-          "FROZEN_M2A_ZERO"
-        ],
-        "zh": "Only a trusted original persisted quote may select the historical zero pricing policy.",
-        "module": "shop-core"
-      },
-      {
         "name": "CouponMode",
         "values": [
           "SINGLE",
@@ -48357,16 +48271,6 @@
         "module": "shop-core"
       },
       {
-        "name": "Industry",
-        "values": [
-          "FOOD",
-          "RETAIL",
-          "BEAUTY_SERVICE"
-        ],
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "name": "IndustryRestriction",
         "values": [
           "PUBLISHED_MENU_CHANNEL_PRICE_ONLY",
@@ -48403,36 +48307,6 @@
         ],
         "zh": "",
         "module": "shop-report"
-      },
-      {
-        "name": "Installation",
-        "values": [
-          "ABSENT",
-          "INSTALLED",
-          "CORRUPT"
-        ],
-        "zh": "ABSENT is legal only when neither a V605 marker nor any new owner table exists.",
-        "module": "shop-core"
-      },
-      {
-        "name": "Installation",
-        "values": [
-          "ABSENT",
-          "INSTALLED",
-          "CORRUPT"
-        ],
-        "zh": "ABSENT is legal only when neither a V604 marker nor any new owner table exists.",
-        "module": "shop-core"
-      },
-      {
-        "name": "Installation",
-        "values": [
-          "ABSENT",
-          "INSTALLED",
-          "CORRUPT"
-        ],
-        "zh": "ABSENT is legal only when neither a V606 marker nor any new owner table exists.",
-        "module": "shop-gateway"
       },
       {
         "name": "IntentKind",
@@ -48912,17 +48786,6 @@
         ],
         "zh": "",
         "module": "print"
-      },
-      {
-        "name": "Operation",
-        "values": [
-          "HUMAN",
-          "CONTINUE",
-          "QUERY",
-          "ACK"
-        ],
-        "zh": "",
-        "module": "shop-gateway"
       },
       {
         "name": "OrderBy",
@@ -50561,6 +50424,17 @@
         ],
         "zh": "sec_key.key_usage（列不叫 usage：MariaDB 保留字）",
         "module": "secret"
+      },
+      {
+        "name": "Use",
+        "values": [
+          "PRICING",
+          "ORDER",
+          "AMENDMENT",
+          "FULFILLMENT"
+        ],
+        "zh": "",
+        "module": "shop-core"
       },
       {
         "name": "ValueType",
@@ -57104,6 +56978,30 @@
       "module": "shop-base"
     },
     {
+      "host": "IndustrySourceDeclaration",
+      "name": "SUPPORTED_FULFILLMENTS",
+      "type": "Set<String>",
+      "value": "Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY, Fulfillments.STORE_VERIFY)",
+      "zh": "零售按来源建单支持的履约方式",
+      "module": "shop-base"
+    },
+    {
+      "host": "IndustrySourceDeclaration",
+      "name": "FOOD",
+      "type": "IndustrySourceDeclaration",
+      "value": "new IndustrySourceDeclaration(\"FOOD\", \"FOOD\", List.of(\"CART\", \"CHECK\"), Set.of(\"CART\"), Set.of(\"CART\"), Set.of(\"CART\", \"CHANNEL_ORDER\"), Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false)",
+      "zh": "餐饮的声明，照抄放开之前写死的范围。",
+      "module": "shop-base"
+    },
+    {
+      "host": "IndustrySourceDeclaration",
+      "name": "TRANSITIONAL",
+      "type": "List<IndustrySourceDeclaration>",
+      "value": "List.of(FOOD)",
+      "zh": "插件还没有自己声明的行业",
+      "module": "shop-base"
+    },
+    {
       "host": "ServiceExecutionContract",
       "name": "QUANTITY",
       "type": "int",
@@ -60328,14 +60226,6 @@
       "module": "shop-core"
     },
     {
-      "host": "FoodPricingSources",
-      "name": "PRICING",
-      "type": "Set<String>",
-      "value": "Set.of(CART, CHECK)",
-      "zh": "",
-      "module": "shop-core"
-    },
-    {
       "host": "InvoiceReadinessPolicy",
       "name": "FIELD_NAME",
       "type": "String",
@@ -60475,8 +60365,8 @@
       "host": "StoreOrderGate",
       "name": "COLLECTABLE",
       "type": "String",
-      "value": "\"(admission_kind = 'STORE_SALE' OR (caller = 'BEAUTY' AND admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))\"",
-      "zh": "SQL 片段：能走门店订单通用收款（刷卡、出码、付款链接、现金）与统一退款的单（订单改造 V4）—— 门店零售单，以及美业柜台结帐建的门店订单。",
+      "value": "\"(admission_kind = 'STORE_SALE' OR (admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))\"",
+      "zh": "SQL 片段：能查收款明细、能走统一退款的单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，只供历史单读取与退款）。",
       "module": "shop-core"
     },
     {
@@ -60489,10 +60379,10 @@
     },
     {
       "host": "StoreOrderGate",
-      "name": "COUNTER",
+      "name": "ATTACHABLE",
       "type": "String",
       "value": "\"(\" + COLLECTABLE + \" OR \" + FOOD_PREPAY + \")\"",
-      "zh": "当面收款（出码、付款链接、指定终端、现金、入帐、收款对帐）认的单：COLLECTABLE 加餐饮先付单",
+      "zh": "到账能挂上去的单（入帐、收款对帐）：门店零售单、餐饮先付单，加旧人工收款单 —— 停收之前出的码还可能到账，钱不能丢",
       "module": "shop-core"
     },
     {

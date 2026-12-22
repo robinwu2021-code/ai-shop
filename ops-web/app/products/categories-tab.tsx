@@ -727,6 +727,14 @@ export function CategoriesTab({ c, canEdit, canEditSpec }: { c: ProductsCopy; ca
         open={!!form}
         onOpenChange={(o) => !o && setForm(null)}
         title={form?.categoryNo ? c.catEdit : c.catNew}
+        footer={form ? (
+          <>
+            <Button variant="outline" onClick={() => setForm(null)}>{c.cancel}</Button>
+            <Button disabled={!form.name.trim()} loading={save.isPending} onClick={() => save.mutate()}>
+              {c.catSave}
+            </Button>
+          </>
+        ) : null}
       >
         {form && (
           <DrawerSection first title={c.catFormBasic}>
@@ -785,13 +793,6 @@ export function CategoriesTab({ c, canEdit, canEditSpec }: { c: ProductsCopy; ca
               />
             </Field>
             <p className="mt-1 txt-caption text-muted-foreground">{c.catGateHint}</p>
-            <Button
-              className="mt-4"
-              disabled={!form.name.trim() || save.isPending}
-              onClick={() => save.mutate()}
-            >
-              {c.catSave}
-            </Button>
           </DrawerSection>
         )}
       </Drawer>

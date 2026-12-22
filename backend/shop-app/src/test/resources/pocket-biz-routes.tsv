@@ -159,8 +159,6 @@ POST	/biz/auth/password/reset/otp	/biz/auth/password/reset/otp
 POST	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	/biz/auth/pos-pin/recovery/challenge/verify
 POST	/biz/auth/staff-login	/biz/auth/staff-login
 POST	/biz/auth/verify-password	/biz/auth/verify-password
-POST	/biz/checkout/{operationNo}/offline-receipts	/biz/checkout/$op/offline-receipts
-POST	/biz/checkout/{operationNo}/offline-receipts	/biz/checkout/offline-receipts
 POST	/biz/coupons	/biz/coupons
 POST	/biz/coupons/{couponNo}/issue	/biz/coupon/issue
 POST	/biz/coupons/{couponNo}/issue	/biz/coupons/$code/issue

@@ -11,8 +11,10 @@ vi.mock("@/lib/use-can",()=>({useCan:()=>(p:string)=>s.perms.has(p)}));
 vi.mock("@/lib/use-copy",()=>({useCopy:(c:{zh:unknown})=>c.zh}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({locale:"zh",t:(k:string)=>k}),useT:()=>(k:string)=>k}));
 vi.mock("@/components/ui/drawer",()=>({Drawer:({open,children}:{open:boolean;children:unknown})=>open?h("section",{"data-testid":"detail"},children as never):null,DrawerSection:({children}:{children:unknown})=>h("div",null,children as never),FieldGrid:({children}:{children:unknown})=>h("div",null,children as never),Field:({label,children}:{label:string;children:unknown})=>h("div",null,label,children as never)}));
-import {RegistrationsTab,PlatformMembersTab} from "@/app/customers/read-tabs";
-import {ChainsTab,BrandsTab} from "@/app/customers/chain-tabs";
+import {RegistrationsTab} from "@/app/customers/registrations-tab";
+import {PlatformMembersTab} from "@/app/customers/members-tab";
+import {ChainsTab} from "@/app/customers/chains-tab";
+import {BrandsTab} from "@/app/customers/brands-tab";
 let root:Root,host:HTMLDivElement,client:QueryClient;
 async function mount(component:typeof RegistrationsTab){await act(async()=>root.render(h(QueryClientProvider,{client},h(component))));await act(async()=>{await new Promise(r=>setTimeout(r,25));});}
 beforeEach(()=>{Object.assign(globalThis,{IS_REACT_ACT_ENVIRONMENT:true});vi.clearAllMocks();s.query="";s.perms=new Set();host=document.createElement("div");document.body.append(host);root=createRoot(host);client=new QueryClient({defaultOptions:{queries:{retry:false}}});s.stores.mockResolvedValue([]);});

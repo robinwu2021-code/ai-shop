@@ -47,15 +47,20 @@ class PricingManualPlanCompilerTest {
     }
 
     static Prepared prepared(PricingSourceRef source,long firstPrice) throws Exception {
+        return prepared(source,firstPrice,"FOOD","CNY");
+    }
+
+    static Prepared prepared(PricingSourceRef source,long firstPrice,String industry,String currency)
+            throws Exception {
         var first=new PricingUnit("L1",null,"G1","S1","R","I",BigDecimal.ZERO,BigDecimal.ONE,
-                new MoneyMinor("CNY",firstPrice),new MoneyMinor("CNY",firstPrice));
+                new MoneyMinor(currency,firstPrice),new MoneyMinor(currency,firstPrice));
         var second=new PricingUnit("L2",null,"G2","S2","R","I",BigDecimal.ZERO,BigDecimal.ONE,
-                new MoneyMinor("CNY",700),new MoneyMinor("CNY",700));
+                new MoneyMinor(currency,700),new MoneyMinor(currency,700));
         var snapshot=PricingSourceFacts.freeze(SCOPE,"BUYER",source,"POS","a".repeat(64),
                 List.of(new Component(Kind.MAIN,first),new Component(Kind.MAIN,second)));
         var rows=PricingRuntimeFixture.rows();
         var config=PricingRuntimeConfigPolicy.verify(rows.revision(),rows.template(),PricingRuntimeFixture.CAPS);
-        var runtime=new RuntimeConfig(SCOPE,"FOOD","CONF","R",1,"TR","PRICING_RULE_SPEC_V5",
+        var runtime=new RuntimeConfig(SCOPE,industry,"CONF","R",1,"TR","PRICING_RULE_SPEC_V5",
                 rows.revision().getRuleCatalogVersion(),config,null,"b".repeat(64));
         var policies=GoodsPricingPolicyFacts.freeze(new GoodsPricingPolicyPort.Scope("MAIN","E","A"),
                 List.of(new GoodsPricingPolicyPort.Policy("P1","G1","S1",1,true,TaxClass.STANDARD),
@@ -138,16 +143,14 @@ class PricingManualPlanCompilerTest {
                 1001L,null,"PRICE_CORRECTION","MANUAL",NOW))
                 .isInstanceOf(IllegalArgumentException.class);
     }
-    /** 餐饮点餐 M9 步骤 1：人工调整的来源认预点单（CHECK），购物车照旧，其余来源仍拒绝。 */
-    @Test void manualAdjustmentAdmitsCheckSourceButNotArbitrarySources() throws Exception {
+    /** 来源收不收由来源登记处在准备时判断；到这里的来源都已准入，编译不再认行业 */
+    @Test void everyPreparedSourceCompilesUnderItsOwnIndustryCode() throws Exception {
         var compiler=new PricingManualPlanCompiler();
         for (var type : List.of("CART","CHECK")) {
             var prepared=prepared(new PricingSourceRef("FOOD",type,"C",4,null,null));
-            assertThat(compiler.assess(prepared,"STAFF",ManualKind.AMOUNT,101L,null,"PRICE_CORRECTION",
-                    "MANUAL",NOW)).as(type).isNotNull();
+            assertThat(compiler.compile(prepared,approved(),NOW).industry()).as(type).isEqualTo("FOOD");
         }
-        var other=prepared(new PricingSourceRef("FOOD","ORDER","C",4,null,null));
-        assertThatThrownBy(() -> compiler.assess(other,"STAFF",ManualKind.AMOUNT,101L,null,"PRICE_CORRECTION",
-                "MANUAL",NOW)).isInstanceOf(IllegalArgumentException.class);
+        var demo=prepared(IndustrySourceFixture.DEMO_SOURCE,300,"DEMO_SERVICE","TWD");
+        assertThat(compiler.compile(demo,approved(),NOW).industry()).isEqualTo("DEMO_SERVICE");
     }
 }

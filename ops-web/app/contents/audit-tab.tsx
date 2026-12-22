@@ -5,6 +5,8 @@
 // 这一页有批量通过，所以最要紧的设计是**把风险内容挡在批量之外**：
 // 命中风险词的行不给勾选框，全选也选不上它们。规则在 mock 层同样拦一遍
 // （拒绝整批而不是静默跳过），两边同向。
+//
+// 详情抽屉只读；通过 / 驳回 / 下架各开一个弹窗（PostDecideDialog），一次只做一件事。
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -22,8 +24,9 @@ import { HelpNote } from "@/components/ui/help-note";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { PagedTable } from "@/components/ui/paged-table";
+import { PostDecideDialog, type PostDecision } from "./post-decide-dialog";
 import type { ContentsCopy } from "./copy";
 
 const usePostStatusMap = (c: ContentsCopy): StatusMap<PostStatus> => ({
@@ -42,7 +45,7 @@ export function AuditTab({ c, canAudit }: { c: ContentsCopy; canAudit: boolean }
   const { page, setPage, size, setSize } = usePaging();
   const [picked, setPicked] = useState<string[]>([]);
   const [current, setCurrent] = useState<Post | null>(null);
-  const [remark, setRemark] = useState("");
+  const [deciding, setDeciding] = useState<{ post: Post; to: PostDecision } | null>(null);
 
   const q = { keyword, status, hasRisk, page, size };
   const list = useQuery({ queryKey: ["posts", q], queryFn: () => api.listPosts(q) });
@@ -53,14 +56,14 @@ export function AuditTab({ c, canAudit }: { c: ContentsCopy; canAudit: boolean }
   const allPicked = batchable.length > 0 && batchable.every((p) => picked.includes(p.postNo));
 
   const done = () => { qc.invalidateQueries({ queryKey: ["posts"] }); setPicked([]); };
-  const decide = useMutation({
-    mutationFn: (to: PostStatus) => api.decidePost({ postNo: current!.postNo, to, remark }),
-    onSuccess: () => { done(); setCurrent(null); notify.success(c.toastPostDecided); },
-  });
   const batchPass = useMutation({
     mutationFn: () => api.batchPassPosts(picked),
     onSuccess: (r) => { done(); notify.success(fill(c.toastBatchPassed, { n: r.length })); },
   });
+
+  /** 状态机里允许的下一步：待审 → 通过 / 驳回，已通过 → 下架，其余到头 */
+  const can = (p: Post, to: PostDecision) =>
+    canAudit && (to === "OFFLINE" ? p.status === "PASSED" : p.status === "PENDING");
 
   const columns: Column<Post>[] = [
     {
@@ -101,14 +104,17 @@ export function AuditTab({ c, canAudit }: { c: ContentsCopy; canAudit: boolean }
     {
       header: c.colActions,
       cell: (p) => (
-        <Button size="sm" variant="outline" onClick={() => { setCurrent(p); setRemark(""); }}>
-          {p.status === "PENDING" ? c.actionAudit : c.actionView}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setCurrent(p)}>{c.actionView}</Button>
+          {can(p, "PASSED") && <Button size="sm" variant="ghost" onClick={() => setDeciding({ post: p, to: "PASSED" })}>{c.actionPass}</Button>}
+          <RowActions actions={[
+            can(p, "REJECTED") && { label: c.actionReject, danger: true, onSelect: () => setDeciding({ post: p, to: "REJECTED" }) },
+            can(p, "OFFLINE") && { label: c.actionOffline, danger: true, onSelect: () => setDeciding({ post: p, to: "OFFLINE" }) },
+          ]} />
+        </div>
       ),
     },
   ];
-
-  const next = current ? ({ PENDING: ["PASSED", "REJECTED"], PASSED: ["OFFLINE"], REJECTED: [], OFFLINE: [] } as Record<PostStatus, PostStatus[]>)[current.status] : [];
 
   return (
     <>
@@ -145,18 +151,13 @@ export function AuditTab({ c, canAudit }: { c: ContentsCopy; canAudit: boolean }
         title={current?.title ?? ""}
         desc={current ? statusMap[current.status].label : undefined}
         width="w-[560px]"
-        footer={
-          current && canAudit && next.length ? (
-            <>
-              {next.map((to) => (
-                <Button key={to} variant={to === "PASSED" ? "default" : "outline"}
-                  loading={decide.isPending} onClick={() => decide.mutate(to)}>
-                  {statusMap[to].label}
-                </Button>
-              ))}
-            </>
-          ) : null
-        }
+        footer={current && (can(current, "REJECTED") || can(current, "OFFLINE")) ? (
+          <>
+            {can(current, "OFFLINE") && <Button variant="destructive" onClick={() => setDeciding({ post: current, to: "OFFLINE" })}>{c.actionOffline}</Button>}
+            {can(current, "REJECTED") && <Button variant="destructive" onClick={() => setDeciding({ post: current, to: "REJECTED" })}>{c.actionReject}</Button>}
+            {can(current, "PASSED") && <Button onClick={() => setDeciding({ post: current, to: "PASSED" })}>{c.actionPass}</Button>}
+          </>
+        ) : null}
       >
         {current && (
           <div>
@@ -182,18 +183,19 @@ export function AuditTab({ c, canAudit }: { c: ContentsCopy; canAudit: boolean }
               <p className="txt-body whitespace-pre-wrap">{current.content}</p>
             </DrawerSection>
 
-            <DrawerSection title={c.secPostRemark}>
-              <Field className="mb-0" label={c.fieldPostRemark}>
-                <Textarea value={remark} onChange={setRemark} rows={3} placeholder={c.postRemarkPlaceholder} />
-              </Field>
-              <p className="mt-1 txt-caption text-muted-foreground">{c.postRemarkHint}</p>
-              {current.auditRemark && (
-                <p className="mt-2 txt-caption text-muted-foreground">{fill(c.lastRemark, { text: current.auditRemark })}</p>
-              )}
-            </DrawerSection>
+            {current.auditRemark && (
+              <DrawerSection title={c.secPostRemark}>
+                <p className="txt-body whitespace-pre-wrap">{current.auditRemark}</p>
+              </DrawerSection>
+            )}
           </div>
         )}
       </Drawer>
+
+      {deciding && (
+        <PostDecideDialog c={c} post={deciding.post} to={deciding.to} onClose={() => setDeciding(null)}
+          onDone={() => { done(); setDeciding(null); setCurrent(null); }} />
+      )}
     </>
   );
 }

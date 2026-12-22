@@ -76,6 +76,8 @@ class BizEndpointPermTest {
                     "/biz/store-orders/refunds",
                     "/biz/store-orders/refunds/get",
                     "/biz/store-orders/refunds/preview",
+                    // /refunds/get 的 GET 写法（TDD-零售接口方法合规）
+                    "/biz/store-orders/refund",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
                     // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
@@ -194,7 +196,12 @@ class BizEndpointPermTest {
                     "/biz/notify/wecom",
                     "/biz/notify/wecom/test",
                     "/biz/notify/sms-phones",
-                    "/biz/notify/email");
+                    "/biz/notify/email",
+                    // 上面四个 PUT 的 POST 写法（TDD-零售接口方法合规）：同一个处理逻辑，同一判法
+                    "/biz/notify/setting/update",
+                    "/biz/notify/wecom/update",
+                    "/biz/notify/sms-phones/update",
+                    "/biz/notify/email/update");
 
     /**
      * 端点 → 需要的权限码。
@@ -365,9 +372,6 @@ class BizEndpointPermTest {
                     put("/biz/personnel/account-links", BizPerms.STORE_ADMIN);
                     put("/biz/personnel/status-changes", BizPerms.STORE_ADMIN);
                     put("/biz/store-sales-catalog/versions", BizPerms.GOODS);
-                    put("/biz/checkout/{operationNo}/offline-receipts", BizPerms.CASH_RECEIVE);
-                    put("/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}", BizPerms.ORDER_VIEW);
-                    put("/biz/checkout/{operationNo}/offline-receipts/lookup", BizPerms.ORDER_VIEW);
                     // ---- 进销存（inv_*，独立库）----
                     // 三档权限，判据是「这个动作能改什么」而不是「它在哪一屏」：
                     //   · biz:stock          改库存与开单 —— 店员与理货员每天的活
@@ -1108,17 +1112,6 @@ class BizEndpointPermTest {
                     put("/biz/inventory/food-stock-projections/{sourceItemNo}", BizPerms.STOCK);
                     // 服务业人员、资源、排班：改的是门店结构，只有店主（biz:store:admin）
                     put("/biz/personnel", BizPerms.STORE_ADMIN);
-                    // 人工服务单与柜台收款（BizManualServiceAdmissionController）：多数是多个码同时要求，
-                    // 这里登记最外层的那个；完整条件见各方法的 @PreAuthorize
-                    put("/biz/service-orders/counter-quotes", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW
-                    put("/biz/service-orders/counter-quotes/{operationNo}", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW
-                    put("/biz/service-orders/counter-quotes/{operationNo}/state", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW
-                    put("/biz/service-orders/counter-quotes/{operationNo}/acceptances", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW + CASH_RECEIVE + MANUAL_CONFIRM
-                    put("/biz/service-orders/counter-quotes/{operationNo}/orders", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW + CASH_RECEIVE + MANUAL_CONFIRM
-                    put("/biz/service-orders/manual-quotes", BizPerms.CHECKOUT_PREPARE);
-                    put("/biz/service-orders/{orderNo}/manual-receipts", BizPerms.CASH_RECEIVE); // + MANUAL_CONFIRM
-                    put("/biz/service-orders/{orderNo}/manual-admission", BizPerms.ORDER_VIEW);
-                    put("/biz/service-orders/{orderNo}/manual-source", BizPerms.ORDER_VIEW);
                     // 门店可售目录（商品维护用）
                     put("/biz/store-sales-catalog", BizPerms.GOODS);
                     // 连锁门店侧（n_base 四域 WP5，09 §5.2）：他店库存与总部下发的查看、套用，与改价、上下架同一级
@@ -1126,6 +1119,24 @@ class BizEndpointPermTest {
                     put("/biz/chain/store-dispatches", BizPerms.GOODS);
                     put("/biz/chain/store-dispatch", BizPerms.GOODS);
                     put("/biz/chain/store-dispatches/apply", BizPerms.GOODS);
+                    // 方法合规（TDD-零售接口方法合规 §2）：PUT 的 POST 写法、POST 查询的 GET 写法、活动新模型的独立地址。
+                    // 码与各自的旧写法相同，RetailMethodPairsTest 按注解逐对核对
+                    put("/biz/payment/store-method/update", BizPerms.PAY_STORE_METHOD);
+                    put("/biz/payment/store-method-preference/update", BizPerms.PAY_STORE_METHOD);
+                    put("/biz/payment/qr-code/disabled/update", BizPerms.PAY_QR);
+                    put("/biz/store/pay-setting/update", BizPerms.STORE_ADMIN);
+                    put("/biz/store/ship-setting/update", BizPerms.STORE_ADMIN);
+                    put("/biz/store/fulfillment/update", BizPerms.STORE);
+                    put("/biz/pricing-tax-settings/update", BizPerms.PRICING_TAX_UPDATE);
+                    put("/biz/invoice-setup/profile/update", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-setup/store-settings/update", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoices/buyer-preferences/update", BizPerms.INVOICE_ISSUE);
+                    put("/biz/member-settings/update", BizPerms.STORE_ADMIN);
+                    put("/biz/inventory/safety-stock/update", BizPerms.STOCK);
+                    put("/biz/store-orders/split-plan", BizPerms.PAY_COLLECT);
+                    put("/biz/unified-activities", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/status/update", BizPerms.CAMPAIGN);
                 }
             };
 
@@ -1156,6 +1167,7 @@ class BizEndpointPermTest {
             // 本机切店/解绑（09-API设计 §4）：账号级进门，目标店授权在方法内按 resolveStrict 再核
             Map.entry("/biz/devices/current/store", "@perm.merchantAccount()"),
             Map.entry("/biz/devices/current", "@perm.merchantAccount()"),
+            Map.entry("/biz/devices/current/delete", "@perm.merchantAccount()"),
             Map.entry("/biz/store/settings", "@perm.merchantAccount()"),
             Map.entry("/biz/business-types", "@perm.merchantAccount()"),
             Map.entry("/biz/business-types/{typeCode}/plans", "@perm.merchantAccount()"),
@@ -1426,7 +1438,7 @@ class BizEndpointPermTest {
                                     || s.startsWith("mch:pay:")
                                     || s.equals(BizPerms.CASH_RECEIVE)
                                     || s.equals(BizPerms.POS_SHIFT_OWN)
-                                    // 柜台结账与人工服务确认（BizManualServiceAdmissionController 在用）
+                                    // 宿主端点已退役（ADR-072），码仍给美业模块的开单权限用
                                     || s.equals(BizPerms.CHECKOUT_PREPARE)
                                     || s.equals(BizPerms.MANUAL_CONFIRM))) {
                         out.add(s);
@@ -1448,7 +1460,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(145);
+        assertThat(ledger).hasSize(140);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {

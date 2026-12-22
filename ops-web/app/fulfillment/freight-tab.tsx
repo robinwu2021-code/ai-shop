@@ -16,6 +16,7 @@ import type { FreightDraft, FreightProvincePrice, FreightTemplate, OutOfRangeAct
 import { FreightDraftRows } from "./freight-draft-rows";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { HelpNote } from "@/components/ui/help-note";
 import { Toolbar } from "@/components/ui/toolbar";
 import { Badge } from "@/components/ui/badge";
@@ -149,22 +150,20 @@ export function FreightTab({ c, canEdit }: { c: FulfillmentCopy; canEdit: boolea
     {
       header: c.colActions,
       cell: (t) => (
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => setEditing(toForm(t))}>{c.actionEdit}</Button>
-          {/* 默认模板不给删除按钮：mock 层也会拒绝，但摆一个必然报错的按钮是在骗人点一次 */}
-          {canEdit && !t.isDefault && (
-            <Button size="sm" variant="ghost"
-              onClick={async () => {
-                const ok = await confirm({
-                  title: c.confirmDeleteTitle,
-                  desc: fill(c.confirmDeleteDesc, { name: t.name }),
-                  danger: true, confirmText: c.actionArchive,
-                });
-                if (ok) archive.mutate(t.templateNo);
-              }}>
-              {c.actionArchive}
-            </Button>
-          )}
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setEditing(toForm(t))}>{c.actionEdit}</Button>
+          {/* 默认模板不给归档：后端也会拒绝，但摆一个必然报错的入口是在骗人点一次 */}
+          <RowActions actions={[
+            canEdit && !t.isDefault && {
+              label: c.actionArchive, danger: true,
+              onSelect: () => void confirm({
+                title: c.confirmDeleteTitle,
+                desc: fill(c.confirmDeleteDesc, { name: t.name }),
+                danger: true, confirmText: c.actionArchive,
+                action: () => archive.mutateAsync(t.templateNo),
+              }),
+            },
+          ]} />
         </div>
       ),
     },

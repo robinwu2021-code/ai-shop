@@ -1,11 +1,9 @@
 package ai.neargo.shop.beauty.service;
 
-import ai.neargo.shop.beauty.dto.RecoverSubmissionReq;
-import ai.neargo.shop.beauty.dto.RecoveryRequestVO;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 
-/** Local durable source intents; only original owner operations may be resumed. */
+/** 工单送审：一次送审建一张零售门店订单；结果不明的由同键重送或恢复任务续做。 */
 public interface ServiceSubmissionService {
     ServiceSubmissionVO submitForWorkOrder(
             String entityNo,
@@ -16,16 +14,5 @@ public interface ServiceSubmissionService {
             String idempotencyKey);
 
     ServiceSubmissionVO getSubmission(
-            String entityNo, String currentStoreNo, String actorNo, String submissionNo);
-
-    RecoveryRequestVO requestSubmissionRecovery(
-            String entityNo,
-            String currentStoreNo,
-            String actorNo,
-            String submissionNo,
-            RecoverSubmissionReq req,
-            String idempotencyKey);
-
-    ServiceSubmissionVO recoverPending(
             String entityNo, String currentStoreNo, String actorNo, String submissionNo);
 }

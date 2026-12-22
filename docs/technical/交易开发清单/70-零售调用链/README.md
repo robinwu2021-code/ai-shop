@@ -16,15 +16,15 @@
 
 | 层 | 数量 | 明细 |
 |---|---:|---|
-| 页面 | 178（调接口的 102） | [01-页面.tsv](01-页面.tsv) |
-| API | 205（经网关别名或后缀对上 63，服务端缺失 8，同键多 Controller 5） | [02-API.tsv](02-API.tsv) |
-| Controller 方法 | 160 | [03-Controller.tsv](03-Controller.tsv) |
-| 服务方法 | 1540（311 个类；另有未展开端口调用 3） | [04-Service.tsv](04-Service.tsv) |
-| Mapper 方法 | 539（手写 69、旧 427、生成 43） | [05-Mapper.tsv](05-Mapper.tsv) |
-| 表 | 167（旧表 145、门店交易库设计表 21、（表未解析） 1；按 .81 库：n_common 2、n_inventory 18、n_member 1、n_pay 等（支付服务自有） 17、n_pay_merchant 2、n_platform 78、n_secret 1、n_service 17、n_trade_full 26、（未登记） 7） | [06-数据库.tsv](06-数据库.tsv) |
-| 关联 | 页面→API 604 行；API→Controller→服务→Mapper→表 2386 行 | [10-页面-API.tsv](10-页面-API.tsv)、[11-API-表.tsv](11-API-表.tsv)（两表以 API 键相接）；按页面阅读 [10-关联.md](10-关联.md) |
+| 页面 | 196（调接口的 133） | [01-页面.tsv](01-页面.tsv) |
+| API | 255（经网关别名或后缀对上 94，服务端缺失 0，同键多 Controller 4） | [02-API.tsv](02-API.tsv) |
+| Controller 方法 | 259 | [03-Controller.tsv](03-Controller.tsv) |
+| 服务方法 | 1761（302 个类；另有未展开端口调用 3） | [04-Service.tsv](04-Service.tsv) |
+| Mapper 方法 | 467（手写 100、旧 304、生成 63） | [05-Mapper.tsv](05-Mapper.tsv) |
+| 表 | 123（旧表 96、门店交易库设计表 26、（表未解析） 1；按 .81 库：n_base 48、n_member 18、n_service 18、n_trade_full 34、（未登记） 8） | [06-数据库.tsv](06-数据库.tsv) |
+| 关联 | 页面→API 917 行；API→Controller→服务→Mapper→表 2424 行 | [10-页面-API.tsv](10-页面-API.tsv)、[11-API-表.tsv](11-API-表.tsv)（两表以 API 键相接）；按页面阅读 [10-关联.md](10-关联.md) |
 
-**页面分组**：交班 7、会员 12、公共·开通 3、公共·打印 7、公共·激活 2、公共·登录 13、公共·系统 14、公共·设备 5、员工 10、商品 5、套餐与商城 9、库存 14、开票 8、报表 5、收银 19、营销 11、订单与退款 11、连锁 13、门店 4、首页 6
+**页面分组**：交班 7、会员 12、公共·开通 9、公共·打印 7、公共·激活 2、公共·登录 13、公共·系统 13、公共·设备 5、员工 11、商品 5、套餐与商城 9、库存 14、开票 11、报表 5、收银 21、营销 11、订单与退款 12、连锁 13、门店 7、首页 9
 
 ## 3 先看这几处
 
@@ -32,43 +32,43 @@
 
 | 页面 | 原型编号 | 首屏 | 全部 |
 |---|---|---:|---:|
-| `feature/sale/PaidScreen` | H10 | 13 | 13 |
-| `app/src/GoodsTabScreen` | W00 | 10 | 10 |
-| `feature/orders/ExchangeScreen` | O04 | 8 | 8 |
-| `feature/sale/SaleScreen` | H05、H05b | 7 | 10 |
-| `feature/reports/ReportScreen` | Q01 | 7 | 7 |
-| `feature/reports/RankScreen` | Q02 | 7 | 7 |
-| `feature/reports/LossScreen` | Q03 | 7 | 7 |
-| `feature/reports/PayReportScreen` | Q05 | 7 | 7 |
-| `feature/sale/InvoiceScreen` | P03 | 6 | 13 |
-| `feature/inventory/StockReportScreen` | J12 | 6 | 6 |
+| `app/src/GoodsTabScreen` | W00 | 25 | 25 |
+| `feature/home/HomeScreen` | H04 | 19 | 19 |
+| `feature/sale/PaidScreen` | H10 | 18 | 19 |
+| `feature/orders/ExchangeScreen` | O04 | 10 | 10 |
+| `feature/reports/ReportScreen` | Q01 | 9 | 9 |
+| `feature/reports/RankScreen` | Q02 | 9 | 9 |
+| `feature/reports/LossScreen` | Q03 | 9 | 9 |
+| `feature/reports/PayReportScreen` | Q05 | 9 | 9 |
+| `feature/sale/SaleScreen` | H05、H05b | 8 | 13 |
+| `feature/onboarding/SupplementScreen` |  | 8 | 15 |
 
 **被最多页面触达的 10 张表**
 
 | 表 | 归属 | .81 库 | 页面数 | API 数 |
 |---|---|---|---:|---:|
-| `mch_store` | 旧表 | n_platform | 61 | 39 |
-| `mch_entity` | 旧表 | n_platform | 60 | 40 |
-| `mch_account` | 旧表 | n_platform | 38 | 16 |
-| `prd_category` | 门店交易库设计表 | n_trade_full | 36 | 13 |
-| `prd_goods` | 门店交易库设计表 | n_trade_full | 36 | 23 |
-| `inv_item` | 旧表 |  | 33 | 11 |
-| `inv_item_ref` | 旧表 | n_inventory | 33 | 3 |
-| `inv_location` | 旧表 | n_inventory | 33 | 11 |
-| `inv_owner` | 旧表 | n_inventory | 33 | 17 |
-| `inv_stock_balance` | 旧表 | n_inventory | 33 | 13 |
+| `mch_entity` | 旧表 | n_base | 71 | 34 |
+| `mch_store` | 旧表 | n_base | 68 | 33 |
+| `mch_account` | 旧表 | n_base | 57 | 33 |
+| `sys_audit_log` | 旧表 | n_base | 50 | 35 |
+| `prd_goods` | 门店交易库设计表 | n_trade_full | 44 | 23 |
+| `prd_sku` | 门店交易库设计表 | n_trade_full | 41 | 15 |
+| `prd_store_sku` | 门店交易库设计表 | n_trade_full | 41 | 18 |
+| `rvw_review` | 旧表 | n_member | 41 | 9 |
+| `ord_store_order` | 门店交易库设计表 | n_trade_full | 39 | 32 |
+| `prd_category` | 门店交易库设计表 | n_trade_full | 39 | 11 |
 
-**前端调了、服务端没有的 API（8）**：`GET {}/{}`；`GET {}/{}/events`；`GET {}/{}/revisions`；`POST /biz/inventory/counts/{}/{}`；`POST /biz/inventory/inbounds/{}/{}`；`POST /biz/inventory/outbounds/{}/{}`；`POST /biz/inventory/transfers/{}/{}`；`POST {}/{}/revisions`
+**前端调了、服务端没有的 API（0）**：无
 
-**不调接口的页面（76）**：按追到的实现类归因，明细见 [01-页面.tsv](01-页面.tsv) 末列。
+**不调接口的页面（63）**：按追到的实现类归因，明细见 [01-页面.tsv](01-页面.tsv) 末列。
 
 | 原因 | 页面数 | 页面 |
 |---|---:|---|
-| 后端未开放 | 31 | `feature/activation/ActivationScreen`、`feature/auth/VerifyIdentityScreen`、`feature/chain/BrandMembersScreen`、`feature/chain/BrandRuleScreen`、`feature/chain/FranchiseDetailScreen`、`feature/chain/HqNewScreen`、`feature/chain/HqProgressScreen`、`feature/chain/HqUpdateScreen`、`feature/chain/StoreGroupEditScreen`、`feature/device/FirmwareScreen`、`feature/device/ForceUpdateScreen`、`feature/device/SoftwareUpdateScreen`、`feature/mall/MallItemScreen`、`feature/mall/PlatformPointsScreen`、`feature/mall/PurchaseOrderScreen`、`feature/mall/PurchaseOrdersScreen`、`feature/mall/UsageScreen`、`feature/orders/OnlineOrderScreen`、`feature/orders/OnlineOrdersScreen`、`feature/orders/PreordersScreen`、`feature/reports/AdvancedReportScreen`、`feature/sale/CardScreen`、`feature/sale/N5CardScreen`、`feature/sale/ScanPayScreen`、`feature/sale/SplitScreen`、`feature/shift/CloseShiftScreen`、`feature/staff/ClockScreen`、`feature/staff/RequestsScreen`、`feature/system/DeviceMgmtScreen`、`feature/system/DiagnosticsScreen`、`feature/system/MigrationScreen` |
-| 纯界面或经 Flow/回调触发 | 25 | `app/src/NotOpenScreen`、`app/src/PayHomeScreen`、`app/src/PlanLockedScreen`、`feature/auth/AccountLockedScreen`、`feature/auth/ForgotPinScreen`、`feature/chain/ChainOverviewScreen`、`feature/chain/FranchiseScreen`、`feature/chain/HqRolesScreen`、`feature/chain/HqUpdatesScreen`、`feature/chain/StoreGroupsScreen`、`feature/device/SelfCheckScreen`、`feature/mall/MallOrderScreen`、`feature/onboarding/PaymentOpenedScreen`、`feature/printer/PrintQueueScreen`、`feature/printer/PrintRoutingScreen`、`feature/printer/PrintSettingsScreen`、`feature/printer/PrinterDetailScreen`、`feature/printer/PrintersScreen`、`feature/sale/SyncConflictScreen`、`feature/staff/AuditScreen`、`feature/staff/MyPermsScreen`、`feature/system/ApiResourceDetailScreen`、`feature/system/ApiResourcesScreen`、`feature/system/NetworkSettingsScreen`、`feature/system/ToastTypesScreen` |
-| 只用本机数据 | 20 | `feature/auth/ManagerAuthScreen`、`feature/auth/PinScreen`、`feature/auth/SetPinScreen`、`feature/auth/StaffPinRecoveryScreen`、`feature/device/UpdateSettingsScreen`、`feature/printer/PeripheralsScreen`、`feature/printer/ReceiptLayoutScreen`、`feature/sale/HeldScreen`、`feature/sale/LineEditScreen`、`feature/sale/PayScreen`、`feature/sale/SyncScreen`、`feature/shift/CashIoScreen`、`feature/shift/OpenShiftScreen`、`feature/shift/ShiftReportScreen`、`feature/staff/MyselfScreen`、`feature/system/ApiPathsScreen`、`feature/system/CustomerDisplayScreen`、`feature/system/DevOptionsScreen`、`feature/system/FontSettingsScreen`、`feature/system/SettingsHubScreen` |
+| 纯界面或经 Flow/回调触发 | 25 | `app/src/NotOpenScreen`、`app/src/PayHomeScreen`、`app/src/PlanLockedScreen`、`feature/auth/AccountLockedScreen`、`feature/auth/ForgotPinScreen`、`feature/chain/ChainOverviewScreen`、`feature/chain/FranchiseScreen`、`feature/chain/HqRolesScreen`、`feature/chain/HqUpdatesScreen`、`feature/chain/StoreGroupsScreen`、`feature/device/SelfCheckScreen`、`feature/invoice/InvoiceNotIssuingScreen`、`feature/invoice/OpenDoneScreen`、`feature/onboarding/PaymentOpenedScreen`、`feature/printer/PrintQueueScreen`、`feature/printer/PrintRoutingScreen`、`feature/printer/PrintSettingsScreen`、`feature/printer/PrinterDetailScreen`、`feature/printer/PrintersScreen`、`feature/staff/MyPermsScreen`、`feature/staff/TempPasswordScreen`、`feature/system/ApiResourceDetailScreen`、`feature/system/ApiResourcesScreen`、`feature/system/NetworkSettingsScreen`、`feature/system/ToastTypesScreen` |
+| 后端未开放 | 21 | `feature/activation/ActivationScreen`、`feature/auth/VerifyIdentityScreen`、`feature/chain/BrandMembersScreen`、`feature/chain/BrandRuleScreen`、`feature/chain/FranchiseDetailScreen`、`feature/chain/HqNewScreen`、`feature/chain/HqProgressScreen`、`feature/chain/HqUpdateScreen`、`feature/chain/StoreGroupEditScreen`、`feature/device/FirmwareScreen`、`feature/device/ForceUpdateScreen`、`feature/device/SoftwareUpdateScreen`、`feature/mall/PlatformPointsScreen`、`feature/mall/UsageScreen`、`feature/orders/PreordersScreen`、`feature/reports/AdvancedReportScreen`、`feature/sale/ScanPayScreen`、`feature/sale/SplitScreen`、`feature/system/DeviceMgmtScreen`、`feature/system/DiagnosticsScreen`、`feature/system/MigrationScreen` |
+| 只用本机数据 | 17 | `app/src/CardReviewScreen`、`app/src/DevStoreFlowsScreen`、`feature/device/UpdateSettingsScreen`、`feature/printer/PeripheralsScreen`、`feature/printer/ReceiptLayoutScreen`、`feature/sale/HeldScreen`、`feature/sale/LineEditScreen`、`feature/sale/PayScreen`、`feature/sale/SyncConflictScreen`、`feature/sale/SyncScreen`、`feature/shift/CashIoScreen`、`feature/shift/OpenShiftScreen`、`feature/shift/ShiftReportScreen`、`feature/system/CustomerDisplayScreen`、`feature/system/DevOptionsScreen`、`feature/system/FontSettingsScreen`、`feature/system/SettingsHubScreen` |
 
-**公共上下文（链路在此截断）**：`BizIdentityResolverImpl` 是 B 端请求解析身份、门店范围与权限的入口，本清单 28 个 API 经过它。它读的表不计入各页面，单列如下：`cmt_pickup_point`、`mch_account`、`mch_entity`、`mch_role`、`mch_store`。
+**公共上下文（链路在此截断）**：`BizIdentityResolverImpl` 是 B 端请求解析身份、门店范围与权限的入口，本清单 15 个 API 经过它。它读的表不计入各页面，单列如下：`cmt_pickup_point`、`mch_account`、`mch_entity`、`mch_store`。
 
 ## 4 关联键
 
