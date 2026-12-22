@@ -275,7 +275,7 @@ public final class StoreEntityClaimLocalLauncher {
         production(f, "V599__checkout_source_foundation.sql", "ord_checkout_operation", "ord_checkout_confirmation");
         production(f, "V495__entitlement_service_order.sql", "ord_ent_service_order");
         production(f, "V612__external_certificate_consumption.sql", "ord_external_certificate_use");
-        production(f, "V231__pmt_coupon.sql", "pmt_apply");
+        production(f, "V775__coupon_grant_on_member_model.sql", "ent_usage");
         production(f, "V562__industry_order_source_binding.sql", "ord_industry_order_source");
         production(f, "V607__industry_channel_order_admission.sql", "ord_channel_import");
         production(f, "V608__industry_channel_admission_guard.sql", "ord_channel_admission_guard");

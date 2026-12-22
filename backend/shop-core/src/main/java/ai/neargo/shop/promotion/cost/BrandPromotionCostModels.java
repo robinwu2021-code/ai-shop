@@ -36,4 +36,8 @@ public final class BrandPromotionCostModels {
                                 List<FactView> facts) {
         public StatementView { facts = List.copyOf(facts); }
     }
+
+    /** 这一单用了哪个活动的哪一版、减了多少；{@code usageNo} 是使用记录号 */
+    public record ActivityFact(String tenantNo, String usageNo, String activityNo, String versionNo, String orderNo,
+                        String subOrderNo, String entityNo, String storeNo, long amountMinor) {}
 }

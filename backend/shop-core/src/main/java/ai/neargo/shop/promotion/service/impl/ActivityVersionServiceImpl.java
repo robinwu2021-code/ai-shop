@@ -5,6 +5,8 @@ import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.promotion.policy.ActivityPreset;
+import ai.neargo.shop.promotion.policy.ActivityPresetCatalog;
 import ai.neargo.shop.promotion.policy.ActivityPresetExecutionPolicy;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -14,18 +16,17 @@ import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
 import ai.neargo.shop.promotion.dto.UnifiedActivityViews.ActivityView;
 import ai.neargo.shop.promotion.dto.UnifiedActivityViews.SaveDraft;
 import ai.neargo.shop.promotion.dto.UnifiedActivityViews.VersionView;
+import ai.neargo.shop.promotion.entity.EntTemplate;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityBudget;
 import ai.neargo.shop.promotion.entity.PmtActivityScope;
 import ai.neargo.shop.promotion.entity.PmtActivityVersion;
-import ai.neargo.shop.promotion.entity.PmtRechargeTier;
-import ai.neargo.shop.promotion.entity.PmtPresetTemplate;
+import ai.neargo.shop.promotion.entity.PmtCoupon;
+import ai.neargo.shop.promotion.mapper.EntTemplateMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityVersionMapper;
-import ai.neargo.shop.promotion.mapper.PmtPresetTemplateMapper;
-import ai.neargo.shop.promotion.mapper.PmtRechargeTierMapper;
 import ai.neargo.shop.promotion.mapper.UnifiedActivityManagementMapper;
 import ai.neargo.shop.promotion.policy.ActivityRuleValidator;
 import ai.neargo.shop.promotion.policy.PromotionFeatureGate;
@@ -45,6 +46,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -70,8 +72,8 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     private final PmtActivityVersionMapper versions;
     private final PmtActivityBudgetMapper budgets;
     private final PmtActivityScopeMapper scopes;
-    private final PmtRechargeTierMapper tiers;
-    private final PmtPresetTemplateMapper presets;
+    private final EntTemplateMapper templates;
+    private final ActivityPresetCatalog presets;
     private final MemberActivityCommandDeduplicator commands;
     private final ActivityRuleValidator validator;
     private final EntitlementScopeValidationService scopeValidation;
@@ -84,11 +86,14 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     private final MarketingCurrency currencies;
     /** 品牌活动连着品牌分摊规则，两边入参都还固定人民币，随品牌券迁移一起改 */
     private static final String BRAND_CURRENCY = "CNY";
+    /** 档位可用范围的写法 → 范围表的种类 */
+    private static final Map<String, String> TIER_SCOPE_KINDS =
+            Map.of("ALL", "ALL", "STORES", "STORE", "GOODS", "GOODS", "CATEGORIES", "CATEGORY");
     private final org.springframework.transaction.support.TransactionTemplate memberTx;
 
     public ActivityVersionServiceImpl(ActivityMapper heads, UnifiedActivityManagementMapper writes, PmtActivityVersionMapper versions,
-            PmtActivityBudgetMapper budgets, PmtActivityScopeMapper scopes, PmtRechargeTierMapper tiers,
-            PmtPresetTemplateMapper presets, MemberActivityCommandDeduplicator commands, ActivityRuleValidator validator,
+            PmtActivityBudgetMapper budgets, PmtActivityScopeMapper scopes, EntTemplateMapper templates,
+            ActivityPresetCatalog presets, MemberActivityCommandDeduplicator commands, ActivityRuleValidator validator,
             EntitlementScopeValidationService scopeValidation, ObjectProvider<EntitlementCatalogPort> catalog,
             ProductScopeFactsPort products, MemberQueryPort members, PromotionFeatureGate features,
             ObjectProvider<ActivityCapabilityEvidence> evidence, ObjectMapper json, MarketingCurrency currencies,
@@ -96,7 +101,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             org.springframework.transaction.PlatformTransactionManager memberTx) {
         this.memberTx = new org.springframework.transaction.support.TransactionTemplate(memberTx);
         this.heads = heads; this.writes = writes; this.versions = versions; this.budgets = budgets; this.scopes = scopes;
-        this.tiers = tiers; this.presets = presets; this.commands = commands; this.validator = validator;
+        this.templates = templates; this.presets = presets; this.commands = commands; this.validator = validator;
         this.scopeValidation = scopeValidation; this.catalog = catalog; this.products = products;
         this.members = members; this.features = features; this.evidence = evidence; this.json = json; this.currencies = currencies;
     }
@@ -115,7 +120,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             owned(actor,replay.get().activityNo(),false);
             return replay.get();
         }
-        var resolved = defaults(actor, command.definition());
+        var resolved = defaults(command.definition());
         validator.validate(resolved);
         references(actor, resolved);
         String no = command.activityNo() == null ? BizKey.next(BizKey.PROMO_ACTIVITY) : command.activityNo();
@@ -304,11 +309,11 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             }
         }
         if (d.audienceRef() != null) members.segmentSnapshot(actor.entityNo(), d.audienceRef());
-        preset(actor, d);
+        preset(d);
     }
 
     private void requireReady(ActivityActor actor, UnifiedActivityDefinition d) {
-        var preset = preset(actor, d);
+        var preset = preset(d);
         String currency = actor.brandNo() == null ? currencies.of(actor.entityNo()) : BRAND_CURRENCY;
         if (!new ActivityPresetExecutionPolicy().missing(actor, d, currency).isEmpty()) {
             throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
@@ -319,37 +324,34 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
         }
         Set<ActivityCapability> ready = new HashSet<>();
         evidence.orderedStream().forEach(provider -> ready.addAll(provider.verifiedFor(actor)));
-        List<String> required = new ArrayList<>();
-        json.readTree(preset.getRequiredCapabilities()).forEach(code -> required.add(code.asText()));
-        if (!Integer.valueOf(1).equals(preset.getEnabled())
-                || !features.assessPreset(required, ready).available()) {
+        if (!features.presetEnabled(preset.templateCode())
+                || !features.assessPreset(preset.requiredCapabilities(), ready).available()) {
             throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
         }
     }
 
     /** Seed metadata supplies defaults only; prices, benefits, scope and schedules are merchant inputs. */
-    private UnifiedActivityDefinition defaults(ActivityActor actor, UnifiedActivityDefinition d) {
+    private UnifiedActivityDefinition defaults(UnifiedActivityDefinition d) {
         if (d == null || d.templateCode() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        var preset = presets.catalog(actor.tenantNo(), "ACTIVITY").stream()
-                .filter(row -> d.templateCode().equals(row.getTemplateCode()))
-                .filter(row -> d.templateVersion() == 0 || d.templateVersion() == row.getTemplateVersion())
+        var preset = presets.list(ActivityPresetCatalog.ACTIVITY).stream()
+                .filter(row -> d.templateCode().equals(row.templateCode()))
+                .filter(row -> d.templateVersion() == 0 || d.templateVersion() == row.templateVersion())
                 .findFirst().orElseThrow(() -> BizException.of(ErrorCode.BAD_REQUEST));
-        var schema = json.readTree(preset.getDraftSchema());
-        String scene = schema.path("scene").asText();
+        String scene = preset.draftSchema().path("scene").asText();
         if ("COUPON_DISTRIBUTION".equals(scene)) scene = "ENTITLEMENT_GRANT";
-        return new UnifiedActivityDefinition(d.name() == null ? preset.getName() : d.name(),
-                d.scene() == null ? scene : d.scene(), preset.getTemplateCode(), preset.getTemplateVersion(),
+        return new UnifiedActivityDefinition(d.name() == null ? preset.name() : d.name(),
+                d.scene() == null ? scene : d.scene(), preset.templateCode(), preset.templateVersion(),
                 d.storeParticipationScope(), d.audienceRef(), d.schedule(), d.rule(), d.quotaLimit(),
                 d.budgetLimitMinor(), d.perUserLimit(), d.currency());
     }
 
-    private PmtPresetTemplate preset(ActivityActor actor, UnifiedActivityDefinition d) {
-        return presets.catalog(actor.tenantNo(), "ACTIVITY").stream()
-                .filter(row -> row.getTemplateCode().equals(d.templateCode())
-                        && row.getTemplateVersion() == d.templateVersion())
+    private ActivityPreset preset(UnifiedActivityDefinition d) {
+        return presets.list(ActivityPresetCatalog.ACTIVITY).stream()
+                .filter(row -> row.templateCode().equals(d.templateCode())
+                        && row.templateVersion() == d.templateVersion())
                 .filter(row -> {
-                    String scene = json.readTree(row.getDraftSchema()).path("scene").asText();
-                    var schema = json.readTree(row.getDraftSchema());
+                    var schema = row.draftSchema();
+                    String scene = schema.path("scene").asText();
                     if (!d.scene().equals("COUPON_DISTRIBUTION".equals(scene) ? "ENTITLEMENT_GRANT" : scene)) return false;
                     String base = schema.path("baseTemplate").asText();
                     if ("A01".equals(base) && !"AMOUNT".equals(d.rule().trigger().type())) return false;
@@ -367,30 +369,56 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
         boolean all = "ALL".equals(scope.mode());
         int sort = 0;
         for (String ref : all ? List.of("*") : scope.refs()) {
-            var row = activityScope(actor, version, "TARGET", all ? "ALL" : "STORE", ref);
+            var row = scope(actor, "ACTIVITY", version.getActivityNo(), version.getVersionNo(), "TARGET", all ? "ALL" : "STORE", ref);
             row.setSortNo(sort++);
             changed(scopes.insert(row));
         }
         if (d.audienceRef() != null) {
-            var row = activityScope(actor, version, "AUDIENCE", "SEGMENT", d.audienceRef());
+            var row = scope(actor, "ACTIVITY", version.getActivityNo(), version.getVersionNo(), "AUDIENCE", "SEGMENT", d.audienceRef());
             row.setRuleSnapshot(audienceSnapshot);
             changed(scopes.insert(row));
         }
         for (var tier : d.rule().tiers()) {
-            var row = new PmtRechargeTier(); audit(row, actor); row.setVersionNo(version.getVersionNo());
-            row.setTierNo(tier.tierNo()); row.setPayAmountMinor(tier.payAmountMinor());
-            row.setBonusAmountMinor(tier.bonusAmountMinor());
-            row.setRedemptionScope(json.writeValueAsString(tier.redemptionScope())); changed(tiers.insert(row));
+            writeTier(actor, version, d, tier);
         }
     }
 
-    private static PmtActivityScope activityScope(ActivityActor actor, PmtActivityVersion version,
-                                                  String dimension, String kind, String ref) {
+    /** 储值档位就是一张储值卡模板，一档一行；余额能用在哪记在范围表。充值和算价仍读活动版本里冻结的规则。 */
+    private void writeTier(ActivityActor actor, PmtActivityVersion version, UnifiedActivityDefinition d,
+                           UnifiedActivityDefinition.Tier tier) {
+        var row = new EntTemplate(); audit(row, actor);
+        row.setTemplateNo(BizKey.next(BizKey.ENTITLEMENT_TEMPLATE));
+        row.setVersionNo(BizKey.next(BizKey.PROMO_COUPON_VERSION));
+        row.setStatus(EntTemplate.ACTIVE); row.setIssuePaused(0); row.setKind(EntTemplate.STORED_VALUE);
+        row.setEffectiveFrom(version.getStartsAt()); row.setEffectiveTo(version.getEndsAt());
+        row.setEntityNo(actor.entityNo()); row.setActivityNo(version.getActivityNo());
+        row.setTitle(d.name()); row.setFunder(PmtCoupon.BY_MERCHANT); row.setCurrency(d.currency());
+        row.setBenefitMode(EntTemplate.STORED_VALUE); row.setBenefitValue(0L);
+        row.setPaidAmountMinor(tier.payAmountMinor()); row.setBonusAmountMinor(tier.bonusAmountMinor());
+        // 固定起止、起止都空：余额不过期
+        row.setValidityMode(PmtCoupon.ABSOLUTE); row.setMarketZone(version.getMarketZone());
+        row.setPolicySnapshot(json.writeValueAsString(new TierSource(tier.tierNo(), version.getVersionNo())));
+        row.setReviewStatus("NONE");
+        row.setPublishedBy(version.getPublishedBy()); row.setPublishedAt(version.getPublishedAt());
+        changed(templates.insert(row));
+        var redemption = tier.redemptionScope();
+        boolean all = "ALL".equals(redemption.mode());
+        int sort = 0;
+        for (String ref : all ? List.of("*") : redemption.refs()) {
+            var scope = scope(actor, "ENT_TEMPLATE", row.getTemplateNo(), row.getVersionNo(), "TARGET",
+                    TIER_SCOPE_KINDS.get(redemption.mode()), ref);
+            scope.setSortNo(sort++);
+            changed(scopes.insert(scope));
+        }
+    }
+
+    private static PmtActivityScope scope(ActivityActor actor, String ownerType, String ownerNo, String versionNo,
+                                          String dimension, String kind, String ref) {
         var row = new PmtActivityScope();
         audit(row, actor);
-        row.setOwnerType("ACTIVITY");
-        row.setOwnerNo(version.getActivityNo());
-        row.setVersionNo(version.getVersionNo());
+        row.setOwnerType(ownerType);
+        row.setOwnerNo(ownerNo);
+        row.setVersionNo(versionNo);
         row.setScopeDimension(dimension);
         row.setScopeKind(kind);
         row.setRefNo(ref);
@@ -419,5 +447,8 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
         row.setCreatedAt(now()); row.setUpdatedAt(now());
         row.setCreatedBy(actor.actorNo()); row.setUpdatedBy(actor.actorNo());
     }
+    /** 储值卡模板是哪个活动版本的哪一档 */
+    record TierSource(String tierNo, String activityVersionNo) { }
+
     public record PublishedSnapshot(UnifiedActivityDefinition definition, String audienceRuleSnapshot) { }
 }

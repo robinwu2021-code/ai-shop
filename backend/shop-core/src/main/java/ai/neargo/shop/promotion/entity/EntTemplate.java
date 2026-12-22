@@ -19,6 +19,8 @@ public class EntTemplate extends BaseEntity {
     public static final String DISABLED = "DISABLED";
     public static final String ORDER_COUPON = "ORDER_COUPON";
     public static final String STORE_EXCHANGE = "STORE_EXCHANGE";
+    /** 储值卡：储值活动的一个充值档位 */
+    public static final String STORED_VALUE = "STORED_VALUE";
 
     @TableField(exist = false)
     private String documentNo;
@@ -31,6 +33,8 @@ public class EntTemplate extends BaseEntity {
     private Integer issuePaused;
     private String kind;
     private String entityNo;
+    /** 储值卡：由哪场储值活动产生 */
+    private String activityNo;
     private String title;
     private String funder;
     private String currency;
@@ -40,6 +44,9 @@ public class EntTemplate extends BaseEntity {
     private String benefitRef;
     private Long minAmountMinor;
     private Integer minQty;
+    /** 储值卡：应实收本金、赠送金额 */
+    private Long paidAmountMinor;
+    private Long bonusAmountMinor;
     private String usageModel;
     private Integer totalUnits;
     private String validityMode;

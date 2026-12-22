@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.cost;
 
+import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.ActivityFact;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.GenerateStatement;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.RevisionCommand;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.RuleView;
@@ -18,7 +19,7 @@ public interface BrandPromotionCostService {
     void freeze(ActivityActor actor, String ruleVersionNo, String resourceType, String resourceNo,
                 String resourceVersion, List<String> storeNos);
     /** Captures the original version inside the order transaction; it is not evidence of payment. */
-    void captureActivity(String tenantNo, String applyNo, String activityVersionNo);
+    void captureActivity(ActivityFact fact);
     /** Captures native owner-confirmed allocations inside the Core coupon application transaction. */
     void captureCoupon(String tenantNo, String operationNo, UseFact fact);
     StatementView generate(ActivityActor actor, String expenseEntityNo, GenerateStatement request, String key);

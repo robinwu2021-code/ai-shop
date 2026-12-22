@@ -4,10 +4,12 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.service.PlatformActivityService;
 import ai.neargo.shop.spi.approval.ApprovalApplyException;
 import ai.neargo.shop.spi.approval.ApprovalPort;
 import ai.neargo.shop.spi.approval.ApprovalSubject;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -15,7 +17,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.CRC32;
+import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,12 +43,21 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
     private final PlatformActivityService activities;
     private final ObjectProvider<ApprovalPort> approvals;
     /** 商家名在平台基础库，不跨库连表：经商户端口取 */
-    private final ObjectProvider<ai.neargo.shop.spi.user.MerchantQueryPort> merchants;
+    private final ObjectProvider<MerchantQueryPort> merchants;
     private final long recheckMinor;
 
-    public EnrollmentApprovalSubject(JdbcTemplate db, @Lazy PlatformActivityService activities, ObjectProvider<ApprovalPort> approvals,
-                                     ObjectProvider<ai.neargo.shop.spi.user.MerchantQueryPort> merchants,
+    /** 报名单在会员营销库；送审在报名的事务里读，所以必须是同一个连接 */
+    @Autowired
+    public EnrollmentApprovalSubject(@Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberMarketing,
+                                     @Lazy PlatformActivityService activities, ObjectProvider<ApprovalPort> approvals,
+                                     ObjectProvider<MerchantQueryPort> merchants,
                                      @Value("${shop.approval.enrollment-recheck-minor:10000000}") long recheckMinor) {
+        this(new JdbcTemplate(memberMarketing), activities, approvals, merchants, recheckMinor);
+    }
+
+    EnrollmentApprovalSubject(JdbcTemplate db, PlatformActivityService activities, ObjectProvider<ApprovalPort> approvals,
+                                     ObjectProvider<MerchantQueryPort> merchants,
+                                     long recheckMinor) {
         this.db = db;
         this.activities = activities;
         this.approvals = approvals;
@@ -137,13 +151,17 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
         var port = merchants.getIfAvailable();
         Object entityNo = row.get("entity_no");
         row.put("entity_name", port == null || entityNo == null ? null
-                : port.find(entityNo.toString()).map(ai.neargo.shop.spi.user.MerchantQueryPort.MerchantBrief::merchantName).orElse(null));
+                : port.find(entityNo.toString()).map(MerchantQueryPort.MerchantBrief::merchantName).orElse(null));
         return row;
     }
 
+    /** 当前这次提交选的商品；顺序参与修订号，固定按商品号排 */
     private List<String> goods(String enrollmentNo) {
         return DataScopeContext.executeWithoutScope(() -> db.queryForList(
-                "SELECT goods_no FROM pmt_enrollment_goods WHERE enrollment_no=? AND deleted=0 ORDER BY goods_no", String.class, enrollmentNo));
+                "SELECT s.ref_no FROM pmt_activity_scope s JOIN pmt_enrollment e ON e.tenant_no=s.tenant_no"
+                        + " AND e.enrollment_no=s.owner_no AND e.scope_version_no=s.version_no AND e.deleted=0"
+                        + " WHERE s.owner_type='ENROLLMENT' AND s.owner_no=? AND s.scope_dimension='TARGET'"
+                        + " AND s.scope_kind='GOODS' AND s.deleted=0 ORDER BY s.ref_no", String.class, enrollmentNo));
     }
 
     private static long num(Object v) {

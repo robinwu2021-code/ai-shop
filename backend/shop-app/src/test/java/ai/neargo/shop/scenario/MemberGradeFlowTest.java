@@ -11,9 +11,6 @@ import ai.neargo.shop.member.entity.MbrLevelRule.Basis;
 import ai.neargo.shop.member.service.MemberGradeService;
 import ai.neargo.shop.member.service.MemberLevelService;
 import ai.neargo.shop.member.service.MemberService;
-import ai.neargo.shop.spi.member.MemberEventPort;
-import ai.neargo.shop.spi.member.MemberEventPort.OrderPaid;
-import ai.neargo.shop.spi.member.MemberEventPort.OrderRefunded;
 import ai.neargo.shop.user.service.PersonService;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -39,7 +36,6 @@ class MemberGradeFlowTest {
     @Autowired private MemberGradeService grades;
     @Autowired private MemberService members;
     @Autowired private MemberLevelService levels;
-    @Autowired private MemberEventPort events;
     @Autowired private PersonService people;
     @Autowired private JdbcTemplate db;
 
@@ -62,8 +58,8 @@ class MemberGradeFlowTest {
 
     private String pay(Buyer b, long amount) {
         String order = "SUB-GRD-" + (++seq);
-        events.onOrderPaid(new OrderPaid(order, b.user(), b.person(), b.entity(), "ST-GRD", amount,
-                System.currentTimeMillis()));
+        members.onOrderPaid(order, b.user(), b.person(), b.entity(), "ST-GRD", amount,
+                System.currentTimeMillis());
         return order;
     }
 
@@ -103,7 +99,7 @@ class MemberGradeFlowTest {
 
         String second = pay(once, 100);
         assertThat(detail(once).gradeCode()).isEqualTo("GOLD");
-        events.onOrderRefunded(new OrderRefunded("RF-GRD-" + seq, second, entity, 100, true));
+        members.onOrderRefunded("RF-GRD-" + seq, second, entity, 100, true);
         assertThat(detail(once).gradeCode()).isEqualTo("SILVER");
     }
 

@@ -27,6 +27,11 @@ public class PromotionFeatureGate {
         require(properties.getPresets().isEnabled());
     }
 
+    /** 这一条预置有没有开放 */
+    public boolean presetEnabled(String templateCode) {
+        return properties.getPresets().getEnabledCodes().contains(templateCode);
+    }
+
     /** Legacy marketing routes do not call this gate; new unified activity owners must do so. */
     public void requireActivity() {
         require(properties.getActivity().isEnabled());

@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 限量抢光之后仍命中的那一单（并发下必然有一点重叠）要<b>留在账上</b>。
  *
  * <p>订单已经按算价时的金额落库，不翻脸（类注释写着的既定口径），但此前只记一条 WARN、
- * 不写 {@code pmt_apply}：这一单确实减了钱，活动效果、对账、订单详情的「优惠依据」却都查不到它 ——
+ * 不写使用记录：这一单确实减了钱，活动效果、对账、订单详情的「优惠依据」却都查不到它 ——
  * 超发了几份只能翻日志。现在记一行并标明是超发（{@code redeem_mode = QUOTA_OVERRUN}），
  * 取消时不退份数（它本来就没占份数）。
  */
@@ -52,7 +52,7 @@ class ActivityQuotaOverrunLedgerTest {
 
         assertThat(quotaUsed(activityNo)).as("份数不超").isEqualTo(1);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "select redeem_mode, amount_minor from pmt_apply where order_no=? and promo_no=?",
+                "select redeem_mode, amount_minor from ent_usage where source_order_no=? and activity_no=?",
                 "O-OVR-2-" + seq, activityNo);
         assertThat(rows).as("★ 超发的那一单在账上查不到 —— 减了钱却只有一条 WARN").hasSize(1);
         assertThat(rows.get(0).get("redeem_mode")).isEqualTo("QUOTA_OVERRUN");

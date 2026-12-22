@@ -11,7 +11,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -59,6 +62,7 @@ import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.trade.service.impl.StoreOrderBenefitReturnConsumer;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
@@ -199,6 +203,7 @@ class StoreOrderMysqlTest {
     @Autowired SubOrderMapper subOrders;
     @Autowired ai.neargo.shop.trade.service.CounterQuoteService counter;
     @Autowired FakeCoupons coupons;
+    @Autowired tools.jackson.databind.ObjectMapper objectMapper;
 
     @BeforeEach
     void reset() {
@@ -732,11 +737,15 @@ class StoreOrderMysqlTest {
         assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-RF"));
 
         assertEquals(2400, refundLines(order, null, "CP-RF-0001", itemId(order), 1).amountMinor(), "每件退的是摊掉券之后的实付");
+        deliverRefunds(order);
         assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-RF"), "部分退不退券");
+        verify(activities, never()).cancel(order.storeOrderNo());
 
         refund(order, null, "CP-RF-0002");
         assertEquals("REFUNDED|4800", orderState(order));
+        deliverRefunds(order);
         assertFalse(coupons.usedBy.containsKey("CP-RF"), "整单退完券退回");
+        verify(activities, atLeastOnce()).cancel(order.storeOrderNo());
         var again = quotedOrder(counter.create(CLERK, quoteCmd("POS-CP-RF2", "M1", "NONE", "CP-RF", quoteSku("SKU-A", 1))),
                 "K-CP-RF2");
         assertEquals(again.storeOrderNo(), coupons.usedBy.get("CP-RF"), "退回的券能再用");
@@ -1735,6 +1744,33 @@ class StoreOrderMysqlTest {
                 quick.storeOrderNo());
         assertEquals(Map.of("order_kind", "QUICK_PAY", "remark", "二號桌", "operator_no", "U1", "user_no", "USER-OD1"), row,
                 "没选活动也记会员");
+
+        // 会员模块按这条事件记单数和消费：顾客号、币种、付款时间都要带
+        pay(quick, 500);
+        var paid = storeEvent(quick, "STORE_ORDER_PAID");
+        assertEquals(List.of("USER-OD1", "TWD"), List.of(paid.path("userNo").asString(), paid.path("currency").asString()));
+        assertEquals(jdbc.queryForObject("SELECT paid_at FROM ord_store_order WHERE store_order_no=?", Long.class,
+                quick.storeOrderNo()), paid.path("paidAt").asLong());
+        assertTrue(json(orderPaid(quick)).path("userNo").isNull(), "柜台单不给买家发「凭取货码自提」");
+        pay(normal, 2500);
+        assertTrue(storeEvent(normal, "STORE_ORDER_PAID").path("userNo").isNull(), "散客");
+    }
+
+    /** 把这张单的门店退款事件逐条交给退券、退名额的消费者：线上由发件箱投递，这里没起发件箱 */
+    private void deliverRefunds(StoreSaleView view) {
+        var consumer = new StoreOrderBenefitReturnConsumer(subOrders, activities, coupons, (key, def) -> def, objectMapper);
+        jdbc.queryForList("SELECT event_no, payload FROM sys_outbox WHERE event_type='STORE_ORDER_REFUNDED' AND aggregate_id=?"
+                + " ORDER BY id", view.storeOrderNo()).forEach(row -> consumer.consumePayload(String.valueOf(row.get("event_no")),
+                view.storeOrderNo(), String.valueOf(row.get("payload"))));
+    }
+
+    private static tools.jackson.databind.JsonNode json(SysOutbox event) {
+        return new tools.jackson.databind.ObjectMapper().readTree(event.getPayload());
+    }
+
+    private tools.jackson.databind.JsonNode storeEvent(StoreSaleView view, String type) {
+        return json(outbox.selectList(null).stream().filter(e -> type.equals(e.getEventType())
+                && view.storeOrderNo().equals(e.getAggregateId())).findFirst().orElseThrow());
     }
 
     @Test
@@ -3738,7 +3774,7 @@ class StoreOrderMysqlTest {
         static final String PASS = System.getenv("COMMERCE_MYSQL_PASSWORD");
         static final List<String> TABLES = List.of("ord_pay_group", "ord_store_order", "ord_item",
                 "ord_industry_order_source", "ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
-                "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "pmt_apply", "ord_after_sale",
+                "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "ord_after_sale",
                 "ord_after_sale_item", "ord_status_log", "ord_create_intent",
                 "ord_manual_service_admission");
         static DataSource ds;

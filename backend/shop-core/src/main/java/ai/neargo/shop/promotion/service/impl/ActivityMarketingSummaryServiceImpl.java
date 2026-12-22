@@ -1,5 +1,7 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.dto.ActivityActor;
@@ -19,9 +21,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class ActivityMarketingSummaryServiceImpl implements ActivityMarketingSummaryService {
     private final PmtEffectProjectionMapper effects;
+    private final EntUsageMapper usages;
     private final MerchantScopeFactsPort merchants;
-    public ActivityMarketingSummaryServiceImpl(PmtEffectProjectionMapper effects, MerchantScopeFactsPort merchants) {
-        this.effects = effects; this.merchants = merchants;
+    public ActivityMarketingSummaryServiceImpl(PmtEffectProjectionMapper effects, EntUsageMapper usages,
+            MerchantScopeFactsPort merchants) {
+        this.effects = effects; this.usages = usages; this.merchants = merchants;
     }
     @Override public Summary summarize(ActivityActor actor, String storeNo, String activityNo, Instant from, Instant to) {
         if (from == null || to == null || !to.isAfter(from) || Duration.between(from, to).toDays() > 366) {
@@ -36,10 +40,12 @@ public class ActivityMarketingSummaryServiceImpl implements ActivityMarketingSum
             stores = List.of(storeNo);
         }
         if (stores != null && stores.isEmpty()) return new Summary(from, to, List.of());
-        List<Metric> metrics = new ArrayList<>(effects.summary(actor.tenantNo(), actor.entityNo(), stores, activityNo,
-                LocalDateTime.ofInstant(from, ZoneOffset.UTC), LocalDateTime.ofInstant(to, ZoneOffset.UTC)).stream()
-                .map(row -> new Metric("ORDER_DISCOUNT", row.currency(),
-                        row.amountMinor().longValueExact(), row.events())).toList());
+        List<String> within = stores;
+        // 订单优惠直接从使用记录汇总；支付侧的效果仍看投影
+        List<Metric> metrics = new ArrayList<>(DataScopeContext.executeWithoutScope(() -> usages.activityDiscounts(
+                actor.tenantNo(), actor.entityNo(), within, activityNo,
+                LocalDateTime.ofInstant(from, ZoneOffset.UTC), LocalDateTime.ofInstant(to, ZoneOffset.UTC))).stream()
+                .map(row -> new Metric("ORDER_DISCOUNT", row.currency(), row.amountMinor(), row.orders())).toList());
         metrics.addAll(effects.paySummary(actor.tenantNo(),actor.entityNo(),stores,activityNo,
                 LocalDateTime.ofInstant(from,ZoneOffset.UTC),LocalDateTime.ofInstant(to,ZoneOffset.UTC)).stream()
                 .map(row -> new Metric(row.effectKind(),row.currency(),

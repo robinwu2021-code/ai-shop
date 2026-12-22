@@ -10,8 +10,6 @@ import ai.neargo.shop.member.mapper.MemberMappers.MemberStoreMapper;
 import ai.neargo.shop.member.service.MemberLevelService;
 import ai.neargo.shop.member.service.MemberReachService;
 import ai.neargo.shop.member.service.MemberService;
-import ai.neargo.shop.spi.member.MemberEventPort;
-import ai.neargo.shop.spi.member.MemberEventPort.OrderRefunded;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import ai.neargo.shop.user.service.PersonService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -33,7 +31,6 @@ class MemberRefundFlowTest {
     private static final long DAY = 86_400_000L;
     private static final String STORE = "ST-RFD";
 
-    @Autowired private MemberEventPort events;
     @Autowired private MemberService members;
     @Autowired private MemberLevelService levels;
     @Autowired private MemberReachService reach;
@@ -55,12 +52,12 @@ class MemberRefundFlowTest {
 
     private String pay(Buyer b, long amount, long at) {
         String order = "SUB-RFD-" + (++seq);
-        events.onOrderPaid(new MemberEventPort.OrderPaid(order, b.user(), b.person(), b.entity(), STORE, amount, at));
+        members.onOrderPaid(order, b.user(), b.person(), b.entity(), STORE, amount, at);
         return order;
     }
 
     private boolean refund(Buyer b, String refundNo, String order, long amount, boolean all) {
-        return events.onOrderRefunded(new OrderRefunded(refundNo, order, b.entity(), amount, all));
+        return members.onOrderRefunded(refundNo, order, b.entity(), amount, all);
     }
 
     private MbrMember member(Buyer b) {

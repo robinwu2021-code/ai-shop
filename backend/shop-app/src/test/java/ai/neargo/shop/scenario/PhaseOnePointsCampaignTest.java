@@ -53,7 +53,7 @@ class PhaseOnePointsCampaignTest {
      */
     private static final List<String> ACTIVITY_TABLES = List.of(
             "pmt_activity_rule", "pmt_activity_version", "pmt_activity_goods", "pmt_activity_audience",
-            "pmt_quota", "pmt_reservation", "pmt_period",
+            "pmt_quota", "pmt_reservation", "ent_usage", "pmt_period",
             "pmt_enrollment", "pmt_effect_projection", "pmt_coupon_issue", "pmt_activity");
 
     @AfterEach
@@ -89,7 +89,7 @@ class PhaseOnePointsCampaignTest {
         String payNo = created.path("data").path("payOrderNo").asString();
         assertThat(jdbc.queryForObject("select quota_used from pmt_activity where activity_no=?",
                 Integer.class, no)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from pmt_apply where order_no=?",
+        assertThat(jdbc.queryForObject("select count(*) from ent_usage where source_order_no=?",
                 Integer.class, payNo)).isZero();
         mvc().perform(post("/mp/order/" + payNo + "/pay").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.code").value(0));

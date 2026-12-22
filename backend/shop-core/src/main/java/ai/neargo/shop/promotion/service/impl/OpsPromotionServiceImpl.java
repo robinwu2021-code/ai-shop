@@ -5,6 +5,7 @@ import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
 import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsActivityVO;
 import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsCouponVO;
@@ -155,11 +156,11 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
     static final String FLAG_ALWAYS_ON_FREE_CUT = "ALWAYS_ON_FREE_CUT";
 
     /** 关单退回的份数（P4）。setter 注入：构造器被测试直接 new 过 */
-    private ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper applyMapper;
+    private EntUsageMapper usages;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setApplyMapper(ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper applyMapper) {
-        this.applyMapper = applyMapper;
+    public void setUsages(EntUsageMapper usages) {
+        this.usages = usages;
     }
 
     private OpsActivityVO vo(PmtActivity a, List<PmtActivityGoods> goods) {
@@ -186,7 +187,7 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
                 a.getName(), a.getTriggerType(), a.getBenefitType(), a.getScheduleType(),
                 a.getQuota(), nz(a.getQuotaUsed()), a.getBudgetMinor(), nz(a.getBudgetUsedMinor()),
                 audiences, a.getStatus(), a.getEndedReason(), flags,
-                applyMapper == null ? 0 : applyMapper.releasedCount(a.getActivityNo()),
+                usages == null ? 0 : usages.returnedOrders(a.getActivityNo()),
                 a.getStoreNo(), a.getStartAt(), a.getEndAt(),
                 count(goods, PmtActivityGoods.GOODS), count(goods, PmtActivityGoods.CATEGORY), a.getDocumentNo());
     }

@@ -401,7 +401,7 @@ class RetailTicketPrintFlowTest {
         ledger.insertOrderRefund(owner.entity(), owner.store(), "RF-" + refundNo, -amountMinor, currency(owner), "CASH",
                 order, "OFFLINE", null, null, refundNo, cashRecord, "REFUND", LocalDateTime.now(), "T4-CLERK");
         events.publish(new OrderEvents.StoreOrderRefunded(order, null, "POS", owner.entity(), owner.store(), refundNo,
-                amountMinor, refundedTotal, full));
+                amountMinor, refundedTotal, full, null, "CNY", 0L, null));
     }
 
     private Map<String, Object> localReport(String order, String localKey, String kind, String reason, String reprintReason) {

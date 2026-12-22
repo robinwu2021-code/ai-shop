@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.ActivityFact;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.GenerateStatement;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.RevisionCommand;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.SaveRule;
@@ -57,8 +58,7 @@ class BrandPromotionCostNativeMysqlTest {
         f.run(()->{f.cost.freeze(f.actor,rule.ruleVersionNo(),"ACTIVITY","A1","AV1",List.of("S2"));return null;});
         f.db.update("INSERT INTO ord_pay_group VALUES('MAIN','O1','CNY',NULL)");
         f.db.update("INSERT INTO ord_item VALUES(1,'MAIN','SUB1',3,900,0)");
-        f.db.update("INSERT INTO pmt_apply VALUES('MAIN','AP1','ACTIVITY','A1','O1','SUB1','E2','S2',101)");
-        f.run(()->{f.cost.captureActivity("MAIN","AP1","AV1");return null;});
+        f.run(()->{f.cost.captureActivity(new ActivityFact("MAIN","AP1","A1","AV1","O1","SUB1","E2","S2",101));return null;});
         var period=new GenerateStatement("CNY",Instant.now().plusSeconds(600));
         assertThatThrownBy(()->f.run(()->f.cost.generate(f.actor,"HQ",period,"unpaid")))
                 .isInstanceOf(BizException.class);
@@ -87,7 +87,7 @@ class BrandPromotionCostNativeMysqlTest {
         assertThat(voided.facts()).isEqualTo(adjustment.facts());
         assertThat(voided.discrepancyMinor()).isZero();
         // Accepted refund identities are permanent: reissuing freed facts must not decode their old snapshots again.
-        f.db.update("UPDATE ord_refund_execution SET plan_json='{}' WHERE execution_no='R1'");
+        f.executions.getFirst().setPlanJson("{}");
         var recovered=f.run(()->f.cost.generate(f.actor,"HQ",period,"refund-1-reissued"));
         assertThat(recovered.totalMinor()).isEqualTo(-10);
         f.run(()->f.cost.confirm(f.actor,"HQ",recovered.statementNo(),new RevisionCommand(0),"reissued-confirm"));
@@ -125,6 +125,20 @@ class BrandPromotionCostNativeMysqlTest {
                         failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT));
     }
 
+    /** 柜台单没有合并支付单：币种和付款时间在门店订单上，照样进对账单 */
+    @Test void counterOrderWithoutPayGroupIsBilledFromTheStoreOrder() throws Exception {
+        var f=new Fixture();
+        var draft=f.run(()->f.cost.saveRule(f.actor,new SaveRule("counter","CNY",3300,6700),"rule-save"));
+        var rule=f.run(()->f.cost.publishRule(f.actor,draft.ruleVersionNo(),0,"rule-publish"));
+        f.run(()->{f.cost.freeze(f.actor,rule.ruleVersionNo(),"ACTIVITY","A1","AV1",List.of("S2"));return null;});
+        f.db.update("INSERT INTO ord_store_order VALUES('MAIN','SO1',NULL,'CNY',?)",Instant.now().minusSeconds(60).toEpochMilli());
+        f.db.update("INSERT INTO ord_item VALUES(1,'MAIN','SO1',1,900,0)");
+        f.run(()->{f.cost.captureActivity(new ActivityFact("MAIN","USE1","A1","AV1","SO1","SO1","E2","S2",100));return null;});
+        f.run(()->f.cost.generate(f.actor,"HQ",new GenerateStatement("CNY",Instant.now().plusSeconds(600)),"counter-paid"));
+        assertThat(f.db.queryForObject("SELECT SUM(amount_minor) FROM pmt_brand_cost_fact WHERE event_kind='PAID'",Long.class))
+                .isEqualTo(100L);
+    }
+
     private static class Fixture {
         final ObjectMapper json=new ObjectMapper();
         final JdbcTemplate db;
@@ -141,15 +155,14 @@ class BrandPromotionCostNativeMysqlTest {
             db=new JdbcTemplate(ds);
             for(String table:List.of("pmt_brand_cost_fact","pmt_brand_cost_statement","pmt_brand_cost_source",
                     "pmt_brand_cost_snapshot","pmt_brand_cost_rule","pmt_command_dedup",
-                    "ord_pay_group","ord_item","pmt_apply"))db.execute("DROP TABLE IF EXISTS "+table);
+                    "ord_pay_group","ord_store_order","ord_item"))db.execute("DROP TABLE IF EXISTS "+table);
             String ddl=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V652__brand_promotion.sql"));
             for(String sql:ddl.split(";"))if(sql.contains("CREATE TABLE pmt_brand_cost_"))db.execute(sql);
             String commands=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V484__promotion_version_participation.sql"));
             db.execute(commands.substring(commands.indexOf("CREATE TABLE pmt_command_dedup")).split(";")[0]);
             db.execute("CREATE TABLE ord_pay_group(tenant_no varchar(32),pay_group_no varchar(64),currency varchar(8),paid_at bigint)");
+            db.execute("CREATE TABLE ord_store_order(tenant_no varchar(32),store_order_no varchar(64),pay_group_no varchar(64),currency varchar(8),paid_at bigint)");
             db.execute("CREATE TABLE ord_item(id bigint,tenant_no varchar(32),store_order_no varchar(64),qty int,amount bigint,deleted int)");
-            db.execute("CREATE TABLE pmt_apply(tenant_no varchar(32),apply_no varchar(64),promo_type varchar(16),promo_no varchar(64),"
-                    + "order_no varchar(64),sub_order_no varchar(64),entity_no varchar(64),store_no varchar(64),amount_minor bigint)");
             var config=new MybatisConfiguration(); config.setMapUnderscoreToCamelCase(true);
             config.addMapper(PmtCommandDedupMapper.class);
             var factory=new MybatisSqlSessionFactoryBean(); factory.setDataSource(ds); factory.setConfiguration(config);
