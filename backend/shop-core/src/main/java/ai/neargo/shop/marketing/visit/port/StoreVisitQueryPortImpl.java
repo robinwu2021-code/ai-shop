@@ -1,6 +1,7 @@
 package ai.neargo.shop.marketing.visit.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.marketing.visit.StoreVisitService;
 import ai.neargo.shop.marketing.visit.entity.MktStoreVisit;
 import ai.neargo.shop.marketing.visit.mapper.VisitMappers.StoreVisitMapper;
@@ -42,7 +43,7 @@ public class StoreVisitQueryPortImpl implements StoreVisitQueryPort {
         var w = Wrappers.<MktStoreVisit>query()
                 .select("entity_no AS entityNo", "COUNT(*) AS pv")
                 .in("entity_no", entityNos)
-                .between("at", from, to)
+                .between("visited_at", UtcTime.of(from), UtcTime.of(to))
                 .groupBy("entity_no");
         // 跨主体只读：解数据域，否则运营看到的只是自己域内那几家
         var rows = DataScopeContext.executeWithoutScope(() -> visitMapper.selectMaps(w));
@@ -65,7 +66,7 @@ public class StoreVisitQueryPortImpl implements StoreVisitQueryPort {
             var w = Wrappers.<MktStoreVisit>query()
                     .select("store_no AS storeNo", "COUNT(*) AS pv")
                     .in("store_no", storeNos)
-                    .between("at", from, to)
+                    .between("visited_at", UtcTime.of(from), UtcTime.of(to))
                     .groupBy("store_no");
             var rows = DataScopeContext.executeWithoutScope(() -> visitMapper.selectMaps(w));
             for (Map<String, Object> r : rows) {
@@ -87,7 +88,7 @@ public class StoreVisitQueryPortImpl implements StoreVisitQueryPort {
                     .select("entity_no AS entityNo", "COUNT(*) AS pv")
                     .in("entity_no", entityNos)
                     .isNull("store_no")
-                    .between("at", from, to)
+                    .between("visited_at", UtcTime.of(from), UtcTime.of(to))
                     .groupBy("entity_no");
             var rows = DataScopeContext.executeWithoutScope(() -> visitMapper.selectMaps(w));
             for (Map<String, Object> r : rows) {

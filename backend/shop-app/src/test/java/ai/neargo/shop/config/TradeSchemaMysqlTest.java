@@ -28,7 +28,7 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(8);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(9);
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
             assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
             assertThat(column(root, fresh, "ord_terminal_payment", "entry")).as("V3（ADR-071）").isEqualTo(1);
@@ -67,7 +67,25 @@ class TradeSchemaMysqlTest {
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
                     + " items, status, expires_at, created_by) VALUES ('MAIN', 'E1', 'S1', 'H1', REPEAT('a', 64), 'TWD', 100,"
                     + " '[]', 'OPEN', NOW(3), 'U1')");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V8").isEqualTo(7);
+            // V9：存量库里集单、求团的表是 V1 的结构，各放一行
+            String baseline = Files.readString(Path.of("../shop-core/src/main/resources/db/n_trade/V1__trade_baseline.sql"));
+            for (String table : new String[]{"cmt_period", "rfq_request", "rfq_request_interest", "rfq_quote"}) {
+                old.execute(createTable(baseline, table));
+            }
+            old.update("INSERT INTO cmt_period (period_no, activity_no, entity_no, period_date, cutoff_at, pickup_date)"
+                    + " VALUES ('PP1', 'A1', 'E1', '2025-12-22', 1766365323456, '2025-12-23')");
+            old.update("INSERT INTO rfq_quote (tenant_no, quote_no, request_no, entity_no, unit_price_minor, min_qty,"
+                    + " valid_until, revision_count, chosen, status)"
+                    + " VALUES ('MAIN', 'Q1', 'R1', 'E1', 1234, 1, 1766365323456, 0, 0, 'ACTIVE')");
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V9").isEqualTo(8);
+            // V9（库-09）：毫秒列换成 UTC 时间、金额列改名，已有行的值不丢
+            assertThat(old.queryForObject("SELECT CONCAT(DATE_FORMAT(cutoff_at, '%Y-%m-%d %H:%i:%s.%f'), '|',"
+                    + " decide_deadline IS NULL) FROM cmt_period", String.class)).isEqualTo("2025-12-22 01:02:03.456000|1");
+            assertThat(old.queryForObject("SELECT unit_price_amount FROM rfq_quote", Long.class)).isEqualTo(1234L);
+            for (String table : new String[]{"cmt_period", "rfq_request", "rfq_request_interest", "rfq_quote",
+                    "rfq_quote_revision", "prd_topic", "prd_topic_goods"}) {
+                assertThat(shape(root, existing, table)).as(table).isNotEmpty().isEqualTo(shape(root, fresh, table));
+            }
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));
@@ -110,6 +128,14 @@ class TradeSchemaMysqlTest {
             root.execute("DROP DATABASE IF EXISTS " + fresh);
             root.execute("DROP DATABASE IF EXISTS " + existing);
         }
+    }
+
+    /** 从基线脚本里取一张表的建表语句 */
+    private static String createTable(String script, String table) {
+        int from = script.indexOf("CREATE TABLE `" + table + "` (");
+        assertThat(from).as(table + " 不在基线里").isNotNegative();
+        return script.substring(from, script.indexOf("\n) ENGINE", from))
+                + "\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
     }
 
     /** 表的排序规则、每一列（顺序、类型、可空、默认值、自动值、排序规则）和每个索引列；不含注释 */

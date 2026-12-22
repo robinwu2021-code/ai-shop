@@ -355,7 +355,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          * 期内订单行（PeriodOrderPortImpl，钉 period_no）。不绕的话任务里查出来恒为空 ——
          * 表现是「没有一期会被截单」，零报错。
          */
-        registry.register("pmt_period", Map.of(
+        registry.register("cmt_period", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
 
         /*
@@ -525,7 +525,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          * <p>`pmt_group` 连 PICKUP 一起登记 —— 它有 pickup_no（邻里自提团）。
          * 这是本轮第一张三个维度里能填上两个的表。
          */
-        registry.register("mkt_quote", Map.of(
+        registry.register("rfq_quote", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
 
         /*

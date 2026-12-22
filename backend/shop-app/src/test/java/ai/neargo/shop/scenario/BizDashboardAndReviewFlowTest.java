@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.support.TestStoreCategory;
@@ -849,7 +850,7 @@ class BizDashboardAndReviewFlowTest {
         row.setVisitNo("VISIT-" + java.util.UUID.randomUUID().toString().substring(0, 8));
         row.setEntityNo(entityNo);
         row.setDeviceId(deviceId);
-        row.setAt(at);
+        row.setVisitedAt(UtcTime.of(at));
         row.setCreatedAt(java.time.LocalDateTime.now());   // NOT NULL 无默认，auto-fill 在直插时不一定触发
         ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> visitMapper.insert(row));
     }

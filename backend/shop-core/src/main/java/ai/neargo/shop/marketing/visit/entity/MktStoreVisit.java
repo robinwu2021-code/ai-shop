@@ -62,7 +62,8 @@ public class MktStoreVisit {
     /** UA 摘要。<b>不存原文</b> —— 原文可用于指纹，属个人信息。 */
     private String uaHash;
 
-    private Long at;
+    /** 扫码时间（UTC） */
+    private LocalDateTime visitedAt;
 
     private String tenantNo;
     private LocalDateTime createdAt;

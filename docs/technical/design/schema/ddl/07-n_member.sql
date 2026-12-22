@@ -1080,6 +1080,26 @@ CREATE TABLE `mkt_attribution_log` (
   KEY `idx_attr_log_store` (`entity_no`, `store_no`, `at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归因留痕：每次归因判定一行（含保留原归属的），运营端归因轨迹与门店获客看板由此计算';
 
+CREATE TABLE `mkt_store_visit` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `visit_no` varchar(64) NOT NULL COMMENT '到店访问编号',
+  `entity_no` varchar(64) NOT NULL COMMENT '商家主体号',
+  `store_code` varchar(64) DEFAULT NULL COMMENT '扫的是哪个店铺码',
+  `store_no` varchar(64) DEFAULT NULL COMMENT '门店号；一主体一码年代的历史行为空',
+  `user_no` varchar(64) DEFAULT NULL COMMENT '登录用户；空 = 匿名访客，漏斗第一层靠它区分',
+  `device_id` varchar(64) DEFAULT NULL COMMENT '端上生成并保存的设备号，匿名访客按它去重',
+  `ip` varchar(64) DEFAULT NULL COMMENT '来源地址',
+  `ua_hash` varchar(64) DEFAULT NULL COMMENT '浏览器标识的摘要，不存原文',
+  `visited_at` datetime(3) NOT NULL COMMENT '扫码时间（UTC）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_store_visit_no` (`visit_no`),
+  KEY `idx_store_visit_entity_at` (`entity_no`, `visited_at`),
+  KEY `idx_store_visit_store_at` (`store_no`, `visited_at`),
+  KEY `idx_store_visit_device_at` (`device_id`, `visited_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='到店访问：扫店铺码落地即记一行，匿名也记，只追加';
+
 CREATE TABLE `mkt_attribution_rule` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',

@@ -1,4 +1,4 @@
-package ai.neargo.shop.marketing.slot.dto;
+package ai.neargo.shop.product.dto;
 
 import java.util.List;
 
@@ -12,7 +12,7 @@ public final class SlotVOs {
      * 运营端看到的内容位。
      *
      * <p>时间用 <b>ISO 串</b>而不是毫秒：运营端的排期表单收发的就是 ISO
-     * （{@code setSlotSchedule(onlineAt, offlineAt)}），库里存毫秒是后端自己的事。
+     * （{@code setSlotSchedule(onlineAt, offlineAt)}），库里怎么存是后端自己的事。
      * 两边各用各的习惯、只在这一层换算，好过让其中一边迁就另一边。
      *
      * @param goodsNos <b>有序</b>；HOME_FLOOR 的内容就是它，其余形态恒为空

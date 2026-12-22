@@ -295,7 +295,7 @@ public class OrdSubOrder extends BaseEntity {
     /** 参团下单时的团号。 此前契约里有、库里没有，接上去是**静默丢数据**：参团单变普通单，不报错。 邻里自提的核销作用域也靠它裁剪（E16）。 */
     private String groupNo;
 
-    /** 集单下单时的期号（{@code pmt_period}）。非集单单为空 */
+    /** 集单下单时的期号（{@code cmt_period}）。非集单单为空 */
     private String periodNo;
 
     /** 提货日 YYYY-MM-DD。<b>空 = 沿用下单日</b> —— 非集单单的口径一个字节都不变。 集单是「今天下单、明天提」，不存这一列的话履约批次会整批算早一天。 */

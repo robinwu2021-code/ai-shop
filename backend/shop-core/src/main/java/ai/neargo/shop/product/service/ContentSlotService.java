@@ -1,15 +1,15 @@
-package ai.neargo.shop.marketing.slot;
+package ai.neargo.shop.product.service;
 
-import ai.neargo.shop.marketing.slot.dto.SlotVOs.ContentSlotVO;
-import ai.neargo.shop.marketing.slot.dto.SlotVOs.SlotSaveCmd;
+import ai.neargo.shop.product.dto.SlotVOs.ContentSlotVO;
+import ai.neargo.shop.product.dto.SlotVOs.SlotSaveCmd;
 
 import java.util.List;
 
 /**
- * 内容位：运营配的首页楼层 / 轮播 / 频道。
+ * 内容位：运营配的首页楼层 / 轮播 / 频道。与专题同一张表 {@code prd_topic}，按类型区分。
  *
- * <p><b>这一版只有 HOME_FLOOR 被端消费</b>，理由见
- * {@link ai.neargo.shop.marketing.slot.entity.MktContentSlot}。
+ * <p><b>这一版只有 HOME_FLOOR 被端消费</b>：C 端首页没有轮播位、也没有频道页，
+ * 没有承接位就定不了「跳去哪」那个模型。另两种能建、能排期，但没有任何端会去读。
  */
 public interface ContentSlotService {
 
@@ -41,4 +41,13 @@ public interface ContentSlotService {
 
     /** 改排期。下线必须晚于上线。 */
     ContentSlotVO setSchedule(String slotNo, String onlineAt, String offlineAt);
+
+    /**
+     * 归档。重复归档只刷新时间，不报错。
+     *
+     * @return 归档时间（毫秒）
+     */
+    long archive(String slotNo);
+
+    void unarchive(String slotNo);
 }

@@ -5,13 +5,16 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
+
 /** 求团 +1。是意向表达，不产生任何交易。 */
 @Getter
 @Setter
-@TableName("mkt_request_interest")
+@TableName("rfq_request_interest")
 public class MktRequestInterest extends BaseEntity {
 
     private String requestNo;
     private String userNo;
-    private Long at;
+    /** +1 的时间（UTC） */
+    private LocalDateTime at;
 }

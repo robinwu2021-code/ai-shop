@@ -25,8 +25,7 @@ public class ArchiveServiceImpl implements ArchiveService {
      */
     private static final Map<Kind, String[]> TABLES = Map.of(
             Kind.PICKUP, new String[]{"cmt_pickup_point", "pickup_no"},
-            Kind.COMMUNITY, new String[]{"cmt_community", "community_no"},
-            Kind.CONTENT_SLOT, new String[]{"mkt_content_slot", "slot_no"});
+            Kind.COMMUNITY, new String[]{"cmt_community", "community_no"});
 
     private final ArchiveMapper archiveMapper;
     private final AuditLogPort auditLogPort;

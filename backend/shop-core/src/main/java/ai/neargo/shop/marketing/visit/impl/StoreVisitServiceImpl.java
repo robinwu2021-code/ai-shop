@@ -3,6 +3,7 @@ package ai.neargo.shop.marketing.visit.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.marketing.visit.StoreVisitService;
 import ai.neargo.shop.marketing.visit.entity.MktStoreVisit;
 import ai.neargo.shop.marketing.visit.mapper.VisitMappers.StoreVisitMapper;
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -65,7 +67,7 @@ public class StoreVisitServiceImpl implements StoreVisitService {
             row.setDeviceId(v.deviceId());
             row.setIp(v.ip());
             row.setUaHash(v.uaHash());
-            row.setAt(System.currentTimeMillis());
+            row.setVisitedAt(LocalDateTime.now(ZoneOffset.UTC));
             row.setTenantNo("MAIN");
             row.setCreatedAt(LocalDateTime.now());
             // 扫码的人不属于任何数据域（他还没登录），写入必须解域
@@ -179,11 +181,12 @@ public class StoreVisitServiceImpl implements StoreVisitService {
          * 维度，而 B 端会话的数据域锚在别处，带着域读会把自己的数过滤成空（biz-write-needs-scope-bypass）。
          * 只查传进来的这个 entityNo，没有越权面。
          */
+        LocalDateTime since = UtcTime.of(sinceMs);
         return DataScopeContext.executeWithoutScope(() -> {
             long pv = visitMapper.selectCount(Wrappers.<MktStoreVisit>lambdaQuery()
                     .eq(MktStoreVisit::getEntityNo, entityNo)
-                    .ge(MktStoreVisit::getAt, sinceMs));
-            long uv = visitMapper.countUvSince(entityNo, sinceMs);
+                    .ge(MktStoreVisit::getVisitedAt, since));
+            long uv = visitMapper.countUvSince(entityNo, since);
             return new VisitStat(pv, uv);
         });
     }
@@ -224,7 +227,7 @@ public class StoreVisitServiceImpl implements StoreVisitService {
                 // COALESCE：匿名访客没有 userNo，只能按 deviceId 算人
                 .select("entity_no AS entityNo", "store_no AS storeNo", "COUNT(*) AS pv",
                         "COUNT(DISTINCT COALESCE(user_no, device_id)) AS uv")
-                .between("at", from, to)
+                .between("visited_at", UtcTime.of(from), UtcTime.of(to))
                 .groupBy("entity_no", "store_no");
         /*
          * ★ **接数据域**：配了「只看某商家」的运营，就该只看到那一家的扫码量。
@@ -242,7 +245,7 @@ public class StoreVisitServiceImpl implements StoreVisitService {
     private long platformScanUv(long from, long to) {
         var w = Wrappers.<MktStoreVisit>query()
                 .select("COUNT(DISTINCT COALESCE(user_no, device_id)) AS uv")
-                .between("at", from, to);
+                .between("visited_at", UtcTime.of(from), UtcTime.of(to));
         var rows = visitMapper.selectMaps(w);
         return rows.isEmpty() ? 0 : num(rows.get(0), "uv");
     }

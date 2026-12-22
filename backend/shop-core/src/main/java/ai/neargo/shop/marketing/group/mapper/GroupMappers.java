@@ -5,20 +5,17 @@ import ai.neargo.shop.marketing.group.entity.MktQuote;
 import ai.neargo.shop.marketing.group.entity.MktQuoteRevision;
 import ai.neargo.shop.marketing.group.entity.MktRequest;
 import ai.neargo.shop.marketing.group.entity.MktRequestInterest;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-/** 求团与商家报价的 Mapper 集合。拼团的在 {@code promotion.mapper.GroupBuyMappers}。 */
+/** 求团与商家报价的 Mapper 集合，表在门店交易库。拼团的在 {@code promotion.mapper.GroupBuyMappers}。 */
 public final class GroupMappers {
 
     private GroupMappers() {
     }
 
     public interface RequestMapper extends TradeTableMapper<MktRequest> {
-        @Select("SELECT DATABASE()")
-        String catalogName();
-
+        /** 这家还没报过价、仍在收报价的求购数。排掉自己已报的：不排的话商家每报一单，待办数字纹丝不动 */
         @Select("""
                 SELECT COUNT(*) FROM rfq_request r
                 WHERE r.tenant_no='MAIN' AND r.deleted=0 AND r.status IN ('COLLECTING','QUOTED')
@@ -34,6 +31,6 @@ public final class GroupMappers {
     public interface QuoteMapper extends TradeTableMapper<MktQuote> {
     }
 
-    public interface QuoteRevisionMapper extends BaseMapper<MktQuoteRevision> {
+    public interface QuoteRevisionMapper extends TradeTableMapper<MktQuoteRevision> {
     }
 }

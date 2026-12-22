@@ -1,12 +1,10 @@
-package ai.neargo.shop.marketing.api.ops;
+package ai.neargo.shop.product.api.ops;
 
-import ai.neargo.shop.archive.ArchiveService;
 import ai.neargo.shop.auth.Perms;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.marketing.slot.ContentSlotService;
-import ai.neargo.shop.marketing.slot.dto.SlotVOs.ContentSlotVO;
-import ai.neargo.shop.marketing.slot.dto.SlotVOs.SlotSaveCmd;
+import ai.neargo.shop.product.service.ContentSlotService;
+import ai.neargo.shop.product.dto.SlotVOs.ContentSlotVO;
+import ai.neargo.shop.product.dto.SlotVOs.SlotSaveCmd;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -18,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
+
 /**
  * 平台端 · 内容位（首页楼层 / 轮播 / 频道）。
  *
@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p><b>这一版只有 HOME_FLOOR 被端消费</b>：C 端既没有轮播位也没有频道页，
  * 没有承接位就定不了「跳去哪」那个模型。另两种能建、能排期，但没有任何端会读 ——
- * 这是明说的现状，写在 {@code MktContentSlot} 的类注释里。
+ * 这是明说的现状，写在 {@code ContentSlotService} 的类注释里。
  */
 @Profile("ops")
 @RestController
@@ -35,13 +35,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class OpsContentSlotController {
 
     private final ContentSlotService slotService;
-    private final ArchiveService archiveService;
     private final AuditLogPort auditLogPort;
 
-    public OpsContentSlotController(ContentSlotService slotService, ArchiveService archiveService,
-                                    AuditLogPort auditLogPort) {
+    public OpsContentSlotController(ContentSlotService slotService, AuditLogPort auditLogPort) {
         this.slotService = slotService;
-        this.archiveService = archiveService;
         this.auditLogPort = auditLogPort;
     }
 
@@ -93,17 +90,18 @@ public class OpsContentSlotController {
 
     @PostMapping("/ops/content-slots/{slotNo}/archive")
     @PreAuthorize("@perm.can('" + Perms.MARKETING_SLOT_UPDATE + "')")
-    public java.util.Map<String, Object> archive(@PathVariable String slotNo) {
-        long at = archiveService.archive(ArchiveService.Kind.CONTENT_SLOT, slotNo,
-                SecurityUtils.currentUserNo());
-        return java.util.Map.of("slotNo", slotNo, "archivedAt", at);
+    public Map<String, Object> archive(@PathVariable String slotNo) {
+        long at = slotService.archive(slotNo);
+        auditLogPort.record("CONTENT_SLOT_ARCHIVE", slotNo, "归档");
+        return Map.of("slotNo", slotNo, "archivedAt", at);
     }
 
     @PostMapping("/ops/content-slots/{slotNo}/unarchive")
     @PreAuthorize("@perm.can('" + Perms.MARKETING_SLOT_UPDATE + "')")
-    public java.util.Map<String, Object> unarchive(@PathVariable String slotNo) {
-        archiveService.unarchive(ArchiveService.Kind.CONTENT_SLOT, slotNo, SecurityUtils.currentUserNo());
-        return java.util.Map.of("slotNo", slotNo);
+    public Map<String, Object> unarchive(@PathVariable String slotNo) {
+        slotService.unarchive(slotNo);
+        auditLogPort.record("CONTENT_SLOT_UNARCHIVE", slotNo, "恢复");
+        return Map.of("slotNo", slotNo);
     }
 
     public record EnabledReq(Boolean enabled) {

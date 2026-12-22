@@ -266,13 +266,7 @@ mch_subscription_period
 mch_subscription_reservation
 mkt_attribution_log
 mkt_campaign
-mkt_content_slot
 mkt_counter_campaign_fence
-mkt_quote
-mkt_quote_revision
-mkt_request
-mkt_request_interest
-mkt_store_visit
 msg_faq
 notify_stored_value_task
 notify_ticket
@@ -368,7 +362,6 @@ pmt_brand_coupon_source
 pmt_brand_marketing_command
 pmt_command_dedup
 pmt_effect_projection
-pmt_period
 pmt_recharge_intent
 pmt_sv_approval
 pmt_sv_release_link
@@ -381,8 +374,6 @@ prd_stock_restore
 prd_stock_sync_log
 prd_stock_sync_operation
 prd_store_stock_sync
-prd_topic
-prd_topic_goods
 prn_credential_version
 prn_printer_runtime
 prn_receipt

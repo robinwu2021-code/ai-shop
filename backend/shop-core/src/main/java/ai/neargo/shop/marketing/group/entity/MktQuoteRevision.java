@@ -1,8 +1,6 @@
 package ai.neargo.shop.marketing.group.entity;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableField;
+import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
@@ -15,19 +13,16 @@ import java.time.LocalDateTime;
  */
 @Getter
 @Setter
-@TableName("mkt_quote_revision")
-public class MktQuoteRevision {
-
-    @TableId(type = IdType.AUTO)
-    private Long id;
+@TableName("rfq_quote_revision")
+public class MktQuoteRevision extends BaseEntity {
 
     private String quoteNo;
     private String requestNo;
     private String entityNo;
-    private Long fromPriceMinor;
-    private Long toPriceMinor;
+    private Long fromPriceAmount;
+    private Long toPriceAmount;
+    /** 是否涨价 */
     private Boolean raised;
-    private Long at;
-    private String tenantNo;
-    private LocalDateTime createdAt;
+    /** 改价时间（UTC） */
+    private LocalDateTime revisedAt;
 }

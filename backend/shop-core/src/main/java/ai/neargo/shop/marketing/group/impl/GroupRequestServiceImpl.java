@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.marketing.group.GroupRequestService;
 import ai.neargo.shop.marketing.group.dto.GroupRequestVOs.MerchantBriefVO;
 import ai.neargo.shop.marketing.group.dto.GroupRequestVOs.NeighbourVO;
@@ -32,15 +33,14 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -49,7 +49,7 @@ import java.util.stream.Collectors;
  *
  * <p>ADR-003 的三件事都落在这里：
  * <ul>
- *   <li>{@link #choose} —— 选定即**锁价**（写 {@code lockedPrice} 快照）</li>
+ *   <li>{@link #choose} —— 选定即**锁价**（写 {@code lockedPriceAmount} 快照）</li>
  *   <li>{@link #quote} / {@link #revise} —— 改价**留痕**，涨价单独标记</li>
  *   <li>{@link #toQuoteVO} —— 报价卡上**公示毁约次数**</li>
  * </ul>
@@ -101,8 +101,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         r.setExpectCount(Math.max(cmd.expectCount(), 1));
         r.setInterestCount(0);
         r.setStatus(MktRequest.COLLECTING);
-        r.setEndAt(System.currentTimeMillis()
-                + Duration.ofDays(Math.max(cmd.days(), 1)).toMillis());
+        r.setEndAt(LocalDateTime.now(ZoneOffset.UTC).plusDays(Math.max(cmd.days(), 1)));
         scoped(() -> requestMapper.insert(r));
         return toRequestVO(r, false);
     }
@@ -140,7 +139,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         MktRequestInterest i = new MktRequestInterest();
         i.setRequestNo(requestNo);
         i.setUserNo(userNo);
-        i.setAt(System.currentTimeMillis());
+        i.setAt(LocalDateTime.now(ZoneOffset.UTC));
         scoped(() -> interestMapper.insert(i));
         r.setInterestCount(nz(r.getInterestCount()) + 1);
         scoped(() -> requestMapper.updateById(r));
@@ -153,7 +152,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         return scoped(() -> quoteMapper.selectList(Wrappers.<MktQuote>lambdaQuery()
                         .eq(MktQuote::getRequestNo, requestNo)
                         .eq(MktQuote::getStatus, "ACTIVE"))).stream()
-                .sorted(Comparator.comparingLong(q -> nz(q.getUnitPriceMinor())))
+                .sorted(Comparator.comparingLong(q -> nz(q.getUnitPriceAmount())))
                 .map(this::toQuoteVO).toList();
     }
 
@@ -176,7 +175,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
 
         r.setChosenQuoteNo(quoteNo);
         // ★ 锁价：存的是**此刻的价格快照**，之后商家改价不影响这一单
-        r.setLockedPrice(q.getUnitPriceMinor());
+        r.setLockedPriceAmount(q.getUnitPriceAmount());
         r.setStatus(MktRequest.LOCKED);
         scoped(() -> requestMapper.updateById(r));
 
@@ -192,8 +191,8 @@ public class GroupRequestServiceImpl implements GroupRequestService {
                         .orderByAsc(MktQuoteRevision::getId))).stream()
                 .map(rev -> new QuoteRevisionVO(rev.getQuoteNo(),
                         merchantNameOf(rev.getEntityNo()),
-                        nz(rev.getFromPriceMinor()), nz(rev.getToPriceMinor()),
-                        Boolean.TRUE.equals(rev.getRaised()), nz(rev.getAt())))
+                        nz(rev.getFromPriceAmount()), nz(rev.getToPriceAmount()),
+                        Boolean.TRUE.equals(rev.getRaised()), nz(UtcTime.millis(rev.getRevisedAt()))))
                 .toList();
     }
 
@@ -236,11 +235,10 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         q.setQuoteNo(BizKey.next(BizKey.QUOTE));
         q.setRequestNo(requestNo);
         q.setEntityNo(merchantNo);
-        q.setUnitPriceMinor(cmd.unitPriceMinor());
+        q.setUnitPriceAmount(cmd.unitPriceMinor());
         q.setMinQty(Math.max(cmd.minQty(), 1));
         q.setNote(cmd.note());
-        q.setValidUntil(System.currentTimeMillis()
-                + Duration.ofDays(Math.max(cmd.validDays(), 1)).toMillis());
+        q.setValidUntil(LocalDateTime.now(ZoneOffset.UTC).plusDays(Math.max(cmd.validDays(), 1)));
         q.setRevisionCount(0);
         q.setChosen(false);
         q.setStatus("ACTIVE");
@@ -276,21 +274,19 @@ public class GroupRequestServiceImpl implements GroupRequestService {
 
     /** 改价：**先留痕再改值**。反过来的话，异常中断时会留下改了价却没有记录的报价。 */
     private QuoteVO doRevise(MktQuote q, long newPrice, QuoteCommand cmd) {
-        long oldPrice = nz(q.getUnitPriceMinor());
+        long oldPrice = nz(q.getUnitPriceAmount());
         if (newPrice != oldPrice) {
             MktQuoteRevision rev = new MktQuoteRevision();
             rev.setQuoteNo(q.getQuoteNo());
             rev.setRequestNo(q.getRequestNo());
             rev.setEntityNo(q.getEntityNo());
-            rev.setFromPriceMinor(oldPrice);
-            rev.setToPriceMinor(newPrice);
+            rev.setFromPriceAmount(oldPrice);
+            rev.setToPriceAmount(newPrice);
             rev.setRaised(newPrice > oldPrice);
-            rev.setAt(System.currentTimeMillis());
-            rev.setTenantNo("MAIN");
-            rev.setCreatedAt(LocalDateTime.now());
+            rev.setRevisedAt(LocalDateTime.now(ZoneOffset.UTC));
             scoped(() -> revisionMapper.insert(rev));
 
-            q.setUnitPriceMinor(newPrice);
+            q.setUnitPriceAmount(newPrice);
             q.setRevisionCount(nz(q.getRevisionCount()) + 1);
         }
         if (cmd.minQty() > 0) {
@@ -304,7 +300,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public RequestVO confirmRequest(String requestNo) {
         String userNo = SecurityUtils.currentUserNo();
         MktRequest r = requireRequest(requestNo);
@@ -333,14 +329,14 @@ public class GroupRequestServiceImpl implements GroupRequestService {
                 owner.map(UserQueryPort.UserBrief::nickname).orElse("邻居"),
                 owner.map(UserQueryPort.UserBrief::avatar).orElse(""),
                 r.getPickupNo(), pickup.map(PickupQueryPort.PickupBrief::name).orElse(""),
-                nz(r.getExpectCount()), r.getBudgetMinor(),
+                nz(r.getExpectCount()), r.getBudgetAmount(),
                 nz(r.getInterestCount()), interested,
                 neighbours(r.getRequestNo()),
                 r.getStatus(), quotes, chosen,
                 r.getCreatedAt() == null ? 0L
                         : r.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                nz(r.getEndAt()),
-                r.getGroupNo(), r.getLockedPrice());
+                nz(UtcTime.millis(r.getEndAt())),
+                r.getGroupNo(), r.getLockedPriceAmount());
     }
 
     /** +1 的邻居头像墙。**只取前 12 个**：这是展示，不是名单，全量对页面没有用处。 */
@@ -356,7 +352,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
     }
 
     /**
-     * 选定报价的展示：单价用 {@code request.lockedPrice}（**快照**），
+     * 选定报价的展示：单价用 {@code request.lockedPriceAmount}（**快照**），
      * 不是报价表里的当前价 —— 商家事后改价不该影响已锁的单。
      */
     private QuoteVO toChosenQuoteVO(MktRequest r) {
@@ -368,7 +364,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         QuoteVO vo = toQuoteVO(q);
         // 价用锁定快照，其余照抄；locked=true —— 这一条正是「已锁价」的那条
         return new QuoteVO(vo.quoteNo(), vo.requestNo(), vo.merchant(),
-                nz(r.getLockedPrice()), vo.minCount(), vo.desc(),
+                nz(r.getLockedPriceAmount()), vo.minCount(), vo.desc(),
                 vo.validUntil(), vo.createdAt(), true, vo.revisions(), true, vo.status());
     }
 
@@ -420,7 +416,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
                 // 取不到给空串而不是编一个 —— 运营在这一列上认单
                 titles.getOrDefault(q.getRequestNo(), ""),
                 q.getEntityNo(), merchantNameOf(q.getEntityNo()),
-                nz(q.getUnitPriceMinor()), nz(q.getMinQty()), nz(q.getValidUntil()),
+                nz(q.getUnitPriceAmount()), nz(q.getMinQty()), nz(UtcTime.millis(q.getValidUntil())),
                 nz(q.getRevisionCount()),
                 // 由状态推出，不让端上再判一次 —— 两处各判一次迟早分岔
                 MktQuote.BREACH.equals(q.getStatus()),
@@ -451,7 +447,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public QuoteVO markBreach(String quoteNo, String detail, String operatorNo) {
         if (detail == null || detail.isBlank()) {
             // 没有事实的处置在申诉时站不住 —— 与 mch_violation.detail 的必填是同一条规矩
@@ -484,8 +480,8 @@ public class GroupRequestServiceImpl implements GroupRequestService {
                         // ★ 毁约次数直接公示在报价卡上（ADR-003）
                         m.map(MerchantQueryPort.MerchantBrief::breachCount).orElse(0),
                         m.map(MerchantQueryPort.MerchantBrief::selfOperated).orElse(false)),
-                nz(q.getUnitPriceMinor()), nz(q.getMinQty()), q.getNote(),
-                nz(q.getValidUntil()),
+                nz(q.getUnitPriceAmount()), nz(q.getMinQty()), q.getNote(),
+                nz(UtcTime.millis(q.getValidUntil())),
                 q.getCreatedAt() == null ? 0L
                         : q.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
                 Boolean.TRUE.equals(q.getChosen()),
@@ -506,7 +502,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         return scoped(() -> revisionMapper.selectList(Wrappers.<MktQuoteRevision>lambdaQuery()
                         .eq(MktQuoteRevision::getQuoteNo, quoteNo)
                         .orderByAsc(MktQuoteRevision::getId))).stream()
-                .map(rev -> new QuoteHistoryVO(nz(rev.getFromPriceMinor()), nz(rev.getAt())))
+                .map(rev -> new QuoteHistoryVO(nz(rev.getFromPriceAmount()), nz(UtcTime.millis(rev.getRevisedAt()))))
                 .toList();
     }
 
@@ -578,19 +574,6 @@ public class GroupRequestServiceImpl implements GroupRequestService {
 
     @Override
     public int quotableCount(String merchantNo) {
-        if ("n_trade_full".equalsIgnoreCase(scoped(requestMapper::catalogName))) {
-            return scoped(() -> requestMapper.openRfqCount(merchantNo));
-        }
-        List<MktRequest> open = scoped(() -> requestMapper.selectList(
-                Wrappers.<MktRequest>lambdaQuery()
-                        .in(MktRequest::getStatus, MktRequest.COLLECTING, MktRequest.QUOTED)));
-        if (open.isEmpty()) {
-            return 0;
-        }
-        // 排掉自己已经报过的：不排的话商家每报一单，待办数字纹丝不动
-        Set<String> quoted = scoped(() -> quoteMapper.selectList(
-                        Wrappers.<MktQuote>lambdaQuery().eq(MktQuote::getEntityNo, merchantNo)))
-                .stream().map(MktQuote::getRequestNo).collect(Collectors.toSet());
-        return (int) open.stream().filter(r -> !quoted.contains(r.getRequestNo())).count();
+        return scoped(() -> requestMapper.openRfqCount(merchantNo));
     }
 }

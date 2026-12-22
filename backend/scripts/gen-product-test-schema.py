@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """商品领域的 H2 测试建表脚本：按新库设计建商品与评价、收藏的表（TDD-商品领域迁到门店交易库 §2.6 第 2 步）。
 
-来源：docs/technical/design/schema/ddl/05-n_trade.sql 里全部 prd_* 表，07-n_member.sql 里的评价与收藏表。
+来源：docs/technical/design/schema/ddl/05-n_trade.sql 里全部 prd_* 表与集单、求团的表，07-n_member.sql 里的评价、收藏、归因、到店访问等表。
 产物：backend/shop-app/src/test/resources/schema-product-test.sql，h2db profile 在 schema-test.sql **之前**执行，
 同一个内存库（shop）：商品与交易在测试里仍是一个库、一个事务，和部署时两个句柄绑同一个数据源名一致。
 
@@ -29,7 +29,9 @@ TRADE_DDL = ROOT / "docs/technical/design/schema/ddl/05-n_trade.sql"
 MEMBER_DDL = ROOT / "docs/technical/design/schema/ddl/07-n_member.sql"
 OLD = ROOT / "backend/shop-app/src/test/resources/schema-test.sql"
 OUT = ROOT / "backend/shop-app/src/test/resources/schema-product-test.sql"
-MEMBER_TABLES = ["rvw_review", "rvw_review_like", "rvw_appeal", "mbr_favorite", "mkt_attribution", "pmt_invite", "prd_topic", "prd_topic_goods"]
+MEMBER_TABLES = ["rvw_review", "rvw_review_like", "rvw_appeal", "mbr_favorite", "mkt_attribution", "pmt_invite", "mkt_store_visit"]
+# 换到新表名、旧测试库里没有的交易表（集单、求团，库-09）：和商品表一样按新设计建
+TRADE_TABLES = ["cmt_period", "rfq_request", "rfq_request_interest", "rfq_quote", "rfq_quote_revision"]
 
 # 过渡列：同名表里新设计去掉了、商品代码还在用的列。表 -> 列（迁完对应批次就删掉这一项）
 TRANSITIONAL = {
@@ -77,6 +79,7 @@ def h2_line(table, line):
 def render():
     tables = design_tables(TRADE_DDL)
     tables.update(design_tables(MEMBER_DDL, set(MEMBER_TABLES)))
+    tables.update(design_tables(TRADE_DDL, set(TRADE_TABLES)))
     old = old_columns()
     out = ["-- 【自动生成，勿手改】由 backend/scripts/gen-product-test-schema.py 生成。",
            "-- 商品领域的表按新库设计（05-n_trade.sql、07-n_member.sql）建，在 schema-test.sql 之前执行（同名旧表随之跳过）。",

@@ -215,8 +215,8 @@ n_member	设计独有表	sv_lot	设计 DDL 有，迁移没有建	尚未实施	�
 n_member	设计独有表	sv_posting_line	设计 DDL 有，迁移没有建	尚未实施	储值账本归属未定（会员营销 库-12），定了再加迁移
 n_member	设计独有表	sv_recharge	设计 DDL 有，迁移没有建	尚未实施	储值账本归属未定（会员营销 库-12），定了再加迁移
 n_member	设计独有表	sv_voucher	设计 DDL 有，迁移没有建	尚未实施	储值账本归属未定（会员营销 库-12），定了再加迁移
-n_member	迁移独有表	prd_topic	迁移建了，设计 DDL 没有	迁域	迁出前代码仍在本库读写（会员营销 库-09），迁走后加迁移删
-n_member	迁移独有表	prd_topic_goods	迁移建了，设计 DDL 没有	迁域	迁出前代码仍在本库读写（会员营销 库-09），迁走后加迁移删
+n_member	迁移独有表	prd_topic	迁移建了，设计 DDL 没有	迁域	代码已改读写 n_trade（V9，2026-12-22）；等现场搬完数据（migrate-topic-slot-to-n-trade.sql）再加迁移删
+n_member	迁移独有表	prd_topic_goods	迁移建了，设计 DDL 没有	迁域	代码已改读写 n_trade（V9，2026-12-22）；等现场搬完数据（migrate-topic-slot-to-n-trade.sql）再加迁移删
 n_member	迁移独有表	rvw_appeal	迁移建了，设计 DDL 没有	迁域	迁出前代码仍在本库读写（会员营销 库-09），迁走后加迁移删
 n_member	迁移独有表	rvw_review	迁移建了，设计 DDL 没有	迁域	迁出前代码仍在本库读写（会员营销 库-09），迁走后加迁移删
 n_member	迁移独有表	rvw_review_like	迁移建了，设计 DDL 没有	迁域	迁出前代码仍在本库读写（会员营销 库-09），迁走后加迁移删
