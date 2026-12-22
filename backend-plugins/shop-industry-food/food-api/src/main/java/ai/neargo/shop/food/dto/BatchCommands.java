@@ -51,4 +51,8 @@ public final class BatchCommands {
 
     public record CustomerGet(@NotBlank @Size(max = 32) String batchNo, @Size(max = 32) String sessionNo) {
     }
+
+    /** 顾客撤掉自己没付的先付堂食单（TDD-餐饮先付堂食 第 3b 步）；凭登录买家，不凭桌码会话。 */
+    public record CustomerCancel(@NotBlank @Size(max = 32) String batchNo) {
+    }
 }

@@ -3,6 +3,8 @@ package ai.neargo.shop.config;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.store.mapper.PaymentMappers.SplitPlanMapper;
+import ai.neargo.shop.store.mapper.PaymentMappers.SplitShareMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
@@ -72,6 +74,23 @@ public class StoreMapperScanConfig {
         MapperFactoryBean<TerminalRefundMapper> terminalRefundMapper(
                 @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
             var bean = new MapperFactoryBean<>(TerminalRefundMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
+
+        /** 门店订单分帐方案与份额（{@code ord_split_plan} / {@code ord_split_share}，餐饮点餐 M9 步骤 6）：收款挂单时记份额，同一交易事务 */
+        @Bean("ai.neargo.shop.store.mapper.PaymentMappers$SplitPlanMapper")
+        MapperFactoryBean<SplitPlanMapper> splitPlanMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(SplitPlanMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
+
+        @Bean("ai.neargo.shop.store.mapper.PaymentMappers$SplitShareMapper")
+        MapperFactoryBean<SplitShareMapper> splitShareMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(SplitShareMapper.class);
             bean.setSqlSessionFactory(factory);
             return bean;
         }

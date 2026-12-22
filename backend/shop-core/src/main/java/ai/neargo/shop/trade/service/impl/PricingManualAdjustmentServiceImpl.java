@@ -49,6 +49,7 @@ import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -73,6 +74,10 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
     private final LightApprovalPort approvals;
     private final TransactionTemplate tx;
     private final Clock clock;
+    /** 人工调整单有效期（秒），{@code shop.pricing.manual.ttl-seconds}，缺省 120，限 60–1800（M9 步骤 4） */
+    private long ttlSeconds=DEFAULT_TTL_SECONDS;
+    public static final long DEFAULT_TTL_SECONDS=120;
+    public static final long MAX_TTL_SECONDS=1800;
     /** 轻量审批里的对象类型与流程编码 */
     static final String APPROVAL_SUBJECT="ORD_MANUAL_PRICE_ADJUSTMENT";
     static final String PROCESS_PRICE_ADJUST="PRICE_ADJUST";
@@ -96,6 +101,13 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
         this.policies=policies; this.adjustments=adjustments; this.identities=identities;
         this.preparations=preparations; this.quotes=quotes; this.assembler=assembler; this.idem=idem; this.clock=clock;
         tx=new TransactionTemplate(manager); tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+    }
+
+    @Autowired(required=false)
+    public void setTtlSeconds(@Value("${shop.pricing.manual.ttl-seconds:120}") long seconds) {
+        if(seconds<60 || seconds>MAX_TTL_SECONDS)
+            throw new IllegalArgumentException("shop.pricing.manual.ttl-seconds must be 60-"+MAX_TTL_SECONDS);
+        this.ttlSeconds=seconds;
     }
 
     @Override public PolicyVO getPolicy(Scope scope,String actor,String currency,String reason,ManualKind kind) {
@@ -155,9 +167,8 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
         catch(IllegalArgumentException|ArithmeticException invalid) { throw unsupported(); }
         var policy=loadPolicy(scope,prepared.source().prices().currency(),req.reasonCode(),req.kind(),false);
         limits(policy,assessment.discountMinor(),prepared.source().prices().baseTotal().minor());
-        Instant expires=(prepared.expiresAt().isBefore(now.plusSeconds(120))
-                ?prepared.expiresAt():now.plusSeconds(120)).truncatedTo(ChronoUnit.MILLIS);
-        if(!now.plusSeconds(1).isBefore(expires)) throw conflict();
+        // 有效期按配置（M9 步骤 4），不再受提出时配置证据的到期限制：单子绑内容指纹，审批后按当时的准备重算
+        Instant expires=now.plusSeconds(ttlSeconds).truncatedTo(ChronoUnit.MILLIS);
         preparations.confirmStaff(scope,req.source(),prepared.preparationHash());
         return transaction(() -> {
             var current=loadPolicy(scope,policy.getCurrency(),req.reasonCode(),req.kind(),true);
@@ -174,7 +185,7 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
             row.setCurrency(policy.getCurrency()); row.setDiscountMinor(assessment.discountMinor());
             row.setReasonCode(req.reasonCode()); row.setReason(req.reason());
             row.setSourceJson(json.writeValueAsString(req.source()));
-            row.setPreparationHash(prepared.preparationHash());
+            row.setPreparationHash(prepared.contentHash());
             row.setConfigHash(prepared.rules().config().configHash());
             row.setTaxHash(PricingSnapshotHash.of(prepared.tax()));
             row.setPolicyNo(policy.getPolicyNo()); row.setPolicyVersion(policy.getVersion());
@@ -259,7 +270,7 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
         if(!fresh(row) || !scope.equals(prepared.source().scope())
                 || !json.readValue(row.getSourceJson(),PricingSourceRef.class).equals(prepared.source().source())
                 || !Objects.equals(row.getSubjectNo(),prepared.source().subjectNo())
-                || !row.getPreparationHash().equals(prepared.preparationHash())
+                || !row.getPreparationHash().equals(prepared.contentHash())
                 || !row.getConfigHash().equals(prepared.rules().config().configHash())
                 || !row.getTaxHash().equals(PricingSnapshotHash.of(prepared.tax()))) throw conflict();
         var policy=loadPolicy(scope,row.getCurrency(),row.getReasonCode(),

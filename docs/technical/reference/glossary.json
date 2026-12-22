@@ -37494,7 +37494,7 @@
     {
       "table": "ord_split_plan",
       "class": "OrdSplitPlan",
-      "zh": "分摊方案：一张到店单怎么分给几个人付 表 ord_split_plan（门店交易库 n_trade_full）。",
+      "zh": "分帐方案：一张门店订单（或到店单）怎么分开付 表 ord_split_plan（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
     },
@@ -38094,6 +38094,13 @@
       "package": "ai.neargo.shop.risk.entity"
     },
     {
+      "table": "rt_inbox",
+      "class": "RtInbox",
+      "zh": "实时通知收件箱（rt_inbox，TDD-实时通知模块SSE §2.5）：MESSAGE 类的至少一次。",
+      "module": "notify-realtime",
+      "package": "ai.neargo.shop.realtime.core.inbox"
+    },
+    {
       "table": "rvw_appeal",
       "class": "RvwAppeal",
       "zh": "商家对差评的申诉。",
@@ -38683,6 +38690,237 @@
         "value": "LGS_WX_FOLLOW_REQUESTED",
         "zh": "",
         "module": "logistics"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_KITCHEN",
+        "value": "FOOD_KITCHEN",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_STATION",
+        "value": "FOOD_STATION",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_QUEUE",
+        "value": "FOOD_QUEUE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_TABLE",
+        "value": "FOOD_TABLE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_NOTICE",
+        "value": "FOOD_NOTICE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_VOICE",
+        "value": "FOOD_VOICE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "PRINT_JOB",
+        "value": "PRINT_JOB",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "STORE_MESSAGE",
+        "value": "STORE_MESSAGE",
+        "zh": "给门店端的通知消息（文本 + 可选语音），任一域都可以发",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "MSG_UNREAD",
+        "value": "MSG_UNREAD",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "PAY_COLLECTION",
+        "value": "PAY_COLLECTION",
+        "zh": "收款播报：只占位，本期不经本模块",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "CASHIER_POS",
+        "value": "CASHIER_POS",
+        "zh": "收银 POS（设备类型 OFFLINE_POS）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "WAITER_POS",
+        "value": "WAITER_POS",
+        "zh": "服务员 POS / 点单屏（设备类型 ORDER_SCREEN）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "KDS",
+        "value": "KDS",
+        "zh": "厨显（设备类型 KDS，按订阅工位）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "CALL_SCREEN",
+        "value": "CALL_SCREEN",
+        "zh": "叫号屏（设备类型 CALL_SCREEN）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "MERCHANT_APP",
+        "value": "MERCHANT_APP",
+        "zh": "商家 App，不绑设备",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "CUSTOMER_H5",
+        "value": "CUSTOMER_H5",
+        "zh": "顾客 H5",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "CUSTOMER_MP",
+        "value": "CUSTOMER_MP",
+        "zh": "顾客微信小程序",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "PRINT_AGENT",
+        "value": "PRINT_AGENT",
+        "zh": "打印代理",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeMessages",
+        "name": "EVENT_TYPE",
+        "value": "REALTIME_NOTICE_REQUESTED",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeMessages",
+        "name": "AGGREGATE_TYPE",
+        "value": "REALTIME_STORE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeNotice",
+        "name": "LEVEL_NORMAL",
+        "value": "NORMAL",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeNotice",
+        "name": "LEVEL_RING",
+        "value": "RING",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeRegistry",
+        "name": "ENTRY_BIZ",
+        "value": "BIZ",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeRegistry",
+        "name": "ENTRY_MP",
+        "value": "MP",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "STORE",
+        "value": "STORE",
+        "zh": "门店所有设备（可用 clientCodes 收窄成「本店所有收银机」）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "STORE_ANY",
+        "value": "STORE_ANY",
+        "zh": "门店任一台设备：只一台收到（MESSAGE 抢收件箱）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "DEVICE",
+        "value": "DEVICE",
+        "zh": "特定设备",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "STATION",
+        "value": "STATION",
+        "zh": "订了特定工位的设备",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "USER",
+        "value": "USER",
+        "zh": "特定员工 / 用户",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "SESSION",
+        "value": "SESSION",
+        "zh": "特定顾客会话",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "REF",
+        "value": "REF",
+        "zh": "特定业务对象（CHECK:、TABLE:）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeInbox",
+        "name": "KIND_RECEIVER",
+        "value": "RECEIVER",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeInbox",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "",
+        "module": "notify-realtime"
       },
       {
         "host": "PdfFontBundle",
@@ -45125,6 +45363,20 @@
         "module": "shop-core"
       },
       {
+        "host": "FoodPricingSources",
+        "name": "CART",
+        "value": "CART",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "FoodPricingSources",
+        "name": "CHECK",
+        "value": "CHECK",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "InvoiceReadinessPolicy",
         "name": "NOT_PAID",
         "value": "NOT_PAID",
@@ -47336,6 +47588,17 @@
         "module": "shop-base"
       },
       {
+        "name": "DeliveryClass",
+        "values": [
+          "REFRESH",
+          "TASK",
+          "MESSAGE",
+          "FEED"
+        ],
+        "zh": "投递类（TDD-实时通知模块SSE §2.4）。",
+        "module": "notify-realtime"
+      },
+      {
         "name": "Deployment",
         "values": [
           "EMBEDDED",
@@ -48935,11 +49198,12 @@
           "POINTS_READY",
           "PAY_SUCCEEDED",
           "OFFLINE_CONFIRMED",
+          "COUNTER_COLLECTED",
           "CANCEL",
           "PAY_TIMEOUT",
           "LATE_PAY_SUCCEEDED"
         ],
-        "zh": "支付单事件（完整方案 §2 P1–P6）。",
+        "zh": "支付单事件（完整方案 §2 P1–P6。",
         "module": "shop-core"
       },
       {
@@ -49438,6 +49702,23 @@
         ],
         "zh": "退款进度：与订单状态正交 —— 部分退款不改订单状态，只改它。",
         "module": "shop-core"
+      },
+      {
+        "name": "RejectReason",
+        "values": [
+          "UNKNOWN_BIZ",
+          "SOURCE_MISMATCH",
+          "TARGET_NOT_ALLOWED",
+          "TARGET_VALUES",
+          "CLIENT_NOT_ALLOWED",
+          "PAYLOAD_SHAPE",
+          "PAYLOAD_TOO_LARGE",
+          "EXPIRED",
+          "VERSION",
+          "FIELDS"
+        ],
+        "zh": "接收时拒收的原因（TDD-实时通知模块SSE §2.3.5）。",
+        "module": "notify-realtime"
       },
       {
         "name": "ReleaseStatus",
@@ -54333,6 +54614,38 @@
       "value": "\"wx\"",
       "zh": "",
       "module": "logistics"
+    },
+    {
+      "host": "RealtimeMessages",
+      "name": "SUBSCRIPTION",
+      "type": "String",
+      "value": "\"realtime-fanout\"",
+      "zh": "每个实例一条广播订阅：各自把通知投给连在本实例上的端",
+      "module": "notify-realtime"
+    },
+    {
+      "host": "RealtimeNotice",
+      "name": "VERSION",
+      "type": "int",
+      "value": "1",
+      "zh": "",
+      "module": "notify-realtime"
+    },
+    {
+      "host": "RealtimeNoticeRules",
+      "name": "MAX_TTL_SECONDS",
+      "type": "int",
+      "value": "3600",
+      "zh": "",
+      "module": "notify-realtime"
+    },
+    {
+      "host": "RealtimeNoticeRules",
+      "name": "MAX_PAYLOAD_BYTES",
+      "type": "int",
+      "value": "4096",
+      "zh": "",
+      "module": "notify-realtime"
     },
     {
       "host": "BizOnboardingForwarder",
@@ -59962,7 +60275,7 @@
       "host": "PaymentMachine",
       "name": "MACHINE",
       "type": "StateMachine<PaymentStatus, PaymentEvent, PaymentContext>",
-      "value": "StateMachine.<PaymentStatus, PaymentEvent, PaymentContext>builder(\"payment\") // P1 下单：按支付方式落待付 / 待当面收 .create().on(PLACE).by(BUYER, PLATFORM).when(AUTHORIZED) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() .create().on(POINTS_STAGE).by(BUYER, PLATFORM).when(AUTHORIZED) .to(POINTS_PENDING).emit(\"PaymentPlacementPending\").add() .from(POINTS_PENDING).on(POINTS_READY).by(SYSTEM) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() // P2 通道回调付款成功 .from(WAIT_PAY).on(PAY_SUCCEEDED).by(CHANNEL).when(AMOUNT_MATCHES).to(PAID) .emit(\"PaymentPaid\").add() // P3 商家确认当面收款 .from(WAIT_OFFLINE_PAY).on(OFFLINE_CONFIRMED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P4 买家 / 平台取消 .from(POINTS_PENDING, WAIT_PAY, WAIT_OFFLINE_PAY).on(CANCEL).by(BUYER, PLATFORM).when(AUTHORIZED).to(CANCELLED) .emit(\"PaymentCancelled\").add() // P5 超时关闭（与 P2 并发时由 CAS 决出一方） .from(POINTS_PENDING, WAIT_PAY).on(PAY_TIMEOUT).by(SYSTEM).when(DEADLINE_PASSED).to(CLOSED) .emit(\"PaymentClosed\").add() // P6 关单后才到账：交易不成立，原路退回（售后 TRADE_VOID） .from(CLOSED, CANCELLED).on(LATE_PAY_SUCCEEDED).by(CHANNEL).stay() .emit(\"TradeVoidRefundRequired\").add() .build()",
+      "value": "StateMachine.<PaymentStatus, PaymentEvent, PaymentContext>builder(\"payment\") // P1 下单：按支付方式落待付 / 待当面收 .create().on(PLACE).by(BUYER, PLATFORM).when(AUTHORIZED) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() .create().on(POINTS_STAGE).by(BUYER, PLATFORM).when(AUTHORIZED) .to(POINTS_PENDING).emit(\"PaymentPlacementPending\").add() .from(POINTS_PENDING).on(POINTS_READY).by(SYSTEM) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() // P2 通道回调付款成功 .from(WAIT_PAY).on(PAY_SUCCEEDED).by(CHANNEL).when(AMOUNT_MATCHES).to(PAID) .emit(\"PaymentPaid\").add() // P3 商家确认当面收款 .from(WAIT_OFFLINE_PAY).on(OFFLINE_CONFIRMED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P7 门店当面收齐（餐饮点餐 M9 步骤 7c）：店员把待在线付的单当面收足，合并支付单随之已付 .from(WAIT_PAY).on(COUNTER_COLLECTED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P4 买家 / 平台取消 .from(POINTS_PENDING, WAIT_PAY, WAIT_OFFLINE_PAY).on(CANCEL).by(BUYER, PLATFORM).when(AUTHORIZED).to(CANCELLED) .emit(\"PaymentCancelled\").add() // P5 超时关闭（与 P2 并发时由 CAS 决出一方） .from(POINTS_PENDING, WAIT_PAY).on(PAY_TIMEOUT).by(SYSTEM).when(DEADLINE_PASSED).to(CLOSED) .emit(\"PaymentClosed\").add() // P6 关单后才到账：交易不成立，原路退回（售后 TRADE_VOID） .from(CLOSED, CANCELLED).on(LATE_PAY_SUCCEEDED).by(CHANNEL).stay() .emit(\"TradeVoidRefundRequired\").add() .build()",
       "zh": "",
       "module": "shop-core"
     },
@@ -60012,6 +60325,14 @@
       "type": "String",
       "value": "\"UPDATE ord_store_order s SET\" + \" currency = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END,\" + \" paid_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END,\" + \" pay_deadline_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END,\" + \" payable_sealed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END,\" + \" pay_scene = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END,\" + \" receipt_provenance = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END,\" + \" offline_confirmed_by = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END,\" + \" offline_confirmed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END,\" + \" client_order_no = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END,\" + \" invoice_timing = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END,\" + \" points_integrated = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,\" + \" pay_stage = CASE\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE'\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING'\" + \" ELSE 'NONE' END ELSE 'NONE' END,\" + \" pay_state = CASE\" + \" WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'\" + \" WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'\" + \" WHEN s.status = 'REFUNDED' THEN 'REFUNDED'\" + DINE_BATCH + \" WHEN s.refunded_minor = 0 THEN 'PAID'\" + \" WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,\" + \" progress = CASE\" + \" WHEN s.order_channel = 'STORE' THEN 'NONE'\" + \" WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED'\" + \" WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW'\" + \" WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER'\" + \" WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
       "zh": "编译期常量（注解里要用），所以整段写死。",
+      "module": "shop-core"
+    },
+    {
+      "host": "FoodPricingSources",
+      "name": "PRICING",
+      "type": "Set<String>",
+      "value": "Set.of(CART, CHECK)",
+      "zh": "",
       "module": "shop-core"
     },
     {
@@ -60127,6 +60448,22 @@
       "module": "shop-core"
     },
     {
+      "host": "PricingManualAdjustmentServiceImpl",
+      "name": "DEFAULT_TTL_SECONDS",
+      "type": "long",
+      "value": "120",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "PricingManualAdjustmentServiceImpl",
+      "name": "MAX_TTL_SECONDS",
+      "type": "long",
+      "value": "1800",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
       "host": "PurchaseLimitGuard",
       "name": "FLAG",
       "type": "String",
@@ -60140,6 +60477,22 @@
       "type": "String",
       "value": "\"(admission_kind = 'STORE_SALE' OR (caller = 'BEAUTY' AND admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))\"",
       "zh": "SQL 片段：能走门店订单通用收款（刷卡、出码、付款链接、现金）与统一退款的单（订单改造 V4）—— 门店零售单，以及美业柜台结帐建的门店订单。",
+      "module": "shop-core"
+    },
+    {
+      "host": "StoreOrderGate",
+      "name": "FOOD_PREPAY",
+      "type": "String",
+      "value": "\"(caller = 'FOOD' AND admission_kind = 'LEGACY_FUNDED' AND order_kind = 'NORMAL')\"",
+      "zh": "餐饮先付单（餐饮点餐 M9 步骤 7c）：行业端口建的、待在线付的餐饮单。",
+      "module": "shop-core"
+    },
+    {
+      "host": "StoreOrderGate",
+      "name": "COUNTER",
+      "type": "String",
+      "value": "\"(\" + COLLECTABLE + \" OR \" + FOOD_PREPAY + \")\"",
+      "zh": "当面收款（出码、付款链接、指定终端、现金、入帐、收款对帐）认的单：COLLECTABLE 加餐饮先付单",
       "module": "shop-core"
     },
     {

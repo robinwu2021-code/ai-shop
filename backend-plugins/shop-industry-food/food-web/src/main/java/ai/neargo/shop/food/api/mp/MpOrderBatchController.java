@@ -47,6 +47,16 @@ public class MpOrderBatchController {
         return service.customerGet(access(body.sessionNo(), token), body.batchNo());
     }
 
+    /** 撤掉自己没付的先付堂食单：零售订单、结帐单、批次、限量一起收，购物车解锁。已付的拒，已撤的原样返回。 */
+    @PostMapping("/mp/x/food/batch/cancel")
+    public DiningOrderBatchVO cancel(@Valid @RequestBody BatchCommands.CustomerCancel body,
+            HttpServletRequest request) {
+        parameters(request);
+        var access = access(null, null);
+        if (access.buyerNo() == null) throw BizException.of(ErrorCode.FORBIDDEN);
+        return service.customerCancel(access, body.batchNo());
+    }
+
     private static CartAccess access(String session, String token) {
         String buyer = SecurityUtils.currentUser().filter(u -> u.isConsumer()).map(u -> u.userNo()).orElse(null);
         return new CartAccess(session, token, buyer);

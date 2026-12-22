@@ -56,7 +56,7 @@ GET /biz/x/food/stores/{storeNo}/table-areas
 GET /biz/x/food/stores/{storeNo}/tables
   path String
   query ListTablesQuery{page:Integer,size:Integer,areaNo:String,status:String,turnoverState:String,keyword:String}
-  -> PageData{records:[TableVO{tableNo:String,storeNo:String,areaNo:String,code:String,name:String,capacity:int,sortNo:int,status:String,turnoverState:String,resourceNo:String,version:long}],total:long,page:long,size:long}
+  -> PageData{records:[TableVO{tableNo:String,storeNo:String,areaNo:String,code:String,name:String,capacity:int,sortNo:int,status:String,turnoverState:String,resourceNo:String,version:long,prepayDining:Boolean}],total:long,page:long,size:long}
 POST /biz/x/food/batches/{batchNo}/business-returns
   path String
   body CreateReq{batchVersion:Long,lines:[Line{foodLineNo:String,qty:BigDecimal,componentNo:String}],reason:String}
@@ -112,7 +112,7 @@ POST /biz/x/food/returns/{returnNo}/kitchen
   -> HandledVO{operationNo:String,returnNo:String,kitchenStatus:String}
 POST /biz/x/food/stores/{storeNo}/batches
   path String
-  body CreateStaffDiningOrderReq{buyerNo:String,cartNo:String,version:long,quoteNo:String,confirmationDigest:String,payMode:String,partyNo:String}
+  body CreateStaffDiningOrderReq{buyerNo:String,cartNo:String,version:long,quoteNo:String,confirmationDigest:String,payMode:String,partyNo:String,tableNo:String}
   header Idempotency-Key:String
   -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long}
 POST /biz/x/food/stores/{storeNo}/carts
@@ -144,7 +144,7 @@ POST /biz/x/food/stores/{storeNo}/tables
   path String
   body CreateTableReq{areaNo:String,code:String,name:String,capacity:Integer,sortNo:Integer,resourceNo:String}
   header Idempotency-Key:String
-  -> TableResultVO{table:TableVO{tableNo:String,storeNo:String,areaNo:String,code:String,name:String,capacity:int,sortNo:int,status:String,turnoverState:String,resourceNo:String,version:long}}
+  -> TableResultVO{table:TableVO{tableNo:String,storeNo:String,areaNo:String,code:String,name:String,capacity:int,sortNo:int,status:String,turnoverState:String,resourceNo:String,version:long,prepayDining:Boolean}}
 POST /biz/x/food/tasks/{taskNo}:start
   path String
   body TaskDeltaReq{version:Long,qty:BigDecimal,reason:String}

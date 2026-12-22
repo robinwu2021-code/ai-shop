@@ -91,9 +91,13 @@ public final class FoodMappers {
                 + "AND cart_no=#{cart} AND deleted=0 AND status IN "
                 + "('PREPARED','PLACING','UNKNOWN','BOUND','ACCEPTED','" + FnbReturn.CANCEL_PENDING + "')")
         long activePlacementCount(@Param("entity") String entity, @Param("cart") String cart);
-        /** 这辆车名下已经绑定或受理的批次数：有的话车该是关着的。 */
+        /**
+         * 这辆车名下已经送出的批次数：有的话车该是关着的。先付堂食的批次绑定后还没付，不算（付清受理才算），
+         * 车留在「提交中」，超时作废时才能解锁（TDD-餐饮先付堂食 §2.2）。
+         */
         @Select("SELECT COUNT(*) FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=#{entity} "
-                + "AND cart_no=#{cart} AND deleted=0 AND status IN ('BOUND','ACCEPTED')")
+                + "AND cart_no=#{cart} AND deleted=0 AND (status='ACCEPTED' OR status='BOUND' "
+                + "AND NOT (pay_mode='PREPAY' AND fulfillment='DINE_IN'))")
         long acceptedPlacementCount(@Param("entity") String entity, @Param("cart") String cart);
         /** 后付不建零售订单的批次受理后没有订单对应，也算已送出。 */
         @Select("SELECT COUNT(*) FROM fnb_order_batch b LEFT JOIN fnb_core_order_binding o "
@@ -137,6 +141,12 @@ public final class FoodMappers {
                 + "AND scheduled_at IS NULL AND accepted_at>=#{from} AND accepted_at<#{to} ORDER BY id LIMIT #{limit}")
         List<FnbOrderBatch> acceptedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
                 @Param("limit") int limit);
+
+        /** 绑定了零售订单、还没付的先付堂食批次（超时作废的候选），最久没动的在前。 */
+        @Select("SELECT entity_no,store_no,batch_no FROM fnb_order_batch WHERE status='BOUND' AND deleted=0 "
+                + "AND pay_mode='PREPAY' AND fulfillment='DINE_IN' AND check_no IS NULL AND updated_at<#{before} "
+                + "ORDER BY updated_at,id LIMIT #{limit}")
+        List<FnbOrderBatch> unpaidPrepaidDineIn(@Param("before") LocalDateTime before, @Param("limit") int limit);
 
         /** 批次所在门店与状态：出品在行业库，按批次号回交易库取门店与接单状态（不联表）。 */
         record BatchState(String batchNo, String storeNo, String status, LocalDateTime acceptedAt) {}

@@ -99,9 +99,10 @@ class TradingHttpAcceptanceTest {
         });
     }
 
-    @Test void staffTradingRejectsPrepayForgedActorMissingVersionForeignStoreAndRole() {
+    @Test void staffTradingRejectsUnknownPayModeForgedActorMissingVersionForeignStoreAndRole() {
         runner.run(c -> {
-            mvc(c).perform(command(c,"/biz/x/food/batch/place",staffOrderBody().replace("POSTPAY","PREPAY"),"key"))
+            // 先付（第 5 步）已是合法入参，未知的付款方式仍在入口拒
+            mvc(c).perform(command(c,"/biz/x/food/batch/place",staffOrderBody().replace("POSTPAY","CASH"),"key"))
                     .andExpect(jsonPath("$.code").value(10400));
             mvc(c).perform(command(c,"/biz/x/food/stores/A/batches",staffOrderBody().replace("{","{\"actorNo\":\"forged\", "),"key"))
                     .andExpect(jsonPath("$.code").value(10400));

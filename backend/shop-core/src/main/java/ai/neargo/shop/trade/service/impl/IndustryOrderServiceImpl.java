@@ -75,6 +75,7 @@ import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.PricingSourceService;
+import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -149,6 +150,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     }
 
     private ObjectProvider<PricingFeeRulePort> feeProviders;
+    private ObjectProvider<OrderService> unpaidCloser;
+
+    /** 先付未付取消走零售关单同一段（M9 步骤 7b）；延迟取，避免与订单服务互相注入 */
+    @Autowired
+    public void unpaidCloser(ObjectProvider<OrderService> orders) {
+        this.unpaidCloser = orders;
+    }
+
     private IndustryOrderAmendmentMapper amendmentRows;
     private IndustryOrderAmendmentService amendments;
 
@@ -274,16 +283,18 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Override
     public Result placeForDiningRoom(Command command, String key) {
         outside();
-        validateStaff(command, key);
+        validateStaff(command, key, true);
         return placeOriginal(command, key, true, Fulfillments.DINE_IN);
     }
 
     @Override
     public Result placeForService(Command command, String key, String fulfillment, boolean staff) {
         outside();
-        if (staff) validateStaff(command, key);
+        if (staff) validateStaff(command, key, Fulfillments.DINE_IN.equals(fulfillment));
         else validate(command, key);
-        if (command.mode() != Mode.POSTPAY
+        // 餐饮点餐 M9 步骤 7a：先付堂食 —— 登录顾客（M11）、员工代下（含无买家的匿名方）都收；员工代下的由店员当面收（步骤 7c）
+        boolean prepaidDineIn = command.mode() == Mode.PREPAY && Fulfillments.DINE_IN.equals(fulfillment);
+        if (command.mode() != Mode.POSTPAY && !prepaidDineIn
                 || !Set.of(Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY)
                         .contains(Objects.toString(fulfillment, ""))) throw unsupported();
         return placeOriginal(command, key, staff, fulfillment);
@@ -328,7 +339,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         authorizedSource(command, prepared, staff);
         var quote = revalidate(command, staff);
         var party = command.identity().partyNo() == null ? null : sources.party(command);
-        if (party != null && command.mode() != Mode.POSTPAY) throw unsupported();
+        // 匿名方（无买家）只能后付，或员工代下的先付堂食（没有买家能在线付，只能当面收，步骤 7a/7c）
+        if (party != null && command.mode() != Mode.POSTPAY
+                && !(staff && Fulfillments.DINE_IN.equals(fulfillment))) throw unsupported();
         var delivery =
                 Fulfillments.MERCHANT_DELIVERY.equals(fulfillment)
                         ? sources.delivery(command)
@@ -682,6 +695,18 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         return "POSTPAY".equals(bound.getOrderMode()) && "BOUND".equals(bound.getStatus())
                 ? acceptUnpaid(identity, orderNo)
                 : result(bound);
+    }
+
+    @Override
+    public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
+        var current = get(identity, orderNo);
+        if (!"PREPAY".equals(current.orderMode())) throw unsupported();
+        if (!"WAIT_PAY".equals(current.status())) return current;
+        if (reason == null || reason.isBlank() || reason.length() > 64) throw bad();
+        var closer = unpaidCloser == null ? null : unpaidCloser.getIfAvailable();
+        if (closer == null) throw unsupported();
+        closer.closeUnpaid(orderNo, reason);
+        return get(identity, orderNo);
     }
 
     private OrdCreateIntent prepare(
@@ -1407,10 +1432,15 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     }
 
     private void validateStaff(Command command, String key) {
+        validateStaff(command, key, false);
+    }
+
+    /** @param prepayAllowed 员工代下先付堂食（餐饮点餐 M9 步骤 7a）；其余员工入口只收后付 */
+    private void validateStaff(Command command, String key, boolean prepayAllowed) {
         if (command == null) throw bad();
         staffIdentity(command.identity());
         key(key);
-        if (command.mode() != Mode.POSTPAY
+        if (command.mode() != Mode.POSTPAY && !(prepayAllowed && command.mode() == Mode.PREPAY)
                 || command.credentials() != null
                 || command.source() == null
                 || !"FOOD".equals(command.source().sourceSystem())

@@ -3,10 +3,12 @@ package ai.neargo.shop.food.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
+import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
@@ -130,6 +132,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                 default -> failed++;
             }
         }
+        reconcilePrepaid(now);
         settleCarts();
         settleQuotas();
         dispatchMissingTickets(now);
@@ -183,6 +186,72 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     public DiningTransactionRecoveryServiceImpl withQuotaSettlement(SalesQuotaClaimService quotas) {
         this.quotas = quotas;
         return this;
+    }
+
+    private CoreOrderBindingMapper bindings;
+
+    /** 装上后，零售的门店订单事件（已付、取消）立刻收尾对应的先付堂食批次；每轮轮询的扫描不靠它。 */
+    public DiningTransactionRecoveryServiceImpl withPrepayExpiry(CoreOrderBindingMapper bindings) {
+        this.bindings = bindings;
+        return this;
+    }
+
+    /**
+     * 先付堂食待付批次收尾（TDD-餐饮先付堂食 第 3a、5 步）：绑定后超过五分钟还待付的批次，逐个读零售一次——
+     * 已关单的先取消结帐单（结帐模块），再作废批次、放限量、解锁车（下单模块）；已付的（店员当面收、顾客扫店员出的码，
+     * 没有结帐单走受理）由结帐模块受理、关车。一个没做成不挡后面的，下一轮重来。
+     */
+    private void reconcilePrepaid(LocalDateTime now) {
+        try {
+            for (var batch : sql(() -> batches.unpaidPrepaidDineIn(now.minus(CART_SUBMISSION_TIMEOUT), 50)))
+                reconcile(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "EXPIRED");
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD prepaid dine-in reconcile skipped: {}", unavailable.toString());
+        }
+    }
+
+    /**
+     * 零售的门店订单事件（已付、取消）：按门店订单号找到还待付的先付批次，同轮询一样收尾，不等下一轮；返回处理了的批次数。
+     * 取消原因是餐饮撤单给的（{@link DiningOrderServiceImpl#CUSTOMER_CANCEL_REASON} 等），批次事件记 {@code CANCELLED}，否则记超时。
+     */
+    public int reconcileStoreOrder(String entity, String storeOrderNo, String reason) {
+        if (bindings == null || entity == null || entity.isBlank() || storeOrderNo == null || storeOrderNo.isBlank())
+            return 0;
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Recovery dispatch cannot hold a FOOD transaction");
+        }
+        String action = DiningOrderServiceImpl.CUSTOMER_CANCEL_REASON.equals(reason)
+                || DiningOrderServiceImpl.STAFF_CANCEL_REASON.equals(reason) ? "CANCELLED" : "EXPIRED";
+        int done = 0;
+        for (var binding : sql(() -> bindings.selectList(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
+                .eq(FnbCoreOrderBinding::getEntityNo, entity)
+                .eq(FnbCoreOrderBinding::getStoreOrderNo, storeOrderNo)
+                .eq(FnbCoreOrderBinding::getStatus, "BOUND")))) {
+            var batch = sql(() -> batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                    .eq(FnbOrderBatch::getTenantNo, "MAIN")
+                    .eq(FnbOrderBatch::getEntityNo, entity)
+                    .eq(FnbOrderBatch::getBatchNo, binding.getBatchNo())));
+            if (batch != null && reconcile(entity, batch.getStoreNo(), batch.getBatchNo(), action)) done++;
+        }
+        return done;
+    }
+
+    private boolean reconcile(String entity, String store, String batchNo, String action) {
+        try {
+            var retail = orders.unpaidPrepay(entity, store, batchNo);
+            if (retail == null) return false;
+            if (retail.paid()) {
+                checkout.acceptPaidPrepay(entity, store, batchNo, retail.paymentRootNo(), retail.storeOrderNo());
+                return true;
+            }
+            if (!retail.closed()) return false;
+            checkout.cancelClosedUnpaid(entity, store, retail.paymentRootNo());
+            return orders.expirePrepaid(entity, store, batchNo, action);
+        } catch (RuntimeException later) {
+            LOG.warn("FOOD prepaid dine-in reconcile deferred: {} {}", batchNo, later.toString());
+            return false;
+        }
     }
 
     private void settleQuotas() {

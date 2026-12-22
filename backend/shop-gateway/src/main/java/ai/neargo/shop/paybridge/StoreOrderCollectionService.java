@@ -11,6 +11,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.CollectionAttempts;
+import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import ai.neargo.shop.trade.service.impl.StoreOrderGate;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.time.Clock;
@@ -38,7 +39,13 @@ public class StoreOrderCollectionService {
     static final Set<String> PRESENT = Set.of("QR", "LINK");
     private static final String TENANT = "MAIN";
 
-    public record Create(String storeOrderNo, String presentAs, String requestKey, Long amountMinor, Integer expireMinutes) {}
+    /** @param splitShareNo 按份收款时的分帐份额编号（餐饮点餐 M9 步骤 6），空 = 收整单剩余 */
+    public record Create(String storeOrderNo, String presentAs, String requestKey, Long amountMinor, Integer expireMinutes,
+                         String splitShareNo) {
+        public Create(String storeOrderNo, String presentAs, String requestKey, Long amountMinor, Integer expireMinutes) {
+            this(storeOrderNo, presentAs, requestKey, amountMinor, expireMinutes, null);
+        }
+    }
 
     private final TradeMappers.SubOrderMapper subOrders;
     private final StoreOrderSettlementService settlements;
@@ -59,6 +66,14 @@ public class StoreOrderCollectionService {
         this.attempts = attempts;
         this.pay = pay;
         this.clock = clock;
+    }
+
+    /** 按份收款（餐饮点餐 M9 步骤 6）：没装分帐服务时带份额编号的请求一律拒 */
+    private ObjectProvider<StoreOrderSplitService> splits;
+
+    @Autowired(required = false)
+    public void setSplits(ObjectProvider<StoreOrderSplitService> splits) {
+        this.splits = splits;
     }
 
     /** 「＋收款」先建订单要的：建单、门店币种。没装时为空，「＋收款」照旧只建支付单 */
@@ -121,7 +136,7 @@ public class StoreOrderCollectionService {
         }
         return DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>()
                 .eq("tenant_no", TENANT).eq("entity_no", merchantNo).eq("store_no", storeNo)
-                .eq("store_order_no", orderNo).apply(StoreOrderGate.COLLECTABLE)));
+                .eq("store_order_no", orderNo).apply(StoreOrderGate.COUNTER)));
     }
 
     private String storeOrderNo(String merchantNo, String storeNo, String bizNo) {
@@ -196,6 +211,12 @@ public class StoreOrderCollectionService {
         long due = sub.getPayAmount() - settlements.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
                 sub.getCurrency());
         if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (c.splitShareNo() != null) {
+            var split = splits == null ? null : splits.getIfAvailable();
+            if (split == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+            due = Math.min(due, split.shareDue(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
+                    c.splitShareNo()));
+        }
         if (c.amountMinor() != null && c.amountMinor() != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
         // near-pay 对 TWD 只收整数元（G4）
         if ("TWD".equals(sub.getCurrency()) && due % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);

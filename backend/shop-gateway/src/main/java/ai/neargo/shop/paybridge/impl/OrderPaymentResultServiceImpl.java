@@ -8,6 +8,7 @@ import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.nio.charset.StandardCharsets;
@@ -201,7 +202,14 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         OrdOrder order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, orderNo)));
         if (order == null) return ignored(eventId, sha, orderNo, "order not found");
-        if (OrdOrder.PAID.equals(order.getStatus())) return new Ack(eventId, sha, "DUPLICATE", null);
+        if (OrdOrder.PAID.equals(order.getStatus())) {
+            // 餐饮点餐 M9 步骤 7c：店员已当面收齐、合并支付单带当面收款标记 —— 这笔线上付款是第二笔，记晚到、自动原路退
+            if (settlements != null && order.getPayTradeNo() != null
+                    && order.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) {
+                return latePayment(eventId, sha, orderNo, payOrderNo, bizType, paid, order);
+            }
+            return new Ack(eventId, sha, "DUPLICATE", null);
+        }
         if (!OrdOrder.WAIT_PAY.equals(order.getStatus())) {
             if (settlements != null && (OrdOrder.CANCELLED.equals(order.getStatus())
                     || OrdOrder.CLOSED.equals(order.getStatus()))) {

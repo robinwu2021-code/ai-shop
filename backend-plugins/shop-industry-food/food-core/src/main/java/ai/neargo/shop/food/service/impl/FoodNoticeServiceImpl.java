@@ -1,5 +1,10 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.realtime.RealtimeBiz;
+import ai.neargo.shop.realtime.RealtimeClients;
+import ai.neargo.shop.realtime.RealtimeNotice;
+import ai.neargo.shop.realtime.RealtimeNotifier;
+import ai.neargo.shop.realtime.RealtimeTarget;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -79,6 +84,12 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     private final ObjectMapper json;
     private final TransactionTemplate industry;
     private final Clock clock;
+    private RealtimeNotifier realtime;
+
+    /** 实时通知（TDD-实时通知模块SSE §9 第二步）：生成待播后唤醒该领的设备来领；不设时只靠设备轮询 */
+    public void setRealtime(RealtimeNotifier realtime) {
+        this.realtime = realtime;
+    }
 
     public FoodNoticeServiceImpl(NoticeRuleMapper rules, NoticeDeliveryMapper deliveries, FoodKdsMapper devices,
             Places places, ObjectMapper json, PlatformTransactionManager industry, Clock clock) {
@@ -199,6 +210,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             try {
                 industry.executeWithoutResult(status -> deliveries.insert(row));
                 created++;
+                wake(row);
             } catch (DuplicateKeyException replay) {
                 // 同一事件同一目标已生成过（发件箱重投）：不再多一条
             }
@@ -295,6 +307,23 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     }
 
     /** 模板能用的字段：事件里的各个文本、数字字段，加上桌号 {@code tableLabel}（没有就是空）。 */
+    /**
+     * 唤醒（{@code FOOD_NOTICE}，只是「来领」的信号，内容仍经 claim 领）：指定设备 → 那台；
+     * 任一收银机 / 点单屏 → 本店该类端；工位 → 订了这个工位的厨显。发送工具从不抛。
+     */
+    private void wake(FnbNoticeDelivery row) {
+        if (realtime == null) return;
+        String ref = row.getTargetRef() == null ? "" : row.getTargetRef();
+        RealtimeTarget target;
+        if ("STATION".equals(row.getTargetKind())) target = RealtimeTarget.stations(List.of(ref));
+        else if (!ref.isEmpty()) target = RealtimeTarget.devices(ref);
+        else if ("CASHIER".equals(row.getTargetKind())) target = RealtimeTarget.store(RealtimeClients.CASHIER_POS);
+        else if ("WAITER".equals(row.getTargetKind())) target = RealtimeTarget.store(RealtimeClients.WAITER_POS);
+        else return;
+        realtime.send(RealtimeNotice.signal("FNTC:" + row.getDeliveryNo(), RealtimeBiz.FOOD_NOTICE, "FOOD",
+                row.getEntityNo(), row.getStoreNo(), target));
+    }
+
     private Map<String, String> fields(String entity, JsonNode payload) {
         var out = new HashMap<String, String>();
         for (var entry : payload.properties()) {

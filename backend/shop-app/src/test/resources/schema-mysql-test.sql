@@ -14873,6 +14873,40 @@ CREATE TABLE IF NOT EXISTS ent_usage
     CONSTRAINT uk_ent_usage UNIQUE (tenant_no, usage_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS rt_inbox
+(
+    id bigint unsigned NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    inbox_no varchar(32) NOT NULL,
+    notice_id varchar(64) NOT NULL,
+    target_key varchar(80) NOT NULL,
+    biz_code varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    target_kind varchar(16) NOT NULL,
+    target_ref varchar(64) DEFAULT NULL,
+    client_codes varchar(200) NOT NULL DEFAULT '',
+    payload TEXT NOT NULL,
+    level varchar(8) NOT NULL DEFAULT 'NORMAL',
+    occurred_at datetime(3) NOT NULL,
+    status varchar(16) NOT NULL,
+    delivered_to varchar(64) DEFAULT NULL,
+    lease_until datetime(3) DEFAULT NULL,
+    attempts int NOT NULL DEFAULT 0,
+    result varchar(16) DEFAULT NULL,
+    acked_at datetime(3) DEFAULT NULL,
+    expires_at datetime(3) NOT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version int NOT NULL DEFAULT 0,
+    created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by varchar(32) DEFAULT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    updated_by varchar(32) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_rt_inbox_no UNIQUE (inbox_no),
+    CONSTRAINT uk_rt_inbox_target UNIQUE (notice_id, target_key)
+)
+$$
 CREATE TABLE IF NOT EXISTS sec_master_key
 (
     id BIGINT NOT NULL AUTO_INCREMENT,
@@ -26485,6 +26519,72 @@ CREATE TABLE IF NOT EXISTS ord_terminal_payment
     CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
     CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
     CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_split_plan
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    check_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
+    active_store_order_no varchar(32) GENERATED ALWAYS AS (CASE WHEN status = 'CONFIRMED' THEN store_order_no END),
+    plan_no varchar(32) NOT NULL,
+    status varchar(10) NOT NULL DEFAULT 'DRAFT',
+    mode varchar(10) NOT NULL,
+    currency char(3) NOT NULL,
+    original_amount_minor bigint NOT NULL,
+    source_hash char(64) NOT NULL,
+    plan_hash char(64) NOT NULL,
+    source_snapshot json NOT NULL,
+    division_snapshot json NOT NULL,
+    definition_snapshot json NOT NULL,
+    reason varchar(255) NOT NULL,
+    confirmed_by varchar(64) DEFAULT NULL,
+    cancelled_by varchar(64) DEFAULT NULL,
+    cancellation_reason varchar(255) DEFAULT NULL,
+    effective_amount_minor bigint DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_food_share_plan UNIQUE (plan_no),
+    CONSTRAINT uk_split_plan_active UNIQUE (tenant_no, active_store_order_no),
+    CONSTRAINT ck_split_plan_owner CHECK (check_no IS NOT NULL OR store_order_no IS NOT NULL)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_split_share
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    share_no varchar(32) NOT NULL,
+    plan_no varchar(32) DEFAULT NULL,
+    check_no varchar(32) DEFAULT NULL,
+    seq int NOT NULL,
+    payer_label varchar(64) DEFAULT NULL,
+    attendee_no varchar(32) DEFAULT NULL,
+    user_no varchar(32) DEFAULT NULL,
+    currency char(3) NOT NULL,
+    due_minor bigint NOT NULL,
+    paid_minor bigint NOT NULL DEFAULT 0,
+    status varchar(10) NOT NULL DEFAULT 'UNPAID',
+    record_no varchar(32) DEFAULT NULL,
+    line_refs json DEFAULT NULL,
+    paid_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_split_share_share_no UNIQUE (share_no)
 )
 $$
 CREATE TABLE IF NOT EXISTS ord_terminal_refund

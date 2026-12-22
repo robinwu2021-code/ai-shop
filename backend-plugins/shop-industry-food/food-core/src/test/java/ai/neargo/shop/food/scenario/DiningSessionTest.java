@@ -242,6 +242,11 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             var session=s.service().startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"prepay");
             assertThat(session.scene()).isEqualTo("PREPAY");assertThat(session.joinResult()).isNull();
             assertThat(session.checkNo()).isNull();assertThat(session.canOpenCheck()).isFalse();
+            // 先付会话能用桌车：同桌的人共用一辆（TDD-餐饮先付堂食 §2.1）
+            assertThat(f.sql().queryForObject("SELECT scope FROM fnb_guest_session WHERE session_no=?",String.class,
+                    session.sessionNo())).contains("TABLE_CART");
+            assertThat(s.service().tableCartSessions("E","A",t.tableNo())).containsExactly(session.sessionNo());
+            assertThat(s.service().tableCartSessions("E","A","NO_SUCH_TABLE")).isEmpty();
         });
     }
     @Test void firstGuestOpensTheCheckOnlyWhenTheStoreAllowsIt() {

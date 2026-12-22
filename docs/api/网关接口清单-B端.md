@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1304** 个入口：支付 241、零售 684、餐饮 254、服务业 38、库存 45、平台与通用 42。
+共 **1309** 个入口：支付 244、零售 686、餐饮 254、服务业 38、库存 45、平台与通用 42。
 
-## 支付（241）
+## 支付（244）
 
-网关判权：能提前判 120、只要求登录 99、留给入口判 22。构建：默认构建 241。生产：已入网关 185、未部署 56。
+网关判权：能提前判 123、只要求登录 99、留给入口判 22。构建：默认构建 244。生产：已入网关 185、未部署 59。
 
 ### checkout（3）
 
@@ -278,12 +278,15 @@
 | POST | `/biz/service-orders/counter-quotes/{operationNo}/orders` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view') and @perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 | POST | `/biz/service-orders/{orderNo}/manual-receipts` | `@perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 
-### store-orders（2）
+### store-orders（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/store-orders/abnormal-payments` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
 | POST | `/biz/store-orders/abnormal-payments/return` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
+| POST | `/biz/store-orders/split-plans/cancel` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
+| POST | `/biz/store-orders/split-plans/create` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
+| POST | `/biz/store-orders/split-plans/get` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
 
 ### stored-value（34）
 
@@ -355,9 +358,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（684）
+## 零售（686）
 
-网关判权：能提前判 436、只要求登录 175、留给入口判 73。构建：默认构建 616、插件 shop-commerce-integration 68。生产：已入网关 420、未部署 264。
+网关判权：能提前判 438、只要求登录 175、留给入口判 73。构建：默认构建 618、插件 shop-commerce-integration 68。生产：已入网关 420、未部署 266。
 
 ### activities（6）
 
@@ -1127,6 +1130,13 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/quote/{quoteNo}/revise` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizQuoteController |
+
+### realtime（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/realtime/ack` | `@perm.canBiz('biz:receive')` | 能提前判 | 默认构建 | 未部署 | BizRealtimeController |
+| POST | `/biz/realtime/stream` | `@perm.canBiz('biz:receive')` | 能提前判 | 默认构建 | 未部署 | BizRealtimeController |
 
 ### regions（5）
 

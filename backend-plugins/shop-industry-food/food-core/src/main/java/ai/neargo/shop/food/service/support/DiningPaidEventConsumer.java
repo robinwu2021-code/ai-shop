@@ -50,5 +50,8 @@ public class DiningPaidEventConsumer extends PayloadOutboxConsumer {
             storeOrder = payload.path("subOrderNo").asString(null);
         }
         local.recoverPaid(entity, storeOrder);
+        // 先付堂食待付批次：零售已付（当面收、扫店员的码，没有结帐单）就受理；没付就被关单就作废，不等下一轮轮询
+        local.reconcileStoreOrder(entity, storeOrder,
+                STORE_ORDER_CANCELLED.equals(eventType) ? payload.path("reason").asString(null) : null);
     }
 }

@@ -117,6 +117,12 @@
             <artifactId>shop-notify</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- 实时通知（TDD-实时通知模块SSE）：MQ 接收、路由、SSE 连接与收件箱；业务域只依赖 realtime-api -->
+        <dependency>
+            <groupId>ai.neargo.shop</groupId>
+            <artifactId>realtime-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

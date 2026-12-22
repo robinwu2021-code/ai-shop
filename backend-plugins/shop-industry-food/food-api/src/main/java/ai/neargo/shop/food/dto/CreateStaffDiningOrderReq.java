@@ -39,15 +39,25 @@ public record CreateStaffDiningOrderReq(
                 String confirmationDigest,
         @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
                 @NotBlank
-                @Pattern(regexp = "POSTPAY")
+                @Pattern(regexp = "POSTPAY|PREPAY")
                 String payMode,
         @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
                 @JsonInclude(JsonInclude.Include.NON_NULL)
                 @Size(max = 32)
-                String partyNo) {
+                String partyNo,
+        /** 员工代客先付堂食选的桌（可不选），冻结在批次上（TDD-餐饮先付堂食 §2.5）；后付不收。 */
+        @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
+                @JsonInclude(JsonInclude.Include.NON_NULL)
+                @Size(max = 32)
+                String tableNo) {
     public CreateStaffDiningOrderReq(
             String buyer, String cart, long version, String quote, String digest, String mode) {
-        this(buyer, cart, version, quote, digest, mode, null);
+        this(buyer, cart, version, quote, digest, mode, null, null);
+    }
+
+    public CreateStaffDiningOrderReq(
+            String buyer, String cart, long version, String quote, String digest, String mode, String party) {
+        this(buyer, cart, version, quote, digest, mode, party, null);
     }
 
     /**

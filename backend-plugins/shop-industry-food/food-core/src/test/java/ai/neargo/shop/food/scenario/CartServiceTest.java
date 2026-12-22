@@ -25,6 +25,8 @@ import ai.neargo.shop.common.ErrorCode;
 
 import ai.neargo.shop.common.BizException;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.assertj.core.groups.Tuple.tuple;
@@ -55,6 +57,9 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.impl.FoodTableViewServiceImpl;
+import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
+import ai.neargo.shop.food.dto.StoreTradingOptions;
+import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
@@ -122,7 +127,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
             // Original placement guards and historical buyer reads use these durable source/binding facts.
             f.sql().execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),store_no VARCHAR(32),cart_no VARCHAR(32),batch_no VARCHAR(32),"
-                    + "buyer_no VARCHAR(32),status VARCHAR(24),deleted INT DEFAULT 0)");
+                    + "buyer_no VARCHAR(32),status VARCHAR(24),pay_mode VARCHAR(16),fulfillment VARCHAR(16),"
+                    + "deleted INT DEFAULT 0)");
             f.sql().execute("CREATE TABLE fnb_core_order_binding (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24),deleted INT DEFAULT 0)");
             f.sql().update("INSERT INTO fnb_check(entity_no,store_no,check_no,status,version,deleted) "
@@ -268,10 +274,56 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     + "VALUES('E','A',?,'B1','UNKNOWN')",cart);
             assertThat(t.service.settleStaleSubmissions(later,50)).isZero();
             assertThat(status(t,cart)).isEqualTo("SUBMITTING");
+            // 先付堂食绑定了、还没付：车留在提交中，不关也不解锁（TDD-餐饮先付堂食 §2.2）
+            t.f.sql().update("UPDATE fnb_order_batch SET status='BOUND',pay_mode='PREPAY',fulfillment='DINE_IN' "
+                    + "WHERE batch_no='B1'");
+            assertThat(t.service.settleStaleSubmissions(later,50)).isZero();
+            assertThat(status(t,cart)).isEqualTo("SUBMITTING");
             // 批次已受理、关车那一步没做成：补关
             t.f.sql().update("UPDATE fnb_order_batch SET status='ACCEPTED' WHERE batch_no='B1'");
             assertThat(t.service.settleStaleSubmissions(later,50)).isOne();
             assertThat(status(t,cart)).isEqualTo("CLOSED");
+        });
+    }
+    @Test void prepaySessionsAtOneTableShareOneTableCart() {
+        run(t -> {
+            // 先付门店扫码入桌的会话：不挂预点单，能用桌车；G3 坐另一张桌
+            t.f.sql().update("UPDATE fnb_guest_session SET scope='[\"TABLE_MENU\",\"TABLE_CART\"]'");
+            t.f.sql().update("UPDATE fnb_guest_session SET table_no='OTHER' WHERE session_no='G3'");
+            var first=t.service.customerCreateCart("A",guest("G1"),
+                    new CreateCustomerCartReq(null,"G1","DINE_IN",null),"g1-create").cart();
+            assertThat(first.orderSource()).isEqualTo("QR");
+            assertThat(t.service.prepayTable("E","A",first.cartNo())).isEqualTo("TABLE");
+            // 同桌第二个人建车拿到同一辆，能改、能看
+            assertThat(t.service.customerCreateCart("A",guest("G2"),
+                    new CreateCustomerCartReq(null,"G2","DINE_IN",null),"g2-create").cart().cartNo())
+                    .isEqualTo(first.cartNo());
+            t.service.customerReplaceLine(first.cartNo(),"L1",guest("G2"),
+                    new ReplaceCartLineReq(line("L1"),0L),"g2-add");
+            assertThat(t.service.customerGetCart(first.cartNo(),guest("G1")).cart().lines()).hasSize(1);
+            // 建车的人走了（会话过期），同桌的人照样能改
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
+            t.service.customerReplaceLine(first.cartNo(),"L2",guest("G2"),
+                    new ReplaceCartLineReq(line("L2"),1L),"g2-add-2");
+            // 别桌的人看不到、建车是自己的一辆
+            assertThatThrownBy(() -> t.service.customerGetCart(first.cartNo(),guest("G3")))
+                    .isInstanceOf(BizException.class);
+            assertThat(t.service.customerCreateCart("A",guest("G3"),
+                    new CreateCustomerCartReq(null,"G3","DINE_IN",null),"g3-create").cart().cartNo())
+                    .isNotEqualTo(first.cartNo());
+        });
+    }
+    @Test void sessionWithoutTableCartScopeKeepsItsOwnCart() {
+        run(t -> {
+            // 先吃后付门店还没入单的会话（只有 TABLE_MENU）：原来的行为，车只属于自己
+            var first=t.service.customerCreateCart("A",guest("G1"),
+                    new CreateCustomerCartReq(null,"G1","DINE_IN",null),"g1-own").cart();
+            assertThat(t.service.prepayTable("E","A",first.cartNo())).isNull();
+            assertThat(t.service.customerCreateCart("A",guest("G2"),
+                    new CreateCustomerCartReq(null,"G2","DINE_IN",null),"g2-own").cart().cartNo())
+                    .isNotEqualTo(first.cartNo());
+            assertThatThrownBy(() -> t.service.customerGetCart(first.cartNo(),guest("G2")))
+                    .isInstanceOf(BizException.class);
         });
     }
     @Test void lineWritesLockOnlyTheCartAndStillRefuseAFrozenCheck() {
@@ -360,6 +412,47 @@ class CartServiceTest extends FoodWriteGuardFixture {
                 "create").cart().cartNo();
     }
     private static CartAccess guest(String session) { return new CartAccess(session,"secret-"+session,null); }
+    /** 先付桌推算（TDD-餐饮先付堂食 §2.3 甲、第 4 步）：待付批次、90 分钟内受理、没过期的先付桌码会话。 */
+    @Test void prepayDiningTablesAreDerivedFromPendingRecentBatchesAndLiveTableCartSessions() {
+        run(t -> {
+            var template = t.template();
+            for (var type : List.of(OrderBatchMapper.class, OrderLineMapper.class, SettlementMapper.class))
+                if (!template.getConfiguration().hasMapper(type)) template.getConfiguration().addMapper(type);
+            t.f.sql().execute("DROP TABLE fnb_order_batch");
+            create(t.f.sql(), FnbOrderBatch.class);
+            String insert = "INSERT INTO fnb_order_batch(entity_no,store_no,check_no,batch_no,status,pay_mode,"
+                    + "fulfillment,frozen_request,accepted_at,version,deleted) VALUES('E','A',?,?,?,?,'DINE_IN',?,?,0,0)";
+            t.f.sql().update(insert, null, "PENDING", "BOUND", "PREPAY", "{\"tableNo\":\"T_PENDING\"}", null);
+            t.f.sql().update(insert, null, "RECENT", "ACCEPTED", "PREPAY", "{\"tableNo\":\"T_RECENT\"}",
+                    LocalDateTime.of(2026, 10, 22, 3, 0));
+            t.f.sql().update(insert, null, "OLD", "ACCEPTED", "PREPAY", "{\"tableNo\":\"T_OLD\"}",
+                    LocalDateTime.of(2026, 10, 22, 2, 0));
+            t.f.sql().update(insert, null, "GONE", "CANCELLED", "PREPAY", "{\"tableNo\":\"T_GONE\"}", null);
+            t.f.sql().update(insert, "CHECK", "POSTPAY_BATCH", "BOUND", "POSTPAY", "{\"tableNo\":\"T_CHECK\"}", null);
+            // 会话：G1 是先付桌码会话（TABLE 桌）；G2、G3 只有看菜单的权限，不算
+            t.f.sql().update("UPDATE fnb_guest_session SET scope='[\"TABLE_MENU\",\"TABLE_CART\"]' "
+                    + "WHERE session_no='G1'");
+            var views = new FoodTableViewServiceImpl(t.service, template.getMapper(CheckMapper.class),
+                    template.getMapper(TableMapper.class), template.getMapper(GuestSessionMapper.class),
+                    template.getMapper(CheckCartMapper.class), template.getMapper(OrderBatchMapper.class),
+                    template.getMapper(OrderLineMapper.class), template.getMapper(SettlementMapper.class),
+                    Clock.fixed(NOW, ZoneOffset.UTC));
+            assertThat(views.prepayDiningTables("E", "A"))
+                    .containsExactlyInAnyOrder("T_PENDING", "T_RECENT", "TABLE");
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
+            assertThat(views.prepayDiningTables("E", "A")).containsExactlyInAnyOrder("T_PENDING", "T_RECENT");
+            assertThat(views.prepayDiningTables("E", "OTHER_STORE")).isEmpty();
+            // 门店设定把时长拉到 150 分钟：两小时前受理的也算；写错的设定按预设 90 分钟
+            var policies = mock(StoreOperationService.class);
+            when(policies.getPolicy(eq("E"), eq("A"), any())).thenReturn(new StoreOperationPolicyResultVO("P", "UTC",
+                    240, "PREPAY", List.of(StoreTradingOptions.PREPAY_DINE_IN, "PREPAY_DINING_MINUTES:150"), 0));
+            views.withPolicies(policies);
+            assertThat(views.prepayDiningTables("E", "A")).containsExactlyInAnyOrder("T_PENDING", "T_RECENT", "T_OLD");
+            assertThat(StoreTradingOptions.prepayDiningMinutes(List.of("PREPAY_DINING_MINUTES:x"))).isEqualTo(90);
+            assertThat(StoreTradingOptions.prepayDiningMinutes(List.of("PREPAY_DINING_MINUTES:0"))).isEqualTo(90);
+            assertThat(StoreTradingOptions.prepayDiningMinutes(null)).isEqualTo(90);
+        });
+    }
     /** 桌面同步（TDD-餐饮点餐事件与旁路 P3）：会话核验同看车；摘要只给自己看得到的车、这张单的批次与结帐单。 */
     @Test void tableViewFollowsTheCartRulesAndSummarisesTheCheck() {
         run(t -> {

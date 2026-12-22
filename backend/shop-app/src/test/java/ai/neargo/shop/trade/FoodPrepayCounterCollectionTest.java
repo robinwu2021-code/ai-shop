@@ -1,0 +1,137 @@
+package ai.neargo.shop.trade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import ai.neargo.shop.event.DomainEvent;
+import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.spi.trade.OrderEvents;
+import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.service.OrderService;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+/**
+ * 餐饮点餐 M9 步骤 7c：店员当面收餐饮先付单的款 —— 收齐时合并支付单一起标已付（P7），门店订单进待履约、发 StoreOrderPaid；
+ * 之后超时关单不再关它。关单先赢则后到的钱记晚到；有收款在进行中的单这一轮不关。
+ */
+@SpringBootTest
+@ActiveProfiles("test")
+class FoodPrepayCounterCollectionTest {
+
+    @Autowired private StoreOrderSettlementService settlements;
+    @Autowired private OrderService orders;
+    @Autowired private JdbcTemplate jdbc;
+    @MockitoSpyBean private OutboxEventBus events;
+    /** 活动事实查询用 MySQL 的 JSON_VALUE，H2 跑不了；这里没有活动，替身回 null */
+    @MockitoBean private PosActivitySaleMapper posFacts;
+
+    @Test
+    @DisplayName("当面收齐：合并支付单 PAID（当面收款标记）、门店订单待履约、发 StoreOrderPaid(caller=FOOD)；到点不再关")
+    void counterCollectionPaysThePayGroup() {
+        var o = foodPrepay(1000);
+        pay(o.so(), 400);
+        assertThat(group(o.pg())).isEqualTo("WAIT_PAY");
+        pay(o.so(), 600);
+
+        assertThat(group(o.pg())).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT pay_trade_no FROM ord_pay_group WHERE pay_group_no = ?", String.class,
+                o.pg())).isEqualTo("COUNTER:" + o.so());
+        assertThat(sub(o.so())).isEqualTo("WAIT_FULFILL");
+        verify(events).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderPaid e
+                && e.storeOrderNo().equals(o.so()) && "FOOD".equals(e.caller())));
+
+        orders.closeUnpaid(o.pg(), "支付超时");
+        assertThat(group(o.pg())).isEqualTo("PAID");
+        assertThat(sub(o.so())).isEqualTo("WAIT_FULFILL");
+    }
+
+    @Test
+    @DisplayName("关单先赢：门店订单已取消，随后当面到的钱记晚到 LATE，合并支付单仍是已关")
+    void closeFirstMakesTheCollectionLate() {
+        var o = foodPrepay(1000);
+        orders.closeUnpaid(o.pg(), "支付超时");
+        String p = pay(o.so(), 1000);
+        assertThat(group(o.pg())).isEqualTo("CLOSED");
+        assertThat(sub(o.so())).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT exception_reason FROM ord_payment WHERE pay_order_no = ?", String.class,
+                p)).isEqualTo("LATE");
+        verify(events, never()).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderPaid e
+                && e.storeOrderNo().equals(o.so())));
+    }
+
+    @Test
+    @DisplayName("有收款在进行中（码已出、终端在收）：这一轮不关")
+    void openCollectionAttemptHoldsTheClose() {
+        var o = foodPrepay(1000);
+        jdbc.update("INSERT INTO ord_terminal_payment (tenant_no, attempt_no, entity_no, store_no, pay_group_no,"
+                + " store_order_no, entry, present_as, amount_minor, currency, status, idem_key, request_sha256, expire_at)"
+                + " VALUES ('MAIN', ?, 'FPE', 'FPS', ?, ?, 'QR', 'QR', 1000, 'CNY', 'PENDING', ?, ?, ?)",
+                "TPA" + o.so(), o.pg(), o.so(), "K" + o.so(), "0".repeat(64),
+                java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(600)));
+        orders.closeUnpaid(o.pg(), "支付超时");
+        assertThat(group(o.pg())).isEqualTo("WAIT_PAY");
+        assertThat(sub(o.so())).isEqualTo("WAIT_PAY");
+    }
+
+    @Test
+    @DisplayName("后付点菜单不走当面收款：入帐挂不上")
+    void postpayBatchIsNotCounterCollectable() {
+        var o = order(1000, "DINE_BATCH");
+        String p = "PO" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        assertThat(settlements.attachCollection(new PaidCollection(p, "FPS", o.so(), "CNY", 1000, "LINEPAY"))).isFalse();
+        assertThat(group(o.pg())).isEqualTo("WAIT_PAY");
+        verify(events, never()).publish(any(OrderEvents.StoreOrderPaid.class));
+    }
+
+    record Order(String pg, String so) { }
+
+    private String pay(String so, long minor) {
+        String p = "PO" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        assertThat(settlements.attachCollection(new PaidCollection(p, "FPS", so, "CNY", minor, "LINEPAY"))).isTrue();
+        return p;
+    }
+
+    private String group(String pg) {
+        return jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no = ?", String.class, pg);
+    }
+
+    private String sub(String so) {
+        return jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no = ?", String.class, so);
+    }
+
+    private Order foodPrepay(long amount) {
+        return order(amount, "NORMAL");
+    }
+
+    /** 行业端口建的餐饮单：合并支付单待在线付（有截止）、一张门店订单 */
+    private Order order(long amount, String kind) {
+        String id = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        String g = "PG" + id;
+        String so = "SO" + id;
+        jdbc.update("INSERT INTO ord_pay_group (pay_group_no, tenant_no, entity_no, store_no, user_no, status, currency,"
+                + " pay_amount, goods_amount, admission_kind, customer_kind, caller, identity_revision, pay_deadline_at,"
+                + " client_order_no, created_at, updated_at) VALUES (?, 'MAIN', 'FPE', 'FPS', 'U-FP', 'WAIT_PAY', 'CNY',"
+                + " ?, ?, 'LEGACY_FUNDED', 'USER', 'FOOD', 1, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                g, amount, amount, System.currentTimeMillis() + 600_000L, "C" + id);
+        jdbc.update("INSERT INTO ord_store_order (store_order_no, pay_group_no, tenant_no, entity_no, store_no, user_no,"
+                + " status, fulfillment, pay_amount, goods_amount, freight_amount, admission_kind, customer_kind, caller,"
+                + " order_kind, identity_revision, inventory_lifecycle_version, order_channel, currency, created_at,"
+                + " updated_at) VALUES (?, ?, 'MAIN', 'FPE', 'FPS', 'U-FP', 'WAIT_PAY', 'DINE_IN', ?, ?, 0,"
+                + " 'LEGACY_FUNDED', 'USER', 'FOOD', ?, 1, 2, 'ONLINE', 'CNY', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                so, g, amount, amount, kind);
+        return new Order(g, so);
+    }
+}
