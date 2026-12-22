@@ -26,10 +26,13 @@ public interface CounterQuoteService {
     String DISCOUNT_ACTIVITY = "ACTIVITY", DISCOUNT_COUPON = "COUPON", DISCOUNT_MANUAL = "MANUAL";
     /** 整单人工优惠：减固定金额、按实付比例 */
     String MANUAL_AMOUNT = "AMOUNT", MANUAL_PERCENT = "PERCENT";
-    /** 点了但这一单用不上的原因：不适用（不在期、不满门槛、不是本人的、额度不够），或与已生效的优惠不同用 */
-    String REASON_NOT_APPLICABLE = "NOT_APPLICABLE", REASON_EXCLUSIVE = "EXCLUSIVE";
+    /** 自动带出的活动里能用但这一单没用上的原因：与已生效的活动不同用（同一行只用一个、整单类只取减得最多的） */
+    String REASON_EXCLUSIVE = "EXCLUSIVE";
 
-    /** 试算并存一张报价；同一端上单号再试算，上一张作废。 */
+    /**
+     * 试算并存一张报价；同一端上单号再试算，上一张作废。店员点名的活动（{@link #ACTIVITY_EXPLICIT}）或券用不上，
+     * 整笔回 {@code ACTIVITY_CHOICE_UNAVAILABLE} / {@code COUPON_NOT_APPLICABLE}，不出一张没有它的报价。
+     */
     QuoteView create(Scope scope, QuoteCmd cmd);
 
     /** 本店的一张报价；不是本店的回 {@code NOT_FOUND}。 */
@@ -90,6 +93,7 @@ public interface CounterQuoteService {
     /** @param refNo 活动号 / 券号；人工优惠为空 */
     record DiscountView(String kind, String refNo, String name, long amountMinor) {}
 
+    /** 自动带出时没用上的活动（{@link #REASON_EXCLUSIVE}），给收银员看「还有这个活动」 */
     record UnavailableView(String kind, String refNo, String reason) {}
 
     record Totals(long goodsMinor, long discountMinor, long receivableMinor) {}

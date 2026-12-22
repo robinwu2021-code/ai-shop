@@ -29,6 +29,7 @@ import java.time.OffsetDateTime;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -70,7 +71,7 @@ public class BizStoreOrderController {
     private final String clientDiscount;
 
     public BizStoreOrderController(StoreOrderService orders,
-            @org.springframework.beans.factory.annotation.Value("${shop.retail.counter.client-discount:ALLOW}")
+            @Value("${shop.retail.counter.client-discount:ALLOW}")
                     String clientDiscount) {
         this.orders = orders;
         this.clientDiscount = clientDiscount;

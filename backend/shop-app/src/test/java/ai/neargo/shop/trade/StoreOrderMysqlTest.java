@@ -195,9 +195,13 @@ class StoreOrderMysqlTest {
     @Autowired ai.neargo.shop.trade.service.OrderPageQueryService queries;
     @Autowired ai.neargo.shop.trade.service.MoneySummaryService moneySummary;
     @Autowired SubOrderMapper subOrders;
+    @Autowired ai.neargo.shop.trade.service.CounterQuoteService counter;
+    @Autowired FakeCoupons coupons;
 
     @BeforeEach
     void reset() {
+        coupons.amounts.clear();
+        coupons.usedBy.clear();
         invoices.buyers.clear();
         invoices.active.clear();
         invoices.items.clear();
@@ -1015,6 +1019,122 @@ class StoreOrderMysqlTest {
                 new OfflineRecordService.CorrectCmd(900, "TWD", "CASH", null, "改", corrected.version())));
         assertEquals("CONFIRMED|1000", jdbc.queryForObject("SELECT CONCAT_WS('|',status,amount_minor) "
                 + "FROM ord_payment WHERE record_no=?", String.class, small.recordNo()));
+    }
+
+    // ------------------------------------------------------------------ 柜台服务端算价（T2.1）
+
+    private static ai.neargo.shop.trade.service.CounterQuoteService.QuoteCmd quoteCmd(String clientNo, String memberNo,
+            String mode, String couponNo, ai.neargo.shop.trade.service.CounterQuoteService.LineCmd... lines) {
+        return new ai.neargo.shop.trade.service.CounterQuoteService.QuoteCmd(clientNo, "TWD", List.of(lines), memberNo,
+                mode, null, couponNo, null);
+    }
+
+    private static ai.neargo.shop.trade.service.CounterQuoteService.LineCmd quoteSku(String skuNo, int qty) {
+        return new ai.neargo.shop.trade.service.CounterQuoteService.LineCmd("SKU", skuNo, qty, null, null, null, null);
+    }
+
+    private StoreSaleView quotedOrder(ai.neargo.shop.trade.service.CounterQuoteService.QuoteView quote, String key) {
+        return counter.createOrder(CLERK, new ai.neargo.shop.trade.service.CounterQuoteService.OrderCmd(key,
+                quote.quoteNo(), quote.confirmationDigest(), quote.clientOrderNo(),
+                quote.lines().stream().map(l -> new ai.neargo.shop.trade.service.CounterQuoteService.OrderLine(
+                        l.kind(), l.skuNo(), l.quantity(), l.unitPriceMinor())).toList(), null, null, null, null));
+    }
+
+    private String quoteState(String quoteNo) {
+        return jdbc.queryForObject("SELECT CONCAT_WS('|',status,COALESCE(retained_ref,'-')) FROM ord_price_quote "
+                + "WHERE quote_no=?", String.class, quoteNo);
+    }
+
+    @Test
+    void quotedOrderLandsTheQuotedAmountsCommitsTheActivityAndConsumesTheQuote() {
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("ACT-Q1"));
+        when(activities.evaluate(org.mockito.ArgumentMatchers.eq("MAIN"), org.mockito.ArgumentMatchers.eq("E1"),
+                org.mockito.ArgumentMatchers.eq("S1"), org.mockito.ArgumentMatchers.eq("U-M1"),
+                org.mockito.ArgumentMatchers.eq("TWD"), org.mockito.ArgumentMatchers.eq("ACT-Q1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("ACT-Q1", "滿額折", 300, new long[] {5000, 0}, true));
+        // 建单时活动的主人按报价金额重算扣量：期望金额必须是报价上的 300
+        when(activities.apply(org.mockito.ArgumentMatchers.eq("MAIN"), org.mockito.ArgumentMatchers.eq("E1"),
+                org.mockito.ArgumentMatchers.eq("S1"), any(), any(), org.mockito.ArgumentMatchers.eq("U-M1"),
+                org.mockito.ArgumentMatchers.eq("TWD"), org.mockito.ArgumentMatchers.eq("ACT-Q1"),
+                org.mockito.ArgumentMatchers.eq(300L), anyList()))
+                .thenReturn(new PosActivityPort.Use("USE-Q1", "AV-Q1", new long[] {5000, 0}, true));
+
+        var quote = counter.create(CLERK, quoteCmd("POS-QUOTED", "M1", null, null, quoteSku("SKU-A", 2),
+                new ai.neargo.shop.trade.service.CounterQuoteService.LineCmd("CUSTOM", null, 1, 500L, "包裝", "TAXABLE", null)));
+        assertEquals(new ai.neargo.shop.trade.service.CounterQuoteService.Totals(5500, 300, 5200), quote.totals());
+        assertEquals("ACTIVE|-", quoteState(quote.quoteNo()));
+
+        var order = quotedOrder(quote, "K-QUOTED");
+
+        assertEquals(quote.totals().receivableMinor(), order.totalMinor());
+        assertEquals("5500|300|5200", jdbc.queryForObject("SELECT CONCAT_WS('|',goods_amount,discount_amount,pay_amount) "
+                + "FROM ord_store_order WHERE store_order_no=?", String.class, order.storeOrderNo()));
+        // 订单行上的实付分摊 = 报价上每行的应付
+        assertEquals(quote.lines().stream().map(l -> l.payableMinor()).toList(), jdbc.queryForList(
+                "SELECT paid_share_minor FROM ord_item WHERE store_order_no=? ORDER BY id", Long.class, order.storeOrderNo()));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE allocation_kind='ACTIVITY' "
+                + "AND application_ref='USE-Q1' AND rule_version='AV-Q1' AND amount_minor=300"));
+        assertEquals("CONSUMED|" + order.storeOrderNo(), quoteState(quote.quoteNo()));
+        assertEquals(order.storeOrderNo(), counter.get(CLERK, quote.quoteNo()).storeOrderNo());
+        // 重送同一张报价：回原单，不再建
+        assertEquals(order.storeOrderNo(), quotedOrder(quote, "K-QUOTED").storeOrderNo());
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-QUOTED'"));
+    }
+
+    @Test
+    void supersededOrExpiredQuoteMakesNoOrder() {
+        var first = counter.create(CLERK, quoteCmd("POS-REQUOTE", null, "NONE", null, quoteSku("SKU-A", 1)));
+        var second = counter.create(CLERK, quoteCmd("POS-REQUOTE", null, "NONE", null, quoteSku("SKU-A", 2)));
+        assertEquals("SUPERSEDED|-", quoteState(first.quoteNo()));
+        assertEquals("SUPERSEDED", counter.get(CLERK, first.quoteNo()).status());
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> quotedOrder(first, "K-REQUOTE-1"));
+
+        jdbc.update("UPDATE ord_price_quote SET expires_at=UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE quote_no=?",
+                second.quoteNo());
+        var expired = counter.get(CLERK, second.quoteNo());
+        assertEquals("EXPIRED", expired.status());
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> quotedOrder(expired, "K-REQUOTE-2"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-REQUOTE'"));
+        assertTrue(stock.locked.isEmpty());
+
+        // 别的门店拿不到这张报价
+        assertCode(ErrorCode.NOT_FOUND, () -> counter.get(new Scope("E1", "S9", "U9", false, false), second.quoteNo()));
+    }
+
+    @Test
+    void couponHeldByAnOpenOrderRefusesTheSecondOrderUntilTheFirstIsCancelled() {
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        coupons.amounts.put("CP-1", 200L);
+        // 试算不占券：两张报价都带得上同一张券
+        var one = counter.create(CLERK, quoteCmd("POS-CP-1", "M1", "NONE", "CP-1", quoteSku("SKU-A", 1)));
+        var two = counter.create(CLERK, quoteCmd("POS-CP-2", "M1", "NONE", "CP-1", quoteSku("SKU-A", 1)));
+        assertEquals(2300, one.totals().receivableMinor());
+        assertEquals(2300, two.totals().receivableMinor());
+
+        var first = quotedOrder(one, "K-CP-1");
+        assertEquals(2300, first.totalMinor());
+        assertEquals(first.storeOrderNo(), coupons.usedBy.get("CP-1"));
+        assertEquals(200L, jdbc.queryForObject("SELECT coupon_discount_minor FROM ord_price_quote "
+                + "WHERE source_type='SUB_ORDER' AND source_no=?", Long.class, first.storeOrderNo()));
+
+        // 第二张单建单时券已被占：整单回滚，报价仍可用（换掉券重新试算即可）
+        stock.locked.clear();
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE, () -> quotedOrder(two, "K-CP-2"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-CP-2'"));
+        assertEquals("ACTIVE|-", quoteState(two.quoteNo()));
+        assertTrue(stock.locked.isEmpty());
+        // 再试算也带不上这张券：整笔报错，由收银员去掉券再试算
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE,
+                () -> counter.create(CLERK, quoteCmd("POS-CP-2", "M1", "NONE", "CP-1", quoteSku("SKU-A", 1))));
+
+        // 第一张单取消后券退回，第二张单才用得上
+        orders.cancel(CLERK, first.storeOrderNo(), "不買了");
+        assertFalse(coupons.usedBy.containsKey("CP-1"));
+        var again = counter.create(CLERK, quoteCmd("POS-CP-2", "M1", "NONE", "CP-1", quoteSku("SKU-A", 1)));
+        var second = quotedOrder(again, "K-CP-2B");
+        assertEquals(2300, second.totalMinor());
+        assertEquals(second.storeOrderNo(), coupons.usedBy.get("CP-1"));
     }
 
     @Test
@@ -3579,6 +3699,39 @@ class StoreOrderMysqlTest {
         }
     }
 
+    /**
+     * 券端口替身：只按券主人的约定行事 —— 一张券同一时刻只能被一张单占着，退回后才能再用。
+     * 真实的占用（锁券行、占用意图、提交后转用掉）由 {@code MerchantCouponTemplateFlowTest} 覆盖，这里只验交易侧何时调、被拒后怎么收场。
+     */
+    static final class FakeCoupons implements ai.neargo.shop.spi.marketing.CouponPort {
+        final Map<String, Long> amounts = new ConcurrentHashMap<>();
+        final Map<String, String> usedBy = new ConcurrentHashMap<>();
+
+        @Override
+        public Allocation quoteOrdinary(String userNo, String couponNo, List<MerchantAmount> groups) {
+            Long off = amounts.get(couponNo);
+            if (off == null || usedBy.containsKey(couponNo)) throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
+            var group = groups.getFirst();
+            return new Allocation(off, true, List.of(new MerchantDiscount(group.merchantNo(), off, group.storeNo())),
+                    "券 " + couponNo);
+        }
+
+        @Override
+        public Allocation allocate(String userNo, String couponNo, List<MerchantAmount> groups) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void markUsed(String userNo, String couponNo, String orderNo, Allocation allocation) {
+            if (usedBy.putIfAbsent(couponNo, orderNo) != null) throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
+        }
+
+        @Override
+        public void release(String orderNo) {
+            usedBy.values().removeIf(orderNo::equals);
+        }
+    }
+
     /** 库存端口替身：记下每次调用（PLATFORM 的真实锁 / 扣 / 放已由商品域测试覆盖，这里只验交易侧何时调） */
     static final class FakeStock implements StockPort {
         final List<String> calls = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -3997,6 +4150,35 @@ class StoreOrderMysqlTest {
         }
 
         @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
+        @Bean FakeCoupons coupons() { return new FakeCoupons(); }
+
+        @Bean
+        ai.neargo.shop.trade.service.CounterQuoteService counterQuotes(
+                ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper quotes, GoodsQueryPort goods,
+                PosActivityPort activities, PosSaleMemberPort members, FakeCoupons coupons, StoreOrderService orders,
+                tools.jackson.databind.ObjectMapper json, PlatformTransactionManager tx) {
+            return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, activities, members,
+                    coupons, orders, json, tx, 300);
+        }
+
+        /** 商品快照替身：建单主干与柜台试算读同一份门店现价 */
+        @Bean
+        GoodsQueryPort goods() {
+            var goods = mock(GoodsQueryPort.class);
+            when(goods.snapshot(anyList(), anyMap())).thenAnswer(inv -> {
+                var out = new java.util.HashMap<String, SkuSnapshot>();
+                for (String no : inv.<List<String>>getArgument(0)) {
+                    switch (no) {
+                        case "SKU-A" -> out.put(no, snapshot(no, "G-A", "S1", "Test Tissue", 2500));
+                        case "SKU-X" -> out.put(no, snapshot(no, "G-X", "S1", "Imported Tea", 600));
+                        case "SKU-OTHER-STORE" -> out.put(no, snapshot(no, "G-O", "S9", "Elsewhere", 100));
+                        default -> { }
+                    }
+                }
+                return out;
+            });
+            return goods;
+        }
         @Bean PosSaleMemberPort posSaleMemberPort() { return mock(PosSaleMemberPort.class); }
         @Bean
         DataSource dataSource() throws Exception {
@@ -4209,22 +4391,10 @@ class StoreOrderMysqlTest {
         StoreOrderService storeOrders(OrderMapper orders, SubOrderMapper subs, OrderItemMapper items,
                 InvoiceDataFillMapper fills, ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsRows,
                 ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper skuRows,
-                PlatformTransactionManager tx, FakeInvoices invoices, StoreOrderSettlementService settlements) {
+                PlatformTransactionManager tx, FakeInvoices invoices, StoreOrderSettlementService settlements,
+                GoodsQueryPort goods) {
             var policyPort = new GoodsPricingPolicyPortImpl(new GoodsPricingPolicyServiceImpl(goodsRows, skuRows,
                     mock(RequestIdempotencyPortImpl.class), tx));
-            var goods = mock(GoodsQueryPort.class);
-            when(goods.snapshot(anyList(), anyMap())).thenAnswer(inv -> {
-                var out = new java.util.HashMap<String, SkuSnapshot>();
-                for (String no : inv.<List<String>>getArgument(0)) {
-                    switch (no) {
-                        case "SKU-A" -> out.put(no, snapshot(no, "G-A", "S1", "Test Tissue", 2500));
-                        case "SKU-X" -> out.put(no, snapshot(no, "G-X", "S1", "Imported Tea", 600));
-                        case "SKU-OTHER-STORE" -> out.put(no, snapshot(no, "G-O", "S9", "Elsewhere", 100));
-                        default -> { }
-                    }
-                }
-                return out;
-            });
             var platformManager = new DataSourceTransactionManager(Db.platform);
             var ownership = new StoreOwnershipWritePortImpl(new JdbcTemplate(Db.ds), new JdbcTemplate(Db.platform),
                     platformManager);

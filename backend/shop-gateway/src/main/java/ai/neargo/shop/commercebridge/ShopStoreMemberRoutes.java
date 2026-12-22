@@ -127,6 +127,10 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/store-orders/" + ID),
             HostRoute.of("PUT", "/biz/store-orders/" + ID + "/invoice-data"),
             HostRoute.of("POST", "/biz/store-orders/" + ID + "/cancel"),
+            // 柜台服务端算价（TDD-零售柜台服务端算价）：试算、看报价、带报价号建单；权限码 biz:order:create 由控制器判
+            HostRoute.of("POST", "/biz/store-order/quote/create"),
+            HostRoute.of("GET", "/biz/store-order/quote"),
+            HostRoute.of("POST", "/biz/store-order/create"),
             // 门店订单出码 / 付款链接（订单改造 C4）：权限码 mch:pay:collect 由控制器判，本店的单由服务层核
             HostRoute.of("POST", "/biz/payment/terminal-profile"),
             HostRoute.of("POST", "/biz/store-orders/collections"),

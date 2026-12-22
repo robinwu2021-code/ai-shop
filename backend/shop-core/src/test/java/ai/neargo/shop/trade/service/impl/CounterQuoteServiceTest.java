@@ -146,17 +146,41 @@ class CounterQuoteServiceTest {
     }
 
     @Test
-    void chosenActivityOrCouponThatDoesNotApplyIsReportedNotSilentlyDropped() {
+    void chosenActivityOrCouponThatDoesNotApplyFailsTheQuoteInsteadOfPricingWithoutIt() {
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A9"), anyList())).thenReturn(null);
         when(coupons.quoteOrdinary(any(), eq("CP-9"), anyList()))
                 .thenThrow(BizException.of(ErrorCode.COUPON_NOT_APPLICABLE));
+        // 平台出资的券柜台不收
+        when(coupons.quoteOrdinary(any(), eq("CP-PLATFORM"), anyList())).thenReturn(new CouponPort.Allocation(
+                100, false, List.of(new CouponPort.MerchantDiscount("E1", 100, "S1")), "平台券"));
 
-        var quote = service.create(CASHIER, cart("M1", "EXPLICIT", List.of("A9"), "CP-9", null, sku("SKU-A", 1)));
-
-        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(2500, 0, 2500));
-        assertThat(quote.unavailable()).extracting(u -> u.kind() + ":" + u.refNo() + ":" + u.reason())
-                .containsExactly("ACTIVITY:A9:NOT_APPLICABLE", "COUPON:CP-9:NOT_APPLICABLE");
+        assertCode(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, () -> service.create(CASHIER,
+                cart("M1", "EXPLICIT", List.of("A9"), null, null, sku("SKU-A", 1))));
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE, () -> service.create(CASHIER,
+                cart("M1", "NONE", null, "CP-9", null, sku("SKU-A", 1))));
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE, () -> service.create(CASHIER,
+                cart("M1", "NONE", null, "CP-PLATFORM", null, sku("SKU-A", 1))));
+        assertCode(ErrorCode.BAD_REQUEST, () -> service.create(CASHIER,
+                cart(null, "NONE", null, "CP-9", null, sku("SKU-A", 1))));
+        verify(quotes, never()).insert(any(OrdPriceQuote.class));
         verify(activities, never()).running(any(), any(), any());
+    }
+
+    @Test
+    void autoModeTakesTheBestOrderOfferAndListsTheOnesItLeftOut() {
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1", "A2", "A3"));
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("A1", "滿千折一百", 100, new long[] {2500}, true));
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("A2"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("A2", "滿千折三百", 300, new long[] {2500}, true));
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("A3"), anyList())).thenReturn(null);
+
+        var quote = service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-A", 1)));
+
+        assertThat(quote.discounts()).extracting(d -> d.refNo() + ":" + d.amountMinor()).containsExactly("A2:300");
+        assertThat(quote.unavailable()).extracting(u -> u.kind() + ":" + u.refNo() + ":" + u.reason())
+                .containsExactly("ACTIVITY:A1:EXCLUSIVE");
+        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(2500, 300, 2200));
     }
 
     @Test

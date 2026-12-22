@@ -126,7 +126,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             long[] activityOff = activities(scope, cmd, userNo, cart, amounts, discounts, unavailable);
             long goodsMinor = Arrays.stream(amounts).reduce(0, Math::addExact);
             long activityMinor = Arrays.stream(activityOff).sum();
-            long couponMinor = coupon(scope, cmd, userNo, goodsMinor - activityMinor, discounts, unavailable);
+            long couponMinor = coupon(scope, cmd, userNo, goodsMinor - activityMinor, discounts);
             long manualMinor = manual(scope, cmd.manual(), goodsMinor - activityMinor - couponMinor, discounts);
             long receivable = goodsMinor - activityMinor - couponMinor - manualMinor;
 
@@ -200,11 +200,12 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
         for (String no : candidates) {
             var offer = evaluate(scope, userNo, cmd.currency(), no, cart);
             if (offer == null) {
-                if (explicit) unavailable.add(new UnavailableView(DISCOUNT_ACTIVITY, no, REASON_NOT_APPLICABLE));
+                // 店员点名的活动用不上：整笔报错，不悄悄算一个没有它的价
+                if (explicit) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
             } else if (offer.orderOffer()) {
                 orderOffers.add(no);
-            } else if (!take(offer, off, amounts, discounts) && explicit) {
-                unavailable.add(new UnavailableView(DISCOUNT_ACTIVITY, no, REASON_EXCLUSIVE));
+            } else if (!take(offer, off, amounts, discounts)) {
+                skipped(explicit, no, unavailable);
             }
         }
         var eligible = new ArrayList<>(cart);
@@ -215,13 +216,16 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             if (offer != null && (best == null || offer.amountMinor() > best.amountMinor())) best = offer;
         }
         if (best != null && !take(best, off, amounts, discounts)) best = null;
-        if (explicit) {
-            for (String no : orderOffers) {
-                if (best == null || !no.equals(best.activityNo())) unavailable.add(new UnavailableView(
-                        DISCOUNT_ACTIVITY, no, best == null ? REASON_NOT_APPLICABLE : REASON_EXCLUSIVE));
-            }
+        for (String no : orderOffers) {
+            if (best == null || !no.equals(best.activityNo())) skipped(explicit, no, unavailable);
         }
         return off;
+    }
+
+    /** 能用但这一单没用上（与已生效的活动不同用）：点名的报错，自动带出的列给收银员看 */
+    private static void skipped(boolean explicit, String activityNo, List<UnavailableView> unavailable) {
+        if (explicit) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
+        unavailable.add(new UnavailableView(DISCOUNT_ACTIVITY, activityNo, REASON_EXCLUSIVE));
     }
 
     private PosActivityPort.Offer evaluate(Scope scope, String userNo, String currency, String activityNo,
@@ -246,23 +250,16 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
         return true;
     }
 
-    /** 券：按活动之后的金额算；只收商家自己出资的券（平台出资的要平台补差，柜台单没有这条结算） */
-    private long coupon(Scope scope, QuoteCmd cmd, String userNo, long base, List<DiscountView> discounts,
-            List<UnavailableView> unavailable) {
+    /**
+     * 券：按活动之后的金额算；只收商家自己出资的券（平台出资的要平台补差，柜台单没有这条结算）。
+     * 券是店员点名的，用不上就整笔报错（券的主人回的也是 {@code COUPON_NOT_APPLICABLE}）。
+     */
+    private long coupon(Scope scope, QuoteCmd cmd, String userNo, long base, List<DiscountView> discounts) {
         if (cmd.couponNo() == null) return 0;
-        CouponPort.Allocation allocation = null;
-        try {
-            allocation = coupons.quoteOrdinary(userNo, cmd.couponNo(),
-                    List.of(new CouponPort.MerchantAmount(scope.entityNo(), base, scope.storeNo())));
-        } catch (BizException refused) {
-            if (refused.errorCode() != ErrorCode.COUPON_NOT_APPLICABLE
-                    && refused.errorCode() != ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION) throw refused;
-        }
-        if (allocation == null || !allocation.byMerchant() || allocation.totalDiscount() <= 0
-                || allocation.totalDiscount() > base) {
-            unavailable.add(new UnavailableView(DISCOUNT_COUPON, cmd.couponNo(), REASON_NOT_APPLICABLE));
-            return 0;
-        }
+        var allocation = coupons.quoteOrdinary(userNo, cmd.couponNo(),
+                List.of(new CouponPort.MerchantAmount(scope.entityNo(), base, scope.storeNo())));
+        if (!allocation.byMerchant() || allocation.totalDiscount() <= 0 || allocation.totalDiscount() > base)
+            throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
         discounts.add(new DiscountView(DISCOUNT_COUPON, cmd.couponNo(), allocation.title(), allocation.totalDiscount()));
         return allocation.totalDiscount();
     }

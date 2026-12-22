@@ -31,6 +31,7 @@ import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.UnifiedOrderActivityPricingService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
+import ai.neargo.shop.spi.marketing.PosActivityPort.Offer;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Use;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.pay.MarketPort;
@@ -183,7 +184,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     @Override
-    public ai.neargo.shop.spi.marketing.PosActivityPort.Offer evaluate(String tenant, String entity, String store,
+    public Offer evaluate(String tenant, String entity, String store,
             String userNo, String currency, String activityNo, List<Line> lines) {
         var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
                 .eq(PmtActivity::getTenantNo, tenant).eq(PmtActivity::getActivityNo, activityNo));
@@ -194,11 +195,11 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             long[] amounts = lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), l.quantity())).toArray();
             long off = unifiedOrders.quotePos(userNo, activityNo, new CampaignPort.MerchantAmount(entity,
                     java.util.Arrays.stream(amounts).sum(), lines.stream().mapToInt(Line::quantity).sum(), store), currency);
-            return off <= 0 ? null : new ai.neargo.shop.spi.marketing.PosActivityPort.Offer(activityNo, head.getName(),
+            return off <= 0 ? null : new Offer(activityNo, head.getName(),
                     off, amounts, true);
         }
         var eval = posEvaluate(head, entity, store, userNo, currency, lines);
-        return eval == null || eval.off() <= 0 ? null : new ai.neargo.shop.spi.marketing.PosActivityPort.Offer(
+        return eval == null || eval.off() <= 0 ? null : new Offer(
                 activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer());
     }
 
