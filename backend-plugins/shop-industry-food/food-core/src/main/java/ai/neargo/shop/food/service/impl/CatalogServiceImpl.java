@@ -4,7 +4,11 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.MoneyMinor;
+import ai.neargo.shop.food.dto.BundleChoiceInput;
+import ai.neargo.shop.food.dto.BundleConfigVO;
+import ai.neargo.shop.food.dto.BundleGroupInput;
 import ai.neargo.shop.food.dto.BundlePublicationSnapshot;
+import ai.neargo.shop.food.dto.CatalogBundleSkuVO;
 import ai.neargo.shop.food.dto.CatalogDependencyVO;
 import ai.neargo.shop.food.dto.CatalogItemVO;
 import ai.neargo.shop.food.dto.CatalogMenuVO;
@@ -78,6 +82,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * Published display joins live original facts outside local read transactions; orders must quote
@@ -419,19 +424,7 @@ public class CatalogServiceImpl implements CatalogService {
         for (var s : selected)
             for (var fact : s.body().goodsFacts()) {
                 if (!current.containsKey(fact.goodsNo())) {
-                    GoodsFact live;
-                    try {
-                        live = goods.getGoods(entity, store, fact.goodsNo());
-                    } catch (BizException missing) {
-                        if (missing.errorCode() == ErrorCode.NOT_FOUND) live = null;
-                        else throw missing;
-                    }
-                    if (live != null
-                            && (!entity.equals(live.entityNo())
-                                    || !store.equals(live.storeNo())
-                                    || !fact.goodsNo().equals(live.goodsNo())))
-                        throw new IllegalStateException("Foreign live goods");
-                    current.put(fact.goodsNo(), live);
+                    current.put(fact.goodsNo(), liveGoods(entity, store, fact.goodsNo()));
                 }
             }
         var offerFacts = new HashMap<String, Offer>();
@@ -449,6 +442,8 @@ public class CatalogServiceImpl implements CatalogService {
                 }
             }
         }
+        // 套餐里可选的菜不一定在这份菜单上单卖，名称与规格另外取
+        var bundleGoods = new HashMap<String, GoodsFact>(current);
         var menuViews = new ArrayList<CatalogMenuVO>();
         var items = new ArrayList<CatalogItemVO>();
         for (var s : selected) {
@@ -465,7 +460,8 @@ public class CatalogServiceImpl implements CatalogService {
                                                     store,
                                                     query,
                                                     offerFacts,
-                                                    identities))
+                                                    identities,
+                                                    bundleGoods))
                             .toList();
             menuViews.add(
                     new CatalogMenuVO(
@@ -623,7 +619,8 @@ public class CatalogServiceImpl implements CatalogService {
             String store,
             CatalogQuery query,
             Map<String, Offer> liveOffers,
-            Map<String, SkuIdentityFact> identities) {
+            Map<String, SkuIdentityFact> identities,
+            Map<String, GoodsFact> goodsFacts) {
         PublicationSnapshot simple =
                 dep.contentSchema() == 1
                         ? json.readValue(dep.definitionSnapshot(), PublicationSnapshot.class)
@@ -633,6 +630,11 @@ public class CatalogServiceImpl implements CatalogService {
                 "RECIPE".equals(dep.configKind())
                         ? json.readValue(dep.definitionSnapshot(), RecipePublicationSnapshot.class)
                                 .recipe()
+                        : null;
+        var bundle =
+                "BUNDLE".equals(dep.configKind())
+                        ? json.readValue(dep.definitionSnapshot(), BundlePublicationSnapshot.class)
+                                .bundle()
                         : null;
         CatalogSkuVO salesOffer = null;
         if (modifier != null && modifier.data().salesSkuNo() != null) {
@@ -670,10 +672,7 @@ public class CatalogServiceImpl implements CatalogService {
                                 modifier.kind(),
                                 modifier.data().salesSkuNo(),
                                 salesOffer),
-                "BUNDLE".equals(dep.configKind())
-                        ? json.readValue(dep.definitionSnapshot(), BundlePublicationSnapshot.class)
-                                .bundle()
-                        : null,
+                bundle,
                 recipe == null
                         ? null
                         : new CatalogRecipeVO(
@@ -696,7 +695,45 @@ public class CatalogServiceImpl implements CatalogService {
                                                         value.usageType(),
                                                         value.valueVersion(),
                                                         value.dimVersion()))
-                                .toList());
+                                .toList(),
+                bundle == null ? null : bundleSkus(bundle, entity, store, query, liveOffers, identities, goodsFacts));
+    }
+
+    /** 套餐里会出现的菜：可选的，加上按差价计的基准菜。 */
+    private List<CatalogBundleSkuVO> bundleSkus(BundleConfigVO bundle, String entity, String store, CatalogQuery query,
+            Map<String, Offer> liveOffers, Map<String, SkuIdentityFact> identities, Map<String, GoodsFact> goodsFacts) {
+        return Stream.concat(bundle.data().choices().stream().map(BundleChoiceInput::skuNo),
+                        bundle.data().groups().stream().map(BundleGroupInput::baseSkuNo).filter(Objects::nonNull))
+                .distinct()
+                .map(skuNo -> {
+                    var identity = identities.get(skuNo);
+                    if (identity == null) throw new IllegalStateException("Missing bundle SKU identity");
+                    if (!goodsFacts.containsKey(identity.goodsNo()))
+                        goodsFacts.put(identity.goodsNo(), liveGoods(entity, store, identity.goodsNo()));
+                    var live = goodsFacts.get(identity.goodsNo());
+                    var offer = liveOffers.get(skuNo);
+                    var view = offerView(entity, store, skuNo, null, null, offer, offer != null && offer.onSale(),
+                            true, null, query);
+                    String spec = live == null ? null : live.skus().stream().filter(s -> skuNo.equals(s.skuNo()))
+                            .map(GoodsCatalogQueryPort.SkuFact::spec).filter(Objects::nonNull).findFirst().orElse(null);
+                    return new CatalogBundleSkuVO(skuNo, identity.goodsNo(), live == null ? null : live.title(), spec,
+                            view.priceMinor(), view.currency(), view.onSale(), view.restricted());
+                })
+                .toList();
+    }
+
+    /** 商品现在的样子；已删除为空。 */
+    private GoodsFact liveGoods(String entity, String store, String goodsNo) {
+        GoodsFact live;
+        try {
+            live = goods.getGoods(entity, store, goodsNo);
+        } catch (BizException missing) {
+            if (missing.errorCode() == ErrorCode.NOT_FOUND) return null;
+            throw missing;
+        }
+        if (live != null && (!entity.equals(live.entityNo()) || !store.equals(live.storeNo())
+                || !goodsNo.equals(live.goodsNo()))) throw new IllegalStateException("Foreign live goods");
+        return live;
     }
 
     private CatalogSkuVO offerView(

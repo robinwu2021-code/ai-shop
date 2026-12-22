@@ -1472,6 +1472,30 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 整单备注跟着批次冻结，绑定后抄到菜品行；同一个键换了备注算冲突。 */
+    @Test
+    void orderNoteIsFrozenOnTheLineAndPartOfTheReplayedRequest() {
+        tableParty("TABLE-PARTY");
+        run(true, true, true, c -> {
+            var db = c.fixture.sql();
+            c.service.staffPlace("E", "A", "STAFF", noted(" 赶时间 "), "NOTE-1");
+            var line = new ObjectMapper().readTree(
+                    db.queryForObject("SELECT display_snapshot FROM fnb_order_line", String.class));
+            assertThat(line.path("orderNote").asString()).isEqualTo("赶时间");
+            assertThat(line.path("skuNo").asString()).isEqualTo("SKU");
+            assertThat(c.service.staffPlace("E", "A", "STAFF", noted("赶时间"), "NOTE-1").status())
+                    .isEqualTo("ACCEPTED");
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", noted("不急"), "NOTE-1"))
+                    .isInstanceOf(BizException.class);
+        });
+    }
+
+    private static CreateStaffDiningOrderReq noted(String note) {
+        var plain = walkIn("POSTPAY");
+        return new CreateStaffDiningOrderReq(plain.buyerNo(), plain.cartNo(), plain.version(), plain.quoteNo(),
+                plain.confirmationDigest(), plain.payMode(), plain.partyNo(), plain.tableNo(), note);
+    }
+
     @Test
     void takeawayPrepayAndSessionCartsStillNeedACustomerAndMakeNoParty() {
         tableParty("TABLE-PARTY");

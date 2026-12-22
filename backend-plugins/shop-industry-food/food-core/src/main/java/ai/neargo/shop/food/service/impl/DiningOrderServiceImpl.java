@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.food.entity.FnbReturn;
+import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.spi.DiningOrderPlaced;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
@@ -71,6 +72,7 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Snapshot;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
@@ -392,14 +394,15 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             StoreOperationPolicyResultVO policy,
             FrozenRoutes kitchenRoutes,
             Plan inventoryPlan,
-            String tableNo) {
+            String tableNo,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String note) {
         private Frozen(
                 int schema,
                 DiningPriceFacts facts,
                 QuoteVO quote,
                 StoreOperationPolicyResultVO policy,
                 FrozenRoutes routes) {
-            this(schema, facts, quote, policy, routes, null, null);
+            this(schema, facts, quote, policy, routes, null, null, null);
         }
 
         /** 先付堂食没有预点单，桌号冻结在这里（换库前批次表没有桌号列，TDD-餐饮先付堂食 §2.1）。 */
@@ -409,8 +412,9 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 QuoteVO quote,
                 StoreOperationPolicyResultVO policy,
                 FrozenRoutes routes,
-                String tableNo) {
-            this(schema, facts, quote, policy, routes, null, tableNo);
+                String tableNo,
+                String note) {
+            this(schema, facts, quote, policy, routes, null, tableNo, note);
         }
     }
 
@@ -519,7 +523,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                             "MERCHANT",
                                                             new Frozen(
                                                                     2, evidence, quote, policy,
-                                                                    routes, req.tableNo())));
+                                                                    routes, req.tableNo(), req.note())));
         }
         if (List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return view(batch, null);
         if (FnbReturn.CANCEL_PENDING.equals(batch.getStatus()))
@@ -919,7 +923,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                     quote,
                                                                     policy,
                                                                     routes,
-                                                                    table)));
+                                                                    table,
+                                                                    req.note())));
         }
         if (List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return view(batch, null);
         if (binding(batch) != null) return current(batch, actor(access));
@@ -1291,7 +1296,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                         .orElseThrow(
                                                                 DiningOrderServiceImpl::conflict)
                                                         .revision());
-                                        line.setDisplaySnapshot(json.writeValueAsString(input));
+                                        line.setDisplaySnapshot(OrderLineDisplay.write(json, input,
+                                                frozen.facts().payload().composition().menus(), frozen.note()));
                                         line.setSourceLineRef(input.sourceLineRef());
                                         line.setConfigRevisionNos(
                                                 json.writeValueAsString(
@@ -1425,7 +1431,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                 frozen.policy(),
                                                                 frozen.kitchenRoutes(),
                                                                 result.inventoryPlan(),
-                                                                frozen.tableNo())));
+                                                                frozen.tableNo(),
+                                                                frozen.note())));
                                         batch.setStatus("BOUND");
                                         batch.setUpdatedBy(batch.getOperatorNo());
                                         if (batches.updateById(batch) != 1) throw conflict();
