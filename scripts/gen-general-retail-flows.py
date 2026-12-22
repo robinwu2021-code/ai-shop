@@ -181,7 +181,7 @@ def build(scenes, nodes, feats, objs, trans):
     out = {}
     tsv = ["\t".join(["场景", "步", "谁", "做什么", "节点", "域", "动作", "对象", "接口", "服务方法", "表", "权限码", "现状"])]
     md = ["# 泛零售场景调用链", "",
-          f"> 状态：脚本生成 · 来源文档最后改于 {head}",
+          "> 状态：脚本生成 · 读文档与读代码得来，没有运行过",
           "> 依据：[泛零售功能重整方案](泛零售-重整方案.md) §3.5。本文由 `python3 scripts/gen-general-retail-flows.py` 生成，不要手改。",
           "> 它把[场景清单](../requirements/泛零售-场景清单.md)里每一步挂的节点，换成节点表里写下的接口、服务方法和表。"
           "**落点取自两份领域对象文档，没有另读代码，也没有运行过**；机器可读的一份是 [泛零售-场景调用链.tsv](泛零售-场景调用链.tsv)。", "",
@@ -232,7 +232,7 @@ def build(scenes, nodes, feats, objs, trans):
     attr_only = [n for n, r in nodes.items() if n not in in_trans and "只读" not in r["前置"] + r["结果"] + r["动作"]]
     unused_n = [n for n in nodes if n not in used]
     r = ["# 泛零售对账", "",
-         f"> 状态：脚本生成 · 来源文档最后改于 {head}",
+         "> 状态：脚本生成 · 读文档与读代码得来，没有运行过",
          "> 依据：[泛零售功能重整方案](泛零售-重整方案.md) §4。本文由 `python3 scripts/gen-general-retail-flows.py` 生成，不要手改；"
          "同一套检查可以单独跑：`python3 scripts/check-general-retail.py`。", "",
          "## 1 数字", "",
