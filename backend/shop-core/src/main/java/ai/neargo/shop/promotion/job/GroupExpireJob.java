@@ -5,7 +5,7 @@ import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.job.JobSupport;
-import ai.neargo.shop.promotion.service.GroupService;
+import ai.neargo.shop.promotion.service.GroupSettleService;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,11 +26,11 @@ public class GroupExpireJob implements JobHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GroupExpireJob.class);
 
-    private final GroupService groupService;
+    private final GroupSettleService settleService;
     private final JobSupport jobs;
 
-    public GroupExpireJob(GroupService groupService, JobSupport jobs) {
-        this.groupService = groupService;
+    public GroupExpireJob(GroupSettleService settleService, JobSupport jobs) {
+        this.settleService = settleService;
         this.jobs = jobs;
     }
 
@@ -57,7 +57,7 @@ public class GroupExpireJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        int n = groupService.expireOverdue(System.currentTimeMillis());
+        int n = settleService.expireOverdue(System.currentTimeMillis());
         if (n == 0) {
             return JobResult.ok(null);
         }

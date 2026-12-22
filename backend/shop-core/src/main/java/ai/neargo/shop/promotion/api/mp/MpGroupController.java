@@ -4,7 +4,9 @@ import ai.neargo.shop.promotion.dto.GroupVOs;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupPickupOrderVO;
 import ai.neargo.shop.promotion.dto.GroupVOs.JoinResultVO;
-import ai.neargo.shop.promotion.service.GroupService;
+import ai.neargo.shop.promotion.service.GroupOpenService;
+import ai.neargo.shop.promotion.service.GroupPickupService;
+import ai.neargo.shop.promotion.service.GroupQueryService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,20 +23,25 @@ import java.util.List;
 @Validated
 public class MpGroupController {
 
-    private final GroupService groupService;
+    private final GroupQueryService queryService;
+    private final GroupOpenService openService;
+    private final GroupPickupService pickupService;
 
-    public MpGroupController(GroupService groupService) {
-        this.groupService = groupService;
+    public MpGroupController(GroupQueryService queryService, GroupOpenService openService,
+                             GroupPickupService pickupService) {
+        this.queryService = queryService;
+        this.openService = openService;
+        this.pickupService = pickupService;
     }
 
     @GetMapping("/mp/group-buy")
     public List<GroupBuyVO> groupBuyList() {
-        return groupService.groupBuyList();
+        return queryService.groupBuyList();
     }
 
     @GetMapping("/mp/group-buy/{groupNo}")
     public GroupBuyVO groupBuyDetail(@PathVariable String groupNo) {
-        return groupService.groupBuyDetail(groupNo);
+        return queryService.groupBuyDetail(groupNo);
     }
 
     /**
@@ -43,18 +50,18 @@ public class MpGroupController {
      */
     @GetMapping("/mp/goods/{goodsNo}/group")
     public GroupVOs.GoodsGroupVO goodsGroup(@PathVariable String goodsNo) {
-        return groupService.goodsGroup(goodsNo).orElse(null);
+        return queryService.goodsGroup(goodsNo).orElse(null);
     }
 
     @PostMapping("/mp/group-buy/{groupNo}/join")
     public JoinResultVO join(@PathVariable String groupNo) {
-        return groupService.join(groupNo);
+        return openService.join(groupNo);
     }
 
     /** C 端发起团（C-GB-05）。团购价由商家在商品上配，开团人只是把它开出来 */
     @PostMapping("/mp/group-buy")
     public GroupBuyVO createGroupBuy(@RequestBody CreateGroupBuyReq req) {
-        return groupService.createGroupBuy(new GroupService.CreateGroupBuyCommand(
+        return openService.createGroupBuy(new GroupOpenService.CreateGroupBuyCommand(
                 req.goodsNo(), req.pickupNo(),
                 req.neighbor() == null ? null : req.neighbor().address(),
                 req.neighbor() == null ? null : req.neighbor().timeSlot()));
@@ -63,31 +70,31 @@ public class MpGroupController {
     /** 我的拼团（p12）：我参加过的团，最近在前。要登录 */
     @GetMapping("/mp/group-buy/mine")
     public List<GroupBuyVO> myJoinedGroups() {
-        return groupService.myJoinedGroups();
+        return queryService.myJoinedGroups();
     }
 
     @GetMapping("/mp/group-buy/hosted")
     public List<GroupBuyVO> myHostedGroups() {
-        return groupService.myHostedGroups();
+        return queryService.myHostedGroups();
     }
 
     /** 本团待取订单。作用域限本团，且只有发起人能看（E16） */
     @GetMapping("/mp/group-buy/{groupNo}/orders")
     public List<GroupPickupOrderVO> groupPickupOrders(@PathVariable String groupNo) {
-        return groupService.groupPickupOrders(groupNo);
+        return pickupService.groupPickupOrders(groupNo);
     }
 
     /** 批次签收：整车货到了。必须在逐单核销之前 */
     @PostMapping("/mp/group-buy/{groupNo}/receive")
     public GroupBuyVO confirmGroupBatch(@PathVariable String groupNo) {
-        return groupService.confirmGroupBatch(groupNo);
+        return pickupService.confirmGroupBatch(groupNo);
     }
 
     /** 发起人核销本团某一单 */
     @PostMapping("/mp/group-buy/{groupNo}/verify")
     public GroupPickupOrderVO verifyGroupPickup(@PathVariable String groupNo,
                                                 @RequestBody VerifyReq req) {
-        return groupService.verifyGroupPickup(groupNo, req.code());
+        return pickupService.verifyGroupPickup(groupNo, req.code());
     }
 
     /**

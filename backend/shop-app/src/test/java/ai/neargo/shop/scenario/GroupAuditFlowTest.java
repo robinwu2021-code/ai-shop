@@ -1,6 +1,6 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.promotion.service.GroupService;
+import ai.neargo.shop.promotion.service.GroupOpenService;
 import ai.neargo.shop.promotion.entity.MktGroupBuy;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -54,7 +54,7 @@ class GroupAuditFlowTest {
     @Autowired
     private GroupBuyMapper groupBuyMapper;
     @Autowired
-    private GroupService groupService;
+    private GroupOpenService openService;
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
@@ -211,7 +211,7 @@ class GroupAuditFlowTest {
         setAuditFlag(ops, true);
         try {
             withGroupActivityOn("G0001", () -> {
-                var vo = groupService.createMerchantGroup("M0001", "G0001", null, null);
+                var vo = openService.createMerchantGroup("M0001", "G0001", null, null);
                 assertThat(vo.status())
                         .as("★ 开关开着却直接上线了 —— 审核这一页永远是空的，没人会发现")
                         .isEqualTo(MktGroupBuy.PENDING);
@@ -252,7 +252,7 @@ class GroupAuditFlowTest {
                 List.of(), List.of("G0001")), "TEST");
         fixtureActivities.add(a.activityNo());
         try {
-            var vo = groupService.createMerchantGroup("M0001", "G0001", null, null);
+            var vo = openService.createMerchantGroup("M0001", "G0001", null, null);
             assertThat(vo.groupPrice())
                     .as("★ 成团价要是活动里那个 8 元 —— 读商品的话这里会是商品上的旧价或者根本开不出团")
                     .isEqualTo(800L);
@@ -277,12 +277,12 @@ class GroupAuditFlowTest {
         fixtureActivities.add(a.activityNo());
         try {
             // 先证明这条路本来是通的 —— 不然下面那条断言证明不了是「停掉」起的作用
-            assertThat(groupService.createMerchantGroup("M0001", "G0001", null, null).groupPrice())
+            assertThat(openService.createMerchantGroup("M0001", "G0001", null, null).groupPrice())
                     .as("前提：活动在跑时开得出团")
                     .isEqualTo(900L);
 
             jdbc.update("update pmt_activity set status='PAUSED' where activity_no=?", a.activityNo());
-            assertThatThrownBy(() -> groupService.createMerchantGroup("M0001", "G0001", null, null))
+            assertThatThrownBy(() -> openService.createMerchantGroup("M0001", "G0001", null, null))
                     .as("★ 活动停了还能开团的话，商家点「暂停」之后团照样在开，而界面写着已暂停")
                     .isInstanceOf(BizException.class);
         } finally {

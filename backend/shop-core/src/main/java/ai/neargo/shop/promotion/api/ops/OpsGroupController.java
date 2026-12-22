@@ -5,7 +5,8 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
 import ai.neargo.shop.promotion.dto.OpsGroupVOs;
-import ai.neargo.shop.promotion.service.GroupService;
+import ai.neargo.shop.promotion.service.GroupQueryService;
+import ai.neargo.shop.promotion.service.GroupSettleService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -41,11 +42,14 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class OpsGroupController {
 
-    private final GroupService groupService;
+    private final GroupQueryService queryService;
+    private final GroupSettleService settleService;
     private final AuditLogPort auditLogPort;
 
-    public OpsGroupController(GroupService groupService, AuditLogPort auditLogPort) {
-        this.groupService = groupService;
+    public OpsGroupController(GroupQueryService queryService, GroupSettleService settleService,
+                              AuditLogPort auditLogPort) {
+        this.queryService = queryService;
+        this.settleService = settleService;
         this.auditLogPort = auditLogPort;
     }
 
@@ -56,7 +60,7 @@ public class OpsGroupController {
                                      @RequestParam(defaultValue = "1") long page,
                                      @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(groupService.opsGroups(status), page, size);
+        return PageData.ofAll(queryService.opsGroups(status), page, size);
     }
 
     /** 中止拼团。理由必填 —— 团没了总得给参团的人一个说法。 */
@@ -64,7 +68,7 @@ public class OpsGroupController {
     @PreAuthorize("@perm.can('" + Perms.GROUP_CAMPAIGN_AUDIT + "')")
     public GroupBuyVO abort(@PathVariable String groupNo, @RequestBody AbortReq req) {
         String operator = SecurityUtils.currentUserNo();
-        GroupBuyVO vo = groupService.abortGroup(groupNo, req.reason(), operator);
+        GroupBuyVO vo = settleService.abortGroup(groupNo, req.reason(), operator);
         auditLogPort.record("GROUP_ABORT", groupNo, req.reason());
         return vo;
     }
@@ -82,7 +86,7 @@ public class OpsGroupController {
     public GroupBuyVO audit(@PathVariable String groupNo, @RequestBody AuditReq req) {
         String operator = SecurityUtils.currentUserNo();
         boolean pass = Boolean.TRUE.equals(req.pass());
-        GroupBuyVO vo = groupService.auditGroup(groupNo, pass, req.reason(), operator);
+        GroupBuyVO vo = settleService.auditGroup(groupNo, pass, req.reason(), operator);
         auditLogPort.record("GROUP_AUDIT", groupNo,
                 (pass ? "通过" : "驳回") + (req.reason() == null ? "" : "｜" + req.reason()));
         return vo;
@@ -100,7 +104,7 @@ public class OpsGroupController {
     @PreAuthorize("@perm.can('" + Perms.GROUP_CAMPAIGN_AUDIT + "')")
     public GroupBuyVO setStatus(@PathVariable String groupNo, @RequestBody StatusReq req) {
         String operator = SecurityUtils.currentUserNo();
-        GroupBuyVO vo = groupService.setGroupStatus(groupNo, req.status(), operator);
+        GroupBuyVO vo = settleService.setGroupStatus(groupNo, req.status(), operator);
         auditLogPort.record("GROUP_STATUS", groupNo, String.valueOf(req.status()));
         return vo;
     }

@@ -8,7 +8,7 @@ import ai.neargo.shop.promotion.dto.PeriodVOs.Decision;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodDetailVO;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodVO;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PurchaseLineVO;
-import ai.neargo.shop.promotion.service.GroupService;
+import ai.neargo.shop.promotion.service.GroupQueryService;
 import ai.neargo.shop.promotion.service.MarketingSummaryService;
 import ai.neargo.shop.promotion.service.MarketingSummaryService.SummaryVO;
 import ai.neargo.shop.promotion.service.PeriodService;
@@ -34,14 +34,14 @@ public class BizPeriodController {
 
     private final PeriodService periodService;
     private final MarketingSummaryService summaryService;
-    private final GroupService groupService;
+    private final GroupQueryService queryService;
     private final GroupRequestService requestService;
 
     public BizPeriodController(PeriodService periodService, MarketingSummaryService summaryService,
-                               GroupService groupService, GroupRequestService requestService) {
+                               GroupQueryService queryService, GroupRequestService requestService) {
         this.periodService = periodService;
         this.summaryService = summaryService;
-        this.groupService = groupService;
+        this.queryService = queryService;
         this.requestService = requestService;
     }
 
@@ -50,7 +50,7 @@ public class BizPeriodController {
     @GetMapping("/biz/marketing/summary")
     public SummaryVO summary() {
         String entityNo = BizContext.requireMerchantNo();
-        int groupsShort = (int) groupService.merchantGroups(entityNo).stream()
+        int groupsShort = (int) queryService.merchantGroups(entityNo).stream()
                 .filter(g -> "OPEN".equals(g.status())).count();
         return summaryService.summary(entityNo).withGroups(groupsShort, requestService.quotableCount(entityNo));
     }

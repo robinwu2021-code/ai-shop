@@ -18,7 +18,7 @@ import java.util.Objects;
  * 团有结果了 → 通知全团（TDD-通知与消息推送 §10）。
  *
  * <p><b>为什么单独一个组件</b>：结果有两个来源 —— 成团在 {@code GroupJoinPortImpl}
- * 的原子 UPDATE 之后判定，失败在 {@code GroupServiceImpl#fail}。
+ * 的原子 UPDATE 之后判定，失败在 {@code GroupSettleServiceImpl#fail}。
  * 让 port 反向依赖 service 会绕一圈、还可能成环；把这件事抽出来，两处都只依赖它。
  */
 @Component

@@ -28,7 +28,7 @@ import java.util.List;
  * {@link GroupJoinPort} 的实现。见接口注释。
  *
  * <p>全部绕数据域：参团的是买家会话、付款回调没有会话，而团是公共内容（分享链接要能打开）。
- * 边界靠团号 / 商品号等值条件与方法内的显式校验，与 {@code GroupServiceImpl#scoped} 同一条理由。
+ * 边界靠团号 / 商品号等值条件与方法内的显式校验，与 {@code GroupQueryServiceImpl#scoped} 同一条理由。
  */
 @Component
 public class GroupJoinPortImpl implements GroupJoinPort {
@@ -111,7 +111,7 @@ public class GroupJoinPortImpl implements GroupJoinPort {
      * 买家开团：价、人数、时限一律取这件货在跑的拼团活动（设计 D7）。
      *
      * <p><b>不落成员</b>：发起人付了款才算第一人（{@link #onPaid}）。
-     * 也给 C 端「送到我家」那条开团路径（{@code GroupService#createGroupBuy}）共用 ——
+     * 也给 C 端「送到我家」那条开团路径（{@code GroupOpenService#createGroupBuy}）共用 ——
      * 两条建团路径各算一次价，迟早一条读活动、一条读商品。
      */
     public MktGroupBuy openBuyerGroup(String userNo, String goodsNo, String pickupNo) {
@@ -211,7 +211,7 @@ public class GroupJoinPortImpl implements GroupJoinPort {
      *
      * <p><b>判据是重新读一次状态</b>：成团发生在上面那条原子 UPDATE 的
      * {@code CASE WHEN} 里，这里拿不到「有没有翻」的返回值。
-     * 重复通知由 {@code GroupService} 那边的 {@code notified_at} 挡住 ——
+     * 重复通知由 {@code GroupSettleNotifier} 那边的 {@code notified_at} 挡住 ——
      * 每个后付的人都会走到这里，而只有第一个能把那一列从 NULL 改掉。
      */
     private void notifyIfFormed(String groupNo) {

@@ -1,6 +1,6 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.promotion.service.GroupService;
+import ai.neargo.shop.promotion.service.GroupOpenService;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.ActivityService;
@@ -56,7 +56,7 @@ class GroupOrderFlowTest {
     @Autowired private ObjectMapper json;
     @Autowired private ai.neargo.shop.common.OtpStore otpStore;
     @Autowired private ActivityService activityService;
-    @Autowired private GroupService groupService;
+    @Autowired private GroupOpenService openService;
     @Autowired private JdbcTemplate jdbc;
     /** 会员营销表走会员营销句柄（单库时它就是主库） */
     private JdbcTemplate mm;
@@ -363,7 +363,7 @@ class GroupOrderFlowTest {
     }
 
     private String merchantGroup() {
-        return groupService.createMerchantGroup(ENTITY, GOODS, activityNo, null).groupNo();
+        return openService.createMerchantGroup(ENTITY, GOODS, activityNo, null).groupNo();
     }
 
     /** 加购并下单（参团或开团），不付款。返回支付单号 */

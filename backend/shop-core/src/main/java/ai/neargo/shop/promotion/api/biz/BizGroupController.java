@@ -3,7 +3,9 @@ package ai.neargo.shop.promotion.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
-import ai.neargo.shop.promotion.service.GroupService;
+import ai.neargo.shop.promotion.service.GroupOpenService;
+import ai.neargo.shop.promotion.service.GroupQueryService;
+import ai.neargo.shop.promotion.service.GroupSettleService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -28,10 +30,15 @@ import java.util.Set;
 @Validated
 public class BizGroupController {
 
-    private final GroupService groupService;
+    private final GroupQueryService queryService;
+    private final GroupOpenService openService;
+    private final GroupSettleService settleService;
 
-    public BizGroupController(GroupService groupService) {
-        this.groupService = groupService;
+    public BizGroupController(GroupQueryService queryService, GroupOpenService openService,
+                              GroupSettleService settleService) {
+        this.queryService = queryService;
+        this.openService = openService;
+        this.settleService = settleService;
     }
 
     // ---------------------------------------------------------------- 商家团
@@ -44,7 +51,7 @@ public class BizGroupController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @GetMapping("/biz/groups")
     public List<GroupBuyVO> groups(@RequestParam(required = false) String status) {
-        List<GroupBuyVO> all = groupService.merchantGroups(BizContext.requireMerchantNo());
+        List<GroupBuyVO> all = queryService.merchantGroups(BizContext.requireMerchantNo());
         if (status == null || status.isBlank()) {
             return all;
         }
@@ -58,14 +65,14 @@ public class BizGroupController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @GetMapping("/biz/group/{groupNo}")
     public GroupBuyVO group(@PathVariable String groupNo) {
-        return groupService.merchantGroup(BizContext.requireMerchantNo(), groupNo);
+        return queryService.merchantGroup(BizContext.requireMerchantNo(), groupNo);
     }
 
     /** 散团（s10）：还在拼的团置为已散，已付款的参团单逐张全额退款 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PostMapping("/biz/group/{groupNo}/dissolve")
     public GroupBuyVO dissolve(@PathVariable String groupNo, @RequestBody(required = false) DissolveReq req) {
-        return groupService.dissolve(BizContext.requireMerchantNo(), groupNo,
+        return settleService.dissolve(BizContext.requireMerchantNo(), groupNo,
                 req == null ? null : req.reason());
     }
 
@@ -75,7 +82,7 @@ public class BizGroupController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PostMapping("/biz/groups")
     public GroupBuyVO createGroup(@RequestBody CreateGroupReq req) {
-        return groupService.createMerchantGroup(BizContext.requireMerchantNo(), req.goodsNo(),
+        return openService.createMerchantGroup(BizContext.requireMerchantNo(), req.goodsNo(),
                 req.activityNo(), req.pickupNo());
     }
 

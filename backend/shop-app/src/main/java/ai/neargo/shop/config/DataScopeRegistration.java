@@ -516,7 +516,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
 
         /*
          * 拼团与报价。运营端的全量队列（`/ops/groups`、`/ops/quotes`）此前走的是
-         * `GroupServiceImpl` 里一个**自建的 `scoped()` 包装** —— 它的注释写着
+         * 拼团服务（现 `GroupQueryServiceImpl`）里一个**自建的 `scoped()` 包装** —— 它的注释写着
          * 「团购与求团是公共内容，分享出去的链接要能打开」，那句话对 C 端成立，
          * 但**运营治理页也走同一个包装**，于是 C 端的理由把运营端一起豁免了。
          * 两拨调用方在代码里长得一模一样，这是这一轮见过最难看出来的一种。
