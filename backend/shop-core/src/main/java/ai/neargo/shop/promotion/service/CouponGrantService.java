@@ -2,6 +2,7 @@ package ai.neargo.shop.promotion.service;
 
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /** 把券发到人手上：顾客自领、商家定向发放、平台发给指定的人、活动奖励（会员营销库 {@code ent_grant} / {@code ent_instance}）。 */
@@ -41,6 +42,19 @@ public interface CouponGrantService {
      * @param requestKey 这一份奖励的键。同一个活动、同一个人、同一个键只发一次，重复调用什么都不做
      */
     void reward(String userNo, String couponNo, int count, String activityNo, String requestKey);
+
+    /** 卖出去的次卡：没发过就按下单时那一版发，发过而现在该有的变少了就收回。重复调用结果一样 */
+    void syncSold(SoldCards sold);
+
+    /**
+     * @param lineNo    订单行号；一行只发一次
+     * @param orderedAt 下单时刻（UTC），决定按哪一版发
+     * @param paidAt    付清时刻（UTC），有效期从这里起算
+     * @param owed      现在该有几张：付清了的行数量减去已退；退完、取消的为 0
+     */
+    record SoldCards(String orderNo, String lineNo, String skuNo, String userNo, String entityNo, String storeNo,
+                     LocalDateTime orderedAt, LocalDateTime paidAt, int owed) {
+    }
 
     /** 商家定向发放的记录，新的在前。{@code couponNo} 为空取全部 */
     List<CouponIssueVO> issues(String entityNo, String couponNo);

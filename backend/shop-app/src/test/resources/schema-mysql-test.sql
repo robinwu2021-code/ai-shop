@@ -14849,6 +14849,7 @@ CREATE TABLE IF NOT EXISTS ent_template
     store_no             VARCHAR(64)  NULL,
     issuer_no            VARCHAR(64)  NULL,
     activity_no          VARCHAR(64)  NULL,
+    sale_sku_no          VARCHAR(32)  NULL,
     management_no        VARCHAR(64)  NULL,
     brand_no             VARCHAR(64)  NULL,
     cost_rule_version_no VARCHAR(64)  NULL,

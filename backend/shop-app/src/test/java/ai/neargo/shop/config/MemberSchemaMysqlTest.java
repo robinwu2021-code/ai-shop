@@ -17,7 +17,7 @@ class MemberSchemaMysqlTest {
 
     /** V1 之后的增量会改到的表；存量库里它们是 V1 的结构。 */
     static final List<String> TOUCHED_TABLES = List.of(
-            "mbr_member", "mbr_tag", "mbr_favorite", "ent_instance", "mkt_attribution", "pmt_invite");
+            "mbr_member", "mbr_tag", "mbr_favorite", "ent_instance", "ent_template", "mkt_attribution", "pmt_invite");
 
     @Test
     void emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined() {

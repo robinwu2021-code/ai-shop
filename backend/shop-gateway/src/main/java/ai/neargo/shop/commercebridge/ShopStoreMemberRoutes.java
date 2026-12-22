@@ -213,6 +213,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/coupon-issues"),
             HostRoute.of("GET", "/biz/coupon/usage/list"),
             HostRoute.of("GET,POST", "/biz/coupon-redeem(?:/.*)?"),
+            HostRoute.of("GET", "/biz/times-card/(?:list|get)"),
+            HostRoute.of("POST", "/biz/times-card/(?:create|update|status/update|usage/cancel)"),
             HostRoute.of("GET,POST", "/biz/points/store-[a-z-]+(?:/[a-z-]+)?"),
             // 团购 / 接龙 / 报价、账期
             HostRoute.of("GET,POST", "/biz/(?:groups|group|group-request|quote|period)(?:/.*)?"),

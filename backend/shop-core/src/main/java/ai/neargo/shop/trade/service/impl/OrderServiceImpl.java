@@ -31,6 +31,7 @@ import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.GroupJoinPort.GroupQuote;
+import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.pay.PayOrderNumbers;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
@@ -328,6 +329,14 @@ public class OrderServiceImpl implements OrderService {
     @Autowired
     public void setCardProductSales(CardProductSalePort cardProductSales) {
         this.cardProductSales = cardProductSales;
+    }
+
+    private TimesCardSalePort timesCards;
+
+    /** 切片测试里没有它，次卡按普通商品卖 */
+    @Autowired(required = false)
+    public void setTimesCards(TimesCardSalePort timesCards) {
+        this.timesCards = timesCards;
     }
 
     private EntitlementOrderUseService entitlementOrderUses;
@@ -3559,6 +3568,10 @@ public class OrderServiceImpl implements OrderService {
             if ("CARD".equals(line.snapshot.categoryType())) {
                 if (cardProductSales == null) throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
                 cardProductSales.requirePurchasable(line.snapshot.merchantNo(), line.snapshot.goodsNo(), line.skuNo());
+                if (timesCards != null) {
+                    // 线上下单一定有买家
+                    timesCards.requireSellable(line.snapshot.merchantNo(), List.of(line.skuNo()), true);
+                }
             }
         }
         /*

@@ -630,6 +630,21 @@ public enum ErrorCode {
     /** 平台活动报名还没开放：平台出的那份优惠接进结算单之前，商家报了名就要白垫钱 */
     ENROLLMENT_NOT_OPEN(40036, "err.marketing.enrollment_not_open"),
 
+    /** 要退的次卡已经用过。不能自动折算，先撤销扣次，或由商家按金额退 */
+    TIMES_CARD_USED(40037, "err.marketing.times_card_used"),
+    /** 这张次卡不能用在这个项目上，或限了不止一个项目而没说用在哪个上 */
+    TIMES_CARD_GOODS_MISMATCH(40038, "err.marketing.times_card_goods_mismatch"),
+    /** 次卡已停售或已过售卖期 */
+    TIMES_CARD_NOT_ON_SALE(40039, "err.marketing.times_card_not_on_sale"),
+    /** 次卡要发给具体的人：柜台卖次卡必须先选会员 */
+    TIMES_CARD_BUYER_REQUIRED(40043, "err.marketing.times_card_buyer_required"),
+    /** 券或次卡限定了门店，不含这一家 */
+    COUPON_STORE_MISMATCH(40044, "err.marketing.coupon_store_mismatch"),
+    /** 这个规格已经在卖另一种次卡 */
+    TIMES_CARD_SKU_TAKEN(40045, "err.marketing.times_card_sku_taken"),
+    /** 要卖的规格不存在、不是自己的，或所属商品不是次卡类型 */
+    TIMES_CARD_SKU_INVALID(40046, "err.marketing.times_card_sku_invalid"),
+
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
     MEMBER_CODE_INVALID(40041, "err.member.code_invalid"),

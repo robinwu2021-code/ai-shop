@@ -648,6 +648,7 @@ CREATE TABLE `ent_template` (
   `store_no` varchar(32) DEFAULT NULL COMMENT '储值卡：所属门店方案；空 = 主体通用',
   `issuer_no` varchar(64) DEFAULT NULL COMMENT '发行方号（sv_issuer）：储值卡、连锁券',
   `activity_no` varchar(32) DEFAULT NULL COMMENT '储值卡：由储值活动档位产生时的活动号',
+  `sale_sku_no` varchar(32) DEFAULT NULL COMMENT '次卡：卖它的规格号，付清后按它发卡；其余类别为空',
   `management_no` varchar(32) DEFAULT NULL COMMENT '连锁券：商户集团号（mch_group）',
   `brand_no` varchar(32) DEFAULT NULL COMMENT '品牌券：品牌号',
   `cost_rule_version_no` varchar(32) DEFAULT NULL COMMENT '品牌券：采用的成本分摊规则版本号',
@@ -691,6 +692,7 @@ CREATE TABLE `ent_template` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_ent_templates` (`tenant_no`, `entity_no`, `kind`, `status`, `id`),
+  KEY `ix_template_sale_sku` (`tenant_no`, `sale_sku_no`),
   UNIQUE KEY `uk_template` (`tenant_no`, `template_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='卡券模板：券、次卡、储值卡，每行一版，带面额、门槛、有效期；发出的券按当时那一版执行';
 
@@ -835,7 +837,7 @@ CREATE TABLE `ent_ledger` (
   `entry_no` varchar(32) NOT NULL COMMENT '流水号（原储值凭证号并入此列）',
   `instance_no` varchar(32) DEFAULT NULL COMMENT '卡券实例号（储值为批次实例）',
   `asset_seq` bigint DEFAULT NULL COMMENT '该卡券上的有序记账序号',
-  `biz_type` varchar(24) DEFAULT NULL COMMENT '业务类型：GRANT 发放 / RECHARGE 充值入账 / HOLD 预占 / USE 核销 / CONSUME 储值消费 / RELEASE 释放 / REVERSE 回补 / EXPIRE 过期 / FREEZE 冻结',
+  `biz_type` varchar(24) DEFAULT NULL COMMENT '业务类型：GRANT 发放 / RECHARGE 充值入账 / HOLD 预占 / USE 核销 / CONSUME 储值消费 / RELEASE 释放 / REVERSE 回补 / REVOKE 收回 / EXPIRE 过期 / FREEZE 冻结',
   `biz_no` varchar(32) DEFAULT NULL COMMENT '来源业务单号：发放号、使用意图号、回补号',
   `units_delta` int DEFAULT NULL COMMENT '次数变化',
   `reserved_delta` int DEFAULT NULL COMMENT '冻结次数变化',

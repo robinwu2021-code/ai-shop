@@ -18,9 +18,13 @@ public interface EntInstanceMapper extends MemberMarketingTableMapper<EntInstanc
             + "AND g.source_no = #{source} AND i.deleted = 0 LIMIT 1")
     EntInstance claimed(@Param("tenant") String tenant, @Param("user") String user, @Param("source") String source);
 
+    @Select("SELECT * FROM ent_instance WHERE tenant_no = #{tenant} AND grant_no = #{grant} AND deleted = 0 "
+            + "ORDER BY id FOR UPDATE")
+    List<EntInstance> lockGranted(@Param("tenant") String tenant, @Param("grant") String grant);
+
     /** 该在 {@code days} 这一档提醒的券：能用、在 [from, to) 到期、没提醒过这一档或更近的一档、没被别的批次占着 */
     String REMINDER_DUE = " tenant_no = #{tenant} AND status = '" + EntInstance.ACTIVE + "' AND kind IN ('"
-            + EntTemplate.ORDER_COUPON + "', '" + EntTemplate.STORE_EXCHANGE + "') "
+            + EntTemplate.ORDER_COUPON + "', '" + EntTemplate.STORE_EXCHANGE + "', '" + EntTemplate.PAID_CARD + "') "
             + "AND remaining_units > reserved_units AND effective_from <= #{now} "
             + "AND effective_until >= #{from} AND effective_until < #{to} "
             + "AND expiry_remind_batch IS NULL AND (expiry_reminded_days IS NULL OR expiry_reminded_days > #{days}) "
