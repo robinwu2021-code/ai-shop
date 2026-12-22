@@ -6,7 +6,10 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 规格维度与规格值的取值与规则（商家自建规格，重构方案 S1）。 */
+/**
+ * 规格维度与规格值的取值与规则（商家自建规格，重构方案 S1）。
+ * 状态是 {@code prd_spec_dim.status}（启用 / 归档）与 {@code prd_spec_value.status}（启用 / 归档 / 已合并）。
+ */
 public final class SpecDimRules {
 
     public static final String PLATFORM = "PLATFORM";

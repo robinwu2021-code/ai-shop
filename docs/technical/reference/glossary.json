@@ -42807,6 +42807,20 @@
         "module": "shop-core"
       },
       {
+        "host": "CategoryStates",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "启用",
+        "module": "shop-core"
+      },
+      {
+        "host": "CategoryStates",
+        "name": "ARCHIVED",
+        "value": "ARCHIVED",
+        "zh": "已归档（运营停用）",
+        "module": "shop-core"
+      },
+      {
         "host": "CategoryTemplates",
         "name": "TEMPLATE_STANDARD",
         "value": "STANDARD",
@@ -42943,7 +42957,7 @@
         "host": "GoodsKinds",
         "name": "DRAFT",
         "value": "DRAFT",
-        "zh": "审核状态：草稿（不进待审队列，上不了架）/ 待审 / 已过审",
+        "zh": "审核状态：草稿（不进待审队列，上不了架）/ 待审 / 已过审 / 已驳回",
         "module": "shop-core"
       },
       {
@@ -42958,6 +42972,55 @@
         "name": "APPROVED",
         "value": "APPROVED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "REJECTED",
+        "value": "REJECTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "ON_SALE",
+        "value": "ON_SALE",
+        "zh": "在售",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "OFF_SALE",
+        "value": "OFF_SALE",
+        "zh": "已下架",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "待审",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "REJECTED",
+        "value": "REJECTED",
+        "zh": "已驳回",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "DRAFT",
+        "value": "DRAFT",
+        "zh": "草稿",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "OUT_OF_STOCK",
+        "value": "OUT_OF_STOCK",
+        "zh": "只作筛选入参：缺货，所有 SKU 的默认可售量都为 0 的商品",
         "module": "shop-core"
       },
       {
@@ -43213,6 +43276,20 @@
         "module": "shop-core"
       },
       {
+        "host": "StandardGoodsStates",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "可引用",
+        "module": "shop-core"
+      },
+      {
+        "host": "StandardGoodsStates",
+        "name": "ARCHIVED",
+        "value": "ARCHIVED",
+        "zh": "已归档",
+        "module": "shop-core"
+      },
+      {
         "host": "StockLockStates",
         "name": "LOCKED",
         "value": "LOCKED",
@@ -43238,6 +43315,13 @@
         "name": "ALLOCATED",
         "value": "ALLOCATED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoreCatalogStages",
+        "name": "PUBLISHED",
+        "value": "PUBLISHED",
+        "zh": "已发布",
         "module": "shop-core"
       },
       {

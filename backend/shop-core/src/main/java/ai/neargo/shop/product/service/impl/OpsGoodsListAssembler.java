@@ -4,6 +4,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.product.assembler.GoodsDetailAssembler;
 import ai.neargo.shop.product.dto.OpsCategoryVO;
 import ai.neargo.shop.product.dto.OpsGoodsListVO;
+import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.policy.GoodsViewStatuses;
 import ai.neargo.shop.product.service.CategoryService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
@@ -101,8 +103,9 @@ public class OpsGoodsListAssembler {
     private static String status(PrdGoods g) {
         String audit = g.getAuditStatus() == null ? "" : g.getAuditStatus();
         return switch (audit) {
-            case "DRAFT", "AUDITING", "REJECTED" -> audit;
-            default -> Integer.valueOf(1).equals(g.getOnSale()) ? "ON_SALE" : "OFF_SALE";
+            case GoodsKinds.DRAFT, GoodsKinds.AUDITING, GoodsKinds.REJECTED -> audit;
+            default -> Integer.valueOf(1).equals(g.getOnSale())
+                    ? GoodsViewStatuses.ON_SALE : GoodsViewStatuses.OFF_SALE;
         };
     }
 }

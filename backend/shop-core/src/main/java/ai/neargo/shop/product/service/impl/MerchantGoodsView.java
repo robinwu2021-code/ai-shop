@@ -3,6 +3,9 @@ package ai.neargo.shop.product.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.product.assembler.GoodsDetailAssembler;
 import ai.neargo.shop.product.dto.GoodsVO;
+import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.policy.GoodsViewStatuses;
+import ai.neargo.shop.product.policy.RevisionStates;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdGoodsRevision;
@@ -26,8 +29,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class MerchantGoodsView {
 
-    /** 商品修订里仍算「草稿」的两个状态 */
-    static final List<String> DRAFT_STATES = List.of("EDITING", "SUBMITTED");
     /** 门店上下架行：catalog_version_no 为空串的那一层（餐饮菜单条目不在这一层） */
     private static final String STORE_LEVEL = "";
 
@@ -105,7 +106,7 @@ public class MerchantGoodsView {
                         .stream().collect(Collectors.groupingBy(PrdCatalogItem::getGoodsNo)),
                 scoped(() -> revisions.selectList(Wrappers.<PrdGoodsRevision>lambdaQuery()
                         .in(PrdGoodsRevision::getGoodsNo, goodsNos)
-                        .in(PrdGoodsRevision::getStatus, DRAFT_STATES)))
+                        .in(PrdGoodsRevision::getStatus, RevisionStates.DRAFT_STATES)))
                         .stream().map(PrdGoodsRevision::getGoodsNo).collect(Collectors.toSet()),
                 services.isEmpty() ? Set.of() : scoped(() -> serviceDefinitions.selectList(
                         Wrappers.<PrdServiceDefinition>lambdaQuery()
@@ -116,18 +117,18 @@ public class MerchantGoodsView {
     /** 最新一版仍在编辑或已提交待审的修订；没有返回 null */
     public PrdGoodsRevision draft(String goodsNo) {
         return scoped(() -> revisions.selectOne(Wrappers.<PrdGoodsRevision>lambdaQuery()
-                .eq(PrdGoodsRevision::getGoodsNo, goodsNo).in(PrdGoodsRevision::getStatus, DRAFT_STATES)
+                .eq(PrdGoodsRevision::getGoodsNo, goodsNo).in(PrdGoodsRevision::getStatus, RevisionStates.DRAFT_STATES)
                 .orderByDesc(PrdGoodsRevision::getRevisionNo).last("limit 1")));
     }
 
     /** 审核态优先；过审后按本店上下架：有门店行且有当前门店时看本店那一行，否则跟随主体级 */
     private static String status(PrdGoods g, String storeNo, List<PrdCatalogItem> here) {
         return switch (g.getAuditStatus() == null ? "" : g.getAuditStatus()) {
-            case "DRAFT" -> "DRAFT";
-            case "AUDITING" -> "PENDING";
-            case "REJECTED" -> "REJECTED";
+            case GoodsKinds.DRAFT -> GoodsViewStatuses.DRAFT;
+            case GoodsKinds.AUDITING -> GoodsViewStatuses.PENDING;
+            case GoodsKinds.REJECTED -> GoodsViewStatuses.REJECTED;
             default -> Integer.valueOf(1).equals(g.getOnSale()) && (here.isEmpty() || blank(storeNo) || onHere(here, storeNo))
-                    ? "ON_SALE" : "OFF_SALE";
+                    ? GoodsViewStatuses.ON_SALE : GoodsViewStatuses.OFF_SALE;
         };
     }
 

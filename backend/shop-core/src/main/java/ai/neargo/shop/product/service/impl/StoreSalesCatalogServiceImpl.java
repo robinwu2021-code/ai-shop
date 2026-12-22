@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.PlatformWritePrerequisites;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.product.policy.StoreCatalogStages;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.store.entity.PrdStoreCatalog;
 import ai.neargo.shop.product.service.StoreSalesCatalogService;
@@ -47,8 +48,6 @@ import javax.sql.DataSource;
  */
 @Service
 public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
-    private static final String STAGE_PUBLISHED = "PUBLISHED";
-
     private final ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper catalogs;
     /** 按版本号加锁读最新一版，见 {@link ai.neargo.shop.product.mapper.StoreCatalogSqlMapper} */
     private ai.neargo.shop.product.mapper.StoreCatalogSqlMapper catalogSql;
@@ -156,7 +155,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
         // 首发用门店号作目录号：两个人同时首发撞 (entity, catalog_no, version_no) 唯一键，只留一份目录
         version.setCatalogNo(head == null ? store : head.getCatalogNo());
         version.setCatalogVersionNo(BizKey.next("PCV"));
-        version.setStage(STAGE_PUBLISHED);
+        version.setStage(StoreCatalogStages.PUBLISHED);
         version.setVersionNo(Math.toIntExact(Math.addExact(current, 1L)));
         version.setPublishedAt(LocalDateTime.now(ZoneOffset.UTC));
         version.setEffectiveAt(request.validFrom().toLocalDateTime());

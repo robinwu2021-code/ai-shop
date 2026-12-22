@@ -28,6 +28,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/cash-shift/(?:current|get|list)"),
             HostRoute.of("POST", "/biz/(?:cash-entry|cash-count|day-close)/create"),
             HostRoute.of("GET", "/biz/(?:cash-entry/list|day-close/get|day-close/list)"),
+            // 门店端实时通知建连与回执（TDD-实时通知模块SSE §2.10）：门店取 X-Store-No，权限码 biz:receive 由控制器判
+            HostRoute.of("POST", "/biz/realtime/(?:stream|ack)"),
             // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
             HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
             HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),
@@ -71,6 +73,9 @@ final class ShopStoreMemberRoutes {
             // 员工号、角色码在请求体（09-API设计 §0.6）；带编号的旧路径留给 pocket，切换后删除（10-pocket接口对照表）
             HostRoute.of("GET,POST", "/biz/staff(?:/logs|/status|/store|/[A-Za-z0-9_-]{1,64}/(?:status|store))?"),
             HostRoute.of("POST", "/biz/staff/(?:password-target|temp-password)"),
+            // 加员工的建议编号、补手机号 / Email、改登录方式（19 号方案 A9 / A13、09 §6）。staff/login 是「改员工的登录方式」，
+            // 不是登录前接口；仅主体属主等限制由控制器与接口动作表判
+            HostRoute.of("POST", "/biz/staff/(?:next-employee-code|contact|login)"),
             HostRoute.of("GET,POST", "/biz/(?:roles|role-perms)"),
             HostRoute.of("GET", "/biz/(?:role-templates|role-template/diff)"),
             HostRoute.of("POST", "/biz/role-template/(?:adopt|apply)"),
@@ -132,6 +137,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/store-orders/" + ID),
             HostRoute.of("PUT", "/biz/store-orders/" + ID + "/invoice-data"),
             HostRoute.of("POST", "/biz/store-orders/" + ID + "/cancel"),
+            // 收银机断网单补录（TDD-手持收银机离线同步）：与建单同一权限码 biz:order:create，由控制器判
+            HostRoute.of("POST", "/biz/store-orders/offline-import"),
             // 柜台服务端算价（TDD-零售柜台服务端算价）：试算、看报价、带报价号建单；权限码 biz:order:create 由控制器判
             HostRoute.of("POST", "/biz/store-order/quote/create"),
             HostRoute.of("GET", "/biz/store-order/quote/get"),

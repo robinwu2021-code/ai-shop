@@ -32,6 +32,9 @@ class StoreAdmissionRoutesTest {
         }
         assertThat(StoreAdmissionRoutes.describe("GET", "/biz/register/hold-payments")).startsWith("DENY");
         assertThat(StoreAdmissionRoutes.describe("GET", "/biz/stores/{storeNo}/features")).isNotBlank();
+        // 实时通知：Pocket 现在只调建连，回执不在 PocketRoutesAdmissionTest 的清单里，在这里盯住
+        assertThat(StoreAdmissionRoutes.describe("POST", "/biz/realtime/stream")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("POST", "/biz/realtime/ack")).doesNotStartWith("DENY");
     }
 
     @Test

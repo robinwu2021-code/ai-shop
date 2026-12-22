@@ -15,6 +15,7 @@ import ai.neargo.shop.product.dto.FrequentItemVO;
 import ai.neargo.shop.product.dto.RebuyResultVO;
 import ai.neargo.shop.product.dto.ReorderResultVO;
 import ai.neargo.shop.product.dto.StoreHomeVO;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -89,7 +90,8 @@ public class StoreServiceImpl implements StoreService {
          * 这是需求 B-11.12.4「停用的门店 C 端不可见」一直没兑现的那半边。
          */
         boolean closed = frontOpt
-                .map(f -> f.status() != null && !f.status().isBlank() && !"ACTIVE".equals(f.status()))
+                .map(f -> f.status() != null && !f.status().isBlank()
+                        && !StoreDirectoryPort.STORE_ACTIVE.equals(f.status()))
                 .orElse(false);
 
         return new StoreHomeVO(
