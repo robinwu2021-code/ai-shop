@@ -627,6 +627,8 @@ public enum ErrorCode {
      * 两个运营同时点通过，后到的那个在这里被拒，而不是事后发现预算超了
      */
     ENROLLMENT_OVER_BUDGET(40032, "err.marketing.enrollment_over_budget"),
+    /** 平台活动报名还没开放：平台出的那份优惠接进结算单之前，商家报了名就要白垫钱 */
+    ENROLLMENT_NOT_OPEN(40036, "err.marketing.enrollment_not_open"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),

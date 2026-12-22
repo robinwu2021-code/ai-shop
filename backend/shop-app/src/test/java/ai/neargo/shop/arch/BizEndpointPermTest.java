@@ -694,6 +694,8 @@ class BizEndpointPermTest {
                     put("/biz/platform-activity/{activityNo}", BizPerms.CAMPAIGN);
                     put("/biz/platform-activity/{activityNo}/enrollment", BizPerms.CAMPAIGN);
                     put("/biz/platform-activity/{activityNo}/withdraw", BizPerms.CAMPAIGN);
+                    // 平台补贴明细是结算的一部分，看钱用财务权限
+                    put("/biz/platform-subsidy/list", BizPerms.FINANCE);
                     put("/biz/group/{groupNo}/dissolve", BizPerms.CAMPAIGN);
                     put("/biz/group-request/pool", BizPerms.CAMPAIGN);
                     put("/biz/group-request/{requestNo}/quote", BizPerms.CAMPAIGN);

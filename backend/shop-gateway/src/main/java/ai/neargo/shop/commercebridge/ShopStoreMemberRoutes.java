@@ -219,6 +219,7 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST", "/biz/(?:activity-presets|activity-conflicts|marketing-summary|marketing/summary)"),
             // —— App 第三批（2026-11-19 清点：准入表里关着、而商户 App 在调用的入口，docs/api/B端门店准入-补登记建议.md 第一组）——
             // 结算、发票、保证金与欠款（「我的 › 结算」；权限码 biz:finance 由控制器判）
+            HostRoute.of("GET", "/biz/platform-subsidy/list"),
             HostRoute.of("GET", "/biz/settle/(?:batch|bills|daily-flow|income|invoice-pending|invoice-title|invoices|rate-card|statement)"),
             HostRoute.of("POST", "/biz/settle/invoices"),
             HostRoute.of("GET", "/biz/(?:deposit|deposit/txns|merchant/debt)"),

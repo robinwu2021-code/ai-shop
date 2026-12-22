@@ -629,6 +629,13 @@ shop:
   settle:
     # 冻结窗口天数（TDD-账期推进与放款记录 §2.1 A）。freeze_expire_at = 本批最早成交 + 它
     freeze-days: ${SHOP_SETTLE_FREEZE_DAYS:7}
+  promotion:
+    # 商家报名平台活动。平台出的那份优惠接进结算单之前不开放（TDD-平台补贴随结算单补给商家）
+    platform-enrollment:
+      enabled: ${SHOP_PLATFORM_ENROLLMENT_ENABLED:false}
+    # 把平台补贴明细送给支付服务进结算单；支付服务那一项上线、对过账之后才打开
+    platform-subsidy-settlement:
+      enabled: ${SHOP_PLATFORM_SUBSIDY_SETTLEMENT_ENABLED:false}
   job:
     outbox:
       # 5 秒一轮：它投的是站内信，用户在等。见 OutboxDispatchJob 的类注释

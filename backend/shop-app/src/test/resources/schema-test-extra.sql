@@ -505,3 +505,33 @@ ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAI
 ALTER TABLE ord_store_order MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';
 ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL;
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL;
+-- 会员营销库 V20：平台补贴明细（平台迁移里没有，只在 db/n_member）
+CREATE TABLE IF NOT EXISTS pmt_platform_subsidy (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  entry_no varchar(64) NOT NULL,
+  entry_kind varchar(16) NOT NULL,
+  store_order_no varchar(64) NOT NULL,
+  pay_group_no varchar(64) DEFAULT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  source_type varchar(16) NOT NULL,
+  source_no varchar(32) NOT NULL DEFAULT '',
+  seq_no int NOT NULL,
+  title varchar(100) DEFAULT NULL,
+  refund_no varchar(64) DEFAULT NULL,
+  subsidy_amount bigint NOT NULL,
+  currency varchar(8) DEFAULT NULL,
+  occurred_at datetime(3) NOT NULL,
+  status varchar(10) NOT NULL,
+  sent_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_subsidy_entry UNIQUE (tenant_no, entry_no),
+  CONSTRAINT uk_subsidy_order_source UNIQUE (tenant_no, store_order_no, source_type, source_no, seq_no)
+);

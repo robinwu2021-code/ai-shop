@@ -14,6 +14,10 @@ public class PromotionFeatureProperties {
     private final Presets presets = new Presets();
     private final Toggle activity = new Toggle();
     private final DraftScope draftScope = new DraftScope();
+    /** 商家能不能报名平台活动；平台出的那份接进结算单之前不开放 */
+    private final Toggle platformEnrollment = new Toggle();
+    /** 要不要把平台补贴明细送给支付服务；关着时明细照记，钱不动 */
+    private final Toggle platformSubsidySettlement = new Toggle();
 
     @Getter
     @Setter
