@@ -780,6 +780,7 @@ CREATE TABLE `ent_grant` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_grant_recovery` (`tenant_no`, `status`, `updated_at`),
+  KEY `ix_grant_source` (`tenant_no`, `source_type`, `source_no`),
   UNIQUE KEY `uk_grant` (`tenant_no`, `grant_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发放记录：发给了谁、因为什么';
 
