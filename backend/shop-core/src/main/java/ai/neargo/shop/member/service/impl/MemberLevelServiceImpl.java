@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrMemberSource;
 import ai.neargo.shop.member.entity.MbrMemberStore;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
@@ -124,7 +125,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
     }
 
     private List<String> entities() {
-        return memberMapper.selectObjs(new QueryWrapper<MbrMember>().select("DISTINCT entity_no"))
+        return memberMapper.selectObjs(MemberRows.entityNos())
                 .stream().filter(Objects::nonNull).map(String::valueOf).toList();
     }
 
@@ -139,8 +140,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
         int newlySleeping = 0;
         long cursor = 0;
         while (true) {
-            List<MbrMember> page = memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
-                    .eq(MbrMember::getEntityNo, entityNo)
+            List<MbrMember> page = memberMapper.selectList(MemberRows.ofEntity(entityNo)
                     .gt(MbrMember::getId, cursor)
                     .orderByAsc(MbrMember::getId)
                     .last("limit " + PAGE));

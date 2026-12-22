@@ -2,6 +2,7 @@ package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper;
@@ -113,7 +114,7 @@ public class ReachAttribution {
     }
 
     private boolean isBuyer(String memberNo, String userNo) {
-        MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
+        MbrMember m = memberMapper.selectOne(MemberRows.everyScope()
                 .eq(MbrMember::getMemberNo, memberNo));
         if (m == null || m.getPersonNo() == null) {
             return false;

@@ -196,6 +196,26 @@ public final class BookingMappers {
                 @Param("resource") String resource, @Param("from") LocalDateTime from,
                 @Param("quantity") int quantity);
 
+        /** {@code since} 之后各格已约份数（预留与确认）的最大值；没有为 0。 */
+        @Select("""
+                SELECT COALESCE(MAX(held_qty+confirmed_qty),0) FROM rsv_resource_bucket
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND end_at>#{since}
+                  AND deleted=0
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        int peakReserved(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("since") LocalDateTime since);
+
+        /** 资源改容量时，{@code since} 之后已建的格子一起改：引擎要求两者相等。 */
+        @Update("""
+                UPDATE rsv_resource_bucket SET capacity=#{capacity},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND end_at>#{since}
+                  AND deleted=0
+                """)
+        int resize(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("capacity") int capacity,
+                @Param("since") LocalDateTime since);
+
         /** 释放：计数必须等于桶内同状态未释放单元的合计才扣（平台同款自证）；使用中的占用里没开始的项目仍是确认单元。 */
         @Update("""
                 <script>
@@ -342,6 +362,18 @@ public final class BookingMappers {
         List<RsvBookingUnit> selectByHold(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store, @Param("hold") String hold);
 
+        /** 本店未完成的预约在这个资源上占着的格子（开始时刻，升序去重）。 */
+        @Select("""
+                SELECT DISTINCT start_at FROM rsv_booking_unit
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND resource_no=#{resource}
+                  AND status IN ('HELD','CONFIRMED') AND end_at>#{since} AND deleted=0
+                ORDER BY start_at
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<LocalDateTime> liveSlots(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("resource") String resource,
+                @Param("since") LocalDateTime since);
+
         @Insert("""
                 INSERT INTO rsv_booking_unit (tenant_no,entity_no,store_no,resource_no,bucket_no,hold_no,
                      unit_no,start_at,end_at,qty,status,source_line_ref)
@@ -415,6 +447,16 @@ public final class BookingMappers {
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
         List<RsvBookingSegment> lockByOccupation(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("hold") String hold);
+
+        /** 此刻还开着的使用段份数合计。 */
+        @Select("""
+                SELECT COALESCE(SUM(qty),0) FROM rsv_booking_segment
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource}
+                  AND actual_end_at IS NULL AND deleted=0
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        int openQuantity(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource);
 
         @Insert("""
                 INSERT INTO rsv_booking_segment (tenant_no,entity_no,occupation_no,segment_no,

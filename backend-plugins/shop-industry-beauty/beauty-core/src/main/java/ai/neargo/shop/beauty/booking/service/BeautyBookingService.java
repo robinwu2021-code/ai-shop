@@ -51,7 +51,7 @@ import tools.jackson.databind.ObjectMapper;
  * 行业库上的资源预约引擎（平台 {@code RsvCreateOrConfirm}、{@code RsvHoldRelease}、{@code RsvResourceCapacityRead}
  * 及读端口的移植，去掉了回执、许可与库名前缀）。
  *
- * <p><b>写操作</b>（reserve/confirm/replace/release/releaseItem/expire/start/end/finish）要求调用方已在 {@code INDUSTRY_TX_MANAGER}
+ * <p><b>写操作</b>（reserve/confirm/replace/extend/release/releaseItem/expire/start/end/finish）要求调用方已在 {@code INDUSTRY_TX_MANAGER}
  * 上开着事务，否则抛 {@link IllegalStateException}。锁序固定：先锁占用行，再按资源编号升序锁资源根，容量在锁后、
  * 同一连接上读。所有拒绝都在第一笔写之前返回（改约用「记回旧占用」先试算，通过后才释放旧的），所以
  * {@link Outcome#rejected} 时引擎没写过任何行，调用方可以把拒绝记到修订行后照常提交；调用方若另有理由回滚也无妨。
@@ -65,6 +65,8 @@ import tools.jackson.databind.ObjectMapper;
 public class BeautyBookingService implements BeautyBooking {
     private static final Duration HOLD_TTL = Duration.ofSeconds(900);
     private static final Set<String> STATUS_RELEASABLE = Set.of("HELD", "CONFIRMED");
+    /** 已确认、还没整单结束：可以单独放掉或追加一个项目。 */
+    private static final Set<String> STATUS_WORKING = Set.of("CONFIRMED", "IN_USE");
 
     private final BookingTables tables;
     private final RsvPlatformJoin platform;
@@ -163,6 +165,23 @@ public class BeautyBookingService implements BeautyBooking {
     }
 
     @Override
+    public Outcome extend(Scope scope, Source source, Target target, String addedPlan) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            var added = ResourcePlanCodec.decode(addedPlan);
+            rejectPast(added, clock.instant());
+            var hold = lockTarget(scope, source, target.holdNo());
+            if (!STATUS_WORKING.contains(hold.getStatus()) || !current(hold)) {
+                throw unavailable();
+            }
+            requireVersion(hold, target);
+            var facts = lockRoots(scope, Set.of(), resourcesOf(added), true);
+            insertUnits(scope, facts, admit(scope, added, facts, null, true), hold.getHoldNo(), "CONFIRMED");
+            return success(scope, hold.getHoldNo());
+        });
+    }
+
+    @Override
     public Outcome release(Scope scope, Source source, Target target, String reason) {
         return write(scope, source, () -> {
             requireTarget(target);
@@ -186,7 +205,7 @@ public class BeautyBookingService implements BeautyBooking {
             requireTarget(target);
             text(itemNo, 32);
             var hold = lockTarget(scope, source, target.holdNo());
-            if (!Set.of("CONFIRMED", "IN_USE").contains(hold.getStatus()) || !current(hold)) {
+            if (!STATUS_WORKING.contains(hold.getStatus()) || !current(hold)) {
                 throw unavailable();
             }
             requireVersion(hold, target);
@@ -600,6 +619,11 @@ public class BeautyBookingService implements BeautyBooking {
             }
             throw duplicate;
         }
+        insertUnits(scope, facts, plan, holdNo, status);
+    }
+
+    /** 计划计入时段桶并逐条写占用单元；{@code status} 是 HELD 或 CONFIRMED。 */
+    private void insertUnits(Scope scope, Map<String, Fact> facts, Plan plan, String holdNo, String status) {
         Map<Slot, String> bucketNos = new HashMap<>();
         boolean held = "HELD".equals(status);
         for (var demand : plan.buckets()) {

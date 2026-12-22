@@ -1,9 +1,11 @@
 package ai.neargo.shop.beauty.scenario;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -16,13 +18,21 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.api.biz.BizAppointmentController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
 import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
+import ai.neargo.shop.beauty.api.biz.BizStoreResourceController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderController;
+import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
+import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
+import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
+import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
+import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
+import ai.neargo.shop.beauty.service.StoreResourceService;
+import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
@@ -34,6 +44,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
@@ -46,6 +58,8 @@ class BeautyNoIdPathTest {
     private final ServiceOperationQueryService operationReads = mock(ServiceOperationQueryService.class);
     private final ServiceOperationRecoveryService recoveries = mock(ServiceOperationRecoveryService.class);
     private final ServiceSubmissionService submissions = mock(ServiceSubmissionService.class);
+    private final WorkOrderItemService items = mock(WorkOrderItemService.class);
+    private final StoreResourceService resources = mock(StoreResourceService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -59,10 +73,16 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("recoveries", recoveries);
         beans.registerSingleton("submissions", submissions);
         beans.registerSingleton("directory", directory);
+        beans.registerSingleton("items", items);
+        beans.registerSingleton("resources", resources);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
+        var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
+        ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
+                beans.getBeanProvider(WorkOrderItemService.class));
         mvc = MockMvcBuilders.standaloneSetup(
                         new BizAppointmentController(beans.getBeanProvider(AppointmentService.class), stores),
-                        new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores),
+                        workOrderController,
+                        new BizStoreResourceController(beans.getBeanProvider(StoreResourceService.class), stores),
                         new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
                         new BizServiceOperationController(beans.getBeanProvider(ServiceOperationQueryService.class),
                                 beans.getBeanProvider(ServiceOperationRecoveryService.class), stores))
@@ -118,6 +138,55 @@ class BeautyNoIdPathTest {
         perform(get("/biz/x/beauty/appointment").param("appointmentNo", "A1").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
         verifyNoInteractions(appointments);
+    }
+
+    /** 加项、撤单撤项（TDD-美业加项撤单与排班维护）。 */
+    @Test void work_order_items_are_added_and_cancelled_through_flat_bodies() throws Exception {
+        perform(json("/biz/x/beauty/work-order-item/create",
+                "{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"skuNo\":\"SKU\",\"personnelNo\":\"P1\"}"))
+                .andExpect(status().isOk());
+        verify(items).addItem("E", "S", "U", "W1", new AddWorkOrderItemReq(2, "SKU", "P1", null), "K1");
+        perform(json("/biz/x/beauty/work-order/cancel",
+                "{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"taskNos\":[\"T1\"],\"reason\":\"不做了\"}"))
+                .andExpect(status().isOk());
+        verify(items).cancel("E", "S", "U", "W1", new CancelWorkOrderReq(2, List.of("T1"), "不做了"), "K1");
+        // 撤单必须写原因，必须明说撤哪些（空数组才是整单）
+        for (String body : List.of("{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"taskNos\":[]}",
+                "{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"reason\":\"r\"}"))
+            perform(json("/biz/x/beauty/work-order/cancel", body)).andExpect(jsonPath("$.code").value(10400));
+        verifyNoMoreInteractions(items);
+    }
+
+    /** 房间、班表、技能的维护（同上）。 */
+    @Test void store_resources_are_maintained_by_store_managers() throws Exception {
+        assertThat(BizStoreResourceController.class.getAnnotation(PreAuthorize.class).value())
+                .isEqualTo("@perm.canBiz('biz:store')");
+        perform(get("/biz/x/beauty/resource/list")).andExpect(status().isOk());
+        verify(resources).resources("E", "S");
+        perform(json("/biz/x/beauty/resource/create", "{\"type\":\"ROOM\",\"name\":\"一号房\",\"capacity\":1}"))
+                .andExpect(status().isOk());
+        verify(resources).createResource("E", "S", "U", new CreateStoreResourceReq("ROOM", "一号房", 1), "K1");
+        perform(get("/biz/x/beauty/schedule/get").param("personnelNo", "P1")).andExpect(status().isOk());
+        verify(resources).schedule("E", "S", "P1", null);
+        perform(json("/biz/x/beauty/schedule/update", "{\"personnelNo\":\"P1\",\"expectedRevision\":0,\"rules\":"
+                + "[{\"weekdays\":[1,2],\"start\":\"10:00\",\"end\":\"21:00\"}]}")).andExpect(status().isOk());
+        verify(resources).updateSchedule("E", "S", new UpdateWeeklyScheduleReq("P1", null, 0,
+                List.of(new UpdateWeeklyScheduleReq.Rule(List.of(1, 2), "10:00", "21:00"))));
+        perform(json("/biz/x/beauty/skill/update",
+                "{\"personnelNo\":\"P1\",\"expectedRevision\":1,\"goodsNos\":[\"G\"]}"))
+                .andExpect(status().isOk());
+        verify(resources).updateSkills("E", "S", "U", new UpdatePersonnelSkillsReq("P1", 1, List.of("G")));
+
+        // 技师资源不能手工建；人与房间只给一个；时刻五分钟一格
+        perform(json("/biz/x/beauty/resource/create", "{\"type\":\"STAFF\",\"name\":\"甲\",\"capacity\":1}"))
+                .andExpect(jsonPath("$.code").value(10400));
+        for (String body : List.of("{\"personnelNo\":\"P1\",\"resourceNo\":\"R1\",\"expectedRevision\":0,\"rules\":[]}",
+                "{\"expectedRevision\":0,\"rules\":[]}", "{\"personnelNo\":\"P1\",\"expectedRevision\":0,\"rules\":"
+                        + "[{\"weekdays\":[1],\"start\":\"10:03\",\"end\":\"21:00\"}]}",
+                "{\"personnelNo\":\"P1\",\"expectedRevision\":0,\"rules\":"
+                        + "[{\"weekdays\":[8],\"start\":\"10:00\",\"end\":\"21:00\"}]}"))
+            perform(json("/biz/x/beauty/schedule/update", body)).andExpect(jsonPath("$.code").value(10400));
+        verifyNoMoreInteractions(resources);
     }
 
     @Test void legacy_paths_are_gone() throws Exception {

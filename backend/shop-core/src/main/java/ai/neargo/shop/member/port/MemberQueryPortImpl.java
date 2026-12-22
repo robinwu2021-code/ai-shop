@@ -1,6 +1,7 @@
 package ai.neargo.shop.member.port;
 
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.spi.member.MemberQueryPort;
@@ -8,7 +9,6 @@ import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.user.PersonPort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -65,8 +65,7 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
             if (personNo == null) {
                 return MemberSnapshot.notMember();
             }
-            MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                    .eq(MbrMember::getEntityNo, entityNo)
+            MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                     .eq(MbrMember::getPersonNo, personNo).last("limit 1"));
             if (m == null || !MbrMember.ACTIVE.equals(m.getStatus())) {
                 // 线索会员不算会员：商家录了个号不等于这个人来过
@@ -151,8 +150,7 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
             if (personNo == null) {
                 return false;
             }
-            MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                    .eq(MbrMember::getEntityNo, entityNo)
+            MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                     .eq(MbrMember::getPersonNo, personNo).last("limit 1"));
             return m != null && MbrMember.ACTIVE.equals(m.getStatus())
                     && segmentService.matchesSnapshot(entityNo, ruleSnapshot, m.getMemberNo());

@@ -99,8 +99,8 @@ food.api.biz.BizDiningReportController	shop-industry-food/food-web	餐饮	103	4	
 food.api.biz.BizDiningReportExportController	shop-industry-food/food-web	餐饮	84	3	1		DiningReportService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	否	
 food.api.biz.BizDiningReturnController	shop-industry-food/food-web	餐饮	46	1	1		DiningReturnService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F4,F5
 food.api.biz.BizDishController	shop-industry-food/food-web	餐饮	106	3	1		DishService FoodRequestScopeValidator StoreDirectoryPort	0	是	F1
-food.api.biz.BizFoodKdsController	shop-industry-food/food-web	餐饮	120	5	1		FoodBizStoreScope FoodKdsService FoodKdsStreamTransport FoodRequestScopeValidator StoreDirectoryPort	0	否	
-food.api.biz.BizFoodNoticeController	shop-industry-food/food-web	餐饮	83	4	1		FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	否	
+food.api.biz.BizFoodKdsController	shop-industry-food/food-web	餐饮	120	5	1		FoodBizStoreScope FoodKdsService FoodKdsStreamTransport FoodRequestScopeValidator StoreDirectoryPort	2	是	
+food.api.biz.BizFoodNoticeController	shop-industry-food/food-web	餐饮	83	4	1		FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	4	是	
 food.api.biz.BizFoodStationRuntimeController	shop-industry-food/food-web	餐饮	108	4	1		FoodBizStoreScope FoodRequestScopeValidator FoodStationRuntimeService StoreDirectoryPort	0	否	
 food.api.biz.BizKitchenReturnController	shop-industry-food/food-web	餐饮	72	2	1		FoodRequestScopeValidator KitchenReturnService StoreDirectoryPort	0	是	F4,F5
 food.api.biz.BizKitchenTaskController	shop-industry-food/food-web	餐饮	167	11	1		FoodRequestScopeValidator KitchenTaskService StoreDirectoryPort	0	是	F2,F4,F5
@@ -233,13 +233,13 @@ invoice.api.ops.OpsSalesInvoiceController	invoice	基座	157	9	8		InvoiceOpsServ
 invoice.api.publicaccess.InvoiceDeliveryAccessController	invoice	基座	65	3	3		InvoiceDeliveryService	0	是	
 link.api.ShortLinkController	shop-core	基座	61	2	1		ShortLinkService	0	否	
 logistics.api.callback.LogisticsCallbackController	logistics	基座	70	1	1		ChannelRouter PushIngestion	0	是	
-marketing.api.biz.BizCampaignController	shop-core	基座	152	7	5		CampaignService GroupService	0	是	R6
+marketing.api.biz.BizCampaignController	shop-core	基座	92	4	3		GroupService	0	是	R6
 marketing.api.biz.BizQuoteController	shop-core	基座	63	3	3		GroupService	0	是	R6
 marketing.api.mp.MpFissionController	shop-core	基座	44	1	1		FissionService	0	否	
 marketing.api.mp.MpGroupController	shop-core	基座	164	18	14		GroupService	0	是	R6
 marketing.api.ops.OpsContentSlotController	shop-core	基座	115	6	5		ArchiveService AuditLogPort ContentSlotService	0	是	
 marketing.api.ops.OpsGroupController	shop-core	基座	152	6	6		AuditLogPort GroupService	0	是	R6
-marketing.api.ops.OpsMarketingController	shop-core	基座	217	12	11		ArchiveService AuditLogPort CampaignService OpsCouponService	0	是	T8
+marketing.api.ops.OpsMarketingController	shop-core	基座	168	8	7		AuditLogPort OpsCouponService	0	是	
 marketing.api.ops.OpsQuoteController	shop-core	基座	83	3	3		AuditLogPort GroupService	0	是	R6
 marketing.attribution.api.ops.OpsGrowthController	shop-core	基座	173	6	4	AttributionLogMapper	AttributionRuleService AuditLogPort FissionService	0	否	
 marketing.visit.api.ops.OpsStoreAcquisitionController	shop-core	基座	66	1	1		StoreVisitService	0	是	
@@ -376,6 +376,7 @@ portal.biz.BizPrintRouteController	print	基座	91	6	1		PrintActorResolver Print
 portal.biz.BizPrintSceneController	print	基座	77	5	2		PrintActorResolver PrintScenePolicyService	0	否	
 portal.biz.BizPrintSimulationController	print	基座	69	3	1		PrintActorResolver PrintSimulationFacade	2	是	R6
 portal.biz.BizPrintTemplateController	print	基座	111	8	2		PrintActorResolver PrintTemplateService	0	否	
+portal.biz.BizPrintTicketController	print	基座	74	4	1		PrintActorResolver PrintTicketService	0	是	R6
 portal.biz.BizRegionController	shop-gateway	基座	317	5	5		CommunityService GeoService GoodsVisionPort RegionService	0	是	R6,T8
 portal.biz.BizReportController	shop-gateway	基座	101	3	3		DailyReportService	0	是	T3,T8
 portal.biz.BizRoleTemplateController	shop-gateway	基座	79	4	4		RoleCatalog RoleTemplatePolicy	4	是	
@@ -406,7 +407,7 @@ portal.biz.BizStoredValuePolicyController	shop-gateway	基座	35	6	2		Management
 portal.biz.BizStoredValueReportController	shop-gateway	基座	26	5	3		StoredValueFinanceAppService StoredValueFinanceContext	0	否	
 portal.biz.BizStoredValueSettlementController	shop-gateway	基座	70	18	2		StoredValueFinanceAppService StoredValueFinanceContext	0	否	
 portal.biz.BizStoredValueWalletController	shop-gateway	基座	56	2	1		CustomerIdentityPort EntitlementScopeResolver MarketPort MerchantQueryPort StoredValueCustomerProfilePort StoredValueExecutionScopePort StoredValueWalletAppService	0	是	
-portal.biz.BizVersionedActivityController	shop-gateway	基座	152	9	6		ActivityVersionService	2	是	
+portal.biz.BizVersionedActivityController	shop-gateway	基座	165	10	8		ActivityVersionService	2	是	
 portal.biz.BizWaybillCorrectionController	shop-gateway	基座	96	1	1		LogisticsAdminPort LogisticsPort MerchantOrderService StoreMarkets	0	是	R3,R4,R6,T1,T2,T3,T4,T8
 portal.biz.CommerceEndController	shop-gateway	基座	61	3	3		EndAccessFacade ShopCommerceEndContextAdapter	0	是	
 portal.biz.pay.BizPaymentController	shop-gateway	基座	365	27	11		BizPaymentAppService PaymentReadRouter StoreOrderCollectionService StoreOrderSettlementService	11	是	R6,T0,T1,T2,T4,T8
@@ -549,7 +550,9 @@ risk.api.mp.MpRiskController	shop-core	基座	45	1	1		RiskService	0	否
 risk.api.ops.OpsRiskController	shop-core	基座	156	7	5		AuditLogPort RiskService	0	否	
 trade.api.biz.BizAbnormalPaymentController	shop-core	基座	60	2	1		AbnormalPaymentService StaffOperatorPort	0	是	T1,T2,T4
 trade.api.biz.BizAfterSaleController	shop-core	基座	166	8	7		AfterSaleService MerchantOrderService	0	是	R3,R4,R6,T1,T2,T3,T4,T8
+trade.api.biz.BizCashShiftController	shop-core	基座	141	8	8		CashShiftService	0	是	T1,T2
 trade.api.biz.BizCourierController	shop-core	基座	41	2	2		CourierTaskService	2	是	T3,T8
+trade.api.biz.BizDayCloseController	shop-core	基座	60	3	3		DayCloseService	0	是	T1,T2
 trade.api.biz.BizExpressCompanyController	shop-core	基座	67	1	1		ExpressPickupPort LogisticsPort StoreMarkets	0	是	
 trade.api.biz.BizExpressController	shop-core	基座	97	6	3		ExpressPickupService FreightPort MerchantQueryPort	0	是	R2e,R4,T1,T3,T8
 trade.api.biz.BizHoldController	shop-core	基座	79	5	4		PosHoldService	5	是	T1

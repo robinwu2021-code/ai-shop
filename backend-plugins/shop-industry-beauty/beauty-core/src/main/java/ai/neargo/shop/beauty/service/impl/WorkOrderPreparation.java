@@ -150,6 +150,11 @@ public final class WorkOrderPreparation {
                     version.hash(), item.durationMin(), version.duration().bufferBeforeMin(),
                     version.duration().bufferAfterMin(), rules, version.steps(), version.notes());
     }
+    /** 到店后加的一项冻结成任务用的服务定义；必须在事务外调用。 */
+    WorkOrderTaskSnapshotVO taskSnapshot(BeautyBooking.Scope scope, AppointmentPlanItemVO item) {
+        return loadDefinition(scope, item, new ArrayList<>());
+    }
+
     /** No resource is selected: real directory facts and published local definitions freeze an unassigned scope. */
     public PreparedWorkOrderScope unassigned(String entity, String store, VerifiedIdentity identity,
             List<AppointmentItemReq> requested) {

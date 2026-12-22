@@ -23,6 +23,11 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/register/products"),
             HostRoute.of("GET,POST", "/biz/register/holds"),
             HostRoute.of("POST", "/biz/register/hold-(?:claims|releases|payments)"),
+            // 班次、钱箱、日结（TDD-班次钱箱日结上服务端 §2.6）
+            HostRoute.of("POST", "/biz/cash-shift/(?:open|close)"),
+            HostRoute.of("GET", "/biz/cash-shift/(?:current|get|list)"),
+            HostRoute.of("POST", "/biz/(?:cash-entry|cash-count|day-close)/create"),
+            HostRoute.of("GET", "/biz/(?:cash-entry/list|day-close/get|day-close/list)"),
             // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
             HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
             HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),
@@ -127,6 +132,10 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/store-orders/" + ID),
             HostRoute.of("PUT", "/biz/store-orders/" + ID + "/invoice-data"),
             HostRoute.of("POST", "/biz/store-orders/" + ID + "/cancel"),
+            // 柜台服务端算价（TDD-零售柜台服务端算价）：试算、看报价、带报价号建单；权限码 biz:order:create 由控制器判
+            HostRoute.of("POST", "/biz/store-order/quote/create"),
+            HostRoute.of("GET", "/biz/store-order/quote/get"),
+            HostRoute.of("POST", "/biz/store-order/quote/confirm"),
             // 门店订单出码 / 付款链接（订单改造 C4）：权限码 mch:pay:collect 由控制器判，本店的单由服务层核
             HostRoute.of("POST", "/biz/payment/terminal-profile"),
             HostRoute.of("POST", "/biz/store-orders/collections"),
@@ -267,9 +276,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/member-settings/update"),
             HostRoute.of("POST", "/biz/notify/(?:setting|sms-phones|email|wecom)/update"),
             HostRoute.of("GET", "/biz/store-orders/(?:refund|split-plan)"),
-            HostRoute.of("GET,POST", "/biz/unified-activities"),
-            HostRoute.of("GET", "/biz/unified-activity"),
-            HostRoute.of("POST", "/biz/unified-activity/status/update"));
+            HostRoute.of("GET", "/biz/unified-activity/(?:list|get)"),
+            HostRoute.of("POST", "/biz/unified-activity/(?:update|status/update|publish)"));
 
     private ShopStoreMemberRoutes() {
     }

@@ -101,6 +101,18 @@ public interface StockPort {
      */
     void restore(String restoreNo, List<SkuQty> items);
 
+    /**
+     * 柜台门店订单整单退完：把建单时锁、付清时扣的那几件加回去。
+     *
+     * <p>与 {@link #restore(String, List)} 的区别只在带上原单：库存在进销存服务上时，服务只按原单回补，
+     * 而这类退款没有售后单可以反查原单。本地库存没有按原单的帐，照旧按 SKU 加回。
+     *
+     * @param originalLockNo 建单时 {@link #lock} 用的锁定单号（门店订单号）
+     */
+    default void restoreSale(String restoreNo, String originalLockNo, List<SkuQty> items) {
+        restore(restoreNo, items);
+    }
+
     /** Persisted original order prevents a tracked return from bypassing its owner's permanent claims. */
     default RestoreResult restore(String restoreNo, String originalOrderNo, List<SkuQty> items) {
         throw new UnsupportedOperationException("SOURCE_AWARE_RETURN_UNAVAILABLE");

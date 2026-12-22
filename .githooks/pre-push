@@ -256,6 +256,13 @@ if ! gate_run python3 scripts/check-no-id-paths.py --check; then
   exit 1
 fi
 
+# URL 命名四条规则（12-22 用户定，java.md §4.1）：单数单前缀、动作词一套、大前缀按业务拆开、最多 5 段。
+# 新写的固定 URL 违反任何一条就红；已有的进基线 known-url-naming.txt，四条各管各的，只准变短。
+if ! gate_run python3 scripts/check-url-naming.py --check; then
+  echo "  ↑ 本机重现：python3 scripts/check-url-naming.py --check（一个地址该怎么写：--explain 'POST /biz/…'）"
+  exit 1
+fi
+
 # 号码前缀注册表（22 号 D1 §2.5）：三端共用，前缀不能重复，单据号服务的前缀都要登记。
 if ! gate_run python3 scripts/check-number-prefixes.py; then
   echo "  ↑ 本机重现：python3 scripts/check-number-prefixes.py"

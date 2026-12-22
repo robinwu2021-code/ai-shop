@@ -380,7 +380,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     }
 
     /** 同键：参数相同是重放，不同是冲突；不同键不是重放。 */
-    private static boolean replayed(String storedKey, String storedHash, String keyHash, String requestHash) {
+    static boolean replayed(String storedKey, String storedHash, String keyHash, String requestHash) {
         if (!keyHash.equals(storedKey)) return false;
         if (!requestHash.equals(storedHash)) throw BizException.of(ErrorCode.CONFLICT);
         return true;
@@ -394,7 +394,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
 
-    private static <T> T requireFound(T value) {
+    static <T> T requireFound(T value) {
         if (value == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return value;
     }

@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。
 
-- 代码在用的交易域表 237 张：设计表 106、非设计表 131。
+- 代码在用的交易域表 241 张：设计表 106、非设计表 135。
 
 | 设计库 | 设计表 | 非设计表 |
 |---|---:|---:|
@@ -10,7 +10,7 @@
 | n_industry | 40 | 0 |
 | n_member-待迁出 | 3 | 0 |
 | n_trade | 60 | 0 |
-| （非设计） | 0 | 131 |
+| （非设计） | 0 | 135 |
 
 **被最多 Mapper 碰的表**（一表多写，收口对象）
 
@@ -20,10 +20,10 @@
 | `ord_item` | 10 | T1 |
 | `ord_after_sale` | 9 | T4 |
 | `ord_pay_group` | 9 |  |
+| `ord_payment` | 8 | T2 |
 | `bty_work_order` | 7 |  |
 | `fnb_order_batch` | 7 |  |
 | `bty_service_task` | 6 |  |
-| `ord_payment` | 6 | T2 |
 | `ord_refund_obligation` | 6 | T4 |
 | `fnb_return` | 5 |  |
 | `ord_after_sale_item` | 5 | T4 |

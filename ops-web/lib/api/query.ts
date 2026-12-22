@@ -113,9 +113,6 @@ export type StoreQ = PageQ & {
 /** 券模板：类型 + 状态 + 归档开关（P-7.1）。 */
 export type CouponQ = ArchiveQ & { type?: string; status?: string };
 
-/** 活动：类型 + 状态（P-7.2）。 */
-export type CampaignQ = ArchiveQ & { type?: string; status?: string };
-
 /** 内容位：位置类型 + 启用状态（P-7.3）。 */
 export type SlotQ = ArchiveQ & { kind?: string; enabled?: string };
 

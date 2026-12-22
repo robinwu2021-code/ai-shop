@@ -13645,17 +13645,6 @@ components:
       required:
         - "reason"
       additionalProperties: false
-    SaveCampaignReqBody:
-      "$ref": "#/components/schemas/CampaignDraft"
-    ToggleCampaignReq:
-      type: "object"
-      properties:
-        running:
-          type: "boolean"
-          description: "目标状态：true 启动、false 暂停。暂停不影响已领取的券"
-      required:
-        - "running"
-      additionalProperties: false
     SubmitPaymentReq:
       type: "object"
       properties:
@@ -34181,108 +34170,6 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/AppealReviewReq"
-  "/biz/campaign":
-    get:
-      operationId: "mCampaignList"
-      summary: "营销活动列表"
-      tags:
-        - "campaign"
-      security:
-        - bearerAuth: []
-      parameters: []
-      responses:
-        "200":
-          description: "OK"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    type: "array"
-                    items:
-                      "$ref": "#/components/schemas/MarketingCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-    post:
-      operationId: "mSaveCampaign"
-      summary: "新建/编辑活动"
-      tags:
-        - "campaign"
-      security:
-        - bearerAuth: []
-      parameters: []
-      responses:
-        "200":
-          description: "OK"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MarketingCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              "$ref": "#/components/schemas/SaveCampaignReqBody"
-  "/biz/campaign/{campaignNo}/toggle":
-    post:
-      operationId: "mToggleCampaign"
-      summary: "活动启停"
-      tags:
-        - "campaign"
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: "campaignNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-      responses:
-        "200":
-          description: "OK"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MarketingCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              "$ref": "#/components/schemas/ToggleCampaignReq"
   "/biz/customers":
     get:
       operationId: "mCustomers"

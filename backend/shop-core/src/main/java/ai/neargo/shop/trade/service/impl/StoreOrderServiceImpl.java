@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,10 +30,12 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.InvoiceReadinessPolicy;
+import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
@@ -120,6 +123,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     /** 建单前判门店能不能接单（70110）；缺装配时不拦 —— 与下单落店「查不到按营业」同一口径 */
     @Autowired(required = false) private ai.neargo.shop.spi.user.StoreDirectoryPort storeDirectory;
     @Autowired private PosActivitySaleMapper posFacts;
+    /** 按柜台报价建的单用的券（TDD-零售柜台服务端算价 §2.5）：建单占用，取消退回 */
+    @Autowired private CouponPort posCoupons;
+    /** 柜台报价：建单同一事务标成已用；取消时查这一单用没用券 */
+    @Autowired private PriceQuoteMapper counterQuotes;
     /** SKU 行建单锁、付清扣（{@link StoreOrderSettlementServiceImpl}）、取消放；lockNo = 子单号（TDD-统一订单与开票资料 P3 增量 · AC13） */
     @Autowired private StockPort stock;
     /** 指定终端收款（TDD-门店销售单指定终端收款）：P3 还可能刷卡时不能取消销售单，否则钱会落到已取消的单上 */
@@ -506,7 +513,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return result;
     }
 
-    private static boolean sellsHere(Scope scope, SkuSnapshot sku) {
+    static boolean sellsHere(Scope scope, SkuSnapshot sku) {
         return sku != null && scope.entityNo().equals(sku.merchantNo())
                 && (sku.storeNo() == null || scope.storeNo().equals(sku.storeNo()));
     }
@@ -614,9 +621,28 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 items.update(null, new UpdateWrapper<OrdItem>().eq("id", item.getId()).set("paid_share_minor", paid[i]));
             }
         }
+        long couponMinor = cmd.adjustments().stream().filter(a -> ADJUSTMENT_COUPON.equals(a.kind()))
+                .mapToLong(a -> Math.negateExact(a.amountMinor())).sum();
+        var quoted = cmd.quoted();
+        // 券只能随服务端报价来：有金额就得有券号、有会员，反过来也一样
+        if ((couponMinor != 0) != (quoted != null && quoted.couponNo() != null) || couponMinor != 0 && memberUser == null)
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (quoted != null) {
+            // 券的主人锁着券行再判一次可用：同一张券已被另一张未取消的单占着，这里回 COUPON_NOT_APPLICABLE，整单回滚
+            if (couponMinor != 0) posCoupons.markUsed(memberUser, quoted.couponNo(), subNo.value(),
+                    new CouponPort.Allocation(couponMinor, true, List.of(
+                            new CouponPort.MerchantDiscount(scope.entityNo(), couponMinor,
+                                    scope.storeNo()))));
+            // 报价与订单同一事务：试算后被新报价取代或刚好过期的，这里拦下
+            if (counterQuotes.update(null, counterQuote(scope).eq("quote_no", quoted.quoteNo())
+                    .eq("status", PriceQuoteStatus.ACTIVE)
+                    .gt("expires_at", java.time.LocalDateTime.now(java.time.ZoneOffset.UTC))
+                    .set("status", PriceQuoteStatus.CONSUMED).set("retained_ref", subNo.value())
+                    .setSql("version=version+1")) != 1) throw BizException.of(ErrorCode.CHECKOUT_QUOTE_STALE);
+        }
         if (cmd.activityFactsVersion() != null) {
             PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(),
-                    canonicalShares, activityTotals);
+                    canonicalShares, activityTotals, couponMinor);
         }
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
@@ -859,6 +885,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             stock.release(sub.getStoreOrderNo());   // 没锁过（无 SKU 行、或本增量前建的单）是空操作
             return null;
         }));
+        // 单取消成了才退券，放在交易事务之后：先退券而取消没成，就成了「单还能付、券已回到顾客手里」。
+        // 退回幂等；这一步没做成，再取消一次（已取消的单走到这里）会补上
+        if (unscoped(() -> counterQuotes.selectCount(counterQuote(scope).eq("retained_ref", order.getStoreOrderNo())
+                .gt("coupon_discount_minor", 0))) > 0) posCoupons.release(order.getStoreOrderNo());
         return get(scope, storeOrderNo);
     }
 
@@ -868,6 +898,13 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     private QueryWrapper<OrdSubOrder> storeOrders(Scope scope) {
         return new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT).eq("entity_no", scope.entityNo())
                 .eq("store_no", scope.storeNo()).eq("admission_kind", STORE_SALE);
+    }
+
+    /** 本店的柜台报价（{@link ai.neargo.shop.trade.service.CounterQuoteService#SOURCE_TYPE}） */
+    private static UpdateWrapper<ai.neargo.shop.trade.entity.OrdPriceQuote> counterQuote(Scope scope) {
+        return new UpdateWrapper<ai.neargo.shop.trade.entity.OrdPriceQuote>().eq("tenant_no", TENANT)
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
+                .eq("source_type", ai.neargo.shop.trade.service.CounterQuoteService.SOURCE_TYPE).eq("deleted", 0);
     }
 
     private OrdSubOrder byClientNo(Scope scope, String clientOrderNo) {
@@ -976,7 +1013,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         };
     }
 
-    private static BizException forbidden(String perm) {
+    static BizException forbidden(String perm) {
         return BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(perm));
     }
 
