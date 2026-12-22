@@ -55,9 +55,9 @@ class BrandAudienceSnapshotMysqlTest {
             f.member("P6", "ACTIVE", "U5", true);
             f.member("P7", "ACTIVE", "U7", true);
             f.active.remove("U7");
-            f.jdbc.update("UPDATE mbr_scope_member SET first_store_no='OTHER_ENTITY_STORE' WHERE customer_no='P1'");
-            f.jdbc.update("INSERT INTO mbr_scope_member VALUES('MAIN','OTHER','BRAND','B2','PX','S2','ACTIVE',0,0)");
-            f.jdbc.update("INSERT INTO mbr_scope_member VALUES('MAIN','STORE','STORE','S1','PY','S1','ACTIVE',0,0)");
+            f.jdbc.update("UPDATE mbr_member SET first_store_no='OTHER_ENTITY_STORE' WHERE person_no='P1'");
+            f.jdbc.update("INSERT INTO mbr_member VALUES('MAIN','OTHER','BRAND','B2','PX','S2','ACTIVE',0,0)");
+            f.jdbc.update("INSERT INTO mbr_member VALUES('MAIN','STORE','STORE','S1','PY','S1','ACTIVE',0,0)");
             var snapshot = f.service.freeze(CONTEXT, "CP1", "V1");
             assertThat(snapshot.plannedCount()).isEqualTo(7);
             assertThat(snapshot.preSkippedCount()).isEqualTo(3);
@@ -117,7 +117,7 @@ class BrandAudienceSnapshotMysqlTest {
             assertThat(f.service.get(CONTEXT, frozen.snapshotNo(), "CP1", "V1").recipients())
                     .containsExactly(new Recipient("U1", true, null));
             var claimed = f.service.claim(CONTEXT, frozen.snapshotNo(), "CP1", "V1", "CMD1");
-            f.jdbc.update("UPDATE mbr_scope_member SET status='BLOCKED',version=version+1");
+            f.jdbc.update("UPDATE mbr_member SET status='BLOCKED',version=version+1");
             f.active.clear();
             f.expire();
             var replay = f.service.claim(CONTEXT, frozen.snapshotNo(), "CP1", "V1", "CMD1");
@@ -134,14 +134,14 @@ class BrandAudienceSnapshotMysqlTest {
         try (var f = new Fixture()) {
             f.member("P1", "ACTIVE", "U1", true);
             for (String mutation : List.of("VERSION", "STATUS", "DELETED", "IDENTITY", "ACCOUNT")) {
-                f.jdbc.update("UPDATE mbr_scope_member SET status='ACTIVE',deleted=0,version=0");
+                f.jdbc.update("UPDATE mbr_member SET status='ACTIVE',deleted=0,version=0");
                 f.identities.put("P1", new Identity("P1", "U1", "138****8000", true));
                 f.active.add("U1");
                 var frozen = f.service.freeze(CONTEXT, "CP1", "V1");
                 switch (mutation) {
-                    case "VERSION" -> f.jdbc.update("UPDATE mbr_scope_member SET version=1");
-                    case "STATUS" -> f.jdbc.update("UPDATE mbr_scope_member SET status='BLOCKED'");
-                    case "DELETED" -> f.jdbc.update("UPDATE mbr_scope_member SET deleted=1");
+                    case "VERSION" -> f.jdbc.update("UPDATE mbr_member SET version=1");
+                    case "STATUS" -> f.jdbc.update("UPDATE mbr_member SET status='BLOCKED'");
+                    case "DELETED" -> f.jdbc.update("UPDATE mbr_member SET deleted=1");
                     case "IDENTITY" -> f.identities.put("P1", new Identity("P1", "U2", null, true));
                     case "ACCOUNT" -> f.active.remove("U1");
                     default -> throw new AssertionError(mutation);
@@ -237,10 +237,10 @@ class BrandAudienceSnapshotMysqlTest {
                         .matcher(migration);
                 if (!ddl.find()) throw new IllegalStateException("Production snapshot DDL is missing");
                 jdbc.execute(ddl.group());
-                jdbc.execute("CREATE TABLE mbr_scope_member (tenant_no VARCHAR(64),scope_member_no VARCHAR(64),"
-                        + "scope_type VARCHAR(16),scope_no VARCHAR(64),customer_no VARCHAR(64),"
+                jdbc.execute("CREATE TABLE mbr_member (tenant_no VARCHAR(64),member_no VARCHAR(64),"
+                        + "scope_type VARCHAR(16),scope_no VARCHAR(64),person_no VARCHAR(64),"
                         + "first_store_no VARCHAR(64),status VARCHAR(24),version BIGINT,deleted TINYINT,"
-                        + "PRIMARY KEY(tenant_no,scope_member_no)) ENGINE=InnoDB");
+                        + "PRIMARY KEY(tenant_no,member_no)) ENGINE=InnoDB");
                 var identityPort = mock(MemberIdentityFactsPort.class);
                 when(identityPort.find(anyString(), anyString())).thenAnswer(call ->
                         Optional.ofNullable(identities.get(call.getArgument(1))));
@@ -269,7 +269,7 @@ class BrandAudienceSnapshotMysqlTest {
         }
 
         private void member(String customer, String status, String user, boolean consistent) {
-            jdbc.update("INSERT INTO mbr_scope_member VALUES('MAIN',?,'BRAND','B1',?,'S1',?,0,0)",
+            jdbc.update("INSERT INTO mbr_member VALUES('MAIN',?,'BRAND','B1',?,'S1',?,0,0)",
                     "SM" + customer, customer, status);
             identities.put(customer, new Identity(customer, user, "138****8000", consistent));
             if (user != null) active.add(user);

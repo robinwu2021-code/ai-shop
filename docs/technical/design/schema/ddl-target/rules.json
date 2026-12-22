@@ -410,34 +410,6 @@
   "uk_keep_plain": {},
   "keys": {
     "n_member": {
-      "mbr_member": {
-        "drop": {
-          "uk_mbr_member_person": "带范围后同一人在同一主体下可以有主体、品牌、门店多行，（租户, 主体, 人档）不再唯一；改成普通索引 idx_mbr_member_entity_person"
-        },
-        "add": [
-          {
-            "kind": "UNIQUE KEY",
-            "name": "uk_mbr_member_scope_person",
-            "columns": [
-              "tenant_no",
-              "scope_type",
-              "scope_no",
-              "person_no"
-            ],
-            "why": "零售任务清单 §16：以带范围的 mbr_member 为准，同一范围下一人一行"
-          },
-          {
-            "kind": "KEY",
-            "name": "idx_mbr_member_entity_person",
-            "columns": [
-              "tenant_no",
-              "entity_no",
-              "person_no"
-            ],
-            "why": "按主体查某人的各范围会员行（原 uk_mbr_member_person 的查询）"
-          }
-        ]
-      },
       "sv_account": {
         "add": [
           {

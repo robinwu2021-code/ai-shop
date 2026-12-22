@@ -1,7 +1,9 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.dto.MemberVOs.MemberVO;
 import ai.neargo.shop.member.dto.MemberVOs.OpsMemberVO;
@@ -15,11 +17,19 @@ import ai.neargo.shop.member.service.OpsMemberService;
 import ai.neargo.shop.spi.org.ScopeCodes;
 import ai.neargo.shop.spi.org.ScopeRef;
 import ai.neargo.shop.spi.org.ScopeType;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.ObjectMapper;
@@ -28,9 +38,7 @@ import tools.jackson.databind.ObjectMapper;
  * 会员表里同一个人同时有主体行、品牌行、门店行时，主体口径的每一处只看到主体那一行
  * （TDD-会员模型合并-范围会员并入 AC3）。
  *
- * <p>范围行故意带着同一个主体号：定下来的做法是范围行的 {@code entity_no} 留空，这里按最容易混进来的情形测
- * （迁移中间态、脏数据），留空时只会更安全。
- * 现在的唯一键（租户、主体、人档）不许这样的三行并存，所以用自己的库并先把它摘掉；新唯一键是第二期的事。
+ * <p>范围行的主体号按约束留空；同一家门店号、同一个人，混不混得进来只看范围条件。
  */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:member-scope-rows-main;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
@@ -59,7 +67,6 @@ class MemberScopeRowsTest {
 
     @BeforeEach
     void seed() {
-        jdbc.execute("ALTER TABLE mbr_member DROP CONSTRAINT IF EXISTS uk_mbr_member_person");
         jdbc.update("DELETE FROM mbr_member");
         jdbc.update("DELETE FROM mbr_member_tag");
         row(ENTITY_MEMBER, MemberRows.ENTITY, ENTITY, PERSON, MbrMember.LEVEL_REGULAR);
@@ -73,7 +80,8 @@ class MemberScopeRowsTest {
         long now = System.currentTimeMillis();
         jdbc.update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,person_no,status,source,"
                 + "level,first_store_no,last_order_at,joined_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", TENANT, memberNo, scopeType, scopeNo, ENTITY, personNo,
+                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", TENANT, memberNo, scopeType, scopeNo,
+                MemberRows.ENTITY.equals(scopeType) ? ENTITY : null, personNo,
                 MbrMember.ACTIVE, MbrMember.SOURCE_ORDER, level, STORE, now, now);
     }
 
@@ -144,5 +152,64 @@ class MemberScopeRowsTest {
                 .extracting(MbrMember::getMemberNo).containsExactly(STORE_MEMBER);
         assertThat(memberMapper.selectList(MemberRows.ofScope(new ScopeRef(ScopeType.ENTITY, ENTITY))))
                 .extracting(MbrMember::getMemberNo).containsExactly(ENTITY_MEMBER);
+    }
+
+    @Test
+    void sameScopeTakesOnePersonOnceAndScopeRowsCannotCarryAnEntity() {
+        assertThatThrownBy(() -> row("M-DUP", ScopeCodes.BRAND, BRAND_NO, PERSON, null))
+                .isInstanceOf(DuplicateKeyException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE mbr_member SET entity_no=? WHERE member_no=?", ENTITY, BRAND_MEMBER))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // 别的品牌里再有一行不冲突
+        row("M-OTHER-BRAND", ScopeCodes.BRAND, "B-OTHER", PERSON, null);
+    }
+
+    @Test
+    void claimActivatesLeadsOfEveryScopeButCountsAndUnblocksNothingElse() {
+        jdbc.update("UPDATE mbr_member SET status=? WHERE member_no IN (?,?)", MbrMember.LEAD, ENTITY_MEMBER, BRAND_MEMBER);
+        jdbc.update("UPDATE mbr_member SET status=? WHERE member_no=?", MbrMember.BLOCKED, STORE_MEMBER);
+
+        assertThat(members.claimByPerson(PERSON)).as("返回值只数主体行").isEqualTo(1);
+
+        assertThat(status(ENTITY_MEMBER)).isEqualTo(MbrMember.ACTIVE);
+        assertThat(status(BRAND_MEMBER)).isEqualTo(MbrMember.ACTIVE);
+        assertThat(status(STORE_MEMBER)).isEqualTo(MbrMember.BLOCKED);
+    }
+
+    /** 品牌行的会员号拿到主体口径的入口来改，一律当查无此人。 */
+    @Test
+    void entityWritesRejectScopeMemberNumbers() {
+        assertThatThrownBy(() -> members.patch(ENTITY, BRAND_MEMBER, "改备注", MbrMember.BLOCKED))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> members.setReachOptOut(ENTITY, STORE_MEMBER, true)).isInstanceOf(BizException.class);
+        assertThat(status(BRAND_MEMBER)).isEqualTo(MbrMember.ACTIVE);
+    }
+
+    /** 同一个人的几单同时回调：主体行只有一行。 */
+    @Test
+    void concurrentEnrollmentLeavesOneEntityRow() throws Exception {
+        int threads = 4;
+        var gate = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(threads)) {
+            var joins = new ArrayList<Future<String>>();
+            for (int i = 0; i < threads; i++) {
+                joins.add(pool.submit(() -> {
+                    gate.await();
+                    return members.join(ENTITY, "P-CONCURRENT", null).getMemberNo();
+                }));
+            }
+            gate.countDown();
+            var numbers = new HashSet<String>();
+            for (var join : joins) {
+                numbers.add(join.get(30, TimeUnit.SECONDS));
+            }
+            assertThat(numbers).hasSize(1);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mbr_member WHERE person_no='P-CONCURRENT'", Integer.class))
+                .isEqualTo(1);
+    }
+
+    private String status(String memberNo) {
+        return jdbc.queryForObject("SELECT status FROM mbr_member WHERE member_no=?", String.class, memberNo);
     }
 }

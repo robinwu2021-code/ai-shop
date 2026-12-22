@@ -26972,5 +26972,19 @@ ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL
 $$
 ALTER TABLE mbr_tag ADD COLUMN auto_idle_days int DEFAULT NULL
 $$
+UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN scope_no varchar(64) NOT NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN entity_no varchar(64) NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN source varchar(16) NULL
+$$
+ALTER TABLE mbr_member DROP CONSTRAINT uk_mbr_member_person
+$$
+ALTER TABLE mbr_member ADD CONSTRAINT uk_mbr_member_scope_person UNIQUE (tenant_no, scope_type, scope_no, person_no)
+$$
+ALTER TABLE mbr_member ADD CONSTRAINT ck_mbr_member_scope CHECK ((scope_type = 'ENTITY' AND entity_no IS NOT NULL AND entity_no = scope_no) OR (scope_type <> 'ENTITY' AND entity_no IS NULL))
+$$
 SET SESSION sql_mode = DEFAULT
 $$

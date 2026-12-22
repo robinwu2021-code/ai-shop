@@ -62,18 +62,32 @@ public class MemberServiceImpl implements MemberService {
     private ai.neargo.shop.member.service.MemberScopeService scopeMembers;
     @org.springframework.beans.factory.annotation.Autowired
     public void setScopeMembers(ai.neargo.shop.member.service.MemberScopeService members){this.scopeMembers=members;}
-    /** 范围会员是主路径的派生同步：范围表不在当前会员营销库时不同步，入会与认领不因此失败（T1.9）。 */
-    private boolean scopeSyncOff(){return scopeMembers==null||!scopeMembers.available();}
-    private void syncScope(MbrMember m,String store,String actor,String privateRemark){
-        if(store==null||store.isBlank()||scopeSyncOff())return;
-        // Old inserts rely on the database tenant default; use the persisted row, never guess a tenant.
-        if(m.getTenantNo()==null){var persisted=memberMapper.selectById(m.getId());if(persisted==null||persisted.getTenantNo()==null)throw BizException.of(ErrorCode.CONFLICT);m.setTenantNo(persisted.getTenantNo());}
-        // Missing historical store/identity must be handled before joining a write transaction;
-        // catching a failed inner TransactionTemplate would leave the legacy transaction rollback-only.
-        try{scopeMembers.scope(m.getTenantNo(),m.getEntityNo(),store);scopeMembers.identity(m.getTenantNo(),m.getPersonNo());}
-        catch(BizException e){if(e.errorCode()==ErrorCode.NOT_FOUND){log.debug("[member-scope] legacy membership retained without unverified scope mapping");return;}throw e;}
-        var scoped=scopeMembers.enroll(m.getTenantNo(),m.getEntityNo(),store,m.getPersonNo(),actor==null?"SYSTEM":actor,privateRemark);
-        scopeMembers.linkLegacy(m.getTenantNo(),m.getMemberNo(),scoped.scopeMemberNo(),store,actor==null?"SYSTEM":actor);
+    /** 入会顺带补当前门店所属品牌或独立门店的那一行。门店、人档认不出来时只留主体行，不让入会失败。 */
+    private void syncScope(MbrMember m, String store, String actor, String privateRemark) {
+        if (store == null || store.isBlank()) {
+            return;
+        }
+        // 插入没带租户、靠库默认值的，读回来再用，不猜
+        if (m.getTenantNo() == null) {
+            var persisted = memberMapper.selectById(m.getId());
+            if (persisted == null || persisted.getTenantNo() == null) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+            m.setTenantNo(persisted.getTenantNo());
+        }
+        // 先判再进写事务：里层事务失败会把外层标成只能回滚，接住异常也没用
+        try {
+            scopeMembers.scope(m.getTenantNo(), m.getEntityNo(), store);
+            scopeMembers.identity(m.getTenantNo(), m.getPersonNo());
+        } catch (BizException e) {
+            if (e.errorCode() == ErrorCode.NOT_FOUND) {
+                log.debug("[member-scope] 门店或人档认不出，只留主体行");
+                return;
+            }
+            throw e;
+        }
+        scopeMembers.enroll(m.getTenantNo(), m.getEntityNo(), store, m.getPersonNo(),
+                actor == null ? "SYSTEM" : actor, privateRemark);
     }
 
     /** 详情页要显示他身上的标签。同域直接依赖，不必绕 Port */
@@ -349,6 +363,7 @@ public class MemberServiceImpl implements MemberService {
         return DataScopeContext.executeWithoutScope(() -> doClaimByPerson(personNo));
     }
 
+    /** 各范围的线索一起转正；返回值只数主体行。 */
     private int doClaimByPerson(String personNo) {
         List<MbrMember> leads = memberMapper.selectList(MemberRows.everyScope()
                 .eq(MbrMember::getPersonNo, personNo)
@@ -359,11 +374,11 @@ public class MemberServiceImpl implements MemberService {
             m.setClaimedAt(now);
             memberMapper.updateById(m);
         }
-        if(!leads.isEmpty()&&!scopeSyncOff())leads.stream().map(MbrMember::getTenantNo).filter(java.util.Objects::nonNull).distinct().forEach(tenant->scopeMembers.claim(tenant,personNo));
+        int entities = (int) leads.stream().filter(m -> MemberRows.ENTITY.equals(m.getScopeType())).count();
         if (!leads.isEmpty()) {
-            log.info("[member] 人档 {} 绑定账号，{} 条线索会员转正", personNo, leads.size());
+            log.info("[member] 人档 {} 绑定账号，{} 条线索会员转正，其中主体 {} 条", personNo, leads.size(), entities);
         }
-        return leads.size();
+        return entities;
     }
 
     @Override
@@ -383,7 +398,7 @@ public class MemberServiceImpl implements MemberService {
                 m.setStatus(status);
             }
         }
-        memberMapper.update(null, MemberRows.updateEveryScope()
+        memberMapper.update(null, MemberRows.updateOfEntity(entityNo)
                 .eq(MbrMember::getMemberNo, memberNo)
                 // 显式 set：updateById 默认跳过 null，清空备注那一下会静默失败
                 .set(MbrMember::getRemark, m.getRemark())
@@ -498,7 +513,7 @@ public class MemberServiceImpl implements MemberService {
             if (m == null) {
                 throw BizException.of(ErrorCode.NOT_FOUND);
             }
-            memberMapper.update(null, MemberRows.updateEveryScope()
+            memberMapper.update(null, MemberRows.updateOfEntity(entityNo)
                     .eq(MbrMember::getId, m.getId())
                     .set(MbrMember::getReachOptOut, optOut ? 1 : 0));
             log.info("[member] 用户 {} 把 {} 的消息开关改为 {}", userNo, entityNo,
@@ -520,7 +535,7 @@ public class MemberServiceImpl implements MemberService {
          * 这一列是 tinyint，从 1 改回 0 是「关掉退订」，那正是本人重新订阅的动作，
          * 不能因为「0 看起来像空值」而被跳过。
          */
-        memberMapper.update(null, MemberRows.updateEveryScope()
+        memberMapper.update(null, MemberRows.updateOfEntity(entityNo)
                 .eq(MbrMember::getId, m.getId())
                 .set(MbrMember::getReachOptOut, optOut ? 1 : 0));
         log.info("[member] {} 的消息开关改为 {}", memberNo, optOut ? "关" : "开");
@@ -698,7 +713,7 @@ public class MemberServiceImpl implements MemberService {
         int reachable = 0;
         int newThisMonth = 0;
         for (MbrMemberStore r : rows) {
-            MbrMember m = memberMapper.selectOne(MemberRows.everyScope()
+            MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                     .eq(MbrMember::getMemberNo, r.getMemberNo()).last("limit 1"));
             if (m == null) {
                 continue;
@@ -814,8 +829,13 @@ public class MemberServiceImpl implements MemberService {
         try {
             memberMapper.insert(m);
         } catch (DuplicateKeyException e) {
-            // 并发：同一个人的两单同时回调。回读那一条，不报错
-            return find(entityNo, personNo).orElseThrow(() -> e);
+            // 并发：同一个人的两单同时回调。回读那一条，不报错；带锁读才看得到别的事务刚提交的行
+            MbrMember other = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
+                    .eq(MbrMember::getPersonNo, personNo).last("LIMIT 1 FOR UPDATE"));
+            if (other == null) {
+                throw e;
+            }
+            return other;
         }
         grades.regrade(TENANT, entityNo, m.getMemberNo());
         return m;
