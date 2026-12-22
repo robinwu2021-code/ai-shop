@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1313** 个入口：支付 244、零售 686、餐饮 258、服务业 38、库存 45、平台与通用 42。
+共 **1314** 个入口：支付 244、零售 686、餐饮 259、服务业 38、库存 45、平台与通用 42。
 
 ## 支付（244）
 
@@ -1583,9 +1583,9 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（258）
+## 餐饮（259）
 
-网关判权：能提前判 258。构建：插件 shop-industry-food 258。生产：未部署 258。
+网关判权：能提前判 259。构建：插件 shop-industry-food 259。生产：未部署 259。
 
 ### x/food/batch（9）
 
@@ -1940,11 +1940,12 @@
 | POST | `/biz/x/food/reservations/{reservationNo}:change` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizReservationController |
 | POST | `/biz/x/food/reservations/{reservationNo}:no-show` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizReservationController |
 
-### x/food/return（2）
+### x/food/return（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/food/return/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessReturnController |
+| POST | `/biz/x/food/return/refund/retry` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessReturnApprovalController |
 | POST | `/biz/x/food/return/reject` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessReturnController |
 
 ### x/food/returns（3）

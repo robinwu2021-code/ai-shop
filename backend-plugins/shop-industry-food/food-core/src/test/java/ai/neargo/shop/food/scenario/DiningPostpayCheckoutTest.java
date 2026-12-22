@@ -311,6 +311,32 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 结帐后退菜靠快照找到订单上的行；退过一份的菜，订单上的件数也要是退后的。 */
+    @Test void checkoutRemembersWhichDishEachOrderLineIsAndCountsOnlyWhatWasKept() {
+        run(c -> {
+            var sql = c.sql();
+            for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class, OrderComponentMapper.class))
+                if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+            create(c.f(), FnbReturn.class);
+            create(c.f(), FnbReturnItem.class);
+            create(c.f(), FnbOrderComponent.class);
+            c.service().withReturns(sql.getMapper(OrderComponentMapper.class), sql.getMapper(ReturnMapper.class),
+                    sql.getMapper(ReturnItemMapper.class));
+            c.f().sql().update("UPDATE fnb_order_line SET qty=2 WHERE food_line_no='FL1'");
+            c.f().sql().update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','B1','APPROVED')");
+            c.f().sql().update("INSERT INTO fnb_return_item(entity_no,return_item_no,return_no,food_line_no,qty) "
+                    + "VALUES('E','RI1','R1','FL1',1)");
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(c.storeOrders()).create(command.capture());
+            assertThat(command.getValue().lines()).extracting(l -> l.skuNo() + ":" + l.quantity())
+                    .containsExactly("SKU1:1", "SKU2:1", "SKU3:1");
+            assertThat(new ObjectMapper().readTree(row(c, view.settlementNo()).getRequestSnapshot())
+                    .path("foodLineNos").toString()).isEqualTo("[\"FL1\",\"FL2\",\"FL3\"]");
+        });
+    }
+
     @Test void undecidedReturnBlocksCheckoutAndGivesTheTableBack() {
         run(c -> {
             var sql = c.sql();

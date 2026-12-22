@@ -1572,7 +1572,13 @@ public enum ErrorCode {
     BEAUTY_IDENTITY_REQUIRED(80108, "err.beauty.identity_required"),
 
     /** 这桌还有退菜没审完，先批准或驳回才能结帐。不复用 CONFLICT：收银员要知道去哪里处理。 */
-    FOOD_RETURN_PENDING(80109, "err.food.return_pending");
+    FOOD_RETURN_PENDING(80109, "err.food.return_pending"),
+    /** 付过钱的菜，这个数量在订单上对不出整件（例如 2 份里退 0.5 份）：退光或按整份退 */
+    FOOD_RETURN_QTY_NOT_REFUNDABLE(80110, "err.food.return_qty_not_refundable"),
+    /** 已结帐的桌，订单上一道菜只有一行，加料、套餐里的一项没有单独的钱可退 */
+    FOOD_RETURN_COMPONENT_SETTLED(80111, "err.food.return_component_settled"),
+    /** 订单剩下能退的钱不够退这几道菜（在订单上直接退过一部分），或订单现在退不了 */
+    FOOD_RETURN_REFUND_EXCEEDS(80112, "err.food.return_refund_exceeds");
 
     // ---- 9xxxx 保留给电子元器件，**本仓库不要再用** ----
     // 2026-09-30 元器件独立成项目 ai-hxkey，9xxxx 整段搬到 ai-hxkey 的 ElecErrorCode（码值不变，端上按码分流）。

@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **220** 个入口：支付 22、零售 150、餐饮 33、服务业 13、平台与通用 2。
+共 **223** 个入口：支付 22、零售 150、餐饮 36、服务业 13、平台与通用 2。
 
 ## 支付（22）
 
@@ -420,9 +420,9 @@
 | GET | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 | POST | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 
-## 餐饮（33）
+## 餐饮（36）
 
-网关判权：网关放行，登录由业务层判 33。构建：插件 shop-industry-food 33。生产：未部署 33。
+网关判权：网关放行，登录由业务层判 36。构建：插件 shop-industry-food 36。生产：未部署 36。
 
 ### x/food/batch（3）
 
@@ -472,6 +472,14 @@
 |---|---|---|---|---|---|---|
 | GET | `/mp/x/food/quotes/{quoteNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
 | POST | `/mp/x/food/quotes/{quoteNo}:confirm` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
+
+### x/food/return（3）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/mp/x/food/return/apply` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpBusinessReturnController |
+| POST | `/mp/x/food/return/cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpBusinessReturnController |
+| POST | `/mp/x/food/return/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpBusinessReturnController |
 
 ### x/food/returns（2）
 

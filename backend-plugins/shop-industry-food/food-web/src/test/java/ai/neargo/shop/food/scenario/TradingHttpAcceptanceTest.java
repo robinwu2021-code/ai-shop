@@ -122,9 +122,11 @@ class TradingHttpAcceptanceTest {
             var approve=new BusinessReturnApprovalContracts.ApproveReq(3L,"replace","RC1");
             var link=new BusinessReturnApprovalContracts.ReplacementReq(4L,"NEW-B1","original replacement");
             when(owner.approve("E","A","staff","R1",approve,"approve-key"))
-                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",4,"WAIT_KITCHEN",true,false,null,null,null));
+                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",4,"WAIT_KITCHEN",
+                            true,false,null,null,null,null));
             when(owner.linkReplacement("E","A","staff","R1",link,"link-key"))
-                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",5,"CONFIRMED",false,true,amendmentReceipt(),"NEW-B1","NEW-O1"));
+                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",5,"CONFIRMED",
+                            false,true,amendmentReceipt(),"NEW-B1","NEW-O1",null));
             mvc(c).perform(command(c,"/biz/x/food/business-returns/R1:approve","{\"version\":3,\"reason\":\"replace\",\"replacementCartNo\":\"RC1\"}","approve-key"))
                     .andExpect(jsonPath("$.data.status").value("WAIT_KITCHEN")).andExpect(jsonPath("$.data.originalPayableChanged").value(false));
             mvc(c).perform(command(c,"/biz/x/food/business-returns/R1:link-replacement","{\"version\":4,\"replacementBatchNo\":\"NEW-B1\",\"reason\":\"original replacement\"}","link-key"))
@@ -158,6 +160,28 @@ class TradingHttpAcceptanceTest {
             mvc(c).perform(post(path).header("Authorization",token(c,"cashier")).header("Idempotency-Key","key").contentType("application/json").content(body))
                     .andExpect(jsonPath("$.code").value(70006));
             verify(owner,times(1)).reject(any(),any(),any(),any(),any());
+        });
+    }
+
+    @Test void refundRetryUsesAFixedPathAndTheAfterSalePermission() {
+        runner.run(c -> {
+            var owner=c.getBean(BusinessReturnApprovalService.class);
+            when(owner.retryRefund("E","A","staff","R1","retry-key"))
+                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",6,"CONFIRMED",
+                            false,false,null,null,null,
+                            new BusinessReturnContracts.RefundVO("SO1","SUCCEEDED",1200L,0L,"CNY",null,List.of())));
+            String path="/biz/x/food/return/refund/retry", body="{\"returnNo\":\"R1\"}";
+            mvc(c).perform(command(c,path,body,"retry-key"))
+                    .andExpect(jsonPath("$.data.refund.status").value("SUCCEEDED"))
+                    .andExpect(jsonPath("$.data.refund.amountMinor").value(1200))
+                    .andExpect(jsonPath("$.data.pending").value(false));
+            mvc(c).perform(command(c,path,"{}","key")).andExpect(jsonPath("$.code").value(10400));
+            mvc(c).perform(command(c,path,body,"key").header("X-Store-No","B"))
+                    .andExpect(jsonPath("$.code").value(10403));
+            mvc(c).perform(post(path).header("Authorization",token(c,"cashier"))
+                            .header("Idempotency-Key","key").contentType("application/json").content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            verify(owner,times(1)).retryRefund(any(),any(),any(),any(),any());
         });
     }
 

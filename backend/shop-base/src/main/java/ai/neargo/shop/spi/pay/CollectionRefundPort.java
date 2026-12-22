@@ -1,7 +1,7 @@
 package ai.neargo.shop.spi.pay;
 
 /**
- * 收款单（出码、付款链接）原路退款，在支付服务那边（订单改造 C8）。同一个 {@code outRefundNo} 重发回同一笔退款，可拿来回查。
+ * 收款单（出码、付款链接）与线上付款的原路退款，在支付服务那边（订单改造 C8）。同一个 {@code outRefundNo} 重发回同一笔退款，可拿来回查。
  */
 public interface CollectionRefundPort {
 
@@ -17,4 +17,10 @@ public interface CollectionRefundPort {
 
     Result refund(String storeNo, String operatorNo, String payOrderNo, long amountMinor, String reason,
                   String outRefundNo);
+
+    /** 线上付的那笔（餐饮先付单，支付单由核心建）原路退；幂等与结果同 {@link #refund} */
+    default Result refundOnline(String payOrderNo, long amountMinor, String outRefundNo, String operatorNo,
+                                String reason) {
+        throw new UnsupportedOperationException("online payment refund unavailable");
+    }
 }

@@ -563,7 +563,9 @@ public class OrderOperationsAcceptanceTest {
             var ownerRead = new ai.neargo.shop.food.dto.BusinessReturnContracts.OwnerRead("2026-10-25T00:00:00Z",new ai.neargo.shop.spi.trade.IndustryOrderPort.Result("CORE1","SUB1","QUOTE","ACCEPTED","CNY",1000L,0,3,List.of()));
             var component = new ai.neargo.shop.food.dto.BusinessReturnContracts.ComponentSource("COMP","MAIN","ALLOC",7L,BigDecimal.ONE,"EA",HASH,0L,"COMP",0L);
             var item = new ai.neargo.shop.food.dto.BusinessReturnContracts.SourceItem("L1","LINE","ALLOC",7L,new BigDecimal("0.25"),BigDecimal.ONE,0L,List.of(component));
-            original.setRequestSnapshot(json.writeValueAsString(new ai.neargo.shop.food.dto.BusinessReturnContracts.Frozen("BUSINESS_RETURN_V1",1,"E","S","B1",0L,"CART1",0L,"BIND",0L,"BUYER","A","return one portion",HASH,ownerRead,List.of(item))));
+            original.setRequestSnapshot(json.writeValueAsString(new ai.neargo.shop.food.dto.BusinessReturnContracts.Frozen(
+                    "BUSINESS_RETURN_V1",1,"E","S","B1",0L,"CART1",0L,"BIND",0L,"BUYER","A",
+                    "return one portion",HASH,ownerRead,List.of(item),null)));
         }
         IndustryOrderAmendmentPort.Receipt receipt() {
             return new IndustryOrderAmendmentPort.Receipt("AMEND1",ref,"CONFIRMED",false,"CNY",-100L,900L,1,List.of(),null);
