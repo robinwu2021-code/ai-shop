@@ -1,18 +1,34 @@
 库	表	对象	任务	改动	原	新
+n_base	usr_account	active_address_id	T7.4	物理主键引用改业务编号	active_address_id varchar(32)：当前生效的位置（收货地址号），与默认地址是两回事	active_address_no varchar(32)；存的本来就是地址业务编号，只是列名叫 _id；改名对齐「业务编号用 _no」
 n_base	mch_entity	uk_entity_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (entity_no)
 n_base	mch_entity	uk_store_code	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (store_code)
+n_base	mch_category_license	uk_mch_category_license_no	T7.4	补唯一键		UNIQUE KEY (license_no)；授权记录号；每次授予一行
+n_base	mch_category_license	idx_mch_category_license_entity	T7.4	补索引		KEY (entity_no, license_code, status)；查主体当前有哪些授权、撤销时定位
+n_base	mch_category_license	idx_mch_category_license_code	T7.4	补索引		KEY (license_code, status)；数某个授权码下有多少商家
 n_base	mch_store	uk_mch_store_code	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (store_code)
 n_base	mch_store	uk_mch_store_slug	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (slug)
 n_base	mch_store	uk_store_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (store_no)
+n_base	mch_store_setting	uk_mch_store_setting	T7.4	补唯一键		UNIQUE KEY (entity_no, store_no, domain, setting_key)；一个门店一个设置域的一个设置项一行；代码未用到这张表，按列含义定
+n_base	mch_store_code	uk_mch_store_code_no	T7.4	补唯一键		UNIQUE KEY (code_no)；按码号取
+n_base	mch_store_code	uk_mch_store_code_token	T7.4	补唯一键		UNIQUE KEY (token_hash)；扫码时按令牌摘要取；取自被吸收的 fnb_table_token
+n_base	mch_store_code	idx_mch_store_code_target	T7.4	补索引		KEY (entity_no, target_type, target_no, status)；吊销某张桌的旧码
 n_base	mch_store_service_area	uk_service_area_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (area_no)
 n_base	mch_store_service_area	uk_service_area_store	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (entity_no, store_no, level, ref_code)
+n_base	mch_hq_release_store	uk_mch_hq_release_store	T7.4	补唯一键		UNIQUE KEY (release_no, store_no)；一次下发对一家店一行；现行补充脚本已有
+n_base	mch_hq_release_store	idx_mch_hq_release_store_store	T7.4	补索引		KEY (store_no, release_no)；门店侧看收到的下发
 n_base	mch_personnel	uk_mch_personnel_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entity_no, personnel_no)
+n_base	mch_attendance	uk_mch_attendance_no	T7.4	补唯一键		UNIQUE KEY (attendance_no)；打卡记录号；代码未用到这张表，按列含义定
+n_base	mch_attendance	idx_mch_attendance_person	T7.4	补索引		KEY (entity_no, personnel_no, work_date)；按员工和工作日看打卡；代码未用到这张表，按列含义定
 n_base	mch_session	uk_mch_session_token	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (token_hash)
 n_base	auth_ticket	uk_login_ticket_hash	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (ticket_hash)
+n_base	mch_role_point	uk_mch_role_point	T7.4	补唯一键		UNIQUE KEY (tenant_no, entity_no, role_code, perm_code)；一个角色一个权限码一行；现行补充脚本已有
 n_base	mch_grant	uk_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, grant_no)
 n_base	mch_grant	uk_2	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, management_no, actor_no, resource_type, resource_no, permission_code)
 n_base	mch_store_end_grant	uk_0	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, grant_no)
 n_base	mch_store_end_grant	uk_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, period_no, entitlement_code, schedule_revision, segment_seq)
+n_base	agr_agreement_version	uk_agr_agreement_version	T7.4	补唯一键		UNIQUE KEY (tenant_no, agreement_code, market, locale, version_no)；同一协议同一市场语言内版本号不重；代码未用到这张表，按列注释定
+n_base	agr_agreement_consent	uk_agr_agreement_consent_no	T7.4	补唯一键		UNIQUE KEY (tenant_no, consent_no)；同意记录号；代码未用到这张表，按列含义定
+n_base	agr_agreement_consent	idx_agr_agreement_consent_subject	T7.4	补索引		KEY (tenant_no, subject_kind, subject_no, agreement_code)；查某人对某份协议最近的同意或撤回；代码未用到这张表，按列含义定
 n_base	usr_session	uk_usr_session_token	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (token_hash)
 n_base	usr_guest_session	uk_food_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (session_no)
 n_base	usr_guest_session	uk_food_2	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (token_hash)
@@ -27,6 +43,25 @@ n_base	mch_grant	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DE
 n_base	mch_store_end_grant	grant_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
 n_base	mch_store_end_grant	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
 n_base	usr_guest_session	session_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_category_license	license_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_store_code	code_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_attendance	attendance_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	agr_agreement_consent	consent_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	agr_agreement_consent	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_base	mch_store_setting	entity_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_store_setting	domain	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_store_setting	setting_key	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_base	mch_hq_release_store	release_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_hq_release_store	store_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_role_point	tenant_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_base	mch_role_point	entity_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_role_point	role_code	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_role_point	perm_code	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	agr_agreement_version	tenant_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_base	agr_agreement_version	agreement_code	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	agr_agreement_version	market	T7.4	键列改非空	varchar(8) DEFAULT NULL	varchar(8) NOT NULL DEFAULT ''
+n_base	agr_agreement_version	locale	T7.4	键列改非空	varchar(16) DEFAULT NULL	varchar(16) NOT NULL DEFAULT ''
+n_base	agr_agreement_version	version_no	T7.4	键列改非空	int DEFAULT NULL	int NOT NULL
 n_base	mch_group	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_base	mch_entity	joined_at	T7.2	毫秒数 bigint 改 datetime(3)	joined_at bigint	joined_at datetime(3)
 n_base	mch_entity	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
@@ -87,18 +122,35 @@ n_base	ops_login_log	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetim
 n_base	mch_store	delivery_min_order_minor	T7.3	_minor 改 _amount	delivery_min_order_minor	delivery_min_order_amount
 n_base	mch_store	delivery_fee_minor	T7.3	_minor 改 _amount	delivery_fee_minor	delivery_fee_amount
 n_base	mch_store	delivery_free_threshold_minor	T7.3	_minor 改 _amount	delivery_free_threshold_minor	delivery_free_threshold_amount
+n_common	sys_open_app_grant	pay_app_id	T7.4	物理主键引用改业务编号	pay_app_id bigint：被授权应用 sys_open_app.id（同库）	app_no varchar(32)；原来存 sys_open_app.id
+n_common	sys_open_app	sec_key_id	T7.4	物理主键引用改业务编号	sec_key_id bigint：签名或 AppSecret 在密钥库的密钥编号 sec_key.id；本表不存任何密钥	sec_key_alias varchar(64)；原来存密钥库 sec_key.id；密钥库给业务表引用的是别名
 n_common	sys_open_app	uk_pay_app_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (app_no)
 n_common	sys_outbox	uk_event_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (event_no)
 n_common	sys_outbox	uk_sys_outbox_sequence	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (stream_key, stream_sequence)
 n_common	sys_outbox	uk_sys_outbox_source	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (source_system, source_event_no)
+n_common	sys_outbox_stream	uk_sys_outbox_stream_key	T7.4	补唯一键		UNIQUE KEY (stream_key)；取号先插入、靠重复键判断已存在，启动自检也要求它；现行表里它是主键
 n_common	sys_outbox_delivery	uk_sys_delivery_target	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (event_no, handler_id)
+n_common	sys_outbox_attempt	uk_sys_outbox_attempt	T7.4	补唯一键		UNIQUE KEY (delivery_no, attempt_no)；一次投递的第几次发送只有一行；取自被吸收的 pay_biz_notify_attempt
+n_common	sys_dict_item	uk_sys_dict_item	T7.4	补唯一键		UNIQUE KEY (tenant_no, dict_type, item_code)；同一字典类型内编码不重；代码现在靠先数后插来防
+n_common	sys_dict_item	idx_sys_dict_item_parent	T7.4	补索引		KEY (dict_type, parent_code)；按上级取下级（行政区划、子行业）
 n_common	sys_approval	uk_approval_link_subject	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (subject_type, subject_ref, revision)
+n_common	sys_approval	uk_sys_approval_no	T7.4	补唯一键		UNIQUE KEY (approval_no)；审批单号；业务表存的就是它
 n_common	sys_document_number	uk_core_document_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (document_no)
 n_common	sys_document_number	uk_core_document_source	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, document_type, source_system, source_resource_type, source_no)
 n_common	sys_setting	uk_sys_setting_key	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (setting_key)
 n_common	sys_open_app	app_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_common	sys_outbox	event_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_common	sys_document_number	document_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_common	sys_approval	approval_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_common	sys_outbox_attempt	delivery_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_common	sys_outbox_attempt	attempt_no	T7.4	键列改非空	int DEFAULT NULL	int NOT NULL
+n_common	sys_dict_item	tenant_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_common	sys_dict_item	dict_type	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_common	sys_dict_item	item_code	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_common	sys_outbox	status	T7.4	状态列注释写明取值	发出状态：PENDING 待发 / SENT 已发 / FAILED 失败待重试 / DEAD 放弃	发出状态，各投递的汇总：PENDING 待发 / SENT 已发 / WARNING 已发但有告警 / FAILED 有失败 / SKIPPED 人工跳过
+n_common	sys_outbox_delivery	status	T7.4	状态列注释写明取值	投递状态：PENDING 待投 / RUNNING 投递中 / DELIVERED 已送达 / FAILED 失败待重试 / GIVEN_UP 已放弃 / SKIPPED 人工跳过	投递状态：PENDING 待投 / PROCESSING 投递中 / SENT 已送达 / WARNING 送达但有告警 / FAILED 失败待重试 / SKIPPED 人工跳过
+n_common	sys_outbox_operation	before_status	T7.4	状态列注释写明取值	操作前的投递状态	操作前的状态：重放、跳过时是投递状态 FAILED；旧事件迁入（ADOPT）时是 LEGACY
+n_common	sys_outbox_operation	after_status	T7.4	状态列注释写明取值	操作后的投递状态	操作后的状态：重放 PENDING、跳过 SKIPPED；旧事件迁入（ADOPT）时是事件当时的发出状态（PENDING / SENT / WARNING / FAILED / SKIPPED）
 n_common	sys_role	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_common	sys_role_point	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_common	sys_grant	granted_at	T7.2	毫秒数 bigint 改 datetime(3)	granted_at bigint	granted_at datetime(3)
@@ -124,6 +176,52 @@ n_common	sys_setting	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetim
 n_common	sys_open_app	daily_refund_limit_minor	T7.3	_minor 改 _amount	daily_refund_limit_minor	daily_refund_limit_amount
 n_common	sys_approval	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
 n_trade	ord_pos_hold	（整表）	T7.4	补进设计		取自 backend/shop-core/src/main/resources/db/n_trade/V7__pos_hold.sql
+n_trade	ord_store_order	group_no	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
+n_trade	ord_store_order	period_no	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
+n_trade	ord_store_order	arrive_date	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
+n_trade	ord_store_order	pickup_no	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
+n_trade	ord_store_order	pickup_name	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
+n_trade	ord_store_order	pickup_owner_ref	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
+n_trade	ord_store_order	pickup_owner_store_no	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
+n_trade	ord_store_order	require_buyer_confirm	T7.1	列移到扩展表	ord_store_order	ord_store_order_pickup
+n_trade	ord_store_order_pickup	（整表）	T7.1	新建扩展表		门店订单的团购与自提信息：参了哪个团、哪一期、到哪个自提点取、谁承接；只有拼团、集单、到店自提、邻里自提的单有这一行；8 列自 ord_store_order 移来
+n_trade	ord_store_order	address_id	T7.1	列移到扩展表	ord_store_order	ord_store_order_delivery
+n_trade	ord_store_order	receiver_name	T7.1	列移到扩展表	ord_store_order	ord_store_order_delivery
+n_trade	ord_store_order	receiver_phone	T7.1	列移到扩展表	ord_store_order	ord_store_order_delivery
+n_trade	ord_store_order	receiver_address	T7.1	列移到扩展表	ord_store_order	ord_store_order_delivery
+n_trade	ord_store_order	receiver_salutation	T7.1	列移到扩展表	ord_store_order	ord_store_order_delivery
+n_trade	ord_store_order	express_no	T7.1	列移到扩展表	ord_store_order	ord_store_order_delivery
+n_trade	ord_store_order	express_company	T7.1	列移到扩展表	ord_store_order	ord_store_order_delivery
+n_trade	ord_store_order_delivery	（整表）	T7.1	新建扩展表		门店订单的收货与快递信息：收货人快照、所选地址、快递单号；只有要送货的单（快递、商家自送、外卖与渠道配送、上门预约）有这一行；7 列自 ord_store_order 移来
+n_trade	ord_store_order	points_integrated	T7.1	列移到扩展表	ord_store_order	ord_store_order_points
+n_trade	ord_store_order	points_deduct	T7.1	列移到扩展表	ord_store_order	ord_store_order_points
+n_trade	ord_store_order	points_deduct_minor	T7.1	列移到扩展表	ord_store_order	ord_store_order_points
+n_trade	ord_store_order	points_granted	T7.1	列移到扩展表	ord_store_order	ord_store_order_points
+n_trade	ord_store_order	points_fee_minor	T7.1	列移到扩展表	ord_store_order	ord_store_order_points
+n_trade	ord_store_order_points	（整表）	T7.1	新建扩展表		门店订单的积分信息：抵扣了多少积分、折多少钱、积分手续费；只有用了积分的线上单有这一行（积分账本在支付库，这里只是订单侧的快照）；5 列自 ord_store_order 移来
+n_trade	ord_store_order	merchant_recv_minor	T7.1	列移到扩展表	ord_store_order	ord_store_order_fee
+n_trade	ord_store_order	channel_fee_minor	T7.1	列移到扩展表	ord_store_order	ord_store_order_fee
+n_trade	ord_store_order	commission_minor	T7.1	列移到扩展表	ord_store_order	ord_store_order_fee
+n_trade	ord_store_order	service_fee_minor	T7.1	列移到扩展表	ord_store_order	ord_store_order_fee
+n_trade	ord_store_order_fee	（整表）	T7.1	新建扩展表		门店订单的分润与手续费快照：商家实收、支付通道手续费、平台佣金、履约服务费；只有走平台分账的线上单有这一行；4 列自 ord_store_order 移来
+n_trade	ord_store_order	appointment_at	T7.1	列移到扩展表	ord_store_order	ord_store_order_appointment
+n_trade	ord_store_order	appointment_slot_no	T7.1	列移到扩展表	ord_store_order	ord_store_order_appointment
+n_trade	ord_store_order	appointment_released_at	T7.1	列移到扩展表	ord_store_order	ord_store_order_appointment
+n_trade	ord_store_order_appointment	（整表）	T7.1	新建扩展表		门店订单的预约信息：约的时间、占的时段名额、名额何时归还；只有上门预约的单有这一行；3 列自 ord_store_order 移来
+n_trade	ord_store_order	pay_state	T7.1	去掉重复状态列	付款状态（页面用，不参与状态机）：UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID	可由 order_channel、status、refund_progress、order_kind、paid_at 推出（规则见 ddl-target/README.md §3）；堂食点菜单「所属结账单是否付清」这一位改由 paid_at 承载
+n_trade	ord_store_order	progress	T7.1	去掉重复状态列	履约状态（页面用）：NONE 门店单、NEW、PREPARING、READY_PICKUP、READY_SHIP、READY_COURIER、DELIVERING、DONE、CANCELLED	可由 order_channel、status、fulfillment、completed_at、ready_at 推出（规则见 ddl-target/README.md §3），没有任何取值带额外信息
+n_trade	ord_store_order	idx_pickup_code	T7.1	键随列移走或去掉	KEY `idx_pickup_code` (`pickup_no`, `verify_code`)	pickup_no 移到 ord_store_order_pickup；代码按 verify_code 单列查，没有按自提点 + 码的组合查询
+n_trade	ord_store_order	uk_ord_sub_order_pickup_no_verify_code	T7.1	键随列移走或去掉	UNIQUE KEY `uk_ord_sub_order_pickup_no_verify_code` (`pickup_no`, `verify_code`)	pickup_no 移走；uk_verify_code（单列唯一）已经更强
+n_trade	ord_store_order	idx_sub_order_group	T7.1	键随列移走或去掉	KEY `idx_sub_order_group` (`group_no`)	改在 ord_store_order_pickup.idx_oso_pickup_group
+n_trade	ord_store_order	idx_sub_order_period	T7.1	键随列移走或去掉	KEY `idx_sub_order_period` (`period_no`)	改在 ord_store_order_pickup.idx_oso_pickup_period
+n_trade	ord_store_order	idx_sub_pickup_status	T7.1	键随列移走或去掉	KEY `idx_sub_pickup_status` (`pickup_no`, `status`)	改在 ord_store_order_pickup.idx_oso_pickup_point，状态回主表按订单号过滤
+n_trade	ord_store_order	idx_store_channel_paystate	T7.1	键随列移走或去掉	KEY `idx_store_channel_paystate` (`tenant_no`, `store_no`, `order_channel`, `pay_state`, `checkout_at`, `id`)	pay_state 去掉，由 idx_store_channel_status 接替
+n_trade	ord_store_order	idx_store_progress	T7.1	键随列移走或去掉	KEY `idx_store_progress` (`tenant_no`, `store_no`, `progress`, `created_at`, `id`)	progress 去掉，由 idx_store_status_fulfillment 接替
+n_trade	ord_store_order	idx_store_channel_status	T7.1	补键		KEY (tenant_no, store_no, order_channel, status, refund_progress, checkout_at, id)；接替 idx_store_channel_paystate：门店订单按付款状态筛与计数，改成按订单状态 + 退款进度
+n_trade	ord_store_order	idx_store_status_fulfillment	T7.1	补键		KEY (tenant_no, store_no, status, fulfillment, created_at, id)；接替 idx_store_progress：线上订单按履约进度筛与计数，改成按订单状态 + 履约方式
+n_trade	ord_store_order_delivery	address_id	T7.4	物理主键引用改业务编号	address_id varchar(32)：下单所选收货地址编号（收货信息另有快照字段）	address_no varchar(32)；存的本来就是地址业务编号，只是列名叫 _id；改名对齐「业务编号用 _no」
+n_trade	ord_after_sale_item	item_id	T7.4	物理主键引用改业务编号	item_id bigint：订单行（ord_item.id）	line_no varchar(32)；原来存 ord_item.id；前提是所有建单路径都填 ord_item.line_no（现在只有两条路径填）
+n_trade	ord_fulfillment_unit	order_item_id	T7.4	物理主键引用改业务编号	order_item_id bigint：订单行（ord_item.id）	；原来存 ord_item.id；同一行已有 source_line_no（ord_item.line_no），这一列是重复引用，去掉
 n_trade	prd_category	category_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
 n_trade	prd_store_category	category_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
 n_trade	prd_goods	goods_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
@@ -164,6 +262,10 @@ n_trade	chn_connection	connection_no	T7.4	业务编号改非空	varchar(32) COLL
 n_trade	chn_resource_mapping	mapping_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
 n_trade	chn_catalog_scope	scope_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
 n_trade	chn_order	channel_order_no	T7.4	业务编号改非空	varchar(64) COLLATE utf8mb4_bin DEFAULT NULL	varchar(64) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_after_sale	external_state	T7.4	状态列注释写明取值	外部渠道侧售后状态	外部渠道侧售后状态：原样存渠道给的值，各渠道不同，本系统不枚举、不拿它做判断
+n_trade	chn_order	platform_status	T7.4	状态列注释写明取值	平台侧订单状态原值（如已支付、已取消、配送中）	平台侧订单状态：原样存平台给的值（如已支付、已取消、配送中），各平台不同，本系统不枚举、不拿它做判断
+n_trade	ord_store_order	ready_at	T7.1	注释随重复状态列去掉而改	已备好时间（线上订单）；算 progress 的 READY_* 用	已备好时间（线上订单）；履约进度里的「已备好」由它推出
+n_trade	ord_store_order	paid_at	T7.1	注释随重复状态列去掉而改	付款成功时间（毫秒时间戳）	付款成功时间（毫秒时间戳）；堂食点菜单在所属结账单付清时写入，「这张点菜单付没付」由它推出
 n_trade	prd_goods	cutoff_at	T7.2	毫秒数 bigint 改 datetime(3)	cutoff_at bigint	cutoff_at datetime(3)
 n_trade	prd_goods	new_notified_at	T7.2	毫秒数 bigint 改 datetime(3)	new_notified_at bigint	new_notified_at datetime(3)
 n_trade	ord_pay_group	paid_at	T7.2	毫秒数 bigint 改 datetime(3)	paid_at bigint	paid_at datetime(3)
@@ -174,10 +276,10 @@ n_trade	ord_store_order	paid_at	T7.2	毫秒数 bigint 改 datetime(3)	paid_at bi
 n_trade	ord_store_order	pay_deadline_at	T7.2	毫秒数 bigint 改 datetime(3)	pay_deadline_at bigint	pay_deadline_at datetime(3)
 n_trade	ord_store_order	payable_sealed_at	T7.2	毫秒数 bigint 改 datetime(3)	payable_sealed_at bigint	payable_sealed_at datetime(3)
 n_trade	ord_store_order	offline_confirmed_at	T7.2	毫秒数 bigint 改 datetime(3)	offline_confirmed_at bigint	offline_confirmed_at datetime(3)
-n_trade	ord_store_order	appointment_at	T7.2	毫秒数 bigint 改 datetime(3)	appointment_at bigint	appointment_at datetime(3)
-n_trade	ord_store_order	appointment_released_at	T7.2	毫秒数 bigint 改 datetime(3)	appointment_released_at bigint	appointment_released_at datetime(3)
 n_trade	ord_store_order	prepared_at	T7.2	毫秒数 bigint 改 datetime(3)	prepared_at bigint	prepared_at datetime(3)
 n_trade	ord_store_order	completed_at	T7.2	毫秒数 bigint 改 datetime(3)	completed_at bigint	completed_at datetime(3)
+n_trade	ord_store_order_appointment	appointment_at	T7.2	毫秒数 bigint 改 datetime(3)	appointment_at bigint	appointment_at datetime(3)
+n_trade	ord_store_order_appointment	appointment_released_at	T7.2	毫秒数 bigint 改 datetime(3)	appointment_released_at bigint	appointment_released_at datetime(3)
 n_trade	ord_after_sale	refunded_at	T7.2	毫秒数 bigint 改 datetime(3)	refunded_at bigint	refunded_at datetime(3)
 n_trade	ord_after_sale	return_received_at	T7.2	毫秒数 bigint 改 datetime(3)	return_received_at bigint	return_received_at datetime(3)
 n_trade	ord_refund_obligation	last_attempt_at	T7.2	毫秒数 bigint 改 datetime(3)	last_attempt_at bigint	last_attempt_at datetime(3)
@@ -202,14 +304,14 @@ n_trade	ord_pay_group	fee_minor	T7.3	_minor 改 _amount	fee_minor	fee_amount
 n_trade	ord_store_order	discount_platform	T7.3	不带后缀的金额列加 _amount	discount_platform	discount_platform_amount
 n_trade	ord_store_order	discount_merchant	T7.3	不带后缀的金额列加 _amount	discount_merchant	discount_merchant_amount
 n_trade	ord_store_order	weigh_adjust_minor	T7.3	_minor 改 _amount	weigh_adjust_minor	weigh_adjust_amount
-n_trade	ord_store_order	points_deduct_minor	T7.3	_minor 改 _amount	points_deduct_minor	points_deduct_amount
-n_trade	ord_store_order	points_fee_minor	T7.3	_minor 改 _amount	points_fee_minor	points_fee_amount
-n_trade	ord_store_order	merchant_recv_minor	T7.3	_minor 改 _amount	merchant_recv_minor	merchant_recv_amount
-n_trade	ord_store_order	channel_fee_minor	T7.3	_minor 改 _amount	channel_fee_minor	channel_fee_amount
-n_trade	ord_store_order	commission_minor	T7.3	_minor 改 _amount	commission_minor	commission_amount
-n_trade	ord_store_order	service_fee_minor	T7.3	_minor 改 _amount	service_fee_minor	service_fee_amount
 n_trade	ord_store_order	refunded_minor	T7.3	_minor 改 _amount	refunded_minor	refunded_amount
 n_trade	ord_store_order	fee_minor	T7.3	_minor 改 _amount	fee_minor	fee_amount
+n_trade	ord_store_order_points	points_deduct_minor	T7.3	_minor 改 _amount	points_deduct_minor	points_deduct_amount
+n_trade	ord_store_order_points	points_fee_minor	T7.3	_minor 改 _amount	points_fee_minor	points_fee_amount
+n_trade	ord_store_order_fee	merchant_recv_minor	T7.3	_minor 改 _amount	merchant_recv_minor	merchant_recv_amount
+n_trade	ord_store_order_fee	channel_fee_minor	T7.3	_minor 改 _amount	channel_fee_minor	channel_fee_amount
+n_trade	ord_store_order_fee	commission_minor	T7.3	_minor 改 _amount	commission_minor	commission_amount
+n_trade	ord_store_order_fee	service_fee_minor	T7.3	_minor 改 _amount	service_fee_minor	service_fee_amount
 n_trade	ord_item	price	T7.3	不带后缀的金额列加 _amount	price	price_amount
 n_trade	ord_item	weigh_adjust_minor	T7.3	_minor 改 _amount	weigh_adjust_minor	weigh_adjust_amount
 n_trade	ord_item	paid_share_minor	T7.3	_minor 改 _amount	paid_share_minor	paid_share_amount
@@ -293,7 +395,11 @@ n_member	mbr_member	uk_mbr_member_person	T7.4	去键	KEY `uk_mbr_member_person` 
 n_member	mbr_member	uk_mbr_member_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (member_no)
 n_member	mbr_member	uk_mbr_member_scope_person	T7.4	补唯一键		UNIQUE KEY (tenant_no, scope_type, scope_no, person_no)；零售任务清单 §16：以带范围的 mbr_member 为准，同一范围下一人一行
 n_member	mbr_member	idx_mbr_member_entity_person	T7.4	补索引		KEY (tenant_no, entity_no, person_no)；按主体查某人的各范围会员行（原 uk_mbr_member_person 的查询）
+n_member	mbr_level_rule	uk_mbr_level_rule_version	T7.4	补唯一键		UNIQUE KEY (tenant_no, version_no)；每一版一行；V707 已有
+n_member	mbr_level_rule	idx_mbr_level_rule	T7.4	补索引		KEY (tenant_no, rule_no, version_no)；按规则取各版；V707 已有
+n_member	mbr_level_rule	idx_mbr_level_rule_scope	T7.4	补索引		KEY (tenant_no, scope_type, scope_no, status, effective_from)；按范围取当前生效的规则；V707 已有
 n_member	mbr_favorite	uk_user_store	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (user_no, store_no)
+n_member	mbr_setting	uk_mbr_setting_entity	T7.4	补唯一键		UNIQUE KEY (tenant_no, entity_no)；一个主体一行，查不到就插入、靠它兜底；V224 已有
 n_member	pmt_activity	uk_pmt_activity_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (activity_no)
 n_member	pmt_quota	uk_budget	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, activity_no)
 n_member	ent_template	uk_template	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, template_no)
@@ -303,6 +409,40 @@ n_member	ent_instance	uk_grant_unit	T7.4	名为 uk_ 的普通索引改成唯一�
 n_member	ent_instance	uk_instance	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, instance_no)
 n_member	ent_ledger	uk_asset_seq	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, instance_no, asset_seq)
 n_member	ent_ledger	uk_ent_entry	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entry_no)
+n_member	ent_use_reversal	uk_ent_use_reversal	T7.4	补唯一键		UNIQUE KEY (tenant_no, reverse_no)；按冲回号取、加锁；V492 已有
+n_member	ent_use_reversal	uk_ent_use_reversal_source	T7.4	补唯一键		UNIQUE KEY (tenant_no, source_type, source_no, origin_operation_no, instance_no, source_stage)；同一来源同一阶段对同一张券只冲回一次；V719 已有
+n_member	ent_use_reversal	idx_ent_use_reversal_usage	T7.4	补索引		KEY (tenant_no, usage_no)；按使用记录看冲回；V711 已有
+n_member	sv_issuer	uk_sv_issuer_version	T7.4	补唯一键		UNIQUE KEY (tenant_no, issuer_no, version_no)；一个发行方的每一版一行；按发行方取各版也走它
+n_member	sv_issuer	uk_sv_issuer_version_no	T7.4	补唯一键		UNIQUE KEY (tenant_no, version_no)；批次、账户上只存版本号时按它取
+n_member	sv_issuer	idx_sv_issuer_scope	T7.4	补索引		KEY (tenant_no, scope_type, scope_no, status)；按经营范围找发行方
+n_member	mbr_reach_log	uk_mbr_reach_no	T7.4	补唯一键		UNIQUE KEY (reach_no)；按触达号归因；V243 已有
+n_member	mbr_reach_log	uk_mbr_reach_task_member	T7.4	补唯一键		UNIQUE KEY (task_no, member_no)；同一任务每个会员一行（直发的行任务号为空，不受约束）；现行迁移只有普通索引，落地前先核存量
+n_member	mbr_reach_log	idx_mbr_reach_gate	T7.4	补索引		KEY (entity_no, member_no, scene, sent_at)；频次闸与归因：某会员最近一次触达；V243 已有
+n_member	mbr_reach_log	idx_mbr_reach_pending	T7.4	补索引		KEY (task_no, outcome, member_no)；预约任务续跑；V729 已有
+n_member	sv_account	uk_sv_account	T7.4	补唯一键		UNIQUE KEY (tenant_no, account_no)；按账户号取户、加锁；V498 已有
+n_member	sv_account	uk_sv_owner	T7.4	补唯一键		UNIQUE KEY (tenant_no, user_no, entity_no, store_no, currency)；开户靠它防重（INSERT IGNORE）；V532 已有
+n_member	sv_account	uk_sv_customer_owner	T7.4	补唯一键		UNIQUE KEY (tenant_no, customer_no, entity_no, store_no, currency)；按顾客档开户防重；V539 已有
+n_member	sv_account	idx_sv_account_store	T7.4	补索引		KEY (tenant_no, entity_no, store_no, user_no)；按门店汇总储值户；V532 已有
+n_member	sv_account	idx_sv_account_issuer	T7.4	补索引		KEY (tenant_no, issuer_no, customer_no, currency)；按发行方取户；是否升成唯一键待定（见迁移与改名清单的待定项）
+n_member	sv_lot	uk_sv_lot	T7.4	补唯一键		UNIQUE KEY (tenant_no, lot_no)；按批次号关联；V498 已有
+n_member	sv_lot	uk_sv_lot_recharge	T7.4	补唯一键		UNIQUE KEY (tenant_no, recharge_no)；一笔充值只建一个批次；V498 已有
+n_member	sv_lot	idx_sv_lot_allocate	T7.4	补索引		KEY (tenant_no, account_no, credited_at, lot_no)；扣用时按到账先后取批次并加锁；V498 已有
+n_member	sv_recharge	uk_sv_recharge	T7.4	补唯一键		UNIQUE KEY (tenant_no, recharge_no)；按充值单号取单、加锁；V498 已有
+n_member	sv_recharge	uk_sv_recharge_request	T7.4	补唯一键		UNIQUE KEY (tenant_no, request_id)；同一请求重发只建一张单；V498 已有
+n_member	sv_recharge	uk_sv_recharge_reservation	T7.4	补唯一键		UNIQUE KEY (tenant_no, reservation_no)；一个资格预留只用一次；V498 已有
+n_member	sv_recharge	uk_sv_recharge_receipt	T7.4	补唯一键		UNIQUE KEY (tenant_no, entity_no, received_receipt_key)；同一张收款凭据只确认一次；V501 已有
+n_member	sv_recharge	idx_sv_recharge_store_status	T7.4	补索引		KEY (tenant_no, entity_no, store_no, status)；门店调整前查在途充值
+n_member	sv_recharge	idx_sv_recharge_issuer_status	T7.4	补索引		KEY (tenant_no, issuer_no, status)；发行方停发前查在途充值
+n_member	sv_recharge	idx_sv_recharge_pending	T7.4	补索引		KEY (tenant_no, status, received_at)；入账恢复扫描；V498 已有
+n_member	sv_voucher	uk_sv_voucher	T7.4	补唯一键		UNIQUE KEY (tenant_no, voucher_no)；按凭证号取；V498 已有
+n_member	sv_voucher	uk_sv_voucher_biz	T7.4	补唯一键		UNIQUE KEY (tenant_no, biz_type, biz_no)；入账防重：同一业务单只记一次；V498 已有
+n_member	sv_voucher	uk_sv_voucher_seq	T7.4	补唯一键		UNIQUE KEY (tenant_no, account_no, account_seq)；账户内流水序号连续不重；V498 已有
+n_member	sv_voucher	uk_sv_voucher_whole_refund	T7.4	补唯一键		UNIQUE KEY (tenant_no, biz_type, origin_voucher_no)；一张消费凭证只整退一次（其余行该列为空，不受约束）；V712 已有
+n_member	sv_entry	uk_sv_entry	T7.4	补唯一键		UNIQUE KEY (tenant_no, voucher_no, lot_no)；一张凭证在一个批次上只有一行；V498 已有
+n_member	sv_entry	idx_sv_entry_lot	T7.4	补索引		KEY (tenant_no, lot_no, id)；按批次看流水与对账汇总；V498 已有
+n_member	sv_hold_allocation	uk_sv_hold_allocation	T7.4	补唯一键		UNIQUE KEY (tenant_no, operation_no, lot_no)；一次消费意向在一个批次上只有一行；V502 已有
+n_member	sv_hold_allocation	idx_sv_hold_allocation_lot	T7.4	补索引		KEY (tenant_no, lot_no)；按批次汇总预占
+n_member	sv_posting_line	uk_sv_posting_line	T7.4	补唯一键		UNIQUE KEY (tenant_no, voucher_no, line_no)；凭证内分录行号不重；V498 已有
 n_member	mbr_member	member_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	pmt_activity	activity_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	pmt_activity_version	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
@@ -319,10 +459,34 @@ n_member	ent_instance	instance_no	T7.4	业务编号改非空	varchar(32) DEFAULT
 n_member	ent_instance	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
 n_member	ent_ledger	entry_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	ent_ledger	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	sv_account	account_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_lot	lot_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_recharge	recharge_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_voucher	voucher_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_issuer	issuer_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_issuer	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	sv_issuer	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	mbr_level_rule	rule_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	mbr_level_rule	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	mbr_level_rule	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	ent_use_reversal	reverse_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	mbr_reach_log	reach_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
 n_member	mbr_member	tenant_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
 n_member	mbr_member	scope_type	T7.4	键列改非空	varchar(16) DEFAULT NULL	varchar(16) NOT NULL
 n_member	mbr_member	scope_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	mbr_member	person_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	sv_lot	account_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_voucher	account_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_voucher	account_seq	T7.4	键列改非空	bigint DEFAULT NULL	bigint NOT NULL
+n_member	sv_voucher	biz_type	T7.4	键列改非空	varchar(24) DEFAULT NULL	varchar(24) NOT NULL
+n_member	sv_voucher	biz_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_entry	voucher_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_entry	lot_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_hold_allocation	operation_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_hold_allocation	lot_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_posting_line	voucher_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_member	sv_posting_line	line_no	T7.4	键列改非空	int DEFAULT NULL	int NOT NULL
+n_member	mbr_setting	entity_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
 n_member	mbr_member	first_order_at	T7.2	毫秒数 bigint 改 datetime(3)	first_order_at bigint	first_order_at datetime(3)
 n_member	mbr_member	last_order_at	T7.2	毫秒数 bigint 改 datetime(3)	last_order_at bigint	last_order_at datetime(3)
 n_member	mbr_member	joined_at	T7.2	毫秒数 bigint 改 datetime(3)	joined_at bigint	joined_at datetime(3)
@@ -453,9 +617,19 @@ n_member	sv_posting_line	amount_minor	T7.3	_minor 改 _amount（已含 amount，
 n_report	rpt_event	（整表）	T7.5	从业务库设计拿掉	摄入事件：摄入的业务事件	事件是公共能力，业务库不建技术件：报表改从基础能力库的公共事件（sys_outbox 投递、sys_event_consumed 消费去重）取数；读到哪了仍记在 rpt_source_checkpoint
 n_report	rpt_metric_daily	uk_rpt_metric	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (build_no, attempt_no, metric_code, dimension_key)
 n_report	rpt_day_publication	uk_rpt_day_partition	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entity_no, store_no, business_date, date_basis, metric_version)
+n_report	rpt_publication_revision	uk_rpt_publication_revision	T7.4	补唯一键		UNIQUE KEY (publication_id, revision_no)；发布头 + 版本号唯一；代码未用到这张表，按字段文档定
+n_report	rpt_funds_daily_refund	uk_rpt_funds_daily_refund	T7.4	补唯一键		UNIQUE KEY (revision_id, refund_no)；发布版本 + 退款单号唯一；代码未用到这张表，按字段文档定
 n_report	rpt_build_batch	uk_rpt_build_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (build_no)
 n_report	rpt_dirty_day	uk_rpt_dirty_partition	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entity_no, store_no, business_date, date_basis, metric_version)
+n_report	rpt_source_checkpoint	uk_rpt_source_checkpoint	T7.4	补唯一键		UNIQUE KEY (tenant_no, source_code, stream_key)；租户 + 来源 + 流标识一行；没有流标识的（作业水位）填空串，否则唯一键管不住
 n_report	rpt_build_batch	build_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_report	rpt_publication_revision	publication_id	T7.4	键列改非空	bigint DEFAULT NULL	bigint NOT NULL
+n_report	rpt_publication_revision	revision_no	T7.4	键列改非空	bigint DEFAULT NULL	bigint NOT NULL
+n_report	rpt_source_checkpoint	tenant_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_report	rpt_source_checkpoint	source_code	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_report	rpt_source_checkpoint	stream_key	T7.4	键列改非空	varchar(96) DEFAULT NULL	varchar(96) NOT NULL DEFAULT ''
+n_report	rpt_build_batch	status	T7.4	状态列注释写明取值	状态（如运行中、完成、部分完成、失败）	状态：QUEUED 排队、RUNNING 运行中、VALIDATING 结果已暂存待校验、PUBLISHED 已发布、FAILED 失败待重试、CANCELLED 已取消（枚举 ReportContracts.BuildStatus）
+n_report	rpt_daily_expectation	state	T7.4	状态列注释写明取值	状态（如等待、已就绪、已发布、逾期）	状态：WAITING 等待、READY 已就绪、PUBLISHED 已发布、OVERDUE 逾期（代码还没有这张表，取值是设计拟的，落地时以枚举为准）
 n_report	rpt_metric_definition	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_report	rpt_metric_daily	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_report	rpt_day_publication	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)

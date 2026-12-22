@@ -109,8 +109,8 @@ CREATE TABLE `rpt_day_publication` (
 
 CREATE TABLE `rpt_publication_revision` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `publication_id` bigint DEFAULT NULL COMMENT '所属日报发布头（原 daily_id）',
-  `revision_no` bigint DEFAULT NULL COMMENT '发布版本号，同一发布头内递增',
+  `publication_id` bigint NOT NULL COMMENT '所属日报发布头（原 daily_id）',
+  `revision_no` bigint NOT NULL COMMENT '发布版本号，同一发布头内递增',
   `attempt_no` bigint DEFAULT NULL COMMENT '来自哪次构建尝试',
   `published_as_of` datetime(6) DEFAULT NULL COMMENT '这一版数据截至的时点',
   `published_at` datetime(6) DEFAULT NULL COMMENT '这一版的发布时间',
@@ -121,7 +121,8 @@ CREATE TABLE `rpt_publication_revision` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_rpt_publication_revision` (`publication_id`, `revision_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发布版本：每次发布留一版';
 
 CREATE TABLE `rpt_funds_daily_refund` (
@@ -137,7 +138,8 @@ CREATE TABLE `rpt_funds_daily_refund` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_rpt_funds_daily_refund` (`revision_id`, `refund_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资金日报退款明细：资金日报的退款明细';
 
 CREATE TABLE `rpt_scope_cursor` (
@@ -176,7 +178,7 @@ CREATE TABLE `rpt_daily_expectation` (
   `deadline_at` datetime(3) NOT NULL COMMENT '最迟应出的时间',
   `first_qualified_at` datetime(3) DEFAULT NULL COMMENT '首次满足出报条件的时间',
   `publication_ref` varchar(96) DEFAULT NULL COMMENT '对应的日报发布引用',
-  `state` varchar(10) NOT NULL COMMENT '状态（如等待、已就绪、已发布、逾期）',
+  `state` varchar(10) NOT NULL COMMENT '状态：WAITING 等待、READY 已就绪、PUBLISHED 已发布、OVERDUE 逾期（代码还没有这张表，取值是设计拟的，落地时以枚举为准）',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
@@ -200,7 +202,7 @@ CREATE TABLE `rpt_build_batch` (
   `actor_no` varchar(32) DEFAULT NULL COMMENT '发起人；定时触发为系统',
   `reason` varchar(24) DEFAULT NULL COMMENT '触发原因（如定时、数据变更重算、人工）',
   `expected_generation` bigint DEFAULT NULL COMMENT '期望发布的代次',
-  `status` varchar(10) DEFAULT NULL COMMENT '状态（如运行中、完成、部分完成、失败）',
+  `status` varchar(10) DEFAULT NULL COMMENT '状态：QUEUED 排队、RUNNING 运行中、VALIDATING 结果已暂存待校验、PUBLISHED 已发布、FAILED 失败待重试、CANCELLED 已取消（枚举 ReportContracts.BuildStatus）',
   `spec_hash` char(64) DEFAULT NULL COMMENT '构建规格摘要',
   `required_sources` json NULL COMMENT '要求的来源清单',
   `day_evidence` json NULL COMMENT '当天各来源水位与证据',
@@ -275,9 +277,9 @@ CREATE TABLE `rpt_dirty_day` (
 
 CREATE TABLE `rpt_source_checkpoint` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `source_code` varchar(32) DEFAULT NULL COMMENT '来源业务域或作业口径（如 daily-store、daily-goods）',
-  `stream_key` varchar(96) DEFAULT NULL COMMENT '来源流标识',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `source_code` varchar(32) NOT NULL COMMENT '来源业务域或作业口径（如 daily-store、daily-goods）',
+  `stream_key` varchar(96) NOT NULL DEFAULT '' COMMENT '来源流标识',
   `cursor_value` varchar(255) DEFAULT NULL COMMENT '读到的位置',
   `generation` bigint DEFAULT NULL COMMENT '摄入代次',
   `last_stat_date` date DEFAULT NULL COMMENT '已经算到哪一天（含）',
@@ -289,5 +291,6 @@ CREATE TABLE `rpt_source_checkpoint` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_rpt_source_checkpoint` (`tenant_no`, `source_code`, `stream_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='摄入位点：读到哪了';

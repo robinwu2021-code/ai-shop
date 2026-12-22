@@ -119,8 +119,8 @@ CREATE TABLE `mbr_store_profile` (
 
 CREATE TABLE `mbr_level_rule` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `rule_no` varchar(32) DEFAULT NULL COMMENT '等级规则号，跨版本不变',
-  `version_no` varchar(32) DEFAULT NULL COMMENT '版本号，每发布一次一行',
+  `rule_no` varchar(32) NOT NULL COMMENT '等级规则号，跨版本不变',
+  `version_no` varchar(32) NOT NULL COMMENT '版本号，每发布一次一行',
   `status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿 / ACTIVE 生效 / DISABLED 停用',
   `effective_from` datetime(3) DEFAULT NULL COMMENT '本版生效开始时间',
   `effective_to` datetime(3) DEFAULT NULL COMMENT '本版生效结束时间，空 = 长期',
@@ -135,13 +135,16 @@ CREATE TABLE `mbr_level_rule` (
   `downgrade_policy` varchar(16) DEFAULT NULL COMMENT '降级方式：NEVER 不降级 / PERIODIC 周期复核降级',
   `published_by` varchar(32) DEFAULT NULL COMMENT '发布人',
   `published_at` datetime(3) DEFAULT NULL COMMENT '发布时间',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mbr_level_rule_version` (`tenant_no`, `version_no`),
+  KEY `idx_mbr_level_rule` (`tenant_no`, `rule_no`, `version_no`),
+  KEY `idx_mbr_level_rule_scope` (`tenant_no`, `scope_type`, `scope_no`, `status`, `effective_from`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='会员等级规则：怎么分级、各级权益；每行一版，带生效起止';
 
 CREATE TABLE `mbr_tag` (
@@ -276,7 +279,7 @@ CREATE TABLE `mbr_favorite` (
 
 CREATE TABLE `mbr_setting` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `entity_no` varchar(64) DEFAULT NULL COMMENT '商家主体号',
+  `entity_no` varchar(64) NOT NULL COMMENT '商家主体号',
   `member_scope` varchar(16) DEFAULT NULL COMMENT '会员经营口径：ENTITY 按主体（默认）/ STORE 按门店，只改展示与分层口径，可随时切换',
   `auto_join_on_order` tinyint DEFAULT NULL COMMENT '下单是否自动入会',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
@@ -286,7 +289,8 @@ CREATE TABLE `mbr_setting` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mbr_setting_entity` (`tenant_no`, `entity_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='会员设置：会员范围、下单是否自动入会';
 
 CREATE TABLE `pmt_activity` (
@@ -898,7 +902,7 @@ CREATE TABLE `ent_usage` (
 CREATE TABLE `ent_use_reversal` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户',
-  `reverse_no` varchar(64) DEFAULT NULL COMMENT '反向操作号',
+  `reverse_no` varchar(64) NOT NULL COMMENT '反向操作号',
   `usage_no` varchar(64) DEFAULT NULL COMMENT '原成功使用明细',
   `payload_hash` char(64) DEFAULT NULL COMMENT '原命令摘要',
   `command_snapshot` json DEFAULT NULL COMMENT '不可变回补来源与决策',
@@ -918,14 +922,17 @@ CREATE TABLE `ent_use_reversal` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ent_use_reversal` (`tenant_no`, `reverse_no`),
+  UNIQUE KEY `uk_ent_use_reversal_source` (`tenant_no`, `source_type`, `source_no`, `origin_operation_no`, `instance_no`, `source_stage`),
+  KEY `idx_ent_use_reversal_usage` (`tenant_no`, `usage_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单券逐笔冲回。部分冲回先累计折扣，累计达到原分摊金额时才恢复剩余可恢复次数。';
 
 CREATE TABLE `sv_issuer` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `issuer_no` varchar(64) DEFAULT NULL COMMENT '发行方号，跨版本不变',
-  `version_no` varchar(32) DEFAULT NULL COMMENT '版本号（原 issuer_version_no），每发布一次一行',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `issuer_no` varchar(64) NOT NULL COMMENT '发行方号，跨版本不变',
+  `version_no` varchar(32) NOT NULL COMMENT '版本号（原 issuer_version_no），每发布一次一行',
   `status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿 / ACTIVE 生效 / DISABLED 停用',
   `effective_from` datetime(3) DEFAULT NULL COMMENT '本版生效开始时间（UTC）',
   `effective_to` datetime(3) DEFAULT NULL COMMENT '本版生效结束时间，被新版取代时写入',
@@ -950,7 +957,10 @@ CREATE TABLE `sv_issuer` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   `instruments` varchar(64) NOT NULL DEFAULT 'STORED_VALUE' COMMENT '本发行方管的权益：STORED_VALUE 储值、COUPON 券，逗号分隔',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sv_issuer_version` (`tenant_no`, `issuer_no`, `version_no`),
+  UNIQUE KEY `uk_sv_issuer_version_no` (`tenant_no`, `version_no`),
+  KEY `idx_sv_issuer_scope` (`tenant_no`, `scope_type`, `scope_no`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='储值发行方：谁发的储值，每行一版，带结算主体、清分方式、生效起止';
 
 CREATE TABLE `sv_issuer_store_access` (
@@ -1017,7 +1027,7 @@ CREATE TABLE `mbr_reach_task` (
 
 CREATE TABLE `mbr_reach_log` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `reach_no` varchar(64) DEFAULT NULL COMMENT '触达记录号',
+  `reach_no` varchar(64) NOT NULL COMMENT '触达记录号',
   `entity_no` varchar(64) DEFAULT NULL COMMENT '商家主体号',
   `member_no` varchar(64) DEFAULT NULL COMMENT '触达的会员',
   `segment_no` varchar(64) DEFAULT NULL COMMENT '这次发给哪个人群',
@@ -1037,7 +1047,11 @@ CREATE TABLE `mbr_reach_log` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mbr_reach_no` (`reach_no`),
+  UNIQUE KEY `uk_mbr_reach_task_member` (`task_no`, `member_no`),
+  KEY `idx_mbr_reach_gate` (`entity_no`, `member_no`, `scene`, `sent_at`),
+  KEY `idx_mbr_reach_pending` (`task_no`, `outcome`, `member_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='触达明细：同一任务下每个会员一行，登记待处理、跳过或投递结果，以及是否打开、是否下单。恢复扫描按任务号、结果、会员号续跑。吸收原 mbr_reach_recipient（2026-12-03）。未投递的行 sent_at、渠道可空。';
 
 CREATE TABLE `mkt_attribution` (
@@ -1155,7 +1169,7 @@ CREATE TABLE `pmt_brand_cost_source` (
 CREATE TABLE `sv_account` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `account_no` varchar(64) DEFAULT NULL COMMENT '稳定账户号',
+  `account_no` varchar(64) NOT NULL COMMENT '稳定账户号',
   `user_no` varchar(64) DEFAULT NULL COMMENT '已绑定用户引用，可空',
   `customer_no` varchar(64) DEFAULT NULL COMMENT '储值顾客引用，可空以兼容旧账户',
   `entity_no` varchar(64) DEFAULT NULL COMMENT '经营主体',
@@ -1175,14 +1189,19 @@ CREATE TABLE `sv_account` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sv_account` (`tenant_no`, `account_no`),
+  UNIQUE KEY `uk_sv_owner` (`tenant_no`, `user_no`, `entity_no`, `store_no`, `currency`),
+  UNIQUE KEY `uk_sv_customer_owner` (`tenant_no`, `customer_no`, `entity_no`, `store_no`, `currency`),
+  KEY `idx_sv_account_store` (`tenant_no`, `entity_no`, `store_no`, `user_no`),
+  KEY `idx_sv_account_issuer` (`tenant_no`, `issuer_no`, `customer_no`, `currency`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='储值账户：按持有人、经营范围和币种维护稳定账户、本金与赠金。';
 
 CREATE TABLE `sv_lot` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `lot_no` varchar(64) DEFAULT NULL COMMENT '批次号',
-  `account_no` varchar(64) DEFAULT NULL COMMENT '储值账户号',
+  `lot_no` varchar(64) NOT NULL COMMENT '批次号',
+  `account_no` varchar(64) NOT NULL COMMENT '储值账户号',
   `recharge_no` varchar(64) DEFAULT NULL COMMENT '来源充值号',
   `activity_version_no` varchar(64) DEFAULT NULL COMMENT '冻结的活动版本，可空',
   `plan_version_no` varchar(64) DEFAULT NULL COMMENT '冻结的门店方案版本，可空',
@@ -1205,13 +1224,16 @@ CREATE TABLE `sv_lot` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sv_lot` (`tenant_no`, `lot_no`),
+  UNIQUE KEY `uk_sv_lot_recharge` (`tenant_no`, `recharge_no`),
+  KEY `idx_sv_lot_allocate` (`tenant_no`, `account_no`, `credited_at`, `lot_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='充值余额批次：到账时建批，按照该批次冻结的规则和范围扣用。';
 
 CREATE TABLE `sv_recharge` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `recharge_no` varchar(64) DEFAULT NULL COMMENT '充值号',
+  `recharge_no` varchar(64) NOT NULL COMMENT '充值号',
   `request_id` varchar(64) DEFAULT NULL COMMENT '创建幂等键',
   `payload_hash` char(64) DEFAULT NULL COMMENT '校验重复请求内容',
   `source_kind` varchar(16) DEFAULT NULL COMMENT 'ACTIVITY 活动 / PLAN 门店方案 / ISSUER_RELEASE 发行批次',
@@ -1258,18 +1280,25 @@ CREATE TABLE `sv_recharge` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sv_recharge` (`tenant_no`, `recharge_no`),
+  UNIQUE KEY `uk_sv_recharge_request` (`tenant_no`, `request_id`),
+  UNIQUE KEY `uk_sv_recharge_reservation` (`tenant_no`, `reservation_no`),
+  UNIQUE KEY `uk_sv_recharge_receipt` (`tenant_no`, `entity_no`, `received_receipt_key`),
+  KEY `idx_sv_recharge_store_status` (`tenant_no`, `entity_no`, `store_no`, `status`),
+  KEY `idx_sv_recharge_issuer_status` (`tenant_no`, `issuer_no`, `status`),
+  KEY `idx_sv_recharge_pending` (`tenant_no`, `status`, `received_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='充值业务单：记录来源资格、收款确认及到账结果。';
 
 CREATE TABLE `sv_voucher` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `voucher_no` varchar(64) DEFAULT NULL COMMENT '凭证号',
-  `account_no` varchar(64) DEFAULT NULL COMMENT '所属账户',
-  `account_seq` bigint DEFAULT NULL COMMENT '账户内账序',
+  `voucher_no` varchar(64) NOT NULL COMMENT '凭证号',
+  `account_no` varchar(64) NOT NULL COMMENT '所属账户',
+  `account_seq` bigint NOT NULL COMMENT '账户内账序',
   `issuer_no` varchar(64) DEFAULT NULL COMMENT '发行方号',
-  `biz_type` varchar(24) DEFAULT NULL COMMENT 'RECHARGE 充值到账 / CONSUME 消费扣账 / REFUND 消费整退',
-  `biz_no` varchar(64) DEFAULT NULL COMMENT '对应充值号、消费意图号或整笔退款号',
+  `biz_type` varchar(24) NOT NULL COMMENT 'RECHARGE 充值到账 / CONSUME 消费扣账 / REFUND 消费整退',
+  `biz_no` varchar(64) NOT NULL COMMENT '对应充值号、消费意图号或整笔退款号',
   `origin_voucher_no` varchar(64) DEFAULT NULL COMMENT '原消费凭证号，整退必填',
   `usage_no` varchar(64) DEFAULT NULL COMMENT '原储值核销号，整退必填',
   `source_decision_no` varchar(64) DEFAULT NULL COMMENT '交易侧退款决定号，整退必填',
@@ -1286,14 +1315,18 @@ CREATE TABLE `sv_voucher` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sv_voucher` (`tenant_no`, `voucher_no`),
+  UNIQUE KEY `uk_sv_voucher_biz` (`tenant_no`, `biz_type`, `biz_no`),
+  UNIQUE KEY `uk_sv_voucher_seq` (`tenant_no`, `account_no`, `account_seq`),
+  UNIQUE KEY `uk_sv_voucher_whole_refund` (`tenant_no`, `biz_type`, `origin_voucher_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='入账凭证：一次充值到账、消费扣账或消费整退在账户上的金额变化。';
 
 CREATE TABLE `sv_entry` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `voucher_no` varchar(64) DEFAULT NULL COMMENT '所属入账凭证',
-  `lot_no` varchar(64) DEFAULT NULL COMMENT '对应余额批次',
+  `voucher_no` varchar(64) NOT NULL COMMENT '所属入账凭证',
+  `lot_no` varchar(64) NOT NULL COMMENT '对应余额批次',
   `principal_delta_amount` bigint DEFAULT NULL COMMENT '该批次本金变化',
   `bonus_delta_amount` bigint DEFAULT NULL COMMENT '该批次赠金变化',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
@@ -1302,14 +1335,16 @@ CREATE TABLE `sv_entry` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sv_entry` (`tenant_no`, `voucher_no`, `lot_no`),
+  KEY `idx_sv_entry_lot` (`tenant_no`, `lot_no`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='按批次分录：一笔入账凭证所涉及的每个余额批次及变化额。';
 
 CREATE TABLE `sv_hold_allocation` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `operation_no` varchar(64) DEFAULT NULL COMMENT '统一使用意向号',
-  `lot_no` varchar(64) DEFAULT NULL COMMENT '原充值批次号',
+  `operation_no` varchar(64) NOT NULL COMMENT '统一使用意向号',
+  `lot_no` varchar(64) NOT NULL COMMENT '原充值批次号',
   `principal_amount` bigint DEFAULT NULL COMMENT '本次冻结本金',
   `bonus_amount` bigint DEFAULT NULL COMMENT '本次冻结赠金',
   `items_allocation` json DEFAULT NULL COMMENT '原批次的服务行分摊；新记录含行号、总额、本金和赠金，历史行可仅有总额',
@@ -1322,14 +1357,16 @@ CREATE TABLE `sv_hold_allocation` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sv_hold_allocation` (`tenant_no`, `operation_no`, `lot_no`),
+  KEY `idx_sv_hold_allocation_lot` (`tenant_no`, `lot_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='按批次预占。一笔消费意向在每个充值批次冻结的本金、赠金及服务行分配。';
 
 CREATE TABLE `sv_posting_line` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `voucher_no` varchar(64) DEFAULT NULL COMMENT '储值凭证号',
-  `line_no` int DEFAULT NULL COMMENT '凭证内稳定行号',
+  `voucher_no` varchar(64) NOT NULL COMMENT '储值凭证号',
+  `line_no` int NOT NULL COMMENT '凭证内稳定行号',
   `pool` varchar(16) DEFAULT NULL COMMENT '本金 PRINCIPAL 或赠金 BONUS',
   `book` varchar(32) DEFAULT NULL COMMENT '客户请求权 CUSTOMER_CLAIM 或商家义务 MERCHANT_OBLIGATION',
   `side` varchar(8) DEFAULT NULL COMMENT '借 DEBIT 或贷 CREDIT',
@@ -1340,6 +1377,7 @@ CREATE TABLE `sv_posting_line` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sv_posting_line` (`tenant_no`, `voucher_no`, `line_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='储值备查账分录。同一凭证下客户请求权与商家义务的借贷记录。';
 

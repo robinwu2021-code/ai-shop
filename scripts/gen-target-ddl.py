@@ -274,11 +274,16 @@ SCOPE = ('tenant_no', 'entity_no', 'store_no')
 
 
 def tighten(lib, t, name, kind):
+    default = None
+    if isinstance(name, list):  # [列名, 默认值]：非空且给默认值（如 ''），用于键里允许「没有」的列
+        name, default = name
     c = t.col(name)
     if c.not_null:
         return
     before = c.body
-    c.body = re.sub(r'\s+DEFAULT NULL', " NOT NULL DEFAULT 'MAIN'" if name == 'tenant_no' else ' NOT NULL', c.body, count=1)
+    if name == 'tenant_no':
+        default = "'MAIN'"
+    c.body = re.sub(r'\s+DEFAULT NULL', f' NOT NULL DEFAULT {default}' if default else ' NOT NULL', c.body, count=1)
     if not c.not_null:
         raise SystemExit(f'{t.name}.{name}: 没有 DEFAULT NULL 可改')
     lib.log(t.name, name, 'T7.4', kind, short(before), short(c.body))
@@ -340,10 +345,13 @@ def keys(lib):
 def comments(lib):
     for item, text in rule('comments', lib).items():
         tname, cname = item.split('.')
+        task, kind = 'T7.4', '状态列注释写明取值'
+        if isinstance(text, list):  # [注释, 任务, 改动说明]：别的任务连带要改的注释
+            text, task, kind = text
         c = lib.table(tname).col(cname)
         before = c.comment
         c.set_comment(text)
-        lib.log(tname, cname, 'T7.4', '状态列注释写明取值', before, text)
+        lib.log(tname, cname, task, kind, before, text)
 
 
 # ---------- T7.2 时间 ----------

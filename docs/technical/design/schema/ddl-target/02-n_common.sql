@@ -173,7 +173,7 @@ CREATE TABLE `sys_open_app` (
   `scopes` varchar(255) DEFAULT NULL COMMENT '可调用的接口范围，逗号分隔，如 pay:create,pay:refund,stock:sync',
   `capabilities` varchar(255) DEFAULT NULL COMMENT '开通的能力包，逗号分隔；空 = 只按业主档案',
   `sign_type` varchar(16) DEFAULT NULL COMMENT '签名方案：HMAC 基础方案（AppSecret）/ RSA 增强方案；一个应用只能一种',
-  `sec_key_id` bigint DEFAULT NULL COMMENT '签名或 AppSecret 在密钥库的密钥编号 sec_key.id；本表不存任何密钥',
+  `sec_key_alias` varchar(64) DEFAULT NULL COMMENT '签名密钥或 AppSecret 在密钥库的密钥别名（sec_key.key_alias）；本表不存任何密钥',
   `ip_whitelist` varchar(1024) DEFAULT NULL COMMENT '调用方 IP / CIDR 白名单',
   `webhook_url` varchar(512) DEFAULT NULL COMMENT '结果推送地址',
   `return_url_whitelist` varchar(1024) DEFAULT NULL COMMENT '允许的跳回域名',
@@ -204,7 +204,7 @@ CREATE TABLE `sys_open_app` (
 
 CREATE TABLE `sys_open_app_grant` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `pay_app_id` bigint NOT NULL COMMENT '被授权应用 sys_open_app.id（同库）',
+  `app_no` varchar(32) NOT NULL COMMENT '被授权应用的 AppId（sys_open_app.app_no）',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '授权的商家主体编号',
   `store_no` varchar(32) DEFAULT NULL COMMENT '授权的门店编号；空 = 主体下全部门店',
   `platform_merchant_no` varchar(64) DEFAULT NULL COMMENT '授权时门店所属平台商户号快照',
@@ -249,7 +249,7 @@ CREATE TABLE `sys_outbox` (
   `routing_mode` varchar(24) DEFAULT NULL COMMENT '投递路由方式：BROADCAST 所有订阅方 / DIRECTED 指定接收方',
   `occurred_at` datetime DEFAULT NULL COMMENT '业务发生时间',
   `received_at` datetime DEFAULT NULL COMMENT '收到外部事件的时间（INBOUND 时有值）',
-  `status` varchar(10) DEFAULT NULL COMMENT '发出状态：PENDING 待发 / SENT 已发 / FAILED 失败待重试 / DEAD 放弃',
+  `status` varchar(10) DEFAULT NULL COMMENT '发出状态，各投递的汇总：PENDING 待发 / SENT 已发 / WARNING 已发但有告警 / FAILED 有失败 / SKIPPED 人工跳过',
   `retry_count` int DEFAULT NULL COMMENT '已重试次数',
   `next_retry_at` datetime DEFAULT NULL COMMENT '下次重试时间',
   `last_error` varchar(512) DEFAULT NULL COMMENT '最近一次失败原因',
@@ -274,7 +274,8 @@ CREATE TABLE `sys_outbox_stream` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sys_outbox_stream_key` (`stream_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件流序号：同一业务流按顺序发';
 
 CREATE TABLE `sys_outbox_delivery` (
@@ -291,7 +292,7 @@ CREATE TABLE `sys_outbox_delivery` (
   `stream_key` varchar(128) DEFAULT NULL COMMENT '事件流键，同流按序投递',
   `stream_sequence` bigint DEFAULT NULL COMMENT '流内顺序号',
   `external_workflow` tinyint DEFAULT NULL COMMENT '是否由外部工作流处理：1 是',
-  `status` varchar(10) DEFAULT NULL COMMENT '投递状态：PENDING 待投 / RUNNING 投递中 / DELIVERED 已送达 / FAILED 失败待重试 / GIVEN_UP 已放弃 / SKIPPED 人工跳过',
+  `status` varchar(10) DEFAULT NULL COMMENT '投递状态：PENDING 待投 / PROCESSING 投递中 / SENT 已送达 / WARNING 送达但有告警 / FAILED 失败待重试 / SKIPPED 人工跳过',
   `attempt_count` int DEFAULT NULL COMMENT '累计投递次数',
   `round_attempt_count` int DEFAULT NULL COMMENT '本轮（重放后重新计数）投递次数',
   `replay_count` int DEFAULT NULL COMMENT '人工重放次数',
@@ -321,8 +322,8 @@ CREATE TABLE `sys_outbox_delivery` (
 
 CREATE TABLE `sys_outbox_attempt` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `delivery_no` varchar(32) DEFAULT NULL COMMENT '属于哪一条投递记录',
-  `attempt_no` int DEFAULT NULL COMMENT '第几次发送，从 1 起',
+  `delivery_no` varchar(32) NOT NULL COMMENT '属于哪一条投递记录',
+  `attempt_no` int NOT NULL COMMENT '第几次发送，从 1 起',
   `channel` varchar(16) DEFAULT NULL COMMENT '发送方式：EVENT 内部事件 / WEBHOOK 签名回调 / PUSH 终端推送',
   `target_url` varchar(512) DEFAULT NULL COMMENT '回调地址；只对签名回调有意义',
   `sent_at` datetime(3) DEFAULT NULL COMMENT '发出时间',
@@ -338,7 +339,8 @@ CREATE TABLE `sys_outbox_attempt` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sys_outbox_attempt` (`delivery_no`, `attempt_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='投递尝试：一次投递的每一次发送，时间、对方返回、耗时';
 
 CREATE TABLE `sys_outbox_operation` (
@@ -355,8 +357,8 @@ CREATE TABLE `sys_outbox_operation` (
   `original_round_attempt_count` int DEFAULT NULL COMMENT '操作前本轮投递次数快照',
   `original_last_attempt_at` datetime DEFAULT NULL COMMENT '操作前最近投递时间快照',
   `original_next_retry_at` datetime DEFAULT NULL COMMENT '操作前下次投递时间快照',
-  `before_status` varchar(10) NOT NULL COMMENT '操作前的投递状态',
-  `after_status` varchar(10) NOT NULL COMMENT '操作后的投递状态',
+  `before_status` varchar(10) NOT NULL COMMENT '操作前的状态：重放、跳过时是投递状态 FAILED；旧事件迁入（ADOPT）时是 LEGACY',
+  `after_status` varchar(10) NOT NULL COMMENT '操作后的状态：重放 PENDING、跳过 SKIPPED；旧事件迁入（ADOPT）时是事件当时的发出状态（PENDING / SENT / WARNING / FAILED / SKIPPED）',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
@@ -381,9 +383,9 @@ CREATE TABLE `sys_event_consumed` (
 
 CREATE TABLE `sys_dict_item` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户编号',
-  `dict_type` varchar(32) DEFAULT NULL COMMENT '字典类型：BUSINESS_TYPE 经营类型与子行业 / ONBOARD_INDUSTRY 进件行业 / LEGAL_FORM 主体类型 / MARKET 市场 / REGION 行政区划 / UOM 计量单位 / AUTH_CODE 类目授权码 / CHANNEL_PRODUCT 渠道产品 / PAY_CHANNEL 支付渠道 / PAY_PRODUCT 支付产品',
-  `item_code` varchar(32) DEFAULT NULL COMMENT '条目编码，同一字典类型内唯一，如 TW、FRESH_VEG、NEWEBPAY、kg',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户编号',
+  `dict_type` varchar(32) NOT NULL COMMENT '字典类型：BUSINESS_TYPE 经营类型与子行业 / ONBOARD_INDUSTRY 进件行业 / LEGAL_FORM 主体类型 / MARKET 市场 / REGION 行政区划 / UOM 计量单位 / AUTH_CODE 类目授权码 / CHANNEL_PRODUCT 渠道产品 / PAY_CHANNEL 支付渠道 / PAY_PRODUCT 支付产品',
+  `item_code` varchar(32) NOT NULL COMMENT '条目编码，同一字典类型内唯一，如 TW、FRESH_VEG、NEWEBPAY、kg',
   `parent_code` varchar(32) DEFAULT NULL COMMENT '上级条目编码：子行业挂经营类型、区划挂上级区划、支付产品挂支付渠道；顶层为空',
   `item_level` varchar(16) DEFAULT NULL COMMENT '层级：经营类型为 TYPE / SUB；区划为 PROVINCE / CITY / DISTRICT / STREET / VILLAGE；其他类型为空',
   `name` varchar(64) DEFAULT NULL COMMENT '默认展示名',
@@ -403,12 +405,14 @@ CREATE TABLE `sys_dict_item` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sys_dict_item` (`tenant_no`, `dict_type`, `item_code`),
+  KEY `idx_sys_dict_item_parent` (`dict_type`, `parent_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='统一字典：经营类型与子行业、进件行业、主体类型、市场、行政区划、计量单位、类目授权码、渠道产品、支付渠道、支付产品各是一个字典类型';
 
 CREATE TABLE `sys_approval` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `approval_no` varchar(32) DEFAULT NULL COMMENT '审批单号，唯一',
+  `approval_no` varchar(32) NOT NULL COMMENT '审批单号，唯一',
   `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户编号',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '商家主体编号；运营端审批为空',
   `store_no` varchar(32) DEFAULT NULL COMMENT '门店编号；运营端审批为空',
@@ -441,7 +445,8 @@ CREATE TABLE `sys_approval` (
   PRIMARY KEY (`id`),
   KEY `ix_approval_link_instance` (`instance_no`),
   KEY `ix_approval_link_pending` (`status`, `updated_at`),
-  UNIQUE KEY `uk_approval_link_subject` (`subject_type`, `subject_ref`, `revision`)
+  UNIQUE KEY `uk_approval_link_subject` (`subject_type`, `subject_ref`, `revision`),
+  UNIQUE KEY `uk_sys_approval_no` (`approval_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='轻量审批：谁对哪个业务对象提了申请、谁批的、结果';
 
 CREATE TABLE `sys_sequence` (

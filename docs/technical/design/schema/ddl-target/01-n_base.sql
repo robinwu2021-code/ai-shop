@@ -106,7 +106,7 @@ CREATE TABLE `mch_qualification` (
 CREATE TABLE `mch_category_license` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `license_no` varchar(32) DEFAULT NULL COMMENT '类目授权记录号',
+  `license_no` varchar(32) NOT NULL COMMENT '类目授权记录号',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '被授权的经营主体号',
   `license_code` varchar(32) DEFAULT NULL COMMENT '类目授权码，如 FRESH_VEG 生鲜、ALCOHOL 酒类；取值来自基础能力库统一字典（类目授权码）',
   `status` varchar(10) DEFAULT NULL COMMENT '授权状态：PENDING 待审 / ACTIVE 生效 / SUSPENDED 暂停 / REVOKED 已撤销 / EXPIRED 已过期',
@@ -122,7 +122,10 @@ CREATE TABLE `mch_category_license` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mch_category_license_no` (`license_no`),
+  KEY `idx_mch_category_license_entity` (`entity_no`, `license_code`, `status`),
+  KEY `idx_mch_category_license_code` (`license_code`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商家的类目授权：这个商家现在被授予了哪几个类目授权码（如生鲜、酒类），一个授权码一行。授权码的定义在基础能力库的统一字典（字典类型：类目授权码）';
 
 CREATE TABLE `mch_store` (
@@ -206,10 +209,10 @@ CREATE TABLE `mch_store` (
 
 CREATE TABLE `mch_store_setting` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `entity_no` varchar(32) DEFAULT NULL COMMENT '所属主体',
+  `entity_no` varchar(32) NOT NULL COMMENT '所属主体',
   `store_no` varchar(32) DEFAULT NULL COMMENT '哪家门店；空表示主体下各店的默认值',
-  `domain` varchar(32) DEFAULT NULL COMMENT '设置域：POS 收银机 / PIN 员工 PIN / INVOICE 发票 / MEMBER 会员 / STOCK_SYNC 库存同步 / PRINT 列印',
-  `setting_key` varchar(64) DEFAULT NULL COMMENT '设置项，如 pin_max_attempts、auto_lock_seconds、invoice_timing',
+  `domain` varchar(32) NOT NULL COMMENT '设置域：POS 收银机 / PIN 员工 PIN / INVOICE 发票 / MEMBER 会员 / STOCK_SYNC 库存同步 / PRINT 列印',
+  `setting_key` varchar(64) NOT NULL COMMENT '设置项，如 pin_max_attempts、auto_lock_seconds、invoice_timing',
   `setting_value` varchar(1024) DEFAULT NULL COMMENT '设置的值',
   `value_type` varchar(16) DEFAULT NULL COMMENT '值的类型：BOOL / INT / STRING / JSON',
   `remark` varchar(255) DEFAULT NULL COMMENT '备注',
@@ -220,12 +223,13 @@ CREATE TABLE `mch_store_setting` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mch_store_setting` (`entity_no`, `store_no`, `domain`, `setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店设置：门店级的开关与参数，按设置域分——PIN 策略、自动锁屏、开票时机与列印偏好、会员设置、库存同步模式等，一个门店一个设置域一行';
 
 CREATE TABLE `mch_store_code` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `code_no` varchar(32) DEFAULT NULL COMMENT '码的编号',
+  `code_no` varchar(32) NOT NULL COMMENT '码的编号',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '所属主体',
   `store_no` varchar(32) DEFAULT NULL COMMENT '所属门店',
   `code_type` varchar(24) DEFAULT NULL COMMENT '码的类型：TABLE 桌码 / STORE 门店码 / COUNTER 柜台码',
@@ -243,7 +247,10 @@ CREATE TABLE `mch_store_code` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mch_store_code_no` (`code_no`),
+  UNIQUE KEY `uk_mch_store_code_token` (`token_hash`),
+  KEY `idx_mch_store_code_target` (`entity_no`, `target_type`, `target_no`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店码：桌码等贴在店里的码，一个码一行，记指向哪张桌或哪个入口（如外带、排队），以及签发、过期、吊销。扫码之后的访客会话在 `usr_guest_session`，会话上只存码的编号';
 
 CREATE TABLE `mch_store_fulfillment` (
@@ -321,8 +328,8 @@ CREATE TABLE `mch_hq_release` (
 
 CREATE TABLE `mch_hq_release_store` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `release_no` varchar(32) DEFAULT NULL COMMENT '属于哪一次下发',
-  `store_no` varchar(32) DEFAULT NULL COMMENT '发到哪家门店',
+  `release_no` varchar(32) NOT NULL COMMENT '属于哪一次下发',
+  `store_no` varchar(32) NOT NULL COMMENT '发到哪家门店',
   `status` varchar(10) DEFAULT NULL COMMENT '状态：PENDING 待套用 / APPLIED 已套用 / REJECTED 已拒绝 / FAILED 套用失败',
   `applied_at` datetime DEFAULT NULL COMMENT '套用时间',
   `applied_by` varchar(32) DEFAULT NULL COMMENT '谁套用的；自动套用时为空',
@@ -333,7 +340,9 @@ CREATE TABLE `mch_hq_release_store` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mch_hq_release_store` (`release_no`, `store_no`),
+  KEY `idx_mch_hq_release_store_store` (`store_no`, `release_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='下发的门店：一次下发发到了哪些店，各店是待套用、已套用还是已拒绝，以及套用的时间、拒绝的原因';
 
 CREATE TABLE `mch_settlement_designation` (
@@ -478,7 +487,7 @@ CREATE TABLE `mch_personnel_position` (
 
 CREATE TABLE `mch_attendance` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `attendance_no` varchar(32) DEFAULT NULL COMMENT '打卡编号',
+  `attendance_no` varchar(32) NOT NULL COMMENT '打卡编号',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '所属主体',
   `store_no` varchar(32) DEFAULT NULL COMMENT '在哪家门店打的卡',
   `personnel_no` varchar(32) DEFAULT NULL COMMENT '哪位员工',
@@ -495,7 +504,9 @@ CREATE TABLE `mch_attendance` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mch_attendance_no` (`attendance_no`),
+  KEY `idx_mch_attendance_person` (`entity_no`, `personnel_no`, `work_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打卡记录：员工每次上班、下班打卡，在哪家店、哪台设备、是否异常（迟到、缺卡）。排班复用门店交易库的班表，请假、调班走基础能力库的轻量审批，都不另建表';
 
 CREATE TABLE `mch_account` (
@@ -751,16 +762,17 @@ CREATE TABLE `mch_role` (
 
 CREATE TABLE `mch_role_point` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `entity_no` varchar(32) DEFAULT NULL COMMENT '角色所属主体号；预置角色为 *',
-  `role_code` varchar(32) DEFAULT NULL COMMENT '角色码（mch_role）',
-  `perm_code` varchar(32) DEFAULT NULL COMMENT '权限码，取自基础能力库功能点目录；OWNER 的通配 * 只属于预置角色',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `entity_no` varchar(32) NOT NULL COMMENT '角色所属主体号；预置角色为 *',
+  `role_code` varchar(32) NOT NULL COMMENT '角色码（mch_role）',
+  `perm_code` varchar(32) NOT NULL COMMENT '权限码，取自基础能力库功能点目录；OWNER 的通配 * 只属于预置角色',
   `granted_at` datetime(3) DEFAULT NULL COMMENT '该权限码加入角色的时间',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mch_role_point` (`tenant_no`, `entity_no`, `role_code`, `perm_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='B 端角色权限码：一个角色一个权限码一行（原来是角色上的一段内容）。权限码取自基础能力库的功能点目录';
 
 CREATE TABLE `mch_grant` (
@@ -828,12 +840,12 @@ CREATE TABLE `mch_store_end_grant` (
 
 CREATE TABLE `agr_agreement_version` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `agreement_code` varchar(32) DEFAULT NULL COMMENT '协议编码：USER_TERMS 用户协议 / PRIVACY 隐私政策 / STORED_VALUE 储值条款 / SUBSCRIPTION 订阅条款 / MERCHANT_TERMS 商家入驻协议 等',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `agreement_code` varchar(32) NOT NULL COMMENT '协议编码：USER_TERMS 用户协议 / PRIVACY 隐私政策 / STORED_VALUE 储值条款 / SUBSCRIPTION 订阅条款 / MERCHANT_TERMS 商家入驻协议 等',
   `audience` varchar(16) DEFAULT NULL COMMENT '适用对象：CUSTOMER 顾客 / MERCHANT 商家与员工 / OPS 运营',
-  `market` varchar(8) DEFAULT NULL COMMENT '适用市场（不同市场法律文本不同）',
-  `locale` varchar(16) DEFAULT NULL COMMENT '语言，如 zh-TW、zh-CN、en',
-  `version_no` int DEFAULT NULL COMMENT '版本号，同一协议同一市场语言内递增',
+  `market` varchar(8) NOT NULL DEFAULT '' COMMENT '适用市场（不同市场法律文本不同）',
+  `locale` varchar(16) NOT NULL DEFAULT '' COMMENT '语言，如 zh-TW、zh-CN、en',
+  `version_no` int NOT NULL COMMENT '版本号，同一协议同一市场语言内递增',
   `title` varchar(128) DEFAULT NULL COMMENT '协议标题',
   `content` mediumtext NULL COMMENT '协议正文（HTML 或 Markdown）',
   `content_hash` char(64) DEFAULT NULL COMMENT '正文摘要，同意记录据此证明当时看到的是哪份文本',
@@ -848,13 +860,14 @@ CREATE TABLE `agr_agreement_version` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_agr_agreement_version` (`tenant_no`, `agreement_code`, `market`, `locale`, `version_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='协议版本：用户协议、隐私政策、储值与订阅条款等，每份协议的每一版一行，记生效时间与内容';
 
 CREATE TABLE `agr_agreement_consent` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `consent_no` varchar(32) DEFAULT NULL COMMENT '同意记录号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `consent_no` varchar(32) NOT NULL COMMENT '同意记录号',
   `subject_kind` varchar(8) DEFAULT NULL COMMENT '同意人身份类型：USR 顾客 / MCH 商户员工 / OPS 运营 / PERSON 尚未注册的人档',
   `subject_no` varchar(32) DEFAULT NULL COMMENT '同意人编号（用户号、账号号、运营号或人档号）',
   `agreement_code` varchar(32) DEFAULT NULL COMMENT '协议编码',
@@ -873,7 +886,9 @@ CREATE TABLE `agr_agreement_consent` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_agr_agreement_consent_no` (`tenant_no`, `consent_no`),
+  KEY `idx_agr_agreement_consent_subject` (`tenant_no`, `subject_kind`, `subject_no`, `agreement_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='同意记录：谁（顾客、员工）在什么时候、从哪个端同意了哪份协议的哪一版';
 
 CREATE TABLE `usr_person` (
@@ -914,7 +929,7 @@ CREATE TABLE `usr_account` (
   `community_no` varchar(32) DEFAULT NULL COMMENT '主动绑定的常住小区号',
   `pickup_no` varchar(32) DEFAULT NULL COMMENT '常用自提点号',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '常去店的主体号（进店归因）',
-  `active_address_id` varchar(32) DEFAULT NULL COMMENT '当前生效的位置（收货地址号），与默认地址是两回事',
+  `active_address_no` varchar(32) DEFAULT NULL COMMENT '当前生效的位置（收货地址编号，地址表的业务编号），与默认地址是两回事',
   `last_lat_e6` int DEFAULT NULL COMMENT '最后已知位置纬度 ×10^6（被动定位）',
   `last_lng_e6` int DEFAULT NULL COMMENT '最后已知位置经度 ×10^6',
   `last_region_code` varchar(12) DEFAULT NULL COMMENT '最后已知区县码',
