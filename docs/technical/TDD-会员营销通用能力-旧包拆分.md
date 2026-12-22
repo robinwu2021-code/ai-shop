@@ -19,7 +19,8 @@
 ## 1 契约变化
 
 - **库表**：`n_member.mbr_favorite` 的 `uk_user_store(user_no, store_no)` 从普通索引改成唯一键，迁移 `db/n_member/V4__store_favorite_unique.sql`。门店收藏从 `usr_store_favorite` 换到 `mbr_favorite`（`fav_type=STORE`）。
-- **接口、权限码、文案、配置**：不变。
+- **配置**：删 `shop.job.group-expire.cron`（环境变量 `SHOP_JOB_GROUP_EXPIRE_CRON`）。
+- **接口、权限码、文案**：不变。
 
 ## 2 设计
 
@@ -28,6 +29,7 @@
 归因、邀请、拼团进 `promotion` 现有的分层（`service`、`mapper`、`entity`、`dto`、`event`、`job`、`port`、`api`），不另起子包。
 
 - 求团原来和拼团写在同一个服务、同一个控制器里。求团去向未定，留在 `marketing/group`，拆成 `GroupRequestService`、`MpGroupRequestController`；`/ops/demands*` 并进 `OpsQuoteController`。
+- `GroupExpireJob` 去掉自带的定时触发，只留任务体（用户 12-22 定：定时任务都由任务系统执行）。任务名 `group-expire` 和声明不变，任务系统调 `/internal/job/group-expire/run`；**换包后任务系统里没启用它，团就不会到期失败**。
 - 到店访问要的漏斗数字原来直接查归因表，现在走 `AttributionPort.storeCodeFunnels`。
 
 ### 2.2 拼团拆分（代码-11）

@@ -638,9 +638,6 @@ shop:
       # **配置时长本身在 /orders?tab=close**，不在这里 —— 这条只管「多久扫一次」，
       # 「多久算超时」是运营配的业务参数，两者不是一回事
       cron: ${SHOP_JOB_ORDER_AUTO_CLOSE_CRON:0 * * * * *}
-    group-expire:
-      # 一分钟一轮：团过了截止还挂着「还差 N 人」，买家会一直等
-      cron: ${SHOP_JOB_GROUP_EXPIRE_CRON:15 * * * * *}
     member-level-recompute:
       # 每天一次：分层按「多少天没来」算，时间本身就会改变它，没有事件能触发。
       # 放在凌晨 3 点 —— 商家早上打开会员页看到的是今天的数
