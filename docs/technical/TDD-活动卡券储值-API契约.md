@@ -770,7 +770,7 @@ AP008/AP024/AP030/AP034/AP037复用同一已实现的RECHARGE/NONE/tiers执行�
 
 新增内部POST `/internal/pay/entitlement/lifecycle/expire`，body=Expire(EntitlementContext,limit)，response=ExpireResult(changed)，内部token必需，MAIN且limit1–100。沿既有expireDue逐实例加锁重核，余额/预占不清空；冻结不被到期批次改写，解冻时仍重算有效期。无外部到期写接口。
 
-EntitlementRecoveryJob及EntitlementExpiryJob复用JobHandler/JobDeclaration/JobSupport及持久ShedLock租约，仅shop.job.enabled=true加载；新cron配置shop.job.entitlement-recovery.cron默认`30 */2 * * * *`，shop.job.entitlement-expiry.cron默认`45 */5 * * * *`。游标只做调度优化，业务完成状态是恢复真源，不以进程内游标作为唯一完成证据。死信治理与提醒通知另归N02/N08后续子项。
+EntitlementRecoveryJob及EntitlementExpiryJob复用JobHandler/JobDeclaration/JobSupport及持久ShedLock租约，仅shop.job.enabled=true加载；2026-12-23起entitlement-recovery由任务系统触发，时间写在声明里（`30 */2 * * * *`），不再有cron配置键，shop.job.entitlement-expiry.cron默认`45 */5 * * * *`。游标只做调度优化，业务完成状态是恢复真源，不以进程内游标作为唯一完成证据。死信治理与提醒通知另归N02/N08后续子项。
 
 
 ### N08异常通知与日志口径（2026-10-19）

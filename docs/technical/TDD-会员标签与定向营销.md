@@ -244,7 +244,7 @@ ALTER TABLE pmt_coupon_issue ADD COLUMN audience_json TEXT DEFAULT NULL;
 | `member.level.policy` | —（JSON：sleepDays / loyalD90Orders / regularD90Orders；不存在时用 `LevelPolicy.DEFAULT` 60 / 6 / 2） | `LevelPolicy`，写法同 `inventory.policy` |
 | `member.level.last-run` | —（JSON：at / changed / newlySleeping / tookMs） | 重算任务写，m01 / m21 / o02 读 |
 | `member.reach.attribution-days` | 7 | 回写与 `stats_until` |
-| `shop.job.member-level-recompute.cron`（yml） | `0 0 3 * * *` | 任务调度，环境变量可覆盖 |
+| `member-level-recompute` 任务的时间 | `0 0 3 * * *`（台湾时间） | 写在任务声明里，运营端可改；2026-12-23 起不再有 cron 配置键 |
 
 #### 权限码
 
@@ -282,7 +282,7 @@ settingPort.put("member.level.last-run", {at, changed, newlySleeping, tookMs});
 - 数据只来自会员域自己的来源台账（每笔支付一行 `ORDER`，`ref_no` 幂等），**不跨域查订单**。
 - `levelOf` 从 `MemberServiceImpl` 私有静态方法挪进 `LevelPolicy`，下单即时算与每日重算同一份（「先判沉睡」的顺序保留）。
 - 不碰 `d90_spent_minor`：全仓库无读者（只写），见 §4 遗留。
-- 任务 `MemberLevelRecomputeJob`：`@ConditionalOnProperty(shop.job.enabled)` + `@SchedulerLock(name="member-level-recompute", lockAtMostFor="PT30M")`，与 `order-auto-close` 同一开关与 worker。
+- 任务 `MemberLevelRecomputeJob`：`@ConditionalOnProperty(shop.job.enabled)`，由任务系统触发并统一加锁，与 `order-auto-close` 同一开关与 worker。
 
 **② 受众解析**（AC-4/8/10/11）——`member/service/impl/AudienceResolver`
 

@@ -36,11 +36,11 @@ public class CouponExpiryReminderJob implements JobHandler {
         return "coupon-expiry-reminder";
     }
 
-    /** 生产进程是 UTC：2 点就是台北上午 10 点。这条会响手机，不能排在夜里 */
+    /** 排期按业务时区（台湾时间）。这条会响手机，不能排在夜里 */
     @Bean
     public JobDeclaration couponExpiryReminderDeclaration() {
         return new JobDeclaration(name(), "券到期提醒", "到期前几天给持券会员发站内消息；漏跑的下一轮补上",
-                "shop-core", "0 0 2 * * *", false, 600, 900, true, true);
+                "shop-core", "0 0 10 * * *", false, 600, 900, true, true);
     }
 
     @Override
