@@ -1144,9 +1144,11 @@ class BizEndpointPermTest {
                     put("/biz/member-settings/update", BizPerms.STORE_ADMIN);
                     put("/biz/inventory/safety-stock/update", BizPerms.STOCK);
                     put("/biz/store-orders/split-plan", BizPerms.PAY_COLLECT);
-                    put("/biz/unified-activities", BizPerms.CAMPAIGN);
-                    put("/biz/unified-activity", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/list", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/get", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/update", BizPerms.CAMPAIGN);
                     put("/biz/unified-activity/status/update", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/publish", BizPerms.CAMPAIGN);
                 }
             };
 
