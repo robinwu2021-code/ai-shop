@@ -1,0 +1,113 @@
+{
+  "_说明": "目标形态的规则（2026-12-22 用户决定，零售任务清单 T7.1–T7.5）。scripts/gen-target-ddl.py 读本文件，在现行设计 DDL（../ddl/）上生成目标形态。改规则后重跑生成器。时间（T7.2）与金额（T7.3）是按列名的通用规则，这里只写例外和要改名的。",
+  "libs": {
+    "n_base":   {"file": "01-n_base.sql",   "title": "平台基础库"},
+    "n_common": {"file": "02-n_common.sql", "title": "基础能力库"},
+    "n_trade":  {"file": "05-n_trade.sql",  "title": "门店交易库"},
+    "n_member": {"file": "07-n_member.sql", "title": "会员营销库"},
+    "n_report": {"file": "13-n_report.sql", "title": "报表库"}
+  },
+  "drop_tables": {
+    "n_report": {
+      "rpt_event": "事件是公共能力，业务库不建技术件：报表改从基础能力库的公共事件（sys_outbox 投递、sys_event_consumed 消费去重）取数；读到哪了仍记在 rpt_source_checkpoint"
+    }
+  },
+  "add_tables": {
+    "n_trade": [
+      {"table": "ord_pos_hold", "source": "backend/shop-core/src/main/resources/db/n_trade/V7__pos_hold.sql", "after": "ord_offline_draft"}
+    ]
+  },
+  "time": {
+    "_说明": "bigint 且列名以 _at、_until、_deadline（可带 _ms）结尾或就叫 at 的，都是毫秒数，改 datetime(3)。exclude 排除不是时刻的；include 补列名规则认不出的；rename 给去掉 _ms 后缀的新列名。",
+    "exclude": [],
+    "include": [],
+    "rename": {
+      "mch_pos_staff_pin.locked_until_ms": "locked_until",
+      "mch_manager_grant.approved_at_ms": "approved_at",
+      "mch_manager_grant.expires_at_ms": "expires_at",
+      "mch_manager_grant.consumed_at_ms": "consumed_at",
+      "rpt_funds_daily_refund.succeeded_at_ms": "succeeded_at",
+      "rpt_daily_expectation.ready_at_ms": "ready_at",
+      "rpt_daily_expectation.deadline_at_ms": "deadline_at",
+      "rpt_daily_expectation.first_qualified_at_ms": "first_qualified_at",
+      "rpt_source_checkpoint.updated_at_ms": "checkpoint_at"
+    }
+  },
+  "money": {
+    "_说明": "列名以 _minor 结尾的一律改 _amount（已经以 amount_minor 结尾的去掉 _minor）。rename 列出不带后缀的金额列（整数分）改成什么。",
+    "rename": {
+      "prd_sku.price": "price_amount",
+      "prd_sku.origin_price": "origin_price_amount",
+      "prd_sku.cost_price": "cost_price_amount",
+      "prd_store_sku.price": "price_amount",
+      "prd_store_sku.origin_price": "origin_price_amount",
+      "prd_catalog_item_sku.price": "price_amount",
+      "ord_store_order.discount_platform": "discount_platform_amount",
+      "ord_store_order.discount_merchant": "discount_merchant_amount",
+      "ord_item.price": "price_amount",
+      "rfq_request.locked_price": "locked_price_amount",
+      "ent_ledger.principal_delta": "principal_delta_amount",
+      "ent_ledger.bonus_delta": "bonus_delta_amount",
+      "sv_voucher.principal_delta": "principal_delta_amount",
+      "sv_voucher.bonus_delta": "bonus_delta_amount",
+      "sv_entry.principal_delta": "principal_delta_amount",
+      "sv_entry.bonus_delta": "bonus_delta_amount"
+    }
+  },
+  "own_no": {
+    "_说明": "表自己的业务编号：改非空；以它为键的唯一键里的租户、主体、门店列一并改非空（唯一键挡不住空值）。只列设计里已经有键（唯一键或名为 uk_ 的索引）的；没有键的在 keys 里补。",
+    "n_base": {
+      "mch_entity": ["entity_no"], "mch_store": ["store_no"], "mch_store_service_area": ["area_no"],
+      "mch_personnel": ["personnel_no"], "mch_grant": ["grant_no"], "mch_store_end_grant": ["grant_no"],
+      "usr_guest_session": ["session_no"]
+    },
+    "n_common": {
+      "sys_open_app": ["app_no"], "sys_outbox": ["event_no"], "sys_document_number": ["document_no"]
+    },
+    "n_trade": {
+      "prd_category": ["category_no"], "prd_store_category": ["category_no"], "prd_goods": ["goods_no"],
+      "prd_goods_revision": ["goods_no", "revision_no"], "prd_sku": ["sku_no"],
+      "prd_fulfillment_requirement": ["requirement_no", "revision_no"],
+      "prd_bundle_choice": ["choice_no"], "prd_spec_dim": ["dim_no"], "prd_spec_value": ["value_no"],
+      "prd_store_catalog": ["catalog_version_no"], "prd_catalog_schedule": ["schedule_no"],
+      "ord_cart": ["cart_no"], "ord_cart_item": ["cart_item_no"], "ord_pay_group": ["pay_group_no"],
+      "ord_store_order": ["store_order_no"], "ord_item": ["store_order_no", "line_no"],
+      "ord_item_component": ["component_no"], "ord_offline_draft": ["draft_no"],
+      "ord_visit": ["check_no"], "ord_visit_line": ["membership_no"], "ord_visit_attendee": ["attendee_no"],
+      "ord_pricing_definition": ["template_no"], "ord_price_quote": ["quote_no"],
+      "ord_price_quote_allocation": ["allocation_no"], "ord_payment": ["record_no"],
+      "ord_split_share": ["share_no"], "ord_after_sale": ["after_sale_no"],
+      "ord_fulfillment": ["fulfillment_no"], "ord_fulfillment_unit": ["unit_no"], "ord_execution": ["execution_no"],
+      "chn_connection": ["connection_no"], "chn_resource_mapping": ["mapping_no"],
+      "chn_catalog_scope": ["scope_no"], "chn_order": ["channel_order_no"]
+    },
+    "n_member": {
+      "mbr_member": ["member_no"], "pmt_activity": ["activity_no"], "pmt_activity_version": ["version_no"],
+      "pmt_reservation": ["reservation_no"], "ent_template": ["template_no"], "ent_issue_batch": ["batch_no"],
+      "ent_grant": ["grant_no"], "ent_instance": ["instance_no"], "ent_ledger": ["entry_no"]
+    },
+    "n_report": {
+      "rpt_build_batch": ["build_no"]
+    }
+  },
+  "not_null": {
+    "n_member": {
+      "mbr_member": ["tenant_no", "scope_type", "scope_no", "person_no"]
+    }
+  },
+  "uk_keep_plain": {},
+  "keys": {
+    "n_member": {
+      "mbr_member": {
+        "drop": {"uk_mbr_member_person": "带范围后同一人在同一主体下可以有主体、品牌、门店多行，（租户, 主体, 人档）不再唯一；改成普通索引 idx_mbr_member_entity_person"},
+        "add": [
+          {"kind": "UNIQUE KEY", "name": "uk_mbr_member_scope_person", "columns": ["tenant_no", "scope_type", "scope_no", "person_no"], "why": "零售任务清单 §16：以带范围的 mbr_member 为准，同一范围下一人一行"},
+          {"kind": "KEY", "name": "idx_mbr_member_entity_person", "columns": ["tenant_no", "entity_no", "person_no"], "why": "按主体查某人的各范围会员行（原 uk_mbr_member_person 的查询）"}
+        ]
+      }
+    }
+  },
+  "comments": {},
+  "split": {},
+  "id_refs": {}
+}

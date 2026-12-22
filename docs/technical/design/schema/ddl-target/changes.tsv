@@ -1,0 +1,477 @@
+库	表	对象	任务	改动	原	新
+n_base	mch_entity	uk_entity_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (entity_no)
+n_base	mch_entity	uk_store_code	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (store_code)
+n_base	mch_store	uk_mch_store_code	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (store_code)
+n_base	mch_store	uk_mch_store_slug	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (slug)
+n_base	mch_store	uk_store_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (store_no)
+n_base	mch_store_service_area	uk_service_area_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (area_no)
+n_base	mch_store_service_area	uk_service_area_store	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (entity_no, store_no, level, ref_code)
+n_base	mch_personnel	uk_mch_personnel_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entity_no, personnel_no)
+n_base	mch_session	uk_mch_session_token	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (token_hash)
+n_base	auth_ticket	uk_login_ticket_hash	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (ticket_hash)
+n_base	mch_grant	uk_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, grant_no)
+n_base	mch_grant	uk_2	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, management_no, actor_no, resource_type, resource_no, permission_code)
+n_base	mch_store_end_grant	uk_0	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, grant_no)
+n_base	mch_store_end_grant	uk_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, period_no, entitlement_code, schedule_revision, segment_seq)
+n_base	usr_session	uk_usr_session_token	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (token_hash)
+n_base	usr_guest_session	uk_food_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (session_no)
+n_base	usr_guest_session	uk_food_2	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (token_hash)
+n_base	mch_entity	entity_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_store	store_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_store_service_area	area_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_personnel	personnel_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_personnel	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_base	mch_personnel	entity_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_grant	grant_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_grant	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_base	mch_store_end_grant	grant_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
+n_base	mch_store_end_grant	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_base	usr_guest_session	session_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_base	mch_group	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_entity	joined_at	T7.2	毫秒数 bigint 改 datetime(3)	joined_at bigint	joined_at datetime(3)
+n_base	mch_entity	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_qualification	expire_at	T7.2	毫秒数 bigint 改 datetime(3)	expire_at bigint	expire_at datetime(3)
+n_base	mch_qualification	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_category_license	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_store	announcement_until	T7.2	毫秒数 bigint 改 datetime(3)	announcement_until bigint	announcement_until datetime(3)
+n_base	mch_store	announcement_at	T7.2	毫秒数 bigint 改 datetime(3)	announcement_at bigint	announcement_at datetime(3)
+n_base	mch_store	business_type_changed_at	T7.2	毫秒数 bigint 改 datetime(3)	business_type_changed_at bigint	business_type_changed_at datetime(3)
+n_base	mch_store	payment_changed_at	T7.2	毫秒数 bigint 改 datetime(3)	payment_changed_at bigint	payment_changed_at datetime(3)
+n_base	mch_store	operational_submitted_at	T7.2	毫秒数 bigint 改 datetime(3)	operational_submitted_at bigint	operational_submitted_at datetime(3)
+n_base	mch_store	operational_decided_at	T7.2	毫秒数 bigint 改 datetime(3)	operational_decided_at bigint	operational_decided_at datetime(3)
+n_base	mch_store	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_store_setting	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_store_code	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_store_fulfillment	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_store_service_area	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_hq_release	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_hq_release_store	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_settlement_designation	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_brand	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_brand_store_binding	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_personnel	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_personnel_store	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_personnel_position	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_attendance	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_account	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_pos_staff_pin	locked_until_ms	T7.2	毫秒数 bigint 改 datetime(3)；列名去掉 _ms	locked_until_ms bigint	locked_until datetime(3)
+n_base	mch_pos_staff_pin	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_manager_grant	approved_at_ms	T7.2	毫秒数 bigint 改 datetime(3)；列名去掉 _ms	approved_at_ms bigint	approved_at datetime(3)
+n_base	mch_manager_grant	expires_at_ms	T7.2	毫秒数 bigint 改 datetime(3)；列名去掉 _ms	expires_at_ms bigint	expires_at datetime(3)
+n_base	mch_manager_grant	consumed_at_ms	T7.2	毫秒数 bigint 改 datetime(3)；列名去掉 _ms	consumed_at_ms bigint	consumed_at datetime(3)
+n_base	mch_session	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_login_log	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_login	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_login_credential	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_trusted_device	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	auth_ticket	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_role	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_role_point	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_grant	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_store_end_grant	start_at	T7.2	毫秒数 bigint 改 datetime(3)	start_at bigint	start_at datetime(3)
+n_base	mch_store_end_grant	end_at	T7.2	毫秒数 bigint 改 datetime(3)	end_at bigint	end_at datetime(3)
+n_base	mch_store_end_grant	revoked_at	T7.2	毫秒数 bigint 改 datetime(3)	revoked_at bigint	revoked_at datetime(3)
+n_base	mch_store_end_grant	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	agr_agreement_version	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	agr_agreement_consent	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	usr_person	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	usr_account	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	usr_identity	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	usr_session	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	usr_login_log	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	usr_guest_session	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	ops_staff	last_login_at	T7.2	毫秒数 bigint 改 datetime(3)	last_login_at bigint	last_login_at datetime(3)
+n_base	ops_staff	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	ops_session	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	ops_login_log	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_base	mch_store	delivery_min_order_minor	T7.3	_minor 改 _amount	delivery_min_order_minor	delivery_min_order_amount
+n_base	mch_store	delivery_fee_minor	T7.3	_minor 改 _amount	delivery_fee_minor	delivery_fee_amount
+n_base	mch_store	delivery_free_threshold_minor	T7.3	_minor 改 _amount	delivery_free_threshold_minor	delivery_free_threshold_amount
+n_common	sys_open_app	uk_pay_app_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (app_no)
+n_common	sys_outbox	uk_event_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (event_no)
+n_common	sys_outbox	uk_sys_outbox_sequence	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (stream_key, stream_sequence)
+n_common	sys_outbox	uk_sys_outbox_source	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (source_system, source_event_no)
+n_common	sys_outbox_delivery	uk_sys_delivery_target	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (event_no, handler_id)
+n_common	sys_approval	uk_approval_link_subject	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (subject_type, subject_ref, revision)
+n_common	sys_document_number	uk_core_document_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (document_no)
+n_common	sys_document_number	uk_core_document_source	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, document_type, source_system, source_resource_type, source_no)
+n_common	sys_setting	uk_sys_setting_key	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (setting_key)
+n_common	sys_open_app	app_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_common	sys_outbox	event_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_common	sys_document_number	document_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_common	sys_role	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_role_point	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_grant	granted_at	T7.2	毫秒数 bigint 改 datetime(3)	granted_at bigint	granted_at datetime(3)
+n_common	sys_grant	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_function	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_function_point	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_api_resource	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_api_resource_point	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_open_app	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_open_app_grant	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_outbox	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_outbox_stream	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_outbox_delivery	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_outbox_attempt	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_outbox_operation	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_event_consumed	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_dict_item	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_approval	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_sequence	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_document_number	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_audit_log	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_setting	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_common	sys_open_app	daily_refund_limit_minor	T7.3	_minor 改 _amount	daily_refund_limit_minor	daily_refund_limit_amount
+n_common	sys_approval	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_trade	ord_pos_hold	（整表）	T7.4	补进设计		取自 backend/shop-core/src/main/resources/db/n_trade/V7__pos_hold.sql
+n_trade	prd_category	category_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_store_category	category_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_goods	goods_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_goods_revision	goods_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_goods_revision	revision_no	T7.4	业务编号改非空	int DEFAULT NULL	int NOT NULL
+n_trade	prd_sku	sku_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_sku	entity_no	T7.4	唯一键里的范围列改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_fulfillment_requirement	requirement_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_fulfillment_requirement	revision_no	T7.4	业务编号改非空	int DEFAULT NULL	int NOT NULL
+n_trade	prd_bundle_choice	choice_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_spec_dim	dim_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_spec_value	value_no	T7.4	业务编号改非空	varchar(64) COLLATE utf8mb4_bin DEFAULT NULL	varchar(64) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_store_catalog	catalog_version_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_catalog_schedule	schedule_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_cart	cart_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_cart_item	cart_item_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_pay_group	pay_group_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_store_order	store_order_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_item	store_order_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_item	line_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_item_component	component_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_offline_draft	draft_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_visit	check_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_visit_line	membership_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_visit_attendee	attendee_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_pricing_definition	template_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_price_quote	quote_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_price_quote_allocation	allocation_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_payment	record_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_split_share	share_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_after_sale	after_sale_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_fulfillment	fulfillment_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_fulfillment_unit	unit_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_fulfillment_unit	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN'
+n_trade	ord_execution	execution_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	ord_execution	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN'
+n_trade	chn_connection	connection_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	chn_resource_mapping	mapping_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	chn_catalog_scope	scope_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
+n_trade	chn_order	channel_order_no	T7.4	业务编号改非空	varchar(64) COLLATE utf8mb4_bin DEFAULT NULL	varchar(64) COLLATE utf8mb4_bin NOT NULL
+n_trade	prd_goods	cutoff_at	T7.2	毫秒数 bigint 改 datetime(3)	cutoff_at bigint	cutoff_at datetime(3)
+n_trade	prd_goods	new_notified_at	T7.2	毫秒数 bigint 改 datetime(3)	new_notified_at bigint	new_notified_at datetime(3)
+n_trade	ord_pay_group	paid_at	T7.2	毫秒数 bigint 改 datetime(3)	paid_at bigint	paid_at datetime(3)
+n_trade	ord_pay_group	pay_deadline_at	T7.2	毫秒数 bigint 改 datetime(3)	pay_deadline_at bigint	pay_deadline_at datetime(3)
+n_trade	ord_pay_group	offline_confirmed_at	T7.2	毫秒数 bigint 改 datetime(3)	offline_confirmed_at bigint	offline_confirmed_at datetime(3)
+n_trade	ord_pay_group	payable_sealed_at	T7.2	毫秒数 bigint 改 datetime(3)	payable_sealed_at bigint	payable_sealed_at datetime(3)
+n_trade	ord_store_order	paid_at	T7.2	毫秒数 bigint 改 datetime(3)	paid_at bigint	paid_at datetime(3)
+n_trade	ord_store_order	pay_deadline_at	T7.2	毫秒数 bigint 改 datetime(3)	pay_deadline_at bigint	pay_deadline_at datetime(3)
+n_trade	ord_store_order	payable_sealed_at	T7.2	毫秒数 bigint 改 datetime(3)	payable_sealed_at bigint	payable_sealed_at datetime(3)
+n_trade	ord_store_order	offline_confirmed_at	T7.2	毫秒数 bigint 改 datetime(3)	offline_confirmed_at bigint	offline_confirmed_at datetime(3)
+n_trade	ord_store_order	appointment_at	T7.2	毫秒数 bigint 改 datetime(3)	appointment_at bigint	appointment_at datetime(3)
+n_trade	ord_store_order	appointment_released_at	T7.2	毫秒数 bigint 改 datetime(3)	appointment_released_at bigint	appointment_released_at datetime(3)
+n_trade	ord_store_order	prepared_at	T7.2	毫秒数 bigint 改 datetime(3)	prepared_at bigint	prepared_at datetime(3)
+n_trade	ord_store_order	completed_at	T7.2	毫秒数 bigint 改 datetime(3)	completed_at bigint	completed_at datetime(3)
+n_trade	ord_after_sale	refunded_at	T7.2	毫秒数 bigint 改 datetime(3)	refunded_at bigint	refunded_at datetime(3)
+n_trade	ord_after_sale	return_received_at	T7.2	毫秒数 bigint 改 datetime(3)	return_received_at bigint	return_received_at datetime(3)
+n_trade	ord_refund_obligation	last_attempt_at	T7.2	毫秒数 bigint 改 datetime(3)	last_attempt_at bigint	last_attempt_at datetime(3)
+n_trade	ord_refund_obligation	next_attempt_at	T7.2	毫秒数 bigint 改 datetime(3)；0 改为空	next_attempt_at bigint	next_attempt_at datetime(3)
+n_trade	ord_refund_obligation	finished_at	T7.2	毫秒数 bigint 改 datetime(3)	finished_at bigint	finished_at datetime(3)
+n_trade	cmt_arrival_batch	plan_arrive_at	T7.2	毫秒数 bigint 改 datetime(3)	plan_arrive_at bigint	plan_arrive_at datetime(3)
+n_trade	cmt_arrival_batch	received_at	T7.2	毫秒数 bigint 改 datetime(3)	received_at bigint	received_at datetime(3)
+n_trade	cmt_period	cutoff_at	T7.2	毫秒数 bigint 改 datetime(3)	cutoff_at bigint	cutoff_at datetime(3)
+n_trade	cmt_period	decide_deadline	T7.2	毫秒数 bigint 改 datetime(3)	decide_deadline bigint	decide_deadline datetime(3)
+n_trade	cmt_period	decided_at	T7.2	毫秒数 bigint 改 datetime(3)	decided_at bigint	decided_at datetime(3)
+n_trade	rfq_request	end_at	T7.2	毫秒数 bigint 改 datetime(3)	end_at bigint	end_at datetime(3)
+n_trade	rfq_request_interest	at	T7.2	毫秒数 bigint 改 datetime(3)	at bigint	at datetime(3)
+n_trade	rfq_quote	valid_until	T7.2	毫秒数 bigint 改 datetime(3)	valid_until bigint	valid_until datetime(3)
+n_trade	prd_goods	group_price_minor	T7.3	_minor 改 _amount	group_price_minor	group_price_amount
+n_trade	prd_sku	price	T7.3	不带后缀的金额列加 _amount	price	price_amount
+n_trade	prd_sku	origin_price	T7.3	不带后缀的金额列加 _amount	origin_price	origin_price_amount
+n_trade	prd_sku	cost_price	T7.3	不带后缀的金额列加 _amount	cost_price	cost_price_amount
+n_trade	prd_store_sku	price	T7.3	不带后缀的金额列加 _amount	price	price_amount
+n_trade	prd_store_sku	origin_price	T7.3	不带后缀的金额列加 _amount	origin_price	origin_price_amount
+n_trade	prd_catalog_item_sku	price	T7.3	不带后缀的金额列加 _amount	price	price_amount
+n_trade	ord_pay_group	fee_minor	T7.3	_minor 改 _amount	fee_minor	fee_amount
+n_trade	ord_store_order	discount_platform	T7.3	不带后缀的金额列加 _amount	discount_platform	discount_platform_amount
+n_trade	ord_store_order	discount_merchant	T7.3	不带后缀的金额列加 _amount	discount_merchant	discount_merchant_amount
+n_trade	ord_store_order	weigh_adjust_minor	T7.3	_minor 改 _amount	weigh_adjust_minor	weigh_adjust_amount
+n_trade	ord_store_order	points_deduct_minor	T7.3	_minor 改 _amount	points_deduct_minor	points_deduct_amount
+n_trade	ord_store_order	points_fee_minor	T7.3	_minor 改 _amount	points_fee_minor	points_fee_amount
+n_trade	ord_store_order	merchant_recv_minor	T7.3	_minor 改 _amount	merchant_recv_minor	merchant_recv_amount
+n_trade	ord_store_order	channel_fee_minor	T7.3	_minor 改 _amount	channel_fee_minor	channel_fee_amount
+n_trade	ord_store_order	commission_minor	T7.3	_minor 改 _amount	commission_minor	commission_amount
+n_trade	ord_store_order	service_fee_minor	T7.3	_minor 改 _amount	service_fee_minor	service_fee_amount
+n_trade	ord_store_order	refunded_minor	T7.3	_minor 改 _amount	refunded_minor	refunded_amount
+n_trade	ord_store_order	fee_minor	T7.3	_minor 改 _amount	fee_minor	fee_amount
+n_trade	ord_item	price	T7.3	不带后缀的金额列加 _amount	price	price_amount
+n_trade	ord_item	weigh_adjust_minor	T7.3	_minor 改 _amount	weigh_adjust_minor	weigh_adjust_amount
+n_trade	ord_item	paid_share_minor	T7.3	_minor 改 _amount	paid_share_minor	paid_share_amount
+n_trade	ord_item	refunded_minor	T7.3	_minor 改 _amount	refunded_minor	refunded_amount
+n_trade	ord_item	activity_benefit_minor	T7.3	_minor 改 _amount	activity_benefit_minor	activity_benefit_amount
+n_trade	ord_item	coupon_share_minor	T7.3	_minor 改 _amount	coupon_share_minor	coupon_share_amount
+n_trade	ord_item_component	extra_price_minor	T7.3	_minor 改 _amount	extra_price_minor	extra_price_amount
+n_trade	ord_pos_hold	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_trade	ord_price_quote	goods_minor	T7.3	_minor 改 _amount	goods_minor	goods_amount
+n_trade	ord_price_quote	price_adjustment_minor	T7.3	_minor 改 _amount	price_adjustment_minor	price_adjustment_amount
+n_trade	ord_price_quote	activity_discount_minor	T7.3	_minor 改 _amount	activity_discount_minor	activity_discount_amount
+n_trade	ord_price_quote	coupon_discount_minor	T7.3	_minor 改 _amount	coupon_discount_minor	coupon_discount_amount
+n_trade	ord_price_quote	manual_discount_minor	T7.3	_minor 改 _amount	manual_discount_minor	manual_discount_amount
+n_trade	ord_price_quote	points_discount_minor	T7.3	_minor 改 _amount	points_discount_minor	points_discount_amount
+n_trade	ord_price_quote	waiver_minor	T7.3	_minor 改 _amount	waiver_minor	waiver_amount
+n_trade	ord_price_quote	fee_minor	T7.3	_minor 改 _amount	fee_minor	fee_amount
+n_trade	ord_price_quote	net_minor	T7.3	_minor 改 _amount	net_minor	net_amount
+n_trade	ord_price_quote	tax_minor	T7.3	_minor 改 _amount	tax_minor	tax_amount
+n_trade	ord_price_quote	receivable_minor	T7.3	_minor 改 _amount	receivable_minor	receivable_amount
+n_trade	ord_price_quote	consideration_offset_minor	T7.3	_minor 改 _amount	consideration_offset_minor	consideration_offset_amount
+n_trade	ord_price_quote	stored_planned_minor	T7.3	_minor 改 _amount	stored_planned_minor	stored_planned_amount
+n_trade	ord_price_quote	other_planned_minor	T7.3	_minor 改 _amount	other_planned_minor	other_planned_amount
+n_trade	ord_price_quote	remaining_due_minor	T7.3	_minor 改 _amount	remaining_due_minor	remaining_due_amount
+n_trade	ord_price_quote	cash_due_minor	T7.3	_minor 改 _amount	cash_due_minor	cash_due_amount
+n_trade	ord_price_quote	cash_tender_minor	T7.3	_minor 改 _amount	cash_tender_minor	cash_tender_amount
+n_trade	ord_price_quote	cash_change_minor	T7.3	_minor 改 _amount	cash_change_minor	cash_change_amount
+n_trade	ord_price_quote	merchant_receivable_minor	T7.3	_minor 改 _amount	merchant_receivable_minor	merchant_receivable_amount
+n_trade	ord_price_quote	customer_payable_minor	T7.3	_minor 改 _amount	customer_payable_minor	customer_payable_amount
+n_trade	ord_price_quote_line	unit_price_minor	T7.3	_minor 改 _amount	unit_price_minor	unit_price_amount
+n_trade	ord_price_quote_line	goods_minor	T7.3	_minor 改 _amount	goods_minor	goods_amount
+n_trade	ord_price_quote_line	price_adjustment_minor	T7.3	_minor 改 _amount	price_adjustment_minor	price_adjustment_amount
+n_trade	ord_price_quote_line	activity_discount_minor	T7.3	_minor 改 _amount	activity_discount_minor	activity_discount_amount
+n_trade	ord_price_quote_line	coupon_discount_minor	T7.3	_minor 改 _amount	coupon_discount_minor	coupon_discount_amount
+n_trade	ord_price_quote_line	manual_discount_minor	T7.3	_minor 改 _amount	manual_discount_minor	manual_discount_amount
+n_trade	ord_price_quote_line	points_discount_minor	T7.3	_minor 改 _amount	points_discount_minor	points_discount_amount
+n_trade	ord_price_quote_line	waiver_minor	T7.3	_minor 改 _amount	waiver_minor	waiver_amount
+n_trade	ord_price_quote_line	fee_minor	T7.3	_minor 改 _amount	fee_minor	fee_amount
+n_trade	ord_price_quote_line	net_minor	T7.3	_minor 改 _amount	net_minor	net_amount
+n_trade	ord_price_quote_line	tax_minor	T7.3	_minor 改 _amount	tax_minor	tax_amount
+n_trade	ord_price_quote_line	receivable_minor	T7.3	_minor 改 _amount	receivable_minor	receivable_amount
+n_trade	ord_price_quote_line	consideration_offset_minor	T7.3	_minor 改 _amount	consideration_offset_minor	consideration_offset_amount
+n_trade	ord_price_quote_line	invoice_base_minor	T7.3	_minor 改 _amount	invoice_base_minor	invoice_base_amount
+n_trade	ord_price_quote_allocation	basis_minor	T7.3	_minor 改 _amount	basis_minor	basis_amount
+n_trade	ord_price_quote_allocation	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_trade	ord_payment	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_trade	ord_terminal_payment	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_trade	ord_terminal_payment	paid_minor	T7.3	_minor 改 _amount	paid_minor	paid_amount
+n_trade	ord_terminal_payment	refunded_minor	T7.3	_minor 改 _amount	refunded_minor	refunded_amount
+n_trade	ord_terminal_refund	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_trade	ord_split_plan	original_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	original_amount_minor	original_amount
+n_trade	ord_split_plan	effective_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	effective_amount_minor	effective_amount
+n_trade	ord_split_share	due_minor	T7.3	_minor 改 _amount	due_minor	due_amount
+n_trade	ord_split_share	paid_minor	T7.3	_minor 改 _amount	paid_minor	paid_amount
+n_trade	ord_after_sale	refund_minor	T7.3	_minor 改 _amount	refund_minor	refund_amount
+n_trade	ord_after_sale	points_offset_minor	T7.3	_minor 改 _amount	points_offset_minor	points_offset_amount
+n_trade	ord_after_sale	approved_minor	T7.3	_minor 改 _amount	approved_minor	approved_amount
+n_trade	ord_after_sale	receivable_delta_minor	T7.3	_minor 改 _amount	receivable_delta_minor	receivable_delta_amount
+n_trade	ord_after_sale	net_delta_minor	T7.3	_minor 改 _amount	net_delta_minor	net_delta_amount
+n_trade	ord_after_sale	tax_delta_minor	T7.3	_minor 改 _amount	tax_delta_minor	tax_delta_amount
+n_trade	ord_after_sale_item	refund_minor	T7.3	_minor 改 _amount	refund_minor	refund_amount
+n_trade	ord_after_sale_item	receivable_reduction_minor	T7.3	_minor 改 _amount	receivable_reduction_minor	receivable_reduction_amount
+n_trade	ord_after_sale_item	net_reduction_minor	T7.3	_minor 改 _amount	net_reduction_minor	net_reduction_amount
+n_trade	ord_after_sale_item	tax_reduction_minor	T7.3	_minor 改 _amount	tax_reduction_minor	tax_reduction_amount
+n_trade	ord_after_sale_item	fee_adjust_minor	T7.3	_minor 改 _amount	fee_adjust_minor	fee_adjust_amount
+n_trade	ord_after_sale_item	refund_ceiling_minor	T7.3	_minor 改 _amount	refund_ceiling_minor	refund_ceiling_amount
+n_trade	ord_after_sale_item	coupon_return_minor	T7.3	_minor 改 _amount	coupon_return_minor	coupon_return_amount
+n_trade	ord_refund_obligation	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_trade	chn_connection	max_single_minor	T7.3	_minor 改 _amount	max_single_minor	max_single_amount
+n_trade	chn_connection	max_outstanding_minor	T7.3	_minor 改 _amount	max_outstanding_minor	max_outstanding_amount
+n_trade	chn_connection	reserved_minor	T7.3	_minor 改 _amount	reserved_minor	reserved_amount
+n_trade	chn_order	platform_total_minor	T7.3	_minor 改 _amount	platform_total_minor	platform_total_amount
+n_trade	chn_order	platform_discount_minor	T7.3	_minor 改 _amount	platform_discount_minor	platform_discount_amount
+n_trade	chn_order	platform_fee_minor	T7.3	_minor 改 _amount	platform_fee_minor	platform_fee_amount
+n_trade	chn_order	merchant_receivable_minor	T7.3	_minor 改 _amount	merchant_receivable_minor	merchant_receivable_amount
+n_trade	chn_order	reserved_minor	T7.3	_minor 改 _amount	reserved_minor	reserved_amount
+n_trade	cmt_pickup_point	service_fee_per_item_minor	T7.3	_minor 改 _amount	service_fee_per_item_minor	service_fee_per_item_amount
+n_trade	rfq_request	budget_minor	T7.3	_minor 改 _amount	budget_minor	budget_amount
+n_trade	rfq_request	locked_price	T7.3	不带后缀的金额列加 _amount	locked_price	locked_price_amount
+n_trade	rfq_quote	unit_price_minor	T7.3	_minor 改 _amount	unit_price_minor	unit_price_amount
+n_member	mbr_member	uk_mbr_member_person	T7.4	去键	KEY `uk_mbr_member_person` (`tenant_no`, `entity_no`, `person_no`)	带范围后同一人在同一主体下可以有主体、品牌、门店多行，（租户, 主体, 人档）不再唯一；改成普通索引 idx_mbr_member_entity_person
+n_member	mbr_member	uk_mbr_member_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (member_no)
+n_member	mbr_member	uk_mbr_member_scope_person	T7.4	补唯一键		UNIQUE KEY (tenant_no, scope_type, scope_no, person_no)；零售任务清单 §16：以带范围的 mbr_member 为准，同一范围下一人一行
+n_member	mbr_member	idx_mbr_member_entity_person	T7.4	补索引		KEY (tenant_no, entity_no, person_no)；按主体查某人的各范围会员行（原 uk_mbr_member_person 的查询）
+n_member	mbr_favorite	uk_user_store	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (user_no, store_no)
+n_member	pmt_activity	uk_pmt_activity_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (activity_no)
+n_member	pmt_quota	uk_budget	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, activity_no)
+n_member	ent_template	uk_template	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, template_no)
+n_member	ent_issue_batch	uk_batch	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, batch_no)
+n_member	ent_grant	uk_grant	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, grant_no)
+n_member	ent_instance	uk_grant_unit	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, grant_no, unit_index)
+n_member	ent_instance	uk_instance	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, instance_no)
+n_member	ent_ledger	uk_asset_seq	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, instance_no, asset_seq)
+n_member	ent_ledger	uk_ent_entry	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entry_no)
+n_member	mbr_member	member_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	pmt_activity	activity_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	pmt_activity_version	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	pmt_activity_version	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	pmt_reservation	reservation_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	pmt_reservation	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	ent_template	template_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	ent_template	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	ent_issue_batch	batch_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	ent_issue_batch	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	ent_grant	grant_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	ent_grant	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	ent_instance	instance_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	ent_instance	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	ent_ledger	entry_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	ent_ledger	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	mbr_member	tenant_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
+n_member	mbr_member	scope_type	T7.4	键列改非空	varchar(16) DEFAULT NULL	varchar(16) NOT NULL
+n_member	mbr_member	scope_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	mbr_member	person_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_member	mbr_member	first_order_at	T7.2	毫秒数 bigint 改 datetime(3)	first_order_at bigint	first_order_at datetime(3)
+n_member	mbr_member	last_order_at	T7.2	毫秒数 bigint 改 datetime(3)	last_order_at bigint	last_order_at datetime(3)
+n_member	mbr_member	joined_at	T7.2	毫秒数 bigint 改 datetime(3)	joined_at bigint	joined_at datetime(3)
+n_member	mbr_member	claimed_at	T7.2	毫秒数 bigint 改 datetime(3)	claimed_at bigint	claimed_at datetime(3)
+n_member	mbr_member	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_member_source	occurred_at	T7.2	毫秒数 bigint 改 datetime(3)	occurred_at bigint	occurred_at datetime(3)
+n_member	mbr_member_source	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_store_profile	first_order_at	T7.2	毫秒数 bigint 改 datetime(3)	first_order_at bigint	first_order_at datetime(3)
+n_member	mbr_store_profile	last_order_at	T7.2	毫秒数 bigint 改 datetime(3)	last_order_at bigint	last_order_at datetime(3)
+n_member	mbr_store_profile	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_level_rule	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_tag	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_member_tag	tagged_at	T7.2	毫秒数 bigint 改 datetime(3)	tagged_at bigint	tagged_at datetime(3)
+n_member	mbr_member_tag	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_segment	counted_at	T7.2	毫秒数 bigint 改 datetime(3)	counted_at bigint	counted_at datetime(3)
+n_member	mbr_segment	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_brand_audience_snapshot	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_favorite	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_setting	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_activity	start_at	T7.2	毫秒数 bigint 改 datetime(3)	start_at bigint	start_at datetime(3)
+n_member	pmt_activity	end_at	T7.2	毫秒数 bigint 改 datetime(3)	end_at bigint	end_at datetime(3)
+n_member	pmt_activity	enroll_deadline	T7.2	毫秒数 bigint 改 datetime(3)	enroll_deadline bigint	enroll_deadline datetime(3)
+n_member	pmt_activity	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_activity_version	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_invite	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_activity_scope	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_enrollment	reviewed_at	T7.2	毫秒数 bigint 改 datetime(3)	reviewed_at bigint	reviewed_at datetime(3)
+n_member	pmt_enrollment	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_group	end_at	T7.2	毫秒数 bigint 改 datetime(3)	end_at bigint	end_at datetime(3)
+n_member	pmt_group	notified_at	T7.2	毫秒数 bigint 改 datetime(3)	notified_at bigint	notified_at datetime(3)
+n_member	pmt_group	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_group_member	joined_at	T7.2	毫秒数 bigint 改 datetime(3)	joined_at bigint	joined_at datetime(3)
+n_member	pmt_group_member	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_quota	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_reservation	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	ent_template	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	ent_issue_batch	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	ent_grant	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	ent_instance	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	ent_ledger	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	ent_use_intent	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	ent_usage	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	ent_use_reversal	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	sv_issuer	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	sv_issuer_store_access	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_reach_task	scheduled_at	T7.2	毫秒数 bigint 改 datetime(3)	scheduled_at bigint	scheduled_at datetime(3)
+n_member	mbr_reach_task	sent_at	T7.2	毫秒数 bigint 改 datetime(3)	sent_at bigint	sent_at datetime(3)
+n_member	mbr_reach_task	stats_until	T7.2	毫秒数 bigint 改 datetime(3)	stats_until bigint	stats_until datetime(3)
+n_member	mbr_reach_task	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_reach_log	sent_at	T7.2	毫秒数 bigint 改 datetime(3)	sent_at bigint	sent_at datetime(3)
+n_member	mbr_reach_log	opened_at	T7.2	毫秒数 bigint 改 datetime(3)	opened_at bigint	opened_at datetime(3)
+n_member	mbr_reach_log	ordered_at	T7.2	毫秒数 bigint 改 datetime(3)	ordered_at bigint	ordered_at datetime(3)
+n_member	mbr_reach_log	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mkt_attribution	expire_at	T7.2	毫秒数 bigint 改 datetime(3)	expire_at bigint	expire_at datetime(3)
+n_member	mkt_attribution	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mkt_attribution_log	at	T7.2	毫秒数 bigint 改 datetime(3)	at bigint	at datetime(3)
+n_member	pmt_brand_cost_rule	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_brand_cost_source	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	sv_account	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	sv_lot	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	sv_recharge	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	sv_voucher	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	sv_entry	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	sv_hold_allocation	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	sv_posting_line	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	mbr_member	total_spent_minor	T7.3	_minor 改 _amount	total_spent_minor	total_spent_amount
+n_member	mbr_member	d90_spent_minor	T7.3	_minor 改 _amount	d90_spent_minor	d90_spent_amount
+n_member	mbr_store_profile	total_spent_minor	T7.3	_minor 改 _amount	total_spent_minor	total_spent_amount
+n_member	mbr_store_profile	d90_spent_minor	T7.3	_minor 改 _amount	d90_spent_minor	d90_spent_amount
+n_member	pmt_activity	trigger_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	trigger_amount_minor	trigger_amount
+n_member	pmt_activity	benefit_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	benefit_amount_minor	benefit_amount
+n_member	pmt_activity	budget_minor	T7.3	_minor 改 _amount	budget_minor	budget_amount
+n_member	pmt_activity	budget_used_minor	T7.3	_minor 改 _amount	budget_used_minor	budget_used_amount
+n_member	pmt_activity	enroll_reserved_minor	T7.3	_minor 改 _amount	enroll_reserved_minor	enroll_reserved_amount
+n_member	pmt_enrollment	platform_max_minor	T7.3	_minor 改 _amount	platform_max_minor	platform_max_amount
+n_member	pmt_enrollment	merchant_max_minor	T7.3	_minor 改 _amount	merchant_max_minor	merchant_max_amount
+n_member	pmt_group	group_price_minor	T7.3	_minor 改 _amount	group_price_minor	group_price_amount
+n_member	pmt_group	origin_price_minor	T7.3	_minor 改 _amount	origin_price_minor	origin_price_amount
+n_member	pmt_quota	budget_limit_minor	T7.3	_minor 改 _amount	budget_limit_minor	budget_limit_amount
+n_member	pmt_quota	budget_held_minor	T7.3	_minor 改 _amount	budget_held_minor	budget_held_amount
+n_member	pmt_quota	budget_used_minor	T7.3	_minor 改 _amount	budget_used_minor	budget_used_amount
+n_member	pmt_quota	outstanding_minor	T7.3	_minor 改 _amount	outstanding_minor	outstanding_amount
+n_member	pmt_quota	max_paid_minor	T7.3	_minor 改 _amount	max_paid_minor	max_paid_amount
+n_member	pmt_quota	max_bonus_minor	T7.3	_minor 改 _amount	max_bonus_minor	max_bonus_amount
+n_member	pmt_reservation	budget_minor	T7.3	_minor 改 _amount	budget_minor	budget_amount
+n_member	ent_template	benefit_cap_minor	T7.3	_minor 改 _amount	benefit_cap_minor	benefit_cap_amount
+n_member	ent_template	min_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	min_amount_minor	min_amount
+n_member	ent_template	paid_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	paid_amount_minor	paid_amount
+n_member	ent_template	bonus_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	bonus_amount_minor	bonus_amount
+n_member	ent_issue_batch	max_exposure_minor	T7.3	_minor 改 _amount	max_exposure_minor	max_exposure_amount
+n_member	ent_grant	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
+n_member	ent_grant	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
+n_member	ent_grant	actual_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	actual_amount_minor	actual_amount
+n_member	ent_instance	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
+n_member	ent_instance	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
+n_member	ent_instance	held_principal_minor	T7.3	_minor 改 _amount	held_principal_minor	held_principal_amount
+n_member	ent_instance	held_bonus_minor	T7.3	_minor 改 _amount	held_bonus_minor	held_bonus_amount
+n_member	ent_ledger	principal_delta	T7.3	不带后缀的金额列加 _amount	principal_delta	principal_delta_amount
+n_member	ent_ledger	bonus_delta	T7.3	不带后缀的金额列加 _amount	bonus_delta	bonus_delta_amount
+n_member	ent_ledger	after_principal_minor	T7.3	_minor 改 _amount	after_principal_minor	after_principal_amount
+n_member	ent_ledger	after_bonus_minor	T7.3	_minor 改 _amount	after_bonus_minor	after_bonus_amount
+n_member	ent_use_intent	discount_minor	T7.3	_minor 改 _amount	discount_minor	discount_amount
+n_member	ent_use_intent	reversed_discount_minor	T7.3	_minor 改 _amount	reversed_discount_minor	reversed_discount_amount
+n_member	ent_usage	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_member	ent_use_reversal	discount_minor	T7.3	_minor 改 _amount	discount_minor	discount_amount
+n_member	mbr_reach_log	ordered_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	ordered_amount_minor	ordered_amount
+n_member	pmt_brand_cost_source	total_minor	T7.3	_minor 改 _amount	total_minor	total_amount
+n_member	sv_account	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
+n_member	sv_account	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
+n_member	sv_account	held_principal_minor	T7.3	_minor 改 _amount	held_principal_minor	held_principal_amount
+n_member	sv_account	held_bonus_minor	T7.3	_minor 改 _amount	held_bonus_minor	held_bonus_amount
+n_member	sv_lot	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
+n_member	sv_lot	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
+n_member	sv_lot	held_principal_minor	T7.3	_minor 改 _amount	held_principal_minor	held_principal_amount
+n_member	sv_lot	held_bonus_minor	T7.3	_minor 改 _amount	held_bonus_minor	held_bonus_amount
+n_member	sv_recharge	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
+n_member	sv_recharge	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
+n_member	sv_recharge	actual_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	actual_amount_minor	actual_amount
+n_member	sv_voucher	principal_delta	T7.3	不带后缀的金额列加 _amount	principal_delta	principal_delta_amount
+n_member	sv_voucher	bonus_delta	T7.3	不带后缀的金额列加 _amount	bonus_delta	bonus_delta_amount
+n_member	sv_voucher	after_principal_minor	T7.3	_minor 改 _amount	after_principal_minor	after_principal_amount
+n_member	sv_voucher	after_bonus_minor	T7.3	_minor 改 _amount	after_bonus_minor	after_bonus_amount
+n_member	sv_entry	principal_delta	T7.3	不带后缀的金额列加 _amount	principal_delta	principal_delta_amount
+n_member	sv_entry	bonus_delta	T7.3	不带后缀的金额列加 _amount	bonus_delta	bonus_delta_amount
+n_member	sv_hold_allocation	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
+n_member	sv_hold_allocation	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
+n_member	sv_posting_line	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_report	rpt_event	（整表）	T7.5	从业务库设计拿掉	摄入事件：摄入的业务事件	事件是公共能力，业务库不建技术件：报表改从基础能力库的公共事件（sys_outbox 投递、sys_event_consumed 消费去重）取数；读到哪了仍记在 rpt_source_checkpoint
+n_report	rpt_metric_daily	uk_rpt_metric	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (build_no, attempt_no, metric_code, dimension_key)
+n_report	rpt_day_publication	uk_rpt_day_partition	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entity_no, store_no, business_date, date_basis, metric_version)
+n_report	rpt_build_batch	uk_rpt_build_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (build_no)
+n_report	rpt_dirty_day	uk_rpt_dirty_partition	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entity_no, store_no, business_date, date_basis, metric_version)
+n_report	rpt_build_batch	build_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
+n_report	rpt_metric_definition	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_metric_daily	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_day_publication	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_publication_revision	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_funds_daily_refund	succeeded_at_ms	T7.2	毫秒数 bigint 改 datetime(3)；列名去掉 _ms	succeeded_at_ms bigint	succeeded_at datetime(3)
+n_report	rpt_funds_daily_refund	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_scope_cursor	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_daily_expectation	ready_at_ms	T7.2	毫秒数 bigint 改 datetime(3)；列名去掉 _ms	ready_at_ms bigint	ready_at datetime(3)
+n_report	rpt_daily_expectation	deadline_at_ms	T7.2	毫秒数 bigint 改 datetime(3)；列名去掉 _ms	deadline_at_ms bigint	deadline_at datetime(3)
+n_report	rpt_daily_expectation	first_qualified_at_ms	T7.2	毫秒数 bigint 改 datetime(3)；列名去掉 _ms	first_qualified_at_ms bigint	first_qualified_at datetime(3)
+n_report	rpt_daily_expectation	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_build_batch	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_source_manifest	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_dirty_day	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_source_checkpoint	updated_at_ms	T7.2	毫秒数 bigint 改 datetime(3)；列名去掉 _ms	updated_at_ms bigint	checkpoint_at datetime(3)
+n_report	rpt_source_checkpoint	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_report	rpt_metric_daily	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
+n_report	rpt_metric_daily	known_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	known_amount_minor	known_amount
+n_report	rpt_funds_daily_refund	confirmed_minor	T7.3	_minor 改 _amount	confirmed_minor	confirmed_amount
