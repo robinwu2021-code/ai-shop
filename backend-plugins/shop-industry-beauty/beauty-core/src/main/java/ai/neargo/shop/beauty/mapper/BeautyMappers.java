@@ -984,7 +984,8 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 UPDATE ind_assignment SET handover_reason=#{reason}, version=version+1, updated_by=#{actorNo},
                 updated_at=#{updatedAt}
                 WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND assignment_no=#{participationNo}
-                AND target_type='TASK' AND deleted=0 AND version=#{expectedVersion} AND ended_at IS NOT NULL
+                AND target_type='${@ai.neargo.shop.beauty.entity.BtyServiceParticipation@TARGET_TYPE}'
+                AND deleted=0 AND version=#{expectedVersion} AND ended_at IS NOT NULL
                 """)
         int recordReason(
                 @Param("entityNo") String entityNo,
