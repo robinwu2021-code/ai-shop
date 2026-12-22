@@ -23,7 +23,6 @@ invbridge.StockAlignmentService -> store.entity.PrdSellableRule
 invbridge.StockSyncAppService -> store.entity.PrdGoods
 invbridge.StockSyncAppService -> store.entity.PrdSellableRule
 invbridge.StockSyncAppService -> store.entity.PrdSku
-invbridge.impl.ExecutionStockMirrorEvidenceServiceImpl -> store.entity.PrdStockLock
 merchant.mapper.StoreCategorySqlMapper -> store.entity.PrdStoreCategory
 merchant.port.StoreCategoryPortImpl -> store.entity.PrdStoreCategory
 merchant.service.impl.StoreCategoryServiceImpl -> store.entity.PrdStoreCategory

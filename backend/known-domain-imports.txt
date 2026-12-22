@@ -19,3 +19,4 @@ marketing -> promotion  marketing.campaign.impl.CampaignServiceImpl import promo
 marketing -> promotion  marketing.coupon.impl.OpsCouponServiceImpl import promotion.entity.PmtActivity
 marketing -> promotion  marketing.coupon.impl.OpsCouponServiceImpl import promotion.entity.PmtCoupon
 trade -> product  trade.service.impl.AfterSaleServiceImpl import product.policy.GoodsKinds
+trade -> product  trade.service.impl.IndustryOrderServiceImpl import product.policy.GoodsKinds

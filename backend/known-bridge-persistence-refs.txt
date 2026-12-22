@@ -25,11 +25,10 @@ invbridge.FulfillmentStockIssueConsumer -> trade.order.mapper.StoreOrderMapper
 invbridge.StockSyncAppService -> product.legacy.PrdStoreStockSync
 invbridge.StockSyncSweepJob -> product.legacy.LegacyStockMappers$StoreStockSyncMapper
 invbridge.StockSyncSweepJob -> product.legacy.PrdStoreStockSync
-invbridge.impl.ExecutionStockMirrorEvidenceServiceImpl -> product.mapper.StockLockSqlMapper
 invbridge.impl.RemoteInventoryHealthService -> merchant.entity.MchEntity
 invbridge.impl.RemoteInventoryHealthService -> merchant.mapper.MerchantMappers$MchEntityMapper
 invbridge.port.OriginalStockReturnPortImpl -> trade.entity.OrdManualServiceAdmission
-invbridge.port.OriginalStockReturnPortImpl -> trade.mapper.ManualAdmissionMapper
+invbridge.port.OriginalStockReturnPortImpl -> trade.mapper.HistoricalManualReceiptMapper
 invbridge.port.RemoteInventoryStockPort -> trade.entity.OrdAfterSale
 invbridge.port.RemoteInventoryStockPort -> trade.mapper.TradeMappers$AfterSaleMapper
 invoicebridge.InvoiceAutoIssueConsumer -> trade.entity.OrdOrder
