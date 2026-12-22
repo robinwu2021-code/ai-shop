@@ -1192,6 +1192,120 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("paidMinor") Long paidMinor,
                 @Param("observedAt") LocalDateTime observedAt,
                 @Param("actorNo") String actorNo);
+
+        // ---- 按试算建单与记履约（TDD-美业接零售试算与记履约 §4） ----
+
+        /**
+         * 认领一次建单：刚写下、没人认领过的（版本 0），或上次认领早于 {@code staleBefore} 的。返回 0 表示别人正在建。
+         */
+        @Update(
+                """
+                UPDATE bty_service_submission SET trade_observed_at=#{observedAt},
+                version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
+                AND deleted=0 AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@STORE_SALE}'
+                AND trade_state IN ('${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PLACING}',
+                  '${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@UNKNOWN}')
+                AND version=#{expectedVersion} AND (version=0 OR trade_observed_at <= #{staleBefore})
+                """)
+        int claimPlacing(
+                @Param("entityNo") String entityNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("observedAt") LocalDateTime observedAt,
+                @Param("staleBefore") LocalDateTime staleBefore,
+                @Param("actorNo") String actorNo);
+
+        /**
+         * 建单前先记下试算单。{@code previous} 是现在记着的那张（第一次为空）：只有第一次建单就因为它过期被零售拒绝时才换，
+         * 那时肯定没有单在路上。
+         */
+        @Update(
+                """
+                UPDATE bty_service_submission SET quote_no=#{quoteNo}, quote_digest=#{digest},
+                quote_expires_at=#{expiresAt}, trade_observed_at=#{observedAt},
+                version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
+                AND deleted=0 AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@STORE_SALE}'
+                AND trade_state IN ('${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PLACING}',
+                  '${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@UNKNOWN}')
+                AND quote_no <=> #{previous}
+                """)
+        int attachQuote(
+                @Param("entityNo") String entityNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("previous") String previous,
+                @Param("quoteNo") String quoteNo,
+                @Param("digest") String digest,
+                @Param("expiresAt") LocalDateTime expiresAt,
+                @Param("observedAt") LocalDateTime observedAt,
+                @Param("actorNo") String actorNo);
+
+        /** 记下零售支付组号；同一号重复写无害，换号返回 0。 */
+        @Update(
+                """
+                UPDATE bty_service_submission SET pay_group_no=#{payGroupNo},
+                version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
+                AND deleted=0 AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@STORE_SALE}'
+                AND (pay_group_no IS NULL OR pay_group_no=#{payGroupNo})
+                """)
+        int attachPayGroup(
+                @Param("entityNo") String entityNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("payGroupNo") String payGroupNo,
+                @Param("observedAt") LocalDateTime observedAt,
+                @Param("actorNo") String actorNo);
+
+        /**
+         * 记一次履约的结果。{@code fulfilledQty} 为空 = 没记成，只推后下一次。版本对不上（期间有退款等）返回 0，
+         * 由恢复任务按最新的数再算。
+         */
+        @Update(
+                """
+                UPDATE bty_service_submission SET fulfilled_qty=COALESCE(#{fulfilledQty},fulfilled_qty),
+                fulfilled_version=COALESCE(#{fulfilledVersion},fulfilled_version),
+                fulfilled_at=#{fulfilledAt}, trade_observed_at=#{observedAt},
+                version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
+                AND deleted=0 AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@STORE_SALE}'
+                AND trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
+                AND version=#{expectedVersion} AND pay_group_no IS NOT NULL AND fulfilled_at IS NULL
+                """)
+        int recordFulfillment(
+                @Param("entityNo") String entityNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("fulfilledQty") BigDecimal fulfilledQty,
+                @Param("fulfilledVersion") Long fulfilledVersion,
+                @Param("fulfilledAt") LocalDateTime fulfilledAt,
+                @Param("observedAt") LocalDateTime observedAt,
+                @Param("actorNo") String actorNo);
+
+        /**
+         * 要补记履约的送审行（全部主体）：已付、按试算建的单，任务已完工的份数多于已记的；或者已记过、零售订单还没完成的，
+         * 隔得更久看一次——部分退款的通知可能丢了。最早观察的先来。
+         */
+        @Select(
+                """
+                SELECT s.* FROM bty_service_submission s
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.deleted=0
+                AND s.action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@STORE_SALE}'
+                AND s.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
+                AND s.pay_group_no IS NOT NULL AND s.fulfilled_at IS NULL
+                AND s.trade_observed_at <= #{observedBefore}
+                AND ((s.fulfilled_qty > 0 AND s.trade_observed_at <= #{recheckBefore})
+                  OR COALESCE(s.fulfilled_qty,0) < (SELECT COALESCE(SUM(t.done_qty),0)
+                  FROM bty_trade_binding b JOIN bty_service_task t ON t.tenant_no=b.tenant_no AND t.entity_no=b.entity_no
+                    AND t.task_no=b.task_no AND t.binding_revision=b.binding_revision AND t.deleted=0
+                  WHERE b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.submission_no=s.submission_no
+                    AND b.deleted=0))
+                ORDER BY s.trade_observed_at, s.id LIMIT #{limit}
+                """)
+        List<BtyServiceSubmission> selectFulfillmentDue(
+                @Param("observedBefore") LocalDateTime observedBefore,
+                @Param("recheckBefore") LocalDateTime recheckBefore,
+                @Param("limit") int limit);
     }
 
     /** 不可变来源绑定历史；从双父链确认范围，按版本批读。 */

@@ -37,9 +37,12 @@ class BeautyArchitectureTest {
             "trade.IndustryStoreOrderPort", "trade.StoreOrderCollectionPort",
             "product.StoreSalesCatalogPort", "product.ServiceCatalogFactsPort",
             "product.ServiceProductFactsPort", "product.ServiceDefinitionPort",
-            // 预留给试算、记履约与耗料（同篇 §2 任务 E），现在还没有调用方
-            "trade.PricingSourceFactsPort", "trade.PricingCheckoutPort",
-            "trade.IndustryFulfillmentPort", "inventory.InventoryReservationPort");
+            // 试算、按试算单建单、记履约（TDD-美业接零售试算与记履约）；后三个是来源端口的值类型
+            "trade.PricingCheckoutPort", "trade.IndustryOrderPort", "trade.IndustryFulfillmentPort",
+            "trade.PricingSourceFactsPort", "trade.PricingSourceRef", "trade.PricingSourceFacts",
+            "trade.IndustrySourceDeclaration",
+            // 预留给耗料，现在还没有调用方
+            "inventory.InventoryReservationPort");
 
     @Test
     void reactorContainsFiveModulesAndUsesPlatformParent() throws Exception {
