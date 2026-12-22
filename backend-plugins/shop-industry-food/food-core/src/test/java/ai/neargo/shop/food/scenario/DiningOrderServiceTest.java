@@ -1213,6 +1213,15 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(db.queryForList("SELECT status FROM fnb_check_cart ORDER BY cart_no", String.class)).containsExactly("CLOSED", "CLOSED");
             assertThat(c.service.staffGet("E", "A", "STAFF", first.batchNo()).orderNo()).isEqualTo(first.orderNo());
             assertThat(c.service.staffGet("E", "A", "STAFF", second.batchNo()).orderNo()).isEqualTo("ORDER2");
+            assertThat(second.items()).allSatisfy(item -> assertThat(item.foodLineNo()).isNull());
+            assertThat(c.service.staffGet("E", "A", "STAFF", second.batchNo()).items()).singleElement().satisfies(item -> {
+                assertThat(item.foodLineNo()).isEqualTo(db.queryForObject(
+                        "SELECT food_line_no FROM fnb_order_line WHERE batch_no=?", String.class, second.batchNo()));
+                assertThat(item.goodsNo()).isEqualTo("G");
+                assertThat(item.skuNo()).isEqualTo("SKU");
+                assertThat(item.title()).isEqualTo(second.items().getFirst().title());
+                assertThat(item.quantity()).isEqualByComparingTo("2");
+            });
             assertThat(c.restart.get().staffPlace("E", "A", "STAFF", staffRequest(), "DINING-ROUND-1").batchNo()).isEqualTo(first.batchNo());
             assertThat(c.restart.get().staffPlace("E", "A", "STAFF", secondRequest, "DINING-ROUND-2").batchNo()).isEqualTo(second.batchNo());
             assertThat(c.coreCalls).hasValue(2);

@@ -80,6 +80,10 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
             assertThat(revoked(sessionNo)).isFalse();
             host.deliver(event, FoodOutboxRouting.CHECK_SESSIONS_HANDLER);
         }
+        // 结完帐还能退做好的那道，钱从结帐的门店订单退
+        var refund = returnDish(batch, foodLines(batch).getFirst()).path("refund");
+        assertThat(refund.path("status").asString()).as(refund.toString()).isEqualTo("SUCCEEDED");
+        assertThat(refund.path("amountMinor").asLong()).isEqualTo(due / 100 * 100);
         assertThat(revoked(sessionNo)).as("关单后顾客手上的桌码会话收回").isTrue();
     }
 

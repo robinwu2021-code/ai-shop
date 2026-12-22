@@ -237,7 +237,15 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 退还没做的那道：店员申请、批准；重放不再退一次 */
     JsonNode returnOneDish(String batch) throws Exception {
-        String line = foodLines(batch).getLast();
+        return returnDish(batch, foodLines(batch).getLast());
+    }
+
+    JsonNode returnDish(String batch, String line) throws Exception {
+        var dishes = host.post("/biz/x/food/batch/get", Map.of("batchNo", batch), staff, host.key()).path("items");
+        assertThat(dishes.valueStream().map(dish -> dish.path("foodLineNo").asString()).toList())
+                .as("店员从批次详情取得菜品行号").isEqualTo(foodLines(batch)).contains(line);
+        assertThat(dishes.valueStream().map(dish -> dish.path("kitchenStatus").asString()).toList())
+                .as("开了工的那道（还要传菜）与没做的看得出来").startsWith("MAKING").doesNotContain("NOT_SENT", "");
         var applied = host.post("/biz/x/food/batches/" + batch + "/business-returns", Map.of(
                 "batchVersion", batchVersion(batch), "lines", List.of(Map.of("foodLineNo", line, "qty", 1)),
                 "reason", "native return"), staff, host.key());
@@ -247,7 +255,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         String approve = "/biz/x/food/business-returns/" + number + ":approve";
         var result = host.post(approve, approval, staff, key);
         if (result.path("pending").asBoolean()) {
-            var kitchen = host.ok("GET", "/biz/x/food/returns/" + number + "/kitchen", null, staff);
+            var kitchen = host.ok("GET", "/biz/x/food/return/kitchen?returnNo=" + number, null, staff);
             var decisions = new ArrayList<Map<String, String>>();
             for (var item : kitchen.path("items"))
                 decisions.add(Map.of("returnItemNo", item.path("returnItemNo").asString(), "disposition", "KEEP"));

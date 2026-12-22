@@ -2,7 +2,9 @@ package ai.neargo.shop.food.policy;
 
 import ai.neargo.shop.food.dto.DiningBatchItemVO;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -31,13 +33,34 @@ public record OrderedSummary(String tableNo, Long quotedAmountMinor, String curr
     private static List<DiningBatchItemVO> items(JsonNode payload) {
         var result = new ArrayList<DiningBatchItemVO>();
         for (var line : payload.path("cart").path("lines")) {
-            String title = null;
-            for (var item : payload.path("composition").path("items"))
-                if (item.path("menuNo").equals(line.path("menuNo"))
-                        && item.path("menuItemNo").equals(line.path("menuItemNo"))) title = text(item.path("title"));
+            String title = title(payload, line);
             if (line.path("qty").isNumber()) result.add(new DiningBatchItemVO(title, line.path("qty").decimalValue()));
         }
         return result.isEmpty() ? null : result;
+    }
+
+    /** 购物车行的来源标识 → 下单时的菜名；没有菜名的不在里面。 */
+    public static Map<String, String> titles(String frozen) {
+        var result = new HashMap<String, String>();
+        if (frozen == null || frozen.isBlank()) return result;
+        try {
+            var payload = JSON.readTree(frozen).path("facts").path("payload");
+            for (var line : payload.path("cart").path("lines")) {
+                String title = title(payload, line);
+                if (title != null) result.put(text(line.path("sourceLineRef")), title);
+            }
+            return result;
+        } catch (JacksonException unreadable) {
+            return result;
+        }
+    }
+
+    private static String title(JsonNode payload, JsonNode line) {
+        String title = null;
+        for (var item : payload.path("composition").path("items"))
+            if (item.path("menuNo").equals(line.path("menuNo"))
+                    && item.path("menuItemNo").equals(line.path("menuItemNo"))) title = text(item.path("title"));
+        return title;
     }
 
     private static String text(JsonNode node) {
