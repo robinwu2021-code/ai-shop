@@ -3,12 +3,14 @@ package ai.neargo.shop.scenario;
 import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.dto.PlatformSubsidyModels.SubsidyVO;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollCommand;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollRule;
 import ai.neargo.shop.promotion.dto.PlatformVOs.PlatformActivityVO;
 import ai.neargo.shop.promotion.dto.PlatformVOs.PlatformDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.PlatformActivityService;
+import ai.neargo.shop.promotion.service.PlatformSubsidyService;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>种子商品 G0001（M0001，SK0001 ¥49.80）。每条用例结束时删掉建的平台活动与报名 ——
  * 进行中的平台活动会让这件货对所有人按满减算，留着会让别的用例的金额断言莫名失败。
  */
-@SpringBootTest
+@SpringBootTest(properties = "shop.promotion.platform-enrollment.enabled=true")
 @ActiveProfiles("test")
 class PlatformActivityFlowTest {
 
@@ -60,6 +62,7 @@ class PlatformActivityFlowTest {
     @Autowired private ai.neargo.shop.common.OtpStore otpStore;
     @Autowired private PlatformActivityService service;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private PlatformSubsidyService subsidies;
 
     private final List<String> made = new ArrayList<>();
 
@@ -69,6 +72,7 @@ class PlatformActivityFlowTest {
             jdbc.update("delete from pmt_activity_scope where owner_type='ENROLLMENT' and owner_no in "
                     + "(select enrollment_no from pmt_enrollment where activity_no=?)", no);
             jdbc.update("delete from pmt_enrollment where activity_no=?", no);
+            jdbc.update("delete from pmt_platform_subsidy where source_no=?", no);
             jdbc.update("delete from pmt_activity where activity_no=?", no);
         }
         made.clear();
@@ -108,6 +112,35 @@ class PlatformActivityFlowTest {
         assertThat(applies.get(1).get("funder")).isEqualTo("PLATFORM");
         assertThat(jdbc.queryForObject("select quota_used from pmt_enrollment where enrollment_no=?",
                 Integer.class, e.enrollmentNo())).as("份数扣在报名上").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("★★★ 真订单付清：补贴明细记到这个活动上；退掉一半货款冲回一半，单子退完归零")
+    void subsidyFollowsTheRealOrder() throws Exception {
+        PlatformActivityVO a = publish(5000, 100_000L);
+        var e = service.enroll(ENTITY, a.activityNo(), new EnrollCommand(List.of(GOODS), 2));
+        service.review(e.enrollmentNo(), true, null, "OP-1");
+        startNow(a.activityNo());
+        String orderNo = buy(login(phone()), GOODS, SKU, 3);
+        String storeOrderNo = jdbc.queryForObject("select store_order_no from ord_store_order where pay_group_no=?",
+                String.class, orderNo);
+
+        subsidies.reconcile(storeOrderNo, null);
+        assertThat(subsidies.ofOrder(storeOrderNo)).singleElement().satisfies(row -> {
+            assertThat(row.sourceNo()).isEqualTo(a.activityNo());
+            assertThat(row.subsidyAmount()).isEqualTo(1000L);
+            assertThat(row.status()).isEqualTo("PENDING");
+        });
+
+        // 一半货款：实付减运费的一半，记在行的累计已退上（与两条退款路径写的是同一列）
+        jdbc.update("update ord_item set refunded_minor=(select (pay_amount-freight_amount)/2 from ord_store_order "
+                + "where store_order_no=?) where store_order_no=?", storeOrderNo, storeOrderNo);
+        subsidies.reconcile(storeOrderNo, "RF-HALF");
+        assertThat(subsidies.ofOrder(storeOrderNo)).extracting(SubsidyVO::subsidyAmount).containsExactly(1000L, -500L);
+
+        jdbc.update("update ord_store_order set status='REFUNDED' where store_order_no=?", storeOrderNo);
+        subsidies.reconcile(storeOrderNo, "RF-REST");
+        assertThat(subsidies.ofOrder(storeOrderNo).stream().mapToLong(SubsidyVO::subsidyAmount).sum()).isZero();
     }
 
     @Test

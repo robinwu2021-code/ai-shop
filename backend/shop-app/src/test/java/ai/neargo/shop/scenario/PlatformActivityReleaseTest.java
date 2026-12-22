@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 退的时候此前却按商家活动的口径去减<b>活动</b>上的 quota_used（平台活动那一列恒为 0，带条件的 UPDATE 一行不中），
  * 连带预算也没退 —— 每取消一单，报名就永久少一份、平台预算永久少一笔。
  */
-@SpringBootTest
+@SpringBootTest(properties = "shop.promotion.platform-enrollment.enabled=true")
 @ActiveProfiles("test")
 class PlatformActivityReleaseTest {
 

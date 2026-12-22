@@ -33,8 +33,7 @@ class MemberScopeMergeMysqlTest {
         root.execute("CREATE DATABASE " + schema);
         source = new DriverManagerDataSource(url.replace("/?", "/" + schema + "?"), user, password);
         db = new JdbcTemplate(source);
-        db.execute(MemberSchemaMysqlTest.baselineMemberTable());
-        db.execute("CREATE TABLE mbr_tag (id bigint PRIMARY KEY, merged_into varchar(64))");
+        MemberSchemaMysqlTest.TOUCHED_TABLES.forEach(table -> db.execute(MemberSchemaMysqlTest.baselineTable(table)));
         // 存量行：第一期之前写的没有范围号与租户号
         db.update("INSERT INTO mbr_member (member_no, entity_no, person_no, status, updated_at)"
                 + " VALUES ('MB1', 'E1', 'P1', 'ACTIVE', '2026-12-01 00:00:00')");

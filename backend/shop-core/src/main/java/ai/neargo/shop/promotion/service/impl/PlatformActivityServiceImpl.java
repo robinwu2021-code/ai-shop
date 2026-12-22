@@ -7,6 +7,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.config.PromotionFeatureProperties;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollCommand;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollRule;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollmentVO;
@@ -71,6 +72,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
     private final MerchantQueryPort merchantPort;
     private final GoodsQueryPort goodsPort;
     private final ObjectMapper json;
+    private final PromotionFeatureProperties features;
 
     /** 审批出口（T18）：启用后报名即送审。 */
     private ObjectProvider<EnrollmentApprovalSubject> approvals;
@@ -83,13 +85,14 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
     public PlatformActivityServiceImpl(ActivityMapper activityMapper, EnrollmentMapper enrollmentMapper,
                                        PmtActivityScopeMapper scopes,
                                        MerchantQueryPort merchantPort, GoodsQueryPort goodsPort,
-                                       ObjectMapper json) {
+                                       ObjectMapper json, PromotionFeatureProperties features) {
         this.activityMapper = activityMapper;
         this.enrollmentMapper = enrollmentMapper;
         this.scopes = scopes;
         this.merchantPort = merchantPort;
         this.goodsPort = goodsPort;
         this.json = json;
+        this.features = features;
     }
 
     // ================================================================ 运营
@@ -335,6 +338,9 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public EnrollmentVO enroll(String entityNo, String activityNo, EnrollCommand cmd) {
+        if (!features.getPlatformEnrollment().isEnabled()) {
+            throw BizException.of(ErrorCode.ENROLLMENT_NOT_OPEN);
+        }
         PmtActivity a = requirePlatform(activityNo);
         long now = System.currentTimeMillis();
         if (!PmtActivity.RUNNING.equals(a.getStatus()) || nz(a.getEnrollDeadline()) < now) {

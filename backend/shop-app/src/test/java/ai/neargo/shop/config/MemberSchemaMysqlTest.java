@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,6 +14,10 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** 会员营销库（任务清单 库-01）：空库从 V1 建出 41 张表再跑后续迁移；存量库 V1 只记基线，只跑后续迁移、数据不动。 */
 class MemberSchemaMysqlTest {
+
+    /** V1 之后的增量会改到的表；存量库里它们是 V1 的结构。 */
+    static final List<String> TOUCHED_TABLES = List.of(
+            "mbr_member", "mbr_tag", "mbr_favorite", "ent_instance", "mkt_attribution", "pmt_invite");
 
     @Test
     void emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined() {
@@ -30,7 +35,7 @@ class MemberSchemaMysqlTest {
             int all = MemberSchemaConfig.migrate(freshDs);
             assertThat(all).as("V1 加后面的增量").isGreaterThanOrEqualTo(2);
             assertThat(autoIdleDays(root, fresh)).isOne();
-            assertThat(tables(root, fresh)).as("41 张表加历史表").isEqualTo(42);
+            assertThat(tables(root, fresh)).as("V1 的 41 张、到店访问、平台补贴、历史表").isEqualTo(44);
             var db = new JdbcTemplate(freshDs);
             // 不写会员范围就是主体；不写租户号也能插入（现场 64、65 两个脚本的结果都在 V1 里）
             db.update("INSERT INTO mbr_member (member_no, entity_no, scope_no, person_no) VALUES ('MB1', 'E1', 'E1', 'P1')");
@@ -41,14 +46,13 @@ class MemberSchemaMysqlTest {
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
             var old = new JdbcTemplate(oldDs);
-            old.execute(baselineMemberTable());
-            old.execute("CREATE TABLE mbr_tag (id bigint PRIMARY KEY, merged_into varchar(64))");
+            for (String table : TOUCHED_TABLES) {
+                old.execute(baselineTable(table));
+            }
             old.update("INSERT INTO mbr_member (member_no, entity_no, person_no) VALUES ('KEEP', 'E1', 'P1')");
-            old.execute("CREATE TABLE ent_instance (id bigint PRIMARY KEY, tenant_no varchar(32), asset_seq bigint)");
-            old.execute("CREATE TABLE mbr_favorite (id bigint PRIMARY KEY, user_no varchar(64), store_no varchar(64), KEY uk_user_store (user_no, store_no))");
             assertThat(MemberSchemaConfig.migrate(oldDs)).as("V1 不执行，只跑后面的增量").isEqualTo(all - 1);
             assertThat(autoIdleDays(root, existing)).isOne();
-            assertThat(tables(root, existing)).as("原来四张加历史表").isEqualTo(5);
+            assertThat(tables(root, existing)).as("原来的表、到店访问、平台补贴、历史表").isEqualTo(TOUCHED_TABLES.size() + 3);
             assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? "
                     + "AND column_name IN ('expiry_reminded_days', 'expiry_remind_batch')", Integer.class, existing))
                     .isEqualTo(2);
@@ -61,11 +65,11 @@ class MemberSchemaMysqlTest {
         }
     }
 
-    /** V1 里会员表的原样建表语句：存量库在 V5 之前就是这个结构。 */
-    static String baselineMemberTable() {
+    /** V1 里某张表的原样建表语句。 */
+    static String baselineTable(String table) {
         try (var in = MemberSchemaConfig.class.getResourceAsStream("/db/n_member/V1__member_baseline.sql")) {
             String v1 = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            int from = v1.indexOf("CREATE TABLE `mbr_member` (");
+            int from = v1.indexOf("CREATE TABLE `" + table + "` (");
             return v1.substring(from, v1.indexOf(";\n", from));
         } catch (IOException e) {
             throw new UncheckedIOException(e);

@@ -27218,5 +27218,38 @@ ALTER TABLE mbr_member ADD CONSTRAINT uk_mbr_member_scope_person UNIQUE (tenant_
 $$
 ALTER TABLE mbr_member ADD CONSTRAINT ck_mbr_member_scope CHECK ((scope_type = 'ENTITY' AND entity_no IS NOT NULL AND entity_no = scope_no) OR (scope_type <> 'ENTITY' AND entity_no IS NULL))
 $$
+CREATE TABLE IF NOT EXISTS pmt_platform_subsidy (
+  id bigint unsigned NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  entry_no varchar(64) NOT NULL,
+  entry_kind varchar(16) NOT NULL,
+  store_order_no varchar(64) NOT NULL,
+  pay_group_no varchar(64) DEFAULT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  source_type varchar(16) NOT NULL,
+  source_no varchar(32) NOT NULL DEFAULT '',
+  seq_no int NOT NULL,
+  title varchar(100) DEFAULT NULL,
+  refund_no varchar(64) DEFAULT NULL,
+  subsidy_amount bigint NOT NULL,
+  currency varchar(8) DEFAULT NULL,
+  occurred_at datetime(3) NOT NULL,
+  status varchar(10) NOT NULL,
+  sent_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_subsidy_entry (tenant_no, entry_no),
+  UNIQUE KEY uk_subsidy_order_source (tenant_no, store_order_no, source_type, source_no, seq_no),
+  KEY ix_subsidy_order (store_order_no),
+  KEY ix_subsidy_entity (entity_no, store_no),
+  KEY ix_subsidy_status (status, id)
+)
+$$
 SET SESSION sql_mode = DEFAULT
 $$

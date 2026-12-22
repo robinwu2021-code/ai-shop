@@ -7,6 +7,7 @@
 -- 2026-12-22：去掉 ent_use_reversal（退回记在 ent_usage 里）；ent_usage 补唯一键与按来源订单查的索引；补 ent_issue_batch.audience_snapshot、
 --   pmt_activity_scope.rule_snapshot；租户列非空的都给默认值 MAIN（会员营销任务清单 库-02、库-03、库-13）。
 -- 2026-12-22：mbr_member.scope_type 非空默认 ENTITY、pmt_activity_scope 补现场已有的 4 条检查约束（库-01）。
+-- 2026-12-22：新增 pmt_platform_subsidy（模块迁移 V20，TDD-平台补贴随结算单补给商家）。
 -- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
 -- 连锁（连锁-交接 §3.1 D11、§3.3 D9、D10、D14）的列与注释已按 .61 实际结构补进本文件（2026-11-29，平台换表会话）；
 -- 本文件由 ai-shop-slim 字段数据生成，这几处还要回补到 slim 生成源，否则下次重新生成会丢。
@@ -481,6 +482,39 @@ CREATE TABLE `pmt_enrollment` (
   UNIQUE KEY `uk_enrollment_no` (`enrollment_no`),
   UNIQUE KEY `uk_enrollment_once` (`tenant_no`, `activity_no`, `entity_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='活动报名：商家报名平台活动';
+
+CREATE TABLE `pmt_platform_subsidy` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `entry_no` varchar(64) NOT NULL COMMENT '明细号，也是送支付服务的幂等键',
+  `entry_kind` varchar(16) NOT NULL COMMENT '种类：ACCRUAL 应补 / REVERSAL 冲回',
+  `store_order_no` varchar(64) NOT NULL COMMENT '门店订单号',
+  `pay_group_no` varchar(64) DEFAULT NULL COMMENT '合并支付单号，支付服务按它找原收款',
+  `entity_no` varchar(32) NOT NULL COMMENT '商家主体号',
+  `store_no` varchar(32) DEFAULT NULL COMMENT '门店号',
+  `source_type` varchar(16) NOT NULL COMMENT '来源：ACTIVITY 平台活动 / COUPON 平台券',
+  `source_no` varchar(32) NOT NULL DEFAULT '' COMMENT '活动号；平台券为空串',
+  `seq_no` int NOT NULL COMMENT '同一单同一来源的第几行，0 是应补，1 起是冲回',
+  `title` varchar(100) DEFAULT NULL COMMENT '活动名快照',
+  `refund_no` varchar(64) DEFAULT NULL COMMENT '触发冲回的退款单号；人工核对补出的为空',
+  `subsidy_amount` bigint NOT NULL COMMENT '补贴金额（最小货币单位），冲回为负',
+  `currency` varchar(8) DEFAULT NULL COMMENT '金额币种',
+  `occurred_at` datetime(3) NOT NULL COMMENT '付清或冲回的时间，UTC',
+  `status` varchar(10) NOT NULL COMMENT '状态：PENDING 待送支付服务 / SENT 已收下 / HELD 线下收款不随结算单',
+  `sent_at` datetime(3) DEFAULT NULL COMMENT '支付服务收下的时间，UTC',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_subsidy_entry` (`tenant_no`, `entry_no`),
+  UNIQUE KEY `uk_subsidy_order_source` (`tenant_no`, `store_order_no`, `source_type`, `source_no`, `seq_no`),
+  KEY `ix_subsidy_order` (`store_order_no`),
+  KEY `ix_subsidy_entity` (`entity_no`, `store_no`),
+  KEY `ix_subsidy_status` (`status`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='平台补贴明细：平台在一单里出了多少，随结算单补给商家；退款另记负数行';
 
 CREATE TABLE `pmt_group` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
