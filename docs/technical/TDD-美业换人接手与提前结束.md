@@ -1,6 +1,6 @@
 # TDD-美业换人接手与提前结束
 
-状态：设计已确认（2026-12-23），未实现
+状态：已实现、未部署（2026-12-23）
 关联：[美业-任务清单](美业-任务清单.md) 2.14、2.15；[美业-功能接口库表对齐](美业-功能接口库表对齐.md) Q20；[美业-场景清单](美业-场景清单.md) S21、S22；[TDD-美业服务执行开工完工](TDD-美业服务执行开工完工.md)；[TDD-美业只退一项作废对应任务](TDD-美业只退一项作废对应任务.md)
 前提：请假分支 `claude/beauty-schedule-exception-7c09e3` 先合入。本文按它合入后的代码写，实现也排在它之后。
 创建：2026-12-22 · 最后更新：2026-12-23
@@ -64,7 +64,7 @@
 
 ### 契约变更
 
-三个接口，都在 `/biz/x/beauty` 下，已逐个用 `scripts/check-url-naming.py --explain` 核过，全部合规。`assign`、`stop` 都是词表里已有的动作。
+新增三个接口，都在 `/biz/x/beauty` 下，已逐个用 `scripts/check-url-naming.py --explain` 核过，全部合规。`assign`、`stop` 都是词表里已有的动作。
 
 | 接口 | 参数 |
 |---|---|
@@ -76,6 +76,7 @@
 - 可接手的人返回 `[{personnelNo, displayName}]`，只列现在能接的，不含当前技师。名单只供选择，提交时会再核一次。
 - `doneQty` 是做了的份数，不小于 0、小于任务的 `qty`，最多两位小数。做满的走完工。
 - `reason` 必填，最多 100 字，只给店里看。
+- `GET /biz/x/beauty/work-order/my-tasks` 每条加 `personnelNo`（本人编号），供技师换人时填 `fromPersonnelNo`。
 - 权限：技师本人（`biz:service:task:self`，且是这一项当前的技师），或有 `biz:booking:manage` 的人。后者不要求账号关联人员，前台可以替突然离开的技师操作。不加新权限码；`biz:service:task:coordinate` 现在没有分给任何角色，不用它。
 
 错误都用 10409，由明细区分：
@@ -187,7 +188,7 @@
 
 ### Pocket
 
-- **服务单（B03）**：服务中、暂停的项目多两个操作「換技師」「提前結束」；没开工的只有「換技師」。做过一部分的显示「已做 50%」。
+- **服务单（B02、B03）**：服务中、暂停的项目多两个操作「換技師」「提前結束」；没开工的只有「換技師」。做过一部分的显示「已做 50%」。
 - **換技師**：列出可接手的人，选一位，填原因。没有人能接时说明原因，可以先暂停。
 - **提前結束**：选做了多少，给「沒做」「25%」「50%」「75%」和自填，填原因，确认后提交。提示「剩餘部分是否退款請另外處理」。
 - **「我的」（M14、B23）**：任务上加同样两个操作，点进同一个页面。M14 现在的操作只能直接提交、不能带输入，所以改为跳转，不改那套通用按钮。
@@ -214,30 +215,45 @@
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-计划的测试，都还没写。连 MySQL 的放在新类 `ServiceTaskHandoverIT`（换人）与 `ServiceTaskStopIT`（提前结束）。
+连本机 MySQL 的在 `ServiceTaskHandoverIT`（换人，20 条）与 `ServiceTaskStopIT`（提前结束，10 条）；没写类名的都在这两个里。Pocket 的写明 Pocket。
 
-| AC | 计划的测试 |
+| AC | 测试 |
 |---|---|
-| AC1 | `runningTaskIsHandedOverAndFinishedByTheNext`、`pausedTaskIsHandedOverAndResumedByTheNext` |
+| AC1 | `runningTaskIsHandedOverAndFinishedByTheNext`、`pausedTaskIsHandedOverAndResumedByTheNext`、`taskCanBeHandedBack`、`onlyTheNamedTechnicianIsReplaced` |
 | AC2 | `assigneeMustBeEmployedSkilledAndFree`（逐项拒绝，并核对一行都没改） |
-| AC3 | `candidatesAreThoseWhoCanTakeOverNow` |
-| AC4 | `segmentsMeetAtTheHandoverAndFreeThePreviousTechnician`、`overdueTaskNeedsOnlyTheCurrentSlot` |
-| AC5 | `participationsKeepWhoDidWhichPartAndWhy`、`pauseIsNotCountedAsWork`、`participationLeftOpenBeforeUpgradeIsReused` |
+| AC3 | `candidatesAreThoseWhoCanTakeOverNow`；Pocket `handoverThenStopFromServiceOrder`、`handoverExplainsRefusals` |
+| AC4 | `runningTaskIsHandedOverAndFinishedByTheNext`（两段首尾相接、前一位的时段放出）、`overdueTaskNeedsOnlyTheCurrentSlot` |
+| AC5 | `runningTaskIsHandedOverAndFinishedByTheNext`（每人一段、写上一段与原因）、`pauseIsNotCountedAsWork`、`participationLeftOpenBeforeUpgradeIsReused` |
 | AC6 | `designationBelongsToEachPart` |
-| AC7 | `paidUnstartedTaskChangesTechnicianWithoutRefund`、`unstartedTaskPastItsSlotStartsFromNow`、`technicianCanChangeWhilePaymentIsPending` |
+| AC7 | `paidUnstartedTaskChangesTechnicianWithoutRefund`、`unstartedTaskPartlyPastItsSlotTakesOnlyTheRest`、`unstartedTaskPastItsSlotStartsFromNow`、`elapsedTaskMovesItsRoomToo`、`technicianCanChangeWhilePaymentIsPending` |
 | AC8 | `assigneeOnLeaveIsRefused`、`suspendedTechnicianCanStillBeReplaced`、`closedStoreStillAllowsHandover` |
-| AC9 | `stoppedTaskRecordsDoneAndUndone`、`doneQuantityMustBeLessThanTheWhole`、`unfinishedStepsAreSkipped` |
-| AC10 | `stoppedTaskFreesTheRestAndOrderCloses`（改之前先跑红）、`otherTasksContinueAfterOneStops` |
-| AC11 | `startedButUndoneTaskIsVoidedAndOrderFinishes`、`refundAfterUndoneTaskDoesNotLeaveOrderStuck`（改之前先跑红） |
-| AC12 | `technicianHandlesOnlyOwnTasks`、`bookingManagerHandlesAnyTaskInStore`；路径与换店：`BeautyNoIdPathTest` 加三个接口 |
-| AC13 | `sameKeyAppliesOnceEvenAfterHandover`、`handoverAndCompletionAtOnceLetOneThrough`、`twoOrdersCannotTakeTheSameTechnician` |
-| AC14 | `noNewTaskStatusIsReturned`；Pocket `stoppedTaskShowsHowMuchWasDone`、`handoverAndStopOpenFromMyTasks` |
+| AC9 | `stoppedTaskRecordsDoneAndUndone`（含没做的步骤记 `SKIPPED`）、`doneQuantityMustBeLessThanTheWhole`；Pocket `handoverAndStopSendWhatTheContractSays` |
+| AC10 | `stoppedTaskFreesTheRestAndOrderCloses`、`otherTasksContinueAfterOneStops` |
+| AC11 | `startedButUndoneTaskIsVoidedAndOrderFinishes`、`refundAfterUndoneTaskDoesNotLeaveOrderStuck` |
+| AC12 | `technicianHandlesOnlyOwnTasksAndManagerAny`、`technicianHandsOverOnlyOwnTasks`；路径与内容：`BeautyNoIdPathTest#service_tasks_are_reassigned_and_stopped_through_flat_bodies` |
+| AC13 | `sameKeyStopsOnce`、`sameKeyAppliesOnceEvenAfterHandover`、`handoverAndPauseAtOnceLetOneThrough`、`twoOrdersCannotTakeTheSameTechnician` |
+| AC14 | 没有单独的测试：没加状态，`ServiceTaskStopIT` 核的都是原有的 `DONE`、`VOIDED`。新版显示：Pocket `stoppedTaskShowsHowMuchWasDone`、`handoverAndStopOpenFromMyTasks`、`linksFollowTheTaskState` |
 
-现有测试要一起跑：`ServiceTaskWorkflowIT`、`RefundSettlementIT`、`BeautyBookingIT`、`WorkOrderItemIT`、`SchedulingReportIT`、`PricedCheckoutIT`。
+结果（2026-12-23，本机）：
+
+- 美业 `beauty-api`、`beauty-core` 共 488 条，3 条失败；`beauty-server` 与渠道，加两个相关的 IT，共 116 条，1 条失败、1 条跳过；`beauty-web` 全过。**这 4 条失败是请假那次就登记过的旧问题**，没有修：`ServiceTaskStartGateIT` 三条，`BeautyStandaloneEndToEndIT.policyAndDefinitionUseSameDurableContractsAcrossStandaloneHttp`。
+- 故意改坏引擎三处（只扣停约不扣请假、分段过滤、抵扣原占用），`closedStoreStillAllowsHandover`、`elapsedTaskMovesItsRoomToo`、`taskCanBeHandedBack` 分别变红，改回后通过。
+- Pocket `feature:beauty` 167 条、`feature:staff` 76 条、`core:common` 77 条、`app` 229 条全过；接口清单校验通过；新页面看过截图。
+- **没有验证**：没连真后端与 .81，没在真机或模拟器上走过；旧版 Pocket 的表现是读代码得出的。
 
 ## §6 对账二 · 设计 → 实现
 
-实现后填。
+ai-shop `9c8c6abd4`，31 个文件，1926 增、174 删；Pocket `dcc6cb70`，23 个文件，839 增、166 删。没动宿主模块、迁移和库表。与设计不同的有这几处：
+
+| 处 | 设计 | 实现 |
+|---|---|---|
+| 「我的任务」接口 | 没提 | `GET /biz/x/beauty/work-order/my-tasks` 每条多一个 `personnelNo`，即本人编号。技师读不到工单，不知道自己是谁就填不了 `fromPersonnelNo`。旧版 Pocket 不读它 |
+| 没开工的新时段怎么算 | 写在引擎里 | 单独成 `booking/policy/ItemReplacement`，名单与提交共用 |
+| 写新安排 | 仿照加项再写一份 | 加项原来那段提到 `AppointmentPersistence.advance`，两处共用 |
+| Pocket 入口 | B03 | B02、B03 都有。B02 是服务中的单，多数时候在那里操作。新页面编号 B27、B28 |
+| Pocket 从「我的」进 | M14、B23 | 都有。技师角色没有看预约的权限，看不到 B23，实际走 M14 |
+
+**发现、没有改的**：`bty_appointment_item.requested_personnel_no` 只有测试写过，生产代码从没写。所以指定标记（AC6）算法是对的，但线上目前都是 0。业绩（2.28）要用指定标记之前，得先在预约和开单时写上顾客指定的人。
 
 ## §7 用户确认（2026-12-23，都按建议）
 
@@ -255,3 +271,4 @@
 |---|---|---|
 | 2026-12-22 | 建档，待评审 | 任务 2.14、2.15 |
 | 2026-12-23 | Q1–Q5 都按建议定，设计不变 | 用户确认 |
+| 2026-12-23 | 实现；「我的任务」加 `personnelNo`，其余差别见 §6 | 技师不知道自己的编号，换不了人 |
