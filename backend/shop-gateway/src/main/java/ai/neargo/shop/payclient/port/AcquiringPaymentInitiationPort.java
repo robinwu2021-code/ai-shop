@@ -18,6 +18,7 @@ import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.shop.trade.payment.OnlinePaymentService;
 import ai.neargo.svc.client.ServiceCalls;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -47,7 +48,6 @@ public class AcquiringPaymentInitiationPort implements OrdinaryPaymentInitiation
 
     private static final Logger log = LoggerFactory.getLogger(AcquiringPaymentInitiationPort.class);
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String BIZ_TYPE = PaymentPort.MALL_ORDER;
 
     private final AcquiringOrderApi api;
     private final PaySourceLinkApi sourceLinks;
@@ -55,45 +55,82 @@ public class AcquiringPaymentInitiationPort implements OrdinaryPaymentInitiation
     private final Map<String, String> credentials;
     private final Clock clock;
     private final Duration orderTtl;
+    private final String industryBizType;
 
     @Autowired
     public AcquiringPaymentInitiationPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks,
-                                          ObjectProvider<StoreSyncProperties> storeSync, Environment env) {
+                                          ObjectProvider<StoreSyncProperties> storeSync, Environment env,
+                                          OnlinePaymentService online) {
         this(api, sourceLinks,
                 storeSync.getIfAvailable() == null ? "MAIN" : storeSync.getIfAvailable().sourceScope(),
                 NearPayClients.credentials(env), Clock.systemUTC(),
-                env.getProperty("shop.pay.acquiring.order-ttl", Duration.class, Duration.ofMinutes(30)));
+                env.getProperty("shop.pay.acquiring.order-ttl", Duration.class, Duration.ofMinutes(30)),
+                online.bizType(true));
     }
 
     AcquiringPaymentInitiationPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks, String sourceScope,
-                                   Map<String, String> credentials, Clock clock, Duration orderTtl) {
+                                   Map<String, String> credentials, Clock clock, Duration orderTtl,
+                                   String industryBizType) {
         this.api = api;
         this.sourceLinks = sourceLinks;
         this.sourceScope = sourceScope;
         this.credentials = Map.copyOf(credentials);
         this.clock = clock;
         this.orderTtl = orderTtl;
+        this.industryBizType = industryBizType;
     }
 
     @Override
     public SettlePort.PayInitResult initiate(SettlePort.PaymentOpen request) {
+        return initiate(request, PaymentPort.MALL_ORDER);
+    }
+
+    /** 建单请求与 {@link #openIndustry} 相同，near-pay 按订单号返回同一张支付单 */
+    @Override
+    public SettlePort.PayInitResult initiateIndustry(SettlePort.PaymentOpen request) {
+        return initiate(request, industryBizType);
+    }
+
+    /** near-pay 的 start 有未决尝试时返回原来那笔，不另开 */
+    @Override
+    public boolean replaySafe() {
+        return true;
+    }
+
+    /** 行业单登记：只建支付单，不发起 */
+    PortResult<AcquiringOrderApi.OrderView> openIndustry(SettlePort.PaymentOpen request) {
+        requireWholeDollar(request);
+        return create(request, industryBizType, owner(request));
+    }
+
+    private static void requireWholeDollar(SettlePort.PaymentOpen request) {
         // near-pay 对 TWD 只收整数元（G4）：在这里拦，不让它进渠道组包
         if ("TWD".equals(request.currency()) && request.amountMinor() % 100 != 0) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        Owner owner = owner(request);
-        String app = AcquiringCallers.appOf(BIZ_TYPE);
+    }
+
+    private PortResult<AcquiringOrderApi.OrderView> create(SettlePort.PaymentOpen request, String bizType, Owner owner) {
+        String app = AcquiringCallers.appOf(bizType);
         String credential = AcquiringCallers.credential(credentials, app);
         String source = CallSourceCodec.encode(CallSources.current());
 
-        var cmd = new CreateOrder(BIZ_TYPE, request.orderNo(), request.orderNo(), owner, request.amountMinor(),
+        var cmd = new CreateOrder(bizType, request.orderNo(), request.orderNo(), owner, request.amountMinor(),
                 request.currency(), request.subject(), clock.millis() + orderTtl.toMillis());
-        PortResult<AcquiringOrderApi.OrderView> created =
-                ServiceCalls.call(ServiceName.PAY, () -> api.create(app, credential, source, cmd));
+        return ServiceCalls.call(ServiceName.PAY, () -> api.create(app, credential, source, cmd));
+    }
+
+    private SettlePort.PayInitResult initiate(SettlePort.PaymentOpen request, String bizType) {
+        requireWholeDollar(request);
+        Owner owner = owner(request);
+        PortResult<AcquiringOrderApi.OrderView> created = create(request, bizType, owner);
         if (created.errorCode() != null) return rejected(request, null, created.errorCode());
         String payOrderNo = created.value().payOrderNo();
 
-        var start = new StartOrder(BIZ_TYPE, payOrderNo, owner, request.payChannel());
+        String app = AcquiringCallers.appOf(bizType);
+        String credential = AcquiringCallers.credential(credentials, app);
+        String source = CallSourceCodec.encode(CallSources.current());
+        var start = new StartOrder(bizType, payOrderNo, owner, request.payChannel());
         PortResult<StartView> started = ServiceCalls.call(ServiceName.PAY, () -> api.start(app, credential, source, start));
         if (started.errorCode() != null) return rejected(request, payOrderNo, started.errorCode());
         StartView view = started.value();

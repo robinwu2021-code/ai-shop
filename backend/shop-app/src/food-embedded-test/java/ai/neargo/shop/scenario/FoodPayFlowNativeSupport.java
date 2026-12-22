@@ -82,6 +82,9 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     /** 门店的收款方案：PREPAY 或 POSTPAY */
     abstract String payPolicy();
 
+    /** 菜价（分）；台币两位小数，缺省沿用种子里的 49.80 */
+    long dishPriceMinor() { return 4980; }
+
     /** 开店：收款方案、收款号、菜单与工位；先付店另由平台打开先付堂食 */
     @BeforeEach
     void openStore() throws Exception {
@@ -115,6 +118,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         fixture.contexts = List.of(Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
                 Map.of("orderSource", "QR", "fulfillment", "DINE_IN"));
         fixture.fulfillments = "[\"STORE_PICKUP\",\"DINE_IN\"]";
+        sql.update("UPDATE prd_sku SET price=? WHERE sku_no='SK0001'", dishPriceMinor());
         menu = fixture.publish(null, "RECIPE_MATERIAL");
         host.awaitCapabilityWindow();
     }
@@ -169,6 +173,61 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                         Long.class, tableNo)),
                 staff, host.key()).path("token").asString();
         return mp("/mp/x/food/session/start", Map.of("tableToken", scanned), buyer, null);
+    }
+
+    record CustomerOrder(JsonNode placed, String digest, Buyer buyer) {}
+
+    /** 顾客扫桌码、看菜单、点两份、报价、下先付单 */
+    CustomerOrder customerPlace() throws Exception {
+        var table = host.table(staff);
+        var buyer = buyer();
+        var session = scan(table, buyer);
+        String sessionNo = session.path("sessionNo").asString();
+        String access = session.path("accessToken").asString();
+        assertThat(guestMenus(sessionNo, access, buyer)).as("登录了的顾客也看得到菜单").containsExactly(menu.number());
+        var cart = mp("/mp/x/food/cart/create", Map.of("storeNo", STORE, "sessionNo", sessionNo,
+                "fulfillment", "DINE_IN"), buyer, access).path("cart");
+        String cartNo = cart.path("cartNo").asString();
+        long version = cart.path("version").asLong();
+        for (String ref : List.of("A", "B"))
+            version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sessionNo", sessionNo,
+                    "sourceLineRef", ref, "version", version, "line", line(ref)), buyer, access)
+                    .path("version").asLong();
+        var quote = mp("/mp/x/food/stores/" + STORE + "/quotes?sessionNo=" + sessionNo,
+                Map.of("cartNo", cartNo, "version", version), buyer, access);
+        var placed = mp("/mp/x/food/batch/place", Map.of("storeNo", STORE, "sessionNo", sessionNo,
+                "cartNo", cartNo, "version", version, "quoteNo", quote.path("quoteNo").asString(),
+                "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", "PREPAY"),
+                buyer, access);
+        return new CustomerOrder(placed, quote.path("confirmationDigest").asString(), buyer);
+    }
+
+    /** 顾客开结帐单 */
+    JsonNode settle(CustomerOrder order) throws Exception {
+        return mp("/mp/x/food/batches/" + order.placed().path("batchNo").asString() + "/settlements",
+                Map.of("confirmationDigest", order.digest()), order.buyer(), null);
+    }
+
+    /** 顾客点付款 */
+    JsonNode pay(JsonNode settlement, Buyer buyer) throws Exception {
+        return pay(settlement, buyer, host.key());
+    }
+
+    /** 同一次付款重试用同一个幂等键 */
+    JsonNode pay(JsonNode settlement, Buyer buyer, String key) throws Exception {
+        return mp("/mp/x/food/settlements/" + settlement.path("settlementNo").asString() + ":pay",
+                Map.of("version", settlement.path("version").asLong(),
+                        "confirmationDigest", settlement.path("confirmationDigest").asString(),
+                        "payChannel", "LINEPAY"), buyer, null, key);
+    }
+
+    /** 批准退菜即退款，只退这一道的钱 */
+    void refundOneDish(String batch, String storeOrder, long paid) throws Exception {
+        var result = returnOneDish(batch);
+        assertThat(result.path("refund").path("status").asString()).as(result.toString()).isEqualTo("SUCCEEDED");
+        assertThat(result.path("refund").path("amountMinor").asLong()).as("台币只退整元")
+                .isEqualTo(paid / 2 / 100 * 100);
+        assertThat(result.path("refund").path("storeOrderNo").asString()).isEqualTo(storeOrder);
     }
 
     /** 店员当面收了一笔 */
@@ -273,9 +332,13 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     }
 
     JsonNode mp(String path, Object body, Buyer buyer, String session) throws Exception {
+        return mp(path, body, buyer, session, host.key());
+    }
+
+    JsonNode mp(String path, Object body, Buyer buyer, String session, String key) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(45)).header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + buyer.token()).header("Idempotency-Key", host.key())
+                .header("Authorization", "Bearer " + buyer.token()).header("Idempotency-Key", key)
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
         if (session != null) request.header("X-Food-Session", session);
         var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());

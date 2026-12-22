@@ -1,6 +1,6 @@
 # TDD-餐饮先付接收单v2
 
-状态：草稿，待用户确认方案（没有写代码）
+状态：代码完成（2026-12-22，方案经用户批准），未部署；真实 near-pay 与真实渠道未验
 上游：[TDD-餐饮先付开放前补齐](TDD-餐饮先付开放前补齐.md) §7.2 第一项、[TDD-订单支付改走near-pay收单v2](TDD-订单支付改走near-pay收单v2.md)
 创建：2026-12-22
 
@@ -57,8 +57,9 @@
 | 动作 | 文件 | 说明 |
 |---|---|---|
 | 改 | `AcquiringPaymentPort` | 实现 `open`；查单先按 `MALL_ORDER`，查不到再按行业单的类型，商城单仍是原来那一次请求 |
-| 改 | `AcquiringPaymentInitiationPort` | 行业单（带收款主体）用行业单的类型；商城单不变 |
-| 新增 | `PaymentPort` 的 v2 实现 | 建单返回空（由上面两步建，避免建两张）；查单、关单走 v2；退款沿用 `/v1/refunds`，这个入口没有下线 |
+| 改 | `AcquiringPaymentInitiationPort` | 新方法 `initiateIndustry` 用行业单的类型；商城单走原来的 `initiate`，不变 |
+| 新增 | `AcquiringPayOrderPort`（`PaymentPort` 的 v2 实现） | 建单返回空（由上面两步建，避免建两张）；查单、关单走 v2；退款沿用 `/v1/refunds`，这个入口没有下线 |
+| 改 | `AcquiringRefundPort` | 退款先按 `MALL_ORDER`，near-pay 回查无此单再按行业单的类型 |
 | 改 | `PayClientConfig` | 按 `mode` 二选一装配 |
 | 改 | `OrdinaryPaymentInitiationPort`、`IndustryCheckoutServiceImpl` | 重发标记；回执没带主体、未付时没带渠道码不算冲突，金额、币种、单号照旧核对 |
 
@@ -68,6 +69,8 @@
 
 - 商城单在 v2 下付不了（§1 第 6 条）。公用的 v1 调用会顺带修好，缺门店与币种那部分另立任务。
 - 0 元先付单：near-pay 不收 0 元建单，v2 下仍不能走线上付款。
+- **台币带角分的单**：near-pay 对台币只收整元，应付 99.60 元这种单 v2 下发起会被拒，结帐单停在「结果未知」。打开前要保证门店的菜价、折扣算出来是整元，或另定取整规则。
+- 端上重试要沿用同一个 `Idempotency-Key`；换新键会被当成另一次付款而拒绝。
 
 ### .81 打开前要配
 
@@ -81,11 +84,27 @@
 
 ## §5 对账三 · 测试
 
-| AC | 测试 |
-|---|---|
-| AC1、AC7 | `AcquiringPaymentPortTest`、`AcquiringPaymentInitiationPortTest`：同一张单、业务类型、商城单请求不变 |
-| AC2、AC3、AC5 | `IndustryCheckoutServiceTest`：重复提交、不明后查单再取参数、已付不再发起、`legacy` 不重发 |
-| AC4、AC6 | v2 `PaymentPort` 单测、`OnlinePaymentServiceTest` |
-| 整条 | `FoodPrepayFlowNativeIT` 加一条：真的 v2 端口接假的 near-pay HTTP 接口，从发起到已付、进厨房 |
+2026-12-22 本机结果，都没有失败：
 
-不做真实扣款。
+| AC | 测试 | 结果 |
+|---|---|---|
+| AC1、AC2、AC4、AC5 | `AcquiringIndustryPaymentTest`：同一张单、重复不新增、金额变了拒绝、已付不能再发起、关的是同一张、按 `mode` 只装一个 `PaymentPort` | 7/7 |
+| AC7 | `AcquiringPaymentPortTest`、`AcquiringPaymentInitiationPortTest`、`RemoteOrdinary*Test`：商城单请求与 `legacy` 不变 | 4/4、5/5、6/6 |
+| AC6 | `AcquiringRefundPortTest`、`OnlinePaymentServiceTest`、`RefundFinancialOwnerServiceTest` | 5/5、3/3、1/1 |
+| AC2、AC3、AC5 | `IndustryCheckoutServiceTest`：不明后先查单再取同一笔参数、已付已关不再发起、`legacy` 只发一次 | 15/15 |
+| AC3 | `DiningCheckoutServiceTest`：重放同一次付款不另起一笔 | 过 |
+| 整条，v2 | `FoodPrepayAcquiringFlowNativeIT`：第一次发起丢应答 → 重试拿到参数 → 付清 → 受理 → 开工 → 退一道菜；另一条撤单 | 3/3 |
+| 整条，`legacy` 假端口 | `FoodPrepayFlowNativeIT` | 4/4 |
+
+`ArchitectureTest` 有 2 条不过，点名的是 `StoreOrderCollectionRefunds`、`StoreOrderCollectionStatuses`、`StoreOrderOpenCollections`、`OnlinePaymentService`，本次都没有改。
+
+没有验：near-pay 真接口的 HTTP 编解码与鉴权、真实渠道。没有做真实扣款。
+
+## §6 对账二 · 实现与方案的偏差
+
+- **识别行业单用单独的方法，不看 `entityNo` 是否为空。** `OrdinaryPaymentInitiationPort` 加 `initiateIndustry`，缺省就是 `initiate`，`legacy` 不受影响。
+- **`AcquiringRefundPort` 也要改。** 方案只写了 `PaymentPort`；行业单另有一条退款路径经过这个端口，原来写死 `MALL_ORDER`，退款会找不到支付单。
+- **订单已付、已取消或过了付款截止时间，不再建支付单、也不再发起。** 这条在 `IndustryCheckoutServiceImpl`，`legacy` 同样生效：只少发请求，不多发。
+- **没配凭据的调用方不去查。** 切到统一口径后，关单仍会按旧类型 `FOOD_CHECK` 找一次；`FOOD` 没有凭据，就不可能有它建的单，直接当作查无。
+- **餐饮结帐单也要改（`DiningCheckoutServiceImpl#customerPay`）。** 它原来只在第一次点付款时交给交易核心，之后只查单，核心里的「重取参数」走不到，顾客会一直停在「结果未知」。现在重放同一次付款也交给核心判断；冻结的命令不变，`legacy` 下核心仍只发一次。
+- 整链测试用的是进程内的 near-pay 接口（`InMemoryAcquiring`），规则照 near-pay 代码写。HTTP 编解码、签名和真实渠道没有覆盖。
