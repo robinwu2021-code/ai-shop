@@ -65,6 +65,7 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
+import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
@@ -3875,6 +3876,14 @@ class StoreOrderMysqlTest {
     static class Config {
         // 订单改造 K2：付清、退完、取消经状态机（TradeStatusWriter）
         @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<RefundLedgerMapper> refundLedgerMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(RefundLedgerMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        @Bean
         org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.StatusCasMapper> statusCasMapper(
                 SqlSessionFactory f) {
             var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.StatusCasMapper.class);
@@ -4013,9 +4022,11 @@ class StoreOrderMysqlTest {
         @Bean
         ai.neargo.shop.trade.service.StoreOrderRefundService storeOrderRefunds(SubOrderMapper subs,
                 OfflinePaymentMapper payments, ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
+                OrderItemMapper items, RefundLedgerMapper ledger,
                 StoreOrderSettlementService settlements, StoreTerminalRefundService terminalRefunds,
                 FakeCollectionRefunds collectionRefunds, PlatformTransactionManager tx) {
-            return new ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl(subs, payments, plans, settlements,
+            return new ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl(subs, payments, plans, items,
+                    ledger, settlements,
                     new StaticListableBeanFactory(Map.of("t", terminalRefunds))
                             .getBeanProvider(StoreTerminalRefundService.class),
                     new StaticListableBeanFactory(Map.of("c", collectionRefunds))

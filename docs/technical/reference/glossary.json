@@ -34233,10 +34233,28 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.return_component_settled",
+          "zh-CN": "这桌已经结账，加料或套餐里的单项不能单独退，请退整道菜。",
+          "en": "This table is already paid. Add-ons and single set items cannot be returned alone; return the whole dish.",
+          "ar": "تم دفع حساب هذه الطاولة. لا يمكن إرجاع الإضافات أو عنصر واحد من الوجبة وحده، أرجع الطبق كاملًا."
+        },
+        {
           "key": "err.food.return_pending",
           "zh-CN": "这桌还有退菜没审完，请先批准或驳回，再结账。",
           "en": "This table still has returns waiting for review. Approve or reject them before checking out.",
           "ar": "لا تزال هناك طلبات إرجاع أطباق بانتظار المراجعة لهذه الطاولة. وافق عليها أو ارفضها قبل إغلاق الحساب."
+        },
+        {
+          "key": "err.food.return_qty_not_refundable",
+          "zh-CN": "这个数量没法单独退款，请按整份退，或把剩下的全部退掉。",
+          "en": "This quantity cannot be refunded on its own. Return whole portions, or return everything that is left.",
+          "ar": "لا يمكن رد مبلغ هذه الكمية وحدها. أرجع حصصًا كاملة أو كل ما تبقى."
+        },
+        {
+          "key": "err.food.return_refund_exceeds",
+          "zh-CN": "订单剩下可退的金额不够退这几道菜，请到订单里查看退款记录。",
+          "en": "The order no longer has enough refundable amount for these dishes. Check its refund records.",
+          "ar": "المبلغ المتبقي القابل للرد في الطلب لا يكفي لهذه الأطباق. راجع سجل المبالغ المردودة للطلب."
         },
         {
           "key": "err.forbidden",
@@ -48113,7 +48131,10 @@
           "BEAUTY_SOURCE_CUSTOMER_REQUIRED",
           "BEAUTY_DEPENDENCY_UNAVAILABLE",
           "BEAUTY_IDENTITY_REQUIRED",
-          "FOOD_RETURN_PENDING"
+          "FOOD_RETURN_PENDING",
+          "FOOD_RETURN_QTY_NOT_REFUNDABLE",
+          "FOOD_RETURN_COMPONENT_SETTLED",
+          "FOOD_RETURN_REFUND_EXCEEDS"
         ],
         "zh": "错误码（分段见 docs/api/响应格式规范.md §3，与本枚举的同步有守卫测试锁住）。",
         "module": "shop-base"
@@ -60431,7 +60452,7 @@
       "name": "COUNTER",
       "type": "String",
       "value": "\"(\" + COLLECTABLE + \" OR \" + FOOD_PREPAY + \")\"",
-      "zh": "当面收款（出码、付款链接、指定终端、现金、入帐、收款对帐）认的单：COLLECTABLE 加餐饮先付单",
+      "zh": "当面收款（出码、付款链接、指定终端、现金、入帐、收款对帐）与统一退款认的单：COLLECTABLE 加餐饮先付单",
       "module": "shop-core"
     },
     {

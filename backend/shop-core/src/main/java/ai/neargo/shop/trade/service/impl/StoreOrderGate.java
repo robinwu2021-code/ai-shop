@@ -17,13 +17,14 @@ public final class StoreOrderGate {
             + " AND admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))";
 
     /**
-     * 餐饮先付单（餐饮点餐 M9 步骤 7c）：行业端口建的、待在线付的餐饮单。只用于当面收款的入口与入帐，退款不认它。
+     * 餐饮先付单（餐饮点餐 M9 步骤 7c）：行业端口建的、待在线付的餐饮单。当面收款与统一退款都认它
+     * （TDD-餐饮付款后退菜退款）；零售列表、取消等仍只认 {@link #COLLECTABLE}。
      * 后付点菜单（{@code DINE_BATCH}）的钱由结帐单收，不在内。
      */
     public static final String FOOD_PREPAY = "(caller = 'FOOD' AND admission_kind = 'LEGACY_FUNDED'"
             + " AND order_kind = 'NORMAL')";
 
-    /** 当面收款（出码、付款链接、指定终端、现金、入帐、收款对帐）认的单：{@link #COLLECTABLE} 加餐饮先付单 */
+    /** 当面收款（出码、付款链接、指定终端、现金、入帐、收款对帐）与统一退款认的单：{@link #COLLECTABLE} 加餐饮先付单 */
     public static final String COUNTER = "(" + COLLECTABLE + " OR " + FOOD_PREPAY + ")";
 
     /** 美业柜台结帐建的门店订单（付清时记美业收款，见 {@code ManualServiceAdmissionService#admitStoreOrderPaid}） */

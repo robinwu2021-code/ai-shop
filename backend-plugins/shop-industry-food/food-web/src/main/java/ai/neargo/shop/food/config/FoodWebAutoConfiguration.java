@@ -45,6 +45,7 @@ import ai.neargo.shop.food.api.biz.BizTableController;
 import ai.neargo.shop.food.api.biz.BizTableOperationController;
 import ai.neargo.shop.food.api.biz.BizTableSharingController;
 import ai.neargo.shop.food.api.biz.BizTableTokenController;
+import ai.neargo.shop.food.api.mp.MpBusinessReturnController;
 import ai.neargo.shop.food.api.mp.MpCartController;
 import ai.neargo.shop.food.api.mp.MpCatalogController;
 import ai.neargo.shop.food.api.mp.MpDiningPricingController;
@@ -411,6 +412,15 @@ public class FoodWebAutoConfiguration {
             StoreDirectoryPort stores,
             FoodRequestScopeValidator scope) {
         return new BizOrderBatchController(service, stores, scope);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean(BusinessReturnService.class)
+    @ConditionalOnMissingBean(MpBusinessReturnController.class)
+    MpBusinessReturnController mpBusinessReturnController(BusinessReturnService service) {
+        return new MpBusinessReturnController(service);
     }
 
     @Bean
