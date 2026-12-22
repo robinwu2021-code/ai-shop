@@ -105,20 +105,40 @@ public interface StoreOrderService {
     /** 离线补传：当时的下单时间与店员 */
     record Offline(java.time.Instant orderedAt, String staffNo) {}
 
-    /** @param memberNo 会员号：有没有选活动都记到订单上（N4） */
+    /** 调整项种类。{@link #ADJUSTMENT_COUPON} 只来自服务端报价（{@link Quoted}），端上不能直接送 */
+    String ADJUSTMENT_DISCOUNT = "DISCOUNT", ADJUSTMENT_ACTIVITY = "ACTIVITY", ADJUSTMENT_COUPON = "COUPON";
+
+    /**
+     * 按柜台报价建的单（TDD-零售柜台服务端算价）：调整项取自报价，建单同一事务把报价标成已用、占用这张券。
+     *
+     * @param couponNo 报价里用的券（顾客持有的那张的号）；没用券为空
+     */
+    record Quoted(String quoteNo, String couponNo) {}
+
+    /**
+     * @param memberNo 会员号：有没有选活动都记到订单上（N4）
+     * @param quoted   按柜台报价建单时带；空 = 调整项由调用方给（旧写法、离线补传、行业结帐）
+     */
     record CreateCmd(String idempotencyKey, String clientOrderNo, String channel, String currency,
             List<LineCmd> lines, List<AdjustmentCmd> adjustments, BuyerCmd buyer, String invoiceTiming,
             Integer activityFactsVersion, String memberNo, String replacesStoreOrderNo, Source source,
-            String remark) {
+            String remark, Quoted quoted) {
         public CreateCmd {
             if (source == null) source = Source.RETAIL;
         }
 
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
                 List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing, Integer activityFactsVersion,
+                String memberNo, String replacesStoreOrderNo, Source source, String remark) {
+            this(key, client, channel, currency, lines, adjustments, buyer, timing, activityFactsVersion, memberNo,
+                    replacesStoreOrderNo, source, remark, null);
+        }
+
+        public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
+                List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing, Integer activityFactsVersion,
                 String memberNo, String replacesStoreOrderNo) {
             this(key, client, channel, currency, lines, adjustments, buyer, timing, activityFactsVersion, memberNo,
-                    replacesStoreOrderNo, Source.RETAIL, null);
+                    replacesStoreOrderNo, Source.RETAIL, null, null);
         }
 
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,

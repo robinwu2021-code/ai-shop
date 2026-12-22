@@ -32,6 +32,8 @@ public class ActivityOrderFactsPortImpl implements ActivityOrderFactsPort {
     }
     @Override public boolean placed(String tenantNo, String orderNo) {
         return DataScopeContext.executeWithoutScope(() -> orders.selectCount(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getTenantNo, tenantNo).eq(OrdSubOrder::getPayGroupNo, orderNo))) > 0;
+                .eq(OrdSubOrder::getTenantNo, tenantNo)
+                // 柜台单没有合并支付单，券记的是门店订单号（TDD-零售柜台服务端算价 §2.5）
+                .and(w -> w.eq(OrdSubOrder::getPayGroupNo, orderNo).or().eq(OrdSubOrder::getStoreOrderNo, orderNo)))) > 0;
     }
 }
