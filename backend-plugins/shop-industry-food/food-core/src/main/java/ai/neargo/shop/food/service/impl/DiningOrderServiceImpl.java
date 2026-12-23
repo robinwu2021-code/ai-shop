@@ -198,6 +198,18 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         return this;
     }
 
+    private boolean prepayComposition;
+
+    /**
+     * 先付单带套餐与收费加料。
+     *
+     * @param open 能不能下新单；默认关，零售的先付建单放行之后才开。已有的单不受它影响
+     */
+    public DiningOrderServiceImpl withPrepayComposition(boolean open) {
+        prepayComposition = open;
+        return this;
+    }
+
     @Autowired(required = false)
     public void setCheckoutGuard(ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper checkouts) {
         this.checkouts = checkouts;
@@ -857,7 +869,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         .anyMatch(
                                 u ->
                                         (!"MAIN".equals(u.kind())
-                                                        && (!"POSTPAY".equals(mode)
+                                                        && (!"POSTPAY".equals(mode) && !prepayComposition
                                                                 || components == null))
                                                 || u.componentRef() == null
                                                 || !u.componentRef().matches("[0-9a-f]{64}")
@@ -885,6 +897,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 || !List.of("H5", "QR", "KIOSK").contains(cart.getOrderSource())
                 || !List.of("PICKUP", "DINE_IN", "DELIVERY").contains(cart.getFulfillment())
                 || access.buyerNo() == null && !"POSTPAY".equals(req.payMode()))
+            throw unsupported();
+        // 后付堂食要挂在开着的台帐上；没开台就在这里拒绝，不留下零售单
+        if ("DINE_IN".equals(cart.getFulfillment()) && cart.getCheckNo() == null
+                && "POSTPAY".equals(req.payMode()))
             throw unsupported();
         String principal = access.buyerNo() == null ? access.sessionNo() : access.buyerNo();
         if ("POSTPAY".equals(req.payMode()) && (publisher == null || kitchen == null))
@@ -931,7 +947,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                             hash,
                                                             principal,
                                                             access.buyerNo(),
-                                                            cart.getSessionNo(),
+                                                            // 同桌共用一辆车：记提交的人，不是建车的人
+                                                            access.sessionNo(),
                                                             "CONSUMER",
                                                             new Frozen(
                                                                     2,

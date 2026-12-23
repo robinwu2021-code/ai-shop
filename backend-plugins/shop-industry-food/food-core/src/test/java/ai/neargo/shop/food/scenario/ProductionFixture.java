@@ -59,6 +59,8 @@ final class ProductionFixture {
     final ObjectMapper json = new ObjectMapper();
     final AtomicReference<FnbKitchenEvent> created = new AtomicReference<>();
     final List<FnbKitchenEvent> createdEvents = new ArrayList<>();
+    /** 这个任务已经提交的开做事件，按编号先后。 */
+    final List<FnbKitchenEvent> started = new ArrayList<>();
     final List<String> publishedEvents = new ArrayList<>();
     final AtomicReference<Command> command = new AtomicReference<>();
     final InventoryProductionPort inventory = mock(InventoryProductionPort.class);
@@ -70,11 +72,16 @@ final class ProductionFixture {
     final OperationReceiptMapper receipts;
     /** 库存服务记下的那张单；没有就是还没扣。 */
     final AtomicReference<Receipt> posted = new AtomicReference<>();
-    ProductionFixture() {
+    ProductionFixture() { this("2", "3"); }
+
+    /** @param servings 这道菜的份数；@param planned 整行的计划用料（KG） */
+    ProductionFixture(String servings, String planned) {
         when(events.selectOne(any())).thenAnswer(i -> created.get());
+        when(events.selectList(any())).thenAnswer(i -> started.stream()
+                .filter(event -> event.getId() < created.get().getId()).toList());
         when(events.insert(any(FnbKitchenEvent.class))).thenAnswer(i -> { created.set(i.getArgument(0)); createdEvents.add(created.get()); return 1; });
         var task = new FnbKitchenTask();
-        task.setEntityNo("E"); task.setTaskNo("TASK"); task.setTicketNo("TICKET"); task.setFoodLineNo("FL"); task.setStationNo("STATION"); task.setRouteVersion(1L); task.setTaskRole("MAKE"); task.setQty(new BigDecimal("2")); task.setVersion(0L);
+        task.setEntityNo("E"); task.setTaskNo("TASK"); task.setTicketNo("TICKET"); task.setFoodLineNo("FL"); task.setStationNo("STATION"); task.setRouteVersion(1L); task.setTaskRole("MAKE"); task.setQty(new BigDecimal(servings)); task.setVersion(0L);
         var tasks = mock(KitchenTaskMapper.class);
         when(tasks.selectOne(any())).thenReturn(task);
         when(tasks.updateById(any(FnbKitchenTask.class))).thenAnswer(i -> { task.setVersion(task.getVersion()+1); return 1; });
@@ -82,7 +89,7 @@ final class ProductionFixture {
         var tickets = mock(KitchenTicketMapper.class); when(tickets.selectOne(any())).thenReturn(ticket);
         var facts = frozenFacts();
         var scope = new InventoryReservationPort.Scope("MAIN","E","B1");
-        var branches = List.of(new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Branch(facts.payload().units().getFirst().componentRef(),"FULFILL","S","RECIPE_MATERIAL",new BigDecimal("2"),"EA",List.of(new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Leaf("LEAF","MATERIAL",new BigDecimal("3"),"KG",HASH)),"RECIPE_REV"));
+        var branches = List.of(new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Branch(facts.payload().units().getFirst().componentRef(),"FULFILL","S","RECIPE_MATERIAL",new BigDecimal(servings),"EA",List.of(new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Leaf("LEAF","MATERIAL",new BigDecimal(planned),"KG",HASH)),"RECIPE_REV"));
         var unhashed = new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan(scope,"PLAN",null,branches);
         var plan = new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan(scope,"PLAN",ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts.hash(unhashed),branches);
         batch.setEntityNo("E"); batch.setStoreNo("S"); batch.setBatchNo("B1"); batch.setStatus("ACCEPTED");
@@ -142,6 +149,14 @@ final class ProductionFixture {
         event.setEntityNo("E"); event.setEventNo("EVENT"); event.setTaskNo("TASK"); event.setAction(action);
         event.setQty(new BigDecimal(qty)); event.setCreatedAt(LocalDateTime.of(2026, 10, 25, 0, 0));
         created.set(event);
+    }
+    /** 再开做一次：上一次的扣料已经结束，库存服务还没见过这一次。 */
+    void start(String qty) {
+        event("START", qty);
+        created.get().setId(started.size() + 1L);
+        created.get().setEventNo("START" + created.get().getId());
+        started.add(created.get());
+        posted.set(null);
     }
     Receipt receipt(String status) {
         var c = command.get();

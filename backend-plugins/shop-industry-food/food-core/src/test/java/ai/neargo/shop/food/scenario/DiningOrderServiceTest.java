@@ -73,6 +73,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.DiningPriceSourcePolicy;
@@ -115,6 +116,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -631,7 +633,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                             PlatformTransactionManager.class),
                                                     postpay || staff ? kitchen : null,
                                                     postpay || staff ? publisher : null,
-                                                    null,
+                                                    mock(OrderComponentMapper.class),
                                                     sql.getMapper(OperationReceiptMapper.class))
                                                     .withIdentities(() -> identities);
                             test.accept(
@@ -1700,6 +1702,30 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 开关关着时先付单带加料在这里就拒；打开后往下走，由后面的步骤核对资料（整链见 FoodPrepayCompositionNativeIT）。 */
+    @Test
+    void prepaidOrderWithAnAddonIsStoppedHereUntilTheSwitchIsOn() {
+        run(false, true, c -> {
+            var plain = c.facts.staff("E", "A", "C", 0).payload();
+            var units = new ArrayList<>(plain.units());
+            units.add(new DiningPriceFacts.Unit("SRC", "b".repeat(64), "ADDON", "G", "SKU", null, BigDecimal.ONE, 0L, 0L));
+            var payload = new DiningPriceFacts.Payload(plain.entityNo(), null, plain.cart(), plain.menus(),
+                    plain.identities(), plain.offers(), plain.restrictions(), units, plain.composition(),
+                    plain.currency(), plain.amountMinor());
+            when(c.facts.staff("E", "A", "C", 0))
+                    .thenReturn(new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload)));
+            assertThatThrownBy(() -> placeAddon(c)).isInstanceOfSatisfying(BizException.class,
+                    refused -> assertThat(refused.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+            ((DiningOrderServiceImpl) c.service).withPrepayComposition(true);
+            assertThatThrownBy(() -> placeAddon(c)).as("这份假资料没有对应的加料选项").hasMessage("Invalid restaurant source evidence");
+            assertThat(c.coreCalls).hasValue(0);
+        });
+    }
+
+    private static void placeAddon(Context c) {
+        c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "PREPAID-ADDON");
+    }
+
     private static CreateStaffDiningOrderReq named(String buyer) {
         return new CreateStaffDiningOrderReq(buyer, "C", 0, "Q", DIGEST, "PREPAY", null, null, null, " 王小姐 ");
     }
@@ -2737,6 +2763,55 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     Integer.class))
                             .isZero();
                 });
+    }
+
+    /** 先吃后付的堂食只能记在开着的台上：没开台就在建零售单之前拒，不留一张绑不上的待付单。 */
+    @Test
+    void customerDineInWithoutAnOpenCheckIsRefusedBeforeRetailPlacement() {
+        run(true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET fulfillment='DINE_IN',check_no=NULL");
+            assertThatThrownBy(() -> c.service.customerPlace("A", BUYER, postpayRequest(), "DINE-NO-CHECK"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class))
+                    .isZero();
+        });
+    }
+
+    /** 同桌的人都没登录、共用一辆车：谁提交，单就记在谁名下，提交的人才查得到自己的单。 */
+    @Test
+    void sharedCartIsRecordedUnderTheGuestWhoSubmitsIt() {
+        run(true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET buyer_no=NULL,session_no='GUEST-1'");
+            var guest = new CartAccess("GUEST-2", "secret", null);
+            var host = c.facts.customer("C", BUYER, 0).payload();
+            var payload = new DiningPriceFacts.Payload(host.entityNo(), "GUEST-2", host.cart(), host.menus(),
+                    host.identities(), host.offers(), host.restrictions(), host.units(), host.composition(),
+                    host.currency(), host.amountMinor());
+            var evidence = new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload));
+            var cart = c.carts.customerGetCart("C", BUYER);
+            when(c.carts.customerGetCart("C", guest)).thenReturn(cart);
+            when(c.facts.customer("C", guest, 0)).thenReturn(evidence);
+            var quote = c.pricing.revalidateCustomer(null, null, "Q", DIGEST);
+            var projected = DiningPricingSourcePolicy.project(evidence, null,
+                    new PricingSourceRef("FOOD", "CART", "C", 0, null, null), "GUEST-2");
+            when(c.pricing.revalidateCustomer(any(), any(), anyString(), anyString())).thenReturn(
+                    new PricingCheckoutPort.QuoteVO(quote.quoteNo(), quote.status(), quote.expiresAt(),
+                            quote.sourceVersion(), projected.prices().sourceSnapshotHash(), quote.currency(),
+                            quote.lines(), quote.totals(), quote.confirmationDigest()));
+
+            var sent = new AtomicReference<IndustryOrderPort.Identity>();
+            doAnswer(call -> {
+                sent.set(((IndustryOrderPort.Command) call.getArgument(0)).identity());
+                return c.receipt.get();
+            }).when(c.core).place(any(), anyString());
+
+            assertThat(c.service.customerPlace("A", guest, postpayRequest(), "GUEST-SHARED").status())
+                    .isEqualTo("ACCEPTED");
+            assertThat(c.fixture.sql().queryForObject("SELECT party_no FROM fnb_order_batch", String.class))
+                    .isEqualTo("GUEST-2");
+            assertThat(sent.get().partyNo()).isEqualTo("GUEST-2");
+        });
     }
 
     @Test

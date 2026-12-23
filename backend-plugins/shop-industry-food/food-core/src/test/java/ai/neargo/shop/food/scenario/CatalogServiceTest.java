@@ -422,6 +422,19 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(group.contentHash()).isEqualTo(full.contentHash());
         });
     }
+    @Test void prepaidStoreAndTakeawayShowAddonsOnceTheSwitchIsOn() {
+        payPolicy = "PREPAY";
+        run(c -> {
+            addonGroup(c, "1", false);
+            var query = new CatalogQuery("POS", "DINE_IN", null);
+            assertThat(c.service.read("E", "A", query).items()).isEmpty();
+            c.service.withPrepayComposition(true);
+            var prepaid = c.service.read("E", "A", query);
+            assertThat(prepaid.items().getFirst().optionGroupNos()).containsExactly("GROUP");
+            payPolicy = "POSTPAY";
+            assertThat(c.service.read("E", "A", query)).isEqualTo(prepaid);
+        });
+    }
     @Test void prepaidStoreDropsAnEmptiedOptionalGroupAndHidesADishThatCannotBeChosen() {
         var query = new CatalogQuery("POS", "DINE_IN", null);
         payPolicy = "PREPAY";
@@ -489,6 +502,9 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             payPolicy = "PREPAY";
             assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items())
                     .noneMatch(i -> "BUNDLE".equals(i.dish().dishKind()));
+            c.service.withPrepayComposition(true);
+            assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items())
+                    .anyMatch(i -> "BUNDLE".equals(i.dish().dishKind()));
         });
     }
     @Test void guestRequiresOriginalHashedCredentialBuyerScopeAndStoreAndForcesQrDineIn() {
