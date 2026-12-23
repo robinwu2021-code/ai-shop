@@ -120,19 +120,19 @@ public final class RedoAppointments {
     }
 
     /** 预约号 → 它在给哪条售后补做；普通预约不在里面。 */
-    Map<String, String> aftersales(String entity, Collection<String> appointmentNos) {
+    Map<String, String> aftersales(Collection<String> entities, Collection<String> appointmentNos) {
         var numbers = appointmentNos.stream().filter(Objects::nonNull).collect(Collectors.toSet());
         if (numbers.isEmpty()) return Map.of();
         return db.read(() -> aftersales.selectList(Wrappers.<BtyServiceAftersale>lambdaQuery()
                         .eq(BtyServiceAftersale::getTenantNo, BeautyTenant.NO)
-                        .eq(BtyServiceAftersale::getEntityNo, entity)
+                        .in(BtyServiceAftersale::getEntityNo, entities)
                         .in(BtyServiceAftersale::getRedoAppointmentNo, numbers))).stream()
                 .collect(Collectors.toMap(BtyServiceAftersale::getRedoAppointmentNo,
                         BtyServiceAftersale::getAftersaleNo));
     }
 
     String aftersaleOf(String entity, String appointmentNo) {
-        return appointmentNo == null ? null : aftersales(entity, List.of(appointmentNo)).get(appointmentNo);
+        return appointmentNo == null ? null : aftersales(List.of(entity), List.of(appointmentNo)).get(appointmentNo);
     }
 
     /** 这张服务单在给哪条售后补做；普通的为空。 */

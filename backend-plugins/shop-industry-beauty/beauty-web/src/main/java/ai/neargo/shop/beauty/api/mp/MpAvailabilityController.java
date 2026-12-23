@@ -29,9 +29,11 @@ public class MpAvailabilityController {
         this.appointmentAvailabilityService = appointmentAvailabilityService;
     }
 
-    /** queryPublicAvailability retains the approved public contract and delegates business authorization. */
+    /** 不用登录；带了 {@code appointmentNo}（改约时查）的须是顾客本人。 */
     @PostMapping("/list")
     public PublicAvailabilityVO queryPublicAvailability(@Valid @RequestBody PublicAvailabilityQuery query) {
-        return appointmentAvailabilityService.getObject().queryPublicAvailability(query);
+        var service = appointmentAvailabilityService.getObject();
+        return query.appointmentNo() == null ? service.queryPublicAvailability(query)
+                : service.queryMyAvailability(SecurityUtils.currentUserNo(), query);
     }
 }

@@ -297,10 +297,9 @@ public final class AppointmentServiceImpl implements AppointmentService {
         AppointmentPersistence.require(preview != null);
         // The current arrangement owns the cancellation policy, even after a rejected change preview.
         var current = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class);
-        if (SecurityUtils.requireUser().isConsumer()) {
-            AppointmentPersistence.require(current.cancelRule().allowCustomerCancel()
-                    && AppointmentPersistence.now().isBefore(root.getStartAt()
-                        .minusMinutes(current.cancelRule().freeCancelBeforeMinutes())));
+        if (SecurityUtils.requireUser().isConsumer()
+                && !current.customerMayCancel(root.getStartAt(), AppointmentPersistence.now())) {
+            throw BeautyReasons.conflict(BeautyReasons.SELF_CANCEL_CLOSED);
         }
         if (!noShow) {
             // 规则 12：取消前先取消未付的预约单（收款进行中回 PAYMENT_IN_PROGRESS）；已付的 H5 不能取消
@@ -344,8 +343,9 @@ public final class AppointmentServiceImpl implements AppointmentService {
     public MyAppointmentDetailVO getMyAppointment(String user, String number) {
         access.consumer(user); var root = owned(number, false);
         var detail = detail(root, summary(root), null);
+        var booking = board.mine(List.of(root), storeSales != null).get(number);
         return new MyAppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
-                detail.availableActions(), detail.payment());
+                booking.availableActions(), detail.payment(), booking);
     }
     private AppointmentDetailVO detail(BtyAppointment root, AppointmentSummaryVO summary, String workOrderNo) {
         var s = snapshot(root);
@@ -393,8 +393,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 q.page(),
                 q.size());
         var payments = payments(page.getRecords());
+        var bookings = board.mine(page.getRecords(), storeSales != null);
         return new PageData<>(page.getRecords().stream().map(root -> new MyAppointmentVO(root.getAppointmentNo(),
-                root.getVersion(), root.getStatus(), null, null, payments.get(root.getAppointmentNo()))).toList(),
+                root.getVersion(), root.getStatus(), null, null, payments.get(root.getAppointmentNo()),
+                bookings.get(root.getAppointmentNo()), null)).toList(),
                 page.getTotal(), page.getCurrent(), page.getSize());
     }
     private LambdaQueryWrapper<BtyAppointment> query(OffsetDateTime from, OffsetDateTime to, String status,
@@ -438,10 +440,11 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private AppointmentVO outcome(AppointmentChange op) {
         var root = db.root(op.appointmentNo());
         return new AppointmentVO(root.getAppointmentNo(), root.getVersion(), root.getStatus(), op.operationNo(),
-                op.state());
+                op.state(), op.rejectCode());
     }
     private MyAppointmentVO mine(AppointmentVO v) {
-        return new MyAppointmentVO(v.appointmentNo(), v.revision(), v.status(), v.operationNo(), v.operationState());
+        return new MyAppointmentVO(v.appointmentNo(), v.revision(), v.status(), v.operationNo(), v.operationState(),
+                null, null, v.failureCode());
     }
     private CancellationVO cancellation(AppointmentVO v) {
         return new CancellationVO(v.appointmentNo(), v.revision(), v.status(), v.operationNo(), v.operationState());

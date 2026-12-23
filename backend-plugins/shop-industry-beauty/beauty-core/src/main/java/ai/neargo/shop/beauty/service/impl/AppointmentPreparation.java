@@ -197,10 +197,13 @@ public final class AppointmentPreparation {
                 p.getPolicyVersionNo(), p.getStartAt().atOffset(ZoneOffset.UTC), p.getEndAt().atOffset(ZoneOffset.UTC),
                 snapshot.items(), snapshot.assignments(), snapshot.priceMinor());
     }
+    /** 预览只能由做它的人用；顾客用了别人的，说成不存在。 */
     public void own(BtyAppointmentArrangement p) {
         var actor = access.actor();
         if (!actor.operatorNo().equals(p.getActorNo()) || !actor.realm().equals(p.getActorRealm())
-                || !actor.subjectKind().equals(p.getActorKind())) { throw BizException.of(ErrorCode.FORBIDDEN); }
+                || !actor.subjectKind().equals(p.getActorKind())) {
+            throw BizException.of("CONSUMER".equals(actor.realm()) ? ErrorCode.NOT_FOUND : ErrorCode.FORBIDDEN);
+        }
         if ("CONSUMER".equals(actor.realm())) { access.consumer(actor.operatorNo()); }
         else { access.merchant(p.getEntityNo(), p.getStoreNo(), actor.operatorNo(), true); }
     }
@@ -287,7 +290,9 @@ public final class AppointmentPreparation {
                         && item.skuNo().equals(observed.skuNo()) && item.goodsNo().equals(observed.goodsNo()));
             }
         }
-        AppointmentPersistence.require(preview.getExpiresAt().isAfter(AppointmentPersistence.now()) || release);
+        if (!release && !preview.getExpiresAt().isAfter(AppointmentPersistence.now())) {
+            throw BeautyReasons.conflict(BeautyReasons.HOLD_NOT_LIVE);
+        }
         try {
             return db.tx(() -> {
                 if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, preview.getEntityNo(), preview.getStoreNo());

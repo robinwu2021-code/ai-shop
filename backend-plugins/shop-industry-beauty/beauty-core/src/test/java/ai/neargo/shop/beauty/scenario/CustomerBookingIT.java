@@ -1,0 +1,335 @@
+package ai.neargo.shop.beauty.scenario;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.beauty.BeautyReasons;
+import ai.neargo.shop.beauty.dto.AppointmentItemReq;
+import ai.neargo.shop.beauty.dto.AppointmentSummaryVO;
+import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
+import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.MyAppointmentQuery;
+import ai.neargo.shop.beauty.dto.MyAppointmentVO;
+import ai.neargo.shop.beauty.dto.MyBookingVO;
+import ai.neargo.shop.beauty.dto.PreviewMyAppointmentChangeReq;
+import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.PublicAvailabilityQuery;
+import ai.neargo.shop.beauty.dto.PublicAvailabilityVO;
+import ai.neargo.shop.beauty.dto.PublicStaffVO;
+import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
+import ai.neargo.shop.beauty.dto.StaffBriefVO;
+import ai.neargo.shop.beauty.service.AppointmentAvailabilityService;
+import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.ReceptionService;
+import ai.neargo.shop.beauty.service.StaffDirectoryService;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
+
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ApplicationContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/** 顾客自己约、查、改，与现场开单带会员号（TDD-美业顾客预约后端补齐；真实 MySQL 与占用引擎）。 */
+class CustomerBookingIT extends StoreSaleFixture {
+    private static final AppointmentItemReq SKU = new AppointmentItemReq("SKU", 1);
+
+    private final GoodsCatalogQueryPort goods = mock(GoodsCatalogQueryPort.class);
+    private final StoreDirectoryPort stores = mock(StoreDirectoryPort.class);
+
+    @Override
+    ApplicationContextRunner business() {
+        when(goods.getGoodsBatch(any(), any(), any())).thenAnswer(call -> {
+            outside();
+            return List.of(new GoodsCatalogQueryPort.GoodsSummary("G", "E", "S", "剪髮", null, true, "APPROVED", 1));
+        });
+        when(stores.cards(any())).thenAnswer(call -> {
+            outside();
+            return Map.of("S", new StoreDirectoryPort.StoreCard("S", "信義店", "E", null, "ACTIVE", true, "", "", null,
+                    null, 0, 0));
+        });
+        return super.business().withBean(GoodsCatalogQueryPort.class, () -> goods)
+                .withBean(StoreDirectoryPort.class, () -> stores);
+    }
+
+    private void customer(String user) {
+        login(LoginUser.consumer(user, "customer"));
+    }
+
+    private static void fails(ErrorCode code, String reason, ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class, failure -> {
+            assertThat(failure.errorCode()).isEqualTo(code);
+            if (reason != null) assertThat(failure.args()).containsExactly(reason);
+        });
+    }
+
+    private PublicAvailabilityQuery times(String personnelNo, String appointmentNo, AppointmentItemReq... items) {
+        return new PublicAvailabilityQuery("S", List.of(items), start.minusHours(1), start.plusHours(2), personnelNo, 30,
+                appointmentNo);
+    }
+
+    private static List<OffsetDateTime> starts(PublicAvailabilityVO found) {
+        assertThat(found.complete()).isTrue();
+        return found.candidates().stream().map(each -> each.startAt()).toList();
+    }
+
+    private static List<MyAppointmentVO> mine(ApplicationContext context, int page, int size) {
+        return context.getBean(AppointmentService.class)
+                .listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, page, size)).records();
+    }
+
+    /** AC1：不登录也查得到；整单指定、按项指定都算，按项的优先；不公开的技师约不到。 */
+    @Test
+    void customersCanAskForATechnician() {
+        business().run(context -> {
+            bookWith(context, "P1", start, "BOOK");
+            SecurityContextHolder.clearContext();
+            var service = context.getBean(AppointmentAvailabilityService.class);
+            assertThat(starts(service.queryPublicAvailability(times("P1", null, SKU))))
+                    .contains(start.plusMinutes(30)).doesNotContain(start);
+            var other = service.queryPublicAvailability(times("P2", null, SKU));
+            assertThat(starts(other)).contains(start);
+            assertThat(other.candidates()).allSatisfy(each -> assertThat(each.assignments()).singleElement()
+                    .satisfies(who -> assertThat(who.personnelNo()).isEqualTo("P2")));
+            var perItem = service.queryPublicAvailability(times("P2", null, new AppointmentItemReq("SKU", 1, "P1"), SKU));
+            assertThat(starts(perItem)).doesNotContain(start);
+            assertThat(perItem.candidates()).isNotEmpty().allSatisfy(each -> assertThat(each.assignments())
+                    .extracting(who -> who.personnelNo()).containsExactly("P1", "P2"));
+
+            hiddenStaff = java.util.Set.of("P2");
+            assertThat(starts(service.queryPublicAvailability(times("P2", null, SKU)))).isEmpty();
+        });
+    }
+
+    /** AC2：不登录看得到名单；不公开的、一项都不会的不列。 */
+    @Test
+    void publicStaffListOnlyHasPeopleACustomerCanPick() {
+        business().run(context -> {
+            SecurityContextHolder.clearContext();
+            var service = context.getBean(StaffDirectoryService.class);
+            assertThat(service.listPublic("S")).extracting(PublicStaffVO::personnelNo).containsExactly("P1", "P2");
+            assertThat(service.listPublic("S").getFirst()).satisfies(who -> {
+                assertThat(who.name()).isEqualTo("P1");
+                assertThat(who.services()).extracting(StaffBriefVO.Skill::goodsNo).containsExactly("G");
+            });
+            hiddenStaff = java.util.Set.of("P1");
+            assertThat(service.listPublic("S")).extracting(PublicStaffVO::personnelNo).containsExactly("P2");
+            hiddenStaff = java.util.Set.of();
+            sql.update("DELETE FROM rsv_personnel_skill WHERE personnel_no='P2'");
+            assertThat(service.listPublic("S")).extracting(PublicStaffVO::personnelNo).containsExactly("P1");
+            catalogStatus = "CLOSED";
+            fails(ErrorCode.NOT_FOUND, null, () -> service.listPublic("S"));
+        });
+    }
+
+    /** AC5：改约时自己占的不算，别人的照算；只能用于本人还能改的预约。 */
+    @Test
+    void ownTimeIsFreeWhenRescheduling() {
+        business().run(context -> {
+            String own = bookWith(context, "P1", start, "OWN").appointmentNo();
+            bookWith(context, "P1", start.plusHours(1), "OTHER");
+            var service = context.getBean(AppointmentAvailabilityService.class);
+            assertThat(starts(service.queryPublicAvailability(times("P1", null, SKU))))
+                    .doesNotContain(start, start.plusHours(1));
+            assertThat(starts(service.queryMyAvailability("USR1", times("P1", own, SKU)))).contains(start)
+                    .doesNotContain(start.plusHours(1));
+
+            context.getBean(AppointmentService.class).cancelMyAppointment("USR1", own,
+                    new CancelAppointmentReq(appointmentRevision(own), "改天"), "CANCEL");
+            fails(ErrorCode.CONFLICT, null, () -> service.queryMyAvailability("USR1", times("P1", own, SKU)));
+        });
+    }
+
+    /** AC6：别人的预约号、预览号与不存在的回得一模一样，什么都没变。 */
+    @Test
+    void someoneElsesNumbersLookLikeTheyDoNotExist() {
+        business().run(context -> {
+            String theirs = bookWith(context, "P1", start, "OWN").appointmentNo();
+            long revision = appointmentRevision(theirs);
+            var service = context.getBean(AppointmentService.class);
+            var availability = context.getBean(AppointmentAvailabilityService.class);
+            String preview = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S", List.of(SKU),
+                    start.plusHours(3), "P1")).previewNo();
+            customer("USR2");
+            for (String number : List.of(theirs, "BTA-NONE")) {
+                fails(ErrorCode.NOT_FOUND, null, () -> service.getMyAppointment("USR2", number));
+                fails(ErrorCode.NOT_FOUND, null, () -> availability.queryMyAvailability("USR2", times("P1", number, SKU)));
+                fails(ErrorCode.NOT_FOUND, null, () -> service.previewMyAppointmentChange("USR2", number,
+                        new PreviewMyAppointmentChangeReq(revision, start.plusHours(2), List.of(SKU), "P1")));
+                fails(ErrorCode.NOT_FOUND, null, () -> service.cancelMyAppointment("USR2", number,
+                        new CancelAppointmentReq(revision, "x"), "CANCEL"));
+                fails(ErrorCode.NOT_FOUND, null, () -> service.payMyAppointment("USR2", number, "PAY"));
+            }
+            for (String number : List.of(preview, "BTPR-NONE")) {
+                fails(ErrorCode.NOT_FOUND, null, () -> service.createMyAppointment("USR2",
+                        new CreateMyAppointmentReq(number, List.of(), null), "CREATE"));
+            }
+            assertThat(service.listMyAppointments("USR2", new MyAppointmentQuery(null, null, null, 1, 20)).records())
+                    .isEmpty();
+            assertThat(appointmentRevision(theirs)).isEqualTo(revision);
+            assertThat(appointmentStatus(theirs)).isEqualTo("CONFIRMED");
+        });
+    }
+
+    /** AC3、AC4：清单每行的内容与详情一致，查询次数与行数无关。 */
+    @Test
+    void listTellsWhatWasBookedAndWhatCanBeDone() {
+        business().run(context -> {
+            var unpaid = book(context, 2, CreateMyAppointmentReq.ONLINE, "UNPAID", start);
+            var paid = book(context, 1, CreateMyAppointmentReq.ONLINE, "PAID", start.plusHours(1));
+            paid(context, paid.payment().storeOrderNo(), 1000);
+            var atStore = book(context, 1, CreateMyAppointmentReq.AT_STORE, "STORE", start.plusHours(2));
+            var gone = book(context, 1, CreateMyAppointmentReq.AT_STORE, "GONE", start.plusHours(3));
+            var service = context.getBean(AppointmentService.class);
+            service.cancelMyAppointment("USR1", gone.appointmentNo(),
+                    new CancelAppointmentReq(gone.revision(), "改天"), "CANCEL");
+            mine(context, 1, 1);
+
+            int one = queries(context, () -> assertThat(mine(context, 3, 1)).hasSize(1));
+            var all = new ArrayList<MyAppointmentVO>();
+            int four = queries(context, () -> all.addAll(mine(context, 1, 20)));
+            assertThat(four).isEqualTo(one);
+            assertThat(all).hasSize(4).allSatisfy(row -> {
+                var detail = service.getMyAppointment("USR1", row.appointmentNo());
+                assertThat(detail.booking()).isEqualTo(row.booking());
+                assertThat(detail.availableActions()).isEqualTo(row.booking().availableActions());
+            });
+
+            assertThat(row(all, unpaid)).satisfies(found -> {
+                assertThat(found.storeName()).isEqualTo("信義店");
+                assertThat(found.startAt()).isEqualTo(start);
+                assertThat(found.endAt()).isAfter(start);
+                assertThat(found.items()).hasSize(2).allSatisfy(item -> {
+                    assertThat(item.serviceName()).isEqualTo("剪髮");
+                    assertThat(item.staff()).containsExactly(new AppointmentSummaryVO.Staff("P1", "P1"));
+                });
+                assertThat(found.priceMinor()).isEqualTo(2000);
+                assertThat(found.currency()).isEqualTo("TWD");
+                assertThat(found.paymentState()).isEqualTo(AppointmentSummaryVO.UNPAID);
+                assertThat(found.availableActions())
+                        .containsExactly(MyBookingVO.CHANGE, MyBookingVO.CANCEL, MyBookingVO.PAY);
+            });
+            assertThat(row(all, paid)).satisfies(found -> {
+                assertThat(found.paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
+                assertThat(found.availableActions()).containsExactly(MyBookingVO.CHANGE);
+            });
+            assertThat(row(all, atStore).availableActions())
+                    .containsExactly(MyBookingVO.CHANGE, MyBookingVO.CANCEL, MyBookingVO.PAY);
+            assertThat(row(all, gone)).satisfies(found -> {
+                assertThat(found.paymentState()).isNull();
+                assertThat(found.availableActions()).isEmpty();
+            });
+        });
+    }
+
+    private static MyBookingVO row(List<MyAppointmentVO> rows, MyAppointmentVO booked) {
+        return rows.stream().filter(row -> row.appointmentNo().equals(booked.appointmentNo())).findFirst().orElseThrow()
+                .booking();
+    }
+
+    /** AC3、AC7：过了免费取消的时间就不给「取消」，硬提交说得出原因；到店开了单只剩付款，付清后什么都没有。 */
+    @Test
+    void lateCancellationAndArrival() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK", start);
+            var service = context.getBean(AppointmentService.class);
+            freeCancelBefore(10080);
+            assertThat(mine(context, 1, 20).getFirst().booking().availableActions())
+                    .containsExactly(MyBookingVO.CHANGE, MyBookingVO.PAY);
+            fails(ErrorCode.CONFLICT, BeautyReasons.SELF_CANCEL_CLOSED, () -> service.cancelMyAppointment("USR1",
+                    booked.appointmentNo(), new CancelAppointmentReq(booked.revision(), "x"), "CANCEL"));
+
+            // 开单要核对规则没变，改回来
+            freeCancelBefore(60);
+            arrive(context, booked.appointmentNo());
+            customer("USR1");
+            assertThat(mine(context, 1, 20).getFirst().booking()).satisfies(found -> {
+                assertThat(found.priceMinor()).isEqualTo(1000);
+                assertThat(found.availableActions()).containsExactly(MyBookingVO.PAY);
+            });
+            paid(context, booked.payment().storeOrderNo(), 1000);
+            customer("USR1");
+            assertThat(mine(context, 1, 20).getFirst().booking()).satisfies(found -> {
+                assertThat(found.paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
+                assertThat(found.availableActions()).isEmpty();
+            });
+        });
+    }
+
+    private void freeCancelBefore(int minutes) {
+        sql.update("UPDATE bty_appointment_revision SET snapshot=JSON_SET(snapshot,"
+                + "'$.cancelRule.freeCancelBeforeMinutes',?)", minutes);
+    }
+
+    /** AC7：约不到、时间过了、预览过期、被人抢先，都说得出原因。 */
+    @Test
+    void refusalsCarryAReason() {
+        business().run(context -> {
+            bookWith(context, "P1", start, "BOOK");
+            var service = context.getBean(AppointmentService.class);
+            fails(ErrorCode.CONFLICT, BeautyReasons.RESOURCE_UNAVAILABLE, () -> service.previewMyAppointment("USR1",
+                    new PreviewMyAppointmentReq("S", List.of(SKU), start, "P1")));
+            fails(ErrorCode.BAD_REQUEST, BeautyReasons.PLAN_START_IN_PAST, () -> service.previewMyAppointment("USR1",
+                    new PreviewMyAppointmentReq("S", List.of(SKU), start.minusDays(3), "P1")));
+
+            var slow = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S", List.of(SKU),
+                    start.plusHours(1), "P1"));
+            var late = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S", List.of(SKU),
+                    start.plusHours(1), "P1"));
+            sql.update("UPDATE bty_appointment_revision SET expires_at='2020-01-01' WHERE preview_no=?",
+                    late.previewNo());
+            fails(ErrorCode.CONFLICT, BeautyReasons.HOLD_NOT_LIVE, () -> service.createMyAppointment("USR1",
+                    new CreateMyAppointmentReq(late.previewNo(), List.of(), null), "LATE"));
+
+            bookWith(context, "P1", start.plusHours(1), "FASTER");
+            var lost = service.createMyAppointment("USR1",
+                    new CreateMyAppointmentReq(slow.previewNo(), List.of(), null), "SLOW");
+            assertThat(lost.operationState()).isEqualTo("REJECTED");
+            assertThat(lost.failureCode()).isEqualTo(BeautyReasons.CAPACITY_UNAVAILABLE).isIn(BeautyReasons.CUSTOMER);
+        });
+    }
+
+    /** AC8：现场开单带会员号登记成会员，同键重送是同一单；别家的会员拒绝，什么都没留下。 */
+    @Test
+    void walkInWithAMemberNumber() {
+        business().run(context -> {
+            login(LoginUser.merchant("A", "operator"));
+            var service = context.getBean(ReceptionService.class);
+            fails(ErrorCode.NOT_FOUND, null,
+                    () -> service.receiveWalkIn("E", "S", "A", walkIn(FOREIGN_MEMBER, null), "FOREIGN"));
+            assertThat(count("SELECT COUNT(*) FROM bty_reception_operation")).isZero();
+            assertThat(count("SELECT COUNT(*) FROM bty_appointment")).isZero();
+
+            var opened = service.receiveWalkIn("E", "S", "A", walkIn("M1", null), "WALKIN");
+            assertThat(opened.workOrder()).isNotNull();
+            assertThat(sql.queryForMap("SELECT customer_ref, guest_ref FROM bty_appointment"))
+                    .containsEntry("customer_ref", "USR1").containsEntry("guest_ref", null);
+            var again = service.receiveWalkIn("E", "S", "A", walkIn("M1", null), "WALKIN");
+            assertThat(again.workOrder().workOrderNo()).isEqualTo(opened.workOrder().workOrderNo());
+            assertThat(count("SELECT COUNT(*) FROM bty_work_order")).isOne();
+            // 同一个键换了人是另一个请求
+            fails(ErrorCode.CONFLICT, null,
+                    () -> service.receiveWalkIn("E", "S", "A", walkIn("M2", null), "WALKIN"));
+        });
+        fails(ErrorCode.BAD_REQUEST, null, () -> walkIn("M1", "GST1"));
+        fails(ErrorCode.BAD_REQUEST, null, () -> walkIn(null, null));
+        // 不带会员号时请求摘要与以前一样，旧请求重送仍认得
+        assertThat(json.writeValueAsString(walkIn(null, "GST1"))).doesNotContain("memberNo");
+    }
+
+    private ReceiveWalkInReq walkIn(String memberNo, String guestNo) {
+        return new ReceiveWalkInReq("S", null, guestNo, List.of(SKU), List.of(), start, null, memberNo);
+    }
+}

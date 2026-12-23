@@ -76,6 +76,24 @@ const REASONS: Record<string, Copy> = {
     "en": "This booking is paid. Contact the store to change or cancel it",
     "ar": "تم دفع هذا الحجز، يرجى التواصل مع المتجر لتغييره أو إلغائه",
   },
+  SELF_CANCEL_CLOSED: {
+    "zh-CN": "现在不能自己取消，请联系门店",
+    "zh-TW": "現在不能自己取消，請聯絡門店",
+    "en": "This booking can no longer be cancelled online. Contact the store",
+    "ar": "لم يعد بالإمكان إلغاء هذا الحجز عبر الإنترنت، يرجى التواصل مع المتجر",
+  },
+  GOODS_SALE_PAUSED: {
+    "zh-CN": "选的项目暂停销售，请换一个项目",
+    "zh-TW": "選的項目暫停銷售，請換一個項目",
+    "en": "A selected service is paused from sale. Please choose another one",
+    "ar": "إحدى الخدمات المختارة متوقفة عن البيع مؤقتًا، يرجى اختيار خدمة أخرى",
+  },
+  GOODS_SALE_LIMIT_SHORT: {
+    "zh-CN": "选的项目今天已经售完，请换一个项目或联系门店",
+    "zh-TW": "選的項目今天已經售完，請換一個項目或聯絡門店",
+    "en": "A selected service is sold out for today. Choose another one or contact the store",
+    "ar": "نفدت إحدى الخدمات المختارة لهذا اليوم، يرجى اختيار خدمة أخرى أو التواصل مع المتجر",
+  },
   PRICING_QUOTE_FAILED: {
     "zh-CN": "暂时无法计算价格，请联系门店",
     "zh-TW": "暫時無法計算價格，請聯絡門店",
