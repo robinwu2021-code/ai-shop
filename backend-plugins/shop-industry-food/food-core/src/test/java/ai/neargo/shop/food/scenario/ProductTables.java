@@ -155,7 +155,7 @@ public final class ProductTables {
     /** 开着事务注解：端口的写方法要求调用方已经在商品事务里，漏开会当场报错。 */
     @Configuration(proxyBeanMethods = false)
     @EnableTransactionManagement
-    public static class HostPorts {
+    public static class Ports {
         @Bean OptionSpecPort optionSpecPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
                 ObjectMapper json) {
             return options(template, json);
@@ -178,12 +178,7 @@ public final class ProductTables {
         @Bean SalesQuotaPort salesQuotaPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
             return quotas(template);
         }
-    }
 
-    /** 不带餐饮自动装配的用例还要自己放菜品资料。 */
-    @Configuration(proxyBeanMethods = false)
-    @EnableTransactionManagement
-    public static class Ports extends HostPorts {
         @Bean DishProfiles dishProfiles(IndustryGoodsPort goods, ObjectMapper json) {
             return new DishProfiles(goods, json);
         }

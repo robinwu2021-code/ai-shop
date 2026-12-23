@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import java.math.BigDecimal;
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -96,7 +98,7 @@ class FoodDishPrimaryDatabaseTest {
         server.start();
         try {
             new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class, ProductTables.HostPorts.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
                     .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
@@ -148,7 +150,7 @@ class FoodDishPrimaryDatabaseTest {
                             }
                         };
                         var sql = new JdbcTemplate(c.getBean(DataSource.class));
-                        ProductTables.goods(sql, "E", "G");
+                        c.getBean(ProductPortStubs.Goods.class).add("E", "G");
                         var presentation = new DishPresentation("奶茶", List.of(), List.of(), List.of(), List.of("含奶"));
                         var req = new SaveDishReq("SINGLE", 60, presentation,
                                 new MeasurementPolicy("EA", "COUNT", 0, null), null);
@@ -166,18 +168,19 @@ class FoodDishPrimaryDatabaseTest {
                         assertThatThrownBy(() -> remote.saveDish("E", "A", "FOREIGN", "operator", req, "foreign"))
                                 .isInstanceOfSatisfying(ServiceCallException.class,
                                         e -> assertThat(e.statusCode()).isEqualTo(404));
-                        ProductTables.group(sql, "E", "OG", "糖度", 1, 1, "DRAFT");
-                        ProductTables.link(sql, "E", "G", "OG", 0);
-                        ProductTables.specItem(sql, "E", "OG", "OI", "SUGAR", 1);
+                        var options = c.getBean(ProductPortStubs.Options.class);
+                        options.seed(new OptionSpecPort.Group("E", "OG", "糖度", BigDecimal.ONE, BigDecimal.ONE, "DRAFT",
+                                "{\"mutexSets\":[],\"requires\":[]}", null, 0), new OptionSpecPort.Item("OG", "OI",
+                                "SPEC_VALUE", "SUGAR", BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ONE, 0));
+                        options.link("E", new OptionSpecPort.Link("G", "OG", 0));
                         var page=remote.listDishes("E","A",new ListDishesQuery(1,20,"原商品",null));
                         assertThat(page.total()).isEqualTo(1);
                         assertThat(page.records().getFirst().product().cover()).isEqualTo("base-cover");
                         var detail=remote.getDish("E","A","G");
                         assertThat(detail.optionGroups().getFirst().data().items().getFirst().optionItemNo()).isEqualTo("OI");
                         assertThat(detail.coreCatalog().skus()).hasSize(1);
-                        assertThat(sql.queryForObject("SELECT JSON_EXTRACT(industry_ext,"
-                                + "'$.profile.presentation.displayName') FROM prd_goods WHERE goods_no='G'",
-                                String.class)).isEqualTo("null");
+                        assertThat(c.getBean(ProductPortStubs.Goods.class).profile("E", "FNB", "G", false).version())
+                                .isEqualTo(1);
                         for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
                         }
