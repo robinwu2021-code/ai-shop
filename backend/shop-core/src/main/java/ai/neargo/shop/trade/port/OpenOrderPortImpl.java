@@ -1,7 +1,9 @@
 package ai.neargo.shop.trade.port;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.trade.OpenOrderPort;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.MoneySummaryMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
@@ -25,11 +27,14 @@ public class OpenOrderPortImpl implements OpenOrderPort {
 
     private final StoreOrderMapper subOrderMapper;
     private final ai.neargo.shop.trade.order.mapper.AfterSaleMapper afterSales;
+    private final MoneySummaryMapper money;
 
     public OpenOrderPortImpl(StoreOrderMapper subOrderMapper,
-                             ai.neargo.shop.trade.order.mapper.AfterSaleMapper afterSales) {
+                             ai.neargo.shop.trade.order.mapper.AfterSaleMapper afterSales,
+                             MoneySummaryMapper money) {
         this.subOrderMapper = subOrderMapper;
         this.afterSales = afterSales;
+        this.money = money;
     }
 
     @Override
@@ -39,6 +44,11 @@ public class OpenOrderPortImpl implements OpenOrderPort {
         }
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(
                 () -> afterSales.countOpenByStore(storeNo));
+    }
+
+    @Override
+    public boolean collectedThroughPay(String entityNo) {
+        return DataScopeContext.executeWithoutScope(() -> money.collectedThroughPay(entityNo) > 0);
     }
 
     @Override

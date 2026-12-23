@@ -1,6 +1,6 @@
 # TDD-商户App资金
 
-状态：已确认（2026-11-08：用户按「已拍板」一节各条的建议全部接受；未实现，§5 测试未写）
+状态：已确认（2026-11-08：用户按「已拍板」一节各条的建议全部接受）；一期 A 的 ai-shop 转发已实现（2026-12-23，见 §2.7），未上线、未联调
 ADR：[ADR-052](./ADR/ADR-052-台湾直连拨款模式下商户资金视图的数据归属.md)
 档位：2 · 依据：跨服务（资金数据的真源在独立支付服务 near-pay，要它新增查询；渠道拨款与渠道账单在 near-pay 是待建表族）+ 跨端（商户 App 契约）。**需要另开 ADR**（本文不写，见 §3 末）。
 关联需求：
@@ -356,6 +356,29 @@ App 侧：一期 A 上线即可从 `contracts.dart` 删 `^/biz/funds/`（附录 
 
 ---
 
+### 2.7 接上 near-pay（2026-12-23）
+
+near-pay 结算一期已提供六个资金接口。ai-shop 侧按本文实现了转发：`BizFundsController`、`FundsDailyMerge`、`PayBizFunds`（与 near-pay 同名类逐字段一致）。支付代码只在 near-pay，§2.4 里本仓库 `pay-domain`、`pay-svc` 的各行不再适用。
+
+返回比 §2.3 多出或不同的地方：
+
+| 接口 | 变化 |
+|---|---|
+| 全部带费用的 | **费用不知道时 `feeMinor` 是 `null`，同时 `feeKnown=false`；依赖费用的净额也是 `null`。端上显示「待确认」，不能当 0** |
+| 全部 | 加 `fundsPath`（`DIRECT` 直收 / `AGGREGATED` 代收），两种钱不相加 |
+| ① | 加 `estimatedPaidOutMinor`（预计已到账）、`unscheduledMinor`（说不出哪天到账）、`byFundsPath[]`；`fundsPath=MIXED` 时顶层的费用、已拨、待拨是 `null`；`paidOutMinor` 只放渠道回报的，现在恒为 0，不代表没到账 |
+| ② | `days[]` 加 `feeKnown`、`byFundsPath[]`；当天两种资金方式都有时 `feeMinor` 是 `null` |
+| ③ | 加 `beforeFeeMinor`、`expectedBasis`、`refundCount`；`status` 现在只有 `EXPECTED` |
+| ④ | `channelCount` 现在是 `null`，`coverage=SELF_CHECK_ONLY`；`diffType` 改为 `PLATFORM_ONLY / CHANNEL_ONLY / AMOUNT_DIFF / FEE_DIFF / DUPLICATE / STATUS_TIME` |
+| ⑤ | 加 `productCode`、`ratePpm`、`fixedMinor`、`maxFeeMinor`；没配价目是 `source=UNAVAILABLE`、费率 `null`，不再用 `DEFAULT_ESTIMATE` 兜底；`effectiveFrom` 是日期 `yyyy-MM-dd`，不是毫秒 |
+| ⑥ | 加 `fundsPath`；`settleAccountType` 恒为 `null` |
+
+`scope=ENTITY` 逐店相加时，有一家费用是 `null`，那天合计就是 `null`。
+
+App 开放前要改（ai-shop-bapp `funds_api.dart`）：可空金额不能按必填解析，`effectiveFrom` 按日期解析；改完再从 `contracts.dart` 去掉 `^/biz/funds/`。
+
+---
+
 ## §3 选型
 
 | 问题 | 方案 | 优点 | 缺点 | 结论 |
@@ -424,7 +447,15 @@ near-pay 侧要有与 `MerchantFundsQueryServiceImplTest` 同名的测试（不�
 
 ## §6 对账二 · 设计 → 实现
 
-未实现，留空。
+2026-12-23：六个接口的 ai-shop 转发已实现（§2.7），还没有连真实 near-pay 联调。计算类用例由 near-pay 侧的测试覆盖，§5 表中 `MerchantFundsQueryServiceImplTest`、`PayBizInternalApiRoundTripTest` 不在本仓库写。
+
+| AC | 本仓库的测试 |
+|---|---|
+| AC10 | `BizEndpointPermTest`（六个端点都要 `biz:finance`） |
+| AC11 | `StoreScopedDailyRoutesFlowTest#selectedStoreOpensFundsRoutes` |
+| AC12 | `BizFundsControllerTest#entityScope`、`#entityScopeRefusals`，`FundsDailyMergeTest` |
+| AC14 | `BizFundsControllerTest#failuresAreNotZeros` |
+| 费用未知回 null | `BizFundsControllerTest#unknownFeeStaysNull`、`#channelCountMayBeUnknown` |
 
 ## §7 确认与完成
 

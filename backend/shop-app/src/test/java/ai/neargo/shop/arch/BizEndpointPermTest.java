@@ -847,6 +847,12 @@ class BizEndpointPermTest {
                     put("/biz/payment/collection", BizPerms.PAY_COLLECT);
                     put("/biz/payment/refund", BizPerms.PAY_REFUND);
                     put("/biz/payment/statement", BizPerms.PAY_STATEMENT);
+                    put("/biz/funds/overview", BizPerms.FINANCE);
+                    put("/biz/funds/daily", BizPerms.FINANCE);
+                    put("/biz/funds/payouts", BizPerms.FINANCE);
+                    put("/biz/funds/reconcile", BizPerms.FINANCE);
+                    put("/biz/funds/rates", BizPerms.FINANCE);
+                    put("/biz/funds/accounts", BizPerms.FINANCE);
                     put("/biz/payment/qr-code", BizPerms.PAY_QR);
                     put("/biz/payment/qr-code/disabled", BizPerms.PAY_QR);
                     put("/biz/payment/app-grant", BizPerms.PAY_APP_GRANT);

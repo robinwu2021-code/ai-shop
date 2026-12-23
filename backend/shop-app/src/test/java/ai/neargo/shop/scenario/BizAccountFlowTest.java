@@ -313,6 +313,38 @@ class BizAccountFlowTest {
     }
 
     @Test
+    @DisplayName("near-pay 查不到商家、但本系统有开通申请或收款记录：预检说明原因，注销被拒")
+    void usedPayButUnknownToNearPayBlocks() throws Exception {
+        String phone = phone();
+        String token = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String entity = "ENT-P-" + uid();
+        account("MA-O-" + uid(), entity, userNo(token), phone, true, "ACTIVE");
+        jdbc.update("INSERT INTO mch_pay_service_application (entity_no, source_caller, source_scope, request_no,"
+                + " request_hash, profile_revision, source_event_id, actor_realm, actor_no, request_json, created_at, updated_at)"
+                + " VALUES (?,'AI_SHOP_UME','MAIN',?,?,1,?,'MERCHANT','T','{}',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                entity, "R-" + uid(), "a".repeat(64), "EV-" + uid());
+
+        assertUnverifiedBlocks(phone, token);
+        jdbc.update("DELETE FROM mch_pay_service_application WHERE entity_no=?", entity);
+        assertThat(call("GET", "/biz/auth/deregister/precheck", token, null).path("data").path("allowed").asBoolean()).isTrue();
+
+        jdbc.update("INSERT INTO ord_payment (tenant_no, entity_no, store_no, record_no, amount_minor, currency, biz_type,"
+                + " biz_no, source, purpose, status, pay_order_no, pay_channel, received_at) VALUES ('MAIN',?,'ST-P',?,1,"
+                + "'TWD','STORE_ORDER','SO-P','STORE_COLLECT','PAY','CONFIRMED',?,'LINEPAY',CURRENT_TIMESTAMP)",
+                entity, "R-" + uid(), "P-" + uid());
+        assertUnverifiedBlocks(phone, token);
+    }
+
+    private void assertUnverifiedBlocks(String phone, String token) throws Exception {
+        JsonNode pre = call("GET", "/biz/auth/deregister/precheck", token, null).path("data");
+        assertThat(pre.path("allowed").asBoolean()).as(pre.toString()).isFalse();
+        assertThat(pre.path("blockers").get(0).path("code").asString()).isEqualTo("PAY_ACCOUNT_UNVERIFIED");
+        assertThat(pre.path("blockers").get(0).path("message").asString()).contains("请联系客服");
+        assertThat(call("POST", "/biz/auth/deregister", token, "{\"code\":\"" + smsCode(phone) + "\",\"confirm\":true}")
+                .path("code").asInt()).isEqualTo(70100);
+    }
+
+    @Test
     @DisplayName("AC20: a staff session can read its account but every write is 10403")
     void staffSessionIsReadOnly() throws Exception {
         String ownerPhone = phone();

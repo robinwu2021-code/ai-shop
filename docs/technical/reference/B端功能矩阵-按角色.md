@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 641 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 647 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -22,7 +22,7 @@
 | `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 28 | ✅ | — | — | — | — | — |
-| `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 21 | ✅ | — | — | — | — | — |
+| `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 27 | ✅ | — | — | — | — | — |
 | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
 | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
@@ -439,6 +439,12 @@
 
 - `/biz/deposit`
 - `/biz/deposit/txns`
+- `/biz/funds/accounts`
+- `/biz/funds/daily`
+- `/biz/funds/overview`
+- `/biz/funds/payouts`
+- `/biz/funds/rates`
+- `/biz/funds/reconcile`
 - `/biz/merchant/debt`
 - `/biz/merchant/onboarding`
 - `/biz/merchant/pay-channel`

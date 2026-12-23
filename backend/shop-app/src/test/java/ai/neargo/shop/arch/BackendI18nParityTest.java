@@ -170,6 +170,16 @@ class BackendI18nParityTest {
         assertThat(keysOf(BASE)).containsAll(refundKeys);
         referenced.addAll(refundKeys);
 
+        // 注销拦截原因：两个检查类里的每个原因码各有一条给商家看的话
+        Set<String> blockerKeys = new LinkedHashSet<>();
+        for (String source : List.of("MerchantDeregisterChecks", "MerchantPayUnsettledChecks")) {
+            var codes = Pattern.compile("public static final String [A-Z_]+ = \"([A-Z_]+)\"").matcher(java.nio.file.Files.readString(
+                    java.nio.file.Path.of("../shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/" + source + ".java")));
+            while (codes.find()) blockerKeys.add("deregister.blocker." + codes.group(1).toLowerCase(java.util.Locale.ROOT));
+        }
+        assertThat(keysOf(BASE)).containsAll(blockerKeys);
+        referenced.addAll(blockerKeys);
+
         List<String> orphans = new ArrayList<>();
         for (String key : keysOf(BASE)) {
             if (!referenced.contains(key)) {

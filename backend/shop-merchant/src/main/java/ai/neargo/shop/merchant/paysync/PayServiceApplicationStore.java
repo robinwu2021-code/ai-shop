@@ -33,6 +33,12 @@ public final class PayServiceApplicationStore {
         @Override public String toString() { return "PayServiceApplicationOriginal[REDACTED]"; }
     }
 
+    /** 这个主体提交过支付开通申请，不论从哪个来源、后来有没有批下来 */
+    public boolean applied(String entityNo) {
+        return !jdbc.queryForList("SELECT 1 FROM mch_pay_service_application WHERE tenant_no='MAIN' AND entity_no=? LIMIT 1",
+                Integer.class,entityNo).isEmpty();
+    }
+
     public Original freeze(String entity,String caller,String scope,String requestNo,String realm,String actor,
             String requestHash,LongFunction<String> encode) {
         if(requestNo==null || !requestNo.matches("[A-Za-z0-9_-]{1,64}")
