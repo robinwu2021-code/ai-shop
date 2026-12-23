@@ -396,10 +396,10 @@ public final class StoreSaleCheckout {
         if (seen == null) return;
         if (!full) {
             try {
-                if (!TradeState.PAID.equals(seen.getTradeState()) && !TradeState.terminal(seen.getTradeState())) {
-                    refresh(entityNo, seen.getStoreNo(), storeOrderNo);
-                }
-                voidRefundedLines(entityNo, storeOrderNo);
+                boolean verified = !TradeState.PAID.equals(seen.getTradeState())
+                        && !TradeState.terminal(seen.getTradeState());
+                if (verified) refresh(entityNo, seen.getStoreNo(), storeOrderNo);
+                voidRefundedLines(entityNo, storeOrderNo, verified);
             } finally {
                 // 退掉的不用再做了，剩下的可能早就做完：子单版本变了会重报一次，让零售重新判断能不能完成
                 fulfillQuietly(find(entityNo, storeOrderNo));
@@ -486,13 +486,15 @@ public final class StoreSaleCheckout {
      * {@link #onRefunded}。否则按项退（TDD-美业只退一项作废对应任务）：向零售查各行已退几份，减去这一行已作废的份数，剩下的
      * 从排在最后的未开工任务开始作废，收尾同全额退款；送审行仍是已付。只按金额退一部分的没有退掉份数，已开工的归售后，都不动。
      * 还没到店开单的不处理，到店绑定后再来。重复调用不多作废。必须在事务外调用。
+     *
+     * @param verified 调用者刚向零售 {@link #refresh} 过这张单：整单状态不再查第二次
      */
-    public void voidRefundedLines(String entityNo, String storeOrderNo) {
+    private void voidRefundedLines(String entityNo, String storeOrderNo, boolean verified) {
         var seen = find(entityNo, storeOrderNo);
         if (seen == null || seen.getWorkOrderNo() == null || !TradeState.PAID.equals(seen.getTradeState())
                 || db.read(() -> boundTasks(seen)).stream().noneMatch(StoreSaleCheckout::unstarted)) return;
         String store = seen.getStoreNo();
-        if (!TradeState.PAID.equals(refresh(entityNo, store, storeOrderNo))) return;
+        if (!verified && !TradeState.PAID.equals(refresh(entityNo, store, storeOrderNo))) return;
         boolean quoted = frozen(seen).pricing() != null;
         var refunded = new HashMap<String, BigDecimal>();
         for (var item : refunds.getObject().items(entityNo, store, storeOrderNo)) {
@@ -533,8 +535,13 @@ public final class StoreSaleCheckout {
 
     /** 同 {@link #voidRefundedLines}，零售暂时查不到只记日志：已付的照常开工、完工、到店。必须在事务外调用。 */
     void voidRefundedQuietly(String entityNo, String storeOrderNo) {
+        voidRefundedQuietly(entityNo, storeOrderNo, false);
+    }
+
+    /** @param verified 见 {@link #voidRefundedLines} */
+    void voidRefundedQuietly(String entityNo, String storeOrderNo, boolean verified) {
         try {
-            voidRefundedLines(entityNo, storeOrderNo);
+            voidRefundedLines(entityNo, storeOrderNo, verified);
         } catch (RuntimeException failure) {
             log.warn("[beauty-store-sale] 门店订单 {} 退掉的项目没处理成，下次再查：{}", storeOrderNo, failure.toString());
         }
@@ -628,7 +635,7 @@ public final class StoreSaleCheckout {
         String entity = row.getEntityNo();
         if (!observed(row)) return false;
         if (row.getWorkOrderNo() != null) {
-            voidRefundedLines(entity, row.getStoreOrderNo());
+            voidRefundedLines(entity, row.getStoreOrderNo(), false);
         } else if (!TradeState.PAID.equals(refresh(entity, row.getStoreNo(), row.getStoreOrderNo()))) {
             return true;
         } else if (workOrderOf(row) == null) {

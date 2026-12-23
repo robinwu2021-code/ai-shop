@@ -200,21 +200,23 @@ class ServiceTaskStartGateIT extends SourceFixture {
 
             start(context, task, "K-START");
 
-            assertThat(gets).hasValue(0);
+            // 已付的单也核实一次：退款通知可能丢了
+            assertThat(gets).hasValue(1);
             assertThat(status(task)).isEqualTo("IN_SERVICE");
         });
     }
 
+    /** 已付的单开工前仍向零售核实一次有没有退掉（TDD-美业只退一项作废对应任务 AC4）。 */
     @Test
-    void paidStoreSaleStartsWithoutAskingRetailAgain() {
+    void paidStoreSaleIsVerifiedOnceBeforeStart() {
         business().run(context -> {
             String task = storeSaleTask(context);
+            paidAtRetail();
             sql.update("UPDATE bty_service_submission SET trade_state='PAID' WHERE action='STORE_SALE'");
 
             start(context, task, "K-START");
 
-            // 已付：不再向零售查
-            assertThat(gets).hasValue(0);
+            assertThat(gets).hasValue(1);
             assertThat(status(task)).isEqualTo("IN_SERVICE");
         });
     }
