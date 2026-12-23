@@ -1,14 +1,18 @@
 package ai.neargo.shop.food.service.support;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.Frozen;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.RefundLeg;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.RefundVO;
+import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnAmendment;
 import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.service.support.ReturnKitchenSettlement.Stopped;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.View;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.time.LocalDateTime;
 import java.util.List;
 import tools.jackson.databind.ObjectMapper;
 
@@ -44,6 +48,21 @@ public final class ReturnRefundRecords {
                 .eq(FnbReturnAmendment::getStoreNo, store)
                 .eq(FnbReturnAmendment::getReturnNo, returnNo)
                 .last(lock ? "FOR UPDATE" : "")));
+    }
+
+    /** 批准了但厨房那一步没做成：菜没停、钱没退、库存没放，可以接着做，也可以撤回 */
+    public static boolean stalled(FnbReturn row, FnbReturnAmendment intent) {
+        return FnbReturn.APPROVAL_PENDING.equals(row.getStatus())
+                && !ReturnKitchenClaims.HANDLED.equals(row.getKitchenStatus())
+                && "UNKNOWN".equals(intent.getStatus()) && intent.getReceiptSnapshot() == null;
+    }
+
+    /** 撤回停住的那次批准：恢复作业不再接着做 */
+    public void withdraw(FnbReturnAmendment intent, String actor) {
+        intent.setStatus(REFUND_REFUSED);
+        intent.setUpdatedBy(actor);
+        intent.setUpdatedAt(LocalDateTime.now());
+        if (intents.updateById(intent) != 1) throw BizException.of(ErrorCode.CONFLICT);
     }
 
     /** 这张退菜停掉不做的数量；不是付款后的退菜、或是店员自己处理的厨房，回空 */

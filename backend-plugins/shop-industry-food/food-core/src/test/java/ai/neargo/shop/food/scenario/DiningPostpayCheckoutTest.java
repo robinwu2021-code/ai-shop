@@ -1415,6 +1415,37 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 零售不收这种单：结帐单当场取消，外带还能再收、能作废；以前留下的由轮询取消 */
+    @Test void aTakeawayRetailRefusesIsNotLeftCollecting() {
+        takeaway(t -> {
+            var refused = BizException.of(ErrorCode.BAD_REQUEST);
+            t.c().failCreate().set(true);
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null)))
+                    .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+            var stuck = t.c().settlements().selectOne(
+                    Wrappers.<FnbSettlement>lambdaQuery().eq(FnbSettlement::getQuoteRef, "BATCH:B1"));
+            assertThat(stuck.getStatus()).as("结果不明的留着").isEqualTo("FROZEN");
+            doThrow(refused).when(t.c().storeOrders()).create(any());
+            assertThat(t.service().recover(stuck).status()).isEqualTo("CANCELLED");
+
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null, null)))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            assertThat(t.c().f().sql().queryForList("SELECT DISTINCT status FROM fnb_settlement", String.class))
+                    .containsExactly("CANCELLED");
+        });
+    }
+
+    /** 整桌结帐被零售拒绝也一样：桌台退回用餐中 */
+    @Test void aTableRetailRefusesGoesBackToOpen() {
+        run(c -> {
+            doThrow(BizException.of(ErrorCode.BAD_REQUEST)).when(c.storeOrders()).create(any());
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", null, null)))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            assertThat(c.settlements().activeCheckoutCount("E", "C1")).isZero();
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+        });
+    }
+
     @Test void aPostpayTakeawayIsCheckedOutByItsBatchOnlyOnce() {
         takeaway(t -> {
             assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 9, "k0", null, null)))

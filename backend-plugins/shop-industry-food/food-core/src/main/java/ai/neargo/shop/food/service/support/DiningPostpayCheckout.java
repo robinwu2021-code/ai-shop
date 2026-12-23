@@ -679,7 +679,7 @@ public class DiningPostpayCheckout {
         try {
             current = complete(source, false);
         } catch (BizException refused) {
-            // 选的活动或券已经用不上：结帐单已取消、桌台已退回，收尾完了；其余失败留给下一轮
+            // 被明确拒绝：结帐单已取消、桌台已退回，收尾完了；其余失败留给下一轮
             var latest = sql(() -> settlements.selectById(source.getId()));
             if (!"CANCELLED".equals(latest.getStatus())) throw refused;
             return view(latest, postpay(latest));
@@ -1315,9 +1315,15 @@ public class DiningPostpayCheckout {
                 number, number, frozen.currency(), frozen.lines(), frozen.discountMinor(), memberNo, null, benefit);
     }
 
+    /** 门店订单明确没有建成：选的优惠用不上，或者这种单零售不收（{@code BAD_REQUEST}）。其余当结果不明，留给轮询。 */
+    private static boolean refusedOutright(BizException refused) {
+        return refused.errorCode() == ErrorCode.BAD_REQUEST
+                || IndustryStoreOrderPort.REFUSALS.contains(refused.errorCode());
+    }
+
     /**
-     * 选的活动或券被明确拒绝（名额刚被抢完、券被别的单占了、优惠变了）：门店订单没有建成，冻结的结帐单取消。留着它这桌既收不了款
-     * 也加不了菜，轮询再送也还是同样被拒。回这一次有没有取消。
+     * 建门店订单被明确拒绝：冻结的结帐单取消。留着它这桌（这张外带）既收不了款也加不了菜，轮询再送也还是同样被拒。
+     * 回这一次有没有取消。
      */
     private boolean cancelRefused(FnbSettlement source) {
         return transaction(() -> {
@@ -1344,8 +1350,7 @@ public class DiningPostpayCheckout {
                     source.getSettlementNo(), frozen, promotion == null ? null : promotion.chosen().memberNo(),
                     promotion == null ? null : promotion.benefit(frozen.dueMinor())));
         } catch (BizException refused) {
-            if (promotion != null && IndustryStoreOrderPort.REFUSALS.contains(refused.errorCode())
-                    && cancelRefused(source) && !settling && frozen.checkNo() != null)
+            if (refusedOutright(refused) && cancelRefused(source) && !settling && frozen.checkNo() != null)
                 sql(() -> checks.reopen(source.getEntityNo(), source.getStoreNo(), frozen.checkNo(),
                         Objects.requireNonNullElse(frozen.actor(), "SYSTEM")));
             throw promotion == null ? refused : named(refused, source.getEntityNo(), source.getStoreNo(), frozen,

@@ -1891,8 +1891,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     private static final Duration RECOVERY_LEASE = Duration.ofMinutes(2);
     /** 这几种不说明零售拒绝了：请求可能还在那边走。 */
     private static final Set<ErrorCode> INDETERMINATE =
-            Set.of(ErrorCode.PRICING_OWNER_UNSUPPORTED, ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE,
-                    ErrorCode.INTERNAL_ERROR);
+            Set.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE, ErrorCode.INTERNAL_ERROR);
     /** 占库存是整单成或整单不成：回这几种就是没占到。 */
     private static final Set<ErrorCode> NOTHING_HELD =
             Set.of(ErrorCode.STOCK_SHORT_ITEMS, ErrorCode.STOCK_NOT_ENOUGH, ErrorCode.FORBIDDEN, ErrorCode.NOT_FOUND,

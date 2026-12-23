@@ -417,7 +417,10 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .as("占的是配方原料，不是成品件数").isOne();
         assertThat(sql.queryForObject("SELECT status FROM fnb_settlement WHERE settlement_no=?", String.class,
                 settlement.path("settlementNo").asString())).isEqualTo("CANCELLED");
-        cookFirstLine(batch);
+        packAndHandOver(batch);
+
+        var refund = stopAndReturn(batch, foodLines(batch).getFirst()).path("refund");
+        assertThat(refund.path("status").asString()).as("整单取走之后还能退" + refund).isEqualTo("SUCCEEDED");
     }
 
     @Test
