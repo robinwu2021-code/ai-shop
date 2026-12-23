@@ -59,6 +59,8 @@ public final class BeautyReasons {
     public static final String TASK_BILLED = "TASK_BILLED";
     /** 还没到约定的开始时间，不能记爽约。 */
     public static final String APPOINTMENT_NOT_STARTED = "APPOINTMENT_NOT_STARTED";
+    /** 过了自助取消的时间，或门店不让顾客自己取消：联系门店。 */
+    public static final String SELF_CANCEL_CLOSED = "SELF_CANCEL_CLOSED";
     /** 可约的时间没能查全，不能说没有。 */
     public static final String SEARCH_INCOMPLETE = "SEARCH_INCOMPLETE";
     /** 系统暂时不可用，可以重试。 */
@@ -146,7 +148,9 @@ public final class BeautyReasons {
             PLAN_START_IN_PAST, CURRENT_HOLD_EXISTS, RESOURCE_PLAN_REQUIRED, ALREADY_PAID, PAYMENT_IN_PROGRESS,
             APPOINTMENT_PAID_CONTACT_STORE, PRICING_QUOTE_FAILED, PRICING_QUOTE_UNAVAILABLE, PRICING_QUOTE_EXPIRED,
             RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, APPOINTMENT_CHANGED, SEARCH_INCOMPLETE,
-            DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, CHECKOUT_FAILED, ErrorCode.STOCK_SHORT_ITEMS.name());
+            DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, CHECKOUT_FAILED, SELF_CANCEL_CLOSED,
+            ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.GOODS_SALE_PAUSED.name(),
+            ErrorCode.GOODS_SALE_LIMIT_SHORT.name());
 
     /** 错误码自己就说明了原因的，明细码照样给，端上只认一处。 */
     private static final Map<ErrorCode, String> OF_CODE = Map.of(

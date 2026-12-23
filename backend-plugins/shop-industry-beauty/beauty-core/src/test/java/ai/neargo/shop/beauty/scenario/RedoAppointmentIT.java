@@ -110,6 +110,14 @@ class RedoAppointmentIT extends StoreSaleFixture {
                 assertThat(seen.paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
             });
 
+            login(LoginUser.consumer("USR1", "customer"));
+            assertThat(context.getBean(AppointmentService.class).getMyAppointment("USR1", booked.appointmentNo())
+                    .booking()).satisfies(mine -> {
+                        assertThat(mine.priceMinor()).isZero();
+                        assertThat(mine.paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
+                        assertThat(mine.availableActions()).doesNotContain("PAY").contains("CHANGE");
+                    });
+
             var order = arrive(context, booked.appointmentNo()).workOrderNo();
             var workflow = context.getBean(ServiceTaskWorkflowService.class);
             assertThat(workflow.myTasks("E", "S", "A")).singleElement()

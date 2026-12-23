@@ -68,7 +68,7 @@ public final class WorkOrderQuery {
         var rows = db.ownedTasks(root.getEntityNo(), root.getAppointmentNo(),
                 tasks.selectForWorkOrder(root.getEntityNo(), root.getStoreNo(), root.getWorkOrderNo()));
         String redo = redos.aftersaleOf(root);
-        var requested = db.requestedPersonnel(root.getEntityNo(), root.getAppointmentNo() == null ? List.of()
+        var requested = db.requestedPersonnel(List.of(root.getEntityNo()), root.getAppointmentNo() == null ? List.of()
                 : List.of(root.getAppointmentNo()));
         var currentBindings =
                 bindings.selectCurrentForWorkOrder(

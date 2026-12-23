@@ -5,6 +5,7 @@ import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.entity.RsvPersonnelSkill;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
+import ai.neargo.shop.beauty.dto.PublicStaffVO;
 import ai.neargo.shop.beauty.dto.StaffBriefVO;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
@@ -34,6 +35,7 @@ public final class StaffDirectoryServiceImpl implements StaffDirectoryService {
 
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
+    private final AppointmentMatching matching;
     private final BookingMappers.ResourceMapper resources;
     private final BookingMappers.PersonnelSkillMapper skills;
     private final BeautyMappers.ServiceParticipationMapper participations;
@@ -42,11 +44,13 @@ public final class StaffDirectoryServiceImpl implements StaffDirectoryService {
     private final Clock clock;
 
     public StaffDirectoryServiceImpl(AppointmentPersistence db, AppointmentAccess access,
-            BookingMappers.ResourceMapper resources, BookingMappers.PersonnelSkillMapper skills,
+            AppointmentMatching matching, BookingMappers.ResourceMapper resources,
+            BookingMappers.PersonnelSkillMapper skills,
             BeautyMappers.ServiceParticipationMapper participations, ObjectProvider<PersonnelFactsPort> personnel,
             DisplayNames names, Clock clock) {
         this.db = db;
         this.access = access;
+        this.matching = matching;
         this.resources = resources;
         this.skills = skills;
         this.participations = participations;
@@ -59,16 +63,39 @@ public final class StaffDirectoryServiceImpl implements StaffDirectoryService {
     public List<StaffBriefVO> list(String entity, String store, String actor, boolean includeUnschedulable) {
         access.merchant(entity, store, actor, false);
         var now = clock.instant();
-        var staff = db.read(() -> resources.selectCandidateRows(BeautyTenant.NO, entity, store)).stream()
-                .filter(row -> BeautyBooking.Type.STAFF.name().equals(row.getResourceType())).toList();
         var result = new ArrayList<StaffBriefVO>();
-        for (int i = 0; i < staff.size(); i += BATCH) {
-            result.addAll(batch(entity, store, staff.subList(i, Math.min(staff.size(), i + BATCH)), now));
-        }
+        for (var rows : batches(entity, store)) result.addAll(briefs(entity, store, employed(entity, store, rows, now), now));
         result.sort(Comparator.comparing(StaffBriefVO::name, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(StaffBriefVO::personnelNo));
         if (includeUnschedulable) result.addAll(unschedulable(entity, store, result, now));
         return List.copyOf(result);
+    }
+
+    @Override
+    public List<PublicStaffVO> listPublic(String storeNo) {
+        var scope = matching.scope(storeNo);
+        var now = clock.instant();
+        var result = new ArrayList<PublicStaffVO>();
+        for (var rows : batches(scope.entityNo(), storeNo)) {
+            employed(scope.entityNo(), storeNo, rows, now).stream()
+                    .filter(member -> member.fact().publicVisible() && !member.services().isEmpty())
+                    .forEach(member -> result.add(new PublicStaffVO(member.fact().personnelNo(),
+                            member.fact().displayName(), member.services())));
+        }
+        result.sort(Comparator.comparing(PublicStaffVO::name, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(PublicStaffVO::personnelNo));
+        return List.copyOf(result);
+    }
+
+    /** 主体的技师排班资源，按引擎的上限分批。 */
+    private List<List<RsvResource>> batches(String entity, String store) {
+        var staff = db.read(() -> resources.selectCandidateRows(BeautyTenant.NO, entity, store)).stream()
+                .filter(row -> BeautyBooking.Type.STAFF.name().equals(row.getResourceType())).toList();
+        var result = new ArrayList<List<RsvResource>>();
+        for (int i = 0; i < staff.size(); i += BATCH) {
+            result.add(staff.subList(i, Math.min(staff.size(), i + BATCH)));
+        }
+        return result;
     }
 
     /** 近来出现在本店单据上、不在 {@code listed} 里的人；已不在本店任职的没有名字。 */
@@ -84,8 +111,12 @@ public final class StaffDirectoryServiceImpl implements StaffDirectoryService {
         return seen.stream().map(no -> new StaffBriefVO(no, people.get(no), List.of(), false, false)).toList();
     }
 
+    /** 在本店任职的一位：排班资源、任职资料、会做的项目。 */
+    private record Member(RsvResource resource, PersonnelFactsPort.PersonnelFact fact,
+            List<StaffBriefVO.Skill> services) { }
+
     /** 主体的技师里，现在在本店任职的那些。 */
-    private List<StaffBriefVO> batch(String entity, String store, List<RsvResource> rows, Instant now) {
+    private List<Member> employed(String entity, String store, List<RsvResource> rows, Instant now) {
         var employed = personnel.getObject().getBatch(new PersonnelFactsPort.Query(BeautyTenant.NO, entity, store,
                         rows.stream().map(RsvResource::getPersonnelNo).collect(Collectors.toSet()), now)).stream()
                 .collect(Collectors.toMap(PersonnelFactsPort.PersonnelFact::personnelNo, fact -> fact,
@@ -97,15 +128,20 @@ public final class StaffDirectoryServiceImpl implements StaffDirectoryService {
                 .filter(skill -> skill.getValidFrom() == null || !skill.getValidFrom().isAfter(utc))
                 .collect(Collectors.groupingBy(RsvPersonnelSkill::getPersonnelNo, Collectors.mapping(
                         skill -> new StaffBriefVO.Skill(skill.getGoodsNo(), skill.getSkuNo()), Collectors.toList())));
-        var mine = rows.stream().filter(row -> employed.containsKey(row.getPersonnelNo())).toList();
+        return rows.stream().filter(row -> employed.containsKey(row.getPersonnelNo()))
+                .map(row -> new Member(row, employed.get(row.getPersonnelNo()),
+                        services.getOrDefault(row.getPersonnelNo(), List.of()).stream().distinct().toList())).toList();
+    }
+
+    private List<StaffBriefVO> briefs(String entity, String store, List<Member> members, Instant now) {
+        if (members.isEmpty()) return List.of();
         Set<String> onDuty = db.booking.windows(new BeautyBooking.Scope(BeautyTenant.NO, entity, store),
-                        mine.stream().map(RsvResource::getResourceNo).collect(Collectors.toSet()), now,
+                        members.stream().map(member -> member.resource().getResourceNo()).collect(Collectors.toSet()), now,
                         now.plus(1, ChronoUnit.MINUTES)).stream()
                 .filter(shift -> !shift.startAt().isAfter(now) && shift.endAt().isAfter(now))
                 .map(BeautyBooking.Window::resourceNo).collect(Collectors.toSet());
-        return mine.stream().map(row -> new StaffBriefVO(row.getPersonnelNo(),
-                employed.get(row.getPersonnelNo()).displayName(),
-                services.getOrDefault(row.getPersonnelNo(), List.of()).stream().distinct().toList(),
-                onDuty.contains(row.getResourceNo()))).toList();
+        return members.stream().map(member -> new StaffBriefVO(member.fact().personnelNo(),
+                member.fact().displayName(), member.services(),
+                onDuty.contains(member.resource().getResourceNo()))).toList();
     }
 }

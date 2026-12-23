@@ -84,11 +84,11 @@ public final class AppointmentPersistence {
     }
 
     /** 这些预约里标了顾客指定的项目：预约项目号 → 技师。没指定的不在里面。 */
-    Map<String, String> requestedPersonnel(String entity, Collection<String> appointmentNos) {
+    Map<String, String> requestedPersonnel(Collection<String> entities, Collection<String> appointmentNos) {
         if (appointmentNos.isEmpty()) { return Map.of(); }
         return read(() -> items.selectList(Wrappers.<BtyAppointmentItem>lambdaQuery()
                         .eq(BtyAppointmentItem::getTenantNo, BeautyTenant.NO)
-                        .eq(BtyAppointmentItem::getEntityNo, entity)
+                        .in(BtyAppointmentItem::getEntityNo, entities)
                         .in(BtyAppointmentItem::getAppointmentNo, appointmentNos)
                         .isNotNull(BtyAppointmentItem::getRequestedPersonnelNo)
                         .eq(BtyAppointmentItem::getDeleted, 0)))

@@ -26,6 +26,7 @@ import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -144,7 +145,8 @@ public final class AppointmentMatching {
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
             BeautyBooking.Target replacement) {
         if (requested == null || requested.isEmpty() || requested.size() > 10 || startAt == null
-                || !startAt.toInstant().isAfter(Instant.now()) || !onGrid(startAt)) { bad(); }
+                || !onGrid(startAt)) { bad(); }
+        if (!startAt.toInstant().isAfter(Instant.now())) { past(); }
         specified = explicit(specified);
         var store = catalog.getPublicStore(scope.storeNo());
         if (tooFar(startAt, store)) { bad(); }
@@ -165,7 +167,9 @@ public final class AppointmentMatching {
                     && scope.storeNo().equals(observed.store().storeNo()) && item.skuNo().equals(observed.skuNo())
                     && product.goodsNo().equals(observed.goodsNo()) && product.priceMinor() == observed.priceMinor()
                     && product.duration().minutes() == observed.durationMin());
-            if (!product.sales().saleableNow()) { throw BizException.of(ErrorCode.CONFLICT); }
+            if (!product.sales().saleableNow()) {
+                throw BeautyReasons.conflict(ErrorCode.GOODS_SALE_PAUSED.name());
+            }
             var definition = definitions.byVersion(scope.entityNo(), scope.storeNo(), item.skuNo(),
                     product.definitionVersionNo());
             AppointmentPersistence.require(definition != null);
@@ -279,7 +283,7 @@ public final class AppointmentMatching {
         var pool = booking.candidates(local, publicOnly, startAt.toInstant(), 50).stream()
                 .sorted(Comparator.comparing(BeautyBooking.Fact::resourceNo))
                 .filter(fact -> seen.add(fact.resourceNo())).toList();
-        if (pool.isEmpty()) { throw BizException.of(ErrorCode.CONFLICT); }
+        if (pool.isEmpty()) { throw BeautyReasons.conflict(BeautyReasons.RESOURCE_UNAVAILABLE); }
         Set<String> ids = pool.stream().map(BeautyBooking.Fact::resourceNo).collect(Collectors.toSet());
         Set<String> people = pool.stream().map(BeautyBooking.Fact::personnelNo)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
@@ -433,7 +437,7 @@ public final class AppointmentMatching {
         }
         if (depth < 0) {
             if (truncated) { throw new IncompleteSearch(); }
-            throw BizException.of(ErrorCode.CONFLICT);
+            throw BeautyReasons.conflict(BeautyReasons.RESOURCE_UNAVAILABLE);
         }
         return selected;
     }
@@ -505,6 +509,7 @@ public final class AppointmentMatching {
     private static Instant ceil(Instant value) {
         return Instant.ofEpochSecond(Math.floorDiv(value.getEpochSecond() + 299, 300) * 300);
     }
+    private void past() { throw BeautyReasons.of(ErrorCode.BAD_REQUEST, BeautyReasons.PLAN_START_IN_PAST); }
     private void bad() { throw BizException.of(ErrorCode.BAD_REQUEST); }
     /** A bounded search cannot claim that unexamined candidates do not exist. */
     public static final class IncompleteSearch extends RuntimeException { }
@@ -520,6 +525,12 @@ public final class AppointmentMatching {
         public Snapshot(List<AppointmentPlanItemVO> items, List<AppointmentAssignmentVO> assignments, long priceMinor,
                 PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo) {
             this(items, assignments, priceMinor, cancelRule, requestedPersonnelNo, null);
+        }
+
+        /** 门店让不让顾客自己取消，现在过没过免费取消的时间。 */
+        boolean customerMayCancel(LocalDateTime startAt, LocalDateTime now) {
+            return cancelRule.allowCustomerCancel()
+                    && now.isBefore(startAt.minusMinutes(cancelRule.freeCancelBeforeMinutes()));
         }
     }
     public record Matched(Scope scope, String policyVersionNo, OffsetDateTime startAt, OffsetDateTime endAt,
