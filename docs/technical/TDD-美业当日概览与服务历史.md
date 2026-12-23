@@ -1,6 +1,6 @@
 # TDD-美业当日概览与服务历史
 
-状态：实现中（2026-12-23）
+状态：已实现，未合并、未部署（2026-12-23）
 关联：[美业-任务清单](美业-任务清单.md) 1.29、2.25、2.23、2.24；[美业-功能接口库表对齐](美业-功能接口库表对齐.md) Q21；[TDD-美业全店排程与超时](TDD-美业全店排程与超时.md)；[TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md)
 代码基线：ai-shop `876ada0d6b`，Pocket main `f56aa9f6`
 创建：2026-12-23 · 最后更新：2026-12-23
@@ -126,7 +126,7 @@ orders[]:  storeOrderNo, status, currency, totalMinor, paidMinor, refundedMinor
 
 - 当日概览走 `idx_bty_appointment_1`。到店不可能晚于预约结束，所以按开始时间往前多看一天就够，不必扫全表。
 - 第 3 条「结账时选的会员」要在本店的送审行里找 JSON 里的会员号，没有索引。单店几万笔以内可以接受。
-- 顾客那个口按 `customer_ref` 找服务单，会扫全表。**建议美业 V5 加两个索引**，等 H5 页面定了一起上：`bty_work_order(tenant_no, customer_ref, created_at)`、`bty_service_submission(tenant_no, entity_no, work_order_no)`。这次没有写迁移。
+- 顾客那个口按服务单上的顾客身份跨店找，没有合用的索引，会扫全表。**建议美业 V5 加两个索引**，等 H5 页面定了一起上：`bty_work_order(tenant_no, identity_kind, identity_ref, created_at)`、`bty_service_submission(tenant_no, entity_no, work_order_no)`。这次没有写迁移。
 
 ### 模块设计
 
@@ -141,9 +141,10 @@ orders[]:  storeOrderNo, status, currency, totalMinor, paidMinor, refundedMinor
 
 ### Pocket
 
-- **B10**：統計條改读当日概览：預約、待到店、待服務、服務中、已完成，營收另取。没有 `mch:pay:statement` 不请求、不显示营收；读不到显示「—」，不显示 0。
+- **B10**：統計條改读当日概览：預約、待到店、待服務、服務中、已完成，營收另取，写成「今天營收」一行。没有 `mch:pay:statement` 不请求、不显示营收；读不到显示「—」，不显示 0。
 - **B21**：服務紀錄改读后端，分页；标题「來店（這台結帳的）」改成「來店」。没有看金额权限的不显示金额。
-- **B23**：改读 `my-schedule`，可以前后换日期。开始、完成照旧。业绩、提成在正式包一直是 0，不再显示。
+- **B23**：改读 `my-schedule`，可以前后换日期。同一笔预约的几项并成一行，写时段与服务名；没有顾客姓名、金额和过敏提醒，因为这个口不给。开始、完成照旧。业绩、提成在正式包一直是 0，不再显示。
+- **B23 的入口**：正式包里原来没有任何地方能打开它。现在从 M14「我的」的「工作任務」进，只在美业店、有「我的服務任務」权限时出现；页面的门槛也从看预约改成这项权限。
 
 旧后端没有新接口时，B10、B21、B23 显示读取失败，可以重试。**后端先上，再发 Pocket。**
 
@@ -162,3 +163,53 @@ orders[]:  storeOrderNo, status, currency, totalMinor, paidMinor, refundedMinor
 ## §7 需要用户确认
 
 没有。营收沿用零售口径，权限沿用现有权限码，都有已定的依据。
+
+## §5 对账三 · 实现 → 需求（测试）
+
+后端集成用例连本机真实 MySQL。Pocket 的写明 Pocket。
+
+| AC | 测试 |
+|---|---|
+| AC1 | `DayOverviewIT#appointmentListsReadPaymentsInOneGo`（数 SQL 与端口调用次数） |
+| AC2 | 同上 |
+| AC3 | `StoreOrderMysqlTest#industryReadsManyOrdersInAFixedNumberOfQueries`、`IndustryStoreOrderPortImplTest` |
+| AC4 | `DayOverviewIT`：`countsFollowAVisitFromBookingToFinish`、`dayBoundariesAndStatusesCount`、`permissionAndRange`；`BeautyNoIdPathTest#day_overview_takes_an_optional_date`；Pocket `BeautyReadsTest`：`todayComesFromTheServer`、`demoCountsFollowTheBoard` |
+| AC5 | Pocket `BeautyReadsTest`：`revenueIsRetailNetOfToday`、`revenueNeedsPermissionAndFailureIsNotZero`，`ReceptionUiTest#homeShowsTodayAndRevenueByPermission` |
+| AC6 | `ServiceHistoryIT`：`showsWhatWasDoneByWhomAndWhatWasPaid`、`pagesAreReadInAFixedNumberOfQueries`；`BeautyNoIdPathTest#service_history_is_paged_per_member_or_self`；Pocket `BeautyReadsTest#historyNamesServicesTechniciansAndNetPaid`、`ReceptionUiTest#customerHistoryPagesAndHidesMoney` |
+| AC7 | `ServiceHistoryIT#belongsToTheMemberByIdentityClaimOrCheckout` |
+| AC8 | `ServiceHistoryIT#moneyNeedsPermissionAndRetail`；Pocket `ReceptionUiTest#customerHistoryPagesAndHidesMoney` |
+| AC9 | `ScheduleBoardIT#technicianSeesOnlyHisOwnDay`；`BeautyNoIdPathTest#my_schedule_takes_only_a_date`；Pocket `BeautyReadsTest#myDayGroupsItemsByAppointment`、`ReceptionUiTest#technicianDay` |
+| AC10 | 后端权限由 AC9 的用例守住；Pocket 从「我的」点进 B23 这一步没有自动测试 |
+| AC11 | `ServiceHistoryIT#customerSeesOnlyHisOwn` |
+| AC12 | 没有删改现有字段；原有用例不改就过 |
+
+结果：
+
+| 范围 | 用例 | 结果 |
+|---|---:|---|
+| 宿主：`StoreOrderMysqlTest`、`IndustryStoreOrderPortImplTest` | 133 + 6 | 全过 |
+| 美业：`DayOverviewIT`、`ServiceHistoryIT`、`ScheduleBoardIT`、`BeautyNoIdPathTest`、`BeautyBookingRoutesTest` | 4 + 5 + 8 + 18 + 1 | 全过 |
+| 美业回归（第一批之后跑）：`AppointmentPersistenceIT`、`PricedCheckoutIT`、`SchedulingReportIT`、`StoreSaleCheckoutIT` | 5 + 26 + 3 + 46 | 全过 |
+| Pocket：`BeautyControllersTest`、`BeautyReadsTest`、`ReceptionUiTest`、`RemoteBeautyTest`、`ScheduleBoardTest`、`MyselfTest` | 37 + 6 + 18 + 54 + 7 + 7 | 全过 |
+
+没跑：两边的全量套件、.81 与真机。按 12-23 的约定，开发期只跑改到的单元测试，合并后统一跑。
+
+`StoreOrderMysqlTest` 在基线上起不来，缺 `StoredValueReturnPort` 的替身，这次在测试里补了一个。
+
+## §6 对账二 · 设计 → 实现
+
+ai-shop 三次提交 `077bd221c5`、`fda29d5a3f`、`bcd15b457a`，Pocket 一次 `f119f22a`。没动库表、迁移、权限码。与 §2 不同的：
+
+| 处 | 设计 | 实现 |
+|---|---|---|
+| Pocket 的提交 | 每批一个 | 三批合成一个：B10、B21、B23 共用同一个读口文件，拆开后中间的提交编译不过 |
+| 会员来过几次 | 没写 | 取服务历史的总数，读不到就不写；签到页的「第幾次到店」也改用它 |
+| 结账后记一笔来店 | 没写 | 不再写本机，旧版留在本机的不再显示 |
+
+## §8 变更记录
+
+| 日期 | 变更 | 原因 |
+|---|---|---|
+| 2026-12-23 | 建档 | 任务 1.29、2.23、2.24、2.25 |
+| 2026-12-23 | 「做完了」改看服务单，不看预约 | 预约要到关单才变完成，做完没结账的会一直算正在做 |
+| 2026-12-23 | 实现完；索引建议改到实际查询的列；补 B23 的入口 | 见 §6 |

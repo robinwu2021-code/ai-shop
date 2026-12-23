@@ -53,7 +53,8 @@ N906	看预约	已有	GET /biz/x/beauty/appointments；GET /biz/x/beauty/appoint
 N907	看工单	已有	GET /biz/x/beauty/work-order；GET /mp/x/beauty/work-orders/{workOrderNo}	工单、服务任务				bty_work_order bty_service_task bty_service_step		Pocket H5	H5=未接=Q15
 N908	看我的任务	已有	GET /biz/x/beauty/work-order/my-tasks	服务任务				bty_service_task		Pocket	
 N909	看排班报表	已有	GET /biz/x/beauty/reports/scheduling	预约				bty_appointment		Pocket	
-N910	看顾客资料与来店记录	已有	平台 GET /biz/members	会员						Pocket	规则=缺=Q21
-N911	看当日概览	待建		预约、工单				bty_appointment bty_work_order		Pocket	接口=缺=Q21
+N910	看顾客资料与服务历史	已有	平台 GET /biz/members；GET /biz/x/beauty/service-history/list；GET /mp/x/beauty/service-history/list	会员、工单、送审				bty_work_order bty_service_task bty_service_submission	IndustryStoreOrderPort.list	Pocket H5	H5=未接=Q15
+N911	看当日概览	已有	GET /biz/x/beauty/day-overview/get	预约、工单				bty_appointment bty_work_order		Pocket	
 N912	看收退款待办	已有	GET /biz/x/beauty/trade-exception/list	送审、预约、资源占用				bty_service_submission bty_appointment bty_work_order bty_service_task bty_trade_binding rsv_booking_unit	IndustryStoreOrderPort.get	Pocket	
 N913	看全店排程	已有	GET /biz/x/beauty/schedule-board/get	资源、资源占用				rsv_resource rsv_schedule_rule rsv_booking rsv_booking_unit rsv_booking_segment		Pocket	
+N914	看本人的一天	已有	GET /biz/x/beauty/my-schedule/get	资源、资源占用				rsv_resource rsv_schedule_rule rsv_booking rsv_booking_unit rsv_booking_segment		Pocket	
