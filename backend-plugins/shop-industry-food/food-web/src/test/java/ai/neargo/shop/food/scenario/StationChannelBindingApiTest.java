@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
+import ai.neargo.shop.auth.BizContextFilter;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
@@ -15,6 +16,8 @@ import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.MenuChannelBindingVO;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.StationContracts.GetStationVO;
+import ai.neargo.shop.food.dto.StationContracts.ListSkuRoutesReq;
+import ai.neargo.shop.food.dto.StationContracts.SkuRouteVO;
 import ai.neargo.shop.food.dto.StationContracts.StationMutationVO;
 import ai.neargo.shop.food.dto.StationContracts.StationRoutesVO;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
@@ -117,6 +120,30 @@ class StationChannelBindingApiTest {
             assertThat(c.getBean(Calls.class).count).hasValue(0);
         });
     }
+    @Test void skuRouteListUsesTheTrustedCurrentStoreAndStrictFields() {
+        runner.run(c -> {
+            var mvc = mvc(c); var auth = token(c, "staff");
+            String path = "/biz/x/food/sku-route/list";
+            String body = "{\"page\":1,\"size\":50,\"unassignedOnly\":true}";
+            mvc.perform(post(path).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                    .content(body)).andExpect(jsonPath("$.data.total").value(1))
+                    .andExpect(jsonPath("$.data.records[0].skuNo").value("SKU"))
+                    .andExpect(jsonPath("$.data.records[0].version").value(2))
+                    .andExpect(jsonPath("$.data.records[0].routes").isEmpty());
+            mvc.perform(post(path).header("Authorization", token(c, "cashier"))
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post(path).header("Authorization", auth).header(BizContextFilter.STORE_HEADER, "OTHER")
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value(10403));
+            for (String bad : List.of("{\"size\":101}", "{\"page\":0}", "{\"unassignedOnly\":1}",
+                    "{\"storeNo\":\"B\"}")) {
+                mvc.perform(post(path).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content(bad)).andExpect(jsonPath("$.code").value(10400));
+            }
+            assertThat(c.getBean(Calls.class).count).hasValue(1);
+        });
+    }
     private String token(WebApplicationContext c,String actor) {
         return "Bearer "+c.getBean(MemoryTokenStore.class)
                 .issue(TokenStore.SessionData.of(LoginUser.merchant(actor,actor)));
@@ -143,6 +170,12 @@ class StationChannelBindingApiTest {
                     case "listStations" -> PageData.of(List.of(station),1,1,20);
                     case "replaceRoutes" -> { assertThat((String)i.getArgument(3)).isEqualTo("staff");
                         yield new OperationVO("OP","SUCCEEDED",1,"SKU"); }
+                    case "listSkuRoutes" -> {
+                        ListSkuRoutesReq req = i.getArgument(2);
+                        assertThat(req.unassignedOnly()).isTrue(); assertThat(req.size()).isEqualTo(50);
+                        yield PageData.of(List.of(new SkuRouteVO("SKU", "G", "牛肉面", "大份", "SINGLE", 2, List.of())),
+                                1, 1, 50);
+                    }
                     case "getRoutes" -> new StationRoutesVO("SKU",1,List.of());
                     default -> throw new AssertionError(method);
                 };

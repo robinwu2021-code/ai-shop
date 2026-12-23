@@ -3,6 +3,7 @@ package ai.neargo.shop.food.foodclient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.CreateRecipeReq;
 import ai.neargo.shop.food.dto.ListRecipesQuery;
 import ai.neargo.shop.food.dto.RecipeResultVO;
@@ -76,6 +77,19 @@ public class RemoteRecipeService implements RecipeService {
                     throw new IllegalStateException("Invalid recipe adjustment receipt");
                 }
             }
+        }
+        return copy(v);
+    }
+
+    @Override
+    public RecipeResultVO setStatusRecipe(String entity, String store, String actor, SetConfigStatusReq req,
+            String key) {
+        var result = call(() -> api.setStatusRecipe(
+                new RecipeInternalApi.StatusCommand(entity, store, actor, key, req)));
+        var v = result == null ? null : result.recipe();
+        if (!valid(v, store) || !req.configNo().equals(v.recipeNo()) || v.version() != req.version() + 1
+                || !req.status().equals(v.status())) {
+            throw new IllegalStateException("Invalid recipe status receipt");
         }
         return copy(v);
     }

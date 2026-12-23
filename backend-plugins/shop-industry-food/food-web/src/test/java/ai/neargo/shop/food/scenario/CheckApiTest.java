@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeHandler;
 import ai.neargo.common.data.scope.DataScopeTableRegistry;
@@ -23,6 +24,7 @@ import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.ActionLogVO;
+import ai.neargo.shop.food.dto.CheckCancelVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
@@ -128,6 +130,23 @@ class CheckApiTest {
             assertThat(c.getBean(Calls.class).count.get()).isEqualTo(7);
         });
     }
+    /** 作废帐单可能放弃应收：服务员没有权限；要有原因和幂等键，不认识的参数拒绝。 */
+    @Test void cancellingACheckNeedsTheAftersalePermissionAndAReason() {
+        runner.run(c -> {
+            var mvc=mvc(c);String body="{\"checkNo\":\"C1\",\"version\":0,\"reason\":\"跑单\",\"writeOff\":true}";
+            mvc.perform(post("/biz/x/food/check/cancel").header("Authorization",auth(c,"staff")).header("Idempotency-Key","original")
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(jsonPath("$.code").value(70006));
+            String manager=auth(c,"aftersale");
+            for(String wrong:List.of(body.replace("跑单"," "),body.replace("\"version\":0,",""),body.replace("writeOff","amount")))
+                mvc.perform(post("/biz/x/food/check/cancel").header("Authorization",manager).header("Idempotency-Key","original")
+                        .contentType(MediaType.APPLICATION_JSON).content(wrong)).andExpect(jsonPath("$.code").value(10400));
+            mvc.perform(post("/biz/x/food/check/cancel").header("Authorization",manager)
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(jsonPath("$.code").value(10400));
+            assertThat(c.getBean(Calls.class).count.get()).isZero();
+            mvc.perform(post("/biz/x/food/check/cancel").header("Authorization",manager).header("Idempotency-Key","original")
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(jsonPath("$.data.unpaidMinor").value(1500));
+        });
+    }
     @Test void rejectsUnauthorizedStoreVersionBodyAndMissingKeyBeforeBusinessCall() {
         runner.run(c -> {
             var mvc=mvc(c);var staff=auth(c,"staff");
@@ -183,6 +202,8 @@ class CheckApiTest {
                     String action,BigDecimal qty,String reason) { }
             @Override public void freezeTransfer(String entity,String store,String checkNo,String transferNo,
                     List<String> from,List<String> to) { }
+            @Override public void freezeBatchTransfer(String entity,String store,List<String> batchNos,
+                    String transferNo,List<String> from,List<String> to) { }
         };
         runner.withBean(FoodPrintService.class,() -> prints).run(c -> mvc(c).perform(post("/biz/x/food/check/print")
                 .header("Authorization",auth(c,"cashier")).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -218,6 +239,8 @@ class CheckApiTest {
                         .containsExactly("E","A","FNTC1","L1","PLAYED");
                 return notice;
             }
+            @Override public int ingest(OutboxEnvelope event) { return 0; }
+            @Override public int expire(int limit) { return 0; }
         };
         runner.withBean(FoodNoticeService.class,() -> notices).run(c -> {
             var mvc=mvc(c);
@@ -279,17 +302,18 @@ class CheckApiTest {
                 if("B".equals(a[1])) throw BizException.of(ErrorCode.NOT_FOUND);
                 assertThat(a[1]).isEqualTo("A");
                 if(a.length>2 && "FOREIGN".equals(a[2])) throw BizException.of(ErrorCode.NOT_FOUND);
-                if(List.of("openCheck","saveSeats","clearCheck","transferCheck","combineTables","openSharedCheck").contains(m.getName())) {
-                    assertThat(a[a.length-1]).isEqualTo("original");assertThat(a[m.getName().equals("openCheck")?2:3]).isEqualTo("staff");
+                if(List.of("openCheck","saveSeats","clearCheck","cancelCheck","transferCheck","combineTables","openSharedCheck").contains(m.getName())) {
+                    assertThat(a[a.length-1]).isEqualTo("original");assertThat(a[m.getName().equals("openCheck")?2:3]).isEqualTo(m.getName().equals("cancelCheck")?"aftersale":"staff");
                 }
                 calls.count.incrementAndGet();
                 var check=new CheckVO("C1","A",LocalDate.of(2026,10,21),"OPEN","PREPAY",2,List.of("T1"),0L);
                 var op=new OperationVO("OP1","SUCCEEDED",1L,"C1");
                 return switch(m.getName()) {
                     case "listChecks" -> PageData.of(List.of(check),1,1,20);
-                    case "listActions" -> PageData.of(List.of(new ActionLogVO("OP1","CLEAR","staff",Instant.EPOCH,"离店")),1,1,20);
+                    case "listActions" -> PageData.of(List.of(new ActionLogVO("OP1","CLEAR","staff",Instant.EPOCH,"离店",null,null)),1,1,20);
                     case "getCheck" -> new CheckDetailVO(check,List.of(),List.of());
                     case "clearCheck" -> op;
+                    case "cancelCheck" -> new CheckCancelVO("C1",1L,"OP1",1500L,"CNY");
                     case "transferCheck","combineTables","getTableOperation" -> new OperationResultVO(op);
                     default -> new CheckResultVO(check);
                 };
@@ -307,6 +331,7 @@ class CheckApiTest {
             var filter=new BizContextFilter((actor,requested) -> new BizContext("E",Set.of(),Set.of(),Set.of("A","B"),"A",false,
                     Map.of(),Map.of("A", switch (actor) {
                         case "denied" -> Set.<String>of();
+                        case "aftersale" -> Set.of(BizPerms.AFTERSALE);
                         case "clerk" -> BizPerms.of(Set.of(BizPerms.CLERK));
                         case "cashier" -> Set.of(BizPerms.PRINT_SUBMIT);
                         case "manager" -> Set.of(BizPerms.STORE_ADMIN, BizPerms.RECEIVE);

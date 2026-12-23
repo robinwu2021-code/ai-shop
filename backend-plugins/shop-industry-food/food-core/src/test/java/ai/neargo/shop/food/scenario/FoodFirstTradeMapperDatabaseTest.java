@@ -82,7 +82,8 @@ class FoodFirstTradeMapperDatabaseTest {
             new ResourceDatabasePopulator(
                             new ClassPathResource("db/n_industry/V1__industry_design.sql"),
                             new ClassPathResource("db/n_industry/V2__industry_supplement.sql"),
-                            new ClassPathResource("db/n_industry/V3__order_tables.sql"))
+                            new ClassPathResource("db/n_industry/V3__order_tables.sql"),
+                            new ClassPathResource("db/n_industry/V4__order_exception.sql"))
                     .execute(industrySource);
 
             new ApplicationContextRunner()

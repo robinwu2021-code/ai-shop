@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.scenario.OptionGroupServiceTest.Groups;
 import ai.neargo.shop.food.dto.CreateModifierReq;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
@@ -228,6 +229,29 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
             assertThat(page.records()).hasSize(1);
             assertThat(s.listModifiers("E", "A", new ListModifiersQuery(10, 1)).records()).isEmpty();
             code(() -> s.listModifiers("E", "A", new ListModifiersQuery(1, 101)), ErrorCode.BAD_REQUEST);
+        });
+    }
+
+    @Test void disableRecordsReasonReplaysAndBlocksNewComboReferences() {
+        run((c, f) -> {
+            var s = c.getBean(ModifierService.class);
+            var number = s.createModifier("E", "A", "actor", addon("SKU"), "a").configNo();
+            var request = new SetConfigStatusReq(number, 0L, "DISABLED", "缺货");
+            code(() -> s.setStatusModifier("OTHER", "B", "actor", request, "foreign"), ErrorCode.NOT_FOUND);
+            code(() -> s.setStatusModifier("E", "A", "actor",
+                    new SetConfigStatusReq(number, 1L, "DISABLED", "缺货"), "stale"), ErrorCode.CONFLICT);
+            code(() -> s.setStatusModifier("E", "A", "actor",
+                    new SetConfigStatusReq(number, 0L, "DRAFT", "缺货"), "target"), ErrorCode.BAD_REQUEST);
+            var result = s.setStatusModifier("E", "A", "actor", request, "disable");
+            assertThat(result.version()).isEqualTo(1);
+            assertThat(s.setStatusModifier("E", "A", "actor", request, "disable")).isEqualTo(result);
+            var saved = s.listModifiers("E", "A", null).records().getFirst();
+            assertThat(saved.status()).isEqualTo("DISABLED");
+            assertThat(saved.data().salesSkuNo()).isEqualTo("SKU");
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='DISABLE_MODIFIER'",
+                    String.class)).isEqualTo("缺货");
+            code(() -> s.createModifier("E", "A", "actor", new CreateModifierReq("双拼", "COMBO", null,
+                    List.of(part(number, "1"))), "combo"), ErrorCode.BAD_REQUEST);
         });
     }
 

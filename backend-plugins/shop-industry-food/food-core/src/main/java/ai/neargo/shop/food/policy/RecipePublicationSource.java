@@ -154,6 +154,13 @@ public final class RecipePublicationSource {
                 approval, context);
     }
 
+    /** 停用的配方不再进新发布的餐牌；没有这份配方时交给原有的缺失判断。 */
+    public boolean disabled(String entity, String store, String number) {
+        return heads.exists(Wrappers.<FnbRecipe>lambdaQuery().eq(FnbRecipe::getEntityNo, entity)
+                .eq(FnbRecipe::getRecipeNo, number).eq(FnbRecipe::getStoreNo, store)
+                .eq(FnbRecipe::getStatus, ConfigStatusPolicy.DISABLED));
+    }
+
     public long currentVersion(String entity, String store, String number, boolean lock) {
         if (!enabled.getAsBoolean()) throw BizException.of(ErrorCode.NOT_FOUND);
         var query = Wrappers.<FnbRecipe>lambdaQuery().eq(FnbRecipe::getEntityNo, entity)

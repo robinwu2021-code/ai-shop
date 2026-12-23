@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
+import ai.neargo.shop.food.dto.CancelCheckReq;
 import ai.neargo.shop.food.dto.ClearCheckReq;
 import ai.neargo.shop.food.dto.CombineTablesReq;
 import ai.neargo.shop.food.dto.OpenCheckReq;
@@ -35,7 +36,7 @@ class RemoteCheckServiceTest {
         String check="{\"checkNo\":\"C1\",\"storeNo\":\"A\",\"businessDate\":\"2026-10-21\",\"status\":\"OPEN\",\"payMode\":\"PREPAY\",\"partySize\":2,\"tableNos\":[\"T1\"],\"version\":0}";
         String op="{\"operationNo\":\"OP1\",\"status\":\"SUCCEEDED\",\"version\":1,\"resultRef\":\"C1\"}";
         for(String path:List.of(CheckInternalApi.OPEN_PATH,CheckInternalApi.LIST_PATH,CheckInternalApi.GET_PATH,
-                CheckInternalApi.SEATS_PATH,CheckInternalApi.CLEAR_PATH,CheckInternalApi.TRANSFER_PATH,CheckInternalApi.COMBINE_PATH,
+                CheckInternalApi.SEATS_PATH,CheckInternalApi.CLEAR_PATH,CheckInternalApi.CANCEL_PATH,CheckInternalApi.TRANSFER_PATH,CheckInternalApi.COMBINE_PATH,
                 CheckInternalApi.SHARE_PATH,CheckInternalApi.OPERATION_PATH,CheckInternalApi.ACTIONS_PATH)) server.createContext(path,ex -> {
             calls.add(path+new String(ex.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
             assertThat(ex.getRequestHeaders().getFirst(InternalHttp.TOKEN_HEADER)).isEqualTo("wire");
@@ -44,6 +45,7 @@ class RemoteCheckServiceTest {
                 case CheckInternalApi.GET_PATH -> "{\"check\":"+check+",\"seats\":[],\"occupancies\":[]}";
                 case CheckInternalApi.ACTIONS_PATH -> "{\"records\":[],\"total\":0,\"page\":1,\"size\":20}";
                 case CheckInternalApi.CLEAR_PATH -> op;
+                case CheckInternalApi.CANCEL_PATH -> "{\"checkNo\":\"C1\",\"version\":1,\"operationNo\":\"OP1\",\"unpaidMinor\":1500,\"currency\":\"CNY\"}";
                 case CheckInternalApi.TRANSFER_PATH,CheckInternalApi.COMBINE_PATH,CheckInternalApi.OPERATION_PATH -> "{\"operation\":"+op+"}";
                 default -> "{\"check\":"+check+"}";
             };
@@ -65,6 +67,7 @@ class RemoteCheckServiceTest {
                         assertThat(s.getCheck("E","A","C1").check().tableNos()).containsExactly("T1");
                         s.saveSeats("E","A","C1","staff",new SaveCheckSeatsReq(0L,2,List.of(),"人数"),"original");
                         assertThat(s.clearCheck("E","A","C1","staff",new ClearCheckReq(0L,"清台",null,List.of("O1")),"original").operationNo()).isEqualTo("OP1");
+                        assertThat(s.cancelCheck("E","A","C1","staff",new CancelCheckReq(0L,"跑单",true),"original").unpaidMinor()).isEqualTo(1500);
                         s.transferCheck("E","A","C1","staff",new TransferCheckReq(0L,"换台",null,List.of("T1"),versions),"original");
                         s.combineTables("E","A","C1","staff",new CombineTablesReq(0L,versions,"并桌"),"original");
                         s.openSharedCheck("E","A","T1","staff",new OpenSharedCheckReq(0L,1,"PREPAY"),"original");
@@ -73,7 +76,7 @@ class RemoteCheckServiceTest {
                         assertThatThrownBy(() -> s.openCheck("E","A","staff",req,"original"))
                                 .isInstanceOfSatisfying(BizException.class,e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
                     });
-            assertThat(calls).hasSize(11);assertThat(calls.getFirst()).contains("\"actorNo\":\"staff\"","\"idempotencyKey\":\"original\"","\"sharingMode\":\"SHARED\"");
+            assertThat(calls).hasSize(12);assertThat(calls.getFirst()).contains("\"actorNo\":\"staff\"","\"idempotencyKey\":\"original\"","\"sharingMode\":\"SHARED\"");
         } finally { server.stop(0); }
     }
 }

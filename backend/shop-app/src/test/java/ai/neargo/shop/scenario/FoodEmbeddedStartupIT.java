@@ -157,7 +157,8 @@ class FoodEmbeddedStartupIT {
         new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V1__industry_design.sql"),
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V2__industry_supplement.sql"),
-                        new org.springframework.core.io.ClassPathResource("db/n_industry/V3__order_tables.sql"))
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V3__order_tables.sql"),
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V4__order_exception.sql"))
                 .execute(source);
     }
 

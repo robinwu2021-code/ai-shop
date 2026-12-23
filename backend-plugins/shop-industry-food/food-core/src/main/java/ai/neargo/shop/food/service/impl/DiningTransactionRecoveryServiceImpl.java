@@ -20,6 +20,7 @@ import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
+import ai.neargo.shop.food.service.OrderExceptionService;
 
 import ai.neargo.shop.food.service.support.OrderRecoveryLease;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -52,10 +53,10 @@ import java.util.function.Supplier;
  */
 public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRecoveryService {
     private static final Logger LOG = LoggerFactory.getLogger(DiningTransactionRecoveryServiceImpl.class);
-    private static final List<String> ORDER_PENDING =
+    static final List<String> ORDER_PENDING =
             List.of("PREPARED", "PLACING", "UNKNOWN", FnbReturn.CANCEL_PENDING);
-    private static final List<String> CHECKOUT_PENDING = List.of("FROZEN", "COLLECTING", "SETTLED");
-    private static final LocalDateTime FINISHED = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
+    static final List<String> CHECKOUT_PENDING = List.of("FROZEN", "COLLECTING", "SETTLED");
+    static final LocalDateTime FINISHED = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
     private final OrderBatchMapper batches;
     private final SettlementMapper settlements;
     private final ReturnMapper returns;
@@ -150,6 +151,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         settleCarts();
         settleQuotas();
         dispatchMissingTickets(now);
+        recordOverdue();
         // Complete counts source projections, never full-batch refund or kitchen completion.
         return new Report(claimed, complete, pending, failed);
     }
@@ -185,12 +187,38 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                         group.getValue().stream().map(FnbOrderBatch::getBatchNo).toList());
                 for (var batch : group.getValue()) {
                     if (!missing.contains(batch.getBatchNo())) continue;
-                    kitchen.accepted(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(),
-                            "RECOVER:" + batch.getBatchNo());
+                    dispatch(batch);
                 }
             }
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD kitchen ticket recovery skipped: {}", unavailable.toString());
+        }
+    }
+
+    /** 一批建不出来不挡别的；一小时还没建成就记成异常给店员看。 */
+    private void dispatch(FnbOrderBatch batch) {
+        try {
+            kitchen.accepted(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(),
+                    "RECOVER:" + batch.getBatchNo());
+        } catch (RuntimeException later) {
+            LOG.warn("FOOD kitchen ticket not created: {} {}", batch.getBatchNo(), later.toString());
+        }
+    }
+
+    private OrderExceptionService exceptions;
+
+    /** 装上后，每轮恢复顺带把受理超过一小时还没进厨房的批次记成异常，提醒店员处理。 */
+    public DiningTransactionRecoveryServiceImpl withOrderExceptions(OrderExceptionService exceptions) {
+        this.exceptions = exceptions;
+        return this;
+    }
+
+    private void recordOverdue() {
+        if (exceptions == null) return;
+        try {
+            exceptions.recordOverdue(50);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD overdue batch scan skipped: {}", unavailable.toString());
         }
     }
 
@@ -527,9 +555,9 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     private boolean recover(Candidate row) {
         return switch (row.kind()) {
             case ORDER -> {
-                var result = orders.recoverOriginal(row.entity(), row.store(), row.number());
-                yield result != null
-                        && List.of("BOUND", "ACCEPTED", "CANCELLED").contains(result.status());
+                String status = FoodStuckOrderServiceImpl.recoverOrder(
+                        orders, row.entity(), row.store(), row.number());
+                yield status != null && List.of("BOUND", "ACCEPTED", "CANCELLED", "FAILED").contains(status);
             }
             case CHECKOUT -> {
                 var result = checkout.recoverOriginal(row.entity(), row.store(), row.number());

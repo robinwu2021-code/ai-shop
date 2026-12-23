@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.service;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CancelReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CreateReq;
@@ -23,6 +25,29 @@ public interface BusinessReturnService {
     ReturnVO reject(String entity,String store,String actor,RejectReq request,String key);
     /** 厨房缺货停做 → 生成一张厨房已处理、等人批准的退菜。同一个事件、同一份数量只生成一次。 */
     void shortage(ShortageFact fact);
+    /** 人工再试一次缺货退菜；还是退不出对应的钱就抛原来的错误码。 */
+    default void retryShortage(ShortageFact fact) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
+    /** 这次停做的数量已经有退菜对应了。 */
+    default boolean shortageSettled(ShortageFact fact) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
+    /**
+     * 从没进过厨房的批次，把剩下的数量建成一张等人批准的退菜；已有出品单时回冲突。
+     * 同一条异常只建一张；没有剩余可退时回空。
+     */
+    default String returnUncooked(String entity,String store,String actor,String batchNo,String exceptionNo,
+            String reason) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
+    /**
+     * 餐饮退菜在这张门店订单上一共发起了多少退款（没退成的不算）。退菜按 {@code batchNos} 和预点单（可空）找。
+     * 有退款发出去还没拿到结果时说不清，回冲突，稍后再问。
+     */
+    default long refundsStarted(String entity,String store,String storeOrderNo,List<String> batchNos,String checkNo) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
     /** 顾客凭扫码会话（或登录）申请退自己桌的菜，等店员批准；不需要登录。 */
     CustomerReturnVO customerApply(CartAccess access,CustomerApplyReq request,String key);
     CustomerReturnVO customerGet(CartAccess access,String returnNo);

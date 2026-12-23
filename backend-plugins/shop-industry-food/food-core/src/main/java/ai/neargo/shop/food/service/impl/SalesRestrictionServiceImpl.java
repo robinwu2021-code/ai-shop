@@ -5,6 +5,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.SalesRestrictionReq;
 import ai.neargo.shop.food.dto.SalesRestrictionQuery;
 import ai.neargo.shop.food.dto.SalesRestrictionVO;
@@ -17,6 +19,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.MenuDefinitionPolicy;
 import ai.neargo.shop.food.policy.SalesRestrictionPolicy;
 import ai.neargo.shop.food.service.SalesRestrictionService;
+import ai.neargo.shop.food.spi.FoodSalesRestrictionChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
@@ -46,14 +49,15 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
     private final ObjectMapper json;
     private final Clock clock;
     private final GoodsCatalogQueryPort goods;
+    private final OutboxPublisher publisher;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
     public SalesRestrictionServiceImpl(SalesQuotaPort rows, StorePolicyMapper policies, ActionLogMapper actions,
             RequestIdempotencyPort idem, ObjectMapper json, PlatformTransactionManager manager,
-            Clock clock, GoodsCatalogQueryPort goods) {
+            Clock clock, GoodsCatalogQueryPort goods, OutboxPublisher publisher) {
         this.rows = rows; this.policies = policies; this.actions = actions; this.idem = idem;
-        this.json = json; this.clock = clock; this.goods = goods;
+        this.json = json; this.clock = clock; this.goods = goods; this.publisher = publisher;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         read = new TransactionTemplate(manager); read.setReadOnly(true);
@@ -205,6 +209,10 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
                 FoodCommandFingerprint.scope("SALES_RESTRICTION", entity, store), key));
         if (before != null) audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
         audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.insert(audit);
+        // 与写入同一事务：回滚了就没有这条，其他设备不会白刷
+        publisher.publish(new FoodSalesRestrictionChanged(entity, store, after.restrictionNo(), after.skuNo(),
+                after.mode(), action, after.version()),
+                new PublishOptions("FOOD:RESTRICTION:" + after.restrictionNo(), 1));
     }
     private static LocalDateTime utc(Instant instant) {
         return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);

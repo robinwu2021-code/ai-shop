@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.OptionItemInput;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.SelectionRules;
+import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
 import ai.neargo.shop.food.service.OptionGroupService;
 import java.math.BigDecimal;
 import java.util.List;
@@ -140,6 +143,82 @@ class OptionGroupItemsTest extends FoodWriteGuardFixture {
             }
             // 草稿写不再发事件（cf7eea13b 删了只存档的 *_CHANGED），失败的发布也已回滚：发件箱一条都没有
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isZero();
+        });
+    }
+
+    private UpdateOptionGroupReq update(String group, long version, String name, String min, String max) {
+        return new UpdateOptionGroupReq(group, version, name, new BigDecimal(min), new BigDecimal(max));
+    }
+    private void refused(ErrorCode code, org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(code));
+    }
+    @Test void updateChangesLimitsBackToDraftAndReplaysOnlyTheSameRequest() {
+        runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class,
+                OptionGroupServiceTest.Groups.class).run(c -> {
+            var f = fixture(c); var s = c.getBean(OptionGroupService.class); String group = create(s);
+            s.replaceOptionGroupItems("E", "A", group, "actor",
+                    req(0, List.of(SelectionRuleTest.item("A", "V", "0", "2", "1")), List.of("G")), "items");
+            f.sql().update("UPDATE prd_spec_dim SET status='ACTIVE' WHERE dim_no=?", group);
+            var request = update(group, 1, " 甜度 ", "1", "3");
+            var result = s.updateOptionGroup("E", "A", "actor", request, "update");
+            assertThat(result.version()).isEqualTo(2);
+            assertThat(s.updateOptionGroup("E", "A", "actor", request, "update")).isEqualTo(result);
+            var saved = s.getOptionGroup("E", "A", group).config();
+            assertThat(saved.status()).isEqualTo("DRAFT");
+            assertThat(saved.data().name()).isEqualTo("甜度");
+            assertThat(saved.data().minQty()).isEqualByComparingTo("1");
+            assertThat(saved.data().maxQty()).isEqualByComparingTo("3");
+            assertThat(saved.data().items()).hasSize(1);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE action='UPDATE_OPTION_GROUP'",
+                    Integer.class)).isOne();
+            refused(ErrorCode.CONFLICT, () -> s.updateOptionGroup("E", "A", "actor", request, "stale"));
+            assertThatThrownBy(() -> s.updateOptionGroup("E", "A", "actor",
+                    update(group, 2, "甜度", "0", "3"), "update")).isInstanceOf(BizException.class);
+        });
+    }
+    @Test void updateRefusesLimitsTooSmallForItemsForeignEntityAndDisabledGroup() {
+        runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class,
+                OptionGroupServiceTest.Groups.class).run(c -> {
+            var f = fixture(c); var s = c.getBean(OptionGroupService.class); String group = create(s);
+            s.replaceOptionGroupItems("E", "A", group, "actor",
+                    req(0, List.of(SelectionRuleTest.item("A", "V", "0", "2", "2")), List.of()), "items");
+            refused(ErrorCode.BAD_REQUEST, () -> s.updateOptionGroup("E", "A", "actor",
+                    update(group, 1, "甜度", "0", "1"), "small"));
+            refused(ErrorCode.BAD_REQUEST, () -> s.updateOptionGroup("E", "A", "actor",
+                    update(group, 1, "甜度", "3", "2"), "crossed"));
+            refused(ErrorCode.NOT_FOUND, () -> s.updateOptionGroup("OTHER", "B", "actor",
+                    update(group, 1, "甜度", "0", "2"), "foreign"));
+            f.sql().update("UPDATE prd_spec_dim SET status='DISABLED' WHERE dim_no=?", group);
+            refused(ErrorCode.CONFLICT, () -> s.updateOptionGroup("E", "A", "actor",
+                    update(group, 1, "甜度", "0", "2"), "disabled"));
+            assertThat(s.getOptionGroup("E", "A", group).config().revision()).isEqualTo(1);
+        });
+    }
+
+    @Test void disableIsFinalForDraftsKeepsPublishedRevisionAndIgnoresExistingReferences() {
+        runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class,
+                OptionGroupServiceTest.Groups.class).run(c -> {
+            var f = fixture(c); var s = c.getBean(OptionGroupService.class); String group = create(s);
+            s.replaceOptionGroupItems("E", "A", group, "actor",
+                    req(0, List.of(SelectionRuleTest.item("A", "V", "0", "1", "0")), List.of("G")), "items");
+            var request = new SetConfigStatusReq(group, 1L, "DISABLED", "换新口味");
+            refused(ErrorCode.NOT_FOUND, () -> s.setStatusOptionGroup("OTHER", "B", "actor", request, "foreign"));
+            refused(ErrorCode.CONFLICT, () -> s.setStatusOptionGroup("E", "A", "actor",
+                    new SetConfigStatusReq(group, 0L, "DISABLED", "换新口味"), "stale"));
+            refused(ErrorCode.BAD_REQUEST, () -> s.setStatusOptionGroup("E", "A", "actor",
+                    new SetConfigStatusReq(group, 1L, "ACTIVE", "换新口味"), "target"));
+            var result = s.setStatusOptionGroup("E", "A", "actor", request, "disable");
+            assertThat(result.version()).isEqualTo(2);
+            assertThat(s.setStatusOptionGroup("E", "A", "actor", request, "disable")).isEqualTo(result);
+            var saved = s.getOptionGroup("E", "A", group).config();
+            assertThat(saved.status()).isEqualTo("DISABLED");
+            assertThat(saved.data().items()).hasSize(1);
+            assertThat(f.sql().queryForObject("SELECT scope_ref FROM prd_spec_usage", String.class)).isEqualTo("G");
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='DISABLE_OPTION_GROUP'",
+                    String.class)).isEqualTo("换新口味");
+            refused(ErrorCode.CONFLICT, () -> s.replaceOptionGroupItems("E", "A", group, "actor",
+                    req(2, List.of(), List.of()), "edit"));
         });
     }
 }

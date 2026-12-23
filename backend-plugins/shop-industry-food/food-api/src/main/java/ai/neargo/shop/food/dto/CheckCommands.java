@@ -33,6 +33,10 @@ public final class CheckCommands {
             @NotBlank @Size(max = 32) String checkNo, @JsonUnwrapped @Valid @NotNull ClearCheckReq change) {
     }
 
+    public record Cancel(
+            @NotBlank @Size(max = 32) String checkNo, @JsonUnwrapped @Valid @NotNull CancelCheckReq change) {
+    }
+
     public record Transfer(
             @NotBlank @Size(max = 32) String checkNo, @JsonUnwrapped @Valid @NotNull TransferCheckReq change) {
     }

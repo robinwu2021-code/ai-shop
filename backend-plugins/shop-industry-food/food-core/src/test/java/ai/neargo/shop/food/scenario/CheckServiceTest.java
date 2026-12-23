@@ -109,7 +109,11 @@ class CheckServiceTest extends FoodWriteGuardFixture {
         f.sql().execute("CREATE TABLE fnb_service_form (entity_no VARCHAR(32),check_no VARCHAR(32),form_no VARCHAR(32))");
         f.sql().execute("CREATE TABLE fnb_service_entitlement (entity_no VARCHAR(32),form_no VARCHAR(32),"
                 +"entitlement_kind VARCHAR(16),status VARCHAR(10))");
-        f.sql().execute("CREATE TABLE fnb_check_cart(entity_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(16))");
+        f.sql().execute("CREATE TABLE fnb_check_cart(entity_no VARCHAR(32),cart_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(16))");
+        f.sql().execute("CREATE TABLE fnb_check_cart_item(entity_no VARCHAR(32),cart_no VARCHAR(32),seat_no VARCHAR(32),deleted INT DEFAULT 0)");
+        f.sql().execute("ALTER TABLE fnb_order_batch ADD COLUMN batch_no VARCHAR(32)");
+        f.sql().execute("ALTER TABLE fnb_order_batch ADD COLUMN status VARCHAR(24)");
+        f.sql().execute("CREATE TABLE fnb_order_line (entity_no VARCHAR(32),batch_no VARCHAR(32),food_line_no VARCHAR(32),seat_no VARCHAR(32),deleted INT DEFAULT 0)");
         c.getBean(StoreOperationService.class).createPolicy("E","A","actor",new CreatePolicyReq("UTC",0,
                 Instant.parse("2026-01-01T00:00:00Z"),payMode,List.of(),null,0L),"policy");
         return f;
@@ -399,8 +403,19 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             s.saveSeats("E","A",check.checkNo(),"actor",new SaveCheckSeatsReq(1L,2,before.seats(),"恢复"),"restore");
             assertThat(s.getCheck("E","A",check.checkNo()).seats()).containsExactlyElementsOf(before.seats());
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_seat",Integer.class)).isEqualTo(2);
-            f.sql().update("INSERT INTO fnb_order_batch(entity_no,check_no) VALUES('E',?)",check.checkNo());
-            DiningSessionTest.code(() -> s.saveSeats("E","A",check.checkNo(),"actor",new SaveCheckSeatsReq(2L,1,List.of(seat),"已成交"),"sold"),ErrorCode.CONFLICT);
+            // 下单后也能改人数；有菜占着的座位不能删、不能改名，菜退回来的（批次取消）就能删
+            var other=before.seats().stream().filter(x -> !x.equals(seat)).findFirst().orElseThrow();
+            f.sql().update("INSERT INTO fnb_order_batch(entity_no,check_no,batch_no,status) VALUES('E',?,'B1','ACCEPTED')",check.checkNo());
+            f.sql().update("INSERT INTO fnb_order_line(entity_no,batch_no,food_line_no,seat_no) VALUES('E','B1','L1',?)",other.seatNo());
+            DiningSessionTest.code(() -> s.saveSeats("E","A",check.checkNo(),"actor",new SaveCheckSeatsReq(2L,1,List.of(seat),"走一位"),"used"),ErrorCode.CONFLICT);
+            DiningSessionTest.code(() -> s.saveSeats("E","A",check.checkNo(),"actor",new SaveCheckSeatsReq(2L,2,
+                    List.of(seat,new SeatReq(other.seatNo(),"改名",null)),"改名"),"rename-used"),ErrorCode.CONFLICT);
+            assertThat(f.sql().queryForObject("SELECT seats FROM fnb_table_occupancy",Integer.class)).isEqualTo(2);
+            assertThat(s.saveSeats("E","A",check.checkNo(),"actor",new SaveCheckSeatsReq(2L,3,before.seats(),"加一位"),"more")
+                    .check().partySize()).isEqualTo(3);
+            f.sql().update("UPDATE fnb_order_batch SET status='CANCELLED'");
+            assertThat(s.saveSeats("E","A",check.checkNo(),"actor",new SaveCheckSeatsReq(3L,1,List.of(seat),"走两位"),"less")
+                    .check().partySize()).isOne();
         });
     }
     @Test void clearIsExplicitPreservesOtherGroupsAndRecordsRecoverableHistory() {
@@ -424,7 +439,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("TO_CLEAN");
         });
     }
-    @Test void tradeFactsAndDraftsBlockClearAndSeatEditsWithoutMutatingHistory() {
+    @Test void tradeFactsAndDraftsBlockClearWithoutMutatingHistory() {
         for(String payMode:List.of("PREPAY","POSTPAY"))
         for(String fact:List.of("fnb_order_batch","fnb_check_batch_membership","fnb_settlement_item","fnb_return","buffet_entitlement","fnb_check_cart")) {
             run(c -> {
@@ -435,13 +450,17 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                     f.sql().update("INSERT INTO fnb_service_form(entity_no,check_no,form_no) VALUES('E',?,'FORM1')",check.checkNo());
                     f.sql().update("INSERT INTO fnb_service_entitlement(entity_no,form_no,entitlement_kind,status) VALUES('E','FORM1','BUFFET','ACTIVE')");
                 } else
-                f.sql().update("INSERT INTO "+fact+"(entity_no,check_no"+(fact.equals("fnb_check_cart")?",status":"")+") VALUES('E',?"+(fact.equals("fnb_check_cart")?",'OPEN'":"")+")",check.checkNo());
+                { if(fact.equals("fnb_check_cart")) f.sql().update("INSERT INTO fnb_check_cart_item(entity_no,cart_no) VALUES('E','CART1')");
+                f.sql().update("INSERT INTO "+fact+"(entity_no,check_no"+(fact.equals("fnb_check_cart")?",cart_no,status":"")+") VALUES('E',?"+(fact.equals("fnb_check_cart")?",'CART1','OPEN'":"")+")",check.checkNo()); }
                 DiningSessionTest.code(() -> s.clearCheck("E","A",check.checkNo(),"actor",
                         new ClearCheckReq(0L,"离店",null,List.of(occ.occupancyNo())),"clear"),ErrorCode.CONFLICT);
-                DiningSessionTest.code(() -> s.saveSeats("E","A",check.checkNo(),"actor",
-                        new SaveCheckSeatsReq(0L,3,List.of(),"变更人数"),"seats"),ErrorCode.CONFLICT);
                 assertThat(s.getCheck("E","A",check.checkNo()).occupancies()).containsExactly(occ);
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_operation",Integer.class)).isZero();
+                // 改人数不看有没有单，只有放题还挡
+                if(fact.equals("buffet_entitlement")) DiningSessionTest.code(() -> s.saveSeats("E","A",check.checkNo(),"actor",
+                        new SaveCheckSeatsReq(0L,3,List.of(),"变更人数"),"seats"),ErrorCode.CONFLICT);
+                else assertThat(s.saveSeats("E","A",check.checkNo(),"actor",new SaveCheckSeatsReq(0L,3,List.of(),"变更人数"),"seats")
+                        .check().partySize()).isEqualTo(3);
             });
         }
     }
@@ -856,6 +875,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
     }
     /** 菜品行要用到的四张交易表与制作任务表（夹具里原先只有占位列）。 */
     static void lineTables(Fixture f) {
+        f.sql().execute("DROP TABLE fnb_order_line");
         f.sql().execute("DROP TABLE fnb_order_batch");
         f.sql().execute("DROP TABLE fnb_check_batch_membership");
         f.sql().execute("DROP TABLE fnb_check_line_membership");

@@ -44,6 +44,8 @@ public final class FoodIndustryTables {
                     // P1-2 改名：寄存（原 fnb_bottle_custody、fnb_bottle_movement）
                     "fnb_custody",
                     "fnb_custody_movement",
+                    // 要店员处理的点单异常（V42）
+                    "fnb_order_exception",
                     // 餐饮打印事实（TDD-餐饮点餐事件与旁路 P2a）
                     "fnb_print_fact",
                     // 餐饮门店通知（TDD-餐饮点餐事件与旁路 P4）

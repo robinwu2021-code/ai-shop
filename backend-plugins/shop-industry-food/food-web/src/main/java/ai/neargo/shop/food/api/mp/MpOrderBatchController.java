@@ -65,7 +65,7 @@ public class MpOrderBatchController {
     }
 
     /** 我的先付单：跨门店，新的在前。 */
-    @PostMapping("/mp/x/food/batch/list-mine")
+    @PostMapping("/mp/x/food/batch/mine/list")
     public PageData<CustomerBatchVO> listMine(@Valid @RequestBody BatchCommands.CustomerList body,
             HttpServletRequest request) {
         parameters(request);

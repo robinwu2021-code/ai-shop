@@ -60,7 +60,7 @@
 #   扫描面覆盖 merchant_app 之后连同本段一起删。
 #
 # 2026-12-22 加 1 条，**出口在餐饮浏览器端，另一个包做**（TDD-餐饮先付后吃-整体开发 §2.1）：
-#   · POST /mp/user/otp/login-send  手机浏览器没登录时发登录验证码，默认关。浏览器端接上后删本行。
+#   · POST /mp/user/login-otp/send  手机浏览器没登录时发登录验证码，默认关。浏览器端接上后删本行。
 b-app GET /biz/inventory/export
 b-app POST /biz/geo/geocode
 b-app POST /biz/quote/*/revise
@@ -84,7 +84,7 @@ c-app POST /mp/group-buy/*/join
 c-app POST /mp/risk/appeal
 c-app POST /mp/store/*/rebuy
 c-app POST /mp/ticket
-c-app POST /mp/user/otp/login-send
+c-app POST /mp/user/login-otp/send
 c-app POST /mp/user/token/refresh
 b-app GET /biz/store/*/stock-reconcile/*
 b-app POST /biz/store/*/stock-reconcile

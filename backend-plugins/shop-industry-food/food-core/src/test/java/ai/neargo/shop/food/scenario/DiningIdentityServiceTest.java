@@ -179,6 +179,26 @@ class DiningIdentityServiceTest {
         assertThat(session.party().checkNo()).isNull();
     }
 
+    /** 第一次的回应丢了：同键重试换到新凭证，能建会话；没送到的那个作废；用过之后不再重发。 */
+    @Test
+    void retriedRegistrationReturnsAUsableCredential() {
+        var lost = register();
+        var retried = register();
+        assertThat(retried.rawCredential()).startsWith("fd_").isNotEqualTo(lost.rawCredential());
+        assertThat(retried.device()).isEqualTo(lost.device());
+        assertThat(service.device("E", "S", "DEVICE")).isEqualTo(lost.device());
+        assertThatThrownBy(() -> service.createDeviceSession(
+                "E", "S", "DEVICE", lost.rawCredential(), new DeviceSessionReq(3600), "old"))
+                .isInstanceOf(BizException.class);
+        var session = service.createDeviceSession(
+                "E", "S", "DEVICE", retried.rawCredential(), new DeviceSessionReq(3600), "new");
+        service.validateDeviceSession(session.party().sessionNo());
+        assertThat(register().rawCredential()).isNull();
+
+        service.revokeDevice("E", "S", "ADMIN", "DEVICE", new VersionReq(0L, "lost"), "revoke");
+        assertThatThrownBy(this::register).isInstanceOf(BizException.class);
+    }
+
     @Test
     void revokeAndReregisterCannotReviveOldDeviceSession() {
         var device = register();

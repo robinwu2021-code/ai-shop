@@ -12,6 +12,7 @@ import ai.neargo.shop.food.dto.StationContracts.UpdateStationReq;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
+import ai.neargo.shop.food.dto.StationContracts.SkuRouteVO;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.spi.StationInternalApi;
 import jakarta.validation.Valid;
@@ -51,6 +52,10 @@ public class InternalStationController {
     @PostMapping(StationInternalApi.ROUTES_PATH)
     public OperationVO replaceRoutes(@Valid @RequestBody StationInternalApi.RoutesCommand c) {
         return service.replaceRoutes(c.entityNo(),c.storeNo(),c.skuNo(),c.actorNo(),c.definition(),c.idempotencyKey());
+    }
+    @PostMapping(StationInternalApi.LIST_ROUTES_PATH)
+    public PageData<SkuRouteVO> listSkuRoutes(@Valid @RequestBody StationInternalApi.SkuRouteLookup c) {
+        return service.listSkuRoutes(c.entityNo(), c.storeNo(), c.query());
     }
     @PostMapping(StationInternalApi.GET_ROUTES_PATH)
     public StationRoutesVO getRoutes(@Valid @RequestBody StationInternalApi.GetQuery c) {

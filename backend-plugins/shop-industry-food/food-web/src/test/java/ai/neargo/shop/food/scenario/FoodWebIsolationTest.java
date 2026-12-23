@@ -35,7 +35,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 class FoodWebIsolationTest {
     /** 桌边呼叫凭扫码会话、不用登录；餐饮内核不在时路由也在，回「依赖不可用」。 */
-    private static final String SERVICE_CALL = "/mp/x/food/service/call";
+    private static final String SERVICE_CALL = "/mp/x/food/service-call/create";
 
     private final WebApplicationContextRunner runner = new WebApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(FoodWebAutoConfiguration.class))

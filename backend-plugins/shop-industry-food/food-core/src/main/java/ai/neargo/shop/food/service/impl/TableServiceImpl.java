@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.service.impl;
 
+import java.util.stream.Collectors;
+import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
+import ai.neargo.shop.food.entity.FnbTableToken;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import ai.neargo.shop.common.BizException;
@@ -291,8 +294,29 @@ public class TableServiceImpl implements TableService {
             filter.and(w -> w.apply("(code LIKE {0} ESCAPE '!' OR name LIKE {0} ESCAPE '!')", pattern));
         }
         var result = tables.selectPage(new Page<FnbTable>(page, size), filter);
-        return PageData.of(result.getRecords().stream().map(TableServiceImpl::tableView).toList(),
-                result.getTotal(), page, size);
+        var views = result.getRecords().stream().map(TableServiceImpl::tableView).toList();
+        if (tableTokens != null && !views.isEmpty()) {
+            var coded = codedTables(entityNo, views.stream().map(TableVO::tableNo).toList());
+            views = views.stream().map(t -> t.withTableCode(coded.contains(t.tableNo()))).toList();
+        }
+        return PageData.of(views, result.getTotal(), page, size);
+    }
+
+    private TableTokenMapper tableTokens;
+
+    /** 列表标出哪些桌有生效的桌码；没装时不给这一项。 */
+    @Autowired(required = false)
+    public void setTableTokens(TableTokenMapper tableTokens) {
+        this.tableTokens = tableTokens;
+    }
+
+    /** 当页一次查完，走每桌唯一有效令牌的索引；生效的判据与客人扫码时一致。 */
+    private Set<String> codedTables(String entityNo, List<String> tableNos) {
+        return tableTokens.selectList(Wrappers.<FnbTableToken>lambdaQuery().select(FnbTableToken::getTableNo)
+                        .eq(FnbTableToken::getEntityNo, entityNo).in(FnbTableToken::getTableNo, tableNos)
+                        .eq(FnbTableToken::getActiveSlot, 1).isNull(FnbTableToken::getRevokedAt)
+                        .gt(FnbTableToken::getExpiresAt, LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC)))
+                .stream().map(FnbTableToken::getTableNo).collect(Collectors.toSet());
     }
 
     @Override

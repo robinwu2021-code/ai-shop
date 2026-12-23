@@ -41,7 +41,7 @@ class LoginOtpSendFlowTest {
     }
 
     private JsonNode send(String phone) throws Exception {
-        return call("/mp/user/otp/login-send", "{\"phone\":\"" + phone + "\"}");
+        return call("/mp/user/login-otp/send", "{\"phone\":\"" + phone + "\"}");
     }
 
     @Test
