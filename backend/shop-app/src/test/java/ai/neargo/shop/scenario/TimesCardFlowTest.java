@@ -11,13 +11,12 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardSaveCmd;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardVO;
+import ai.neargo.shop.promotion.entity.EntInstance;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
+import ai.neargo.shop.promotion.service.CouponRedeemService.RedeemCommand;
+import ai.neargo.shop.promotion.service.CouponRedeemService.RedeemResult;
 import ai.neargo.shop.promotion.service.TimesCardSaleService;
 import ai.neargo.shop.promotion.service.TimesCardTemplateService;
-import ai.neargo.shop.spi.marketing.TimesCardPort;
-import ai.neargo.shop.spi.marketing.TimesCardPort.Card;
-import ai.neargo.shop.spi.marketing.TimesCardPort.Use;
-import ai.neargo.shop.spi.marketing.TimesCardPort.Used;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.trade.TimesCardOrderPort;
@@ -42,8 +41,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** 次卡从定义、售卖到扣次、退次（TDD-次卡定义售卖扣次退次）。订单现状与商品用替身，卡落真库。 */
+/** 次卡从定义、占名额、售卖到扣次、退款（TDD-次卡定义售卖扣次退次）。订单现状与商品用替身，卡落真库。 */
 @SpringBootTest
 @ActiveProfiles("test")
 class TimesCardFlowTest {
@@ -53,9 +54,9 @@ class TimesCardFlowTest {
 
     @Autowired private TimesCardTemplateService cards;
     @Autowired private TimesCardSaleService sales;
-    @Autowired private TimesCardPort port;
     @Autowired private CouponRedeemService redeems;
     @Autowired private JdbcTemplate main;
+    @Autowired @Qualifier("transactionManager") private PlatformTransactionManager mainTx;
     @MockitoBean private TimesCardOrderPort orders;
     @MockitoSpyBean private GoodsQueryPort goods;
     private JdbcTemplate member;
@@ -137,7 +138,7 @@ class TimesCardFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ 整单退：没用过的收回，重复的退款事件不多收")
+    @DisplayName("★★★ 整单退：没用过的收回，重复的退款事件不多收；发过的名额不退")
     void fullRefundRevokesUnusedCards() {
         TimesCardVO card = define(List.of(), List.of());
         paid(2);
@@ -147,7 +148,7 @@ class TimesCardFlowTest {
         sales.sync(order);
         sales.sync(order);
         assertThat(held()).isEmpty();
-        assertThat(cards.get(entity, card.cardNo()).soldCount()).isZero();
+        assertThat(cards.get(entity, card.cardNo()).soldCount()).isEqualTo(2);
         assertThat(count("SELECT COUNT(*) FROM ent_instance WHERE entity_no=? AND status='REVOKED'", entity))
                 .isEqualTo(2);
     }
@@ -163,33 +164,29 @@ class TimesCardFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ 用过的卡不能直接退：整单退拒绝，按件退只能退没用过的；撤销扣次后又能退")
+    @DisplayName("★★★ 用过的卡不能直接退：整单退拒绝，按件退只能退没用过的")
     void usedCardBlocksRefund() {
         define(List.of(), List.of());
         paid(2);
-        Used used = use(held().getFirst().cardNo(), "K1");
+        use(held().getFirst().cardNo(), "K1");
 
         refused(() -> sales.requireRefundable(order, Map.of()), ErrorCode.TIMES_CARD_USED);
         refused(() -> sales.requireRefundable(order, Map.of("1", 2)), ErrorCode.TIMES_CARD_USED);
         sales.requireRefundable(order, Map.of("1", 1));
         sales.requireRefundable(order, Map.of("9", 3));
-
-        redeems.cancel(entity, store, used.usageNo(), "OP");
-        sales.requireRefundable(order, Map.of());
     }
 
     // ---------------------------------------------------------------- 扣次与退回
 
     @Test
-    @DisplayName("★★★ 同一请求只扣一次，返回同一条使用记录；换个请求再扣一次")
+    @DisplayName("★★★ 同一请求只扣一次；换个请求再扣一次")
     void sameRequestUsesOnce() {
         String card = sold();
-        Used first = use(card, "K1");
-        Used again = use(card, "K1");
-        assertThat(again.repeated()).isTrue();
-        assertThat(again.usageNo()).isEqualTo(first.usageNo());
-        assertThat(again.remainingUnits()).isEqualTo(UNITS - 1);
-        assertThat(use(card, "K2").remainingUnits()).isEqualTo(UNITS - 2);
+        assertThat(use(card, "K1").duplicated()).isFalse();
+        RedeemResult again = use(card, "K1");
+        assertThat(again.duplicated()).isTrue();
+        assertThat(again.remaining()).isEqualTo(UNITS - 1);
+        assertThat(use(card, "K2").remaining()).isEqualTo(UNITS - 2);
     }
 
     @Test
@@ -220,28 +217,13 @@ class TimesCardFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ 业务单取消退回次数，重复取消只退一次；别的单扣的不动")
-    void giveBackOnce() {
-        String card = sold();
-        use(card, "SVC-1");
-        use(card, "SVC-2");
-        assertThat(port.giveBack(entity, TimesCardPort.SOURCE_SERVICE, "SVC-1")).isTrue();
-        port.giveBack(entity, TimesCardPort.SOURCE_SERVICE, "SVC-1");
-        assertThat(held().getFirst().remainingUnits()).isEqualTo(UNITS - 1);
-        assertThat(port.giveBack(entity, TimesCardPort.SOURCE_SERVICE, "NOPE")).isFalse();
-    }
-
-    @Test
-    @DisplayName("★★★ 限定门店的卡：别家店查不到、扣不了；撤销也只能在扣次的那家店")
+    @DisplayName("★★★ 限定门店的卡：别家店扣不了")
     void storeLimitedCardStaysInItsStore() {
         define(List.of(store), List.of());
         paid(1);
         String card = held().getFirst().cardNo();
-        assertThat(port.cards(entity, otherStore, user, null)).isEmpty();
-        refused(() -> port.consume(new Use(entity, otherStore, "OP", card, 1, null, "K1",
-                TimesCardPort.SOURCE_SERVICE, "K1")), ErrorCode.COUPON_STORE_MISMATCH);
-        Used used = use(card, "K2");
-        refused(() -> redeems.cancel(entity, otherStore, used.usageNo(), "OP"), ErrorCode.NOT_FOUND);
+        refused(() -> consume(otherStore, card, null, "K1"), ErrorCode.COUPON_STORE_MISMATCH);
+        assertThat(use(card, "K2").remaining()).isEqualTo(UNITS - 1);
     }
 
     @Test
@@ -252,9 +234,7 @@ class TimesCardFlowTest {
         String card = held().getFirst().cardNo();
         refused(() -> consume(card, "G-C", "K1"), ErrorCode.TIMES_CARD_GOODS_MISMATCH);
         refused(() -> consume(card, null, "K2"), ErrorCode.TIMES_CARD_GOODS_MISMATCH);
-        assertThat(consume(card, "G-A", "K3").remainingUnits()).isEqualTo(UNITS - 1);
-        assertThat(port.cards(entity, store, user, "G-C")).isEmpty();
-        assertThat(port.cards(entity, store, user, "G-B")).hasSize(1);
+        assertThat(consume(card, "G-A", "K3").remaining()).isEqualTo(UNITS - 1);
     }
 
     @Test
@@ -267,7 +247,135 @@ class TimesCardFlowTest {
         assertThat(held().getFirst().totalUnits()).isEqualTo(UNITS);
     }
 
+    // ---------------------------------------------------------------- 总量上限与每人限购
+
+    @Test
+    @DisplayName("★★★ 下单就占名额：占满后别人下不了单，付清后占用转已售")
+    void unpaidOrderHoldsTheLastCard() {
+        String card = limited(2, null).cardNo();
+        ordered(order, user, 2);
+        refused(() -> ordered("B-" + order, "B-" + user, 1), ErrorCode.TIMES_CARD_SOLD_OUT);
+        assertThat(cards.get(entity, card).heldCount()).isEqualTo(2);
+
+        paid(2);
+        paid(2);
+        assertThat(held()).hasSize(2);
+        assertThat(cards.get(entity, card).heldCount()).isZero();
+        assertThat(cards.get(entity, card).soldCount()).isEqualTo(2);
+        refused(() -> ordered("B-" + order, "B-" + user, 1), ErrorCode.TIMES_CARD_SOLD_OUT);
+    }
+
+    @Test
+    @DisplayName("★★★ 没付款就取消：名额放开一次，别人又能买；已付清的整单退不放开")
+    void cancelReleasesButRefundDoesNot() {
+        String card = limited(1, null).cardNo();
+        ordered(order, user, 1);
+        facts(1, 0, true, 0L);
+        sales.sync(order);
+        sales.sync(order);
+        assertThat(cards.get(entity, card).heldCount()).isZero();
+        assertThat(held()).isEmpty();
+
+        order = "B-" + order;
+        ordered(order, user, 1);
+        paid(1);
+        facts(1, 0, true, paidAt());
+        sales.sync(order);
+        assertThat(held()).isEmpty();
+        refused(() -> ordered("C-" + order, user, 1), ErrorCode.TIMES_CARD_SOLD_OUT);
+    }
+
+    @Test
+    @DisplayName("★★★ 每人限购：没付款的也算；别人不受影响")
+    void perUserLimitCountsUnpaid() {
+        limited(null, 2);
+        ordered(order, user, 1);
+        refused(() -> ordered("B-" + order, user, 2), ErrorCode.TIMES_CARD_USER_LIMIT);
+        ordered("B-" + order, user, 1);
+        refused(() -> ordered("C-" + order, user, 1), ErrorCode.TIMES_CARD_USER_LIMIT);
+        ordered("D-" + order, "B-" + user, 2);
+    }
+
+    @Test
+    @DisplayName("★★★ 十个人同时抢最后三张：正好成功三个")
+    void concurrentOrdersNeverOversell() throws Exception {
+        String card = limited(3, 1).cardNo();
+        List<Callable<Boolean>> tries = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            String no = "P" + i + "-" + order;
+            stub(no, "P" + i + "-" + user, 1, 0, false, 0L);
+            tries.add(() -> {
+                try {
+                    sales.hold(no);
+                    return true;
+                } catch (BizException soldOut) {
+                    return false;
+                }
+            });
+        }
+        int done = 0;
+        try (ExecutorService pool = Executors.newFixedThreadPool(10)) {
+            for (Future<Boolean> f : pool.invokeAll(tries)) {
+                done += f.get() ? 1 : 0;
+            }
+        }
+        assertThat(done).isEqualTo(3);
+        assertThat(cards.get(entity, card).heldCount()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("★★★ 建单事务回滚：占的名额放开")
+    void rolledBackOrderReleases() {
+        String card = limited(1, null).cardNo();
+        new TransactionTemplate(mainTx).executeWithoutResult(tx -> {
+            ordered(order, user, 1);
+            tx.setRollbackOnly();
+        });
+        assertThat(cards.get(entity, card).heldCount()).isZero();
+        ordered("B-" + order, user, 1);
+    }
+
+    @Test
+    @DisplayName("★★ 占了名额而订单没落库的，到时放开；还没付款的单继续占着")
+    void recoveryAsksTheOrder() {
+        String card = limited(5, null).cardNo();
+        ordered(order, user, 1);
+        ordered("B-" + order, user, 2);
+        when(orders.find("B-" + order)).thenReturn(null);
+        member.update("UPDATE pmt_reservation SET deadline='2020-01-01 00:00:00' WHERE entity_no=?", entity);
+        sales.recoverPending(100);
+        assertThat(cards.get(entity, card).heldCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("★★ 上限改不到已卖出加占住的以下，也改不到已有人买到的张数以下；可以改回不限")
+    void limitsCannotGoBelowTaken() {
+        String card = limited(5, 3).cardNo();
+        ordered(order, user, 2);
+        refused(() -> cards.update(entity, card, saveLimits(UNITS, 1, 3), "OP"), ErrorCode.COUPON_TOTAL_BELOW_ISSUED);
+        refused(() -> cards.update(entity, card, saveLimits(UNITS, 5, 1), "OP"), ErrorCode.CONFLICT);
+        TimesCardVO open = cards.update(entity, card, saveLimits(UNITS, null, null), "OP");
+        assertThat(open.totalCount()).isNull();
+        assertThat(open.perUserLimit()).isNull();
+        assertThat(open.heldCount()).isEqualTo(2);
+    }
+
     // ---------------------------------------------------------------- 夹具
+
+    private TimesCardVO limited(Integer total, Integer perUser) {
+        return cards.create(entity, saveLimits(UNITS, total, perUser), "OP");
+    }
+
+    private TimesCardSaveCmd saveLimits(int units, Integer total, Integer perUser) {
+        return new TimesCardSaveCmd("护理次卡", sku, units, "RELATIVE", 365, null, null, List.of(), List.of(), total,
+                perUser, null);
+    }
+
+    /** 建单：订单行落库后占名额 */
+    private void ordered(String orderNo, String userNo, int qty) {
+        stub(orderNo, userNo, qty, 0, false, 0L);
+        sales.hold(orderNo);
+    }
 
     private String sold() {
         define(List.of(), List.of());
@@ -280,7 +388,8 @@ class TimesCardFlowTest {
     }
 
     private TimesCardSaveCmd save(int units, List<String> storeNos, List<String> goodsNos) {
-        return new TimesCardSaveCmd("护理次卡", sku, units, "RELATIVE", 365, null, null, storeNos, goodsNos, null);
+        return new TimesCardSaveCmd("护理次卡", sku, units, "RELATIVE", 365, null, null, storeNos, goodsNos, null,
+                null, null);
     }
 
     private void paid(int qty) {
@@ -289,7 +398,11 @@ class TimesCardFlowTest {
     }
 
     private void facts(int qty, int refunded, boolean closed, long paidAt) {
-        when(orders.find(order)).thenReturn(new OrderFact(order, user, entity, store, paidAt(), paidAt, closed,
+        stub(order, user, qty, refunded, closed, paidAt);
+    }
+
+    private void stub(String orderNo, String userNo, int qty, int refunded, boolean closed, long paidAt) {
+        when(orders.find(orderNo)).thenReturn(new OrderFact(orderNo, userNo, entity, store, paidAt(), paidAt, closed,
                 List.of(new CardLine("1", sku, qty, refunded))));
     }
 
@@ -302,16 +415,26 @@ class TimesCardFlowTest {
                 true, List.of(), null, null, null, null, null, store, null, 0L))).when(goods).snapshot(anyList());
     }
 
-    private List<Card> held() {
-        return port.cards(entity, store, user, null);
+    private record Card(String cardNo, int totalUnits, int remainingUnits) {
     }
 
-    private Used use(String card, String key) {
+    private List<Card> held() {
+        return member.query("SELECT instance_no, total_units, remaining_units FROM ent_instance"
+                        + " WHERE entity_no=? AND user_no=? AND status='ACTIVE' ORDER BY id",
+                (row, n) -> new Card(row.getString(1), row.getInt(2), row.getInt(3)), entity, user);
+    }
+
+    private RedeemResult use(String card, String key) {
         return consume(card, null, key);
     }
 
-    private Used consume(String card, String goodsNo, String key) {
-        return port.consume(new Use(entity, store, "OP", card, 1, goodsNo, key, TimesCardPort.SOURCE_SERVICE, key));
+    private RedeemResult consume(String card, String goodsNo, String key) {
+        return consume(store, card, goodsNo, key);
+    }
+
+    private RedeemResult consume(String storeNo, String card, String goodsNo, String key) {
+        return redeems.redeem(new RedeemCommand(entity, storeNo, "OP",
+                card.substring(EntInstance.STORE_CODE_PREFIX.length()), 1, goodsNo, key));
     }
 
     private long count(String sql, Object arg) {

@@ -6,6 +6,7 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.promotion.service.ActivityParticipationService;
 import ai.neargo.shop.promotion.service.CouponUseService;
+import ai.neargo.shop.promotion.service.TimesCardSaleService;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -18,9 +19,11 @@ public class ActivityReservationRecoveryJob implements JobHandler {
     private final ActivityParticipationService participations;
     private final ActivityOrderQuota orderQuota;
     private final CouponUseService coupons;
+    private final TimesCardSaleService cards;
     public ActivityReservationRecoveryJob(ActivityParticipationService participations, ActivityOrderQuota orderQuota,
-            CouponUseService coupons) {
+            CouponUseService coupons, TimesCardSaleService cards) {
         this.participations = participations; this.orderQuota = orderQuota; this.coupons = coupons;
+        this.cards = cards;
     }
     @Override public String name() { return "activity-reservation-recovery"; }
     @Bean public JobDeclaration activityReservationRecoveryDeclaration() {
@@ -32,7 +35,8 @@ public class ActivityReservationRecoveryJob implements JobHandler {
         // Order-side capacity taken in its own transaction: confirm what has an apply, release what does not.
         int orders = orderQuota.recoverPending(100);
         int held = coupons.recoverPending(100);
-        return JobResult.ok(recovered + orders + held == 0 ? null
-                : "恢复活动参与 " + recovered + " 项，订单活动名额 " + orders + " 项，券占用 " + held + " 项");
+        int sold = cards.recoverPending(100);
+        return JobResult.ok(recovered + orders + held + sold == 0 ? null
+                : "恢复活动参与 " + recovered + " 项，订单活动名额 " + orders + " 项，券占用 " + held + " 项，次卡名额 " + sold + " 项");
     }
 }

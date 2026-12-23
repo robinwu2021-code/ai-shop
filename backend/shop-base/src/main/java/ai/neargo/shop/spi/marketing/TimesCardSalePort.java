@@ -17,6 +17,12 @@ public interface TimesCardSalePort {
     void requireSellable(String entityNo, Collection<String> skuNos, boolean buyerKnown);
 
     /**
+     * 占住这一单的次卡名额：超过总量上限（{@code TIMES_CARD_SOLD_OUT}）或每人限购（{@code TIMES_CARD_USER_LIMIT}）就拒绝。
+     * 在建单事务里、订单行落库之后调；事务没提交成自动放开。
+     */
+    void hold(String storeOrderNo);
+
+    /**
      * 要退的张数多于没用过的张数就拒绝（{@code TIMES_CARD_USED}）。
      *
      * @param lines 订单行号 → 件数；空 = 整单

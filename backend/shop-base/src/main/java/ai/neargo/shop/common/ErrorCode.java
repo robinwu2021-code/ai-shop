@@ -630,7 +630,7 @@ public enum ErrorCode {
     /** 平台活动报名还没开放：平台出的那份优惠接进结算单之前，商家报了名就要白垫钱 */
     ENROLLMENT_NOT_OPEN(40036, "err.marketing.enrollment_not_open"),
 
-    /** 要退的次卡已经用过。不能自动折算，先撤销扣次，或由商家按金额退 */
+    /** 要退的次卡已经用过。不能自动折算，由商家按金额退 */
     TIMES_CARD_USED(40037, "err.marketing.times_card_used"),
     /** 这张次卡不能用在这个项目上，或限了不止一个项目而没说用在哪个上 */
     TIMES_CARD_GOODS_MISMATCH(40038, "err.marketing.times_card_goods_mismatch"),
@@ -644,6 +644,10 @@ public enum ErrorCode {
     TIMES_CARD_SKU_TAKEN(40045, "err.marketing.times_card_sku_taken"),
     /** 要卖的规格不存在、不是自己的，或所属商品不是次卡类型 */
     TIMES_CARD_SKU_INVALID(40046, "err.marketing.times_card_sku_invalid"),
+    /** 次卡到了总量上限。没付款的单也占名额，取消后放开 */
+    TIMES_CARD_SOLD_OUT(40047, "err.marketing.times_card_sold_out"),
+    /** 这个人买的张数会超过每人限购 */
+    TIMES_CARD_USER_LIMIT(40048, "err.marketing.times_card_user_limit"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),

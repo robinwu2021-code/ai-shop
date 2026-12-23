@@ -219,7 +219,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     }
 
     /** 已经用掉的退回：次数加回来，原使用记录标已回补，另记一行退回 */
-    private void reverse(String operation, String operatorNo) {
+    private void reverse(String operation) {
         EntUseIntent intent = intent(operation);
         EntInstance i = lock(intent.getInstanceNo());
         LocalDateTime now = now();
@@ -238,12 +238,9 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         back.setOperationNo(intent.getOperationNo());
         back.setOriginUsageNo(intent.getUsageNo());
         back.setAmountMinor(intent.getDiscountMinor());
-        back.setSourceOrderNo(original.getSourceOrderNo());
-        back.setUnits(intent.getUnits());
-        back.setStoreNo(original.getStoreNo());
-        back.setOperatorNo(operatorNo);
+        back.setSourceOrderNo(intent.getSourceNo());
         changed(usages.insert(back));
-        move(i, intent.getUnits(), 0, EntLedger.REVERSE, intent.getOperationNo(), orderLeft(i, intent), null);
+        move(i, 1, 0, EntLedger.REVERSE, intent.getOperationNo(), orderLeft(i, intent), null);
     }
 
     @Override
@@ -253,7 +250,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             for (EntUseIntent intent : rows) {
                 // 先按占用放开；不是占用中，就是已用掉，走退回。两步都带状态条件，重复取消只生效一次
                 if (!release(intent.getOperationNo())) {
-                    reverse(intent.getOperationNo(), null);
+                    reverse(intent.getOperationNo());
                 }
             }
             return !rows.isEmpty();
@@ -301,8 +298,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         if (orderNo == null) {
             return null;
         }
-        return DataScopeContext.executeWithoutScope(() -> ofOrder(orderNo)).stream()
-                .filter(intent -> !EntTemplate.PAID_CARD.equals(intent.getAssetKind())).filter(when::apply).findFirst()
+        return DataScopeContext.executeWithoutScope(() -> ofOrder(orderNo)).stream().filter(when::apply).findFirst()
                 .map(intent -> rule(find(intent.getUserNo(), intent.getInstanceNo()))).orElse(null);
     }
 
@@ -327,8 +323,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     public RedeemResult redeem(RedeemCommand c) {
         ownership.lockAndCheck(TENANT, c.entityNo(), c.storeNo());
         return run(redeemTx, () -> {
-            EntInstance found = c.cardNo() == null ? byCode(c.entityNo(), c.code()) : byCard(c.entityNo(), c.cardNo());
-            return redeem(lock(found.getInstanceNo()), c);
+            return redeem(lock(byCode(c.entityNo(), c.code()).getInstanceNo()), c);
         });
     }
 
@@ -340,13 +335,12 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             // 使用意图号由请求键算出：同一个键第二次来，查得到就是扣过了
             operation = BizKey.PROMO_USE + ActivityCommandDeduplicator.hash(
                     json.writeValueAsString(List.of(i.getInstanceNo(), c.requestKey()))).substring(0, 29);
-            EntUseIntent done = intents.selectOne(Wrappers.<EntUseIntent>lambdaQuery()
-                    .eq(EntUseIntent::getTenantNo, TENANT).eq(EntUseIntent::getOperationNo, operation));
-            if (done != null) {
-                return result(i, true, done.getUsageNo());
+            if (intents.exists(Wrappers.<EntUseIntent>lambdaQuery()
+                    .eq(EntUseIntent::getTenantNo, TENANT).eq(EntUseIntent::getOperationNo, operation))) {
+                return result(i, true);
             }
         } else if (i.getUsedAt() != null && i.getUsedAt().isAfter(now.minusSeconds(REPEAT_SECONDS))) {
-            return result(i, true, null);
+            return result(i, true);
         }
         CouponRule r = rule(i);
         requireUsable(i, r, c, now);
@@ -357,11 +351,10 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         usage.setAmountMinor(0L);
         usage.setStoreNo(c.storeNo());
         usage.setOperatorNo(c.operatorNo());
-        usage.setSourceOrderNo(EntUseIntent.ORDER.equals(c.sourceType()) ? c.sourceNo() : null);
         changed(usages.insert(usage));
         changed(intents.insert(redeemed(i, c, usage)));
         move(i, -c.units(), 0, EntLedger.USE, operation, null, now);
-        return result(i, false, usage.getUsageNo());
+        return result(i, false);
     }
 
     private EntUseIntent redeemed(EntInstance i, RedeemCommand c, EntUsage usage) {
@@ -369,8 +362,8 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         intent.setTenantNo(TENANT);
         intent.setOperationNo(usage.getOperationNo());
         intent.setIntentType(EntUseIntent.USE);
-        intent.setSourceType(c.sourceType());
-        intent.setSourceNo(c.sourceNo() == null ? usage.getUsageNo() : c.sourceNo());
+        intent.setSourceType(EntUseIntent.EXCHANGE);
+        intent.setSourceNo(usage.getUsageNo());
         intent.setUserNo(i.getUserNo());
         intent.setEntityNo(i.getEntityNo());
         intent.setStoreNo(c.storeNo());
@@ -389,57 +382,9 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         return intent;
     }
 
-    @Override
-    public RedeemResult cancel(String entityNo, String storeNo, String usageNo, String operatorNo) {
-        return run(redeemTx, () -> {
-            EntUsage usage = usages.selectOne(Wrappers.<EntUsage>lambdaQuery().eq(EntUsage::getTenantNo, TENANT)
-                    .eq(EntUsage::getEntityNo, entityNo).eq(EntUsage::getStoreNo, storeNo)
-                    .eq(EntUsage::getUsageNo, usageNo).eq(EntUsage::getUsageType, EntUsage.USE)
-                    .eq(EntUsage::getAssetKind, EntTemplate.PAID_CARD));
-            if (usage == null) {
-                throw BizException.of(ErrorCode.NOT_FOUND);
-            }
-            boolean repeated = EntUsage.REVERTED.equals(usage.getStatus());
-            reverse(usage.getOperationNo(), operatorNo);
-            return result(byCard(entityNo, usage.getInstanceNo()), repeated, usageNo);
-        });
-    }
-
-    @Override
-    public boolean giveBack(String entityNo, String sourceType, String sourceNo) {
-        return run(redeemTx, () -> {
-            List<EntUseIntent> rows = intents.selectList(Wrappers.<EntUseIntent>lambdaQuery()
-                    .eq(EntUseIntent::getTenantNo, TENANT).eq(EntUseIntent::getEntityNo, entityNo)
-                    .eq(EntUseIntent::getSourceType, sourceType).eq(EntUseIntent::getSourceNo, sourceNo)
-                    .eq(EntUseIntent::getAssetKind, EntTemplate.PAID_CARD).orderByAsc(EntUseIntent::getInstanceNo));
-            rows.forEach(intent -> reverse(intent.getOperationNo(), null));
-            return !rows.isEmpty();
-        });
-    }
-
-    @Override
-    public List<HeldCard> cards(String entityNo, String storeNo, String userNo, String goodsNo) {
-        LocalDateTime now = now();
-        return DataScopeContext.executeWithoutScope(() -> instances.selectList(Wrappers.<EntInstance>lambdaQuery()
-                        .eq(EntInstance::getTenantNo, TENANT).eq(EntInstance::getUserNo, userNo)
-                        .eq(EntInstance::getEntityNo, entityNo).eq(EntInstance::getKind, EntTemplate.PAID_CARD)
-                        .eq(EntInstance::getStatus, EntInstance.ACTIVE)
-                        .orderByAsc(EntInstance::getEffectiveUntil).orderByAsc(EntInstance::getId)))
-                .stream().map(i -> new Held(i, rule(i)))
-                .filter(h -> whyNot(h.card(), h.rule(), now, 1, storeNo) == null
-                        && (goodsNo == null || h.rule().goodsNos().isEmpty() || h.rule().goodsNos().contains(goodsNo)))
-                .map(h -> new HeldCard(h.card().getInstanceNo(), h.rule().title(), h.card().getTotalUnits(),
-                        h.card().getRemainingUnits() - h.card().getReservedUnits(),
-                        h.card().getEffectiveUntil().toInstant(ZoneOffset.UTC).toEpochMilli(), h.rule().goodsNos()))
-                .toList();
-    }
-
-    private record Held(EntInstance card, CouponRule rule) {
-    }
-
-    private static RedeemResult result(EntInstance i, boolean repeated, String usageNo) {
+    private static RedeemResult result(EntInstance i, boolean repeated) {
         return new RedeemResult(i.getInstanceNo(), i.getTotalUnits() - i.getRemainingUnits(), i.getRemainingUnits(),
-                i.getRemainingUnits() == 0, repeated, usageNo);
+                i.getRemainingUnits() == 0, repeated);
     }
 
     private static void requireUsable(EntInstance i, CouponRule r, RedeemCommand c, LocalDateTime now) {
@@ -452,17 +397,6 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         if (!goods.isEmpty() && (c.goodsNo() == null ? goods.size() > 1 : !goods.contains(c.goodsNo()))) {
             throw BizException.of(ErrorCode.TIMES_CARD_GOODS_MISMATCH);
         }
-    }
-
-    /** 行业按卡号扣，只收次卡：兑换券要顾客当面出示码 */
-    private EntInstance byCard(String entityNo, String cardNo) {
-        EntInstance i = instances.selectOne(Wrappers.<EntInstance>lambdaQuery().eq(EntInstance::getTenantNo, TENANT)
-                .eq(EntInstance::getInstanceNo, cardNo).eq(EntInstance::getEntityNo, entityNo)
-                .eq(EntInstance::getKind, EntTemplate.PAID_CARD));
-        if (i == null) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
-        return i;
     }
 
     /** 核销码就是券号去掉前缀；必须带主体查，否则 A 店能核 B 店的券 */

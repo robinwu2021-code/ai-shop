@@ -46,7 +46,17 @@ public interface CouponGrantService {
     /** 上面这份奖励的发放号，由键算出。批量发之前先用它筛掉发过的人 */
     String rewardGrantNo(String activityNo, String userNo, String requestKey);
 
-    /** 卖出去的次卡：没发过就按下单时那一版发，发过而现在该有的变少了就收回。重复调用结果一样 */
+    /**
+     * 次卡下单时占名额：超过总量上限或每人限购就拒绝，几行要么都占住要么都不占。没绑次卡的规格跳过。
+     *
+     * @param lines {@code owed} 是要买的张数，还没有付清时刻
+     */
+    void holdSold(List<SoldCards> lines);
+
+    /** 放开一个订单行占的名额；没占过、已经发了卡、已经放开的都不动 */
+    void releaseSold(String orderNo, String lineNo);
+
+    /** 卖出去的次卡：没发过就按下单时那一版发，发过而现在该有的变少了就收回；发过的名额不因退款退回。重复调用结果一样 */
     void syncSold(SoldCards sold);
 
     /**

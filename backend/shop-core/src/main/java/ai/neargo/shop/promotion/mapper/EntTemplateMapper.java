@@ -60,6 +60,10 @@ public interface EntTemplateMapper extends MemberMarketingTableMapper<EntTemplat
     EntTemplate cardOfSku(@Param("tenant") String tenant, @Param("entity") String entity, @Param("sku") String sku,
                           @Param("at") LocalDateTime at);
 
+    /** 指定的那一版 */
+    @Select("SELECT * FROM ent_template WHERE tenant_no = #{tenant} AND version_no = #{versionNo} AND deleted = 0")
+    EntTemplate version(@Param("tenant") String tenant, @Param("versionNo") String versionNo);
+
     /** 一张券的最新一版，不限主体；没有返回空 */
     @Select("SELECT * FROM ent_template WHERE tenant_no = #{tenant} AND template_no = #{templateNo} AND deleted = 0 "
             + "AND kind IN ('ORDER_COUPON', 'STORE_EXCHANGE') ORDER BY id DESC LIMIT 1")

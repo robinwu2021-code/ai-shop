@@ -141,8 +141,7 @@ public class BizCouponController {
     }
 
     /**
-     * 核销。兑换券<b>不可撤销</b> —— 东西已经给出去了，端上那个按钮上要写这句话；次卡扣错了可以撤销
-     * （{@link BizTimesCardController#cancelUsage}）。
+     * 核销或扣次。<b>不可撤销</b> —— 东西已经给出去了，端上那个按钮上要写这句话。
      *
      * <p>3 秒内重复提交会返回上一次的结果（{@code duplicated=true}）而不是报错：
      * 报错会让店员以为刚才那下没成功，于是再按一次。
@@ -154,7 +153,7 @@ public class BizCouponController {
          * 门店取的是 requireStoreNo（取不到就 403），**不回落默认店**：
          * 核销记录上的门店是对账依据，落错一家的表现是「数字都对，只是不是那家店的」。
          */
-        return redeemService.redeem(RedeemCommand.byCode(BizContext.requireMerchantNo(),
+        return redeemService.redeem(new RedeemCommand(BizContext.requireMerchantNo(),
                 BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), req.code(),
                 req.units() == null ? 1 : req.units(), req.goodsNo(), req.requestKey()));
     }

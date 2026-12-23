@@ -111,6 +111,8 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
                         PmtActivityBudget quota = PmtActivityBudget.forTemplate(cardNo);
                         quota.setTenantNo(TENANT);
                         quota.setCurrency(row.getCurrency());
+                        quota.setQuotaLimit(limit(cmd));
+                        quota.setPerUserLimit(cmd.perUserLimit());
                         changed(quotas.insert(quota));
                         saveScopes(row, cmd);
                         return null;
@@ -129,6 +131,7 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
                 if (!current.getSaleSkuNo().equals(cmd.skuNo())) {
                     throw BizException.of(ErrorCode.BAD_REQUEST);
                 }
+                saveLimits(cardNo, cmd);
                 EntTemplate row = version(cardNo, entityNo, cmd, operatorNo);
                 row.setStatus(current.getStatus());
                 row.setIssuePaused(current.getIssuePaused());
@@ -209,6 +212,26 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
         return t;
     }
 
+    /** 改上限要先锁总量行：下单占名额也锁它，不会边改边超 */
+    private void saveLimits(String cardNo, TimesCardSaveCmd c) {
+        PmtActivityBudget quota = quotas.lockTemplate(TENANT, cardNo);
+        if (c.totalCount() != null && c.totalCount() < quota.getQuotaUsed() + quota.getQuotaHeld()) {
+            throw BizException.of(ErrorCode.COUPON_TOTAL_BELOW_ISSUED);
+        }
+        if (c.perUserLimit() != null && quotas.userOver(TENANT, cardNo, c.perUserLimit()) != null) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        // 可以改回「不限」（空），updateById 会跳过空值，所以逐列写
+        changed(quotas.update(new PmtActivityBudget(), Wrappers.<PmtActivityBudget>lambdaUpdate()
+                .eq(PmtActivityBudget::getId, quota.getId())
+                .set(PmtActivityBudget::getQuotaLimit, limit(c))
+                .set(PmtActivityBudget::getPerUserLimit, c.perUserLimit())));
+    }
+
+    private static Long limit(TimesCardSaveCmd c) {
+        return c.totalCount() == null ? null : c.totalCount().longValue();
+    }
+
     /** 门店行在前：规则快照按第一行定范围类型 */
     private void saveScopes(EntTemplate t, TimesCardSaveCmd c) {
         int sort = 0;
@@ -238,12 +261,12 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
         List<String> cardNos = rows.stream().map(EntTemplate::getTemplateNo).toList();
         documentNumbers.load(DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "ent_template", rows,
                 EntTemplate::getTemplateNo, EntTemplate::setDocumentNo);
-        Map<String, Long> sold = quotas.selectList(Wrappers.<PmtActivityBudget>lambdaQuery()
+        Map<String, PmtActivityBudget> quota = quotas.selectList(Wrappers.<PmtActivityBudget>lambdaQuery()
                         .eq(PmtActivityBudget::getTenantNo, TENANT)
                         .eq(PmtActivityBudget::getTargetType, PmtActivityBudget.TEMPLATE)
                         .eq(PmtActivityBudget::getQuotaDimension, "TOTAL")
                         .in(PmtActivityBudget::getTargetNo, cardNos)).stream()
-                .collect(Collectors.toMap(PmtActivityBudget::getTargetNo, PmtActivityBudget::getQuotaUsed));
+                .collect(Collectors.toMap(PmtActivityBudget::getTargetNo, Function.identity()));
         Map<String, List<PmtActivityScope>> scope = scopes.selectList(Wrappers.<PmtActivityScope>lambdaQuery()
                         .eq(PmtActivityScope::getTenantNo, TENANT)
                         .eq(PmtActivityScope::getOwnerType, CouponTemplateServiceImpl.SCOPE_OWNER)
@@ -255,18 +278,19 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
                 .collect(Collectors.toMap(EntUsageMapper.Used::no, Function.identity()));
         Map<String, SkuSnapshot> skus = goods.snapshot(
                 rows.stream().map(EntTemplate::getSaleSkuNo).distinct().toList());
-        return rows.stream().map(t -> vo(t, sold.get(t.getTemplateNo()), scope.get(t.getVersionNo()),
+        return rows.stream().map(t -> vo(t, quota.get(t.getTemplateNo()), scope.get(t.getVersionNo()),
                 used.getOrDefault(t.getTemplateNo(), EntUsageMapper.Used.NONE), skus.get(t.getSaleSkuNo()))).toList();
     }
 
-    private TimesCardVO vo(EntTemplate t, long sold, List<PmtActivityScope> scope, EntUsageMapper.Used used,
+    private TimesCardVO vo(EntTemplate t, PmtActivityBudget quota, List<PmtActivityScope> scope, EntUsageMapper.Used used,
                            SkuSnapshot sku) {
         return new TimesCardVO(t.getTemplateNo(), t.getTitle(), t.getSaleSkuNo(), sku == null ? null : sku.goodsNo(),
                 sku == null ? null : sku.price(), t.getCurrency(), t.getTotalUnits(), t.getValidityMode(),
                 t.getValidDays(), millis(t.getValidFrom()), millis(t.getValidUntil()),
                 CouponRule.refs(scope, PmtCoupon.SCOPE_STORE), CouponRule.refs(scope, PmtCoupon.SCOPE_GOODS),
-                json.readValue(t.getPolicySnapshot(), Policy.class).remark(), t.couponStatus(), sold, used.times(),
-                t.getDocumentNo());
+                quota.getQuotaLimit() == null ? null : quota.getQuotaLimit().intValue(), quota.getPerUserLimit(),
+                json.readValue(t.getPolicySnapshot(), Policy.class).remark(), t.couponStatus(), quota.getQuotaUsed(),
+                quota.getQuotaHeld(), used.times(), t.getDocumentNo());
     }
 
     private static void changed(int rows) {

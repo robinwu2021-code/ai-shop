@@ -2,7 +2,7 @@
 
 状态：已实现，未部署 · 2026-12-23 · 档 2（动了库表、端点、错误码）
 
-依据：[会员营销任务清单](会员营销-任务清单.md) 功能-20、功能-16；用户已定：旧权益接口删掉后，次卡按卡券对象重做，不接旧接口。
+依据：[会员营销任务清单](会员营销-任务清单.md) 功能-20、功能-16；用户已定：旧权益接口删掉后，次卡按卡券对象重做，不接旧接口；只做原来有的功能，不新增（2026-12-23，见 §7）。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -13,14 +13,14 @@
 | AC3 | 没有会员的单买不了次卡；停售、已结束的次卡卖不出去 | `TimesCardSalePort#requireSellable` |
 | AC4 | 整单退、退掉其中几张，没用过的卡自动收回；先收到退款再收到付清也不会多发 | `syncSold` |
 | AC5 | 用过的卡默认不自动退：退款前就拒绝，并说明怎么办 | `TimesCardSalePort#requireRefundable` |
-| AC6 | 先查再扣；同一请求只扣一次；并发不超扣 | `CouponUseServiceImpl#consume` |
+| AC6 | 先查再扣；同一请求只扣一次；并发不超扣 | `CouponUseServiceImpl#redeem` |
 | AC7 | 只能在适用门店、对适用项目扣 | 同上 |
-| AC8 | 撤销扣次、业务单取消后退回次数，做几次都一样 | `cancelUse`、`TimesCardPort#giveBack` |
-| AC9 | 零售柜台与美业用同一个入口 | `spi/marketing/TimesCardPort` |
+| AC8 | 总量上限、每人限购：建单时就拒绝，收钱之前生效；并发抢最后一张不超卖 | `TimesCardSalePort#hold`、`CouponGrantService#holdSold` |
+| AC9 | 没付款就取消、建单没成的，名额放开 | `syncSold`、`releaseSold` |
 | AC10 | 到期前提醒持卡人 | 并入 `coupon-expiry-reminder` |
 | AC11 | 旧的售卡流程与 `card-sale-recovery` 去掉 | §3 |
 
-**不做**：前端页面；美业、餐饮执行库的改动（§4 只写方案）；用过的卡怎么折算退款（§6 待用户定）。
+**不做**：前端页面；美业、餐饮的接入（§4）；用过的卡怎么折算退款（§6 待用户定）。
 
 ## §1 现状
 
@@ -42,11 +42,27 @@
 - 适用范围写在 `pmt_activity_scope`：门店若干行、商品若干行，都不填就是全店全部商品。
 - 改定义只影响之后卖出的卡，已发出的按当时的规则快照执行。
 
+- 总量上限 `totalCount`、每人限购 `perUserLimit` 存在 `pmt_quota` 的总量行，与券同一处；空 = 不限。上限不能改到已卖出加占住的以下，限购不能改到已有人买到的张数以下。
+
 除 `sale_sku_no` 外不加列、不加表。`ent_grant` 另加索引 `ix_grant_source`（租户、来源、来源单号）：每笔退款都要按订单找它发出去的卡。
 
 ### 2.2 售卖与发卡
 
-付清、退款、售后退款三种事件都只当触发，统一走一步：读这一单现在的样子，算出每一行该有几张卡，多退少补。
+**先占名额再收钱。** 建单事务里、订单行落库之后占名额；占不到就整单拒绝。线上、柜台同一个方法。
+
+| 时刻 | 名额（`pmt_quota` 总量行与每人行） | 预留（`pmt_reservation`，类型 `ENT_SALE`，一个订单行一条） |
+|---|---|---|
+| 建单 | 占用 +n；先锁总量行再判两个上限，所以不超卖 | 新建 `RESERVED`，记下按哪一版卖 |
+| 建单事务回滚 | 占用 −n | `RELEASED` |
+| 没付款就取消（含超时） | 占用 −n | `RELEASED` |
+| 付清发卡 | 占用 −n，已用 +n | `MOVED`，记发放号 |
+| 发卡后退款、收卡 | **不变** | 不变 |
+
+- 最后一行照旧实现：上限管的是一共发过多少张，发出去再退的也算，改版也不清零。
+- 付清时不再判上限：钱已经收了。上线前建的、没占过名额的单照常发卡并计数。
+- 会员营销库与订单不在一个事务里。进程死在两步之间的，占满 30 分钟后由 `activity-reservation-recovery` 问订单：订单不在就放开；已付清、已取消的按订单补做；还没付款的继续占着。
+
+付清、取消、退款、售后退款四种事件都只当触发，统一走一步：读这一单现在的样子，算出每一行该有几张卡，多退少补。
 
 ```
 该有几张 = 已付清 且 没退完、没取消 ? 行数量 − 已退数量 : 0
@@ -55,7 +71,7 @@
 ```
 
 - 发放号由「订单号 + 行号」算出，先锁这张次卡的额度行再查，所以重复事件、并发事件都只发一次。
-- 按下单那一刻生效的那一版发，付清前改了定义不影响这一单。
+- 按占名额时那一版发，付清前改了定义不影响这一单。
 - 退款先到、付清后到：那时订单已经是退完，该有 0 张，不发。
 - 退过一次再也不补发：发放号还在。
 
@@ -64,15 +80,15 @@
 | 情形 | 处理 |
 |---|---|
 | 整单退或按行退，这几张没用过 | 放行，退成后卡自动收回 |
-| 整单退或按行退，要退的张数多于没用过的张数 | 拒绝 `TIMES_CARD_USED`，提示先撤销扣次 |
+| 整单退或按行退，要退的张数多于没用过的张数 | 拒绝 `TIMES_CARD_USED`，提示按金额退 |
 | 柜台按金额退 | 放行：金额由商家自己定，这就是用过的卡的人工处理办法；退到 0 时卡收回 |
 | 系统因交易不成立退款 | 放行，卡收回 |
 
 退款从发起到到账之间，卡理论上还能被扣。这时收回剩余次数，并在日志里留一条告警。
 
-### 2.4 扣次与退次
+### 2.4 扣次
 
-一个核心方法，三个入口（店员扫码、行业端口按卡号、业务单退回）：
+店员扫码或手输核销码，与到店兑换券同一个入口：
 
 1. 锁卡这一行。
 2. 请求键算出的使用意图已存在，就返回那一次的结果。没带键时沿用「3 秒内重复点击算同一次」。
@@ -80,8 +96,7 @@
 4. 写使用意图、使用记录、流水，扣次数，同一个事务。
 
 - 次卡限了不止一种商品时，扣次必须说明用在哪个商品；只限一种时可以不填。
-- 撤销：按使用记录号撤销，次数加回，原记录标已回补。到店兑换券仍不可撤销（东西已经给出去了）。
-- 来源写成订单号的扣次，订单取消或整单退时随券一起自动退回；写成服务单号的，由行业调 `giveBack`。
+- 扣了就不能撤销，与兑换券、与旧实现一致。
 - 门店判断对所有到店券一起生效：以前指定门店的兑换券在柜台列表里看不到，但扫码仍能核销，两处口径不一致。
 
 ### 契约变更
@@ -92,35 +107,32 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/biz/times-card/list` | `biz:campaign` | `includeEnded` |
+| GET | `/biz/times-card/list` | `biz:campaign` | `includeEnded`；返回两个上限、`soldCount`（退款收回的也算）、`heldCount`（未付款占住的） |
 | GET | `/biz/times-card/get` | `biz:campaign` | `cardNo` |
-| POST | `/biz/times-card/create` | `biz:campaign` | 新建 |
-| POST | `/biz/times-card/update` | `biz:campaign` | 整张改，规格不能换 |
+| POST | `/biz/times-card/create` | `biz:campaign` | 新建；可选 `totalCount`、`perUserLimit` |
+| POST | `/biz/times-card/update` | `biz:campaign` | 整张改，规格不能换；两个上限不传就是不限 |
 | POST | `/biz/times-card/status/update` | `biz:campaign` | `ACTIVE` / `PAUSED` / `ENDED`，结束后不能恢复 |
-| POST | `/biz/times-card/usage/cancel` | `biz:verify` | `{usageNo}`，撤销一次扣次 |
 | GET | `/biz/coupon-redeem/{code}` | `biz:verify` | 已有。返回多了 `kind`、`goodsNos` |
-| POST | `/biz/coupon-redeem` | `biz:verify` | 已有。入参多了可选的 `units`、`goodsNo`、`requestKey`；返回多了 `usageNo` |
+| POST | `/biz/coupon-redeem` | `biz:verify` | 已有。入参多了可选的 `units`、`goodsNo`、`requestKey` |
 
-**端口**：`TimesCardPort`（查、扣、退，给零售与行业）；`TimesCardSalePort`（能不能卖、能不能退，给交易）；`TimesCardOrderPort`（订单现状，交易提供）。
+**端口**：`TimesCardSalePort`（能不能卖、占名额、能不能退，给交易）；`TimesCardOrderPort`（订单现状，交易提供）。
 
-**错误码**（三语）：`TIMES_CARD_USED(40037)`、`TIMES_CARD_GOODS_MISMATCH(40038)`、`TIMES_CARD_NOT_ON_SALE(40039)`、`TIMES_CARD_BUYER_REQUIRED(40043)`、`COUPON_STORE_MISMATCH(40044)`、`TIMES_CARD_SKU_TAKEN(40045)`、`TIMES_CARD_SKU_INVALID(40046)`。
+**错误码**（三语）：`TIMES_CARD_USED(40037)`、`TIMES_CARD_GOODS_MISMATCH(40038)`、`TIMES_CARD_NOT_ON_SALE(40039)`、`TIMES_CARD_BUYER_REQUIRED(40043)`、`COUPON_STORE_MISMATCH(40044)`、`TIMES_CARD_SKU_TAKEN(40045)`、`TIMES_CARD_SKU_INVALID(40046)`、`TIMES_CARD_SOLD_OUT(40047)`、`TIMES_CARD_USER_LIMIT(40048)`。
 
 **配置**：删掉 `shop.trade.paid-card-sale.enabled`。
 
 ## §3 去掉旧的售卡流程
 
-旧流程：建单时把「权益绑定」拍成快照 → 付款前去 near-pay 预占 → 付清后去 near-pay 确认 → 每分钟恢复一次。新流程付清后直接在会员营销库发卡，靠发放号防重，失败由事件重投，不需要预占，也不需要恢复任务。
+旧流程：建单时把「权益绑定」拍成快照 → 付款前去 near-pay 预占 → 付清后去 near-pay 确认 → 每分钟恢复一次。新流程的占名额与发卡都在会员营销库（§2.2），靠发放号防重，失败由事件重投；恢复并进已有的 `activity-reservation-recovery`，不另设任务。
 
 删除 `CardSaleCoordinator`、`CardSaleRecoveryJob`、`CardSaleRecoveryService`、`CardSaleSnapshotService`、`CardSaleGrantSourcePortImpl`、`PaidCardPaymentGatePortImpl` 及它们专用的端口与测试。
 
 - `ord_card_sale_snapshot` 表留着不读不写，等现场确认没有数据再删。
 - 没有绑定次卡定义的 `CARD` 类商品照旧能卖，只是不发卡（以前也是这样）。
 
-## §4 美业与餐饮怎么接（只写方案，不动手）
+## §4 美业与餐饮怎么接
 
-- 美业：服务完成时按服务单调 `TimesCardPort.consume`，来源 `SERVICE`、来源号用服务单号、请求键用「服务单号 + 行号」；服务单撤销时调 `giveBack`。执行库需要在服务明细上记一列「抵扣的使用记录号」，由美业那条线加。
-- 被次卡抵掉的项目在结账单上怎么显示金额、提成按什么基数算，美业还没有规则，接入前要先定。
-- 餐饮：暂无场景。
+以后再定。现在没有调用方，不预留端口。
 
 ## §5 测试与对账二
 
@@ -128,8 +140,9 @@
 |---|---|
 | AC1、AC3 | `TimesCardFlowTest`：建、改、停售；重复绑定规格；没有会员 |
 | AC2、AC4 | `TimesCardFlowTest`：重复付清、先退后付、整单退、退其中一张 |
-| AC5 | `TimesCardFlowTest`：用过的拒绝退、撤销后可退 |
-| AC6–AC8 | `TimesCardFlowTest`：同键只扣一次、并发只成功一次、跨店、项目不符、撤销两次、按来源退回 |
+| AC5 | `TimesCardFlowTest`：用过的拒绝退 |
+| AC6、AC7 | `TimesCardFlowTest`：同键只扣一次、并发不超扣、跨店、项目不符 |
+| AC8、AC9 | `TimesCardFlowTest`：占满拒绝、每人限购、十人抢三张、取消放开、退款不放开、回滚放开、恢复、改上限 |
 | AC10 | `CouponExpiryReminderFlowTest` 加次卡 |
 
 测试已写、已编译，**没有跑**（用户要求最后统一跑）。
@@ -137,6 +150,7 @@
 | 对什么 | 怎么对 |
 |---|---|
 | 订单 ↔ 卡 | 每个次卡行：未收回的卡张数 = 数量 − 已退数量；退完的单 = 0 |
+| 名额 ↔ 预留 | 总量行的占用 = 该卡 `RESERVED` 预留的张数之和 = 各人占用之和 |
 | 卡 ↔ 流水 | 剩余次数 = 该卡流水增减之和 |
 | 卡 ↔ 使用记录 | 总次数 − 剩余 = 未回补的使用次数（未收回的卡） |
 
@@ -146,3 +160,10 @@
 |---|---|---|---|
 | 1 | 用过的次卡怎么退 | 已用次数按单次原价扣，剩下的退；扣完不足 0 就不退。上线前由财务、法务看过 | 与 2026-08-28 评审 A2 的倾向一致，该项当时注明要复核。现在先拒绝，商家可以按金额手工退 |
 | 2 | 转让、延期、冻结 | 先不做 | 没有需求来源 |
+
+## §7 与原功能对照后的去留（用户 2026-12-23 定）
+
+- 去掉：撤销已扣的次数；行业端口与按业务单退回次数。原来都没有。
+- 保留：退款时查卡、退成后收卡；到店券核销查门店；柜台单卖次卡并发卡（须先选会员）。
+- 补回：总量上限、每人限购（§2.2）。
+- 有商家要用再补：每日限次、首次使用起算、自然月有效期、一件多张、冻结与解冻、扣次前顾客确认、草稿。
