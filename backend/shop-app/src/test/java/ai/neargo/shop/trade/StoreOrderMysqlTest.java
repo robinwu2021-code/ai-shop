@@ -5478,9 +5478,11 @@ class StoreOrderMysqlTest {
 
         @Bean
         SubOrderInvoiceSourcePortImpl invoiceSource(SubOrderMapper subs, OrderMapper orders, OrderItemMapper items,
-                IndustryOrderSourceMapper bindings, PriceQuoteLineMapper quoteLines, FakeInvoices invoices,
+                IndustryOrderSourceMapper bindings,
+                ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper quotes, PriceQuoteLineMapper quoteLines,
+                FakeInvoices invoices,
                 ai.neargo.shop.common.CashSteps cashSteps) {
-            var source = new SubOrderInvoiceSourcePortImpl(subs, orders, items, bindings, quoteLines,
+            var source = new SubOrderInvoiceSourcePortImpl(subs, orders, items, bindings, quotes, quoteLines,
                     tools.jackson.databind.json.JsonMapper.builder().build(), cashSteps);
             invoices.source = source;
             return source;

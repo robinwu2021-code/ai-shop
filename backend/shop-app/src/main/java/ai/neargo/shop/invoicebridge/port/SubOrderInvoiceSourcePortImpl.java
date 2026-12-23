@@ -8,20 +8,24 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.ProportionalShares;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
+import ai.neargo.shop.spi.trade.PricingFeeFacts;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteLine;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
 import ai.neargo.shop.trade.policy.InvoiceReadinessPolicy;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -37,7 +42,7 @@ import tools.jackson.databind.ObjectMapper;
  * 已付核心子单 → 发票来源（来源类型 {@code SUB_ORDER}）。零售、餐饮、美业共用这一个实现：
  * 三个行业结账最终都落成 {@code ord_sub_order} + {@code ord_item}，行业码取自 {@code ord_industry_order_source}。
  *
- * <p><b>金额组成</b>：商品明细 + 运费 − 优惠 − 积分折抵 ± 称重调整 = 实付，每一项一行（折扣类为负数）。
+ * <p><b>金额组成</b>：商品明细 + 运费 + 服务费等费用 − 优惠 − 积分折抵 ± 称重调整 = 实付，每一项一行（折扣类为负数）。
  * 对不上、或开票前已部分退款（那应开折让）时回 {@code INVOICE_SOURCE_NOT_READY}，不开一张与收款对不上的票。
  *
  * <p><b>品名与课税别</b>：订单行带开票资料（门店零售单，V692 {@code invoice_name / tax_class}）时以它为准，
@@ -64,17 +69,19 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
     private final OrderMapper orders;
     private final OrderItemMapper items;
     private final IndustryOrderSourceMapper industrySources;
+    private final PriceQuoteMapper quotes;
     private final PriceQuoteLineMapper quoteLines;
     private final ObjectMapper json;
     private final CashSteps cashSteps;
 
     public SubOrderInvoiceSourcePortImpl(SubOrderMapper subOrders, OrderMapper orders, OrderItemMapper items,
-            IndustryOrderSourceMapper industrySources, PriceQuoteLineMapper quoteLines, ObjectMapper json,
-            CashSteps cashSteps) {
+            IndustryOrderSourceMapper industrySources, PriceQuoteMapper quotes, PriceQuoteLineMapper quoteLines,
+            ObjectMapper json, CashSteps cashSteps) {
         this.subOrders = subOrders;
         this.orders = orders;
         this.items = items;
         this.industrySources = industrySources;
+        this.quotes = quotes;
         this.quoteLines = quoteLines;
         this.json = json;
         this.cashSteps = cashSteps;
@@ -123,23 +130,39 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
                     Map.of("missing", missing.stream().map(InvoiceReadinessPolicy.Missing::asMap).toList()));
         }
         var taxTypes = frozenData ? Map.<Long, String>of() : taxTypesByItem(binding);
+        long freight = value(sub.getFreightAmount()), discount = value(sub.getDiscountAmount()),
+                points = value(sub.getPointsDeductMinor()), weigh = value(sub.getWeighAdjustMinor());
+        long step = cashSteps.of(saleCurrency);
+        long[] amounts = rows.stream().mapToLong(OrdItem::getAmount).toArray();
+        long tail = Arrays.stream(amounts).sum() % step;
+        boolean wholeLines = weigh == 0 && tail <= discount && Arrays.stream(amounts).anyMatch(a -> a % step != 0)
+                && value(sub.getPayAmount()) % step == 0 && freight % step == 0 && points % step == 0;
+        if (wholeLines) {
+            amounts = wholeAmounts(amounts, step);
+            discount -= tail;
+        }
+        var fees = feeLines(scope, binding, value(sub.getFeeMinor()));
+        var feeByItem = fees.isEmpty() ? Map.<Long, Long>of() : feeByItem(binding);
         var lines = new ArrayList<Line>();
         var weightByType = new LinkedHashMap<String, Long>();
         var deductedByType = new LinkedHashMap<String, Long>();
-        for (var item : rows) {
+        for (int i = 0; i < amounts.length; i++) {
+            var item = rows.get(i);
+            long amount = amounts[i];
             BigDecimal quantity = item.getSaleQuantity() != null ? item.getSaleQuantity()
                     : BigDecimal.valueOf(item.getQty());
             String type = frozenData ? lineType(item.getTaxClass()) : taxTypes.getOrDefault(item.getId(), Line.TAXABLE);
             String name = frozenData ? item.getInvoiceName() : item.getTitle();
-            weightByType.merge(type, Math.max(0L, item.getAmount()), Math::addExact);
-            deductedByType.merge(type, item.getAmount() - value(item.getPaidShareMinor()), Math::addExact);
+            weightByType.merge(type, Math.max(0L, amount), Math::addExact);
+            // 行实付里含摊到这一行的费用；费用另有自己的行，这里只看商品减了多少
+            deductedByType.merge(type, amount - value(item.getPaidShareMinor())
+                    + feeByItem.getOrDefault(item.getId(), 0L), Math::addExact);
             lines.add(new Line(String.valueOf(item.getId()), name, quantity, item.getQuantityUnit(),
-                    item.getPrice(), item.getAmount(), type));
+                    amount == item.getAmount() ? item.getPrice() : BigDecimal.valueOf(amount)
+                            .divide(quantity, 0, RoundingMode.HALF_UP).longValue(), amount, type));
         }
-        long freight = value(sub.getFreightAmount()), discount = value(sub.getDiscountAmount()),
-                points = value(sub.getPointsDeductMinor()), weigh = value(sub.getWeighAdjustMinor());
+        lines.addAll(fees);
         if (freight > 0) lines.add(new Line("FREIGHT", "運費", BigDecimal.ONE, null, freight, freight, Line.TAXABLE));
-        long step = cashSteps.of(saleCurrency);
         boolean byLinePaid = weigh == 0 && deductedByType.values().stream().allMatch(d -> d >= 0)
                 && deductedByType.values().stream().reduce(0L, Math::addExact) == discount + points;
         var balance = byLinePaid ? toStep(deductedByType, step) : weightByType;
@@ -162,6 +185,69 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
                 .map(s -> new BuyerSource(SOURCE_TYPE, s.getStoreOrderNo(), s.getEntityNo(), s.getStoreNo(),
                         PAID.contains(s.getStatus())))
                 .toList());
+    }
+
+    /**
+     * 标价带角分的商品（NT$30.50）在台湾开不出明细：发票只收整元。应收本来就是整元，这里只把每行收成整元，
+     * 合计里不足一元的那一点已经在优惠里抹掉了，从折扣行里等额拿走，开票总额仍等于实收。
+     */
+    private static long[] wholeAmounts(long[] amounts, long step) {
+        long[] units = LineShares.allocate(Arrays.stream(amounts).sum() / step, amounts, 1);
+        return Arrays.stream(units).map(u -> u * step).toArray();
+    }
+
+    /**
+     * 应收里的服务费、包装费等各开一行，课税别取费用规则冻结在报价里的那个（TDD-试算与报价统一 §3.5）。
+     * 报价里没有费用明细的（渠道单的平台收费）不猜，仍因明细对不上实付而不开。
+     */
+    private List<Line> feeLines(Scope scope, OrdIndustryOrderSource binding, long fee) {
+        if (fee == 0 || binding == null || binding.getQuoteNo() == null) return List.of();
+        var quote = quotes.selectOne(new QueryWrapper<OrdPriceQuote>().eq("tenant_no", scope.tenantNo())
+                .eq("quote_no", binding.getQuoteNo()));
+        if (quote == null || quote.getResultSnapshot() == null) return List.of();
+        var node = json.readTree(quote.getResultSnapshot()).get("feePlan");
+        if (node == null || node.isNull()) return List.of();
+        var amounts = new TreeMap<PricingFeeFacts.Kind, Map<String, Long>>();
+        for (var resolved : json.treeToValue(node, PricingFeeFacts.Plan.class).fees()) {
+            for (var entry : resolved.entries()) {
+                amounts.computeIfAbsent(resolved.source().kind(), k -> new TreeMap<>())
+                        .merge(lineType(entry.taxClass().name()), entry.amountMinor(), Math::addExact);
+            }
+        }
+        var lines = new ArrayList<Line>();
+        amounts.forEach((kind, byType) -> byType.forEach((type, amount) -> {
+            if (amount > 0) lines.add(new Line("FEE:" + kind + ":" + type, feeName(kind), BigDecimal.ONE, null,
+                    amount, amount, type));
+        }));
+        if (lines.stream().mapToLong(Line::amountMinor).sum() != fee) throw notReady();
+        return lines;
+    }
+
+    private static String feeName(PricingFeeFacts.Kind kind) {
+        return switch (kind) {
+            case TEA -> "茶位費";
+            case HOTPOT -> "鍋底費";
+            case PACKAGING -> "包裝費";
+            case SERVICE -> "服務費";
+            case MINIMUM -> "最低消費差額";
+        };
+    }
+
+    /** 订单行 id → 报价摊到这一行的费用 */
+    private Map<Long, Long> feeByItem(OrdIndustryOrderSource binding) {
+        var byLine = new HashMap<List<String>, Long>();
+        for (var q : quoteLines.selectList(new QueryWrapper<OrdPriceQuoteLine>()
+                .eq("quote_no", binding.getQuoteNo()))) {
+            byLine.merge(Arrays.asList(q.getSourceLineNo(), blankToNull(q.getComponentRef())),
+                    value(q.getFeeMinor()), Math::addExact);
+        }
+        var out = new HashMap<Long, Long>();
+        for (var a : json.readTree(binding.getAllocationsJson()).path("allocations")) {
+            out.merge(a.path("orderItemId").asLong(), byLine.getOrDefault(Arrays.asList(
+                    a.path("sourceLineNo").asText(), blankToNull(a.path("componentRef").asString(null))), 0L),
+                    Math::addExact);
+        }
+        return out;
     }
 
     /** 订单行 id → 课税别：经行业绑定里的分摊（订单行 ↔ 报价源行）取报价行的冻结税类。 */
