@@ -17,6 +17,7 @@ import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.support.TableRecords;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 
+import org.h2.util.DateTimeUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,10 +51,14 @@ class TableRecordsTest extends FoodWriteGuardFixture {
     @BeforeEach void outsideUtc() {
         machine = TimeZone.getDefault();
         TimeZone.setDefault(TimeZone.getTimeZone(HERE));
+        // H2 把时区缓存在进程里，不清会带到后面的测试类
+        DateTimeUtils.resetCalendar();
     }
 
     @AfterEach void restore() {
         TimeZone.setDefault(machine);
+        // H2 把时区缓存在进程里，不清会带到后面的测试类
+        DateTimeUtils.resetCalendar();
     }
 
     private record Context(TableRecords records, JdbcTemplate sql) {

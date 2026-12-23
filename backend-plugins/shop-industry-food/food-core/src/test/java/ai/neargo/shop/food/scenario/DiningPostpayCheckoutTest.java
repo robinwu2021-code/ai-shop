@@ -83,6 +83,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.h2.util.DateTimeUtils;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mybatis.spring.SqlSessionTemplate;
@@ -912,6 +913,8 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     @Test void aDiscountIsLoggedAtTheLocalTimeOtherCheckActionsUse() {
         var zone = TimeZone.getDefault();
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Taipei"));
+        // H2 把时区缓存在进程里，不清会带到后面的测试类
+        DateTimeUtils.resetCalendar();
         try {
             run(c -> {
                 discounts(c);
@@ -926,6 +929,8 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             });
         } finally {
             TimeZone.setDefault(zone);
+            // H2 把时区缓存在进程里，不清会带到后面的测试类
+            DateTimeUtils.resetCalendar();
         }
     }
 
