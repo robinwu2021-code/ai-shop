@@ -8,22 +8,27 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.StoreOrderValues.Admission;
+import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.support.DerivedNumbers;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
- * 付清后每一份东西交付了没有（TDD-付清后按商品种类交接 §2.2、§2.3）：待交付单元 {@code ord_fulfillment_unit} 只由这里写。
+ * 付清后每一份东西交付了没有（TDD-付清后按商品种类交接 §2.2、§2.3）：待交付单元 {@code ord_fulfillment_unit}
+ * 由这里登记和作废；认领以后做到哪一步由 {@code SoldServicePortImpl} 写。
  *
  * <p>按订单现状对齐，不按事件增减：该做多少份就有多少份，重复调用不会多出来。编号由订单行算出，唯一键兜底。
  *
@@ -63,6 +68,59 @@ public class OrderLineDelivery {
         return DataScopeContext.executeWithoutScope(() -> align(order));
     }
 
+    /**
+     * 一行服务眼下的样子。
+     *
+     * @param due    一共要做几份，退掉的不算
+     * @param shares 登记过的每一份，按第几份排
+     */
+    public record ServiceLine(OrdItem item, int due, List<Share> shares) {
+        /** 还没人动、可以认领或核销的 */
+        public Stream<OrdFulfillmentUnit> open() {
+            return shares.stream().filter(s -> s.state() == DeliveryUnitState.PENDING).map(Share::unit);
+        }
+    }
+
+    /** @param state 眼下算什么，可能和单元上记的不一样，见 {@link #services} */
+    public record Share(OrdFulfillmentUnit unit, DeliveryUnitState state) {
+    }
+
+    /**
+     * 登记过的服务各做到哪一步，按门店订单号分；没登记过的订单（老单、行业的单、含实物的线上单）不在结果里。只读。
+     *
+     * <p>登记以后订单又变了、单元没跟着改的，按订单现状折算：退掉的份数算 {@code VOIDED}，与 {@link #sync} 会作废的是同几份；
+     * 线上单整单核销、确认送达时不写单元，订单已完成就算 {@code DONE}。柜台单付清即已完成，不能这样推。
+     */
+    public Map<String, List<ServiceLine>> services(Collection<OrdSubOrder> orders) {
+        if (orders.isEmpty()) {
+            return Map.of();
+        }
+        return DataScopeContext.executeWithoutScope(() -> {
+            Map<String, OrdSubOrder> byNo = orders.stream()
+                    .collect(Collectors.toMap(OrdSubOrder::getStoreOrderNo, Function.identity()));
+            List<OrdItem> lines = items.selectList(Wrappers.<OrdItem>lambdaQuery()
+                    .in(OrdItem::getStoreOrderNo, byNo.keySet()).eq(OrdItem::getCategoryType, GoodsTypes.SERVICE)
+                    .isNotNull(OrdItem::getLineNo).orderByAsc(OrdItem::getId));
+            if (lines.isEmpty()) {
+                return Map.of();
+            }
+            var registered = units(orders.iterator().next().getTenantNo(), lines);
+            return lines.stream().filter(l -> registered.containsKey(l.getLineNo())).collect(Collectors.groupingBy(
+                    OrdItem::getStoreOrderNo, Collectors.mapping(l -> now(byNo.get(l.getStoreOrderNo()), l,
+                            registered.get(l.getLineNo())), Collectors.toList())));
+        });
+    }
+
+    private static ServiceLine now(OrdSubOrder order, OrdItem line, List<OrdFulfillmentUnit> units) {
+        int due = due(order, line);
+        var surplus = surplus(units, due);
+        boolean finished = OrdSubOrder.COMPLETED.equals(order.getStatus())
+                && !Admission.STORE_SALE.equals(order.getAdmissionKind());
+        return new ServiceLine(line, due, units.stream().sorted(Comparator.comparing(OrdFulfillmentUnit::getUnitOrdinal))
+                .map(u -> new Share(u, surplus.contains(u) ? DeliveryUnitState.VOIDED
+                        : finished && !state(u).settled() ? DeliveryUnitState.DONE : state(u))).toList());
+    }
+
     private Result align(OrdSubOrder order) {
         List<OrdItem> lines = items.selectList(Wrappers.<OrdItem>lambdaQuery()
                 .eq(OrdItem::getStoreOrderNo, order.getStoreOrderNo()).orderByAsc(OrdItem::getId));
@@ -76,25 +134,51 @@ public class OrderLineDelivery {
             return NOTHING;
         }
         tracked.forEach(line -> number(order, line));
-        Map<String, List<OrdFulfillmentUnit>> existing = units.selectList(Wrappers.<OrdFulfillmentUnit>lambdaQuery()
-                        .eq(OrdFulfillmentUnit::getTenantNo, order.getTenantNo())
-                        .in(OrdFulfillmentUnit::getSourceLineNo, tracked.stream().map(OrdItem::getLineNo).toList()))
-                .stream().collect(Collectors.groupingBy(OrdFulfillmentUnit::getSourceLineNo));
-        boolean closed = CLOSED.contains(order.getStatus());
+        var existing = units(order.getTenantNo(), tracked);
         boolean pending = false;
         for (OrdItem line : tracked) {
-            int due = closed ? 0 : line.getQty() - Objects.requireNonNullElse(line.getRefundedQty(), 0);
-            var left = align(order, line, due, existing.getOrDefault(line.getLineNo(), List.of()));
+            var left = align(order, line, due(order, line), existing.getOrDefault(line.getLineNo(), List.of()));
             pending |= service(line) && left.stream().anyMatch(u -> !state(u).settled());
         }
         return new Result(pending);
     }
 
+    /** 表上没有按订单号的索引，按行号找，走唯一键 */
+    private Map<String, List<OrdFulfillmentUnit>> units(String tenantNo, List<OrdItem> lines) {
+        return units.selectList(Wrappers.<OrdFulfillmentUnit>lambdaQuery().eq(OrdFulfillmentUnit::getTenantNo, tenantNo)
+                        .in(OrdFulfillmentUnit::getSourceLineNo, lines.stream().map(OrdItem::getLineNo).toList()))
+                .stream().collect(Collectors.groupingBy(OrdFulfillmentUnit::getSourceLineNo));
+    }
+
+    /** 这一行该做几份 */
+    private static int due(OrdSubOrder order, OrdItem line) {
+        return CLOSED.contains(order.getStatus()) ? 0
+                : line.getQty() - Objects.requireNonNullElse(line.getRefundedQty(), 0);
+    }
+
+    private static int live(List<OrdFulfillmentUnit> units) {
+        return units.stream().filter(u -> state(u) != DeliveryUnitState.VOIDED).mapToInt(OrdFulfillmentUnit::getQuantity).sum();
+    }
+
+    /** 比该做的多出来的几份：从最后一份往前数，只算没人动过的 */
+    private static List<OrdFulfillmentUnit> surplus(List<OrdFulfillmentUnit> units, int due) {
+        int live = live(units);
+        var extra = new ArrayList<OrdFulfillmentUnit>();
+        for (var unit : units.stream().sorted(Comparator.comparing(OrdFulfillmentUnit::getUnitOrdinal).reversed())
+                .filter(u -> state(u) == DeliveryUnitState.PENDING).toList()) {
+            if (live - unit.getQuantity() < due) {
+                break;
+            }
+            live -= unit.getQuantity();
+            extra.add(unit);
+        }
+        return extra;
+    }
+
     /** 对齐一行，返回对齐以后这一行的单元 */
     private List<OrdFulfillmentUnit> align(OrdSubOrder order, OrdItem line, int due, List<OrdFulfillmentUnit> existing) {
         var now = new ArrayList<>(existing);
-        int live = existing.stream().filter(u -> state(u) != DeliveryUnitState.VOIDED)
-                .mapToInt(OrdFulfillmentUnit::getQuantity).sum();
+        int live = live(existing);
         int next = existing.stream().mapToInt(OrdFulfillmentUnit::getUnitOrdinal).max().orElse(0) + 1;
         if (goods(line)) {
             // 柜台的货当场拿走，一行一条
@@ -107,14 +191,7 @@ public class OrderLineDelivery {
             // 一份一条，才能分次核销、分给不同的工单
             now.add(add(order, line, next++, 1, DeliveryUnitState.PENDING));
         }
-        for (var unit : existing.stream().sorted(Comparator.comparing(OrdFulfillmentUnit::getUnitOrdinal).reversed())
-                .filter(u -> state(u) == DeliveryUnitState.PENDING).toList()) {
-            if (live - unit.getQuantity() < due) {
-                break;
-            }
-            live -= unit.getQuantity();
-            cancel(unit);
-        }
+        surplus(existing, due).forEach(this::cancel);
         return now;
     }
 
@@ -135,7 +212,8 @@ public class OrderLineDelivery {
         unit.setUnitNo(DerivedNumbers.deliveryUnit(line.getLineNo(), ordinal));
         unit.setEntityNo(order.getEntityNo());
         unit.setStoreNo(order.getStoreNo());
-        unit.setCaller(order.getCaller());
+        // 老订单没写来源；任务号的唯一键含来源，空着就拦不住重复
+        unit.setCaller(Objects.requireNonNullElse(order.getCaller(), Caller.RETAIL));
         unit.setPayGroupNo(order.getPayGroupNo());
         unit.setStoreOrderNo(order.getStoreOrderNo());
         unit.setSourceLineNo(line.getLineNo());
