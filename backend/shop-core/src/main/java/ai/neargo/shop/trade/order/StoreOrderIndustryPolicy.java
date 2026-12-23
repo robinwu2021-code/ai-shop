@@ -54,7 +54,7 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
         return of(caller).map(StoreOrderIndustryPolicy::retailGoods).orElse(true);
     }
 
-    /** 这一行的库存归核心：建单锁、付清扣、取消与退款归还都按它。零售单是全部货号行，行业单只有实物行 */
+    /** 这一行的库存归核心：建单锁、付清扣、取消与退款归还、停售与限量拦不拦都按它。零售单是全部货号行，行业单只有实物行 */
     public static boolean coreStock(String caller, OrdItem line) {
         return OrdItem.LINE_SKU.equals(line.getLineKind())
                 && of(caller).map(p -> p.retailGoods() && GoodsTypes.physical(line.getCategoryType())).orElse(true);

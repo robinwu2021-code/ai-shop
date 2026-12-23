@@ -691,16 +691,17 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     }
 
     /**
-     * 登记这张单卖了什么：停售、限量不够的拒（TDD-限量与临时停售 §2.4）。离线单货已经拿走、按门店现价的行业单服务可能
-     * 已经做完，只计数不拦；行业自己报价的点单时已经判过，不再计一遍。
+     * 登记这张单卖了什么：停售、限量不够的拒（TDD-限量与临时停售 §2.4）。离线单货已经拿走，整张只计数；按门店现价的行业单
+     * 按行分：随单卖的实物还没交出去，照拦，服务可能已经做完，只计数。行业自己报价的点单时已经判过，不再计一遍。
      */
     private void registerSale(Scope scope, CreateCmd cmd, String subOrderNo, List<OrdItem> lines) {
         var policy = policy(cmd);
         if (saleRestrictions == null || policy != null && !policy.storePrice()) return;
         var offline = cmd.source().offline();
         saleRestrictions.sell(new SaleRestrictionPort.Sale(scope.entityNo(), scope.storeNo(), subOrderNo,
-                offline == null ? java.time.Instant.now() : offline.orderedAt(), offline == null && policy == null,
-                lines.stream().map(l -> new SaleRestrictionPort.Line(l.getSkuNo(), l.getTitle(), l.getQty())).toList()));
+                offline == null ? java.time.Instant.now() : offline.orderedAt(),
+                lines.stream().map(l -> new SaleRestrictionPort.Line(l.getSkuNo(), l.getTitle(), l.getQty(),
+                        offline == null && StoreOrderIndustryPolicy.coreStock(cmd.source().caller(), l))).toList()));
     }
 
     /**

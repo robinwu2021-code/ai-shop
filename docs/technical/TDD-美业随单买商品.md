@@ -15,7 +15,7 @@
 |---|---|---|
 | AC1 | 服务单上能加商品、改数量、撤掉；没出账、出过账没付都可以 | `WorkOrderItemService#updateGoods`，`bty_work_order.goods` |
 | AC2 | 商品和服务结成同一张零售门店订单，价格按门店现价 | `StoreSaleCheckout#createCommand`，`StoreGoodsQuotePort` |
-| AC3 | 结账时锁库存，付清扣掉，取消放回；不够就不出单，并说清是库存不足 | `StoreOrderIndustryPolicy#coreStock`，`StoreOrderServiceImpl#lockStock` |
+| AC3 | 结账时锁库存，付清扣掉，取消放回；不够就不出单，并说清是库存不足；临时停售、超过今日限量的同样不出单（[TDD-限量与临时停售](TDD-限量与临时停售.md) AC6a） | `StoreOrderIndustryPolicy#coreStock`，`StoreOrderServiceImpl#lockStock` |
 | AC4 | 出过账没付又加商品：旧单取消，下次结账是连商品一起的一张 | `WorkOrderItemServiceImpl#updateGoods` 先调 `reverseWorkOrder` |
 | AC5 | 付过之后又加商品：另出一张只有商品的单；服务都做完了也可以 | `ServiceSubmissionServiceImpl`、`StoreSaleCheckout#bindLocked` |
 | AC6 | 付清就算交付；关单不等交付，但还有没付的商品时不能关 | `ServiceTaskWorkflowServiceImpl#closeWorkOrder` |
@@ -54,6 +54,8 @@
 5. **送审自动带上所有未出账的商品**，请求不加字段。允许一项服务都不选，两样都没有才拒绝。
 6. **只有商品的单不看服务范围**：服务都做完（`FINISHED`）也能出。带服务的照旧要求工单还在进行。
 7. **库存归零售**：建单锁、付清扣、取消放回，与柜台收银同一套。不够时零售回 `STOCK_SHORT_ITEMS`，送审记 `REJECTED`，商品仍是未出账，店员减量或撤掉再结。加商品时不查库存，Pocket 选商品时显示现有数量。
+   **停售与限量同理**：商品行停售或卖满，零售回 `GOODS_SALE_PAUSED`、`GOODS_SALE_LIMIT_SHORT`，整张不建，送审记 `REJECTED`；撤掉或减量后服务照常结，不会卡住。服务行只计数、不拦，因为可能已经做完。
+   加商品时先看一眼停售：正停售的当场回 20038，什么都不改，单上没付的那张照样能收。限量不在这时判，因为没付的那张可能正占着；取消后占用随取消事件还回，事件没送到之前立刻重结可能误报超限，再按一次即可。
 8. **付清即交付**，当面拿走，不另记交付。
 9. **关单**：有 `UNBILLED` 或 `UNPAID` 的商品时回 10409 `GOODS_UNPAID`。
 10. **只买商品、没有服务单的**，用现有的零售收银，美业不开空工单。
@@ -69,7 +71,9 @@
 - `POST /biz/x/beauty/work-order/closures`：多一个 10409 明细 `GOODS_UNPAID`。
 - `POST /biz/store-orders/refunds/preview`：`lines[]` 多 `goodsType`（下单时抄下的商品种类），通用字段。
 - 库表：美业迁移 V6，`bty_work_order` 加可空列 `goods json`。旧数据为空，等于没有商品。
-- 权限码、词条、配置：无。
+- `POST /biz/x/beauty/work-order-goods/update`：停售的商品回 20038。
+- 送审的 `blockingReasons` 多 `GOODS_SALE_PAUSED`、`GOODS_SALE_LIMIT_SHORT`，登记在 `BeautyReasons.RETAIL`；ops-web 与 Pocket 补词条。H5 不用：顾客线上付的单里没有商品。
+- 权限码、配置：无。
 
 ### 模块设计
 
@@ -93,9 +97,9 @@
 
 ```java
 public interface StoreGoodsQuotePort {
-    /** 本店在售实物的现价；没有、下架、不是本店的回 NOT_FOUND，不是实物回 GOODS_KIND_NOT_SELLABLE */
+    /** 本店在售实物的现价；没有、下架、不是本店的回 NOT_FOUND，不是实物回 GOODS_KIND_NOT_SELLABLE；停售只告知、不拒 */
     Quote get(String entityNo, String storeNo, String skuNo);
-    record Quote(String skuNo, String goodsNo, long priceMinor) {}
+    record Quote(String skuNo, String goodsNo, String title, long priceMinor, boolean salePaused) {}
 }
 ```
 
@@ -109,7 +113,7 @@ public interface StoreGoodsQuotePort {
 |---|---|
 | AC1 | `changingUnpaidGoodsCancelsTheOrderFirst`；`WorkOrderGoodsTest`；`BeautyNoIdPathTest`；Pocket `goodsAreSetByQuantity`、`productQuantityChangesAndDropsPendingCharge` |
 | AC2 | `goodsAreBilledTogetherWithServices`；`StoreGoodsQuotePortImplTest` |
-| AC3 | `outOfStockLeavesTheGoodsOnTheWorkOrder`；宿主 ◌ `IndustryServiceOrderMysqlTest#goodsSoldWithServicesLockDeductAndRestoreStock`、`StoreOrderServiceImplIndustryCallerTest`；Pocket `goodsRefusalsTellTheCashierWhatToDo` |
+| AC3 | `outOfStockLeavesTheGoodsOnTheWorkOrder`、`pausedOrSoldUpGoodsAreRefusedWithoutBlockingTheServices`；宿主 ◌ `IndustryServiceOrderMysqlTest#goodsSoldWithServicesLockDeductAndRestoreStock`、`StoreOrderServiceImplIndustryCallerTest`；Pocket `goodsRefusalsTellTheCashierWhatToDo` |
 | AC4 | `changingUnpaidGoodsCancelsTheOrderFirst` |
 | AC5 | `goodsAddedAfterServiceAreBilledAloneAndMustBePaidBeforeClosing`、`nothingToBillIsRefused`；Pocket `goodsAddedAfterServiceAreChargedAlone`、`billedGoodsReuseTheirStoreOrder` |
 | AC6 | `goodsAddedAfterServiceAreBilledAloneAndMustBePaidBeforeClosing` |
@@ -144,6 +148,8 @@ public interface StoreGoodsQuotePort {
 
 - 启用零售试算的门店，单里不能带商品。目前没有门店启用。
 - 美业独立部署时没有远程取价口子，和门店订单客户端一起补。现在是嵌入部署，不受影响。
+- 门店启用零售试算后，按来源建单那条路对每一行都拦停售与限量，服务也在内；启用前要改成与这里一样按行分。
+- 被拒时只说「有商品」停售或超限，不说是哪一件：送审只存一个码。
 - 顾客在 H5 预约、付款时不能带商品。
 - 谁推荐的商品没有记，做提成（F14）时再定。
 

@@ -14,6 +14,7 @@
 - AC4：Given 剩 1 件 When 两张单同时各买 1 件 Then 只有一张成功。
 - AC5：Given 一张占了限量的单没付款就取消或超时关闭 Then 占用还回去，重复的取消事件不重复还。
 - AC6：Given 离线卖出的单晚到 When 商品此刻停售或限量已满 Then 照收，按成交时刻那天的限量计数，可以超过总量。
+- AC6a：Given 服务单里既有服务又有随单买的商品 When 商品停售或限量不够 Then 整张不建，回 20038、20039；停售、卖满的是服务时照收，只计数。
 - AC7：Given 设了限量 When 改数量 Then 已卖的保留；改到低于已卖时剩余显示 0，不报错。
 - AC8：Given 建单事务回滚 Then 限量计数与占用一起回滚。
 - AC9：商家商品列表、商品详情、按码找商品的 SKU 上带「停售中」与「限量剩几件」。
@@ -29,7 +30,8 @@
 | AC2 | 到期自动失效 | 读的时候按时刻判：`starts_at <= 时刻 < expires_at` |
 | AC4、AC8 | 不超卖、同进退 | `SaleRestrictionBook#sell`：带条件的 UPDATE，加入下单事务 |
 | AC5 | 没付款就还 | `SaleRestrictionOrderConsumer` 消费 `STORE_ORDER_CANCELLED` |
-| AC6 | 离线晚到 | `Sale.enforce=false`、`Sale.soldAt=成交时刻` |
+| AC6 | 离线晚到 | 每行 `Line.enforce=false`、`Sale.soldAt=成交时刻` |
+| AC6a | 同一张单按行分 | `StoreOrderServiceImpl#registerSale` 按 `StoreOrderIndustryPolicy#coreStock` 定每行的 `Line.enforce` |
 | AC7 | 改数量 | `POST /biz/sale-restriction/limit/update` |
 | AC9 | 读端带出来 | `GoodsVO.SkuVO`、`SkuCodeLookupPort.Item` 只加字段 |
 | AC10 | 至多一条 | V16：`prd_sales_quota.active_key` 与唯一键 |
@@ -113,7 +115,7 @@ D05 说「表在、宿主没人用」是准的。它没写到的是：餐饮在�
 
 | 方法 | 做什么 |
 |---|---|
-| `sell(Sale)` | 登记一张门店订单卖了什么。`enforce` 为真时先判停售、再扣限量，不够就拒；为假时只计数 |
+| `sell(Sale)` | 登记一张门店订单卖了什么。每行带 `enforce`：为真先判停售、再扣限量，不够就整张拒；为假只计数 |
 | `requireSellable(storeNo, lines)` | 只读检查，不扣 |
 | `release(storeOrderNo)` | 把这张单占的还回去；重复调用不重复还 |
 | `states(storeNo, skuNos)` | 此刻的停售与剩余，给读端 |
@@ -129,7 +131,8 @@ D05 说「表在、宿主没人用」是准的。它没写到的是：餐饮在�
 | 线上 | `OrderServiceImpl#doCreate`，锁库存之前，每张门店订单一次 | 拦 |
 | 柜台、挂单转单 | `StoreOrderServiceImpl#insert`，锁库存之前 | 拦 |
 | 离线补传 | 同上 | 只计，按成交时刻 |
-| 行业结帐，按门店现价 | 同上 | 只计：服务可能已经做完，不能因为停售收不了钱 |
+| 行业结帐，按门店现价：服务行 | 同上 | 只计：服务可能已经做完，不能因为停售收不了钱 |
+| 行业结帐，按门店现价：随单买的实物行 | 同上 | 拦：东西还没交出去。哪些行是实物看 `StoreOrderIndustryPolicy#coreStock`，与锁库存同一个判断 |
 | 行业结帐，行业自己报价 | 同上 | 不判不计：点单时已经由行业判过 |
 | 行业按来源建单 | `IndustryOrderServiceImpl#persist` | 拦 |
 | 渠道接单 | `IndustryChannelOrderServiceImpl#prepare` 第一次准备时 | 只读检查，拒掉的不接 |
@@ -186,6 +189,7 @@ D05 说「表在、宿主没人用」是准的。它没写到的是：餐饮在�
 | 端 | 要改 |
 |---|---|
 | Pocket | 商品列表与扫码结果显示「停售中」「剩 N 件」；商品页加设停售、设限量；收 20038、20039 时在购物车标出那一件；离线卖不拦 |
+| Pocket 美业服务单 | 已做：加停售的商品当场提示（20038）；结账被拒时按 `GOODS_SALE_PAUSED`、`GOODS_SALE_LIMIT_SHORT` 提示撤掉或减量 |
 | H5 | 结账页收 20038、20039 时说清是哪件、剩几件。买家侧商品详情现在不带这两个字段，买家要到下单才知道，做买家商品页时一起加 |
 | 运营端 | 不需要；这是门店自己的事 |
 
@@ -258,6 +262,7 @@ WHERE status = 'ACTIVE' AND deleted = 0 GROUP BY 1, 2, 3, 4 HAVING COUNT(*) > 1;
 |---|---|---|
 | AC1–AC3、AC6、AC7 | `SaleRestrictionBookTest`、`SaleRestrictionServiceImplTest`、四条路径的单元测试类 | 见 §6 |
 | AC4、AC8、AC10 | `SaleRestrictionMysqlTest`（真 MySQL，十个连接并发）、`TradeSchemaMysqlTest`（空库与存量库结构一致） | 没跑，留到统一完整测试 |
+| AC6a | `SaleRestrictionBookTest#eachLineDecidesWhetherItCanStillBeRefused`、`StoreOrderServiceImplIndustryCallerTest#saleRestrictionsFollowWhoStillCanRefuse` | 见 §6 |
 | AC5 | `SaleRestrictionOrderConsumerTest`、`SaleRestrictionBookTest` | 见 §6 |
 | AC9 | `MerchantGoodsViewTest` | 见 §6 |
 
@@ -267,11 +272,11 @@ WHERE status = 'ACTIVE' AND deleted = 0 GROUP BY 1, 2, 3, 4 HAVING COUNT(*) > 1;
 
 | 测试类 | 结果 |
 |---|---|
-| `SaleRestrictionBookTest` | 10 个通过；真 SQL 跑在内存库（H2）上，不含并发 |
+| `SaleRestrictionBookTest` | 11 个通过；真 SQL 跑在内存库（H2）上，不含并发 |
 | `SaleRestrictionServiceImplTest` | 6 个通过 |
 | `SaleRestrictionOrderConsumerTest` | 1 个通过 |
 | `SaleRestrictionCallSiteTest` | 4 个通过；按源码核调用位置，不是跑出来的行为 |
-| `StoreOrderServiceImplIndustryCallerTest` | 9 个通过 |
+| `StoreOrderServiceImplIndustryCallerTest` | 10 个通过 |
 | `IndustryChannelGoodsKindTest` | 7 个通过 |
 | `MerchantGoodsViewTest` | 1 个通过 |
 | `BizEndpointPermTest` | 13 个通过 |

@@ -236,8 +236,8 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         var order = find(entity, store, workOrder);
         if (replayed(order, keyHash, requestHash)) return query.detail(order);
         AppointmentPersistence.require(order.getVersion() == request.expectedRevision() && order.billable());
-        // 卖不了的（下架、不是实物）现在就说，不等到结账；库存结账时才锁
-        if (request.quantity() > 0) prices.goods(entity, store, request.skuNo());
+        // 卖不了的（下架、不是实物、停售）现在就说，不等到结账；库存与限量结账时才判
+        if (request.quantity() > 0) prices.requireAddable(entity, store, request.skuNo());
         checkout.reverseWorkOrder(entity, store, workOrder, null, GOODS_CHANGED);
         db.industryTx(() -> {
             var locked = orders.selectScopedForUpdate(entity, store, workOrder);

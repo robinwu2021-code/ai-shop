@@ -132,6 +132,11 @@ class StoreOrderServiceImplIndustryCallerTest {
         return new StaticListableBeanFactory().getBeanProvider(type);
     }
 
+    private static SkuSnapshot cream() {
+        return new SkuSnapshot("SKU-CREAM", "G-CREAM", "E1", "修護霜", null, null, GoodsTypes.NORMAL, null, 30000, 10, true,
+                List.of(), null, null, null, null, null, "S1");
+    }
+
     private static SkuSnapshot service(String sku, long price) {
         return new SkuSnapshot(sku, "G-" + sku, "E1", "剪髮", null, null, "SERVICE", null, price, 0, true,
                 List.of(Fulfillments.STORE_VERIFY), null, null, null, null, null, "S1");
@@ -250,14 +255,13 @@ class StoreOrderServiceImplIndustryCallerTest {
         return sale.getValue();
     }
 
-    /** 停售与限量（TDD-限量与临时停售 §2.4）：柜台单拦；离线、按门店现价的行业单只计；行业自己报价的不再计 */
+    /** 停售与限量（TDD-限量与临时停售 §2.4）：柜台单拦；离线只计；按门店现价的行业单实物拦、服务只计；行业自己报价的不再计 */
     @Test
     void saleRestrictionsFollowWhoStillCanRefuse() {
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-A", tissue()));
         when(stock.lock(anyString(), anyList())).thenReturn(List.of());
         service.create(SCOPE, counter("K-1"));
         var sale = sold();
-        assertThat(sale.enforce()).isTrue();
         assertThat(List.of(sale.entityNo(), sale.storeNo(), sale.storeOrderNo()))
                 .containsExactly("E1", "S1", inserted.getStoreOrderNo());
         assertThat(sale.lines()).containsExactly(new SaleRestrictionPort.Line("SKU-A", "Test Tissue", 2));
@@ -269,15 +273,18 @@ class StoreOrderServiceImplIndustryCallerTest {
                 "TWD", 2500, null, false, null,
                 List.of(new StoreOrderService.OfflineLine("SKU-A", "Test Tissue", 1, 2500, 0, false, null))));
         sale = sold();
-        assertThat(sale.enforce()).as("货已经拿走").isFalse();
+        assertThat(sale.lines()).as("货已经拿走").containsExactly(new SaleRestrictionPort.Line("SKU-A", "Test Tissue", 1, false));
         assertThat(sale.soldAt()).as("按成交时刻").isEqualTo(then);
 
         inserted = null;
         insertedItems.clear();
         when(goods.bookingSnapshot("E1", "S1", "SKU-CUT")).thenReturn(service("SKU-CUT", 80000));
+        when(goods.bookingSnapshot("E1", "S1", "SKU-CREAM")).thenReturn(cream());
         service.create(SCOPE, industry("BTSU-9", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
-                line("BTSL-9", "SKU-CUT", 1, 80000)));
-        assertThat(sold().enforce()).as("服务可能已经做完").isFalse();
+                line("BTSL-9", "SKU-CUT", 1, 80000), line("BTGL-9", "SKU-CREAM", 2, 60000)));
+        assertThat(sold().lines()).as("服务可能已经做完，商品还没交出去").containsExactly(
+                new SaleRestrictionPort.Line("SKU-CUT", "剪髮", 1, false),
+                new SaleRestrictionPort.Line("SKU-CREAM", "修護霜", 2, true));
 
         inserted = null;
         insertedItems.clear();
@@ -347,8 +354,7 @@ class StoreOrderServiceImplIndustryCallerTest {
     @Test
     void goodsSoldWithServicesLockCoreStock() {
         when(goods.bookingSnapshot("E1", "S1", "SKU-CUT")).thenReturn(service("SKU-CUT", 80000));
-        when(goods.bookingSnapshot("E1", "S1", "SKU-CREAM")).thenReturn(new SkuSnapshot("SKU-CREAM", "G-CREAM", "E1",
-                "修護霜", null, null, GoodsTypes.NORMAL, null, 30000, 10, true, List.of(), null, null, null, null, null, "S1"));
+        when(goods.bookingSnapshot("E1", "S1", "SKU-CREAM")).thenReturn(cream());
         when(stock.lock(anyString(), anyList())).thenReturn(List.of());
         var view = service.create(SCOPE, industry("BTSU-G1", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
                 line("BTSL-1", "SKU-CUT", 1, 80000), line("BTGL-1", "SKU-CREAM", 2, 60000)));
