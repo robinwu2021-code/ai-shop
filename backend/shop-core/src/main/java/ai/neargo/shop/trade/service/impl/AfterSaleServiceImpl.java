@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
+import ai.neargo.shop.trade.order.aftersale.AfterSaleRefundCompletion;
 import ai.neargo.shop.trade.order.command.OrderActor;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
@@ -86,6 +87,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
     private final ai.neargo.shop.trade.order.refund.service.RefundObligationService refundObligations;
     private final PointsRefundResourceService pointsResources;
+    private final AfterSaleRefundCompletion completion;
 
     /** 不用 @Slf4j：下面 appendLog 里有局部变量叫 {@code log}（OrdStatusLog），会撞名。 */
     private static final org.slf4j.Logger LOG =
@@ -203,7 +205,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                                 ai.neargo.shop.trade.order.mapper.OrderPointsBindingMapper pointsBindings,
                                 @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager sourceTransactions,
                                 ai.neargo.shop.trade.order.refund.service.RefundObligationService refundObligations,
-                                PointsRefundResourceService pointsResources) {
+                                PointsRefundResourceService pointsResources,
+                                AfterSaleRefundCompletion completion) {
+        this.completion = completion;
         this.pointsResources=pointsResources;
         this.refundObligations=refundObligations;
         this.refundExecutions = refundExecutions;
@@ -1003,41 +1007,23 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
     }
 
-    /**
-     * 退款落终态（现金与积分两条分支的公共收尾）：售后单转 {@code REFUNDED}、子单转
-     * {@code REFUNDED}、整单退完退券退积分、留痕、发 {@code AfterSaleRefunded}。
-     *
-     * @param cashMinor 本次实际退回的**现金**（分）；积分形式为 0
-     */
     private ai.neargo.shop.trade.order.printing.BusinessPrintFactService printReceiptFacts;
     @org.springframework.beans.factory.annotation.Autowired
     public void setPrintReceiptFacts(ai.neargo.shop.trade.order.printing.BusinessPrintFactService facts) { printReceiptFacts=facts; }
 
+    /**
+     * 积分单退款收尾：公共部分在 {@link AfterSaleRefundCompletion}（与普通单同一处），这里只接积分单自己的退券与小票。
+     *
+     * @param cashMinor 本次实际退回的<b>现金</b>（分）；全由积分退的为 0
+     */
     private void settleRefundTerminal(OrdAfterSale as, String label, long cashMinor, boolean fullyRefunded,
             ai.neargo.shop.trade.order.refund.model.RefundPlan receiptPlan) {
-        // 落终态。**回补的标记与状态一起写** —— 分两次写的话，
-        // 中间挂掉会让重试再补一次，而多出来的那几件不会有任何地方报错
-        as.setRefundedAt(System.currentTimeMillis());
-        transit(as, cashMinor==0?AfterSaleEvent.BENEFITS_SETTLED:AfterSaleEvent.REFUND_SUCCEEDED, Actor.SYSTEM, null, label,
-                AfterSaleContext.builder().refundProof(new ai.neargo.shop.trade.order.machine.aftersale.RefundTerminalProof(
-                        true,cashMinor,cashMinor>0,true,false)).build());
-
-        /*
-         * **部分退款不改订单状态**（第 5 步）：只有账本说「全部退完」才经门迁到 REFUNDED（O10）。
-         * 此前任何一笔退款落定子单就 REFUNDED —— 退一件，买家看到「已退款」。
-         */
         OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
-        if (sub != null && fullyRefunded && canFullyRefund(sub)) {
-            statusWriter.order(sub, ai.neargo.shop.trade.order.machine.order.OrderEvent.FULLY_REFUNDED,
-                    Actor.SYSTEM, null, label, fullRefundContext());
-        }
+        completion.complete(as, sub, new AfterSaleRefundCompletion.Refunded(cashMinor, System.currentTimeMillis(),
+                fullyRefunded, sub != null && fullyRefunded && canFullyRefund(sub), label, label));
         if(!refundObligations.versioned("PRF-"+as.getAfterSaleNo())) returnBenefitsIfWholeOrderRefunded(sub);
         if (printReceiptFacts != null && sub != null && sub.getStoreNo()!=null && !sub.getStoreNo().isBlank())
             printReceiptFacts.recordPointsRefund(as,sub,receiptPlan,pointsRefundSource.inspect(as.getAfterSaleNo()));
-        eventBus.publish(new OrderEvents.AfterSaleRefunded(as.getAfterSaleNo(), as.getStoreOrderNo(),
-                as.getUserNo(), cashMinor, sub == null ? null : sub.getEntityNo(), sub == null ? null : sub.getStoreNo(),
-                fullyRefunded, sub == null ? null : sub.getCurrency(),
-                sub == null ? null : sub.getPayAmount(), sub == null ? null : sub.getPaidAt()));
     }
 
     /** Coupons return only after all children are refunded or cancelled; points use per-refund confirmation. */
