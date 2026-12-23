@@ -8,6 +8,7 @@ import ai.neargo.shop.spi.trade.FulfillmentQueryPort;
 import ai.neargo.shop.spi.trade.FulfillmentQueryPort.PickupOrder;
 import ai.neargo.shop.spi.user.PickupQueryPort;
 import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -31,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -96,11 +98,8 @@ public class PickupServiceImpl implements PickupService {
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public VerifyResultVO verify(String verifyCode, boolean onBehalf) {
         String operator = SecurityUtils.currentUserNo();
-        VerifyResultVO result = guardedVerify(verifyCode, operator);
-        // **失败也记日志**：「顾客说扫不了」这类纠纷，能查的只有失败记录，只记成功等于没记
-        log(verifyCode, result, operator,
+        return guardedVerify(verifyCode, operator,
                 onBehalf ? FulVerifyLog.TYPE_ON_BEHALF : FulVerifyLog.TYPE_SCAN);
-        return result;
     }
 
     @Override
@@ -115,8 +114,7 @@ public class PickupServiceImpl implements PickupService {
         List<VerifyResultVO> failed = new ArrayList<>();
         for (String code : verifyCodes == null ? List.<String>of() : verifyCodes) {
             // 与单个核销走同一道失败闸 —— 批量入口不能成为绕开它的那条路
-            VerifyResultVO r = guardedVerify(code, operator);
-            log(code, r, operator, FulVerifyLog.TYPE_BATCH);
+            VerifyResultVO r = guardedVerify(code, operator, FulVerifyLog.TYPE_BATCH);
             if (r.success()) {
                 success++;
             } else {
@@ -133,34 +131,56 @@ public class PickupServiceImpl implements PickupService {
      * <p><b>每次尝试都计数、成功才清零</b>，等价于「连续失败 N 次锁定」，而且锁在<b>查之前</b>：
      * 只在失败后才计数的话，锁定后那一次查询照样发生，猜中了照样核销成功 —— 锁的只是回包。
      */
-    private VerifyResultVO guardedVerify(String verifyCode, String operator) {
+    private VerifyResultVO guardedVerify(String verifyCode, String operator, String type) {
         String key = "pickup:verify:fail:" + operator;
         if (!limiter.tryAcquire(key, VERIFY_FAIL_RULE).allowed()) {
             throw BizException.of(ErrorCode.TOO_MANY_REQUESTS);
         }
-        VerifyResultVO r = doVerify(verifyCode);
+        /*
+         * **不归我核的码与不存在的码，回包一模一样**（同一个原因、不带子单号）。
+         *
+         * 此前非本点回 NOT_THIS_PICKUP 并带回子单号，本意是让店员把顾客支去对的点；
+         * 代价是核销台成了探测器：一个店员账号逐个试 6 位码，就能知道哪些码是活的、
+         * 对应哪张子单。顾客走错点这件事，顾客自己的订单页上写着自提点，
+         * 不需要由核销台替他说出来。与 {@code reportShortage} 里「不在本点就 404」同一个取舍。
+         */
+        Optional<PickupOrder> mine = orderPort.findByVerifyCode(verifyCode).filter(PickupServiceImpl::mayVerify);
+        VerifyResultVO r = mine.map(this::complete)
+                .orElseGet(() -> VerifyResultVO.fail(VerifyResultVO.NOT_FOUND));
         if (r.success()) {
             limiter.reset(key);
         }
+        // **失败也记日志**：「顾客说扫不了」这类纠纷，能查的只有失败记录，只记成功等于没记
+        log(verifyCode, r, operator, type, mine.filter(PickupServiceImpl::servedInStore).isPresent());
         return r;
     }
 
-    private VerifyResultVO doVerify(String verifyCode) {
-        var found = orderPort.findByVerifyCode(verifyCode);
-        BizContext ctx = BizContext.current();
-        if (found.isEmpty() || !ctx.pickupNos().contains(found.get().pickupNo())) {
-            /*
-             * **别的点的码与不存在的码，回包一模一样**（同一个原因、不带子单号）。
-             *
-             * 此前非本点回 NOT_THIS_PICKUP 并带回子单号，本意是让店员把顾客支去对的点；
-             * 代价是核销台成了探测器：一个店员账号逐个试 6 位码，就能知道哪些码是活的、
-             * 对应哪张子单。顾客走错点这件事，顾客自己的订单页上写着自提点，
-             * 不需要由核销台替他说出来。与 {@code reportShortage} 里「不在本点就 404」同一个取舍。
-             */
-            return VerifyResultVO.fail(VerifyResultVO.NOT_FOUND);
-        }
-        PickupOrder order = found.get();
+    /** 到店核销单：在门店里消费，没有自提点。 */
+    private static boolean servedInStore(PickupOrder order) {
+        return order.serviceStoreNo() != null;
+    }
 
+    /**
+     * 这张单归不归我核 —— 看东西在哪交付（TDD-服务单核销权限 §2）。
+     *
+     * <ul>
+     *   <li>到店核销单：在卖它的门店消费，要能管那家店、且<b>在那家店</b>有核销权限。
+     *       控制器只判得了当前门店，单子是哪家店的要查到单才知道，所以在这里再判一次。
+     *       买家给服务单带的自提点号没有校验过，不拿来授权</li>
+     *   <li>其他：货在自提点上，只认本账号的自提点。<b>不能并进门店规则</b> ——
+     *       社区自提点承接别家的货，按卖货门店判，卖家就能把没交出去的货核成已取货</li>
+     * </ul>
+     */
+    private static boolean mayVerify(PickupOrder order) {
+        BizContext ctx = BizContext.current();
+        if (servedInStore(order)) {
+            return ctx.hasStoreAccess(order.serviceStoreNo())
+                    && ctx.withStore(order.serviceStoreNo()).can(BizPerms.VERIFY);
+        }
+        return order.pickupNo() != null && ctx.pickupNos().contains(order.pickupNo());
+    }
+
+    private VerifyResultVO complete(PickupOrder order) {
         switch (order.status()) {
             case "COMPLETED" -> {
                 return VerifyResultVO.fail(VerifyResultVO.ALREADY_VERIFIED, order.subOrderNo());
@@ -189,7 +209,8 @@ public class PickupServiceImpl implements PickupService {
             }
         }
 
-        boolean ok = orderPort.complete(order.subOrderNo(), SecurityUtils.currentUserNo(), "已取货");
+        boolean ok = orderPort.complete(order.subOrderNo(), SecurityUtils.currentUserNo(),
+                servedInStore(order) ? "已核销" : "已取货");
         return ok ? VerifyResultVO.ok(order.subOrderNo())
                 : VerifyResultVO.fail(VerifyResultVO.ALREADY_VERIFIED, order.subOrderNo());
     }
@@ -379,10 +400,11 @@ public class PickupServiceImpl implements PickupService {
                         .toList());
     }
 
-    private void log(String verifyCode, VerifyResultVO result, String operator, String type) {
+    /** @param inStore 到店核销单：没有自提点，不能把操作人名下的点记成它的 */
+    private void log(String verifyCode, VerifyResultVO result, String operator, String type, boolean inStore) {
         FulVerifyLog entry = new FulVerifyLog();
         entry.setSubOrderNo(result.subOrderNo());
-        entry.setPickupNo(BizContext.current().pickupNos().stream().findFirst().orElse(""));
+        entry.setPickupNo(inStore ? "" : BizContext.current().pickupNos().stream().findFirst().orElse(""));
         entry.setVerifyCode(verifyCode);
         entry.setVerifyType(type);
         entry.setOperatorNo(operator);

@@ -4,14 +4,11 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
-import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.promotion.service.PeriodService;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +17,9 @@ import org.springframework.stereotype.Component;
  *
  * <p><b>截单归属不靠这个任务</b>：订单属于哪一期在下单那一刻就按 cutoff_at 定了。
  * 任务晚跑一分钟，只影响「状态什么时候从收单中变成已成」，不影响谁在哪一期。
+ *
+ * <p>只有任务体：排期、启停和租约由任务系统管，它调 {@code /internal/job/period-cutoff/run}。
+ * 取消会发起退款，两次调用撞在一起时靠幂等挡重复退款。
  */
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
 @Component
@@ -28,18 +28,9 @@ public class PeriodCutoffJob implements JobHandler {
     private static final Logger log = LoggerFactory.getLogger(PeriodCutoffJob.class);
 
     private final PeriodService periodService;
-    private final JobSupport jobs;
 
-    public PeriodCutoffJob(PeriodService periodService, JobSupport jobs) {
+    public PeriodCutoffJob(PeriodService periodService) {
         this.periodService = periodService;
-        this.jobs = jobs;
-    }
-
-    @Scheduled(cron = "${shop.job.period-cutoff.cron:30 * * * * *}")
-    // 取消会发起退款：两个实例同时扫同一批，幂等挡得住重复退款，但会白抢一遍行锁
-    @SchedulerLock(name = "period-cutoff", lockAtLeastFor = "PT30S", lockAtMostFor = "PT3M")
-    public void tick() {
-        jobs.run("period-cutoff", () -> run(null).detail());
     }
 
     @Override

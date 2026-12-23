@@ -105,6 +105,10 @@ ALTER TABLE mch_grant ADD CONSTRAINT IF NOT EXISTS ck_grant_kind CHECK ((grant_k
 ALTER TABLE sys_role ADD CONSTRAINT IF NOT EXISTS ck_sys_role_not_biz CHECK (end_code <> 'BIZ');
 ALTER TABLE sys_role_point ADD CONSTRAINT IF NOT EXISTS ck_sys_role_point_not_biz CHECK (end_code <> 'BIZ');
 
+-- 会员营销库 V3：到期提醒的进度（平台迁移里没有，只在 db/n_member）
+ALTER TABLE ent_instance ADD COLUMN IF NOT EXISTS expiry_reminded_days INT DEFAULT NULL;
+ALTER TABLE ent_instance ADD COLUMN IF NOT EXISTS expiry_remind_batch VARCHAR(32) DEFAULT NULL;
+
 -- B 端可勾的权限码登记为功能点（/biz/role-perms 的来源）；生产同一份在 deploy/ume/n-base-four-domains/05-seed-biz-roles.sql。
 INSERT INTO sys_function (function_code, name, end_code, icon, href, sort, enabled, tenant_no, created_at, updated_at)
 SELECT 'BIZ_ROLE_PERMS', 'B 端角色权限点', 'BIZ', NULL, NULL, 0, 1, 'MAIN', NOW(), NOW() FROM (SELECT 1 AS x) d
@@ -405,6 +409,49 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
     CONSTRAINT uk_otr_idem UNIQUE (tenant_no,store_no,idem_key),
     CONSTRAINT uk_otr_refund UNIQUE (tenant_no,refund_no)
 );
+CREATE TABLE IF NOT EXISTS ord_fulfillment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) DEFAULT NULL,
+    fulfillment_no varchar(32) DEFAULT NULL,
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
+    source_system varchar(32) DEFAULT NULL,
+    source_type varchar(32) DEFAULT NULL,
+    source_no varchar(32) DEFAULT NULL,
+    source_version bigint DEFAULT NULL,
+    actor_no varchar(64) DEFAULT NULL,
+    verify_code_hash char(64) DEFAULT NULL,
+    status varchar(10) DEFAULT NULL,
+    inventory_receipt_json longtext NULL,
+    error_code varchar(32) DEFAULT NULL,
+    fulfillment_kind varchar(32) DEFAULT NULL,
+    command_snapshot TEXT NULL,
+    external_fulfillment_ref varchar(128) DEFAULT NULL,
+    stage varchar(24) DEFAULT NULL,
+    rider_ref varchar(256) DEFAULT NULL,
+    express_company varchar(32) DEFAULT NULL,
+    express_no varchar(32) DEFAULT NULL,
+    pickup_no varchar(32) DEFAULT NULL,
+    pickup_name varchar(128) DEFAULT NULL,
+    pickup_address varchar(255) DEFAULT NULL,
+    pickup_time_slot varchar(32) DEFAULT NULL,
+    arrived_at datetime(3) DEFAULT NULL,
+    verify_type varchar(16) DEFAULT NULL,
+    verified_by varchar(32) DEFAULT NULL,
+    delivered_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    evidence_json TEXT NULL,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_fulfillment_industry_fulfillment_no UNIQUE (fulfillment_no)
+);
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS visit_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS payable_sealed_at bigint DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS replaces_pay_group_no varchar(32) DEFAULT NULL;
@@ -491,7 +538,8 @@ ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS currency varchar(8) D
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS amount_minor bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS quantity decimal(20,6) NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS result_json mediumtext NULL;
-ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS attempt_count int NOT NULL DEFAULT 0;
+-- 正式库是 int；H2 按它推断同一算式里毫秒参数的类型，int 会溢出
+ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS attempt_count bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS last_attempt_at bigint DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS finished_at bigint DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS deleted tinyint NOT NULL DEFAULT 0;
@@ -505,3 +553,659 @@ ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAI
 ALTER TABLE ord_store_order MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';
 ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL;
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL;
+-- 会员营销库 V2：自动打标签的沉睡天数
+ALTER TABLE mbr_tag ADD COLUMN IF NOT EXISTS auto_idle_days int DEFAULT NULL;
+-- 会员营销库 V5：品牌、门店范围并进会员表，同一人在同一范围一行；范围行没有主体号与来源
+UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL;
+ALTER TABLE mbr_member MODIFY COLUMN scope_no varchar(64) NOT NULL;
+ALTER TABLE mbr_member MODIFY COLUMN entity_no varchar(64) NULL;
+ALTER TABLE mbr_member MODIFY COLUMN source varchar(16) NULL;
+ALTER TABLE mbr_member DROP CONSTRAINT IF EXISTS uk_mbr_member_person;
+ALTER TABLE mbr_member ADD CONSTRAINT IF NOT EXISTS uk_mbr_member_scope_person UNIQUE (tenant_no, scope_type, scope_no, person_no);
+ALTER TABLE mbr_member ADD CONSTRAINT IF NOT EXISTS ck_mbr_member_scope CHECK ((scope_type = 'ENTITY' AND entity_no IS NOT NULL AND entity_no = scope_no) OR (scope_type <> 'ENTITY' AND entity_no IS NULL));
+-- 会员营销库 V8：平台补贴明细（平台迁移里没有，只在 db/n_member）
+CREATE TABLE IF NOT EXISTS pmt_platform_subsidy (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  entry_no varchar(64) NOT NULL,
+  entry_kind varchar(16) NOT NULL,
+  store_order_no varchar(64) NOT NULL,
+  pay_group_no varchar(64) DEFAULT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  source_type varchar(16) NOT NULL,
+  source_no varchar(32) NOT NULL DEFAULT '',
+  seq_no int NOT NULL,
+  title varchar(100) DEFAULT NULL,
+  refund_no varchar(64) DEFAULT NULL,
+  subsidy_amount bigint NOT NULL,
+  currency varchar(8) DEFAULT NULL,
+  occurred_at datetime(3) NOT NULL,
+  status varchar(10) NOT NULL,
+  sent_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_subsidy_entry UNIQUE (tenant_no, entry_no),
+  CONSTRAINT uk_subsidy_order_source UNIQUE (tenant_no, store_order_no, source_type, source_no, seq_no)
+);
+-- 会员营销库 V11：储值账本。schema-test.sql 里是支付侧的旧结构（没有代码再读写），换成新的
+DROP TABLE IF EXISTS sv_account;
+CREATE TABLE IF NOT EXISTS sv_account (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  account_no varchar(64) NOT NULL,
+  customer_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  currency varchar(8) NOT NULL,
+  status varchar(16) NOT NULL DEFAULT 'ACTIVE',
+  principal_amount bigint NOT NULL DEFAULT 0,
+  bonus_amount bigint NOT NULL DEFAULT 0,
+  held_principal_amount bigint NOT NULL DEFAULT 0,
+  held_bonus_amount bigint NOT NULL DEFAULT 0,
+  account_seq bigint NOT NULL DEFAULT 0,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_account UNIQUE (tenant_no, account_no),
+  CONSTRAINT uk_sv_account_owner UNIQUE (tenant_no, customer_no, entity_no, store_no, currency)
+);
+
+DROP TABLE IF EXISTS sv_lot;
+CREATE TABLE IF NOT EXISTS sv_lot (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  lot_no varchar(64) NOT NULL,
+  account_no varchar(64) NOT NULL,
+  recharge_no varchar(64) NOT NULL,
+  plan_no varchar(64) DEFAULT NULL,
+  origin_principal_amount bigint NOT NULL DEFAULT 0,
+  origin_bonus_amount bigint NOT NULL DEFAULT 0,
+  principal_amount bigint NOT NULL DEFAULT 0,
+  bonus_amount bigint NOT NULL DEFAULT 0,
+  held_principal_amount bigint NOT NULL DEFAULT 0,
+  held_bonus_amount bigint NOT NULL DEFAULT 0,
+  credited_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_lot UNIQUE (tenant_no, lot_no),
+  CONSTRAINT uk_sv_lot_recharge UNIQUE (tenant_no, recharge_no)
+);
+
+DROP TABLE IF EXISTS sv_recharge;
+CREATE TABLE IF NOT EXISTS sv_recharge (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  recharge_no varchar(64) NOT NULL,
+  request_id varchar(64) NOT NULL,
+  payload_hash char(64) NOT NULL,
+  plan_no varchar(64) NOT NULL,
+  plan_title varchar(100) NOT NULL,
+  customer_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  store_name varchar(100) DEFAULT NULL,
+  currency varchar(8) NOT NULL,
+  principal_amount bigint NOT NULL,
+  bonus_amount bigint NOT NULL,
+  status varchar(24) NOT NULL,
+  collection_method varchar(16) DEFAULT NULL,
+  actual_amount bigint DEFAULT NULL,
+  collection_note varchar(200) DEFAULT NULL,
+  collection_device_no varchar(64) DEFAULT NULL,
+  payment_record_no varchar(64) DEFAULT NULL,
+  operator_no varchar(64) DEFAULT NULL,
+  received_by varchar(64) DEFAULT NULL,
+  received_at datetime(3) DEFAULT NULL,
+  credited_at datetime(3) DEFAULT NULL,
+  cancelled_at datetime(3) DEFAULT NULL,
+  reversed_by varchar(64) DEFAULT NULL,
+  reversed_at datetime(3) DEFAULT NULL,
+  close_reason varchar(200) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_recharge UNIQUE (tenant_no, recharge_no),
+  CONSTRAINT uk_sv_recharge_request UNIQUE (tenant_no, entity_no, request_id)
+);
+
+DROP TABLE IF EXISTS sv_voucher;
+CREATE TABLE IF NOT EXISTS sv_voucher (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  voucher_no varchar(64) NOT NULL,
+  account_no varchar(64) NOT NULL,
+  account_seq bigint NOT NULL,
+  biz_type varchar(24) NOT NULL,
+  biz_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  order_no varchar(64) DEFAULT NULL,
+  origin_voucher_no varchar(64) DEFAULT NULL,
+  title varchar(100) DEFAULT NULL,
+  operator_no varchar(64) DEFAULT NULL,
+  currency varchar(8) NOT NULL,
+  principal_delta_amount bigint NOT NULL,
+  bonus_delta_amount bigint NOT NULL,
+  after_principal_amount bigint NOT NULL,
+  after_bonus_amount bigint NOT NULL,
+  occurred_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_voucher UNIQUE (tenant_no, voucher_no),
+  CONSTRAINT uk_sv_voucher_biz UNIQUE (tenant_no, biz_type, biz_no),
+  CONSTRAINT uk_sv_voucher_seq UNIQUE (tenant_no, account_no, account_seq),
+  CONSTRAINT uk_sv_voucher_origin UNIQUE (tenant_no, biz_type, origin_voucher_no)
+);
+
+DROP TABLE IF EXISTS sv_entry;
+CREATE TABLE IF NOT EXISTS sv_entry (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  voucher_no varchar(64) NOT NULL,
+  lot_no varchar(64) NOT NULL,
+  principal_delta_amount bigint NOT NULL,
+  bonus_delta_amount bigint NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_entry UNIQUE (tenant_no, voucher_no, lot_no)
+);
+
+DROP TABLE IF EXISTS sv_hold_allocation;
+CREATE TABLE IF NOT EXISTS sv_hold_allocation (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  operation_no varchar(64) NOT NULL,
+  lot_no varchar(64) NOT NULL,
+  principal_amount bigint NOT NULL,
+  bonus_amount bigint NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_hold_allocation UNIQUE (tenant_no, operation_no, lot_no)
+);
+-- 会员营销库 V12：储值付款金额（意图号唯一键旧结构里已有）
+ALTER TABLE ent_use_intent ADD COLUMN IF NOT EXISTS pay_amount bigint DEFAULT NULL;
+
+CREATE TABLE IF NOT EXISTS pmt_auto_coupon_rule (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  rule_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  trigger_type varchar(16) NOT NULL,
+  coupon_no varchar(32) NOT NULL,
+  idle_days int DEFAULT NULL,
+  total_limit int NOT NULL,
+  enabled tinyint NOT NULL DEFAULT 0,
+  scan_after_id bigint NOT NULL DEFAULT 0,
+  scanned_at datetime(3) DEFAULT NULL,
+  last_error varchar(64) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_auto_coupon_rule UNIQUE (tenant_no, rule_no),
+  CONSTRAINT uk_auto_coupon_type UNIQUE (tenant_no, entity_no, trigger_type)
+);
+
+-- 会员营销库 V9、V10 加的列。schema-test.sql 是生成的，不要写在那里
+ALTER TABLE ent_template ADD COLUMN IF NOT EXISTS sale_sku_no varchar(32) DEFAULT NULL;
+ALTER TABLE mbr_member ADD COLUMN IF NOT EXISTS birthday char(5) DEFAULT NULL;
+
+-- 额度与预留：schema-test.sql 里是旧结构（多了约束、少了次卡的列），这里按会员营销库 V1 重建
+DROP TABLE IF EXISTS pmt_quota;
+CREATE TABLE pmt_quota (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) DEFAULT NULL,
+  quota_no varchar(32) DEFAULT NULL,
+  target_type varchar(24) DEFAULT NULL,
+  target_no varchar(32) DEFAULT NULL,
+  activity_no varchar(32) DEFAULT NULL,
+  quota_dimension varchar(16) DEFAULT NULL,
+  user_no varchar(32) DEFAULT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  period_key varchar(32) DEFAULT NULL,
+  service_day date DEFAULT NULL,
+  currency varchar(8) DEFAULT NULL,
+  quota_limit bigint DEFAULT NULL,
+  quota_held bigint DEFAULT NULL,
+  quota_used bigint DEFAULT NULL,
+  budget_limit_minor bigint DEFAULT NULL,
+  budget_held_minor bigint DEFAULT NULL,
+  budget_used_minor bigint DEFAULT NULL,
+  outstanding_minor bigint DEFAULT NULL,
+  per_user_limit int DEFAULT NULL,
+  max_paid_minor bigint DEFAULT NULL,
+  max_bonus_minor bigint DEFAULT NULL,
+  max_bonus_bps int DEFAULT NULL,
+  require_review tinyint DEFAULT NULL,
+  enabled tinyint DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+DROP TABLE IF EXISTS pmt_reservation;
+CREATE TABLE pmt_reservation (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) DEFAULT NULL,
+  reservation_no varchar(32) DEFAULT NULL,
+  reservation_type varchar(16) DEFAULT NULL,
+  source_type varchar(24) DEFAULT NULL,
+  source_no varchar(32) DEFAULT NULL,
+  source_snapshot text NULL,
+  activity_no varchar(32) DEFAULT NULL,
+  version_no varchar(32) DEFAULT NULL,
+  template_no varchar(32) DEFAULT NULL,
+  template_version_no varchar(32) DEFAULT NULL,
+  tier_no varchar(32) DEFAULT NULL,
+  quota_no varchar(32) DEFAULT NULL,
+  user_no varchar(32) DEFAULT NULL,
+  entity_no varchar(32) DEFAULT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  currency varchar(8) DEFAULT NULL,
+  quota_units int DEFAULT NULL,
+  budget_minor bigint DEFAULT NULL,
+  status varchar(10) DEFAULT NULL,
+  permit_snapshot text NULL,
+  deadline datetime(3) DEFAULT NULL,
+  grant_no varchar(32) DEFAULT NULL,
+  pay_fact_no varchar(32) DEFAULT NULL,
+  source_decision_no varchar(32) DEFAULT NULL,
+  source_key char(64) NOT NULL,
+  payload_hash char(64) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT pmt_reservation__uk_reservation UNIQUE (tenant_no, reservation_no),
+  CONSTRAINT pmt_reservation__uk_reserve_source UNIQUE (tenant_no, reservation_type, source_key)
+);
+
+-- 会员营销库 V7：邀请奖改为首单付清满期限再发
+ALTER TABLE pmt_invite ADD COLUMN IF NOT EXISTS reward_on varchar(10) NOT NULL DEFAULT 'REGISTER';
+ALTER TABLE pmt_invite ADD COLUMN IF NOT EXISTS first_paid_order_no varchar(64) DEFAULT NULL;
+ALTER TABLE pmt_invite ADD COLUMN IF NOT EXISTS first_paid_at datetime(3) DEFAULT NULL;
+ALTER TABLE pmt_invite ADD COLUMN IF NOT EXISTS reward_retry_at datetime(3) DEFAULT NULL;
+
+-- 会员营销库里这些列可空或有默认值，schema-test.sql 的旧结构却要求必填，按 V1 放宽
+ALTER TABLE mkt_attribution ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mkt_attribution ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mkt_attribution_rule ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mkt_attribution_rule ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_setting ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE mbr_setting ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_setting ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_member ALTER COLUMN member_no DROP NOT NULL;
+ALTER TABLE mbr_member ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE mbr_member ALTER COLUMN person_no DROP NOT NULL;
+ALTER TABLE mbr_member ALTER COLUMN source DROP NOT NULL;
+ALTER TABLE mbr_member ALTER COLUMN joined_at DROP NOT NULL;
+ALTER TABLE mbr_member ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_member ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_member_source ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_member_source ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_tag ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_tag ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_member_tag ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_member_tag ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_segment ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_segment ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_activity ALTER COLUMN activity_no DROP NOT NULL;
+ALTER TABLE pmt_activity ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE pmt_activity ALTER COLUMN name DROP NOT NULL;
+ALTER TABLE pmt_activity ALTER COLUMN trigger_type DROP NOT NULL;
+ALTER TABLE pmt_activity ALTER COLUMN benefit_type DROP NOT NULL;
+ALTER TABLE pmt_activity ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_activity ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_reach_log ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE mbr_reach_log ALTER COLUMN member_no DROP NOT NULL;
+ALTER TABLE mbr_reach_log ALTER COLUMN scene DROP NOT NULL;
+ALTER TABLE mbr_reach_log ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_reach_log ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_enrollment ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_enrollment ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_reach_task ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_reach_task ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_activity_version ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE pmt_activity_version ALTER COLUMN version_no DROP NOT NULL;
+ALTER TABLE pmt_activity_version ALTER COLUMN activity_no DROP NOT NULL;
+ALTER TABLE pmt_activity_version ALTER COLUMN version_index DROP NOT NULL;
+ALTER TABLE pmt_activity_version ALTER COLUMN schema_version DROP NOT NULL;
+ALTER TABLE pmt_activity_version ALTER COLUMN rule_snapshot DROP NOT NULL;
+ALTER TABLE pmt_activity_version ALTER COLUMN published_by DROP NOT NULL;
+ALTER TABLE pmt_activity_version ALTER COLUMN published_at DROP NOT NULL;
+ALTER TABLE pmt_activity_version ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_activity_version ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_activity_version ALTER COLUMN created_by DROP NOT NULL;
+ALTER TABLE pmt_activity_version ALTER COLUMN updated_by DROP NOT NULL;
+ALTER TABLE pmt_activity_scope ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE pmt_activity_scope ALTER COLUMN version_no DROP NOT NULL;
+ALTER TABLE pmt_activity_scope ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_activity_scope ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_activity_scope ALTER COLUMN created_by DROP NOT NULL;
+ALTER TABLE pmt_activity_scope ALTER COLUMN updated_by DROP NOT NULL;
+ALTER TABLE pmt_command_dedup ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
+ALTER TABLE mbr_store_profile ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
+ALTER TABLE mbr_store_profile ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_store_profile ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_store_profile ALTER COLUMN created_by DROP NOT NULL;
+ALTER TABLE mbr_store_profile ALTER COLUMN updated_by DROP NOT NULL;
+ALTER TABLE sv_issuer ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE sv_issuer ALTER COLUMN issuer_no DROP NOT NULL;
+ALTER TABLE sv_issuer ALTER COLUMN scope_type DROP NOT NULL;
+ALTER TABLE sv_issuer ALTER COLUMN scope_no DROP NOT NULL;
+ALTER TABLE sv_issuer ALTER COLUMN name DROP NOT NULL;
+ALTER TABLE sv_issuer ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE sv_issuer ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE sv_issuer ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE sv_issuer ALTER COLUMN created_by DROP NOT NULL;
+ALTER TABLE sv_issuer ALTER COLUMN updated_by DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN access_no DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN issuer_no DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN store_no DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN operating_entity_no DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN source_binding_no DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN source_revision DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN can_issue DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN can_redeem DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN effective_from DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN created_by DROP NOT NULL;
+ALTER TABLE sv_issuer_store_access ALTER COLUMN updated_by DROP NOT NULL;
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN created_by DROP NOT NULL;
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN updated_by DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN management_no DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN brand_no DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN issuer_entity_no DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN title DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN currency DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN headquarters_bp DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN store_bp DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN created_by DROP NOT NULL;
+ALTER TABLE pmt_brand_cost_source ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
+ALTER TABLE pmt_brand_cost_source ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_level_rule ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN rule_no DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN version_no DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN scope_type DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN scope_no DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN basis DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN levels_json DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN benefits_json DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN downgrade_policy DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_level_rule ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mbr_level_rule ALTER COLUMN created_by DROP NOT NULL;
+ALTER TABLE mbr_level_rule ALTER COLUMN updated_by DROP NOT NULL;
+ALTER TABLE pmt_invite ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE pmt_invite ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_invite ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_group ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_group ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_group_member ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_group_member ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_template ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN template_no DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN version_no DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN kind DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN title DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN funder DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN currency DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN benefit_mode DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN validity_mode DROP NOT NULL;
+ALTER TABLE ent_template ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_template ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_issue_batch ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE ent_issue_batch ALTER COLUMN batch_no DROP NOT NULL;
+ALTER TABLE ent_issue_batch ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE ent_issue_batch ALTER COLUMN template_version_no DROP NOT NULL;
+ALTER TABLE ent_issue_batch ALTER COLUMN issue_mode DROP NOT NULL;
+ALTER TABLE ent_issue_batch ALTER COLUMN planned_count DROP NOT NULL;
+ALTER TABLE ent_issue_batch ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE ent_issue_batch ALTER COLUMN issued_at DROP NOT NULL;
+ALTER TABLE ent_issue_batch ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_issue_batch ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_grant ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN grant_no DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN grant_type DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN source_type DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN source_no DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN template_version_no DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN user_no DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN quantity DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE ent_grant ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_grant ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_instance ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE ent_instance ALTER COLUMN instance_no DROP NOT NULL;
+ALTER TABLE ent_instance ALTER COLUMN template_version_no DROP NOT NULL;
+ALTER TABLE ent_instance ALTER COLUMN grant_no DROP NOT NULL;
+ALTER TABLE ent_instance ALTER COLUMN unit_index DROP NOT NULL;
+ALTER TABLE ent_instance ALTER COLUMN user_no DROP NOT NULL;
+ALTER TABLE ent_instance ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE ent_instance ALTER COLUMN kind DROP NOT NULL;
+ALTER TABLE ent_instance ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE ent_instance ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_instance ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_ledger ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE ent_ledger ALTER COLUMN entry_no DROP NOT NULL;
+ALTER TABLE ent_ledger ALTER COLUMN instance_no DROP NOT NULL;
+ALTER TABLE ent_ledger ALTER COLUMN asset_seq DROP NOT NULL;
+ALTER TABLE ent_ledger ALTER COLUMN biz_type DROP NOT NULL;
+ALTER TABLE ent_ledger ALTER COLUMN biz_no DROP NOT NULL;
+ALTER TABLE ent_ledger ALTER COLUMN occurred_at DROP NOT NULL;
+ALTER TABLE ent_ledger ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_ledger ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_use_intent ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE ent_use_intent ALTER COLUMN operation_no DROP NOT NULL;
+ALTER TABLE ent_use_intent ALTER COLUMN intent_type DROP NOT NULL;
+ALTER TABLE ent_use_intent ALTER COLUMN source_type DROP NOT NULL;
+ALTER TABLE ent_use_intent ALTER COLUMN source_no DROP NOT NULL;
+ALTER TABLE ent_use_intent ALTER COLUMN user_no DROP NOT NULL;
+ALTER TABLE ent_use_intent ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE ent_use_intent ALTER COLUMN asset_kind DROP NOT NULL;
+ALTER TABLE ent_use_intent ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE ent_use_intent ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_use_intent ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_usage ALTER COLUMN tenant_no DROP NOT NULL;
+ALTER TABLE ent_usage ALTER COLUMN usage_no DROP NOT NULL;
+ALTER TABLE ent_usage ALTER COLUMN usage_type DROP NOT NULL;
+ALTER TABLE ent_usage ALTER COLUMN promo_type DROP NOT NULL;
+ALTER TABLE ent_usage ALTER COLUMN user_no DROP NOT NULL;
+ALTER TABLE ent_usage ALTER COLUMN entity_no DROP NOT NULL;
+ALTER TABLE ent_usage ALTER COLUMN status DROP NOT NULL;
+ALTER TABLE ent_usage ALTER COLUMN occurred_at DROP NOT NULL;
+ALTER TABLE ent_usage ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE ent_usage ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+
+-- 班次、钱箱、日结（n_trade V8）
+CREATE TABLE IF NOT EXISTS ord_cash_shift (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  shift_no varchar(32) NOT NULL,
+  day_no varchar(32) NOT NULL,
+  business_date date NOT NULL,
+  device_no varchar(64) NOT NULL,
+  device_shift_id varchar(64) NOT NULL,
+  cashier_no varchar(64) NOT NULL,
+  currency char(3) NOT NULL,
+  status varchar(10) NOT NULL,
+  opened_at datetime(3) NOT NULL,
+  closed_at datetime(3) DEFAULT NULL,
+  closed_by varchar(64) DEFAULT NULL,
+  close_count_no varchar(32) DEFAULT NULL,
+  cash_sale_amount bigint DEFAULT NULL,
+  cash_refund_amount bigint DEFAULT NULL,
+  open_cashier_key varchar(100) GENERATED ALWAYS AS (CASE WHEN status = 'OPEN' THEN CONCAT(store_no, '|', cashier_no) END),
+  open_device_key varchar(100) GENERATED ALWAYS AS (CASE WHEN status = 'OPEN' THEN CONCAT(store_no, '|', device_no) END),
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) NOT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT ord_cash_shift__uk_cash_shift_no UNIQUE (tenant_no, shift_no),
+  CONSTRAINT ord_cash_shift__uk_cash_shift_device_shift UNIQUE (tenant_no, store_no, device_no, device_shift_id),
+  CONSTRAINT ord_cash_shift__uk_cash_shift_open_cashier UNIQUE (tenant_no, open_cashier_key),
+  CONSTRAINT ord_cash_shift__uk_cash_shift_open_device UNIQUE (tenant_no, open_device_key)
+);
+CREATE TABLE IF NOT EXISTS ord_cash_entry (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  entry_no varchar(32) NOT NULL,
+  shift_no varchar(32) NOT NULL,
+  kind varchar(10) NOT NULL,
+  amount bigint NOT NULL,
+  currency char(3) NOT NULL,
+  reason_code varchar(24) DEFAULT NULL,
+  note varchar(100) DEFAULT NULL,
+  count_no varchar(32) DEFAULT NULL,
+  device_entry_id varchar(64) NOT NULL,
+  operator_no varchar(64) NOT NULL,
+  occurred_at datetime(3) NOT NULL,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) NOT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  CONSTRAINT ord_cash_entry__uk_cash_entry_no UNIQUE (tenant_no, entry_no),
+  CONSTRAINT ord_cash_entry__uk_cash_entry_device UNIQUE (tenant_no, shift_no, device_entry_id)
+);
+CREATE TABLE IF NOT EXISTS ord_cash_count (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  count_no varchar(32) NOT NULL,
+  shift_no varchar(32) NOT NULL,
+  purpose varchar(10) NOT NULL,
+  currency char(3) NOT NULL,
+  expected_amount bigint NOT NULL,
+  counted_amount bigint NOT NULL,
+  variance_amount bigint NOT NULL,
+  pieces text DEFAULT NULL,
+  reason varchar(100) DEFAULT NULL,
+  counted_by varchar(64) NOT NULL,
+  counted_at datetime(3) NOT NULL,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) NOT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  CONSTRAINT ord_cash_count__uk_cash_count_no UNIQUE (tenant_no, count_no)
+);
+CREATE TABLE IF NOT EXISTS ord_day_close (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  close_no varchar(32) NOT NULL,
+  day_no varchar(32) NOT NULL,
+  business_date date NOT NULL,
+  currency char(3) NOT NULL,
+  shift_count int NOT NULL,
+  opening_amount bigint NOT NULL,
+  cash_sale_amount bigint NOT NULL,
+  cash_refund_amount bigint NOT NULL,
+  pay_in_amount bigint NOT NULL,
+  pay_out_amount bigint NOT NULL,
+  expected_amount bigint NOT NULL,
+  counted_amount bigint NOT NULL,
+  variance_amount bigint NOT NULL,
+  late_cash_amount bigint NOT NULL,
+  unassigned_cash_amount bigint NOT NULL,
+  closed_by varchar(64) NOT NULL,
+  closed_at datetime(3) NOT NULL,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) NOT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  CONSTRAINT ord_day_close__uk_day_close_no UNIQUE (tenant_no, close_no),
+  CONSTRAINT ord_day_close__uk_day_close_day UNIQUE (tenant_no, day_no)
+);
+CREATE TABLE IF NOT EXISTS ord_business_day (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  day_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  business_date date NOT NULL,
+  policy_no varchar(32) NOT NULL,
+  starts_at datetime(3) NOT NULL,
+  ends_at datetime(3) NOT NULL,
+  status varchar(10) NOT NULL,
+  current_close_refs text NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT ord_business_day__uk_food_1 UNIQUE (day_no),
+  CONSTRAINT ord_business_day__uk_food_2 UNIQUE (store_no, business_date)
+);
+
+-- 收款只存 ord_payment（TDD-收款事实与异常收款统一 §3.3 第 3 步）。这三张旧表由旧主库迁移链带出来，代码不再读写，
+-- 测试库里也不留：谁再写回旧表，测试当场报表不存在。
+DROP TABLE IF EXISTS ord_offline_record_event;
+DROP TABLE IF EXISTS ord_offline_record;
+DROP TABLE IF EXISTS ord_store_collection;

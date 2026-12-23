@@ -1,0 +1,327 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "零售柜台服务端算价",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-零售柜台服务端算价.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。"
+  },
+  "paths": {
+    "/biz/store-order/quote/create": {
+      "post": {
+        "summary": "试算：只读，不占券、不扣活动额度、不锁库存",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientOrderNo": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "[A-Za-z0-9_.:-]{1,64}"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "[A-Z]{3}"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "SKU",
+                            "CUSTOM"
+                          ]
+                        },
+                        "skuNo": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "format": "int32",
+                          "minimum": 1,
+                          "maximum": 9999
+                        },
+                        "unitPriceMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 99999999999
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 256
+                        },
+                        "taxType": {
+                          "type": "string",
+                          "enum": [
+                            "TAXABLE",
+                            "ZERO_RATED",
+                            "EXEMPT"
+                          ]
+                        },
+                        "storeItemNo": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "quantity"
+                      ]
+                    },
+                    "maxItems": 200,
+                    "minItems": 1
+                  },
+                  "member": {
+                    "type": "object",
+                    "properties": {
+                      "memberNo": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "activity": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "AUTO",
+                          "EXPLICIT",
+                          "NONE"
+                        ]
+                      },
+                      "activityNos": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "maxItems": 20
+                      }
+                    }
+                  },
+                  "couponNos": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "maxItems": 1
+                  },
+                  "manual": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "AMOUNT",
+                          "PERCENT"
+                        ]
+                      },
+                      "amountMinor": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 1,
+                        "maximum": 99999999999
+                      },
+                      "payableRateBp": {
+                        "type": "integer",
+                        "format": "int32",
+                        "minimum": 0,
+                        "maximum": 9999
+                      },
+                      "reason": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  }
+                },
+                "required": [
+                  "clientOrderNo",
+                  "currency",
+                  "lines"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo}"
+          }
+        }
+      }
+    },
+    "/biz/store-order/quote/get": {
+      "get": {
+        "summary": "读本店的一张报价",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "quoteNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "[A-Za-z0-9]{1,32}"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo}"
+          }
+        }
+      }
+    },
+    "/biz/store-order/quote/confirm": {
+      "post": {
+        "summary": "确认报价并建单；同一报价重送返回原单",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "quoteNo": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "[A-Za-z0-9]{1,32}"
+                  },
+                  "confirmationDigest": {
+                    "type": "string",
+                    "pattern": "[0-9a-f]{64}"
+                  },
+                  "clientOrderNo": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "[A-Za-z0-9_.:-]{1,64}"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "SKU",
+                            "CUSTOM"
+                          ]
+                        },
+                        "skuNo": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "format": "int32",
+                          "minimum": 1,
+                          "maximum": 9999
+                        },
+                        "unitPriceMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 99999999999
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "quantity",
+                        "unitPriceMinor"
+                      ]
+                    },
+                    "maxItems": 200,
+                    "minItems": 1
+                  },
+                  "invoice": {
+                    "type": "object",
+                    "description": "与 POST /biz/store-orders 的 invoice 同形"
+                  },
+                  "replacesStoreOrderNo": {
+                    "type": "string",
+                    "pattern": "[A-Z0-9]{2,32}"
+                  },
+                  "remark": {
+                    "type": "string",
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "quoteNo",
+                  "confirmationDigest",
+                  "clientOrderNo",
+                  "lines"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "StoreSaleView{storeOrderNo,clientOrderNo,status,currency,totalMinor,paidMinor,refundedMinor,invoiceTiming,lines[],invoiceReadiness,refunds[],orderKind,remark}"
+          }
+        }
+      }
+    }
+  }
+}

@@ -4,7 +4,6 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.promotion.service.EntitlementScopeValidationService;
-import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
 import java.util.List;
 import java.util.ArrayList;
@@ -141,17 +140,6 @@ class EntitlementScopeValidationTest {
         resolver.resolve(scope("STORES", store));
         assertThatThrownBy(() -> resolver.resolve(scope("ALL"))).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> resolver.resolve(scope("STORES", otherStore))).isInstanceOf(BizException.class);
-    }
-
-    @Test
-    void giftGoodsMustBelongToTheSameMerchantEvenWithAllStoreScope() {
-        login(LoginUser.merchant("STAFF-A", "test"), true, Set.of());
-        var definition = new EntitlementDefinition("gift", "EXCHANGE", "MERCHANT", "CNY",
-                "GIFT", null, null, goods, null, null, "COUNT", 1, null,
-                null, scope("ALL"), List.of("MANUAL"));
-        assertThat(resolver.resolveDefinition(definition).entityNo()).isEqualTo(entity);
-        jdbc.update("UPDATE prd_goods SET entity_no='OTHER' WHERE goods_no=?", goods);
-        assertThatThrownBy(() -> resolver.resolveDefinition(definition)).isInstanceOf(BizException.class);
     }
 
     @Test

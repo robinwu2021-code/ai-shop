@@ -885,8 +885,6 @@ export default {
       REFUNDED: "Refunded to the original method",
     },
     returned: {
-      cancelCoupon: "Coupon returned after cancellation. Original discount {amount} ({time})",
-      refundCoupon: "Coupon returned after a full refund. Original discount {amount} ({time})",
       coupon: "“{name}” is back in your coupons",
       points: "{n} points returned",
       clawback: "{n} points earned on this order were taken back",

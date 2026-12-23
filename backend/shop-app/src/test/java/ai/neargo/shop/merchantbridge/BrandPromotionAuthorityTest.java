@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
+import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
 import java.util.List;
 import java.util.Map;
@@ -16,11 +17,13 @@ class BrandPromotionAuthorityTest {
     final ManagementRepository db = mock(ManagementRepository.class);
     final ManagementScopeService grants = mock(ManagementScopeService.class);
     final BrandPromotionScopePort facts = mock(BrandPromotionScopePort.class);
-    final BrandPromotionAuthority authority = new BrandPromotionAuthority(db,grants,facts);
+    final MarketingCurrency currencies = mock(MarketingCurrency.class);
+    final BrandPromotionAuthority authority = new BrandPromotionAuthority(db,grants,facts,currencies);
     void setup() {
+        when(currencies.of(anyString())).thenReturn("TWD");
         when(db.one(anyString(),any(),any(),any())).thenReturn(Map.of("entity_no","HQ"));
         when(facts.find("MAIN","M1","B1","HQ")).thenReturn(new BrandPromotionScopePort.Brand("M1","B1","HQ",2,3,
-                List.of(new BrandPromotionScopePort.Store("S1","E2",1,"BD1",1,"CN"))));
+                List.of(new BrandPromotionScopePort.Store("S1","E2",1,"BD1",1,"TW"))));
     }
     @Test void operationalBrandAuthorityNeverImpliesEitherEntityFundingAuthority() {
         setup();
@@ -48,10 +51,10 @@ class BrandPromotionAuthorityTest {
                 .isInstanceOf(BizException.class);
         assertThat(authority.canEntity(actor,"M1","E3","promotion.cost.read")).isFalse();
         assertThat(authority.canEntity(actor,"M1","E2","sv.settlement.read")).isFalse();
-        when(facts.find("MAIN","M1","B1","HQ")).thenReturn(new BrandPromotionScopePort.Brand("M1","B1","HQ",2,3,
-                List.of(new BrandPromotionScopePort.Store("S1","E2",1,"BD1",1,"TW"))));
+        when(currencies.of("E2")).thenReturn("CNY");
+        assertThat(authority.sameCurrency("HQ","E2")).isFalse();
         assertThatThrownBy(() -> authority.authorizePublication(actor,"M1","B1",List.of("S1"),"R1"))
-                .isInstanceOf(BizException.class);
+                .as("两边币种不同，优惠没法分摊").isInstanceOf(BizException.class);
     }
     @Test void financialReadUsesExactEntityPermissionWithoutMarketingManage() {
         setup();

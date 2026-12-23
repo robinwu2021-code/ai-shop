@@ -3,7 +3,6 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.entitlement.EntitlementCapabilityPort;
-import ai.neargo.shop.spi.storedvalue.StoredValueCapabilityPort;
 import ai.neargo.shop.spi.trade.PricingFundingCapabilities;
 import ai.neargo.shop.spi.trade.PricingFundingCapabilities.Family;
 import ai.neargo.shop.spi.trade.PricingFundingCapabilities.Scope;
@@ -18,23 +17,19 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class PricingFundingCapabilityServiceImpl implements PricingFundingCapabilityService {
     private final ObjectProvider<EntitlementCapabilityPort> coupons;
-    private final ObjectProvider<StoredValueCapabilityPort> stored;
-    public PricingFundingCapabilityServiceImpl(ObjectProvider<EntitlementCapabilityPort> coupons,
-            ObjectProvider<StoredValueCapabilityPort> stored) { this.coupons = coupons; this.stored = stored; }
+    public PricingFundingCapabilityServiceImpl(ObjectProvider<EntitlementCapabilityPort> coupons) {
+        this.coupons = coupons;
+    }
     @Override public Snapshot inspect(Family family, Scope scope) {
         if (family == null || scope == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (TransactionSynchronizationManager.isActualTransactionActive()) throw blocked();
         Snapshot value;
         try {
-            if (family == Family.ORDER_COUPON) {
-                var owners = coupons.orderedStream().limit(2).toList();
-                if (owners.size() != 1) throw blocked();
-                value = owners.getFirst().pricing(scope);
-            } else {
-                var owners = stored.orderedStream().limit(2).toList();
-                if (owners.size() != 1) throw blocked();
-                value = owners.getFirst().pricing(scope);
-            }
+            // 储值不参与报价，它是付款方式
+            if (family != Family.ORDER_COUPON) throw blocked();
+            var owners = coupons.orderedStream().limit(2).toList();
+            if (owners.size() != 1) throw blocked();
+            value = owners.getFirst().pricing(scope);
         } catch (UnsupportedOperationException unsupported) { throw blocked(); }
         try { PricingFundingCapabilities.validate(value, family, scope); }
         catch (RuntimeException invalid) { throw blocked(); }

@@ -7,7 +7,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 /**
  * 规格用量 {@code prd_spec_usage}：一张表装三种「在哪个范围用哪些维度 / 取值」——
  * 类目绑定（CATEGORY）、品类推荐（CATEGORY_TYPE）、商家在类目下的覆盖（MCH_CATEGORY）；
- * value_no 为空串是维度级行，非空是取值级行。取值常量与常用查询条件集中在这里（生成实体不带）。
+ * value_no 为空串是维度级行，非空是取值级行。取值常量与常用查询条件集中在这里（生成实体不带）；
+ * 状态是 {@code prd_spec_usage.status}（启用 / 停用）。
  */
 public final class SpecUsages {
 

@@ -28,7 +28,7 @@ import java.util.Collection;
  *       且要处理「加购时是特价、下单时已过期」
  *   <li>{@code BUY_GIFT} 买赠 —— 要往订单里**加赠品行**（价格 0），
  *       还牵扯赠品库存与售后退赠
- *   <li>{@code COUPON} 店铺券 —— 要在保存活动时往 {@code mkt_coupon} 写一张券，
+ *   <li>{@code COUPON} 店铺券 —— 要在保存活动时建一张券，
  *       之后走已有的 {@link ai.neargo.shop.spi.marketing.CouponPort} 链路
  * </ul>
  * 满减先做，因为它接入点单一（只在下单算价）、无副作用（不改价、不加行）、可测性最好。
@@ -154,7 +154,7 @@ public class CampaignPortImpl implements CampaignPort {
     /**
      * 这件货是不是建活动那家商家自己的。
      *
-     * <p>保存时已经拦住了别家的货（CampaignServiceImpl#assertGoodsOwned），这里是<b>纵深防御</b>：
+     * <p>旧的建活动接口已下线（TDD-旧活动接口下线），保存时的拦截随它一起没了；这里是仅剩的一道：
      * 库里可能已有拦截之前存下的行。按货号反查活动、不看活动归属的话，A 店一个 ¥0.01 特价
      * 会让 B 店的货在全平台按 A 定的价卖 —— 而 B 不会收到任何提示。一次调用内按「商家|货号」缓存。
      */

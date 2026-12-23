@@ -8,6 +8,7 @@ import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
+import ai.neargo.shop.beauty.dto.PublicStoreVO;
 import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq;
 import ai.neargo.shop.beauty.dto.ServiceDetailQuery;
@@ -124,6 +125,46 @@ public final class AppointmentMatching {
             List<AppointmentAssignmentReq> specified, OffsetDateTime requestedStart, Instant at) {
         var store = catalog.getPublicStore(scope.storeNo());
         var inputs = loadInputs(scope, requested);
+        var selected = requestedStart == null ? firstStart(inputs, at)
+                : requestedStart.withOffsetSameInstant(ZoneOffset.UTC);
+        requireStart(selected, at, store);
+        specified = specified == null ? List.of() : List.copyOf(specified);
+        if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
+        return allocateFuture(scope, inputs, specified, null, selected, store);
+    }
+
+    /**
+     * 到店后加一项（TDD-美业加项撤单与排班维护）：{@code personnelNo} 为空时谁有空谁做；没给开始时间就从 {@code notBefore}
+     * 起找第一个五分钟格，资源的准备时间也算在它之后。排不出冲突，不换别的时间。
+     */
+    public Matched matchAddition(Scope scope, String skuNo, String personnelNo, OffsetDateTime requestedStart,
+            Instant notBefore, Instant at) {
+        var store = catalog.getPublicStore(scope.storeNo());
+        var inputs = loadInputs(scope, List.of(new AppointmentItemReq(skuNo, 1)));
+        // firstStart 要求严格晚于给定时刻；这里正好接上前一项也可以
+        var selected = requestedStart == null ? firstStart(inputs, notBefore.minusSeconds(1))
+                : requestedStart.withOffsetSameInstant(ZoneOffset.UTC);
+        requireStart(selected, at, store);
+        return allocateFuture(scope, inputs, List.of(), personnelNo, selected, store);
+    }
+
+    /** 晚于此刻、在五分钟格上、不超过门店的提前预约天数。 */
+    private void requireStart(OffsetDateTime selected, Instant at, PublicStoreVO store) {
+        if (!selected.toInstant().isAfter(at) || selected.getNano() != 0
+                || Math.floorMod(selected.toEpochSecond(), 300) != 0
+                || selected.toInstant().isAfter(at.plus(store.policy().bookingAheadDays(), ChronoUnit.DAYS))) { bad(); }
+    }
+
+    private Matched allocateFuture(Scope scope, List<MatchItem> inputs, List<AppointmentAssignmentReq> specified,
+            String personnelNo, OffsetDateTime startAt, PublicStoreVO store) {
+        try {
+            return allocatePlan(scope, false, inputs, specified, personnelNo, startAt, null,
+                    store.policyVersionNo(), store.policy().cancelRule(), false, true);
+        } catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+    }
+
+    /** 逐项排下去，最早用到资源的时刻严格晚于 {@code at} 的第一个五分钟格。 */
+    private static OffsetDateTime firstStart(List<MatchItem> inputs, Instant at) {
         long cursor = 0;
         long earliest = 0;
         boolean first = true;
@@ -138,18 +179,8 @@ public final class AppointmentMatching {
                         + input.duration().bufferAfterMin() + 4, 5) * 5;
             }
         }
-        var selected = requestedStart == null ? Instant.ofEpochSecond(Math.floorDiv(
-                at.minus(earliest, ChronoUnit.MINUTES).getEpochSecond(), 300) * 300 + 300).atOffset(ZoneOffset.UTC)
-                : requestedStart.withOffsetSameInstant(ZoneOffset.UTC);
-        if (!selected.toInstant().isAfter(at) || selected.getNano() != 0
-                || Math.floorMod(selected.toEpochSecond(), 300) != 0
-                || selected.toInstant().isAfter(at.plus(store.policy().bookingAheadDays(), ChronoUnit.DAYS))) { bad(); }
-        specified = specified == null ? List.of() : List.copyOf(specified);
-        if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
-        try {
-            return allocatePlan(scope, false, inputs, specified, null, selected, null,
-                    store.policyVersionNo(), store.policy().cancelRule(), false, true);
-        } catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+        return Instant.ofEpochSecond(Math.floorDiv(at.minus(earliest, ChronoUnit.MINUTES).getEpochSecond(), 300) * 300
+                + 300).atOffset(ZoneOffset.UTC);
     }
     /** Frozen service rules and price references share the same Slot search as ordinary appointment matching. */
     public Matched matchFrozen(Scope scope, FrozenAppointmentScope frozen, List<AppointmentAssignmentReq> specified,
@@ -312,7 +343,8 @@ public final class AppointmentMatching {
         String plan = ResourcePlanContract.encode(demands, qualifications);
         return new Matched(scope, policyVersion, startAt.withOffsetSameInstant(ZoneOffset.UTC),
                 lastServiceEnd.atOffset(ZoneOffset.UTC), plan,
-                new Snapshot(items, assignments, price, cancelRule), pool.size() < 50);
+                new Snapshot(items, assignments, price, cancelRule, publicOnly ? requestedPerson : null),
+                pool.size() < 50);
     }
     /** No IO here: undo every allocation on backtrack and distinguish exhausted work from proven infeasibility. */
     private Choice[] allocate(List<Slot> slots, boolean truncated) {
@@ -417,8 +449,12 @@ public final class AppointmentMatching {
     private void bad() { throw BizException.of(ErrorCode.BAD_REQUEST); }
     /** A bounded search cannot claim that unexamined candidates do not exist. */
     public static final class IncompleteSearch extends RuntimeException { }
+    /**
+     * 一版安排。{@code requestedPersonnelNo} 是顾客在自己这端指定的技师，没指定、由系统排的为空；店里试算时填的人只是安排，
+     * 不记在这里。
+     */
     public record Snapshot(List<AppointmentPlanItemVO> items, List<AppointmentAssignmentVO> assignments,
-            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule) { }
+            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo) { }
     public record Matched(Scope scope, String policyVersionNo, OffsetDateTime startAt, OffsetDateTime endAt,
             String plan, Snapshot snapshot, boolean complete) { }
 }

@@ -12,7 +12,7 @@ import java.util.Map;
 public interface BrandOrderMarketingService {
     List<Map<String,Object>> list(ActivityActor actor);
     ActivityView get(ActivityActor actor, String id);
-    Map<String,Object> execute(ActivityActor actor, String action, Object payload, String key);
+    Map<String,Object> execute(ActivityActor actor, BrandMarketingAction action, Object payload, String key);
     Map<String,Object> view(ActivityActor actor, ActivityView activity);
 
     public static Map<String,Object> success(Map<String,Object> value) {

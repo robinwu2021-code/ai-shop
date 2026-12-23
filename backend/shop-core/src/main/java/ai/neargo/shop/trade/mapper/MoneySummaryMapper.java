@@ -1,5 +1,13 @@
 package ai.neargo.shop.trade.mapper;
 
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CONFIRMED;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.DEPOSIT;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.ONLINE;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.PAY;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.RETURN;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
+
 import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.service.MoneySummaryService.Money;
 import ai.neargo.shop.trade.service.MoneySummaryService.Sold;
@@ -24,17 +32,23 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
 
     /**
      * 收款记录里进出的钱。现金整笔退会把原行改成 REVERSED 再记一行负数，所以两种状态都要；CANCELLED 是记错作废的，没收过。
-     * 收款码、刷卡旧行没写 {@code received_at}，用建行时间。
+     * 收款码、刷卡旧行没写 {@code received_at}，用建行时间。储值充值单独一种方式 {@code SV_RECHARGE}：是预收，不属于订单。
      */
-    @Select("<script>SELECT o.order_channel, o.order_kind, COALESCE(p.method, CASE p.source WHEN 'ONLINE' THEN 'ONLINE'"
-            + " ELSE 'OTHER' END) AS method, p.currency, SUM(CASE WHEN p.amount_minor &gt; 0 THEN 1 ELSE 0 END) AS collected_count,"
+    @Select("<script>SELECT o.order_channel, o.order_kind, CASE WHEN p.biz_type='SV_RECHARGE' THEN 'SV_RECHARGE'"
+            + " ELSE COALESCE(p.method, CASE p.source WHEN " + ONLINE
+            + " THEN 'ONLINE' ELSE 'OTHER' END) END AS method,"
+            + " p.currency, SUM(CASE WHEN p.amount_minor &gt; 0 THEN 1 ELSE 0 END) AS collected_count,"
             + " SUM(CASE WHEN p.amount_minor &gt; 0 THEN p.amount_minor ELSE 0 END) AS collected_minor,"
-            + " SUM(CASE WHEN p.amount_minor &lt; 0 AND NOT (p.purpose='REFUND' AND COALESCE(p.note,'')='RETURN')"
+            + " SUM(CASE WHEN p.amount_minor &lt; 0 AND NOT (p.purpose=" + REFUND
+            + " AND COALESCE(p.note,'')=" + RETURN + ")"
             + " THEN -p.amount_minor ELSE 0 END) AS refunded_minor,"
-            + " SUM(CASE WHEN p.purpose='REFUND' AND p.note='RETURN' THEN -p.amount_minor ELSE 0 END) AS returned_minor"
+            + " SUM(CASE WHEN p.purpose=" + REFUND + " AND p.note=" + RETURN + " THEN -p.amount_minor"
+            + " ELSE 0 END) AS returned_minor"
             + " FROM ord_payment p LEFT JOIN ord_store_order o ON o.store_order_no=p.store_order_no"
-            + " WHERE p.tenant_no='MAIN' AND p.entity_no=#{entity} AND p.deleted=0 AND p.status IN ('CONFIRMED','REVERSED')"
-            + " AND p.purpose IN ('PAY','DEPOSIT','REFUND') AND ((p.received_at &gt;= #{from} AND p.received_at &lt; #{to})"
+            + " WHERE p.tenant_no='MAIN' AND p.entity_no=#{entity} AND p.deleted=0"
+            + " AND p.status IN (" + CONFIRMED + "," + REVERSED + ")"
+            + " AND p.purpose IN (" + PAY + "," + DEPOSIT + "," + REFUND + ") AND ((p.received_at &gt;= #{from}"
+            + " AND p.received_at &lt; #{to})"
             + " OR (p.received_at IS NULL AND p.created_at &gt;= #{from} AND p.created_at &lt; #{to}))"
             + " <if test='stores != null'> AND p.store_no IN"
             + " <foreach collection='stores' item='s' open='(' separator=',' close=')'>#{s}</foreach></if>"
@@ -56,10 +70,11 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
     record StoreRefund(String entityNo, String storeNo, LocalDateTime refundedAt, long amountMinor) { }
 
     /** 门店单的退款逐笔（日报用）：与 {@link #payments} 的 refunded 同一条件，退回异常收款不算 */
-    @Select("""
-            SELECT entity_no, store_no, received_at AS refunded_at, -amount_minor AS amount_minor FROM ord_payment
-            WHERE tenant_no='MAIN' AND deleted=0 AND status='CONFIRMED' AND amount_minor < 0 AND purpose IN ('PAY','REFUND')
-                AND NOT (purpose='REFUND' AND COALESCE(note,'')='RETURN') AND received_at >= #{from} AND received_at < #{to}
-            """)
+    @Select("SELECT entity_no, store_no, received_at AS refunded_at, -amount_minor AS amount_minor FROM ord_payment"
+            + " WHERE tenant_no='MAIN' AND deleted=0 AND status=" + CONFIRMED + " AND amount_minor < 0"
+            + " AND purpose IN (" + PAY + "," + REFUND + ")"
+            + " AND COALESCE(biz_type,'')<>'SV_RECHARGE'"
+            + " AND NOT (purpose=" + REFUND + " AND COALESCE(note,'')=" + RETURN + ") AND received_at >= #{from}"
+            + " AND received_at < #{to} ")
     List<StoreRefund> storeRefunds(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

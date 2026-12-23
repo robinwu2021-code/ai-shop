@@ -5,13 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
@@ -34,6 +37,7 @@ import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Discount;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort.PaidTable;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -137,6 +141,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                 IndustryStoreOrderPort.CreateCommand c = invocation.getArgument(0);
                 created.set(c);
                 long total = c.lines().stream().mapToLong(IndustryStoreOrderPort.Line::amountMinor).sum() - c.discountMinor();
+                // 带优惠的单，零售按试算时说好的应收建
+                if (c.benefit() != null && c.benefit().expectedTotalMinor() != null)
+                    total = c.benefit().expectedTotalMinor();
                 String no = "SO-" + c.clientOrderNo();
                 orderStatus.putIfAbsent(no, "AWAITING_PAYMENT");
                 return new IndustryStoreOrderPort.View(no, c.clientOrderNo(), orderStatus.get(no), c.currency(), total, 0);
@@ -553,6 +560,107 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             occupy(c.f(), "T1", "C2", SEATED);
             assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isEmpty();
             assertThat(c.settlements().selectCount(null)).isZero();
+        });
+    }
+
+    // ------------------------------------------------------------------ 会员、活动、券（TDD-行业结账用活动和券 §2.3）
+
+    private static final DiningCheckoutBenefit AUTO = new DiningCheckoutBenefit("M1", "AUTO", null, "CP-1");
+
+    private static void quoted(Context c, long total, Discount... discounts) {
+        when(c.storeOrders().quote(any())).thenReturn(
+                new IndustryStoreOrderPort.Quote(total + 1000, total, List.of(discounts)));
+    }
+
+    private static final Discount ACTIVITY = new Discount(Discount.ACTIVITY, "A1", "满减", 400);
+    private static final Discount COUPON = new Discount(Discount.COUPON, "CP-1", "一百券", 100);
+
+    /** 没选优惠：不试算，建单命令与从前一样 */
+    @Test void checkoutWithoutAChoiceNeverAsksForAQuote() {
+        run(c -> {
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(c.storeOrders()).create(command.capture());
+            verify(c.storeOrders(), never()).quote(any());
+            assertThat(command.getValue().benefit()).isNull();
+            assertThat(view.discounts()).isNull();
+            assertThat(row(c, view.settlementNo()).getRequestSnapshot()).doesNotContain("promotion");
+        });
+    }
+
+    /** 自动带出的活动在冻结时定成点名的，建单带着优惠后的应收去核对 */
+    @Test void chosenBenefitsAreFrozenAndSentWithTheExpectedTotal() {
+        run(c -> {
+            quoted(c, 4000, ACTIVITY, COUPON);
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO);
+            assertThat(view.dueMinor()).isEqualTo(4000);
+            assertThat(view.discounts()).containsExactly(ACTIVITY, COUPON);
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(c.storeOrders()).create(command.capture());
+            assertThat(command.getValue().memberNo()).isEqualTo("M1");
+            assertThat(command.getValue().benefit()).isEqualTo(new IndustryStoreOrderPort.Benefit(
+                    IndustryStoreOrderPort.Benefit.EXPLICIT, List.of("A1"), "CP-1", 4000L));
+            // 正在收：同样的选择回原单，换了选择要先取消
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k2", AUTO).settlementNo())
+                    .isEqualTo(view.settlementNo());
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k3",
+                    new DiningCheckoutBenefit("M1", null, null, null)))).isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
+    /** 试算就用不上：不落结帐单，这桌退回用餐中 */
+    @Test void aChoiceRefusedByTheQuoteLeavesNoSettlement() {
+        run(c -> {
+            when(c.storeOrders().quote(any())).thenThrow(BizException.of(ErrorCode.COUPON_NOT_APPLICABLE));
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO)))
+                    .isEqualTo(ErrorCode.COUPON_NOT_APPLICABLE);
+            assertThat(c.settlements().selectCount(null)).isZero();
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+        });
+    }
+
+    /** 试算之后名额被别人抢走：结帐单取消、这桌退回，换个选择能再结 */
+    @Test void aChoiceRefusedWhileCreatingCancelsTheSettlementAndGivesTheTableBack() {
+        run(c -> {
+            quoted(c, 4000, ACTIVITY, COUPON);
+            doThrow(BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE)).when(c.storeOrders()).create(any());
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO)))
+                    .isEqualTo(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
+            assertThat(c.settlements().activeCheckoutCount("E", "C1")).isZero();
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+        });
+    }
+
+    /** 建单结果不明（核心不可用）：结帐单留着；轮询再送时被明确拒绝，才取消并退回桌台 */
+    @Test void recoveryClosesASettlementWhoseBenefitsAreGone() {
+        run(c -> {
+            quoted(c, 4000, ACTIVITY, COUPON);
+            c.failCreate().set(true);
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO)))
+                    .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+            var frozen = c.settlements().selectOne(
+                    Wrappers.<FnbSettlement>lambdaQuery().eq(FnbSettlement::getQuoteRef, "CHECK:C1"));
+            assertThat(frozen.getStatus()).isEqualTo("FROZEN");
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
+            doThrow(BizException.of(ErrorCode.PRICE_CHANGED)).when(c.storeOrders()).create(any());
+            assertThat(c.service().recover(frozen).status()).isEqualTo("CANCELLED");
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+        });
+    }
+
+    /** 取消后加了菜再结：按新的一桌重新试算，不沿用上一次的价 */
+    @Test void aNewCheckoutAfterCancelIsPricedAgain() {
+        run(c -> {
+            quoted(c, 4000, ACTIVITY, COUPON);
+            var first = c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO);
+            c.orderStatus().put(first.storeOrderNo(), "CANCELLED");
+            c.service().recover(row(c, first.settlementNo()));
+            line(c.f(), "B1", "L9", "SKU9");
+            quoted(c, 3500, ACTIVITY);
+            var second = c.service().checkout("E", "A", "STAFF", "C1", "k2", AUTO);
+            assertThat(second.settlementNo()).isNotEqualTo(first.settlementNo());
+            assertThat(second.dueMinor()).isEqualTo(3500);
+            verify(c.storeOrders(), times(2)).quote(any());
         });
     }
 }

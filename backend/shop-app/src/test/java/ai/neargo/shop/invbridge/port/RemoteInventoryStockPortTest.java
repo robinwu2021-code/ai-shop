@@ -148,17 +148,18 @@ class RemoteInventoryStockPortTest {
     }
 
     @Test
-    @DisplayName("★★★ AC-77：普通退货按售后单找回原订单与商家、按原单回补（键 = 售后单 + 商家）；退款资源按 SKU 商家回补")
+    @DisplayName("★★★ AC-77：线上单退货按原单回补（键 = 用途号 + 商家），商家订单号不发给服务；一次回补按 SKU 所属商家分开")
     void restoreByOriginal() {
-        port.restore("AS-1", List.of(new SkuQty("SKU-A", 1, "S1", "F-1", 1)));
+        assertThat(port.restoreOriginal("AS-1", "ORD-1", "F-1", List.of(new SkuQty("SKU-A", 1, "S1"))))
+                .isEqualTo(StockPort.RestoreResult.COMPLETED);
         ArgumentCaptor<InventoryStockApi.Restore> body = ArgumentCaptor.forClass(InventoryStockApi.Restore.class);
         verify(reservations).restore(eq("M1"), eq("SYSTEM:order"), eq(ServiceStockRoute.key("restore", "AS-1", "M1")),
                 body.capture());
         assertThat(body.getValue().originalRef()).isEqualTo("ORD-1");
         assertThat(body.getValue().lines()).containsExactly(
-                new InventoryReservationApi.Line(null, null, "SKU-A", "S1", 1, "F-1"));
+                new InventoryReservationApi.Line(null, null, "SKU-A", "S1", 1, null));
 
-        assertThat(port.restoreOriginal("PRF-AS-1", "ORD-1", List.of(new SkuQty("SKU-B", 1, "S2"))))
+        assertThat(port.restoreOriginal("PRF-AS-1", "ORD-1", "F-2", List.of(new SkuQty("SKU-B", 1, "S2"))))
                 .isEqualTo(StockPort.RestoreResult.COMPLETED);
         verify(reservations).restore(eq("M2"), anyString(), anyString(), any());
     }

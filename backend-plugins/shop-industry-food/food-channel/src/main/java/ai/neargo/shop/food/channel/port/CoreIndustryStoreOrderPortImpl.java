@@ -21,6 +21,12 @@ public class CoreIndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
         return view;
     }
 
+    @Override public Quote quote(CreateCommand command) {
+        var quote = call(() -> api.get().quote(command));
+        if (quote == null || quote.totalMinor() < 0 || quote.goodsMinor() < quote.totalMinor()) throw malformed();
+        return quote;
+    }
+
     @Override public View get(String entityNo, String storeNo, String storeOrderNo) {
         var view = invoke(() -> api.get().get(new IndustryStoreOrderInternalApi.Reference(entityNo, storeNo, storeOrderNo)));
         if (!storeOrderNo.equals(view.storeOrderNo())) throw malformed();
@@ -35,12 +41,19 @@ public class CoreIndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
     }
 
     private static View invoke(Supplier<View> operation) {
+        var value = call(operation);
+        if (value == null || value.storeOrderNo() == null || value.status() == null || value.currency() == null
+                || value.totalMinor() < 0 || value.paidMinor() < 0) throw malformed();
+        return value;
+    }
+
+    private static <T> T call(Supplier<T> operation) {
         try {
-            var value = ServiceCalls.call(ServiceName.PLATFORM, operation::get);
-            if (value == null || value.storeOrderNo() == null || value.status() == null || value.currency() == null
-                    || value.totalMinor() < 0 || value.paidMinor() < 0) throw malformed();
-            return value;
+            return ServiceCalls.call(ServiceName.PLATFORM, operation::get);
         } catch (ServiceCallException failure) {
+            // 明确拒绝按错误码还原：结帐据此把桌台退回用餐中，而不是当成结果不明一直重试
+            var refused = IndustryStoreOrderPort.refusal(failure.remoteErrorCode());
+            if (refused.isPresent()) throw BizException.of(refused.get());
             ErrorCode code = switch (failure.statusCode()) {
                 case 400 -> ErrorCode.BAD_REQUEST; case 403 -> ErrorCode.FORBIDDEN; case 404 -> ErrorCode.NOT_FOUND;
                 case 409 -> ErrorCode.CONFLICT; case 503 -> ErrorCode.PRICING_OWNER_UNSUPPORTED; default -> null;

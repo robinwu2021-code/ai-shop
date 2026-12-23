@@ -32,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * UNEXECUTED phase-A sources. Phase B requires actual native MySQL, all seven owner tables and V543's 21 triggers.
+ * 报名商品表的三个触发器仍随 V603 建着、照样测，但已不在运行期核对的六张表里（该表退役，等人工删）。
  * Uses raw old-writer SQL and separate real transactions; no inherited historical tests or fabricated sale outcomes.
  */
 class CounterCampaignFenceIT extends CheckoutFlowFixture {
@@ -431,7 +432,7 @@ class CounterCampaignFenceIT extends CheckoutFlowFixture {
     @Test
     void everyEffectiveOwnerColumnOverrideClosesCapabilityDespiteUnchangedTableDefault() {
         for (String table : List.of("mkt_campaign", "pmt_activity", "pmt_activity_version", "pmt_activity_goods",
-                "pmt_activity_rule", "pmt_enrollment", "pmt_enrollment_goods")) {
+                "pmt_activity_rule", "pmt_enrollment")) {
             List<String> columns = List.of("mkt_campaign", "pmt_activity", "pmt_enrollment").contains(table)
                     ? List.of("tenant_no", "entity_no") : List.of("tenant_no");
             for (String column : columns) {
@@ -462,6 +463,18 @@ class CounterCampaignFenceIT extends CheckoutFlowFixture {
             assertUnavailableAndCaughtLockRollsBack();
         } finally {
             jdbc.execute("RENAME TABLE " + temporary + " TO pmt_activity_rule");
+            fence.validateSchema();
+        }
+    }
+
+    @Test
+    void droppingTheRetiredEnrollmentGoodsTableKeepsTheCapabilityReady() {
+        String temporary = "cf_retired_" + UUID.randomUUID().toString().replace("-", "");
+        try {
+            jdbc.execute("RENAME TABLE pmt_enrollment_goods TO " + temporary);
+            fence.validateSchema();
+        } finally {
+            jdbc.execute("RENAME TABLE " + temporary + " TO pmt_enrollment_goods");
             fence.validateSchema();
         }
     }

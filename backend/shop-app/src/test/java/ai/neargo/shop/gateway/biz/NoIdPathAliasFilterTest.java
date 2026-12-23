@@ -16,7 +16,10 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
-/** TDD-pocket接口路径对齐 AC1–AC4：新路径改写成现有端点，编号从查询串 / body / 作用域头取。 */
+/**
+ * TDD-pocket接口路径对齐 AC1–AC4：新路径改写成现有端点，编号从查询串 / body / 作用域头取。
+ * 一个编号只认一处、两处不一致就拒绝：TDD-网关改写取参顺序。
+ */
 class NoIdPathAliasFilterTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final NoIdPathAliasFilter FILTER = new NoIdPathAliasFilter(NoIdPathAliasFilter.load(
@@ -31,6 +34,7 @@ class NoIdPathAliasFilterTest {
                     + "POST\t/biz/device/delete\t/biz/devices/{deviceNo}\tDELETE\n"
                     + "GET\t/mp/store\t/mp/store/{storeNo}\n"
                     + "POST\t/biz/auth/pos-pin/update\t/biz/auth/pos-pin\tPUT\n"
+                    + "PUT\t/biz/inventory/count/lines\t/biz/inventory/counts/{countNo}/lines\n"
                     + "POST\t/biz/x/food/batch/cancel\t/biz/x/food/batches/{batchNo}:cancel\n")
                     .getBytes(StandardCharsets.UTF_8))), JSON);
 
@@ -231,6 +235,124 @@ class NoIdPathAliasFilterTest {
         assertEquals("/biz/member", run(req).request().getRequestURI());
         assertEquals("/biz/members/M1",
                 run(new MockHttpServletRequest("GET", "/biz/members/M1")).request().getRequestURI());
+        // 不在表里的路径不经过改写：两处同名不一致也原样放行，取参规则管不到它
+        var untouched = json("POST", "/biz/member", "{\"memberNo\":\"M2\"}");
+        untouched.setQueryString("memberNo=M1");
+        var out = run(untouched);
+        assertEquals("/biz/member", out.request().getRequestURI());
+        assertEquals("memberNo=M1", out.request().getQueryString());
+        assertEquals("{\"memberNo\":\"M2\"}", out.body());
+        assertNull(out.request().getAttribute(NoIdPathAliasFilter.BODY_FIELDS));
+    }
+
+    /** TDD-网关改写取参顺序 AC1、AC3：查询的编号只认查询串，放在请求体里的不认，也不退到请求头 */
+    @Test
+    void query_takes_the_number_only_from_the_query_string() throws Exception {
+        var get = new MockHttpServletRequest("GET", "/biz/member");
+        get.setQueryString("memberNo=M1");
+        assertEquals("/biz/members/M1", run(get).request().getRequestURI());
+
+        var inBody = run(json("GET", "/biz/member", "{\"memberNo\":\"M1\"}"));
+        assertEquals(400, inBody.status());
+        assertNull(inBody.request(), "不往下传");
+
+        var misplaced = json("GET", "/biz/store/context", "{\"storeNo\":\"S2\"}");
+        misplaced.addHeader("X-Store-No", "S1");
+        assertEquals(400, run(misplaced).status(), "放错位置不退到请求头：否则路径是 S1、请求体里还留着 S2");
+
+        var both = json("GET", "/biz/member", "{\"memberNo\":\"M1\"}");
+        both.setQueryString("memberNo=M1");
+        assertEquals("/biz/members/M1", run(both).request().getRequestURI());
+    }
+
+    /** AC2、AC3：请求体是 JSON 对象的写操作，编号只认请求体；只放在查询串的不认 */
+    @Test
+    void write_with_a_json_object_body_takes_the_number_only_from_the_body() throws Exception {
+        var inQuery = json("POST", "/biz/member-tag/merge", "{\"targetTagNo\":\"T1\"}");
+        inQuery.setQueryString("tagNo=T9");
+        var rejected = run(inQuery);
+        assertEquals(400, rejected.status());
+        assertNull(rejected.request(), "不往下传");
+
+        var misplaced = json("POST", "/biz/entity/profile-draft", "{\"name\":\"n\"}");
+        misplaced.setQueryString("entityNo=E2");
+        misplaced.addHeader("X-Entity-No", "E1");
+        assertEquals(400, run(misplaced).status(), "放错位置不退到请求头");
+
+        // 两处都带、值相同：认请求体的，照规矩从请求体删掉，查询串里那份也不往下传
+        var both = json("POST", "/biz/member-tag/merge", "{\"tagNo\":\"T9\",\"targetTagNo\":\"T1\"}");
+        both.setQueryString("tagNo=T9&trace=1");
+        var out = run(both);
+        assertEquals("/biz/member-tags/T9/merge", out.request().getRequestURI());
+        assertEquals("{\"targetTagNo\":\"T1\"}", out.body());
+        assertEquals("trace=1", out.request().getQueryString());
+    }
+
+    /** AC4：同名参数两处都有、值不同，直接拒绝 —— 编号、请求体保留的编号、普通参数都一样 */
+    @Test
+    void same_name_with_different_values_in_two_places_is_rejected() throws Exception {
+        // 评审 A9 的原样：改前路径用 OS1，请求体带着 OS2 往下传
+        var write = json("POST", "/biz/store-order/invoice-data/update", "{\"storeOrderNo\":\"OS2\",\"buyerTaxId\":\"12345678\"}");
+        write.setQueryString("storeOrderNo=OS1");
+        var rejected = run(write);
+        assertEquals(400, rejected.status());
+        assertNull(rejected.request(), "不往下传");
+
+        var get = json("GET", "/biz/member", "{\"memberNo\":\"M2\"}");
+        get.setQueryString("memberNo=M1");
+        assertEquals(400, run(get).status());
+
+        var kept = json("POST", "/ops/merchant/plan/confirm", "{\"entityNo\":\"E1\",\"orderNo\":\"P1\"}");
+        kept.setQueryString("entityNo=E2");
+        assertEquals(400, run(kept).status());
+
+        // 不是编号的参数也一样：改前查询类 POST 用查询串的 false，请求体的 true 丢掉
+        String body = "{\"storeOrderNo\":\"OS1\",\"attemptNo\":\"T1\",\"refresh\":true}";
+        var plain = json("POST", "/biz/store-order/terminal-payment/get", body);
+        plain.setQueryString("refresh=false");
+        assertEquals(400, run(plain).status());
+        var same = json("POST", "/biz/store-order/terminal-payment/get", body);
+        same.setQueryString("refresh=true");
+        var out = run(same);
+        assertEquals("/biz/store-orders/OS1/terminal-payments/T1", out.request().getRequestURI());
+        assertEquals("refresh=true", out.request().getQueryString(), "值相同只留一份");
+
+        // 查询串里同一个编号给了两个不同的值
+        var twice = new MockHttpServletRequest("GET", "/biz/member");
+        twice.setQueryString("memberNo=M1&memberNo=M2");
+        assertEquals(400, run(twice).status());
+        var repeated = new MockHttpServletRequest("GET", "/biz/member");
+        repeated.setQueryString("memberNo=M1&memberNo=M1");
+        assertEquals("/biz/members/M1", run(repeated).request().getRequestURI());
+    }
+
+    /** AC5：请求体放不下编号的写操作（数组、原始字节、空、表单）照旧认查询串，表单再认表单栏位 —— 三端有 5 处在用 */
+    @Test
+    void write_whose_body_cannot_hold_the_number_still_takes_it_from_the_query_string() throws Exception {
+        var array = json("PUT", "/biz/inventory/count/lines", "[{\"itemId\":\"A\",\"countedQty\":1}]");
+        array.setQueryString("countNo=C1");
+        var lines = run(array);
+        assertEquals("/biz/inventory/counts/C1/lines", lines.request().getRequestURI());
+        assertEquals("[{\"itemId\":\"A\",\"countedQty\":1}]", lines.body());
+        assertNull(lines.request().getQueryString());
+
+        var bytes = new MockHttpServletRequest("POST", "/biz/device/delete");
+        bytes.setQueryString("deviceNo=D1&assetKey=K1");
+        bytes.setContentType("image/jpeg");
+        bytes.setContent(new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff});
+        var image = run(bytes);
+        assertEquals("/biz/devices/D1", image.request().getRequestURI());
+        assertEquals("assetKey=K1", image.request().getQueryString());
+        assertEquals(3, image.request().getContentLength());
+
+        var empty = json("POST", "/biz/device/delete", "");
+        empty.setQueryString("deviceNo=D1");
+        assertEquals("/biz/devices/D1", run(empty).request().getRequestURI());
+
+        var form = new MockHttpServletRequest("POST", "/biz/device/delete");
+        form.setContentType("multipart/form-data; boundary=x");
+        form.setParameter("deviceNo", "D1");
+        assertEquals("/biz/devices/D1", run(form).request().getRequestURI());
     }
 
     @Test
@@ -240,7 +362,7 @@ class NoIdPathAliasFilterTest {
             rows = NoIdPathAliasFilter.load(in);
         }
         // 下限只防表被截断；控制器改成正式新路径的模块会删掉自己的行，删时一并调低
-        assertTrue(rows.size() >= 900, "pocket 要换路径的接口都在表里：" + rows.size());
+        assertTrue(rows.size() >= 800, "pocket 要换路径的接口都在表里：" + rows.size());
         assertEquals(rows.size(), new NoIdPathAliasFilter(rows, JSON).aliases().size());
         assertThrows(IllegalStateException.class, () -> new NoIdPathAliasFilter(List.of(rows.get(0), rows.get(0)), JSON));
     }

@@ -6,12 +6,15 @@ import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
+import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -45,16 +48,28 @@ public class BizSettlementController {
         return service.staffGet(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(), settlementNo);
     }
 
-    /** 账单号放请求体（新接口不在路径里带编号） */
-    public record CheckoutBody(@NotBlank @Size(max = 32) String checkNo) { }
+    /**
+     * 账单号放请求体（新接口不在路径里带编号）。其余可空，不带就按原价结（TDD-行业结账用活动和券 §2.3）；
+     * 金额不收，由零售算好放在返回的 {@code dueMinor}、{@code discounts}。
+     */
+    public record CheckoutBody(@NotBlank @Size(max = 32) String checkNo, @Size(min = 1, max = 32) String memberNo,
+            @Pattern(regexp = "AUTO|EXPLICIT|NONE") String activityMode,
+            @Size(max = 20) List<@NotBlank @Size(max = 32) String> activityNos,
+            @Size(min = 1, max = 32) String couponNo) {
+        DiningCheckoutBenefit benefit() {
+            return DiningCheckoutBenefit.of(memberNo, activityMode, activityNos, couponNo);
+        }
+    }
 
-    /** 订单改造 V2：后付一桌结帐，回结帐单（{@code storeOrderNo} 即要收款的门店订单）；同一 Idempotency-Key 重放回原单 */
+    /** 订单改造 V2：后付一桌结帐，回结帐单（{@code storeOrderNo} 即要收款的门店订单）；同一 Idempotency-Key 重放回原单。
+     * 能收银建单，或在桌边服务且能收款（服务员，不收现金）：即 建单 或（核销 且 收款），缺哪样报哪样。 */
     @PostMapping("/biz/x/food/checks/checkout")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.VERIFY + "')"
+            + " and @perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.PAY_COLLECT + "')")
     public DiningSettlementVO checkout(@RequestBody @jakarta.validation.Valid CheckoutBody body,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
         var context = scope.current(request);
         return service.staffCheckout(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
-                body.checkNo(), key);
+                body.checkNo(), key, body.benefit());
     }
 }

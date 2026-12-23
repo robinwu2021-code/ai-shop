@@ -232,9 +232,9 @@ public final class AppointmentPreparation {
                 AppointmentPersistence.require(root != null
                         && (root.getVersion() == expected || target == null && expected == 0));
                 boolean reception = "RECEPTION_CHANGE".equals(action);
-                AppointmentPersistence.require(reception ? "ARRIVED".equals(root.getStatus())
+                AppointmentPersistence.require(reception ? BtyAppointment.ARRIVED.equals(root.getStatus())
                         && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0
-                        : "HELD".equals(root.getStatus()) || "CONFIRMED".equals(root.getStatus()));
+                        : BtyAppointment.HELD.equals(root.getStatus()) || BtyAppointment.CONFIRMED.equals(root.getStatus()));
                 if (target != null) {
                     AppointmentPersistence.require(Objects.equals(root.getHoldNo(), target.getHoldNo()));
                 }
@@ -379,7 +379,7 @@ public final class AppointmentPreparation {
     private AppointmentChange createReception(String entity, String store, String number,
             BtyReceptionOperation observed, WalkInPayload payload, AppointmentMatching.Matched match,
             BtyAppointmentArrangement preview) {
-        return steps.advance(observed, Set.of("RECEIVED"), () -> {
+        return steps.advance(observed, Set.of(BtyReceptionOperation.RECEIVED), () -> {
             // 上次已建好预约与这次新约、提交后断了：按冻结的号认出来，只补接待操作
             var built = db.root(payload.appointmentNo());
             if (built != null) {
@@ -458,7 +458,7 @@ public final class AppointmentPreparation {
         root.setEntityNo(p.getEntityNo()); root.setStoreNo(p.getStoreNo());
         root.setAppointmentNo(number); root.setCustomerRef(p.getCustomerRef());
                 root.setGuestRef(p.getGuestRef());
-        root.setSource("CONSUMER".equals(p.getActorRealm()) ? "ONLINE" : "STAFF"); root.setStatus("HELD");
+        root.setSource("CONSUMER".equals(p.getActorRealm()) ? "ONLINE" : "STAFF"); root.setStatus(BtyAppointment.HELD);
         root.setStartAt(p.getStartAt()); root.setEndAt(p.getEndAt()); root.setTimezone(p.getTimezone());
         root.setPolicyVersionNo(p.getPolicyVersionNo()); root.setVersion(1L); root.setCurrentRevision(0L);
         db.roots.insert(root);

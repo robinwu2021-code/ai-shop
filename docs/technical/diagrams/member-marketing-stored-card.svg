@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1230 464" width="1230" height="464" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
+<title>S10 S11 储值和次卡：办理、使用、退回</title>
+<desc>储值的编排在本仓库，账本在支付服务。后端 119 个商户端接口没有任何一端在调。Pocket 的加值只往购物车放一行金额，没有入账。次卡卖出后的发卡和扣次端上也没接。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker></defs>
+<rect width="1230" height="464" fill="#ffffff"/>
+<text x="16" y="26" font-size="15" font-weight="600" fill="#1b1f27">S10 S11 储值和次卡：办理、使用、退回</text>
+<rect x="16" y="38" width="14" height="12" rx="3" fill="#E1F5EE" stroke="#0F6E56"/>
+<text x="35" y="48" font-size="11" fill="#5F5E5A">已通</text>
+<rect x="70" y="38" width="14" height="12" rx="3" fill="#FAEEDA" stroke="#9A5B0B"/>
+<text x="89" y="48" font-size="11" fill="#5F5E5A">有缺口</text>
+<rect x="135" y="38" width="14" height="12" rx="3" fill="#FBE9E7" stroke="#B3372B" stroke-dasharray="3 2"/>
+<text x="154" y="48" font-size="11" fill="#5F5E5A">没接或没有</text>
+<rect x="222" y="38" width="14" height="12" rx="3" fill="#F4F5F7" stroke="#888780"/>
+<text x="241" y="48" font-size="11" fill="#5F5E5A">别的模块</text>
+<rect x="8" y="62" width="1214" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="112" font-size="12" font-weight="600" fill="#5F5E5A">Pocket</text>
+<rect x="8" y="154" width="1214" height="92" fill="#ffffff" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="204" font-size="12" font-weight="600" fill="#5F5E5A">接口</text>
+<rect x="8" y="246" width="1214" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="296" font-size="12" font-weight="600" fill="#5F5E5A">本仓库</text>
+<rect x="8" y="338" width="1214" height="92" fill="#ffffff" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="388" font-size="12" font-weight="600" fill="#5F5E5A">支付服务</text>
+<path d="M191 139 L191 169" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M191 231 L191 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M191 323 L191 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M375 139 L375 169" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M375 231 L375 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M375 323 L375 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M559 139 L559 169" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M559 231 L559 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M559 323 L559 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M743 139 L743 169" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M743 231 L743 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M743 323 L743 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M927 139 L927 169" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M927 231 L927 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M1111 139 L1111 169" fill="none" stroke="#1b1f27" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M1111 231 L1111 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M270 108 L296 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M454 108 L480 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M638 108 L664 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M1006 108 L1032 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="112" y="77" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="191.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">选方案</text>
+<rect x="296" y="77" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="375.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">确认收到钱</text>
+<text x="375.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">现在只加一行金额</text>
+<rect x="480" y="77" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="559.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">顾客确认扣款</text>
+<text x="559.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">确认方式待定</text>
+<rect x="664" y="77" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="743.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">退单</text>
+<rect x="848" y="77" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="927.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">卖次卡</text>
+<rect x="1032" y="77" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="1111.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">扣次</text>
+<rect x="112" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="191.0" y="205" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">stored-value/plans</text>
+<rect x="296" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">plan-recharges</text>
+<text x="375.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">建单 · 提交 · 确认线下</text>
+<rect x="480" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="559.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">consumptions</text>
+<text x="559.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">预览 · 扣款</text>
+<rect x="664" y="169" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="743.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">consumptions/refund</text>
+<text x="743.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">只支持整单</text>
+<rect x="848" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="927.0" y="205" text-anchor="middle" font-size="12" font-weight="600" fill="#1b1f27">card-product-bindings</text>
+<rect x="1032" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="1111.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">entitlement-uses</text>
+<text x="1111.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">预览 · 提交 · 取消</text>
+<rect x="112" y="261" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="191.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">方案与审批</text>
+<text x="191.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">审批表该走审核服务</text>
+<rect x="296" y="261" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="375.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">充值意图</text>
+<text x="375.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">pmt_recharge_intent</text>
+<rect x="480" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="559.0" y="297" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">核对顾客与订单</text>
+<rect x="664" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="743.0" y="297" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">发起冲回</text>
+<rect x="848" y="261" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="927.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">发卡</text>
+<text x="927.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">CardSaleEventConsumer</text>
+<rect x="1032" y="261" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="1111.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">占用再核销</text>
+<text x="1111.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">读支付侧旧数据</text>
+<rect x="112" y="353" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="191.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">sv_issuer</text>
+<text x="191.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">发行方</text>
+<rect x="296" y="353" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="375.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">sv_recharge · sv_lot</text>
+<text x="375.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">入账一次</text>
+<rect x="480" y="353" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="559.0" y="382" text-anchor="middle" font-size="12" font-weight="600" fill="#1b1f27">sv_account · sv_entry</text>
+<text x="559.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">按批次扣</text>
+<rect x="664" y="353" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="743.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">sv_entry</text>
+<text x="743.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">按原批次恢复</text>
+</svg>

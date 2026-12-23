@@ -58,11 +58,12 @@ A–F 同时做，G 在 A、C 合并后做，H 最后。Pocket（T29、T30）由
 |---|---|---|
 | `POST /biz/x/food/table-token/rotate` | 不变 | 应答加 `url`：`shop.food.h5.table-url` 加 `#桌码`；没配置就不带 |
 | `POST /biz/x/food/table/list` | 不变 | `turnoverState` 会出现 `TO_CLEAN`（待清，沿用已有取值） |
-| `POST /biz/x/food/table/clean`（新） | `biz:verify` | 入参 `tableNo`、`version`。待清 → 空闲；不是待清回冲突 |
+| `POST /biz/x/food/table/clean`（新） | `biz:verify` | 入参 `tableNo`、`version`。待清 → 空闲。用餐中、且只有先付占用的桌也收（客人提早离开）：结束占用、关旧桌车、撤扫码会话，直接空闲。有预点单占用、本来就空闲或版本不对回冲突 |
 | `POST /biz/x/food/table/occupancy/list`（新） | `biz:order:view` | 入参 `tableNo`、`from`、`to`、`page`、`size`。每行 `tableNo, sourceKind, sourceNo, partySize, startedAt, endedAt, endReason` |
 | `POST /biz/x/food/batch/place` | 不变 | 先付代客单可以没有会员号（要先在交易库执行 T25 的 53 号脚本） |
 | 顾客呼叫 | — | 走现有门店通知，事件 `CUSTOMER_CALL`，`action` 与 `kind` 相同（`SERVICE`、`URGE`、`BILL`），文案可用 `{tableLabel}`；Pocket 用原来的领取与确认 |
 | `POST /biz/x/food/notice/claim` | 不变 | 每条加 `eventType` |
+| `POST /biz/x/food/checks/checkout` | `biz:order:create`，或 `biz:verify` 加 `mch:pay:collect` | 服务员也能替先吃后付的桌发起结账（12-23 用户定）；取消结账仍要 `biz:order:create` |
 
 服务员角色模板加 `mch:pay:collect`，不加 `pay:cash:receive`。
 
@@ -70,7 +71,18 @@ A–F 同时做，G 在 A、C 合并后做，H 最后。Pocket（T29、T30）由
 
 开台或先付第一次下单 → 用餐中；清台、放台、先付到时 → 待清；店员确认 → 空闲。先付同一桌再下单，只顺延原来那行占用。先付没付就撤单、且这桌没有别的有效单时，结束占用并直接回空闲。
 
-占用表加 `source_kind`（`CHECK` / `PREPAY_BATCH`）、`source_no`、`end_reason`（`SETTLED` / `TRANSFER` / `RELEASED` / `TIMEOUT` / `CANCELLED`），`check_no` 可空。这张表在行业库，已建、0 行，改表脚本放 `deploy/ume/food-tables/`，本机验证，不在 `.61` 执行。
+先付客人提早离开：店员清台，占用以 `CLEARED` 结束，桌直接空闲。以占用结束时间为界，之前下的批次都算客人已离开：桌台图、催菜、后台扫描不再认它们；当时没付、清台后才付清的，钱照收、菜照做，桌台不变。
+
+`table/clean` 的规则：
+
+- 可清：待清；用餐中且只有先付占用。不可清（10409）：空闲；有预点单占用；版本不对。
+- 有没付的先付单也放行。那张单不作废，仍按付款期限到时关闭；期限内付清，钱照收、菜照做，桌台不变。
+- 有没上的菜也放行。菜不撤，厨房照做，单上的桌号不变。
+- 同一个 `Idempotency-Key` 重放回原结果，不会再清一次，也不会关掉下一桌的车。
+
+顾客扫待清的桌回 `CONFLICT`（10409）；桌码失效是 80113，两者不同。
+
+占用表加 `source_kind`（`CHECK` / `PREPAY`）、`source_no`、`end_reason`（`CLEARED` 清台 / `MOVED` 换桌 / `RELEASED` 放台 / `EXPIRED` 用餐到时 / `COMPENSATED` 没开成或没付成），`check_no` 可空。这张表在行业库，已建、0 行，改表脚本放 `deploy/ume/food-tables/`，本机验证，不在 `.61` 执行。
 
 ## §3 测试
 

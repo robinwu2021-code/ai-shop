@@ -8,10 +8,12 @@ import ai.neargo.shop.member.service.MemberReachService;
 import ai.neargo.shop.member.service.ScheduledReachService;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import org.springframework.jdbc.core.JdbcTemplate;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.user.service.PersonService;
@@ -230,8 +232,11 @@ class MemberReachFlowTest {
         assertThat(r.skipped()).isOne();
         assertThat(r.skips()).containsExactly(new MemberReachService.ReachPlan.Skip("DAILY_LIMIT", 1));
         assertThat(reachService.task(e, r.taskNo()).orElseThrow().skips()).isEqualTo(r.skips());
-        assertThat(reachMapper.selectCount(Wrappers.<MbrReachLog>lambdaQuery()
-                .eq(MbrReachLog::getTaskNo, r.taskNo()).eq(MbrReachLog::getMemberNo, memberNo))).isZero();
+        MbrReachLog row = reachMapper.selectOne(Wrappers.<MbrReachLog>lambdaQuery()
+                .eq(MbrReachLog::getTaskNo, r.taskNo()).eq(MbrReachLog::getMemberNo, memberNo));
+        assertThat(row.getOutcome()).as("跳过的人留下原因").isEqualTo("DAILY_LIMIT");
+        assertThat(row.getReachNo()).as("但没有触达号，不算发过").isNull();
+        assertThat(row.getSentAt()).isNull();
     }
 
     @Test
@@ -299,6 +304,62 @@ class MemberReachFlowTest {
         assertThat(plan.reachable()).isEqualTo(1);
         assertThat(plan.skips()).extracting(x -> x.reason())
                 .containsExactlyInAnyOrder("OPT_OUT", "LEAD");
+    }
+
+    @Test
+    @DisplayName("同一个防重键重发：返回原来那次，不会再发一遍；换了内容报冲突")
+    void resendingWithSameKeyDeliversOnce() {
+        String e = "M-RCH-" + (++seq);
+        String memberNo = registeredMember(e, false);
+        var one = List.of(new AudienceItem(AudienceItem.MEMBER, memberNo));
+
+        var first = reachService.send(e, one, null, MbrReachLog.SCENE_NOTICE, "上新了", "来看看", "OP", "k1");
+        var again = reachService.send(e, one, null, MbrReachLog.SCENE_NOTICE, "上新了", "来看看", "OP", "k1");
+
+        assertThat(first.sent()).isOne();
+        assertThat(first.pending()).isZero();
+        assertThat(again).isEqualTo(first);
+        assertThat(reachService.tasks(e, 1, 20)).hasSize(1);
+        assertThatThrownBy(() -> reachService.send(e, one, null, MbrReachLog.SCENE_NOTICE, "别的", "来看看", "OP", "k1"))
+                .isInstanceOf(BizException.class).hasMessage(ErrorCode.CONFLICT.name());
+    }
+
+    @Test
+    @DisplayName("只发给一个会员：别人收不到；别家的会员号命中不了")
+    void singleMemberAudience() {
+        String e = "M-RCH-" + (++seq);
+        String target = registeredMember(e, false);
+        registeredMember(e, false);
+
+        var r = reachService.send(e, List.of(new AudienceItem(AudienceItem.MEMBER, target)),
+                MbrReachLog.SCENE_NOTICE, "上新了", "来看看", "OP");
+
+        assertThat(r.sent()).isOne();
+        assertThat(reachMapper.selectList(Wrappers.<MbrReachLog>lambdaQuery().eq(MbrReachLog::getTaskNo, r.taskNo())))
+                .extracting(MbrReachLog::getMemberNo).containsExactly(target);
+        assertThat(reachService.plan("M-OTHER-" + seq, List.of(new AudienceItem(AudienceItem.MEMBER, target)),
+                MbrReachLog.SCENE_NOTICE).matched()).isZero();
+    }
+
+    @Test
+    @DisplayName("一次请求发不完：剩下的由分钟任务接着发，不重发也不漏发")
+    void unfinishedSendIsResumedByTheMinuteJob() {
+        String e = "M-RCH-" + (++seq);
+        registeredMember(e, false);
+        registeredMember(e, false);
+        var message = new ScheduledReachService.Message(List.of(new AudienceItem(AudienceItem.ALL, "*")), null,
+                MbrReachLog.SCENE_NOTICE, "上新了", "来看看");
+
+        String no = scheduled.sendNow(e, message, "OP", "slow", Duration.ZERO);
+        assertThat(reachService.send(e, message.audiences(), null, message.scene(), message.title(), message.body(),
+                "OP", "slow").pending()).as("请求里一个都没来得及发").isEqualTo(2);
+
+        scheduled.dispatchDue(1);
+        assertThat(reachService.task(e, no).orElseThrow().deliveryStatus()).isEqualTo("SENDING");
+        scheduled.dispatchDue(5);
+        var done = reachService.task(e, no).orElseThrow();
+        assertThat(done.deliveryStatus()).isEqualTo("SENT");
+        assertThat(done.sent()).isEqualTo(2);
     }
 
     @Test

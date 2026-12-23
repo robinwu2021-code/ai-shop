@@ -99,7 +99,7 @@ public final class ServiceSubmissionQuery {
                                     && IdempotencyScope.requestHash(
                                                     db.json.writeValueAsString(opened))
                                             .equals(draft.getPayloadHash())
-                                    && "RECEIVED".equals(draft.getStatus()));
+                                    && BtyServiceSubmission.STATUS_RECEIVED.equals(draft.getStatus()));
                     var rows = tasks.selectForWorkOrder(entity, store, number);
                     for (var reference : original.taskRefs()) {
                         AppointmentPersistence.require(

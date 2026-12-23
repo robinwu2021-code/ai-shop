@@ -117,6 +117,8 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
             if (shareNo != null) due = Math.min(due, splits().shareDue(entityNo, storeNo, storeOrderNo, shareNo));
             if (amountMinor != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
             OrdTerminalPayment active = activeOf(storeOrderNo);
+            if (active != null && CollectionEntry.STORED_VALUE.equals(active.getEntry())
+                    && revokeStoredValue(active)) active = null;
             String replaced = null, replacedStatus = null;
             if (active != null) {
                 if (!CollectionEntry.COLLECT.contains(active.getEntry())) {
@@ -173,14 +175,16 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
     @Override
     public boolean revokeActive(String storeNo, String storeOrderNo, String operatorNo) {
         OrdTerminalPayment active = unscoped(() -> activeOf(storeOrderNo));
-        if (active == null || !CollectionEntry.COLLECT.contains(active.getEntry())) return true;
+        if (active == null || !revocable(active)) return true;
         return revoke(active, operatorNo);
     }
 
     @Override
     public boolean revokeFor(String storeNo, String storeOrderNo, String shareNo, String operatorNo) {
         OrdTerminalPayment active = unscoped(() -> activeOf(storeOrderNo));
-        if (active == null || !CollectionEntry.COLLECT.contains(active.getEntry())) return true;
+        if (active == null || !revocable(active)) return true;
+        // 等顾客确认的储值付款收的总是整单，换成别的方式收就撤掉它
+        if (CollectionEntry.STORED_VALUE.equals(active.getEntry())) return revoke(active, operatorNo);
         return unscoped(() -> sameTarget(active, shareNo)) && revoke(active, operatorNo);
     }
 
@@ -228,7 +232,7 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
     @Override
     public void cancel(String attemptNo, String operatorNo) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
-        if (row == null || !CollectionEntry.COLLECT.contains(row.getEntry())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (row == null || !revocable(row)) throw BizException.of(ErrorCode.NOT_FOUND);
         if (SUCCEEDED.equals(row.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (UNRESOLVED.contains(row.getStatus()) && !revoke(row, operatorNo)) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
@@ -240,6 +244,7 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
      * 说不准 near-pay 那边有没有这张单，不放，等对账。作废调用不可达时停在 CLOSING（仍占子单），对账回查后收尾。
      */
     private boolean revoke(OrdTerminalPayment row, String operatorNo) {
+        if (CollectionEntry.STORED_VALUE.equals(row.getEntry())) return revokeStoredValue(row);
         CollectionStatusPort port = statuses.getIfAvailable();
         if (port == null || row.getPayOrderNo() == null) return false;
         String before = row.getStatus();
@@ -256,6 +261,17 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
             return false;
         }
         return transition(row.getAttemptNo(), Set.of(CLOSING), CANCELLED, null);
+    }
+
+    /** 顾客还没确认就不涉及钱，改本地状态即可。正好被确认的那笔已经收下，也不再占着订单 */
+    private boolean revokeStoredValue(OrdTerminalPayment row) {
+        transition(row.getAttemptNo(), Set.of(PENDING), row.getExpireAt().isAfter(now()) ? CANCELLED : EXPIRED, null);
+        return !ACTIVE.contains(unscoped(() -> attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
+                .eq("id", row.getId()).last("FOR UPDATE"))).getStatus());
+    }
+
+    private static boolean revocable(OrdTerminalPayment row) {
+        return CollectionEntry.COLLECT.contains(row.getEntry()) || CollectionEntry.STORED_VALUE.equals(row.getEntry());
     }
 
     @Override

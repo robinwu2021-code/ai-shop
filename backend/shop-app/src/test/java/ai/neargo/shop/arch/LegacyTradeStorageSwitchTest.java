@@ -27,6 +27,9 @@ class LegacyTradeStorageSwitchTest {
     private static final Pattern LEGACY_SQL = Pattern.compile(
             "(?i)\\b(FROM|JOIN|INTO|UPDATE)\\s+(ord_refund_execution|ord_offline_record(_event)?|ord_store_collection"
             + "|ord_pos_activity_line)\\b");
+    /** 实体挂着旧表名，等于随时能用通用 Mapper 去读写它（TDD-收款事实与异常收款统一 §3.5） */
+    private static final Pattern LEGACY_ENTITY = Pattern.compile(
+            "@TableName\\s*\\(\\s*(value\\s*=\\s*)?\"(ord_offline_record(_event)?|ord_store_collection)\"");
 
     @Test
     void noLegacyStorageSwitch() throws IOException {
@@ -54,6 +57,19 @@ class LegacyTradeStorageSwitchTest {
                     .sorted()
                     .toList();
             assertThat(hits).as("仍用 SQL 读写旧交易表的生产文件").isEmpty();
+        }
+    }
+
+    @Test
+    void noEntityMappedToLegacyReceiptTables() throws IOException {
+        try (Stream<Path> files = Files.walk(BACKEND)) {
+            List<String> hits = files
+                    .filter(p -> p.toString().contains("/src/main/java/") && p.toString().endsWith(".java"))
+                    .filter(p -> LEGACY_ENTITY.matcher(read(p)).find())
+                    .map(p -> BACKEND.relativize(p).toString())
+                    .sorted()
+                    .toList();
+            assertThat(hits).as("仍挂着旧收款表名的实体；收款只存 ord_payment").isEmpty();
         }
     }
 

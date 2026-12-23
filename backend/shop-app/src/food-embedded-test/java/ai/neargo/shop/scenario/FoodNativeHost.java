@@ -36,7 +36,7 @@ class FoodNativeHost {
     /** 计价与行业收款只认唯一的来源：测试里有假 near-pay 回答，就不能再留着连不上的远程那一份 */
     @Bean
     static BeanDefinitionRegistryPostProcessor onlyFakeNearPayAnswers() {
-        return registry -> List.of("remoteEntitlementCapabilityPort", "remoteStoredValueCapabilityPort",
+        return registry -> List.of("remoteEntitlementCapabilityPort",
                         "remoteOrdinaryPaymentPort", "remoteOrdinaryPaymentInitiationPort")
                 .forEach(registry::removeBeanDefinition);
     }

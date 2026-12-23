@@ -9,6 +9,7 @@ import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
+import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 
@@ -28,7 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 工单送审的受理规则：权限与父链、请求键永久归属、追加项目、并发（真实 MySQL，零售是受控假端口）。
+ * 工单送审的受理规则：权限与父链、请求键永久归属、不接受现加项目、并发（真实 MySQL，零售是受控假端口）。
  * 建单之后的交易进度、取消、退款见 {@link StoreSaleCheckoutIT}。
  */
 class ServiceSubmissionIT extends StoreSaleFixture {
@@ -128,30 +129,15 @@ class ServiceSubmissionIT extends StoreSaleFixture {
         });
     }
 
+    /** 送审不接受现加的项目：没有技师和时段，收了钱也开不了工（TDD-美业加项撤单与排班维护 AC4）。 */
     @Test
-    void addedScopePreservesOriginalAndBindsOnlyTheAddedTask() {
+    void additionsAreRefusedBecauseTheyWouldHaveNoTechnician() {
         business().run(context -> {
             var root = open(context, 1, "OPEN");
-            String original = sql.queryForObject("SELECT frozen_scope FROM bty_work_order", String.class);
-            var request = addition(root, "ADD");
-            var added = send(context, root.workOrderNo(), request, "ADD");
-
-            assertThat(added.originalScopeRevision()).isOne();
-            assertThat(added.targetScopeRevision()).isEqualTo(2);
-            assertThat(added.tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
-            assertThat(added.tasks()).singleElement().satisfies(task ->
-                    assertThat(root.taskNos()).doesNotContain(task.taskNo()));
-            assertThat(sql.queryForObject("SELECT frozen_scope FROM bty_work_order", String.class))
-                    .isEqualTo(original);
-            assertThat(sql.queryForObject("SELECT scope_revision FROM bty_work_order", Long.class)).isEqualTo(2);
-            assertThat(count("SELECT COUNT(*) FROM bty_service_task")).isEqualTo(2);
-            assertThat(count("SELECT binding_revision FROM bty_service_task WHERE task_no=?",
-                    root.taskNos().getFirst())).isZero();
-
-            assertThat(send(context, root.workOrderNo(), request, "ADD").submissionNo())
-                    .isEqualTo(added.submissionNo());
-            assertThat(creates).hasSize(1);
-            assertThat(count("SELECT COUNT(*) FROM bty_service_task")).isEqualTo(2);
+            conflict(() -> send(context, root.workOrderNo(), addition(root, "ADD"), "ADD"),
+                    ServiceSubmissionServiceImpl.ADD_ITEM_FIRST);
+            nothingSubmitted();
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task")).isOne();
         });
     }
 
@@ -206,13 +192,12 @@ class ServiceSubmissionIT extends StoreSaleFixture {
 
     /** 同一请求键同时到两次：同内容只受理一单、两边拿同一回执；内容不同只有先受理的成立，赢的是谁都一样。 */
     @ParameterizedTest
-    @CsvSource({"false,false,-1", "true,false,-1", "true,true,-1", "true,true,0", "true,true,1"})
-    void concurrentSameEndpointKeyHasOneSubmission(boolean changed, boolean added, int first) {
+    @CsvSource({"false,-1", "true,-1", "true,0", "true,1"})
+    void concurrentSameEndpointKeyHasOneSubmission(boolean changed, int first) {
         business().run(context -> {
             var root = open(context, 2, "OPEN");
             var submit = storeSale(root, 0, root.taskNos().getFirst());
-            var other = added ? addition(root, "ADD")
-                    : storeSale(root, 0, changed ? root.taskNos().getLast() : root.taskNos().getFirst());
+            var other = storeSale(root, 0, changed ? root.taskNos().getLast() : root.taskNos().getFirst());
             var requests = List.of(submit, other);
             var results = race(context, root, requests, List.of("RACING", "RACING"), first);
 
@@ -230,8 +215,6 @@ class ServiceSubmissionIT extends StoreSaleFixture {
             assertThat(retail).containsOnlyKeys(winner.receipt().submissionNo());
             assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE action='STORE_SALE'")).isOne();
             assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isOne();
-            boolean addWon = !requests.get(winner.index()).additions().isEmpty();
-            assertThat(count("SELECT COUNT(*) FROM bty_service_task")).isEqualTo(addWon ? 3 : 2);
 
             // 赢家重放拿回当前投影，输家的内容再来仍是冲突；都不再建单
             int before = creates.size();

@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.assembler.GoodsDetailAssembler;
 import ai.neargo.shop.product.dto.GoodsVO;
+import ai.neargo.shop.product.policy.GoodsViewStatuses;
 import ai.neargo.shop.product.service.MerchantGoodsListService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.SaleGatePort;
@@ -53,8 +54,8 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
         if (scoped) {
             w.and(x -> x.eq(PrdGoods::getStoreNo, storeNo).or().isNull(PrdGoods::getStoreNo));
         }
-        if (scoped && ("ON_SALE".equals(status) || "OFF_SALE".equals(status))) {
-            filters.storeScopedSale(w, merchantNo, storeNo, "ON_SALE".equals(status));
+        if (scoped && (GoodsViewStatuses.ON_SALE.equals(status) || GoodsViewStatuses.OFF_SALE.equals(status))) {
+            filters.storeScopedSale(w, merchantNo, storeNo, GoodsViewStatuses.ON_SALE.equals(status));
         } else {
             filters.status(w, status);
             if (blank(status)) {
@@ -63,7 +64,7 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
         }
         w.orderByDesc(PrdGoods::getId); // 新建的排在前面：店主刚录完一件，第一件事是看它在不在
         // 豁免数据域：B 端会话维度是 SELF，prd_goods 只有 MERCHANT 锚点，接上就是 1=0
-        if (MerchantGoodsFilters.OUT_OF_STOCK.equals(status)) {
+        if (GoodsViewStatuses.OUT_OF_STOCK.equals(status)) {
             return outOfStockPage(w, filters.outOfStockGoodsNos(merchantNo), storeNo, page, size);
         }
         Page<PrdGoods> p = DataScopeContext.executeWithoutScope(() -> goods.selectPage(Page.of(page, size), w));

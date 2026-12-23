@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -516,6 +517,28 @@ public final class TableOccupancyOperations {
             ended.set(reason);
         });
         return ended.get();
+    }
+
+    /**
+     * 先付客人提早离开、店员确认清台：在调用方的行业事务里、锁住桌之后调，结束先付占用，提交后撤扫码会话并通知。
+     * 没有占用，或有预点单占着，回冲突（预点单走结帐、放台）。桌台行由调用方改。
+     */
+    public void endPrepayEarly(FnbTable locked, String actor) {
+        var open = occupancies.activeForTable(locked.getEntityNo(), locked.getTableNo());
+        if (open.isEmpty() || open.stream().anyMatch(row -> !FnbTableOccupancy.PREPAY.equals(row.getSourceKind()))) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        endOccupancies(open, "CLEARED");
+        afterCommit(() -> vacated.accept(locked.getEntityNo(), locked.getStoreNo(), locked.getTableNo(), actor));
+    }
+
+    /** 这些桌在 {@code since} 之后结束、而且客人确实走了的占用：清台、放台、用餐到时。换桌与没付成不算。 */
+    public List<FnbTableOccupancy> departures(String entity, Collection<String> tableNos, LocalDateTime since) {
+        return occupancies.selectList(Wrappers.<FnbTableOccupancy>lambdaQuery()
+                .eq(FnbTableOccupancy::getEntityNo, entity)
+                .in(FnbTableOccupancy::getTableNo, tableNos)
+                .gt(FnbTableOccupancy::getEndedAt, since)
+                .in(FnbTableOccupancy::getEndReason, "CLEARED", "RELEASED", "EXPIRED"));
     }
 
     /** 预点单那一步有了结果：把还在 RECOVERING 的操作记录改成 APPLIED 或 FAILED。 */

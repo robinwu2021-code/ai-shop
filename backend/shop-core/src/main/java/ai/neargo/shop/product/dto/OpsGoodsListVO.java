@@ -24,7 +24,9 @@ public record OpsGoodsListVO(String goodsNo, TitleVO title, String cover,
                               * 语义与 {@code prd_store_goods} 一致：有任意店级行即按店管理，
                               * 没有行的店视为未上架。
                               */
-                             Boolean storeOnSale) {
+                             Boolean storeOnSale,
+                             /** 被平台压下（强制下架或平台下架），与审核驳回、商家自己下架区分开 */
+                             boolean platformSuspended) {
 
     public record TitleVO(String zh, String en, String ar) {
     }

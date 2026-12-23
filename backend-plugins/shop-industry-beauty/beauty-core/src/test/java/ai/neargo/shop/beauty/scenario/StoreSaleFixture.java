@@ -32,6 +32,7 @@ import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 import ai.neargo.shop.beauty.dto.CounterCustomerRef;
@@ -78,6 +79,10 @@ abstract class StoreSaleFixture extends SourceFixture {
     /** 零售付款链接：同一 requestKey 回同一条。 */
     final List<StoreOrderCollectionPort.LinkCommand> linkCalls = new CopyOnWriteArrayList<>();
     final Map<String, StoreOrderCollectionPort.Link> links = new ConcurrentHashMap<>();
+    /** 按门店现价建的单各行已退几份：门店订单号|行标识 → 份数。 */
+    final Map<String, Integer> refundedPieces = new ConcurrentHashMap<>();
+    /** 向零售查各行已退份数时抛它（零售暂时查不到）。 */
+    RuntimeException refundLookupFailure;
 
     @Override
     ApplicationContextRunner business() {
@@ -90,6 +95,7 @@ abstract class StoreSaleFixture extends SourceFixture {
                 .withBean(IndustryOrderPort.class, () -> only(IndustryOrderPort.class, pricedRetail))
                 .withBean(IndustryFulfillmentPort.class, () -> only(IndustryFulfillmentPort.class, pricedRetail))
                 .withBean(IndustryStoreOrderPort.class, this::storeOrders)
+                .withBean(IndustryOrderRefundPort.class, this::refundPort)
                 .withBean(StoreOrderCollectionPort.class, () -> command -> {
                     outside();
                     linkCalls.add(command);
@@ -125,6 +131,24 @@ abstract class StoreSaleFixture extends SourceFixture {
                 throw failure.getCause();
             }
         }));
+    }
+
+    /** 只有查各行已退份数是真的，其余方法美业不用。 */
+    IndustryOrderRefundPort refundPort() {
+        return (IndustryOrderRefundPort) Proxy.newProxyInstance(IndustryOrderRefundPort.class.getClassLoader(),
+                new Class<?>[] {IndustryOrderRefundPort.class}, (proxy, method, args) -> {
+                    if (!"items".equals(method.getName())) throw new AssertionError(method.getName());
+                    outside();
+                    if (refundLookupFailure != null) throw refundLookupFailure;
+                    String order = (String) args[2];
+                    var priced = pricedRetail.refundItems(order);
+                    return priced != null ? priced : creates.stream()
+                            .filter(command -> retail.get(command.clientOrderNo()).storeOrderNo().equals(order))
+                            .findFirst().orElseThrow().lines().stream()
+                            .map(line -> new IndustryOrderRefundPort.Item(1, line.sourceBatchNo(), null, line.skuNo(),
+                                    line.quantity(), refundedPieces.getOrDefault(order + "|" + line.sourceBatchNo(), 0)))
+                            .toList();
+                });
     }
 
     IndustryStoreOrderPort storeOrders() {
@@ -224,6 +248,21 @@ abstract class StoreSaleFixture extends SourceFixture {
                 + ",\"refundedMinorTotal\":" + amount + ",\"full\":true");
     }
 
+    /** 零售按行退成了这项任务所在行的一份，还没通知。 */
+    void retailRefundsPieceOf(String storeOrderNo, String task) {
+        String line = sql.queryForObject("SELECT b.source_line_ref FROM bty_trade_binding b JOIN bty_service_task t"
+                + " ON t.task_no=b.task_no AND t.binding_revision=b.binding_revision WHERE t.task_no=?", String.class,
+                task);
+        refundedPieces.merge(storeOrderNo + "|" + line, 1, Integer::sum);
+    }
+
+    /** 部分退款的通知；{@code amount} 是这张单收进来的合计，退款不减。 */
+    void partRefundNotice(ApplicationContext context, String storeOrderNo, long amount) {
+        retailMoves(storeOrderNo, View.PAID, amount);
+        deliver(context, "STORE_ORDER_REFUNDED", storeOrderNo,
+                ",\"refundNo\":\"R1\",\"refundMinor\":1000,\"refundedMinorTotal\":1000,\"full\":false");
+    }
+
     String tradeState(String storeOrderNo) {
         return sql.queryForObject("SELECT trade_state FROM bty_service_submission WHERE store_order_no=?",
                 String.class, storeOrderNo);
@@ -251,10 +290,21 @@ abstract class StoreSaleFixture extends SourceFixture {
 
     MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
             java.time.OffsetDateTime at) {
+        return book(context, qty, payTiming, key, at, "P1");
+    }
+
+    /** 顾客到店付，指定技师。 */
+    MyAppointmentVO bookWith(ApplicationContext context, String personnelNo, java.time.OffsetDateTime at, String key) {
+        return book(context, 1, CreateMyAppointmentReq.AT_STORE, key, at, personnelNo);
+    }
+
+    /** {@code personnelNo} 是顾客指定的技师；空＝不指定，由系统排。 */
+    MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
+            java.time.OffsetDateTime at, String personnelNo) {
         login(LoginUser.consumer("USR1", "customer"));
         var service = context.getBean(AppointmentService.class);
         var preview = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S",
-                List.of(new AppointmentItemReq("SKU", qty)), at, "P1"));
+                List.of(new AppointmentItemReq("SKU", qty)), at, personnelNo));
         lastBooking = new CreateMyAppointmentReq(preview.previewNo(), List.of(), null, payTiming);
         return service.createMyAppointment("USR1", lastBooking, key);
     }
@@ -344,5 +394,27 @@ abstract class StoreSaleFixture extends SourceFixture {
                 new CompleteServiceStepReq(step, taskRevision(task).expectedTaskRevision(), Map.of()),
                 "K-STEP-" + minute);
         flow.completeTask("E", "S", "A", workOrderNo, task, taskRevision(task), "K-DONE-" + minute);
+    }
+
+    /** 时段容量账被改坏：占用引擎放时段时报错。 */
+    void breakSlots() {
+        sql.update("UPDATE rsv_resource_bucket SET held_qty=held_qty+100, confirmed_qty=confirmed_qty-100"
+                + " WHERE confirmed_qty>0");
+    }
+
+    void repairSlots() {
+        sql.update("UPDATE rsv_resource_bucket SET held_qty=held_qty-100, confirmed_qty=confirmed_qty+100"
+                + " WHERE held_qty>=100");
+    }
+
+    /** 资源容量上还占着多少。 */
+    int reserved() {
+        return count("SELECT COALESCE(SUM(held_qty+confirmed_qty),0) FROM rsv_resource_bucket");
+    }
+
+    /** 还占着时段的单元按服务项数。 */
+    int reservedUnits() {
+        return count("SELECT COUNT(DISTINCT SUBSTRING_INDEX(source_line_ref,':',1)) FROM rsv_booking_unit"
+                + " WHERE released_at IS NULL");
     }
 }

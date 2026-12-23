@@ -17,7 +17,6 @@ import ai.neargo.shop.merchant.service.impl.StoreRoleGrants;
 import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
-import ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -44,18 +43,16 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
     private final ManagementRepository db;
     private final ManagementScopeService scopes;
     private final StoreRoleGrants groups;
-    private final BrandChangeImpactPort impacts;
     private final DocumentNumberCoordinator numbers;
     private final ChainAccess access;
     private final ChainMembership membership;
     private final ChainAdmissionPolicy admission;
 
     public ChainFranchiseServiceImpl(ManagementRepository db, ManagementScopeService scopes, StoreRoleGrants groups,
-            BrandChangeImpactPort impacts, @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
         this.db = db;
         this.scopes = scopes;
         this.groups = groups;
-        this.impacts = impacts;
         this.numbers = numbers;
         this.access = new ChainAccess(db, scopes);
         this.membership = new ChainMembership(db);
@@ -146,7 +143,7 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
         // 与入连锁预检同一口径：储值影响 + 连锁权益准入；事务里按当时事实再判一次准入
         var admitted = admission.admit(a.tenantNo(), storeNo);
         if (!admitted.allowed()) throw BizException.of(ErrorCode.CHAIN_ENTITLEMENT_REQUIRED);
-        if (!ChainMembership.blockers(impacts.inspect(a.tenantNo(), entityNo, storeNo), admitted).isEmpty())
+        if (!ChainMembership.blockers(admitted).isEmpty())
             throw BizException.of(ErrorCode.CHAIN_JOIN_BLOCKED);
         return numbers.withReservation(Map.of(DocumentType.BRAND_CHANGE, 1), () -> db.write(() -> {
             scopes.lock(a, m);

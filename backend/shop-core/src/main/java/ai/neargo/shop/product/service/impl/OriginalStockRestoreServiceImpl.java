@@ -45,11 +45,6 @@ public class OriginalStockRestoreServiceImpl implements OriginalStockRestoreServ
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
-    public void restore(String purpose, String original, List<SkuQty> items) {
-        restoreLocked(purpose, original, null, null, items);
-    }
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public void restore(String purpose, Original original, String confirmationOperationNo, List<SkuQty> items) {
         StockDispositionContract.requireOperation(original, confirmationOperationNo);
         if (!List.of("PLATFORM", "DUAL").contains(original.authority())) throw BizException.of(ErrorCode.CONFLICT);
@@ -58,7 +53,7 @@ public class OriginalStockRestoreServiceImpl implements OriginalStockRestoreServ
     private void restoreLocked(String purpose, String original, Original frozen, String operation, List<SkuQty> items) {
         DataScopeContext.executeWithoutScope(() -> {
             List<PrdStockLock> source = locks.lockOriginal(original);
-            if (frozen != null) requireFrozenPhysical(frozen, operation, source);
+            requireFrozenPhysical(frozen, operation, source);
             StockLockRoots.requireNotDeleted(source);
             if (source.isEmpty() || source.stream().anyMatch(row -> !StockLockStates.CONFIRMED.equals(row.getStatus()))) {
                 throw BizException.of(ErrorCode.CONFLICT);
@@ -69,24 +64,20 @@ public class OriginalStockRestoreServiceImpl implements OriginalStockRestoreServ
                     || c.getQty() == null || c.getQty() <= 0 || c.getPurposeNo() == null
                     || !originalIds.contains(c.getOriginalLockId()))) throw BizException.of(ErrorCode.CONFLICT);
             // Current accounting-row ownership follows links/claims, preserving the common owner lock hierarchy.
-            if (frozen != null) {
-                for (String skuNo : source.stream().map(PrdStockLock::getSkuNo).distinct().sorted().toList()) {
-                    var identities = skus.lockSkuCurrent(skuNo);
-                    if (identities.isEmpty() || identities.stream().anyMatch(sku ->
-                            !Integer.valueOf(0).equals(sku.getDeleted()) || !frozen.tenantNo().equals(sku.getTenantNo())
-                            || !frozen.entityNo().equals(sku.getEntityNo()))) throw BizException.of(ErrorCode.CONFLICT);
-                }
+            for (String skuNo : source.stream().map(PrdStockLock::getSkuNo).distinct().sorted().toList()) {
+                var identities = skus.lockSkuCurrent(skuNo);
+                if (identities.isEmpty() || identities.stream().anyMatch(sku ->
+                        !Integer.valueOf(0).equals(sku.getDeleted()) || !frozen.tenantNo().equals(sku.getTenantNo())
+                        || !frozen.entityNo().equals(sku.getEntityNo()))) throw BizException.of(ErrorCode.CONFLICT);
             }
-            if (frozen != null) {
-                for (var row : source) {
-                    if (row.getStoreNo() == null) continue;
-                    var pools = stores.lockSkuStoresCurrent(row.getSkuNo()).stream()
-                            .filter(pool -> row.getStoreNo().equals(pool.getStoreNo())).toList();
-                    if (pools.size() != 1 || !Integer.valueOf(0).equals(pools.getFirst().getDeleted())
-                            || !frozen.entityNo().equals(pools.getFirst().getEntityNo())
-                            || !frozen.tenantNo().equals(pools.getFirst().getTenantNo())) {
-                        throw BizException.of(ErrorCode.CONFLICT);
-                    }
+            for (var row : source) {
+                if (row.getStoreNo() == null) continue;
+                var pools = stores.lockSkuStoresCurrent(row.getSkuNo()).stream()
+                        .filter(pool -> row.getStoreNo().equals(pool.getStoreNo())).toList();
+                if (pools.size() != 1 || !Integer.valueOf(0).equals(pools.getFirst().getDeleted())
+                        || !frozen.entityNo().equals(pools.getFirst().getEntityNo())
+                        || !frozen.tenantNo().equals(pools.getFirst().getTenantNo())) {
+                    throw BizException.of(ErrorCode.CONFLICT);
                 }
             }
             Map<String, Integer> wanted = new LinkedHashMap<>();

@@ -194,6 +194,9 @@ class ReceptionBusinessIT extends ReceptionFixture {
                     + "ON a.hold_no=b.hold_no", Integer.class)).isOne();
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_work_order", Integer.class)).isZero();
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_appointment_item", Integer.class)).isEqualTo(4);
+            // 到店后店里换成 P2 来做，顾客原来指定的还是 P1
+            assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item "
+                    + "WHERE status='CONFIRMED'", String.class)).containsExactly("P1", "P1");
         });
     }
 

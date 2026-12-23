@@ -1,5 +1,8 @@
 package ai.neargo.shop.product.service.impl;
 
+import static ai.neargo.shop.product.policy.StandardGoodsStates.ACTIVE;
+import static ai.neargo.shop.product.policy.StandardGoodsStates.ARCHIVED;
+
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -23,8 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StandardGoodsAdminServiceImpl implements StandardGoodsAdminService {
 
-    private static final String ACTIVE = "ACTIVE";
-    private static final String ARCHIVED = "ARCHIVED";
     /** 一次批量改状态的上限：一页最多 50，200 已经很宽；不设上限一个手搓请求能翻掉几百家店共用的主数据 */
     private static final int BULK_LIMIT = 200;
 

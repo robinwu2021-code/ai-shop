@@ -4,14 +4,11 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
-import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.member.service.MemberLevelService;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,17 +26,9 @@ public class MemberLevelRecomputeJob implements JobHandler {
     private static final String NAME = "member-level-recompute";
 
     private final MemberLevelService levelService;
-    private final JobSupport jobs;
 
-    public MemberLevelRecomputeJob(MemberLevelService levelService, JobSupport jobs) {
+    public MemberLevelRecomputeJob(MemberLevelService levelService) {
         this.levelService = levelService;
-        this.jobs = jobs;
-    }
-
-    @Scheduled(cron = "${shop.job.member-level-recompute.cron:0 0 3 * * *}")
-    @SchedulerLock(name = NAME, lockAtLeastFor = "PT1M", lockAtMostFor = "PT30M")
-    public void recompute() {
-        jobs.run(NAME, () -> run(null).detail());
     }
 
     @Override

@@ -16,6 +16,7 @@ import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.promotion.service.CouponWalletService;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
+import ai.neargo.shop.promotion.service.CouponRedeemService.RedeemCommand;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.user.service.PersonService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -139,7 +140,7 @@ class StoreCodeRedeemTest {
         assertThat(view.phoneMasked()).as("店员当面核对券主人：头三尾四，与 C 端同一口径")
                 .matches("^136\\*{4}\\d{4}$");
 
-        CouponRedeemService.RedeemResult r = redeemService.redeem(g[0], g[1], store(g[0]), "STAFF-1");
+        CouponRedeemService.RedeemResult r = redeemService.redeem(new RedeemCommand(g[0], store(g[0]), "STAFF-1", g[1], 1, null, null));
         assertThat(r.usedUp()).isTrue();
         assertThat(r.remaining()).isZero();
         assertThat(r.duplicated()).isFalse();
@@ -154,9 +155,9 @@ class StoreCodeRedeemTest {
     @DisplayName("★★★ 3 秒内连点第二下：返回上一次的结果，不报错 —— 报错他会再按一次")
     void doubleTapWithinWindowReturnsSameResult() {
         String[] g = giveStoreCodeCoupon(1);
-        redeemService.redeem(g[0], g[1], store(g[0]), "STAFF-1");
+        redeemService.redeem(new RedeemCommand(g[0], store(g[0]), "STAFF-1", g[1], 1, null, null));
 
-        CouponRedeemService.RedeemResult again = redeemService.redeem(g[0], g[1], store(g[0]), "STAFF-1");
+        CouponRedeemService.RedeemResult again = redeemService.redeem(new RedeemCommand(g[0], store(g[0]), "STAFF-1", g[1], 1, null, null));
         assertThat(again.duplicated()).isTrue();
         assertThat(again.timesUsed()).as("没有扣第二次").isEqualTo(1);
 
@@ -171,7 +172,7 @@ class StoreCodeRedeemTest {
 
         for (int i = 1; i <= 3; i++) {
             passRepeatWindow(g[2]);
-            CouponRedeemService.RedeemResult r = redeemService.redeem(g[0], g[1], store(g[0]), "STAFF-1");
+            CouponRedeemService.RedeemResult r = redeemService.redeem(new RedeemCommand(g[0], store(g[0]), "STAFF-1", g[1], 1, null, null));
             assertThat(r.timesUsed()).isEqualTo(i);
             assertThat(r.usedUp()).as("第 %d 次", i).isEqualTo(i == 3);
         }
@@ -180,7 +181,7 @@ class StoreCodeRedeemTest {
 
         // 用完之后再来一次：明确拒绝
         passRepeatWindow(g[2]);
-        assertThatThrownBy(() -> redeemService.redeem(g[0], g[1], store(g[0]), "STAFF-1"))
+        assertThatThrownBy(() -> redeemService.redeem(new RedeemCommand(g[0], store(g[0]), "STAFF-1", g[1], 1, null, null)))
                 .isInstanceOf(BizException.class);
     }
 
@@ -190,7 +191,7 @@ class StoreCodeRedeemTest {
         String[] g = giveStoreCodeCoupon(1);
         String other = "M-OTHER-" + (++seq);
         entity(other);
-        assertThatThrownBy(() -> redeemService.redeem(other, g[1], store(other), "STAFF-1"))
+        assertThatThrownBy(() -> redeemService.redeem(new RedeemCommand(other, store(other), "STAFF-1", g[1], 1, null, null)))
                 .isInstanceOf(BizException.class)
                 .hasMessage(ErrorCode.COUPON_CODE_NOT_FOUND.name());
     }

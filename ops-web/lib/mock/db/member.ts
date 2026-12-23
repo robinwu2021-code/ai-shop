@@ -63,12 +63,14 @@ export const opsPromoActivities: OpsPromoActivity[] = [
     name: "满 50 减 5", triggerType: "AMOUNT", benefitType: "CUT", scheduleType: "ALWAYS_ON",
     quota: 200, quotaUsed: 190, budgetMinor: null, budgetUsedMinor: 95000,
     audienceCount: 0, status: "RUNNING", endedReason: null, flags: ["QUOTA_NEARLY_OUT"], quotaReleased: 0,
+    documentNo: "PT20260804000001", storeNo: null, startAt: null, endAt: null, goodsCount: 0, categoryCount: 0,
   },
   {
     activityNo: "PT-DEMO-7", entityNo: "M0002", entityName: "老张粮油店",
     name: "长期九折", triggerType: "AMOUNT", benefitType: "CUT", scheduleType: "ALWAYS_ON",
     quota: null, quotaUsed: 0, budgetMinor: null, budgetUsedMinor: 0,
     audienceCount: 0, status: "RUNNING", endedReason: null, flags: ["ALWAYS_ON_UNCAPPED"], quotaReleased: 0,
+    documentNo: "PT20260806000002", storeNo: "S0002", startAt: null, endAt: null, goodsCount: 0, categoryCount: 2,
   },
   // 线上「abc」的样子（P7 / P4）：常驻、无门槛、每单减 10；已用 5 份里全是没付款关掉的单
   {
@@ -76,5 +78,31 @@ export const opsPromoActivities: OpsPromoActivity[] = [
     name: "abc", triggerType: "NONE", benefitType: "CUT", scheduleType: "ALWAYS_ON",
     quota: 100, quotaUsed: 0, budgetMinor: null, budgetUsedMinor: 0,
     audienceCount: 0, status: "RUNNING", endedReason: null, flags: ["ALWAYS_ON_FREE_CUT"], quotaReleased: 5,
+    documentNo: "PT20260901000009", storeNo: null, startAt: null, endAt: null, goodsCount: 0, categoryCount: 0,
+  },
+  // 下面三条给「活动」页用：有起止的短期活动、商家自己暂停的、已经结束的
+  {
+    activityNo: "PT-DEMO-11", entityNo: "M0001", entityName: "张记生鲜",
+    name: "挂面尝鲜价", triggerType: "GOODS", benefitType: "PRICE", scheduleType: "ONE_OFF",
+    quota: 50, quotaUsed: 12, budgetMinor: null, budgetUsedMinor: 0,
+    audienceCount: 0, status: "RUNNING", endedReason: null, flags: [], quotaReleased: 0,
+    documentNo: "PT20260806000011", storeNo: null,
+    startAt: Date.parse("2026-08-06T00:00:00Z"), endAt: Date.parse("2026-08-13T16:00:00Z"), goodsCount: 2, categoryCount: 0,
+  },
+  {
+    activityNo: "PT-DEMO-12", entityNo: "M0002", entityName: "老张粮油店",
+    name: "买二送一（抽纸）", triggerType: "QTY", benefitType: "GIFT", scheduleType: "ONE_OFF",
+    quota: 100, quotaUsed: 3, budgetMinor: null, budgetUsedMinor: 0,
+    audienceCount: 0, status: "PAUSED", endedReason: null, flags: [], quotaReleased: 0,
+    documentNo: "PT20260801000012", storeNo: null,
+    startAt: Date.parse("2026-08-01T00:00:00Z"), endAt: Date.parse("2026-08-31T16:00:00Z"), goodsCount: 1, categoryCount: 0,
+  },
+  {
+    activityNo: "PT-DEMO-13", entityNo: "M0002", entityName: "老张粮油店",
+    name: "新客领券", triggerType: "NONE", benefitType: "COUPON", scheduleType: "ONE_OFF",
+    quota: 200, quotaUsed: 200, budgetMinor: null, budgetUsedMinor: 0,
+    audienceCount: 1, status: "ENDED", endedReason: "QUOTA", flags: ["ENDED_BY_QUOTA"], quotaReleased: 0,
+    documentNo: "PT20260701000013", storeNo: null,
+    startAt: Date.parse("2026-07-01T00:00:00Z"), endAt: Date.parse("2026-07-31T16:00:00Z"), goodsCount: 0, categoryCount: 0,
   },
 ];

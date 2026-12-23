@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1046 556" width="1046" height="556" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
+<title>S4 S6 线上下单用活动和券，取消与退款</title>
+<desc>线上订单在服务端算活动和券。下单时先占券再随订单事务提交；进程中断的占用由每分钟的恢复任务收尾。取消会释放活动名额和券，退款要整单退完才退回券，部分退款只退钱。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker></defs>
+<rect width="1046" height="556" fill="#ffffff"/>
+<text x="16" y="26" font-size="15" font-weight="600" fill="#1b1f27">S4 S6 线上下单用活动和券，取消与退款</text>
+<rect x="16" y="38" width="14" height="12" rx="3" fill="#E1F5EE" stroke="#0F6E56"/>
+<text x="35" y="48" font-size="11" fill="#5F5E5A">已通</text>
+<rect x="70" y="38" width="14" height="12" rx="3" fill="#FAEEDA" stroke="#9A5B0B"/>
+<text x="89" y="48" font-size="11" fill="#5F5E5A">有缺口</text>
+<rect x="135" y="38" width="14" height="12" rx="3" fill="#F4F5F7" stroke="#888780"/>
+<text x="154" y="48" font-size="11" fill="#5F5E5A">别的模块</text>
+<rect x="211" y="38" width="14" height="12" rx="3" fill="#E8F0FB" stroke="#2F5F9E"/>
+<text x="230" y="48" font-size="11" fill="#5F5E5A">库表</text>
+<rect x="8" y="62" width="1030" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="112" font-size="12" font-weight="600" fill="#5F5E5A">顾客端</text>
+<rect x="8" y="154" width="1030" height="92" fill="#ffffff" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="204" font-size="12" font-weight="600" fill="#5F5E5A">订单</text>
+<rect x="8" y="246" width="1030" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="296" font-size="12" font-weight="600" fill="#5F5E5A">活动</text>
+<rect x="8" y="338" width="1030" height="92" fill="#ffffff" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="388" font-size="12" font-weight="600" fill="#5F5E5A">卡券</text>
+<rect x="8" y="430" width="1030" height="92" fill="#FAFAF8" stroke="#E3E2DD" stroke-width="1"/>
+<text x="18" y="480" font-size="12" font-weight="600" fill="#5F5E5A">数据</text>
+<path d="M270 108 L296 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M454 108 L480 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M638 108 L664 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M822 108 L848 108" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M191 139 L191 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M191 231 L191 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M191 323 L191 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M375 139 L375 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M375 231 L375 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M375 323 L375 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M375 415 L375 445" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M559 139 L559 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M743 139 L743 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M743 231 L743 261" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M743 323 L743 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M743 415 L743 445" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M927 139 L927 169" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M927 231 L927 353" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M927 415 L927 445" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="112" y="77" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="191.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">确认页试算</text>
+<text x="191.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">旧顾客端</text>
+<rect x="296" y="77" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="375.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">下单</text>
+<rect x="480" y="77" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="559.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">付款</text>
+<rect x="664" y="77" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="743.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">取消或超时关单</text>
+<rect x="848" y="77" width="158" height="62" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="927.0" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">退款</text>
+<rect x="112" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="191.0" y="205" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">算优惠</text>
+<rect x="296" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">建单</text>
+<text x="375.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">doCreate</text>
+<rect x="480" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="559.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">付款成功</text>
+<text x="559.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">markPaidSource</text>
+<rect x="664" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="743.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">关单</text>
+<text x="743.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">cancelPayment · closeOne</text>
+<rect x="848" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="927.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">整单退完才退券</text>
+<text x="927.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">部分退只退钱</text>
+<rect x="112" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="191.0" y="290" text-anchor="middle" font-size="10" font-weight="600" fill="#1b1f27">candidates · autoDiscount</text>
+<text x="191.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">每店取最优一个</text>
+<rect x="296" y="261" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="375.0" y="290" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">commit</text>
+<text x="375.0" y="305" text-anchor="middle" font-size="10.5" fill="#5F5E5A">扣名额，写 pmt_apply</text>
+<rect x="664" y="261" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="743.0" y="297" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">退回名额</text>
+<rect x="112" y="353" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="191.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">allocate</text>
+<text x="191.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">只认人民币</text>
+<rect x="296" y="353" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="375.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">markUsed</text>
+<text x="375.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">先占用再提交</text>
+<rect x="664" y="353" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<text x="743.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">release</text>
+<text x="743.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">会查旧券表</text>
+<rect x="848" y="353" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="927.0" y="382" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">release</text>
+<text x="927.0" y="397" text-anchor="middle" font-size="10.5" fill="#5F5E5A">次数加回</text>
+<rect x="296" y="445" width="158" height="62" rx="8" fill="#E8F0FB" stroke="#2F5F9E" stroke-width="1"/>
+<text x="375.0" y="474" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">pmt_quota</text>
+<text x="375.0" y="489" text-anchor="middle" font-size="10.5" fill="#5F5E5A">ent_use_intent</text>
+<rect x="664" y="445" width="158" height="62" rx="8" fill="#E8F0FB" stroke="#2F5F9E" stroke-width="1"/>
+<text x="743.0" y="467" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">pmt_reservation</text>
+<text x="743.0" y="482" text-anchor="middle" font-size="10.5" fill="#5F5E5A">ent_use_intent</text>
+<text x="743.0" y="495" text-anchor="middle" font-size="10.5" fill="#5F5E5A">ent_usage</text>
+<rect x="848" y="445" width="158" height="62" rx="8" fill="#E8F0FB" stroke="#2F5F9E" stroke-width="1"/>
+<text x="927.0" y="474" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">ent_usage</text>
+<text x="927.0" y="489" text-anchor="middle" font-size="10.5" fill="#5F5E5A">另记一条冲回</text>
+</svg>

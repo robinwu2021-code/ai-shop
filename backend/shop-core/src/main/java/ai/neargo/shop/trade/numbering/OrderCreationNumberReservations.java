@@ -79,7 +79,7 @@ public class OrderCreationNumberReservations extends DefaultPointcutAdvisor {
         });
     }
     static boolean owns(String type, String method) {
-        return type.equals("OrderServiceImpl") && Set.of("create", "createFor", "createCoreFor", "createBound", "cancel").contains(method)
+        return type.equals("OrderServiceImpl") && Set.of("create", "createFor", "cancel").contains(method)
                 || type.equals("PlatformOrderServiceImpl") && method.equals("createProxyOrder");
     }
     static Map<DocumentType, Integer> creationBudget(Object[] args) {

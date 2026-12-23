@@ -29,4 +29,15 @@ public class PosActivityPortImpl implements PosActivityPort {
     public void cancel(String orderNo) {
         pricing.release(orderNo);
     }
+
+    @Override
+    public Offer evaluate(String tenant, String entity, String store, String userNo, String currency,
+            String activityNo, List<Line> lines) {
+        return pricing.evaluate(tenant, entity, store, userNo, currency, activityNo, lines);
+    }
+
+    @Override
+    public List<String> running(String tenant, String entity, String store) {
+        return pricing.running(tenant, entity, store);
+    }
 }

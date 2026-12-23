@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.scenario;
 
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.test.util.AopTestUtils;
+import ai.neargo.shop.food.service.impl.TableServiceImpl;
 import ai.neargo.shop.food.dto.CheckLinesVO;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -143,7 +146,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             f.sql().update("UPDATE fnb_table_occupancy SET started_at=? WHERE check_no=?",
                     java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(10),real.checkNo());
             ai.neargo.shop.food.service.impl.CheckServiceImpl impl=
-                    org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+                    AopTestUtils.getUltimateTargetObject(s);
             assertThat(impl.recoverOpenings(java.time.Duration.ofMinutes(5),100)).isEqualTo(1);
             assertThat(f.sql().queryForObject("SELECT ended_at IS NOT NULL FROM fnb_table_occupancy WHERE occupancy_no='ORPHAN_OCC'",Boolean.class)).isTrue();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL",Integer.class,real.checkNo())).isOne();
@@ -160,7 +163,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             f.sql().update("UPDATE fnb_check SET check_no='ZZZZ_DONE',service_state='RELEASED' WHERE check_no=?",done.checkNo());
             f.sql().update("UPDATE fnb_table_occupancy SET check_no='ZZZZ_DONE' WHERE check_no=?",done.checkNo());
             ai.neargo.shop.food.service.impl.CheckServiceImpl impl=
-                    org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+                    AopTestUtils.getUltimateTargetObject(s);
             int ended=0;
             for(int round=0;round<3;round++) ended+=impl.recoverClosings(1);
             assertThat(ended).isOne();
@@ -181,7 +184,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                     +"version,deleted,occupancy_no,table_no,check_no,seats,started_at) VALUES ('MAIN','E',?,'actor',?,'actor',0,0,"
                     +"'OLD_OCC',?,'ZZZZ_ORPHAN',2,?)",old,old,t3.tableNo(),old);
             ai.neargo.shop.food.service.impl.CheckServiceImpl impl=
-                    org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+                    AopTestUtils.getUltimateTargetObject(s);
             int ended=0;
             for(int round=0;round<3;round++) ended+=impl.recoverOpenings(java.time.Duration.ofMinutes(5),1);
             assertThat(ended).isOne();
@@ -196,7 +199,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var live=s.openCheck("E","A","actor",open(t2,2,"EXCLUSIVE"),"live").check();
             f.sql().update("UPDATE fnb_check SET service_state='RELEASED' WHERE check_no=?",done.checkNo());
             ai.neargo.shop.food.service.impl.CheckServiceImpl impl=
-                    org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+                    AopTestUtils.getUltimateTargetObject(s);
             assertThat(impl.recoverClosings(100)).isEqualTo(1);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL",Integer.class,done.checkNo())).isZero();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL",Integer.class,live.checkNo())).isOne();
@@ -282,6 +285,63 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                     .records()).extracting(TableOccupancyVO::sourceNo).containsExactlyInAnyOrder("OLD","B2");
             DiningSessionTest.code(() -> c.getBean(TableService.class).listOccupancies("E","B",
                     new TableCommands.OccupancyList(t.tableNo(),null,null,1,20)),ErrorCode.NOT_FOUND);
+        });
+    }
+    /** 先付客人提早离开：店员清台后直接空闲，上一桌的批次（含之后才付清的）不把桌重新占上，新单照常占。 */
+    @Test void cleaningAnEarlyLeftPrepayTableStaysIdleUntilTheNextOrder() {
+        run(c -> {
+            var f=fixture(c);var t=table(c,"T1");var held=table(c,"T2");
+            var template=c.getBean("foodSqlSessionTemplate",SqlSessionTemplate.class);
+            if(!template.getConfiguration().hasMapper(OrderBatchMapper.class))
+                template.getConfiguration().addMapper(OrderBatchMapper.class);
+            f.sql().execute("DROP TABLE fnb_order_batch");CartServiceTest.create(f.sql(),FnbOrderBatch.class);
+            var vacated=new ArrayList<String>();var closed=new ArrayList<String>();
+            PrepayTableCarts carts=(entity,store,table,operator) -> { closed.add(table);return 1; };
+            var ops=tableOps(c,(entity,store,table,actor) -> vacated.add(table));
+            var dining=new PrepayDiningBatches(template.getMapper(OrderBatchMapper.class),null,
+                    java.time.Clock.systemUTC()).withOccupancies(() -> ops);
+            var occupancy=new PrepayTableOccupancy(dining,ops,() -> carts);
+            var service=c.getBean(TableService.class);
+            TableServiceImpl impl=
+                    AopTestUtils.getUltimateTargetObject(service);
+            var beans=new DefaultListableBeanFactory();
+            beans.registerSingleton("ops",ops);beans.registerSingleton("carts",carts);
+            impl.setOccupancyOperations(beans.getBeanProvider(TableOccupancyOperations.class));
+            impl.setPrepayCarts(beans.getBeanProvider(PrepayTableCarts.class));
+            String frozen="{\"tableNo\":\""+t.tableNo()+"\"}";
+            String insert="INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,pay_mode,fulfillment,frozen_request,"
+                    +"accepted_at,created_at,version,deleted) VALUES('E','A',?,?,'PREPAY','DINE_IN',?,?,?,0,0)";
+            var utc=java.time.LocalDateTime.now(ZoneOffset.UTC);
+            f.sql().update(insert,"PAID","ACCEPTED",frozen,utc.minusMinutes(9),utc.minusMinutes(10));
+            f.sql().update(insert,"UNPAID","BOUND",frozen,null,utc.minusMinutes(5));
+            occupancy.afterBatchChanged("E","A",frozen);
+            assertThat(state(f,t)).isEqualTo("IN_USE");assertThat(dining.dining("E","A",t.tableNo())).hasSize(2);
+
+            var cleaned=service.cleanTable("E","A",t.tableNo(),"actor",
+                    service.getTable("E","A",t.tableNo()).table().version(),"early").table();
+            assertThat(cleaned.turnoverState()).isEqualTo("IDLE");
+            assertThat(vacated).containsExactly(t.tableNo());assertThat(closed).containsExactly(t.tableNo());
+            assertThat(f.sql().queryForObject("SELECT end_reason FROM fnb_table_occupancy",String.class)).isEqualTo("CLEARED");
+            assertThat(dining.dining("E","A",t.tableNo())).isEmpty();
+            assertThat(occupancy.recover(10)).isZero();
+            f.sql().update("UPDATE fnb_order_batch SET status='ACCEPTED',accepted_at=? WHERE batch_no='UNPAID'",
+                    java.time.LocalDateTime.now(ZoneOffset.UTC).plusSeconds(1));
+            occupancy.afterBatchChanged("E","A",frozen);
+            assertThat(occupancy.recover(10)).isZero();assertThat(state(f,t)).isEqualTo("IDLE");
+
+            f.sql().update(insert,"NEXT","BOUND",frozen,null,java.time.LocalDateTime.now(ZoneOffset.UTC).plusSeconds(1));
+            occupancy.afterBatchChanged("E","A",frozen);
+            assertThat(state(f,t)).isEqualTo("IN_USE");
+            assertThat(service.cleanTable("E","A",t.tableNo(),"actor",cleaned.version()-1,"early").table())
+                    .as("重放回原结果，不清下一桌").isEqualTo(cleaned);
+            assertThat(state(f,t)).isEqualTo("IN_USE");assertThat(closed).hasSize(1);
+            assertThat(dining.dining("E","A",t.tableNo())).extracting(FnbOrderBatch::getBatchNo).containsExactly("NEXT");
+
+            // 预点单占着的桌仍走结帐、放台
+            c.getBean(CheckService.class).openCheck("E","A","actor",open(held,2,"EXCLUSIVE"),"held");
+            DiningSessionTest.code(() -> service.cleanTable("E","A",held.tableNo(),"actor",
+                    service.getTable("E","A",held.tableNo()).table().version(),"held-clean"),ErrorCode.CONFLICT);
+            assertThat(state(f,held)).isEqualTo("IN_USE");
         });
     }
     private static String state(Fixture f,TableVO t) {
@@ -516,7 +576,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(result).filteredOn(x -> x instanceof OperationVO || x instanceof OperationResultVO).hasSize(1);
             // 换台先在业务域落占台与 RECOVERING 操作（ADR-068 修订二，不补偿）；输给清台时留下的残留由两个扫描收尾：
             // 操作记为 FAILED（账单已清，不改账单），挪到新桌的占台由清台扫描结束。
-            CheckServiceImpl impl=org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+            CheckServiceImpl impl=AopTestUtils.getUltimateTargetObject(s);
             // 审计时间按 JVM 本地时间写（部署固定 -Duser.timezone=UTC），扫描按 UTC 算宽限；本机测试时区不一定是 UTC，先把残留做旧
             f.sql().update("UPDATE fnb_table_operation SET updated_at='2000-01-01 00:00:00' WHERE status='RECOVERING'");
             impl.recoverTableOperations(java.time.Duration.ZERO,10);
@@ -655,7 +715,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
 
     // ---- D 组（审查方案 3.4）----
     static ai.neargo.shop.food.service.impl.CheckServiceImpl impl(CheckService s) {
-        return org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+        return AopTestUtils.getUltimateTargetObject(s);
     }
     TransferCheckReq transfer(TableVO from,TableVO to) {
         return new TransferCheckReq(0L,"换台",null,List.of(to.tableNo()),

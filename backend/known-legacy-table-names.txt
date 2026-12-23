@@ -1,6 +1,7 @@
 # 代码里用到、设计库（docs/technical/design/schema/db-module-tables.csv）没有的表名（DesignTableNameTest）。只准变短。
 # 做法：改用设计表名（列不一定一致，逐表比对；过渡期可按配置切换，见 TDD-运营角色表名可配）；确属设计遗漏，先补设计再删这一行。
 # 2026-12-03 起步 606 个；盲区：表名写成常量再拼进 SQL 的、来自配置的扫不到（见 DesignTableNameTest 类注释）。
+# 2026-12-22 加 4 行（ord_cash_shift、ord_cash_entry、ord_cash_count、ord_day_close）：不是旧表，是模块迁移 V8 新建、设计库还没补的；设计表清单补上后删（TDD-班次钱箱日结上服务端 §2.8）。
 approval_link
 batch_no
 bty_arrival_challenge
@@ -224,8 +225,6 @@ mall_offline_cash_refund
 mall_offline_claim
 mall_quote
 mbr_reach_log
-mbr_scope_legacy_link
-mbr_scope_member
 mbr_setting
 mch_admission_policy
 mch_appointment_slot
@@ -265,20 +264,14 @@ mch_subscription_period
 mch_subscription_reservation
 mkt_attribution_log
 mkt_campaign
-mkt_content_slot
 mkt_counter_campaign_fence
-mkt_coupon
-mkt_coupon_issue
-mkt_quote
-mkt_quote_revision
-mkt_request
-mkt_request_interest
-mkt_store_visit
-mkt_user_coupon
 msg_faq
 notify_stored_value_task
 notify_ticket
 ord_card_sale_snapshot
+ord_cash_count
+ord_cash_entry
+ord_cash_shift
 ord_channel_admission_guard
 ord_channel_after_sale
 ord_channel_after_sale_line
@@ -294,6 +287,7 @@ ord_checkout_operation
 ord_checkout_payment_request
 ord_checkout_quote
 ord_create_intent
+ord_day_close
 ord_ent_authorization
 ord_ent_order_use
 ord_ent_payment_seal
@@ -311,13 +305,10 @@ ord_industry_order_source
 ord_industry_receivable_adjustment
 ord_invoice_data_fill
 ord_invoice_request
-ord_legacy_coupon_checkout
 ord_manual_price_adjustment
 ord_manual_price_policy
 ord_manual_service_admission
 ord_manual_service_admission_action
-ord_offline_record
-ord_offline_record_event
 ord_payment_resolution
 ord_points_binding
 ord_points_command
@@ -350,15 +341,12 @@ ord_service_execution_unit
 ord_service_refund_recovery_owner
 ord_shipment
 ord_status_log
-ord_store_collection
 ord_store_pricing_config
 ord_store_pricing_revision
 payment_collection_receipt
 payment_collection_scope
 payment_collection_source
 payment_collection_stream
-pmt_apply
-pmt_benefit_intent
 pmt_brand_activity_owner
 pmt_brand_cost_fact
 pmt_brand_cost_snapshot
@@ -366,23 +354,9 @@ pmt_brand_cost_statement
 pmt_brand_coupon_command
 pmt_brand_coupon_source
 pmt_brand_marketing_command
-pmt_command_dedup
-pmt_coupon
-pmt_coupon_issue
-pmt_coupon_scope
-pmt_coupon_version
-pmt_effect_projection
-pmt_enrollment_goods
-pmt_migration_decision
-pmt_migration_return
-pmt_migration_source
-pmt_pay_coupon_projection
-pmt_period
 pmt_recharge_intent
-pmt_recharge_tier
 pmt_sv_approval
 pmt_sv_release_link
-pmt_user_coupon
 prd_execution_retention
 prd_execution_retention_route
 prd_service_definition
@@ -392,8 +366,6 @@ prd_stock_restore
 prd_stock_sync_log
 prd_stock_sync_operation
 prd_store_stock_sync
-prd_topic
-prd_topic_goods
 prn_credential_version
 prn_printer_runtime
 prn_receipt
@@ -428,5 +400,4 @@ sys_region
 sys_role_member
 trd_shipping_upload
 usr_address
-usr_store_favorite
 usr_store_view

@@ -6,7 +6,7 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 
-import ai.neargo.shop.marketing.attribution.entity.MktAttribution;
+import ai.neargo.shop.promotion.entity.MktAttribution;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.service.ProxyLimitService;
@@ -87,7 +87,7 @@ class ProxyOrderFlowTest {
                 .build();
     }
 
-    /** 归因是**跨用例共享**的一行（一人一条有效）—— 种了就要还原，否则别的用例的佣金档会被我改掉。 */
+    /** 归因是**跨用例共享**的一行（一人在每个主体下一条）—— 种了就要还原，否则别的用例的佣金档会被我改掉。 */
     @AfterEach
     void cleanup() throws Exception {
         attributionMapper.delete(Wrappers.<MktAttribution>lambdaQuery()

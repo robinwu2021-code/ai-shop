@@ -109,12 +109,25 @@ class GoodsFavoriteFlowTest {
     void storeFavoriteRefavoriteAndList() throws Exception {
         assertThat(data("POST", "/mp/favorite/store/" + MERCHANT).get("favorited").asBoolean()).isTrue();
         assertThat(data("POST", "/mp/favorite/store/" + MERCHANT).get("favorited").asBoolean()).isFalse();
-        // 此前 usr_store_favorite 取消走 deleteById（软删），这一步撞 uk_user_entity
+        // 取消若走全局逻辑删除，软删行还占着 uk_user_store，这一步就撞
         assertThat(data("POST", "/mp/favorite/store/" + MERCHANT).get("favorited").asBoolean())
                 .as("取消后再收藏").isTrue();
         JsonNode stores = data("GET", "/mp/favorite/store");
         assertThat(stores.size()).isEqualTo(1);
         assertThat(stores.get(0).get("merchantNo").asString()).isEqualTo(MERCHANT);
+    }
+
+    @Test
+    @DisplayName("★★★ 商品收藏与店铺收藏同在 mbr_favorite：两份列表互不混入，取消一个不影响另一个")
+    void goodsAndStoreFavoritesDoNotMix() throws Exception {
+        toggleGoods(GOODS_A);
+        assertThat(data("GET", "/mp/favorite/store").size()).as("只收藏了商品，店铺列表该是空的").isZero();
+        assertThat(data("POST", "/mp/favorite/store/" + MERCHANT).get("favorited").asBoolean())
+                .as("G0001 就是 M0001 的货：同主体的商品收藏不能被当成已收藏店铺").isTrue();
+        assertThat(data("GET", "/mp/favorite/goods").get("total").asLong()).isEqualTo(1);
+        assertThat(data("GET", "/mp/favorite/store").size()).isEqualTo(1);
+        data("POST", "/mp/favorite/store/" + MERCHANT);
+        assertThat(data("GET", "/mp/favorite/goods").get("total").asLong()).as("取消店铺不动商品").isEqualTo(1);
     }
 
     @Test
@@ -144,14 +157,14 @@ class GoodsFavoriteFlowTest {
             assertThat(remaining.get(0).path("storeNo").asString()).isEqualTo(sibling);
             assertThat(remaining.get(0).path("name").asString()).isEqualTo("收藏测试分店");
             // 旧记录没有门店号，读取和取消均须兼容，不能再输出公司主体名称。
-            String user = jdbc.queryForObject("SELECT user_no FROM usr_store_favorite WHERE store_no=?", String.class, sibling);
-            jdbc.update("INSERT INTO usr_store_favorite (user_no, entity_no, tenant_no, created_at, updated_at, version, deleted) VALUES (?, ?, 'MAIN', NOW(), NOW(), 0, 0)", user, MERCHANT);
+            String user = jdbc.queryForObject("SELECT user_no FROM mbr_favorite WHERE favorite_type='STORE' AND store_no=?", String.class, sibling);
+            jdbc.update("INSERT INTO mbr_favorite (user_no, favorite_type, entity_no, tenant_no, created_at, updated_at, version, deleted) VALUES (?, 'STORE', ?, 'MAIN', NOW(), NOW(), 0, 0)", user, MERCHANT);
             JsonNode legacy = data("GET", "/mp/favorite/store");
             assertThat(legacy.size()).isEqualTo(2);
             data("POST", "/mp/favorite/store/" + first);
             assertThat(data("GET", "/mp/favorite/store").size()).isEqualTo(1);
         } finally {
-            jdbc.update("DELETE FROM usr_store_favorite WHERE store_no=?", sibling);
+            jdbc.update("DELETE FROM mbr_favorite WHERE store_no=?", sibling);
             jdbc.update("DELETE FROM mch_store WHERE store_no=?", sibling);
         }
     }

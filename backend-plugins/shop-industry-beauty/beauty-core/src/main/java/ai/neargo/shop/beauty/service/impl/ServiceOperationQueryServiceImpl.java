@@ -48,7 +48,7 @@ public final class ServiceOperationQueryServiceImpl implements ServiceOperationQ
                     default -> false;
                 };
         AppointmentPersistence.require(endpoint);
-        String state = "SUCCEEDED".equals(op.getPhase()) || "REJECTED".equals(op.getPhase())
+        String state = BtyReceptionOperation.SUCCEEDED.equals(op.getPhase()) || BtyReceptionOperation.REJECTED.equals(op.getPhase())
                 ? op.getPhase() : "PENDING";
         String recovery = !"PENDING".equals(state) ? null
                 : "RESOURCE_RELEASE_REQUIRED".equals(op.getFailureCode()) ? "AUTHENTICATED_CANCEL"

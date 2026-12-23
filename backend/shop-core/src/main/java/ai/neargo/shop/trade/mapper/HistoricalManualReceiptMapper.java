@@ -19,11 +19,6 @@ public interface HistoricalManualReceiptMapper extends TradeTableMapper<OrdManua
     @Select("SELECT * FROM ord_manual_service_admission WHERE tenant_no='MAIN' AND order_no=#{order} ORDER BY id")
     List<OrdManualServiceAdmission> stockReturnOriginal(@Param("order") String order);
 
-    /** 建单时记过原始占用的单，不能因为换了配置就去猜它的归属。 */
-    @Select("SELECT COUNT(*) FROM ord_create_intent WHERE tenant_no='MAIN' AND pay_no=#{order}"
-            + " AND reservation_operation_no IS NOT NULL")
-    int trackedStockReturnIntent(@Param("order") String order);
-
     @Select("SELECT * FROM ord_pay_group WHERE tenant_no='MAIN' AND pay_group_no=#{order} AND deleted=0 FOR UPDATE")
     OrdOrder lockParent(@Param("order") String order);
 

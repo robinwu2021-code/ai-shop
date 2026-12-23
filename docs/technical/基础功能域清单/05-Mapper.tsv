@@ -1,10 +1,10 @@
 Mapper#方法	Mapper	种类	句柄	表	调用方（服务方法）数	API 数	页面数	调用方
-event.SysOutboxMapper#findByEventNo	event.SysOutboxMapper	手写	CommonTableMapper	sys_outbox	1	25	43	event.OutboxEventBus#publish
-event.SysOutboxMapper#insert	event.SysOutboxMapper	旧	CommonTableMapper	sys_outbox	1	25	43	event.OutboxEventBus#publish
-event.SysOutboxMapper#insertIfAbsent	event.SysOutboxMapper	手写	CommonTableMapper	sys_outbox	1	25	43	event.OutboxEventBus#publish
+event.SysOutboxMapper#findByEventNo	event.SysOutboxMapper	手写	CommonTableMapper	sys_outbox	1	25	46	event.OutboxEventBus#publish
+event.SysOutboxMapper#insert	event.SysOutboxMapper	旧	CommonTableMapper	sys_outbox	1	25	46	event.OutboxEventBus#publish
+event.SysOutboxMapper#insertIfAbsent	event.SysOutboxMapper	手写	CommonTableMapper	sys_outbox	1	25	46	event.OutboxEventBus#publish
 idem.SysEventConsumedMapper#insert	idem.SysEventConsumedMapper	旧	BaseMapper	sys_event_consumed	1	1	1	idem.EventIdempotency#firstSend
 idem.SysIdempotentMapper#delete	idem.SysIdempotentMapper	旧	BaseMapper	sys_idempotent	1	3	6	idem.port.RequestIdempotencyPortImpl#releasePending
-marketing.coupon.mapper.CouponMappers.CouponMapper#selectOne	marketing.coupon.mapper.CouponMappers.CouponMapper	旧	BaseMapper	mkt_coupon	1	3	33	marketing.port.CouponPortImpl#templateOf
+marketing.coupon.mapper.CouponMappers.CouponMapper#selectOne	marketing.coupon.mapper.CouponMappers.CouponMapper	旧	BaseMapper	mkt_coupon	1	3	36	marketing.port.CouponPortImpl#templateOf
 merchant.mapper.MerchantMappers.DeviceBindingMapper#insert	merchant.mapper.MerchantMappers.DeviceBindingMapper	旧	PlatformTableMapper	mch_device_binding	1	1	2	merchant.service.impl.DeviceBindingServiceImpl#bind
 merchant.mapper.MerchantMappers.DeviceBindingMapper#selectCount	merchant.mapper.MerchantMappers.DeviceBindingMapper	旧	PlatformTableMapper	mch_device_binding	1	1	10	merchant.service.impl.DeviceBindingServiceImpl#boundTo
 merchant.mapper.MerchantMappers.DeviceBindingMapper#selectOne	merchant.mapper.MerchantMappers.DeviceBindingMapper	旧	PlatformTableMapper	mch_device_binding	2	2	3	merchant.service.impl.DeviceBindingServiceImpl#locked；merchant.service.impl.DeviceBindingServiceImpl#verifySecret
@@ -70,4 +70,4 @@ platform.perm.mapper.PermMappers.FunctionPointMapper#selectList	platform.perm.ma
 user.mapper.UserMappers.PersonMapper#insert	user.mapper.UserMappers.PersonMapper	旧	PlatformTableMapper	usr_person	1	1	2	user.service.impl.PersonServiceImpl#resolveOrCreateByPhone
 user.mapper.UserMappers.PersonMapper#selectOne	user.mapper.UserMappers.PersonMapper	旧	PlatformTableMapper	usr_person	3	10	25	user.service.impl.PersonServiceImpl#byHash；user.service.impl.PersonServiceImpl#find；user.service.impl.PersonServiceImpl#findByUser
 user.mapper.UserMappers.StoreFavoriteMapper#countUsers	user.mapper.UserMappers.StoreFavoriteMapper	手写	BaseMapper	usr_store_favorite	1	1	2	user.service.impl.StoreFavoriteServiceImpl#countByMerchant
-user.mapper.UserMappers.UserMapper#selectOne	user.mapper.UserMappers.UserMapper	旧	PlatformTableMapper	usr_account	1	11	49	user.port.UserQueryPortImpl#find
+user.mapper.UserMappers.UserMapper#selectOne	user.mapper.UserMappers.UserMapper	旧	PlatformTableMapper	usr_account	1	11	52	user.port.UserQueryPortImpl#find

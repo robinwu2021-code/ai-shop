@@ -9,6 +9,7 @@ import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
+import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -31,6 +32,8 @@ import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Discount;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -71,6 +74,8 @@ import java.util.function.Supplier;
  *   <li>付清（K5 {@code StoreOrderPaid} 事件或轮询）→ SETTLED、账单 CLOSED（清台）；门店订单取消 → CANCELLED、账单照常用餐。</li>
  * </ol>
  *
+ * <p>选了会员、活动、券的（TDD-行业结账用活动和券 §2.3），冻结时先让零售试算，应收按优惠后的冻结，建门店订单时占用。
+ *
  * <p>任何一步中断，轮询（{@code DiningTransactionRecoveryServiceImpl}）按结帐单接着做，不会建第二张门店订单。
  */
 public class DiningPostpayCheckout {
@@ -85,7 +90,31 @@ public class DiningPostpayCheckout {
      */
     record Postpay(int schema, String kind, String checkNo, String actor, String currency, long dueMinor,
             List<String> seenBatchNos, List<Part> parts, List<IndustryStoreOrderPort.Line> lines,
-            long discountMinor, @JsonInclude(JsonInclude.Include.NON_NULL) List<String> foodLineNos) { }
+            long discountMinor, @JsonInclude(JsonInclude.Include.NON_NULL) List<String> foodLineNos,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Promotion promotion) {
+        Postpay promoted(long due, Promotion chosen) {
+            return new Postpay(schema, kind, checkNo, actor, currency, due, seenBatchNos, parts, lines, discountMinor,
+                    foodLineNos, chosen);
+        }
+    }
+
+    /**
+     * 冻结的会员、活动与券（TDD-行业结账用活动和券 §2.3）。自动带出的活动在这里已定成点名的几个：之后补建门店订单用的是
+     * 同一组，不会因为又上了新活动而换一个价。没选就没有这一栏，早先的快照也没有。
+     *
+     * @param chosen      店员当时选的
+     * @param activityNos 真正用上的活动；没用上为空
+     */
+    record Promotion(DiningCheckoutBenefit chosen,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<String> activityNos,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Discount> discounts) {
+        /** 建门店订单时带的：应收按冻结的核对。活动、券都没用上时为空，按原价建 */
+        Benefit benefit(long due) {
+            return activityNos == null && chosen.couponNo() == null ? null
+                    : new Benefit(activityNos == null ? Benefit.NONE : Benefit.EXPLICIT, activityNos,
+                            chosen.couponNo(), due);
+        }
+    }
 
     /** 门店订单的一行，和它是哪道菜 */
     private record Dish(String foodLineNo, IndustryStoreOrderPort.Line line) { }
@@ -141,6 +170,12 @@ public class DiningPostpayCheckout {
     }
 
     public DiningSettlementVO checkout(String entity, String store, String actor, String checkNo, String key) {
+        return checkout(entity, store, actor, checkNo, key, null);
+    }
+
+    /** @param chosen 会员、活动、券；空 = 都不用 */
+    public DiningSettlementVO checkout(String entity, String store, String actor, String checkNo, String key,
+            DiningCheckoutBenefit chosen) {
         outside();
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
@@ -148,21 +183,29 @@ public class DiningPostpayCheckout {
         CartInputPolicy.key(checkNo);
         CartInputPolicy.replayKey(key);
         String requestKey = PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_KEY_V1", actor, key));
-        String requestHash = PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_REQUEST_V1", entity, store, checkNo));
+        // 没选优惠的摘要与从前一样，升级前后的重放认得出来
+        String requestHash = PricingSnapshotHash.of(chosen == null
+                ? List.of("FOOD_CHECKOUT_REQUEST_V1", entity, store, checkNo)
+                : List.of("FOOD_CHECKOUT_REQUEST_V2", entity, store, checkNo, chosen));
         var replay = sql(() -> byKey(entity, store, requestKey));
         if (replay != null) {
             if (!requestHash.equals(replay.getRequestHash())) throw conflict();
-            return complete(replay);
+            return complete(replay, false);
         }
         // 这桌已经在结帐（换了一台机器、App 重开后再按结帐）：回同一张接着收；那张门店订单刚取消、还没收尾的先收尾再重新结
         var active = sql(() -> activeCheckout(entity, store, checkNo));
         if (active != null) {
             var current = recover(active);
-            if ("COLLECTING".equals(current.status())) return current;
+            if ("COLLECTING".equals(current.status())) {
+                // 正在收的那张是按当时选的优惠算的：要换就先取消它，不能当成换好了
+                var promotion = postpay(active).promotion();
+                if (chosen != null && (promotion == null || !chosen.equals(promotion.chosen()))) throw conflict();
+                return current;
+            }
         }
         return settling(entity, store, actor, checkNo,
                 () -> complete(save(entity, store, actor, requestKey, requestHash,
-                        freeze(entity, store, actor, checkNo))));
+                        promoted(entity, store, freeze(entity, store, actor, checkNo), chosen)), true));
     }
 
     /**
@@ -207,7 +250,7 @@ public class DiningPostpayCheckout {
             }
             var bill = complete(save(entity, store, actor,
                     PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_KEY_V1", actor, key)),
-                    PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_REQUEST_V1", entity, store, checkNo)), frozen));
+                    PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_REQUEST_V1", entity, store, checkNo)), frozen), true);
             return Optional.of(bill).filter(b -> "COLLECTING".equals(b.status()));
         });
     }
@@ -253,7 +296,15 @@ public class DiningPostpayCheckout {
     /** 轮询、已付事件、已取消事件共用：补建门店订单，再按门店订单的状态收尾 */
     public DiningSettlementVO recover(FnbSettlement source) {
         outside();
-        var current = complete(source);
+        DiningSettlementVO current;
+        try {
+            current = complete(source, false);
+        } catch (BizException refused) {
+            // 选的活动或券已经用不上：结帐单已取消、桌台已退回，收尾完了；其余失败留给下一轮
+            var latest = sql(() -> settlements.selectById(source.getId()));
+            if (!"CANCELLED".equals(latest.getStatus())) throw refused;
+            return view(latest, postpay(latest));
+        }
         if (!"COLLECTING".equals(current.status()) && !"SETTLED".equals(current.status())) return current;
         var frozen = postpay(source);
         var order = storeOrders().get(source.getEntityNo(), source.getStoreNo(), current.storeOrderNo());
@@ -347,7 +398,7 @@ public class DiningPostpayCheckout {
         }
         if (parts.isEmpty() || out.isEmpty()) throw conflict();
         return new Postpay(2, "POSTPAY", checkNo, actor, currency, due, batchNos(accepted), parts,
-                out.stream().map(Dish::line).toList(), discount, out.stream().map(Dish::foodLineNo).toList());
+                out.stream().map(Dish::line).toList(), discount, out.stream().map(Dish::foodLineNo).toList(), null);
     }
 
     /** 一批的菜：核心分摊（有退菜时用退后的）按来源行合并，品项取下单时的 SKU；全退的行不列 */
@@ -381,13 +432,63 @@ public class DiningPostpayCheckout {
         return result;
     }
 
-    /** 建门店订单并记单号；已记过的直接返回 */
-    private DiningSettlementVO complete(FnbSettlement source) {
+    /**
+     * 按店员选的会员、活动、券试算，应收换成优惠后的，把真正用上的固定下来。用不上在这里就整笔拒绝，还没有落结帐单，
+     * 桌台由 {@link #settling} 退回。各批的应收（{@code parts}）仍是优惠前的。
+     */
+    private Postpay promoted(String entity, String store, Postpay frozen, DiningCheckoutBenefit chosen) {
+        if (chosen == null) return frozen;
+        if (chosen.activityMode() == null && chosen.activityNos() == null && chosen.couponNo() == null)
+            return frozen.promoted(frozen.dueMinor(), new Promotion(chosen, null, null));
+        var quote = storeOrders().quote(command(entity, store, frozen.checkNo(), frozen, chosen.memberNo(),
+                new Benefit(chosen.activityMode(), chosen.activityNos(), chosen.couponNo(), null)));
+        var used = quote.discounts().stream().filter(d -> Discount.ACTIVITY.equals(d.kind())).map(Discount::refNo)
+                .toList();
+        return frozen.promoted(quote.totalMinor(),
+                new Promotion(chosen, used.isEmpty() ? null : used, quote.discounts()));
+    }
+
+    private static IndustryStoreOrderPort.CreateCommand command(String entity, String store, String number,
+            Postpay frozen, String memberNo, Benefit benefit) {
+        return new IndustryStoreOrderPort.CreateCommand(entity, store, frozen.actor(), "FOOD", Fulfillments.DINE_IN,
+                number, number, frozen.currency(), frozen.lines(), frozen.discountMinor(), memberNo, null, benefit);
+    }
+
+    /**
+     * 选的活动或券被明确拒绝（名额刚被抢完、券被别的单占了、优惠变了）：门店订单没有建成，冻结的结帐单取消。留着它这桌既收不了款
+     * 也加不了菜，轮询再送也还是同样被拒。回这一次有没有取消。
+     */
+    private boolean cancelRefused(FnbSettlement source) {
+        return transaction(() -> {
+            var locked = lock(source);
+            if (!"FROZEN".equals(locked.getStatus())) return false;
+            locked.setStatus("CANCELLED");
+            update(locked);
+            return true;
+        });
+    }
+
+    /**
+     * 建门店订单并记单号；已记过的直接返回。
+     *
+     * @param settling 在 {@link #settling} 里：没建成时桌台由它退回，这里不重复退
+     */
+    private DiningSettlementVO complete(FnbSettlement source, boolean settling) {
         var frozen = postpay(source);
         if (!"FROZEN".equals(source.getStatus())) return view(source, frozen);
-        var created = storeOrders().create(new IndustryStoreOrderPort.CreateCommand(source.getEntityNo(),
-                source.getStoreNo(), frozen.actor(), "FOOD", Fulfillments.DINE_IN, source.getSettlementNo(),
-                source.getSettlementNo(), frozen.currency(), frozen.lines(), frozen.discountMinor()));
+        var promotion = frozen.promotion();
+        IndustryStoreOrderPort.View created;
+        try {
+            created = storeOrders().create(command(source.getEntityNo(), source.getStoreNo(),
+                    source.getSettlementNo(), frozen, promotion == null ? null : promotion.chosen().memberNo(),
+                    promotion == null ? null : promotion.benefit(frozen.dueMinor())));
+        } catch (BizException refused) {
+            if (promotion != null && IndustryStoreOrderPort.REFUSALS.contains(refused.errorCode())
+                    && cancelRefused(source) && !settling)
+                sql(() -> checks.reopen(source.getEntityNo(), source.getStoreNo(), frozen.checkNo(),
+                        Objects.requireNonNullElse(frozen.actor(), "SYSTEM")));
+            throw refused;
+        }
         if (created.totalMinor() != frozen.dueMinor() || !frozen.currency().equals(created.currency()))
             throw conflict();
         var saved = transaction(() -> {
@@ -532,7 +633,8 @@ public class DiningPostpayCheckout {
         String order = source.getCoreCashierRef();
         return new DiningSettlementVO(source.getSettlementNo(), source.getStoreNo(), null, frozen.checkNo(), order,
                 order, source.getStatus(), source.getCurrency(), source.getDueAmount(), source.getScopeHash(),
-                source.getScopeHash(), source.getVersion(), null, null, null, false, order);
+                source.getScopeHash(), source.getVersion(), null, null, null, false, order, null,
+                frozen.promotion() == null ? null : frozen.promotion().discounts());
     }
 
     private FnbSettlement activeCheckout(String entity, String store, String checkNo) {

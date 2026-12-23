@@ -32,13 +32,19 @@ public interface MemberReachService {
     }
 
     /**
-     * 真发。<b>幂等窗口在调用方</b>：这里只负责按 {@link #plan} 的结果发，
-     * 并把每一条记进 {@code mbr_reach_log}。
+     * 真发。受众与 {@link #plan} 同一套判定，逐人提交，每个人的结果记进 {@code mbr_reach_log}。
      *
+     * @param requestKey 防重键：同一个键重发，返回原来那次的结果。空 = 不防重
      * @return 实际发出多少
      */
     ReachResult send(String entityNo, List<AudienceItem> audiences, String audienceDesc, String scene,
-                     String title, String body, String operatorNo);
+                     String title, String body, String operatorNo, String requestKey);
+
+    /** 不带防重键：重发一次就是再发一遍 */
+    default ReachResult send(String entityNo, List<AudienceItem> audiences, String audienceDesc, String scene,
+                             String title, String body, String operatorNo) {
+        return send(entityNo, audiences, audienceDesc, scene, title, body, operatorNo, null);
+    }
 
     /** 不带受众描述的写法（旧版 App 没传）。批次头上的描述由受众项兜底拼出 */
     default ReachResult send(String entityNo, List<AudienceItem> audiences, String scene, String title,
@@ -93,8 +99,10 @@ public interface MemberReachService {
      * @param taskNo 这一批的号。效果回看按它聚合
      * @param sent   进了买家小程序消息列表的人数
      * @param pushed 其中推送到手机的人数
+     * @param pending 还没轮到的人数：人多时一次请求发不完，后台接着发。通常是 0
      */
-    record ReachResult(String taskNo, int sent, int pushed, int skipped, List<ReachPlan.Skip> skips) {
+    record ReachResult(String taskNo, int sent, int pushed, int skipped, List<ReachPlan.Skip> skips,
+                       int pending) {
     }
 
     /**

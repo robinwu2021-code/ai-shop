@@ -51,7 +51,7 @@ public class OpsStoreCapabilityController {
         return current(body.entityNo(), body.storeNo());
     }
 
-    @PostMapping("/ops/x/food/store-capability/save")
+    @PostMapping("/ops/x/food/store-capability/update")
     @PreAuthorize("@perm.can('" + Perms.SYSTEM_INDUSTRY_UPDATE + "')")
     public StoreTradingOptionsVO save(@Valid @RequestBody Save body,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key) {

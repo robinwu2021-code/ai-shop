@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.promotion.config.PromotionFeatureProperties;
+import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.ActivityFact;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostService;
 import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
 import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition.*;
@@ -30,11 +31,11 @@ class BrandOrderActivityConsumerTest {
         var json=new ObjectMapper(); var flags=new PromotionFeatureProperties(); flags.getActivity().setEnabled(true);
         var heads=mock(ActivityMapper.class); var versions=mock(PmtActivityVersionMapper.class);
         var budgets=mock(PmtActivityBudgetMapper.class); var people=mock(PmtActivityParticipantMapper.class);
-        var applies=mock(ApplyMapper.class); var facts=mock(ActivityOrderFactsPort.class);
-        var effect=mock(MarketingEffectProjector.class); var ownership=mock(BrandActivityOwnershipService.class);
+        var quota=mock(ActivityOrderQuota.class); var facts=mock(ActivityOrderFactsPort.class);
+        var ownership=mock(BrandActivityOwnershipService.class);
         var costs=mock(BrandPromotionCostService.class);
         var service=new UnifiedOrderActivityPricingServiceImpl(heads,versions,budgets,people,
-                mock(ActivityOrderQuota.class),applies,facts,mock(MemberQueryPort.class),flags,json,effect);
+                quota,facts,mock(MemberQueryPort.class),flags,json);
         var beans=new StaticListableBeanFactory(); beans.addBean("owner",ownership);
         ReflectionTestUtils.setField(service,"brandOwners",beans.getBeanProvider(BrandActivityOwnershipService.class));
         ReflectionTestUtils.setField(service,"costs",costs);
@@ -53,20 +54,20 @@ class BrandOrderActivityConsumerTest {
         when(ownership.participates(head,"E2","S2")).thenReturn(true);
         var budget=new PmtActivityBudget(); budget.setCurrency("CNY"); budget.setPerUserLimit(1);
         when(budgets.selectOne(any())).thenReturn(budget);
-        when(applies.selectList(any())).thenReturn(List.of()); when(applies.insert(any(PmtApply.class))).thenReturn(1);
+        when(quota.reserve(any())).thenReturn(new ActivityOrderQuota.Taken("USE1",true,false));
         when(facts.find("MAIN","O1","E2","S2")).thenReturn(
                 new ActivityOrderFactsPort.Fact("SUB2","U1","WAIT_PAY",1000,1));
         var selected=service.candidates("U1",List.of(new CampaignPort.MerchantAmount("E2",1000,1,"S2")));
         assertThat(selected).singleElement().satisfies(a -> assertThat(a.merchantNo()).isEqualTo("E2"));
         assertThat(service.commit("U1","O1",selected.getFirst())).isTrue();
-        var saved=ArgumentCaptor.forClass(PmtApply.class); verify(applies).insert(saved.capture());
-        assertThat(saved.getValue().getEntityNo()).isEqualTo("E2");
-        assertThat(saved.getValue().getActivityVersionNo()).isEqualTo("AV1");
-        assertThat(saved.getValue().getSubOrderNo()).isEqualTo("SUB2");
-        verify(costs).captureActivity("MAIN",saved.getValue().getApplyNo(),"AV1");
+        var saved=ArgumentCaptor.forClass(ActivityOrderQuota.Request.class); verify(quota).reserve(saved.capture());
+        assertThat(saved.getValue().entityNo()).isEqualTo("E2");
+        assertThat(saved.getValue().versionNo()).isEqualTo("AV1");
+        assertThat(saved.getValue().subOrderNo()).isEqualTo("SUB2");
+        verify(costs).captureActivity(new ActivityFact("MAIN","USE1","A1","AV1","O1","SUB2","E2","S2",100L));
         verify(facts,never()).find("MAIN","O1","HQ","S2");
         when(ownership.participates(head,"E2","S2")).thenReturn(false);
         assertThatThrownBy(() -> service.commit("U1","O1",selected.getFirst())).isInstanceOf(BizException.class);
-        verify(applies,times(1)).insert(any(PmtApply.class));
+        verify(quota,times(1)).reserve(any());
     }
 }

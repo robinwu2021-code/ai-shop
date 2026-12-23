@@ -106,10 +106,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
                 past.minusMinutes(5), tableNo);
         maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
         assertThat(turnover(tableNo)).isEqualTo("TO_CLEAN");
-        var cleaned = host.post("/biz/x/food/table/clean", Map.of("tableNo", tableNo, "version",
-                sql.queryForObject("SELECT version FROM " + ind("fnb_table") + " WHERE table_no=?", Long.class,
-                        tableNo)), staff, host.key());
-        assertThat(cleaned.path("table").path("turnoverState").asString()).isEqualTo("IDLE");
+        assertThat(clean(tableNo)).isEqualTo("IDLE");
         var history = host.post("/biz/x/food/table/occupancy/list", Map.of("tableNo", tableNo,
                 "from", Instant.now().minus(1, ChronoUnit.DAYS).toString(), "page", 1, "size", 20), staff, host.key())
                 .path("records");
@@ -117,6 +114,72 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(history.get(0).path("sourceKind").asString()).isEqualTo("PREPAY");
         assertThat(history.get(0).path("sourceNo").asString()).isEqualTo(batch);
         assertThat(history.get(0).path("endReason").asString()).isEqualTo("EXPIRED");
+    }
+
+    /** 客人提早离开：店员清台后桌一直空闲，后台扫描、旧单补付都不再占上；新客人能入桌，看不到上一桌的车和单 */
+    @Test
+    void tableCleanedEarlyStaysFreeForTheNextGuest() throws Exception {
+        var table = host.table(staff);
+        String tableNo = table.path("tableNo").asString();
+        var leaver = buyer();
+        var old = scan(table, leaver);
+        var paid = customerPlace(old, leaver).placed();
+        collect(paid.path("subOrderNo").asString(), paid.path("amountMinor").asLong());
+        acceptPaid(paid.path("batchNo").asString(), paid.path("subOrderNo").asString());
+        var unpaid = customerPlace(old, leaver).placed();
+        var oldCart = tableCart(old, leaver);
+
+        var before = work(paid, unpaid);
+        assertThat(clean(tableNo)).isEqualTo("IDLE");
+        assertThat(work(paid, unpaid)).as("没上的菜照做，没付的单照样等付款").isEqualTo(before);
+        maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
+        assertThat(turnover(tableNo)).isEqualTo("IDLE");
+        collect(unpaid.path("subOrderNo").asString(), unpaid.path("amountMinor").asLong());
+        acceptPaid(unpaid.path("batchNo").asString(), unpaid.path("subOrderNo").asString());
+        assertThat(dishesInKitchen(unpaid.path("batchNo").asString())).as("清台后才付清，菜照做").isEqualTo(2);
+        maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
+        assertThat(turnover(tableNo)).isEqualTo("IDLE");
+        assertThatThrownBy(() -> tableCart(old, leaver)).as("上一桌的会话已撤").isInstanceOf(AssertionError.class);
+
+        var next = buyer();
+        var session = scan(table, next);
+        var cart = tableCart(session, next);
+        assertThat(cart.path("cartNo").asString()).isNotEqualTo(oldCart.path("cartNo").asString());
+        assertThat(cart.path("lines")).isEmpty();
+        for (var gone : List.of(paid, unpaid))
+            assertThatThrownBy(() -> mp("/mp/x/food/batch/get", Map.of("batchNo", gone.path("batchNo").asString(),
+                    "sessionNo", session.path("sessionNo").asString()), next, session.path("accessToken").asString()))
+                    .isInstanceOf(AssertionError.class);
+        customerPlace(session, next);
+        assertThat(turnover(tableNo)).isEqualTo("IN_USE");
+    }
+
+    /** 两张单和它们的出品任务现在的样子 */
+    private List<List<Map<String, Object>>> work(JsonNode paid, JsonNode unpaid) {
+        String batches = " IN ('" + paid.path("batchNo").asString() + "','" + unpaid.path("batchNo").asString() + "')";
+        String orders = " IN ('" + paid.path("subOrderNo").asString() + "','"
+                + unpaid.path("subOrderNo").asString() + "')";
+        var tasks = sql.queryForList("SELECT t.task_no,t.status,t.qty,t.void_qty,k.status ticket FROM "
+                + ind("fnb_kitchen_task") + " t JOIN " + ind("fnb_kitchen_ticket")
+                + " k ON k.ticket_no=t.ticket_no WHERE k.batch_no" + batches + " ORDER BY t.task_no");
+        assertThat(tasks).isNotEmpty();
+        return List.of(tasks,
+                sql.queryForList("SELECT batch_no,status,frozen_request FROM fnb_order_batch WHERE batch_no" + batches
+                        + " ORDER BY batch_no"),
+                sql.queryForList("SELECT o.store_order_no,o.status,g.status pay,g.pay_deadline_at FROM ord_store_order o"
+                        + " JOIN ord_pay_group g ON g.pay_group_no=o.pay_group_no WHERE o.store_order_no" + orders
+                        + " ORDER BY o.store_order_no"));
+    }
+
+    private JsonNode tableCart(JsonNode session, Buyer buyer) throws Exception {
+        return mp("/mp/x/food/cart/create", Map.of("storeNo", STORE, "sessionNo", session.path("sessionNo").asString(),
+                "fulfillment", "DINE_IN"), buyer, session.path("accessToken").asString()).path("cart");
+    }
+
+    private String clean(String tableNo) throws Exception {
+        return host.post("/biz/x/food/table/clean", Map.of("tableNo", tableNo, "version",
+                sql.queryForObject("SELECT version FROM " + ind("fnb_table") + " WHERE table_no=?", Long.class,
+                        tableNo)), staff, host.key()).path("table").path("turnoverState").asString();
     }
 
     /** 顾客呼叫服务员：受理一次、合并重复，通知播给点单屏 */

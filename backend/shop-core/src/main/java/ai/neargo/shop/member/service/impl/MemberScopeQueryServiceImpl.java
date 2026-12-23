@@ -35,14 +35,14 @@ public class MemberScopeQueryServiceImpl implements MemberScopeQueryService {
   long conflicts=members.importLegacy(tenant,entity,store,actor);var scope=members.scope(tenant,entity,store);String fingerprint=hash(db.encode(List.of(tenant,entity,store,actor,scope.scopeType(),scope.scopeNo(),scope.revision(),keyword)));long before=Long.MAX_VALUE;
   if(cursor!=null){var c=decode(cursor);if(!fingerprint.equals(c.get("scope")))throw BizException.of(ErrorCode.CONFLICT);before=((Number)c.get("before")).longValue();}
   var items=new ArrayList<MemberScopeModels.Summary>();long after=before;boolean more=false;
-  while(items.size()<size+1){var batch=db.rows("SELECT * FROM mbr_scope_member WHERE tenant_no=? AND scope_type=? AND scope_no=? AND deleted=0 AND id<? ORDER BY id DESC LIMIT 100",tenant,scope.scopeType(),scope.scopeNo(),after);if(batch.isEmpty())break;
-   var ids=batch.stream().map(x->s(x,"customer_no")).toList();var matched=identities.match(tenant,ids,keyword).stream().filter(MemberIdentityFactsPort.Identity::consistent).map(MemberIdentityFactsPort.Identity::customerNo).collect(java.util.stream.Collectors.toSet());
-   for(var row:batch){long id=n(row,"id");String customer=s(row,"customer_no");var profile=db.one("SELECT remark FROM mbr_store_profile WHERE tenant_no=? AND store_no=? AND customer_no=? AND deleted=0",tenant,store,customer);String remark=s(profile,"remark");boolean hit=matched.contains(customer)||!keyword.matches("[0-9]+")&&remark!=null&&remark.contains(keyword);
+  while(items.size()<size+1){var batch=db.rows("SELECT * FROM mbr_member WHERE tenant_no=? AND scope_type=? AND scope_no=? AND deleted=0 AND id<? ORDER BY id DESC LIMIT 100",tenant,scope.scopeType(),scope.scopeNo(),after);if(batch.isEmpty())break;
+   var ids=batch.stream().map(x->s(x,"person_no")).toList();var matched=identities.match(tenant,ids,keyword).stream().filter(MemberIdentityFactsPort.Identity::consistent).map(MemberIdentityFactsPort.Identity::customerNo).collect(java.util.stream.Collectors.toSet());
+   for(var row:batch){long id=n(row,"id");String customer=s(row,"person_no");var profile=db.one("SELECT remark FROM mbr_store_profile WHERE tenant_no=? AND store_no=? AND customer_no=? AND deleted=0",tenant,store,customer);String remark=s(profile,"remark");boolean hit=matched.contains(customer)||!keyword.matches("[0-9]+")&&remark!=null&&remark.contains(keyword);
     if(hit){
      var identity=identities.find(tenant,customer);
      if(identity.isEmpty()||!identity.get().consistent()||!customer.equals(identity.get().customerNo())){conflicts++;after=id;continue;}
      if(items.size()==size){more=true;break;}
-     items.add(detail(tenant,entity,store,s(row,"scope_member_no")));
+     items.add(detail(tenant,entity,store,s(row,"member_no")));
     }after=id;
    }if(more||batch.size()<100)break;
   }

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "实时通知 TDD §2.15 阶段 S4（前端接入）：服务端已提交。回执由收 MESSAGE 类通知的 Pocket 接（Pocket 现只订桌台刷新信号，不发回执）；顾客端建连由 c-app / H5 同桌页接。不属于零售任务清单的编号任务。",
+  "plan": "docs/technical/TDD-实时通知模块SSE.md",
+  "contract": "docs/api/realtime.openapi.json",
+  "consumerRepository": "pocket, c-app",
+  "consumerEvidence": "docs/technical/TDD-实时通知模块SSE.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/realtime/ack",
+      "task": "TDD-实时通知模块SSE S4"
+    },
+    {
+      "app": "c-app",
+      "method": "POST",
+      "path": "/mp/realtime/stream",
+      "task": "TDD-实时通知模块SSE S4"
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import ai.neargo.shop.product.service.MerchantGoodsService.SpecGroup;
 import ai.neargo.shop.product.service.SpecLibraryService;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ProductEvents.SkuRetired;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -42,10 +43,12 @@ public class GoodsSkuWriter {
     private final GoodsSkuStock stock;
     private final OutboxEventBus events;
     private final ObjectMapper json;
+    private final SkuBarcodeBook barcodes;
 
     public GoodsSkuWriter(SkuMapper skus, SkuSqlMapper sql, SkuRetirementPreflight preflight, SkuStockSeeding seeding,
                           SpecLibraryService library, MarketPort markets, GoodsSkuStock stock, OutboxEventBus events,
-                          ObjectMapper json) {
+                          ObjectMapper json, SkuBarcodeBook barcodes) {
+        this.barcodes = barcodes;
         this.skus = skus;
         this.sql = sql;
         this.preflight = preflight;
@@ -96,8 +99,20 @@ public class GoodsSkuWriter {
         seeding.seedInitial(merchantNo, ownerStore, initial);
         Set<String> keptSkuNos = kept.stream().map(k -> k.substring(0, k.indexOf('@'))).collect(Collectors.toSet());
         retire(merchantNo, goodsNo, byKey, keptSkuNos);
+        List<PrdSku> home = saved.stream().filter(r -> stock.homeMarket().equals(r.getMarket())).toList();
+        barcodes.requireFree(merchantNo, ownerStore, goodsNo,
+                home.stream().map(r -> new SkuBarcodeBook.Wanted(r.getSkuNo(), r.getBarcode())).toList());
+        barcodes.follow(home);
         seeding.ensureStoreRows(merchantNo, keptSkuNos);
         return saved;
+    }
+
+    /** 在售商品存草稿时先查重：等到运营过审换版才发现撞码，商家已经不在场了 */
+    public void requireBarcodesFree(PrdGoods live, List<Sku> given) {
+        barcodes.requireFree(live.getEntityNo(), live.getStoreNo(), live.getGoodsNo(), given.stream()
+                .filter(s -> s.barcode() != null)
+                .map(s -> new SkuBarcodeBook.Wanted(SkuFields.blankToNull(s.skuNo(), null), SkuFields.blankToNull(s.barcode(), null)))
+                .toList());
     }
 
     /** 本国市场价 + 其他市场价；市场码只认已登记的，价格不能为负 */

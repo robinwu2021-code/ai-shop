@@ -15,7 +15,6 @@ import java.util.List;
 public final class BrandPromotionCostModels {
     private BrandPromotionCostModels() { }
     public record SaveRule(@NotBlank @Size(max=100) String title,
-                           @NotBlank @Pattern(regexp="CNY") String currency,
                            @Min(0) @Max(10000) int headquartersBasisPoints,
                            @Min(0) @Max(10000) int storeBasisPoints) {
         @AssertTrue @JsonIgnore
@@ -23,7 +22,8 @@ public final class BrandPromotionCostModels {
     }
     public record RuleView(String ruleVersionNo, String title, String currency, int headquartersBasisPoints,
                            int storeBasisPoints, String status, long revision, Instant createdAt, Instant publishedAt) { }
-    public record GenerateStatement(@NotBlank @Pattern(regexp="CNY") String currency,
+    /** {@code currency} 是订单币种，不传按出资主体的市场；以前用别的币种付的订单要指定币种单独出账 */
+    public record GenerateStatement(@Pattern(regexp="[A-Z]{3}") String currency,
                                     @NotNull @jakarta.validation.constraints.PastOrPresent Instant throughAt) { }
     public record RevisionCommand(@Min(0) long expectedRevision) { }
     public record FactView(String factNo, String sourceType, String sourceNo, String eventNo, String eventKind,
@@ -36,4 +36,8 @@ public final class BrandPromotionCostModels {
                                 List<FactView> facts) {
         public StatementView { facts = List.copyOf(facts); }
     }
+
+    /** 这一单用了哪个活动的哪一版、减了多少；{@code usageNo} 是使用记录号 */
+    public record ActivityFact(String tenantNo, String usageNo, String activityNo, String versionNo, String orderNo,
+                        String subOrderNo, String entityNo, String storeNo, long amountMinor) {}
 }

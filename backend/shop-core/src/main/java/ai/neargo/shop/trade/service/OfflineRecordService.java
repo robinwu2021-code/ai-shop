@@ -95,9 +95,10 @@ public interface OfflineRecordService {
 
     OwnCash ownCash(Scope scope, long openedAtMs);
 
-    record Summary(String from, String to, String currency, long count, long amountMinor) {}
+    /** @param rechargeMinor {@code amountMinor} 里储值充值收的部分：是预收，不是营业额 */
+    record Summary(String from, String to, String currency, long count, long amountMinor, long rechargeMinor) {}
 
-    /** 四个接口共用的记录行；时间一律 ISO 8601 带门店市场的偏移。 */
+    /** 四个接口共用的记录行；时间一律 ISO 8601 带门店市场的偏移。{@code bizType=SV_RECHARGE} 的不能改、作废、退款 */
     record OfflineRecordView(
             String recordNo,
             long amountMinor,
@@ -105,6 +106,7 @@ public interface OfflineRecordService {
             String method,
             String orderNo,
             String bizNo,
+            String bizType,
             String note,
             String receivedAt,
             String recordedBy,

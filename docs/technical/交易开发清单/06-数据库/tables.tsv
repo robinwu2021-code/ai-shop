@@ -120,10 +120,13 @@ mkt_request	trade(n_trade_full)		否	改归属	门店交易库	mkt_request	R6	ma
 mkt_request_interest	trade(n_trade_full)		否	改归属	门店交易库	mkt_request_interest	R6	marketing.group.mapper.GroupMappers.RequestInterestMapper
 ord_after_sale	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_after_sale	T4	store.mapper.AfterSaleMappers.AfterSaleMapper trade.mapper.LegacyCouponCheckoutMapper trade.mapper.MoneySummaryMapper trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.AfterSaleMapper trade.order.mapper.AfterSaleMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundObligationMapper trade.order.mapper.StatusCasMapper
 ord_after_sale_item	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_after_sale_item	T4	store.mapper.AfterSaleMappers.AfterSaleItemMapper trade.mapper.LegacyCouponCheckoutMapper trade.mapper.PosActivitySaleMapper trade.order.mapper.AfterSaleItemMapper trade.order.mapper.RefundLedgerMapper
-ord_business_day	trade(n_trade_full)	n_trade	是				T1	store.mapper.OrderMappers.BusinessDayMapper
+ord_business_day	trade(n_trade_full)	n_trade	是				T1	store.mapper.OrderMappers.BusinessDayMapper trade.mapper.CashShiftMapper
 ord_card_sale_snapshot	trade(n_trade_full)		否	并入		ord_item	R3	trade.mapper.TradeMappers.CardSaleSnapshotMapper
 ord_cart	trade(n_trade_full)	n_trade	是				T1	store.mapper.OrderMappers.CartMapper
 ord_cart_item	trade(n_trade_full)	n_trade	是				T1	store.mapper.OrderMappers.CartItemMapper trade.mapper.TradeMappers.CartItemMapper
+ord_cash_count	trade(n_trade_full)		否					trade.mapper.CashShiftMapper
+ord_cash_entry	trade(n_trade_full)		否					trade.mapper.CashShiftMapper
+ord_cash_shift	trade(n_trade_full)		否					trade.mapper.CashShiftMapper
 ord_channel_admission_guard	trade(n_trade_full)		否	并入		cim_order	R6	trade.mapper.TradeMappers.ChannelAdmissionGuardMapper
 ord_channel_after_sale	main(n_base)		否	并入		ord_after_sale（带渠道来源）	R3	trade.mapper.ChannelAfterSaleMappers.CaseMapper
 ord_channel_after_sale_line	main(n_base)		否	并入		ord_after_sale_item	R3	trade.mapper.ChannelAfterSaleMappers.LineMapper
@@ -134,6 +137,7 @@ ord_channel_policy	trade(n_trade_full)		否	并入		cim_connection	R6	trade.mapp
 ord_channel_preparation	main(n_base)		否	并入		不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	trade.mapper.TradeMappers.ChannelPreparationMapper
 ord_channel_quote	trade(n_trade_full)		否	并入		ord_price_quote(+line、allocation)（报价只留一套）	R2c	trade.mapper.TradeMappers.ChannelQuoteMapper
 ord_create_intent	trade(n_trade_full)		否	并入		不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	trade.mapper.HistoricalManualReceiptMapper trade.order.mapper.CreateIntentMapper trade.order.mapper.StoreOrderProjectionMapper
+ord_day_close	trade(n_trade_full)		否					trade.mapper.CashShiftMapper
 ord_ent_authorization	trade(n_trade_full)		否	并入		ord_price_quote_allocation	R2d	trade.mapper.TradeMappers.EntitlementAuthorizationMapper
 ord_ent_order_use	trade(n_trade_full)		否	并入		ord_price_quote_allocation	R2d	trade.mapper.EntitlementOrderUseMapper
 ord_ent_payment_seal	trade(n_trade_full)		否	并入		ord_order（应付金额是订单属性）	R3	trade.mapper.EntitlementPaymentSealMapper
@@ -159,7 +163,7 @@ ord_manual_price_policy	main(n_base)		否	并入		ord_pricing_definition	R2e	tra
 ord_manual_service_admission	trade(n_trade_full)		否	并入		ord_execution	R4	trade.mapper.HistoricalManualReceiptMapper
 ord_offline_draft	trade(n_trade_full)	n_trade	是				T1	store.mapper.OrderMappers.OfflineDraftMapper
 ord_pay_group	trade(n_trade_full)	n_trade	是					store.mapper.OrderMappers.PayGroupMapper trade.mapper.HistoricalManualReceiptMapper trade.mapper.TradeMappers.CardSaleSnapshotMapper trade.mapper.TradeMappers.OrderMapper trade.order.mapper.PaymentMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundObligationMapper trade.order.mapper.StatusCasMapper trade.order.mapper.StoreOrderProjectionMapper
-ord_payment	trade(n_trade_full)	n_trade	是				T2	store.mapper.PaymentMappers.PaymentMapper trade.mapper.MoneySummaryMapper trade.mapper.OfflinePaymentMapper trade.mapper.OpsStoreOrderMapper trade.mapper.PosActivitySaleMapper trade.mapper.StoreOrderRefundMapper
+ord_payment	trade(n_trade_full)	n_trade	是				T2	store.mapper.PaymentMappers.PaymentMapper trade.mapper.CashShiftMapper trade.mapper.MoneySummaryMapper trade.mapper.OfflinePaymentMapper trade.mapper.OpsStoreOrderMapper trade.mapper.PosActivitySaleMapper trade.mapper.StoreOrderRefundMapper trade.order.mapper.StoreRefundReceiptMapper
 ord_payment_redemption_item	trade(n_trade_full)	n_trade	是				T2	store.mapper.PaymentMappers.PaymentRedemptionItemMapper
 ord_payment_resolution	trade(n_trade_full)		否	并入		ord_payment	R3	trade.order.mapper.PaymentResolutionMapper
 ord_points_binding	main(n_base)		否	并入		ord_price_quote_allocation	R2d	trade.order.mapper.OrderPointsBindingMapper trade.order.mapper.OrderPointsFactMapper

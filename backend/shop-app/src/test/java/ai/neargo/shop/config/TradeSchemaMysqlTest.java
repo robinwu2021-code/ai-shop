@@ -3,6 +3,7 @@ package ai.neargo.shop.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -28,11 +29,16 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(7);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(scripts());
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
             assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
             assertThat(column(root, fresh, "ord_terminal_payment", "entry")).as("V3（ADR-071）").isEqualTo(1);
             assertThat(count(root, fresh, "ord_pos_hold")).as("V7（零售 T1.4）：空库建出挂单表").isEqualTo(1);
+            for (String table : new String[]{"ord_cash_shift", "ord_cash_entry", "ord_cash_count", "ord_day_close"}) {
+                assertThat(count(root, fresh, table)).as("V8（零售 T2.4）：空库建出 " + table).isEqualTo(1);
+            }
+
+            assertThat(column(root, fresh, "prd_goods", "platform_suspended")).as("V10（零售 G07）").isEqualTo(1);
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
             var old = new JdbcTemplate(oldDs);
@@ -59,12 +65,49 @@ class TradeSchemaMysqlTest {
                     + " VALUES (6, 'FOOD', 3, 'CHANNEL'), (7, 'FOOD', 3, 'INDUSTRY')");
             old.update("INSERT INTO ord_terminal_payment (id, attempt_no, terminal_no, product_code) VALUES"
                     + " (1, 'TPA1', 'P3-01', NULL), (2, 'TPA2', 'P3-01', 'WALLET_QR')");
+            old.execute("CREATE TABLE prd_goods (id bigint PRIMARY KEY, audit_reason varchar(512) NULL)");
+            old.update("INSERT INTO prd_goods (id, audit_reason) VALUES (1, '平台强制下架：主图与实物不符')");
+            // V13（零售 G01）：存量 SKU 上的条码；一个 SKU 每个市场一行，最先落的是本市场
+            old.execute(baselineTable("prd_sku"));
+            old.execute(baselineTable("prd_sku_barcode"));
+            old.update("INSERT INTO prd_sku (id, sku_no, goods_no, entity_no, market, barcode, deleted) VALUES"
+                    + " (1, 'K1', 'G1', 'E1', 'TW', ' 471001 ', 0), (2, 'K1', 'G1', 'E1', 'CN', '471999', 0),"
+                    + " (3, 'K2', 'G2', 'E1', 'TW', '471001', 0), (4, 'K3', 'G3', 'E1', 'TW', NULL, 0),"
+                    + " (5, 'K4', 'G4', 'E1', 'TW', '471004', 1), (6, 'K5', 'G5', 'E1', 'TW', '', 0)");
             // V7（零售 T1.4）：存量库已按部署脚本手工建过挂单表、里面有数据
             old.execute(Files.readString(Path.of("../../deploy/ume/v2-166-release/14-pos-hold.sql")));
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
                     + " items, status, expires_at, created_by) VALUES ('MAIN', 'E1', 'S1', 'H1', REPEAT('a', 64), 'TWD', 100,"
                     + " '[]', 'OPEN', NOW(3), 'U1')");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V7").isEqualTo(6);
+            // V11：存量库里集单、求团的表是 V1 的结构，各放一行
+            for (String table : new String[]{"cmt_period", "rfq_request", "rfq_request_interest", "rfq_quote"}) {
+                old.execute(baselineTable(table));
+            }
+            old.update("INSERT INTO cmt_period (period_no, activity_no, entity_no, period_date, cutoff_at, pickup_date)"
+                    + " VALUES ('PP1', 'A1', 'E1', '2025-12-22', 1766365323456, '2025-12-23')");
+            old.update("INSERT INTO rfq_quote (tenant_no, quote_no, request_no, entity_no, unit_price_minor, min_qty,"
+                    + " valid_until, revision_count, chosen, status)"
+                    + " VALUES ('MAIN', 'Q1', 'R1', 'E1', 1234, 1, 1766365323456, 0, 0, 'ACTIVE')");
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2 起的").isEqualTo(scripts() - 1);
+            // V11（库-09）：毫秒列换成 UTC 时间、金额列改名，已有行的值不丢
+            assertThat(old.queryForObject("SELECT CONCAT(DATE_FORMAT(cutoff_at, '%Y-%m-%d %H:%i:%s.%f'), '|',"
+                    + " decide_deadline IS NULL) FROM cmt_period", String.class)).isEqualTo("2025-12-22 01:02:03.456000|1");
+            assertThat(old.queryForObject("SELECT unit_price_amount FROM rfq_quote", Long.class)).isEqualTo(1234L);
+            for (String table : new String[]{"cmt_period", "rfq_request", "rfq_request_interest", "rfq_quote",
+                    "rfq_quote_revision", "prd_topic", "prd_topic_goods"}) {
+                assertThat(shape(root, existing, table)).as(table).isNotEmpty().isEqualTo(shape(root, fresh, table));
+            }
+            // V10 只加列、不补存量标记（按原因前缀补标记由人执行，见 TDD-上下架以门店层为准 §3）
+            assertThat(old.queryForObject("SELECT platform_suspended FROM prd_goods", Integer.class)).isZero();
+            // V13：每个 SKU 一行主码，两家店的同码商品都在；没填的、已退役的不进；换了唯一键，和空库建出来的一样
+            assertThat(old.queryForList("SELECT CONCAT_WS('|', sku_no, barcode, pack_level, pack_qty, is_primary, status, tenant_no)"
+                    + " FROM prd_sku_barcode ORDER BY sku_no", String.class))
+                    .containsExactly("K1|471001|UNIT|1.000|1|ACTIVE|MAIN", "K2|471001|UNIT|1.000|1|ACTIVE|MAIN");
+            assertThat(shape(root, fresh, "prd_sku_barcode")).isEqualTo(shape(root, existing, "prd_sku_barcode"));
+            assertThat(old.queryForList("SELECT CONCAT(index_name, '|', non_unique) FROM information_schema.statistics"
+                    + " WHERE table_schema = DATABASE() AND table_name = 'prd_sku_barcode' AND column_name = 'barcode'"
+                    + " ORDER BY 1", String.class)).containsExactly("idx_prd_sku_barcode_entity_no_barcode|1",
+                    "uk_prd_sku_barcode_sku_no_barcode|0");
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));
@@ -107,6 +150,22 @@ class TradeSchemaMysqlTest {
             root.execute("DROP DATABASE IF EXISTS " + fresh);
             root.execute("DROP DATABASE IF EXISTS " + existing);
         }
+    }
+
+    /** 迁移脚本数：几条线同时在加，写死数字合并后会对不上 */
+    private static int scripts() throws IOException {
+        try (var files = Files.list(Path.of("../shop-core/src/main/resources/db/n_trade"))) {
+            return (int) files.filter(f -> f.getFileName().toString().matches("V\\d+__.*\\.sql")).count();
+        }
+    }
+
+    /** V1 里一张表的建表语句：存量库的样子就是它 */
+    private static String baselineTable(String table) throws Exception {
+        String v1 = Files.readString(Path.of("../shop-core/src/main/resources/db/n_trade/V1__trade_baseline.sql"));
+        var m = java.util.regex.Pattern.compile("CREATE TABLE (IF NOT EXISTS )?`?" + table + "`? \\(.*?;", java.util.regex.Pattern.DOTALL)
+                .matcher(v1);
+        assertThat(m.find()).as("V1 里没有 %s", table).isTrue();
+        return m.group();
     }
 
     /** 表的排序规则、每一列（顺序、类型、可空、默认值、自动值、排序规则）和每个索引列；不含注释 */

@@ -191,7 +191,8 @@ class IndustryServiceOrderMysqlTest {
         mall = mall();
         ReflectionTestUtils.setField(storeOrders, "unpaidCloser",
                 new StaticListableBeanFactory(Map.of("orders", mall)).getBeanProvider(OrderService.class));
-        store = new ai.neargo.shop.trade.port.IndustryStoreOrderPortImpl(storeOrders);
+        store = new ai.neargo.shop.trade.port.IndustryStoreOrderPortImpl(storeOrders,
+                mock(ai.neargo.shop.trade.service.IndustryBenefitOrderService.class));
         orders.unpaidCloser(new StaticListableBeanFactory(Map.of("orders", mall)).getBeanProvider(OrderService.class));
     }
 
@@ -216,7 +217,7 @@ class IndustryServiceOrderMysqlTest {
         assertEquals("PAID", jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?", String.class,
                 order.orderNo()));
         assertEquals(1, eventsOf(order, "STORE_ORDER_PAID").size(), "付清只发一次");
-        same(order, eventsOf(order, "STORE_ORDER_PAID").getFirst());
+        samePaid(order, eventsOf(order, "STORE_ORDER_PAID").getFirst());
         assertEquals(TOTAL, settlements.paidMinor("E1", "S1", order.subOrderNo(), "TWD"));
 
         long a = item(order, "SKU-S1"), b = item(order, "SKU-S2");
@@ -232,7 +233,7 @@ class IndustryServiceOrderMysqlTest {
         assertEquals("PARTIAL", progress(order));
         assertEquals(3_300, store.get("E1", "S1", order.subOrderNo()).refundedMinor(), "行业账单靠它算净收");
         assertEquals(1, eventsOf(order, "STORE_ORDER_REFUNDED").size());
-        same(order, eventsOf(order, "STORE_ORDER_REFUNDED").getFirst());
+        samePaid(order, eventsOf(order, "STORE_ORDER_REFUNDED").getFirst());
 
         // 退款推进过版本号：拿旧版本记履约会被拒，重读后照常做完
         assertConflict(() -> fulfillments.fulfill(command(order, started.subOrderVersion(), Map.of(a, 2, b, 1)), "F2-OLD"));
@@ -590,6 +591,39 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(0, refundedMinor(order));
     }
 
+    /** 行业按门店现价建的到店单（美业默认走这条）也能按行退；行业按行查得到退了几份。只按金额退的不动份数 */
+    @Test
+    void storePricedServiceOrderIsRefundedByLineToo() {
+        when(context.getBean(ai.neargo.shop.spi.product.GoodsQueryPort.class).bookingSnapshot("E1", "S1", "SKU-A"))
+                .thenCallRealMethod();
+        var order = store.create(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand("E1", "S1", "U1",
+                "BEAUTY", Fulfillments.STORE_VERIFY, "BTSU-LINE", "K-BTSU-LINE", "TWD",
+                List.of(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTSL-1", "SKU-A", null, 2, 5_000),
+                        new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTSL-2", "SKU-A", null, 1, 2_500)), 0));
+        String no = order.storeOrderNo();
+        assertEquals("STORE_SALE", jdbc.queryForObject("SELECT admission_kind FROM ord_store_order WHERE store_order_no=?",
+                String.class, no));
+        cash.record(new OfflineRecordService.Scope("E1", "S1", "U1"), new OfflineRecordService.RecordCmd(
+                "CASH-" + UUID.randomUUID(), 7_500, "TWD", "CASH", no, null, null, null));
+
+        var lines = refunds.preview(REFUND, no, null, List.of()).lines();
+        assertEquals(List.of(2, 1), lines.stream().map(StoreOrderRefundService.RefundableLine::refundableQty).toList());
+        refunds.refund(REFUND, new RefundCmd(no, 100L, "补偿", "RF-SP-1", List.of()));
+        var port = new ai.neargo.shop.trade.port.IndustryOrderRefundPortImpl(refunds,
+                mapper(ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper.class),
+                mapper(ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper.class),
+                mapper(ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper.class),
+                new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.class),
+                stock, JsonMapper.builder().build());
+        assertEquals(List.of(0, 0), port.items("E1", "S1", no).stream().map(i -> i.refundedQuantity()).toList());
+
+        assertEquals(2_500, refunds.refund(REFUND, new RefundCmd(no, null, "只做一项", "RF-SP-2",
+                List.of(new LineQty(lines.getFirst().orderItemId(), 1)))).amountMinor());
+        assertEquals(List.of("BTSL-1|1", "BTSL-2|0"), port.items("E1", "S1", no).stream()
+                .map(i -> i.sourceBatchNo() + "|" + i.refundedQuantity()).toList());
+        assertEquals(2_600, store.get("E1", "S1", no).refundedMinor());
+    }
+
     /** 正在当面收款或已收了一部分：到点不关；撤掉收款之后才关，发取消事件 */
     @Test
     void timeoutLeavesAnOrderBeingCollectedAloneAndClosesItOnceNothingIsInFlight() {
@@ -659,7 +693,7 @@ class IndustryServiceOrderMysqlTest {
         new ai.neargo.shop.paybridge.LateCollectionReturnJob(context.getBean(
                 ai.neargo.shop.trade.mapper.OfflinePaymentMapper.class), settlements, collectionRefunds, java.time.Clock.systemUTC()).run(null);
         assertEquals(List.of("PYO-W-LATE/" + TOTAL + "/"
-                + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-W-LATE")), collectionRefunds.calls);
+                + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-W-LATE", 0)), collectionRefunds.calls);
         assertEquals("CANCELLED|0", state(order));
         assertTrue(eventsOf(order, "STORE_ORDER_REFUNDED").isEmpty());
     }
@@ -798,6 +832,15 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(order.orderNo(), json.path("payGroupNo").asText(), payload);
         assertEquals("E1", json.path("entityNo").asText(), payload);
         assertEquals("S1", json.path("storeNo").asText(), payload);
+    }
+
+    /** 付清、退款事件都带付清信息：会员靠它入会和累计，退款先到也算得对 */
+    private static void samePaid(IndustryOrderPort.Result order, String payload) {
+        same(order, payload);
+        var json = JsonMapper.builder().build().readTree(payload);
+        assertEquals("TWD", json.path("currency").asText(), payload);
+        assertEquals(TOTAL, json.path("payAmount").asLong(), payload);
+        assertTrue(json.path("paidAt").asLong() > 0, payload);
     }
 
     private static void assertConflict(Runnable action) {

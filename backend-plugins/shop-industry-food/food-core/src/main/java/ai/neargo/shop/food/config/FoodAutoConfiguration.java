@@ -659,8 +659,8 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(PrepayTableOccupancy.class)
     PrepayTableOccupancy prepayTableOccupancy(OrderBatchMapper batches, StoreOperationService policies,
             TableOccupancyOperations tables, ObjectProvider<PrepayTableCarts> carts) {
-        return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC()), tables,
-                carts::getIfAvailable);
+        return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC())
+                .withOccupancies(() -> tables), tables, carts::getIfAvailable);
     }
 
     @Bean

@@ -13,7 +13,6 @@ import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseItem;
 import ai.neargo.shop.spi.entitlement.SourceDecisionPort;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.spi.entitlement.EntitlementQueryPort;
-import ai.neargo.shop.spi.storedvalue.StoredValuePort;
 import ai.neargo.shop.spi.promotion.ActivityParticipationPort;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -112,29 +111,13 @@ class EntitlementContractTest {
     }
 
     @Test
-    void storedValueReceiveAndCreditAreDifferentCommands() {
-        var receivedSource = new SourceRef("PAY", "RECHARGE", "r1", null, null, null, 3);
-        var received = new DecisionRef("d1", Instant.now(), 3, DecisionType.RECHARGE_RECEIVED);
-        var credit = new StoredValuePort.CreditRecharge("r1", receivedSource, received);
-        roundTrip(credit, StoredValuePort.CreditRecharge.class);
-        assertThatThrownBy(() -> new StoredValuePort.CreditRecharge("r1", receivedSource,
-                new DecisionRef("d1", Instant.now(), 3, DecisionType.USE_COMMIT)))
+    void cursorPagesAreBounded() {
+        EntitlementQueryPort.checkPage("cursor1", 50);
+        EntitlementQueryPort.checkPage(null, 1);
+        assertThatThrownBy(() -> EntitlementQueryPort.checkPage(null, 51))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new StoredValuePort.SubmitRecharge("r1", 0, 0,
-                StoredValuePort.CollectionMethod.CASH, "receipt1", digest))
+        assertThatThrownBy(() -> EntitlementQueryPort.checkPage(" ", 20))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void scopedQueriesRejectUnboundedPagesAndKeepServiceDay() {
-        var query = new EntitlementQueryPort.AssetQuery("u1", "m1", AssetKind.PAID_CARD, null, "cursor1", 20);
-        roundTrip(query, EntitlementQueryPort.AssetQuery.class);
-        assertThatThrownBy(() -> new EntitlementQueryPort.AssetQuery("u1", "m1", null, null, null, 101))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new EntitlementQueryPort.AssetQuery("u1", "m1", null, null, null, 51))
-                .isInstanceOf(IllegalArgumentException.class);
-        var day = new EntitlementQueryPort.AllowanceQuery("u1", "m1", "card1", LocalDate.of(2026, 10, 18));
-        roundTrip(day, EntitlementQueryPort.AllowanceQuery.class);
     }
 
     @Test

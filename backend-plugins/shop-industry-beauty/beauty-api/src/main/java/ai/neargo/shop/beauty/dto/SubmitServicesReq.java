@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.dto;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -14,6 +15,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Explicit selected scope and original source reference; no caller buyer, money or consumer
@@ -92,19 +94,22 @@ public record SubmitServicesReq(
     }
 
     /**
-     * 送审即建零售门店销售单（一次送审 = 一张门店订单，TDD-美业结账改走零售门店订单 AC1）：只带顾客，价格、付款方式、券都归零售。
+     * 送审即建零售门店销售单（一次送审 = 一张门店订单，TDD-美业结账改走零售门店订单 AC1）：只带顾客和选的活动、券，
+     * 价格、优惠金额、付款方式都归零售。
      *
      * @param mode 只有 {@link #STORE_SALE}
      * @param activityChoices 兼容已发布的端：可以不带，带了必须为空
      * @param lines 同上
      * @param quote 改价、免单后零售给的试算单；不带就由美业自己试算（TDD-美业接零售试算与记履约 §2.1）
+     * @param benefit 用哪些活动、哪张券（TDD-行业结账用活动和券 §2.4）；不带就按门店现价。带券要是会员
      */
     public record SourceSelection(
             String mode,
             Map<String, String> activityChoices,
             List<Object> lines,
             CounterCustomerRef counterCustomer,
-            @JsonInclude(JsonInclude.Include.NON_NULL) QuoteRef quote) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) QuoteRef quote,
+            @JsonInclude(JsonInclude.Include.NON_NULL) BenefitChoice benefit) {
         public static final String STORE_SALE = "STORE_SALE";
 
         public SourceSelection {
@@ -112,7 +117,19 @@ public record SubmitServicesReq(
                     STORE_SALE.equals(mode)
                             && counterCustomer != null
                             && (activityChoices == null || activityChoices.isEmpty())
-                            && (lines == null || lines.isEmpty()));
+                            && (lines == null || lines.isEmpty())
+                            && (benefit == null
+                                    || benefit.couponNo() == null
+                                    || CounterCustomerRef.USER.equals(counterCustomer.kind())));
+        }
+
+        public SourceSelection(
+                String mode,
+                Map<String, String> activityChoices,
+                List<Object> lines,
+                CounterCustomerRef counterCustomer,
+                QuoteRef quote) {
+            this(mode, activityChoices, lines, counterCustomer, quote, null);
         }
 
         public SourceSelection(
@@ -120,7 +137,7 @@ public record SubmitServicesReq(
                 Map<String, String> activityChoices,
                 List<Object> lines,
                 CounterCustomerRef counterCustomer) {
-            this(mode, activityChoices, lines, counterCustomer, null);
+            this(mode, activityChoices, lines, counterCustomer, null, null);
         }
 
         @JsonAnySetter
@@ -131,6 +148,35 @@ public record SubmitServicesReq(
         @Override
         public String toString() {
             return "SourceSelection[mode=" + mode + ", proof=REDACTED]";
+        }
+    }
+
+    /**
+     * 这次送审用的活动与券；金额不收，由零售算。
+     *
+     * @param activityMode {@code AUTO} 自动带出 / {@code EXPLICIT} 只用 {@code activityNos} / {@code NONE} 不用；
+     *     空 = 有 {@code activityNos} 按点名，没有就不用
+     * @param couponNo 顾客持有的那张券的号
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record BenefitChoice(String activityMode, List<String> activityNos, String couponNo) {
+        private static final Set<String> MODES = Set.of(Benefit.AUTO, Benefit.EXPLICIT, Benefit.NONE);
+
+        public BenefitChoice {
+            require(activityMode == null || MODES.contains(activityMode));
+            if (activityNos != null) {
+                require(activityNos.size() <= 20);
+                activityNos.forEach(no -> reference(no, 32));
+                activityNos = List.copyOf(activityNos);
+            }
+            if (couponNo != null) {
+                reference(couponNo, 32);
+            }
+        }
+
+        @JsonAnySetter
+        public void unknown(String field, Object value) {
+            throw invalid();
         }
     }
 

@@ -44,11 +44,11 @@ public class SchedulingReportServiceImpl implements SchedulingReportService {
                 String status = (String) value(row, "status");
                 long n = count(row);
                 switch (status) {
-                    case "HELD" -> { continue; }
+                    case BtyAppointment.HELD -> { continue; }
                     // 开工后预约进入服务中、关单后已完成，都是到过店（TDD-美业服务执行开工完工 §2.2）
                     case BtyAppointment.ARRIVED, BtyAppointment.IN_SERVICE, BtyAppointment.COMPLETED -> arrived += n;
-                    case "NO_SHOW" -> noShow += n;
-                    case "CANCELLED" -> cancelled += n;
+                    case BtyAppointment.NO_SHOW -> noShow += n;
+                    case BtyAppointment.CANCELLED -> cancelled += n;
                     default -> { }
                 }
                 booked += n;

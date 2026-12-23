@@ -7,7 +7,7 @@ import java.util.Optional;
  * trade → promotion：<b>社区集单</b>下单与撤单时要问的两件事（TDD-营销-活动统一模型与集单 §2.5）。
  *
  * <p>集单是活动的一种触发（CUTOFF），「一期」是它的实例。订单只经这个 Port 拿到
- * 期号与提货日，不直接读 {@code pmt_period} —— 与 {@link GroupRulePort} 同一条理由。
+ * 期号与提货日，不直接读 {@code cmt_period} —— 与 {@link GroupRulePort} 同一条理由。
  */
 public interface PeriodPort {
 

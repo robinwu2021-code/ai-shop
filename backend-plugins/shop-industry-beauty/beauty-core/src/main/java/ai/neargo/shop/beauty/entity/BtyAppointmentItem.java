@@ -38,7 +38,7 @@ public class BtyAppointmentItem extends BaseEntity {
     private String uom;
     /** 顺序。 */
     private Integer sequenceNo;
-    /** 顾客指定人员。 */
+    /** 顾客指定的技师；没指定、由系统排，或分不出是不是顾客指定的，都为空。店里换人不改它。 */
     private String requestedPersonnelNo;
     /** 受理项目与时长快照。 */
     private String executionSnapshot;

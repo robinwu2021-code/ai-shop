@@ -287,7 +287,7 @@ export const NAV: NavSection[] = [
 
   // ── P-4 交易订单 ────────────────────────────────────────────────────────
   {
-    key: "order", label: "订单履约", icon: "ReceiptText", modules: ["order", "fulfillment"], href: "/orders",
+    key: "order", label: "订单配送", icon: "ReceiptText", modules: ["order", "fulfillment"], href: "/orders",
     match: ["/orders", "/fulfillment"],
     children: [
       { href: "/orders", label: "订单检索", perm: "order:order:read", group: "订单", matrix: "P-4.1", ready: true },

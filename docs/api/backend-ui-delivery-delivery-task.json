@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "零售任务 G23：后端已实现，由 Pocket 接入（TDD §2.7），本仓库的旧 b-app 不接。",
+  "plan": "docs/technical/TDD-自送配送任务指派.md",
+  "contract": "docs/api/delivery-task.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/requirements/泛零售-待处理功能.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/order/delivery-task/assign",
+      "task": "G23"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/order/delivery-task/cancel",
+      "task": "G23"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/order/delivery-task/start",
+      "task": "G23"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/order/store-delivery-task/list",
+      "task": "G23"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/order/delivery-task/courier/list",
+      "task": "G23"
+    }
+  ]
+}
