@@ -42,7 +42,7 @@ GS-04	5	系统	这一份的收款落下后，份额转成已付或部分已付	G
 GS-04	6	收银员	看方案进度：哪几份付了、哪几份没付	GN-O78	订单域	读分次付款方案（只读）	GO-O18	`GET /biz/store-orders/split-plan`；`POST /biz/store-orders/split-plans/get`（已标弃用）	`StoreOrderSplitService#current`	`ord_split_plan`、`ord_split_share`	`mch:pay:collect`	已实现
 GS-04	7	系统	各份收齐，付清，订单完成	GN-O72	订单域	付清处理	GO-O09	无	`StoreOrderSettlementService#afterOfflineRecorded`、`#attachCollection`、`#onPayOrderSucceeded`	`ord_store_order`	无	已实现
 GS-05	1	收银员	把散装商品放上秤，读出重量	外：收银端本机								
-GS-05	2	收银员	扫秤码或输货号，对到是哪个商品	GN-P76	商品域	按码找商品：条码、货号、秤码对到 SKU（只读）	GO-P08	无	无	`prd_sku`、`prd_sku_barcode`	无	未实现
+GS-05	2	收银员	扫秤码或输货号，对到是哪个商品	GN-P76	商品域	按码找商品：条码、货号、SKU 编号对到本店的 SKU（只读）；秤码没做	GO-P08	`GET /biz/sku-identity/lookup`	`SkuCodeLookupPort#find`（`SkuCodeLookupPortImpl`）	`prd_sku_barcode`、`prd_sku`、`prd_goods`	`biz:order:create`、`biz:goods`、`biz:stock` 任一	部分
 GS-05	3	收银员	建单：现在只能件数记 1、把单价改成称出的金额（要改价权限），或记成手输行	GN-O34	订单域	柜台建单	GO-O09	`POST /biz/store-orders`	`StoreOrderService#create`	`ord_store_order`、`ord_item`、`ord_price_quote`	`biz:order:create`	已实现
 GS-05	4	系统	把重量与计价单位记到订单行上，行金额按重量乘单价算（缺：订单行按重量卖的落点，现在行上固定「未称重」、数量是整数）	缺								
 GS-05	5	收银员	收款	GN-O66	订单域	登记现金或其他线下收款	GO-O17	`POST /biz/payment/offline-records`	`OfflineRecordService#record`	`ord_payment`	无注解	已实现
@@ -206,10 +206,12 @@ GS-22	4	顾客	看物流轨迹	GN-O84	订单域	顾客侧查订单：我的订�
 GS-22	5	顾客	确认收货，订单完成	GN-O97	订单域	顾客确认收货	GO-O09	`POST /mp/order/{orderNo}/confirm-receipt`	`OrderService#confirmReceipt`	`ord_store_order`	无注解	已实现
 GS-23	1	店员	看到履约方式是商家自送的待配送线上单，备货	GN-O83	订单域	商家侧查订单：列表、计数、金额合计、详情、待办（只读）	GO-O09	`GET /biz/order`；`GET /biz/order/summary`；`GET /biz/order/money-summary`；`GET /biz/order/worklist`；`GET /biz/order/{subOrderNo}`；`GET /biz/order/{subOrderNo}/full`；`GET /biz/store-orders/{storeOrderNo}`	`MerchantOrderService#list`、`#full`、`#detail`、`#worklist`；`MoneySummaryService`；`StoreOrderService#get`	`ord_store_order`、`ord_item`、`ord_payment`、`ord_terminal_payment`、`ord_status_log`	`biz:order:view`；`mch:pay:statement`	已实现
 GS-23	1	店员	看到履约方式是商家自送的待配送线上单，备货	GN-O89	订单域	备货	GO-O09	`POST /biz/order/{subOrderNo}/prepare`	`MerchantOrderService#prepare`	`ord_store_order`	`biz:ship`	已实现
-GS-23	2	店员	店长或管事的店员把这张单指派给一位配送的店员，生成配送任务	GN-O101	订单域	指派配送任务	GO-O20	无	无	`ord_fulfillment`	无	未实现
+GS-23	2	店员	店长或管事的店员从可派的人里选一位，把这张单指派给他，生成配送任务	GN-O172	订单域	列出可指派的店员（只读）	GO-O20	`GET /biz/order/delivery-task/courier/list`	`CourierTaskService#couriers`	无（经 `StoreStaffPort` 问商家域）	`biz:ship`	已实现
+GS-23	2	店员	店长或管事的店员从可派的人里选一位，把这张单指派给他，生成配送任务	GN-O101	订单域	指派配送任务	GO-O20	`POST /biz/order/delivery-task/assign`	`CourierTaskService#assign`	`ord_fulfillment`、`ord_store_order`	`biz:ship`	已实现
 GS-23	3	店员	配送的店员看指给自己的任务	GN-O102	订单域	列出我的配送任务（只读）	GO-O20	`GET /biz/order/delivery-tasks`	`CourierTaskService#tasks`	`ord_fulfillment`	`biz:delivery:self`	已实现
-GS-23	4	店员	送到后回报，任务完成	GN-O103	订单域	完成配送任务	GO-O20	`POST /biz/order/delivery-completions`	`CourierTaskService#complete`	`ord_fulfillment`	`biz:delivery:self`	已实现
-GS-23	5	系统	订单标送达并完成	GN-O96	订单域	商家标送达	GO-O09	`POST /biz/order/{subOrderNo}/delivered`	`MerchantOrderService#delivered`	`ord_store_order`	`biz:ship`	已实现
+GS-23	4	店员	出发时点开始配送：订单转履约中，顾客看到配送中并收到通知	GN-O170	订单域	开始配送	GO-O20	`POST /biz/order/delivery-task/start`	`CourierTaskService#start`、`MerchantOrderService#startDelivery`	`ord_fulfillment`、`ord_store_order`、`ord_status_log`	`biz:delivery:self`	已实现
+GS-23	5	店员	送到后回报，任务完成	GN-O103	订单域	完成配送任务	GO-O20	`POST /biz/order/delivery-completions`	`CourierTaskService#complete`	`ord_fulfillment`	`biz:delivery:self`	已实现
+GS-23	6	系统	订单标送达并完成	GN-O96	订单域	商家标送达	GO-O09	`POST /biz/order/{subOrderNo}/delivered`	`MerchantOrderService#delivered`	`ord_store_order`	`biz:ship`	已实现
 GS-24	1	顾客	带着订单上的核销码到店（码在付款成功时写下，见 GS-16 第 7 步）	GN-O84	订单域	顾客侧查订单：我的订单、详情、物流轨迹（只读）	GO-O09	`GET /mp/order`；`GET /mp/order/{orderNo}`；`GET /mp/order/{orderNo}/trace`	`OrderService#list`、`#detail`、`#logisticsTrace`	`ord_store_order`、`ord_item`、`ord_pay_group`	无注解	已实现
 GS-24	2	店员	按码找到这张单（服务单要扫码或输全码：按后几位搜只搜得到自提单）	GN-O95	订单域	读待取的单、拣货清单、按码找单（只读）	GO-O09	`GET /biz/pickup/orders`；`GET /biz/pickup/overview`；`GET /biz/pickup/picking`；`GET /biz/pickup/verify/search`	`BizPickupController`（控制器）→ `PickupService`	`ord_store_order`	`biz:verify`；`biz:receive`	已实现
 GS-24	3	店员	核销：要能管这张单所属的门店，并且在那家店有核销权限	GN-O93	订单域	核销取货码或服务凭据	GO-O09	`POST /biz/pickup/verify`；`POST /biz/pickup/verify/batch`；`POST /mp/group-buy/{groupNo}/verify`	`PickupService#verify`（`PickupServiceImpl#mayVerify`、`#complete`）	`ord_store_order`	`biz:verify`	已实现
@@ -286,8 +288,8 @@ GS-33	2	店长	备好规格：选平台的维度与值，不够的自建	GN-P06	
 GS-33	2	店长	备好规格：选平台的维度与值，不够的自建	GN-P10	商品域	新增规格值	GO-P03	`POST /ops/spec-values`；`POST /biz/spec-values`	`OpsSpecLibraryController#saveValue`、`BizSpecDimController#addSpecValue`（控制器；服务方法未核）	`prd_spec_value`	`product:spec:update`；`biz:goods`	已实现
 GS-33	3	店员	录内容：手录，或拍照识别、文字解析、压缩包导入，或按条码查标准品复制	GN-P41	商品域	快速录入：拍照识别、图片出描述、文字解析、压缩包规划，得到可保存的内容（只读）	GO-P06	`POST /biz/goods/recognize`；`POST /biz/goods/describe`；`POST /biz/goods/parse-text`；`POST /biz/goods/zip-plan`	`GoodsVisionPort#recognize`、`#describe`、`#extractText`、`#mapZip`、`#suggestParams`	读 `prd_category`、`prd_spec_dim`、`prd_spec_value`	`biz:goods`	已实现
 GS-33	3	店员	录内容：手录，或拍照识别、文字解析、压缩包导入，或按条码查标准品复制	GN-P26	商品域	查标准品：按条码或关键词（只读）	GO-P05	`GET /biz/spu-std`；`GET /ops/spu-std`	`StandardGoodsService#search`、`#list`	`prd_standard_goods`	`biz:goods`；`product:std:read`	已实现
-GS-33	4	店员	存草稿：定种类、图文、各规格的售价，生成 SKU	GN-P27	商品域	新建商品并存草稿	GO-P06	`POST /biz/goods/save`	`MerchantGoodsEditService#save`（`GoodsSaveEngine`）	`prd_goods`、`prd_sku`、`prd_goods_revision`	`biz:goods`	已实现
-GS-33	5	店员	给 SKU 绑条码，绑定时查重	GN-P47	商品域	绑定条码	GO-P08	`POST /biz/sku-identity/barcode`	`SkuIdentityService#bindBarcode`	`prd_sku`	`biz:goods`	已实现
+GS-33	4	店员	存草稿：定种类、图文、各规格的售价，生成 SKU	GN-P27	商品域	新建商品并存草稿	GO-P06	`POST /biz/goods/save`	`MerchantGoodsEditService#save`（`GoodsSaveEngine`）	`prd_goods`、`prd_sku`、`prd_sku_barcode`、`prd_goods_revision`	`biz:goods`	已实现
+GS-33	5	店员	给 SKU 绑条码，绑定时查重	GN-P47	商品域	绑定条码	GO-P08	`POST /biz/sku-identity/barcode`	`SkuIdentityService#bindBarcode`	`prd_sku_barcode`、`prd_sku`	`biz:goods`	已实现
 GS-33	6	店长	在商品列表里找到草稿，提交审核	GN-P42	商品域	读商品·商家侧：列表与详情（只读）	GO-P06	`GET /biz/goods`；`GET /biz/goods/{goodsNo}`	`MerchantGoodsListService#list`；`MerchantGoodsQueryService#detail`	`prd_goods`、`prd_sku`、`prd_store_sku`、`prd_catalog_item`	`biz:stock`	已实现
 GS-33	6	店长	在商品列表里找到草稿，提交审核	GN-P29	商品域	提交审核	GO-P06	`POST /biz/goods/{goodsNo}/submit`	`MerchantGoodsEditService#submitForAudit`（`MerchantGoodsEditServiceImpl:92`）	`prd_goods`、`prd_goods_revision`	`biz:goods`	已实现
 GS-33	7	运营（平台）	在审核队列里看这件商品，审核通过	GN-P43	商品域	读商品·运营侧：商品池、审核队列、详情、SKU 列表、超卖清单（只读）	GO-P06	`GET /ops/goods`；`GET /ops/goods/audit-queue`；`GET /ops/goods/{goodsNo}`；`GET /ops/skus`；`GET /ops/skus/oversell`	`OpsGoodsQueryService#listForOps`、`#auditQueue`、`#detailForOps`；`PlatformProductService#listSkus`、`#listOversellSkus`	`prd_goods`、`prd_sku`、`prd_store_sku`	`product:sku:read`	已实现
@@ -310,7 +312,7 @@ GS-35	3	系统	收银的在售清单与顾客侧不再给出这件商品	GN-P44	
 GS-35	4	店长	要恢复时门店上架	GN-P60	商品域	门店上架	GO-P16	`POST /biz/goods/{goodsNo}/toggle`	`MerchantGoodsToggleService#toggle`（`StoreShelfRows#toggle`）	`prd_catalog_item`（门店层的行）；重算 `prd_goods.on_sale`	`biz:goods`	已实现
 GS-35	5	运营（平台）	在商品池里看到违规商品，强制下架并写原因	GN-P43	商品域	读商品·运营侧：商品池、审核队列、详情、SKU 列表、超卖清单（只读）	GO-P06	`GET /ops/goods`；`GET /ops/goods/audit-queue`；`GET /ops/goods/{goodsNo}`；`GET /ops/skus`；`GET /ops/skus/oversell`	`OpsGoodsQueryService#listForOps`、`#auditQueue`、`#detailForOps`；`PlatformProductService#listSkus`、`#listOversellSkus`	`prd_goods`、`prd_sku`、`prd_store_sku`	`product:sku:read`	已实现
 GS-35	5	运营（平台）	在商品池里看到违规商品，强制下架并写原因	GN-P40	商品域	平台强制下架商品	GO-P06	`POST /ops/goods/{goodsNo}/force-off`；`POST /ops/skus/{skuNo}/force-off`	`OpsGoodsGovernService#forceOff`、`#platformSuspendGoods`（`StoreShelfRows#suspendGoods`）；`PlatformProductService#forceOffSku`	`prd_goods`、`prd_catalog_item`、`prd_goods_revision`	`product:sku:audit`	已实现
-GS-36	1	总部	建好或改好要下发的商品与价格	GN-P27	商品域	新建商品并存草稿	GO-P06	`POST /biz/goods/save`	`MerchantGoodsEditService#save`（`GoodsSaveEngine`）	`prd_goods`、`prd_sku`、`prd_goods_revision`	`biz:goods`	已实现
+GS-36	1	总部	建好或改好要下发的商品与价格	GN-P27	商品域	新建商品并存草稿	GO-P06	`POST /biz/goods/save`	`MerchantGoodsEditService#save`（`GoodsSaveEngine`）	`prd_goods`、`prd_sku`、`prd_sku_barcode`、`prd_goods_revision`	`biz:goods`	已实现
 GS-36	1	总部	建好或改好要下发的商品与价格	GN-P33	商品域	改已过审的商品，存成修订草稿	GO-P09	`POST /biz/goods/save`	`MerchantGoodsEditService#save` → `GoodsRevisionService#recordSave`	`prd_goods_revision`	`biz:goods`	已实现
 GS-36	2	总部	选门店，预览会下发什么	外：平台基础								
 GS-36	3	总部	下发，写下发记录	外：平台基础								
