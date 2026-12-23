@@ -10,7 +10,7 @@
 | `01-n_industry-create.sql` | `n_industry` | 建 15 张：先付 9、先吃后付再加 5、操作防重 1 | 餐饮切库时 |
 | `02-n_industry-later.sql` | `n_industry` | 建 4 张：外送地址 1、外卖平台 3 | 开外送或接外卖平台时 |
 | `03-n_trade_full-create.sql` | `n_trade_full` | 建 8 张：结账 3、退菜 3、分开付 1、退菜操作记录 1 | [审查单](../../../docs/technical/审查单-交易库-餐饮结账与退菜8张表-2026-12-22.md)批准后 |
-| `04-n_industry-drop-banquet-plan.sql` | `n_industry` | 删 `fnb_banquet_plan` | 见 §4，**现在不能执行** |
+| `04-n_industry-drop-banquet-plan.sql` | `n_industry` | 删 `fnb_banquet_plan` | 见 §4，换包之后 |
 | `05-n_industry-occupancy-history.sql` | `n_industry` | `fnb_table_occupancy` 加列：先付的桌也留占用历史 | 换包之前；旧代码照样能写 |
 | `06-n_trade_full-menu-columns.sql` | `n_trade_full` | `prd_stock_lock` 加一列 `claim_qty`（[审查单](06-审查单.md)，结构 12-23 已批准，执行另批） | **换包之前**；新包按实体查这张表时带这一列 |
 | `07-n_industry-order-exception.sql` | `n_industry` | 建 1 张：要店员处理的点单异常 `fnb_order_exception`（12-23 新增） | 换包之前；启动校验要求有这张表 |
@@ -18,7 +18,7 @@
 | `09-n_industry-recipe.sql` | `n_industry` | 配方 3 张表（[审查单](09-审查单.md)，**草稿，没批准执行**） | 打开餐饮之前；启动校验要求它们 |
 | `10-n_industry-day-close.sql` | `n_industry` | 建 5 张：日结 `fnb_business_day`、`fnb_close_run`、`fnb_close_balance`、`fnb_close_exception`、`fnb_close_adjustment`（12-23 新增，本机建、回退、重建过） | 打开 `business-close` 或经营报表之前；都不开就不用建 |
 
-每份都有同名的 `-rollback.sql`。建表都不带 `IF NOT EXISTS`：表已经存在就停下，不会悄悄跳过。
+每份都有同名的 `-rollback.sql`。改过任何一份，先在本机跑 `verify-local.sh`：从零建库、全部执行、逐份回退、重建，每步比对结构。建表都不带 `IF NOT EXISTS`：表已经存在就停下，不会悄悄跳过。
 
 ## 2 和旧结构的差别
 
@@ -87,7 +87,7 @@
    SELECT table_schema, table_name FROM information_schema.tables
     WHERE table_schema IN ('n_industry','n_trade_full') AND table_name LIKE 'fnb\_%';
    ```
-4. **04 要最后做**：启动校验的清单 `FoodIndustryTables` 里还有 `fnb_banquet_plan`，要先从清单拿掉、换包之后才能删，不然餐饮起不来。
+4. **04 要最后做**：新代码的启动校验已不要求 `fnb_banquet_plan`（`FoodIndustryTables` 的退役清单），旧包还要求。换上新包之后才能删，不然餐饮起不来。
 5. **先付桌车的代码要先改**，否则 `uk_check_cart_open_table` 会把桌子卡住：现在按「还有效的会话」找桌车，会话 30 分钟过期后旧车仍是未下单，下一桌客人找不到它，新建又被唯一键拒绝。要改三处：按 `table_no` 找车；清台或过期时关掉旧车，免得新客人看到上一桌的菜；被唯一键拒绝后重新查一次。
 6. `fnb_operation_receipt` 要和业务同一个事务写。排队现在是提交后才写日志、失败只记警告，要改；叫下一个号会换对象，防重不能只靠这个唯一键。
 7. 回退前逐张数行数，任何一张有数据就不能回退。
