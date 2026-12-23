@@ -20,8 +20,9 @@
 - AC8：Given 顾客其实已经付成功、订单还没更新，或行业先付单正在当面收款 When 商家取消 Then 回 20034。
 - AC9：Given 别家店的单、柜台单、已付款的单 When 商家取消 Then 依次回 10404、20004、20004。
 - AC10：Given 一笔付款下有几张子单 When 商家看其中一张的完整详情 Then 带出这笔付款共几张子单、整笔应付多少；没有合并支付单的柜台单不带。
+- AC11：Given 柜台单登记了现金、银行转账、店里的刷卡机或其他 When 看完整详情 Then 各笔的 `paymentMethod` 是对应的词，与线上单当面收款相同。
 
-不做：Pocket 第 7 条（只写做法，§2.6）；柜台单的收款、取消与退款；Pocket 的改动。
+不做：Pocket 第 7 条（只写做法，§2.6）；柜台单的收款动作、取消与退款；Pocket 的改动。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -33,6 +34,7 @@
 | AC4 | 旧入口不变 | 同一个方法，`method` 传空 |
 | AC5 | 店内备注 | `POST /biz/order/remark/update`；`ord_store_order.store_remark`（n_trade V18） |
 | AC10 | 这笔付款的张数与总额 | `MerchantOrderServiceImpl#full`，`MerchantOrderFullVO.PayGroup` |
+| AC11 | 柜台单的线下收款方式 | `StoreSaleDetail#payments` |
 | AC6–AC9 | 商家取消 | `POST /biz/order/cancel`；`MerchantOrderServiceImpl#cancel` → `OrderServiceImpl#cancelByMerchant` → 已有的 `cancelPayment` |
 
 **孤立项**：没有。
@@ -198,6 +200,14 @@
 - 只加在商家完整详情，不加进 `OrderVO`（顾客端共用），列表也不带。
 - **要用户确认**：线上付款可以跨门店，甚至跨商家。这时张数与总额都含别家的，两张单时一减就知道另一家的金额。不想给看的话，改成跨商家时只给张数。
 
+### 2.9 柜台单带出线下收款方式（2026-12-23 补，用户定）
+
+登记方式一直存在 `ord_payment.method`，查询也读了出来，但 `StoreSaleDetail#payments` 对线下收款一律给空，银行转账在 Pocket 显示成现金。现在经 `OfflineReceiptCodes#shownMethod` 换成对外的词带出，与 §2.2 的线上单一致。
+
+- `channel` 仍是 `OFFLINE`，`refundRoute` 仍是 `CASH`，不动库表。旧单同样有值，因为方式早就存了。
+- 当面收的到店服务单读同一份明细，一起带出。
+- 旧版 Pocket 见到 `channel=OFFLINE` 就显示现金，不看方式，所以不受影响；要显示对，Pocket 得改成读 `paymentMethod`。
+
 ## §3 存量与上线
 
 - V18 只加一列可空列，不动数据。**迁移要先于新包生效**：订单实体的每次查询都会带上这一列，列不在就查不出订单。应用账号没有改表权限的环境，由有权限的人先执行。
@@ -218,6 +228,7 @@
 | AC8 | 支付侧已付成功 | `OnlineOrderDeskTest`；当面收款中那半由 `PaymentImpactPolicy` 判，`PaymentImpactPolicyCancelTest` |
 | AC9 | 10404、20004 | `OnlineOrderDeskTest`、`PaymentImpactPolicyCancelTest` |
 | AC10 | `full` 的 `payGroup` | `OnlineOrderDeskTest`（两张子单、没有合并支付单） |
+| AC11 | `StoreSaleDetail#payments` 经 `OfflineReceiptCodes` 换词 | `StoreSalePaymentsTest` |
 
 ## §6 与设计的偏差
 

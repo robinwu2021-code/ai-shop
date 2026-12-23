@@ -37,7 +37,7 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
      * @param kind          ONLINE / OFFLINE
      * @param payDocumentNo 主单号（支付根）；线上单在「收款」里可用 channelTradeNo 搜到对应支付订单
      * @param confirmedBy   线下收款的确认人
-     * @param paymentMethod 实际付款工具；线上单当面收的是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，旧入口确认的为空。CARD 本身不能区分实体刷卡和线上信用卡
+     * @param paymentMethod 实际付款工具；线下收的（柜台单与线上单当面收）是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，线上单走旧入口确认的为空。CARD 本身不能区分实体刷卡和线上信用卡
      * @param payEntry 原始受理入口，旧单可空
      * @param refundRoute 退款路径 CASH / ORIGINAL / TERMINAL，是否可退仍以退款预览为准
      */
