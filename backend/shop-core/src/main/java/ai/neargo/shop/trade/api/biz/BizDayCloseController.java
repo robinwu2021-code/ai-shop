@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.trade.service.DayCloseService;
 import ai.neargo.shop.trade.service.DayCloseService.DayView;
+import ai.neargo.shop.trade.support.CounterOperator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
@@ -27,9 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class BizDayCloseController {
     private final DayCloseService days;
+    private final CounterOperator operator;
 
-    public BizDayCloseController(DayCloseService days) {
+    public BizDayCloseController(DayCloseService days, CounterOperator operator) {
         this.days = days;
+        this.operator = operator;
     }
 
     public record Close(@NotNull LocalDate businessDate) {}
@@ -37,7 +40,7 @@ public class BizDayCloseController {
     @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/day-close/create")
     public DayView close(@Valid @RequestBody Close body) {
-        return days.close(BizCashShiftController.counter(), body.businessDate());
+        return days.close(BizCashShiftController.counter(operator), body.businessDate());
     }
 
     /** {@code businessDate} 不传 = 门店今天；没结时返回预览。 */
@@ -45,7 +48,7 @@ public class BizDayCloseController {
     @GetMapping("/biz/day-close/get")
     public DayView get(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDate) {
-        return days.get(BizCashShiftController.counter(), businessDate);
+        return days.get(BizCashShiftController.counter(operator), businessDate);
     }
 
     /** 不传日期 = 最近 30 天。 */
@@ -54,6 +57,6 @@ public class BizDayCloseController {
     public List<DayView> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return days.list(BizCashShiftController.counter(), from, to);
+        return days.list(BizCashShiftController.counter(operator), from, to);
     }
 }

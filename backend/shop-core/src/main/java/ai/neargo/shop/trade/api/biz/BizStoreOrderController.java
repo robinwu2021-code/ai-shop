@@ -2,7 +2,6 @@ package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.trade.policy.CancelReasons;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
@@ -13,6 +12,7 @@ import ai.neargo.shop.trade.service.StoreOrderService.FillLineCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.LineCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
+import ai.neargo.shop.trade.support.CounterOperator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -65,16 +65,18 @@ public class BizStoreOrderController {
     static final String CLIENT_DISCOUNT_DENY = "DENY";
 
     private final StoreOrderService orders;
+    private final CounterOperator operator;
     /**
      * 旧写法（端上把优惠金额放进 {@code adjustments}）还收不收（TDD-零售柜台服务端算价 §2.7）。默认 {@code ALLOW}，
      * 行为与之前一样；Pocket 全量切到报价后改成 {@code DENY}。只管这一个端点：离线补传、行业结帐不走这里。
      */
     private final String clientDiscount;
 
-    public BizStoreOrderController(StoreOrderService orders,
+    public BizStoreOrderController(StoreOrderService orders, CounterOperator operator,
             @Value("${shop.retail.counter.client-discount:ALLOW}")
                     String clientDiscount) {
         this.orders = orders;
+        this.operator = operator;
         this.clientDiscount = clientDiscount;
     }
 
@@ -139,9 +141,9 @@ public class BizStoreOrderController {
         return orders.cancel(scope(), storeOrderNo, body == null ? null : body.reason());
     }
 
-    private static Scope scope() {
+    private Scope scope() {
         var context = BizContext.current();
-        return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), SecurityUtils.currentUserNo(),
+        return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), operator.currentNo(),
                 context.can(BizPerms.ORDER_REPRICE), context.can(BizPerms.INVOICE_TAX_OVERRIDE));
     }
 
