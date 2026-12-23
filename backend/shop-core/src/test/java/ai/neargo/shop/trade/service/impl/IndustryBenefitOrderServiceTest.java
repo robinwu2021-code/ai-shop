@@ -61,7 +61,8 @@ class IndustryBenefitOrderServiceTest {
     @BeforeEach
     void wire() {
         service = new IndustryBenefitOrderServiceImpl(quotes, goods,
-                new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan()), members, orders, ownership,
+                new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan(),
+                        mock(ai.neargo.shop.spi.member.MemberQueryPort.class)), members, orders, ownership,
                 JsonMapper.builder().build(), CashStepsFixture.taiwan(), 300);
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of());
         when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");

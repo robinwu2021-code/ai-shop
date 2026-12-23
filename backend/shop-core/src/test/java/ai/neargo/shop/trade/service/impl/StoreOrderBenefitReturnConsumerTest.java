@@ -32,7 +32,8 @@ class StoreOrderBenefitReturnConsumerTest {
     private final ObjectMapper json = new ObjectMapper();
     private final StoreOrderBenefitReturnConsumer consumer =
             new StoreOrderBenefitReturnConsumer(orders,
-                    new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan()), flags, json);
+                    new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan(),
+                        mock(ai.neargo.shop.spi.member.MemberQueryPort.class)), flags, json);
 
     @Test
     @DisplayName("整单退完、单已是已退款、开关开着：券和名额都退")

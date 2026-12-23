@@ -13,6 +13,7 @@ import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.printing.service.OrderPrintFactService;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
 import java.util.List;
@@ -116,7 +117,7 @@ public class AfterSaleRefundSettlement {
         // 有现金的，订单已由落帐转成已退款；没有现金可退的（零元单）由这里转
         boolean full = cash ? OrdSubOrder.REFUNDED.equals(order.getStatus()) : nothingLeft(order);
         completion.complete(afterSale, order, new AfterSaleRefundCompletion.Refunded(plan.cashMinor(), now, full,
-                full && !cash, cash ? "原路退款已确认到账" : "零现金退款权益已结清", "子单现金已全额退回"));
+                full && !cash, settledLabel(cash, paid), "子单现金已全额退回"));
         printFacts.ifAvailable(facts -> facts.recordControl(
                 plan.payGroupNo() != null ? plan.payGroupNo() : order.getStoreOrderNo(), order.getStoreOrderNo(),
                 "REFUND_CONFIRMED", "REFUND:" + AfterSaleRefundPlan.planNo(row.afterSaleNo()),
@@ -124,6 +125,12 @@ public class AfterSaleRefundSettlement {
         unscoped(() -> plans.cashDone(row.id(), now));
         AfterCommit.runOutsideTransaction("售后归还库存与券 " + row.afterSaleNo(), manager,
                 () -> returnResources(AfterSaleRefundPlan.planNo(row.afterSaleNo())));
+    }
+
+    /** 买家在时间线上看得到这句 */
+    private static String settledLabel(boolean cash, List<Leg> paid) {
+        if (!cash) return "零现金退款权益已结清";
+        return paid.stream().allMatch(leg -> RefundKind.CASH.equals(leg.kind())) ? "现金已当面退回" : "原路退款已确认到账";
     }
 
     private boolean nothingLeft(OrdSubOrder order) {

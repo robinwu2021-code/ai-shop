@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -86,6 +87,8 @@ class AfterSaleStoreRefundFlowTest {
     private final OrdSubOrder order = new OrdSubOrder();
     private final OrdItem item = new OrdItem();
     private final List<Map<String, Object>> sources = new ArrayList<>();
+    private final List<Map<String, Object>> groupCash = new ArrayList<>();
+    private final StoreOrderSettlementService settlements = mock(StoreOrderSettlementService.class);
     private final CollectionRefundPort pay = mock(CollectionRefundPort.class);
     private final StockPort stock = mock(StockPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
@@ -219,7 +222,7 @@ class AfterSaleStoreRefundFlowTest {
         assertClosed(2000, true, false);
     }
 
-    /** 现金要人在场，不替售后退；也不能让商家的同意撤回 */
+    /** 柜台登记的现金由店员在柜台退，不替售后退；也不能让商家的同意撤回 */
     @Test
     void cashIsNeverRefundedOnBehalfOfAnAfterSale() {
         source("OFFLINE", "R1", null, 2000);
@@ -231,6 +234,46 @@ class AfterSaleStoreRefundFlowTest {
             assertThat(p.status()).isEqualTo("FAILED");
             assertThat(p.errorCode()).isEqualTo("PAY_REFUND_EXCEEDS");
         });
+    }
+
+    /** 线上单当面收的现金：店员点同意就由他退，记在他名下（才进得了他的班次）；再点也不会多退 */
+    @Test
+    void theStaffWhoAgreesHandsBackTheCashOfAnOnlineOrder() {
+        groupCash(2000);
+
+        assertThat(acceptBy("U1")).isTrue();
+        storeRefunds.retry("AS1", "OP1");
+
+        verifyNoInteractions(pay);
+        var booked = ArgumentCaptor.forClass(StoreOrderSettlementService.OrderRefund.class);
+        verify(settlements, times(1)).recordOrderRefund(booked.capture());
+        assertThat(booked.getValue()).satisfies(r -> {
+            assertThat(r.source()).isEqualTo("OFFLINE");
+            assertThat(r.method()).isEqualTo("CASH");
+            assertThat(r.kind()).isEqualTo("CASH");
+            assertThat(r.correctsRecordNo()).isEqualTo("RG");
+            assertThat(r.refundMinor()).isEqualTo(2000);
+            assertThat(r.operator()).isEqualTo("U1");
+        });
+        assertClosed(2000, true, false);
+        assertThat(storeRefunds.progress("AS1").status()).isEqualTo("SUCCEEDED");
+    }
+
+    /** 买家自己退、平台裁决、运营点恢复：没有店员在场，不能记成现金已经退了；店员来点才退 */
+    @Test
+    void withoutStaffOnHandTheCashWaits() {
+        groupCash(2000);
+        accept();
+        storeRefunds.retry("AS1", "OP1");
+
+        verify(settlements, never()).recordOrderRefund(any());
+        verifyNoInteractions(completion);
+        assertThat(storeRefunds.progress("AS1").status()).isEqualTo("FAILED");
+
+        acceptBy("U1");
+
+        verify(settlements, times(1)).recordOrderRefund(any());
+        assertClosed(2000, true, false);
     }
 
     @Test
@@ -254,7 +297,7 @@ class AfterSaleStoreRefundFlowTest {
     void switchedOffLeavesNewDecisionsAloneButFinishesItsOwn() {
         source(ONLINE, "R1", "PAY1", 2000);
         var off = storeRefunds(false);
-        assertThat(inTransaction(() -> off.accept(afterSale, "M1"))).isFalse();
+        assertThat(inTransaction(() -> off.accept(afterSale, "M1", null))).isFalse();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_refund_obligation", Integer.class)).isZero();
 
         replies(new Result("PR1", "FAILED", null, "CHANNEL_REFUSED", null));
@@ -381,12 +424,23 @@ class AfterSaleStoreRefundFlowTest {
                 recordNo, source);
     }
 
+    /** 线上单当面收的现金那一行 */
+    private void groupCash(long amount) {
+        source("OFFLINE", "RG", null, amount);
+        groupCash.add(sources.removeLast());
+        jdbc.update("UPDATE ord_payment SET method='CASH' WHERE record_no='RG'");
+    }
+
+    private boolean acceptBy(String cashierNo) {
+        return inTransaction(() -> storeRefunds.accept(afterSale, "M1", cashierNo));
+    }
+
     private void replies(Result result) {
         when(pay.refundOnline(anyBoolean(), any(), anyLong(), any(), any(), any())).thenReturn(result);
     }
 
     private boolean accept() {
-        return inTransaction(() -> storeRefunds.accept(afterSale, "M1"));
+        return inTransaction(() -> storeRefunds.accept(afterSale, "M1", null));
     }
 
     private boolean inTransaction(BooleanSupplier action) {
@@ -450,7 +504,7 @@ class AfterSaleStoreRefundFlowTest {
 
     /** 订单落帐的替身：记上这一笔、退完转已退款，然后像真的一样交给售后收尾 */
     private StoreOrderSettlementService bookkeeping() {
-        var booked = mock(StoreOrderSettlementService.class);
+        var booked = settlements;
         Consumer<String> book = proof -> {
             jdbc.update("UPDATE ord_refund_obligation SET state='SUCCEEDED',error_code=NULL WHERE authority_proof=?",
                     proof);
@@ -485,6 +539,7 @@ class AfterSaleStoreRefundFlowTest {
                     row.get("record_no")));
             return (Map<String, Object>) current;
         }).toList()));
+        when(payments.groupCashSource("SO1")).thenAnswer(call -> List.copyOf(groupCash));
         var service = new StoreOrderRefundServiceImpl(subOrders, payments,
                 session.getMapper(StoreOrderRefundMapper.class),
                 mock(TradeMappers.OrderItemMapper.class), ledger, bookkeeping(),

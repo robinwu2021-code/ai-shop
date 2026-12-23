@@ -49,7 +49,7 @@
 | POST | `/biz/member-grade/stop` | `biz:store:admin` | 停用，清掉会员的等级 |
 
 - **请求**：`basis`（`ORDER_COUNT` 累计单数 / `SPEND` 累计消费）、`tiers`（1–10 级，每级 `code`、`name`（必填）、`minOrders` 或
-  `minSpentMinor`，从低到高且门槛递增）、`expectedVersionNo`（第一次发布为空）。
+  `minSpentMinor`，从低到高且门槛递增，另有可空的 `payableRateBp` 是这一级的会员价折扣，见 [TDD-试算与报价统一](TDD-试算与报价统一.md) §6.10）、`expectedVersionNo`（第一次发布为空）。
 - **返回字段**：`GradeThreshold` 加 `name`、`minSpentMinor`；`minOrders` 在按消费定级时为空。`MemberSettingVO` 的
   `gradeThresholds` 同步，按消费定级的规则也能读到。
 - **库表**：不改。`mbr_level_rule` 的 `deleted` 列现场没有，代码不读不写它。

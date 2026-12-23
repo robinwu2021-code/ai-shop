@@ -21,6 +21,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.approval.LightApprovalPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryTerminalRefundPort;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -98,8 +99,6 @@ class ServiceAftersaleIT extends StoreSaleFixture {
             assertThat(done.refundedMinor()).isEqualTo(500);
             assertThat(done.approval().status()).isEqualTo("APPROVED");
             assertThat(done.refundLegs()).singleElement().satisfies(leg -> assertThat(leg.amountMinor()).isEqualTo(500));
-            assertThat(applied.refundNo()).isNull();
-            assertThat(done.refundNo()).isEqualTo("RF1");
             assertThat(refunds.calls).singleElement().satisfies(call -> {
                 assertThat(call.lines()).isNull();
                 assertThat(call.amountMinor()).isEqualTo(500);
@@ -244,6 +243,42 @@ class ServiceAftersaleIT extends StoreSaleFixture {
             assertThat(refunds.calls.getLast().lines()).isNull();
             assertThat(refunds.calls.getLast().amountMinor()).isEqualTo(400);
             assertThat(refunds.calls.getLast().requestKey()).endsWith("-2");
+        });
+    }
+
+    /** 第三批 AC1、AC3：要刷卡退的带申请号，App 接着做这一笔；零售没给、或一时查不到时照常看得到明细。 */
+    @Test
+    void cardRefundCanBeContinuedFromTheAftersale() {
+        var attempts = new ArrayList<IndustryTerminalRefundPort.Attempt>();
+        var broken = new java.util.concurrent.atomic.AtomicBoolean();
+        refunds.processing = true;
+        refunds.cardPayment = "PAY1";
+        aftersale().withBean(IndustryTerminalRefundPort.class, () -> (entity, store, order, refund) -> {
+            if (broken.get()) throw new IllegalStateException("controlled outage");
+            assertThat(List.of(entity, store, order, refund)).containsExactly("E", "S", "SO1", "RF1");
+            return attempts;
+        }).run(context -> {
+            var order = served(context, "0.25");
+            aftersaleHandlers = Set.of("A");
+            var applied = apply(context, "A", order, 700L, "K");
+            assertThat(applied.status()).isEqualTo("REFUNDING");
+            assertThat(applied.refundLegs()).singleElement()
+                    .satisfies(leg -> assertThat(leg.refundAttemptNo()).isNull());
+
+            attempts.add(new IndustryTerminalRefundPort.Attempt("PAY1", "RA1", IndustryTerminalRefundPort.PREPARED));
+            assertThat(service(context).get("E", "S", "A", applied.aftersaleNo()).refundLegs()).singleElement()
+                    .satisfies(leg -> {
+                        assertThat(leg.refundAttemptNo()).isEqualTo("RA1");
+                        assertThat(leg.attemptStatus()).isEqualTo("PREPARED");
+                        assertThat(leg.payOrderNo()).isEqualTo("PAY1");
+                    });
+            broken.set(true);
+            assertThat(service(context).get("E", "S", "A", applied.aftersaleNo()).refundLegs()).singleElement()
+                    .satisfies(leg -> {
+                        assertThat(leg.outcome()).isEqualTo("TERMINAL_REQUIRED");
+                        assertThat(leg.refundAttemptNo()).isNull();
+                    });
+            assertThat(refunds.calls).hasSize(1);
         });
     }
 
@@ -555,6 +590,8 @@ class ServiceAftersaleIT extends StoreSaleFixture {
         boolean processing;
         boolean loseResponse;
         BizException failure;
+        /** 不为空时都退到这一笔刷卡收款上。 */
+        String cardPayment;
 
         /** 通道后来都退成了。 */
         void settle() {
@@ -584,8 +621,10 @@ class ServiceAftersaleIT extends StoreSaleFixture {
                 }
                 String status = processing ? PROCESSING : failedMinor > 0 ? FAILED : SUCCEEDED;
                 done.put(c.requestKey(), new View("RF" + (done.size() + 1), c.storeOrderNo(), status, c.amountMinor(),
-                        failedMinor, "TWD", List.of(new Leg("CASH", "CASH", null, c.amountMinor(), status,
-                                failedMinor > 0 ? "CHANNEL" : null)), null, null));
+                        failedMinor, "TWD", List.of(cardPayment != null
+                                ? new Leg("CARD", "CARD", cardPayment, c.amountMinor(), "TERMINAL_REQUIRED", null)
+                                : new Leg("CASH", "CASH", null, c.amountMinor(), status,
+                                        failedMinor > 0 ? "CHANNEL" : null)), null, null));
                 retail.replaceAll((client, v) -> v.storeOrderNo().equals(c.storeOrderNo())
                         ? new IndustryStoreOrderPort.View(v.storeOrderNo(), client, v.status(), v.currency(),
                                 v.totalMinor(), v.paidMinor(), v.refundedMinor() + c.amountMinor() - failedMinor) : v);

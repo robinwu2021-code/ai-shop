@@ -108,7 +108,7 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
         if (benefit.expectedTotalMinor() != null && benefit.expectedTotalMinor() != priced.receivableMinor())
             throw BizException.of(ErrorCode.PRICE_CHANGED);
         String snapshot = json.writeValueAsString(new Body(order.memberNo(), evaluated.lines(), priced.discounts(),
-                priced.unavailable(), null, priced.itemLines()));
+                priced.unavailable(), null, priced.itemLines(), priced.memberPrice()));
         var row = StoreOrderBenefitPricing.row(scope, order.source().caller(), evaluated.userNo(),
                 order.clientOrderNo(), order.currency(), priced, snapshot, ttlSeconds);
         // 不像柜台那样作废同单号的上一张：并发的两次请求会互相作废，两边都建不成
@@ -117,7 +117,8 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
                 order.currency(), evaluated.order(), StoreOrderBenefitPricing.adjustments(priced.discounts()),
                 order.buyer(), order.invoiceTiming(), StoreOrderBenefitPricing.FACTS_VERSION, order.memberNo(),
                 order.replacesStoreOrderNo(), order.source(), order.remark(),
-                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), priced.discounts(), priced.itemLines())));
+                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), priced.discounts(), priced.itemLines(),
+                        priced.memberPrice())));
     }
 
     /** 这个单号已经建成的门店订单号；没有为空 */

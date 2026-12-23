@@ -7,6 +7,7 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.ActivityMode;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.MemberPrice;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
@@ -46,9 +47,11 @@ final class StoreOrderBenefitPricing {
      *
      * @param hold      来自哪张挂单的哪次认领；不是挂单来的为空
      * @param itemLines 见 {@link Quoted#itemLines}；这一项之前存下的报价没有，读出来为空
+     * @param memberPrice 见 {@link Quoted#memberPrice}
      */
     record Body(String memberNo, List<LineView> lines, List<DiscountView> discounts,
-            List<UnavailableView> unavailable, PosHoldService.Claim hold, Map<String, List<Integer>> itemLines) {}
+            List<UnavailableView> unavailable, PosHoldService.Claim hold, Map<String, List<Integer>> itemLines,
+            MemberPrice memberPrice) {}
 
     /** @param activityMode 空 = 自动带出 */
     record Choice(String activityMode, List<String> activityNos, String couponNo) {}
@@ -62,12 +65,14 @@ final class StoreOrderBenefitPricing {
     }
 
     /**
+     * @param activityMinor 活动与会员价合计：报价的头只有活动、券、人工三列
      * @param payable   每行应付：先扣这一行的活动优惠，剩下的按比例摊券与整单优惠 —— 建单主干同一摊法
      * @param itemLines 见 {@link Quoted#itemLines}
+     * @param memberPrice 见 {@link Quoted#memberPrice}
      */
     record Priced(long goodsMinor, long activityMinor, long couponMinor, long manualMinor, long receivableMinor,
             long[] payable, List<DiscountView> discounts, List<UnavailableView> unavailable,
-            Map<String, List<Integer>> itemLines) {}
+            Map<String, List<Integer>> itemLines, MemberPrice memberPrice) {}
 
     private final OrderBenefitPort benefits;
     private final CashSteps cashSteps;
@@ -90,20 +95,26 @@ final class StoreOrderBenefitPricing {
         long couponMinor = 0;
         var discounts = new ArrayList<DiscountView>();
         var itemLines = new LinkedHashMap<String, List<Integer>>();
+        MemberPrice memberPrice = null;
         for (var item : used.applied()) {
             if (item.kind() == OrderBenefitPort.Kind.ITEM_ACTIVITY) {
                 itemLines.put(item.benefitNo(), IntStream.range(0, remaining.length)
                         .filter(i -> item.lineMinor().get(i) > 0).boxed().toList());
             }
-            boolean activity = item.kind().activity();
-            if (activity) {
+            if (item.kind() == OrderBenefitPort.Kind.MEMBER_PRICE) {
+                memberPrice = new MemberPrice(item.benefitNo(), item.versionNo(), item.lineMinor());
+            }
+            if (item.kind().beforeCoupon()) {
                 activityMinor += item.amountMinor();
                 for (int i = 0; i < remaining.length; i++) remaining[i] -= item.lineMinor().get(i);
             } else {
                 couponMinor += item.amountMinor();
             }
-            discounts.add(new DiscountView(activity ? CounterQuoteService.DISCOUNT_ACTIVITY
-                    : CounterQuoteService.DISCOUNT_COUPON, item.benefitNo(), item.name(), item.amountMinor()));
+            discounts.add(new DiscountView(switch (item.kind()) {
+                case ITEM_ACTIVITY, ORDER_ACTIVITY -> CounterQuoteService.DISCOUNT_ACTIVITY;
+                case MEMBER_PRICE -> CounterQuoteService.DISCOUNT_MEMBER_PRICE;
+                case COUPON -> CounterQuoteService.DISCOUNT_COUPON;
+            }, item.benefitNo(), item.name(), item.amountMinor()));
         }
         long base = goodsMinor - activityMinor - couponMinor;
         long manualMinor = manual(manual, base, step, discounts);
@@ -111,7 +122,7 @@ final class StoreOrderBenefitPricing {
         return new Priced(goodsMinor, activityMinor, couponMinor, manualMinor, receivable,
                 LineShares.allocate(receivable, remaining, step), discounts, used.unused().stream()
                         .map(no -> new UnavailableView(CounterQuoteService.DISCOUNT_ACTIVITY, no,
-                                CounterQuoteService.REASON_EXCLUSIVE)).toList(), itemLines);
+                                CounterQuoteService.REASON_EXCLUSIVE)).toList(), itemLines, memberPrice);
     }
 
     /** 没写或不认识的按自动带出 */
@@ -184,15 +195,18 @@ final class StoreOrderBenefitPricing {
                     discount.name(), -discount.amountMinor(), discount.refNo());
             case CounterQuoteService.DISCOUNT_COUPON -> new AdjustmentCmd(StoreOrderService.ADJUSTMENT_COUPON,
                     discount.name(), -discount.amountMinor());
+            case CounterQuoteService.DISCOUNT_MEMBER_PRICE -> new AdjustmentCmd(StoreOrderService.ADJUSTMENT_MEMBER_PRICE,
+                    discount.name(), -discount.amountMinor());
             default -> new AdjustmentCmd(StoreOrderService.ADJUSTMENT_DISCOUNT, discount.name(),
                     -discount.amountMinor());
         }).toList();
     }
 
-    static Quoted quoted(String quoteNo, List<DiscountView> discounts, Map<String, List<Integer>> itemLines) {
+    static Quoted quoted(String quoteNo, List<DiscountView> discounts, Map<String, List<Integer>> itemLines,
+            MemberPrice memberPrice) {
         return new Quoted(quoteNo, discounts.stream()
                 .filter(d -> CounterQuoteService.DISCOUNT_COUPON.equals(d.kind()))
-                .map(DiscountView::refNo).findFirst().orElse(null), itemLines);
+                .map(DiscountView::refNo).findFirst().orElse(null), itemLines, memberPrice);
     }
 
     static LocalDateTime now() {

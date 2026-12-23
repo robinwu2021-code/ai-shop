@@ -519,9 +519,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         }));
     }
 
-    /** 这张订单收到的全部钱：当面收的加线上付的（餐饮先付单两种都可能有） */
+    /** 这张订单收到的全部钱：当面收的加线上付的（餐饮先付单两种都可能有），以及线上单确认收款时收的现金里属于它的那份 */
     private long fundedMinor(OrdSubOrder sub) {
-        return paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency())
+        long groupCash = unscoped(() -> offlinePayments.groupCashSource(sub.getStoreOrderNo())).stream()
+                .mapToLong(row -> ((Number) col(row, "amount_minor")).longValue()).sum();
+        return paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency()) + groupCash
                 + unscoped(() -> offlinePayments.onlinePaid(sub.getStoreOrderNo()));
     }
 

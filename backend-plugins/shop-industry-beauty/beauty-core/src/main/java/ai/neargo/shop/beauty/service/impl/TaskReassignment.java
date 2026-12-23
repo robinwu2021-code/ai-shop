@@ -168,7 +168,7 @@ public final class TaskReassignment {
                 .max(Comparator.naturalOrder()).orElseThrow();
         db.advance(appointment, current, BtyAppointmentArrangement.CHANGE_STAFF, access.actor(),
                 new AppointmentMatching.Snapshot(items, arranged, before.priceMinor(), before.cancelRule(),
-                        before.requestedPersonnelNo(), before.requestedByItem()),
+                        before.requestedPersonnelNo()),
                 next.plan(), end.isAfter(appointment.getEndAt()) ? end : appointment.getEndAt(), null, null);
         save(task, swap(assignments(task), from, to, next), next, handover, actor, now);
     }
@@ -191,7 +191,7 @@ public final class TaskReassignment {
     private static AppointmentPlanItemVO shifted(AppointmentPlanItemVO i, ItemReplacement next) {
         return new AppointmentPlanItemVO(i.appointmentItemNo(), i.skuNo(), i.goodsNo(), i.definitionVersionNo(),
                 i.qty(), i.priceMinor(), i.durationMin(), i.serviceStartAt().plus(next.shift()),
-                i.serviceEndAt().plus(next.shift()), i.goodsRevision(), i.skuRevision());
+                i.serviceEndAt().plus(next.shift()), i.goodsRevision(), i.skuRevision(), i.requestedPersonnelNo());
     }
 
     private void save(BtyServiceTask task, List<AppointmentAssignmentVO> assignments, ItemReplacement next,

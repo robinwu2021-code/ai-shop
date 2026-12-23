@@ -19,7 +19,6 @@ import java.util.List;
  * @param images        列表里只有素材键，详情才带临时可看的地址
  * @param redoAppointmentNo 补做排的预约；没排过，或那笔没做成、可以重排的为空
  * @param refundLegs    退款各笔怎么退，只有详情有
- * @param refundNo      统一退款号：拿它查门店订单的退款，找得到要到终端退的那一笔；没退过为空
  */
 public record ServiceAftersaleVO(
         String aftersaleNo,
@@ -46,8 +45,7 @@ public record ServiceAftersaleVO(
         Approval approval,
         List<RefundLeg> refundLegs,
         Instant redoneAt,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String redoAppointmentNo,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String refundNo) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String redoAppointmentNo) {
     /** 处理方式：退款。 */
     public static final String REFUND = "REFUND";
     /** 处理方式：补做。 */
@@ -64,6 +62,16 @@ public record ServiceAftersaleVO(
     /** @param comment 没批的原因 */
     public record Approval(String status, Instant decidedAt, String comment) {}
 
-    /** @param outcome 零售的结果：CASH_TO_RETURN 请退现金、TERMINAL_REQUIRED 到刷卡机退、PROCESSING、SUCCEEDED、FAILED */
-    public record RefundLeg(String kind, String paymentMethod, long amountMinor, String outcome) {}
+    /**
+     * 退款按原来的收款分成几笔，一笔一条。
+     *
+     * @param outcome         零售的结果：CASH_TO_RETURN 请退现金、TERMINAL_REQUIRED 到刷卡机退、PROCESSING、SUCCEEDED、FAILED
+     * @param payOrderNo      退的是哪一笔收款
+     * @param refundAttemptNo 刷卡退款的申请号，用它接着做，不要另建一笔；不是刷卡的、暂时拿不到的为空
+     * @param attemptStatus   申请走到哪一步，词见 {@code IndustryTerminalRefundPort}；没有申请号时为空
+     */
+    public record RefundLeg(String kind, String paymentMethod, long amountMinor, String outcome,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String payOrderNo,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String refundAttemptNo,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String attemptStatus) {}
 }

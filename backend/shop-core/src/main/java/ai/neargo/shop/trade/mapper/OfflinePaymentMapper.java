@@ -16,6 +16,7 @@ import ai.neargo.shop.common.config.TradeSqlMapper;
 import ai.neargo.shop.trade.payment.AbnormalReturns;
 import ai.neargo.shop.trade.payment.OfflineReceipt;
 import ai.neargo.shop.trade.payment.StoreCollection;
+import ai.neargo.shop.trade.service.CashShiftCodes;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import java.time.LocalDateTime;
@@ -326,6 +327,22 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " OR (p.source=" + OFFLINE + " AND p.offline_request_hash IS NOT NULL))"
             + " ORDER BY p.id DESC ")
     List<java.util.Map<String, Object>> refundSources(String sub);
+
+    /**
+     * 线上单当面收的现金（{@link #insertGroupOffline} 那一行），列同 {@link #refundSources}。一行是整笔付款，可能盖几张门店订单：
+     * 可退的只算这张订单的应付，已退的只数这张订单的退款行。不在 {@link #refundSources} 里：店员的统一退款不认线上单，
+     * 只有售后与它的落帐用（TDD-售后退款走统一退款单 §2.8）。
+     */
+    @Select("SELECT p.record_no,p.source,p.method,p.pay_order_no,p.pay_channel,p.currency,"
+            + " LEAST(p.amount_minor,o.pay_amount) AS amount_minor,0 AS terminal,"
+            + " COALESCE((SELECT SUM(-r.amount_minor) FROM ord_payment r WHERE r.tenant_no='MAIN'"
+            + " AND r.corrects_record_no=p.record_no AND r.store_order_no=o.store_order_no"
+            + " AND r.purpose=" + REFUND + " AND r.deleted=0),0) AS refunded_minor"
+            + " FROM ord_store_order o JOIN ord_payment p ON p.entity_no=o.entity_no AND p.source=" + OFFLINE
+            + " AND p.request_key=CONCAT('GROUP:',o.pay_group_no)"
+            + " WHERE o.tenant_no='MAIN' AND o.store_order_no=#{storeOrderNo} AND p.purpose=" + PAY
+            + " AND p.status=" + CONFIRMED + " AND p.method='" + CashShiftCodes.Payment.CASH + "' AND p.deleted=0 ")
+    List<java.util.Map<String, Object>> groupCashSource(String storeOrderNo);
 
     /** 一张门店订单收进来的钱用过哪几种方式，先收的在前；算哪几笔同 {@link #refundSources}。{@code method} 是库里的写法。 */
     @Select("SELECT p.source,COALESCE(NULLIF(p.method,''),p.pay_channel) AS method FROM ord_payment p"

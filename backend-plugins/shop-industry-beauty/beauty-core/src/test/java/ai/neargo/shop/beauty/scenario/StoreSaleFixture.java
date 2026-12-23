@@ -214,6 +214,9 @@ abstract class StoreSaleFixture extends SourceFixture {
             public View create(CreateCommand command) {
                 outside();
                 creates.add(command);
+                // 真表 ord_item.source_batch_no 是 varchar(32)，超长建不了单
+                command.lines().forEach(line -> org.assertj.core.api.Assertions.assertThat(line.sourceBatchNo())
+                        .hasSizeLessThanOrEqualTo(32));
                 if (rejectWith != null) throw rejectWith;
                 long total = command.lines().stream().mapToLong(Line::amountMinor).sum();
                 var view = retail.computeIfAbsent(command.clientOrderNo(), client -> new View(

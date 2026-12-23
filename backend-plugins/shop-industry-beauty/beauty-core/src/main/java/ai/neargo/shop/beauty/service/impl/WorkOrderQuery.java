@@ -68,6 +68,8 @@ public final class WorkOrderQuery {
         var rows = db.ownedTasks(root.getEntityNo(), root.getAppointmentNo(),
                 tasks.selectForWorkOrder(root.getEntityNo(), root.getStoreNo(), root.getWorkOrderNo()));
         String redo = redos.aftersaleOf(root);
+        var requested = db.requestedPersonnel(root.getEntityNo(), root.getAppointmentNo() == null ? List.of()
+                : List.of(root.getAppointmentNo()));
         var currentBindings =
                 bindings.selectCurrentForWorkOrder(
                         root.getEntityNo(), root.getStoreNo(), root.getWorkOrderNo());
@@ -147,7 +149,8 @@ public final class WorkOrderQuery {
                                             people,
                                             legacy ? List.of() : List.of("READ"),
                                             task.getVersion(),
-                                            RedoAppointments.free(redo, task) ? redo : null);
+                                            RedoAppointments.free(redo, task) ? redo : null,
+                                            requested.get(task.getAppointmentItemNo()));
                                 })
                         .toList();
         var submission = submissions.selectOpenForWorkOrder(root.getEntityNo(), root.getStoreNo(),

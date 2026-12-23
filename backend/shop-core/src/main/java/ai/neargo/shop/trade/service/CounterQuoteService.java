@@ -23,7 +23,7 @@ public interface CounterQuoteService {
     /** 活动怎么选：自动带出本店进行中的、只用端上点的、不用活动 */
     String ACTIVITY_AUTO = "AUTO", ACTIVITY_EXPLICIT = "EXPLICIT", ACTIVITY_NONE = "NONE";
     /** 优惠种类 */
-    String DISCOUNT_ACTIVITY = "ACTIVITY", DISCOUNT_COUPON = "COUPON", DISCOUNT_MANUAL = "MANUAL";
+    String DISCOUNT_ACTIVITY = "ACTIVITY", DISCOUNT_MEMBER_PRICE = "MEMBER_PRICE", DISCOUNT_COUPON = "COUPON", DISCOUNT_MANUAL = "MANUAL";
     /** 整单人工优惠：减固定金额、按实付比例 */
     String MANUAL_AMOUNT = "AMOUNT", MANUAL_PERCENT = "PERCENT";
     /** 自动带出的活动里能用但这一单没用上的原因：与已生效的活动不同用（同一行只用一个、整单类只取减得最多的） */
@@ -110,7 +110,7 @@ public interface CounterQuoteService {
         }
     }
 
-    /** @param refNo 活动号 / 券号；人工优惠为空 */
+    /** @param refNo 活动号 / 等级编码 / 券号；人工优惠为空 */
     record DiscountView(String kind, String refNo, String name, long amountMinor) {}
 
     /** 自动带出时没用上的活动（{@link #REASON_EXCLUSIVE}），给收银员看「还有这个活动」 */

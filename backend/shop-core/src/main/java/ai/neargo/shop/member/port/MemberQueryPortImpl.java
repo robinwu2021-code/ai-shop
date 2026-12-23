@@ -3,15 +3,18 @@ package ai.neargo.shop.member.port;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
+import ai.neargo.shop.member.service.MemberGradeService;
 import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.user.PersonPort;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 人群 → 可触达账号（{@link MemberQueryPort}）。
@@ -117,6 +120,24 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
             }
             return new MemberSnapshot(true, m.getLevel(), m.getSource(), tags, segments);
         });
+    }
+
+    @Override
+    public Optional<GradeDiscount> gradeDiscount(String tenantNo, String entityNo, String userNo) {
+        // 绕开数据域的理由同 judge
+        return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
+                personPort.findByUser(userNo).map(PersonPort.PersonView::personNo)
+                        .map(person -> memberMapper.selectOne(MemberRows.ofEntity(entityNo)
+                                .eq(MbrMember::getPersonNo, person).eq(MbrMember::getStatus, MbrMember.ACTIVE).last("limit 1")))
+                        .flatMap(m -> gradeService.discount(tenantNo, entityNo, m.getGradeCode())));
+    }
+
+    /** 会员价按权益等级打折要用 */
+    private MemberGradeService gradeService;
+
+    @Autowired
+    public void setGradeService(MemberGradeService gradeService) {
+        this.gradeService = gradeService;
     }
 
     /** 按分层筛人要用；setter 注入，免得改构造函数（切片测试里没有它时预设人群不可用） */

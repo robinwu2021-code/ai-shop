@@ -151,6 +151,7 @@ final class OnlineCheckout {
     final ActivityOrderQuota quota = mock(ActivityOrderQuota.class);
     final CouponPort couponPort = mock(CouponPort.class);
     final CashSteps steps = mock(CashSteps.class);
+    final MemberQueryPort grades = mock(MemberQueryPort.class);
     final PosActivitySaleMapper saleFacts = mock(PosActivitySaleMapper.class);
     final ActivityPricingServiceImpl marketing;
     final OrderServiceImpl orders;
@@ -220,6 +221,12 @@ final class OnlineCheckout {
         a.setPlatformShareBp(platformShareBp);
         activityGoods.put("PLATFORM", List.of(skus).stream().map(s -> "G-" + s).toList());
         return a;
+    }
+
+    /** 买家在这家主体是金卡，付标价的几成 */
+    void gold(String entity, int payableRateBp) {
+        when(grades.gradeDiscount("MAIN", entity, BUYER)).thenReturn(Optional.of(
+                new MemberQueryPort.GradeDiscount("GOLD", "金卡", payableRateBp, "LR-1")));
     }
 
     // ------------------------------------------------------------------ 下单
@@ -476,7 +483,7 @@ final class OnlineCheckout {
                 .forEach((field, value) -> ReflectionTestUtils.setField(service, field, value));
         when(steps.of(any())).thenReturn("TWD".equals(currency) ? 100L : 1L);
         ReflectionTestUtils.setField(service, "orderBenefits",
-                new OrderBenefitPortImpl(new PosActivityPortImpl(marketing), couponPort, steps));
+                new OrderBenefitPortImpl(new PosActivityPortImpl(marketing), couponPort, steps, grades));
         ReflectionTestUtils.setField(service, "saleQuotes", new OnlineSaleQuote(saleFacts, steps));
         var market = mock(PricingMarketPolicy.class);
         when(market.require(any())).thenReturn(new MarketPort.MarketBrief("M", "市场", currency, 2, "Asia/Taipei", 1, true));

@@ -1019,8 +1019,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             }
             transit(as, event, actor, operatorNo, label, context.build());
         }
-        prepareOrdinaryAfterDecision(as, operatorNo);
-
+        // 时间线上商家的操作人记商家号，不是员工；现金由谁退要另取登录的人。买家、系统触发的没有店员在场
+        prepareOrdinaryAfterDecision(as, operatorNo,
+                actor == Actor.MERCHANT ? SecurityUtils.currentUserNoOrNull() : null);
     }
 
     private ai.neargo.shop.trade.order.printing.BusinessPrintFactService printReceiptFacts;
@@ -1485,14 +1486,14 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                         .goodsReturned(as.getReturnReceivedAt() != null)
                         .inTransit(as.getExpressNo() != null && !as.getExpressNo().isBlank()).build());
         if (OrdAfterSale.REFUNDING.equals(as.getStatus())) {
-            prepareOrdinaryAfterDecision(as, operatorNo);
+            prepareOrdinaryAfterDecision(as, operatorNo, null);
         }
         return opsDetailOf(as);
     }
 
-    private void prepareOrdinaryAfterDecision(OrdAfterSale as,String operatorNo) {
+    private void prepareOrdinaryAfterDecision(OrdAfterSale as, String operatorNo, String cashierNo) {
         if (storeRefunds != null && !pointsIntegrated(subOrderOf(as.getStoreOrderNo()))
-                && storeRefunds.accept(as, operatorNo)) {
+                && storeRefunds.accept(as, operatorNo, cashierNo)) {
             return;
         }
         var actor=new OrderActor(as.getEntityNo(),null,operatorNo);

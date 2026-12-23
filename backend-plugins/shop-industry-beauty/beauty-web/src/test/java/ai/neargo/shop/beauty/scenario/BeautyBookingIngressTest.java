@@ -3,9 +3,7 @@ package ai.neargo.shop.beauty.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -115,15 +113,6 @@ class BeautyBookingIngressTest {
                 "{\"storeNo\":\"S\",\"items\":[{\"skuNo\":\"SKU\",\"qty\":1}],"
                 + "\"from\":\"2026-10-22T10:00:00Z\",\"to\":\"2026-10-22T11:00:00Z\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.complete").value(false));
-        // 每一项可以各指定一位；别的不认识的栏位照旧拒绝
-        String item = "{\"storeNo\":\"S\",\"items\":[{\"skuNo\":\"SKU\",\"qty\":1,\"%s\":\"P1\"}],"
-                + "\"from\":\"2026-10-22T10:00:00Z\",\"to\":\"2026-10-22T11:00:00Z\"}";
-        mvc.perform(post("/mp/x/beauty/availability/list").contentType("application/json")
-                .content(item.formatted("requestedPersonnelNo"))).andExpect(status().isOk());
-        verify(availability).queryPublicAvailability(argThat(q ->
-                "P1".equals(q.items().getFirst().requestedPersonnelNo())));
-        mvc.perform(post("/mp/x/beauty/availability/list").contentType("application/json")
-                .content(item.formatted("personnel"))).andExpect(status().isBadRequest());
     }
     @Test void rawHeaderCannotExpandTrustedStoreAndGetNeverRecovers() throws Exception {
         var beans = new DefaultListableBeanFactory();
