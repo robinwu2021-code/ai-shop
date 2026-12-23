@@ -2,7 +2,6 @@ package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.trade.service.CashShiftCodes.EntryKind;
 import ai.neargo.shop.trade.service.CashShiftCodes.Reason;
 import ai.neargo.shop.trade.service.CashShiftService;
@@ -14,6 +13,7 @@ import ai.neargo.shop.trade.service.CashShiftService.EntryCmd;
 import ai.neargo.shop.trade.service.CashShiftService.EntryView;
 import ai.neargo.shop.trade.service.CashShiftService.OpenCmd;
 import ai.neargo.shop.trade.service.CashShiftService.ShiftView;
+import ai.neargo.shop.trade.support.CounterOperator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -54,14 +54,20 @@ public class BizCashShiftController {
     private static final String KINDS = EntryKind.PAY_IN + "|" + EntryKind.PAY_OUT;
 
     private final CashShiftService shifts;
+    private final CounterOperator operator;
 
-    public BizCashShiftController(CashShiftService shifts) {
+    public BizCashShiftController(CashShiftService shifts, CounterOperator operator) {
         this.shifts = shifts;
+        this.operator = operator;
     }
 
-    static Counter counter() {
+    private Counter counter() {
+        return counter(operator);
+    }
+
+    static Counter counter(CounterOperator operator) {
         BizContext ctx = BizContext.current();
-        return new Counter(ctx.requireMerchantNo(), BizContext.requireStoreNo(), SecurityUtils.currentUserNo(),
+        return new Counter(ctx.requireMerchantNo(), BizContext.requireStoreNo(), operator.currentNo(),
                 ctx.can(BizPerms.POS_SHIFT_OTHERS));
     }
 

@@ -103,7 +103,7 @@ class AfterSaleLineApplyTest {
             default -> null;
         }));
         service.setBasicRefundExecution(mock(BasicRefundExecutionService.class), query);
-        service.setStoreRefunds(unified);
+        service.setStoreRefunds(unified, null);
         when(unified.payable(any(), any(), any())).thenAnswer(
                 call -> call.<RefundPlan>getArgument(2).totalMinor());
     }
