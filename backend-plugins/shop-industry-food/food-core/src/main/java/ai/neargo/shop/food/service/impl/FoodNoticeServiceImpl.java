@@ -72,6 +72,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     private static final int CLAIM_LIMIT = 10;
     private static final String MAIN = "MAIN";
     private static final String ACCEPTED = "DINING_ORDER_ACCEPTED";
+    private static final String EXCEPTION = "FOOD_ORDER_EXCEPTION";
     private static final Pattern FIELD = Pattern.compile("\\{([A-Za-z0-9_]+)}");
     /** 不指定设备时，收银、服务员通知分别由哪类设备领。 */
     private static final Map<String, String> ANY_DEVICE = Map.of("CASHIER", "OFFLINE_POS", "WAITER", "ORDER_SCREEN");
@@ -174,11 +175,12 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     @Override
     public int ingest(OutboxEnvelope event) {
         if (!NoticeContracts.EVENT_TYPES.contains(event.eventType()) || event.eventNo() == null) return 0;
+        JsonNode payload = json.readTree(event.payload());
+        if (EXCEPTION.equals(event.eventType()) && "HANDLED".equals(text(payload, "action"))) withdraw(payload);
         Instant now = clock.instant();
         Instant happened = event.occurredAt() == null ? now : event.occurredAt();
         Instant expires = happened.plus(TTL);
         if (!expires.isAfter(now)) return 0;
-        JsonNode payload = json.readTree(event.payload());
         String entity = text(payload, "entityNo"), store = text(payload, "storeNo");
         if (entity == null || store == null) return 0;
         String action = ACCEPTED.equals(event.eventType()) ? "ACCEPTED" : text(payload, "action");
@@ -198,6 +200,9 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             if ("READY".equals(action)) return 0;
             matched.forEach(r -> r.setTemplate(r.getTemplate().replace("{tableLabel} 桌", "")));
         }
+        // 异常的提醒记异常编号，处理后才找得到；其余记事件编号
+        String source = EXCEPTION.equals(event.eventType()) && "OPENED".equals(action)
+                ? exceptionSource(payload) : source(event);
         int created = 0;
         for (var rule : matched) {
             var row = new FnbNoticeDelivery();
@@ -205,7 +210,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             row.setEntityNo(entity);
             row.setDeliveryNo(BizKey.next("FNTC"));
             row.setStoreNo(store);
-            row.setSourceEventNo(source(event));
+            row.setSourceEventNo(source);
             row.setTargetKind(rule.getTargetKind());
             row.setTargetRef(rule.getTargetRef());
             row.setText(render(rule.getTemplate(), fields));
@@ -227,13 +232,35 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         return created;
     }
 
+    /** 异常处理完了，还没播完的提醒不再播；同一异常的两条事件在同一条流里，不会先收到处理后收到打开。 */
+    private void withdraw(JsonNode payload) {
+        industry.executeWithoutResult(status -> deliveries.update(null, Wrappers.<FnbNoticeDelivery>lambdaUpdate()
+                .set(FnbNoticeDelivery::getStatus, "EXPIRED")
+                .setSql("version=version+1")
+                .eq(FnbNoticeDelivery::getEntityNo, text(payload, "entityNo"))
+                .eq(FnbNoticeDelivery::getStoreNo, text(payload, "storeNo"))
+                .eq(FnbNoticeDelivery::getSourceEventNo, exceptionSource(payload))
+                .in(FnbNoticeDelivery::getStatus, "PENDING", "CLAIMED")));
+    }
+
+    private static String exceptionSource(JsonNode payload) {
+        return EXCEPTION + ":" + text(payload, "exceptionNo");
+    }
+
+    /** 订单异常的种类怎么念，给模板的 {@code {kindText}}。 */
+    private static final Map<String, String> EXCEPTION_TEXT = Map.of(
+            "KITCHEN_OVERDUE", "付款后很久没进厨房",
+            "SHORTAGE_UNREFUNDED", "缺货的菜没能退款",
+            "REFUNDED_ELSEWHERE", "的单已在订单中心退款");
+
     /** 没设规则也要有人听见的几件事，键是「事件:动作」；都播给任一台点单屏。 */
     private static final Map<String, String> DEFAULT_TEXT = Map.of(
             FoodCustomerCalled.TYPE + ":SERVICE", "{tableLabel} 桌呼叫服务员",
             FoodCustomerCalled.TYPE + ":URGE", "{tableLabel} 桌催菜",
             FoodCustomerCalled.TYPE + ":BILL", "{tableLabel} 桌请求结账",
             "DINING_ORDER_CHANGED:RETURN_REQUEST", "{tableLabel} 桌申请退菜，请处理",
-            "DINING_SERVICE_EVENT:READY", "{tableLabel} 桌有菜做好，请上菜");
+            "DINING_SERVICE_EVENT:READY", "{tableLabel} 桌有菜做好，请上菜",
+            EXCEPTION + ":OPENED", "{tableLabel} 桌{kindText}，请处理");
 
     /** 门店没为这件事设过规则时的默认提醒；设过又停用的照它的，不提醒。 */
     private List<FnbNoticeRule> defaultRule(String entity, String store, String eventType, String action) {
@@ -406,9 +433,10 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                 if (table == null) table = PrepayDiningBatches.tableOf(batch);
             }
         }
-        // 先付、还没开单的桌没有预点单，按事件里的桌号，事件没带就按批次记的桌
-        out.put("tableLabel", check != null ? tableLabel(entity, check)
-                : table != null ? codes(entity, List.of(table)) : "");
+        // 先付、还没开单的桌没有预点单，已离桌的预点单没有占用，都按事件里的桌号，事件没带就按批次记的桌
+        String label = check == null ? "" : tableLabel(entity, check);
+        out.put("tableLabel", label.isEmpty() && table != null ? codes(entity, List.of(table)) : label);
+        out.put("kindText", EXCEPTION_TEXT.getOrDefault(out.getOrDefault("kind", ""), "订单异常"));
         return out;
     }
 

@@ -38,7 +38,8 @@ public final class FoodOutboxRouting {
             entry("DINING_ORDER_PLACED", TABLE_SYNC_HANDLER),
             entry("FOOD_PREPAY_TABLE_MOVED", KDS_HANDLER, TABLE_SYNC_HANDLER),
             entry("FOOD_SALES_RESTRICTION_CHANGED", TABLE_SYNC_HANDLER),
-            entry("CUSTOMER_CALL", NOTICE_HANDLER));
+            entry("CUSTOMER_CALL", NOTICE_HANDLER),
+            entry("FOOD_ORDER_EXCEPTION", NOTICE_HANDLER));
 
     /** 一种事件投给哪些处理者；餐饮的处理者都是自己管重试的外部流程。 */
     private static Map.Entry<String, Map<String, Boolean>> entry(String type, String... handlers) {

@@ -344,6 +344,37 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 订单异常：没设规则也提醒并带桌号；处理后只清同一条异常的，播完的不动；重投不多一条。 */
+    @Test void orderExceptionsRemindByDefaultAndAreClearedOnceHandled() {
+        run(c -> {
+            var s = c.service();
+            String type = "FOOD_ORDER_EXCEPTION";
+            String body = "{\"entityNo\":\"E\",\"storeNo\":\"S\",\"exceptionNo\":\"%s\",\"kind\":\"%s\","
+                    + "\"batchNo\":null,\"checkNo\":%s,\"tableNo\":%s,\"action\":\"%s\"}";
+            String late = "KITCHEN_OVERDUE", table = "\"T1\"";
+            assertThat(s.ingest(event("X1", type, body.formatted("F1", late, "null", table, "OPENED"), T0))).isOne();
+            assertThat(s.ingest(event("X1", type, body.formatted("F1", late, "null", table, "OPENED"), T0))).isZero();
+            s.ingest(event("X2", type, body.formatted("F2", "SHORTAGE_UNREFUNDED", "null", table, "OPENED"), T0));
+            // 预点单已经离桌，按事件里的桌号；自取没有桌
+            s.ingest(event("X3", type, body.formatted("F3", "REFUNDED_ELSEWHERE", "\"GONE\"", table, "OPENED"), T0));
+            s.ingest(event("X4", type, body.formatted("F4", "LATER_KIND", "null", "null", "OPENED"), T0));
+            assertThat(s.ingest(event("X5", type, body.formatted("F1", late, "null", table, "HANDLED"), T0))).isZero();
+            var claimed = s.claim("E", "S", "U1", "OS1");
+            assertThat(claimed).extracting(NoticeVO::text).containsExactly("5 桌缺货的菜没能退款，请处理",
+                    "5 桌的单已在订单中心退款，请处理", "订单异常，请处理");
+            assertThat(claimed).extracting(NoticeVO::eventType).containsOnly(type);
+            var played = claimed.getFirst();
+            s.acknowledge("E", "S", "U1", new AckReq(played.deliveryNo(), played.leaseToken(), "PLAYED"));
+            // 播完的留着；领走还没播完的也清掉，租约到期不会再播
+            s.ingest(event("X6", type, body.formatted("F2", "SHORTAGE_UNREFUNDED", "null", table, "HANDLED"), T0));
+            s.ingest(event("X7", type, body.formatted("F3", "REFUNDED_ELSEWHERE", "null", table, "HANDLED"), T0));
+            assertThat(c.f().sql().queryForList("SELECT status FROM fnb_notice_delivery ORDER BY id", String.class))
+                    .containsExactly("EXPIRED", "DONE", "EXPIRED", "CLAIMED");
+            s.saveRule("E", "S", "U1", rule(type, "OPENED", "CASHIER", null, "{kindText}", false, 0));
+            assertThat(s.ingest(event("X8", type, body.formatted("F5", late, "null", table, "OPENED"), T0))).isZero();
+        });
+    }
+
     /** 没有设备来领的门店：定时清理跨门店标过期，没到时效的、播完的不动。 */
     @Test void unclaimedDeliveriesExpireAcrossStores() {
         run(c -> {

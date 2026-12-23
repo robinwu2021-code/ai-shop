@@ -89,7 +89,7 @@ class FoodServerProducerOutboxTest {
             FoodServerProducerAssertions.verify(context);
             // M10 P1 加的结帐、入桌、购物车三种，P3 起由桌面同步消费，不再只归档
             assertThat(FoodOutboxRouting.ARCHIVE_ONLY).hasSize(6);
-            assertThat(FoodOutboxRouting.DELIVERY_TARGETS).hasSize(12)
+            assertThat(FoodOutboxRouting.DELIVERY_TARGETS).hasSize(13)
                     .doesNotContainKey("DINING_STATION_RUNTIME_CHANGED");
             var facade=context.getBean(UnifiedOutboxFacade.class);
             var tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
@@ -103,7 +103,7 @@ class FoodServerProducerOutboxTest {
                 }
             });
             var jdbc=new JdbcTemplate(context.getBean(DataSource.class));
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(18);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(19);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE status='ARCHIVED'",Long.class))
                     .isEqualTo(6);
             for(String fact:FoodOutboxRouting.ARCHIVE_ONLY) {
@@ -113,7 +113,7 @@ class FoodServerProducerOutboxTest {
             }
             // 十二种事件二十六条投递：桌面同步十条、厨显六条里含先付换桌、门店通知七条（含顾客叫人，漏登记就丢），
             // 另有出品、入桌撤会话、缺货退菜各一条
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox_delivery",Long.class)).isEqualTo(26);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox_delivery",Long.class)).isEqualTo(27);
             for(var route:FoodOutboxRouting.DELIVERY_TARGETS.entrySet()) {
                 assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox WHERE event_type=?",String.class,route.getKey()))
                         .isEqualTo("PENDING");
