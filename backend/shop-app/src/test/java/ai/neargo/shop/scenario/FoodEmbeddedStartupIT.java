@@ -159,7 +159,8 @@ class FoodEmbeddedStartupIT {
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V2__industry_supplement.sql"),
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V3__order_tables.sql"),
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V4__order_exception.sql"),
-                        new org.springframework.core.io.ClassPathResource("db/n_industry/V5__day_close.sql"))
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V5__order_batch_stock.sql"),
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V6__day_close.sql"))
                 .execute(source);
     }
 

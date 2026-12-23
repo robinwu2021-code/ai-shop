@@ -70,6 +70,25 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .containsExactly(IndustryBatchCollectionPort.Status.NOTHING_DUE);
     }
 
+    /** 还没进厨房就退掉的菜，店员看到的是已退，不是待制作 */
+    @Test
+    void dishReturnedBeforeTheKitchenIsShownAsVoided() throws Exception {
+        var seated = seat();
+        String batch = staffPlace(Map.of("checkNo", seated.check()), Map.of("buyerNo", seated.buyer().userNo()))
+                .path("batchNo").asString();
+        assertThat(kitchenStatuses(seated.check())).containsOnly("NOT_SENT").hasSize(2);
+        returnLine(batch, foodLines(batch).getFirst(), "CANCEL");
+        assertThat(kitchenStatuses(seated.check())).containsExactlyInAnyOrder("VOIDED", "NOT_SENT");
+        returnLine(batch, foodLines(batch).getLast(), "CANCEL");
+        assertThat(kitchenStatuses(seated.check())).containsOnly("VOIDED");
+        assertThat(bill(seated).path("payableMinor").asLong()).isZero();
+    }
+
+    private List<String> kitchenStatuses(String check) throws Exception {
+        return host.post("/biz/x/food/check/line/list", Map.of("checkNo", check), staff, host.key()).path("lines").valueStream()
+                .map(line -> line.path("kitchenStatus").asString()).toList();
+    }
+
     /** 客人走了没付：放台后要写明按坏帐作废，欠款留在操作记录里 */
     @Test
     void releasedTableWithMoneyOwedIsWrittenOffWithTheAmount() throws Exception {
@@ -92,6 +111,9 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         var actions = host.post("/biz/x/food/check/action/list", Map.of("checkNo", seated.check()), staff, host.key());
         assertThat(actions.path("records").valueStream().map(row -> row.path("unpaidMinor").asLong()).toList())
                 .as(actions.toString()).contains(dishPrice());
+        assertThat(actions.path("records").valueStream().map(row -> Instant.parse(row.path("occurredAt").asString())))
+                .as("放台与其他操作的时间都是刚才").allSatisfy(at -> assertThat(at)
+                        .isBetween(Instant.now().minusSeconds(600), Instant.now().plusSeconds(60)));
         assertThat(collected(batch).shares()).extracting(IndustryBatchCollectionPort.Share::status)
                 .containsExactly(IndustryBatchCollectionPort.Status.WRITTEN_OFF);
         assertThat(collected(batch).collectedMinor(order -> true)).as("坏帐不是成交").isZero();
@@ -259,6 +281,9 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(refundExceptions(to.check())).isZero();
         exceptions.recordRefund("M0001", STORE, storeOrder, "PR-DIRECT", 100, returned + 100, "TWD");
         assertThat(refundExceptions(to.check())).as("多退的那笔才要人核对").isEqualTo(1);
+        assertThat(sql.queryForObject("SELECT table_no FROM " + ind("fnb_order_exception") + " WHERE check_no=?",
+                String.class, to.check())).as("后付的异常也带桌号").isEqualTo(sql.queryForObject("SELECT table_no FROM "
+                        + ind("fnb_table_occupancy") + " WHERE check_no=?", String.class, to.check()));
     }
 
     private long refundExceptions(String checkNo) {

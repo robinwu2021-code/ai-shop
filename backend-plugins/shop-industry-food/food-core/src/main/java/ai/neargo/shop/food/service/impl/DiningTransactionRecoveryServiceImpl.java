@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -221,6 +222,11 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             LOG.warn("FOOD overdue batch scan skipped: {}", unavailable.toString());
         }
         try {
+            exceptions.reopenWithdrawn(200);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD exception reopening skipped: {}", unavailable.toString());
+        }
+        try {
             exceptions.recheckRefunds(50);
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD refund recheck skipped: {}", unavailable.toString());
@@ -250,7 +256,8 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
      */
     private void reconcilePrepaid(LocalDateTime now) {
         try {
-            for (var batch : sql(() -> batches.unpaidPrepaid(now.minus(CART_SUBMISSION_TIMEOUT), 50)))
+            for (var batch : sql(() -> batches.unpaidPrepaid(
+                    RowTimes.local(clock.instant().minus(CART_SUBMISSION_TIMEOUT)), 50)))
                 reconcile(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "EXPIRED");
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD prepaid reconcile skipped: {}", unavailable.toString());

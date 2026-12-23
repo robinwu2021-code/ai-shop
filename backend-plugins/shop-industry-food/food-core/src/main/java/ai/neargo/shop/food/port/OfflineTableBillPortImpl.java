@@ -7,7 +7,7 @@ import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
-import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;

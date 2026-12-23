@@ -1,4 +1,4 @@
--- 53 的回退：把 ord_create_intent 的约束改回原样。库：n_trade_full。
+-- 53 的回退：把 ord_create_intent 的约束改回原样。库：n_trade_full。结构已批准（用户 2026-12-23），执行另批，不得自行执行。
 -- 写进第一张散客单之后就退不回去了：打印 skipped，要停用只能靠代码。
 SET NAMES utf8mb4;
 SET SESSION lock_wait_timeout = 5;

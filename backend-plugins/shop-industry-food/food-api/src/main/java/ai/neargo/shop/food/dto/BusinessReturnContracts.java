@@ -105,7 +105,8 @@ public final class BusinessReturnContracts {
             List<CustomerLine> lines,
             @JsonInclude(JsonInclude.Include.NON_NULL) RefundVO refund) {}
 
-    /** 列表里的一行。origin：STAFF 店员申请，CUSTOMER 顾客申请，SHORTAGE 厨房缺货自动生成。 */
+    /** 列表里的一行。origin：STAFF 店员申请，CUSTOMER 顾客申请，SHORTAGE 厨房缺货自动生成，
+     * UNCOOKED 没进厨房的整批转来的（批准前可以撤回、驳回，之后异常重新打开）。 */
     public record ReturnSummaryVO(
             String returnNo,
             String checkNo,

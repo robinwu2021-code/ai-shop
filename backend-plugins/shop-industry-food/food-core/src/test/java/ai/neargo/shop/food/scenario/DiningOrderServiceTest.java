@@ -1256,6 +1256,111 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 不建零售单的批次由餐饮自己占库存 */
+    private void holding(java.util.function.BiConsumer<Context, FakeDemandPlans> test) {
+        capabilities = List.of(StoreTradingOptions.POSTPAY_DEFER_RETAIL_ORDER);
+        run(true, true, true, c -> {
+            var db = c.fixture.sql();
+            doAnswer(call -> db.update("UPDATE fnb_check_cart SET status='SUBMITTING'")).when(c.carts)
+                    .lockForPlacement(anyString(), anyString(), anyString(), anyLong(), anyString(), anyString());
+            var inventory = new FakeDemandPlans();
+            var plans = mock(ai.neargo.shop.food.service.DiningOrderAuthorityService.class);
+            when(plans.demandPlan(any(), anyString(), anyString())).thenReturn(BatchStockTest.plan());
+            var stock = new ai.neargo.shop.food.service.support.BatchStock(c.session.getMapper(OrderBatchMapper.class),
+                    c.session.getMapper(OrderLineMapper.class), null, null, () -> null, () -> plans, () -> inventory,
+                    new ObjectMapper(), CLOCK);
+            ((DiningOrderServiceImpl) c.service).batchStock(stock);
+            test.accept(c, inventory);
+        });
+    }
+
+    private static String batchColumn(Context c, String column) {
+        return c.fixture.sql().queryForObject("SELECT " + column + " FROM fnb_order_batch", String.class);
+    }
+
+    /** 送厨没成：批次作废，购物车退回可以改 */
+    private static void assertVoided(Context c, String stockStatus) {
+        assertThat(batchColumn(c, "status")).isEqualTo("CANCELLED");
+        assertThat(batchColumn(c, "stock_status")).isEqualTo(stockStatus);
+        assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class))
+                .isEqualTo("OPEN");
+        assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_order_line", Long.class)).isZero();
+    }
+
+    @Test
+    void unbilledBatchHoldsItsOwnStockOnceBeforeItIsAccepted() {
+        holding((c, inventory) -> {
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-1");
+            assertThat(placed.status()).isEqualTo("ACCEPTED");
+            assertThat(batchColumn(c, "stock_status")).isEqualTo("ACCEPTED");
+            assertThat(inventory.status).as("受理后不会到期").isEqualTo("ACCEPTED_UNPAID");
+            // 用料清单冻结在批次里，开工按它扣料；金额不受影响
+            var frozen = batchColumn(c, "frozen_request");
+            assertThat(new ObjectMapper().readTree(frozen).path("inventoryPlan").path("planHash").asString())
+                    .isEqualTo(BatchStockTest.plan().planHash());
+            assertThat(FrozenQuoteLines.receivableBySourceLine(new ObjectMapper(), frozen).values().stream()
+                    .mapToLong(Long::longValue).sum()).isEqualTo(1010L);
+            c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-1");
+            assertThat(inventory.calls).containsExactly("reserve", "accept");
+        });
+    }
+
+    @Test
+    void shortStockVoidsTheUnbilledBatchAndReopensTheCart() {
+        holding((c, inventory) -> {
+            inventory.shortage = true;
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-2"))
+                    .isInstanceOf(BizException.class);
+            assertVoided(c, "WITHDRAWN");
+        });
+    }
+
+    /** 占到了、回话丢了：分别停在占用和转成不到期这两步，都要放回 */
+    @Test
+    void lostInventoryRepliesNeverLeaveStockHeld() {
+        holding((c, inventory) -> {
+            inventory.lostReply = "reserve";
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-3"))
+                    .hasMessage("reply lost");
+            assertVoided(c, "WITHDRAWN");
+            assertThat(inventory.status).isEqualTo("WITHDRAWN");
+        });
+        holding((c, inventory) -> {
+            inventory.lostReply = "accept";
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-4"))
+                    .hasMessage("reply lost");
+            assertVoided(c, "WITHDRAWN");
+            assertThat(inventory.released("beer")).isEqualByComparingTo("3");
+            assertThat(inventory.released("rice")).isEqualByComparingTo("1");
+        });
+    }
+
+    @Test
+    void stockThatCouldNotBeWithdrawnStaysDue() {
+        holding((c, inventory) -> {
+            inventory.down = true;
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-5"))
+                    .hasMessage("inventory down");
+            assertVoided(c, "WITHDRAWING");
+            assertThat(batchColumn(c, "stock_next_at")).isNotNull();
+        });
+    }
+
+    /** 占到之后、受理之前断掉：恢复作业作废批次并放回，不多占 */
+    @Test
+    void crashBetweenHoldingAndAcceptanceIsReleasedByRecovery() {
+        holding((c, inventory) -> {
+            doThrow(new IllegalStateException("crash")).when(c.publisher).publish(any(), any());
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-6"))
+                    .hasMessage("crash");
+            assertThat(batchColumn(c, "status")).isEqualTo("PREPARED");
+            assertThat(batchColumn(c, "stock_status")).isEqualTo("ACCEPTED");
+            c.service.recoverOriginal("E", "A", batchColumn(c, "batch_no"));
+            assertVoided(c, "WITHDRAWN");
+            assertThat(inventory.released("beer")).isEqualByComparingTo("3");
+        });
+    }
+
     @Test
     void theSwitchOnlyCoversDineInOnACheck() {
         capabilities = List.of(StoreTradingOptions.POSTPAY_DEFER_RETAIL_ORDER);

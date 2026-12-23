@@ -68,7 +68,7 @@
 
 **错误码**（现在都是 10409）：营业日还没结束、还有没处理的、有未收没确认、预览之后数据变了要重新预览。
 
-**库表**：行业库新增上面 5 张，建表稿 `deploy/ume/food-tables/08-n_industry-day-close.sql`，附回退，不执行。
+**库表**：行业库新增上面 5 张，建表稿 `deploy/ume/food-tables/10-n_industry-day-close.sql`，附回退，不执行。
 
 ## 4 与零售对账
 
@@ -135,6 +135,6 @@
 | 先付从开台走到关账，含线上付、部分退款，收退与零售汇总相等 | `FoodPrepayFlowNativeIT#prepaidDayClosesAndAgreesWithRetail`，单库与三库分开各一遍 | 通过 |
 | 先吃后付从开台走到关账，含坏账作废，收退与零售汇总相等，零售报表成交仍是 0 | `FoodPostpayFlowNativeIT#postpaidDayClosesAndAgreesWithRetail`，单库与三库分开各一遍 | 通过 |
 | 开关 `business-close` 打开时启动校验 | 上面两条整链都是开着启动的 | 通过 |
-| 建表稿 08：建、重复执行会停、回退、重建 | 本机临时 MySQL 9.7 | 通过 |
+| 建表稿 10：建、重复执行会停、回退、重建 | 本机临时 MySQL 9.7 | 通过 |
 
 没验证：没在 166 与 .61 上执行建表稿、没部署；外卖平台代收的单没走过整链；Pocket 页面还没有。
