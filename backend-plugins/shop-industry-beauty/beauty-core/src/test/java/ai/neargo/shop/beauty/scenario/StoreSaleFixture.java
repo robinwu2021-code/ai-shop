@@ -24,6 +24,7 @@ import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
 import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
+import ai.neargo.shop.beauty.service.impl.ServiceAftersaleServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.SysOutbox;
@@ -133,22 +134,28 @@ abstract class StoreSaleFixture extends SourceFixture {
         }));
     }
 
-    /** 只有查各行已退份数是真的，其余方法美业不用。 */
+    /** 查各行实付与已退；退款由售后用例覆盖，别的用例调到就是错。 */
     IndustryOrderRefundPort refundPort() {
         return (IndustryOrderRefundPort) Proxy.newProxyInstance(IndustryOrderRefundPort.class.getClassLoader(),
                 new Class<?>[] {IndustryOrderRefundPort.class}, (proxy, method, args) -> {
                     if (!"items".equals(method.getName())) throw new AssertionError(method.getName());
                     outside();
                     if (refundLookupFailure != null) throw refundLookupFailure;
-                    String order = (String) args[2];
-                    var priced = pricedRetail.refundItems(order);
-                    return priced != null ? priced : creates.stream()
-                            .filter(command -> retail.get(command.clientOrderNo()).storeOrderNo().equals(order))
-                            .findFirst().orElseThrow().lines().stream()
-                            .map(line -> new IndustryOrderRefundPort.Item(1, line.sourceBatchNo(), null, line.skuNo(),
-                                    line.quantity(), refundedPieces.getOrDefault(order + "|" + line.sourceBatchNo(), 0)))
-                            .toList();
+                    return refundItems((String) args[2]);
                 });
+    }
+
+    List<IndustryOrderRefundPort.Item> refundItems(String order) {
+        var priced = pricedRetail.refundItems(order);
+        if (priced != null) return priced;
+        var lines = creates.stream().filter(command -> retail.get(command.clientOrderNo()).storeOrderNo().equals(order))
+                .findFirst().orElseThrow().lines();
+        return java.util.stream.IntStream.range(0, lines.size()).mapToObj(at -> {
+            var line = lines.get(at);
+            int refunded = refundedPieces.getOrDefault(order + "|" + line.sourceBatchNo(), 0);
+            return new IndustryOrderRefundPort.Item(at + 1, line.sourceBatchNo(), null, line.skuNo(), line.quantity(),
+                    refunded, line.amountMinor(), line.amountMinor() / line.quantity() * refunded);
+        }).toList();
     }
 
     IndustryStoreOrderPort storeOrders() {
@@ -276,7 +283,8 @@ abstract class StoreSaleFixture extends SourceFixture {
 
     void runRecoveryJob(ApplicationContext context) {
         outside();
-        new BeautyStoreSaleRecoveryJob(context.getBean(StoreSaleCheckout.class))
+        new BeautyStoreSaleRecoveryJob(context.getBean(StoreSaleCheckout.class),
+                context.getBean(ServiceAftersaleServiceImpl.class))
                 .run(new JobInvocation("RUN", TriggerType.MANUAL, null, Map.of()));
     }
 

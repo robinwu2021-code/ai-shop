@@ -20,6 +20,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.api.biz.BizAppointmentController;
 import ai.neargo.shop.beauty.api.biz.BizScheduleBoardController;
 import ai.neargo.shop.beauty.api.biz.BizScheduleExceptionController;
+import ai.neargo.shop.beauty.api.biz.BizServiceAftersaleController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
 import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
 import ai.neargo.shop.beauty.api.biz.BizStoreResourceController;
@@ -29,12 +30,16 @@ import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentQuery;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
+import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
 import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
+import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
+import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
+import ai.neargo.shop.beauty.dto.ServiceAftersaleActionReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
@@ -43,6 +48,7 @@ import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
+import ai.neargo.shop.beauty.service.ServiceAftersaleService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
@@ -87,6 +93,7 @@ class BeautyNoIdPathTest {
     private final TradeExceptionService tradeExceptions = mock(TradeExceptionService.class);
     private final ScheduleExceptionService scheduleExceptions = mock(ScheduleExceptionService.class);
     private final ScheduleBoardService scheduleBoards = mock(ScheduleBoardService.class);
+    private final ServiceAftersaleService aftersales = mock(ServiceAftersaleService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -106,6 +113,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("tradeExceptions", tradeExceptions);
         beans.registerSingleton("scheduleExceptions", scheduleExceptions);
         beans.registerSingleton("scheduleBoards", scheduleBoards);
+        beans.registerSingleton("aftersales", aftersales);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -119,6 +127,7 @@ class BeautyNoIdPathTest {
                         new BizScheduleExceptionController(beans.getBeanProvider(ScheduleExceptionService.class),
                                 stores),
                         new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class), stores),
+                        new BizServiceAftersaleController(beans.getBeanProvider(ServiceAftersaleService.class), stores),
                         new BizTradeExceptionController(beans.getBeanProvider(TradeExceptionService.class), stores),
                         new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
                         new BizServiceOperationController(beans.getBeanProvider(ServiceOperationQueryService.class),
@@ -357,6 +366,45 @@ class BeautyNoIdPathTest {
         perform(get(path).param("startDate", "2026-12-25").param("endDate", "2026-12-24").param("start", "10:00")
                 .param("end", "12:00")).andExpect(jsonPath("$.code").value(10400));
         perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
+    }
+
+    /** 服务售后（TDD-美业售后与按量退）：编号从查询串 / body 取；格式不对 400，别的店 403。权限在服务层判。 */
+    @Test void service_aftersales_go_through_flat_bodies() throws Exception {
+        String base = "/biz/x/beauty/service-aftersale/";
+        perform(get(base + "quote/get").param("workOrderNo", "W1").param("taskNo", "T1")).andExpect(status().isOk());
+        verify(aftersales).quote("E", "S", "U", "W1", "T1");
+        perform(get(base + "list")).andExpect(status().isOk());
+        verify(aftersales).list("E", "S", "U", false, null);
+        perform(get(base + "list").param("open", "true").param("workOrderNo", "W1")).andExpect(status().isOk());
+        verify(aftersales).list("E", "S", "U", true, "W1");
+        perform(get(base + "get").param("aftersaleNo", "R1")).andExpect(status().isOk());
+        verify(aftersales).get("E", "S", "U", "R1");
+
+        String create = "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"handling\":\"%s\",\"amountMinor\":%s,"
+                + "\"reason\":\"%s\",\"images\":%s}";
+        perform(json(base + "create", create.formatted("REFUND", 700, "敏感", "[\"E/S/aftersale/1.jpg\"]")))
+                .andExpect(status().isOk());
+        verify(aftersales).create("E", "S", "U", new CreateServiceAftersaleReq("W1", "T1", "REFUND", 700L, "敏感",
+                List.of("E/S/aftersale/1.jpg")), "K1");
+        String target = "{\"aftersaleNo\":\"R1\",\"expectedRevision\":2";
+        perform(json(base + "approve", target + ",\"amountMinor\":500}")).andExpect(status().isOk());
+        verify(aftersales).approve("E", "S", "U", new ApproveServiceAftersaleReq("R1", 2, 500L));
+        perform(json(base + "reject", target + ",\"comment\":\"已送贈品\"}")).andExpect(status().isOk());
+        verify(aftersales).reject("E", "S", "U", new RejectServiceAftersaleReq("R1", 2, "已送贈品"));
+        perform(json(base + "retry", target + "}")).andExpect(status().isOk());
+        verify(aftersales).retry("E", "S", "U", new ServiceAftersaleActionReq("R1", 2));
+        perform(json(base + "complete", target + "}")).andExpect(status().isOk());
+        verify(aftersales).complete("E", "S", "U", new ServiceAftersaleActionReq("R1", 2));
+
+        // 处理方式不认识、金额不是正数、没写原因、照片传了空的；没批不写原因
+        for (String bad : List.of(create.formatted("SWAP", 700, "r", "[]"), create.formatted("REFUND", 0, "r", "[]"),
+                create.formatted("REFUND", 700, " ", "[]"), create.formatted("REFUND", 700, "r", "null"),
+                create.formatted("REFUND", 700, "r", "[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\"]")))
+            perform(json(base + "create", bad)).andExpect(jsonPath("$.code").value(10400));
+        perform(json(base + "reject", target + "}")).andExpect(jsonPath("$.code").value(10400));
+        perform(json(base + "approve", target + "}").header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
+        verifyNoMoreInteractions(aftersales);
     }
 
     @Test void legacy_paths_are_gone() throws Exception {

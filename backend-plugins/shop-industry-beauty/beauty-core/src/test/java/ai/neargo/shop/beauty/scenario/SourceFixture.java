@@ -16,6 +16,7 @@ import org.springframework.context.ApplicationContext;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Set;
 
 /** 真实的美业开单、身份与 MySQL；工单送审权限可控，送审过了权限可以停一下（并发用例用）。 */
 abstract class SourceFixture extends ReceptionFixture {
@@ -23,6 +24,8 @@ abstract class SourceFixture extends ReceptionFixture {
     boolean sourceAllowed = true;
     /** 送审通过权限判定之后、读写送审行之前。 */
     Runnable submissionAuthorized = () -> {};
+    /** 有「处理售后」权限的人。 */
+    Set<String> aftersaleHandlers = Set.of();
 
     @Override
     ApplicationContextRunner business() {
@@ -57,6 +60,11 @@ abstract class SourceFixture extends ReceptionFixture {
                                                                         && !q.operatorNo()
                                                                                 .equals(
                                                                                         revokedActor)
+                                                                        && "E".equals(q.entityNo())
+                                                                        && "S".equals(q.storeNo());
+                                                            }
+                                                            if (BizPerms.AFTERSALE.equals(q.permission())) {
+                                                                return aftersaleHandlers.contains(q.operatorNo())
                                                                         && "E".equals(q.entityNo())
                                                                         && "S".equals(q.storeNo());
                                                             }

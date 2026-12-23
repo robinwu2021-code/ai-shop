@@ -35,7 +35,7 @@ class BeautyArchitectureTest {
     /** 美业准用的零售端口（TDD-美业与零售隔离 §1.1）；增减先改那张表。 */
     private static final Set<String> RETAIL_PORTS = Set.of(
             "trade.IndustryStoreOrderPort", "trade.StoreOrderCollectionPort",
-            // 只用 items 查各行已退几份（TDD-美业只退一项作废对应任务）；退款仍由收款人在零售做
+            // 查各行实付与已退；批准了的服务售后从这里退（TDD-美业售后与按量退），其余退款仍由收款人在零售做
             "trade.IndustryOrderRefundPort",
             "product.StoreSalesCatalogPort", "product.ServiceCatalogFactsPort",
             "product.ServiceProductFactsPort", "product.ServiceDefinitionPort",
