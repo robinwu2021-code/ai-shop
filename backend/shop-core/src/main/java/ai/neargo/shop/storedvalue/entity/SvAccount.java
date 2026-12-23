@@ -2,7 +2,6 @@ package ai.neargo.shop.storedvalue.entity;
 
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
-import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -13,8 +12,6 @@ import lombok.Setter;
 public class SvAccount extends BaseEntity {
     public static final String ACTIVE = "ACTIVE";
     public static final String FROZEN = "FROZEN";
-    public static final String CHECK_OK = "OK";
-    public static final String CHECK_MISMATCH = "MISMATCH";
 
     private String accountNo;
     /** 人档号（{@code usr_person.person_no}） */
@@ -28,8 +25,6 @@ public class SvAccount extends BaseEntity {
     private Long heldPrincipalAmount;
     private Long heldBonusAmount;
     private Long accountSeq;
-    private LocalDateTime checkedAt;
-    private String checkStatus;
 
     /** 余额，含冻结 */
     public long balance() {

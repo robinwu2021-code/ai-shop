@@ -565,8 +565,6 @@ CREATE TABLE IF NOT EXISTS sv_account (
   held_principal_amount bigint NOT NULL DEFAULT 0,
   held_bonus_amount bigint NOT NULL DEFAULT 0,
   account_seq bigint NOT NULL DEFAULT 0,
-  checked_at datetime(3) DEFAULT NULL,
-  check_status varchar(16) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

@@ -1228,8 +1228,6 @@ CREATE TABLE `sv_account` (
   `held_principal_amount` bigint NOT NULL DEFAULT 0 COMMENT '冻结的本金',
   `held_bonus_amount` bigint NOT NULL DEFAULT 0 COMMENT '冻结的赠金',
   `account_seq` bigint NOT NULL DEFAULT 0 COMMENT '账户内最近一张凭证的序号',
-  `checked_at` datetime(3) DEFAULT NULL COMMENT '最近一次对账时间，UTC',
-  `check_status` varchar(16) DEFAULT NULL COMMENT '最近一次对账结果：OK 一致 / MISMATCH 不一致',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
@@ -1239,8 +1237,7 @@ CREATE TABLE `sv_account` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_sv_account` (`tenant_no`, `account_no`),
   UNIQUE KEY `uk_sv_account_owner` (`tenant_no`, `customer_no`, `entity_no`, `store_no`, `currency`),
-  KEY `ix_sv_account_store` (`tenant_no`, `entity_no`, `store_no`, `id`),
-  KEY `ix_sv_account_check` (`tenant_no`, `checked_at`, `id`)
+  KEY `ix_sv_account_store` (`tenant_no`, `entity_no`, `store_no`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='储值账户：一个人在一家店一个币种一行，记本金、赠金和冻结额';
 
 CREATE TABLE `sv_lot` (

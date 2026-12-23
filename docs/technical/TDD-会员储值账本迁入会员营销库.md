@@ -1,16 +1,33 @@
 # TDD-会员储值账本迁入会员营销库
 
-> 状态：**已确认（用户 2026-12-23：Q1–Q9 都按建议），实现中** · 创建 2026-12-22 · 档位：2（所属库变更，动库表和端点）
+> 状态：**已确认（用户 2026-12-23：Q1–Q9 都按建议；同日又定「在原有功能上优化，不新增功能」），后端第 1–7 步已实现，测试写好未跑，未部署** · 创建 2026-12-22 · 档位：2（所属库变更，动库表和端点）
 > 需求：[PRD-美业储值](../requirements/PRD-美业储值.md) §一至§六 · 决策：[ADR-073](./ADR/ADR-073-储值账本归会员营销库.md)
 > 任务：[会员营销-任务清单](./会员营销-任务清单.md) 库-12、接口-09
 > 代码基线：ai-shop `67ddff7f5`，near-pay `e5bc0c80f`（只读）。**没有连任何数据库**；现场数据一律写成待核项。
+
+## 口径变更（2026-12-23，优先于下文）
+
+用户定：卡和储值以前都有实现，在原有功能上优化，不新增功能；先做门店和商家的业务，平台的做不了可以暂停。
+逐项对照旧实现（本仓库原有接口，以及 near-pay 提交 `d5d984657` 之前的代码）后：
+
+| 事项 | 原来有没有 | 现在 | 下文相关处 |
+|---|---|---|---|
+| 撤销没用过的充值 | 没有 | **暂停**，已写的代码拿掉（每项一个提交，可还原） | Q6、AC22、§2.4 撤销 |
+| 混合付款；没付清时退回余额 | 没有，原来整单付、整单退 | **暂停**；付款金额必须等于整单应付，且之前没收过钱 | Q4、AC13、AC14、AC16、§2.5、§2.6 |
+| 付款过期任务 | 没有，原来也是读时判断 | **暂停**；过期在查看、确认、换方式收款时现判 | §2.11 |
+| 人档合并搬余额 | 没有，合并也没有入口 | **暂停** | §2.2 第 2 条 |
+| 每日对账任务 | 没有，只有按单个账户手动查的内部接口 | **暂停**；`checked_at`、`check_status` 不建 | AC21、§2.7、§2.11 |
+| 店长授权单退储值 | 有 | **补回**：`payment/refund` 有权限直接退，没有的带 `grantNo` | §2.6、§2.9 |
+| 充值小票 | 有 | **补回**：入账后写打印事实，一张充值单一张 | §2.4 |
+
+下文写到上表「暂停」各项的地方保留作设计记录，不是现状；现状以代码和本表为准。
 
 ## 结论
 
 1. **不是「搬代码」，是重写。** near-pay 在 2026-12-04 已经把储值代码删掉了（提交 `d5d984657`）。本仓库 119 个 B 端储值接口后面没有实现，调用会得到 404。
 2. **余额归会员营销库，真钱仍归收款。** 储值付款是门店订单的一种收款方式，零售、餐饮、美业走同一个入口。
 3. **两个库不共事务，以交易侧那一步的结果为准。** 付款时先占余额，订单收下才扣；订单不收就放开。中途断了由恢复任务继续。
-4. **第一期新接口 24 个**（B 端 17、顾客端 7）。119 个旧接口里 26 个有去处，93 个删除。
+4. **第一期新接口 23 个**（B 端 16、顾客端 7）。119 个旧接口里 26 个有去处，93 个删除。
 5. 分 **8 步**实施。前 7 步在后端，可以逐个合并；第 8 步是 Pocket 和 H5。
 
 ## 要用户确认的事
@@ -289,7 +306,7 @@ Flyway 按号顺序执行。大号先上线，再补小号会被拒绝或跳过�
 
 命名按[接口路径规范](./TDD-接口路径不带参数-全量.md)：查询 GET 加 `?`，写操作 POST 加 body。只剩一套充值，所以叫 `recharge`，不再叫 `plan-recharge`。
 
-**B 端 17 个（调用方：Pocket）**
+**B 端 16 个（调用方：Pocket）**
 
 | 组 | 接口 | 权限 |
 |---|---|---|
@@ -300,12 +317,11 @@ Flyway 按号顺序执行。大号先上线，再补小号会被拒绝或跳过�
 | 充值 | `POST /biz/stored-value/recharge/create` | `pay:sv:recharge:create` |
 | | `POST /biz/stored-value/recharge/receive` | `pay:sv:recharge:receive` |
 | | `POST /biz/stored-value/recharge/cancel`（未收款） | `pay:sv:recharge:create` |
-| | `POST /biz/stored-value/recharge/reverse`（未用过，Q6） | `biz:sv:refund` |
 | | `GET /biz/stored-value/recharge/get?rechargeNo=` | `pay:sv:recharge:read` |
 | 付款 | `POST /biz/stored-value/payment/create` | `pay:sv:consume:create` |
 | | `GET /biz/stored-value/payment/get?paymentNo=` | `pay:sv:consume:create` |
 | | `POST /biz/stored-value/payment/cancel`（顾客未确认） | `pay:sv:consume:create` |
-| | `POST /biz/stored-value/payment/refund`（已扣、订单未付清） | `biz:sv:refund` |
+| | `POST /biz/stored-value/payment/refund`（整笔退回） | `biz:sv:refund`，或店长授权单 `grantNo` |
 | 查询 | `GET /biz/stored-value/account/list` | `pay:sv:account:read` |
 | | `GET /biz/stored-value/account/get?accountNo=` 或 `?customerRef=` | `pay:sv:account:read` |
 | | `GET /biz/stored-value/record/list?accountNo=` | `pay:sv:account:read` |
@@ -379,7 +395,7 @@ POST /mp/stored-value/payment/confirm
 用户 12-22 定：定时跑的都做成独立任务，由任务系统（`backend/job/`）按时间调 `POST /internal/job/{任务名}/run`。
 储值照此做：只写 `JobHandler` 和 `JobDeclaration`，**不加 `@Scheduled`，不自己起线程**。样例是 `OrderPointsRecoveryJob`。
 
-**新增三个，都归会员营销**
+**原设计新增三个，都归会员营销；现在只做第一个，另两个暂停**
 
 | | `stored-value-recovery` | `stored-value-confirm-expire` | `stored-value-reconcile` |
 |---|---|---|---|
@@ -468,7 +484,7 @@ POST /mp/stored-value/payment/confirm
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-都未编写、未运行。需要真实 MySQL 的已标出：行锁和唯一键在内存库里测不出来。
+都已编写并编译通过，**一个都没运行**。需要真实 MySQL 的已标出：行锁和唯一键在内存库里测不出来。
 
 | AC | 测试方法 | 环境 |
 |---|---|---|
@@ -477,35 +493,44 @@ POST /mp/stored-value/payment/confirm
 | AC3 | `StoredValueRechargeServiceTest#receive_credits_principal_bonus_and_one_lot` | 单元 |
 | AC4 | `StoredValueRechargeMysqlTest#concurrent_receive_credits_once` | MySQL |
 | AC5 | `StoredValueRechargeMysqlTest#recovery_credits_when_cash_recorded_but_not_credited` | MySQL |
-| AC6 | `CashShiftServiceTest#recharge_cash_counts_in_drawer_not_in_sales`、`OfflineRecordServiceTest#recharge_record_cannot_be_voided_or_corrected` | 单元 |
+| AC6 | `StoredValueRechargeCashTest#recharge_cash_counts_in_drawer_not_in_sales`、`#recharge_record_cannot_be_voided_or_corrected` | 单元 |
 | AC7 | `StoredValuePaymentServiceTest#create_does_not_hold_or_deduct` | 单元 |
 | AC8 | `StoredValuePaymentMysqlTest#confirm_twice_deducts_once` | MySQL |
-| AC9 | `MpStoredValuePaymentControllerTest#other_user_cannot_see_or_confirm` | 接口 |
+| AC9 | `StoredValuePaymentServiceTest#other_user_cannot_see_or_confirm` | 单元 |
 | AC10 | `StoredValuePaymentServiceTest#confirm_after_cancel_expiry_or_order_cancel_releases_hold` | 单元 |
 | AC11 | `StoredValuePaymentMysqlTest#two_payments_on_one_account_never_overdraw` | MySQL |
-| AC12 | `StoreOrderSettlementServiceTest#stored_value_attempt_excludes_other_collections`、`#cash_revokes_pending_stored_value` | 单元 |
-| AC13 | `StoreOrderSettlementServiceTest#stored_value_then_cash_settles_order` | 单元 |
-| AC14 | `StoredValuePaymentServiceTest#return_on_unpaid_order_restores_balance_and_allows_cancel` | 单元 |
+| AC12 | `StoredValueCollectionTest#stored_value_attempt_excludes_other_collections`、`#cash_revokes_pending_stored_value` | 单元 |
+| AC13 | 暂停；只收整单由 `StoredValueCollectionTest#only_pays_a_whole_unpaid_order` 守 | 单元 |
+| AC14 | 暂停 | — |
 | AC15 | `StoredValueReturnMysqlTest#whole_refund_restores_original_lots_once` | MySQL |
-| AC16 | `StoreOrderRefundServiceTest#mixed_refund_returns_cash_and_stored_value_legs` | 单元 |
-| AC17 | `StoreOrderRefundServiceTest#partial_stored_value_leg_is_rejected` | 单元 |
+| AC16 | 混合付款暂停；整单退由 `StoredValueRefundTest#unified_refund_returns_balance`、`#payment_refund_returns_balance_once`、`#without_permission_needs_manager_grant` 覆盖 | 单元 |
+| AC17 | `StoredValueRefundTest#unified_refund_returns_balance` | 单元 |
 | AC18 | `StoredValueQueryServiceTest#consumer_view_hides_principal_and_bonus`、`#merchant_cannot_read_other_store` | 单元 |
 | AC19 | `StoredValuePaymentServiceTest#twd_requires_whole_yuan` | 单元 |
 | AC20 | `StoredValuePaymentServiceTest#food_and_beauty_orders_use_same_entry` | 单元 |
-| AC21 | `StoredValueReconcileJobTest#reports_mismatch_without_fixing` | 单元 |
-| AC22 | `StoredValueRechargeServiceTest#reverse_only_untouched_lot` | 单元 |
+| AC21 | 暂停 | — |
+| AC22 | 暂停 | — |
 
-另外八条不对应 AC，但必须有：
-`StoredValueRecoveryJobTest#failed_row_moves_to_back_and_does_not_block_others`、`#reports_failed_when_stuck_over_ten_minutes`、
-`StoredValueConfirmExpireJobTest#expires_pending_and_leaves_held_to_recovery`、`StoredValueReconcileJobTest#continues_from_oldest_checked_account`、
+另外五条不对应 AC，但必须有：
+`StoredValuePaymentMysqlTest#failed_row_moves_to_back_and_does_not_block_others`、`StoredValueRecoveryJobTest#reports_failed_when_stuck_over_ten_minutes`、
 `StoredValuePaymentMysqlTest#recovery_finishes_each_interrupted_step`（三步各断一次）、
-`StoredValueAccountMysqlTest#person_merge_moves_lots_and_keeps_total`、
 `StoredValueAllocationPolicyTest#fifo_and_original_ratio_with_rounding`、
 `StoredValueBoundaryArchTest#only_storedvalue_touches_sv_tables`。
 
 ## §6 对账二 · 设计 → 实现
 
-实现后填写。
+2026-12-23 实现，除「口径变更」表外，与设计不同的地方：
+
+| 设计 | 实际 | 原因 |
+|---|---|---|
+| 第 1 步只删 93 个，其余随后续步骤换 | 第 1 步把旧储值接口、三个旧任务、服务单的储值分支、通知一次删完 | 后面都没有实现，分两次删要反复改同一批文件 |
+| 删运营端 `pay:stored-value:view` | 没删 | 权限已入库，删除牵涉运营端 |
+| 充值请求号按租户唯一 | 加上 `entity_no` | 不同商家的请求号可能相同 |
+| 只收 `customerRef` | 也收 `memberNo`，二选一 | 店员按手机号查到会员时没有会员码 |
+| `StoredValuePostingService` | 叫 `StoredValueLedger` | 只是改名 |
+| 对账的边界测试 | `StoredValueBoundaryArchTest` 扫源码 | ArchUnit 看不见 SQL 字符串 |
+
+迁移：`n_member` V11（6 张 `sv_*` 表）、V12（`ent_use_intent` 加唯一键和 `pay_amount`），`n_trade` V12（只改列注释）。
 
 ## §7 确认与完成
 
@@ -513,3 +538,4 @@ POST /mp/stored-value/payment/confirm
 |---|---|
 | 2026-12-22 | 用户定：账本归会员营销库，开放办理前搬；顾客在 H5 上点确认 |
 | 2026-12-22 | 本设计写成，等用户确认 Q1–Q9 |
+| 2026-12-23 | 用户确认 Q1–Q9；同日定「不新增功能」，见「口径变更」。后端第 1–7 步写完，编译通过，测试未运行 |
