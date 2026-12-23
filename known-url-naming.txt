@@ -194,7 +194,6 @@
 ① GET /biz/x/food/bottle-custody/movements
 ① GET /biz/x/food/check/courses
 ① GET /biz/x/food/check/lines
-① GET /biz/x/food/close/exceptions
 ① GET /biz/x/food/config-revisions
 ① GET /biz/x/food/devices
 ① GET /biz/x/food/operating-reports/export
@@ -203,7 +202,6 @@
 ① GET /biz/x/food/operating-reports/metrics
 ① GET /biz/x/food/operating-reports/realtime
 ① GET /biz/x/food/queue-tickets
-① GET /biz/x/food/reports/business-day
 ① GET /biz/x/food/store/batches
 ① GET /biz/x/food/store/bundles
 ① GET /biz/x/food/store/checks
@@ -1315,13 +1313,7 @@
 ② POST /biz/x/food/check/clear
 ② POST /biz/x/food/check/combine-tables
 ② POST /biz/x/food/check/courses
-② POST /biz/x/food/check/transfer
 ② POST /biz/x/food/checks/checkout
-② POST /biz/x/food/close/exception/approve-carry
-② POST /biz/x/food/close/exception/propose-carry
-② POST /biz/x/food/closes:adjust
-② POST /biz/x/food/closes:preview
-② POST /biz/x/food/closes:sign
 ② POST /biz/x/food/config-revision/republish
 ② POST /biz/x/food/course/act
 ② POST /biz/x/food/course/fire

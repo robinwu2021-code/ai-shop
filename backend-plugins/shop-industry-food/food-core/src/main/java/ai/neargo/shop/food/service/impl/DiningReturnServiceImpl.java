@@ -83,6 +83,7 @@ public class DiningReturnServiceImpl implements DiningReturnService {
     private final TransactionTemplate write;
     private final OrderBatchLock batchLock;
 
+    /** 单库：订单表与本模块的表同一个事务管理器。 */
     public DiningReturnServiceImpl(
             CheckCartService carts,
             OrderBatchMapper batches,
@@ -95,6 +96,23 @@ public class DiningReturnServiceImpl implements DiningReturnService {
             ObjectMapper json,
             Clock clock,
             PlatformTransactionManager manager) {
+        this(carts, batches, bindings, lines, allocations, returns, items, authority, json, clock, manager, manager);
+    }
+
+    /** @param orderManager 批次、预点单所在库（行业库）的事务管理器；{@code manager} 是本模块表所在库（交易库）的 */
+    public DiningReturnServiceImpl(
+            CheckCartService carts,
+            OrderBatchMapper batches,
+            CoreOrderBindingMapper bindings,
+            OrderLineMapper lines,
+            CoreLineAllocationMapper allocations,
+            ReturnMapper returns,
+            ReturnItemMapper items,
+            Supplier<IndustryAfterSalePort> authority,
+            ObjectMapper json,
+            Clock clock,
+            PlatformTransactionManager manager,
+            PlatformTransactionManager orderManager) {
         this.carts = carts;
         this.batches = batches;
         this.bindings = bindings;
@@ -107,8 +125,7 @@ public class DiningReturnServiceImpl implements DiningReturnService {
         this.clock = clock;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
-        batchLock = new OrderBatchLock(batches, manager);
+        batchLock = new OrderBatchLock(batches, orderManager);
     }
 
     private record SourceItem(

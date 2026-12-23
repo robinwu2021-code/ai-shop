@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.CreateModifierReq;
 import ai.neargo.shop.food.dto.CreateModifierResultVO;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
@@ -67,5 +68,16 @@ class RemoteModifierServiceTest {
             verify(api).listModifiers(new ModifierInternalApi.Lookup("E", "S", null));
             verifyNoMoreInteractions(api);
         }
+    }
+
+    @Test void statusChangeSendsTrustedScopeAndRejectsWrongReceipt() {
+        var api = mock(ModifierInternalApi.class); var service = new RemoteModifierService(api);
+        var request = new SetConfigStatusReq("OG", 2L, "DISABLED", "停售");
+        when(api.setStatusModifier(new ModifierInternalApi.StatusCommand("E", "A", "actor", "key", request)))
+                .thenReturn(new ModifierMutationVO("OG", 3));
+        assertThat(service.setStatusModifier("E", "A", "actor", request, "key").version()).isEqualTo(3);
+        when(api.setStatusModifier(any())).thenReturn(new ModifierMutationVO("OTHER", 3));
+        assertThatThrownBy(() -> service.setStatusModifier("E", "A", "actor", request, "key"))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

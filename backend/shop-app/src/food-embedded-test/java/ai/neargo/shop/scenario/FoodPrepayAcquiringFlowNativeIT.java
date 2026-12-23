@@ -24,9 +24,6 @@ class FoodPrepayAcquiringFlowNativeIT extends FoodPayFlowNativeSupport {
 
     @Override String payPolicy() { return "PREPAY"; }
 
-    /** near-pay 对台币只收整元 */
-    @Override long dishPriceMinor() { return 5000; }
-
     @BeforeEach
     void useAcquiringPorts() {
         acquiring = new InMemoryAcquiring(PaymentPort.PAY_GROUP, null);
@@ -69,7 +66,7 @@ class FoodPrepayAcquiringFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(host.ok("GET", "/mp/order/" + root + "/pay-result", null, order.buyer().token())
                 .path("status").asString()).isEqualTo("PAID");
         acceptPaid(batch, storeOrder);
-        cookFirstLine(batch, 0);
+        cookFirstLine(batch);
         refundOneDish(batch, storeOrder, order.placed().path("amountMinor").asLong());
     }
 

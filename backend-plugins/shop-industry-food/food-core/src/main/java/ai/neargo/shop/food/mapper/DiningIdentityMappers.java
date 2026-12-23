@@ -1,18 +1,11 @@
 package ai.neargo.shop.food.mapper;
 
-import ai.neargo.shop.food.entity.FnbDiningDevice;
-import ai.neargo.shop.food.entity.FnbIdentityAuthorization;
-import ai.neargo.shop.food.entity.FnbIdentityOperation;
+import ai.neargo.shop.common.config.IndustryTableMapper;
+import ai.neargo.shop.food.entity.IndOrderDevice;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-
-/** Typed primary-store mappers discovered by the existing FOOD BaseMapper scan. */
+/** 点餐屏登记用的持久层；代客授权在会话行上，防重在 fnb_operation_receipt。 */
 public final class DiningIdentityMappers {
     private DiningIdentityMappers() {}
 
-    public interface DeviceMapper extends BaseMapper<FnbDiningDevice> {}
-
-    public interface AuthorizationMapper extends BaseMapper<FnbIdentityAuthorization> {}
-
-    public interface OperationMapper extends BaseMapper<FnbIdentityOperation> {}
+    public interface DeviceMapper extends IndustryTableMapper<IndOrderDevice> {}
 }

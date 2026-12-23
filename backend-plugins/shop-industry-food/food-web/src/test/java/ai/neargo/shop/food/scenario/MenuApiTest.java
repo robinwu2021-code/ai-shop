@@ -10,6 +10,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.MenuCompositionResultVO;
 import ai.neargo.shop.food.dto.ReplaceMenuCompositionReq;
@@ -125,6 +126,24 @@ class MenuApiTest {
         });
     }
 
+    @Test void enablesDisabledMenuByBodyNumberInTrustedCurrentStore() {
+        runner.run(c -> {
+            var mvc = mvc(c); var auth = token(c, "staff");
+            String path = "/biz/x/food/menu/status/update";
+            String body = "{\"configNo\":\"M1\",\"version\":1,\"status\":\"DRAFT\",\"reason\":\"恢复售卖\"}";
+            mvc.perform(post(path).header("Authorization", auth).header("Idempotency-Key", "original")
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.data.menu.status").value("DRAFT"))
+                    .andExpect(jsonPath("$.data.menu.version").value(2));
+            mvc.perform(post(path).header("Authorization", token(c, "cashier"))
+                    .header("Idempotency-Key", "original").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post(path).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                    .content(body)).andExpect(jsonPath("$.code").value(10400));
+            assertThat(c.getBean(AtomicInteger.class)).hasValue(1);
+        });
+    }
+
     private String token(WebApplicationContext c, String actor) {
         return "Bearer " + c.getBean(MemoryTokenStore.class)
                 .issue(TokenStore.SessionData.of(LoginUser.merchant(actor, actor)));
@@ -170,6 +189,12 @@ class MenuApiTest {
                 }
                 @Override public MenuResultVO disableMenu(String e, String st, String menu, String actor,
                         DisableMenuReq req, String key) { throw new UnsupportedOperationException(); }
+                @Override public MenuResultVO setStatusMenu(String entity, String store, String actor,
+                        SetConfigStatusReq req, String key) {
+                    assertThat(actor).isEqualTo("staff"); assertThat(req.configNo()).isEqualTo("M1");
+                    assertThat(key).isEqualTo("original");
+                    return new MenuResultVO(view(entity, store, req.version() + 1));
+                }
                 @Override public MenuConfigResultVO getMenu(String entity, String store, String menu) {
                     assertThat(menu).isEqualTo("M1"); return new MenuConfigResultVO(view(entity, store, 0));
                 }

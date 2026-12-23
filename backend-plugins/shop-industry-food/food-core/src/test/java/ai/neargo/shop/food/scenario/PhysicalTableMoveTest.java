@@ -8,7 +8,7 @@ import ai.neargo.shop.food.dto.CombineTablesReq;
 import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.TableVersionReq;
 import ai.neargo.shop.food.dto.TransferCheckReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
@@ -50,8 +50,6 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
                 +"status VARCHAR(24),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_reservation_table(tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 +"store_no VARCHAR(32),reservation_no VARCHAR(32),table_no VARCHAR(32),deleted INT DEFAULT 0)");
-        f.sql().execute("ALTER TABLE fnb_order_batch ADD COLUMN batch_no VARCHAR(32)");
-        f.sql().execute("ALTER TABLE fnb_order_batch ADD COLUMN status VARCHAR(24)");
         f.sql().execute("ALTER TABLE fnb_check_batch_membership ADD COLUMN batch_no VARCHAR(32)");
         f.sql().execute("CREATE TABLE fnb_core_order_binding(entity_no VARCHAR(32),binding_no VARCHAR(32),"
                 +"batch_no VARCHAR(32),payment_root_no VARCHAR(32),store_order_no VARCHAR(32),status VARCHAR(24),"
@@ -63,7 +61,7 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
     CheckService service(AssertableApplicationContext c) {
         var service=new CheckServiceImpl(c.getBean(CheckMapper.class),c.getBean(TableAreaMapper.class),
                 c.getBean(TableMapper.class),c.getBean(TableOccupancyMapper.class),c.getBean(SeatMapper.class),
-                c.getBean(TableOperationMapper.class),c.getBean(GuestSessionMapper.class),c.getBean(ActionLogMapper.class),
+                c.getBean(TableOperationMapper.class),c.getBean(GuestSessionMapper.class),c.getBean(OperationReceiptMapper.class),
                 c.getBean(StoreOperationService.class),c.getBean(RequestIdempotencyPort.class),
                 c.getBean("foodOutboxPublisher",OutboxPublisher.class),c.getBean(ObjectMapper.class),
                 c.getBean(PlatformTransactionManager.class),c.getBean(ReservationTableMapper.class),

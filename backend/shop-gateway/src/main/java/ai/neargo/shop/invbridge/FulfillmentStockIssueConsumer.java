@@ -95,7 +95,9 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
                 :issued.state()!=InventoryReservationPort.State.ISSUED_UNPAID)) invalid();
     }
     private void acknowledgeExact(OrdIndustryOrderSource source,OrdSubOrder sub) {
-        if(ownerRouting==null||source.getDemandPlanSnapshot()==null||!"ACCEPTED".equals(source.getStatus())
+        // 先付单付清后来源停在 BOUND（没有「接单」这一步），后付、渠道单是 ACCEPTED
+        String accepted="PREPAY".equals(source.getOrderMode())?"BOUND":"ACCEPTED";
+        if(ownerRouting==null||source.getDemandPlanSnapshot()==null||!accepted.equals(source.getStatus())
                 ||!Set.of(OrdSubOrder.FULFILLING,OrdSubOrder.COMPLETED).contains(sub.getStatus()))invalid();
         var plan=InventoryDemandPlanFacts.validate(json.readValue(source.getDemandPlanSnapshot(),InventoryDemandPlanPort.Plan.class));
         if(!plan.planNo().equals(source.getDemandPlanNo())||!plan.planHash().equals(source.getDemandPlanHash())

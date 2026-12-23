@@ -2,7 +2,12 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 
+import ai.neargo.shop.food.service.impl.MenuServiceImpl;
+import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.MenuCategoryInput;
 import ai.neargo.shop.food.dto.MenuItemInput;
@@ -88,6 +93,21 @@ class MenuCompositionServiceTest {
                 MenuServiceTest.code(() -> s.replaceComposition("E", "A", id, "actor", req(0, null, bad), "bad"),
                         ErrorCode.BAD_REQUEST);
             }
+        });
+    }
+    @Test void disabledRecipeCannotBeReferencedByANewComposition() {
+        new MenuServiceTest().run(m -> {
+            var s = m.service(); var recipes = mock(RecipeMapper.class);
+            ((MenuServiceImpl) s).setRecipes(recipes);
+            var id = s.createMenu("E", "A", "actor", MenuServiceTest.input("午餐"), "create").configNo();
+            var dish = new MenuItemInput(null, "G1", 0, true, "EXPLICIT", List.of("S1"), "INHERIT", List.of(),
+                    List.of(new MenuSkuRecipeInput("S1", "RECIPE")));
+            when(recipes.exists(any())).thenReturn(true);
+            MenuServiceTest.code(() -> s.replaceComposition("E", "A", id, "actor", req(0, null, dish), "off"),
+                    ErrorCode.BAD_REQUEST);
+            when(recipes.exists(any())).thenReturn(false);
+            assertThat(s.replaceComposition("E", "A", id, "actor", req(0, null, dish), "on").menu().version())
+                    .isEqualTo(1);
         });
     }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -23,10 +24,10 @@ import ai.neargo.shop.food.dto.QueueContracts.IssueReq;
 import ai.neargo.shop.food.dto.QueueContracts.SeatQueueReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbQueueTicket;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.QueueTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.QueueSeatingPolicy;
@@ -115,7 +116,7 @@ class DiningQueueContractTest {
         f.row.setStatus("SEATING"); f.row.setSeatActorNo("A");
         f.row.setSeatRequest(f.json.writeValueAsString(check("T")));
         f.row.setSeatRequestHash(FoodCommandFingerprint.hash(f.row.getSeatRequest()));
-        var original=new FnbActionLog(); original.setObjectNo("CHECK"); original.setOperatorNo("A");
+        var original=new FnbOperationReceipt(); original.setObjectNo("CHECK"); original.setOperatorNo("A");
         when(f.actions.selectList(any())).thenReturn(List.of(original));
         when(f.checks.getCheck("E","S","CHECK")).thenReturn(new CheckDetailVO(f.check(),List.of(),List.of()));
         assertThat(f.service.recoverSeating("E","S","RECOVERY_ACTOR","Q").checkNo()).isEqualTo("CHECK");
@@ -159,28 +160,25 @@ class DiningQueueContractTest {
                 "EXCLUSIVE",List.of(),null);
         assertThatThrownBy(() -> QueueSeatingPolicy.normalize(req,2)).isInstanceOf(BizException.class);
     }
-    /**
-     * 排队的审计行同时是重放回执（{@code actionReceipt}），它在主库、排队在行业库（M4）：
-     * 行业事务提交后才写；行业提交失败时不能留下「已叫号」的回执。
-     */
-    @Test void queueAuditIsWrittenOnlyAfterTheQueueTransactionCommits() {
+    /** 防重记录与排队同在行业库：在同一个事务里写，写不进去这次叫号就不算。 */
+    @Test void queueReceiptIsWrittenInsideTheQueueTransaction() {
         var f=new Fixture(); f.row.setStatus("WAITING");
-        f.tx.failCommit=true;
-        assertThatThrownBy(() -> f.service.callNext("E","S","A",DATE,"CALL_KEY"))
-                .isInstanceOf(org.springframework.transaction.TransactionSystemException.class);
-        verify(f.actions,never()).insert(any(FnbActionLog.class));
-        f.tx.failCommit=false; f.row.setStatus("WAITING");
+        doThrow(new IllegalStateException("receipt")).when(f.actions).insert(any(FnbOperationReceipt.class));
+        assertThatThrownBy(() -> f.service.callNext("E","S","A",DATE,"CALL_KEY")).hasMessage("receipt");
+        assertThat(f.tx.commits).isZero();
+        f.row.setStatus("WAITING");
         doAnswer(call -> {
-            assertThat(f.tx.commits).as("行业事务已提交").isOne();
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            assertThat(f.tx.commits).isZero();
             return 1;
-        }).when(f.actions).insert(any(FnbActionLog.class));
+        }).when(f.actions).insert(any(FnbOperationReceipt.class));
         assertThat(f.service.callNext("E","S","A",DATE,"CALL_KEY").status()).isEqualTo("CALLED");
-        verify(f.actions,times(1)).insert(any(FnbActionLog.class));
+        assertThat(f.tx.commits).isOne();
     }
     private static class Fixture {
         final QueueTicketMapper tickets=mock(QueueTicketMapper.class);
         final StorePolicyMapper policyRows=mock(StorePolicyMapper.class);
-        final ActionLogMapper actions=mock(ActionLogMapper.class);
+        final OperationReceiptMapper actions=mock(OperationReceiptMapper.class);
         final StoreOperationService policies=mock(StoreOperationService.class);
         final CheckService checks=mock(CheckService.class);
         final StoreCardQueryPort stores=mock(StoreCardQueryPort.class);
@@ -209,9 +207,7 @@ class DiningQueueContractTest {
     private static class Transactions extends AbstractPlatformTransactionManager {
         @Override protected Object doGetTransaction() { return new Object(); }
         @Override protected void doBegin(Object transaction,TransactionDefinition definition) { }
-        boolean failCommit;
         @Override protected void doCommit(DefaultTransactionStatus status) {
-            if (failCommit) throw new org.springframework.transaction.TransactionSystemException("industry commit failed");
             commits++;
         }
         int commits;

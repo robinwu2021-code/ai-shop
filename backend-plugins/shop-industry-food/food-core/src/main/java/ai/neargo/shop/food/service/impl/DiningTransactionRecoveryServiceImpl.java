@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -20,6 +21,7 @@ import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
+import ai.neargo.shop.food.service.OrderExceptionService;
 
 import ai.neargo.shop.food.service.support.OrderRecoveryLease;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -52,10 +54,10 @@ import java.util.function.Supplier;
  */
 public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRecoveryService {
     private static final Logger LOG = LoggerFactory.getLogger(DiningTransactionRecoveryServiceImpl.class);
-    private static final List<String> ORDER_PENDING =
+    static final List<String> ORDER_PENDING =
             List.of("PREPARED", "PLACING", "UNKNOWN", FnbReturn.CANCEL_PENDING);
-    private static final List<String> CHECKOUT_PENDING = List.of("FROZEN", "COLLECTING", "SETTLED");
-    private static final LocalDateTime FINISHED = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
+    static final List<String> CHECKOUT_PENDING = List.of("FROZEN", "COLLECTING", "SETTLED");
+    static final LocalDateTime FINISHED = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
     private final OrderBatchMapper batches;
     private final SettlementMapper settlements;
     private final ReturnMapper returns;
@@ -66,6 +68,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     private final TransactionTemplate write;
     private final OrderRecoveryLease orderLease;
 
+    /** 单库：订单表与本模块的表同一个事务管理器。 */
     public DiningTransactionRecoveryServiceImpl(
             OrderBatchMapper batches,
             SettlementMapper settlements,
@@ -75,6 +78,20 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             DiningReturnService afterSales,
             Clock clock,
             PlatformTransactionManager manager) {
+        this(batches, settlements, returns, orders, checkout, afterSales, clock, manager, manager);
+    }
+
+    /** @param orderManager 批次、预点单所在库（行业库）的事务管理器；{@code manager} 是本模块表所在库（交易库）的 */
+    public DiningTransactionRecoveryServiceImpl(
+            OrderBatchMapper batches,
+            SettlementMapper settlements,
+            ReturnMapper returns,
+            DiningOrderService orders,
+            DiningCheckoutService checkout,
+            DiningReturnService afterSales,
+            Clock clock,
+            PlatformTransactionManager manager,
+            PlatformTransactionManager orderManager) {
         this.batches = batches;
         this.settlements = settlements;
         this.returns = returns;
@@ -83,8 +100,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         this.afterSales = afterSales;
         this.clock = clock;
         write = new TransactionTemplate(manager);
-        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
-        orderLease = new OrderRecoveryLease(batches, manager);
+        orderLease = new OrderRecoveryLease(batches, orderManager);
     }
 
     private enum Kind {
@@ -136,6 +152,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         settleCarts();
         settleQuotas();
         dispatchMissingTickets(now);
+        orderExceptions();
         // Complete counts source projections, never full-batch refund or kitchen completion.
         return new Report(claimed, complete, pending, failed);
     }
@@ -171,12 +188,48 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                         group.getValue().stream().map(FnbOrderBatch::getBatchNo).toList());
                 for (var batch : group.getValue()) {
                     if (!missing.contains(batch.getBatchNo())) continue;
-                    kitchen.accepted(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(),
-                            "RECOVER:" + batch.getBatchNo());
+                    dispatch(batch);
                 }
             }
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD kitchen ticket recovery skipped: {}", unavailable.toString());
+        }
+    }
+
+    /** 一批建不出来不挡别的；一小时还没建成就记成异常给店员看。 */
+    private void dispatch(FnbOrderBatch batch) {
+        try {
+            kitchen.accepted(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(),
+                    "RECOVER:" + batch.getBatchNo());
+        } catch (RuntimeException later) {
+            LOG.warn("FOOD kitchen ticket not created: {} {}", batch.getBatchNo(), later.toString());
+        }
+    }
+
+    private OrderExceptionService exceptions;
+
+    /** 装上后，每轮恢复顺带把受理超过一小时还没进厨房的批次记成异常，提醒店员处理；还分不清的直接退款再认一次。 */
+    public DiningTransactionRecoveryServiceImpl withOrderExceptions(OrderExceptionService exceptions) {
+        this.exceptions = exceptions;
+        return this;
+    }
+
+    private void orderExceptions() {
+        if (exceptions == null) return;
+        try {
+            exceptions.recordOverdue(50);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD overdue batch scan skipped: {}", unavailable.toString());
+        }
+        try {
+            exceptions.reopenWithdrawn(200);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD exception reopening skipped: {}", unavailable.toString());
+        }
+        try {
+            exceptions.recheckRefunds(50);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD refund recheck skipped: {}", unavailable.toString());
         }
     }
 
@@ -199,11 +252,12 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     /**
      * 先付待付批次收尾，堂食与自提（TDD-餐饮先付堂食 第 3a、5 步）：绑定后超过五分钟还待付的批次，逐个读零售一次——
      * 已关单的先取消结帐单（结帐模块），再作废批次、放限量、解锁车（下单模块）；已付的（店员当面收、顾客扫店员出的码，
-     * 没有结帐单走受理）由结帐模块受理、关车；自提付清的仍走结帐单，这里不管。一个没做成不挡后面的，下一轮重来。
+     * 没有结帐单走受理）由结帐模块受理、关车；顾客自提线上付清的仍走结帐单，由结帐模块分辨。一个没做成不挡后面的，下一轮重来。
      */
     private void reconcilePrepaid(LocalDateTime now) {
         try {
-            for (var batch : sql(() -> batches.unpaidPrepaid(now.minus(CART_SUBMISSION_TIMEOUT), 50)))
+            for (var batch : sql(() -> batches.unpaidPrepaid(
+                    RowTimes.local(clock.instant().minus(CART_SUBMISSION_TIMEOUT)), 50)))
                 reconcile(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "EXPIRED");
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD prepaid reconcile skipped: {}", unavailable.toString());
@@ -242,8 +296,8 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             var retail = orders.unpaidPrepay(entity, store, batchNo);
             if (retail == null) return false;
             if (retail.paid()) {
-                checkout.acceptPaidPrepay(entity, store, batchNo, retail.paymentRootNo(), retail.storeOrderNo());
-                return true;
+                return checkout.acceptPaidPrepay(entity, store, batchNo, retail.paymentRootNo(),
+                        retail.storeOrderNo());
             }
             if (!retail.closed()) return false;
             checkout.cancelClosedUnpaid(entity, store, retail.paymentRootNo());
@@ -513,9 +567,9 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     private boolean recover(Candidate row) {
         return switch (row.kind()) {
             case ORDER -> {
-                var result = orders.recoverOriginal(row.entity(), row.store(), row.number());
-                yield result != null
-                        && List.of("BOUND", "ACCEPTED", "CANCELLED").contains(result.status());
+                String status = FoodStuckOrderServiceImpl.recoverOrder(
+                        orders, row.entity(), row.store(), row.number());
+                yield status != null && List.of("BOUND", "ACCEPTED", "CANCELLED", "FAILED").contains(status);
             }
             case CHECKOUT -> {
                 var result = checkout.recoverOriginal(row.entity(), row.store(), row.number());

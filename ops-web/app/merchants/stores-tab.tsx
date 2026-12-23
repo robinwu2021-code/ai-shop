@@ -31,6 +31,8 @@ import { IdCell } from "@/components/ui/misc";
 import { PagedTable } from "@/components/ui/paged-table";
 import { Toolbar } from "@/components/ui/toolbar";
 import type { MerchantsCopy as Copy } from "./copy";
+import { FOOD_CAPABILITY_COPY } from "./food-capability-copy";
+import { FoodCapabilityDrawer } from "./food-capability-drawer";
 import { STORE_REVIEW_COPY } from "./operational-review-copy";
 import {
   StoreCloseBlockedDrawer, StoreDetailDrawer, StoreOrdersDrawer, StoreReachDrawer, StoreReviewDrawer, StoreStateBadge, StoreStatsDrawer,
@@ -43,13 +45,14 @@ const MODE_OPTIONS = (c: Copy) => [
 
 /** 同一时刻只开一个抽屉 */
 type DrawerState =
-  | { mode: "view" | "stats" | "orders" | "review" | "reach"; store: StoreGovern }
+  | { mode: "view" | "stats" | "orders" | "review" | "reach" | "food"; store: StoreGovern }
   | { mode: "blocked"; store: StoreGovern; blockers: StoreCloseBlocker[] };
 
 export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (store: StoreGovern) => ReactNode }) {
   const qc = useQueryClient();
   const allow = useCan();
   const review = useCopy(STORE_REVIEW_COPY);
+  const food = useCopy(FOOD_CAPABILITY_COPY);
   const modeOptions = MODE_OPTIONS(c);
 
   const [keyword, setKeyword] = useState("");
@@ -73,6 +76,7 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
   const closeDrawer = () => setDrawer(null);
 
   const canBan = allow("merchant:merchant:ban");
+  const canReadFood = allow("system:industry:read");
 
   const q = {
     keyword, businessMode, merchantNo, page, size, communityNo: communityNo || undefined, chainNo: chainNo || undefined,
@@ -186,6 +190,7 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
               { label: c.stTabOrders, onSelect: () => setDrawer({ mode: "orders", store: s }) },
               { label: review.title, onSelect: () => setDrawer({ mode: "review", store: s }) },
               { label: c.stSecReach, onSelect: () => setDrawer({ mode: "reach", store: s }) },
+              canReadFood && { label: food.title, onSelect: () => setDrawer({ mode: "food", store: s }) },
               canAct && st.offline && { label: c.stBtnRestore, onSelect: () => askRestore(s) },
               canAct && st.businessState === "PAUSED" && { label: c.stBtnResume, onSelect: () => askPauseOrResume(s) },
               canAct && st.businessState !== "PAUSED" && { label: c.stBtnPause, danger: true, onSelect: () => askPauseOrResume(s) },
@@ -268,6 +273,7 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
       {drawer?.mode === "orders" && <StoreOrdersDrawer c={c} store={drawer.store} onClose={closeDrawer} />}
       {drawer?.mode === "review" && <StoreReviewDrawer store={drawer.store} onClose={closeDrawer} />}
       {drawer?.mode === "reach" && <StoreReachDrawer c={c} store={drawer.store} onClose={closeDrawer} />}
+      {drawer?.mode === "food" && <FoodCapabilityDrawer store={drawer.store} onClose={closeDrawer} />}
       {drawer?.mode === "blocked" && <StoreCloseBlockedDrawer c={c} store={drawer.store} blockers={drawer.blockers} onClose={closeDrawer} />}
       {dialog}
     </>

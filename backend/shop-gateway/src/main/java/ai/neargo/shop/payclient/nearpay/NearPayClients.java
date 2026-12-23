@@ -5,6 +5,7 @@ import ai.neargo.shop.pay.client.PayBizV2InternalApi;
 import ai.neargo.shop.pay.client.PayCatalogInternalApi;
 import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayOpsInternalApi;
+import ai.neargo.shop.pay.client.PaySettleInternalApi;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
 import ai.neargo.shop.pay.client.PaymentInternalApi;
 import ai.neargo.shop.payclient.PayCallerHeaders;
@@ -68,6 +69,12 @@ public class NearPayClients {
     @Bean
     public PayOpsInternalApi payOpsInternalApi(InternalHttp http) {
         return http.client(ServiceName.PAY, PayOpsInternalApi.class, READ_TIMEOUT);
+    }
+
+    /** 销户前查未结事实 */
+    @Bean
+    public PaySettleInternalApi paySettleInternalApi(InternalHttp http) {
+        return http.client(ServiceName.PAY, PaySettleInternalApi.class, READ_TIMEOUT);
     }
 
     /** 调用方头由方法参数逐次显式给（按 MALL / FOOD 取凭据），见 {@code RemotePaymentPort} */

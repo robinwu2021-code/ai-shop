@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -12,15 +13,28 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
+import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
+import ai.neargo.shop.food.service.impl.DiningPickupVerificationServiceImpl;
+import ai.neargo.shop.food.service.KitchenTaskService;
+import ai.neargo.shop.food.dto.KitchenContracts.EventVO;
+import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
+import ai.neargo.shop.food.dto.DiningPickupContracts.VerifyPickupReq;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.TableBillVO;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
@@ -31,10 +45,16 @@ import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
-import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.impl.DiningTenderServiceImpl;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.food.CheckChanged;
+import ai.neargo.shop.food.port.IndustryBatchCollectionPortImpl;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Batch;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Share;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Status;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Discount;
@@ -55,6 +75,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mybatis.spring.SqlSessionTemplate;
@@ -67,7 +88,7 @@ import tools.jackson.databind.ObjectMapper;
 class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     private record Context(DiningPostpayCheckout service, IndustryStoreOrderPort storeOrders, Fixture f,
             SettlementMapper settlements, Map<String, String> orderStatus, AtomicBoolean failCreate, OfflineTableBillPortImpl offline,
-            CheckMapper checks, SqlSessionTemplate sql) { }
+            CheckMapper checks, SqlSessionTemplate sql, IndustryOrderPort roots) { }
 
     private void run(Consumer<Context> test) {
         runner().run(context -> {
@@ -76,32 +97,37 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),"
                     + "version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
             f.sql().execute("CREATE TABLE fnb_order_batch (" + common + "batch_no VARCHAR(32),store_no VARCHAR(32),check_no VARCHAR(32),"
-                    + "request_key VARCHAR(64),request_hash VARCHAR(64),source VARCHAR(32),buyer_no VARCHAR(32),party_no VARCHAR(32),operator_no VARCHAR(32),"
+                    + "table_no VARCHAR(32),request_key VARCHAR(64),request_hash VARCHAR(64),source VARCHAR(32),buyer_no VARCHAR(32),party_no VARCHAR(32),operator_no VARCHAR(32),"
                     + "status VARCHAR(24),frozen_request TEXT,accepted_at DATETIME(3),cart_no VARCHAR(32),cart_version BIGINT,quote_ref VARCHAR(32),"
                     + "quote_hash VARCHAR(64),business_date DATE,policy_no VARCHAR(32),fulfillment VARCHAR(32),pay_mode VARCHAR(16),"
-                    + "scheduled_at DATETIME(3),actor_realm VARCHAR(32),payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3))");
+                    + "scheduled_at DATETIME(3),actor_realm VARCHAR(32),payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3),"
+                    + "stock_status VARCHAR(16),stock_change_no BIGINT DEFAULT 0,stock_next_at DATETIME(3))");
             f.sql().execute("CREATE TABLE fnb_core_order_binding (" + common + "binding_no VARCHAR(32),batch_no VARCHAR(32),payment_root_no VARCHAR(32),"
                     + "store_order_no VARCHAR(32) UNIQUE,status VARCHAR(24))");
             f.sql().execute("CREATE TABLE fnb_order_line (" + common + "food_line_no VARCHAR(32),batch_no VARCHAR(32),goods_no VARCHAR(32),"
                     + "sku_no VARCHAR(32),qty DECIMAL(12,3),seat_no VARCHAR(32),course_no VARCHAR(32),selection_version BIGINT,"
-                    + "display_snapshot TEXT,source_line_ref VARCHAR(64),config_revision_nos TEXT,unit VARCHAR(16))");
+                    + "unit_amount BIGINT,receivable_amount BIGINT,currency CHAR(3),display_snapshot TEXT,source_line_ref VARCHAR(64),config_revision_nos TEXT,unit VARCHAR(16))");
             f.sql().execute("CREATE TABLE fnb_check (" + common + "check_no VARCHAR(32),store_no VARCHAR(32),business_date DATE,"
                     + "policy_no VARCHAR(32),party_size INT,pay_mode VARCHAR(16),status VARCHAR(24),opened_at DATETIME(3),"
-                    + "closed_at DATETIME(3),service_employee_no VARCHAR(32),service_state VARCHAR(24))");
+                    + "closed_at DATETIME(3),service_employee_no VARCHAR(32),service_state VARCHAR(24),current_settlement_no VARCHAR(64))");
+            f.sql().execute("CREATE TABLE fnb_check_batch_membership (" + common + "check_no VARCHAR(32),batch_no VARCHAR(32),"
+                    + "detached_at DATETIME(3))");
+            f.sql().execute("CREATE TABLE fnb_check_line_membership (" + common + "store_no VARCHAR(32) DEFAULT 'A',check_no VARCHAR(32),batch_no VARCHAR(32),"
+                    + "active_line_no VARCHAR(32))");
             f.sql().execute("CREATE TABLE fnb_settlement (" + common + "settlement_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),currency CHAR(3),"
-                    + "status VARCHAR(24),scope_hash CHAR(64) NOT NULL,quote_ref VARCHAR(64) NOT NULL,due_minor BIGINT NOT NULL,"
+                    + "status VARCHAR(24),scope_hash CHAR(64) NOT NULL,quote_ref VARCHAR(64) NOT NULL,due_amount BIGINT NOT NULL,"
                     + "core_cashier_ref VARCHAR(64),expires_at DATETIME(3) NOT NULL,request_key VARCHAR(64),request_hash CHAR(64),"
                     + "request_snapshot TEXT,buyer_no VARCHAR(32),next_recovery_at DATETIME(3),UNIQUE(entity_no,store_no,request_key))");
             f.sql().execute("CREATE TABLE fnb_settlement_item (" + common + "scope_no VARCHAR(32) UNIQUE,settlement_no VARCHAR(32),"
                     + "check_no VARCHAR(32),payment_root_no VARCHAR(32) NOT NULL,store_order_no VARCHAR(32) NOT NULL,"
-                    + "allocation_ref VARCHAR(64),due_minor BIGINT NOT NULL,core_version VARCHAR(64) NOT NULL,scope_key VARCHAR(128) NOT NULL,"
+                    + "allocation_ref VARCHAR(64),due_amount BIGINT NOT NULL,core_version VARCHAR(64) NOT NULL,scope_key VARCHAR(128) NOT NULL,"
                     + "UNIQUE(settlement_no,scope_key))");
             f.sql().execute("CREATE TABLE fnb_table (" + common + "table_no VARCHAR(32),store_no VARCHAR(32),area_no VARCHAR(32),"
                     + "code VARCHAR(32),name VARCHAR(64),capacity INT,sort_no INT,resource_no VARCHAR(32),status VARCHAR(16),"
                     + "turnover_state VARCHAR(10),UNIQUE(store_no,code))");
             f.sql().execute("CREATE TABLE fnb_table_occupancy (" + common + "occupancy_no VARCHAR(32),table_no VARCHAR(32),"
                     + "check_no VARCHAR(32),seats INT,started_at DATETIME(3),ended_at DATETIME(3),resource_claim_no VARCHAR(32),"
-                    + "sharing_mode VARCHAR(16))");
+                    + "sharing_mode VARCHAR(16),source_kind VARCHAR(16),source_no VARCHAR(32),end_reason VARCHAR(24))");
             f.sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code,status) VALUES('E','T1','A','5','ACTIVE')");
             occupy(f, "T1", "C1", SEATED);
             f.sql().update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C1','A','OPEN','POSTPAY')");
@@ -121,7 +147,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                 if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
 
             var roots = mock(IndustryOrderPort.class);
-            when(roots.getForStore(any(), eq("STAFF"), anyString())).thenAnswer(invocation -> {
+            when(roots.getForStore(any(), anyString(), anyString())).thenAnswer(invocation -> {
                 String order = invocation.getArgument(2);
                 return switch (order) {
                     case "O1" -> result("O1", "S1", "WAIT_PAY", 3000L, null,
@@ -141,6 +167,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                 IndustryStoreOrderPort.CreateCommand c = invocation.getArgument(0);
                 created.set(c);
                 long total = c.lines().stream().mapToLong(IndustryStoreOrderPort.Line::amountMinor).sum() - c.discountMinor();
+                // 带优惠的单，零售按试算时说好的应收建
+                if (c.benefit() != null && c.benefit().expectedTotalMinor() != null)
+                    total = c.benefit().expectedTotalMinor();
                 String no = "SO-" + c.clientOrderNo();
                 orderStatus.putIfAbsent(no, "AWAITING_PAYMENT");
                 return new IndustryStoreOrderPort.View(no, c.clientOrderNo(), orderStatus.get(no), c.currency(), total, 0);
@@ -157,7 +186,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     () -> storeOrders, new ObjectMapper(), Clock.systemUTC(), context.getBean(PlatformTransactionManager.class));
             test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate,
                     new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service),
-                    sql.getMapper(CheckMapper.class), sql));
+                    sql.getMapper(CheckMapper.class), sql, roots));
         });
     }
 
@@ -229,9 +258,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     .containsExactly("B1:SKU1:2:2000", "B1:SKU2:1:1000", "B2:SKU3:1:1800");
             assertThat(sent.discountMinor()).isEqualTo(300);
 
-            var items = c.f().sql().queryForList("SELECT payment_root_no,store_order_no,due_minor,scope_key FROM fnb_settlement_item "
+            var items = c.f().sql().queryForList("SELECT payment_root_no,store_order_no,due_amount,scope_key FROM fnb_settlement_item "
                     + "WHERE settlement_no=? ORDER BY id", view.settlementNo());
-            assertThat(items).extracting(r -> r.get("PAYMENT_ROOT_NO") + ":" + r.get("STORE_ORDER_NO") + ":" + r.get("DUE_MINOR") + ":" + r.get("SCOPE_KEY"))
+            assertThat(items).extracting(r -> r.get("PAYMENT_ROOT_NO") + ":" + r.get("STORE_ORDER_NO") + ":" + r.get("DUE_AMOUNT") + ":" + r.get("SCOPE_KEY"))
                     .containsExactly("O1:" + view.storeOrderNo() + ":3000:CHECK:C1:B1", "O2:" + view.storeOrderNo() + ":1500:CHECK:C1:B2");
             assertThat(row(c, view.settlementNo()).getCoreCashierRef()).isEqualTo(view.storeOrderNo());
 
@@ -658,6 +687,706 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(second.settlementNo()).isNotEqualTo(first.settlementNo());
             assertThat(second.dueMinor()).isEqualTo(3500);
             verify(c.storeOrders(), times(2)).quote(any());
+        });
+    }
+
+    private static List<?> unavailable(Runnable action) {
+        try { action.run(); } catch (BizDetailedException e) {
+            assertThat(e.errorCode()).isEqualTo(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
+            return (List<?>) e.details().get("unavailableActivityNos");
+        }
+        throw new AssertionError("expected BizDetailedException");
+    }
+
+    /** 改单重结：原单占的是活动最后一份名额，取消后活动也不恢复。店员看得到是哪个活动，去掉它再结，收款前就有新金额 */
+    @Test void checkingOutAgainAfterTheActivityEndedNamesItAndWorksWithoutIt() {
+        run(c -> {
+            quoted(c, 4000, ACTIVITY);
+            var both = new DiningCheckoutBenefit("M1", null, List.of("A1", "A2"), null);
+            var first = c.service().checkout("E", "A", "STAFF", "C1", "k1", both);
+            c.orderStatus().put(first.storeOrderNo(), "CANCELLED");
+            c.service().recover(row(c, first.settlementNo()));
+            // A1 已结束，A2 还能用
+            var left = new Discount(Discount.ACTIVITY, "A2", "折扣", 200);
+            when(c.storeOrders().quote(any())).thenAnswer(call -> {
+                IndustryStoreOrderPort.CreateCommand command = call.getArgument(0);
+                if (command.benefit().activityNos().contains("A1"))
+                    throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
+                return new IndustryStoreOrderPort.Quote(4500, 4300, List.of(left));
+            });
+            assertThat(unavailable(() -> c.service().checkout("E", "A", "STAFF", "C1", "k2", both)))
+                    .isEqualTo(List.of("A1"));
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            var second = c.service().checkout("E", "A", "STAFF", "C1", "k3",
+                    new DiningCheckoutBenefit("M1", null, List.of("A2"), null));
+            assertThat(second.status()).isEqualTo("COLLECTING");
+            assertThat(second.dueMinor()).isEqualTo(4300);
+            assertThat(second.discounts()).containsExactly(left);
+        });
+    }
+
+    /** 试算时还在，建单时名额被抢完：一样说得出是哪个；几个活动只是不能一起用时，不乱指 */
+    @Test void aQuotaLostWhileCreatingIsNamedButAClashIsNot() {
+        run(c -> {
+            quoted(c, 4000, ACTIVITY);
+            doThrow(BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE)).when(c.storeOrders()).create(any());
+            assertThat(unavailable(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1",
+                    new DiningCheckoutBenefit("M1", null, List.of("A1"), null)))).isEqualTo(List.of("A1"));
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            when(c.storeOrders().quote(any())).thenAnswer(call -> {
+                IndustryStoreOrderPort.CreateCommand command = call.getArgument(0);
+                if (command.benefit().activityNos().size() > 1)
+                    throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
+                return new IndustryStoreOrderPort.Quote(4500, 4300, List.of());
+            });
+            assertThatThrownBy(() -> c.service().checkout("E", "A", "STAFF", "C1", "k2",
+                    new DiningCheckoutBenefit("M1", null, List.of("A1", "A2"), null)))
+                    .isInstanceOf(BizException.class).isNotInstanceOf(BizDetailedException.class);
+        });
+    }
+
+    // ------------------------------------------------------------------ 整桌帐单（TDD-餐饮整桌帐单）
+
+    private static TableBillVO bill(Context c) {
+        return c.service().bill("E", "A", "C1", goods -> Map.of());
+    }
+
+    /** 和店员结帐同一个数；收款前是预估，开始收款后以门店订单为准；看帐单不留下任何东西 */
+    @Test void theCustomerBillMatchesCheckoutAndLeavesNothingBehind() {
+        run(c -> {
+            batch(c.f(), "B4", "C1", "PLACING", "O4", "S4");
+            var open = bill(c);
+            assertThat(open.status()).isEqualTo("OPEN");
+            assertThat(open.estimated()).isTrue();
+            assertThat(open.pendingBatches()).isEqualTo(1);
+            // B3 已单独付清不列；全退的 L4 列出、金额 0
+            assertThat(open.batches()).extracting(TableBillVO.BatchVO::batchNo).containsExactly("B1", "B2");
+            assertThat(open.batches().get(1).lines()).extracting(l -> l.lineNo() + ":" + l.amountMinor())
+                    .containsExactly("FL3:1800", "FL4:0");
+            assertThat(List.of(open.goodsMinor(), open.discountMinor(), open.feeMinor(), open.payableMinor(),
+                    open.paidMinor(), open.dueMinor())).containsExactly(4800L, 300L, 0L, 4500L, 0L, 4500L);
+            assertThat(c.settlements().selectCount(null)).isZero();
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            verify(c.storeOrders(), never()).create(any());
+            verify(c.storeOrders(), never()).quote(any());
+
+            c.f().sql().update("DELETE FROM fnb_order_batch WHERE batch_no='B4'");
+            quoted(c, 4000, ACTIVITY);
+            var checkout = c.service().checkout("E", "A", "STAFF", "C1", "k1",
+                    new DiningCheckoutBenefit("M1", null, List.of("A1"), null));
+            assertThat(open.payableMinor()).isEqualTo(4500);
+            doReturn(new IndustryStoreOrderPort.View(checkout.storeOrderNo(), checkout.settlementNo(),
+                    "AWAITING_PAYMENT", "CNY", 4000, 1000)).when(c.storeOrders()).get("E", "A", checkout.storeOrderNo());
+            var collecting = bill(c);
+            assertThat(collecting.status()).isEqualTo("COLLECTING");
+            assertThat(collecting.estimated()).isFalse();
+            assertThat(List.of(collecting.discountMinor(), collecting.payableMinor(), collecting.paidMinor(),
+                    collecting.dueMinor())).containsExactly(800L, checkout.dueMinor(), 1000L, 3000L);
+        });
+    }
+
+    // ------------------------------------------------------------------ 拆菜、移批（TDD-餐饮拆菜移批后的结帐）
+
+    private static void secondCheck(Context c) {
+        c.f().sql().update("DELETE FROM fnb_order_batch WHERE batch_no='B9'");
+        c.f().sql().update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C2','A','OPEN','POSTPAY')");
+    }
+
+    private static void moveLine(Context c, String batch, String line, String check) {
+        c.f().sql().update("INSERT INTO fnb_check_line_membership(entity_no,batch_no,active_line_no,check_no) VALUES('E',?,?,?)",
+                batch, line, check);
+    }
+
+    private static void returnTables(Context c) {
+        var sql = c.sql();
+        for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class, OrderComponentMapper.class))
+            if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+        for (var type : List.of(FnbReturn.class, FnbReturnItem.class, FnbOrderComponent.class)) create(c.f(), type);
+        c.service().withReturns(sql.getMapper(OrderComponentMapper.class), sql.getMapper(ReturnMapper.class),
+                sql.getMapper(ReturnItemMapper.class));
+    }
+
+    /** 两桌的顾客帐单、店员待收、结帐金额逐桌相同，合计等于两批的应收；一批在两桌各记一条明细。 */
+    private static void bothTables(Context c, long first, long second) {
+        var tender = new DiningTenderServiceImpl(c.service());
+        long total = 0;
+        for (var check : Map.of("C1", first, "C2", second).entrySet()) {
+            String no = check.getKey();
+            assertThat(c.service().bill("E", "A", no, goods -> Map.of()).payableMinor()).as(no).isEqualTo(check.getValue());
+            assertThat(tender.staffTender("E", "A", "STAFF", no).dueMinor()).as(no).isEqualTo(check.getValue());
+            var view = c.service().checkout("E", "A", "STAFF", no, "split-" + no);
+            assertThat(view.dueMinor()).as(no).isEqualTo(check.getValue());
+            assertThat(c.f().sql().queryForObject("SELECT SUM(due_amount) FROM fnb_settlement_item WHERE settlement_no=?"
+                    + " AND check_no=?", Long.class, view.settlementNo(), no)).isEqualTo(check.getValue());
+            total += view.dueMinor();
+        }
+        assertThat(total).isEqualTo(4500);
+    }
+
+    @Test void aMovedBatchIsBilledOnlyAtItsNewTable() {
+        run(c -> {
+            secondCheck(c);
+            // 移过去又移走的旧归属不算
+            c.f().sql().update("INSERT INTO fnb_check_batch_membership(entity_no,batch_no,check_no,detached_at) "
+                    + "VALUES('E','B1','C7',CURRENT_TIMESTAMP(3)),('E','B1','C2',NULL)");
+            assertThat(c.service().bill("E", "A", "C1", goods -> Map.of()).batches())
+                    .extracting(TableBillVO.BatchVO::batchNo).containsExactly("B2");
+            bothTables(c, 1500, 3000);
+        });
+    }
+
+    @Test void aSplitBatchIsBilledDishByDish() {
+        run(c -> {
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            assertThat(c.service().bill("E", "A", "C2", goods -> Map.of()).batches().getFirst().lines())
+                    .extracting(TableBillVO.LineVO::lineNo).containsExactly("FL2");
+            bothTables(c, 3500, 1000);
+            assertThat(c.f().sql().queryForList("SELECT scope_key FROM fnb_settlement_item WHERE scope_key LIKE '%:B1' "
+                    + "ORDER BY scope_key", String.class)).containsExactly("CHECK:C1:B1", "CHECK:C2:B1");
+        });
+    }
+
+    /** 批次级的费用或优惠除不尽时，两桌加起来也一分不差；整批退光只剩费用时只有一桌收。 */
+    @Test void batchLevelDifferencesAreSharedWithoutLosingACent() {
+        record Case(long receivable, long first, long second) { }
+        // L1 2000、L2 1000：差额 -100 → 截尾后 L1 -66、L2 -34；差额 +100 → 66、34
+        for (var example : List.of(new Case(2900, 1934, 966), new Case(3100, 2066, 1034))) run(c -> {
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            doReturn(result("O1", "S1", "WAIT_PAY", example.receivable(), null,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a").dueMinor()).isEqualTo(1500 + example.first());
+            assertThat(c.service().checkout("E", "A", "STAFF", "C2", "b").dueMinor()).isEqualTo(example.second());
+        });
+        run(c -> {
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            doReturn(result("O1", "S1", "WAIT_PAY", 3000, 100L,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000)),
+                    List.of(allocation("L1", 0, 0), allocation("L2", 0, 0))))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            assertThat(c.service().bill("E", "A", "C1", goods -> Map.of()).payableMinor()).isEqualTo(1600);
+            assertThat(c.service().bill("E", "A", "C2", goods -> Map.of()).payableMinor()).isZero();
+        });
+    }
+
+    /** 台币收不了角分：拆到两桌的费用按整元分，合计仍等于应收；整桌带零头时减掉零头，各处看到的是同一个数 */
+    @Test void taiwanBillsLandOnWholeDollars() {
+        run(c -> {
+            c.service().withCashStep(currency -> 100);
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            doReturn(result("O1", "S1", "WAIT_PAY", 3100, null,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            doReturn(result("O2", "S2", "WAIT_PAY", 1500, null, List.of(allocation("L3", 1, 1500)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O2"));
+            bothDue(c, 3500, 1100);
+        });
+        run(c -> {
+            c.service().withCashStep(currency -> 100);
+            doReturn(result("O2", "S2", "WAIT_PAY", 1550, null, List.of(allocation("L3", 1, 1500)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O2"));
+            assertThat(new DiningTenderServiceImpl(c.service()).staffTender("E", "A", "STAFF", "C1").dueMinor())
+                    .isEqualTo(4500);
+            var bill = c.service().bill("E", "A", "C1", goods -> Map.of());
+            assertThat(bill.payableMinor()).isEqualTo(4500);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a").dueMinor()).isEqualTo(4500);
+        });
+    }
+
+    private static void bothDue(Context c, long first, long second) {
+        for (var check : Map.of("C1", first, "C2", second).entrySet()) {
+            assertThat(c.service().bill("E", "A", check.getKey(), goods -> Map.of()).payableMinor())
+                    .isEqualTo(check.getValue());
+            assertThat(c.service().checkout("E", "A", "STAFF", check.getKey(), "k" + check.getKey()).dueMinor())
+                    .isEqualTo(check.getValue());
+        }
+    }
+
+    /** 一桌付清后另一桌又退了菜：剩下多少收多少，两桌合计仍等于这批的应收 */
+    @Test void theSecondTablePaysWhatIsLeftAfterTheFirstPaid() {
+        run(c -> {
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            var ordered = List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000));
+            doReturn(result("O1", "S1", "WAIT_PAY", 3100, null, ordered, null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            var first = c.service().checkout("E", "A", "STAFF", "C1", "a");
+            assertThat(first.dueMinor()).isEqualTo(1500 + 2066);
+            c.f().sql().update("UPDATE fnb_settlement SET status='SETTLED' WHERE settlement_no=?", first.settlementNo());
+            doReturn(result("O1", "S1", "WAIT_PAY", 3100, 2600L, ordered,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 500))))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            assertThat(c.service().bill("E", "A", "C2", goods -> Map.of()).payableMinor()).isEqualTo(2600 - 2066);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C2", "b").dueMinor()).isEqualTo(2600 - 2066);
+        });
+    }
+
+    /** 退菜没批完只挡那道菜所在的桌；说不清退哪道的两桌都挡。 */
+    @Test void aPendingReturnBlocksOnlyTheTableHoldingThatDish() {
+        run(c -> {
+            returnTables(c);
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            c.f().sql().update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','B1','BUSINESS_REQUESTED')");
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "a"))).isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            c.f().sql().update("INSERT INTO fnb_return_item(entity_no,return_item_no,return_no,food_line_no,qty) "
+                    + "VALUES('E','RI1','R1','FL2',1)");
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C2", "b"))).isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a2").dueMinor()).isEqualTo(3500);
+        });
+    }
+
+    /** 帐单关了就看不到，不会漏给下一桌客人 */
+    @Test void aClosedCheckHasNoBill() {
+        run(c -> {
+            c.f().sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
+            assertThat(code(() -> bill(c))).isEqualTo(ErrorCode.NOT_FOUND);
+        });
+    }
+
+    // ------------------------------------------------------------------ 这批收清没有（TDD-餐饮后付批次零售订单收尾 §3）
+
+    private static final Predicate<String> NOT_PAID = order -> false;
+
+    private static IndustryBatchCollectionPort collections(Context c) {
+        var sql = c.sql();
+        if (!sql.getConfiguration().hasMapper(OperationReceiptMapper.class)) {
+            sql.getConfiguration().addMapper(OperationReceiptMapper.class);
+            create(c.f(), FnbOperationReceipt.class);
+        }
+        return new IndustryBatchCollectionPortImpl(sql.getMapper(OrderBatchMapper.class),
+                sql.getMapper(OrderLineMapper.class), c.checks(), sql.getMapper(OperationReceiptMapper.class),
+                c.settlements(), sql.getMapper(SettlementItemMapper.class), new ObjectMapper());
+    }
+
+    private static Batch collection(Context c, String batch) {
+        return collections(c).collections("E", "A", List.of(batch)).getFirst();
+    }
+
+    private static List<Status> statuses(Batch batch) {
+        return batch.shares().stream().map(Share::status).toList();
+    }
+
+    private static void settle(Context c, String check) {
+        c.f().sql().update("UPDATE fnb_settlement SET status='SETTLED' WHERE quote_ref=?", "CHECK:" + check);
+    }
+
+    /** 拆到两桌：一桌付清只算那一份，两桌都付清才算收完；零售先知道付清时不用等餐饮 */
+    @Test void aSplitBatchCountsOnlyWhatEachTablePaid() {
+        run(c -> {
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            assertThat(statuses(collection(c, "B1"))).containsExactlyInAnyOrder(Status.OPEN, Status.OPEN);
+
+            String order = c.service().checkout("E", "A", "STAFF", "C1", "a").storeOrderNo();
+            assertThat(collection(c, "B1").collectedMinor(NOT_PAID)).isZero();
+            assertThat(collection(c, "B1").collectedMinor(order::equals)).isEqualTo(2000);
+            settle(c, "C1");
+            assertThat(collection(c, "B1").collectedMinor(NOT_PAID)).isEqualTo(2000);
+            assertThat(collection(c, "B1").concluded(NOT_PAID)).as("另一桌还没付").isFalse();
+            assertThat(collection(c, "B2").concluded(NOT_PAID)).isTrue();
+
+            c.service().checkout("E", "A", "STAFF", "C2", "b");
+            settle(c, "C2");
+            assertThat(collection(c, "B1").collectedMinor(NOT_PAID)).isEqualTo(3000);
+            assertThat(collection(c, "B1").concluded(NOT_PAID)).isTrue();
+        });
+    }
+
+    /** 整单优惠按各批应收分摊，除不尽也一分不差 */
+    @Test void aTableDiscountIsSharedAcrossItsBatches() {
+        run(c -> {
+            quoted(c, 4000, new Discount(Discount.ACTIVITY, "ACT1", "满减", 500));
+            c.service().checkout("E", "A", "STAFF", "C1", "a",
+                    new DiningCheckoutBenefit(null, "EXPLICIT", List.of("ACT1"), null));
+            settle(c, "C1");
+            assertThat(collection(c, "B1").collectedMinor(NOT_PAID)).isEqualTo(2666);
+            assertThat(collection(c, "B2").collectedMinor(NOT_PAID)).isEqualTo(1334);
+        });
+    }
+
+    /** 作废时没收的钱记坏帐、没有欠款收掉的桌、已关但查不到谁收的，都不算成交；最后一种也不当成收完 */
+    @Test void aTableWithoutABillIsNeverATrade() {
+        run(c -> {
+            var db = c.f().sql();
+            collections(c);
+            db.update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
+            assertThat(statuses(collection(c, "B1"))).containsExactly(Status.OPEN);
+            db.update("UPDATE fnb_check SET status='VOIDED' WHERE check_no='C1'");
+            assertThat(statuses(collection(c, "B1"))).containsExactly(Status.NOTHING_DUE);
+            db.update("INSERT INTO fnb_operation_receipt(entity_no,object_type,object_no,action,result_json) "
+                    + "VALUES('E','CHECK','C1','CANCEL','{\"unpaidMinor\":4500,\"currency\":\"CNY\"}')");
+            var lost = collection(c, "B1");
+            assertThat(statuses(lost)).containsExactly(Status.WRITTEN_OFF);
+            assertThat(lost.collectedMinor(order -> true)).isZero();
+            assertThat(lost.concluded(NOT_PAID)).isTrue();
+        });
+    }
+
+    /** 结帐时在桌上但已全退光的批次没有应收；结帐后才加的批次不能算在前一张结帐单里 */
+    @Test void aBillAnswersOnlyForTheBatchesItSaw() {
+        run(c -> {
+            doReturn(result("O2", "S2", "WAIT_PAY", 2600L, 0L, List.of(allocation("L3", 1, 1800), allocation("L4", 1, 800)),
+                    List.of(allocation("L3", 0, 0), allocation("L4", 0, 0))))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O2"));
+            c.service().checkout("E", "A", "STAFF", "C1", "a");
+            settle(c, "C1");
+            assertThat(collection(c, "B2").collectedMinor(NOT_PAID)).isZero();
+            assertThat(collection(c, "B2").concluded(NOT_PAID)).isTrue();
+            batch(c.f(), "B4", "C1", "ACCEPTED", "O4", "S4");
+            line(c.f(), "B4", "L8", "SKU8");
+            assertThat(statuses(collection(c, "B4"))).containsExactly(Status.OPEN);
+        });
+    }
+
+    /** 先付的、别的店的不归这里管；超过上限、重复的拒绝 */
+    @Test void onlyPostpayTableBatchesOfTheStoreAreAnswered() {
+        run(c -> {
+            c.f().sql().update("UPDATE fnb_order_batch SET pay_mode='PREPAY' WHERE batch_no='B1'");
+            var port = collections(c);
+            assertThat(port.collections("E", "A", List.of("B1", "NONE"))).isEmpty();
+            assertThat(port.collections("E", "OTHER", List.of("B2"))).isEmpty();
+            assertThat(code(() -> port.collections("E", "A", List.of("B2", "B2")))).isEqualTo(ErrorCode.BAD_REQUEST);
+        });
+    }
+
+    /** B1 改成店员后付外带：没有预点单，零售订单 O1，两道菜 3000 */
+    private record Takeaway(Context c, PickupReceipts receipts, UnpaidPickupServiceImpl unpaid) {
+        DiningPostpayCheckout service() { return c.service(); }
+
+        FnbOrderBatch batch() { return receipts.takeaway("E", "A", "B1"); }
+
+        /** 门店订单收清 */
+        void pay(String storeOrder) {
+            c.orderStatus().put(storeOrder, "PAID");
+        }
+    }
+
+    private void takeaway(Consumer<Takeaway> test) {
+        run(c -> {
+            var sql = c.sql();
+            for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class, OrderComponentMapper.class,
+                    OperationReceiptMapper.class))
+                if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+            for (var type : List.of(FnbReturn.class, FnbReturnItem.class, FnbOrderComponent.class,
+                    FnbOperationReceipt.class)) create(c.f(), type);
+            c.f().sql().execute("CREATE UNIQUE INDEX ux_receipt ON fnb_operation_receipt(entity_no,store_no,"
+                    + "object_type,object_no,action,request_no)");
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no=NULL,fulfillment='PICKUP',cart_no='CART',"
+                    + "cart_version=1,accepted_at=NOW(),frozen_request='{\"partyName\":\"王小姐\"}' WHERE batch_no='B1'");
+            var receipts = new PickupReceipts(sql.getMapper(OrderBatchMapper.class),
+                    sql.getMapper(OperationReceiptMapper.class), new ObjectMapper(), Clock.systemUTC(),
+                    new org.springframework.jdbc.support.JdbcTransactionManager(c.f().sql().getDataSource()));
+            c.service().withReturns(sql.getMapper(OrderComponentMapper.class), sql.getMapper(ReturnMapper.class),
+                    sql.getMapper(ReturnItemMapper.class)).withPickups(receipts);
+            test.accept(new Takeaway(c, receipts, new UnpaidPickupServiceImpl(sql.getMapper(OrderBatchMapper.class),
+                    receipts, c.service())));
+        });
+    }
+
+    @Test void aPostpayTakeawayIsCheckedOutByItsBatchOnlyOnce() {
+        takeaway(t -> {
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 9, "k0", null)))
+                    .as("页面过期").isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B2", 0, "k0", null)))
+                    .as("堂食批次不能按批次结").isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> t.service().checkoutBatch("E", "OTHER", "STAFF", "B1", 0, "k0", null)))
+                    .isEqualTo(ErrorCode.NOT_FOUND);
+
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+
+            assertThat(view.status()).isEqualTo("COLLECTING");
+            assertThat(view.batchNo()).isEqualTo("B1");
+            assertThat(view.checkNo()).isNull();
+            assertThat(view.dueMinor()).isEqualTo(3000);
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(t.c().storeOrders()).create(command.capture());
+            assertThat(command.getValue().fulfillment()).isEqualTo("STORE_PICKUP");
+            assertThat(command.getValue().lines()).extracting(l -> l.sourceBatchNo() + ":" + l.skuNo() + ":" + l.amountMinor())
+                    .containsExactly("B1:SKU1:2000", "B1:SKU2:1000");
+            var db = t.c().f().sql();
+            assertThat(db.queryForMap("SELECT quote_ref,scope_key,check_no FROM fnb_settlement s JOIN "
+                    + "fnb_settlement_item i ON i.settlement_no=s.settlement_no"))
+                    .containsEntry("QUOTE_REF", "BATCH:B1").containsEntry("SCOPE_KEY", "BATCH:B1")
+                    .containsEntry("CHECK_NO", null);
+
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null).settlementNo())
+                    .isEqualTo(view.settlementNo());
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null).settlementNo())
+                    .as("换一台机器接着收同一张").isEqualTo(view.settlementNo());
+            t.pay(view.storeOrderNo());
+            assertThat(t.service().recover(row(t.c(), view.settlementNo())).status()).isEqualTo("SETTLED");
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k3", null)))
+                    .as("收清了不能再收一次").isEqualTo(ErrorCode.CONFLICT);
+            verify(t.c().storeOrders(), times(1)).create(any());
+            assertThat(checkStatus(t.c())).as("不动桌上的帐单").isEqualTo("OPEN");
+        });
+    }
+
+    @Test void twoTillsCheckingOutTheSameTakeawayMakeOneBill() throws Exception {
+        takeaway(t -> {
+            try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var both = List.of("k1", "k2").stream().map(key -> pool.submit(() -> {
+                    try {
+                        return t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, key, null).settlementNo();
+                    } catch (RuntimeException busy) {
+                        return null;
+                    }
+                })).toList();
+                for (var one : both) one.get();
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isEqualTo(1);
+        });
+    }
+
+    @Test void anUndecidedReturnBlocksTakeawayCheckoutAndWriteOff() {
+        takeaway(t -> {
+            t.c().f().sql().update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','B1','BUSINESS_REQUESTED')");
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+                    .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1")))
+                    .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+        });
+    }
+
+    @Test void unpaidTakeawaysStayListedUntilCollected() {
+        takeaway(t -> {
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records()).singleElement().satisfies(row -> {
+                assertThat(row.batchNo()).isEqualTo("B1");
+                assertThat(row.partyName()).isEqualTo("王小姐");
+                assertThat(row.orderNo()).isEqualTo("O1");
+                assertThat(row.subOrderNo()).isEqualTo("S1");
+                assertThat(row.dueMinor()).isEqualTo(3000);
+                assertThat(row.settlementNo()).isNull();
+                assertThat(row.release()).isNull();
+            });
+            assertThat(t.unpaid().list("E", "OTHER", "STAFF", 1, 20).records()).isEmpty();
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records()).singleElement()
+                    .satisfies(row -> assertThat(row.settlementNo()).isEqualTo(view.settlementNo()));
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1")))
+                    .as("正在收款不能作废").isEqualTo(ErrorCode.CONFLICT);
+
+            doThrow(new IllegalStateException("零售读不到")).when(t.c().roots()).getForStore(any(), anyString(), anyString());
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records()).singleElement()
+                    .satisfies(row -> assertThat(row.dueMinor()).as("读不到不能当成没有欠款").isNull());
+
+            t.pay(view.storeOrderNo());
+            t.service().recover(row(t.c(), view.settlementNo()));
+            t.service().recover(row(t.c(), view.settlementNo()));
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).total()).isZero();
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE action='COLLECTED'",
+                    Integer.class)).isEqualTo(1);
+        });
+    }
+
+    /** 台币收不了角分：待收清单显示的，要和结帐时收的一样 */
+    @Test void whatIsOwedIsRoundedTheSameWayAsTheBill() {
+        takeaway(t -> {
+            t.service().withCashStep(currency -> 700);
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records().getFirst().dueMinor()).isEqualTo(2800);
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null).dueMinor()).isEqualTo(2800);
+        });
+    }
+
+    @Test void writingOffRecordsWhoWhenWhyAndHowMuch() {
+        takeaway(t -> {
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, " ", "c1")))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            var done = t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1");
+            assertThat(done.unpaidMinor()).isEqualTo(3000);
+            assertThat(done.currency()).isEqualTo("CNY");
+            assertThat(t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1").operationNo())
+                    .isEqualTo(done.operationNo());
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "换个原因", "c1")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c2")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(t.c().f().sql().queryForMap("SELECT operator_no,reason,created_at FROM fnb_operation_receipt"))
+                    .containsEntry("OPERATOR_NO", "BOSS").containsEntry("REASON", "客人没来")
+                    .doesNotContainEntry("CREATED_AT", null);
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).total()).isZero();
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+                    .as("作废了不能再收").isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
+    private static DiningPickupVerificationServiceImpl counter(Takeaway t, IndustryFulfillmentPort owner) {
+        var sql = t.c().sql();
+        var kitchen = mock(KitchenTaskService.class);
+        var tasks = new ArrayList<TaskVO>();
+        for (String line : List.of("FL1", "FL2")) {
+            tasks.add(new TaskVO("T" + line, "K", "B1", line, null, "ST", "MAKE", 1, BigDecimal.ONE, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "SERVED", null, null, 0, "MAKE", null, null, null,
+                    null, null));
+            when(kitchen.events("E", "A", "T" + line))
+                    .thenReturn(List.of(new EventVO("EV", "T" + line, "HANDOVER", BigDecimal.ONE, null, null)));
+        }
+        when(kitchen.queue("E", "A", null, "B1")).thenReturn(tasks);
+        when(owner.verifyPickup(any(), anyString())).thenAnswer(call -> {
+            IndustryFulfillmentPort.VerifyPickup command = call.getArgument(0);
+            return new IndustryFulfillmentPort.Receipt("F", command.reference(), "VERIFIED", "COMPLETED", false, false,
+                    "RESERVATION", "ISSUED_UNPAID", 3, 1);
+        });
+        return new DiningPickupVerificationServiceImpl(sql.getMapper(OrderBatchMapper.class),
+                sql.getMapper(CoreOrderBindingMapper.class), kitchen, () -> owner, sql.getMapper(OrderLineMapper.class),
+                sql.getMapper(OrderComponentMapper.class)).withUnpaid(t.unpaid());
+    }
+
+    @Test void unpaidFoodIsHandedOverOnlyWithAftersaleRightAndAReason() {
+        takeaway(t -> {
+            var owner = mock(IndustryFulfillmentPort.class);
+            var counter = counter(t, owner);
+            var plain = new VerifyPickupReq(0L, "123456");
+            var release = new VerifyPickupReq(0L, "123456", null, true, "熟客，晚点付");
+            assertThatThrownBy(() -> counter.verify("E", "A", "STAFF", "B1", plain, "p1", true))
+                    .isInstanceOfSatisfying(BizDetailedException.class, refused -> {
+                        assertThat(refused.errorCode()).isEqualTo(ErrorCode.FOOD_PICKUP_UNPAID);
+                        assertThat(refused.details()).isEqualTo(Map.of("dueMinor", 3000L, "currency", "CNY"));
+                    });
+            assertThat(code(() -> counter.verify("E", "A", "STAFF", "B1", release, "p1", false)))
+                    .as("服务员不能放行").isEqualTo(ErrorCode.FORBIDDEN);
+            assertThat(code(() -> counter.verify("E", "A", "BOSS", "B1",
+                    new VerifyPickupReq(0L, "123456", null, true, " "), "p1", true))).isEqualTo(ErrorCode.BAD_REQUEST);
+            verify(owner, never()).verifyPickup(any(), anyString());
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isZero();
+
+            counter.verify("E", "A", "BOSS", "B1", release, "p1", true);
+            counter.verify("E", "A", "BOSS", "B1", release, "p1", true);
+
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class))
+                    .as("重送不多记一次").isEqualTo(1);
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records()).singleElement().satisfies(row -> {
+                assertThat(row.dueMinor()).as("放行后仍算没收").isEqualTo(3000);
+                assertThat(row.release().operatorNo()).isEqualTo("BOSS");
+                assertThat(row.release().reason()).isEqualTo("熟客，晚点付");
+                assertThat(row.release().unpaidMinor()).isEqualTo(3000);
+                assertThat(row.release().at()).isBetween(Instant.now().minusSeconds(60), Instant.now().plusSeconds(1));
+            });
+        });
+    }
+
+    /** 读完应收、还没落库的那一刻，另一台机器做完了 {@code other} */
+    private static void meanwhile(Takeaway t, Runnable other) {
+        var done = new AtomicBoolean();
+        var roots = t.c().roots();
+        var actual = roots.getForStore(null, "", "O1");
+        when(roots.getForStore(any(), anyString(), eq("O1"))).thenAnswer(call -> {
+            if (done.compareAndSet(false, true)) other.run();
+            return actual;
+        });
+    }
+
+    private static long live(Takeaway t, String action) {
+        return t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE deleted=0 AND action=?",
+                Long.class, action);
+    }
+
+    private static final PickupReceipts.Request LATER = new PickupReceipts.Request("BOSS", "熟客，晚点付", "p1");
+
+    @Test void collectingAndReleasingAtTheSameTimeOnlyOneWins() {
+        takeaway(t -> {
+            meanwhile(t, () -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null));
+            assertThat(code(() -> t.service().release(t.batch(), LATER))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isZero();
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isEqualTo(1);
+        });
+        takeaway(t -> {
+            meanwhile(t, () -> t.service().release(t.batch(), LATER));
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isOne();
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isZero();
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null).dueMinor())
+                    .as("放行之后照样能收").isEqualTo(3000);
+        });
+    }
+
+    @Test void writingOffAndReleasingAtTheSameTimeOnlyOneWins() {
+        takeaway(t -> {
+            meanwhile(t, () -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1"));
+            assertThat(code(() -> t.service().release(t.batch(), LATER))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isZero();
+            assertThat(live(t, "CANCEL_UNPAID")).isOne();
+        });
+        takeaway(t -> {
+            meanwhile(t, () -> t.service().release(t.batch(), LATER));
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isOne();
+            assertThat(live(t, "CANCEL_UNPAID")).isZero();
+        });
+    }
+
+    /** 取餐码不对，餐没交出去：放行记录要撤掉，改对了同一个请求还能再来 */
+    @Test void aRefusedHandoverLeavesNoReleaseBehind() {
+        takeaway(t -> {
+            var owner = mock(IndustryFulfillmentPort.class);
+            var counter = counter(t, owner);
+            var release = new VerifyPickupReq(0L, "123456", null, true, "熟客，晚点付");
+            doThrow(BizException.of(ErrorCode.BAD_REQUEST)).when(owner).verifyPickup(any(), anyString());
+            when(owner.query(any(), anyString(), anyString())).thenReturn(new IndustryFulfillmentPort.Receipt(null, null,
+                    "NOT_STARTED", "WAIT_FULFILL", true, true, null, null, 3, 1));
+            for (int i = 0; i < 2; i++) {
+                assertThat(code(() -> counter.verify("E", "A", "BOSS", "B1", release, "p1", true)))
+                        .isEqualTo(ErrorCode.BAD_REQUEST);
+                assertThat(live(t, "RELEASE_UNPAID")).isZero();
+            }
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records().getFirst().release()).isNull();
+            // 问不到交了没有：宁可留着记录
+            when(owner.query(any(), anyString(), anyString())).thenThrow(new IllegalStateException("down"));
+            assertThat(code(() -> counter.verify("E", "A", "BOSS", "B1", release, "p1", true)))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            assertThat(live(t, "RELEASE_UNPAID")).isOne();
+        });
+    }
+
+    /** 日结用的批量判断：没收的不论放行没有都算，作废、收清后不算；堂食不在里面 */
+    @Test void oneJudgementTellsTheDayCloseWhichTakeawaysAreUnpaid() {
+        takeaway(t -> {
+            var rows = t.c().sql().getMapper(OrderBatchMapper.class).selectList(null);
+            var orders = Map.of("B1", t.c().roots().getForStore(null, "", "O1"));
+            java.util.function.Supplier<DiningPostpayCheckout.PickupDue> now =
+                    () -> t.service().pickupDues("E", "A", rows, orders).get("B1");
+            assertThat(t.service().pickupDues("E", "A", rows, orders)).containsOnlyKeys("B1");
+            assertThat(code(() -> t.service().pickupDues("E", "A", rows, Map.of()))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(now.get().unpaid()).isTrue();
+            t.service().release(t.batch(), LATER);
+            assertThat(now.get().unpaid()).as("放行后仍没收").isTrue();
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            assertThat(now.get().unpaid()).as("正在收也还没收到").isTrue();
+            t.pay(view.storeOrderNo());
+            t.service().recover(row(t.c(), view.settlementNo()));
+            assertThat(now.get().unpaid()).isFalse();
+            assertThat(now.get().collected()).isTrue();
+            assertThat(now.get().storeOrderNo()).as("钱收在这张单上").isEqualTo(view.storeOrderNo());
+        });
+        takeaway(t -> {
+            var orders = Map.of("B1", t.c().roots().getForStore(null, "", "O1"));
+            t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1");
+            assertThat(t.service().pickupDues("E", "A", List.of(t.batch()), orders).get("B1").unpaid()).isFalse();
+        });
+    }
+
+    @Test void aJustPaidTakeawayIsHandedOverWithoutWaitingForThePaymentNotice() {
+        takeaway(t -> {
+            var owner = mock(IndustryFulfillmentPort.class);
+            var counter = counter(t, owner);
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            var plain = new VerifyPickupReq(0L, "123456");
+            assertThat(code(() -> counter.verify("E", "A", "STAFF", "B1", plain, "p1")))
+                    .isEqualTo(ErrorCode.FOOD_PICKUP_UNPAID);
+            t.pay(view.storeOrderNo());
+            assertThat(counter.verify("E", "A", "STAFF", "B1", plain, "p1").batchNo()).isEqualTo("B1");
+            assertThat(row(t.c(), view.settlementNo()).getStatus()).isEqualTo("SETTLED");
         });
     }
 }

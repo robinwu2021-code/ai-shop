@@ -14,6 +14,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.support.BusinessCommandJournal;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -84,6 +85,14 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
     public void setParties(ObjectProvider<DiningSessionService> sessions, ObjectProvider<CheckCartService> carts) {
         this.sessions = sessions::getIfAvailable;
         this.carts = carts::getIfAvailable;
+    }
+
+    private Supplier<TableOccupancyOperations> tableOps;
+
+    /** 结束占台、改桌台状态、通知空桌都归桌台模块，经它的写入口做。 */
+    @Autowired(required = false)
+    public void setTables(ObjectProvider<TableOccupancyOperations> tables) {
+        this.tableOps = tables::getIfAvailable;
     }
 
     private final BusinessCommandJournal journal;
@@ -315,13 +324,12 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
             String key) {
         validate(e, store, actor, check, key);
         if (reason == null || reason.isBlank()) bad();
-        List<String> released = new ArrayList<>();
         OperationVO result =
                 tx.execute(
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("RELEASE_CHECK_SERVICE", e, store),
+                                "RELEASE_CHECK_SERVICE", e, store,
                                 actor,
                                 FoodCommandFingerprint.hash(check, Long.toString(expected), reason),
                                 OperationVO.class,
@@ -344,12 +352,9 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                     if (industry.buffetEntitlements(
                                                     e, mapper.formNosForCheck(e, check), true)
                                             > 0) conflict();
-                                    var tables =
-                                            industry.checkCollaborationSelectOccupiedTables(e, check);
                                     if (industry.checkCollaborationCountTableOccupancy(e, check) > 0)
                                         conflict();
                                     // 占台在行业库：放台提交后再结束（见方法末尾），这里不跨库写。
-                                    for (var row : tables) released.add(row.text("table_no"));
                                     // Service release is independent of receivable/payment
                                     // completion; status and closed_at stay untouched.
                                     mapper.checkCollaborationUpdateCheck(actor, e, store, check);
@@ -367,13 +372,12 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                             "SERVICE_RELEASED");
                                     return new OperationVO(op, "SUCCEEDED", expected + 1, check);
                                 }));
-        // 订单域先（放台已提交），业务域随后结束占台、给桌台加版本；都可重复执行，没做成的由清台补做扫描结束。
+        // 订单域先（放台已提交），业务域随后结束占台、更新翻台、通知空桌；都可重复执行，没做成的由清台补做扫描结束。
         // 放台已提交，这里起每一步只动还没动的。会话使用时不看服务状态，撤会话没有兜底：
         // 任何一步失败都让这次请求报错，同一个键重试时回执重放结果，再把这几步补做一遍。
         sessions.get().revokeCheckSessions(e, store, check, actor);
         carts.get().closeCheckCarts(e, store, check, actor);
-        industry.checkCollaborationUpdateTableOccupancy(actor, e, check);
-        for (String table : released) industry.checkCollaborationUpdateTable(actor, e, store, table);
+        tableOps.get().release(e, store, check, actor);
         return result;
     }
 
@@ -394,7 +398,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("MOVE_CHECK_BATCHES", entity, store),
+                                "MOVE_CHECK_BATCHES", entity, store,
                                 actor,
                                 FoodCommandFingerprint.hash(json.writeValueAsString(req)),
                                 MoveVO.class,
@@ -500,7 +504,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("MOVE_CHECK_LINES", e, store),
+                                "MOVE_CHECK_LINES", e, store,
                                 actor,
                                 FoodCommandFingerprint.hash(json.writeValueAsString(req)),
                                 LineMoveVO.class,
@@ -605,7 +609,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("FREEZE_CHECK", entity, store),
+                                "FREEZE_CHECK", entity, store,
                                 actor,
                                 FoodCommandFingerprint.hash(check, json.writeValueAsString(req)),
                                 FreezeVO.class,
@@ -656,7 +660,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("RELEASE_CHECK_FREEZE", entity, store),
+                                "RELEASE_CHECK_FREEZE", entity, store,
                                 actor,
                                 FoodCommandFingerprint.hash(no, Long.toString(expected), reason),
                                 FreezeVO.class,

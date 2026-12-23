@@ -34,8 +34,8 @@ import java.util.UUID;
 @Import(FoodNativeHost.class)
 @TestPropertySource(
         properties = {
-            "shop.seed.enabled=true", "shop.merchant.default-market=TW",
-            "shop.inventory.stock-authority=INVENTORY",
+            "shop.seed.enabled=true", "shop.merchant.default-market=TW", "shop.food.business-close.enabled=true",
+            "shop.food.operation-cases.enabled=true", "shop.inventory.stock-authority=INVENTORY",
             "shop.services.internal-token=food-native-only",
             "shop.outbox.sources.platform.mode=UNIFIED"
         })
@@ -95,7 +95,7 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
     void endedDayRequiresDualActorCarryAndPreservesUnresolvedWorkIntoNextDay() throws Exception {
         String owner = token("SF-M0001");
         if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM fnb_store_policy WHERE store_no=?",
+                        "SELECT COUNT(*) FROM " + ind("ind_store_policy") + " WHERE store_no=?",
                         Integer.class,
                         STORE)
                 == 0)
@@ -149,8 +149,8 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
         String reviewer = token(reviewerNo);
         var date = LocalDate.now(ZoneOffset.UTC).minusDays(3);
         var nextDate = date.plusDays(1);
-        var day = post("/biz/x/food/business-days/" + date + ":open", Map.of(), owner, key());
-        var next = post("/biz/x/food/business-days/" + nextDate + ":open", Map.of(), owner, key());
+        var day = post("/biz/x/food/business-day/open", Map.of("businessDate", date.toString()), owner, key());
+        var next = post("/biz/x/food/business-day/open", Map.of("businessDate", nextDate.toString()), owner, key());
         String source = "NC" + key().replace("-", "").substring(0, 20),
                 hash = PricingSnapshotHash.of(source);
         // Historical local pending-work fixture; source owner recovery is outside this scenario.
@@ -171,7 +171,7 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                 occurred);
         var close =
                 post(
-                        "/biz/x/food/closes:preview",
+                        "/biz/x/food/business-day/close/preview",
                         Map.of("businessDate", date.toString(), "currency", "CNY"),
                         owner,
                         key());
@@ -182,25 +182,27 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                         "snapshotHash",
                         close.path("snapshotHash").asString());
         assertThat(
-                        call("POST", "/biz/x/food/closes:sign", sign, reviewer, key())
+                        call("POST", "/biz/x/food/business-day/close/confirm", sign, reviewer, key())
                                 .path("code")
                                 .asInt())
-                .isEqualTo(10409);
+                .isEqualTo(80121);
         var issues =
-                get(
-                        "/biz/x/food/closes/" + close.path("closeNo").asString() + "/exceptions",
-                        owner);
+                post(
+                        "/biz/x/food/business-day/exception/list",
+                        Map.of("closeNo", close.path("closeNo").asString()),
+                        owner,
+                        key());
         assertThat(issues).hasSize(1);
         var issue = issues.get(0);
         assertThat(issue.path("kind").asString()).isEqualTo("SYNC");
-        String exceptionPath =
-                "/biz/x/food/closes/"
-                        + close.path("closeNo").asString()
-                        + "/exceptions/"
-                        + issue.path("exceptionNo").asString();
+        String propose = "/biz/x/food/business-day/carry/create", approvePath = "/biz/x/food/business-day/carry/approve";
         String proposalKey = key();
         var proposal =
                 Map.of(
+                        "closeNo",
+                        close.path("closeNo").asString(),
+                        "exceptionNo",
+                        issue.path("exceptionNo").asString(),
                         "version",
                         issue.path("version").asLong(),
                         "ownerNo",
@@ -209,35 +211,44 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                         next.path("dayNo").asString(),
                         "reason",
                         "native follow-up responsibility");
-        var assigned = post(exceptionPath + ":propose-carry", proposal, owner, proposalKey);
-        assertThat(post(exceptionPath + ":propose-carry", proposal, owner, proposalKey))
+        var assigned = post(propose, proposal, owner, proposalKey);
+        assertThat(post(propose, proposal, owner, proposalKey))
                 .isEqualTo(assigned);
-        var approve = Map.of("version", assigned.path("version").asLong());
+        var approve = Map.of("closeNo", close.path("closeNo").asString(), "exceptionNo",
+                issue.path("exceptionNo").asString(), "version", assigned.path("version").asLong());
         assertThat(
-                        call("POST", exceptionPath + ":approve-carry", approve, owner, key())
+                        call("POST", approvePath, approve, owner, key())
                                 .path("code")
                                 .asInt())
                 .isEqualTo(10409);
         String approvalKey = key();
-        var carried = post(exceptionPath + ":approve-carry", approve, reviewer, approvalKey);
+        var carried = post(approvePath, approve, reviewer, approvalKey);
         assertThat(carried.path("status").asString()).isEqualTo("CARRIED");
-        assertThat(post(exceptionPath + ":approve-carry", approve, reviewer, approvalKey))
+        assertThat(post(approvePath, approve, reviewer, approvalKey))
                 .isEqualTo(carried);
-        assertThat(call("POST", "/biz/x/food/closes:sign", sign, owner, key()).path("code").asInt())
-                .isEqualTo(10403);
         String signKey = key();
-        var signed = post("/biz/x/food/closes:sign", sign, reviewer, signKey);
+        var signed = post("/biz/x/food/business-day/close/confirm", sign, reviewer, signKey);
         assertThat(signed.path("status").asString()).isEqualTo("SIGNED");
         assertThat(signed.path("report")).isEqualTo(close.path("report"));
         assertThat(signed.path("snapshotHash")).isEqualTo(close.path("snapshotHash"));
-        assertThat(post("/biz/x/food/closes:sign", sign, reviewer, signKey)).isEqualTo(signed);
+        assertThat(post("/biz/x/food/business-day/close/confirm", sign, reviewer, signKey)).isEqualTo(signed);
         assertThat(signed.path("report").path("issues")).hasSize(1);
+        assertThat(signed.path("signedByName").asString()).isEqualTo("native independent reviewer");
+        assertThat(post("/biz/x/food/business-day/close/get", Map.of("closeNo", signed.path("closeNo").asString()),
+                        reviewer, key())).isEqualTo(signed);
+        var closing = post("/biz/x/food/business-day/report/get",
+                        Map.of("businessDate", date.toString(), "currency", "CNY"), owner, key()).path("closing");
+        assertThat(closing.path("dayStatus").asString()).isEqualTo("CLOSED");
+        assertThat(closing.path("currencies")).hasSize(1);
+        assertThat(closing.path("currencies").get(0).path("signed").asBoolean()).isTrue();
+        assertThat(closing.path("currencies").get(0).path("closeNo")).isEqualTo(signed.path("closeNo"));
+        assertThat(closing.path("currencies").get(0).path("signedAt")).isEqualTo(signed.path("signedAt"));
         var nextReport =
-                get(
-                        "/biz/x/food/reports/business-day?businessDate="
-                                + nextDate
-                                + "&currency=CNY",
-                        owner);
+                post(
+                        "/biz/x/food/business-day/report/get",
+                        Map.of("businessDate", nextDate.toString(), "currency", "CNY"),
+                        owner,
+                        key());
         assertThat(nextReport.path("issues").toString())
                 .contains(issue.path("exceptionNo").asString());
         assertThat(
@@ -248,13 +259,13 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isEqualTo("OPEN");
         assertThat(
                         sql.queryForObject(
-                                "SELECT status FROM fnb_business_day WHERE day_no=?",
+                                "SELECT status FROM " + ind("fnb_business_day") + " WHERE day_no=?",
                                 String.class,
                                 day.path("dayNo").asString()))
-                .isEqualTo("CLOSING");
+                .isEqualTo("CLOSED");
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_close_exception WHERE exception_no=? AND"
+                                "SELECT COUNT(*) FROM " + ind("fnb_close_exception") + " WHERE exception_no=? AND"
                                         + " status='CARRIED' AND approved_by=? AND owner_no=? AND next_day_no=?",
                                 Integer.class,
                                 issue.path("exceptionNo").asString(),

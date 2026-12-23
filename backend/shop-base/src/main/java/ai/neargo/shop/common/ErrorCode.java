@@ -1132,6 +1132,8 @@ public enum ErrorCode {
     PAY_REFUND_COUNT_EXHAUSTED(70206, "err.pay.refund_count_exhausted"),
     /** 离上次退款太近，渠道要求间隔一段时间再退 */
     PAY_REFUND_TOO_SOON(70207, "err.pay.refund_too_soon"),
+    /** 资金页看整个主体时门店超过 50 家，要改看单店 */
+    FUNDS_ENTITY_TOO_MANY_STORES(70208, "err.pay.funds_entity_too_many_stores"),
     /** 刷卡收款建单找不到发起人的在职员工号（mch_account_no）：near-pay 支付单必须有操作人，不建无人单（AS-A3） */
     PAY_OPERATOR_REQUIRED(70136, "err.pay.operator_required"),
     /** 两人复核：申请人、第一复核人、第二复核人不能是同一个人 */
@@ -1619,6 +1621,42 @@ public enum ErrorCode {
     FOOD_RETURN_COMPONENT_SETTLED(80111, "err.food.return_component_settled"),
     /** 订单剩下能退的钱不够退这几道菜（在订单上直接退过一部分），或订单现在退不了 */
     FOOD_RETURN_REFUND_EXCEEDS(80112, "err.food.return_refund_exceeds"),
+    /** 桌上贴的是旧桌码，或这张桌已停用：重扫同一张也没用，要请店员换码。不复用 NOT_FOUND：那是「不是我们的码」 */
+    FOOD_TABLE_CODE_INVALID(80113, "err.food.table_code_invalid"),
+    /** 一张退菜单里的几道菜不在同一张结帐单上（同批菜拆到两桌，各自结帐或一桌还没结）：要按桌分开退 */
+    FOOD_RETURN_DIFFERENT_BILLS(80114, "err.food.return_different_bills"),
+    /** 先付换桌：原桌没有先付的客人（空桌、已到时，或占着的是预点单）。不复用 CONFLICT：预点单要走另一个换台 */
+    FOOD_TABLE_NOT_PREPAID(80115, "err.food.table_not_prepaid"),
+    /** 先付换桌：目标桌有人、待清、停用或有预订，要换一张 */
+    FOOD_TABLE_TARGET_BUSY(80116, "err.food.table_target_busy"),
+    /** 先付换桌：原桌还有没付款或正在下的单，先收款或取消 */
+    FOOD_TABLE_PAYING(80117, "err.food.table_paying"),
+    /** 先付换桌：目标桌有人扫了码、车里已经有菜 */
+    FOOD_TABLE_TARGET_ORDERING(80118, "err.food.table_target_ordering"),
+    /** 两张桌里有一张上一次换桌还没做完，过一会儿再试 */
+    FOOD_TABLE_MOVING(80119, "err.food.table_moving"),
+    /** 餐饮日结：还没过切日时间，不能签。不复用 CONFLICT：等到点再来，不是重试 */
+    FOOD_DAY_NOT_ENDED(80120, "err.food.day_not_ended"),
+    /** 餐饮日结：还有没处理完的事，data.issues 逐条说明哪一单、为什么、去哪处理 */
+    FOOD_DAY_UNRESOLVED(80121, "err.food.day_unresolved"),
+    /** 餐饮日结：这天有没收的单，签的人还没确认，data.uncollected 逐条列出 */
+    FOOD_DAY_UNCOLLECTED(80122, "err.food.day_uncollected"),
+    /** 餐饮日结：预览之后数据变了，重新预览再签 */
+    FOOD_DAY_CHANGED(80123, "err.food.day_changed"),
+    /** 送厨被拒：这几道菜（或它们用的原料）库存不够。不复用 STOCK_SHORT_ITEMS：那个带的是内部物料号 */
+    FOOD_DISH_STOCK_SHORT(80130, "err.food.dish_stock_short"),
+    /** 送厨被拒：这几道菜（或加料）没分配出品站。不复用 CONFLICT：下一步是去分站，不是重试 */
+    FOOD_DISH_STATION_MISSING(80131, "err.food.dish_station_missing"),
+    /** 送厨被拒：这道菜在库存里还没有资料。不复用 FORBIDDEN：换谁来送都一样 */
+    FOOD_DISH_STOCK_UNREADY(80132, "err.food.dish_stock_unready"),
+    /** 送厨被拒：门店还没有启用库存。不复用 FORBIDDEN，同上 */
+    FOOD_STORE_STOCK_UNREADY(80133, "err.food.store_stock_unready"),
+    /** 送厨没成，批次已作废、购物车已退回；拒绝方没有说出更具体的原因 */
+    FOOD_ORDER_NOT_PLACED(80134, "err.food.order_not_placed"),
+    /** 送厨没成：报价过期，没有下单。重新报价就能再送 */
+    FOOD_QUOTE_EXPIRED(80135, "err.food.quote_expired"),
+    /** 后付外带没收清不能交餐。不复用 CONFLICT：下一步是去收款，或由有售后权限的人放行 */
+    FOOD_PICKUP_UNPAID(80136, "err.food.pickup_unpaid"),
 
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**

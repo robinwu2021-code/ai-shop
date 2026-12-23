@@ -316,6 +316,11 @@ class MpEndpointAuthTest {
     private static final Set<String> SESSION_CREDENTIAL = Set.of(
             "POST /mp/realtime/stream");
 
+    /** 故意不要登录、但默认关的端点；判据见 {@link #defaultOffAnonymousEndpointsRefuseWhileOff}。 */
+    private static final Set<String> ANONYMOUS_DEFAULT_OFF = Set.of(
+            // 手机浏览器没登录时发登录验证码（shop.auth.otp.login-send-enabled）；打开后的行为见 LoginOtpSendFlowTest
+            "POST /mp/user/login-otp/send");
+
     private static final Set<String> UNDETERMINED = Set.of(
             "GET /mp/community/{communityNo}",   // 探测得到 200/code=10404
             "GET /mp/goods/{goodsNo}/sku-price",   // 探测得到 200/code=10400
@@ -368,6 +373,7 @@ class MpEndpointAuthTest {
         unlisted.removeAll(UNDETERMINED);
         unlisted.removeAll(PLATFORM_CALLBACK);
         unlisted.removeAll(SESSION_CREDENTIAL);
+        unlisted.removeAll(ANONYMOUS_DEFAULT_OFF);
         assertThat(unlisted)
                 .as("""
                         这些 /mp 端点还没决定要不要登录：%s
@@ -396,6 +402,17 @@ class MpEndpointAuthTest {
             if (!rejected) open.add(ep + " → " + res.getStatus() + " " + type + " " + body);
         }
         assertThat(open).as("不带会话凭证却没被拒：%s", open).isEmpty();
+    }
+
+    @Test
+    @DisplayName("★★ 默认关的匿名端点：没打开时一律回「未开放」")
+    void defaultOffAnonymousEndpointsRefuseWhileOff() throws Exception {
+        for (String ep : ANONYMOUS_DEFAULT_OFF) {
+            String body = mvc().perform(MockMvcRequestBuilders.post(ep.substring(ep.indexOf(' ') + 1))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"13900009001\"}"))
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(body).as(ep).contains("\"code\":10515");
+        }
     }
 
     @Test

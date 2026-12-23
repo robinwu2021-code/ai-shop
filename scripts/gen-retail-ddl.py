@@ -206,6 +206,8 @@ ADD_COLUMNS = {
         "`lifecycle_version` int NOT NULL DEFAULT 0 COMMENT '生命周期版本'",
         "`confirmation_operation_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '确认操作号'",
         "`claim_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '餐饮限量领用编号（并入）'",
+        # 用户 2026-12-23 批准（deploy/ume/food-tables/06）
+        "`claim_qty` decimal(18,6) DEFAULT NULL COMMENT '限量占用的小数数量（称重菜）；空表示数量就是 qty'",
     ],
     'prd_spec_usage': [
         "`value_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '规格值编号；为空表示整个维度（并入原规格值使用范围）'",

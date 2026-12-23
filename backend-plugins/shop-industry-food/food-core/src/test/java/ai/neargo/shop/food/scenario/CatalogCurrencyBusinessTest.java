@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.dto.CreateModifierReq;
@@ -25,8 +26,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.policy.PublicationMarketPolicy;
@@ -123,8 +122,8 @@ class CatalogCurrencyBusinessTest {
 
     static ConfigRevisionServiceImpl publications(AssertableApplicationContext c, Sources source) {
         return new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class), c.getBean(ModifierMapper.class),
-                c.getBean(ModifierComponentMapper.class), c.getBean(OptionGroupMapper.class),
-                c.getBean(OptionGroupItemMapper.class), c.getBean(ActionLogMapper.class),
+                c.getBean(ModifierComponentMapper.class), c.getBean(OptionSpecPort.class),
+                c.getBean(ActionLogMapper.class),
                 c.getBean(RequestIdempotencyPort.class), c.getBean("foodOutboxPublisher", OutboxPublisher.class),
                 c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
                 (e, ids) -> List.of(), source.clock, null, null, null, null, null, () -> null, null,

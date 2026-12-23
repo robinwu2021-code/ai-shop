@@ -113,6 +113,8 @@ it("keeps generated ACTION ownership independent of settings display order", () 
     // near-pay 收款限制、争议案件（V784）
     ACT__PAY_RESTRICTION_VIEW: "OPS_FINANCE", ACT__PAY_RESTRICTION_MANAGE: "OPS_FINANCE",
     ACT__PAY_DISPUTE_VIEW: "OPS_FINANCE", ACT__PAY_DISPUTE_MANAGE: "OPS_FINANCE",
+    // near-pay 资金结算六页（V785）
+    ACT__PAY_FUNDS_VIEW: "OPS_FINANCE", ACT__PAY_SETTLE_RULE_VIEW: "OPS_FINANCE", ACT__PAY_SETTLEMENT_MANAGE: "OPS_FINANCE",
     // 台湾发票 P1 S14：代录开票厂商凭据（V745，只授超管）
     ACT__FINANCE_INVOICE_CREDENTIAL: "OPS_FINANCE" });
 });

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
@@ -22,8 +23,6 @@ import ai.neargo.shop.food.dto.ListConfigRevisionsQuery;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.ModifierService;
@@ -59,10 +58,6 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
     Fixture fixture(AssertableApplicationContext c) {
         var f = new ModifierServiceTest().fixture(c);
         IndustrySchema.create(f.sql().getDataSource(), "ind_config_revision");
-        f.sql().execute("CREATE TABLE fnb_dish_option_group (id BIGINT AUTO_INCREMENT PRIMARY KEY,"
-                + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),created_at DATETIME(3),"
-                + "created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),version BIGINT DEFAULT 0,"
-                + "deleted INT DEFAULT 0,goods_no VARCHAR(32),group_no VARCHAR(32),sort_no INT)");
         return f;
     }
     void run(java.util.function.BiConsumer<AssertableApplicationContext,Fixture> action) {
@@ -166,7 +161,7 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
             var result = s.publishOptionGroup("E", "A", group, "actor", request(1), "publish").publication();
             assertThat(s.getRevision("E", "A", result.revisionNo()).definitionSnapshot())
                     .contains("V".repeat(64), "valueVersion");
-            f.sql().update("UPDATE fnb_option_group SET min_qty=2,status='DRAFT',version=3 WHERE group_no=?", group);
+            f.sql().update("UPDATE prd_spec_dim SET min_qty=2,status='DRAFT',version=3 WHERE dim_no=?", group);
             code(() -> s.publishOptionGroup("E", "A", group, "actor", request(3), "impossible"), ErrorCode.BAD_REQUEST);
         });
     }
@@ -287,7 +282,7 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
             var f = new MapperFactoryBean<>(ConfigRevisionMapper.class); f.setSqlSessionTemplate(template); return f;
         }
         @Bean ConfigRevisionService revisionsService(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-                ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
+                ModifierComponentMapper components, OptionSpecPort options,
                 ActionLogMapper actions, RequestIdempotencyPort idem,
                 @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
                 PlatformTransactionManager manager, OptionGroupServiceTest.Sources specs, Controls control) {
@@ -298,12 +293,12 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
                 return new GoodsCatalogQueryPort.SkuIdentityFact(i.getArgument(2), "G",
                         control.badSku ? "OTHER" : i.getArgument(0), i.getArgument(1), 0);
             });
-            OutboxPublisher checked = (event, options) -> {
-                var receipt = publisher.publish(event, options);
+            OutboxPublisher checked = (event, publishing) -> {
+                var receipt = publisher.publish(event, publishing);
                 if (control.fail.get()) throw new IllegalStateException("after-publication");
                 return receipt;
             };
-            return new ConfigRevisionServiceImpl(revisions, modifiers, components, groups, items, actions,
+            return new ConfigRevisionServiceImpl(revisions, modifiers, components, options, actions,
                     idem, checked, json, manager, goods, specs,
                     Clock.fixed(Instant.parse("2026-10-21T08:00:00Z"), ZoneOffset.UTC));
         }

@@ -11,6 +11,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.invbridge.IndustryDemandPlans;
 import ai.neargo.shop.invbridge.InvMirrorEvent;
 import ai.neargo.shop.invbridge.InventoryLifecycleCommand;
 import ai.neargo.shop.invbridge.RemoteInventoryLifecycleConsumer;
@@ -212,7 +213,8 @@ class RemoteInventoryStockPortTest {
     @Test
     @DisplayName("★★★ AC-75：付款分配命令送到服务；服务不可用就抛、留给发件箱重投")
     void allocateCommandReachesTheService() {
-        var consumer = new RemoteInventoryLifecycleConsumer(reservations, JsonMapper.builder().build());
+        var consumer = new RemoteInventoryLifecycleConsumer(reservations, JsonMapper.builder().build(),
+                mock(IndustryDemandPlans.class));
         SysOutbox event = new SysOutbox();
         event.setEventType(InvMirrorEvent.ALLOCATE);
         event.setPayload("{\"type\":\"INV_MIRROR_ALLOCATE\",\"ref\":\"ORD-5\",\"items\":[],\"orderNo\":\"ORD-5\"}");
@@ -223,6 +225,30 @@ class RemoteInventoryStockPortTest {
 
         doThrow(InventoryException.of(InventoryError.UNAVAILABLE)).when(reservations).allocatePaidByRef(anyString(), anyString());
         assertThatThrownBy(() -> consumer.consume(event)).isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @DisplayName("★★★ 按需求计划占的先付单：付清分配计划、关单落可重投的撤回命令，都不走按单号的整件预留")
+    void plannedPrepayOrderAllocatesAndWithdrawsItsOwnPlan() {
+        var plans = mock(IndustryDemandPlans.class);
+        when(plans.allocatePaid("ORD-7")).thenReturn(true);
+        when(plans.planned("ORD-7")).thenReturn(true);
+        var consumer = new RemoteInventoryLifecycleConsumer(reservations, JsonMapper.builder().build(), plans);
+        SysOutbox event = new SysOutbox();
+        event.setEventType(InvMirrorEvent.ALLOCATE);
+        event.setPayload("{\"ref\":\"ORD-7\"}");
+        consumer.consume(event);
+        verify(reservations, never()).allocatePaidByRef(anyString(), anyString());
+
+        port.demandPlans(plans);
+        port.release("ORD-7");
+        verify(events).publish(new InventoryLifecycleCommand(InvMirrorEvent.RELEASE, "ORD-7", List.of(), "ORD-7"));
+        verify(reservations, never()).releaseByRef(anyString(), anyString());
+
+        event.setEventType(InvMirrorEvent.RELEASE);
+        assertThat(consumer.supports(InvMirrorEvent.RELEASE)).isTrue();
+        consumer.consume(event);
+        verify(plans).withdraw("ORD-7");
     }
 
     @Test

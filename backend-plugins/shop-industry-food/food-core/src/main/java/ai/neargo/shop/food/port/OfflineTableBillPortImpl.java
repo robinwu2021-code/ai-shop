@@ -7,7 +7,7 @@ import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
-import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
@@ -52,6 +52,9 @@ public class OfflineTableBillPortImpl implements OfflineTableBillPort {
                 .eq(FnbTable::getEntityNo, paid.entityNo())
                 .eq(FnbTable::getStoreNo, paid.storeNo())
                 .and(w -> w.eq(FnbTable::getCode, paid.tableCode()).or().eq(FnbTable::getTableNo, paid.tableCode())));
-        return found.size() == 1 ? occupancies.activeForTable(paid.entityNo(), found.getFirst().getTableNo()) : List.of();
+        if (found.size() != 1) return List.of();
+        // 先付的占用没有预点单，不归这里结
+        return occupancies.activeForTable(paid.entityNo(), found.getFirst().getTableNo()).stream()
+                .filter(row -> row.getCheckNo() != null).toList();
     }
 }

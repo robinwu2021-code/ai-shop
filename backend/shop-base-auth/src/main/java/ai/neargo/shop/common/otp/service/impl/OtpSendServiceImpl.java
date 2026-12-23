@@ -3,6 +3,7 @@ package ai.neargo.shop.common.otp.service.impl;
 import ai.neargo.shop.auth.captcha.CaptchaProofService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.otp.OtpEntries;
 import ai.neargo.shop.common.otp.OtpKeys;
 import ai.neargo.shop.common.otp.OtpScenePolicy.CaptchaMode;
 import ai.neargo.shop.common.otp.policy.InMemoryOtpFrequency;
@@ -37,7 +38,8 @@ public class OtpSendServiceImpl implements OtpSendService {
         var mode = policies.mode(rule, context.entryCode());
         if (mode == CaptchaMode.ALWAYS || (mode == CaptchaMode.ADAPTIVE && frequency.requiresCaptcha(account, rule)))
             proofs.require(OtpKeys.action(command.channel()), recipient, command.scene(), command.businessKey(), command.captchaToken());
-        guard.check(account, context.senderKey(), context.clientIp());
+        if (OtpEntries.MP_LOGIN.equals(context.entryCode())) guard.checkAnonymousLogin(account, context.clientIp());
+        else guard.check(account, context.senderKey(), context.clientIp());
         frequency.record(account);
         var delivered = channel.deliver(new DeliveryCommand(command.scene(), command.channel(), recipient,
                 OtpKeys.storageKey(command.scene(), command.channel(), recipient, command.businessKey()),

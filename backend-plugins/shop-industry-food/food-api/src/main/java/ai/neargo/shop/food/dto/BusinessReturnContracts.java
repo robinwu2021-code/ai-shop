@@ -68,6 +68,21 @@ public final class BusinessReturnContracts {
         }
     }
 
+    /** 撤回的对外请求：编号放请求体，其余同 {@link CancelReq}。 */
+    public record WithdrawReq(
+            @NotBlank @Size(max = 32) String returnNo,
+            @JsonDeserialize(using = CatalogRevisionDeserializer.class) @NotNull Long version,
+            @NotBlank @Size(max = 255) String reason) {
+        @JsonAnySetter
+        public void unknown(String name, Object value) {
+            throw new IllegalArgumentException(name);
+        }
+
+        public CancelReq command() {
+            return new CancelReq(version, reason);
+        }
+    }
+
     /** 退菜列表的条件：不传状态就是还没定案的（待审、批准后等厨房或等订单确认）。 */
     public record ListReq(
             @Size(max = 32) String checkNo,
@@ -105,7 +120,8 @@ public final class BusinessReturnContracts {
             List<CustomerLine> lines,
             @JsonInclude(JsonInclude.Include.NON_NULL) RefundVO refund) {}
 
-    /** 列表里的一行。origin：STAFF 店员申请，CUSTOMER 顾客申请，SHORTAGE 厨房缺货自动生成。 */
+    /** 列表里的一行。origin：STAFF 店员申请，CUSTOMER 顾客申请，SHORTAGE 厨房缺货自动生成，
+     * UNCOOKED 没进厨房的整批转来的（批准前可以撤回、驳回，之后异常重新打开）。 */
     public record ReturnSummaryVO(
             String returnNo,
             String checkNo,

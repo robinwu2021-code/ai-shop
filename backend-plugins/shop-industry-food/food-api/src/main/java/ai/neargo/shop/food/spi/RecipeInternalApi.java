@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.spi;
 
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.CreateRecipeReq;
 import ai.neargo.shop.food.dto.ListRecipesQuery;
 import ai.neargo.shop.food.dto.RecipeResultVO;
@@ -69,4 +70,12 @@ public interface RecipeInternalApi {
             @NotBlank @Size(max=32)
             @JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String storeNo,
             @Valid ListRecipesQuery query) { }
+
+    String SET_STATUS_PATH = "/internal/food/recipes/set-status";
+    @PostExchange(SET_STATUS_PATH)
+    RecipeResultVO setStatusRecipe(@RequestBody StatusCommand command);
+
+    record StatusCommand(@NotBlank @Size(max = 32) String entityNo, @NotBlank @Size(max = 32) String storeNo,
+            @NotBlank @Size(max = 32) String actorNo, @NotBlank @Size(max = 128) String idempotencyKey,
+            @NotNull @Valid SetConfigStatusReq change) { }
 }

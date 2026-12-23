@@ -928,6 +928,8 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             }
             if (changed) {
                 ai.neargo.shop.store.entity.PrdGoods row = g;
+                // 行业档案由行业自己定向更新，不随整行写回
+                row.setIndustryExt(null);
                 written(DataScopeContext.executeWithoutScope(() -> goodsMapper.updateById(row)));
             }
         }

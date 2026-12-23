@@ -425,7 +425,7 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 | 契约 | `food-api` 的 `NoticeContracts`（规则、领取、确认的请求与返回，可挂的事件与目标）、`FoodNoticeService` |
 | 服务 | `FoodNoticeServiceImpl`：规则读写、`ingest`（事件 → 待播，每条各自一个行业库事务，撞唯一键即重投、跳过）、领取、确认 |
 | 消费者 | `FoodNoticeConsumer`（`food-notice-v1`），生成失败抛出去由发件箱重试 |
-| 装配 | `FoodNoticeAutoConfiguration`：只在嵌入部署、开了持久化时装配 |
+| 装配 | `FoodNoticeAutoConfiguration`：开了持久化时装配；独立部署的网关侧由 `FoodNoticeWebAutoConfiguration` 经内部接口调（2026-12-23，见 TDD-餐饮打印推送与出品字段补齐） |
 | 端点 | `BizFoodNoticeController`：`POST /biz/x/food/notice-rule/get`、`/notice-rule/save`（`biz:store:admin`），`/notice/claim`、`/notice/acknowledge`（`biz:receive`）；门店取自登录上下文；没有实现时回 `RESOURCE_DEPENDENCY_UNAVAILABLE` |
 
 **和方案不一样的地方**

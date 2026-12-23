@@ -12,6 +12,11 @@
 | `03-n_trade_full-create.sql` | `n_trade_full` | 建 8 张：结账 3、退菜 3、分开付 1、退菜操作记录 1 | [审查单](../../../docs/technical/审查单-交易库-餐饮结账与退菜8张表-2026-12-22.md)批准后 |
 | `04-n_industry-drop-banquet-plan.sql` | `n_industry` | 删 `fnb_banquet_plan` | 见 §4，**现在不能执行** |
 | `05-n_industry-occupancy-history.sql` | `n_industry` | `fnb_table_occupancy` 加列：先付的桌也留占用历史 | 换包之前；旧代码照样能写 |
+| `06-n_trade_full-menu-columns.sql` | `n_trade_full` | `prd_stock_lock` 加一列 `claim_qty`（[审查单](06-审查单.md)，结构 12-23 已批准，执行另批） | **换包之前**；新包按实体查这张表时带这一列 |
+| `07-n_industry-order-exception.sql` | `n_industry` | 建 1 张：要店员处理的点单异常 `fnb_order_exception`（12-23 新增） | 换包之前；启动校验要求有这张表 |
+| `08-n_industry-order-batch-stock.sql` | `n_industry` | `fnb_order_batch` 加 3 列：不建零售单的批次占库存走到哪一步（12-23 新增） | 换包之前；启动校验要求有这 3 列 |
+| `09-n_industry-recipe.sql` | `n_industry` | 配方 3 张表（[审查单](09-审查单.md)，**草稿，待审查，不要执行**） | 开配方之前 |
+| `10-n_industry-day-close.sql` | `n_industry` | 建 5 张：日结 `fnb_business_day`、`fnb_close_run`、`fnb_close_balance`、`fnb_close_exception`、`fnb_close_adjustment`（12-23 新增，本机建、回退、重建过） | 打开 `business-close` 或经营报表之前；都不开就不用建 |
 
 每份都有同名的 `-rollback.sql`。建表都不带 `IF NOT EXISTS`：表已经存在就停下，不会悄悄跳过。
 

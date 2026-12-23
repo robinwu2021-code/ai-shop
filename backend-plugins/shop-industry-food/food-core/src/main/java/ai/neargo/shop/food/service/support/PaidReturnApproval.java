@@ -11,13 +11,11 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.Frozen;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnAmendment;
-import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.policy.BusinessReturnDocuments;
-import ai.neargo.shop.food.service.support.ReturnKitchenSettlement.Stopped;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords.Attempt;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords.Progress;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
@@ -26,10 +24,8 @@ import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Line;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Release;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.View;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -51,32 +47,48 @@ public final class PaidReturnApproval {
 
     private final FoodReturnAmendmentMapper intents;
     private final ReturnMapper returns;
-    private final ReturnItemMapper returnItems;
     private final OrderBatchMapper batches;
     private final ReturnKitchenSettlement kitchen;
     private final PaidBatchRefunds paid;
     private final Supplier<IndustryOrderRefundPort> refunds;
     private final ReturnRefundRecords records;
+    private final KitchenStops stops;
     private final ObjectMapper json;
     private final OrderBatchLock batchLock;
     private final TransactionTemplate tx;
     private OutboxPublisher outbox;
+    private BatchStock stock;
 
+    /** 单库：订单表与本模块的表同一个事务管理器。 */
     public PaidReturnApproval(FoodReturnAmendmentMapper intents, ReturnMapper returns, ReturnItemMapper returnItems,
             OrderBatchMapper batches, ReturnKitchenSettlement kitchen, PaidBatchRefunds paid,
             Supplier<IndustryOrderRefundPort> refunds, ObjectMapper json, PlatformTransactionManager manager) {
+        this(intents, returns, returnItems, batches, kitchen, paid, refunds, json, manager, manager);
+    }
+
+    /** @param orderManager 批次、预点单所在库（行业库）的事务管理器；{@code manager} 是本模块表所在库（交易库）的 */
+    public PaidReturnApproval(FoodReturnAmendmentMapper intents, ReturnMapper returns, ReturnItemMapper returnItems,
+            OrderBatchMapper batches, ReturnKitchenSettlement kitchen, PaidBatchRefunds paid,
+            Supplier<IndustryOrderRefundPort> refunds, ObjectMapper json, PlatformTransactionManager manager,
+            PlatformTransactionManager orderManager) {
         this.intents = intents;
         this.returns = returns;
-        this.returnItems = returnItems;
         this.batches = batches;
         this.kitchen = kitchen;
         this.paid = paid;
         this.refunds = refunds;
         this.records = new ReturnRefundRecords(intents, json);
+        this.stops = new KitchenStops(returns, returnItems, records, json);
         this.json = json;
-        batchLock = new OrderBatchLock(batches, manager);
+        batchLock = new OrderBatchLock(batches, orderManager);
         tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    }
+
+    /** 没有零售单的批次，停做的数量由它放回 */
+    public PaidReturnApproval withStock(BatchStock stock) {
+        this.stock = stock;
+        return this;
     }
 
     public PaidReturnApproval withEvents(OutboxPublisher publisher) {
@@ -152,7 +164,6 @@ public final class PaidReturnApproval {
                 kitchen.settle(row, frozen, intent.getActorNo(), intent.getApprovalNo(), req.reason(), stopped -> {
                     var current = records.intent(e, s, number, true);
                     records.stopped(current, stopped);
-                    current.setStatus("PREPARED");
                     save(current, intent.getActorNo(), false);
                 });
             }
@@ -235,7 +246,12 @@ public final class PaidReturnApproval {
 
     /** 放回库存失败不挡退款：记一笔，下次 {@code recover} 再放 */
     private boolean release(FnbReturn row, Frozen frozen, String approvalNo) {
-        if (frozen.refund().stockOrderNo() == null) return true;
+        if (frozen.refund().stockOrderNo() == null) {
+            if (stock == null) return true;
+            var batch = batch(row.getEntityNo(), row.getStoreNo(), row.getBatchNo());
+            stock.changed(batch);
+            return stock.sync(batch);
+        }
         var releases = cumulative(row);
         if (releases.isEmpty()) return true;
         try {
@@ -250,34 +266,8 @@ public final class PaidReturnApproval {
 
     /** 这批到目前为止每个组件累计停做多少：交易那边按累计数放，重发、乱序都不会多放 */
     private List<Release> cumulative(FnbReturn row) {
-        var total = new LinkedHashMap<String, BigDecimal>();
-        for (var other : sql(() -> returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
-                .eq(FnbReturn::getEntityNo, row.getEntityNo())
-                .eq(FnbReturn::getStoreNo, row.getStoreNo())
-                .eq(FnbReturn::getBatchNo, row.getBatchNo())
-                .eq(FnbReturn::getFinancialStatus, FnbReturn.NOT_REQUESTED)
-                .eq(FnbReturn::getKitchenStatus, "HANDLED")
-                .orderByAsc(FnbReturn::getId)))) {
-            for (var stop : stopped(other)) total.merge(stop.sourceComponentRef(), stop.qty(), BigDecimal::add);
-        }
-        return total.entrySet().stream().map(t -> new Release(t.getKey(), t.getValue())).toList();
-    }
-
-    private List<Stopped> stopped(FnbReturn row) {
-        var frozen = BusinessReturnDocuments.read(row, json);
-        if (frozen.refund() != null) {
-            var own = records.stopped(records.intent(row.getEntityNo(), row.getStoreNo(), row.getReturnNo(), false));
-            if (own != null) return own;
-        }
-        // 店员、厨房自己处理的：停做的整份都没做
-        var cancelled = sql(() -> returnItems.selectList(Wrappers.<FnbReturnItem>lambdaQuery()
-                .eq(FnbReturnItem::getEntityNo, row.getEntityNo())
-                .eq(FnbReturnItem::getReturnNo, row.getReturnNo())
-                .eq(FnbReturnItem::getKitchenDisposition, "CANCEL"))).stream()
-                .map(FnbReturnItem::getFoodLineNo).toList();
-        return frozen.items().stream().filter(i -> cancelled.contains(i.foodLineNo()))
-                .flatMap(i -> i.components().stream().map(c -> new Stopped(i.foodLineNo(), c.componentNo(),
-                        c.sourceComponentRef(), PaidBatchRefunds.scaled(i, c.originalQty())))).toList();
+        return stops.cumulative(row.getEntityNo(), row.getStoreNo(), row.getBatchNo(), any -> true).entrySet().stream()
+                .map(t -> new Release(t.getKey(), t.getValue())).toList();
     }
 
     /** 补退：先问一次上次的结果（可能已经自己退成了），还是失败才按没退成的金额再退一次 */

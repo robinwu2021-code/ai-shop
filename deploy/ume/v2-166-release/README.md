@@ -20,6 +20,7 @@
 | `49-trade-item-source-batch.sql` | `n_trade_full` | `ord_item` 加 `source_batch_no`：餐饮后付一桌结帐合成一张门店订单，行记来源批次（订单改造 V2，TDD-订单改造V2V3-餐饮结帐与先付）；I11 已在 44 | 是 | **.61 已执行，不要重跑**（12-16 04:29Z，见上线清单 §9）；先于第一次餐饮后付结帐 |
 | `51-trade-after-sale-missing-columns.sql` | `n_trade_full` | `ord_after_sale` 补 `source_request_key`、`source_request_hash` 与唯一键，`ord_item` 补 `coupon_share_minor`：旧库有、新库漏建，缺了售后单读取报错；补完售后仍缺表（[审查单](../../../docs/technical/审查单-交易库-售后与订单行补列-2026-12-16.md)） | 是 | **.61 已执行，不要重跑**（12-16 04:29Z，见上线清单 §9）；先于新包，与 39 先后都行 |
 | `52-trade-dine-batch-pay-state.sql` | `n_trade_full` | 堂食后付点菜单没收钱也记成已付款的，改回未付款（只改数据；TDD-订单改造V2V3-餐饮结帐与先付） | 是 | **未执行，要用户批准**；新包起来、旧包停掉之后 |
+| `53-trade-food-party-intent.sql` | `n_trade_full` | 放宽 `ck_counter_intent_party`，让没有会员号的餐饮单能建（[审查单](../../../docs/technical/审查单-交易库-餐饮散客建单约束-2026-12-22.md)，结构 12-23 已批准，执行另批；要整表重建，挑下单空档） | 否 |
 | `54-trade-payment-exception-notice.sql` | `n_trade_full` | 新建 `ord_payment_exception_notice`：nearpay 多收付款通知，只供订单上显示（[审查单](../../../docs/technical/审查单-交易库-多收付款通知表-2026-12-23.md)） | 是（`IF NOT EXISTS`） | **未执行，要独立审查**；先于含本功能的包，否则订单详情报错 |
 | `54-trade-payment-exception-notice-rollback.sql` | `n_trade_full` | 撤销 54；表里已有通知就跳过 | 是 | 先关 nearpay 的多收通知开关，再退回旧包，最后执行 |
 | `61-member-coupon-grant-precheck.sql` | `n_member` | 券迁移上线前核对六张 `ent_*` 表与额度表索引（只读） | 是 | 12-17 已在 .61 跑过，62 之后四段都没有输出 |
@@ -27,6 +28,7 @@
 | `64-member-scope-expand.sql` | `n_member` | `mbr_member` 现有行标成主体范围（`scope_type=ENTITY`、`scope_no=entity_no`），`scope_type` 改成非空默认 `ENTITY`（TDD-会员模型合并-范围会员并入 第一期） | 是 | **.61 已执行（2026-12-22 12:30Z，备份 .61 `~/backup/member-usage-ledger-20261222/before-64-65.sql`）**。要在发第一期代码之前执行，含改表语句，需 root；先发代码会员名单会变空 |
 | `65-member-usage-ledger.sql` | `n_member` | `ent_usage` 加唯一键和订单索引，20 张表的 `tenant_no` 默认 `MAIN`（TDD-会员营销通用能力-第三批） | 否（键已存在会报错） | **.61 已执行（2026-12-22 12:30Z，备份同上），不要重跑** |
 | `67-ops-pay-restriction-dispute-perms.sql` | `n_base` | nearpay 收款限制、争议案件的 4 个权限码和 2 个菜单功能点，停用已撤下页面的功能点；等同迁移 V784（TDD-支付运营端经网关转发与权限下沉 §11） | 是 | **未执行，要用户批准**；先看脚本第 0 步三项结果并留底；不给角色授权，执行后在角色页勾选 |
+| `68-ops-pay-funds-settlement-perms.sql` | `n_base` | nearpay 资金结算六页的 3 个权限码和 5 个菜单功能点，恢复「结算记录」菜单，停用旧「资金流水」菜单；等同迁移 V785（TDD-支付运营端经网关转发与权限下沉 §12） | 是 | **未执行，要用户批准**；先看脚本第 0 步三项结果并留底；不给角色授权，执行后在角色页勾选 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 

@@ -1,5 +1,10 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.food.policy.ConfigStatusPolicy;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
+import ai.neargo.shop.food.policy.OptionGroupViews;
+import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.common.BizException;
@@ -9,11 +14,8 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
-import ai.neargo.shop.food.entity.FnbDish;
-import ai.neargo.shop.food.entity.FnbDishOptionGroup;
+import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
 import ai.neargo.shop.food.entity.FnbModifier;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.policy.OptionSelectionPolicy;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
@@ -27,19 +29,13 @@ import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
 import ai.neargo.shop.food.dto.OptionGroupConfigVO;
 import ai.neargo.shop.food.dto.OptionGroupResultVO;
 import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroupItem;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.OptionGroupService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -52,41 +48,37 @@ import tools.jackson.databind.ObjectMapper;
 /** Reuses V1 shared group tables and the platform's atomic command infrastructure. */
 public class OptionGroupServiceImpl implements OptionGroupService {
     private final CatalogCurrencyService currencies;
-    private final DishMapper dishes;
-    private final DishOptionGroupMapper bindings;
+    private final DishProfiles dishes;
     private final ModifierMapper modifiers;
     private final GoodsCatalogQueryPort catalog;
     private final SpecValueCatalogQueryPort specs;
-    private final OptionGroupMapper groups;
-    private final OptionGroupItemMapper items;
+    private final OptionSpecPort options;
     private final ActionLogMapper actions;
     private final RequestIdempotencyPort idempotency;
     private final ObjectMapper json;
     private final TransactionTemplate writeTransaction;
     private final TransactionTemplate readTransaction;
 
-    public OptionGroupServiceImpl(OptionGroupMapper groups, OptionGroupItemMapper items, ActionLogMapper actions,
+    public OptionGroupServiceImpl(OptionSpecPort options, ActionLogMapper actions,
             RequestIdempotencyPort idempotency, ObjectMapper json,
-            PlatformTransactionManager manager, DishMapper dishes, DishOptionGroupMapper bindings,
-            ModifierMapper modifiers, GoodsCatalogQueryPort catalog, SpecValueCatalogQueryPort specs) {
-        this(groups, items, actions, idempotency, json, manager, dishes, bindings, modifiers,
+            PlatformTransactionManager manager, DishProfiles dishes, ModifierMapper modifiers,
+            GoodsCatalogQueryPort catalog, SpecValueCatalogQueryPort specs) {
+        this(options, actions, idempotency, json, manager, dishes, modifiers,
                 catalog, specs, (entity, store) -> CatalogCurrencySession.legacy(catalog, entity, store));
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public OptionGroupServiceImpl(OptionGroupMapper groups, OptionGroupItemMapper items, ActionLogMapper actions,
+    public OptionGroupServiceImpl(OptionSpecPort options, ActionLogMapper actions,
             RequestIdempotencyPort idempotency, ObjectMapper json,
-            PlatformTransactionManager manager, DishMapper dishes, DishOptionGroupMapper bindings,
-            ModifierMapper modifiers, GoodsCatalogQueryPort catalog, SpecValueCatalogQueryPort specs,
+            PlatformTransactionManager manager, DishProfiles dishes, ModifierMapper modifiers,
+            GoodsCatalogQueryPort catalog, SpecValueCatalogQueryPort specs,
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
         this.dishes = dishes;
-        this.bindings = bindings;
         this.modifiers = modifiers;
         this.catalog = catalog;
         this.specs = specs;
-        this.groups = groups;
-        this.items = items;
+        this.options = options;
         this.actions = actions;
         this.idempotency = idempotency;
         this.json = json;
@@ -124,10 +116,9 @@ public class OptionGroupServiceImpl implements OptionGroupService {
             }
             if (seen.size() != specNos.size()) throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        var previousLinks = bindings.selectList(Wrappers.<FnbDishOptionGroup>lambdaQuery()
-                .eq(FnbDishOptionGroup::getEntityNo, entity).eq(FnbDishOptionGroup::getGroupNo, group));
+        var previousLinks = options.linksOfGroup(entity, group, false);
         var requested = new HashSet<>(req.goodsNos());
-        var candidates = new ArrayList<String>(previousLinks.stream().map(FnbDishOptionGroup::getGoodsNo)
+        var candidates = new ArrayList<String>(previousLinks.stream().map(OptionSpecPort.Link::goodsNo)
                 .collect(Collectors.toSet()));
         for (String number : req.goodsNos()) if (!candidates.contains(number)) candidates.add(number);
         var permitted = new HashSet<String>();
@@ -160,16 +151,15 @@ public class OptionGroupServiceImpl implements OptionGroupService {
 
     private OptionGroupMutationVO replace(String entity, String store, String group, String actor, String key,
             ReplaceOptionGroupItemsReq req, Set<String> permitted) {
-        var row = groups.selectOne(Wrappers.<FnbOptionGroup>lambdaQuery().eq(FnbOptionGroup::getEntityNo, entity)
-                .eq(FnbOptionGroup::getGroupNo, group).last("FOR UPDATE"));
+        var row = options.group(entity, group, true);
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (!req.version().equals(row.getVersion()) || row.getVersion() == Long.MAX_VALUE
-                || !("DRAFT".equals(row.getStatus()) || "ACTIVE".equals(row.getStatus()))) {
+        if (req.version() != row.version() || row.version() == Long.MAX_VALUE
+                || !("DRAFT".equals(row.status()) || "ACTIVE".equals(row.status()))) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         BigDecimal defaults = req.items().stream().map(i -> i.defaultQty()).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal minima = req.items().stream().map(i -> i.minQty()).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (defaults.compareTo(row.getMaxQty()) > 0 || minima.compareTo(row.getMaxQty()) > 0) {
+        if (defaults.compareTo(row.maxQty()) > 0 || minima.compareTo(row.maxQty()) > 0) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         var before = views(entity, List.of(row)).getFirst();
@@ -193,44 +183,29 @@ public class OptionGroupServiceImpl implements OptionGroupService {
             }
         }
         for (String goods : req.goodsNos()) {
-            if (dishes.selectCount(Wrappers.<FnbDish>lambdaQuery().eq(FnbDish::getEntityNo, entity)
-                    .eq(FnbDish::getGoodsNo, goods)) != 1) throw BizException.of(ErrorCode.BAD_REQUEST);
+            if (dishes.find(entity, goods, false) == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         // Delete only mutable definition rows; published revisions and all fact/audit rows remain immutable.
-        items.replaceDraftRows(entity, group);
-        for (var item : req.items()) {
-            var child = new FnbOptionGroupItem();
-            child.setEntityNo(entity);
-            child.setGroupNo(group);
-            child.setOptionItemNo(item.optionItemNo());
-            child.setSourceKind(item.sourceKind());
-            child.setSpecValueNo(item.specValueNo());
-            child.setModifierNo(item.modifierNo());
-            child.setMinQty(item.minQty());
-            child.setMaxQty(item.maxQty());
-            child.setDefaultQty(item.defaultQty());
-            child.setSortNo(item.sortNo());
-            items.insert(child);
-        }
-        var links = bindings.selectList(Wrappers.<FnbDishOptionGroup>lambdaQuery()
-                .eq(FnbDishOptionGroup::getEntityNo, entity).eq(FnbDishOptionGroup::getGroupNo, group));
-        var linked = links.stream().map(FnbDishOptionGroup::getGoodsNo).collect(Collectors.toSet());
+        options.replaceItems(entity, group, req.items().stream().map(item -> new OptionSpecPort.Item(group,
+                item.optionItemNo(), item.sourceKind(),
+                item.specValueNo() == null ? item.modifierNo() : item.specValueNo(),
+                item.minQty(), item.maxQty(), item.defaultQty(), item.sortNo())).toList());
+        var links = options.linksOfGroup(entity, group, false);
+        var linked = links.stream().map(OptionSpecPort.Link::goodsNo).collect(Collectors.toSet());
         for (var link : links) {
-            if (permitted.contains(link.getGoodsNo()) && !req.goodsNos().contains(link.getGoodsNo())) {
-                bindings.removeDraftBinding(entity, group, link.getGoodsNo());
+            if (permitted.contains(link.goodsNo()) && !req.goodsNos().contains(link.goodsNo())) {
+                options.removeLink(entity, group, link.goodsNo());
             }
         }
         for (String goods : req.goodsNos()) if (!linked.contains(goods)) {
-            var link = new FnbDishOptionGroup();
-            link.setEntityNo(entity);
-            link.setGoodsNo(goods);
-            link.setGroupNo(group);
-            link.setSortNo(0); bindings.insert(link);
+            options.addLink(entity, new OptionSpecPort.Link(goods, group, 0));
         }
-        row.setSelectionRules(json.writeValueAsString(req.selectionRules()));
-        row.setStatus("DRAFT");
-        if (groups.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
-        var after = views(entity, List.of(row)).getFirst();
+        if (!options.updateGroup(new OptionSpecPort.Group(entity, group, row.name(), row.minQty(), row.maxQty(),
+                "DRAFT", json.writeValueAsString(req.selectionRules()), row.publishedRevisionNo(), row.version()))) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        var saved = options.group(entity, group, false);
+        var after = views(entity, List.of(saved)).getFirst();
         var audit = new FnbActionLog();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
@@ -244,7 +219,110 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
         audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
         actions.insert(audit);
-        return new OptionGroupMutationVO(group, row.getVersion());
+        return new OptionGroupMutationVO(group, saved.version());
+    }
+
+    @Override
+    public OptionGroupMutationVO updateOptionGroup(String entity, String store, String actor,
+            UpdateOptionGroupReq req, String key) {
+        context(entity, store, actor, key);
+        if (req == null || req.version() == null || req.version() < 0 || req.name() == null
+                || req.name().isBlank() || req.name().trim().length() > 64) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        identifier(req.configNo());
+        var normalized = new UpdateOptionGroupReq(req.configNo(), req.version(), req.name().trim(),
+                quantity(req.minQty()), quantity(req.maxQty()));
+        if (normalized.minQty().compareTo(normalized.maxQty()) > 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        String scope = FoodCommandFingerprint.scope("UPDATE_OPTION_GROUP", entity, store);
+        String hash = FoodCommandFingerprint.hash("update-option-group:v1", json.writeValueAsString(normalized));
+        try {
+            return writeTransaction.execute(status -> idempotency.execute(key, scope, actor, hash,
+                    OptionGroupMutationVO.class, () -> {
+                        var row = editable(entity, normalized.configNo(), normalized.version());
+                        var before = views(entity, List.of(row)).getFirst();
+                        fits(before.data().items(), normalized.maxQty());
+                        return save(store, actor, key, "UPDATE_OPTION_GROUP", null, before,
+                                new OptionSpecPort.Group(entity, row.groupNo(), normalized.name(),
+                                        normalized.minQty(), normalized.maxQty(), "DRAFT", row.selectionRules(),
+                                        row.publishedRevisionNo(), row.version()));
+                    }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    @Override
+    public OptionGroupMutationVO setStatusOptionGroup(String entity, String store, String actor,
+            SetConfigStatusReq req, String key) {
+        context(entity, store, actor, key);
+        ConfigStatusPolicy.require(req, ConfigStatusPolicy.DISABLED);
+        String scope = FoodCommandFingerprint.scope("DISABLE_OPTION_GROUP", entity, store);
+        String hash = FoodCommandFingerprint.hash("disable-option-group:v1", json.writeValueAsString(req));
+        try {
+            return writeTransaction.execute(status -> idempotency.execute(key, scope, actor, hash,
+                    OptionGroupMutationVO.class, () -> {
+                        var row = editable(entity, req.configNo(), req.version());
+                        return save(store, actor, key, "DISABLE_OPTION_GROUP", req.reason(),
+                                views(entity, List.of(row)).getFirst(),
+                                new OptionSpecPort.Group(entity, row.groupNo(), row.name(), row.minQty(),
+                                        row.maxQty(), ConfigStatusPolicy.DISABLED, row.selectionRules(),
+                                        row.publishedRevisionNo(), row.version()));
+                    }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    /** 上限调小后，默认带出的和至少要选的都得放得下，否则顾客选不出合法组合。 */
+    private static void fits(List<OptionGroupConfigVO.Item> items, BigDecimal maxQty) {
+        var defaults = items.stream().map(i -> i.defaultQty()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        var minima = items.stream().map(i -> i.minQty()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (defaults.compareTo(maxQty) > 0 || minima.compareTo(maxQty) > 0) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+    }
+
+    private OptionSpecPort.Group editable(String entity, String group, long version) {
+        var row = options.group(entity, group, true);
+        if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (version != row.version() || row.version() == Long.MAX_VALUE
+                || !("DRAFT".equals(row.status()) || "ACTIVE".equals(row.status()))) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        return row;
+    }
+
+    private OptionGroupMutationVO save(String store, String actor, String key, String action, String reason,
+            OptionGroupConfigVO before, OptionSpecPort.Group next) {
+        String entity = next.entityNo();
+        if (!options.updateGroup(next)) throw BizException.of(ErrorCode.CONFLICT);
+        var saved = options.group(entity, next.groupNo(), false);
+        var audit = new FnbActionLog();
+        audit.setEntityNo(entity);
+        audit.setStoreNo(store);
+        audit.setActionNo(BizKey.next("FACT"));
+        audit.setObjectType("OPTION_GROUP");
+        audit.setObjectNo(next.groupNo());
+        audit.setAction(action);
+        audit.setOperatorNo(actor);
+        audit.setReason(reason);
+        audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action, entity, store), key));
+        audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(
+                views(entity, List.of(saved)).getFirst())));
+        actions.insert(audit);
+        return new OptionGroupMutationVO(next.groupNo(), saved.version());
+    }
+
+    private static void context(String entity, String store, String actor, String key) {
+        identifier(entity);
+        identifier(store);
+        if (actor == null || actor.isBlank() || actor.length() > 32 || !actor.equals(actor.trim())) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
+        if (key == null || key.isBlank() || key.length() > 128) throw BizException.of(ErrorCode.BAD_REQUEST);
+        noOuterTransaction();
     }
 
     private static boolean visible(String entity, String scope, String owner) {
@@ -283,30 +361,23 @@ public class OptionGroupServiceImpl implements OptionGroupService {
 
     private CreateOptionGroupResultVO create(String entity, String store, String actor, String key,
             CreateOptionGroupReq req) {
-        var row = new FnbOptionGroup();
-        row.setEntityNo(entity);
-        row.setGroupNo(BizKey.next("FOG"));
-        row.setName(req.name());
-        row.setMinQty(req.minQty());
-        row.setMaxQty(req.maxQty());
-        row.setSelectionRules("{}");
-        row.setStatus("DRAFT");
-        row.setVersion(0L);
-        groups.insert(row);
+        var row = new OptionSpecPort.Group(entity, BizKey.next("FOG"), req.name(), req.minQty(), req.maxQty(),
+                "DRAFT", "{}", null, 0);
+        options.insertGroup(row);
         var after = views(entity, List.of(row)).getFirst();
         var audit = new FnbActionLog();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
         audit.setActionNo(BizKey.next("FACT"));
         audit.setObjectType("OPTION_GROUP");
-        audit.setObjectNo(row.getGroupNo());
+        audit.setObjectNo(row.groupNo());
         audit.setAction("CREATE_OPTION_GROUP");
         audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope("CREATE_OPTION_GROUP", entity, store), key));
         audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
         actions.insert(audit);
-        return new CreateOptionGroupResultVO(row.getGroupNo(), row.getVersion(), row.getStatus());
+        return new CreateOptionGroupResultVO(row.groupNo(), row.version(), row.status());
     }
 
     @Override
@@ -316,8 +387,7 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         identifier(config);
         noOuterTransaction();
         return readTransaction.execute(status -> {
-            var row = groups.selectOne(Wrappers.<FnbOptionGroup>lambdaQuery()
-                    .eq(FnbOptionGroup::getEntityNo, entity).eq(FnbOptionGroup::getGroupNo, config));
+            var row = options.group(entity, config, false);
             if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
             return new OptionGroupResultVO(views(entity, List.of(row)).getFirst());
         });
@@ -332,31 +402,13 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         int size = query == null || query.size() == null ? 20 : query.size();
         if (page < 1 || size < 1 || size > 100) throw BizException.of(ErrorCode.BAD_REQUEST);
         return readTransaction.execute(status -> {
-            var result = groups.selectPage(new Page<FnbOptionGroup>(page, size), Wrappers.<FnbOptionGroup>lambdaQuery()
-                    .eq(FnbOptionGroup::getEntityNo, entity).orderByAsc(FnbOptionGroup::getGroupNo));
-            return PageData.of(views(entity, result.getRecords()), result.getTotal(), page, size);
+            var result = options.page(entity, page, size);
+            return PageData.of(views(entity, result.rows()), result.total(), page, size);
         });
     }
 
-    private List<OptionGroupConfigVO> views(String entity, List<FnbOptionGroup> rows) {
-        if (rows.isEmpty()) return List.of();
-        var numbers = rows.stream().map(FnbOptionGroup::getGroupNo).toList();
-        var children = items.selectList(Wrappers.<FnbOptionGroupItem>lambdaQuery()
-                .eq(FnbOptionGroupItem::getEntityNo, entity).in(FnbOptionGroupItem::getGroupNo, numbers)
-                .orderByAsc(FnbOptionGroupItem::getSortNo).orderByAsc(FnbOptionGroupItem::getOptionItemNo))
-                .stream().collect(Collectors.groupingBy(FnbOptionGroupItem::getGroupNo));
-        return rows.stream().map(row -> {
-            var options = children.getOrDefault(row.getGroupNo(), List.of()).stream().map(item ->
-                    new OptionGroupConfigVO.Item(item.getOptionItemNo(), item.getSourceKind(), item.getSpecValueNo(),
-                            item.getModifierNo(), item.getMinQty(), item.getMaxQty(),
-                            item.getDefaultQty(), item.getSortNo()))
-                    .toList();
-            Map<String, Object> rules = json.readValue(row.getSelectionRules(),
-                    json.getTypeFactory().constructMapType(Map.class, String.class, Object.class));
-            return new OptionGroupConfigVO(row.getGroupNo(), "OPTION_GROUP", row.getVersion(), row.getStatus(),
-                    new OptionGroupConfigVO.Data(row.getName(), row.getMinQty(), row.getMaxQty(),
-                            row.getPublishedRevisionNo(), rules, options));
-        }).toList();
+    private List<OptionGroupConfigVO> views(String entity, List<OptionSpecPort.Group> rows) {
+        return OptionGroupViews.of(options, json, entity, rows);
     }
 
     private static BigDecimal quantity(BigDecimal value) {

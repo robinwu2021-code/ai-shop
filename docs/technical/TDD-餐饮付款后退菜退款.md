@@ -60,6 +60,7 @@ refund { storeOrderNo, status, amountMinor, failedMinor, currency, failCode, leg
 | 80110 | `FOOD_RETURN_QTY_NOT_REFUNDABLE` | 这个数量在订单上对不出整件，例如 2 份退 0.5 份 |
 | 80111 | `FOOD_RETURN_COMPONENT_SETTLED` | 已结账的桌单独退加料或套餐里的一项 |
 | 80112 | `FOOD_RETURN_REFUND_EXCEEDS` | 订单剩下可退的钱不够 |
+| 80114 | `FOOD_RETURN_DIFFERENT_BILLS` | 一张退菜单里的菜不在同一张结帐单上（同批菜拆到两桌），要按桌分开退；见 [TDD-餐饮拆菜移批后的结帐](TDD-餐饮拆菜移批后的结帐.md) |
 
 **库表**：不变，交易库没有审查单。退款的目标写在 `fnb_return.request_snapshot`，停做数量与退款进度写在 `fnb_return_amendment` 原有的两个快照列，`status` 多两个取值 `REFUND_FAILED`、`REFUND_REFUSED`。
 

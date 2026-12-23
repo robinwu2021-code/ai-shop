@@ -11,6 +11,7 @@ import ai.neargo.shop.food.dto.CreateTableReq;
 import ai.neargo.shop.food.dto.ListTablesQuery;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.TableCommands;
+import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.service.FoodTableViewService;
@@ -107,6 +108,35 @@ public class BizTableController {
                 SecurityUtils.currentUserNo(), req.change(), key);
     }
 
+    /** 桌台占用历史：谁占的、几点到几点、为什么结束。 */
+    @PostMapping("/biz/x/food/table/occupancy/list")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    public PageData<TableOccupancyVO> listOccupancies(@Valid @RequestBody TableCommands.OccupancyList req,
+            HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.listOccupancies(context.merchantNo(), context.currentStoreNo(), req);
+    }
+
+    /** 店员确认已清台：待清、或只有先付客人占着（提早离开）→ 空闲。服务员就能点，不需要桌台配置权限。 */
+    @PostMapping("/biz/x/food/table/clean")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    public TableResultVO cleanTable(@Valid @RequestBody TableCommands.TableClean req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.cleanTable(context.merchantNo(), context.currentStoreNo(), req.tableNo(),
+                SecurityUtils.currentUserNo(), req.version(), key);
+    }
+
+    /** 先付、已付款的桌换到空桌；后付的桌走 {@code /check/transfer}。 */
+    @PostMapping("/biz/x/food/table/transfer")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    public OperationResultVO transferPrepay(@Valid @RequestBody TableCommands.PrepayTransfer req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.transferPrepay(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
+                req, key);
+    }
+
     /** The authoritative core checks version and occupancy before changing configuration. */
     @PostMapping("/biz/x/food/table/archive")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
@@ -124,7 +154,10 @@ public class BizTableController {
     public PageData<TableVO> listTablesByPath(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
             @Valid @ModelAttribute ListTablesQuery query, HttpServletRequest request) {
         var context = scope.path(storeNo, request);
-        return service.listTables(context.merchantNo(), storeNo, query);
+        var page = service.listTables(context.merchantNo(), storeNo, query);
+        // 有没有桌码只在新路径上给，这里去掉，Pocket 拿到的字段不变
+        return new PageData<>(page.records().stream().map(t -> t.withTableCode(null)).toList(), page.total(),
+                page.page(), page.size());
     }
 
     /** 旧路径：Pocket 还在调，换完后删。 */

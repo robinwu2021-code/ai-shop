@@ -8,6 +8,15 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.service.impl.MenuServiceImpl;
+import ai.neargo.shop.food.policy.MenuCompositionSource;
+import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
+import ai.neargo.shop.food.dto.DisableMenuReq;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
+import java.util.function.BiFunction;
+import ai.neargo.shop.food.policy.RecipePublicationSource;
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.DishPresentation;
@@ -44,8 +53,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
 import ai.neargo.shop.food.policy.StationPublicationSource;
 import ai.neargo.shop.food.policy.MenuPublicationSource;
 import ai.neargo.shop.food.service.impl.ConfigRevisionServiceImpl;
@@ -81,13 +88,13 @@ class CatalogPublicationServiceTest {
             when(station.currentVersion(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(1L);
             var service = new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class),
                     c.getBean(ModifierMapper.class), c.getBean(ModifierComponentMapper.class),
-                    c.getBean(OptionGroupMapper.class), c.getBean(OptionGroupItemMapper.class),
+                    c.getBean(OptionSpecPort.class),
                     c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class),
                     c.getBean("foodOutboxPublisher", OutboxPublisher.class), c.getBean(ObjectMapper.class),
                     c.getBean(PlatformTransactionManager.class), goods, (e, ids) -> List.of(),
                     Clock.fixed(Instant.parse("2026-10-21T08:00:00Z"), ZoneOffset.UTC), null, null, null,
                     null, station, () -> null)
-                    .withMenuStores(org.mockito.Mockito.mock(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper.class));
+                    .withStoreMenus(mock(StoreMenuPort.class));
             var req = new PublishConfigReq(0L, OffsetDateTime.parse("2026-10-21T08:00:00Z"), null);
             var first = service.publishStation("E", "A", "ST", "actor", req, "station-publish");
             var content = service.getRevision("E", "A", first.publication().revisionNo());
@@ -189,8 +196,7 @@ class CatalogPublicationServiceTest {
         var other=channelSnapshot(original,"OTHER_MENU","OTHER_BIND",otherAccount,0);
         t.revisions().append(revision(t.json(),"OTHER_REV","MENU","OTHER_MENU",4,
                 MenuPublicationDocuments.freeze(t.json(),other)));
-        t.sql().update("INSERT INTO fnb_menu(entity_no,menu_no,status) VALUES ('E','OTHER_MENU','PUBLISHED')");
-        t.sql().update("INSERT INTO fnb_menu_store(entity_no,menu_no,store_no) VALUES ('E','OTHER_MENU','A')");
+        ProductTables.menu(t.sql(),"E","A","OTHER_MENU","PUBLISHED");
         var working=channelSnapshot(original,"MENU","BIND","ACC",1).menu();
         when(t.menus().capture(anyString(),anyString(),anyString(),anyBoolean(),any(),any(),any()))
                 .thenReturn(working);
@@ -211,8 +217,72 @@ class CatalogPublicationServiceTest {
         return new MenuPublicationSnapshot(4,"MENU",number,version,captured,
                 original.skuFacts(),original.goodsFacts(),null);
     }
+    @Test void reenabledMenuStaysHiddenUntilPublishedAgainEvenPastOldSchedules() {
+        menu(false,false,t -> {
+            var later=ConfigRevisionServiceTest.NOW.plusHours(1);
+            var scheduled=t.revisions().findRevision("E","SOURCE");
+            scheduled.setRevisionNo("SCHEDULED"); scheduled.setRevision(2L);
+            scheduled.setEffectiveAt(later.toLocalDateTime());
+            t.revisions().append(scheduled);
+            assertThat(current(t,ConfigRevisionServiceTest.NOW)).isEqualTo("SOURCE");
+            var s=t.menuService();
+            s.disableMenu("E","A","MENU","actor",new DisableMenuReq(0L,"门店停售"),"stop");
+            var request=new SetConfigStatusReq("MENU",1L,"DRAFT","恢复售卖");
+            for(var denied:List.of(new SetConfigStatusReq("MENU",0L,"DRAFT","恢复售卖"),request)) {
+                code(() -> s.setStatusMenu("E",denied==request?"B":"A","actor",denied,"denied"),
+                        denied==request?ErrorCode.NOT_FOUND:ErrorCode.CONFLICT);
+            }
+            code(() -> s.setStatusMenu("E","A","actor",new SetConfigStatusReq("MENU",1L,"PUBLISHED","恢复售卖"),
+                    "target"),ErrorCode.BAD_REQUEST);
+            var enabled=s.setStatusMenu("E","A","actor",request,"enable");
+            assertThat(enabled.menu().status()).isEqualTo("DRAFT");
+            assertThat(enabled.menu().version()).isEqualTo(2);
+            assertThat(s.setStatusMenu("E","A","actor",request,"enable")).isEqualTo(enabled);
+            assertThat(t.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='ENABLE_MENU'",
+                    String.class)).isEqualTo("恢复售卖");
+            code(() -> s.setStatusMenu("E","A","actor",new SetConfigStatusReq("MENU",2L,"DRAFT","恢复售卖"),
+                    "again"),ErrorCode.CONFLICT);
+            for(var at:List.of(ConfigRevisionServiceTest.NOW,later.plusHours(1))) {
+                code(() -> current(t,at),ErrorCode.NOT_FOUND);
+            }
+            var published=t.service().republishRevision("E","A","SOURCE","actor",restore(),"publish-again")
+                    .publication().revisionNo();
+            assertThat(current(t,ConfigRevisionServiceTest.NOW)).isEqualTo(published);
+            assertThat(current(t,later.plusHours(1))).isEqualTo(published);
+        });
+    }
+    private static String current(HistoricalMenu t,OffsetDateTime at) {
+        return t.service().resolveRevision("E","A","MENU","MENU",at).publication().revisionNo();
+    }
+    private static void code(Runnable call,ErrorCode expected) {
+        assertThatThrownBy(call::run).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(expected));
+    }
+    @Test void disabledRecipeHasNoUsableRevisionForNewMenuPublications() {
+        menu(false,false,t -> {
+            var row=t.revisions().findRevision("E","SOURCE");
+            row.setRevisionNo("RECIPE_REV"); row.setConfigKind("RECIPE"); row.setConfigNo("R1");
+            t.revisions().append(row);
+            var seen=new ArrayList<Object>();
+            when(t.menus().capture(anyString(),anyString(),anyString(),anyBoolean(),any(),any(),any()))
+                    .thenAnswer(i -> {
+                        BiFunction<String,String,FnbConfigRevision> selected=i.getArgument(4);
+                        seen.add(selected.apply("RECIPE","R1"));
+                        throw BizException.of(ErrorCode.BAD_REQUEST);
+                    });
+            for(boolean disabled:new boolean[]{false,true}) {
+                when(t.recipes().disabled("E","A","R1")).thenReturn(disabled);
+                assertThatThrownBy(() -> t.service().publishMenu("E","A","MENU","actor",
+                        new PublishConfigReq(1L,ConfigRevisionServiceTest.NOW,null),"recipe-"+disabled))
+                        .isInstanceOf(BizException.class);
+            }
+            assertThat(seen).hasSize(2);
+            assertThat(seen.get(0)).isNotNull(); assertThat(seen.get(1)).isNull();
+        });
+    }
     record HistoricalMenu(ConfigRevisionServiceImpl service,JdbcTemplate sql,AtomicBoolean disableDuringAuthority,
-            ObjectMapper json,ConfigRevisionMapper revisions,MenuPublicationSource menus) { }
+            ObjectMapper json,ConfigRevisionMapper revisions,MenuPublicationSource menus,
+            RecipePublicationSource recipes,MenuServiceImpl menuService) { }
     private static RepublishConfigReq restore() {
         return new RepublishConfigReq(1L,ConfigRevisionServiceTest.NOW,"Restore historical menu",null);
     }
@@ -229,23 +299,16 @@ class CatalogPublicationServiceTest {
     private void menu(boolean dependency,boolean channel,Consumer<HistoricalMenu> test) {
         new ConfigRevisionServiceTest().run((c,f) -> {
             var json=c.getBean(ObjectMapper.class); var revisions=c.getBean(ConfigRevisionMapper.class);
-            f.sql().execute("CREATE TABLE fnb_menu (id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),"
-                    +"menu_no VARCHAR(32),status VARCHAR(16),deleted INT DEFAULT 0)");
-            f.sql().execute("CREATE TABLE fnb_menu_store (id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),"
-                    +"menu_no VARCHAR(32),store_no VARCHAR(32),deleted INT DEFAULT 0)");
             f.sql().execute("CREATE TABLE fnb_menu_channel_binding (id BIGINT AUTO_INCREMENT PRIMARY KEY,"
                     +"tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),created_at DATETIME(3),"
                     +"created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),version BIGINT DEFAULT 0,"
                     +"deleted INT DEFAULT 0,binding_no VARCHAR(32),menu_no VARCHAR(32),store_no VARCHAR(32),"
                     +"provider VARCHAR(32),channel_account_ref VARCHAR(64),external_store_ref VARCHAR(64),"
                     +"status VARCHAR(16))");
-            f.sql().update("INSERT INTO fnb_menu(entity_no,menu_no,status) VALUES ('E','MENU','PUBLISHED')");
-            f.sql().update("INSERT INTO fnb_menu_store(entity_no,menu_no,store_no) VALUES ('E','MENU','A')");
+            ProductTables.menu(f.sql(),"E","A","MENU","PUBLISHED");
             var template=c.getBean(SqlSessionTemplate.class);
             if(!template.getConfiguration().hasMapper(MenuChannelBindingMapper.class))
                 template.getConfiguration().addMapper(MenuChannelBindingMapper.class);
-            if(!template.getConfiguration().hasMapper(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper.class))
-                template.getConfiguration().addMapper(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper.class);
             var deps=new ArrayList<MenuPublicationSnapshot.Dependency>();
             if(dependency) {
                 var group=new PublicationSnapshot(1,"OPTION_GROUP","GROUP",0,null,
@@ -280,7 +343,7 @@ class CatalogPublicationServiceTest {
             String bytes=MenuPublicationDocuments.freeze(json,snapshot);
             MenuPublicationDocuments.validate(json,"MENU",bytes);
             revisions.append(revision(json,"SOURCE","MENU","MENU",4,bytes));
-            var menus=mock(MenuPublicationSource.class);
+            var menus=mock(MenuPublicationSource.class); var recipes=mock(RecipePublicationSource.class);
             when(menus.currentVersion(anyString(),anyString(),anyString(),anyBoolean())).thenReturn(1L);
             var goods=mock(GoodsCatalogQueryPort.class);
             when(goods.getSku(anyString(),anyString(),anyString())).thenAnswer(i -> {
@@ -302,14 +365,22 @@ class CatalogPublicationServiceTest {
                 }
             };
             var service=new ConfigRevisionServiceImpl(revisions,c.getBean(ModifierMapper.class),
-                    c.getBean(ModifierComponentMapper.class),c.getBean(OptionGroupMapper.class),
-                    c.getBean(OptionGroupItemMapper.class),c.getBean(ActionLogMapper.class),
+                    c.getBean(ModifierComponentMapper.class),c.getBean(OptionSpecPort.class),
+                    c.getBean(ActionLogMapper.class),
                     c.getBean(RequestIdempotencyPort.class),c.getBean("foodOutboxPublisher",OutboxPublisher.class),json,
                     c.getBean(PlatformTransactionManager.class),goods,(e,ids) -> List.of(),
-                    Clock.fixed(ConfigRevisionServiceTest.NOW.toInstant(),ZoneOffset.UTC),null,null,null,menus,null,
+                    Clock.fixed(ConfigRevisionServiceTest.NOW.toInstant(),ZoneOffset.UTC),null,recipes,null,menus,null,
                     () -> authority,template.getMapper(MenuChannelBindingMapper.class))
-                    .withMenuStores(template.getMapper(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper.class));
-            test.accept(new HistoricalMenu(service,f.sql(),disable,json,revisions,menus));
+                    .withStoreMenus(ProductTables.menus(template,json));
+            var port=ProductTables.menus(template,json);
+            var menuService=new MenuServiceImpl(port,c.getBean(StorePolicyMapper.class),
+                    c.getBean(ActionLogMapper.class),c.getBean(RequestIdempotencyPort.class),
+                    (event,options) -> null,json,c.getBean(PlatformTransactionManager.class),
+                    Clock.fixed(ConfigRevisionServiceTest.NOW.toInstant(),ZoneOffset.UTC),
+                    new MenuCompositionSource(port,goods,c.getBean(OptionSpecPort.class)),
+                    template.getMapper(MenuChannelBindingMapper.class),() -> authority);
+            menuService.setRevisions(revisions);
+            test.accept(new HistoricalMenu(service,f.sql(),disable,json,revisions,menus,recipes,menuService));
         });
     }
     private static FnbConfigRevision revision(ObjectMapper json,String rev,String kind,String number,int schema,

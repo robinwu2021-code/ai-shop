@@ -101,13 +101,7 @@ public class ServiceFormPersistenceTest {
                         + " VARCHAR(32),party_size INT,status VARCHAR(16),service_state"
                         + " VARCHAR(16),version BIGINT,deleted INT DEFAULT 0)");
         db.update("INSERT INTO fnb_check VALUES ('E','S','CHECK',1,'OPEN','OPEN',0,0)");
-        ddl.execute(
-                "CREATE TABLE fnb_action_log(id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no"
-                        + " VARCHAR(32),store_no VARCHAR(32),action_no VARCHAR(32),object_type"
-                        + " VARCHAR(32),object_no VARCHAR(32),action VARCHAR(64),operator_no"
-                        + " VARCHAR(32),reason VARCHAR(255),request_no VARCHAR(64),after_ref"
-                        + " VARCHAR(64),created_at TIMESTAMP,updated_at TIMESTAMP,created_by"
-                        + " VARCHAR(32),updated_by VARCHAR(32))");
+        ReceiptTable.create(ddl);
         var mapper = new FoodBusinessOperationsMapper(ds);
         var manager = new DataSourceTransactionManager(ds);
         var json = JsonMapper.builder().build();

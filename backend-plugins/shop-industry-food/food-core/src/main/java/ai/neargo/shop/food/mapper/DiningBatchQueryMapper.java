@@ -1,6 +1,6 @@
 package ai.neargo.shop.food.mapper;
 
-import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.common.config.IndustryTableMapper;
 import ai.neargo.shop.food.dto.ListDiningBatchesQuery;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 
@@ -16,7 +16,7 @@ import java.util.List;
  * One canonical filter is shared by count/page; batched detail reads are bounded and use the same
  * read snapshot.
  */
-public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> {
+public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatch> {
     String ANY_MEMBERSHIP =
             "SELECT 1 FROM fnb_check_batch_membership am WHERE am.tenant_no=b.tenant_no AND"
                     + " am.entity_no=b.entity_no AND am.batch_no=b.batch_no AND am.deleted=0 AND"
@@ -62,7 +62,7 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
             "<script>SELECT b.batch_no,b.store_no,b.check_no AS original_check_no,b.status,b.source"
                 + " AS order_source,b.business_date,b.fulfillment,b.pay_mode,b.quote_ref AS"
                 + " quote_no,b.quote_hash,b.created_at,b.accepted_at,b.scheduled_at,b.version,"
-                + "b.frozen_request,CASE"
+                + "b.frozen_request,b.table_no,CASE"
                 + " WHEN EXISTS ("
                     + ANY_MEMBERSHIP
                     + ") OR EXISTS (SELECT 1 FROM fnb_check_line_membership lm WHERE"
@@ -112,6 +112,34 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
             @Param("store") String store,
             @Param("numbers") List<String> numbers);
 
+    /** 顾客本人下的先付单；店员代下的（actor_realm=MERCHANT）不算本人下单。 */
+    String MINE =
+            " FROM fnb_order_batch b WHERE b.tenant_no='MAIN' AND b.buyer_no=#{buyer}"
+                    + " AND b.pay_mode='PREPAY' AND b.deleted=0"
+                    + " AND (b.actor_realm IS NULL OR b.actor_realm<>'MERCHANT')";
+
+    @Select("SELECT COUNT(*)" + MINE)
+    long countMine(@Param("buyer") String buyer);
+
+    @Select(
+            "SELECT b.batch_no,b.store_no,b.fulfillment,b.status,b.created_at,b.frozen_request,b.table_no,"
+                    + "(SELECT MAX(k.payment_root_no) FROM fnb_core_order_binding k WHERE"
+                    + " k.tenant_no=b.tenant_no AND k.entity_no=b.entity_no AND k.batch_no=b.batch_no"
+                    + " AND k.deleted=0) AS order_no"
+                    + MINE
+                    + " ORDER BY b.created_at DESC,b.id DESC LIMIT #{size} OFFSET #{offset}")
+    List<MineRow> pageMine(@Param("buyer") String buyer, @Param("offset") long offset, @Param("size") int size);
+
+    record MineRow(
+            String batchNo,
+            String storeNo,
+            String fulfillment,
+            String status,
+            LocalDateTime createdAt,
+            String frozenRequest,
+            String tableNo,
+            String orderNo) {}
+
     record SourceRow(
             String batchNo,
             String storeNo,
@@ -128,6 +156,7 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
             LocalDateTime scheduledAt,
             long version,
             String frozenRequest,
+            String tableNo,
             boolean membershipAuthoritative) {}
 
     record MembershipRow(String batchNo, String checkNo) {}

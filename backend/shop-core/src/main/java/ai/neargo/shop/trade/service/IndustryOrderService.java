@@ -6,6 +6,8 @@ import ai.neargo.shop.spi.trade.IndustryOrderPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
+import java.util.List;
+import java.util.Map;
 
 public interface IndustryOrderService {
     Result acceptUnpaid(Identity identity, String orderNo);
@@ -23,6 +25,8 @@ public interface IndustryOrderService {
     Result cancelForStore(Command command, String key, String fulfillment);
     Result query(Identity identity, String key);
     Result get(Identity identity, String orderNo);
+
+    Map<String, String> statuses(String tenantNo, String buyerNo, List<String> orderNos);
 
     Result cancelUnpaid(Identity identity, String orderNo, String reason);
     Result cancelUnpaidForStore(Scope scope, String actorNo, String orderNo, String reason);

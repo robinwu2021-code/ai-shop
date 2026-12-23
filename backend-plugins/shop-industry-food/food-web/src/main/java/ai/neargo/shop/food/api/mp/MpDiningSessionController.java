@@ -43,7 +43,8 @@ public class MpDiningSessionController {
         var card=stores.cards(List.of(target.storeNo())).get(target.storeNo());
         if(card==null || !card.active() || !target.entityNo().equals(card.entityNo())
                 || !target.storeNo().equals(card.storeNo())) throw BizException.of(ErrorCode.NOT_FOUND);
-        return service.startSession(card.entityNo(),card.storeNo(),SecurityUtils.currentUserNoOrNull(),req,key);
+        return service.startSession(card.entityNo(),card.storeNo(),SecurityUtils.currentUserNoOrNull(),req,key)
+                .withStoreName(card.storeName());
     }
     @PostMapping("/mp/x/food/session/end")
     public OperationResultVO endSession(@Valid @RequestBody SessionCommands.End req,

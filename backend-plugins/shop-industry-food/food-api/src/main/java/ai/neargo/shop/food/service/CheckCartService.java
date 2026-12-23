@@ -46,6 +46,14 @@ public interface CheckCartService {
     }
 
     /**
+     * 送去零售之后又作废的：退回「开着」，版本加一。零售按车号加版本只认一次送单，版本不动的话，
+     * 一样的菜再送会被拒。端上拿送单时的版本仍可以归档这辆车。
+     */
+    default int reopenPlacement(String entity, String store, String cart, String actor) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /**
      * 补做：停在「提交中」超过给定时刻的车，按它名下批次的情况收尾——已受理的关掉，还在途的不动，
      * 一个批次都没有的退回「开着」。返回处理了几辆。
      */
@@ -53,12 +61,28 @@ public interface CheckCartService {
         throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
 
-    /**
-     * 先付桌车（TDD-餐饮先付堂食 §2.1）挂在哪张桌：车不挂预点单、是扫桌码建的堂食车、建车的会话能用桌车时，
-     * 返回那个会话的桌号；别的车返回空。只读。换库前车上没有桌号列，桌号在建车的会话上。
-     */
+    /** 先付桌车（TDD-餐饮先付堂食 §2.1）挂在哪张桌；别的车返回空。只读。 */
     default String prepayTable(String entity, String store, String cart) {
         return null;
+    }
+
+    /** 关掉这张桌没下单、或已下单没付的先付桌车，返回关了几辆；正在送厨的不动。只在餐饮服务内部用。 */
+    default int closeTableCarts(String entity, String store, String tableNo, String operator) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /** 这张桌没下单的先付桌车里有几道菜；没有车是 0。{@code submitting} 为真时只看正在下单的车。只读。 */
+    default long tableCartLines(String entity, String store, String tableNo, boolean submitting) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /** 先付换桌：原桌没下单的车改到新桌，新桌留下的车先关掉；原桌没有车就什么都不做。可以重复调。 */
+    default void moveTableCart(String entity, String store, String fromTableNo, String toTableNo, String operator) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /** 顾客凭登录身份看自己的订单时，手上的扫码会话还有效就顺带续期；失效的不管。 */
+    default void keepSession(CartAccess access) {
     }
 
     /** 本店有这张在用（ACTIVE）的桌：员工代客先付堂食选桌时核对（TDD-餐饮先付堂食 第 5 步）。只读。 */

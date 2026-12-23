@@ -3,6 +3,7 @@ import * as db from "@/lib/mock/db";
 import { MIN_ENABLED_SECTIONS } from "@/lib/constants";
 import type { StoreApi } from "../contracts/store";
 import { fail, notFound } from "@/lib/biz-error";
+import { useLocaleStore } from "@/lib/stores/locale";
 import { wait } from "./_wait";
 import { storeStateOf } from "@/lib/store-state";
 import { ApiError } from "../error";
@@ -47,10 +48,34 @@ function pickStore(merchantNo: string, storeNo?: string) {
   return row!;
 }
 
+const mockText = (zh: string, en: string) => (useLocaleStore.getState().locale === "en" ? en : zh);
+
+/** 没有这一行 = 商家还没做营业设定，与后端同样回 10404 */
+function foodCapability(entityNo: string, storeNo: string) {
+  const row = db.foodStoreCapabilities.find((r) => r.entityNo === entityNo && r.storeNo === storeNo);
+  if (!row) throw new ApiError(10404, mockText("数据不存在", "Not found"));
+  return row;
+}
+
 export const storeMock: StoreApi = {
   getStoreOperationalReview: async () => fail("经营开通审核请连接真实后端", "Connect to the live backend for operating admission review"),
   submitStoreOperationalReview: async () => fail("经营开通审核请连接真实后端", "Connect to the live backend for operating admission review"),
   decideStoreOperationalReview: async () => fail("经营开通审核请连接真实后端", "Connect to the live backend for operating admission review"),
+  // ── 餐饮点餐能力 ──────────────────────────────────────────────
+  getFoodStoreCapability: async (entityNo, storeNo) => wait({ ...foodCapability(entityNo, storeNo) }),
+  saveFoodStoreCapability: async (v) => {
+    const row = foodCapability(v.entityNo, v.storeNo);
+    if (!Number.isInteger(v.prepayDiningMinutes) || v.prepayDiningMinutes < 1 || v.prepayDiningMinutes > 1440) {
+      fail("用餐时长要在 1 到 1440 分钟之间", "Dining time must be between 1 and 1440 minutes");
+    }
+    if (v.version !== row.version) throw new ApiError(10409, mockText("数据已被别人改过", "Someone else has changed this"));
+    Object.assign(row, {
+      prepayDineIn: v.prepayDineIn, prepayDiningMinutes: v.prepayDiningMinutes,
+      postpayDeferRetailOrder: v.postpayDeferRetailOrder, version: row.version + 1,
+    });
+    return wait({ ...row }, 400);
+  },
+
   // ── 门店档案（P-11.2.1）────────────────────────────────────────
 
   listStores: (q = {}) =>

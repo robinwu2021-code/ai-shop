@@ -9,12 +9,12 @@ import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
-import ai.neargo.shop.food.dto.BusinessReturnContracts.CancelReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CreateReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ListReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.RejectReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnSummaryVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.WithdrawReq;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,13 +60,13 @@ public class BizBusinessReturnController {
         noQuery(http);var context=scope.current(http);
         return service.get(context.merchantNo(),context.currentStoreNo(),returnNo);
     }
-    @PostMapping("/biz/x/food/business-returns/{returnNo}:cancel")
+    @PostMapping("/biz/x/food/return/cancel")
     @PreAuthorize("@perm.canBiz('"+BizPerms.AFTERSALE+"')")
-    public ReturnVO cancel(@PathVariable @NotBlank @Size(max=32) String returnNo,@Valid @RequestBody CancelReq request,
+    public ReturnVO cancel(@Valid @RequestBody WithdrawReq request,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest http) {
         noQuery(http);var context=scope.current(http);
         return service.cancel(context.merchantNo(),context.currentStoreNo(),SecurityUtils.currentUserNo(),
-                returnNo,request,key);
+                request.returnNo(),request.command(),key);
     }
     /** 退菜列表；不传状态就是还没定案的。 */
     @PostMapping("/biz/x/food/return/list")

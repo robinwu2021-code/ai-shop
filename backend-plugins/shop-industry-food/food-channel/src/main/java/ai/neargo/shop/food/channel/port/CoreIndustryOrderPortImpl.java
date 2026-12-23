@@ -8,8 +8,10 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
-import java.util.function.Supplier;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /** Original placement keys survive a timeout; never open a replacement order to recover an uncertain result. */
 public class CoreIndustryOrderPortImpl implements IndustryOrderPort {
@@ -64,14 +66,23 @@ public class CoreIndustryOrderPortImpl implements IndustryOrderPort {
     @Override public Result get(Identity identity, String order) {
         return invoke(() -> api.get().get(new IndustryOrderInternalApi.Get(identity, order)), order);
     }
+    @Override public Map<String, String> statuses(String tenant, String buyer, List<String> orders) {
+        var found = translated(() -> api.get().statuses(new IndustryOrderInternalApi.Statuses(tenant, buyer, orders)));
+        return found == null ? Map.of() : found;
+    }
     private static Result invoke(Supplier<Result> call, String order) {
-        try {
-            var result = ServiceCalls.call(ServiceName.PLATFORM, call::get);
+        return translated(() -> {
+            var result = call.get();
             if (result != null && (result.orderNo() == null || result.subOrderNo() == null
                     || order != null && !order.equals(result.orderNo()) || result.status() == null)) {
                 throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
             }
             return result;
+        });
+    }
+    private static <T> T translated(Supplier<T> call) {
+        try {
+            return ServiceCalls.call(ServiceName.PLATFORM, call::get);
         } catch (ServiceCallException failure) {
             ErrorCode code = switch (failure.statusCode()) {
                 case 400 -> ErrorCode.BAD_REQUEST;

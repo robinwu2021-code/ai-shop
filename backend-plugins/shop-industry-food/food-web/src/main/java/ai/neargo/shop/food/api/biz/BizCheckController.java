@@ -8,6 +8,7 @@ import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.CheckCommands;
+import ai.neargo.shop.food.dto.CheckCancelVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
 import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
@@ -54,8 +55,9 @@ public class BizCheckController {
             @Valid @ModelAttribute ListChecksQuery query,HttpServletRequest request) {
         var context=scope.path(store,request);
         // 旧路径（Pocket 在用）不认识「结帐中」：查开着的连结帐中的一起给，状态仍显示为开着，免得结帐中的桌变成空桌。
-        var asked=query!=null&&"OPEN".equals(query.status())
-                ?new ListChecksQuery(query.page(),query.size(),"LIVE",query.businessDate()):query;
+        // 服务状态的筛选只有新接口支持，这里不接。
+        var asked=query==null?null:new ListChecksQuery(query.page(),query.size(),
+                "OPEN".equals(query.status())?"LIVE":query.status(),query.businessDate(),null);
         var page=service.listChecks(context.merchantNo(),store,asked);
         return PageData.of(page.records().stream().map(BizCheckController::legacy).toList(),
                 page.total(),page.page(),page.size());
@@ -70,8 +72,7 @@ public class BizCheckController {
     /** 旧路径的状态口径：结帐中显示为开着（新格式的接口返回真实状态）。 */
     private static CheckVO legacy(CheckVO check) {
         return check==null||!"SETTLING".equals(check.status())?check
-                :new CheckVO(check.checkNo(),check.storeNo(),check.businessDate(),"OPEN",check.payMode(),
-                        check.partySize(),check.tableNos(),check.version());
+                :check.withStatus("OPEN");
     }
     /** 帐单菜品行（G-1）：当前归属的每一行，带菜名与出品状态。 */
     @GetMapping("/biz/x/food/checks/{checkNo}/lines")
@@ -137,6 +138,15 @@ public class BizCheckController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
         var context=scope.current(request);
         return service.clearCheck(context.merchantNo(),context.currentStoreNo(),req.checkNo(),
+                SecurityUtils.currentUserNo(),req.change(),key);
+    }
+    /** 作废已放台的帐单：可能放弃应收，用处理售后的权限，服务员没有。 */
+    @PostMapping("/biz/x/food/check/cancel")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.AFTERSALE+"')")
+    public CheckCancelVO cancelCheck(@Valid @RequestBody CheckCommands.Cancel req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        var context=scope.current(request);
+        return service.cancelCheck(context.merchantNo(),context.currentStoreNo(),req.checkNo(),
                 SecurityUtils.currentUserNo(),req.change(),key);
     }
     @PostMapping("/biz/x/food/check/transfer")

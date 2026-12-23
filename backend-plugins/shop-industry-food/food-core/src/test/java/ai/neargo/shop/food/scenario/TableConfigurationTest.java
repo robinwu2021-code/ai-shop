@@ -2,6 +2,8 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -16,7 +18,10 @@ import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.policy.TableOccupancyPolicy;
+import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.food.service.impl.TableServiceImpl;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -35,8 +40,10 @@ import org.apache.ibatis.session.RowBounds;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ContextConsumer;
+import org.springframework.test.util.AopTestUtils;
 
 class TableConfigurationTest extends FoodWriteGuardFixture {
     Fixture fixture(AssertableApplicationContext c) {
@@ -104,6 +111,28 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
                     .containsExactlyElementsOf(expected);
         });
     }
+    /** 店员点「已清台」：待清 → 空闲，顺手关掉上一桌的先付车；不是待清、版本旧了、还有人占着都回冲突。 */
+    @Test void cleaningReturnsAToCleanTableToIdleExactlyOnce() {
+        run(c -> {
+            var f=fixture(c);var s=c.getBean(TableService.class);var created=create(s,"T1");
+            var closed=new ArrayList<String>();
+            ObjectProvider<PrepayTableCarts> carts=mock(ObjectProvider.class);
+            when(carts.getIfAvailable()).thenReturn((entity,store,table,actor) -> { closed.add(table);return 1; });
+            TableServiceImpl impl=AopTestUtils.getUltimateTargetObject(s);impl.setPrepayCarts(carts);
+            assertThatThrownBy(() -> s.cleanTable("E","A",created.tableNo(),"actor",created.version(),"idle"))
+                    .isInstanceOf(BizException.class);
+            f.sql().update("UPDATE fnb_table SET turnover_state='TO_CLEAN' WHERE table_no=?",created.tableNo());
+            assertThatThrownBy(() -> s.cleanTable("E","A",created.tableNo(),"actor",created.version()+1,"stale"))
+                    .isInstanceOf(BizException.class);
+            assertThat(closed).isEmpty();
+            var cleaned=s.cleanTable("E","A",created.tableNo(),"actor",created.version(),"clean");
+            assertThat(cleaned.table().turnoverState()).isEqualTo("IDLE");
+            assertThat(cleaned.table().version()).isEqualTo(created.version()+1);
+            assertThat(s.cleanTable("E","A",created.tableNo(),"actor",created.version(),"clean")).isEqualTo(cleaned);
+            assertThat(closed).as("重放不再关车").containsExactly(created.tableNo());
+        });
+    }
+
     /** 待清台用设计短值 TO_CLEAN（零售域状态短值换值表；行业库列宽 varchar(10)）。 */
     @Test void toCleanIsTheShortTurnoverStateAndBlocksSeating() {
         run(c -> {
@@ -201,7 +230,7 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForObject("SELECT deleted FROM fnb_table",Integer.class)).isOne();
             code(() -> s.createTable("E","A","actor",req("AREA1","T1"),"reuse"),ErrorCode.CONFLICT);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table",Integer.class)).isOne();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE object_type='TABLE'",
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE object_type='TABLE'",
                     Integer.class)).isEqualTo(3);
         });
     }
@@ -259,7 +288,7 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
             var f=fixture(c);c.getBean(StorePolicyPublicationTest.Signals.class).afterFlush.set(true);
             assertThatThrownBy(() -> create(c.getBean(TableService.class),"T1"))
                     .isInstanceOf(IllegalStateException.class).hasMessage("after-policy-event-flush");
-            for(String t:List.of("fnb_table","fnb_action_log","sys_idempotent"))
+            for(String t:List.of("fnb_table","fnb_operation_receipt","sys_idempotent"))
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM "+t,Integer.class)).as(t).isZero();
         });
     }
@@ -268,7 +297,7 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
             run(c -> {
                 var f=fixture(c);var service=c.getBean(TableService.class);var row=create(service,"T1");
                 if(action.equals("archive")) row=service.setStatusTable("E","A",row.tableNo(),"actor",state("DISABLED",0),"off").table();
-                var before=row;int audits=f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log",Integer.class);
+                var before=row;int audits=f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt",Integer.class);
                 c.getBean(StorePolicyPublicationTest.Signals.class).afterFlush.set(true);
                 assertThatThrownBy(() -> {
                     switch(action) {
@@ -278,7 +307,7 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
                     }
                 }).isInstanceOf(IllegalStateException.class).hasMessage("after-policy-event-flush");
                 assertThat(service.getTable("E","A",before.tableNo()).table()).isEqualTo(before);
-                for(String table:List.of("sys_idempotent","fnb_action_log"))
+                for(String table:List.of("sys_idempotent","fnb_operation_receipt"))
                     assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM "+table,Integer.class)).isEqualTo(audits);
             });
         }
@@ -347,7 +376,7 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
     private void assertNoActiveTableUnderDisabledArea(Fixture f) {
         assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table t JOIN fnb_table_area a ON t.area_no=a.area_no"
                 + " WHERE t.deleted=0 AND t.status='ACTIVE' AND a.status='DISABLED'",Integer.class)).isZero();
-        assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log",Integer.class)).isGreaterThan(0);
+        assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt",Integer.class)).isGreaterThan(0);
     }
     private List<Object> race(Callable<?> left,Callable<?> right) throws Exception {
         var barrier=new CyclicBarrier(2);

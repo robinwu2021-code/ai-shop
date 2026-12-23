@@ -1,11 +1,14 @@
 package ai.neargo.shop.food.scenario;
 
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
+import ai.neargo.shop.event.outbox.PublishReceipt;
+import ai.neargo.shop.food.spi.FoodSalesRestrictionChanged;
 import ai.neargo.shop.food.dto.SalesRestrictionReq;
 import ai.neargo.shop.food.dto.SalesRestrictionQuery;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.service.SalesRestrictionService;
@@ -28,26 +31,22 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Local restrictions are authoritative only for their own scope, never physical inventory. */
 class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
-    record Context(Fixture fixture, SalesRestrictionService service, AtomicBoolean fail) { }
+    record Context(Fixture fixture, SalesRestrictionService service, AtomicBoolean fail,
+            List<FoodSalesRestrictionChanged> events) { }
     private void run(Consumer<Context> task) {
         runner()
                 // 按「无订阅者」语义验证（866e3870f）：这里登记自己的仅归档路由，不用共享夹具的测试订阅者
                 .withPropertyValues("test.policy.subscriber=false")
                 .withUserConfiguration(StorePolicyPublicationTest.Publication.class).run(c -> {
             var f = prepare(c); StorePolicyPublicationTest.createPolicyTables(f);
-            String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                    + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
-                    + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-            f.sql().execute("CREATE TABLE fnb_sales_restriction (" + common + "restriction_no VARCHAR(32) UNIQUE,"
-                    + "store_no VARCHAR(32),sku_no VARCHAR(32),mode VARCHAR(16),business_date DATE,quota_qty D" +
-                            "ECIMAL(18,6),"
-                    + "reserved_qty DECIMAL(18,6),consumed_qty DECIMAL(18,6),starts_at DATETIME(3),expires_at " +
-                            "DATETIME(3),"
-                    + "status VARCHAR(16),reason VARCHAR(255),order_source VARCHAR(32),fulfillment VARCHAR(32))");
+            ProductTables.create(f.sql());
             f.sql().update("INSERT INTO ind_store_policy(tenant_no,industry_code,entity_no,policy_no,store_no,timezone) VALUES('MAIN','FNB','E','P1','A','UTC')");
             var template = c.getBean(SqlSessionTemplate.class);
-            template.getConfiguration().addMapper(SalesRestrictionMapper.class);
+            // 共享夹具不再带操作日志表与它的 Mapper，这里自己建
+            if (!template.getConfiguration().hasMapper(ActionLogMapper.class))
+                template.getConfiguration().addMapper(ActionLogMapper.class);
             var fail = new AtomicBoolean();
+            var events = new ArrayList<FoodSalesRestrictionChanged>();
             GoodsCatalogQueryPort goods = new GoodsCatalogQueryPort() {
                 @Override public SkuIdentityFact getSku(String e, String s, String sku) {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
@@ -59,13 +58,18 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
                     throw new UnsupportedOperationException();
                 }
             };
-            var service = new SalesRestrictionServiceImpl(template.getMapper(SalesRestrictionMapper.class),
+            var service = new SalesRestrictionServiceImpl(ProductTables.quotas(template),
                     template.getMapper(StorePolicyMapper.class),
-                    FoodAuditFault.failAfterInsert(c.getBean(ActionLogMapper.class), fail::get,
+                    FoodAuditFault.failAfterInsert(template.getMapper(ActionLogMapper.class), fail::get,
                             "after-restriction-audit"),
                     c.getBean(RequestIdempotencyPort.class), c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class),
-                    Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC), goods);
-            task.accept(new Context(f, service, fail));
+                    Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC), goods,
+                    (event, options) -> {
+                        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+                        events.add((FoodSalesRestrictionChanged) event);
+                        return new PublishReceipt("EV", true);
+                    });
+            task.accept(new Context(f, service, fail, events));
         });
     }
     private SalesRestrictionReq req(String mode, String no, Long version, Instant expiry) {
@@ -83,7 +87,7 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
                 assertThatThrownBy(() -> c.service.evaluate("E","A","S1",scope.get(0),scope.get(1)))
                         .isInstanceOf(RuntimeException.class);
             }
-            for (String table:List.of("fnb_sales_restriction","fnb_action_log","sys_idempotent")) {
+            for (String table:List.of("prd_sales_quota","fnb_action_log","sys_idempotent")) {
                 assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM "+table,Integer.class)).isZero();
             }
             var wildcard=new SalesRestrictionReq("S1","SOLD_OUT",null,null,null,null,null,null,"all",null,null);
@@ -109,6 +113,10 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
             assertThat(c.service.evaluate("E", "A", "S1", "POS", "DINE_IN").blocked()).isFalse();
             assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log",
                     Integer.class)).isEqualTo(2);
+            // 其他设备靠这两条重新拉菜单；重放、被拒的不发
+            assertThat(c.events).extracting(FoodSalesRestrictionChanged::skuNo, FoodSalesRestrictionChanged::mode,
+                            FoodSalesRestrictionChanged::action, FoodSalesRestrictionChanged::storeNo)
+                    .containsExactly(tuple("S1", "SOLD_OUT", "CREATE", "A"), tuple("S1", "SOLD_OUT", "CLEAR", "A"));
         });
     }
     @Test void expiryRestoresRestrictionWithoutInventoryWritesAndReportsRemainingQuota() {
@@ -141,7 +149,7 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
             c.fail.set(true);
             assertThatThrownBy(() -> c.service.manage("E", "A", "U", req("SOLD_OUT", null, null, null), "fail"))
                     .isInstanceOf(IllegalStateException.class);
-            for (String table : List.of("fnb_sales_restriction", "fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("prd_sales_quota", "fnb_action_log", "sys_idempotent")) {
                 assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
             }
         });

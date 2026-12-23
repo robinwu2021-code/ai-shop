@@ -866,14 +866,11 @@ public final class ServiceEntitlementServiceImpl implements ServiceEntitlementSe
             String key,
             Class<T> type) {
         textKey(key);
-        String scope = FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(operation, e, s));
-        var old =
-                operations.commandReceiptSelectBusinessCommand(
-                        scope, FoodCommandFingerprint.hash(key));
+        var old = operations.commandReceipt(e, s, operation, FoodCommandFingerprint.hash(key));
         if (old.isEmpty()) return null;
         var row = one(old);
         require(
-                actor.equals(row.text("actor_no"))
+                actor.equals(row.text("operator_no"))
                         && PricingSnapshotHash.of(List.of(source, req))
                                 .equals(row.text("request_hash"))
                         && row.text("result_json") != null);
@@ -894,7 +891,7 @@ public final class ServiceEntitlementServiceImpl implements ServiceEntitlementSe
                 status ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope(operation, e, s),
+                                operation, e, s,
                                 actor,
                                 PricingSnapshotHash.of(List.of(source, req)),
                                 type,

@@ -134,6 +134,14 @@ class OtpRateLimitFlowTest {
     }
 
     @Test
+    @DisplayName("★★ 没登录发登录码的开关默认关")
+    void loginSendIsOffByDefault() throws Exception {
+        mvc().perform(post("/mp/user/login-otp/send").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"" + phone("6006") + "\"}"))
+                .andExpect(jsonPath("$.code").value(10515));
+    }
+
+    @Test
     @DisplayName("★★★ 同一手机号当日超过上限后拒发（10451）—— 与间隔闸分开的码，端上不该显示倒计时")
     void dailyCapIsEnforced() throws Exception {
         String p = phone("2002");

@@ -59,6 +59,7 @@ class InternalTableConfigurationApiTest {
                     new String[]{TableInternalApi.TABLE_CREATE_PATH,"{"+scope+actor+",\"table\":{\"areaNo\":\"AREA1\",\"code\":\"T1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0}}","$.table.capacity"},
                     new String[]{TableInternalApi.TABLE_SAVE_PATH,"{"+scope+id+actor+",\"table\":{\"areaNo\":\"AREA1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0,\"version\":0}}","$.table.capacity"},
                     new String[]{TableInternalApi.TABLE_STATUS_PATH,"{"+scope+id+actor+",\"table\":{\"status\":\"DISABLED\",\"reason\":\"调整\",\"version\":0}}","$.table.capacity"},
+                    new String[]{TableInternalApi.TABLE_CLEAN_PATH,"{"+scope+id+actor+",\"version\":0}","$.table.version"},
                     new String[]{TableInternalApi.TABLE_ARCHIVE_PATH,"{"+scope+id+actor+",\"table\":{\"reason\":\"调整\",\"version\":0}}","$.operation.version"})) {
                 mvc.perform(post(spec[0]).header(InternalHttp.TOKEN_HEADER,"table-test").with(ai.neargo.shop.food.scope.FoodScopeTestSigning.system())
                                 .contentType(MediaType.APPLICATION_JSON).content(spec[1]))
@@ -77,6 +78,18 @@ class InternalTableConfigurationApiTest {
             mvc.perform(post(TableInternalApi.TABLE_GET_PATH).header(InternalHttp.TOKEN_HEADER,"table-test").with(ai.neargo.shop.food.scope.FoodScopeTestSigning.system())
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isBadRequest());
+        });
+    }
+    @Test void prepayTransferAnswersTheOperationAndTellsRefusalsApart() {
+        runner.run(c -> {
+            var mvc=mvc(c);
+            String body="{\"entityNo\":\"E\",\"storeNo\":\"A\",\"actorNo\":\"staff\",\"idempotencyKey\":\"original\","
+                    +"\"transfer\":{\"fromTableNo\":\"T1\",\"fromVersion\":0,\"toTableNo\":\"%s\",\"toVersion\":0,\"reason\":\"靠窗\"}}";
+            for(var each:java.util.Map.of("T2",200,"BUSY",422,"",400).entrySet())
+                mvc.perform(post(TableInternalApi.TABLE_TRANSFER_PREPAY_PATH).header(InternalHttp.TOKEN_HEADER,"table-test")
+                                .with(ai.neargo.shop.food.scope.FoodScopeTestSigning.system())
+                                .contentType(MediaType.APPLICATION_JSON).content(body.formatted(each.getKey())))
+                        .andExpect(status().is(each.getValue()));
         });
     }
     private MockMvc mvc(WebApplicationContext c) {
@@ -100,6 +113,12 @@ class InternalTableConfigurationApiTest {
                     return PageData.of(List.of(table(e,s,"T1").table()),1,1,20);
                 }
                 public TableResultVO getTable(String e,String s,String n) { return table(e,s,n); }
+                public OperationResultVO transferPrepay(String e,String s,String a,
+                        ai.neargo.shop.food.dto.TableCommands.PrepayTransfer r,String k) {
+                    actor(a,k);
+                    if("BUSY".equals(r.toTableNo())) throw BizException.of(ErrorCode.FOOD_TABLE_TARGET_BUSY);
+                    return new OperationResultVO(new OperationVO("OP1","SUCCEEDED",0L,r.toTableNo()));
+                }
                 public TableResultVO createTable(String e,String s,String a,CreateTableReq r,String k) {
                     actor(a,k);return table(e,s,"T1");
                 }
@@ -107,6 +126,9 @@ class InternalTableConfigurationApiTest {
                     actor(a,k);return table(e,s,n);
                 }
                 public TableResultVO setStatusTable(String e,String s,String n,String a,SetStatusTableReq r,String k) {
+                    actor(a,k);return table(e,s,n);
+                }
+                public TableResultVO cleanTable(String e,String s,String n,String a,long version,String k) {
                     actor(a,k);return table(e,s,n);
                 }
                 public OperationResultVO archiveTable(String e,String s,String n,String a,ArchiveTableReq r,String k) {

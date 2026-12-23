@@ -22,17 +22,15 @@ import ai.neargo.shop.food.dto.RecipePublicationSnapshot;
 import ai.neargo.shop.food.entity.FnbKitchenTask;
 import ai.neargo.shop.food.entity.FnbKitchenTicket;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbOrderLine;
-import ai.neargo.shop.food.entity.FnbProductionConsumption;
-import ai.neargo.shop.food.entity.FnbProductionConsumptionLine;
 import ai.neargo.shop.food.entity.FnbKitchenEvent;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ProductionConsumptionLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ProductionConsumptionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
 import ai.neargo.shop.food.mapper.FoodProductionEvidenceMapper;
 import ai.neargo.shop.food.policy.DiningPriceFactsPolicy;
@@ -40,9 +38,14 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.ProductionDemandPolicy;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.policy.RecipePublicationDocuments;
+import ai.neargo.shop.food.policy.UnbilledBatchPolicy;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.ProductionConsumptionService;
+import ai.neargo.shop.food.service.support.ProductionMarks;
+import ai.neargo.shop.food.service.support.ProductionMarks.Mark;
+import ai.neargo.shop.food.service.support.ProductionMarks.Reversal;
 import ai.neargo.shop.food.service.support.ProductionSourceQuery;
+import ai.neargo.shop.food.service.support.ProductionUse;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
@@ -82,15 +85,14 @@ import java.util.TreeMap;
 import java.util.function.Supplier;
 
 /**
- * Original service event is the operation identity; inventory remains the only posting and cost
- * authority. Current finished-SKU order plans authorize theoretical projections only, never a
- * second raw-material issue.
+ * 出品扣料：库存服务的生产操作是唯一的账，用厨房事件号防重；这里只推算该扣什么、记处理到哪
+ * （{@link ProductionMarks}）。漏扣的由恢复作业按厨房事件补。
  */
 public class ProductionConsumptionServiceImpl implements ProductionConsumptionService {
     private final FoodRecoveryLog recoveryLog = new FoodRecoveryLog(
             LoggerFactory.getLogger(ProductionConsumptionServiceImpl.class), "food.production.recovery");
-    private final ProductionConsumptionMapper heads;
-    private final ProductionConsumptionLineMapper lines;
+    private final OperationReceiptMapper receipts;
+    private final ProductionMarks marks;
     private final OrderBatchMapper batches;
     private final OrderLineMapper orderLines;
     private final KitchenTicketMapper tickets;
@@ -119,8 +121,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
     private final TransactionTemplate read;
 
     public ProductionConsumptionServiceImpl(
-            ProductionConsumptionMapper heads,
-            ProductionConsumptionLineMapper lines,
+            OperationReceiptMapper receipts,
             OrderBatchMapper batches,
             OrderLineMapper orderLines,
             KitchenTicketMapper tickets,
@@ -131,20 +132,20 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
             InventoryProductionPort inventory,
             ObjectMapper json,
             PlatformTransactionManager manager) {
-        this.heads = heads;
-        this.lines = lines;
+        this.receipts = receipts;
+        this.marks = new ProductionMarks(receipts, json);
         this.batches = batches;
         this.orderLines = orderLines;
         this.tickets = tickets;
         this.tasks = tasks;
         this.events = events;
-        this.sources = new ProductionSourceQuery(events, batches, orderLines, heads);
+        this.sources = new ProductionSourceQuery(events, batches, orderLines, marks);
         this.revisions = revisions;
         this.stores = stores;
         this.json = json;
         this.inventory = inventory;
         tx = new TransactionTemplate(manager);
-        tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -156,114 +157,101 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         return this;
     }
 
+    /** 一次制作的推算、处理标记与它的内容；还没处理过时标记为空。 */
+    private record State(ProductionUse use, FnbOperationReceipt row, Mark mark) {}
+
     @Override
     public ConsumptionVO consume(String entity, String store, String actor, String eventNo) {
         outside();
         scope(entity, store, actor);
         key(eventNo);
-        var row = transaction(() -> prepare(entity, store, actor, eventNo));
-        if (Set.of("CONFIRMED", "REVERSED", "DISPOSED", "NOT_REQUIRED").contains(row.getStatus()))
-            return transaction(() -> view(row));
+        var state = transaction(() -> open(entity, store, actor, eventNo));
+        if (state.mark() != null && (ProductionMarks.SETTLED.contains(state.mark().status())
+                || "BLOCKED".equals(state.mark().status()))) return view(state, issued(state));
         if (inventory == null) throw unsupported();
-        if ("BLOCKED".equals(row.getStatus())) return transaction(() -> view(row));
-        var command = json.readValue(row.getRequestSnapshot(), Command.class);
-        if (command.planProof() == null)
-            return transaction(() -> view(markBlocked(entity, store, eventNo, actor)));
-        transaction(
-                () -> {
-                    var current = find(entity, store, eventNo, true);
-                    current.setStatus("SUBMITTED");
-                    current.setUpdatedBy(actor);
-                    if (heads.updateById(current) != 1) throw conflict();
-                    return null;
-                });
-        boolean reversing = row.getReversalSnapshot() != null;
+        var command = state.use().command();
+        var reversal = state.mark() == null ? null : state.mark().reversal();
         try {
-            var receipt =
-                    !reversing
-                            ? inventory.query(command)
-                            : inventory.reverse(
-                                    json.readValue(
-                                            row.getReversalSnapshot(),
-                                            InventoryProductionPort.Reverse.class));
+            var receipt = reversal == null
+                    ? inventory.query(command) : inventory.reverse(reversal.command(command));
             validate(command, receipt);
-            // A forward issue confirmation cannot complete a persisted reversal intent.
-            if (reversing && "CONFIRMED".equals(receipt.status())) throw conflict();
-            if ("DISPOSED".equals(receipt.status()) && (!reversing || !"LOSS".equals(json.readValue(row.getReversalSnapshot(),InventoryProductionPort.Reverse.class).disposition())))throw conflict();
-            // 库存服务对 LOSS 冲回回 REVERSED 并另记报损单（d9cb8d9f0），本地按处置记 DISPOSED。
-            if (reversing && "REVERSED".equals(receipt.status()) && "LOSS".equals(json.readValue(row.getReversalSnapshot(),InventoryProductionPort.Reverse.class).disposition()))
-                receipt = new Receipt(receipt.eventNo(),receipt.requestHash(),"DISPOSED",receipt.documentNo(),receipt.lines(),
-                        receipt.costMinor(),receipt.currency(),receipt.issuedLines());
-            if (!reversing && "ABSENT".equals(receipt.status())) {
+            boolean loss = reversal != null && "LOSS".equals(reversal.disposition());
+            // 扣料的确认不能当成冲回的确认
+            if (reversal != null && "CONFIRMED".equals(receipt.status())) throw conflict();
+            if ("DISPOSED".equals(receipt.status()) && !loss) throw conflict();
+            if (reversal == null && "ABSENT".equals(receipt.status())) {
                 receipt = inventory.consume(command);
                 validate(command, receipt);
             }
-            final var confirmed = receipt;
-            return transaction(() -> finish(entity, store, actor, eventNo, command, confirmed));
+            // 库存服务对 LOSS 冲回回 REVERSED 并另记报损单（d9cb8d9f0），本地按处置记 DISPOSED。
+            String status = loss && "REVERSED".equals(receipt.status()) ? "DISPOSED" : receipt.status();
+            if (!Set.of("CONFIRMED", "REVERSED", "DISPOSED").contains(status)) status = "UNKNOWN";
+            else requireIssued(state.use(), receipt);
+            final var result = receipt;
+            final String reached = status;
+            return view(transaction(() -> mark(state, reached, result.documentNo(), actor)), result);
         } catch (RuntimeException uncertain) {
-            transaction(
-                    () -> {
-                        var current = find(entity, store, eventNo, true);
-                        if (!Set.of("CONFIRMED", "REVERSED", "DISPOSED").contains(current.getStatus())) {
-                            current.setStatus("UNKNOWN");
-                            current.setUpdatedBy(actor);
-                            heads.updateById(current);
-                        }
-                        return null;
-                    });
+            try {
+                transaction(() -> mark(state, "UNKNOWN", null, actor));
+            } catch (RuntimeException unmarked) {
+                uncertain.addSuppressed(unmarked);
+            }
             throw uncertain;
         }
     }
 
-    private ConsumptionVO finish(
-            String entity,
-            String store,
-            String actor,
-            String event,
-            Command command,
-            Receipt receipt) {
-        var row = find(entity, store, event, true);
-        validate(command, receipt);
-        if (!Set.of("CONFIRMED", "REVERSED", "DISPOSED").contains(receipt.status())) {
-            row.setStatus("UNKNOWN");
-            row.setUpdatedBy(actor);
-            heads.updateById(row);
-            return view(row);
+    /** 推算并读标记；不用扣、推不出的当场记下来，之后不再重算。 */
+    private State open(String entity, String store, String actor, String eventNo) {
+        var row = marks.find(entity, store, eventNo, false);
+        var use = derive(entity, store, eventNo, row == null);
+        if (row == null) {
+            if ("PREPARED".equals(use.status())) return new State(use, null, null);
+            row = marks.add(use, use.status(), null, actor);
         }
-        row.setReceiptSnapshot(json.writeValueAsString(receipt));
-        row.setInventoryOperationRef(receipt.documentNo());
-        row.setStatus(receipt.status());
-        row.setUpdatedBy(actor);
-        if (heads.updateById(row) != 1) throw conflict();
-        for (var child : children(entity, row.getConsumptionNo())) {
-            var actual =
-                    receipt.issuedLines().stream()
-                            .filter(l -> child.getItemRef().equals(l.itemRef()))
-                            .toList();
-            var quantity =
-                    actual.stream()
-                            .map(InventoryProductionPort.IssuedLine::quantity)
-                            .reduce(BigDecimal.ZERO, BigDecimal::add);
-            if (quantity.compareTo(child.getTheoryQty()) != 0) throw conflict();
-            Long cost = 0L;
-            String currency = null;
-            for (var line : actual) {
-                if (line.costMinor() == null
-                        || currency != null && !currency.equals(line.currency())) cost = null;
-                if (cost != null) cost = Math.addExact(cost, line.costMinor());
-                if (currency == null) currency = line.currency();
+        if (!use.requestHash().equals(row.getRequestHash())) throw conflict();
+        return new State(use, row, marks.read(row));
+    }
+
+    /** 记下库存服务的结果。别的请求已经走得更远（有了结果，或已经在冲回）时，保留它的。 */
+    private State mark(State state, String status, String document, String actor) {
+        var use = state.use();
+        var row = marks.find(use.entityNo(), use.storeNo(), use.eventNo(), true);
+        if (row == null) {
+            row = marks.add(use, status, document, actor);
+        } else {
+            var current = marks.read(row);
+            boolean reversing = state.mark() != null && state.mark().reversal() != null;
+            if (!ProductionMarks.SETTLED.contains(current.status())
+                    && reversing == (current.reversal() != null)) {
+                marks.change(row, current.to(status, document), actor);
             }
-            boolean noStock=!actual.isEmpty()&&actual.stream().allMatch(l->"NOT_TRACKED".equals(l.valuationStatus()));
-            child.setActualQty(noStock?null:quantity);
-            child.setCostMinor(cost);
-            child.setCurrency(cost == null ? null : currency);
-            child.setInventoryReceiptRef(
-                    actual.size() == 1 ? actual.getFirst().ledgerRef() : receipt.documentNo());
-            child.setStatus(noStock?"UNTRACKED":receipt.status());
-            child.setUpdatedBy(actor);
-            if (lines.updateById(child) != 1) throw conflict();
         }
-        return view(row);
+        return new State(use, row, marks.read(row));
+    }
+
+    private static void requireIssued(ProductionUse use, Receipt receipt) {
+        for (var item : use.items()) {
+            var quantity = receipt.issuedLines().stream()
+                    .filter(line -> item.itemRef().equals(line.itemRef()))
+                    .map(InventoryProductionPort.IssuedLine::quantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (quantity.compareTo(item.theoryQty()) != 0) throw conflict();
+        }
+    }
+
+    /** 实扣与成本现问库存服务；问不到时只少这两项，处理状态仍按标记给。 */
+    private Receipt issued(State state) {
+        var command = state.use().command();
+        if (inventory == null || command == null || state.mark() == null
+                || !Set.of("CONFIRMED", "REVERSED", "DISPOSED").contains(state.mark().status())) return null;
+        try {
+            var receipt = inventory.query(command);
+            validate(command, receipt);
+            return Set.of("CONFIRMED", "REVERSED", "DISPOSED").contains(receipt.status()) ? receipt : null;
+        } catch (RuntimeException unavailable) {
+            recoveryLog.failed(state.use().eventNo(), unavailable);
+            return null;
+        }
     }
 
     @Override
@@ -358,7 +346,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                             created.setReason(req.reason());
                             created.setCreatedBy(actor);
                             created.setUpdatedBy(actor);
-                            created.setCreatedAt(LocalDateTime.now());
+                            created.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
                             created.setUpdatedAt(created.getCreatedAt());
                             created.setVersion(0L);
                             events.insert(created);
@@ -413,7 +401,11 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         if(req.disposition()!=null && (!Set.of("RESALE","LOSS").contains(req.disposition())
                 ||req.reasonCode()==null||req.reasonCode().isBlank()||req.reasonCode().length()>32))throw BizException.of(ErrorCode.BAD_REQUEST);
         if(req.disposition()==null&&req.reasonCode()!=null)throw BizException.of(ErrorCode.BAD_REQUEST);
-        var originalCommand=transaction(()->json.readValue(find(entity,store,event,true).getRequestSnapshot(),Command.class));
+        var originalCommand = transaction(() -> {
+            if (marks.find(entity, store, event, false) == null) throw missing();
+            return derive(entity, store, event, false).command();
+        });
+        if (originalCommand == null) throw conflict();
         // 在餐饮锁外先核对处置参数，再落冲回意图。
         if(inventory instanceof ai.neargo.shop.food.port.FoodProductionInventoryRouter router)
             router.validateDisposition(originalCommand,req.disposition(),req.reasonCode(),actor);
@@ -429,23 +421,17 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                         json.writeValueAsString(req));
         transaction(
                 () -> {
-                    var row = find(entity, store, event, true);
-                    if (row.getReversalHash() != null) {
-                        if (!hash.equals(row.getReversalHash())) throw conflict();
+                    var row = marks.find(entity, store, event, true);
+                    var current = marks.read(row);
+                    if (current.reversal() != null) {
+                        if (!hash.equals(current.reversal().hash())) throw conflict();
                         return null;
                     }
-                    if (!"CONFIRMED".equals(row.getStatus())
+                    if (!"CONFIRMED".equals(current.status())
                             || !req.version().equals(row.getVersion())) throw conflict();
-                    var command = json.readValue(row.getRequestSnapshot(), Command.class);
-                    var reversal =
-                            req.disposition()==null?new InventoryProductionPort.Reverse(command,BizKey.next("FRVS"),req.reason())
-                                    :new InventoryProductionPort.Reverse(command,BizKey.next("FRVS"),req.reason(),req.disposition(),req.reasonCode(),actor);
-                    row.setReversalEventNo(reversal.reverseEventNo());
-                    row.setReversalHash(hash);
-                    row.setReversalSnapshot(json.writeValueAsString(reversal));
-                    row.setStatus("REVERSAL_PENDING");
-                    row.setUpdatedBy(actor);
-                    if (heads.updateById(row) != 1) throw conflict();
+                    marks.change(row, current.reversing(new Reversal(BizKey.next("FRVS"), req.reason(),
+                            req.disposition(), req.reasonCode(), req.disposition() == null ? null : actor, hash)),
+                            actor);
                     return null;
                 });
         return consume(entity, store, actor, event);
@@ -458,23 +444,11 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         // Reserve part of the same budget for the commit-to-first-prepare crash gap.
         var missed = DataScopeContext.executeWithoutScope(() -> sources.unconsumed(Math.max(1, limit / 2)));
         int pendingBudget = limit - missed.size();
-        var pending = pendingBudget == 0 ? List.<FnbProductionConsumption>of() :
-                DataScopeContext.executeWithoutScope(
-                        () ->
-                                heads.selectList(
-                                        Wrappers.<FnbProductionConsumption>lambdaQuery()
-                                                .in(
-                                                        FnbProductionConsumption::getStatus,
-                                                        List.of(
-                                                                "PREPARED",
-                                                                "SUBMITTED",
-                                                                "UNKNOWN",
-                                                                "REVERSAL_PENDING"))
-                                                .orderByAsc(FnbProductionConsumption::getUpdatedAt)
-                                                .last("LIMIT " + pendingBudget)));
+        var pending = pendingBudget == 0 ? List.<FnbOperationReceipt>of()
+                : DataScopeContext.executeWithoutScope(() -> marks.unfinished(pendingBudget));
         int completed = 0;
         for (var row : pending) {
-            if (recoverEvent(row.getEntityNo(), row.getStoreNo(), row.getSourceEventNo())) completed++;
+            if (recoverEvent(row.getEntityNo(), row.getStoreNo(), row.getObjectNo())) completed++;
         }
         for (var source : missed) {
             if (recoverEvent(source.entityNo(), source.storeNo(), source.eventNo())) completed++;
@@ -539,12 +513,12 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                     List<String> events = sources.skuEvents(entity, store, query.skuNo());
                                     if (events != null && events.isEmpty())
                                         return PageData.of(List.<ConsumptionVO>of(), 0, page, size);
-                                    long total = heads.countFiltered(entity, store, query, events);
+                                    long total = receipts.countProduction(entity, store, query, events);
                                     var records =
                                             total == 0
                                                     ? List.<ConsumptionVO>of()
-                                                    : heads
-                                                            .pageFiltered(
+                                                    : receipts
+                                                            .pageProduction(
                                                                     entity,
                                                                     store,
                                                                     query,
@@ -552,7 +526,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                                                     ((long) page - 1) * size,
                                                                     size)
                                                             .stream()
-                                                            .map(this::view)
+                                                            .map(this::projected)
                                                             .toList();
                                     return PageData.of(records, total, page, size);
                                 }));
@@ -578,13 +552,25 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         outside();
         scope(entity, store, actor);
         key(eventNo);
-        return transaction(() -> view(find(entity, store, eventNo, true)));
+        var state = transaction(() -> {
+            if (marks.find(entity, store, eventNo, false) == null) throw missing();
+            return open(entity, store, actor, eventNo);
+        });
+        return view(state, issued(state));
     }
 
-    private FnbProductionConsumption prepare(
-            String entity, String store, String actor, String eventNo) {
-        var prior = find(entity, store, eventNo, false);
-        if (prior != null) return prior;
+    /** 列表只给推算与处理状态，不逐行问库存服务；实扣与成本看单条。 */
+    private ConsumptionVO projected(FnbOperationReceipt row) {
+        return view(new State(derive(row.getEntityNo(), row.getStoreNo(), row.getObjectNo(), false), row,
+                marks.read(row)), null);
+    }
+
+    /**
+     * 由厨房事件与批次冻结内容推出这次该扣什么。
+     *
+     * @param first 第一次处理：批次必须已接单、数量对得上；处理过的事件，批次后来怎么变都不影响推算
+     */
+    private ProductionUse derive(String entity, String store, String eventNo, boolean first) {
         var event =
                 events.selectOne(
                         Wrappers.<FnbKitchenEvent>lambdaQuery()
@@ -603,25 +589,20 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                 .eq(FnbKitchenTicket::getEntityNo, entity)
                                 .eq(FnbKitchenTicket::getTicketNo, task.getTicketNo()));
         if (ticket == null) throw missing();
-        // Original batch is the stable lock shared with kitchen task commands; no empty-set lock is
-        // relied upon.
         var batch =
                 batches.selectOne(
                         Wrappers.<FnbOrderBatch>lambdaQuery()
                                 .eq(FnbOrderBatch::getEntityNo, entity)
                                 .eq(FnbOrderBatch::getStoreNo, store)
-                                .eq(FnbOrderBatch::getBatchNo, ticket.getBatchNo())
-                                .last("FOR UPDATE"));
+                                .eq(FnbOrderBatch::getBatchNo, ticket.getBatchNo()));
         if (batch == null) throw missing();
-        prior = find(entity, store, eventNo, false);
-        if (prior != null) return prior;
         if (!Set.of("START", "MATERIAL_SUPPLEMENT", "MATERIAL_WASTE").contains(event.getAction())
                 || !"MAKE".equals(task.getTaskRole())
-                || !"ACCEPTED".equals(batch.getStatus())
+                || first && !"ACCEPTED".equals(batch.getStatus())
                 || event.getCreatedAt() == null
                 || event.getQty() == null
                 || event.getQty().signum() <= 0
-                || event.getQty().compareTo(task.getQty()) > 0) throw unsupported();
+                || first && event.getQty().compareTo(task.getQty()) > 0) throw unsupported();
         var line =
                 orderLines.selectOne(
                         Wrappers.<FnbOrderLine>lambdaQuery()
@@ -642,7 +623,9 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
             throw conflict();
         var planNode = frozen.get("inventoryPlan");
         if (planNode == null || planNode.isNull())
-            return prepareLegacy(entity, store, actor, eventNo);
+            // 不建零售单的批次没有清单，说明点的菜都不记库存
+            return UnbilledBatchPolicy.matches(batch, json) ? untracked(batch, ticket, event)
+                    : deriveLegacy(entity, store, eventNo, first);
         var plan = json.treeToValue(planNode, InventoryDemandPlanPort.Plan.class);
         try {
             InventoryDemandPlanFacts.validate(plan);
@@ -670,6 +653,8 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                                 && sourceComponent.equals(b.sourceComponentRef())
                                                 && store.equals(b.storeNo()))
                         .toList();
+        if (branches.isEmpty() && sourceComponent != null && UnbilledBatchPolicy.matches(batch, json))
+            return untracked(batch, ticket, event);
         if (branches.size() != 1) throw conflict();
         var branch = branches.getFirst();
         var sourceUnits =
@@ -755,39 +740,22 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                         sourceComponent,
                                         sourceLeaves))
                         : null;
-        var row = new FnbProductionConsumption();
-        row.setEntityNo(entity);
-        row.setStoreNo(store);
-        row.setConsumptionNo(BizKey.next("FCON"));
-        row.setSourceEventNo(eventNo);
-        row.setPurpose(purpose);
-        row.setRequestSnapshot(json.writeValueAsString(command == null ? plan : command));
-        row.setRequestHash(command == null ? plan.planHash() : fingerprint(command));
-        row.setStatus(required ? "PREPARED" : "NOT_REQUIRED");
-        row.setBusinessDate(batch.getBusinessDate());
-        row.setOccurredAt(event.getCreatedAt());
-        row.setCreatedBy(actor);
-        row.setUpdatedBy(actor);
-        row.setVersion(0L);
-        heads.insert(row);
-        int number = 0;
-        for (var material : demand) {
-            var child = new FnbProductionConsumptionLine();
-            child.setEntityNo(entity);
-            child.setConsumptionNo(row.getConsumptionNo());
-            child.setLineNo(++number);
-            child.setComponentPath(sourceComponent);
-            child.setItemRef(material.itemRef());
-            child.setTheoryQty(material.quantity());
-            child.setUnit(material.unit());
-            child.setRecipeRevisionNo(branch.recipeRevisionNo());
-            child.setStatus("PENDING");
-            child.setCreatedBy(actor);
-            child.setUpdatedBy(actor);
-            child.setVersion(0L);
-            lines.insert(child);
-        }
-        return row;
+        var items = new ArrayList<ProductionUse.Item>();
+        for (var material : demand)
+            items.add(new ProductionUse.Item(items.size() + 1, sourceComponent, material.itemRef(),
+                    material.quantity(), material.unit(), branch.recipeRevisionNo()));
+        return new ProductionUse(entity, store, eventNo, purpose, required ? "PREPARED" : "NOT_REQUIRED",
+                command == null ? plan.planHash() : fingerprint(command), command, null,
+                batch.getBusinessDate(), event.getCreatedAt(), items);
+    }
+
+    /** 不记库存的菜：不在用料清单里，开工不扣料 */
+    private static ProductionUse untracked(FnbOrderBatch batch, FnbKitchenTicket ticket, FnbKitchenEvent event) {
+        String purpose = !"START".equals(event.getAction()) ? event.getAction()
+                : "REMAKE".equals(ticket.getKind()) ? "REMAKE" : "PRODUCTION";
+        return new ProductionUse(batch.getEntityNo(), batch.getStoreNo(), event.getEventNo(), purpose, "NOT_REQUIRED",
+                PricingSnapshotHash.of(List.of("FOOD_UNTRACKED_STOCK_V1", event.getEventNo())), null, null,
+                batch.getBusinessDate(), event.getCreatedAt(), List.of());
     }
 
     /**
@@ -885,10 +853,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                         .toList());
     }
 
-    private FnbProductionConsumption prepareLegacy(
-            String entity, String store, String actor, String eventNo) {
-        var prior = find(entity, store, eventNo, false);
-        if (prior != null) return prior;
+    private ProductionUse deriveLegacy(String entity, String store, String eventNo, boolean first) {
         var event =
                 events.selectOne(
                         Wrappers.<FnbKitchenEvent>lambdaQuery()
@@ -907,25 +872,20 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                 .eq(FnbKitchenTicket::getEntityNo, entity)
                                 .eq(FnbKitchenTicket::getTicketNo, task.getTicketNo()));
         if (ticket == null) throw missing();
-        // Original batch is the stable lock shared with kitchen task commands; no empty-set lock is
-        // relied upon.
         var batch =
                 batches.selectOne(
                         Wrappers.<FnbOrderBatch>lambdaQuery()
                                 .eq(FnbOrderBatch::getEntityNo, entity)
                                 .eq(FnbOrderBatch::getStoreNo, store)
-                                .eq(FnbOrderBatch::getBatchNo, ticket.getBatchNo())
-                                .last("FOR UPDATE"));
+                                .eq(FnbOrderBatch::getBatchNo, ticket.getBatchNo()));
         if (batch == null) throw missing();
-        prior = find(entity, store, eventNo, false);
-        if (prior != null) return prior;
         if (!"START".equals(event.getAction())
                 || !"MAKE".equals(task.getTaskRole())
-                || !"ACCEPTED".equals(batch.getStatus())
+                || first && !"ACCEPTED".equals(batch.getStatus())
                 || event.getCreatedAt() == null
                 || event.getQty() == null
                 || event.getQty().signum() <= 0
-                || event.getQty().compareTo(task.getQty()) > 0) throw unsupported();
+                || first && event.getQty().compareTo(task.getQty()) > 0) throw unsupported();
         var line =
                 orderLines.selectOne(
                         Wrappers.<FnbOrderLine>lambdaQuery()
@@ -1044,41 +1004,14 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                         task.getComponentNo(),
                         facts.sourceHash(),
                         command);
-        var row = new FnbProductionConsumption();
-        row.setEntityNo(entity);
-        row.setStoreNo(store);
-        row.setConsumptionNo(BizKey.next("FCON"));
-        row.setSourceEventNo(eventNo);
-        row.setPurpose(purpose);
-        row.setRequestSnapshot(json.writeValueAsString(snapshot));
-        row.setRequestHash(
-                command == null ? PricingSnapshotHash.of(snapshot) : fingerprint(command));
-        row.setStatus("BLOCKED");
-        row.setBusinessDate(batch.getBusinessDate());
-        row.setOccurredAt(event.getCreatedAt());
-        row.setCreatedBy(actor);
-        row.setUpdatedBy(actor);
-        row.setVersion(0L);
-        heads.insert(row);
-        int number = 0;
-        for (var material : demand) {
-            var child = new FnbProductionConsumptionLine();
-            child.setEntityNo(entity);
-            child.setConsumptionNo(row.getConsumptionNo());
-            child.setLineNo(++number);
-            child.setComponentPath(
-                    task.getTaskNo() + "/" + choice.sourceLineRef() + "/" + material.itemRef());
-            child.setItemRef(material.itemRef());
-            child.setTheoryQty(material.quantity());
-            child.setUnit(material.unit());
-            child.setRecipeRevisionNo(recipe.revisionNo());
-            child.setStatus("PENDING");
-            child.setCreatedBy(actor);
-            child.setUpdatedBy(actor);
-            child.setVersion(0L);
-            lines.insert(child);
-        }
-        return row;
+        var items = new ArrayList<ProductionUse.Item>();
+        for (var material : demand)
+            items.add(new ProductionUse.Item(items.size() + 1,
+                    task.getTaskNo() + "/" + choice.sourceLineRef() + "/" + material.itemRef(), material.itemRef(),
+                    material.quantity(), material.unit(), recipe.revisionNo()));
+        return new ProductionUse(entity, store, eventNo, purpose, "BLOCKED",
+                command == null ? PricingSnapshotHash.of(snapshot) : fingerprint(command), null, blocked,
+                batch.getBusinessDate(), event.getCreatedAt(), items);
     }
 
     private record BlockedProjection(
@@ -1196,102 +1129,48 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         }
     }
 
-    private FnbProductionConsumption markBlocked(
-            String entity, String store, String event, String actor) {
-        var row = find(entity, store, event, true);
-        if (!Set.of("CONFIRMED", "BLOCKED").contains(row.getStatus())) {
-            row.setStatus("BLOCKED");
-            row.setUpdatedBy(actor);
-            if (heads.updateById(row) != 1) throw conflict();
+    private ConsumptionVO view(State state, Receipt receipt) {
+        var use = state.use();
+        String status = state.mark().status();
+        var lines = use.items().stream().map(item -> line(item, status, receipt)).toList();
+        boolean untracked = lines.stream().anyMatch(line -> "UNTRACKED".equals(line.status()));
+        String evidence;
+        if (untracked) {
+            evidence = lines.stream().allMatch(line -> "UNTRACKED".equals(line.status()))
+                    ? "WORKFLOW_ONLY_NO_STOCK" : "MIXED_STOCK_AND_WORKFLOW";
+        } else {
+            evidence = switch (status) {
+                case "CONFIRMED" -> "INVENTORY_ISSUE_ONLY";
+                case "DISPOSED" -> "INVENTORY_ISSUE_DISPOSED";
+                case "REVERSED" -> "INVENTORY_ISSUE_REVERSED";
+                case "NOT_REQUIRED" -> "EXCLUSIVE_PLAN_OTHER_PHASE";
+                default -> lines.isEmpty() ? "THEORY_UNAVAILABLE:" + use.blockReason() : "THEORETICAL_ONLY";
+            };
         }
-        return row;
+        boolean costed = receipt != null && Set.of("CONFIRMED", "DISPOSED").contains(status);
+        return new ConsumptionVO(state.row().getOperationNo(), use.eventNo(), use.purpose(), status,
+                use.requestHash(), state.mark().documentNo(), use.businessDate(), use.occurredAt(), lines, evidence,
+                !ProductionMarks.SETTLED.contains(status), costed ? receipt.costMinor() : null,
+                costed ? receipt.currency() : null, state.row().getVersion());
     }
 
-    private FnbProductionConsumption find(
-            String entity, String store, String event, boolean required) {
-        var rows =
-                heads.selectList(
-                        Wrappers.<FnbProductionConsumption>lambdaQuery()
-                                .eq(FnbProductionConsumption::getEntityNo, entity)
-                                .eq(FnbProductionConsumption::getStoreNo, store)
-                                .eq(FnbProductionConsumption::getSourceEventNo, event)
-                                .last(required ? "FOR UPDATE" : ""));
-        if (rows.size() > 1) throw conflict();
-        if (rows.isEmpty()) {
-            if (required) throw missing();
-            return null;
-        }
-        return rows.getFirst();
-    }
-
-    private List<FnbProductionConsumptionLine> children(String entity, String consumption) {
-        return lines.selectList(
-                Wrappers.<FnbProductionConsumptionLine>lambdaQuery()
-                        .eq(FnbProductionConsumptionLine::getTenantNo, "MAIN")
-                        .eq(FnbProductionConsumptionLine::getDeleted, 0)
-                        .eq(FnbProductionConsumptionLine::getEntityNo, entity)
-                        .eq(FnbProductionConsumptionLine::getConsumptionNo, consumption)
-                        .orderByAsc(FnbProductionConsumptionLine::getLineNo));
-    }
-
-    private ConsumptionVO view(FnbProductionConsumption row) {
-        var receipt =
-                row.getReceiptSnapshot() == null
-                        ? null
-                        : json.readValue(row.getReceiptSnapshot(), Receipt.class);
-        boolean confirmed =
-                Set.of("CONFIRMED","DISPOSED").contains(row.getStatus())
-                        && receipt != null
-                        && row.getStatus().equals(receipt.status());
-        var child =
-                children(row.getEntityNo(), row.getConsumptionNo()).stream()
-                        .map(
-                                l ->
-                                        new LineVO(
-                                                l.getLineNo(),
-                                                l.getComponentPath(),
-                                                l.getItemRef(),
-                                                l.getTheoryQty(),
-                                                l.getUnit(),
-                                                l.getRecipeRevisionNo(),
-                                                l.getInventoryReceiptRef(),
-                                                l.getActualQty(),
-                                                l.getCostMinor(),
-                                                l.getCurrency(),
-                                                l.getStatus()))
-                        .toList();
-        return new ConsumptionVO(
-                row.getConsumptionNo(),
-                row.getSourceEventNo(),
-                row.getPurpose(),
-                row.getStatus(),
-                row.getRequestHash(),
-                row.getInventoryOperationRef(),
-                row.getBusinessDate(),
-                row.getOccurredAt(),
-                child,
-                !child.isEmpty()&&child.stream().allMatch(l->"UNTRACKED".equals(l.status()))?"WORKFLOW_ONLY_NO_STOCK"
-                        :child.stream().anyMatch(l->"UNTRACKED".equals(l.status()))?"MIXED_STOCK_AND_WORKFLOW"
-                        :"DISPOSED".equals(row.getStatus())?"INVENTORY_ISSUE_DISPOSED":confirmed
-                        ? "INVENTORY_ISSUE_ONLY"
-                        : "REVERSED".equals(row.getStatus())
-                                ? "INVENTORY_ISSUE_REVERSED"
-                                : "NOT_REQUIRED".equals(row.getStatus())
-                                        ? "EXCLUSIVE_PLAN_OTHER_PHASE"
-                                        : child.isEmpty()
-                                                ? "THEORY_UNAVAILABLE:" + blockedReason(row)
-                                                : "THEORETICAL_ONLY",
-                !Set.of("CONFIRMED", "REVERSED", "DISPOSED", "NOT_REQUIRED").contains(row.getStatus()),
-                confirmed ? receipt.costMinor() : null,
-                confirmed ? receipt.currency() : null,
-                row.getVersion());
-    }
-
-    private String blockedReason(FnbProductionConsumption row) {
-        var snapshot = json.readTree(row.getRequestSnapshot());
-        String reason = snapshot.path("blockReason").asString("");
-        if (!reason.matches("[A-Z0-9_]{1,64}")) throw conflict();
-        return reason;
+    private static LineVO line(ProductionUse.Item item, String status, Receipt receipt) {
+        boolean settled = Set.of("CONFIRMED", "REVERSED", "DISPOSED").contains(status);
+        var actual = receipt == null || !settled ? List.<InventoryProductionPort.IssuedLine>of()
+                : receipt.issuedLines().stream().filter(line -> item.itemRef().equals(line.itemRef())).toList();
+        if (actual.isEmpty())
+            return new LineVO(item.lineNo(), item.componentPath(), item.itemRef(), item.theoryQty(), item.unit(),
+                    item.recipeRevisionNo(), null, null, null, null, settled ? status : "PENDING");
+        var currencies = actual.stream().map(InventoryProductionPort.IssuedLine::currency).distinct().toList();
+        boolean costed = currencies.size() == 1 && actual.stream().allMatch(line -> line.costMinor() != null);
+        boolean noStock = actual.stream().allMatch(line -> "NOT_TRACKED".equals(line.valuationStatus()));
+        return new LineVO(item.lineNo(), item.componentPath(), item.itemRef(), item.theoryQty(), item.unit(),
+                item.recipeRevisionNo(), actual.size() == 1 ? actual.getFirst().ledgerRef() : receipt.documentNo(),
+                noStock ? null : actual.stream().map(InventoryProductionPort.IssuedLine::quantity)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add),
+                costed ? actual.stream().mapToLong(InventoryProductionPort.IssuedLine::costMinor)
+                        .reduce(0, Math::addExact) : null,
+                costed ? currencies.getFirst() : null, noStock ? "UNTRACKED" : status);
     }
 
     private void scope(String entity, String store, String actor) {
@@ -1313,12 +1192,23 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
             throw new IllegalStateException("Production workflow cannot join a caller transaction");
     }
 
+    /** 同一事件同时处理两次时，后一次撞唯一键，重读一遍就好。 */
     private <T> T transaction(Supplier<T> work) {
         try {
-            return DataScopeContext.executeWithoutScope(() -> tx.execute(status -> work.get()));
-        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+            return once(work);
+        } catch (DuplicateKeyException raced) {
+            try {
+                return once(work);
+            } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+                throw conflict();
+            }
+        } catch (ConcurrencyFailureException conflict) {
             throw conflict();
         }
+    }
+
+    private <T> T once(Supplier<T> work) {
+        return DataScopeContext.executeWithoutScope(() -> tx.execute(status -> work.get()));
     }
 
     private static BizException conflict() {

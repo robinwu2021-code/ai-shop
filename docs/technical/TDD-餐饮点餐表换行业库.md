@@ -1,0 +1,91 @@
+# TDD · 餐饮点餐表换行业库
+
+> 状态：餐饮侧已做完并用三个库实跑过；三库上线还差 §9 的几件，都不在餐饮代码里。更新：2026-12-23。
+
+## 1 目标
+
+主库、交易库、行业库分开时，先付整条流程能跑；单库开发环境用同一份代码。建表以 `deploy/ume/food-tables` 01、03、05 为准。
+一个事务只写一个库；跨库用状态加补偿，每一步可重复执行。
+
+## 2 表归哪个库
+
+| 库 | 表 |
+|---|---|
+| 行业（15） | fnb_table_token、fnb_guest_session、fnb_check_cart、fnb_check_cart_item、fnb_order_batch、fnb_order_line、fnb_order_component、fnb_core_order_binding、fnb_core_line_allocation、fnb_check、fnb_seat、fnb_check_batch_membership、fnb_check_line_membership、fnb_check_freeze、fnb_operation_receipt |
+| 交易（8） | fnb_settlement、fnb_settlement_item、fnb_charge_intent、fnb_return、fnb_return_item、fnb_return_amendment、fnb_return_action、fnb_business_share_plan |
+| 退役 | fnb_identity_authorization、fnb_identity_operation、fnb_dining_device、fnb_order_modifier、fnb_business_command |
+
+菜单、菜品、选项、工位路由、限售、限量由菜单包并进商品表，本文不动。
+
+点单异常 `fnb_order_exception` 也在行业库（私有迁移 V42）。
+
+主库还留 4 张：`fnb_action_log`、`fnb_recipe`、`fnb_recipe_line`、`fnb_recipe_adjustment`。没有建表稿，归哪个库待定；没有它们餐饮起不来。
+
+## 3 单库的 V40
+
+- 5 列改名：分摊方案 `original_amount`、`effective_amount`，结账单与结账行 `due_amount`，行分配 `core_amount`。对外 JSON 字段名不变。
+- 新列：批次桌号；点菜行单价、应收、币种；预点单当前结账单号；购物车提交键与「一张预点单一辆未下单的车」唯一键；会话上的代客授权字段。
+- 新表：`fnb_operation_receipt`、`fnb_return_action`。旧撤单日志搬进前者，没走完的撤单能接着做。
+
+## 4 跨库边界与补偿
+
+| 边界 | 做法 | 失败后由谁补 |
+|---|---|---|
+| 结账冻结：批次锁（行业）→ 写结账单（交易） | 外层只锁不写，内层交易事务先提交 | 恢复扫描按结账单接着做 |
+| 付清受理：批次受理（行业）→ 限量消耗 | 消耗移到受理提交之后 | 限量收尾扫描（5 分钟） |
+| 后付结账（交易）↔ 预点单状态（行业） | 预点单状态与「预点单变了」事件用行业事务，结账单用交易事务 | 结账恢复扫描；停在结账中的由超时退回 |
+| 申请、撤回、批准退菜：批次锁（行业）→ 退菜单（交易） | 同结账冻结 | 退菜恢复扫描 |
+| 厨房处理退菜：制作任务（行业）↔ 退菜单（交易） | 见 §5 | `food-return-amendment-recovery` |
+| 移菜、冻结、退菜 → 作废分摊方案（交易） | 先作废再提交行业改动；行业没提交成时方案只是多作废一次 | 不用补，重新分一次 |
+| 恢复作业的租约 | 批次租约走行业，结账单与退菜单走交易 | 租约到期自动重来 |
+
+发件箱不用改：同一实例内可在行业、交易事务里写主库的 `sys_outbox`。
+
+跨库 SQL 已拆成各库各查：
+
+- `FoodMappers`：`CheckMapper.tradeFacts`、`CheckMapper.formNos`、`SalesQuotaClaimMapper.settledBatchesWithReservedClaims`。
+- `FoodBusinessOperationsMapper`：`checkBusinessGuardPendingReturns`、`checkBusinessGuardCountSettlementItem`、`checkCollaborationCountSettlementItem`、`checkCollaborationCountReturn`、`inheritedFeeContracts`。
+
+## 5 换句柄带来的问题与做法
+
+1. **厨房处理退菜**（`ReturnKitchenClaims`）：先在交易库写一条未定案的 `fnb_return_action` 和处理决定，再在批次锁里做厨房动作，最后定案。
+   退钱、放库存只认定案。中途断了由下一次处理或恢复任务收尾：厨房做过就补定案，没做过就撤掉认领。
+   三种故障（没停成、停成但丢了回音、停成后中断）有注入测试，见 `PaidReturnRefundTest`。
+2. **防重回执**：回执在主库单独提交。外层行业事务回滚后，回执仍显示做完，同键重试会跳过厨房动作。
+   退菜触发的厨房动作用 `fnb_kitchen_event` 的操作键防重，它和业务同库同事务。
+   其余换到行业、交易事务的命令用 `ReleasingIdempotency.wrap`。
+3. **批次锁的隔离级别**：`OrderBatchLock` 用默认级别，锁之前的普通读会定下快照。已改成读已提交。
+
+## 6 默认不装配的功能
+
+没有建表的功能默认关，名单、键与打开前要做的事见「餐饮-上线开关清单」§1。关着的服务由统一拒绝的替身顶上，不影响启动与下单。
+
+**生产扣料没有开关**，一直开着。数量与成本只认库存服务的 `inv_production_operation`，用出品事件号防重：先查，没有才扣。
+本地只在 `fnb_operation_receipt` 记处理到哪一步（`result_hash` 空 = 没完），由 `food-production-recovery` 补。原来两张扣料表退役。
+边缘情况：扣料已发生、标记没写成、批次随即取消时，本地没有标记；库存账是对的。
+
+## 7 启动校验
+
+`FoodSchemaValidator` 按三个库各查各的表，只要求已打开功能的表；缺表时报 `[industry:表, trade:表, 表(主库)]`。
+行业库单独绑定、模式为 `validate`、主库没有 `fnb_flyway_history` 时，当作按脚本建表，不查迁移历史。
+
+## 8 验证
+
+- 三库：`FoodPrepaySplitDatabaseNativeIT`、`FoodPostpaySplitDatabaseNativeIT`。主库、交易库、行业库各一个，每个库只留自己的表，走错句柄当场报缺表；
+  把两条单库整链原样再跑一遍，每条流程走完都跑「开关清单」§3 的 8 个必启任务。
+- 单库：`FoodPrepayFlowNativeIT`、`FoodPostpayFlowNativeIT`，各用自己的一次性库。放同一个库会互相改门店收款方案。
+
+## 9 三库上线还差什么
+
+前三件不在餐饮代码里，要宿主与零售改。前两件测试不绕过，三库整链里碰到它们的流程就是红的；第三件不绕过应用起不来，
+测试先允许同名 Bean 覆盖（`FoodSplitDatabases.ALLOW_JOB_STORE`），修好后删掉。
+
+1. 零售 `OrderServiceImpl.markPaid` 开的是主库事务，里面记支付小票要交易库事务：线上付款确认不了，整笔回滚。
+2. 零售 `IndustryPartialFulfillmentMapper` 绑在主库，上菜登记履约报缺表。
+3. `SHOP_JOB_ENABLED=true` 时应用起不来：任务库的 `jobDataSource` 与模块数据源同名。单库也一样。
+4. `fnb_order_exception` 的部署脚本已有（`deploy/ume/food-tables/07-n_industry-order-exception.sql`），还没执行。
+5. 主库 4 张表归属未定（§2），结论与建表稿见 [09-审查单](../../deploy/ume/food-tables/09-审查单.md)，待审。
+6. 经营报表读的营业日 `fnb_business_day` 已随日结归行业库；部署脚本 `deploy/ume/food-tables/10-n_industry-day-close.sql` 已有，还没执行。报表打开前也要先执行，不只是打开日结前。
+
+12-23 不绕过实跑：先付 13 条过 10，后付 11 条过 9。红的 5 条：线上付款确认 2 条（第 1 件）、上菜与外带核销各 1 条（第 2 件）、报表营业日 1 条（第 6 件）；
+另外必启任务 `industry-non-payment-recovery` 因第 2 件跑不成，其余 7 个都成功。

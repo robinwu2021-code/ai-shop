@@ -2,6 +2,8 @@ package ai.neargo.shop.food.spi;
 
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.ActionLogVO;
+import ai.neargo.shop.food.dto.CancelCheckReq;
+import ai.neargo.shop.food.dto.CheckCancelVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
 import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
@@ -37,6 +39,8 @@ public interface CheckInternalApi {
     @PostExchange(SEATS_PATH) CheckResultVO seats(@RequestBody SeatsCommand command);
     String CLEAR_PATH="/internal/food/checks/clear";
     @PostExchange(CLEAR_PATH) OperationVO clear(@RequestBody ClearCommand command);
+    String CANCEL_PATH="/internal/food/checks/cancel";
+    @PostExchange(CANCEL_PATH) CheckCancelVO cancel(@RequestBody CancelCommand command);
     String TRANSFER_PATH="/internal/food/checks/transfer";
     @PostExchange(TRANSFER_PATH) OperationResultVO transfer(@RequestBody TransferCommand command);
     String COMBINE_PATH="/internal/food/checks/combine-tables";
@@ -54,6 +58,7 @@ public interface CheckInternalApi {
     record ActionsLookup(@NotBlank @Size(max=32) String entityNo,@NotBlank @Size(max=32) String storeNo,@NotBlank @Size(max=32) String checkNo,@Valid ListCheckActionsQuery query) { }
     record SeatsCommand(@NotBlank @Size(max=32) String entityNo,@NotBlank @Size(max=32) String storeNo,@NotBlank @Size(max=32) String checkNo,@NotBlank @Size(max=32) String actorNo,@NotBlank @Size(max=128) String idempotencyKey,@Valid @NotNull SaveCheckSeatsReq request) { }
     record ClearCommand(@NotBlank @Size(max=32) String entityNo,@NotBlank @Size(max=32) String storeNo,@NotBlank @Size(max=32) String checkNo,@NotBlank @Size(max=32) String actorNo,@NotBlank @Size(max=128) String idempotencyKey,@Valid @NotNull ClearCheckReq request) { }
+    record CancelCommand(@NotBlank @Size(max=32) String entityNo,@NotBlank @Size(max=32) String storeNo,@NotBlank @Size(max=32) String checkNo,@NotBlank @Size(max=32) String actorNo,@NotBlank @Size(max=128) String idempotencyKey,@Valid @NotNull CancelCheckReq request) { }
     record TransferCommand(@NotBlank @Size(max=32) String entityNo,@NotBlank @Size(max=32) String storeNo,@NotBlank @Size(max=32) String checkNo,@NotBlank @Size(max=32) String actorNo,@NotBlank @Size(max=128) String idempotencyKey,@Valid @NotNull TransferCheckReq request) { }
     record CombineCommand(@NotBlank @Size(max=32) String entityNo,@NotBlank @Size(max=32) String storeNo,@NotBlank @Size(max=32) String checkNo,@NotBlank @Size(max=32) String actorNo,@NotBlank @Size(max=128) String idempotencyKey,@Valid @NotNull CombineTablesReq request) { }
     record ShareCommand(@NotBlank @Size(max=32) String entityNo,@NotBlank @Size(max=32) String storeNo,@NotBlank @Size(max=32) String tableNo,@NotBlank @Size(max=32) String actorNo,@NotBlank @Size(max=128) String idempotencyKey,@Valid @NotNull OpenSharedCheckReq request) { }

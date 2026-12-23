@@ -87,7 +87,7 @@ class FoodEmbeddedStartupIT {
      * {@code MysqlTestDatabaseContextCustomizerFactory} 同一份脚本。旧的主库 Flyway 只建得出改名前的表（{@code sys_ops_staff}），
      * 宿主启动灌种子就会缺表。
      */
-    private static void resetPrimary(String root) {
+    static void resetPrimary(String root) {
         var source = new org.springframework.jdbc.datasource.SingleConnectionDataSource(
                 root + "?allowPublicKeyRetrieval=true&useSSL=false", databaseUser(), databasePassword(), true);
         try {
@@ -156,17 +156,21 @@ class FoodEmbeddedStartupIT {
             sql.execute("DROP TABLE `" + table + "`");
         new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V1__industry_design.sql"),
-                        new org.springframework.core.io.ClassPathResource("db/n_industry/V2__industry_supplement.sql"))
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V2__industry_supplement.sql"),
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V3__order_tables.sql"),
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V4__order_exception.sql"),
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V5__order_batch_stock.sql"),
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V6__day_close.sql"))
                 .execute(source);
     }
 
     // Local persistent MySQL uses a schema-scoped account; disposable containers retain
     // their existing root/empty-password fixture. Never read deployment credentials.
-    private static String databaseUser() {
+    static String databaseUser() {
         return System.getenv().getOrDefault("FOOD_HOST_SMOKE_DB_USER", "root");
     }
 
-    private static String databasePassword() {
+    static String databasePassword() {
         String password = System.getenv("FOOD_HOST_SMOKE_DB_PASSWORD");
         if (!"root".equals(databaseUser()) && (password == null || password.isBlank())) {
             throw new IllegalArgumentException("Local MySQL test account requires a password");
@@ -175,7 +179,17 @@ class FoodEmbeddedStartupIT {
     }
 
     @Autowired ApplicationContext context;
-    @Autowired JdbcTemplate sql;
+    JdbcTemplate sql;
+
+    /** 用例直接查库用的；三库分开跑时换成「交易表改查交易库」的那一个（见 FoodSplitDatabases）。 */
+    @Autowired
+    void fixtureSql(JdbcTemplate main) {
+        sql = fixtureTemplate(main);
+    }
+
+    JdbcTemplate fixtureTemplate(JdbcTemplate main) {
+        return main;
+    }
 
     @Test
     void nativeMigrationsAndRealHostStartTogether() throws ReflectiveOperationException {

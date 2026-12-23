@@ -12,6 +12,11 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.atLeast;
 
+import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
+import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.policy.ReturnOrigins;
+import ai.neargo.shop.food.dto.DiningSettlementVO.PayMethod;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
@@ -80,15 +85,16 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                     + "request_key VARCHAR(64),request_hash VARCHAR(64),source VARCHAR(32),buyer_no VARCHAR(32),party_no VARCHAR(32),operator_no VARCHAR(32),"
                     + "status VARCHAR(24),frozen_request TEXT,accepted_at DATETIME(3),cart_no VARCHAR(32),cart_version BIGINT,quote_ref VARCHAR(32),"
                     + "quote_hash VARCHAR(64),business_date DATE,policy_no VARCHAR(32),fulfillment VARCHAR(32),pay_mode VARCHAR(16),"
-                    + "scheduled_at DATETIME(3),actor_realm VARCHAR(32),payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3))");
+                    + "scheduled_at DATETIME(3),actor_realm VARCHAR(32),payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3),"
+                    + "stock_status VARCHAR(16),stock_change_no BIGINT DEFAULT 0,stock_next_at DATETIME(3),table_no VARCHAR(32))");
             f.sql().execute("CREATE TABLE fnb_core_order_binding (" + common + "binding_no VARCHAR(32),batch_no VARCHAR(32),payment_root_no VARCHAR(32),"
                     + "store_order_no VARCHAR(32) UNIQUE,status VARCHAR(24))");
             f.sql().execute("CREATE TABLE fnb_settlement (" + common + "settlement_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),currency VARCHAR(3),"
-                    + "status VARCHAR(24),scope_hash VARCHAR(64),quote_ref VARCHAR(64),due_minor BIGINT,core_cashier_ref VARCHAR(64),"
+                    + "status VARCHAR(24),scope_hash VARCHAR(64),quote_ref VARCHAR(64),due_amount BIGINT,core_cashier_ref VARCHAR(64),"
                     + "expires_at DATETIME(3),request_key VARCHAR(64),request_hash VARCHAR(64),request_snapshot TEXT,buyer_no VARCHAR(32),party_no VARCHAR(32),next_recovery_at DATETIME(3),"
                     + "UNIQUE(entity_no,store_no,request_key))");
             f.sql().execute("CREATE TABLE fnb_settlement_item (" + common + "scope_no VARCHAR(32) UNIQUE,settlement_no VARCHAR(32),check_no VARCHAR(32),"
-                    + "payment_root_no VARCHAR(32),store_order_no VARCHAR(32),allocation_ref VARCHAR(64),due_minor BIGINT,core_version VARCHAR(64),"
+                    + "payment_root_no VARCHAR(32),store_order_no VARCHAR(32),allocation_ref VARCHAR(64),due_amount BIGINT,core_version VARCHAR(64),"
                     + "scope_key VARCHAR(128),UNIQUE(settlement_no,scope_key))");
             f.sql().execute("CREATE TABLE fnb_charge_intent (" + common + "intent_no VARCHAR(32) UNIQUE,settlement_no VARCHAR(32),kind VARCHAR(24),"
                     + "request_key VARCHAR(64),core_reference VARCHAR(64),status VARCHAR(24),request_hash VARCHAR(64),cash_shift_no VARCHAR(32),"
@@ -116,8 +122,11 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                 if (timeout.get()) throw new IllegalStateException("owner response lost"); return actual.get();
             });
             var quotas = mock(SalesQuotaClaimService.class);
+            // 限量与批次不在一个库：受理先提交，再转已用（没转成由恢复作业补）
             when(quotas.consume(any(), any(), any())).thenAnswer(invocation -> {
-                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue(); return List.of();
+                noRpcTransaction();
+                assertThat(f.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("ACCEPTED");
+                return List.of();
             });
             var publisher = mock(OutboxPublisher.class);
             when(publisher.publish(any(), any())).thenAnswer(invocation -> {
@@ -166,7 +175,7 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                 var second = executor.submit(() -> { start.await(); try { create(c, "SECOND"); return 1; } catch (BizException rejected) { return 0; } });
                 start.countDown(); assertThat(first.get(15, TimeUnit.SECONDS) + second.get(15, TimeUnit.SECONDS)).isEqualTo(1);
                 assertThat(c.db.sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE status IN ('FROZEN','COLLECTING','SETTLED')", Integer.class)).isOne();
-                assertThat(c.db.sql().queryForObject("SELECT SUM(due_minor) FROM fnb_settlement WHERE status<>'CANCELLED'", Long.class)).isEqualTo(210);
+                assertThat(c.db.sql().queryForObject("SELECT SUM(due_amount) FROM fnb_settlement WHERE status<>'CANCELLED'", Long.class)).isEqualTo(210);
             } catch (Exception failure) { throw new AssertionError(failure); } finally { executor.shutdownNow(); }
         });
     }
@@ -202,7 +211,8 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             verify(c.carts).closePlaced("E", "A", "C", "BUYER");
             // 恢复作业（没有会话凭证）重进也照样能收尾
             c.restart.get().customerFinalize(BUYER, source.settlementNo());
-            verify(c.quotas).consume("E", "A", "B");
+            // 重放会再转一次（给没转成的一次机会），限量那边按批次幂等
+            verify(c.quotas, times(2)).consume("E", "A", "B");
             // 先付堂食结帐单的「结帐变了」：没有预点单，带批次号，按批次分流
             assertThat(settlementEvents(c)).extracting(e -> e.action() + ":" + e.batchNo() + ":" + e.checkNo())
                     .containsExactly("STARTED:B:null", "SETTLED:B:null");
@@ -253,7 +263,20 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             verify(c.carts).closePlaced("E", "A", "C", "STAFF");
             // 重来（事件与轮询都到）：已受理的原样返回
             c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
-            verify(c.quotas, times(1)).consume("E", "A", "B");
+            // 重放会再转一次（给没转成的一次机会），限量那边按批次幂等
+            verify(c.quotas, times(2)).consume("E", "A", "B");
+            verify(c.publisher, times(1)).publish(any(), any());
+        });
+    }
+    @Test void aPaidBatchStaysAcceptedWhenTheQuotaCannotBeConsumedYet() {
+        run(c -> {
+            c.db.sql().update("UPDATE fnb_order_batch SET source='POS',fulfillment='DINE_IN',operator_no='STAFF',"
+                    + "actor_realm='MERCHANT'");
+            doThrow(new IllegalStateException("product database down")).when(c.quotas).consume(any(), any(), any());
+            c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isEqualTo("ACCEPTED");
+            verify(c.publisher).publish(any(), any());
         });
     }
     @Test void retailPaidAtTheCounterCancelsTheCustomersFrozenSettlementFirst() {
@@ -268,6 +291,22 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                     .isEqualTo("ACCEPTED");
             assertThat(settlementEvents(c)).extracting(DiningSettlementChanged::action)
                     .containsExactly("STARTED", "CANCELLED");
+        });
+    }
+    @Test void latestUncancelledSettlementAndTheRetailDeadlineAreReadableWithoutASession() {
+        run(c -> {
+            c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN'");
+            assertThat(c.service.openSettlementNo("E", "A", "BUYER", "ORDER")).isNull();
+            create(c, "FIRST");
+            c.service.cancelClosedUnpaid("E", "A", "ORDER");
+            assertThat(c.service.openSettlementNo("E", "A", "BUYER", "ORDER")).isNull();
+            var second = create(c, "SECOND");
+            assertThat(c.service.openSettlementNo("E", "A", "BUYER", "ORDER")).isEqualTo(second.settlementNo());
+            assertThat(c.service.openSettlementNo("E", "A", "OTHER", "ORDER")).isNull();
+
+            assertThat(c.service.payDeadline("E", "A", "B")).isEqualTo(NOW.plusSeconds(900));
+            when(c.core.get(any(), any())).thenThrow(new IllegalStateException("retail down"));
+            assertThat(c.service.payDeadline("E", "A", "B")).isNull();
         });
     }
     @Test void prepaidDineInOnACheckIsNotACustomerSettlement() {
@@ -286,7 +325,9 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             var accepted = c.service.customerFinalize(BUYER, source.settlementNo());
             assertThat(accepted.batchStatus()).isEqualTo("ACCEPTED"); assertThat(accepted.readyToAccept()).isTrue();
             c.restart.get().customerFinalize(BUYER, source.settlementNo());
-            verify(c.quotas).consume("E", "A", "B"); verify(c.publisher).publish(any(), any());
+            // 重放会再转一次（给没转成的一次机会），限量那边按批次幂等
+            verify(c.quotas, times(2)).consume("E", "A", "B");
+            verify(c.publisher).publish(any(), any());
             assertThat(c.db.sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE status='SETTLED'", Integer.class)).isOne();
             // 自提的车在绑定时就关了，受理后不再去关
             verify(c.carts, never()).closePlaced(any(), any(), any(), any());
@@ -377,6 +418,89 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             assertThat(c.recovery.apply(NOW).recoverDue(200).complete()).isOne();
             assertThat(version(c)).isEqualTo(source.version() + 1); // the SETTLED projection only
             assertThat(c.recovery.apply(NOW.plusSeconds(3600)).recoverDue(200).claimed()).isZero();
+        });
+    }
+    private static void returnsTo(Context c, String... origins) {
+        ((DiningCheckoutServiceImpl) c.service).setReturnOrigins(ReturnOrigins.of(List.of(origins)));
+    }
+    @Test void settlementListsOnlyChannelsPayableOnlineAndStaysReadableWithoutTheCatalog() {
+        run(c -> {
+            var open = c.actual.get();
+            var channels = List.of(new IndustryCheckoutPort.ChannelVO("WECHAT", true, null, "微信支付"),
+                    new IndustryCheckoutPort.ChannelVO("LINEPAY", true, null),
+                    new IndustryCheckoutPort.ChannelVO("ALIPAY", false, "UNAVAILABLE", "支付宝"));
+            c.actual.set(withChannels(open, channels));
+            var source = create(c, "CREATE");
+            var expected = List.of(new PayMethod("WECHAT", "微信支付"), new PayMethod("LINEPAY", "LINEPAY"));
+            assertThat(source.payMethods()).isEqualTo(expected);
+            assertThat(create(c, "CREATE").payMethods()).as("重放也带").isEqualTo(expected);
+            assertThat(c.service.customerGet(BUYER, source.settlementNo()).payMethods()).isEqualTo(expected);
+            assertThat(c.service.staffGet("E", "A", "STAFF", source.settlementNo()).payMethods()).isNull();
+            assertThatThrownBy(() -> c.service.customerPay(BUYER, source.settlementNo(),
+                    new PayDiningSettlementReq(source.version(), DIGEST, "ALIPAY"), "PAY")).isInstanceOf(BizException.class);
+            assertThat(c.sends.get()).isZero();
+
+            c.actual.set(withChannels(open, List.of()));
+            assertThat(c.service.customerGet(BUYER, source.settlementNo()).payMethods()).isEmpty();
+            when(c.core.get(any(), any())).thenThrow(new IllegalStateException("core down"));
+            var replay = create(c, "CREATE");
+            assertThat(replay.settlementNo()).isEqualTo(source.settlementNo());
+            assertThat(replay.payMethods()).isEmpty();
+        });
+    }
+    private static IndustryCheckoutPort.View withChannels(IndustryCheckoutPort.View v,
+            List<IndustryCheckoutPort.ChannelVO> channels) {
+        return new IndustryCheckoutPort.View(v.orderNo(), v.subOrderNo(), v.quoteNo(), v.sourceVersion(), v.sourceHash(),
+                v.economicsHash(), v.confirmationDigest(), v.orderStatus(), v.currency(), v.amountMinor(),
+                v.payDeadlineAt(), channels, v.payment(), v.readyToAccept());
+    }
+    @Test void returnUrlOutsideTheListIsRefusedBeforeAnythingIsWritten() {
+        run(c -> {
+            var source = create(c, "CREATE");
+            var elsewhere = new PayDiningSettlementReq(source.version(), DIGEST, "WECHAT", "https://h5.example.com/x");
+            assertThatThrownBy(() -> c.service.customerPay(BUYER, source.settlementNo(), elsewhere, "PAY"))
+                    .as("没配清单时一律不收").isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
+            returnsTo(c, "https://other.example.com");
+            assertThatThrownBy(() -> c.service.customerPay(BUYER, source.settlementNo(), elsewhere, "PAY"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.sends.get()).isZero();
+            assertThat(c.db.sql().queryForObject("SELECT COUNT(*) FROM fnb_charge_intent", Integer.class)).isZero();
+        });
+    }
+    @Test void replayWithAnotherReturnUrlKeepsTheSinglePaymentAndItsFirstUrl() {
+        run(c -> {
+            returnsTo(c, "https://h5.example.com");
+            var source = create(c, "CREATE");
+            c.actual.set(result("WAIT_PAY", "READY", false));
+            for (String url : new String[]{"https://h5.example.com/a", "https://h5.example.com/b", null})
+                c.service.customerPay(BUYER, source.settlementNo(),
+                        new PayDiningSettlementReq(source.version(), DIGEST, "WECHAT", url), "PAY");
+            var commands = ArgumentCaptor.forClass(PayCommand.class);
+            verify(c.core, times(3)).pay(commands.capture());
+            assertThat(commands.getAllValues()).extracting(PayCommand::returnUrl).containsOnly("https://h5.example.com/a");
+            assertThat(c.db.sql().queryForObject("SELECT COUNT(*) FROM fnb_charge_intent", Integer.class)).isOne();
+        });
+    }
+    /** 升级前写下的付款请求没有跳回地址这一项，升级后重放必须算出同一个摘要 */
+    @Test void requestWithoutReturnUrlKeepsTheDigestWrittenBeforeTheFieldExisted() {
+        var before = Map.of("version", 1, "confirmationDigest", DIGEST, "payChannel", "WECHAT");
+        var now = new PayDiningSettlementReq(1, DIGEST, "WECHAT", "https://h5.example.com/a").withoutReturnUrl();
+        assertThat(PricingSnapshotHash.of(List.of("X", now))).isEqualTo(PricingSnapshotHash.of(List.of("X", before)));
+    }
+    /** T32：顾客自己下的外带，店员当面收款后也要进厨房；库存没确认、或其实是线上付的，都不在这里受理 */
+    @Test void customerPickupPaidAtTheCounterIsAcceptedOnlyOnceStockIsConfirmed() {
+        run(c -> {
+            create(c, "PICKUP-CREATE");
+            assertThat(c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB")).isFalse();
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("BOUND");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class)).isEqualTo("FROZEN");
+
+            when(c.core.counterPaidReady(new Identity("MAIN", "E", "A", "BUYER", "BUYER"), "ORDER")).thenReturn(true);
+            assertThat(c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB")).isTrue();
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("ACCEPTED");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class)).isEqualTo("CANCELLED");
+            verify(c.quotas).consume("E", "A", "B");
         });
     }
 }

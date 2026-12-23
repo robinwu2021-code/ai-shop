@@ -61,5 +61,14 @@ public interface DiningSessionService {
         throw new UnsupportedOperationException("tableCartSessions is local to the food service");
     }
 
+    /**
+     * 先付换桌：新桌上原来扫了码的会话撤掉，原桌还没挂预点单的会话改到新桌。同一个操作号只做一次。
+     * 只在餐饮服务进程内调。
+     */
+    default void moveUnseatedSessions(String entity, String store, String fromTableNo, String toTableNo,
+            String actor, String operationNo) {
+        throw new UnsupportedOperationException("moveUnseatedSessions is local to the food service");
+    }
+
     int revokeUnseatedSessions(String entity, String store, String tableNo, String actor);
 }

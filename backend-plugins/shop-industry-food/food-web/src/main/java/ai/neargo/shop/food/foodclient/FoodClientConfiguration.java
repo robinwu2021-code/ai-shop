@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.foodclient;
 
+import ai.neargo.shop.food.spi.UnpaidPickupInternalApi;
+import ai.neargo.shop.food.service.UnpaidPickupService;
 import ai.neargo.shop.food.service.QueueService;
 import ai.neargo.shop.food.service.StoreCalendarSourceService;
 import ai.neargo.shop.food.spi.StoreCalendarSourceInternalApi;
@@ -161,6 +163,11 @@ public class FoodClientConfiguration {
     @Bean @ConditionalOnMissingBean(DiningPickupVerificationService.class)
     DiningPickupVerificationService remoteDiningPickupVerificationService(InternalHttp http) {
         return new RemoteDiningPickupVerificationService(http.client(ServiceName.FOOD,DiningPickupVerificationInternalApi.class,Duration.ofSeconds(5)));
+    }
+
+    @Bean @ConditionalOnMissingBean(UnpaidPickupService.class)
+    UnpaidPickupService remoteUnpaidPickupService(InternalHttp http) {
+        return new RemoteUnpaidPickupService(http.client(ServiceName.FOOD,UnpaidPickupInternalApi.class,Duration.ofSeconds(5)));
     }
 
     @Bean @ConditionalOnMissingBean(ProductionConsumptionService.class)

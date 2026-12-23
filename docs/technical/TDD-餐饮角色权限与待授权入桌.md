@@ -68,6 +68,7 @@
 | `FNB_WAITER` 餐饮服务员 | `biz:order:view` | 看桌台、预点单、菜单、工位、沽清、门店设定、待入桌列表 |
 | | `biz:verify` | 开台、点菜送单、清台、授权或拒绝入桌、申请退菜 |
 | | `biz:receive` | 上菜、催菜、接收推送 |
+| | `mch:pay:collect` | 收刷卡与扫码（12-22 定：先付不付清不进厨房）；不收现金，没有 `pay:cash:receive`。与 `biz:verify` 合起来能发起结账（`checks/checkout`，12-23 用户定），先吃后付的桌也能在桌边收 |
 | `FNB_CASHIER` 餐饮收银员 | `biz:order:view`、`biz:receive` | 看单、接收推送 |
 | | `biz:order:create` | 结账建单（`checks/checkout`） |
 | | `mch:pay:collect` | 电子收款 |
@@ -76,7 +77,9 @@
 | | `biz:verify` | 先付店由收银台开单送单；后付店收款后清台 |
 
 现有商家不用做什么：n_base 执行 V8 后，发布触发器（`25-shared-roles.sql`）把两个模板投影成共享内置角色 `SYS_FNB_WAITER`、`SYS_FNB_CASHIER`，餐饮门店的角色列表直接出现，分给员工即可。
-`mch:pay:collect` 随收银台功能开通，没开通收款的门店看不到「餐饮收银员」。
+
+`checks/checkout` 的条件：有 `biz:order:create`，或同时有 `biz:verify` 和 `mch:pay:collect`；只有其中一样不行。取消结账（`/biz/store-order/cancel`）与零售共用，仍要 `biz:order:create`，服务员发起后要加菜，由收银台取消。预结单打印要 `biz:print:submit`，服务员角色没有。
+`mch:pay:collect` 随收银台功能开通，没开通收款的门店看不到这两个角色。
 
 **推送**：入桌变化的桌面信号 `refs` 增加 `SESSION:<会话号>`，事件动作增加 `REJECTED`。会话号不是访问凭证，也不含个资。
 

@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1266 个接口**：后端已实现 927（73%）· 前端在调 1122
+**合计 1268 个接口**：后端已实现 927（73%）· 前端在调 1124
 
 ---
 
@@ -1244,7 +1244,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **619** 个接口 ｜ 后端已实现 **452**（73%）｜ 前端在调 **477**
+共 **621** 个接口 ｜ 后端已实现 **452**（73%）｜ 前端在调 **479**
 
 ### aftersale（5）
 
@@ -1927,7 +1927,7 @@
 | POST | `/ops/risk-rule` | 拦截规则（P-16.2.5） | — | `RiskRule` | — | ✅ | ✅ |
 | GET | `/ops/risk-rules` | listRiskRules | — | `数组` | — | ✅ | ✅ |
 
-### store（20）
+### store（22）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1951,6 +1951,8 @@
 | GET | `/ops/stores/templates` | listStoreTemplates | — | `数组` | — | ⬜ | ✅ |
 | POST | `/ops/stores/templates` | 新建/保存模板 | — | `StoreTemplate` | — | ⬜ | ✅ |
 | POST | `/ops/stores/templates/{templateNo}/enabled` | 启用/停用模板 | — | `StoreTemplate` | — | ⬜ | ✅ |
+| POST | `/ops/x/food/store-capability/get` | 读一家店的餐饮点餐能力 | — | `FoodStoreCapability` | — | ⬜ | ✅ |
+| POST | `/ops/x/food/store-capability/update` | 保存餐饮点餐能力，返回保存后的值 | — | `FoodStoreCapability` | — | ⬜ | ✅ |
 
 ### system（43）
 

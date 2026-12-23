@@ -121,3 +121,10 @@
 - **没配凭据的调用方不去查。** 切到统一口径后，关单仍会按旧类型 `FOOD_CHECK` 找一次；`FOOD` 没有凭据，就不可能有它建的单，直接当作查无。
 - **餐饮结帐单也要改（`DiningCheckoutServiceImpl#customerPay`）。** 它原来只在第一次点付款时交给交易核心，之后只查单，核心里的「重取参数」走不到，顾客会一直停在「结果未知」。现在重放同一次付款也交给核心判断；冻结的命令不变，`legacy` 下核心仍只发一次。
 - 整链测试用的是进程内的 near-pay 接口（`InMemoryAcquiring`），规则照 near-pay 代码写。HTTP 编解码、签名和真实渠道没有覆盖。
+
+## §7 补充：支付方式、跳回地址、外带当面收款（2026-12-22，先付后吃 B 包）
+
+- **支付方式**：`IndustryCheckoutPort.ChannelVO` 加 `name`，结帐单的 `payMethods` 只取 `available` 的。能不能付沿用 `channelViews` 的判断（通道启用、可付、币种一致、这家店有生效的收款号）；目录取不到时是空列表，结帐单照常返回，这时发起付款会被拒。
+- **跳回地址**：`customerPay` 按 `shop.food.h5.return-origins`（环境变量 `SHOP_FOOD_H5_RETURN_ORIGINS`）核过后，经 `PayCommand.returnUrl` 传到 `OrdinaryPaymentInitiationPort.initiateIndustry(request, returnUrl)`。不进冻结的支付内容和请求摘要；重放换了地址仍是同一笔，用第一次的地址。
+- **near-pay 还收不到跳回地址**：`AcquiringOrderApi.StartOrder` 与 near-pay 自己的 `InternalOrderPort.StartOrder` 都没有这个字段，上面那个方法现在直接忽略它。要补：两边的 `StartOrder` 各加可空 `returnUrl`，near-pay 把它放进通道参数的 `returnUrl`，并在自己那边再核一次来源；之后在 `AcquiringPaymentInitiationPort` 覆盖这个方法。
+- **顾客自己下的外带、店员当面收款**：原来只有结帐单收尾这一条路，当面收款不经过它，批次一直停在「待付」。现在零售已付后问交易核心 `counterPaidReady`：是当面收清、库存也确认给它了才受理；库存还没确认就补确认同一份预占（幂等），没成等下一轮。线上付的仍由结帐单收尾。

@@ -6,7 +6,7 @@ import ai.neargo.shop.food.dto.StationContracts.StationVO;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
 import ai.neargo.shop.food.entity.FnbStation;
 import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SkuStationMapper;
+import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Comparator;
 import java.util.List;
@@ -15,9 +15,9 @@ import java.util.function.BooleanSupplier;
 /** Publication captures station identity and complete incoming SKU role/version definitions under store lock. */
 public final class StationPublicationSource {
     private final StationMapper heads;
-    private final SkuStationMapper routes;
+    private final StationRoutePort routes;
     private final BooleanSupplier enabled;
-    public StationPublicationSource(StationMapper heads,SkuStationMapper routes,BooleanSupplier enabled) {
+    public StationPublicationSource(StationMapper heads,StationRoutePort routes,BooleanSupplier enabled) {
         this.heads=heads; this.routes=routes; this.enabled=enabled;
     }
     public record Route(String skuNo,String taskRole,long routeVersion) { }
@@ -35,8 +35,8 @@ public final class StationPublicationSource {
                 || !List.of("HOT","COLD","BAR","PACK").contains(row.getStationType())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        var incoming=routes.stationRoutes(entity,store,number).stream()
-                .map(r -> new Route(r.getSkuNo(),r.getTaskRole(),r.getRouteVersion()))
+        var incoming=routes.routesOfStation(entity,store,number).stream()
+                .map(r -> new Route(r.skuNo(),r.taskRole(),r.routeVersion()))
                 .sorted(Comparator.comparing(Route::skuNo).thenComparing(Route::taskRole)).toList();
         if(incoming.stream().anyMatch(r -> r.skuNo()==null || r.skuNo().isBlank() || r.routeVersion()<1
                 || !List.of("MAKE","ASSEMBLE","PACK").contains(r.taskRole()))) {

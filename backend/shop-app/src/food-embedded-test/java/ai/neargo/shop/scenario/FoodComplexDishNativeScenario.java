@@ -74,6 +74,8 @@ final class FoodComplexDishNativeScenario {
         g.setGoodsNo(goodsNo);
         g.setStoreNo(STORE);
         g.setTitle("native " + tag);
+        g.setIndustryCode(null);
+        g.setIndustryExt(null);
         g.setSales(0);
         g.setVersion(0L);
         g.setFulfillments("[\"DINE_IN\",\"STORE_PICKUP\"]");
@@ -292,8 +294,8 @@ final class FoodComplexDishNativeScenario {
                         .asString();
         String itemNo =
                 f.sql.queryForObject(
-                        "SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c ON"
-                                + " i.category_no=c.category_no WHERE c.menu_no=? AND i.goods_no=?",
+                        "SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c ON"
+                                + " i.category_no=c.category_no WHERE c.catalog_no=? AND i.goods_no=?",
                         String.class,
                         menu,
                         root.goods());
@@ -554,12 +556,9 @@ final class FoodComplexDishNativeScenario {
     private JsonNode report(String date, String currency) throws Exception {
         var result =
                 f.ok(
-                        "GET",
-                        "/biz/x/food/reports/business-day?businessDate="
-                                + date
-                                + "&currency="
-                                + currency,
-                        null,
+                        "POST",
+                        "/biz/x/food/business-day/report/get",
+                        Map.of("businessDate", date, "currency", currency),
                         token);
         assertThat(result.path("currency").asString()).isEqualTo(currency);
         assertThat(result.path("effectiveReceivableMinor").isIntegralNumber()).isTrue();
@@ -695,7 +694,7 @@ final class FoodComplexDishNativeScenario {
                     .isEqualTo(price);
             String date =
                     f.sql.queryForObject(
-                                    "SELECT business_date FROM fnb_order_batch WHERE batch_no=?",
+                                    "SELECT business_date FROM " + FoodEmbeddedStartupIT.ind("fnb_order_batch") + " WHERE batch_no=?",
                                     java.time.LocalDate.class,
                                     batchNo)
                             .toString();
@@ -714,8 +713,8 @@ final class FoodComplexDishNativeScenario {
                     f.sql.queryForList(
                             "SELECT t.task_no,t.station_no,t.qty,COALESCE(c.sku_no,l.sku_no) AS"
                                 + " sku_no FROM " + FoodEmbeddedStartupIT.ind("fnb_kitchen_task") + " t JOIN " + FoodEmbeddedStartupIT.ind("fnb_kitchen_ticket") + " k ON"
-                                + " k.ticket_no=t.ticket_no JOIN fnb_order_line l ON"
-                                + " l.food_line_no=t.food_line_no LEFT JOIN fnb_order_component c"
+                                + " k.ticket_no=t.ticket_no JOIN " + FoodEmbeddedStartupIT.ind("fnb_order_line") + " l ON"
+                                + " l.food_line_no=t.food_line_no LEFT JOIN " + FoodEmbeddedStartupIT.ind("fnb_order_component") + " c"
                                 + " ON c.component_no=t.component_no WHERE k.batch_no=? AND"
                                 + " k.kind='MAKE' ORDER BY t.task_no",
                             batchNo);
@@ -745,8 +744,8 @@ final class FoodComplexDishNativeScenario {
                 assertThat((BigDecimal) task.get("qty")).isEqualByComparingTo(qty);
                 assertThat(
                                 f.sql.queryForObject(
-                                        "SELECT COUNT(*) FROM fnb_sku_station WHERE"
-                                            + " entity_no='M0001' AND sku_no=? AND station_no=?",
+                                        "SELECT COUNT(*) FROM prd_fulfillment_requirement WHERE"
+                                            + " requirement_type='STATION' AND deleted=0 AND entity_no='M0001' AND sku_no=? AND station_no=?",
                                         Integer.class,
                                         sku,
                                         task.get("station_no")))
@@ -890,7 +889,7 @@ final class FoodComplexDishNativeScenario {
                             location);
             String foodLine =
                     f.sql.queryForObject(
-                            "SELECT food_line_no FROM fnb_order_line WHERE batch_no=?",
+                            "SELECT food_line_no FROM " + FoodEmbeddedStartupIT.ind("fnb_order_line") + " WHERE batch_no=?",
                             String.class,
                             batchNo);
             var quantities = List.of(Map.of("foodLineNo", foodLine, "qty", line.get("qty")));
@@ -912,7 +911,7 @@ final class FoodComplexDishNativeScenario {
                             Map.of(
                                     "batchVersion",
                                     f.sql.queryForObject(
-                                            "SELECT version FROM fnb_order_batch WHERE batch_no=?",
+                                            "SELECT version FROM " + FoodEmbeddedStartupIT.ind("fnb_order_batch") + " WHERE batch_no=?",
                                             Long.class,
                                             batchNo),
                                     "lines",
@@ -921,9 +920,11 @@ final class FoodComplexDishNativeScenario {
                                     "complex return"));
             String returnNo = returned.path("returnNo").asString(),
                     approvalKey = f.key(),
-                    approvalPath = "/biz/x/food/business-returns/" + returnNo + ":approve";
+                    approvalPath = "/biz/x/food/return/approve";
             var approval =
                     Map.of(
+                            "returnNo",
+                            returnNo,
                             "version",
                             returned.path("version").asLong(),
                             "reason",

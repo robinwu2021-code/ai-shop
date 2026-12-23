@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /** Source-authorized formal order creation; no client price or debit authorization is accepted. */
 public interface IndustryOrderPort {
@@ -238,6 +239,14 @@ public interface IndustryOrderPort {
                     null,
                     false);
         }
+    }
+
+    /**
+     * 一位买家的多张订单现在的状态（订单号 → 状态，与 {@link Result#status()} 同一取值），给列表用；
+     * 不是他的、查不到的不在结果里。一次最多 100 张。
+     */
+    default Map<String, String> statuses(String tenantNo, String buyerNo, List<String> orderNos) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
 
     /**

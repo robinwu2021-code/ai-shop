@@ -82,6 +82,7 @@ public class RemoteDiningSessionService implements DiningSessionService {
                 case 403 -> ErrorCode.FORBIDDEN;
                 case 404 -> ErrorCode.NOT_FOUND;
                 case 409 -> ErrorCode.CONFLICT;
+                case 410 -> ErrorCode.FOOD_TABLE_CODE_INVALID;
                 default -> null;
             };
             if (business != null) throw BizException.of(business);

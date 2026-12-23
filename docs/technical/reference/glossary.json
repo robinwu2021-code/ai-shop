@@ -9824,6 +9824,12 @@
           "ar": "المدفوعات"
         },
         {
+          "key": "bizPay.flow.truncated",
+          "zh-CN": "只显示最近 {n} 笔，合计按全天计算",
+          "en": "Showing the latest {n} entries. Totals cover the whole day",
+          "ar": "يتم عرض آخر {n} عملية فقط، والإجمالي يشمل اليوم كله"
+        },
+        {
           "key": "bizPay.grant.action_COLLECT",
           "zh-CN": "代收款",
           "en": "Collect",
@@ -21318,6 +21324,18 @@
           "zh-CN": "加菜单",
           "en": "Add-on kitchen ticket",
           "ar": "تذكرة إضافة أصناف"
+        },
+        {
+          "key": "printCenter.scene.KITCHEN_FIRE",
+          "zh-CN": "叫起单",
+          "en": "Fire ticket",
+          "ar": "تذكرة بدء التحضير"
+        },
+        {
+          "key": "printCenter.scene.KITCHEN_HOLD",
+          "zh-CN": "等叫单",
+          "en": "Hold ticket",
+          "ar": "تذكرة تعليق التحضير"
         },
         {
           "key": "printCenter.scene.KITCHEN_VOID",
@@ -34059,6 +34077,66 @@
           "ar": "ستنتهي صلاحية قسيمتك أو بطاقتك قريبًا"
         },
         {
+          "key": "deregister.blocker.open_orders",
+          "zh-CN": "名下门店还有 {0} 个订单或售后没处理完",
+          "en": "Your stores still have {0} unfinished orders or after-sales cases",
+          "ar": "لا يزال لدى متاجرك {0} من الطلبات أو حالات ما بعد البيع غير المكتملة"
+        },
+        {
+          "key": "deregister.blocker.paid_plan_active",
+          "zh-CN": "有 {0} 家门店的付费方案还没到期",
+          "en": "{0} of your stores still have a paid plan running",
+          "ar": "{0} من متاجرك لديها خطة مدفوعة لم تنتهِ بعد"
+        },
+        {
+          "key": "deregister.blocker.pay_account_unverified",
+          "zh-CN": "您开通过收款，但支付系统里查不到对应商家，请联系客服核实",
+          "en": "You have used payments before, but the payment system cannot find your merchant account. Please contact support",
+          "ar": "سبق أن استخدمت خدمة الدفع، لكن نظام الدفع لا يجد حساب التاجر الخاص بك. يرجى التواصل مع الدعم"
+        },
+        {
+          "key": "deregister.blocker.pay_check_unavailable",
+          "zh-CN": "暂时查不到收款和结算情况，请稍后再试",
+          "en": "We cannot check your payments and settlements right now. Please try again later",
+          "ar": "يتعذر التحقق من المدفوعات والتسويات حالياً. حاول مرة أخرى لاحقاً"
+        },
+        {
+          "key": "deregister.blocker.pay_unsettled",
+          "zh-CN": "收款账户还有事项没有了结，请联系客服",
+          "en": "Your payment account still has unsettled items. Please contact support",
+          "ar": "لا يزال حساب الدفع يحتوي على بنود غير مسوّاة. يرجى التواصل مع الدعم"
+        },
+        {
+          "key": "deregister.blocker.payment_in_progress",
+          "zh-CN": "有 {0} 笔收款还没有结果，请稍后再试",
+          "en": "{0} payments are still waiting for a result. Please try again later",
+          "ar": "{0} من المدفوعات لا تزال بانتظار النتيجة. حاول مرة أخرى لاحقاً"
+        },
+        {
+          "key": "deregister.blocker.pending_payout",
+          "zh-CN": "还有收款没有结算给您，请等到账后再注销",
+          "en": "Some of your money has not been paid out yet. Please wait until it arrives",
+          "ar": "لم يتم تحويل بعض مستحقاتك بعد. يرجى الانتظار حتى وصولها"
+        },
+        {
+          "key": "deregister.blocker.platform_fee_due",
+          "zh-CN": "还有平台服务费没有结清，请联系客服",
+          "en": "Platform fees are still unpaid. Please contact support",
+          "ar": "لا تزال هناك رسوم منصة غير مسددة. يرجى التواصل مع الدعم"
+        },
+        {
+          "key": "deregister.blocker.refund_in_progress",
+          "zh-CN": "还有 {0} 笔退款没有完成",
+          "en": "{0} refunds have not finished yet",
+          "ar": "{0} من عمليات الاسترداد لم تكتمل بعد"
+        },
+        {
+          "key": "deregister.blocker.settle_difference",
+          "zh-CN": "有对账差异还在处理，请联系客服",
+          "en": "A reconciliation difference is still being handled. Please contact support",
+          "ar": "هناك فرق في التسوية قيد المعالجة. يرجى التواصل مع الدعم"
+        },
+        {
           "key": "err.address.phone_format",
           "zh-CN": "收货人手机号格式不对：中国大陆应为 11 位手机号，其他国家/地区填当地号码（3–20 位数字）",
           "en": "Recipient phone number looks wrong: 11 digits for the Chinese mainland, 3-20 digits elsewhere",
@@ -34395,10 +34473,76 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.day_changed",
+          "zh-CN": "预览之后又有变动，请重新预览再签。",
+          "en": "Something changed after the preview. Preview again, then sign.",
+          "ar": "حدث تغيير بعد المعاينة. أعد المعاينة ثم وقّع."
+        },
+        {
+          "key": "err.food.day_not_ended",
+          "zh-CN": "这个营业日还没结束，过了切日时间才能关账。",
+          "en": "This business day has not ended yet. You can close it after the daily cutover time.",
+          "ar": "لم ينتهِ يوم العمل بعد. يمكنك إقفاله بعد وقت نهاية اليوم."
+        },
+        {
+          "key": "err.food.day_uncollected",
+          "zh-CN": "今天有客人走了还没收的钱，确认后才能关账。",
+          "en": "Some orders from this day are still unpaid. Confirm them before closing the day.",
+          "ar": "توجد طلبات من هذا اليوم لم تُدفع بعد. أكّدها قبل إقفال اليوم."
+        },
+        {
+          "key": "err.food.day_unresolved",
+          "zh-CN": "还有没处理完的事，处理完才能关账。",
+          "en": "Some items are still open. Finish them before closing the day.",
+          "ar": "لا تزال هناك أمور لم تُعالج. أكملها قبل إقفال اليوم."
+        },
+        {
+          "key": "err.food.dish_station_missing",
+          "zh-CN": "{0} 还没分配出品站，没有送厨。请先在出品站设置里分配，再送单。",
+          "en": "{0} has no kitchen station. The order was not sent. Assign a station first, then send again.",
+          "ar": "لم تُحدَّد محطة تحضير للصنف {0}. لم يُرسل الطلب. حدّد المحطة أولًا ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.dish_stock_short",
+          "zh-CN": "{0} 库存不够，没有送厨。请减少份数、换一道菜，或补库存后再送。",
+          "en": "Not enough stock for {0}. The order was not sent. Reduce the quantity, choose another dish, or restock and send again.",
+          "ar": "المخزون غير كافٍ للصنف {0}. لم يُرسل الطلب. قلّل الكمية أو اختر طبقًا آخر أو أضف مخزونًا ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.dish_stock_unready",
+          "zh-CN": "{0} 还没有库存资料，没有送厨。请到库存里建好，再送单。",
+          "en": "{0} has no stock record. The order was not sent. Set it up in Inventory, then send again.",
+          "ar": "لا يوجد سجل مخزون للصنف {0}. لم يُرسل الطلب. أنشئ السجل في المخزون ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.order_not_placed",
+          "zh-CN": "这一单没有送成，点的菜已退回购物车。请核对菜品和价格后再送。",
+          "en": "The order was not sent and the dishes are back in the cart. Check the dishes and prices, then send again.",
+          "ar": "لم يُرسل الطلب وعادت الأطباق إلى السلة. راجع الأطباق والأسعار ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.pickup_unpaid",
+          "zh-CN": "还没收款，先收款再交餐。",
+          "en": "Not paid yet. Take payment before handing over the food.",
+          "ar": "لم يُدفع بعد. حصّل المبلغ قبل تسليم الطعام."
+        },
+        {
+          "key": "err.food.quote_expired",
+          "zh-CN": "报价过期了，这一单没有送厨。点的菜还在，请再送一次。",
+          "en": "The quote expired, so the order was not sent. The dishes are still there. Please send again.",
+          "ar": "انتهت صلاحية السعر ولم يُرسل الطلب. الأطباق ما زالت موجودة، أرسل مرة أخرى."
+        },
+        {
           "key": "err.food.return_component_settled",
           "zh-CN": "这桌已经结账，加料或套餐里的单项不能单独退，请退整道菜。",
           "en": "This table is already paid. Add-ons and single set items cannot be returned alone; return the whole dish.",
           "ar": "تم دفع حساب هذه الطاولة. لا يمكن إرجاع الإضافات أو عنصر واحد من الوجبة وحده، أرجع الطبق كاملًا."
+        },
+        {
+          "key": "err.food.return_different_bills",
+          "zh-CN": "这几道菜分在两桌结账，请按桌分开退。",
+          "en": "These dishes are billed at different tables. Return them separately for each table.",
+          "ar": "هذه الأطباق محسوبة على طاولتين مختلفتين. أرجعها لكل طاولة على حدة."
         },
         {
           "key": "err.food.return_pending",
@@ -34417,6 +34561,48 @@
           "zh-CN": "订单剩下可退的金额不够退这几道菜，请到订单里查看退款记录。",
           "en": "The order no longer has enough refundable amount for these dishes. Check its refund records.",
           "ar": "المبلغ المتبقي القابل للرد في الطلب لا يكفي لهذه الأطباق. راجع سجل المبالغ المردودة للطلب."
+        },
+        {
+          "key": "err.food.store_stock_unready",
+          "zh-CN": "这家店还没有启用库存，没有送厨。请先打开一次库存页，再送单。",
+          "en": "Inventory is not set up for this store. The order was not sent. Open the Inventory page once, then send again.",
+          "ar": "لم يُفعَّل المخزون لهذا الفرع. لم يُرسل الطلب. افتح صفحة المخزون مرة واحدة ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.table_code_invalid",
+          "zh-CN": "这张桌码已失效，请联系店员更换后再扫。",
+          "en": "This table code is no longer valid. Please ask the staff for a new one.",
+          "ar": "رمز هذه الطاولة لم يعد صالحًا. يُرجى طلب رمز جديد من الموظفين."
+        },
+        {
+          "key": "err.food.table_moving",
+          "zh-CN": "这张桌正在换桌，请稍后再试。",
+          "en": "This table is still being moved. Try again shortly.",
+          "ar": "ما زال نقل هذه الطاولة جاريًا. حاول مرة أخرى بعد قليل."
+        },
+        {
+          "key": "err.food.table_not_prepaid",
+          "zh-CN": "这张桌没有先付款的客人。后付的桌请用开台里的换台。",
+          "en": "No prepaid guests are at this table. For pay-later tables, use the transfer on the open check.",
+          "ar": "لا يوجد ضيوف دفعوا مسبقًا على هذه الطاولة. للطاولات التي تدفع لاحقًا استخدم نقل الحساب المفتوح."
+        },
+        {
+          "key": "err.food.table_paying",
+          "zh-CN": "这张桌还有没付款的单，请先收款或取消。",
+          "en": "This table still has an unpaid order. Collect payment or cancel it first.",
+          "ar": "لا يزال على هذه الطاولة طلب غير مدفوع. حصّل المبلغ أو ألغِ الطلب أولًا."
+        },
+        {
+          "key": "err.food.table_target_busy",
+          "zh-CN": "目标桌不是空桌，请换一张。",
+          "en": "The target table is not free. Choose another one.",
+          "ar": "الطاولة المطلوبة غير متاحة. اختر طاولة أخرى."
+        },
+        {
+          "key": "err.food.table_target_ordering",
+          "zh-CN": "目标桌有客人正在点餐，请换一张。",
+          "en": "Guests at the target table are ordering. Choose another one.",
+          "ar": "يطلب ضيوف على الطاولة المطلوبة الآن. اختر طاولة أخرى."
         },
         {
           "key": "err.forbidden",
@@ -35443,6 +35629,12 @@
           "zh-CN": "无权执行该支付操作",
           "en": "Not allowed to perform this payment operation",
           "ar": "غير مسموح بتنفيذ عملية الدفع هذه"
+        },
+        {
+          "key": "err.pay.funds_entity_too_many_stores",
+          "zh-CN": "门店太多，不能一次看全部门店，请改看单家门店",
+          "en": "You have too many stores to view together. Please view one store at a time",
+          "ar": "عدد المتاجر كبير جداً لعرضها معاً. يرجى عرض كل متجر على حدة"
         },
         {
           "key": "err.pay.key_service_unavailable",
@@ -38924,6 +39116,13 @@
       },
       {
         "host": "RealtimeBiz",
+        "name": "FOOD_MENU",
+        "value": "FOOD_MENU",
+        "zh": "沽清、限量变了，各端重新拉菜单",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
         "name": "FOOD_NOTICE",
         "value": "FOOD_NOTICE",
         "zh": "",
@@ -40383,6 +40582,13 @@
         "name": "LEGACY_AUTH",
         "value": "LEGACY_AUTH",
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "OtpEntries",
+        "name": "MP_LOGIN",
+        "value": "MP_LOGIN",
+        "zh": "C 端没登录时发登录验证码（/mp/user/login-otp/send）。",
         "module": "shop-base"
       },
       {
@@ -46897,23 +47103,65 @@
       },
       {
         "host": "MerchantDeregisterChecks",
-        "name": "PENDING_PAYOUT",
-        "value": "PENDING_PAYOUT",
-        "zh": "",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "MerchantDeregisterChecks",
         "name": "PAID_PLAN_ACTIVE",
         "value": "PAID_PLAN_ACTIVE",
         "zh": "",
         "module": "shop-gateway"
       },
       {
-        "host": "MerchantDeregisterChecks",
-        "name": "BUYER_OPEN_ORDERS",
-        "value": "BUYER_OPEN_ORDERS",
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PAYMENT_IN_PROGRESS",
+        "value": "PAYMENT_IN_PROGRESS",
         "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "REFUND_IN_PROGRESS",
+        "value": "REFUND_IN_PROGRESS",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PLATFORM_FEE_DUE",
+        "value": "PLATFORM_FEE_DUE",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PENDING_PAYOUT",
+        "value": "PENDING_PAYOUT",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "SETTLE_DIFFERENCE",
+        "value": "SETTLE_DIFFERENCE",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PAY_UNSETTLED",
+        "value": "PAY_UNSETTLED",
+        "zh": "near-pay 说不能销户，但原因是本系统还不认识的",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PAY_CHECK_UNAVAILABLE",
+        "value": "PAY_CHECK_UNAVAILABLE",
+        "zh": "这次没查到结果",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PAY_ACCOUNT_UNVERIFIED",
+        "value": "PAY_ACCOUNT_UNVERIFIED",
+        "zh": "本系统有开通或收款记录，near-pay 却没有这个商家",
         "module": "shop-gateway"
       },
       {
@@ -49259,6 +49507,7 @@
           "PAY_REFUND_WINDOW_PASSED",
           "PAY_REFUND_COUNT_EXHAUSTED",
           "PAY_REFUND_TOO_SOON",
+          "FUNDS_ENTITY_TOO_MANY_STORES",
           "PAY_OPERATOR_REQUIRED",
           "PAY_APPROVAL_SAME_PERSON",
           "PAY_BINDING_INVALID",
@@ -49356,6 +49605,24 @@
           "FOOD_RETURN_QTY_NOT_REFUNDABLE",
           "FOOD_RETURN_COMPONENT_SETTLED",
           "FOOD_RETURN_REFUND_EXCEEDS",
+          "FOOD_TABLE_CODE_INVALID",
+          "FOOD_RETURN_DIFFERENT_BILLS",
+          "FOOD_TABLE_NOT_PREPAID",
+          "FOOD_TABLE_TARGET_BUSY",
+          "FOOD_TABLE_PAYING",
+          "FOOD_TABLE_TARGET_ORDERING",
+          "FOOD_TABLE_MOVING",
+          "FOOD_DAY_NOT_ENDED",
+          "FOOD_DAY_UNRESOLVED",
+          "FOOD_DAY_UNCOLLECTED",
+          "FOOD_DAY_CHANGED",
+          "FOOD_DISH_STOCK_SHORT",
+          "FOOD_DISH_STATION_MISSING",
+          "FOOD_DISH_STOCK_UNREADY",
+          "FOOD_STORE_STOCK_UNREADY",
+          "FOOD_ORDER_NOT_PLACED",
+          "FOOD_QUOTE_EXPIRED",
+          "FOOD_PICKUP_UNPAID",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
           "DAY_CLOSE_SHIFT_OPEN",
@@ -51404,6 +51671,18 @@
       {
         "name": "Status",
         "values": [
+          "OPEN",
+          "COLLECTING",
+          "SETTLED",
+          "NOTHING_DUE",
+          "WRITTEN_OFF"
+        ],
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "name": "Status",
+        "values": [
           "WAITING_FUNDING",
           "WAITING_STOCK",
           "PREPARING",
@@ -52513,6 +52792,15 @@
           "multiselect"
         ],
         "zh": ""
+      },
+      {
+        "name": "FoodPayPolicy",
+        "client": "ops-web",
+        "values": [
+          "PREPAY",
+          "POSTPAY"
+        ],
+        "zh": "餐饮门店收款方案：PREPAY 先付后吃，POSTPAY 先吃后付"
       },
       {
         "name": "FundsMode",
@@ -58844,6 +59132,30 @@
       "name": "PAY_DISPUTE_MANAGE",
       "type": "String",
       "value": "\"pay:dispute:manage\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_FUNDS_VIEW",
+      "type": "String",
+      "value": "\"pay:funds:view\"",
+      "zh": "near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785，不默认授予任何角色。",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_SETTLE_RULE_VIEW",
+      "type": "String",
+      "value": "\"pay:settle-rule:view\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_SETTLEMENT_MANAGE",
+      "type": "String",
+      "value": "\"pay:settlement:manage\"",
       "zh": "",
       "module": "shop-base-auth"
     },

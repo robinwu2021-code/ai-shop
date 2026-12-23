@@ -1360,6 +1360,240 @@
       ]
     },
     {
+      "scene": "KITCHEN_HOLD",
+      "group": "FOOD",
+      "name": "后厨等叫单",
+      "title": "等叫单 · 先不要制作",
+      "purpose": "通知档口暂不制作",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "KITCHEN_HOLD"
+      ],
+      "sourceContract": "food.kitchen-hold-snapshot",
+      "triggers": [
+        "KITCHEN_HELD"
+      ],
+      "autoTrigger": true,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": true,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "等叫单 · 先不要制作",
+      "lineMode": "KITCHEN",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "variant",
+        "quantity",
+        "unit",
+        "preparationNote"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.tableLabel",
+          "label": "桌号/取餐号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.holdNo",
+          "label": "等叫编号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.originalReleaseNo",
+          "label": "原下达批次",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.originalTicketNo",
+          "label": "原制作票",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.stationName",
+          "label": "制作档口",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<KITCHEN>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        },
+        {
+          "path": "system.originalTicketState",
+          "type": "OriginalTicketState",
+          "required": true,
+          "generatedBy": "SERVER"
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 100,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
+        "fields.tableLabel",
+        "fields.holdNo",
+        "fields.originalReleaseNo",
+        "fields.originalTicketNo",
+        "fields.stationName",
+        "lines",
+        "system.originalTicketState"
+      ],
+      "systemWarningRules": [
+        {
+          "when": {
+            "path": "system.originalTicketState.status",
+            "op": "EQ",
+            "value": "UNKNOWN"
+          },
+          "warningCode": "ORIGINAL_TICKET_RESULT_UNKNOWN",
+          "text": "原票结果待核实，请核对原制作情况",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "scene": "KITCHEN_FIRE",
+      "group": "FOOD",
+      "name": "后厨叫起单",
+      "title": "叫起单 · 请开始制作",
+      "purpose": "通知档口开始制作",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "KITCHEN_FIRE"
+      ],
+      "sourceContract": "food.kitchen-fire-snapshot",
+      "triggers": [
+        "KITCHEN_FIRED"
+      ],
+      "autoTrigger": true,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": true,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "叫起单 · 请开始制作",
+      "lineMode": "KITCHEN",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "variant",
+        "quantity",
+        "unit",
+        "preparationNote"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.tableLabel",
+          "label": "桌号/取餐号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.fireNo",
+          "label": "叫起编号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.originalReleaseNo",
+          "label": "原下达批次",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.originalTicketNo",
+          "label": "原制作票",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.stationName",
+          "label": "制作档口",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<KITCHEN>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        },
+        {
+          "path": "system.originalTicketState",
+          "type": "OriginalTicketState",
+          "required": true,
+          "generatedBy": "SERVER"
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 100,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
+        "fields.tableLabel",
+        "fields.fireNo",
+        "fields.originalReleaseNo",
+        "fields.originalTicketNo",
+        "fields.stationName",
+        "lines",
+        "system.originalTicketState"
+      ],
+      "systemWarningRules": [
+        {
+          "when": {
+            "path": "system.originalTicketState.status",
+            "op": "EQ",
+            "value": "UNKNOWN"
+          },
+          "warningCode": "ORIGINAL_TICKET_RESULT_UNKNOWN",
+          "text": "原票结果待核实，请核对原制作情况",
+          "mandatory": true
+        }
+      ]
+    },
+    {
       "scene": "TABLE_TRANSFER",
       "group": "FOOD",
       "name": "换台单",

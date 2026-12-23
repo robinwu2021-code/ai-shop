@@ -5,9 +5,13 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 
 /**
  * 下单（批次）接口新格式的请求体（09-API设计 §0.6：一律 POST，路径不放编号）。
@@ -43,6 +47,21 @@ public final class BatchCommands {
             @NotBlank @Size(max = 32) String batchNo, @JsonUnwrapped @Valid @NotNull VerifyPickupReq pickup) {
     }
 
+    /** 店员后付外带按批次收款；优惠字段同整桌结帐 */
+    public record Checkout(@NotBlank @Size(max = 32) String batchNo, @NotNull @Min(0) Long version,
+            @Size(min = 1, max = 32) String memberNo, @Pattern(regexp = "AUTO|EXPLICIT|NONE") String activityMode,
+            @Size(max = 20) List<@NotBlank @Size(max = 32) String> activityNos,
+            @Size(min = 1, max = 32) String couponNo) {
+    }
+
+    public record UnpaidPickups(@Size(max = 32) String storeNo, @Min(1) @Max(10000) Integer page,
+            @Min(1) @Max(50) Integer size) {
+    }
+
+    public record CancelUnpaidPickup(@NotBlank @Size(max = 32) String batchNo, @NotNull @Min(0) Long version,
+            @NotBlank @Size(max = 255) String reason) {
+    }
+
     public record CustomerPlace(
             @NotBlank @Size(max = 32) String storeNo,
             @Size(max = 32) String sessionNo,
@@ -50,6 +69,10 @@ public final class BatchCommands {
     }
 
     public record CustomerGet(@NotBlank @Size(max = 32) String batchNo, @Size(max = 32) String sessionNo) {
+    }
+
+    /** 顾客看自己的先付单，跨门店，新的在前；凭登录买家。 */
+    public record CustomerList(@Min(1) @Max(10000) Integer page, @Min(1) @Max(50) Integer size) {
     }
 
     /** 顾客撤掉自己没付的先付堂食单（TDD-餐饮先付堂食 第 3b 步）；凭登录买家，不凭桌码会话。 */

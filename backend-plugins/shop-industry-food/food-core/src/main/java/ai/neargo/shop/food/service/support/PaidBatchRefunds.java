@@ -27,8 +27,11 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import tools.jackson.databind.ObjectMapper;
 
@@ -39,6 +42,9 @@ import tools.jackson.databind.ObjectMapper;
  * 每道菜一行，结帐单的快照按同样的顺序记着是哪道菜。没收过钱的批次不归这里管。
  */
 public final class PaidBatchRefunds {
+    /** 这一笔钱已经退出去了；现金由店员交还，记账就算 */
+    public static final Set<String> DONE = Set.of(IndustryOrderRefundPort.SUCCEEDED, "CASH_TO_RETURN");
+
     private final OrderLineMapper lines;
     private final CoreOrderBindingMapper bindings;
     private final CoreLineAllocationMapper allocations;
@@ -71,10 +77,33 @@ public final class PaidBatchRefunds {
 
     private record SnapshotLine(String sourceBatchNo, String skuNo) { }
 
-    /** 钱还没收、或正在收的批次回空：那时还能直接改应收。会调一次交易服务，不能在事务里 */
-    public Paid find(FnbOrderBatch batch) {
+    /**
+     * 要退的这几道菜收钱的那张单。钱还没收、或正在收的回空：那时还能直接改应收。会调一次交易服务，不能在事务里。
+     * 店员后付外带正在收款时拒绝：应收已经定下来，先取消这次结帐。
+     * 一批菜可以拆到两桌各自结帐：按菜现在归哪桌找，几道菜不在同一张单上（或一道付了一道没付）就拒绝，要分开退。
+     */
+    public Paid find(FnbOrderBatch batch, Collection<String> foodLineNos) {
         if ("PREPAY".equals(batch.getPayMode())) return prepaid(batch);
-        return "POSTPAY".equals(batch.getPayMode()) && batch.getCheckNo() != null ? settled(batch) : null;
+        if (PickupReceipts.matches(batch)) {
+            var bill = takeaway(batch, "FROZEN", "COLLECTING", "SETTLED");
+            if (bill != null && !"SETTLED".equals(bill.getStatus())) throw BizException.of(ErrorCode.CONFLICT);
+            return bill == null ? null : settled(batch, bill);
+        }
+        if (!"POSTPAY".equals(batch.getPayMode()) || batch.getCheckNo() == null) return null;
+        var bills = bills(batch, foodLineNos);
+        if (bills.size() > 1) throw BizException.of(ErrorCode.FOOD_RETURN_DIFFERENT_BILLS);
+        return bills.isEmpty() || bills.getFirst() == null ? null : settled(batch, bills.getFirst());
+    }
+
+    /** 这几道菜各自已付清的结帐单，去重；还没付的记一个空。 */
+    private List<FnbSettlement> bills(FnbOrderBatch batch, Collection<String> foodLineNos) {
+        var found = new LinkedHashMap<String, FnbSettlement>();
+        for (var owner : sql(() -> lines.owners(batch.getEntityNo(), batch.getBatchNo()))) {
+            if (!foodLineNos.contains(owner.foodLineNo())) continue;
+            var bill = settlement(batch, owner.checkNo());
+            found.put(bill == null ? "" : bill.getSettlementNo(), bill);
+        }
+        return new ArrayList<>(found.values());
     }
 
     private Paid prepaid(FnbOrderBatch batch) {
@@ -93,9 +122,7 @@ public final class PaidBatchRefunds {
         return new Paid(binding.getStoreOrderNo(), binding.getPaymentRootNo(), paid);
     }
 
-    private Paid settled(FnbOrderBatch batch) {
-        var settlement = settlement(batch);
-        if (settlement == null) return null;
+    private Paid settled(FnbOrderBatch batch, FnbSettlement settlement) {
         var items = items(batch, settlement.getCoreCashierRef());
         var frozen = json.readValue(settlement.getRequestSnapshot(), Snapshot.class);
         if (items.size() != frozen.lines().size()) throw conflict();
@@ -121,9 +148,24 @@ public final class PaidBatchRefunds {
         return same.size() == 1 ? same.getFirst().getFoodLineNo() : null;
     }
 
-    /** 已经结完帐：锁里复核用，只读本地的表 */
-    public boolean settledNow(FnbOrderBatch batch) {
-        return batch.getCheckNo() != null && settlement(batch) != null;
+    /** 后付外带按批次结的那张 */
+    private FnbSettlement takeaway(FnbOrderBatch batch, String... statuses) {
+        return sql(() -> settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, batch.getEntityNo())
+                .eq(FnbSettlement::getStoreNo, batch.getStoreNo())
+                .eq(FnbSettlement::getQuoteRef, DiningPostpayCheckout.BATCH_PREFIX + batch.getBatchNo())
+                .in(FnbSettlement::getStatus, List.of(statuses))
+                .orderByDesc(FnbSettlement::getId).last("LIMIT 1")));
+    }
+
+    /**
+     * 这几道菜里有已经结完帐的：锁里复核用，只读本地的表。后付外带没有预点单挡着，正在收款的也算：
+     * 应收已经定下来，要退先取消这次结帐
+     */
+    public boolean settledNow(FnbOrderBatch batch, Collection<String> foodLineNos) {
+        if (PickupReceipts.matches(batch)) return takeaway(batch, "FROZEN", "COLLECTING", "SETTLED") != null;
+        return batch.getCheckNo() != null && bills(batch, foodLineNos).stream().anyMatch(Objects::nonNull);
     }
 
     /** 问交易这几行能退多少，不占额度；退不动（剩余不足、订单状态不对）直接报出来。不能在事务里 */
@@ -134,6 +176,12 @@ public final class PaidBatchRefunds {
         if (IndustryOrderRefundPort.REFUSED.equals(view.status())) throw refused();
         return new RefundTarget(target.storeOrderNo(), target.stockOrderNo(), target.lines(), view.amountMinor(),
                 view.currency());
+    }
+
+    /** 这次退款现在的结果；全退成的不会再变，不用问。不能在事务里 */
+    public IndustryOrderRefundPort.View latest(String entity, String store, IndustryOrderRefundPort.View known) {
+        return IndustryOrderRefundPort.SUCCEEDED.equals(known.status()) ? known
+                : refunds.get().get(entity, store, known.storeOrderNo(), known.refundNo());
     }
 
     static BizException refused() {
@@ -221,12 +269,12 @@ public final class PaidBatchRefunds {
                 .map(row -> BusinessReturnDocuments.read(row, json)).toList();
     }
 
-    private FnbSettlement settlement(FnbOrderBatch batch) {
+    private FnbSettlement settlement(FnbOrderBatch batch, String checkNo) {
         var scopes = sql(() -> settlementItems.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()
                 .eq(FnbSettlementItem::getTenantNo, "MAIN")
                 .eq(FnbSettlementItem::getEntityNo, batch.getEntityNo())
-                .eq(FnbSettlementItem::getCheckNo, batch.getCheckNo())
-                .eq(FnbSettlementItem::getScopeKey, "CHECK:" + batch.getCheckNo() + ":" + batch.getBatchNo())));
+                .eq(FnbSettlementItem::getCheckNo, checkNo)
+                .eq(FnbSettlementItem::getScopeKey, "CHECK:" + checkNo + ":" + batch.getBatchNo())));
         if (scopes.isEmpty()) return null;
         return sql(() -> settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
                 .eq(FnbSettlement::getTenantNo, "MAIN")

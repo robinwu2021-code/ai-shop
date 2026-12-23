@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.scenario;
 
+import java.time.ZoneOffset;
+import java.time.Clock;
+import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -106,7 +109,9 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
                     new FoodPrintServiceImpl.Orders(sql.getMapper(OrderBatchMapper.class),
                             sql.getMapper(OrderLineMapper.class), sql.getMapper(SettlementMapper.class)),
                     new FoodPrintServiceImpl.Places(sql.getMapper(TableOccupancyMapper.class),
-                            sql.getMapper(TableMapper.class), sql.getMapper(StorePolicyMapper.class)),
+                            sql.getMapper(TableMapper.class), sql.getMapper(StorePolicyMapper.class),
+                            new PrepayDiningBatches(sql.getMapper(OrderBatchMapper.class), null,
+                                    Clock.fixed(FIRST.plusMinutes(30).toInstant(ZoneOffset.UTC), ZoneOffset.UTC))),
                     () -> stores, () -> goods, JSON, manager, manager, (event, options) -> {
                         published.add((BusinessPrintFactReady) event);
                         return new PublishReceipt("EV" + published.size(), true);
@@ -164,7 +169,7 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
 
     private static void settlement(Fixture f, String no, String status) {
         f.sql().update("INSERT INTO fnb_settlement(entity_no,settlement_no,store_no,currency,status,quote_ref,"
-                + "due_minor,core_cashier_ref,request_snapshot) VALUES('E',?,'A','CNY',?,'CHECK:C1',3000,'SO1',?)",
+                + "due_amount,core_cashier_ref,request_snapshot) VALUES('E',?,'A','CNY',?,'CHECK:C1',3000,'SO1',?)",
                 no, status, "{\"checkNo\":\"C1\",\"lines\":[{\"sourceBatchNo\":\"B1\",\"skuNo\":\"S1\",\"name\":null,"
                         + "\"quantity\":1,\"amountMinor\":1000},{\"sourceBatchNo\":\"B1\",\"skuNo\":\"S2\","
                         + "\"name\":null,\"quantity\":2,\"amountMinor\":2000}]}");
@@ -294,6 +299,18 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 店员后付外带按批次结的帐：没有桌，小票写自取 */
+    @Test void takeawayCheckoutReceiptSaysPickupInsteadOfATable() {
+        run(c -> {
+            settlement(c.f(), "FS5", "SETTLED");
+            c.f().sql().update("UPDATE fnb_settlement SET quote_ref='BATCH:B1',"
+                    + "request_snapshot=REPLACE(request_snapshot,'\"checkNo\":\"C1\"','\"checkNo\":null')");
+            var doc = c.document(c.service().checkout("E", "A", "FS5").getFirst());
+            assertThat(doc.path("fields").path("tableLabel").asString()).isEqualTo("自取");
+            assertThat(doc.path("lines")).hasSize(2);
+        });
+    }
+
     @Test void preBillNeedsACollectingCheckoutAndIsFrozenOnce() {
         run(c -> {
             assertThatThrownBy(() -> c.service().preBill("E", "A", "C1"))
@@ -396,6 +413,92 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             c.f().sql().update("UPDATE fnb_kitchen_task SET ready_qty=qty");
             assertThat(c.service().transfer("E", "A", "C1", "OP2", List.of("T2"), List.of("T1"))).isEmpty();
             assertThat(c.facts()).isEqualTo(1);
+        });
+    }
+
+    /** 把整桌改成先付：没有预点单，B2 按新写法记桌号，B1 是只冻结在请求里的旧批次。 */
+    private static void prepaid(Fixture f) {
+        f.sql().update("UPDATE fnb_order_batch SET check_no=NULL,pay_mode='PREPAY',"
+                + "frozen_request='{\"tableNo\":\"T1\"}'");
+        f.sql().update("UPDATE fnb_order_batch SET table_no='T1' WHERE batch_no='B2'");
+    }
+
+    @Test void prepaidKitchenActionsPrintTheTable() {
+        run(c -> {
+            prepaid(c.f());
+            var number = Map.of("VOID", "voidNo", "URGE", "urgeNo", "HOLD", "holdNo", "FIRE", "fireNo");
+            var scene = Map.of("VOID", "KITCHEN_VOID", "URGE", "URGE", "HOLD", "KITCHEN_HOLD", "FIRE", "KITCHEN_FIRE");
+            for (String action : number.keySet())
+                for (String task : List.of("TK1", "TK3")) {
+                    String event = "KE-" + action + task;
+                    var refs = c.service().taskEvent("E", "A", event, task, action, BigDecimal.ONE, null);
+                    assertThat(refs).extracting(PrintFactRef::scene).containsExactly(scene.get(action));
+                    var fields = c.document(refs.getFirst()).path("fields");
+                    assertThat(fields.path("tableLabel").asString()).as(event).isEqualTo("5");
+                    assertThat(fields.path(number.get(action)).asString()).isEqualTo(event);
+                }
+        });
+    }
+
+    @Test void postpaidHoldAndFirePrintTheTableAndTheOriginalTicket() {
+        run(c -> {
+            var released = c.service().kitchen("E", "A", "B1");
+            for (String action : List.of("HOLD", "FIRE")) {
+                var refs = c.service().taskEvent("E", "A", "KE-" + action, "TK1", action, BigDecimal.ONE, null);
+                var fields = c.document(refs.getFirst()).path("fields");
+                assertThat(fields.path("tableLabel").asString()).isEqualTo("5");
+                assertThat(fields.path("originalTicketNo").asString()).isEqualTo(released.getFirst().factNo());
+            }
+        });
+    }
+
+    @Test void prepaidSecondOrderIsAnAdditionWhileTheFirstIsStillDining() {
+        run(c -> {
+            prepaid(c.f());
+            assertThat(c.service().kitchen("E", "A", "B1")).extracting(PrintFactRef::scene).containsOnly("KITCHEN");
+            var added = c.service().kitchen("E", "A", "B2");
+            assertThat(added).extracting(PrintFactRef::scene).containsExactly("KITCHEN_ADD");
+            var fields = c.document(added.getFirst()).path("fields");
+            assertThat(fields.path("tableLabel").asString()).isEqualTo("5");
+            assertThat(fields.path("originalReleaseNo").asString()).isEqualTo("K1");
+        });
+    }
+
+    /** 上一桌客人的单早过了用餐时长：新客人的第一单不能当成加菜。 */
+    @Test void prepaidOrderAfterThePreviousGuestsLeftIsANewTicket() {
+        run(c -> {
+            prepaid(c.f());
+            c.f().sql().update("UPDATE fnb_order_batch SET accepted_at=? WHERE batch_no='B1'", FIRST.minusHours(5));
+            assertThat(c.service().kitchen("E", "A", "B2")).extracting(PrintFactRef::scene)
+                    .containsExactly("KITCHEN");
+        });
+    }
+
+    @Test void heldDishIsMarkedOnTheKitchenTicket() {
+        run(c -> {
+            c.f().sql().update("UPDATE fnb_kitchen_task SET status='HELD' WHERE task_no='TK1'");
+            c.f().sql().update("UPDATE fnb_order_line SET display_snapshot='{\"note\":\"不要葱\"}' "
+                    + "WHERE food_line_no='FL1'");
+            var refs = c.service().kitchen("E", "A", "B1");
+            assertThat(c.document(refs.get(0)).path("lines").get(0).path("preparationNote").asString())
+                    .isEqualTo("等叫；不要葱");
+            assertThat(c.document(refs.get(1)).path("lines").get(0).has("preparationNote")).isFalse();
+        });
+    }
+
+    @Test void prepaidTableMovePrintsUnfinishedDishesByBatch() {
+        run(c -> {
+            prepaid(c.f());
+            c.f().sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code) VALUES('E','T2','A','8')");
+            var refs = c.service().transferBatches("E", "A", List.of("B2"), "MV1", List.of("T1"), List.of("T2"));
+            assertThat(refs).extracting(PrintFactRef::scene).containsExactly("TABLE_TRANSFER");
+            var doc = c.document(refs.getFirst());
+            assertThat(doc.path("fields").path("fromTableLabel").asString()).isEqualTo("5");
+            assertThat(doc.path("fields").path("toTableLabel").asString()).isEqualTo("8");
+            assertThat(doc.path("lines")).hasSize(1);
+            assertThat(doc.path("lines").get(0).path("lineRef").asString()).isEqualTo("TK3");
+            assertThat(c.service().transferBatches("E", "A", List.of("B2"), "MV1", List.of("T1"), List.of("T2")))
+                    .isEqualTo(refs);
         });
     }
 }

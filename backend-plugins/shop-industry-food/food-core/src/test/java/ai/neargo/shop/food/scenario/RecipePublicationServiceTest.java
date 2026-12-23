@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
@@ -14,11 +15,8 @@ import ai.neargo.shop.food.dto.ListConfigRevisionsQuery;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -60,12 +58,8 @@ class RecipePublicationServiceTest {
         try {
             fixture.run((c, f) -> {
             IndustrySchema.create(f.sql().getDataSource(), "ind_config_revision");
-            f.sql().execute("CREATE TABLE fnb_dish_option_group(id BIGINT AUTO_INCREMENT PRIMARY KEY,"
-                    + "entity_no VARCHAR(32),tenant_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),"
-                    + "updated_at DATETIME(3),updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,"
-                    + "goods_no VARCHAR(32),group_no VARCHAR(32),sort_no INT)");
             var template = c.getBean(SqlSessionTemplate.class);
-            for (var mapper : List.of(ConfigRevisionMapper.class, DishOptionGroupMapper.class,
+            for (var mapper : List.of(ConfigRevisionMapper.class,
                     ModifierMapper.class, ModifierComponentMapper.class)) {
                 if (!template.getConfiguration().hasMapper(mapper)) template.getConfiguration().addMapper(mapper);
             }
@@ -96,13 +90,11 @@ class RecipePublicationServiceTest {
             };
             var publisher = new ConfigRevisionServiceImpl(template.getMapper(ConfigRevisionMapper.class),
                     template.getMapper(ModifierMapper.class), template.getMapper(ModifierComponentMapper.class),
-                    c.getBean(OptionGroupMapper.class), c.getBean(OptionGroupItemMapper.class),
-                    c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class), checked,
+                    c.getBean(OptionSpecPort.class), c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class), checked,
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), goods,
                     new OptionGroupServiceTest.Sources(), Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), null,
                     new RecipePublicationSource(c.getBean(RecipeMapper.class), c.getBean(RecipeLineMapper.class),
-                            c.getBean(RecipeAdjustmentMapper.class), c.getBean(OptionGroupItemMapper.class),
-                            c.getBean(OptionGroupMapper.class), template.getMapper(DishOptionGroupMapper.class),
+                            c.getBean(RecipeAdjustmentMapper.class), c.getBean(OptionSpecPort.class),
                             enabled::get, c.getBean(ObjectMapper.class)), materials);
             var drafts = c.getBean(RecipeService.class);
             String number = drafts.createRecipe("E", "A", "actor", RecipeServiceTest.create("TEA", "DEFAULT"),
@@ -203,7 +195,6 @@ class RecipePublicationServiceTest {
     @Test void adjustmentsRequirePublishedGroupAndActualRootProductBinding() {
         run(t -> {
             RecipeServiceTest.options(t.f());
-            t.f().sql().update("UPDATE fnb_option_group SET selection_rules='{\"mutexSets\":[],\"requires\":[]}'");
             var head = t.drafts().getRecipe("E", "A", t.recipe()).recipe();
             var base = head.lines().getFirst();
             var input = RecipeServiceTest.line(base.lineNo(), "MILK", "0.123456", "KG");
@@ -215,12 +206,11 @@ class RecipePublicationServiceTest {
             t.publications().publishOptionGroup("E", "A", "SUGAR", "actor", req(0), "group");
             code(() -> t.publications().publishRecipe("E", "A", t.recipe(), "actor", req(2), "no-binding"),
                     ErrorCode.BAD_REQUEST);
-            t.f().sql().update("INSERT INTO fnb_dish_option_group(entity_no,goods_no,group_no) "
-                    + "VALUES('E','G','SUGAR')");
+            ProductTables.link(t.f().sql(), "E", "G", "SUGAR", 0);
             var published = t.publications().publishRecipe("E", "A", t.recipe(), "actor", req(2), "yes");
             var frozen = t.publications().getRevision("E", "A", published.publication().revisionNo());
             assertThat(frozen.definitionSnapshot()).contains("NO_SUGAR", "optionIdentityHash", "OPTION_GROUP");
-            t.f().sql().update("DELETE FROM fnb_dish_option_group");
+            t.f().sql().update("DELETE FROM prd_spec_usage");
             code(() -> t.publications().publishRecipe("E", "A", t.recipe(), "actor", req(3), "removed"),
                     ErrorCode.BAD_REQUEST);
             assertThat(t.publications().getRevision("E", "A", published.publication().revisionNo())).isEqualTo(frozen);

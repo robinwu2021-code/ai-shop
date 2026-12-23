@@ -7,6 +7,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.function.Function;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -14,8 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>退菜、结帐要拿批次行当排队的锁（同一批的退菜逐个算剩余可退数量），但它们只写自己模块的表。
  * 锁放在这里、由下单表的事务管理器开事务：调用方在 {@code work} 里另开自己模块的事务去写。
- * 现在批次表和退菜表都在主库、两个事务管理器是同一个，内层会并进外层，和原来的一个事务完全一样；
- * 换库后批次在行业库，外层只锁不写、内层只写自己的表，内层先提交、外层再放锁，排队照样成立。
+ * 批次在行业库：外层只锁不写、内层只写自己的表，内层先提交、外层再放锁，排队成立。
+ * 单库时两个事务管理器是同一个，内层会并进外层，就是一个事务。
  */
 public final class OrderBatchLock {
     private final OrderBatchMapper batches;
@@ -25,6 +26,8 @@ public final class OrderBatchLock {
     public OrderBatchLock(OrderBatchMapper batches, PlatformTransactionManager orderManager) {
         this.batches = batches;
         this.tx = new TransactionTemplate(orderManager);
+        // 等到锁之后读到的要是别人刚提交的，不能是开事务时的旧快照
+        this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     /**

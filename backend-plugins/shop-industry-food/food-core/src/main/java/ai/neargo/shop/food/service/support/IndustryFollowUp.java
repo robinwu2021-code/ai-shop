@@ -1,21 +1,37 @@
 package ai.neargo.shop.food.service.support;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 交易先、行业跟（TDD-餐饮域迁移新库 §2.3 W 类）：交易事务里产生的行业写入，等交易提交后再做。
+ * 调用方事务里产生的行业写入放在哪做（TDD-餐饮点餐表换行业库）：
  *
- * <p>行业库与门店交易库不在一个事务里。交易回滚时行业不应留下痕迹，所以不在交易事务内写行业；
- * 提交后写。行业写入必须按业务键可重复执行；这里不重试，失败的异常照常抛给调用方，
- * 漏掉的写入由各自的扫描补做（交易已提交，重放请求只会拿到首次结果）。
- * 没有交易事务时（调用方本来就不在事务里）直接执行。
+ * <ul>
+ *   <li>调用方已在行业事务里：直接并进去，一起提交、一起回滚。
+ *   <li>调用方在别的库的事务里：等它提交后再写；已经先写了的，它回滚时做补偿。
+ *   <li>调用方不在事务里：立即写。
+ * </ul>
+ *
+ * <p>提交后与回滚后的写入另开行业事务：那时旧事务还挂在线程上，直接写会接到已经结束的那个上面。
+ * 写入必须按业务键可重复；这里不重试，漏掉的由各自的扫描补做。
  */
 public final class IndustryFollowUp {
-    private IndustryFollowUp() {}
+    private final TransactionTemplate current;
+    private final TransactionTemplate fresh;
 
-    public static void afterTradeCommit(Runnable write) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+    public IndustryFollowUp(PlatformTransactionManager industryManager) {
+        current = new TransactionTemplate(industryManager);
+        current.setPropagationBehavior(TransactionDefinition.PROPAGATION_SUPPORTS);
+        fresh = new TransactionTemplate(industryManager);
+        fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        fresh.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    }
+
+    public void afterCallerCommit(Runnable write) {
+        if (!inForeignTransaction()) {
             write.run();
             return;
         }
@@ -23,28 +39,26 @@ public final class IndustryFollowUp {
                 new TransactionSynchronization() {
                     @Override
                     public void afterCommit() {
-                        write.run();
+                        fresh.executeWithoutResult(status -> write.run());
                     }
                 });
     }
 
-    /**
-     * 业务先、订单后：行业写入已提交，订单域事务随后回滚时执行补偿（反向操作，可重复执行）。
-     * 没有交易事务时不登记（调用方自己负责）。补偿失败只抛给回滚的调用方，漏掉的由各自的扫描兜底。
-     */
-    public static void compensateOnRollback(Runnable compensation) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
+    /** 行业写入已先提交、调用方随后回滚时做反向操作；调用方就在行业事务里时写入已随它回滚，不用登记。 */
+    public void compensateOnRollback(Runnable compensation) {
+        if (!inForeignTransaction()) return;
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int status) {
-                        if (status == STATUS_ROLLED_BACK) compensation.run();
+                        if (status == STATUS_ROLLED_BACK) fresh.executeWithoutResult(tx -> compensation.run());
                     }
                 });
     }
 
-    /** 当前是否在订单域（调用方）的事务里：在则把行业写入延后到提交后，不在则立即执行。 */
-    public static boolean inTradeTransaction() {
-        return TransactionSynchronizationManager.isActualTransactionActive();
+    /** 调用方是否在别的库的事务里。 */
+    public boolean inForeignTransaction() {
+        return TransactionSynchronizationManager.isActualTransactionActive()
+                && !Boolean.TRUE.equals(current.execute(status -> status.hasTransaction()));
     }
 }

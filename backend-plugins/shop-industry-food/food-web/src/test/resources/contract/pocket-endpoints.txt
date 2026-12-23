@@ -18,7 +18,8 @@ GET /biz/x/food/stores/{storeNo}/table-areas
 GET /biz/x/food/stores/{storeNo}/tables
 POST /biz/x/food/batches/{batchNo}/business-returns
 POST /biz/x/food/batches/{batchNo}:handover
-POST /biz/x/food/business-returns/{returnNo}:approve
+POST /biz/x/food/return/approve
+POST /biz/x/food/return/cancel
 POST /biz/x/food/carts/{cartNo}:archive
 POST /biz/x/food/checks/checkout
 POST /biz/x/food/checks/{checkNo}:clear

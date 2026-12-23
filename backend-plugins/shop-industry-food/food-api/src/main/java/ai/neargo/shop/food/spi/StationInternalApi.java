@@ -4,7 +4,9 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.StationContracts.CreateStationReq;
 import ai.neargo.shop.food.dto.StationContracts.GetStationVO;
+import ai.neargo.shop.food.dto.StationContracts.ListSkuRoutesReq;
 import ai.neargo.shop.food.dto.StationContracts.ReplaceStationRoutesReq;
+import ai.neargo.shop.food.dto.StationContracts.SkuRouteVO;
 import ai.neargo.shop.food.dto.StationContracts.StationMutationVO;
 import ai.neargo.shop.food.dto.StationContracts.StationRoutesVO;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
@@ -33,6 +35,10 @@ public interface StationInternalApi {
     @PostExchange(LIST_PATH) PageData<StationVO> listStations(@RequestBody Lookup query);
     @PostExchange(ROUTES_PATH) OperationVO replaceRoutes(@RequestBody RoutesCommand command);
     @PostExchange(GET_ROUTES_PATH) StationRoutesVO getRoutes(@RequestBody GetQuery query);
+    String LIST_ROUTES_PATH="/internal/food/stations/list-sku-routes";
+    @PostExchange(LIST_ROUTES_PATH) PageData<SkuRouteVO> listSkuRoutes(@RequestBody SkuRouteLookup query);
+    record SkuRouteLookup(@NotBlank @Size(max = 32) String entityNo, @NotBlank @Size(max = 32) String storeNo,
+            @NotNull @Valid ListSkuRoutesReq query) { }
     record CreateCommand(@NotBlank @Size(max=32)
             @JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String entityNo,
             @NotBlank @Size(max=32)

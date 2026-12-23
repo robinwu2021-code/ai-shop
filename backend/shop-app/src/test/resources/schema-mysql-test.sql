@@ -1457,6 +1457,7 @@ CREATE TABLE IF NOT EXISTS prd_stock_lock (
   lifecycle_version int NOT NULL DEFAULT 0,
   confirmation_operation_no varchar(64) DEFAULT NULL,
   claim_no varchar(32) DEFAULT NULL,
+  claim_qty decimal(18,6) DEFAULT NULL,
   version bigint NOT NULL DEFAULT 0,
   created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   created_by varchar(64) DEFAULT NULL,
@@ -26560,6 +26561,26 @@ INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,h
 $$
 UPDATE sys_function_point SET backend_status='NOT_IMPLEMENTED',perm_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE (backend_status<>'NOT_IMPLEMENTED' OR perm_code IS NOT NULL) AND (point_code IN ('OPS_FINANCE__PAYCENTER_SV_ACCOUNTS','OPS_FINANCE__PAYCENTER_SV_TRANSACTIONS','OPS_FINANCE__PAYCENTER_ACCESS','OPS_FINANCE__PAYCENTER_APPROVAL_FLOWS','OPS_FINANCE__PAYCENTER_APP_APPLICATIONS') OR perm_code IN ('pay:stored-value:view','pay:collection-entry:view','pay:collection-entry:manage','pay:approval-flow:view'))
 $$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_FUNDS_VIEW','OPS_FINANCE','资金查询：查看','支付中心',NULL,'pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'ACTION',685,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:funds:view' OR point_code='ACT__PAY_FUNDS_VIEW')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_SETTLE_RULE_VIEW','OPS_FINANCE','结算规则：查看','支付中心',NULL,'pay:settle-rule:view','pay:settle-rule:view','IMPLEMENTED',1,NULL,'ACTION',686,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:settle-rule:view' OR point_code='ACT__PAY_SETTLE_RULE_VIEW')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_SETTLEMENT_MANAGE','OPS_FINANCE','结算与应收：处理','支付中心',NULL,'pay:settlement:manage','pay:settlement:manage','IMPLEMENTED',1,NULL,'ACTION',687,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:settlement:manage' OR point_code='ACT__PAY_SETTLEMENT_MANAGE')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_FUND_SUMMARY','OPS_FINANCE','资金概览','资金结算','/payment-center?tab=fund-summary','pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'MENU',566,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS','OPS_FINANCE','资金账户','资金结算','/payment-center?tab=fund-accounts','pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'MENU',567,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_FUND_LEDGER','OPS_FINANCE','资金流水','资金结算','/payment-center?tab=fund-ledger','pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'MENU',568,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_CLEARING_DETAILS','OPS_FINANCE','清分明细','资金结算','/payment-center?tab=clearing-details','pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'MENU',569,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_SETTLEMENT_RULES','OPS_FINANCE','结算规则','资金结算','/payment-center?tab=settlement-rules','pay:settle-rule:view','pay:settle-rule:view','IMPLEMENTED',1,NULL,'MENU',570,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+UPDATE sys_function_point SET backend_status='IMPLEMENTED',updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_SETTLEMENTS' AND backend_status<>'IMPLEMENTED'
+$$
+UPDATE sys_function_point SET backend_status='NOT_IMPLEMENTED',perm_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_LEDGER_ENTRIES' AND (backend_status<>'NOT_IMPLEMENTED' OR perm_code IS NOT NULL)
+$$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0
@@ -27715,419 +27736,133 @@ CREATE TABLE pmt_reservation (
   CONSTRAINT pmt_reservation__uk_reserve_source UNIQUE (tenant_no, reservation_type, source_key)
 )
 $$
-ALTER TABLE pmt_invite ADD COLUMN reward_on varchar(10) NOT NULL DEFAULT 'REGISTER'
+ALTER TABLE mkt_attribution ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_invite ADD COLUMN first_paid_order_no varchar(64) DEFAULT NULL
+ALTER TABLE mkt_attribution ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_invite ADD COLUMN first_paid_at datetime(3) DEFAULT NULL
+ALTER TABLE mkt_attribution_rule ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_invite ADD COLUMN reward_retry_at datetime(3) DEFAULT NULL
+ALTER TABLE mkt_attribution_rule ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mkt_attribution ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_setting ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mkt_attribution ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_setting ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mkt_attribution_rule ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_member ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mkt_attribution_rule ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_member ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_setting ALTER COLUMN entity_no DROP NOT NULL
+ALTER TABLE mbr_member_source ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_setting ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_member_source ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_setting ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_tag ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member ALTER COLUMN member_no DROP NOT NULL
+ALTER TABLE mbr_tag ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member ALTER COLUMN entity_no DROP NOT NULL
+ALTER TABLE mbr_member_tag ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member ALTER COLUMN person_no DROP NOT NULL
+ALTER TABLE mbr_member_tag ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member ALTER COLUMN source DROP NOT NULL
+ALTER TABLE mbr_segment ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member ALTER COLUMN joined_at DROP NOT NULL
+ALTER TABLE mbr_segment ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE pmt_activity ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE pmt_activity ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member_source ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_reach_log ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member_source ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_reach_log ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_tag ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE pmt_enrollment ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_tag ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE pmt_enrollment ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member_tag ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_reach_task ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_member_tag ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_reach_task ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_segment ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE pmt_activity_version ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_segment ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE pmt_activity_version ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_activity ALTER COLUMN activity_no DROP NOT NULL
+ALTER TABLE pmt_activity_scope ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_activity ALTER COLUMN entity_no DROP NOT NULL
-$$
-ALTER TABLE pmt_activity ALTER COLUMN name DROP NOT NULL
-$$
-ALTER TABLE pmt_activity ALTER COLUMN trigger_type DROP NOT NULL
-$$
-ALTER TABLE pmt_activity ALTER COLUMN benefit_type DROP NOT NULL
-$$
-ALTER TABLE pmt_activity ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE pmt_activity ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE mbr_reach_log ALTER COLUMN entity_no DROP NOT NULL
-$$
-ALTER TABLE mbr_reach_log ALTER COLUMN member_no DROP NOT NULL
-$$
-ALTER TABLE mbr_reach_log ALTER COLUMN scene DROP NOT NULL
-$$
-ALTER TABLE mbr_reach_log ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE mbr_reach_log ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE pmt_enrollment ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE pmt_enrollment ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE mbr_reach_task ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE mbr_reach_task ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN version_no DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN activity_no DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN version_index DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN schema_version DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN rule_snapshot DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN published_by DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN published_at DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN created_by DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_version ALTER COLUMN updated_by DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_scope ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_scope ALTER COLUMN version_no DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_scope ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE pmt_activity_scope ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE pmt_activity_scope ALTER COLUMN created_by DROP NOT NULL
-$$
-ALTER TABLE pmt_activity_scope ALTER COLUMN updated_by DROP NOT NULL
+ALTER TABLE pmt_activity_scope ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
 ALTER TABLE pmt_command_dedup ALTER COLUMN tenant_no SET DEFAULT 'MAIN'
 $$
 ALTER TABLE mbr_store_profile ALTER COLUMN tenant_no SET DEFAULT 'MAIN'
 $$
-ALTER TABLE mbr_store_profile ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_store_profile ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_store_profile ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_store_profile ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_store_profile ALTER COLUMN created_by DROP NOT NULL
+ALTER TABLE sv_issuer ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_store_profile ALTER COLUMN updated_by DROP NOT NULL
+ALTER TABLE sv_issuer ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE sv_issuer ALTER COLUMN tenant_no DROP NOT NULL
+ALTER TABLE sv_issuer_store_access ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE sv_issuer ALTER COLUMN issuer_no DROP NOT NULL
-$$
-ALTER TABLE sv_issuer ALTER COLUMN scope_type DROP NOT NULL
-$$
-ALTER TABLE sv_issuer ALTER COLUMN scope_no DROP NOT NULL
-$$
-ALTER TABLE sv_issuer ALTER COLUMN name DROP NOT NULL
-$$
-ALTER TABLE sv_issuer ALTER COLUMN status DROP NOT NULL
-$$
-ALTER TABLE sv_issuer ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE sv_issuer ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE sv_issuer ALTER COLUMN created_by DROP NOT NULL
-$$
-ALTER TABLE sv_issuer ALTER COLUMN updated_by DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN access_no DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN issuer_no DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN store_no DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN operating_entity_no DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN source_binding_no DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN source_revision DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN can_issue DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN can_redeem DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN status DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN effective_from DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN created_by DROP NOT NULL
-$$
-ALTER TABLE sv_issuer_store_access ALTER COLUMN updated_by DROP NOT NULL
+ALTER TABLE sv_issuer_store_access ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
 ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN tenant_no SET DEFAULT 'MAIN'
 $$
-ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN created_by DROP NOT NULL
-$$
-ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN updated_by DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN management_no DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN brand_no DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN issuer_entity_no DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN title DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN currency DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN headquarters_bp DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN store_bp DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN status DROP NOT NULL
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE pmt_brand_cost_rule ALTER COLUMN created_by DROP NOT NULL
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
 ALTER TABLE pmt_brand_cost_source ALTER COLUMN tenant_no SET DEFAULT 'MAIN'
 $$
-ALTER TABLE pmt_brand_cost_source ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE pmt_brand_cost_source ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN tenant_no DROP NOT NULL
+ALTER TABLE mbr_level_rule ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN rule_no DROP NOT NULL
+ALTER TABLE mbr_level_rule ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN version_no DROP NOT NULL
+ALTER TABLE pmt_invite ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN entity_no DROP NOT NULL
+ALTER TABLE pmt_invite ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN scope_type DROP NOT NULL
+ALTER TABLE pmt_group ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN scope_no DROP NOT NULL
+ALTER TABLE pmt_group ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN status DROP NOT NULL
+ALTER TABLE pmt_group_member ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN basis DROP NOT NULL
+ALTER TABLE pmt_group_member ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN levels_json DROP NOT NULL
+ALTER TABLE ent_template ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN benefits_json DROP NOT NULL
+ALTER TABLE ent_template ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN downgrade_policy DROP NOT NULL
+ALTER TABLE ent_issue_batch ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE ent_issue_batch ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE ent_grant ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN created_by DROP NOT NULL
+ALTER TABLE ent_grant ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE mbr_level_rule ALTER COLUMN updated_by DROP NOT NULL
+ALTER TABLE ent_instance ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_invite ALTER COLUMN status DROP NOT NULL
+ALTER TABLE ent_instance ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_invite ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE ent_ledger ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_invite ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE ent_ledger ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_group ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE ent_use_intent ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_group ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE ent_use_intent ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_group_member ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE ent_usage ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
-ALTER TABLE pmt_group_member ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_template ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN template_no DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN version_no DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN status DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN kind DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN entity_no DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN title DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN funder DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN currency DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN benefit_mode DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN validity_mode DROP NOT NULL
-$$
-ALTER TABLE ent_template ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_template ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN batch_no DROP NOT NULL
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN entity_no DROP NOT NULL
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN template_version_no DROP NOT NULL
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN issue_mode DROP NOT NULL
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN planned_count DROP NOT NULL
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN status DROP NOT NULL
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN issued_at DROP NOT NULL
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_issue_batch ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_grant ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN grant_no DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN grant_type DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN source_type DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN source_no DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN template_version_no DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN user_no DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN entity_no DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN quantity DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN status DROP NOT NULL
-$$
-ALTER TABLE ent_grant ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_grant ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_instance ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE ent_instance ALTER COLUMN instance_no DROP NOT NULL
-$$
-ALTER TABLE ent_instance ALTER COLUMN template_version_no DROP NOT NULL
-$$
-ALTER TABLE ent_instance ALTER COLUMN grant_no DROP NOT NULL
-$$
-ALTER TABLE ent_instance ALTER COLUMN unit_index DROP NOT NULL
-$$
-ALTER TABLE ent_instance ALTER COLUMN user_no DROP NOT NULL
-$$
-ALTER TABLE ent_instance ALTER COLUMN entity_no DROP NOT NULL
-$$
-ALTER TABLE ent_instance ALTER COLUMN kind DROP NOT NULL
-$$
-ALTER TABLE ent_instance ALTER COLUMN status DROP NOT NULL
-$$
-ALTER TABLE ent_instance ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_instance ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_ledger ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE ent_ledger ALTER COLUMN entry_no DROP NOT NULL
-$$
-ALTER TABLE ent_ledger ALTER COLUMN instance_no DROP NOT NULL
-$$
-ALTER TABLE ent_ledger ALTER COLUMN asset_seq DROP NOT NULL
-$$
-ALTER TABLE ent_ledger ALTER COLUMN biz_type DROP NOT NULL
-$$
-ALTER TABLE ent_ledger ALTER COLUMN biz_no DROP NOT NULL
-$$
-ALTER TABLE ent_ledger ALTER COLUMN occurred_at DROP NOT NULL
-$$
-ALTER TABLE ent_ledger ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_ledger ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN operation_no DROP NOT NULL
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN intent_type DROP NOT NULL
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN source_type DROP NOT NULL
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN source_no DROP NOT NULL
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN user_no DROP NOT NULL
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN entity_no DROP NOT NULL
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN asset_kind DROP NOT NULL
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN status DROP NOT NULL
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_use_intent ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_usage ALTER COLUMN tenant_no DROP NOT NULL
-$$
-ALTER TABLE ent_usage ALTER COLUMN usage_no DROP NOT NULL
-$$
-ALTER TABLE ent_usage ALTER COLUMN usage_type DROP NOT NULL
-$$
-ALTER TABLE ent_usage ALTER COLUMN promo_type DROP NOT NULL
-$$
-ALTER TABLE ent_usage ALTER COLUMN user_no DROP NOT NULL
-$$
-ALTER TABLE ent_usage ALTER COLUMN entity_no DROP NOT NULL
-$$
-ALTER TABLE ent_usage ALTER COLUMN status DROP NOT NULL
-$$
-ALTER TABLE ent_usage ALTER COLUMN occurred_at DROP NOT NULL
-$$
-ALTER TABLE ent_usage ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
-$$
-ALTER TABLE ent_usage ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP
+ALTER TABLE ent_usage ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
 CREATE TABLE IF NOT EXISTS ord_cash_shift (
   id bigint NOT NULL AUTO_INCREMENT,
@@ -28293,6 +28028,61 @@ $$
 DROP TABLE IF EXISTS ord_offline_record
 $$
 DROP TABLE IF EXISTS ord_store_collection
+$$
+CREATE PROCEDURE t_nullable(IN p_table VARCHAR(64), IN p_columns TEXT)
+BEGIN
+  SET SESSION group_concat_max_len = 65535;
+  SELECT CONCAT('ALTER TABLE `', p_table, '` ', GROUP_CONCAT(CONCAT('MODIFY COLUMN `', column_name, '` ', column_type,
+      IF(character_set_name IS NULL, '', CONCAT(' CHARACTER SET ', character_set_name, ' COLLATE ', collation_name)),
+      ' NULL', CASE WHEN column_default IS NULL THEN '' WHEN extra LIKE '%DEFAULT_GENERATED%'
+        THEN CONCAT(' DEFAULT (', column_default, ')') ELSE CONCAT(' DEFAULT ', QUOTE(column_default)) END)
+      SEPARATOR ', ')) INTO @t_nullable_sql
+    FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=p_table
+      AND FIND_IN_SET(column_name, p_columns);
+  PREPARE t_nullable_stmt FROM @t_nullable_sql;
+  EXECUTE t_nullable_stmt;
+  DEALLOCATE PREPARE t_nullable_stmt;
+END
+$$
+CALL t_nullable('mbr_setting', 'entity_no')
+$$
+CALL t_nullable('mbr_member', 'member_no,entity_no,person_no,source,joined_at')
+$$
+CALL t_nullable('pmt_activity', 'activity_no,entity_no,name,trigger_type,benefit_type')
+$$
+CALL t_nullable('mbr_reach_log', 'entity_no,member_no,scene')
+$$
+CALL t_nullable('pmt_activity_version', 'tenant_no,version_no,activity_no,version_index,schema_version,rule_snapshot,published_by,published_at,created_by,updated_by')
+$$
+CALL t_nullable('pmt_activity_scope', 'tenant_no,version_no,created_by,updated_by')
+$$
+CALL t_nullable('mbr_store_profile', 'created_by,updated_by')
+$$
+CALL t_nullable('sv_issuer', 'tenant_no,issuer_no,scope_type,scope_no,name,status,created_by,updated_by')
+$$
+CALL t_nullable('sv_issuer_store_access', 'tenant_no,access_no,issuer_no,store_no,operating_entity_no,source_binding_no,source_revision,can_issue,can_redeem,status,effective_from,created_by,updated_by')
+$$
+CALL t_nullable('mbr_brand_audience_snapshot', 'created_by,updated_by')
+$$
+CALL t_nullable('pmt_brand_cost_rule', 'tenant_no,management_no,brand_no,issuer_entity_no,title,currency,headquarters_bp,store_bp,status,created_by')
+$$
+CALL t_nullable('mbr_level_rule', 'tenant_no,rule_no,version_no,entity_no,scope_type,scope_no,status,basis,levels_json,benefits_json,downgrade_policy,created_by,updated_by')
+$$
+CALL t_nullable('pmt_invite', 'status')
+$$
+CALL t_nullable('ent_template', 'tenant_no,template_no,version_no,status,kind,entity_no,title,funder,currency,benefit_mode,validity_mode')
+$$
+CALL t_nullable('ent_issue_batch', 'tenant_no,batch_no,entity_no,template_version_no,issue_mode,planned_count,status,issued_at')
+$$
+CALL t_nullable('ent_grant', 'tenant_no,grant_no,grant_type,source_type,source_no,template_version_no,user_no,entity_no,quantity,status')
+$$
+CALL t_nullable('ent_instance', 'tenant_no,instance_no,template_version_no,grant_no,unit_index,user_no,entity_no,kind,status')
+$$
+CALL t_nullable('ent_ledger', 'tenant_no,entry_no,instance_no,asset_seq,biz_type,biz_no,occurred_at')
+$$
+CALL t_nullable('ent_use_intent', 'tenant_no,operation_no,intent_type,source_type,source_no,user_no,entity_no,asset_kind,status')
+$$
+CALL t_nullable('ent_usage', 'tenant_no,usage_no,usage_type,promo_type,user_no,entity_no,status,occurred_at')
 $$
 SET SESSION sql_mode = DEFAULT
 $$

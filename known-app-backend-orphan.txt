@@ -58,6 +58,9 @@
 #   · /biz/payment/links**  门店收银台的链接记录、再次分享、作废（TDD-门店收银台与付款链接，同日再加 3 条）。
 #   使用方是 ai-shop-bapp-mall 的 apps/merchant_app（Flutter），本脚本只扫 uni-app 的 b-app。
 #   扫描面覆盖 merchant_app 之后连同本段一起删。
+#
+# 2026-12-22 加 1 条，**出口在餐饮浏览器端，另一个包做**（TDD-餐饮先付后吃-整体开发 §2.1）：
+#   · POST /mp/user/login-otp/send  手机浏览器没登录时发登录验证码，默认关。浏览器端接上后删本行。
 b-app GET /biz/inventory/export
 b-app POST /biz/geo/geocode
 b-app POST /biz/quote/*/revise
@@ -81,6 +84,7 @@ c-app POST /mp/group-buy/*/join
 c-app POST /mp/risk/appeal
 c-app POST /mp/store/*/rebuy
 c-app POST /mp/ticket
+c-app POST /mp/user/login-otp/send
 c-app POST /mp/user/token/refresh
 b-app GET /biz/store/*/stock-reconcile/*
 b-app POST /biz/store/*/stock-reconcile
@@ -122,6 +126,14 @@ b-app POST /biz/stores/*/channel-order-policies/*/enabled
 
 # 2026-11-06 商家在 App 申请支付服务（TDD-运营端申请支付服务 §7）：入口做在 Flutter 商户端（ai-shop-bapp），uni-app b-app 不接。
 b-app POST /biz/merchant/pay-service/apply
+
+# 2026-12-23 商户资金页（TDD-商户App资金 §2.4、§2.7）：出口在 Flutter 商户端（ai-shop-bapp），uni-app b-app 不接。
+b-app GET /biz/funds/accounts
+b-app GET /biz/funds/daily
+b-app GET /biz/funds/overview
+b-app GET /biz/funds/payouts
+b-app GET /biz/funds/rates
+b-app GET /biz/funds/reconcile
 
 # 2026-11-08 App 外收款记录的更正、作废（TDD-商户App外部记账）：出口在 Flutter 商户端（ai-shop-bapp），uni-app b-app 不接。
 # 记一笔、列表、汇总已登记在 b-app/src/api/endpoints.ts；这两条是「复数资源 + id」，登进去会撞 /biz 单数约定

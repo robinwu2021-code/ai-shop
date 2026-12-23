@@ -36,23 +36,18 @@ import ai.neargo.shop.food.entity.FnbKitchenTask;
 import ai.neargo.shop.food.entity.FnbKitchenTicket;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
-import ai.neargo.shop.food.entity.FnbProductionConsumption;
-import ai.neargo.shop.food.entity.FnbProductionConsumptionLine;
 import ai.neargo.shop.food.entity.FnbKitchenEvent;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ProductionConsumptionLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ProductionConsumptionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
 import ai.neargo.shop.food.policy.DiningPriceSourcePolicy;
 import ai.neargo.shop.food.policy.ProductionDemandPolicy;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.impl.ProductionConsumptionServiceImpl;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort;
-import ai.neargo.shop.spi.inventory.InventoryProductionPort.Command;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort.Line;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort.Receipt;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
@@ -61,19 +56,14 @@ import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort.StoreCard;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.AbstractPlatformTransactionManager;
-import org.springframework.transaction.support.DefaultTransactionStatus;
 
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 
 class ProductionConsumptionTest {
     private static final String HASH = "a".repeat(64);
@@ -362,97 +352,63 @@ class ProductionConsumptionTest {
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
     }
 
+    /** 标记写着推不出的，重放只给推算，不去碰库存服务。 */
     @Test
-    void finishedSkuIntentStaysTheoreticalWithoutAnyRawStockRpc() {
-        for (String state : List.of("PREPARED", "UNKNOWN", "BLOCKED")) {
-            var owner = mock(InventoryProductionPort.class);
-            var fixture = new Fixture(owner);
-            fixture.head.setStatus(state);
-            var result = fixture.service.consume("E", "S", "A", "EVENT");
-            assertThat(result.status()).isEqualTo("BLOCKED");
-            assertThat(result.quantityEvidence()).isEqualTo("THEORETICAL_ONLY");
-            assertThat(result.consumptionPending()).isTrue();
-            assertThat(result.inventoryOperationRef()).isNull();
-            assertThat(result.lines().getFirst().theoryQty()).isEqualByComparingTo("2");
-            assertThat(result.lines().getFirst().inventoryIssuedQty()).isNull();
-            assertThat(result.totalCostMinor()).isNull();
-            assertThat(result.costCurrency()).isNull();
-            verifyNoInteractions(owner);
-        }
+    void blockedMarkStaysTheoreticalWithoutAnyInventoryCall() {
+        var f = ProductionFixture.confirmed();
+        f.db.update("UPDATE fnb_operation_receipt SET result_json=REPLACE(result_json,'CONFIRMED','BLOCKED')");
+        var result = f.service.consume("E", "S", "A", "EVENT");
+        assertThat(result.status()).isEqualTo("BLOCKED");
+        assertThat(result.quantityEvidence()).isEqualTo("THEORETICAL_ONLY");
+        assertThat(result.consumptionPending()).isTrue();
+        assertThat(result.lines().getFirst().theoryQty()).isEqualByComparingTo("3");
+        assertThat(result.lines().getFirst().inventoryIssuedQty()).isNull();
+        assertThat(result.totalCostMinor()).isNull();
+        verifyNoInteractions(f.inventory);
     }
 
+    /** 实扣与成本现问库存服务；它问不到时状态照给，只少这两项，也不会再扣。 */
     @Test
-    void originalConfirmedInventoryEvidenceRemainsReadableWithoutNewRpc() {
-        var owner = mock(InventoryProductionPort.class);
-        var fixture = new Fixture(owner);
-        fixture.head.setStatus("CONFIRMED");
-        fixture.head.setInventoryOperationRef("ORIGINAL_DOC");
-        var json = new ObjectMapper();
-        var command = json.readValue(fixture.head.getRequestSnapshot(), Command.class);
-        fixture.head.setReceiptSnapshot(
-                json.writeValueAsString(
-                        new Receipt(
-                                command.eventNo(),
-                                ProductionConsumptionServiceImpl.fingerprint(command),
-                                "CONFIRMED",
-                                "ORIGINAL_DOC",
-                                command.lines(),
-                                null,
-                                null)));
-        fixture.child.setActualQty(new BigDecimal("2"));
-        fixture.child.setInventoryReceiptRef("ORIGINAL_DOC");
-        fixture.child.setStatus("CONFIRMED");
-        var result = fixture.service.consume("E", "S", "A", "EVENT");
+    void confirmedConsumptionReadsQuantityFromInventoryAndSurvivesItsOutage() {
+        var f = ProductionFixture.confirmed();
+        var result = f.service.consume("E", "S", "A", "EVENT");
         assertThat(result.status()).isEqualTo("CONFIRMED");
         assertThat(result.consumptionPending()).isFalse();
         assertThat(result.quantityEvidence()).isEqualTo("INVENTORY_ISSUE_ONLY");
-        assertThat(result.inventoryOperationRef()).isEqualTo("ORIGINAL_DOC");
-        verifyNoInteractions(owner);
-    }
-
-    @Test
-    void disposedConsumptionRetainsRealIssueAndKnownExpenseWithoutRetryingTheInventoryOwner() {
-        var owner=mock(InventoryProductionPort.class);var fixture=new Fixture(owner);var json=new ObjectMapper();
-        var command=json.readValue(fixture.head.getRequestSnapshot(),Command.class);
-        fixture.head.setStatus("DISPOSED");fixture.head.setInventoryOperationRef("LOSS_DOC");
-        fixture.head.setReceiptSnapshot(json.writeValueAsString(new Receipt(command.eventNo(),
-                ProductionConsumptionServiceImpl.fingerprint(command),"DISPOSED","LOSS_DOC",command.lines(),250L,"AED")));
-        fixture.child.setActualQty(new BigDecimal("2"));fixture.child.setCostMinor(250L);
-        fixture.child.setCurrency("AED");fixture.child.setStatus("DISPOSED");
-        var result=fixture.service.consume("E","S","A","EVENT");
-        assertThat(result.status()).isEqualTo("DISPOSED");assertThat(result.consumptionPending()).isFalse();
-        assertThat(result.quantityEvidence()).isEqualTo("INVENTORY_ISSUE_DISPOSED");
-        assertThat(result.lines().getFirst().inventoryIssuedQty()).isEqualByComparingTo("2");
-        assertThat(result.totalCostMinor()).isEqualTo(250L);assertThat(result.costCurrency()).isEqualTo("AED");
-        verifyNoInteractions(owner);
+        assertThat(result.inventoryOperationRef()).isEqualTo("DOC");
+        assertThat(result.lines().getFirst().inventoryIssuedQty()).isEqualByComparingTo("3");
+        when(f.inventory.query(any())).thenThrow(new IllegalStateException("inventory down"));
+        var offline = f.service.consume("E", "S", "A", "EVENT");
+        assertThat(offline.status()).isEqualTo("CONFIRMED");
+        assertThat(offline.lines().getFirst().inventoryIssuedQty()).isNull();
+        verify(f.inventory, never()).consume(any());
     }
 
     @Test
     void lossReversalAcknowledgedAsReversedByInventoryServiceIsRecordedAsDisposed() {
         // 库存服务（d9cb8d9f0）对 LOSS 冲回仍回 REVERSED，另记一张报损单；本地按处置记 DISPOSED。
-        var owner=mock(InventoryProductionPort.class);var fixture=new Fixture(owner);var json=new ObjectMapper();
-        var plain=json.readValue(fixture.head.getRequestSnapshot(),Command.class);
-        var proof=new InventoryProductionPort.PlanProof(new ai.neargo.shop.spi.inventory.InventoryReservationPort.Scope("T","E","ORDER"),
-                HASH,"COMP",List.of(new InventoryProductionPort.SourceLeaf("L",new BigDecimal("2"))));
-        var command=new Command(plain.entityNo(),plain.storeNo(),plain.eventNo(),plain.purpose(),plain.occurredAt(),plain.lines(),proof);
-        fixture.head.setRequestSnapshot(json.writeValueAsString(command));
-        fixture.head.setRequestHash(ProductionConsumptionServiceImpl.fingerprint(command));
-        var reverse=new InventoryProductionPort.Reverse(command,"REV","dropped","LOSS","DAMAGED","U");
-        fixture.head.setStatus("REVERSAL_PENDING");fixture.head.setReversalSnapshot(json.writeValueAsString(reverse));
-        when(owner.reverse(any())).thenReturn(new Receipt(command.eventNo(),ProductionConsumptionServiceImpl.fingerprint(command),
-                "REVERSED","DOC",command.lines(),null,null,List.of(new InventoryProductionPort.IssuedLine(
-                        "L","MATERIAL",new BigDecimal("2"),"EA","DOC","LEDGER",null,null,null,null))));
-        var result=fixture.service.consume("E","S","A","EVENT");
+        var f = ProductionFixture.confirmed();
+        var c = f.command.get();
+        var costed = new Receipt(c.eventNo(), ProductionConsumptionServiceImpl.fingerprint(c), "REVERSED", "DOC",
+                c.lines(), 250L, "AED", List.of(new InventoryProductionPort.IssuedLine(
+                        "LEAF", "MATERIAL", new BigDecimal("3"), "KG", "DOC", "LEDGER", 250L, "AED", null, "KNOWN")));
+        when(f.inventory.reverse(any())).thenReturn(costed);
+        var result = f.service.reverse("E", "S", "U", "EVENT", new ai.neargo.shop.food.dto.ProductionContracts.ReverseReq(
+                0L, "dropped", "LOSS", "DAMAGED"), "r");
         assertThat(result.status()).isEqualTo("DISPOSED");
-        assertThat(fixture.head.getStatus()).isEqualTo("DISPOSED");
-        verify(owner).reverse(reverse);verify(owner,never()).consume(any());
+        assertThat(f.status()).isEqualTo("DISPOSED");
+        assertThat(result.consumptionPending()).isFalse();
+        assertThat(result.quantityEvidence()).isEqualTo("INVENTORY_ISSUE_DISPOSED");
+        assertThat(result.lines().getFirst().inventoryIssuedQty()).isEqualByComparingTo("3");
+        assertThat(result.totalCostMinor()).isEqualTo(250L);
+        assertThat(result.costCurrency()).isEqualTo("AED");
+        verify(f.inventory, never()).consume(any());
     }
 
     @Test
     void legacyReversalSerializationDoesNotIntroduceNullFieldsIntoOriginalCommandIdentity() {
-        var json=new ObjectMapper();var fixture=new Fixture(mock(InventoryProductionPort.class));
-        var command=json.readValue(fixture.head.getRequestSnapshot(),Command.class);
-        var reverse=new InventoryProductionPort.Reverse(command,"REV","original reason");
+        var json=new ObjectMapper();
+        var reverse=new InventoryProductionPort.Reverse(ProductionFixture.confirmed().command.get(),"REV","original reason");
         var node=json.readTree(json.writeValueAsString(reverse));
         assertThat(node.has("disposition")).isFalse();assertThat(node.has("reasonCode")).isFalse();
         assertThat(node.has("actorNo")).isFalse();
@@ -462,18 +418,9 @@ class ProductionConsumptionTest {
 
     @Test
     void strictReceiptGuardRejectsUnmatchedMaterialQuantities() {
-        var fixture = new Fixture(mock(InventoryProductionPort.class));
-        var command =
-                new ObjectMapper().readValue(fixture.head.getRequestSnapshot(), Command.class);
-        var invalid =
-                new Receipt(
-                        command.eventNo(),
-                        ProductionConsumptionServiceImpl.fingerprint(command),
-                        "CONFIRMED",
-                        "DOC",
-                        List.of(new Line("MATERIAL", new BigDecimal("99"), "EA", HASH)),
-                        null,
-                        null);
+        var command = ProductionFixture.confirmed().command.get();
+        var invalid = new Receipt(command.eventNo(), ProductionConsumptionServiceImpl.fingerprint(command), "CONFIRMED",
+                "DOC", List.of(new Line("MATERIAL", new BigDecimal("99"), "KG", HASH)), null, null);
         assertThatThrownBy(() -> ProductionConsumptionServiceImpl.validate(command, invalid))
                 .isInstanceOf(BizException.class);
     }
@@ -488,14 +435,30 @@ class ProductionConsumptionTest {
         assertThat(first.consumptionPending()).isTrue();
         assertThat(first.inventoryOperationRef()).isNull();
         assertThat(first.totalCostMinor()).isNull();
-        assertThat(fixture.stored.get().getRequestSnapshot())
-                .contains("FROZEN_RECIPE_MISSING", "TASK", "EVENT");
         // Real consumer acknowledges a durable BLOCKED result; replay must return this same stored
         // intent.
         assertThat(fixture.service.consume("E", "S", "A", "EVENT").consumptionNo())
                 .isEqualTo(first.consumptionNo());
-        verify(fixture.heads).insert(any(FnbProductionConsumption.class));
+        assertThat(fixture.marks()).isOne();
         verifyNoInteractions(fixture.inventory, fixture.revisions);
+    }
+
+    /** 不建零售单的批次没有用料清单，是因为菜都不记库存：开工不扣料，也不停在「缺配方」。 */
+    @Test
+    void untrackedDishOfAnUnbilledBatchNeedsNoMaterials() {
+        var fixture = new NewEventFixture();
+        fixture.batch.setPayMode("POSTPAY");
+        fixture.batch.setFulfillment("DINE_IN");
+        fixture.batch.setCheckNo("CHECK");
+        var frozen = (tools.jackson.databind.node.ObjectNode) fixture.json.readTree(fixture.batch.getFrozenRequest());
+        frozen.putObject("policy").putArray("capabilities").add("POSTPAY_DEFER_RETAIL_ORDER");
+        fixture.batch.setFrozenRequest(fixture.json.writeValueAsString(frozen));
+        var used = fixture.service.consume("E", "S", "A", "EVENT");
+        assertThat(used.status()).isEqualTo("NOT_REQUIRED");
+        assertThat(used.lines()).isEmpty();
+        assertThat(used.consumptionPending()).isFalse();
+        assertThat(fixture.service.consume("E", "S", "A", "EVENT").consumptionNo()).isEqualTo(used.consumptionNo());
+        verifyNoInteractions(fixture.inventory);
     }
 
     @Test
@@ -527,7 +490,7 @@ class ProductionConsumptionTest {
         fixture.line.setUnit("KG");
         assertThatThrownBy(() -> fixture.service.consume("E", "S", "A", "EVENT"))
                 .isInstanceOf(BizException.class);
-        verify(fixture.heads, never()).insert(any(FnbProductionConsumption.class));
+        assertThat(fixture.marks()).isZero();
         verifyNoInteractions(fixture.inventory, fixture.revisions);
     }
 
@@ -541,7 +504,7 @@ class ProductionConsumptionTest {
                         Map.of("facts", foreign, "kitchenRoutes", snapshot.get("kitchenRoutes"))));
         assertThatThrownBy(() -> fixture.service.consume("E", "S", "A", "EVENT"))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(fixture.heads, never()).insert(any(FnbProductionConsumption.class));
+        assertThat(fixture.marks()).isZero();
         verifyNoInteractions(fixture.inventory, fixture.revisions);
     }
 
@@ -556,22 +519,20 @@ class ProductionConsumptionTest {
                         Map.of("facts", invalid, "kitchenRoutes", snapshot.get("kitchenRoutes"))));
         assertThatThrownBy(() -> fixture.service.consume("E", "S", "A", "EVENT"))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(fixture.heads, never()).insert(any(FnbProductionConsumption.class));
+        assertThat(fixture.marks()).isZero();
         verifyNoInteractions(fixture.inventory, fixture.revisions);
     }
 
     @Test
     void recoveryFindsCommittedSourceBeforeFirstConsumptionWasPrepared() {
         var f = new NewEventFixture();
-        when(f.heads.selectList(any())).thenReturn(List.of());
         when(f.sources.unconsumed(1)).thenReturn(List.of(
                 new ai.neargo.shop.food.service.support.ProductionSourceQuery.Source("E", "S", "EVENT")), List.of());
         assertThat(f.service.recover(2)).isEqualTo(new Report(0, 1));
-        assertThat(f.stored.get()).isNotNull();
-        assertThat(f.stored.get().getStatus()).isEqualTo("BLOCKED");
-        assertThat(f.stored.get().getSourceEventNo()).isEqualTo("EVENT");
+        assertThat(f.db.queryForObject("SELECT result_json FROM fnb_operation_receipt WHERE object_no='EVENT'",
+                String.class)).contains("\"status\":\"BLOCKED\"");
         assertThat(f.service.recover(2)).isEqualTo(new Report(0, 0));
-        verify(f.heads).insert(any(FnbProductionConsumption.class));
+        assertThat(f.marks()).isOne();
         verifyNoInteractions(f.inventory);
     }
 
@@ -579,9 +540,9 @@ class ProductionConsumptionTest {
     void existingPendingWorkAndMissingSourcesShareOneRecoveryBudget() {
         var f = new NewEventFixture();
         var service = org.mockito.Mockito.spy(f.service);
-        var old = new FnbProductionConsumption();
-        old.setEntityNo("E"); old.setStoreNo("S"); old.setSourceEventNo("OLD");
-        when(f.heads.selectList(any())).thenReturn(List.of(old));
+        f.db.update("INSERT INTO fnb_operation_receipt(entity_no,store_no,operation_no,object_type,object_no,action,"
+                + "request_no,request_hash,result_json,operator_no) VALUES('E','S','F','PRODUCTION','OLD','CONSUME','OLD','h',"
+                + "'{\"status\":\"UNKNOWN\"}','A')");
         var done = mock(ai.neargo.shop.food.dto.ProductionContracts.ConsumptionVO.class);
         org.mockito.Mockito.doReturn(done).when(service).consume("E", "S", "SYSTEM", "OLD");
         org.mockito.Mockito.doReturn(done).when(service).consume("E", "S2", "SYSTEM", "NEW");
@@ -595,7 +556,6 @@ class ProductionConsumptionTest {
     void oneUnresolvedSourceDoesNotStopOtherSourcesInTheRecoveryBatch() {
         var f = new NewEventFixture();
         var service = org.mockito.Mockito.spy(f.service);
-        when(f.heads.selectList(any())).thenReturn(List.of());
         when(f.sources.unconsumed(2)).thenReturn(List.of(
                 new ai.neargo.shop.food.service.support.ProductionSourceQuery.Source("E", "S", "BAD"),
                 new ai.neargo.shop.food.service.support.ProductionSourceQuery.Source("E", "S2", "GOOD")));
@@ -609,8 +569,7 @@ class ProductionConsumptionTest {
         final ObjectMapper json = new ObjectMapper();
         final InventoryProductionPort inventory = mock(InventoryProductionPort.class);
         final ConfigRevisionMapper revisions = mock(ConfigRevisionMapper.class);
-        final ProductionConsumptionMapper heads = mock(ProductionConsumptionMapper.class);
-        final AtomicReference<FnbProductionConsumption> stored = new AtomicReference<>();
+        final org.springframework.jdbc.core.JdbcTemplate db;
         final FnbOrderBatch batch = new FnbOrderBatch();
         final FnbOrderLine line = new FnbOrderLine();
         final KitchenEventMapper events = mock(KitchenEventMapper.class);
@@ -619,16 +578,10 @@ class ProductionConsumptionTest {
         final ProductionConsumptionServiceImpl service;
 
         NewEventFixture() {
-            var children = mock(ProductionConsumptionLineMapper.class);
-            when(heads.selectList(any()))
-                    .thenAnswer(i -> stored.get() == null ? List.of() : List.of(stored.get()));
-            when(heads.insert(any(FnbProductionConsumption.class)))
-                    .thenAnswer(
-                            i -> {
-                                stored.set(i.getArgument(0));
-                                return 1;
-                            });
-            when(children.selectList(any())).thenReturn(List.of());
+            var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    "jdbc:h2:mem:production_" + java.util.UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+            db = new org.springframework.jdbc.core.JdbcTemplate(source);
+            ReceiptTable.create(db);
             var event = new FnbKitchenEvent();
             event.setEntityNo("E");
             event.setEventNo("EVENT");
@@ -693,8 +646,7 @@ class ProductionConsumptionTest {
                                             null, null, 0, 0)));
             service =
                     new ProductionConsumptionServiceImpl(
-                            heads,
-                            children,
+                            ProductionFixture.receipts(source),
                             batches,
                             orderLines,
                             tickets,
@@ -704,8 +656,12 @@ class ProductionConsumptionTest {
                             stores,
                             inventory,
                             json,
-                            new Transactions())
+                            new org.springframework.jdbc.datasource.DataSourceTransactionManager(source))
                             .withSourceQuery(sources);
+        }
+
+        int marks() {
+            return db.queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class);
         }
 
         DiningPriceFacts facts(String entity) {
@@ -779,82 +735,5 @@ class ProductionConsumptionTest {
                             100L);
             return new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload));
         }
-    }
-
-    private static class Fixture {
-        final ProductionConsumptionMapper heads = mock(ProductionConsumptionMapper.class);
-        final ProductionConsumptionLineMapper lines = mock(ProductionConsumptionLineMapper.class);
-        final FnbProductionConsumption head = new FnbProductionConsumption();
-        final FnbProductionConsumptionLine child = new FnbProductionConsumptionLine();
-        final ProductionConsumptionServiceImpl service;
-
-        Fixture(InventoryProductionPort inventory) {
-            var json = new ObjectMapper();
-            var command =
-                    new Command(
-                            "E",
-                            "S",
-                            "EVENT",
-                            "PRODUCTION",
-                            Instant.parse("2026-10-24T00:00:00Z"),
-                            List.of(new Line("MATERIAL", new BigDecimal("2"), "EA", HASH)));
-            head.setEntityNo("E");
-            head.setStoreNo("S");
-            head.setConsumptionNo("C");
-            head.setSourceEventNo("EVENT");
-            head.setPurpose("PRODUCTION");
-            head.setStatus("PREPARED");
-            head.setVersion(0L);
-            head.setRequestSnapshot(json.writeValueAsString(command));
-            head.setRequestHash(ProductionConsumptionServiceImpl.fingerprint(command));
-            head.setBusinessDate(LocalDate.of(2026, 10, 24));
-            child.setLineNo(1);
-            child.setItemRef("MATERIAL");
-            child.setTheoryQty(new BigDecimal("2"));
-            child.setUnit("EA");
-            child.setStatus("PENDING");
-            when(heads.selectList(any())).thenReturn(List.of(head));
-            when(heads.updateById(any(FnbProductionConsumption.class))).thenReturn(1);
-            when(lines.selectList(any())).thenReturn(List.of(child));
-            when(lines.updateById(any(FnbProductionConsumptionLine.class))).thenReturn(1);
-            var stores = mock(StoreCardQueryPort.class);
-            when(stores.cards(any()))
-                    .thenReturn(
-                            Map.of(
-                                    "S",
-                                    new StoreCard(
-                                            "S", "Store", "E", null, "ACTIVE", true, null, null,
-                                            null, null, 0, 0)));
-            service =
-                    new ProductionConsumptionServiceImpl(
-                            heads,
-                            lines,
-                            mock(OrderBatchMapper.class),
-                            mock(OrderLineMapper.class),
-                            mock(KitchenTicketMapper.class),
-                            mock(KitchenTaskMapper.class),
-                            mock(KitchenEventMapper.class),
-                            mock(ConfigRevisionMapper.class),
-                            stores,
-                            inventory,
-                            json,
-                            new Transactions());
-        }
-    }
-
-    private static class Transactions extends AbstractPlatformTransactionManager {
-        @Override
-        protected Object doGetTransaction() {
-            return new Object();
-        }
-
-        @Override
-        protected void doBegin(Object transaction, TransactionDefinition definition) {}
-
-        @Override
-        protected void doCommit(DefaultTransactionStatus status) {}
-
-        @Override
-        protected void doRollback(DefaultTransactionStatus status) {}
     }
 }

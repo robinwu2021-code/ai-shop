@@ -59,12 +59,13 @@ public class ReservationPreorderAcceptanceTest {
         db.update("INSERT INTO fnb_reservation(entity_no,store_no,reservation_no,status,version,start_at) VALUES('E','S','RES','CONFIRMED',0,?)",
                 LocalDateTime.of(2026, 10, 24, 2, 0));
         String migration = Files.readString(Path.of("src/main/resources/db/industry/food/V17__food_service_collaboration_operations.sql"));
-        for (String table : List.of("fnb_reservation_preorder", "fnb_business_command")) {
+        for (String table : List.of("fnb_reservation_preorder")) {
             int start = migration.indexOf("CREATE TABLE " + table + " (");
             ddl.execute(migration.substring(start, migration.indexOf(';', start))
                     .replace("CHARACTER SET utf8mb4 COLLATE utf8mb4_bin", "")
                     .replace("ENGINE=InnoDB", "").replace(" JSON ", " VARCHAR(100000) "));
         }
+        ReceiptTable.create(ddl);
         carts = new CartBoundary(); orders = new OrderBoundary();
         service = new ReservationPreorderServiceImpl(new FoodBusinessOperationsMapper(source),
                 new ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper(source),

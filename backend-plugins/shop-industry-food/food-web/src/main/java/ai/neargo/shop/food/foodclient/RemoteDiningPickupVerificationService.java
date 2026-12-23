@@ -16,9 +16,9 @@ public class RemoteDiningPickupVerificationService implements DiningPickupVerifi
     private final DiningPickupVerificationInternalApi api;
     public RemoteDiningPickupVerificationService(DiningPickupVerificationInternalApi api) { this.api=api; }
     @Override public PickupVerificationVO verify(String entity,String store,String actor,String batch,
-            VerifyPickupReq req,String key) {
+            VerifyPickupReq req,String key,boolean mayRelease) {
         return invoke(batch,() -> api.verify(new DiningPickupVerificationInternalApi.Command(entity,store,actor,
-                batch,key,req)));
+                batch,key,req,mayRelease)));
     }
     @Override public PickupVerificationVO get(String entity,String store,String actor,String batch,String key) {
         return invoke(batch,() -> api.get(new DiningPickupVerificationInternalApi.Query(entity,store,actor,batch,key)));
@@ -31,6 +31,8 @@ public class RemoteDiningPickupVerificationService implements DiningPickupVerifi
             }
             return result;
         } catch (ServiceCallException failure) {
+            if (ErrorCode.FOOD_PICKUP_UNPAID.name().equals(failure.remoteErrorCode()))
+                throw BizException.of(ErrorCode.FOOD_PICKUP_UNPAID);
             throw switch(failure.statusCode()) {
                 case 400 -> BizException.of(ErrorCode.BAD_REQUEST);
                 case 403 -> BizException.of(ErrorCode.FORBIDDEN);

@@ -6,6 +6,7 @@ import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
+import ai.neargo.shop.food.dto.BatchCommands;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.service.DiningCheckoutService;
@@ -61,13 +62,27 @@ public class BizSettlementController {
         }
     }
 
-    /** 订单改造 V2：后付一桌结帐，回结帐单（{@code storeOrderNo} 即要收款的门店订单）；同一 Idempotency-Key 重放回原单 */
+    /** 订单改造 V2：后付一桌结帐，回结帐单（{@code storeOrderNo} 即要收款的门店订单）；同一 Idempotency-Key 重放回原单。
+     * 能收银建单，或在桌边服务且能收款（服务员，不收现金）：即 建单 或（核销 且 收款），缺哪样报哪样。 */
     @PostMapping("/biz/x/food/checks/checkout")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.VERIFY + "')"
+            + " and @perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.PAY_COLLECT + "')")
     public DiningSettlementVO checkout(@RequestBody @jakarta.validation.Valid CheckoutBody body,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
         var context = scope.current(request);
         return service.staffCheckout(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
                 body.checkNo(), key, body.benefit());
+    }
+
+    /** 店员后付外带按批次结帐，权限同整桌结帐。 */
+    @PostMapping("/biz/x/food/batch/settlement/create")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.VERIFY + "')"
+            + " and @perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.PAY_COLLECT + "')")
+    public DiningSettlementVO batchCheckout(@RequestBody @jakarta.validation.Valid BatchCommands.Checkout body,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.staffBatchCheckout(context.merchantNo(), context.currentStoreNo(),
+                SecurityUtils.currentUserNo(), body.batchNo(), body.version(), key, DiningCheckoutBenefit.of(
+                        body.memberNo(), body.activityMode(), body.activityNos(), body.couponNo()));
     }
 }

@@ -15,14 +15,14 @@ import org.junit.jupiter.api.Test;
 /**
  * 餐饮点餐主链迁行业库（TDD-餐饮点餐主链 §2 M0）：还挂在主数据源上的 Mapper 只准变少。
  *
- * <p>{@code TradeTableMapper} 与不带标记的 {@code BaseMapper} 现在都落在主数据源（F-0 过渡），
+ * <p>不带标记的 {@code BaseMapper} 落在主数据源；{@code TradeTableMapper} 在交易库，由 {@link FoodTradeHandleGuardTest} 管；
  * 只有 {@code IndustryTableMapper} 在行业库。每搬一组表就从名单里删掉对应的行；
  * 新写的持久层要直接放行业库，所以名单里多出一行就是红的。
  * 名单里留着已经不存在的行也是红的：不删的话，那个名字以后再加回来就免检了。
  */
 class FoodMainDatasourceMapperRosterTest {
     private static final Pattern MAIN_DATASOURCE_MAPPER =
-            Pattern.compile("interface\\s+(\\w+)\\s+extends\\s+(?:TradeTableMapper|BaseMapper)\\s*<");
+            Pattern.compile("interface\\s+(\\w+)\\s+extends\\s+BaseMapper\\s*<");
     private static final Path ROSTER = Path.of("src/test/resources/arch/main-datasource-mappers.txt");
 
     @Test

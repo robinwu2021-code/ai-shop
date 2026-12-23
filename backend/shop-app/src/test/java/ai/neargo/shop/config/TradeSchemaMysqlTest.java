@@ -128,6 +128,7 @@ class TradeSchemaMysqlTest {
                 assertThat(shape(root, existing, table)).as("V16 " + table).isNotEmpty().isEqualTo(shape(root, fresh, table));
             }
             assertThat(column(root, existing, "prd_sales_quota", "active_key")).as("V16（零售 G04）").isEqualTo(1);
+            assertThat(column(root, existing, "prd_stock_lock", "claim_qty")).as("V20").isEqualTo(1);
             assertThat(old.queryForObject("SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics"
                     + " WHERE table_schema = DATABASE() AND table_name = 'ord_fulfillment_unit' AND index_name = 'idx_seu_open'",
                     String.class)).as("V17").isEqualTo("tenant_no,entity_no,store_no,state");

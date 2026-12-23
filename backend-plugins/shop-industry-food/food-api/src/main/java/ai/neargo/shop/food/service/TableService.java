@@ -13,6 +13,8 @@ import ai.neargo.shop.food.dto.SetStatusTableAreaReq;
 import ai.neargo.shop.food.dto.SetStatusTableReq;
 import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
+import ai.neargo.shop.food.dto.TableCommands;
+import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 
@@ -33,6 +35,27 @@ public interface TableService {
             String idempotencyKey);
     TableResultVO setStatusTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             SetStatusTableReq req, String idempotencyKey);
+    /** 门店桌台的占用历史，最近开始的在前。 */
+    default PageData<TableOccupancyVO> listOccupancies(String entityNo, String storeNo,
+            TableCommands.OccupancyList query) {
+        throw new UnsupportedOperationException("Table occupancy history is not installed");
+    }
+    /**
+     * 店员确认已清台：待清 → 空闲；只有先付客人占着的桌也收（客人提早离开），结束占用后直接空闲。
+     * 有预点单占着、本来就空闲、版本不对都回冲突。
+     */
+    default TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
+            long version, String idempotencyKey) {
+        throw new UnsupportedOperationException("Table cleaning is not installed");
+    }
+    /**
+     * 先付、已付款的桌换到空桌：批次、会话、购物车跟着换，原桌转待清（TDD-餐饮先付换桌与完成 §2）。
+     * 桌已换、其余几步还在补时状态是 {@code RECOVERING}，后台会做完。
+     */
+    default OperationResultVO transferPrepay(String entityNo, String currentStoreNo, String actorNo,
+            TableCommands.PrepayTransfer req, String idempotencyKey) {
+        throw new UnsupportedOperationException("Prepaid table transfer is not installed");
+    }
     OperationResultVO archiveTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             ArchiveTableReq req, String idempotencyKey);
 }

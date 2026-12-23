@@ -89,11 +89,12 @@ class FoodRolePermissionTest {
     private static final Call SERVE = post("/biz/x/food/tasks/TASK1:serve", "{\"version\":0,\"qty\":1}");
     private static final Call REQUEST_RETURN = post("/biz/x/food/batches/B1/business-returns",
             "{\"batchVersion\":0,\"lines\":[{\"foodLineNo\":\"L1\",\"qty\":1}],\"reason\":\"太咸\"}");
-    private static final Call APPROVE_RETURN = post("/biz/x/food/business-returns/R1:approve", "{\"version\":0}");
+    private static final Call APPROVE_RETURN = post("/biz/x/food/return/approve", "{\"returnNo\":\"R1\",\"version\":0}");
     private static final Call RETRY_REFUND = post("/biz/x/food/return/refund/retry", "{\"returnNo\":\"R1\"}");
-    private static final Call CANCEL_RETURN = post("/biz/x/food/business-returns/R1:cancel",
-            "{\"version\":0,\"reason\":\"点错\"}");
+    private static final Call CANCEL_RETURN = post("/biz/x/food/return/cancel",
+            "{\"returnNo\":\"R1\",\"version\":0,\"reason\":\"点错\"}");
     private static final Call CHECKOUT = post("/biz/x/food/checks/checkout", "{\"checkNo\":\"C1\"}");
+    private static final Call SETTLEMENT = get("/biz/x/food/settlements/SET1");
     private static final Call SOLD_OUT = post("/biz/x/food/stores/A/sales-restrictions",
             "{\"skuNo\":\"SKU1\",\"mode\":\"SOLD_OUT\",\"reason\":\"卖完\"}");
     private static final Call CREATE_STATION = post("/biz/x/food/stores/A/stations",
@@ -113,12 +114,14 @@ class FoodRolePermissionTest {
             .withPropertyValues("shop.food.enabled=true", "spring.profiles.active=api");
 
     @Test
-    @DisplayName("服务员：开台、点菜、上菜、入桌、申请退菜都行；批准退菜、改菜单与门店设定、结账不行")
+    @DisplayName("服务员：开台、点菜、上菜、入桌、申请退菜、发起结账都行；批准退菜、改菜单与门店设定不行")
     void waiter() {
         verify("FNB_WAITER", OPENED_READS, OK);
-        verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN), OK);
-        verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN, CHECKOUT), NO_PERMISSION);
+        verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, SETTLEMENT), OK);
+        verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify("FNB_WAITER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, PUBLISH_POLICY), NO_PERMISSION);
+        // 先付的钱服务员能收刷卡与扫码；现金登记要另一个权限，不给
+        assertThat(seeded("FNB_WAITER")).contains(BizPerms.PAY_COLLECT).doesNotContain(BizPerms.CASH_RECEIVE);
     }
 
     @Test
@@ -159,6 +162,15 @@ class FoodRolePermissionTest {
         verify(BizPerms.ORDER_VIEW, List.of(AUTHORIZE, REJECT, OPEN, REQUEST_RETURN), NO_PERMISSION);
         verify(BizPerms.REVIEW, OPENED_READS, NO_PERMISSION);
         verify(BizPerms.REVIEW, List.of(WAITING, REJECT, REQUEST_RETURN), NO_PERMISSION);
+    }
+
+    @Test
+    @DisplayName("发起结账：能建单就行；桌边服务与收款要两样都有，只有一样不行")
+    void checkoutNeedsOrderCreateOrTableServiceWithCollect() {
+        verify(BizPerms.ORDER_CREATE, List.of(CHECKOUT), OK);
+        verify(BizPerms.PAY_COLLECT, List.of(CHECKOUT), NO_PERMISSION);
+        verify(BizPerms.VERIFY, List.of(CHECKOUT), NO_PERMISSION);
+        verify(BizPerms.ORDER_VIEW, List.of(CHECKOUT), NO_PERMISSION);
     }
 
     /** {@code actor} 是模板码或单个权限码。 */

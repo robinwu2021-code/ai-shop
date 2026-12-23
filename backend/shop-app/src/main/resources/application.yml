@@ -235,6 +235,17 @@ shop:
       # 三道防线：① 默认空；② 开着时每次启动打一条 ERROR 级横幅；
       # ③ prod profile 下直接拒绝启动（见 FixedOtpGuard）。
       fixed: ${SHOP_OTP_FIXED:}
+      # 没登录就能发登录验证码（POST /mp/user/login-otp/send），给手机浏览器登录用。默认关。
+      # 上限按进程计：同一网络地址每小时、每天最多发给多少个不同号码；全平台每分钟最多多少条。
+      # 同店顾客共用一个出口地址时会一起计数，另受 shop.otp.hourly-per-ip 限制。
+      login-send-enabled: ${SHOP_OTP_LOGIN_SEND_ENABLED:false}
+      login-send-numbers-per-ip-hourly: ${SHOP_OTP_LOGIN_SEND_NUMBERS_PER_IP_HOURLY:10}
+      login-send-numbers-per-ip-daily: ${SHOP_OTP_LOGIN_SEND_NUMBERS_PER_IP_DAILY:50}
+      login-send-platform-per-minute: ${SHOP_OTP_LOGIN_SEND_PLATFORM_PER_MINUTE:30}
+  food:
+    h5:
+      # 顾客付完能跳回的来源，逗号分隔，只写来源（https://h5.example.com），按协议、主机、端口精确比。空 = 不收跳回地址
+      return-origins: ${SHOP_FOOD_H5_RETURN_ORIGINS:}
   merchant:
     # 本部署的唯一经营市场（TDD-B端建店默认经营市场）。决定新主体的 market 与 FREE 期币种；
     # 该市场须在 sys_market 中启用。台湾实例设 TW。

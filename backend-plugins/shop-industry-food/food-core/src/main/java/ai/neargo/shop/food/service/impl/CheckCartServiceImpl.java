@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -20,18 +21,20 @@ import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.OrderLineInput;
 import ai.neargo.shop.food.dto.ReplaceCartLineReq;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
+import ai.neargo.shop.food.entity.FnbCourse;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbSeat;
 import ai.neargo.shop.food.entity.FnbTable;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CourseMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
@@ -43,14 +46,17 @@ import ai.neargo.shop.food.policy.TableResourceLocks;
 import ai.neargo.shop.food.service.CatalogService;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.food.spi.FoodCartChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.util.Map;
@@ -76,6 +82,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -104,6 +111,26 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         this.serviceSlots = slots;
     }
 
+    private GuestSessionRenewal renewal;
+
+    /** 下单服务依赖购物车，这里只能用到时再取 */
+    private Supplier<DiningOrderService> orders = () -> null;
+
+    @Autowired(required = false)
+    public void setOrders(ObjectProvider<DiningOrderService> orders) {
+        this.orders = orders::getIfAvailable;
+    }
+
+    @Autowired(required = false)
+    public void setSessionRenewal(GuestSessionRenewal renewal) {
+        this.renewal = renewal;
+    }
+
+    /** 会话核对通过、业务做完之后调；离线回放在外层事务里，那里不续。 */
+    public void renew(FnbGuestSession guest) {
+        if (renewal != null) renewal.renew(guest);
+    }
+
     /** 店员代客先付的车不挂预点单也没有会话，只有先付店能建；没装就照旧拒绝。 */
     private Supplier<StoreOperationService> policies = () -> null;
 
@@ -124,10 +151,11 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     private final CheckMapper checks;
     private final GuestSessionMapper sessions;
     private final SeatMapper seats;
+    private CourseMapper courses;
     private final TableOccupancyMapper occupancies;
     private final TableResourceLocks resources;
     private final TableMapper tables;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final RequestIdempotencyPort idem;
     private final CatalogService catalog;
     private final StoreCardQueryPort stores;
@@ -145,7 +173,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
             TableOccupancyMapper occupancies,
             TableAreaMapper areas,
             TableMapper tables,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             RequestIdempotencyPort idem,
             CatalogService catalog,
             StoreCardQueryPort stores,
@@ -173,6 +201,12 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
+    /** 分道上菜要核对道次；没装时带道次的菜一律拒绝。 */
+    @Autowired(required = false)
+    public void setCourses(CourseMapper courses) {
+        this.courses = courses;
+    }
+
     private record Envelope(int schema, OrderLineInput line) {}
 
     @Override
@@ -186,6 +220,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         boolean counterPrepay = req.checkNo() == null && req.sessionNo() == null;
         if (counterPrepay) counterPrepay(entity, store, req.fulfillment());
         else createInput(req.checkNo(), req.sessionNo(), req.fulfillment());
+        if (req.checkNo() != null) recheckSubmitted(entity, store, req.checkNo());
         return scoped(
                 () ->
                         command(
@@ -210,12 +245,22 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                                                     null,
                                                                     req.orderSource(),
                                                                     req.fulfillment(),
+                                                                    null,
                                                                     key),
                                                             req.scheduledAt(),
                                                             actor,
                                                             key),
                                                     false));
                                 }));
+    }
+
+    /** 桌上的车还锁在上一次送单里：先补查那一单，收了场这台机器就能接着点 */
+    private void recheckSubmitted(String entity, String store, String check) {
+        var service = orders.get();
+        if (service != null && scoped(() -> carts.selectCount(Wrappers.<FnbCheckCart>lambdaQuery()
+                .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
+                .eq(FnbCheckCart::getCheckNo, check).eq(FnbCheckCart::getStatus, "SUBMITTING"))) != 0)
+            service.recheckPlacement(entity, store, check);
     }
 
     @Override
@@ -247,7 +292,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                         .setSql("version=version+1")
                                         .set(FnbCheckCart::getStatus, "CLOSED")
                                         .set(FnbCheckCart::getUpdatedBy, actor)
-                                        .set(FnbCheckCart::getUpdatedAt, now())));
+                                        .set(FnbCheckCart::getUpdatedAt, touched())));
     }
 
     @Override
@@ -256,7 +301,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         CartInputPolicy.key(number);
         scoped(() -> command("LOCK_CART", entity, store, actor, key, List.of(number, version),
                 OperationResultVO.class, () -> {
-                    if (submitting(entity, store, number, version, actor) != 1) conflict();
+                    if (submitting(entity, store, number, version, actor, key) != 1) conflict();
                     var row = head(entity, store, number, false);
                     return new OperationResultVO(new OperationVO(record(row, actor, key, "LOCK_CART"),
                             "SUCCEEDED", row.getVersion(), number));
@@ -264,20 +309,21 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         // 同键重试拿到的是上次的回执。那次锁车之后如果超时被退回了「开着」，这里再锁一次；
         // 车已经不是这个版本、或者已经关了，就是冲突。
         scoped(() -> {
-            submitting(entity, store, number, version, actor);
+            submitting(entity, store, number, version, actor, key);
             var row = head(entity, store, number, false);
             if (!"SUBMITTING".equals(row.getStatus()) || row.getVersion() != version) conflict();
             return null;
         });
     }
 
-    private int submitting(String entity, String store, String number, long version, String actor) {
+    private int submitting(String entity, String store, String number, long version, String actor,
+            String key) {
         return carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
                 .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
                 .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getVersion, version)
                 .eq(FnbCheckCart::getStatus, "OPEN")
-                .set(FnbCheckCart::getStatus, "SUBMITTING")
-                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now()));
+                .set(FnbCheckCart::getStatus, "SUBMITTING").set(FnbCheckCart::getSubmitRequestKey, key)
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, touched()));
     }
 
     @Override
@@ -289,19 +335,30 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
                 .eq(FnbCheckCart::getCartNo, number).in(FnbCheckCart::getStatus, "SUBMITTING", "OPEN")
                 .setSql("version=version+1").set(FnbCheckCart::getStatus, "CLOSED")
-                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
+                .set(FnbCheckCart::getSubmitRequestKey, null)
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, touched())));
     }
 
     @Override
     public int unlockPlacement(String entity, String store, String number, String actor) {
+        return reopen(entity, store, number, actor, 0);
+    }
+
+    @Override
+    public int reopenPlacement(String entity, String store, String number, String actor) {
+        return reopen(entity, store, number, actor, 1);
+    }
+
+    private int reopen(String entity, String store, String number, String actor, int versions) {
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
         CartInputPolicy.key(number);
         return scoped(() -> carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
                 .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
                 .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getStatus, "SUBMITTING")
-                .set(FnbCheckCart::getStatus, "OPEN")
-                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
+                .setSql("version=version+" + versions)
+                .set(FnbCheckCart::getStatus, "OPEN").set(FnbCheckCart::getSubmitRequestKey, null)
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, touched())));
     }
 
     @Override
@@ -310,7 +367,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
             int settled = 0;
             var stale = carts.selectList(Wrappers.<FnbCheckCart>lambdaQuery()
                     .eq(FnbCheckCart::getStatus, "SUBMITTING")
-                    .lt(FnbCheckCart::getUpdatedAt, LocalDateTime.ofInstant(before, ZoneOffset.UTC))
+                    .lt(FnbCheckCart::getUpdatedAt, RowTimes.local(before))
                     .orderByAsc(FnbCheckCart::getId).last("LIMIT " + Math.max(1, Math.min(limit, 500))));
             for (var cart : stale) {
                 // 只读批次表：这辆车名下的批次走到哪了，决定车怎么收尾。
@@ -403,7 +460,10 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                 OperationResultVO.class,
                                 () -> {
                                     var row = locked(entity, store, number, null);
-                                    editable(row, req.version());
+                                    // 端上手里是送单时的版本；车只因为那次作废才加了一，内容没变
+                                    boolean refused = row.getVersion() == req.version() + 1
+                                            && carts.voidedPlacementCount(entity, number, req.version()) != 0;
+                                    editable(row, refused ? row.getVersion() : req.version());
                                     advance(row, actor, "CLOSED");
                                     if (row.getScheduledAt() != null) {
                                         if (serviceSlots == null) conflict();
@@ -481,6 +541,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                                                         access.buyerNo(),
                                                                         "H5",
                                                                         req.fulfillment(),
+                                                                        null,
                                                                         key),
                                                                 req.scheduledAt(),
                                                                 access.buyerNo(),
@@ -505,7 +566,10 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                             bad();
                     } else if (!hasScope(snapshot, "CART_H5")
                             && !"DINE_IN".equals(req.fulfillment())) bad();
-                    return command(
+                    boolean tableCart = check == null && "DINE_IN".equals(req.fulfillment())
+                            && req.scheduledAt() == null && usesTableCart(snapshot);
+                    var idleBefore = tableCart ? touched().minusMinutes(diningMinutes(entity, store)) : null;
+                    var created = command(
                             "C_CREATE_CART",
                             entity,
                             store,
@@ -513,6 +577,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                             key,
                             req,
                             CartResultVO.class,
+                            // 同桌几个人同时第一次点菜，唯一键只放一辆进去；没抢到的重做一次，就能找到那一辆
+                            tableCart,
                             () -> {
                                 owner(entity, store, check, snapshot.getSessionNo(), true);
                                 var guest = session(entity, store, snapshot.getSessionNo(), true);
@@ -520,8 +586,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                 if (!Objects.equals(check, guest.getCheckNo())
                                         || check != null && !hasScope(guest, "CHECK_CART"))
                                     missing();
-                                var shared = check == null && "DINE_IN".equals(req.fulfillment())
-                                        && req.scheduledAt() == null ? tableCart(guest) : null;
+                                boolean onTable = tableCart && usesTableCart(guest);
+                                var shared = onTable ? tableCart(guest, idleBefore, actor) : null;
                                 if (shared != null) return new CartResultVO(view(shared, true));
                                 return new CartResultVO(
                                         view(
@@ -539,12 +605,15 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                                                                 ? "H5"
                                                                                 : "QR",
                                                                 req.fulfillment(),
+                                                                onTable ? guest.getTableNo() : null,
                                                                 key),
                                                         req.scheduledAt(),
                                                         actor,
                                                         key),
                                                 true));
                             });
+                    renew(snapshot);
+                    return created;
                 });
     }
 
@@ -573,7 +642,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         CartInputPolicy.key(number);
         accessInput(access);
         outer();
-        return scoped(
+        var guest = new AtomicReference<FnbGuestSession>();
+        var result = scoped(
                 () ->
                         write.execute(
                                 tx -> {
@@ -591,9 +661,12 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                                                     row.getCartNo(),
                                                                     access.buyerNo())
                                                             > 0;
-                                    if (!originalBuyerRead) customer(row, access, false);
+                                    if (!originalBuyerRead) guest.set(customer(row, access, false));
                                     return new CartResultVO(view(row, true));
                                 }));
+        // 续期写会话表，不放进上面读车的事务
+        if (guest.get() != null) renew(guest.get());
+        return result;
     }
 
     @Override
@@ -607,7 +680,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 () -> {
                     var row = rawCart(number);
                     var guest = customer(row, access, false);
-                    return replace(
+                    var changed = replace(
                             row.getEntityNo(),
                             row.getStoreNo(),
                             number,
@@ -616,6 +689,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                             req,
                             key,
                             access);
+                    renew(guest);
+                    return changed;
                 });
     }
 
@@ -632,7 +707,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 () -> {
                     var row = rawCart(number);
                     var guest = customer(row, access, false);
-                    return archive(
+                    var changed = archive(
                             row.getEntityNo(),
                             row.getStoreNo(),
                             number,
@@ -641,6 +716,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                             req,
                             key,
                             access);
+                    renew(guest);
+                    return changed;
                 });
     }
 
@@ -708,6 +785,17 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
             throw new IllegalStateException("Prepared offline cart command requires its owning write transaction");
     }
 
+    /** 道次只由店员排，而且要是这张预点单上还没关的（TDD-餐饮分道上菜）。 */
+    private void course(FnbCheckCart row, String courseNo, CartAccess access) {
+        if (access != null || courses == null || row.getCheckNo() == null) bad();
+        var course = courses.selectOne(Wrappers.<FnbCourse>lambdaQuery()
+                .eq(FnbCourse::getEntityNo, row.getEntityNo())
+                .eq(FnbCourse::getCheckNo, row.getCheckNo())
+                .eq(FnbCourse::getCourseNo, courseNo));
+        if (course == null) missing();
+        if ("CLOSED".equals(course.getStatus())) conflict();
+    }
+
     private CartVersionVO replaceValidated(String entity,String store,String number,String source,String actor,
             ReplaceCartLineReq req,String key,CartAccess access) {
         String operation=access==null?"REPLACE_CART_LINE":"C_REPLACE_CART_LINE";
@@ -724,7 +812,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                     var row = locked(entity, store, number, access);
                     editable(row, req.version());
                     var line = req.line();
-                    if (line.courseNo() != null) bad();
+                    if (line.courseNo() != null) course(row, line.courseNo(), access);
                     if (line.seatNo() != null
                             && (row.getCheckNo() == null
                                     || seats.selectCount(
@@ -827,6 +915,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
             String buyer,
             String source,
             String fulfillment,
+            String tableNo,
             String key) {
         var filter =
                 Wrappers.<FnbCheckCart>lambdaQuery()
@@ -853,7 +942,10 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         row.setStatus("OPEN");
         row.setOrderSource(source);
         row.setFulfillment(fulfillment);
+        row.setTableNo(tableNo);
         row.setVersion(0L);
+        row.setCreatedAt(touched());
+        row.setUpdatedAt(touched());
         carts.insert(row);
         record(row, actor, key, "CREATE_CART");
         return row;
@@ -887,7 +979,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         // 只锁自己的车行。预点单、会话是别的模块的表：锁住车之后读它们的状态，不加锁。
         // 读完后预点单刚好被关或冻结的那一下，这次改车会写成功；下单时带锁再查一次，放台、关单也会把车关掉。
         var row = head(entity, store, number, true);
-        // 店员代客先付的车两样都没有，也没有买家（只有先付店建得出来），没有别的归属要核；顾客自己的外带车有买家，店员照旧改不了。
+        // 店员代客先付的车两样都没有，也没有买家，没有别的归属要核；顾客自己的外带车有买家，店员照旧改不了。
         boolean counterPrepay = row.getCheckNo() == null && row.getSessionNo() == null && row.getBuyerNo() == null;
         // 顾客改不挂预点单的车：下面 customer 校验的是来访会话本身；先付桌车建车的会话过期了，同桌的人照样能改。
         if (!counterPrepay && (access == null || row.getCheckNo() != null))
@@ -978,38 +1070,110 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         return guest;
     }
 
-    /**
-     * 先付桌车（TDD-餐饮先付堂食 §2.1）：同桌扫码的人找同一辆车。先问入桌模块这张桌上能用桌车的会话，
-     * 再在购物车自己的表里按会话号找开着（或提交中）的堂食车，不跨模块连表。几辆时取最早的那辆。
-     * 并发首次建车可能各建一辆（换库后车上有桌号列，再加唯一键）；之后都会找到最早那辆。
-     */
-    private FnbCheckCart tableCart(FnbGuestSession guest) {
-        var sessionsAtTable = sessionService.get();
-        if (sessionsAtTable == null || guest.getCheckNo() != null || guest.getTableNo() == null
-                || !hasScope(guest, "TABLE_CART")) return null;
-        var numbers = sessionsAtTable.tableCartSessions(guest.getEntityNo(), guest.getStoreNo(), guest.getTableNo());
-        if (numbers.isEmpty()) return null;
-        var found = carts.selectList(Wrappers.<FnbCheckCart>lambdaQuery()
-                .eq(FnbCheckCart::getEntityNo, guest.getEntityNo())
-                .eq(FnbCheckCart::getStoreNo, guest.getStoreNo())
-                .isNull(FnbCheckCart::getCheckNo)
-                .eq(FnbCheckCart::getFulfillment, "DINE_IN")
-                .eq(FnbCheckCart::getOrderSource, "QR")
-                .in(FnbCheckCart::getStatus, "OPEN", "SUBMITTING")
-                .in(FnbCheckCart::getSessionNo, numbers)
-                .orderByAsc(FnbCheckCart::getId)
-                .last("LIMIT 1 FOR UPDATE"));
-        return found.isEmpty() ? null : found.getFirst();
+    /** 先付店扫码入桌的会话：同桌的人共用一辆挂在桌上的车（TDD-餐饮先付堂食 §2.1）。 */
+    boolean usesTableCart(FnbGuestSession guest) {
+        return guest.getCheckNo() == null && guest.getTableNo() != null && hasScope(guest, "TABLE_CART");
     }
 
-    /** 来访会话和建这辆车的会话坐同一张桌，而且两边都能用桌车。 */
+    /** 这张桌上没关的那辆车（唯一键保证至多一辆）；是上一桌留下的就关掉，返回空让调用方新建。 */
+    private FnbCheckCart tableCart(FnbGuestSession guest, LocalDateTime idleBefore, String actor) {
+        var row = carts.selectOne(tableCarts(guest.getEntityNo(), guest.getStoreNo(), guest.getTableNo())
+                .last("LIMIT 1 FOR UPDATE"));
+        if (row == null || !leftBehind(row, guest, idleBefore)) return row;
+        // 上一桌的下单还没有结果，这时关车会让那笔单绑不上；几秒后再扫就好
+        if (!closeLeftBehind(row, actor)) conflict();
+        return null;
+    }
+
+    /** 闲置超过先付用餐时长，或桌上没有别的有效会话、而来的人是这辆车最后一次改动之后才到的。 */
+    private boolean leftBehind(FnbCheckCart row, FnbGuestSession guest, LocalDateTime idleBefore) {
+        var last = row.getUpdatedAt();
+        if (last == null) return false;
+        if (!last.isAfter(idleBefore)) return true;
+        var arrived = guest.getCreatedAt();
+        var seating = sessionService.get();
+        if (arrived == null || seating == null || guest.getSessionNo().equals(row.getSessionNo())) return false;
+        // 两个都是公共填充的口径，直接比
+        if (!arrived.isAfter(last)) return false;
+        return seating.tableCartSessions(guest.getEntityNo(), guest.getStoreNo(), guest.getTableNo()).stream()
+                .allMatch(guest.getSessionNo()::equals);
+    }
+
+    private static LambdaQueryWrapper<FnbCheckCart> tableCarts(String entity, String store, String tableNo) {
+        return Wrappers.<FnbCheckCart>lambdaQuery()
+                .eq(FnbCheckCart::getEntityNo, entity)
+                .eq(FnbCheckCart::getStoreNo, store)
+                .eq(FnbCheckCart::getTableNo, tableNo)
+                .isNull(FnbCheckCart::getCheckNo)
+                .in(FnbCheckCart::getStatus, "OPEN", "SUBMITTING");
+    }
+
+    private boolean closeLeftBehind(FnbCheckCart row, String actor) {
+        if ("SUBMITTING".equals(row.getStatus())
+                && carts.unpaidPlacementCount(row.getEntityNo(), row.getCartNo()) == 0) return false;
+        return carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
+                .eq(FnbCheckCart::getEntityNo, row.getEntityNo())
+                .eq(FnbCheckCart::getStoreNo, row.getStoreNo())
+                .eq(FnbCheckCart::getCartNo, row.getCartNo())
+                .eq(FnbCheckCart::getStatus, row.getStatus())
+                .setSql("version=version+1")
+                .set(FnbCheckCart::getStatus, "CLOSED")
+                .set(FnbCheckCart::getUpdatedBy, actor)
+                .set(FnbCheckCart::getUpdatedAt, touched())) == 1;
+    }
+
+    @Override
+    public int closeTableCarts(String entity, String store, String tableNo, String operator) {
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(tableNo);
+        return scoped(() -> (int) carts.selectList(tableCarts(entity, store, tableNo)).stream()
+                .filter(row -> closeLeftBehind(row, operator)).count());
+    }
+
+    @Override
+    public long tableCartLines(String entity, String store, String tableNo, boolean submitting) {
+        return scoped(() -> carts.selectList(tableCarts(entity, store, tableNo)).stream()
+                .filter(row -> !submitting || "SUBMITTING".equals(row.getStatus()))
+                .mapToLong(row -> items.selectCount(Wrappers.<FnbCheckCartItem>lambdaQuery()
+                        .eq(FnbCheckCartItem::getEntityNo, entity)
+                        .eq(FnbCheckCartItem::getCartNo, row.getCartNo()))).sum());
+    }
+
+    @Override
+    public void moveTableCart(String entity, String store, String from, String to, String operator) {
+        scoped(() -> write.execute(status -> {
+            var moving = carts.selectList(tableCarts(entity, store, from).last("FOR UPDATE"));
+            if (moving.isEmpty()) return null;
+            // 一张桌只能有一辆没下单的车；新桌那辆在换桌时查过是空的，扫码的人也已经撤了
+            carts.selectList(tableCarts(entity, store, to)).forEach(row -> closeLeftBehind(row, operator));
+            for (var row : moving) {
+                row.setTableNo(to);
+                row.setUpdatedBy(operator);
+                if (carts.updateById(row) != 1) conflict();
+            }
+            return null;
+        }));
+    }
+
+    /** 这家店的先付用餐时长；没有设定、或已在外层事务里（离线回放）时用预设值。 */
+    private int diningMinutes(String entity, String store) {
+        var service = policies.get();
+        if (service == null || TransactionSynchronizationManager.isActualTransactionActive())
+            return StoreTradingOptions.DEFAULT_PREPAY_DINING_MINUTES;
+        try {
+            return StoreTradingOptions.prepayDiningMinutes(
+                    service.getPolicy(entity, store, new GetPolicyQuery(clock.instant())).capabilities());
+        } catch (BizException missing) {
+            if (missing.errorCode() != ErrorCode.NOT_FOUND) throw missing;
+            return StoreTradingOptions.DEFAULT_PREPAY_DINING_MINUTES;
+        }
+    }
+
+    /** 来访会话和这辆先付桌车在同一张桌。 */
     private boolean sameTable(FnbCheckCart row, FnbGuestSession guest) {
-        if (row.getCheckNo() != null || row.getSessionNo() == null || guest.getCheckNo() != null
-                || guest.getTableNo() == null || !hasScope(guest, "TABLE_CART")
-                || !"DINE_IN".equals(row.getFulfillment()) || !"QR".equals(row.getOrderSource())) return false;
-        var creator = session(row.getEntityNo(), row.getStoreNo(), row.getSessionNo(), false);
-        return creator.getCheckNo() == null && hasScope(creator, "TABLE_CART")
-                && guest.getTableNo().equals(creator.getTableNo());
+        return row.getCheckNo() == null && row.getTableNo() != null && usesTableCart(guest)
+                && row.getTableNo().equals(guest.getTableNo());
     }
 
     @Override
@@ -1017,13 +1181,17 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
         CartInputPolicy.key(number);
-        return scoped(() -> {
-            var row = head(entity, store, number, false);
-            if (row.getCheckNo() != null || row.getSessionNo() == null || !"DINE_IN".equals(row.getFulfillment())
-                    || !"QR".equals(row.getOrderSource())) return null;
-            var creator = session(entity, store, row.getSessionNo(), false);
-            return creator.getCheckNo() == null && hasScope(creator, "TABLE_CART") ? creator.getTableNo() : null;
-        });
+        return scoped(() -> head(entity, store, number, false).getTableNo());
+    }
+
+    @Override
+    public void keepSession(CartAccess access) {
+        if (access.sessionNo() == null || access.accessToken() == null) return;
+        try {
+            renew(authenticatedSession(access));
+        } catch (BizException gone) {
+            // 会话没了不影响登录的本人看自己的单
+        }
     }
 
     @Override
@@ -1144,7 +1312,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                 .set(FnbCheckCart::getVersion, row.getVersion() + 1)
                                 .set(FnbCheckCart::getStatus, status)
                                 .set(FnbCheckCart::getUpdatedBy, actor)
-                                .set(FnbCheckCart::getUpdatedAt, now()));
+                                .set(FnbCheckCart::getUpdatedAt, touched()));
         if (affected != 1) conflict();
         row.setVersion(row.getVersion() + 1);
         row.setStatus(status);
@@ -1165,21 +1333,22 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         String changed = CART_EVENTS.get(operation);
         if (events != null && changed != null)
             events.publish(new FoodCartChanged(row.getEntityNo(), row.getStoreNo(), row.getCheckNo(), row.getCartNo(),
-                    changed, row.getVersion()), new PublishOptions("FOOD_CART:" + row.getCartNo(), 1));
-        var log = new FnbActionLog();
+                    changed, row.getVersion(), row.getTableNo()),
+                    new PublishOptions("FOOD_CART:" + row.getCartNo(), 1));
+        var log = new FnbOperationReceipt();
         log.setEntityNo(row.getEntityNo());
         log.setStoreNo(row.getStoreNo());
-        log.setActionNo(BizKey.next("FACT"));
+        log.setOperationNo(BizKey.next("FACT"));
         log.setObjectType("CHECK_CART");
         log.setObjectNo(row.getCartNo());
         log.setAction(operation);
         log.setOperatorNo(actor);
         log.setRequestNo(FoodCommandFingerprint.hash(key));
-        log.setAfterRef(
+        log.setResultHash(
                 FoodCommandFingerprint.hash(
                         row.getCartNo(), row.getVersion().toString(), row.getStatus()));
         actions.insert(log);
-        return log.getActionNo();
+        return log.getOperationNo();
     }
 
     private <T> Optional<T> receipt(
@@ -1210,6 +1379,19 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
             Object payload,
             Class<T> type,
             Supplier<T> action) {
+        return command(operation, entity, store, actor, key, payload, type, false, action);
+    }
+
+    private <T> T command(
+            String operation,
+            String entity,
+            String store,
+            String actor,
+            String key,
+            Object payload,
+            Class<T> type,
+            boolean again,
+            Supplier<T> action) {
         var replay = receipt(operation, entity, store, actor, key, payload, type);
         if (replay.isPresent()) return replay.get();
         try {
@@ -1224,6 +1406,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                     type,
                                     action));
         } catch (ConcurrencyFailureException | DuplicateKeyException concurrent) {
+            if (again && !TransactionSynchronizationManager.isActualTransactionActive())
+                return command(operation, entity, store, actor, key, payload, type, false, action);
             throw BizException.of(ErrorCode.CONFLICT);
         }
     }
@@ -1245,14 +1429,14 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 || source.chars().anyMatch(Character::isISOControl)) bad();
     }
 
-    /** 店员代客先付：堂食要平台给这家店开了先付堂食，外带是先付店就行；与 {@code staffPlace} 收的范围一致。 */
+    /** 店员代客先付：堂食要是先付店、平台也给它开了先付堂食；外带哪种店都行。与 {@code staffPlace} 收的范围一致。 */
     private void counterPrepay(String entity, String store, String fulfillment) {
         var service = policies.get();
         if (service == null || !List.of("DINE_IN", "PICKUP").contains(fulfillment == null ? "" : fulfillment)) bad();
+        if ("PICKUP".equals(fulfillment)) return;
         var policy = service.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
         if (!"PREPAY".equals(policy.payPolicy())
-                || "DINE_IN".equals(fulfillment)
-                        && !policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)) bad();
+                || !policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)) bad();
     }
 
     private static void createInput(String check, String session, String fulfillment) {
@@ -1296,6 +1480,11 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
 
     private static <T> T scoped(Supplier<T> body) {
         return DataScopeContext.executeWithoutScope(body);
+    }
+
+    /** 车的改动时间：加菜走 updateById，由公共填充写，其余几处跟它同一口径。 */
+    private LocalDateTime touched() {
+        return RowTimes.local(clock.instant());
     }
 
     private LocalDateTime now() {

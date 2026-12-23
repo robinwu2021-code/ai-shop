@@ -75,6 +75,16 @@ class OtpSendServiceTest {
         assertThat(frequency.requiresCaptcha(OtpKeys.recipientKey(Channel.EMAIL,"a@example.test"),
                 policies.require(OtpScenes.LOGIN,Channel.EMAIL,OtpEntries.BIZ_LOGIN,null))).isTrue();
     }
+    @Test void anonymousLoginUsesItsOwnGuardAndTheLoginStorageKey() {
+        deliver(); prime();
+        service.send(command(null),new OtpContext(OtpEntries.MP_LOGIN,"ip",null));
+        verifyNoInteractions(proofs);
+        verify(guard).checkAnonymousLogin(OtpKeys.recipientKey(Channel.EMAIL,"a@example.test"),"ip");
+        verify(guard,never()).check(anyString(),any(),any());
+        var sent = org.mockito.ArgumentCaptor.forClass(OtpChannelPort.DeliveryCommand.class);
+        verify(channel).deliver(sent.capture());
+        assertThat(sent.getValue().storageKey()).isEqualTo(OtpKeys.storageKey(OtpScenes.LOGIN,Channel.EMAIL,"a@example.test",null));
+    }
     @Test void invalidRecipientAndArbitraryTemplateParametersCannotReachChannel() {
         assertThatThrownBy(() -> service.send(new SendCommand(OtpScenes.LOGIN,Channel.EMAIL,"invalid",null,null,null,null),context))
                 .isInstanceOf(ConstraintViolationException.class);

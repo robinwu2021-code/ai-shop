@@ -7,6 +7,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
@@ -96,6 +97,23 @@ public class BizRecipeController {
         queryFields(request, Set.of("page", "size", "skuNo", "status"));
         var context = requireStore(storeNo, request);
         return service.listRecipes(context.merchantNo(), storeNo, query);
+    }
+
+    /** 停用配方；目前只接受 DISABLED。 */
+    @PostMapping("/biz/x/food/recipe/status/update")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    public RecipeResultVO setStatusRecipe(@Valid @RequestBody SetConfigStatusReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = currentStore(request);
+        return service.setStatusRecipe(context.merchantNo(), context.currentStoreNo(),
+                SecurityUtils.currentUserNo(), req, key);
+    }
+
+    private BizContext currentStore(HttpServletRequest request) {
+        queryFields(request, Set.of());
+        var store = BizContext.current().currentStoreNo();
+        if (store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return requireStore(store, request);
     }
 
     private static void queryFields(HttpServletRequest request, Set<String> allowed) {

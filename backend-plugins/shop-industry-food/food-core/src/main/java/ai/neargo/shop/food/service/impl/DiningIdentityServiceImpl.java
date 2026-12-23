@@ -15,15 +15,13 @@ import ai.neargo.shop.food.dto.DiningIdentityContracts.SessionCredentialVO;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.StaffPartyReq;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.VersionReq;
 import ai.neargo.shop.food.entity.FnbCheck;
-import ai.neargo.shop.food.entity.FnbDiningDevice;
 import ai.neargo.shop.food.entity.FnbGuestSession;
-import ai.neargo.shop.food.entity.FnbIdentityAuthorization;
-import ai.neargo.shop.food.entity.FnbIdentityOperation;
-import ai.neargo.shop.food.mapper.DiningIdentityMappers.AuthorizationMapper;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.entity.IndOrderDevice;
 import ai.neargo.shop.food.mapper.DiningIdentityMappers.DeviceMapper;
-import ai.neargo.shop.food.mapper.DiningIdentityMappers.OperationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.DiningIdentityService;
 
@@ -60,8 +58,7 @@ import java.util.function.Supplier;
 public class DiningIdentityServiceImpl implements DiningIdentityService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private final DeviceMapper devices;
-    private final AuthorizationMapper authorizations;
-    private final OperationMapper operations;
+    private final OperationReceiptMapper operations;
     private final GuestSessionMapper sessions;
     private final CheckMapper checks;
     private final TransactionTemplate tx;
@@ -70,15 +67,13 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
 
     public DiningIdentityServiceImpl(
             DeviceMapper devices,
-            AuthorizationMapper authorizations,
-            OperationMapper operations,
+            OperationReceiptMapper operations,
             GuestSessionMapper sessions,
             CheckMapper checks,
             PlatformTransactionManager manager,
             ObjectMapper json,
             Clock clock) {
         this.devices = devices;
-        this.authorizations = authorizations;
         this.operations = operations;
         this.sessions = sessions;
         this.checks = checks;
@@ -117,22 +112,24 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                         () -> {
                             var row =
                                     devices.selectOne(
-                                            Wrappers.<FnbDiningDevice>lambdaQuery()
-                                                    .eq(FnbDiningDevice::getEntityNo, e)
-                                                    .eq(FnbDiningDevice::getStoreNo, s)
+                                            Wrappers.<IndOrderDevice>lambdaQuery()
+                                                    .eq(IndOrderDevice::getEntityNo, e)
+                                                    .eq(IndOrderDevice::getStoreNo, s)
                                                     .eq(
-                                                            FnbDiningDevice::getDeviceNo,
+                                                            IndOrderDevice::getDeviceNo,
                                                             req.deviceNo())
+                                                    .eq(IndOrderDevice::getDeviceType, IndOrderDevice.TYPE)
                                                     .last("FOR UPDATE"));
                             if (row == null) {
                                 if (req.version() != 0) {
                                     conflict();
                                 }
-                                row = new FnbDiningDevice();
+                                row = new IndOrderDevice();
                                 init(row, actor);
                                 row.setEntityNo(e);
                                 row.setStoreNo(s);
                                 row.setDeviceNo(req.deviceNo());
+                                row.setDeviceType(IndOrderDevice.TYPE);
                                 row.setGeneration(1L);
                             } else {
                                 if (!req.version().equals(row.getVersion())) {
@@ -155,7 +152,29 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                             raw.set(credential);
                             return view(row);
                         });
-        return new DeviceCredentialVO(result, raw.get());
+        return new DeviceCredentialVO(result, raw.get() != null ? raw.get() : reissue(e, s, actor, result));
+    }
+
+    /**
+     * 重送登记请求：第一次的凭证只留了摘要，还不出来。这一代还没人用它建过会话，就当没送到，换一个新的，代数与版本不变。
+     * 已经用过的回空；设备后来被注销或重新登记过的，这次登记作废，要用新请求键登记。
+     */
+    private String reissue(String e, String s, String actor, DeviceVO original) {
+        return scoped(() -> tx.execute(t -> {
+            var row = deviceRow(e, s, original.deviceNo(), true);
+            if (!"ACTIVE".equals(row.getStatus()) || original.generation() != row.getGeneration()) conflict();
+            if (sessions.selectCount(Wrappers.<FnbGuestSession>lambdaQuery()
+                    .eq(FnbGuestSession::getEntityNo, e)
+                    .eq(FnbGuestSession::getStoreNo, s)
+                    .eq(FnbGuestSession::getDeviceNo, row.getDeviceNo())
+                    .eq(FnbGuestSession::getDeviceGeneration, row.getGeneration())) > 0) return null;
+            String credential = random("fd_");
+            devices.update(null, Wrappers.<IndOrderDevice>lambdaUpdate()
+                    .eq(IndOrderDevice::getId, row.getId())
+                    .set(IndOrderDevice::getCredentialHash, hash(credential))
+                    .set(IndOrderDevice::getUpdatedBy, actor));
+            return credential;
+        }));
     }
 
     @Override
@@ -293,8 +312,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                     if (!e.equals(session.getEntityNo()) || !s.equals(session.getStoreNo())) {
                         forbidden();
                     }
-                    var grant = authorization(e, s, no, true);
-                    if (grant == null || !actor.equals(grant.getIssuedBy())) {
+                    if (session.getPartyKind() == null || !actor.equals(session.getIssuedBy())) {
                         forbidden();
                     }
                     if (!req.version().equals(session.getVersion())) {
@@ -305,12 +323,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                     if (sessions.updateById(session) != 1) {
                         conflict();
                     }
-                    grant.setStatus("REVOKED");
-                    stamp(grant, actor);
-                    if (authorizations.updateById(grant) != 1) {
-                        conflict();
-                    }
-                    return view(session, grant);
+                    return view(session);
                 });
     }
 
@@ -373,7 +386,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
             String s,
             String actor,
             String check,
-            FnbDiningDevice device,
+            IndOrderDevice device,
             String name,
             String scope,
             int lifetime,
@@ -390,22 +403,13 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
         session.setTokenHash(hash(secret));
         session.setExpiresAt(now().plusSeconds(lifetime));
         session.setScope(json.writeValueAsString(List.of(scope)));
+        session.setPartyKind(device == null ? "GUEST" : "DEVICE");
+        session.setDisplayName(name);
+        session.setIssuedBy(actor);
+        session.setDeviceGeneration(device == null ? null : device.getGeneration());
         sessions.insert(session);
-        var grant = new FnbIdentityAuthorization();
-        init(grant, actor);
-        grant.setEntityNo(e);
-        grant.setStoreNo(s);
-        grant.setAuthorizationNo(BizKey.next("FIA"));
-        grant.setSessionNo(session.getSessionNo());
-        grant.setKind(device == null ? "GUEST" : "DEVICE");
-        grant.setDeviceNo(session.getDeviceNo());
-        grant.setDeviceGeneration(device == null ? 0L : device.getGeneration());
-        grant.setDisplayName(name);
-        grant.setIssuedBy(actor);
-        grant.setStatus("ACTIVE");
-        authorizations.insert(grant);
         raw.set(secret);
-        return view(session, grant);
+        return view(session);
     }
 
     private PartyVO liveParty(FnbGuestSession session) {
@@ -415,19 +419,13 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
             forbidden();
         }
         var scope = scopes(session);
-        var grant =
-                authorization(
-                        session.getEntityNo(), session.getStoreNo(), session.getSessionNo(), true);
         if (scope.contains("CART_DEVICE")) {
             if (session.getBuyerNo() != null
                     || session.getCheckNo() != null
                     || session.getTableNo() != null) {
                 forbidden();
             }
-            if (grant == null
-                    || !"ACTIVE".equals(grant.getStatus())
-                    || !"DEVICE".equals(grant.getKind())
-                    || !Objects.equals(session.getDeviceNo(), grant.getDeviceNo())) {
+            if (!"DEVICE".equals(session.getPartyKind())) {
                 forbidden();
             }
             var device =
@@ -437,35 +435,32 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                             session.getDeviceNo(),
                             true);
             if (!"ACTIVE".equals(device.getStatus())
-                    || !Objects.equals(device.getGeneration(), grant.getDeviceGeneration())) {
+                    || !Objects.equals(device.getGeneration(), session.getDeviceGeneration())) {
                 forbidden();
             }
-        } else if (scope.contains("STAFF_PARTY")
-                && (grant == null
-                        || !"ACTIVE".equals(grant.getStatus())
-                        || !"GUEST".equals(grant.getKind()))) {
+        } else if (scope.contains("STAFF_PARTY") && !"GUEST".equals(session.getPartyKind())) {
             forbidden();
         }
-        return view(session, grant);
+        return view(session);
     }
 
-    private PartyVO view(FnbGuestSession session, FnbIdentityAuthorization grant) {
+    private PartyVO view(FnbGuestSession session) {
         return new PartyVO(
-                grant == null ? "GUEST" : grant.getKind(),
+                session.getPartyKind() == null ? "GUEST" : session.getPartyKind(),
                 session.getEntityNo(),
                 session.getStoreNo(),
                 session.getSessionNo(),
                 session.getDeviceNo(),
-                grant == null ? null : grant.getDisplayName(),
+                session.getDisplayName(),
                 session.getExpiresAt().toInstant(ZoneOffset.UTC),
                 scopes(session),
                 session.getCheckNo(),
                 session.getBuyerNo(),
-                grant == null ? 0 : grant.getDeviceGeneration(),
+                session.getDeviceGeneration() == null ? 0 : session.getDeviceGeneration(),
                 session.getVersion());
     }
 
-    private DeviceVO view(FnbDiningDevice device) {
+    private DeviceVO view(IndOrderDevice device) {
         return new DeviceVO(
                 device.getEntityNo(),
                 device.getStoreNo(),
@@ -491,13 +486,14 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
         return List.copyOf(scope);
     }
 
-    private FnbDiningDevice deviceRow(String e, String s, String no, boolean lock) {
+    private IndOrderDevice deviceRow(String e, String s, String no, boolean lock) {
         var row =
                 devices.selectOne(
-                        Wrappers.<FnbDiningDevice>lambdaQuery()
-                                .eq(FnbDiningDevice::getEntityNo, e)
-                                .eq(FnbDiningDevice::getStoreNo, s)
-                                .eq(FnbDiningDevice::getDeviceNo, no)
+                        Wrappers.<IndOrderDevice>lambdaQuery()
+                                .eq(IndOrderDevice::getEntityNo, e)
+                                .eq(IndOrderDevice::getStoreNo, s)
+                                .eq(IndOrderDevice::getDeviceNo, no)
+                                .eq(IndOrderDevice::getDeviceType, IndOrderDevice.TYPE)
                                 .last(lock ? "FOR UPDATE" : ""));
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
@@ -517,15 +513,6 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
         return row;
     }
 
-    private FnbIdentityAuthorization authorization(String e, String s, String no, boolean lock) {
-        return authorizations.selectOne(
-                Wrappers.<FnbIdentityAuthorization>lambdaQuery()
-                        .eq(FnbIdentityAuthorization::getEntityNo, e)
-                        .eq(FnbIdentityAuthorization::getStoreNo, s)
-                        .eq(FnbIdentityAuthorization::getSessionNo, no)
-                        .last(lock ? "FOR UPDATE" : ""));
-    }
-
     private <T> T command(
             String e,
             String s,
@@ -543,25 +530,13 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                     try {
                         return tx.execute(
                                 t -> {
-                                    var old =
-                                            operations.selectOne(
-                                                    Wrappers.<FnbIdentityOperation>lambdaQuery()
-                                                            .eq(
-                                                                    FnbIdentityOperation
-                                                                            ::getEntityNo,
-                                                                    e)
-                                                            .eq(FnbIdentityOperation::getStoreNo, s)
-                                                            .eq(
-                                                                    FnbIdentityOperation
-                                                                            ::getActorNo,
-                                                                    actor)
-                                                            .eq(
-                                                                    FnbIdentityOperation::getAction,
-                                                                    action)
-                                                            .eq(
-                                                                    FnbIdentityOperation
-                                                                            ::getRequestKeyHash,
-                                                                    keyHash));
+                                    var old = operations.selectOne(Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                            .eq(FnbOperationReceipt::getEntityNo, e)
+                                            .eq(FnbOperationReceipt::getStoreNo, s)
+                                            .eq(FnbOperationReceipt::getObjectType, "IDENTITY")
+                                            .eq(FnbOperationReceipt::getObjectNo, actor)
+                                            .eq(FnbOperationReceipt::getAction, action)
+                                            .eq(FnbOperationReceipt::getRequestNo, keyHash));
                                     if (old != null) {
                                         if (!requestHash.equals(old.getRequestHash())
                                                 || old.getResultJson() == null) {
@@ -569,14 +544,16 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                                         }
                                         return json.readValue(old.getResultJson(), type);
                                     }
-                                    var operation = new FnbIdentityOperation();
+                                    var operation = new FnbOperationReceipt();
                                     init(operation, actor);
                                     operation.setEntityNo(e);
                                     operation.setStoreNo(s);
                                     operation.setOperationNo(BizKey.next("FIO"));
-                                    operation.setActorNo(actor);
+                                    operation.setObjectType("IDENTITY");
+                                    operation.setObjectNo(actor);
+                                    operation.setOperatorNo(actor);
                                     operation.setAction(action);
-                                    operation.setRequestKeyHash(keyHash);
+                                    operation.setRequestNo(keyHash);
                                     operation.setRequestHash(requestHash);
                                     operations.insert(operation);
                                     T result = work.get();

@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.service.impl;
 
+import java.util.stream.Collectors;
+import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
+import ai.neargo.shop.food.entity.FnbTableToken;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import ai.neargo.shop.common.BizException;
@@ -21,17 +24,27 @@ import ai.neargo.shop.food.dto.SetStatusTableAreaReq;
 import ai.neargo.shop.food.dto.SetStatusTableReq;
 import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
+import ai.neargo.shop.food.dto.TableCommands;
+import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableArea;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.food.service.support.PrepayTableTransfer;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations.PrepayTransfer;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
+import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -41,6 +54,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -60,20 +74,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Conditional(PersistenceEnabled.class)
 public class TableServiceImpl implements TableService {
     private final TableAreaMapper areas;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final RequestIdempotencyPort idempotency;
     private final TransactionTemplate transaction;
     private final TransactionTemplate tableTransaction;
     private final TableMapper tables;
     private final ReservationTableMapper reservationTables;
 
-    public TableServiceImpl(TableAreaMapper areas, TableMapper tables, ActionLogMapper actions,
+    public TableServiceImpl(TableAreaMapper areas, TableMapper tables, OperationReceiptMapper actions,
             RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
         this(areas, tables, actions, idempotency, manager, null);
     }
     @Autowired
-    public TableServiceImpl(TableAreaMapper areas, TableMapper tables, ActionLogMapper actions,
+    public TableServiceImpl(TableAreaMapper areas, TableMapper tables, OperationReceiptMapper actions,
             RequestIdempotencyPort idempotency, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             ReservationTableMapper reservationTables) {
         this.reservationTables = reservationTables;
@@ -206,10 +220,10 @@ public class TableServiceImpl implements TableService {
     }
 
     private void changed(FnbTableArea row, String actor, String action, String reason, TableAreaVO before, String key) {
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(row.getEntityNo());
         audit.setStoreNo(row.getStoreNo());
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("TABLE_AREA");
         audit.setObjectNo(row.getAreaNo());
         audit.setAction(action);
@@ -217,8 +231,8 @@ public class TableServiceImpl implements TableService {
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope(action, row.getEntityNo(), row.getStoreNo()), key));
         audit.setReason(reason);
-        audit.setBeforeRef(before == null ? null : snapshot(before));
-        audit.setAfterRef(snapshot(view(row)));
+        audit.setRequestHash(before == null ? null : snapshot(before));
+        audit.setResultHash(snapshot(view(row)));
         actions.insert(audit);
     }
 
@@ -282,8 +296,29 @@ public class TableServiceImpl implements TableService {
             filter.and(w -> w.apply("(code LIKE {0} ESCAPE '!' OR name LIKE {0} ESCAPE '!')", pattern));
         }
         var result = tables.selectPage(new Page<FnbTable>(page, size), filter);
-        return PageData.of(result.getRecords().stream().map(TableServiceImpl::tableView).toList(),
-                result.getTotal(), page, size);
+        var views = result.getRecords().stream().map(TableServiceImpl::tableView).toList();
+        if (tableTokens != null && !views.isEmpty()) {
+            var coded = codedTables(entityNo, views.stream().map(TableVO::tableNo).toList());
+            views = views.stream().map(t -> t.withTableCode(coded.contains(t.tableNo()))).toList();
+        }
+        return PageData.of(views, result.getTotal(), page, size);
+    }
+
+    private TableTokenMapper tableTokens;
+
+    /** 列表标出哪些桌有生效的桌码；没装时不给这一项。 */
+    @Autowired(required = false)
+    public void setTableTokens(TableTokenMapper tableTokens) {
+        this.tableTokens = tableTokens;
+    }
+
+    /** 当页一次查完，走每桌唯一有效令牌的索引；生效的判据与客人扫码时一致。 */
+    private Set<String> codedTables(String entityNo, List<String> tableNos) {
+        return tableTokens.selectList(Wrappers.<FnbTableToken>lambdaQuery().select(FnbTableToken::getTableNo)
+                        .eq(FnbTableToken::getEntityNo, entityNo).in(FnbTableToken::getTableNo, tableNos)
+                        .eq(FnbTableToken::getActiveSlot, 1).isNull(FnbTableToken::getRevokedAt)
+                        .gt(FnbTableToken::getExpiresAt, LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC)))
+                .stream().map(FnbTableToken::getTableNo).collect(Collectors.toSet());
     }
 
     @Override
@@ -383,6 +418,133 @@ public class TableServiceImpl implements TableService {
         });
     }
 
+    private TableOccupancyMapper occupancies;
+
+    /** 占用历史只读；写入口在 TableOccupancyOperations。 */
+    @Autowired(required = false)
+    public void setOccupancies(TableOccupancyMapper occupancies) {
+        this.occupancies = occupancies;
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly=true)
+    public PageData<TableOccupancyVO> listOccupancies(String entityNo, String storeNo,
+            TableCommands.OccupancyList query) {
+        scope(entityNo, storeNo);
+        int page = query.page() == null ? 1 : query.page();
+        int size = query.size() == null ? 20 : query.size();
+        if (page < 1 || size < 1 || size > 100
+                || query.from() != null && query.to() != null && !query.from().isBefore(query.to())) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        List<String> numbers;
+        if (query.tableNo() != null) {
+            identifier(query.tableNo());
+            numbers = List.of(findTable(entityNo, storeNo, query.tableNo(), false).getTableNo());
+        } else {
+            numbers = tables.selectList(tableFilter(entityNo, storeNo)).stream().map(FnbTable::getTableNo).toList();
+        }
+        if (numbers.isEmpty()) return PageData.of(List.of(), 0, page, size);
+        var filter = Wrappers.<FnbTableOccupancy>lambdaQuery()
+                .eq(FnbTableOccupancy::getEntityNo, entityNo)
+                .in(FnbTableOccupancy::getTableNo, numbers)
+                .lt(query.to() != null, FnbTableOccupancy::getStartedAt, utc(query.to()))
+                .and(query.from() != null, w -> w.isNull(FnbTableOccupancy::getEndedAt)
+                        .or().gt(FnbTableOccupancy::getEndedAt, utc(query.from())))
+                .orderByDesc(FnbTableOccupancy::getStartedAt).orderByDesc(FnbTableOccupancy::getId);
+        var result = occupancies.selectPage(new Page<FnbTableOccupancy>(page, size), filter);
+        var ops = occupancyOperations.get();
+        var moves = ops == null ? List.<PrepayTransfer>of() : ops.transfersOf(entityNo,
+                result.getRecords().stream().map(FnbTableOccupancy::getOccupancyNo).toList());
+        return PageData.of(result.getRecords().stream().map(row -> new TableOccupancyVO(row.getTableNo(),
+                        row.getSourceKind(), row.getSourceNo() == null ? row.getCheckNo() : row.getSourceNo(),
+                        row.getSeats(), instant(row.getStartedAt()), instant(row.getEndedAt()), row.getEndReason(),
+                        moves.stream().filter(m -> row.getOccupancyNo().equals(m.toOccupancyNo())).findFirst()
+                                .map(m -> move(m, m.fromTableNo())).orElse(null),
+                        moves.stream().filter(m -> row.getOccupancyNo().equals(m.fromOccupancyNo())).findFirst()
+                                .map(m -> move(m, m.toTableNo())).orElse(null)))
+                .toList(), result.getTotal(), page, size);
+    }
+
+    private static TableOccupancyVO.Move move(PrepayTransfer transfer, String otherTable) {
+        return new TableOccupancyVO.Move(transfer.operationNo(), otherTable, instant(transfer.movedAt()),
+                transfer.operatorNo());
+    }
+
+    private static LocalDateTime utc(Instant at) {
+        return at == null ? null : LocalDateTime.ofInstant(at, ZoneOffset.UTC);
+    }
+
+    private static Instant instant(LocalDateTime at) {
+        return at == null ? null : at.toInstant(ZoneOffset.UTC);
+    }
+
+    @Override
+    public TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
+            long version, String key) {
+        identifier(tableNo);
+        version(version);
+        String hash = FoodCommandFingerprint.hash("clean-table:v1", tableNo, Long.toString(version));
+        var cleaned = new AtomicBoolean();
+        var result = tableWrite("CLEAN_TABLE", entityNo, currentStoreNo, actorNo, key, hash, TableResultVO.class,
+                () -> {
+            var row = lockedTable(entityNo, currentStoreNo, tableNo, null, false, version);
+            var before = tableView(row);
+            if (tables.liveOccupancies(entityNo, tableNo) > 0) {
+                // 先付客人提早离开：占用在这里结束；有预点单占着的回冲突
+                var ops = FnbTable.TO_CLEAN.equals(row.getTurnoverState()) ? null : occupancyOperations.get();
+                if (ops == null) throw BizException.of(ErrorCode.CONFLICT);
+                ops.endPrepayEarly(row, actorNo);
+            } else if (!FnbTable.TO_CLEAN.equals(row.getTurnoverState())) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            } else if (occupancyOperations.get() != null) {
+                occupancyOperations.get().requireSettled(row);
+            }
+            row.setTurnoverState("IDLE");
+            updateTable(row);
+            tableChanged(row, actorNo, "CLEAN_TABLE", null, before, key);
+            cleaned.set(true);
+            return new TableResultVO(tableView(row));
+        });
+        // 重放只回原结果：这时桌上可能已经是下一桌客人的车
+        var carts = cleaned.get() ? prepayCarts.get() : null;
+        if (carts != null) carts.closeOpen(entityNo, currentStoreNo, tableNo, actorNo);
+        return result;
+    }
+
+    @Override
+    public OperationResultVO transferPrepay(String entityNo, String currentStoreNo, String actorNo,
+            TableCommands.PrepayTransfer req, String key) {
+        scope(entityNo, currentStoreNo);
+        var transfer = prepayTransfer.get();
+        if (transfer == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        return transfer.transfer(entityNo, currentStoreNo, actorNo, req, key);
+    }
+
+    private Supplier<PrepayTableTransfer> prepayTransfer = () -> null;
+
+    /** 先付换桌要动会话、购物车、批次，不在本类里做。 */
+    @Autowired(required = false)
+    public void setPrepayTransfer(ObjectProvider<PrepayTableTransfer> transfer) {
+        this.prepayTransfer = transfer::getIfAvailable;
+    }
+
+    private Supplier<TableOccupancyOperations> occupancyOperations = () -> null;
+
+    /** 清台时结束先付占用用；没装时有人占着的桌都清不了。 */
+    @Autowired(required = false)
+    public void setOccupancyOperations(ObjectProvider<TableOccupancyOperations> operations) {
+        this.occupancyOperations = operations::getIfAvailable;
+    }
+
+    private Supplier<PrepayTableCarts> prepayCarts = () -> null;
+
+    /** 上一桌客人留下的先付车，清台时一起关掉；购物车没装时跳过。 */
+    @Autowired(required = false)
+    public void setPrepayCarts(ObjectProvider<PrepayTableCarts> carts) {
+        this.prepayCarts = carts::getIfAvailable;
+    }
+
     @Override
     public OperationResultVO archiveTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             ArchiveTableReq req, String key) {
@@ -468,10 +630,10 @@ public class TableServiceImpl implements TableService {
 
     private String tableChanged(FnbTable row, String actor, String action, String reason, TableVO before, String key) {
         var after = tableView(row);
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(row.getEntityNo());
         audit.setStoreNo(row.getStoreNo());
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("TABLE");
         audit.setObjectNo(row.getTableNo());
         audit.setAction(action);
@@ -479,10 +641,10 @@ public class TableServiceImpl implements TableService {
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope(action, row.getEntityNo(), row.getStoreNo()), key));
         audit.setReason(reason);
-        audit.setBeforeRef(before == null ? null : tableSnapshot(before));
-        audit.setAfterRef(tableSnapshot(after));
+        audit.setRequestHash(before == null ? null : tableSnapshot(before));
+        audit.setResultHash(tableSnapshot(after));
         actions.insert(audit);
-        return audit.getActionNo();
+        return audit.getOperationNo();
     }
 
     private static String tableSnapshot(TableVO row) {

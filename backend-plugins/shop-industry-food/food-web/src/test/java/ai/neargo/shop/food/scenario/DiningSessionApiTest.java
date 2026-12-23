@@ -56,13 +56,14 @@ class DiningSessionApiTest {
             mvc.perform(post("/biz/x/food/table-token/rotate").header("Authorization",auth)
                     .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"tableNo\":\"T1\",\"version\":0,\"expiresAt\":\"2026-12-01T00:00:00Z\"}"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.token").value("only-response"));
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.token").value("only-response"))
+                    .andExpect(jsonPath("$.data.url").doesNotExist());
             mvc.perform(post("/biz/x/food/table-token/revoke").header("Authorization",auth)
                     .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"tableNo\":\"T1\",\"version\":0,\"reason\":\"撤销\"}"))
                     .andExpect(jsonPath("$.data.operation.status").value("SUCCEEDED"));
-            // 确认入桌要核销权限：这个夹具里的账号只有门店权限，所以这里只验路由在、权限在拦
-            mvc.perform(post("/biz/x/food/session/authorize").header("Authorization",auth)
+            // 确认入桌要核销权限：没有它的店员被拦
+            mvc.perform(post("/biz/x/food/session/authorize").header("Authorization",token(c,"cashier"))
                     .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"checkNo\":\"C1\",\"sessionNo\":\"S1\",\"version\":2}"))
                     .andExpect(jsonPath("$.code").value(70006));
@@ -76,13 +77,21 @@ class DiningSessionApiTest {
                     .andExpect(jsonPath("$.code").value(10403));
         });
     }
+    @Test void rotatedCodeComesWithThePrintableAddressWhenConfigured() {
+        runner.withPropertyValues("shop.food.h5.table-url=https://h5.example/table").run(c -> mvc(c)
+                .perform(post("/biz/x/food/table-token/rotate").header("Authorization",token(c,"staff"))
+                        .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tableNo\":\"T1\",\"version\":0,\"expiresAt\":\"2026-12-01T00:00:00Z\"}"))
+                .andExpect(jsonPath("$.data.url").value("https://h5.example/table#only-response")));
+    }
     @Test void anonymousBootstrapResolvesTokenBeforeDirectoryAndCannotForgeOwner() {
         runner.run(c -> {
             var mvc=mvc(c);
             mvc.perform(post("/mp/x/food/session/start").header("Idempotency-Key","original")
                     .contentType(MediaType.APPLICATION_JSON).content("{\"tableToken\":\"valid\"}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.sessionNo").value("S1"))
-                    .andExpect(jsonPath("$.data.accessToken").value("short"));
+                    .andExpect(jsonPath("$.data.accessToken").value("short"))
+                    .andExpect(jsonPath("$.data.storeName").value("A"));
             assertThat(c.getBean(Calls.class).starts.get()).isOne();
             mvc.perform(post("/mp/x/food/session/start").header("Idempotency-Key","original")
                     .contentType(MediaType.APPLICATION_JSON).content("{\"tableToken\":\"foreign\"}"))

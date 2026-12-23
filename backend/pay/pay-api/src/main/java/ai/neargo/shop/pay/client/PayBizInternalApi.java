@@ -165,6 +165,41 @@ public interface PayBizInternalApi {
     PortResult<DailyStatement> statement(@PathVariable("storeNo") String storeNo, @RequestParam("operatorNo") String operatorNo,
                                          @RequestParam(value = "day", required = false) String day);
 
+    // ---- 资金页，字段见 PayBizFunds；日期 yyyy-MM-dd，不传 = 本月 1 日到今天，结束减开始最多 93 天 ----
+
+    @GetExchange(PREFIX + "/funds/overview")
+    PortResult<PayBizFunds.Overview> fundsOverview(@PathVariable("storeNo") String storeNo, @RequestParam("operatorNo") String operatorNo,
+            @RequestParam(value = "from", required = false) String from,
+            @RequestParam(value = "to", required = false) String to);
+
+    /** {@code month}（yyyy-MM）和 {@code from / to} 不能同时传 */
+    @GetExchange(PREFIX + "/funds/daily")
+    PortResult<PayBizFunds.Daily> fundsDaily(@PathVariable("storeNo") String storeNo, @RequestParam("operatorNo") String operatorNo,
+            @RequestParam(value = "month", required = false) String month,
+            @RequestParam(value = "from", required = false) String from,
+            @RequestParam(value = "to", required = false) String to);
+
+    /** 日期按预计到账日，不传 = 不限 */
+    @GetExchange(PREFIX + "/funds/payouts")
+    PortResult<PayBizFunds.PayoutPage> fundsPayouts(@PathVariable("storeNo") String storeNo, @RequestParam("operatorNo") String operatorNo,
+            @RequestParam(value = "status", required = false) List<String> status,
+            @RequestParam(value = "channel", required = false) String channel,
+            @RequestParam(value = "from", required = false) String from,
+            @RequestParam(value = "to", required = false) String to,
+            @RequestParam(value = "cursor", required = false) String cursor,
+            @RequestParam(value = "size", required = false) Integer size);
+
+    @GetExchange(PREFIX + "/funds/reconcile")
+    PortResult<PayBizFunds.Reconcile> fundsReconcile(@PathVariable("storeNo") String storeNo, @RequestParam("operatorNo") String operatorNo,
+            @RequestParam(value = "from", required = false) String from,
+            @RequestParam(value = "to", required = false) String to);
+
+    @GetExchange(PREFIX + "/funds/rates")
+    PortResult<PayBizFunds.Rates> fundsRates(@PathVariable("storeNo") String storeNo, @RequestParam("operatorNo") String operatorNo);
+
+    @GetExchange(PREFIX + "/funds/accounts")
+    PortResult<PayBizFunds.Accounts> fundsAccounts(@PathVariable("storeNo") String storeNo, @RequestParam("operatorNo") String operatorNo);
+
     @PostExchange(PREFIX + "/payment-orders/search")
     PortResult<PaymentPage> paymentOrders(@PathVariable("storeNo") String storeNo, @RequestBody PaymentSearchReq req);
 

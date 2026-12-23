@@ -3,10 +3,9 @@ package ai.neargo.shop.food.scenario;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.dto.ProductionContracts.ListQuery;
 import ai.neargo.shop.food.entity.FnbKitchenTask;
+import ai.neargo.shop.food.entity.FnbKitchenTicket;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
-import ai.neargo.shop.food.entity.FnbProductionConsumption;
-import ai.neargo.shop.food.entity.FnbProductionConsumptionLine;
 import ai.neargo.shop.food.entity.FnbKitchenEvent;
 import ai.neargo.shop.food.mapper.FoodMappers;
 import ai.neargo.shop.food.service.impl.ProductionConsumptionServiceImpl;
@@ -40,22 +39,17 @@ class ProductionConsumptionListMapperTest extends FoodWriteGuardFixture {
     @Test void actualSqlPagesScopeAndExclusiveDatesWithRealTotalAndUnknownFacts() {
         runner().withUserConfiguration(Mappers.class).run(c -> {
             var sql=prepare(c).sql(); tables(sql);
-            head(sql,"C1","MAIN","E","S","2026-10-20",0);
-            head(sql,"C2","MAIN","E","S","2026-10-21",0);
-            head(sql,"C3","MAIN","E","S","2026-10-22",0);
-            head(sql,"BEFORE","MAIN","E","S","2026-10-19",0);
-            head(sql,"TO","MAIN","E","S","2026-10-23",0);
-            head(sql,"FOREIGN_TENANT","OTHER","E","S","2026-10-21",0);
-            head(sql,"FOREIGN_ENTITY","MAIN","OTHER","S","2026-10-21",0);
-            head(sql,"FOREIGN_STORE","MAIN","E","OTHER","2026-10-21",0);
-            head(sql,"DELETED","MAIN","E","S","2026-10-21",1);
-            // The same consumption business key elsewhere must not leak projected lines into records.
-            material(sql,"C2","OTHER","E","FOREIGN",0,2);
-            material(sql,"C2","MAIN","OTHER","FOREIGN",0,3);
-            material(sql,"C2","MAIN","E","DELETED",1,4);
+            for(var row:List.of(List.of("C1","2026-10-20"),List.of("C2","2026-10-21"),List.of("C3","2026-10-22"),
+                    List.of("BEFORE","2026-10-19"),List.of("TO","2026-10-23"),List.of("FOREIGN_STORE","2026-10-21"),
+                    List.of("DELETED","2026-10-21"),List.of("UNMARKED","2026-10-21"))) {
+                source(sql,row.get(0),row.get(0).equals("FOREIGN_STORE")?"OTHER":"S",row.get(1),"SKU");
+                if(!row.get(0).equals("UNMARKED")) mark(sql,row.get(0),row.get(0).equals("FOREIGN_STORE")?"OTHER":"S","BLOCKED","MATERIAL");
+            }
+            sql.update("UPDATE fnb_operation_receipt SET deleted=1 WHERE object_no='EV-DELETED'");
+            // 别的动作、别的对象的回执同表不同类，不能混进来。
+            sql.update("UPDATE fnb_operation_receipt SET object_type='QUEUE' WHERE object_no='EV-BEFORE'");
             var inventory=mock(InventoryProductionPort.class);
-            var stores=stores();
-            var service=service(c,stores,inventory);
+            var service=service(c,stores(),inventory);
             var result=service.list("E","S","actor",query(2,1,null,null,null));
             assertThat(result.total()).isEqualTo(3); assertThat(result.page()).isEqualTo(2); assertThat(result.size()).isEqualTo(1);
             assertThat(result.records()).extracting(v -> v.consumptionNo()).containsExactly("C2");
@@ -63,42 +57,29 @@ class ProductionConsumptionListMapperTest extends FoodWriteGuardFixture {
             assertThat(row.quantityEvidence()).isEqualTo("THEORETICAL_ONLY");
             assertThat(row.totalCostMinor()).isNull(); assertThat(row.costCurrency()).isNull();
             assertThat(row.lines()).hasSize(1);
+            assertThat(row.lines().getFirst().itemRef()).isEqualTo("MATERIAL");
+            assertThat(row.lines().getFirst().theoryQty()).isEqualByComparingTo("3");
             assertThat(row.lines().getFirst().inventoryIssuedQty()).isNull();
-            assertThat(row.lines().getFirst().costMinor()).isNull();
             assertThat(service.list("E","S","actor",query(9,1,null,null,null)).records()).isEmpty();
             assertThat(service.list("E","S","actor",query(9,1,null,null,null)).total()).isEqualTo(3);
             verifyNoInteractions(inventory);
-            assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_production_consumption WHERE status='BLOCKED'",Long.class))
-                    .isEqualTo(9);
         });
     }
 
-    @Test void actualExistsFiltersFollowOriginalSkuAndPersistedMaterialWithoutDuplicateOrCrossScopeMatches() {
+    @Test void filtersFollowSkuMaterialAndStatusOfTheMark() {
         runner().withUserConfiguration(Mappers.class).run(c -> {
             var sql=prepare(c).sql(); tables(sql);
-            for(String no:List.of("C1","C2","C3","CROSS","DELETED_EVENT","DELETED_TASK","DELETED_LINE","DELETED_BATCH","BAD_STORE","BAD_TENANT")) {
-                head(sql,no,"MAIN","E","S","2026-10-21",0);
-                source(sql,no,no.equals("BAD_TENANT")?"OTHER":"MAIN","E",
-                        no.equals("BAD_STORE")?"OTHER":"S",no.equals("C3")?"SKU_B":"SKU_A");
-            }
-            material(sql,"C1","MAIN","E","MAT",0,2); // Two matching materials still yield one head.
-            sql.update("UPDATE fnb_kitchen_event SET entity_no='OTHER' WHERE event_no='EV-CROSS'");
-            sql.update("UPDATE fnb_kitchen_event SET deleted=1 WHERE event_no='EV-DELETED_EVENT'");
-            sql.update("UPDATE fnb_kitchen_task SET deleted=1 WHERE task_no='T-DELETED_TASK'");
-            sql.update("UPDATE fnb_order_line SET deleted=1 WHERE food_line_no='L-DELETED_LINE'");
-            sql.update("UPDATE fnb_order_batch SET deleted=1 WHERE batch_no='B-DELETED_BATCH'");
-            material(sql,"C2","OTHER","E","BORROWED",0,2);
-            material(sql,"C2","MAIN","E","BORROWED",1,3);
+            for(String no:List.of("C1","C2","C3")) source(sql,no,"S","2026-10-21","SKU");
+            sql.update("UPDATE fnb_order_line SET sku_no='SKU_B' WHERE food_line_no='L-C3'");
+            mark(sql,"C1","S","UNKNOWN","MATERIAL"); mark(sql,"C2","S","CONFIRMED","MATERIAL"); mark(sql,"C3","S","UNKNOWN","CONFIRMED");
             var inventory=mock(InventoryProductionPort.class); var service=service(c,stores(),inventory);
-            var result=service.list("E","S","actor",query(1,1,"SKU_A","MAT","BLOCKED"));
-            assertThat(result.total()).isEqualTo(2); assertThat(result.records()).hasSize(1);
-            assertThat(result.records().getFirst().consumptionNo()).isEqualTo("C2");
-            assertThat(service.list("E","S","actor",query(2,1,"SKU_A","MAT","BLOCKED")).records())
+            assertThat(service.list("E","S","actor",query(1,20,"SKU",null,null)).records())
+                    .extracting(v -> v.consumptionNo()).containsExactly("C2","C1");
+            assertThat(service.list("E","S","actor",query(1,20,"SKU","MATERIAL","UNKNOWN")).records())
                     .extracting(v -> v.consumptionNo()).containsExactly("C1");
-            assertThat(service.list("E","S","actor",query(1,20,"SKU_A","BORROWED",null)).total()).isZero();
-            assertThat(service.list("E","S","actor",query(1,20,"SKU_A",null,"CONFIRMED")).total()).isZero();
-            assertThat(service.list("E","S","actor",query(1,20,"SKU_B",null,null)).records())
-                    .extracting(v -> v.consumptionNo()).containsExactly("C3");
+            // 料号恰好叫 CONFIRMED，不能被当成状态。
+            assertThat(service.list("E","S","actor",query(1,20,"SKU_B",null,"CONFIRMED")).total()).isZero();
+            assertThat(service.list("E","S","actor",query(1,20,null,"MATER",null)).total()).isZero();
             verifyNoInteractions(inventory);
         });
     }
@@ -129,18 +110,16 @@ class ProductionConsumptionListMapperTest extends FoodWriteGuardFixture {
     }
     private ProductionConsumptionServiceImpl service(org.springframework.context.ApplicationContext c,
             StoreCardQueryPort stores,InventoryProductionPort inventory) {
-        return new ProductionConsumptionServiceImpl(c.getBean(FoodMappers.ProductionConsumptionMapper.class),
-                c.getBean(FoodMappers.ProductionConsumptionLineMapper.class),mock(FoodMappers.OrderBatchMapper.class),
-                // 按商品筛选拆库后由交易库取点菜行、行业库取事件号，这两个用真实 Mapper。
-                c.getBean(FoodMappers.OrderLineMapper.class),mock(FoodMappers.KitchenTicketMapper.class),
-                mock(FoodMappers.KitchenTaskMapper.class),c.getBean(FoodMappers.KitchenEventMapper.class),
-                mock(FoodMappers.ConfigRevisionMapper.class),stores,inventory,c.getBean(ObjectMapper.class),
-                c.getBean(PlatformTransactionManager.class));
+        return new ProductionConsumptionServiceImpl(c.getBean(FoodMappers.OperationReceiptMapper.class),
+                c.getBean(FoodMappers.OrderBatchMapper.class),c.getBean(FoodMappers.OrderLineMapper.class),
+                c.getBean(FoodMappers.KitchenTicketMapper.class),c.getBean(FoodMappers.KitchenTaskMapper.class),
+                c.getBean(FoodMappers.KitchenEventMapper.class),mock(FoodMappers.ConfigRevisionMapper.class),
+                stores,inventory,c.getBean(ObjectMapper.class),c.getBean(PlatformTransactionManager.class));
     }
     private void tables(JdbcTemplate sql) {
-        create(sql,FnbProductionConsumption.class,"fnb_production_consumption");
-        create(sql,FnbProductionConsumptionLine.class,"fnb_production_consumption_line");
+        ReceiptTable.create(sql);
         create(sql,FnbKitchenEvent.class,"fnb_kitchen_event"); create(sql,FnbKitchenTask.class,"fnb_kitchen_task");
+        create(sql,FnbKitchenTicket.class,"fnb_kitchen_ticket");
         create(sql,FnbOrderLine.class,"fnb_order_line"); create(sql,FnbOrderBatch.class,"fnb_order_batch");
     }
     // Only real entity column shapes are derived; production predicates/pagination are never duplicated in a test query.
@@ -154,37 +133,43 @@ class ProductionConsumptionListMapperTest extends FoodWriteGuardFixture {
             Class<?> value=field.getType();
             String data=name.equals("id")?"BIGINT AUTO_INCREMENT PRIMARY KEY":value==LocalDateTime.class?"TIMESTAMP":
                     value==LocalDate.class?"DATE":value==BigDecimal.class?"DECIMAL(24,6)":
-                    value==Long.class||value==Integer.class?"BIGINT":"VARCHAR(255)";
+                    value==Long.class||value==Integer.class?"BIGINT":
+                    name.equals("frozen_request")?"MEDIUMTEXT":"VARCHAR(255)";
             columns.add(name+" "+data);
         }
         sql.execute("CREATE TABLE "+table+" ("+String.join(",",columns)+")");
     }
-    private void head(JdbcTemplate sql,String no,String tenant,String entity,String store,String date,int deleted) {
-        sql.update("INSERT INTO fnb_production_consumption(tenant_no,entity_no,store_no,consumption_no,source_event_no,"
-                + "purpose,status,request_hash,business_date,occurred_at,version,deleted) "
-                + "VALUES(?,?,?,?,?,?,'BLOCKED','hash',?,?,0,?)",tenant,entity,store,no,"EV-"+no,"PRODUCTION",
-                LocalDate.parse(date),LocalDate.parse(date).atTime(12,0),deleted);
-        material(sql,no,tenant,entity,"MAT",0,1);
+    private final String frozen=new ProductionFixture().batch.getFrozenRequest();
+    private void mark(JdbcTemplate sql,String no,String store,String status,String item) {
+        sql.update("INSERT INTO fnb_operation_receipt(entity_no,store_no,operation_no,object_type,object_no,action,request_no,"
+                + "request_hash,result_json,operator_no) VALUES('E',?,?,'PRODUCTION',?,'CONSUME',?,'h',?,'A')",
+                store,no,"EV-"+no,"EV-"+no,"{\"status\":\""+status+"\",\"items\":[\""+item+"\"]}");
     }
-    private void material(JdbcTemplate sql,String no,String tenant,String entity,String item,int deleted,int line) {
-        sql.update("INSERT INTO fnb_production_consumption_line(tenant_no,entity_no,consumption_no,line_no,component_path,"
-                + "item_ref,theory_qty,unit,recipe_revision_no,status,version,deleted) VALUES(?,?,?,?,'original',?,2,'UNIT','REV','PENDING',0,?)",
-                tenant,entity,no,line,item,deleted);
-    }
-    private void source(JdbcTemplate sql,String no,String tenant,String entity,String store,String sku) {
-        sql.update("INSERT INTO fnb_order_batch(tenant_no,entity_no,store_no,batch_no,version,deleted) VALUES(?,?,?,?,0,0)",tenant,entity,store,"B-"+no);
-        sql.update("INSERT INTO fnb_order_line(tenant_no,entity_no,batch_no,food_line_no,sku_no,version,deleted) VALUES(?,?,?,?,?,0,0)",tenant,entity,"B-"+no,"L-"+no,sku);
-        sql.update("INSERT INTO fnb_kitchen_task(tenant_no,entity_no,task_no,food_line_no,version,deleted) VALUES(?,?,?,?,0,0)",tenant,entity,"T-"+no,"L-"+no);
-        sql.update("INSERT INTO fnb_kitchen_event(tenant_no,entity_no,event_no,task_no,version,deleted) VALUES(?,?,?,?,0,0)",tenant,entity,"EV-"+no,"T-"+no);
+    private void source(JdbcTemplate sql,String no,String store,String date,String sku) {
+        sql.update("INSERT INTO fnb_order_batch(tenant_no,entity_no,store_no,batch_no,status,business_date,frozen_request,version,deleted)"
+                + " VALUES('MAIN','E',?,?,'ACCEPTED',?,?,0,0)",store,"B-"+no,LocalDate.parse(date),
+                store.equals("S")?frozen:"{}");
+        sql.update("INSERT INTO fnb_order_line(tenant_no,entity_no,batch_no,food_line_no,goods_no,sku_no,source_line_ref,qty,unit,version,deleted)"
+                + " VALUES('MAIN','E',?,?,'GOODS',?,'LINE',2,'EA',0,0)","B-"+no,"L-"+no,sku);
+        sql.update("INSERT INTO fnb_kitchen_ticket(tenant_no,entity_no,ticket_no,batch_no,kind,version,deleted) VALUES('MAIN','E',?,?,'MAKE',0,0)",
+                "K-"+no,"B-"+no);
+        sql.update("INSERT INTO fnb_kitchen_task(tenant_no,entity_no,task_no,ticket_no,food_line_no,station_no,route_version,task_role,qty,version,deleted)"
+                + " VALUES('MAIN','E',?,?,?,'STATION',1,'MAKE',2,0,0)","T-"+no,"K-"+no,"L-"+no);
+        sql.update("INSERT INTO fnb_kitchen_event(tenant_no,entity_no,event_no,task_no,event_type,qty,created_at,version,deleted)"
+                + " VALUES('MAIN','E',?,?,'START',2,?,0,0)","EV-"+no,"T-"+no,LocalDate.parse(date).atTime(12,0));
     }
     private static <T> MapperFactoryBean<T> mapper(Class<T> type,SqlSessionTemplate template) {
         var bean=new MapperFactoryBean<>(type); bean.setSqlSessionTemplate(template); return bean;
     }
     @Configuration(proxyBeanMethods=false) static class Mappers {
-        @Bean MapperFactoryBean<FoodMappers.ProductionConsumptionMapper> productionConsumptionMapper(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(FoodMappers.ProductionConsumptionMapper.class,t); }
-        @Bean MapperFactoryBean<FoodMappers.ProductionConsumptionLineMapper> productionConsumptionLineMapper(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(FoodMappers.ProductionConsumptionLineMapper.class,t); }
+        @Bean MapperFactoryBean<FoodMappers.OperationReceiptMapper> listOperationReceiptMapper(
+                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(FoodMappers.OperationReceiptMapper.class,t); }
+        @Bean MapperFactoryBean<FoodMappers.OrderBatchMapper> listOrderBatchMapper(
+                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(FoodMappers.OrderBatchMapper.class,t); }
+        @Bean MapperFactoryBean<FoodMappers.KitchenTicketMapper> listKitchenTicketMapper(
+                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(FoodMappers.KitchenTicketMapper.class,t); }
+        @Bean MapperFactoryBean<FoodMappers.KitchenTaskMapper> listKitchenTaskMapper(
+                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(FoodMappers.KitchenTaskMapper.class,t); }
         @Bean MapperFactoryBean<FoodMappers.OrderLineMapper> orderLineMapper(
                 @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(FoodMappers.OrderLineMapper.class,t); }
         @Bean MapperFactoryBean<FoodMappers.KitchenEventMapper> serviceEventMapper(

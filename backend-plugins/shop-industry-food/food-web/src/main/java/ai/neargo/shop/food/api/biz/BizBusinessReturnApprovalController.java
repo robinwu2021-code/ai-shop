@@ -7,7 +7,7 @@ import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApprovalVO;
-import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApproveReq;
+import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.DecideReq;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.RefundRetryReq;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ReplacementReq;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
@@ -44,11 +44,10 @@ public class BizBusinessReturnApprovalController {
         scope = new FoodBizStoreScope(stores, validator);
     }
 
-    @PostMapping("/biz/x/food/business-returns/{returnNo}:approve")
+    @PostMapping("/biz/x/food/return/approve")
     @PreAuthorize("@perm.canBiz('" + BizPerms.AFTERSALE + "')")
     public ApprovalVO approve(
-            @PathVariable String returnNo,
-            @RequestBody ApproveReq req,
+            @Valid @RequestBody DecideReq req,
             @RequestHeader("Idempotency-Key") String key,
             HttpServletRequest http) {
         var c = scope.current(http);
@@ -56,8 +55,8 @@ public class BizBusinessReturnApprovalController {
                 c.merchantNo(),
                 c.currentStoreNo(),
                 SecurityUtils.currentUserNo(),
-                returnNo,
-                req,
+                req.returnNo(),
+                req.command(),
                 key);
     }
 

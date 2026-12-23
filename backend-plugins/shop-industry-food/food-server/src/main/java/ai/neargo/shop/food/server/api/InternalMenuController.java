@@ -61,6 +61,10 @@ public class InternalMenuController {
         return service.disableMenu(c.entityNo(), c.storeNo(), c.menuNo(), c.actorNo(),
                 c.definition(), c.idempotencyKey());
     }
+    @PostMapping(MenuInternalApi.SET_STATUS_PATH)
+    public MenuResultVO setStatusMenu(@Valid @RequestBody MenuInternalApi.StatusCommand c) {
+        return service.setStatusMenu(c.entityNo(), c.storeNo(), c.actorNo(), c.change(), c.idempotencyKey());
+    }
     @PostMapping(MenuInternalApi.GET_PATH)
     public MenuConfigResultVO getMenu(@Valid @RequestBody MenuInternalApi.GetQuery c) {
         return service.getMenu(c.entityNo(), c.storeNo(), c.menuNo());

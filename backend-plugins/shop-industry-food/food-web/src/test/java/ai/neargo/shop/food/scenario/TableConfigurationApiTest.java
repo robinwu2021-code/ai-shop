@@ -88,6 +88,20 @@ class TableConfigurationApiTest {
             }
         });
     }
+    /** 清台确认用核销权限（服务员有），门店取自登录身份 */
+    @Test void cleaningNeedsOnlyTheVerifyPermission() {
+        runner.run(c -> {
+            var mvc=mvc(c);
+            mvc.perform(post("/biz/x/food/table/clean").header("Authorization",token(c,"staff"))
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tableNo\":\"T1\",\"version\":3}"))
+                    .andExpect(jsonPath("$.data.table.turnoverState").value("IDLE"));
+            mvc.perform(post("/biz/x/food/table/clean").header("Authorization",token(c,"staff"))
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tableNo\":\"T1\"}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        });
+    }
     /** 先付桌推算（TDD-餐饮先付堂食 第 4 步）只在新路径上标；旧路径给 Pocket 的形状不变，不出现这个栏位 */
     @Test void prepayDiningIsMarkedOnlyOnTheNewListPath() {
         var views = mock(FoodTableViewService.class);
@@ -103,6 +117,19 @@ class TableConfigurationApiTest {
             mvc.perform(post("/biz/x/food/table/get").header("Authorization",auth)
                             .contentType(MediaType.APPLICATION_JSON).content("{\"tableNo\":\"T1\"}"))
                     .andExpect(jsonPath("$.data.table.prepayDining").doesNotExist());
+        });
+    }
+    /** 有没有桌码只在新路径上给，且响应里没有桌码内容 */
+    @Test void tableCodeFlagAppearsOnlyOnTheNewListPath() {
+        runner.run(c -> {
+            var mvc=mvc(c);String auth=token(c,"staff");
+            mvc.perform(post("/biz/x/food/table/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(jsonPath("$.data.records[0].hasTableCode").value(true))
+                    .andExpect(jsonPath("$.data.records[0].token").doesNotExist());
+            mvc.perform(get("/biz/x/food/stores/A/tables").header("Authorization",auth))
+                    .andExpect(jsonPath("$.data.records[0].tableNo").value("T1"))
+                    .andExpect(jsonPath("$.data.records[0].hasTableCode").doesNotExist());
         });
     }
     @Test void rejectsPermissionHeaderForeignObjectAndForgedState() {
@@ -153,7 +180,7 @@ class TableConfigurationApiTest {
                     assertThat(actor).isEqualTo("staff");assertThat(key).isEqualTo("original");
                 }
                 public PageData<TableVO> listTables(String e,String s,ListTablesQuery q) {
-                    return PageData.of(List.of(table(e,s,"T1").table()),1,1,20);
+                    return PageData.of(List.of(table(e,s,"T1").table().withTableCode(true)),1,1,20);
                 }
                 public TableResultVO getTable(String e,String s,String n) { return table(e,s,n); }
                 public TableResultVO createTable(String e,String s,String a,CreateTableReq r,String k) {
@@ -164,6 +191,9 @@ class TableConfigurationApiTest {
                 }
                 public TableResultVO setStatusTable(String e,String s,String n,String a,SetStatusTableReq r,String k) {
                     actor(a,k);return table(e,s,n);
+                }
+                public TableResultVO cleanTable(String e,String s,String n,String a,long version,String k) {
+                    actor(a,k);assertThat(version).isEqualTo(3);return table(e,s,n);
                 }
                 public OperationResultVO archiveTable(String e,String s,String n,String a,ArchiveTableReq r,String k) {
                     actor(a,k);table(e,s,n);

@@ -6,6 +6,7 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
 import ai.neargo.shop.food.dto.ModifierMutationVO;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -89,6 +90,23 @@ public class BizModifierController {
         queryFields(request, Set.of("page", "size"));
         var context = requireStore(storeNo, request);
         return service.listModifiers(context.merchantNo(), storeNo, query);
+    }
+
+    /** 停用加料；目前只接受 DISABLED。 */
+    @PostMapping("/biz/x/food/modifier/status/update")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    public ModifierMutationVO setStatusModifier(@Valid @RequestBody SetConfigStatusReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = currentStore(request);
+        return service.setStatusModifier(context.merchantNo(), context.currentStoreNo(),
+                SecurityUtils.currentUserNo(), req, key);
+    }
+
+    private BizContext currentStore(HttpServletRequest request) {
+        queryFields(request, Set.of());
+        var store = BizContext.current().currentStoreNo();
+        if (store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return requireStore(store, request);
     }
 
     private static void queryFields(HttpServletRequest request, Set<String> allowed) {

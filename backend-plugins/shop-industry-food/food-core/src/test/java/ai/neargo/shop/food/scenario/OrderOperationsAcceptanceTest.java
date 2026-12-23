@@ -16,6 +16,7 @@ import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.*;
 import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningSessionService;
@@ -74,8 +75,8 @@ public class OrderOperationsAcceptanceTest {
         assertThat(f.db.queryForList("SELECT status FROM fnb_check_cart", String.class)).containsOnly("ARCHIVED");
         assertThat(f.service.moveBatches("E", "S", "A", req, "move")).isEqualTo(result);
         assertThat(f.count("fnb_check_batch_membership")).isEqualTo(1);
-        assertThat(f.count("fnb_action_log")).isEqualTo(1);
-        assertThat(f.count("fnb_business_command")).isEqualTo(1);
+        assertThat(f.receipts("object_type<>'COMMAND'")).isEqualTo(1);
+        assertThat(f.receipts("object_type='COMMAND'")).isEqualTo(1);
         assertThat(f.db.queryForList("SELECT version FROM fnb_check", Long.class)).containsOnly(1L);
         verify(f.guard).invalidateShares("E", "S", "C1", "A", "handoff");
         verify(f.guard).invalidateShares("E", "S", "C2", "A", "handoff");
@@ -91,8 +92,27 @@ public class OrderOperationsAcceptanceTest {
         assertThat(f.db.queryForList("SELECT status FROM fnb_check_cart", String.class)).containsOnly("OPEN");
         verify(f.sessions).revokeCheckSessions("E", "S", "C2", "staff");
         verify(f.carts).closeCheckCarts("E", "S", "C2", "staff");
-        assertThat(f.text("SELECT ended_at IS NOT NULL FROM fnb_table_occupancy WHERE check_no='C2'"))
-                .isEqualToIgnoringCase("true");
+        verify(f.tables).release("E", "S", "C2", "staff");
+    }
+
+    /** 退菜批完的桌能放台；还没定案的不能。 */
+    @Test
+    void serviceReleaseAcceptsSettledReturnsAndRefusesOpenOnes() {
+        for (String status : List.of("APPROVED", "REJECTED", "CANCELLED", "BUSINESS_REQUESTED", "APPROVAL_PENDING", "APPROVAL_UNKNOWN")) {
+            var f = new Collaboration();
+            f.db.execute("CREATE TABLE fnb_kitchen_task (entity_no VARCHAR(32),food_line_no VARCHAR(32),status VARCHAR(32),deleted INT DEFAULT 0)");
+            f.db.update("INSERT INTO fnb_return VALUES ('E','S','R1',?,0)", status);
+            f.db.update("INSERT INTO fnb_return_item VALUES ('E','R1','L1',0)");
+            if (FnbReturn.UNSETTLED.contains(status)) {
+                assertThatThrownBy(() -> f.service.releaseService("E", "S", "staff", "C1", 0, "客人离店", "release"))
+                        .isInstanceOf(BizException.class);
+                verifyNoInteractions(f.tables);
+            } else {
+                f.service.releaseService("E", "S", "staff", "C1", 0, "客人离店", "release");
+                assertThat(f.text("SELECT service_state FROM fnb_check WHERE check_no='C1'")).isEqualTo("RELEASED");
+                verify(f.tables).release("E", "S", "C1", "staff");
+            }
+        }
     }
 
     @Test
@@ -110,6 +130,7 @@ public class OrderOperationsAcceptanceTest {
         assertThat(f.text("SELECT version FROM fnb_check WHERE check_no='C2'")).isEqualTo("1");
         verify(f.sessions, times(2)).revokeCheckSessions("E", "S", "C2", "staff");
         verify(f.carts).closeCheckCarts("E", "S", "C2", "staff");
+        verify(f.tables).release("E", "S", "C2", "staff");
     }
 
     @Test
@@ -122,7 +143,7 @@ public class OrderOperationsAcceptanceTest {
         assertThatThrownBy(() -> f.service.moveBatches("E", "S", "A", req, "stale")).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> f.service.moveBatches("E", "FOREIGN", "A", req, "foreign")).isInstanceOf(BizException.class);
         assertThat(f.count("fnb_check_batch_membership")).isEqualTo(1);
-        assertThat(f.count("fnb_business_command")).isEqualTo(1);
+        assertThat(f.receipts("object_type='COMMAND'")).isEqualTo(1);
     }
 
     @Test
@@ -135,8 +156,8 @@ public class OrderOperationsAcceptanceTest {
         assertThatThrownBy(() -> f.service.moveBatches("E", "S", "A", new MoveReq(new CheckVersion("C1",0),new CheckVersion("C2",0),List.of("B1","B2"),"handoff"),"return-block"))
                 .isInstanceOf(BizException.class);
         assertThat(f.count("fnb_check_batch_membership")).isZero();
-        assertThat(f.count("fnb_business_command")).isZero();
-        assertThat(f.count("fnb_action_log")).isZero();
+        assertThat(f.receipts("object_type='COMMAND'")).isZero();
+        assertThat(f.receipts("object_type<>'COMMAND'")).isZero();
         assertThat(f.db.queryForList("SELECT version FROM fnb_check", Long.class)).containsOnly(0L);
         assertThat(f.db.queryForList("SELECT status FROM fnb_check_cart", String.class)).containsOnly("OPEN");
     }
@@ -158,7 +179,7 @@ public class OrderOperationsAcceptanceTest {
         assertThatThrownBy(() -> f.service.moveBatches("E","S","A",new MoveReq(new CheckVersion("C1",1),new CheckVersion("C2",1),List.of("B1"),"whole"),"whole"))
                 .isInstanceOf(BizException.class);
         assertThat(f.count("fnb_check_batch_membership")).isZero();
-        assertThat(f.count("fnb_business_command")).isEqualTo(1);
+        assertThat(f.receipts("object_type='COMMAND'")).isEqualTo(1);
         assertThatThrownBy(() -> f.service.moveLines("E","S","A",new LineMoveReq(new CheckVersion("C1",1),new CheckVersion("C2",1),List.of("L1"),"old owner"),"old-owner"))
                 .isInstanceOf(BizException.class);
         var movedBack = f.service.moveLines("E","S","A",new LineMoveReq(new CheckVersion("C2",1),new CheckVersion("C1",1),List.of("L1"),"return responsibility"),"back");
@@ -184,7 +205,7 @@ public class OrderOperationsAcceptanceTest {
         assertThatThrownBy(() -> f.service.moveLines("E","S","A",req,"foreign")).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> f.service.moveLines("E","S","A",new LineMoveReq(req.source(),req.target(),List.of("L1","L1"),"split"),"duplicate")).isInstanceOf(BizException.class);
         assertThat(f.count("fnb_check_line_membership")).isZero();
-        assertThat(f.count("fnb_business_command")).isZero();
+        assertThat(f.receipts("object_type='COMMAND'")).isZero();
         assertThat(f.db.queryForList("SELECT status FROM fnb_check_cart", String.class)).containsOnly("OPEN");
     }
 
@@ -327,85 +348,119 @@ public class OrderOperationsAcceptanceTest {
 
     @Test
     void reversePersistsPendingBeforeOwnerAndRecoversUnknownUsingSameReversalIdentity() {
-        var f = new Production();
+        var f = ProductionFixture.confirmed();
         var seen = new AtomicReference<Reverse>();
         when(f.inventory.reverse(any())).thenAnswer(i -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            assertThat(f.head.getReversalSnapshot()).isNotNull();
+            assertThat(f.status()).isEqualTo("REVERSAL_PENDING");
+            assertThat(f.mark().reversal()).isNotNull();
             seen.set(i.getArgument(0));
             throw new IllegalStateException("inventory timeout");
         });
         var req = new ReverseReq(0L,"wrong production");
-        String originalRequest = f.head.getRequestSnapshot();
         assertThatThrownBy(() -> f.service.reverse("E","S","A","EVENT",req,"reverse")).isInstanceOf(IllegalStateException.class);
-        assertThat(f.head.getStatus()).isEqualTo("UNKNOWN");
-        assertThat(f.statusHistory).containsSubsequence("REVERSAL_PENDING","SUBMITTED","UNKNOWN");
+        assertThat(f.status()).isEqualTo("UNKNOWN");
         var reversal = seen.get();
-        assertThat(reversal.original()).isEqualTo(f.command);
+        assertThat(reversal.original()).isEqualTo(f.command.get());
         assertThat(reversal.reason()).isEqualTo("wrong production");
         assertThat(reversal.reverseEventNo()).isNotBlank();
         doAnswer(i -> {
             assertThat((Reverse)i.getArgument(0)).isEqualTo(reversal);
-            return f.receipt("REVERSED");
+            f.posted.set(f.receipt("REVERSED"));
+            return f.posted.get();
         }).when(f.inventory).reverse(any());
         assertThat(f.service.recover(4)).isEqualTo(new Report(1, 0));
         var done = f.service.reverse("E","S","A","EVENT",req,"reverse");
         assertThat(done.status()).isEqualTo("REVERSED");
         assertThat(done.quantityEvidence()).isEqualTo("INVENTORY_ISSUE_REVERSED");
-        assertThat(f.head.getRequestSnapshot()).isEqualTo(originalRequest);
-        assertThat(f.child.getStatus()).isEqualTo("REVERSED");
-        assertThat(f.child.getActualQty()).isEqualByComparingTo("2");
+        assertThat(done.lines().getFirst().status()).isEqualTo("REVERSED");
+        assertThat(done.lines().getFirst().inventoryIssuedQty()).isEqualByComparingTo("3");
         assertThat(f.service.reverse("E","S","A","EVENT",req,"reverse").status()).isEqualTo("REVERSED");
         verify(f.inventory,times(2)).reverse(any());
         verify(f.inventory,never()).consume(any());
-        verify(f.inventory,never()).query(any());
     }
 
     /** Regression: an absent reversal must never reissue the original consumption. */
     @Test
     void reverseAbsentReceiptCannotTriggerForwardConsumption() {
-        var f = new Production();
-        when(f.inventory.reverse(any())).thenReturn(new Receipt("EVENT",ProductionConsumptionServiceImpl.fingerprint(f.command),"ABSENT",null,List.of(),null,null));
+        var f = ProductionFixture.confirmed();
+        when(f.inventory.reverse(any())).thenReturn(new Receipt("EVENT",ProductionConsumptionServiceImpl.fingerprint(f.command.get()),"ABSENT",null,List.of(),null,null));
         // A counting owner proves actual wrong-way posting, even if FOOD rejects its response later.
         var forwardPosts = new java.util.concurrent.atomic.AtomicInteger();
         when(f.inventory.consume(any())).thenAnswer(i -> { forwardPosts.incrementAndGet(); return f.receipt("CONFIRMED"); });
         try { f.service.reverse("E","S","A","EVENT",new ReverseReq(0L,"reverse"),"absent"); }
         catch (BizException rejected) { /* Rejection or pending are both safe outcomes. */ }
         assertThat(forwardPosts.get()).as("reversal must not post a new forward issue").isZero();
-        assertThat(f.head.getStatus()).isIn("REVERSAL_PENDING","SUBMITTED","UNKNOWN");
+        assertThat(f.status()).isIn("REVERSAL_PENDING","SUBMITTED","UNKNOWN");
     }
 
     /** Regression: positive-issue confirmation is not reversal confirmation. */
     @Test
     void reverseConfirmedForwardReceiptCannotMarkReversalCompleted() {
-        var f = new Production();
+        var f = ProductionFixture.confirmed();
         when(f.inventory.reverse(any())).thenReturn(f.receipt("CONFIRMED"));
         try { f.service.reverse("E","S","A","EVENT",new ReverseReq(0L,"reverse"),"confirmed"); }
         catch (BizException rejected) { /* An owner protocol conflict is also a safe outcome. */ }
-        assertThat(f.head.getStatus()).as("forward CONFIRMED cannot settle a pending reversal").isIn("REVERSAL_PENDING","SUBMITTED","UNKNOWN");
-        assertThat(f.head.getReversalEventNo()).isNotBlank();
+        assertThat(f.status()).as("forward CONFIRMED cannot settle a pending reversal").isIn("REVERSAL_PENDING","SUBMITTED","UNKNOWN");
+        assertThat(f.mark().reversal().eventNo()).isNotBlank();
         verify(f.inventory,never()).consume(any());
     }
 
     @Test
     void reverseRejectsStaleVersionNonconfirmedChangedReplayAndForeignDirectory() {
-        var f = new Production();
+        var f = ProductionFixture.confirmed();
         assertThatThrownBy(() -> f.service.reverse("E","S","A","EVENT",new ReverseReq(1L,"reason"),"r")).isInstanceOf(BizException.class);
-        f.head.setStatus("UNKNOWN");
+        f.db.update("UPDATE fnb_operation_receipt SET result_json=REPLACE(result_json,'CONFIRMED','UNKNOWN')");
         assertThatThrownBy(() -> f.service.reverse("E","S","A","EVENT",new ReverseReq(0L,"reason"),"r")).isInstanceOf(BizException.class);
-        f.head.setStatus("CONFIRMED");
+        f.db.update("UPDATE fnb_operation_receipt SET result_json=REPLACE(result_json,'UNKNOWN','CONFIRMED')");
         when(f.inventory.reverse(any())).thenReturn(f.receipt("REVERSED"));
         f.service.reverse("E","S","A","EVENT",new ReverseReq(0L,"reason"),"r");
         assertThatThrownBy(() -> f.service.reverse("E","S","A","EVENT",new ReverseReq(0L,"changed"),"r")).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> f.service.reverse("E","OTHER","A","EVENT",new ReverseReq(0L,"reason"),"r")).isInstanceOf(BizException.class);
-        assertThat(f.head.getStatus()).isEqualTo("REVERSED");
+        assertThat(f.status()).isEqualTo("REVERSED");
         verify(f.inventory,times(1)).reverse(any());
+    }
+
+    /** 库存服务已经扣了、应答丢在路上：标记停在未知，恢复时先问再说，不再扣第二次。 */
+    @Test
+    void lostAnswerIsRecoveredByAskingTheInventoryServiceNotByIssuingAgain() {
+        var f = new ProductionFixture();
+        f.event("START", "2");
+        var answer = new java.util.concurrent.atomic.AtomicBoolean();
+        when(f.inventory.consume(any())).thenAnswer(i -> {
+            f.command.set(i.getArgument(0)); f.posted.set(f.receipt("CONFIRMED"));
+            if (!answer.get()) throw new IllegalStateException("answer lost");
+            return f.posted.get();
+        });
+        assertThatThrownBy(() -> f.service.consume("E","S","A","EVENT")).hasMessage("answer lost");
+        assertThat(f.status()).isEqualTo("UNKNOWN");
+        // 批次随后取消也不影响把已发生的扣料认下来
+        f.batch.setStatus("CANCELLED");
+        assertThat(f.service.recover(4)).isEqualTo(new Report(1, 0));
+        assertThat(f.status()).isEqualTo("CONFIRMED");
+        assertThat(f.service.recover(4)).isEqualTo(new Report(0, 0));
+        verify(f.inventory, times(1)).consume(any());
+    }
+
+    /** 冲回已经开始时，迟到的「扣料已确认」不能把它盖掉。 */
+    @Test
+    void lateForwardConfirmationCannotOverwriteAReversalInProgress() {
+        var f = ProductionFixture.confirmed();
+        when(f.inventory.reverse(any())).thenThrow(new IllegalStateException("timeout"));
+        assertThatThrownBy(() -> f.service.reverse("E","S","A","EVENT",new ReverseReq(0L,"wrong"),"r")).hasMessage("timeout");
+        String reversal = f.mark().reversal().eventNo();
+        reset(f.inventory);
+        when(f.inventory.reverse(any())).thenReturn(f.receipt("CONFIRMED"));
+        assertThat(f.service.recover(4)).isEqualTo(new Report(0, 1));
+        assertThat(f.mark().reversal().eventNo()).isEqualTo(reversal);
+        assertThat(f.status()).isEqualTo("UNKNOWN");
+        verify(f.inventory, never()).consume(any());
     }
 
     @Test
     void newAdjustmentsExpandFrozenMaterialRatioPublishOneEventAndConfirmOriginalOwnerQuantity() {
         for (String kind : List.of("MATERIAL_SUPPLEMENT","MATERIAL_WASTE")) {
-            var f = new NewAdjustment();
+            var f = new ProductionFixture();
             var req = new AdjustmentReq(0L,kind,new BigDecimal("0.5"),"half production unit");
             var result = f.service.adjust("E","S","A","TASK",req,"adjust");
             assertThat(result.status()).isEqualTo("CONFIRMED");
@@ -423,7 +478,6 @@ public class OrderOperationsAcceptanceTest {
             assertThat(f.service.adjust("E","S","A","TASK",req,"adjust")).isEqualTo(result);
             assertThat(f.createdEvents).hasSize(1);
             assertThat(f.publishedEvents).containsExactly(f.created.get().getEventNo());
-            verify(f.inventory,times(1)).query(any());
             verify(f.inventory,times(1)).consume(any());
             assertThatThrownBy(() -> f.service.adjust("E","S","A","TASK",new AdjustmentReq(0L,kind,new BigDecimal("0.6"),"half production unit"),"adjust")).isInstanceOf(BizException.class);
             assertThat(f.createdEvents).hasSize(1);
@@ -432,31 +486,29 @@ public class OrderOperationsAcceptanceTest {
 
     @Test
     void adjustmentRejectsWrongKindQuantityVersionAndForeignBatchWithoutCreatingEvent() {
-        var f = new Production();
+        var f = ProductionFixture.confirmed();
         for (var req : List.of(new AdjustmentReq(0L,"OTHER",BigDecimal.ONE,"reason"),new AdjustmentReq(0L,"MATERIAL_WASTE",BigDecimal.ZERO,"reason"),new AdjustmentReq(0L,"MATERIAL_WASTE",new BigDecimal("0.0000001"),"reason"),new AdjustmentReq(1L,"MATERIAL_WASTE",BigDecimal.ONE,"reason"),new AdjustmentReq(0L,"MATERIAL_WASTE",new BigDecimal("3"),"reason"))) {
             assertThatThrownBy(() -> f.service.adjust("E","S","A","TASK",req,"adjust")).isInstanceOf(BizException.class);
         }
         when(f.batches.selectOne(any())).thenReturn(null);
         assertThatThrownBy(() -> f.service.adjust("E","S","A","TASK",new AdjustmentReq(0L,"MATERIAL_SUPPLEMENT",BigDecimal.ONE,"reason"),"foreign")).isInstanceOf(BizException.class);
-        assertThat(f.created.get()).isNull();
-        assertThat(f.head.getStatus()).isEqualTo("CONFIRMED");
+        assertThat(f.createdEvents).isEmpty();
+        assertThat(f.status()).isEqualTo("CONFIRMED");
         verifyNoInteractions(f.inventory);
     }
 
     @Test
     void adjustmentOriginalKeyReplaysExistingEventAndChangedPayloadCannotCreateAnother() {
-        var f = new Production();
+        var f = ProductionFixture.confirmed();
         var req = new AdjustmentReq(0L,"MATERIAL_SUPPLEMENT",BigDecimal.ONE,"more stock");
-        var prior = new FnbKitchenEvent();
-        prior.setEventNo("EVENT");
+        var prior = f.created.get();
         prior.setSourceRequestHash(FoodCommandFingerprint.hash("production-adjust:v1","A","TASK",f.json.writeValueAsString(req)));
-        when(f.events.selectOne(any())).thenReturn(prior);
         var result = f.service.adjust("E","S","A","TASK",req,"adjust");
         assertThat(result.sourceEventNo()).isEqualTo("EVENT");
         assertThat(result.status()).isEqualTo("CONFIRMED");
         assertThatThrownBy(() -> f.service.adjust("E","S","A","TASK",new AdjustmentReq(0L,"MATERIAL_SUPPLEMENT",new BigDecimal("2"),"more stock"),"adjust")).isInstanceOf(BizException.class);
-        assertThat(f.created.get()).isNull();
-        verifyNoInteractions(f.inventory);
+        assertThat(f.createdEvents).isEmpty();
+        verify(f.inventory, never()).consume(any());
     }
 
     private static final class Collaboration {
@@ -465,6 +517,7 @@ public class OrderOperationsAcceptanceTest {
         final CheckCollaborationServiceImpl service;
         final DiningSessionService sessions = mock(DiningSessionService.class);
         final CheckCartService carts = mock(CheckCartService.class);
+        final TableOccupancyOperations tables = mock(TableOccupancyOperations.class);
         @SuppressWarnings("unchecked")
         Collaboration() {
             var ds = new DriverManagerDataSource("jdbc:h2:mem:order_ops_"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1","sa","");
@@ -486,8 +539,7 @@ public class OrderOperationsAcceptanceTest {
             db.execute("CREATE TABLE fnb_core_order_binding (entity_no VARCHAR(32),batch_no VARCHAR(32),payment_root_no VARCHAR(32))");
             db.execute("CREATE TABLE fnb_settlement (entity_no VARCHAR(32),settlement_no VARCHAR(32),status VARCHAR(32),deleted INT)");
             db.execute("CREATE TABLE fnb_settlement_item (entity_no VARCHAR(32),settlement_no VARCHAR(32),payment_root_no VARCHAR(32),scope_key VARCHAR(128))");
-            db.execute("CREATE TABLE fnb_business_command (scope_hash VARCHAR(64),request_key_hash VARCHAR(64),actor_no VARCHAR(32),request_hash VARCHAR(64),result_json VARCHAR(10000),created_at TIMESTAMP,PRIMARY KEY(scope_hash,request_key_hash))");
-            db.execute("CREATE TABLE fnb_action_log ("+common+",store_no VARCHAR(32),action_no VARCHAR(32),object_type VARCHAR(32),object_no VARCHAR(32),action VARCHAR(64),operator_no VARCHAR(32),reason VARCHAR(255),request_no VARCHAR(64),after_ref VARCHAR(64))");
+            ReceiptTable.create(db);
             for (String check : List.of("C1","C2")) {
                 db.update("INSERT INTO fnb_check(entity_no,store_no,check_no) VALUES ('E','S',?)",check);
                 db.update("INSERT INTO fnb_check_cart(entity_no,store_no,check_no,status) VALUES ('E','S',?,'OPEN')",check);
@@ -501,9 +553,13 @@ public class OrderOperationsAcceptanceTest {
             when(sessionProvider.getIfAvailable()).thenReturn(sessions);
             when(cartProvider.getIfAvailable()).thenReturn(carts);
             service.setParties(sessionProvider, cartProvider);
+            var tableProvider = (ObjectProvider<TableOccupancyOperations>) mock(ObjectProvider.class);
+            when(tableProvider.getIfAvailable()).thenReturn(tables);
+            service.setTables(tableProvider);
         }
         String text(String sql) { return db.queryForObject(sql,String.class); }
         long count(String table) { return db.queryForObject("SELECT COUNT(*) FROM "+table,Long.class); }
+        long receipts(String where) { return db.queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE "+where,Long.class); }
     }
 
     private static final class Approval {
@@ -569,112 +625,6 @@ public class OrderOperationsAcceptanceTest {
         }
         IndustryOrderAmendmentPort.Receipt receipt() {
             return new IndustryOrderAmendmentPort.Receipt("AMEND1",ref,"CONFIRMED",false,"CNY",-100L,900L,1,List.of(),null);
-        }
-    }
-
-    private static final class Production {
-        final ObjectMapper json = new ObjectMapper();
-        final InventoryProductionPort inventory = mock(InventoryProductionPort.class);
-        final FnbProductionConsumption head = new FnbProductionConsumption();
-        final FnbProductionConsumptionLine child = new FnbProductionConsumptionLine();
-        final KitchenEventMapper events = mock(KitchenEventMapper.class);
-        final OrderBatchMapper batches = mock(OrderBatchMapper.class);
-        final AtomicReference<FnbKitchenEvent> created = new AtomicReference<>();
-        final List<String> statusHistory = new ArrayList<>();
-        final Command command;
-        final ProductionConsumptionServiceImpl service;
-        Production() {
-            command = new Command("E","S","EVENT","PRODUCTION",Instant.parse("2026-10-25T00:00:00Z"),List.of(new Line("MATERIAL",new BigDecimal("2"),"EA",HASH)),new PlanProof(new InventoryReservationPort.Scope("MAIN","E","B1"),HASH,"LINE",List.of(new SourceLeaf("LEAF",new BigDecimal("2")))));
-            head.setEntityNo("E"); head.setStoreNo("S"); head.setConsumptionNo("CONS"); head.setSourceEventNo("EVENT"); head.setPurpose("PRODUCTION"); head.setStatus("CONFIRMED"); head.setVersion(0L);
-            head.setRequestSnapshot(json.writeValueAsString(command)); head.setRequestHash(ProductionConsumptionServiceImpl.fingerprint(command)); head.setReceiptSnapshot(json.writeValueAsString(receipt("CONFIRMED")));
-            child.setLineNo(1); child.setItemRef("MATERIAL"); child.setTheoryQty(new BigDecimal("2")); child.setStatus("CONFIRMED");
-            var heads = mock(ProductionConsumptionMapper.class);
-            var lines = mock(ProductionConsumptionLineMapper.class);
-            when(heads.selectList(any())).thenReturn(List.of(head));
-            when(heads.updateById(any(FnbProductionConsumption.class))).thenAnswer(i -> { statusHistory.add(((FnbProductionConsumption)i.getArgument(0)).getStatus()); return 1; });
-            when(lines.selectList(any())).thenReturn(List.of(child));
-            when(lines.updateById(any(FnbProductionConsumptionLine.class))).thenReturn(1);
-            when(events.insert(any(FnbKitchenEvent.class))).thenAnswer(i -> { created.set(i.getArgument(0)); return 1; });
-            var task = new FnbKitchenTask(); task.setEntityNo("E"); task.setTaskNo("TASK"); task.setTicketNo("TICKET"); task.setTaskRole("MAKE"); task.setVersion(0L); task.setQty(new BigDecimal("2"));
-            var tasks = mock(KitchenTaskMapper.class); when(tasks.selectOne(any())).thenReturn(task);
-            var ticket = new FnbKitchenTicket(); ticket.setBatchNo("B1");
-            var tickets = mock(KitchenTicketMapper.class); when(tickets.selectOne(any())).thenReturn(ticket);
-            var batch = new FnbOrderBatch(); batch.setStatus("ACCEPTED"); batch.setBatchNo("B1"); when(batches.selectOne(any())).thenReturn(batch);
-            var stores = mock(StoreCardQueryPort.class);
-            when(stores.cards(any())).thenReturn(Map.of("S",new StoreCard("S","Store","E",null,"ACTIVE",true,null,null,null,null,0,0)));
-            service = new ProductionConsumptionServiceImpl(heads,lines,batches,mock(OrderLineMapper.class),tickets,tasks,events,mock(ConfigRevisionMapper.class),stores,inventory,json,new Transactions());
-        }
-        Receipt receipt(String status) {
-            return new Receipt("EVENT",ProductionConsumptionServiceImpl.fingerprint(command),status,"DOC",command.lines(),null,null,List.of(new IssuedLine("LEAF","MATERIAL",new BigDecimal("2"),"EA","DOC","LEDGER",null,null,null,"UNKNOWN")));
-        }
-    }
-
-    private static final class NewAdjustment {
-        final ObjectMapper json = new ObjectMapper();
-        final AtomicReference<FnbKitchenEvent> created = new AtomicReference<>();
-        final List<FnbKitchenEvent> createdEvents = new ArrayList<>();
-        final List<String> publishedEvents = new ArrayList<>();
-        final AtomicReference<Command> command = new AtomicReference<>();
-        final InventoryProductionPort inventory = mock(InventoryProductionPort.class);
-        final ProductionConsumptionServiceImpl service;
-        NewAdjustment() {
-            var heads = mock(ProductionConsumptionMapper.class);
-            var stored = new AtomicReference<FnbProductionConsumption>();
-            when(heads.selectList(any())).thenAnswer(i -> stored.get()==null ? List.of() : List.of(stored.get()));
-            when(heads.insert(any(FnbProductionConsumption.class))).thenAnswer(i -> { stored.set(i.getArgument(0)); return 1; });
-            when(heads.updateById(any(FnbProductionConsumption.class))).thenReturn(1);
-            var children = mock(ProductionConsumptionLineMapper.class);
-            var storedLines = new ArrayList<FnbProductionConsumptionLine>();
-            when(children.selectList(any())).thenAnswer(i -> List.copyOf(storedLines));
-            when(children.insert(any(FnbProductionConsumptionLine.class))).thenAnswer(i -> { storedLines.add(i.getArgument(0)); return 1; });
-            when(children.updateById(any(FnbProductionConsumptionLine.class))).thenReturn(1);
-            var events = mock(KitchenEventMapper.class);
-            when(events.selectOne(any())).thenAnswer(i -> created.get());
-            when(events.insert(any(FnbKitchenEvent.class))).thenAnswer(i -> { created.set(i.getArgument(0)); createdEvents.add(created.get()); return 1; });
-            var task = new FnbKitchenTask();
-            task.setEntityNo("E"); task.setTaskNo("TASK"); task.setTicketNo("TICKET"); task.setFoodLineNo("FL"); task.setStationNo("STATION"); task.setRouteVersion(1L); task.setTaskRole("MAKE"); task.setQty(new BigDecimal("2")); task.setVersion(0L);
-            var tasks = mock(KitchenTaskMapper.class);
-            when(tasks.selectOne(any())).thenReturn(task);
-            when(tasks.updateById(any(FnbKitchenTask.class))).thenAnswer(i -> { task.setVersion(task.getVersion()+1); return 1; });
-            var ticket = new FnbKitchenTicket(); ticket.setBatchNo("B1"); ticket.setKind("MAKE");
-            var tickets = mock(KitchenTicketMapper.class); when(tickets.selectOne(any())).thenReturn(ticket);
-            var facts = frozenFacts();
-            var scope = new InventoryReservationPort.Scope("MAIN","E","B1");
-            var branches = List.of(new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Branch(facts.payload().units().getFirst().componentRef(),"FULFILL","S","RECIPE_MATERIAL",new BigDecimal("2"),"EA",List.of(new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Leaf("LEAF","MATERIAL",new BigDecimal("3"),"KG",HASH)),"RECIPE_REV"));
-            var unhashed = new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan(scope,"PLAN",null,branches);
-            var plan = new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan(scope,"PLAN",ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts.hash(unhashed),branches);
-            var batch = new FnbOrderBatch(); batch.setEntityNo("E"); batch.setStoreNo("S"); batch.setBatchNo("B1"); batch.setStatus("ACCEPTED");
-            batch.setFrozenRequest(json.writeValueAsString(Map.of("facts",facts,"kitchenRoutes",new ai.neargo.shop.food.dto.KitchenContracts.FrozenRoutes(List.of(new ai.neargo.shop.food.dto.KitchenContracts.FrozenRoute("SKU","STATION","MAKE",1,"ROUTE_REV",HASH))),"inventoryPlan",plan)));
-            var batches = mock(OrderBatchMapper.class); when(batches.selectOne(any())).thenReturn(batch);
-            var line = new FnbOrderLine(); line.setEntityNo("E"); line.setBatchNo("B1"); line.setFoodLineNo("FL"); line.setGoodsNo("GOODS"); line.setSkuNo("SKU"); line.setSourceLineRef("LINE"); line.setQty(new BigDecimal("2")); line.setUnit("EA");
-            var lines = mock(OrderLineMapper.class); when(lines.selectOne(any())).thenReturn(line);
-            var stores = mock(StoreCardQueryPort.class); when(stores.cards(any())).thenReturn(Map.of("S",new StoreCard("S","Store","E",null,"ACTIVE",true,null,null,null,null,0,0)));
-            when(inventory.query(any())).thenAnswer(i -> {
-                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-                Command c=i.getArgument(0); return new Receipt(c.eventNo(),ProductionConsumptionServiceImpl.fingerprint(c),"ABSENT",null,List.of(),null,null);
-            });
-            when(inventory.consume(any())).thenAnswer(i -> {
-                Command c=i.getArgument(0); command.set(c);
-                return new Receipt(c.eventNo(),ProductionConsumptionServiceImpl.fingerprint(c),"CONFIRMED","DOC",c.lines(),null,null,List.of(new IssuedLine("LEAF","MATERIAL",new BigDecimal("0.75"),"KG","DOC","LEDGER",null,null,null,"UNKNOWN")));
-            });
-            service = new ProductionConsumptionServiceImpl(heads,children,batches,lines,tickets,tasks,events,mock(ConfigRevisionMapper.class),stores,inventory,json,new Transactions());
-            var outbox = mock(ai.neargo.shop.event.outbox.OutboxPublisher.class);
-            when(outbox.publish(any(),any())).thenAnswer(i -> {
-                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
-                publishedEvents.add(created.get().getEventNo()); return null;
-            });
-            service.setOutbox(outbox);
-        }
-        DiningPriceFacts frozenFacts() {
-            var selected = new OrderLineInput("LINE","MENU","ITEM","MR","GOODS","SKU",new BigDecimal("2"),null,null,List.of(),List.of());
-            var cart = new CartVO("CART","S",null,null,null,"OPEN","H5","PICKUP",null,1L,List.of(selected));
-            var menu = new CatalogMenuVO("MENU","MR",1L,"Menu",0,null,List.of());
-            var item = new CatalogItemVO("MENU","ITEM","CATEGORY","Category","GOODS","Dish",null,new DishVO("GOODS","SINGLE",0,null,new MeasurementPolicy("EA","COUNT",0,null),0,0),List.of(),List.of(new CatalogSkuVO("SKU",null,null,100L,"CNY","KNOWN",10,"KNOWN",true,false,null,true,false,null)));
-            var catalog = new CatalogVO("S","H5","PICKUP",null,List.of(menu),List.of(item));
-            var offer = new ai.neargo.shop.spi.product.DishOfferQueryPort.Offer("SKU","GOODS","E","S",100L,"CNY","KNOWN",10,"KNOWN",true);
-            var units = ai.neargo.shop.food.policy.DiningPriceSourcePolicy.compose(cart,catalog,Map.of("SKU",offer),json);
-            var payload = new DiningPriceFacts.Payload("E",null,cart,List.of(new DiningPriceFacts.MenuRef("MENU","MR",1,HASH,List.of())),List.of(new ai.neargo.shop.spi.product.GoodsCatalogQueryPort.SkuIdentityFact("SKU","GOODS","E","S",0)),List.of(offer),List.of(new DiningPriceFacts.Restriction("SKU",false,null,true,List.of())),units,new DiningPriceFacts.Composition(List.of(menu),List.of(item)),"CNY",200L);
-            return new DiningPriceFacts(1,payload,ai.neargo.shop.common.pricing.PricingSnapshotHash.of(payload));
         }
     }
 

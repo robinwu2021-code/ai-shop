@@ -22,4 +22,10 @@ public class FnbGuestSession extends BaseEntity {
     private String storeNo;
     private String tableNo;
     private LocalDateTime revokedAt;
+    /** 代客方种类 GUEST、DEVICE；普通扫码会话为空 */
+    private String partyKind;
+    private String displayName;
+    private String issuedBy;
+    /** 建会话时的设备凭证代数；换过凭证的设备，旧会话就失效 */
+    private Long deviceGeneration;
 }
