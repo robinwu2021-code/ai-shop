@@ -225,7 +225,7 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
         run(c -> {
             var f=fixture(c); var table=row(helper.table(c,"T1"));
             f.sql().update("UPDATE ind_store_policy SET timezone='Asia/Taipei'");
-            var upcoming=new UpcomingReservations(c.getBean(ReservationTableMapper.class));
+            var upcoming=new UpcomingReservations(c.getBean(ReservationTableMapper.class),c.getBean(ObjectMapper.class));
             var now=Instant.parse("2026-12-23T08:00:00Z");
             upcoming.requireFree("E",table,now,null);
             reserve(f,"T1-WEEK",table.getTableNo(),now.plus(Duration.ofDays(7)),"CONFIRMED");
@@ -243,6 +243,12 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
             reserved(() -> upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(60)),null),"T1","16:45");
             // 预约的客人自己到店：只看到自己那笔结束，紧接着的下一笔不挡
             upcoming.requireFree("E",table,now,now.plus(Duration.ofMinutes(45)));
+            // 门店自己设的时长：30 分钟时离 45 分钟的预约还早；0 是到了预约时间才拦；写坏了按 2 小时
+            hold(f,"RESERVATION_HOLD_MINUTES:30"); upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(15)),null);
+            reserved(() -> upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(16)),null),"T1","16:45");
+            hold(f,"RESERVATION_HOLD_MINUTES:0"); upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(45)),null);
+            reserved(() -> upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(46)),null),"T1","16:45");
+            hold(f,"RESERVATION_HOLD_MINUTES:x"); reserved(() -> upcoming.requireFree("E",table,now,null),"T1","16:45");
             reserved(() -> upcoming.requireFree("E",table,now,now.plus(Duration.ofMinutes(46))),"T1","16:45");
         });
     }
@@ -279,6 +285,9 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
         });
     }
 
+    private static void hold(Fixture f,String capability) {
+        f.sql().update("UPDATE ind_store_policy SET capabilities=?","[\"GUEST_AUTO_JOIN\",\""+capability+"\"]");
+    }
     private static FnbTable row(TableVO table) {
         var row=new FnbTable(); row.setStoreNo("A"); row.setTableNo(table.tableNo());
         row.setCode(table.code()); row.setName(table.name()); return row;

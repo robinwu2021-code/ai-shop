@@ -39,8 +39,10 @@ public interface ReservationTableMapper extends IndustryTableMapper<FnbReservati
     LocalDateTime nearest(@Param("entity") String entity,@Param("store") String store,@Param("table") String table,
             @Param("start") LocalDateTime start,@Param("end") LocalDateTime end);
 
-    /** 门店时区，给店员看预约几点用 */
-    @Select("SELECT timezone FROM ind_store_policy WHERE entity_no=#{entity} AND store_no=#{store} "
+    /** 门店时区与能力清单：预约前留桌多久、给店员看几点 */
+    @Select("SELECT timezone,capabilities FROM ind_store_policy WHERE entity_no=#{entity} AND store_no=#{store} "
             + "AND industry_code='FNB' AND deleted=0 LIMIT 1")
-    String storeTimezone(@Param("entity") String entity,@Param("store") String store);
+    StoreRow store(@Param("entity") String entity,@Param("store") String store);
+
+    record StoreRow(String timezone,String capabilities) { }
 }

@@ -246,8 +246,11 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         if (version == Long.MAX_VALUE || req.version() != version) throw BizException.of(ErrorCode.CONFLICT);
         // 归平台的开关商家改不了：原来有的保留；带回来的只能是已经打开的。
         var kept = head == null ? List.<String>of()
-                : capabilities(head).stream().filter(name -> !StoreSeatingOptions.ALL.contains(name)).toList();
-        var seating = req.capabilities().stream().filter(StoreSeatingOptions.ALL::contains).distinct().toList();
+                : capabilities(head).stream().filter(name -> !StoreSeatingOptions.owns(name)).toList();
+        var seating = new ArrayList<>(req.capabilities().stream().filter(StoreSeatingOptions::owns).distinct().toList());
+        // 没带预约留桌时长的保留原来的：还不认识这一项的端存设定时，不把它冲掉
+        if (head != null && seating.stream().noneMatch(StoreSeatingOptions::holds))
+            capabilities(head).stream().filter(StoreSeatingOptions::holds).forEach(seating::add);
         if (!kept.containsAll(req.capabilities().stream().filter(StoreTradingOptions::owns).toList()))
             throw BizException.of(ErrorCode.FORBIDDEN);
         String capabilities = json.writeValueAsString(Stream.concat(seating.stream(), kept.stream()).toList());
@@ -324,11 +327,12 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         } catch (DateTimeException invalid) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        // 能力清单里商家只能改入桌的两项；归平台的开关先放过，锁住门店设定后核对是不是已经打开的；其余一律拒绝。
-        if (!req.capabilities().stream().allMatch(name -> StoreSeatingOptions.ALL.contains(name)
+        // 能力清单里商家只能改入桌的几项；归平台的开关先放过，锁住门店设定后核对是不是已经打开的；其余一律拒绝。
+        if (!req.capabilities().stream().allMatch(name -> StoreSeatingOptions.owns(name)
                 || StoreTradingOptions.owns(name)) || !blank(req.approvalRef())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
+        if (!StoreSeatingOptions.validHold(req.capabilities())) throw BizException.of(ErrorCode.BAD_REQUEST);
         // 不支持未来生效（TDD §2.5，用户 2026-11-27 定）：策略改了立即生效，未来时间拒绝。
         if (req.effectiveFrom().isAfter(clock.instant())) throw BizException.of(ErrorCode.BAD_REQUEST);
     }

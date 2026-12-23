@@ -156,6 +156,10 @@ class FoodPrepayTableTransferNativeIT extends FoodPayFlowNativeSupport {
         assertThat(host.request("POST", "/biz/x/food/batch/place", quoted(cart, Map.of("buyerNo", buyer().userNo(),
                 "tableNo", soon)), staff, host.key()).path("code").asInt()).isEqualTo(80139);
 
+        var guest = buyer();
+        var session = scan(at(soon), guest);
+        assertThatThrownBy(() -> customerPlace(session, guest)).as("顾客自己扫码下单也一样").hasMessageContaining("80139");
+
         assertThat(transfer(party.table(), later).path("status").asString()).isEqualTo("SUCCEEDED");
         sql.update("UPDATE " + ind("fnb_reservation") + " r JOIN " + ind("fnb_reservation_table")
                 + " t ON t.reservation_no=r.reservation_no SET r.start_at=TIMESTAMPADD(MINUTE,30,UTC_TIMESTAMP(3))"

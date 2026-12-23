@@ -102,7 +102,7 @@ public final class TableOccupancyOperations {
         this.tables = tables;
         this.occupancies = occupancies;
         this.operations = operations;
-        this.reservations = reservationTables == null ? null : new UpcomingReservations(reservationTables);
+        this.reservations = reservationTables == null ? null : new UpcomingReservations(reservationTables, json);
         this.industry = industry;
         this.locks = new TableResourceLocks(areas, tables);
         this.industryTx = new TransactionTemplate(industryManager);

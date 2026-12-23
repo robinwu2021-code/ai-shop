@@ -132,6 +132,25 @@ class FoodReservationPreorderNativeIT extends FoodPayFlowNativeSupport {
                 "check", opening(table)), staff, host.key()).path("code").asInt()).isEqualTo(80139);
         assertThat(sql.queryForObject("SELECT status FROM " + ind("fnb_queue_ticket") + " WHERE ticket_no=?",
                 String.class, ticket)).isEqualTo("CALLED");
+
+        // 店长把时长改成 60 分钟，同一张桌马上能坐；测完改回 2 小时，不影响别的用例
+        hold(60);
+        try {
+            assertThat(open(table).path("code").asInt()).isZero();
+        } finally {
+            hold(120);
+        }
+    }
+
+    private void hold(int minutes) throws Exception {
+        var policy = host.post("/biz/x/food/store-policy/get", Map.of(), staff, host.key());
+        var capabilities = new java.util.ArrayList<>(policy.path("capabilities").valueStream().map(JsonNode::asString)
+                .filter(name -> !name.startsWith("RESERVATION_HOLD_MINUTES:")).toList());
+        capabilities.add("RESERVATION_HOLD_MINUTES:" + minutes);
+        host.post("/biz/x/food/store-policy/create", Map.of("timezone", policy.path("timezone").asString(),
+                "cutoverMinute", policy.path("cutoverMinute").asInt(), "effectiveFrom", "2026-01-01T00:00:00Z",
+                "payPolicy", policy.path("payPolicy").asString(), "capabilities", capabilities,
+                "version", policy.path("version").asLong()), staff, host.key());
     }
 
     private Map<String, Object> opening(String table) {

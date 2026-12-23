@@ -17,7 +17,8 @@
 | AC5 | 失败提醒店员 | 点单异常 `PREORDER_NOT_SENT` |
 | AC6 | 关着开关时与现在一样 | 沿用 `shop.food.reservation-preorders.enabled` |
 | AC7 | 客人早到不用取消预约（用户 2026-12-23 确认，最多早 1 小时） | `ReservationServiceImpl#arrive`，`EARLIEST_ARRIVAL` |
-| AC8 | 有预约的桌，离下一笔预约不到 2 小时才拦没预约的客人（用户 2026-12-23 确认），并告诉店员是几点的预约 | `UpcomingReservations`，`WALK_IN_CLEARANCE`；错误码 80139 |
+| AC8 | 有预约的桌，离下一笔预约不到 2 小时才拦没预约的客人，并告诉店员是几点的预约（用户 2026-12-23 确认） | `UpcomingReservations`；错误码 80139 |
+| AC9 | 这 2 小时每家店可以自己设（用户 2026-12-23 要求） | 门店设定 `RESERVATION_HOLD_MINUTES`，`StoreSeatingOptions` |
 
 ## §1 对着代码核实
 
@@ -53,7 +54,15 @@
 ### 有预约的桌，散客什么时候能坐（用户 2026-12-23 确认）
 改之前没有时间范围：桌子下周有预约，今天也开不了台；先付下单则完全不看预约。
 
-现在看**离下一笔预约还有多久**，2 小时写在 `UpcomingReservations` 的 `WALK_IN_CLEARANCE` 一处：
+现在看**离下一笔预约还有多久**。时长每家店自己设，没设过就是 2 小时。
+
+**怎么设**：沿用保存门店设定的接口 `/biz/x/food/store-policy/create`，在 `capabilities` 里写 `RESERVATION_HOLD_MINUTES:<分钟>`，
+例如 `RESERVATION_HOLD_MINUTES:90`。读用 `/biz/x/food/store-policy/get`。不加接口、不改库。
+- 范围 0–1440，整数。0 是到了预约时间才拦。超出范围、写错、写两次报 10400。
+- 保存时没带这一项，保留原来的值，免得还不认识它的端把它冲掉。要改回 2 小时就写 120。
+- 保存后立即生效；已经坐下的客人不受影响。
+
+下面以 2 小时为例：
 
 | 情况 | 结果 |
 |---|---|
@@ -70,7 +79,7 @@
 | 后付换桌、加桌 | 同上 | 走上面的规则，只看要新占的桌 |
 | 先付换桌 | 同上，报 80116 | 走上面的规则，报 80139 |
 | 先付下单（店员、顾客） | 不看预约 | 桌上还没人时走上面的规则；已经坐着的客人加点不拦 |
-| 预约到店 | 看到自己那笔结束为止 | 不变，只是报 80139。**不看 2 小时**：两笔预约前后相接时，否则前一位客人会被后一笔挡住 |
+| 预约到店 | 看到自己那笔结束为止 | 不变，只是报 80139。**不看这个时长**：两笔预约前后相接时，否则前一位客人会被后一笔挡住 |
 | 改人数、退掉一张桌 | 自己坐的桌后面有预约就拒绝 | 不拦：人已经坐着，不是新占一张桌 |
 | 停用、归档、缩小、搬区 | 有没结束的预约就拒绝 | 不变 |
 
@@ -112,7 +121,7 @@
 文案有简体、英文、阿拉伯文三份。餐饮单独部署时，内部接口带不了桌名和时间：先付换桌报 80116，其余报 10409，和改之前一样。
 
 ### 接口
-不加端点。`/biz/x/food/order-exception/list`、`/resolve` 多一种 `kind`：`PREORDER_NOT_SENT`，`actions` 是 `RETRY`、`CLOSE`。
+不加端点。门店设定的 `capabilities` 多一项 `RESERVATION_HOLD_MINUTES:<分钟>`。`/biz/x/food/order-exception/list`、`/resolve` 多一种 `kind`：`PREORDER_NOT_SENT`，`actions` 是 `RETRY`、`CLOSE`。
 
 ## §5 测试
 
@@ -120,11 +129,14 @@
 
 | 测试 | 看什么 | 结果 |
 |---|---|---|
-| `FoodReservationPreorderNativeIT`（整条链，真数据库、真接口） | 到店自动送、厨房收到、再跑不重复；改期后离新时间还早，标不了到店也不送；取消后不送；送不出去试三次才提醒，重试失败有原因，结束后不再送；**防重**：店员先送、店员做到一半任务先送、标到店与两个任务和店员同时发生（三轮），都只有一单；**早到**：直接标到店、菜照送，前面还有预约或有人坐着时拒绝 | 9 条全过 |
+| `FoodReservationPreorderNativeIT`（整条链，真数据库、真接口） | 到店自动送、厨房收到、再跑不重复；改期后离新时间还早，标不了到店也不送；取消后不送；送不出去试三次才提醒，重试失败有原因，结束后不再送；**防重**：店员先送、店员做到一半任务先送、标到店与两个任务和店员同时发生（三轮），都只有一单；**早到**：直接标到店、菜照送，前面还有预约或有人坐着时拒绝；**留桌**：散客先坐了、到预约时间还没走，标到店被拒、预约不变；不到时长时开台、排队入座报 80139 并说出几点；店长把时长改短后马上能坐 | 11 条全过 |
+| `FoodPrepayTableTransferNativeIT`、`FoodPrepayFlowNativeIT` | 先付换桌、店员与顾客先付下单走同一条规则，坐着的客人加点不拦；原来的先付流程（后一个类在加「每家店自己设」之前跑的） | 9 条、14 条全过 |
+| `PhysicalTableMoveTest` | 正好 2 小时、差 1 分钟、下周的预约、多笔取最近、门店自己设的时长、开台拼桌换桌加桌、改人数不拦 | 6 条全过 |
+| `StorePolicyPublicationTest` | 时长的保存、范围、没带时保留、平台改开关不影响 | 13 条，1 条要真数据库的跳过 |
 | `ReservationPreorderDispatchTest` | 占住、退避、断了接着做、报价过期重报、结束的条件、先付店不送 | 10 条全过 |
 | `ReservationPreorderAcceptanceTest`、`ReservationLifecycleTest` | 原来的手动流程 | 19 条全过 |
 | `FoodMaintenanceServiceImplTest`、`FoodSchemaValidatorTest`、`PaidReturnRefundTest`、`FoodNoticeServiceTest`、装配与守卫类 | 任务、启动核对表、异常、提醒、关着开关时的装配 | 全过 |
-| `FoodPrimaryDatabaseTest`、`FoodCrossDomainDatabaseTest`、`FoodIndustryDatabaseTest`、`FoodFirstTradeMapperDatabaseTest`、`FoodServerPrimaryDatabaseTest` | 迁移 V48、分库读写 | 55 条全过 |
+| `FoodPrimaryDatabaseTest`、`FoodCrossDomainDatabaseTest`、`FoodIndustryDatabaseTest`、`FoodFirstTradeMapperDatabaseTest`、`FoodServerPrimaryDatabaseTest` | 迁移 V48、分库读写 | 做预约单时 55 条全过；合入第三批后 `FoodPrimaryDatabaseTest` 有 5 条不过，原因是赠菜那批多了两张表和一个依赖，测试没跟着改，与本篇无关 |
 | 脚本 15 | 建、重复建会停下、回退、再建、有数据时回退不删 | 过 |
 
 没跑：独立部署餐饮服务的整链、任务平台真的按 15 秒触发（测试里直接调用任务）。
