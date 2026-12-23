@@ -45950,6 +45950,13 @@
         "module": "shop-core"
       },
       {
+        "host": "AbnormalReturns",
+        "name": "AUTO_REASON",
+        "value": "LATE_PAYMENT",
+        "zh": "自动退发给 near-pay 的原因",
+        "module": "shop-core"
+      },
+      {
         "host": "OfflineReceipt",
         "name": "RECORDED",
         "value": "RECORDED",
@@ -60446,6 +60453,14 @@
       "type": "String",
       "value": "\"UPDATE ord_store_order s SET\" + \" currency = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END,\" + \" paid_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END,\" + \" pay_deadline_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END,\" + \" payable_sealed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END,\" + \" pay_scene = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END,\" + \" receipt_provenance = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END,\" + \" offline_confirmed_by = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END,\" + \" offline_confirmed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END,\" + \" client_order_no = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END,\" + \" invoice_timing = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END,\" + \" points_integrated = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,\" + \" pay_stage = CASE\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE'\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING'\" + \" ELSE 'NONE' END ELSE 'NONE' END,\" + \" pay_state = CASE\" + \" WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'\" + \" WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'\" + \" WHEN s.status = 'REFUNDED' THEN 'REFUNDED'\" + DINE_BATCH + \" WHEN s.refunded_minor = 0 THEN 'PAID'\" + \" WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,\" + \" progress = CASE\" + \" WHEN s.order_channel = 'STORE' THEN 'NONE'\" + \" WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED'\" + \" WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW'\" + \" WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER'\" + \" WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
       "zh": "编译期常量（注解里要用），所以整段写死。",
+      "module": "shop-core"
+    },
+    {
+      "host": "AbnormalReturns",
+      "name": "AUTO_OPERATOR",
+      "type": "String",
+      "value": "\"SYSTEM-RECON\"",
+      "zh": "自动退留在失败记录里的操作员。",
       "module": "shop-core"
     },
     {
