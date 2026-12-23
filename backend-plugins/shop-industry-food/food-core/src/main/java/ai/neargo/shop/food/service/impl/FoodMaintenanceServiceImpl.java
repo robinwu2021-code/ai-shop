@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.KitchenReturnService;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.FoodMaintenanceService;
@@ -47,6 +48,11 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
     }
     private Supplier<PrepayTableOccupancy> prepayTables=()->null;
     public FoodMaintenanceServiceImpl withPrepayTables(Supplier<PrepayTableOccupancy> source){prepayTables=source;return this;}
+    private Supplier<BatchStock> stock = () -> null;
+    public FoodMaintenanceServiceImpl withBatchStock(Supplier<BatchStock> source) {
+        stock = source;
+        return this;
+    }
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
     /** 停在结帐中多久算中断：正常发起结帐几秒内就会落下结帐单。 */
@@ -78,6 +84,10 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                         ? local.recover(KITCHEN_RETURN_GRACE, limit) : 0;
                 var report = require(amendments, task).recover(limit);
                 yield new Report(kitchen + report.processed(), report.pending());
+            }
+            case BATCH_STOCK_RECOVERY -> {
+                var report = require(stock, task).recover(limit);
+                yield new Report(report.completed(), report.pending());
             }
             case TABLE_RECOVERY -> {
                 // 开台补偿只在原 FOOD 宿主上执行（本地 CheckServiceImpl 同时持有两个域的写入）。

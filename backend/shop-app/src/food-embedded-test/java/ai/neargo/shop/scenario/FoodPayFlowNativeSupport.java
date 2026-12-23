@@ -95,6 +95,9 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     /** 餐牌另设的价（分）；空 = 餐牌没设，用商品价 */
     Long menuPriceMinor() { return null; }
 
+    /** 这家店的菜按什么扣库存：RECIPE_MATERIAL 开工扣原料，FINISHED_SKU 上菜出成品 */
+    String stockKind() { return "RECIPE_MATERIAL"; }
+
     /** 开店：收款方案、收款号、菜单与工位；先付店另由平台打开先付堂食 */
     @BeforeEach
     void openStore() throws Exception {
@@ -133,7 +136,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         fixture.fulfillments = "[\"STORE_PICKUP\",\"DINE_IN\"]";
         sql.update("UPDATE prd_sku SET price=? WHERE sku_no='SK0001'", dishPriceMinor());
         fixture.menuPriceMinor = menuPriceMinor();
-        menu = fixture.publish(null, "RECIPE_MATERIAL");
+        menu = fixture.publish(null, stockKind());
         host.awaitCapabilityWindow();
     }
 
@@ -152,6 +155,19 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     /** 直接改交易库结构用的；三库分开跑时是交易库自己的连接 */
     JdbcTemplate tradeSql() {
         return sql;
+    }
+
+    /** 平台开关「后付不建零售订单」；只在测试库里打开 */
+    void deferRetailOrder(boolean on) throws Exception {
+        String ops = tokens.issue(TokenStore.SessionData.of(
+                LoginUser.operator("NATIVE-OPS", "native ops", List.of("SUPER_ADMIN"), List.of("*"))));
+        var before = host.post("/ops/x/food/store-capability/get", Map.of("entityNo", "M0001", "storeNo", STORE),
+                ops, host.key());
+        var after = host.post("/ops/x/food/store-capability/update", Map.of("entityNo", "M0001", "storeNo", STORE,
+                "prepayDineIn", before.path("prepayDineIn").asBoolean(),
+                "prepayDiningMinutes", before.path("prepayDiningMinutes").asInt(), "postpayDeferRetailOrder", on,
+                "version", before.path("version").asLong()), ops, host.key());
+        assertThat(after.path("postpayDeferRetailOrder").asBoolean()).isEqualTo(on);
     }
 
     /** 本机库由旧迁移链建，多两条正式交易库没有的顾客约束，会拒绝桌单的门店订单；去掉，与正式库一致 */
@@ -371,6 +387,9 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 .isEqualByComparingTo(before.subtract(BigDecimal.ONE));
     }
 
+    /** 退菜要厨房处理时厨房怎么选：KEEP 照做，CANCEL 停做 */
+    String kitchenDecision() { return "KEEP"; }
+
     /** 退还没做的那道：店员申请、批准；重放不再退一次 */
     JsonNode returnOneDish(String batch) throws Exception {
         return returnDish(batch, foodLines(batch).getLast());
@@ -382,7 +401,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 .as("店员从批次详情取得菜品行号").isEqualTo(foodLines(batch)).contains(line);
         assertThat(dishes.valueStream().map(dish -> dish.path("kitchenStatus").asString()).toList())
                 .as("开了工的那道（还要传菜）与没做的看得出来").startsWith("MAKING").doesNotContain("NOT_SENT", "");
-        return returnLine(batch, line, "KEEP");
+        return returnLine(batch, line, kitchenDecision());
     }
 
     /** 店员申请、批准退这一道，不管进没进厨房；厨房还没定的按 disposition 处理（KEEP 照做，CANCEL 不做了） */

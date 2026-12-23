@@ -84,6 +84,13 @@ class FoodMaintenanceServiceImplTest {
     }
 
     @Test
+    void batchStockRecoveryReportsWhatIsStillPending() {
+        var stock = mock(ai.neargo.shop.food.service.support.BatchStock.class);
+        when(stock.recover(50)).thenReturn(new ai.neargo.shop.food.service.support.BatchStock.Report(2, 1));
+        assertThat(service.withBatchStock(() -> stock).run(Task.BATCH_STOCK_RECOVERY, 50)).isEqualTo(new Report(2, 1));
+    }
+
+    @Test
     void localOwnerIsAutoConfiguredWithoutTheJobSwitch() {
         assertThat(ImportCandidates.load(AutoConfiguration.class, getClass().getClassLoader()).getCandidates())
                 .contains(FoodMaintenanceConfiguration.class.getName())

@@ -71,6 +71,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.impl.BusinessReturnApprovalServiceImpl;
 import ai.neargo.shop.food.service.impl.BusinessReturnServiceImpl;
 import ai.neargo.shop.food.service.impl.KitchenTaskServiceImpl;
+import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.support.PaidBatchRefunds;
 import ai.neargo.shop.food.service.support.PaidReturnApproval;
 import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
@@ -274,7 +275,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
 
     private record Context(JdbcTemplate db, Ledger ledger, KitchenFault fault, BusinessReturnServiceImpl returns,
             BusinessReturnApprovalServiceImpl approvals, KitchenTaskService kitchen, List<String> events,
-            ObjectMapper json, OrderExceptionServiceImpl exceptions) {
+            ObjectMapper json, OrderExceptionServiceImpl exceptions, BatchStock stock) {
         List<ExceptionVO> open() {
             return exceptions.list("E", "S", new OrderExceptionContracts.ListReq(null, null, null, null)).records();
         }
@@ -434,6 +435,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                 return null;
             });
             service.customerAccess(provider(CheckCartService.class, carts));
+            var stock = mock(BatchStock.class);
+            when(stock.sync(any())).thenReturn(true);
             var approvals = new BusinessReturnApprovalServiceImpl(intents, returns, batches, bindings,
                     mock(CheckCartMapper.class), mock(IndustryAmendmentSourcePort.class),
                     provider(IndustryOrderAmendmentPort.class, null), json, manager);
@@ -443,7 +446,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                     () -> ledger, json, manager).withEvents((event, options) -> {
                         events.add(event.eventType());
                         return null;
-                    }));
+                    }).withStock(stock));
             var rows = sql.getMapper(OrderExceptionMapper.class);
             // 批次 12:00 受理，这里是两小时后
             var later = Clock.fixed(Instant.parse("2026-12-22T14:00:00Z"), ZoneOffset.UTC);
@@ -456,7 +459,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             var exceptions = new OrderExceptionServiceImpl(rows, batches, lines, bindings,
                     sql.getMapper(SettlementMapper.class), sql.getMapper(SettlementItemMapper.class), records,
                     () -> kitchen, () -> service, later);
-            test.accept(new Context(db, ledger, fault, service, approvals, kitchen, events, json, exceptions));
+            test.accept(new Context(db, ledger, fault, service, approvals, kitchen, events, json, exceptions,
+                    stock));
         });
     }
 
@@ -539,6 +543,25 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.ledger().executed).hasSize(1);
             String key = c.text("SELECT status FROM fnb_return_amendment");
             assertThat(key).isEqualTo("CONFIRMED");
+        });
+    }
+
+    /** 没有零售单的批次：停做的由餐饮自己放回；没放成不挡退款，恢复时接着放，钱不再退一次 */
+    @Test
+    void unbilledBatchPutsItsOwnStockBackWithoutHoldingUpTheRefund() {
+        settled(false, c -> {
+            var asked = c.request("k1", "1");
+            when(c.stock().sync(any())).thenReturn(false);
+            assertThat(c.approve(asked, "a1").refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(c.text("SELECT status FROM fnb_return_amendment")).isEqualTo("PREPARED");
+            when(c.stock().sync(any())).thenReturn(true);
+            c.approvals().recover(10);
+            assertThat(c.text("SELECT status FROM fnb_return_amendment")).isEqualTo("CONFIRMED");
+            assertThat(c.ledger().executed).hasSize(1);
+            assertThat(c.ledger().releases).as("零售没有占过这批的库存").isEmpty();
+            var order = org.mockito.Mockito.inOrder(c.stock());
+            order.verify(c.stock()).changed(any());
+            order.verify(c.stock()).sync(any());
         });
     }
 
@@ -1365,7 +1388,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                 new BigDecimal(qty), new BigDecimal(making), new BigDecimal(served));
     }
 
-    private static void create(JdbcTemplate db, Class<?> entity) {
+    static void create(JdbcTemplate db, Class<?> entity) {
         var table = TableInfoHelper.getTableInfo(entity);
         var columns = new StringBuilder("id BIGINT AUTO_INCREMENT PRIMARY KEY");
         for (var field : table.getFieldList()) {
@@ -1377,7 +1400,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                     : type == LocalDateTime.class ? "DATETIME(3)"
                     : column.endsWith("_snapshot") || "frozen_request".equals(column) ? "TEXT" : "VARCHAR(255)")
                     .append("tenant_no".equals(column) ? " DEFAULT 'MAIN'"
-                            : "deleted".equals(column) || "version".equals(column) ? " DEFAULT 0" : "");
+                            : "deleted".equals(column) || "version".equals(column) || "stock_change_no".equals(column)
+                            ? " DEFAULT 0" : "");
         }
         if (entity == FnbReturn.class) columns.append(",UNIQUE(entity_no,store_no,request_key)");
         if (entity == FnbReturnAmendment.class) columns.append(",UNIQUE(entity_no,return_no)");

@@ -4,6 +4,7 @@ import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.policy.OrderedSummary;
+import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.spi.DiningOrderPlaced;
@@ -154,6 +155,14 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     @Autowired(required = false)
     public void setKitchenView(FoodIndustryOperationsMapper industry) {
         this.industry = industry;
+    }
+
+    private BatchStock stock;
+
+    /** 不建零售单的批次由它占库存；没装配时这种批次不占 */
+    @Autowired(required = false)
+    public void batchStock(BatchStock stock) {
+        this.stock = stock;
     }
 
     @Autowired(required = false)
@@ -378,6 +387,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             String tableNo,
             @JsonInclude(JsonInclude.Include.NON_NULL) String note,
             @JsonInclude(JsonInclude.Include.NON_NULL) String partyName) {
+        Frozen withInventory(Plan plan) {
+            return new Frozen(schema, facts, quote, policy, kitchenRoutes, plan, tableNo, note, partyName);
+        }
+
         private Frozen(
                 int schema,
                 DiningPriceFacts facts,
@@ -529,10 +542,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         }
         reserveQuota(batch);
         admit(batch);
-        if (deferred(batch)) {
-            if (!"ACCEPTED".equals(batch.getStatus())) bind(batch, null);
-            return view(reload(batch), null);
-        }
         var command =
                 new Command(
                         identity(batch, batch.getOperatorNo()),
@@ -542,6 +551,13 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         batch.getQuoteHash(),
                         IndustryOrderPort.Mode.valueOf(batch.getPayMode()),
                         null);
+        if (deferred(batch)) {
+            if (!"ACCEPTED".equals(batch.getStatus())) {
+                holdStock(batch, command);
+                bind(batch, null);
+            }
+            return view(reload(batch), null);
+        }
         final boolean sole = launch(batch);
         if (!sole && LOST.contains(reload(batch).getStatus())) return view(reload(batch), null);
         final Result result;
@@ -926,10 +942,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (binding(batch) != null) return current(batch, actor(access));
         reserveQuota(batch);
         admit(batch);
-        if (deferred(batch)) {
-            if (!"ACCEPTED".equals(batch.getStatus())) bind(batch, null);
-            return view(reload(batch), null);
-        }
         var command =
                 new Command(
                         identity(batch, actor(access)),
@@ -939,6 +951,13 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         batch.getQuoteHash(),
                         IndustryOrderPort.Mode.valueOf(batch.getPayMode()),
                         "H5");
+        if (deferred(batch)) {
+            if (!"ACCEPTED".equals(batch.getStatus())) {
+                holdStock(batch, command);
+                bind(batch, null);
+            }
+            return view(reload(batch), null);
+        }
         final boolean sole = launch(batch);
         if (!sole && LOST.contains(reload(batch).getStatus())) return view(reload(batch), null);
         final Result result;
@@ -1045,7 +1064,9 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 original.getPartyNo() == null ? original.getBuyerNo() : original.getPartyNo());
         if (deferred(original)) {
             // 没有零售订单可查。停在「准备中」说明送厨没走完、端上也没拿到成功：作废并解锁购物车，让人重新送。
-            if ("PREPARED".equals(original.getStatus())) voidPrepared(original);
+            // 店员已经撤的（撤单中）也在这里收场：没有零售订单要取消。
+            if (List.of("PREPARED", FnbReturn.CANCEL_PENDING).contains(original.getStatus()))
+                voidUnbilled(original, original.getStatus());
             return view(reload(original), null);
         }
         // The original key and persisted buyer/source are authority; recovery never asks for a
@@ -1383,16 +1404,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                         bindings.insert(binding);
                                         batch.setFrozenRequest(
                                                 json.writeValueAsString(
-                                                        new Frozen(
-                                                                frozen.schema(),
-                                                                frozen.facts(),
-                                                                frozen.quote(),
-                                                                frozen.policy(),
-                                                                frozen.kitchenRoutes(),
-                                                                result.inventoryPlan(),
-                                                                frozen.tableNo(),
-                                                                frozen.note(),
-                                                                frozen.partyName())));
+                                                        frozen.withInventory(result.inventoryPlan())));
                                         batch.setStatus("BOUND");
                                         batch.setUpdatedBy(batch.getOperatorNo());
                                         if (batches.updateById(batch) != 1) throw conflict();
@@ -1968,6 +1980,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             locked.setStatus(status);
             locked.setUpdatedBy("SYSTEM");
             if (batches.updateById(locked) != 1) throw conflict();
+            if (stock != null) stock.withdrawing(locked);
             return true;
         }));
     }
@@ -1975,6 +1988,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     private void releaseAbandoned(FnbOrderBatch batch) {
         sql(() -> write.execute(tx -> quotas.release(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo())));
         carts.unlockPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCartNo(), "SYSTEM");
+        if (stock != null) stock.sync(batch);
     }
 
     private LocalDateTime utcNow() {
@@ -2086,9 +2100,28 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 .set(FnbOrderBatch::getQuotaClaimRefs, refs)));
     }
 
+    /**
+     * 不建零售单的批次，受理之前由餐饮自己占库存；建单的由零售占。不够、问不到都作废批次、解锁购物车，和限量不够一样。
+     * 只在批次还是「准备中」时占；同键重试会再调一次，不会多占。
+     */
+    private void holdStock(FnbOrderBatch batch, Command command) {
+        if (stock == null || !"PREPARED".equals(batch.getStatus())) return;
+        try {
+            stock.hold(batch, command, plan -> json.writeValueAsString(
+                    json.readValue(batch.getFrozenRequest(), Frozen.class).withInventory(plan)));
+        } catch (RuntimeException refused) {
+            voidPrepared(batch);
+            throw refused;
+        }
+    }
+
     /** 还没出过零售订单的批次作废：先在下单的事务里作废批次，提交后再放限量、解锁购物车。 */
     private void voidPrepared(FnbOrderBatch batch) {
-        abandon(batch, locked -> "PREPARED".equals(locked.getStatus()), "CANCELLED");
+        voidUnbilled(batch, "PREPARED");
+    }
+
+    private void voidUnbilled(FnbOrderBatch batch, String from) {
+        abandon(batch, locked -> from.equals(locked.getStatus()), "CANCELLED");
         if ("CANCELLED".equals(reload(batch).getStatus())) releaseAbandoned(batch);
     }
 
