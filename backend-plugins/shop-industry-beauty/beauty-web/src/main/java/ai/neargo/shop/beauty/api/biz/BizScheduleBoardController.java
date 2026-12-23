@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 
-/** 门店的一天：全店排程（TDD-美业全店排程与超时）与来客概览（TDD-美业当日概览与服务历史）；与预约列表同权，在服务层判。 */
+/** 门店的一天：全店排程（TDD-美业全店排程与超时）与来客概览（TDD-美业当日概览与服务历史）；权限在服务层判。 */
 @RestController
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
@@ -55,6 +55,16 @@ public class BizScheduleBoardController {
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
         return overviews.getObject().get(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), date);
+    }
+
+    /** 技师本人的一天，只认登录账号关联的人；{@code date} 不给就是门店当地的今天。 */
+    @GetMapping("/my-schedule/get")
+    public ScheduleBoardVO mine(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate date,
+            @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return services.getObject().mine(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
                 SecurityUtils.currentUserNo(), date);
     }
 }

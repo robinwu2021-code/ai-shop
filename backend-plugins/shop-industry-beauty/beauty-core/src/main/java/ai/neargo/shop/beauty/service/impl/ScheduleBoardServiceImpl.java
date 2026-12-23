@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
@@ -13,6 +14,7 @@ import ai.neargo.shop.beauty.dto.ScheduleBoardVO.Occupancy;
 import ai.neargo.shop.beauty.dto.ScheduleBoardVO.Off;
 import ai.neargo.shop.beauty.dto.ScheduleBoardVO.Span;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 
 import java.time.Clock;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /** 排程不存，由班表、占用单元与使用段现拼；空闲直接问预约引擎的班次与容量，与查可约同一口径。 */
@@ -39,6 +42,7 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
 
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
+    private final ServiceExecutionAccess execution;
     private final BookingMappers.ResourceMapper resources;
     private final BookingMappers.ScheduleRuleMapper rules;
     private final BookingMappers.UnitMapper units;
@@ -47,10 +51,11 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
     private final Clock clock;
 
     public ScheduleBoardServiceImpl(AppointmentPersistence db, AppointmentAccess access,
-            BookingMappers.ResourceMapper resources, BookingMappers.ScheduleRuleMapper rules,
+            ServiceExecutionAccess execution, BookingMappers.ResourceMapper resources, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.UnitMapper units, BookingMappers.SegmentMapper segments, StorePrices market, Clock clock) {
         this.db = db;
         this.access = access;
+        this.execution = execution;
         this.resources = resources;
         this.rules = rules;
         this.units = units;
@@ -62,9 +67,21 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
     @Override
     public ScheduleBoardVO board(String entity, String store, String actor, LocalDate date) {
         access.merchant(entity, store, actor, false);
+        return board(entity, store, date, row -> true);
+    }
+
+    @Override
+    public ScheduleBoardVO mine(String entity, String store, String actor, LocalDate date) {
+        DelegatedIdentityContext.current(actor);
+        String self = execution.requireSelf(entity, store).personnel().personnelNo();
+        return board(entity, store, date, row -> self.equals(row.getPersonnelNo()));
+    }
+
+    private ScheduleBoardVO board(String entity, String store, LocalDate date, Predicate<RsvResource> shown) {
         var day = StoreDay.of(date, market.timeZone(entity), clock.instant());
 
-        var rows = db.read(() -> resources.selectAllOfStore(BeautyTenant.NO, entity, store));
+        var rows = db.read(() -> resources.selectAllOfStore(BeautyTenant.NO, entity, store)).stream().filter(shown)
+                .toList();
         var offs = db.read(() -> rules.selectExceptions(BeautyTenant.NO, entity, store,
                 utc(day.from()).toLocalDate().minusDays(2), utc(day.to()).toLocalDate().plusDays(2)));
         var scope = new BeautyBooking.Scope(BeautyTenant.NO, entity, store);

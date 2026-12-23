@@ -119,10 +119,11 @@ public class BeautySourceConfiguration {
     /** 全店排程（TDD-美业全店排程与超时）。 */
     @Bean
     ScheduleBoardService scheduleBoardService(AppointmentPersistence db, AppointmentAccess access,
+            ServiceExecutionAccess execution,
             BookingMappers.ResourceMapper resources, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.UnitMapper units, BookingMappers.SegmentMapper segments, StorePrices prices,
             @Qualifier("beautyReceptionClock") Clock clock) {
-        return new ScheduleBoardServiceImpl(db, access, resources, rules, units, segments, prices, clock);
+        return new ScheduleBoardServiceImpl(db, access, execution, resources, rules, units, segments, prices, clock);
     }
 
     /** 当日概览（TDD-美业当日概览与服务历史）。 */

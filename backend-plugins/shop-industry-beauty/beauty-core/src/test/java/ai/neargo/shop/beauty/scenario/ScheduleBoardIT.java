@@ -238,4 +238,28 @@ class ScheduleBoardIT extends StoreSaleFixture {
             fails(ErrorCode.FORBIDDEN, () -> board(context, day));
         });
     }
+
+    /** AC9：技师只看到自己那一行，与全店排程里的一样；不要看预约的权限；没关联技师、替别人看都不行；没有安排的人是空的。 */
+    @Test
+    void technicianSeesOnlyHisOwnDay() {
+        withTechnician().run(context -> {
+            bookWith(context, "P1", start, "BOOK1");
+            bookWith(context, "P2", start, "BOOK2");
+            clockAt = midnight;
+            var all = board(context, day);
+            var service = context.getBean(ScheduleBoardService.class);
+            allowed = false;
+            var mine = service.mine("E", "S", "A", day);
+            assertThat(mine.resources()).containsExactly(of(all, "R1"));
+            assertThat(mine.resources().getFirst().occupancies()).hasSize(1);
+            linkedPersonnel = "P2";
+            assertThat(service.mine("E", "S", "A", null).resources()).containsExactly(of(all, "R2"));
+            linkedPersonnel = "P9";
+            assertThat(service.mine("E", "S", "A", day).resources()).isEmpty();
+            fails(ErrorCode.FORBIDDEN, () -> service.mine("E", "S", "B", day));
+            fails(ErrorCode.BAD_REQUEST, () -> service.mine("E", "S", "A", day.plusDays(40)));
+            linkedPersonnel = null;
+            fails(ErrorCode.FORBIDDEN, () -> service.mine("E", "S", "A", day));
+        });
+    }
 }

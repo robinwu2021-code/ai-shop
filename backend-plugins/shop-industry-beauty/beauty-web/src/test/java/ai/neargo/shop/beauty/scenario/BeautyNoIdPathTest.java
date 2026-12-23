@@ -26,6 +26,7 @@ import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
 import ai.neargo.shop.beauty.api.biz.BizStoreResourceController;
 import ai.neargo.shop.beauty.api.biz.BizTradeExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderController;
+import ai.neargo.shop.beauty.api.mp.MpServiceHistoryController;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentQuery;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentVO;
@@ -131,6 +132,7 @@ class BeautyNoIdPathTest {
                         new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class),
                                 beans.getBeanProvider(DayOverviewService.class), stores),
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
+                        new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
                         new BizTradeExceptionController(beans.getBeanProvider(TradeExceptionService.class), stores),
                         new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
                         new BizServiceOperationController(beans.getBeanProvider(ServiceOperationQueryService.class),
@@ -360,7 +362,17 @@ class BeautyNoIdPathTest {
         perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
     }
 
-    /** 服务历史：商家按会员号查本店；一页最多 50。 */
+    /** 技师本人的一天：日期可以不给，不收人员号；别的店 403。 */
+    @Test void my_schedule_takes_only_a_date() throws Exception {
+        String path = "/biz/x/beauty/my-schedule/get";
+        perform(get(path).param("date", "2026-12-25")).andExpect(status().isOk());
+        verify(scheduleBoards).mine("E", "S", "U", LocalDate.parse("2026-12-25"));
+        perform(get(path)).andExpect(status().isOk());
+        verify(scheduleBoards).mine("E", "S", "U", null);
+        perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
+    }
+
+    /** 服务历史：商家按会员号查本店，顾客只查自己；一页最多 50。 */
     @Test void service_history_is_paged_per_member_or_self() throws Exception {
         when(histories.ofMember("E", "S", "U", "M1", 1, 20)).thenReturn(new PageData<>(List.of(new ServiceHistoryVO(
                 "W1", "A1", "S", "FINISHED", Instant.parse("2026-12-25T10:00:00Z"), null, null, List.of(), null)),
@@ -372,6 +384,8 @@ class BeautyNoIdPathTest {
         perform(get(path).param("memberNo", " ")).andExpect(jsonPath("$.code").value(10400));
         perform(get(path).param("memberNo", "M1").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
+        perform(get("/mp/x/beauty/service-history/list").param("page", "2")).andExpect(status().isOk());
+        verify(histories).mine("U", 2, 20);
     }
 
     /** 受影响的预约：三种查法都从查询串取；日期时刻要么四个都给，要么都不给。权限在服务层判。 */
