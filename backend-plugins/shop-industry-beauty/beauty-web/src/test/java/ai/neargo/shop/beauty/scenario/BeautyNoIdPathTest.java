@@ -2,6 +2,8 @@ package ai.neargo.shop.beauty.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -33,6 +35,7 @@ import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
+import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
@@ -54,6 +57,7 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.time.Instant;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -228,6 +232,30 @@ class BeautyNoIdPathTest {
         for (var foreign : List.of(json(assign, assignBody), json(stop, stopBody.formatted("0.25", "先走"))))
             perform(foreign.header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
         verify(workflows).listAssigneeCandidates("E", "S", "U", "W1", "T1");
+        verifyNoMoreInteractions(workflows);
+    }
+
+    /** 延长：先看、再改；allowOverlap 可以不给，几点做完一定要给。 */
+    @Test void service_tasks_are_extended_through_flat_bodies() throws Exception {
+        var end = OffsetDateTime.parse("2026-12-25T05:40:00Z");
+        when(workflows.getExtension("E", "S", "U", "W1", "T1"))
+                .thenReturn(new ServiceTaskExtensionVO(end.minusMinutes(40), true, null));
+        perform(get("/biz/x/beauty/service-task/extension/get").param("workOrderNo", "W1").param("taskNo", "T1"))
+                .andExpect(jsonPath("$.overrun").value(true));
+        verify(workflows).getExtension("E", "S", "U", "W1", "T1");
+        String update = "/biz/x/beauty/service-task/extension/update";
+        String task = "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"expectedTaskRevision\":3";
+        String until = task + ",\"endAt\":\"2026-12-25T13:40:00+08:00\"";
+        perform(json(update, until + "}")).andExpect(status().isOk());
+        perform(json(update, until + ",\"allowOverlap\":true}")).andExpect(status().isOk());
+        for (var allow : new Boolean[] {null, true}) {
+            verify(workflows).updateExtension(eq("E"), eq("S"), eq("U"), eq("W1"), eq("T1"), argThat(req ->
+                    req.expectedTaskRevision() == 3 && req.endAt().isEqual(end) && allow == req.allowOverlap()),
+                    eq("K1"));
+        }
+        perform(json(update, task + "}")).andExpect(jsonPath("$.code").value(10400));
+        perform(json(update, until + "}").header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
         verifyNoMoreInteractions(workflows);
     }
 

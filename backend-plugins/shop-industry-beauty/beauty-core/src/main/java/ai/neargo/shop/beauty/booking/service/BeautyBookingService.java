@@ -355,6 +355,62 @@ public class BeautyBookingService implements BeautyBooking {
     }
 
     @Override
+    public Outcome prolong(Scope scope, Source source, Target target, String frozenPlan, String itemNo,
+            Instant endAt, boolean allowOverlap) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            text(itemNo, 32);
+            var item = itemOf(ResourcePlanCodec.decode(frozenPlan), itemNo);
+            var hold = lockInUse(scope, source, target);
+            var current = currentSegments(scope, item, hold.getHoldNo());
+            var facts = lockRoots(scope, Set.of(), current.stream().map(ActualSegment::resource)
+                    .collect(Collectors.toSet()), false);
+            var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+            var shift = Duration.between(current.stream().map(s -> instant(s.expectedEnd()))
+                    .max(Instant::compareTo).orElseThrow(), endAt);
+            var ends = current.stream().map(s -> latest(instant(s.expectedEnd()).plus(shift), now)).toList();
+            if (!allowOverlap && overlapsOthers(scope, hold.getHoldNo(), facts, current, ends, now)) {
+                throw new Rejected(NEXT_BOOKING_OVERLAP);
+            }
+            for (int i = 0; i < ends.size(); i++) {
+                one(tables.segments().changeExpectedEnd(scope.tenantNo(), scope.entityNo(), hold.getHoldNo(),
+                        current.get(i).number(), utc(ends.get(i))));
+            }
+            return success(scope, hold.getHoldNo());
+        });
+    }
+
+    /** 各段从现在占到的地方延到 {@code ends}，多出来的那几格加上别人的有没有超过容量；自己占用里的不算。 */
+    private boolean overlapsOthers(Scope scope, String holdNo, Map<String, Fact> facts, List<ActualSegment> current,
+            List<Instant> ends, Instant now) {
+        Map<Slot, Integer> added = new HashMap<>();
+        for (int i = 0; i < ends.size(); i++) {
+            var segment = current.get(i);
+            var from = latest(instant(segment.expectedEnd()), now);
+            if (!from.isBefore(ends.get(i))) {
+                continue;
+            }
+            for (var at = instant(CapacityProjection.floor(utc(from))); at.isBefore(ends.get(i));
+                    at = at.plus(Duration.ofMinutes(5))) {
+                added.merge(new Slot(segment.resource(), at), segment.qty(), Math::addExact);
+            }
+        }
+        if (added.isEmpty()) {
+            return false;
+        }
+        var starts = added.keySet().stream().map(Slot::start).toList();
+        return load(scope, List.copyOf(facts.values()), starts.stream().min(Instant::compareTo).orElseThrow(),
+                starts.stream().max(Instant::compareTo).orElseThrow().plus(Duration.ofMinutes(5)), holdNo,
+                row -> !holdNo.equals(row.holdNo()) && !ended(row, utc(now))).stream()
+                .anyMatch(slot -> added.containsKey(new Slot(slot.resourceNo(), slot.from()))
+                        && (long) slot.used() + added.get(new Slot(slot.resourceNo(), slot.from())) > slot.capacity());
+    }
+
+    private static Instant latest(Instant left, Instant right) {
+        return left.isAfter(right) ? left : right;
+    }
+
+    @Override
     public Outcome end(Scope scope, Source source, Target target, String frozenPlan, String itemNo) {
         return write(scope, source, () -> {
             requireTarget(target);
@@ -425,6 +481,17 @@ public class BeautyBookingService implements BeautyBooking {
                 return false;
             }
         });
+    }
+
+    @Override
+    public List<InUse> inUse(Scope scope, String holdNo) {
+        requireScope(scope);
+        text(holdNo, 32);
+        return read(() -> tables.segments().selectByOccupation(scope.tenantNo(), scope.entityNo(), holdNo)).stream()
+                .filter(segment -> segment.getActualEndAt() == null)
+                .map(segment -> new InUse(ResourcePlanCodec.itemNo(segment.getSourceGroupRef()),
+                        segment.getResourceNo(), instant(segment.getActualStartAt()),
+                        instant(segment.getExpectedEndAt()))).toList();
     }
 
     @Override

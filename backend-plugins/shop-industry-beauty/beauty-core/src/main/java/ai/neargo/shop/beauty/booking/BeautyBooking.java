@@ -20,6 +20,8 @@ import java.util.Set;
  */
 public interface BeautyBooking {
     String SOURCE_APPOINTMENT = "APPOINTMENT";
+    /** {@link #prolong} 会压到别人约好的时段。 */
+    String NEXT_BOOKING_OVERLAP = "NEXT_BOOKING_OVERLAP";
 
     /** 新占用：写 HELD（预留 900 秒，到期由恢复任务调 {@link #expire}）。 */
     Outcome reserve(Scope scope, Source source, String holdNo, String frozenPlan);
@@ -79,11 +81,22 @@ public interface BeautyBooking {
     /** 现在调 {@link #reassignItem} 行不行；只读，提交时会再核。 */
     boolean canReassignItem(Scope scope, String holdNo, String frozenPlan, String nextPlan, String itemNo);
 
+    /**
+     * 改一个正在做的项目的预计结束：以最晚的那一段为准改到 {@code endAt}，各段移动同样的分钟数，不早于此刻。多占的那段时间
+     * 加上别人的超过容量、又没有 {@code allowOverlap} 时拒绝 {@link #NEXT_BOOKING_OVERLAP}；自己占用里的别的项目不算，
+     * 请假、停约、下班也不挡。
+     */
+    Outcome prolong(Scope scope, Source source, Target target, String frozenPlan, String itemNo, Instant endAt,
+            boolean allowOverlap);
+
     /** 一个预约项目做完：结束它的实际使用段，资源立即可用；占用仍是 IN_USE。 */
     Outcome end(Scope scope, Source source, Target target, String frozenPlan, String itemNo);
 
     /** 整单做完：占用进 FINISHED；还有没开始、也没经 {@link #releaseItem} 放掉的单元，一并释放。已开始的项目须都已 {@link #end}。 */
     Outcome finish(Scope scope, Source source, Target target);
+
+    /** 一笔占用里正在用的各段。 */
+    List<InUse> inUse(Scope scope, String holdNo);
 
     /** 按占用号读当前状态；不存在为空。 */
     Optional<Hold> hold(Scope scope, String holdNo);
@@ -117,6 +130,9 @@ public interface BeautyBooking {
 
     /** 换下 {@code from}、换上 {@code to}（资源号）；{@code reason} 记到后一段的 change_reason。 */
     record HandOver(String from, String to, String reason) {
+    }
+
+    record InUse(String itemNo, String resourceNo, Instant startAt, Instant expectedEndAt) {
     }
 
     record Hold(String holdNo, String sourceType, String sourceNo, String status, long version, boolean current,

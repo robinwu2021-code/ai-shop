@@ -19,6 +19,7 @@ import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.OverrunReader;
 import ai.neargo.shop.beauty.service.impl.ScheduleBoardServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleExceptionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
@@ -64,6 +65,12 @@ public class BeautySourceConfiguration {
         return new ServiceExecutionAccess(personnel, clock);
     }
 
+    @Bean
+    OverrunReader overrunReader(AppointmentPersistence db, BookingMappers.ResourceMapper resources,
+            BookingMappers.UnitMapper units, BookingMappers.SegmentMapper segments) {
+        return new OverrunReader(db, resources, units, segments);
+    }
+
     /** 开工、暂停、完成步骤、完工、关单（TDD-美业服务执行开工完工）。 */
     @Bean
     ai.neargo.shop.beauty.service.ServiceTaskWorkflowService beautyTaskWorkflowService(
@@ -78,12 +85,12 @@ public class BeautySourceConfiguration {
             TaskTradeAdmission admission,
             StoreSaleCheckout checkout,
             BookingMappers.ResourceMapper resources,
-            ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel,
+            ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel, OverrunReader overruns,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
                 tasks, steps, participations, query, admission, checkout,
                 new ai.neargo.shop.beauty.service.impl.TaskReassignment(db, access, orders, tasks, resources, personnel,
-                        clock), clock);
+                        clock), overruns, clock);
     }
 
     /** 房间、每周班表、技师技能的维护（TDD-美业加项撤单与排班维护）。 */
@@ -118,9 +125,9 @@ public class BeautySourceConfiguration {
     ScheduleExceptionService scheduleExceptionService(AppointmentPersistence db, AppointmentAccess access,
             StoreResourceService schedules, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units,
-            BookingMappers.SegmentMapper segments, ObjectProvider<StaffEmploymentFactsPort> platform,
+            OverrunReader overruns, ObjectProvider<StaffEmploymentFactsPort> platform,
             StorePrices prices, @Qualifier("beautyReceptionClock") Clock clock) {
-        return new ScheduleExceptionServiceImpl(db, access, schedules, rules, resources, units, segments,
+        return new ScheduleExceptionServiceImpl(db, access, schedules, rules, resources, units, overruns,
                 new RsvPlatformJoin(platform::getObject), prices, clock);
     }
 

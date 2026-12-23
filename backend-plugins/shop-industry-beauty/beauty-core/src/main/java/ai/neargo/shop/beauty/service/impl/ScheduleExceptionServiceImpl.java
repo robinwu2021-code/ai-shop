@@ -5,8 +5,6 @@ import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.entity.RsvScheduleRule;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.booking.mapper.HeldSpanRow;
-import ai.neargo.shop.beauty.booking.policy.OverrunProjection;
-import ai.neargo.shop.beauty.booking.policy.OverrunProjection.Use;
 import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
 import ai.neargo.shop.beauty.booking.policy.ScheduleWindowAssembler;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentQuery;
@@ -39,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BinaryOperator;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -67,7 +64,7 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     private final BookingMappers.ScheduleRuleMapper rules;
     private final BookingMappers.ResourceMapper resources;
     private final BookingMappers.UnitMapper units;
-    private final BookingMappers.SegmentMapper segments;
+    private final OverrunReader overruns;
     private final RsvPlatformJoin platform;
     private final StorePrices market;
     private final Clock clock;
@@ -75,14 +72,14 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     public ScheduleExceptionServiceImpl(AppointmentPersistence db, AppointmentAccess access,
             StoreResourceService schedules, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units,
-            BookingMappers.SegmentMapper segments, RsvPlatformJoin platform, StorePrices market, Clock clock) {
+            OverrunReader overruns, RsvPlatformJoin platform, StorePrices market, Clock clock) {
         this.db = db;
         this.access = access;
         this.schedules = schedules;
         this.rules = rules;
         this.resources = resources;
         this.units = units;
-        this.segments = segments;
+        this.overruns = overruns;
         this.platform = platform;
         this.market = market;
         this.clock = clock;
@@ -147,7 +144,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         Instant now = clock.instant();
         if (query.startDate() == null && query.personnelNo() == null) {
             var found = touched(entity, store, now, pending(entity, store, now));
-            overrun(entity, store, now, found);
+            overruns.overlapped(entity, store, now).forEach(row -> found.merge(row.appointmentNo(),
+                    view(row, AffectedAppointmentVO.OVERRUN), BinaryOperator.maxBy(WEIGHT)));
             return sorted(found);
         }
         String resourceNo = null;
@@ -202,29 +200,6 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
                     }
                 });
         return found;
-    }
-
-    /** 正在做的拖到此刻，或预计还要做到更晚，压到了下一位：并进 {@code found}，已有别的原因的留别的原因。 */
-    private void overrun(String entity, String store, Instant now, Map<String, AffectedAppointmentVO> found) {
-        var capacities = resources(entity, store).stream()
-                .collect(Collectors.toMap(RsvResource::getResourceNo, RsvResource::getCapacity));
-        if (capacities.isEmpty()) return;
-        var running = db.read(() -> segments.selectUsedSpans(BeautyTenant.NO, entity, store, capacities.keySet(),
-                utc(now), utc(now))).stream().map(used -> {
-                    Instant expected = instant(used.expectedEndAt());
-                    return new Use(used.appointmentNo(), used.resourceNo(), used.qty(), instant(used.actualStartAt()),
-                            expected.isAfter(now) ? expected : now);
-                }).toList();
-        if (running.isEmpty()) return;
-        var held = db.read(() -> units.selectHeldSpans(BeautyTenant.NO, entity, store,
-                running.stream().map(Use::resourceNo).distinct().toList(),
-                utc(running.stream().map(Use::from).min(Comparator.naturalOrder()).orElseThrow()),
-                utc(running.stream().map(Use::to).max(Comparator.naturalOrder()).orElseThrow()))).stream()
-                .collect(Collectors.toMap(span -> new Use(span.appointmentNo(), span.resourceNo(), span.qty(),
-                        instant(span.startAt()), instant(span.endAt())), Function.identity(), (one, same) -> one));
-        for (var use : OverrunProjection.overlapped(running, held.keySet(), capacities)) {
-            found.merge(use.visit(), view(held.get(use), AffectedAppointmentVO.OVERRUN), BinaryOperator.maxBy(WEIGHT));
-        }
     }
 
     private static List<AffectedAppointmentVO> sorted(Map<String, AffectedAppointmentVO> found) {

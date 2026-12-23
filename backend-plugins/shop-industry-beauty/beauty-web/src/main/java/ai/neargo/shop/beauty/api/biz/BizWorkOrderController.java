@@ -15,7 +15,9 @@ import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
 import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
+import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
+import ai.neargo.shop.beauty.dto.UpdateServiceTaskExtensionReq;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
@@ -202,6 +204,29 @@ public class BizWorkOrderController {
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
         return workflows.getObject().stopTask(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getTaskNo(), req.getBody(), idempotencyKey);
+    }
+
+    /** 延长之前看：预计几点做完、下一位几点（权限同延长）。 */
+    @GetMapping("/service-task/extension/get")
+    public ServiceTaskExtensionVO getExtension(
+            @RequestParam @NotBlank @Size(max = 32) String workOrderNo,
+            @RequestParam @NotBlank @Size(max = 32) String taskNo,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return workflows.getObject().getExtension(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), workOrderNo, taskNo);
+    }
+
+    /** 延长（本人任务，或能管预约的人）：body {@code {workOrderNo, taskNo, expectedTaskRevision, endAt, allowOverlap}}。 */
+    @PostMapping("/service-task/extension/update")
+    public WorkOrderDetailVO updateExtension(
+            @Valid @RequestBody WorkOrderTaskTarget<UpdateServiceTaskExtensionReq> req,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return workflows.getObject().updateExtension(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
                 SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getTaskNo(), req.getBody(), idempotencyKey);
     }
 

@@ -575,5 +575,14 @@ public final class BookingMappers {
                 """)
         int finish(@Param("tenant") String tenant, @Param("entity") String entity, @Param("hold") String hold,
                 @Param("segments") Collection<String> segments, @Param("at") LocalDateTime at);
+
+        /** 还没结束的一段改预计结束。 */
+        @Update("""
+                UPDATE rsv_booking_segment SET expected_end_at=#{endAt},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND occupation_no=#{hold} AND segment_no=#{segment}
+                  AND deleted=0 AND actual_end_at IS NULL
+                """)
+        int changeExpectedEnd(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("hold") String hold, @Param("segment") String segment, @Param("endAt") LocalDateTime endAt);
     }
 }
