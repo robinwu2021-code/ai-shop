@@ -30,11 +30,13 @@ import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
 import ai.neargo.shop.food.dto.TransferCheckReq;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
@@ -91,7 +93,8 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             f.sql().execute("ALTER TABLE fnb_table_occupancy ADD COLUMN "+field);
         f.sql().execute("CREATE TABLE fnb_check ("+common+"check_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),business_date DATE,"
                 +"policy_no VARCHAR(32),party_size INT,pay_mode VARCHAR(16),status VARCHAR(24),opened_at DATETIME(3),"
-                +"closed_at DATETIME(3),service_employee_no VARCHAR(32),service_state VARCHAR(16))");
+                +"closed_at DATETIME(3),service_employee_no VARCHAR(32),service_state VARCHAR(16),"
+                +"current_settlement_no VARCHAR(64))");
         f.sql().execute("CREATE TABLE fnb_seat ("+common+"seat_no VARCHAR(32) UNIQUE,check_no VARCHAR(32),label VARCHAR(32),"
                 +"guest_ref VARCHAR(32),UNIQUE(check_no,label))");
         String jsonType="true".equals(System.getenv("FOOD_TEST_DISPOSABLE")) ? "JSON":"VARCHAR(10000)";
@@ -99,7 +102,8 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 +"kind VARCHAR(24),check_no VARCHAR(32),target_check_no VARCHAR(32),request_key VARCHAR(64),request_hash CHAR(64),"
                 +"expected_versions "+jsonType+",target_scope "+jsonType+",resource_operation_ref VARCHAR(64),status VARCHAR(24),reason VARCHAR(255),"
                 +"UNIQUE(store_no,kind,request_key))");
-        for(String name:List.of("fnb_order_batch","fnb_check_batch_membership","fnb_settlement_item","fnb_return"))
+        for(String name:List.of("fnb_order_batch","fnb_check_batch_membership","fnb_check_line_membership",
+                "fnb_settlement_item","fnb_return"))
             f.sql().execute("CREATE TABLE "+name+" (entity_no VARCHAR(32),check_no VARCHAR(32),deleted INT DEFAULT 0)");
         // 堂食权益已并入人头权益（TDD §2.5）：按到店单挂在账单下，放题类才算。
         f.sql().execute("CREATE TABLE fnb_service_form (entity_no VARCHAR(32),check_no VARCHAR(32),form_no VARCHAR(32))");
@@ -494,7 +498,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 CheckVO check=action.equals("open")?null:s.openCheck("E","A","actor",open(table,2,"SHARED"),"initial").check();
                 var before=new LinkedHashMap<String,List<Map<String,Object>>>();
                 for(String name:List.of("fnb_check","fnb_table","fnb_table_occupancy","fnb_seat","fnb_table_operation",
-                        "fnb_action_log","sys_idempotent","sys_outbox")) before.put(name,f.sql().queryForList("SELECT * FROM "+name+" ORDER BY id"));
+                        "fnb_operation_receipt","sys_idempotent","sys_outbox")) before.put(name,f.sql().queryForList("SELECT * FROM "+name+" ORDER BY id"));
                 c.getBean(StorePolicyPublicationTest.Signals.class).afterFlush.set(true);
                 assertThatThrownBy(() -> {
                     switch(action) {
@@ -760,7 +764,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                     java.time.LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
             assertThat(impl(s).recoverTableOperations(java.time.Duration.ofMinutes(5),10)).isEqualTo(2);
             assertThat(s.getCheck("E","A",live.checkNo()).check().version()).isOne();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE object_no=? AND action='TRANSFER'",
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE object_no=? AND action='TRANSFER'",
                     Integer.class,live.checkNo())).isOne();
             assertThat(f.sql().queryForObject("SELECT status FROM fnb_table_operation WHERE check_no=?",String.class,live.checkNo()))
                     .isEqualTo("APPLIED");
@@ -854,6 +858,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
     static void lineTables(Fixture f) {
         f.sql().execute("DROP TABLE fnb_order_batch");
         f.sql().execute("DROP TABLE fnb_check_batch_membership");
+        f.sql().execute("DROP TABLE fnb_check_line_membership");
         f.sql().execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),store_no VARCHAR(32),"
                 +"batch_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(24),created_at DATETIME(3),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check_batch_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
@@ -977,6 +982,17 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var m=new MapperFactoryBean<>(TableOperationMapper.class);
             m.setSqlSessionTemplate(t);return m;
         }
+        /** 结帐一侧的事实与到店单在别的库，预点单服务经这两个取。 */
+        @Bean
+        MapperFactoryBean<SettlementMapper> settlementMapper(
+                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
+            var m=new MapperFactoryBean<>(SettlementMapper.class);
+            m.setSqlSessionTemplate(t);return m;
+        }
+        @Bean
+        FoodBusinessOperationsMapper foodBusinessOperationsMapper(DataSource source) {
+            return new FoodBusinessOperationsMapper(source);
+        }
         @Bean
         CheckService checkService(CheckMapper checks,
                 TableAreaMapper areas,
@@ -985,7 +1001,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 SeatMapper seats,
                 TableOperationMapper operations,
                 GuestSessionMapper sessions,
-                ActionLogMapper actions,
+                OperationReceiptMapper actions,
                 StoreOperationService policies,RequestIdempotencyPort idem,
                 @Qualifier("foodOutboxPublisher") OutboxPublisher pub,
                 ObjectMapper json,PlatformTransactionManager manager,

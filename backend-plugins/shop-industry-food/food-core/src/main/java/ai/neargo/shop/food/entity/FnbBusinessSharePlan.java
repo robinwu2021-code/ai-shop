@@ -29,8 +29,8 @@ public class FnbBusinessSharePlan extends BaseEntity {
     private String status;
     private String mode;
     private String currency;
-    private Long originalAmountMinor;
-    private Long effectiveAmountMinor;
+    private Long originalAmount;
+    private Long effectiveAmount;
     private String sourceHash;
     private String planHash;
     private String sourceSnapshot;

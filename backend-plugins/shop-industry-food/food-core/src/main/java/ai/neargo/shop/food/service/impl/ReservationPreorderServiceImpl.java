@@ -88,7 +88,7 @@ public class ReservationPreorderServiceImpl implements ReservationPreorderServic
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("SAVE_PREORDER", e, s),
+                                "SAVE_PREORDER", e, s,
                                 a,
                                 FoodCommandFingerprint.hash(
                                         reservation, json.writeValueAsString(req)),
@@ -278,7 +278,7 @@ public class ReservationPreorderServiceImpl implements ReservationPreorderServic
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("CANCEL_PREORDER", e, s),
+                                "CANCEL_PREORDER", e, s,
                                 a,
                                 FoodCommandFingerprint.hash(no, Long.toString(expected), reason),
                                 PreorderVO.class,

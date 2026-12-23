@@ -7,7 +7,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import org.mybatis.spring.mapper.MapperFactoryBean;
 import org.mybatis.spring.SqlSessionTemplate;
@@ -117,7 +117,7 @@ class TableServiceTest extends FoodWriteGuardFixture {
             code(() -> s.createTableArea("E", "A", "other", new CreateTableAreaReq("A1", "大厅", 2), "A1"),
                     ErrorCode.NOT_FOUND);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_area", Integer.class)).isOne();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isOne();
         });
     }
     @Test void rejectStaleAreaVersion() {
@@ -168,7 +168,7 @@ class TableServiceTest extends FoodWriteGuardFixture {
             f.sql().update("UPDATE fnb_table_occupancy SET ended_at=CURRENT_TIMESTAMP");
             var disabled = s.setStatusTableArea("E", "A", a.areaNo(), "actor", off, "off");
             assertThat(disabled.area().status()).isEqualTo("DISABLED");
-            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='SET_STATUS_AREA'",
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_operation_receipt WHERE action='SET_STATUS_AREA'",
                     String.class)).isEqualTo("临时关闭");
             var enabled = s.setStatusTableArea("E", "A", a.areaNo(), "actor",
                     new SetStatusTableAreaReq("ACTIVE", disabled.area().version(), "恢复"), "on");
@@ -185,7 +185,7 @@ class TableServiceTest extends FoodWriteGuardFixture {
             var req = new SetStatusTableAreaReq("ACTIVE", a.version(), "保持启用");
             assertThat(s.setStatusTableArea("E", "A", a.areaNo(), "actor", req, "same").area()).isEqualTo(a);
             assertThat(s.setStatusTableArea("E", "A", a.areaNo(), "actor", req, "same").area()).isEqualTo(a);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isOne();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isEqualTo(2);
         });
     }
@@ -231,7 +231,7 @@ class TableServiceTest extends FoodWriteGuardFixture {
         });
     }
     private void empty(Fixture f) {
-        for (String table : List.of("fnb_table_area", "fnb_action_log", "sys_idempotent")) {
+        for (String table : List.of("fnb_table_area", "fnb_operation_receipt", "sys_idempotent")) {
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
         }
     }
@@ -266,7 +266,7 @@ class TableServiceTest extends FoodWriteGuardFixture {
                         .filteredOn(TableAreaResultVO.class::isInstance).hasSize(1);
             }
             assertThat(f.sql().queryForObject("SELECT version FROM fnb_table_area", Long.class)).isEqualTo(1);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(2);
         });
     }
     private Object concurrent(TableService s, CyclicBarrier barrier, TableAreaVO area, String key) throws Exception {
@@ -298,9 +298,9 @@ class TableServiceTest extends FoodWriteGuardFixture {
             factory.setSqlSessionTemplate(template);
             return factory;
         }
-        @Bean TableService tableService(TableAreaMapper areas, TableMapper tables, ActionLogMapper actions, RequestIdempotencyPort idem,
+        @Bean TableService tableService(TableAreaMapper areas, TableMapper tables, OperationReceiptMapper actions, RequestIdempotencyPort idem,
                 PlatformTransactionManager manager, StorePolicyPublicationTest.Signals signals) {
-            ActionLogMapper checked = FoodAuditFault.afterInsert(actions, () -> {
+            OperationReceiptMapper checked = FoodAuditFault.afterInsert(actions, () -> {
                 if (signals.afterFlush.get()) TransactionSynchronizationManager.registerSynchronization(
                         new TransactionSynchronization() {
                             @Override public void beforeCommit(boolean readOnly) {

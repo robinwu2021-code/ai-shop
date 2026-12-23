@@ -23,7 +23,7 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Unit;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbReturnAction;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -31,7 +31,7 @@ import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
@@ -86,13 +86,13 @@ class BusinessReturnServiceTest {
     private final OrderComponentMapper components = mock(OrderComponentMapper.class);
     private final ReturnMapper returns = mock(ReturnMapper.class);
     private final ReturnItemMapper items = mock(ReturnItemMapper.class);
-    private final ActionLogMapper actions = mock(ActionLogMapper.class);
+    private final ReturnActionMapper actions = mock(ReturnActionMapper.class);
     private final IndustryOrderPort orders = mock(IndustryOrderPort.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final ObjectMapper json = new ObjectMapper();
     private final List<FnbReturn> headers = new ArrayList<>();
     private final List<FnbReturnItem> details = new ArrayList<>();
-    private final List<FnbActionLog> audits = new ArrayList<>();
+    private final List<FnbReturnAction> audits = new ArrayList<>();
     private final FnbOrderBatch batch = new FnbOrderBatch();
     private final Unit main =
             new Unit(
@@ -125,7 +125,7 @@ class BusinessReturnServiceTest {
         assistant.setCurrentNamespace("business-return-test");
         TableInfoHelper.initTableInfo(assistant, FnbReturn.class);
         TableInfoHelper.initTableInfo(assistant, FnbReturnItem.class);
-        TableInfoHelper.initTableInfo(assistant, FnbActionLog.class);
+        TableInfoHelper.initTableInfo(assistant, FnbReturnAction.class);
         when(manager.getTransaction(any(TransactionDefinition.class)))
                 .thenReturn(new SimpleTransactionStatus());
         batch.setEntityNo("E");
@@ -202,7 +202,7 @@ class BusinessReturnServiceTest {
         when(actions.selectList(any()))
                 .thenAnswer(
                         i -> {
-                            LambdaQueryWrapper<FnbActionLog> query = i.getArgument(0);
+                            LambdaQueryWrapper<FnbReturnAction> query = i.getArgument(0);
                             query.getSqlSegment();
                             var values = query.getParamNameValuePairs().values();
                             return audits.stream()
@@ -221,7 +221,7 @@ class BusinessReturnServiceTest {
                             details.add(i.getArgument(0));
                             return 1;
                         });
-        when(actions.insert(any(FnbActionLog.class)))
+        when(actions.insert(any(FnbReturnAction.class)))
                 .thenAnswer(
                         i -> {
                             audits.add(i.getArgument(0));

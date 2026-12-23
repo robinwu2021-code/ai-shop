@@ -1,6 +1,6 @@
 package ai.neargo.shop.food.mapper;
 
-import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.common.config.IndustryTableMapper;
 import ai.neargo.shop.food.dto.ListDiningBatchesQuery;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 
@@ -16,7 +16,7 @@ import java.util.List;
  * One canonical filter is shared by count/page; batched detail reads are bounded and use the same
  * read snapshot.
  */
-public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> {
+public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatch> {
     String ANY_MEMBERSHIP =
             "SELECT 1 FROM fnb_check_batch_membership am WHERE am.tenant_no=b.tenant_no AND"
                     + " am.entity_no=b.entity_no AND am.batch_no=b.batch_no AND am.deleted=0 AND"

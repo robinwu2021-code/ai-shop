@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.dto.QueueContracts.SeatQueueReq;
 import ai.neargo.shop.food.entity.FnbQueueTicket;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.QueueTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.service.CheckService;
@@ -64,7 +64,7 @@ class DiningQueuePrimaryDatabaseTest extends FoodWriteGuardFixture {
             assertThat(seated.status()).isEqualTo("SEATED");
             assertThat(queue.seat("E","A","actor","Q",request).checkNo()).isEqualTo(seated.checkNo());
             assertThat(f.sql().queryForObject("SELECT check_no FROM fnb_check",String.class)).isEqualTo(seated.checkNo());
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE action='OPEN_CHECK'",Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE action='OPEN_CHECK'",Integer.class)).isOne();
         });
     }
     /** 开台不加入调用方事务（先占桌、后建帐单各自提交）；排队入座在排队事务之外开台。 */
@@ -98,7 +98,7 @@ class DiningQueuePrimaryDatabaseTest extends FoodWriteGuardFixture {
             StoreCardQueryPort stores=numbers -> Map.of("A",new StoreCard("A","Store","E",null,"ACTIVE",true,null,null,null,null,0,0));
             var checks=c.getBean(CheckService.class);
             var queue=new QueueServiceImpl(tickets,c.getBean(StorePolicyMapper.class),
-                    c.getBean(ActionLogMapper.class),c.getBean(StoreOperationService.class),checks,stores,
+                    c.getBean(OperationReceiptMapper.class),c.getBean(StoreOperationService.class),checks,stores,
                     c.getBean(RequestIdempotencyPort.class),c.getBean(ObjectMapper.class),c.getBean(PlatformTransactionManager.class));
             test.run(c,f,checks,queue,helper,fail);
         });

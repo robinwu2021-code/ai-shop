@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.config;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
@@ -23,6 +25,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 public class DiningKitchenReportFactsConfiguration {
     @Bean
     @ConditionalOnMissingBean(DiningKitchenReportFactsService.class)
+    // 报表的营业日来自日结表，跟着日结一起打开
+    @ConditionalOnProperty(name = "shop.food.business-close.enabled", havingValue = "true")
     DiningKitchenReportFactsService diningKitchenReportFactsService(
             DiningReportFactsService days,
             KitchenEventMapper events,
@@ -30,7 +34,7 @@ public class DiningKitchenReportFactsConfiguration {
             KitchenTicketMapper tickets,
             OrderBatchMapper batches,
             OrderLineMapper lines,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
         return new DiningKitchenReportFactsPortAdapter(
                 days, events, tasks, tickets, batches, lines, manager);
     }

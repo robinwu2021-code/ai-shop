@@ -30,7 +30,7 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.SourceItem;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Unit;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbReturnAction;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -38,7 +38,7 @@ import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
@@ -56,6 +56,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.food.service.support.OrderChangeEvents;
 import ai.neargo.shop.food.service.support.PaidBatchRefunds;
+import ai.neargo.shop.food.service.support.ReturnKitchenClaims;
 import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -152,13 +153,15 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     private final OrderComponentMapper components;
     private final ReturnMapper returns;
     private final ReturnItemMapper items;
-    private final ActionLogMapper actions;
+    private final ReturnActionMapper actions;
     private final Supplier<IndustryOrderPort> orders;
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionTemplate write;
     private final OrderBatchLock batchLock;
+    private final ReturnKitchenClaims kitchenClaims;
 
+    /** 单库：订单表与本模块的表同一个事务管理器。 */
     public BusinessReturnServiceImpl(
             OrderBatchMapper batches,
             CoreOrderBindingMapper bindings,
@@ -167,11 +170,30 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             OrderComponentMapper components,
             ReturnMapper returns,
             ReturnItemMapper items,
-            ActionLogMapper actions,
+            ReturnActionMapper actions,
             Supplier<IndustryOrderPort> orders,
             ObjectMapper json,
             Clock clock,
             PlatformTransactionManager manager) {
+        this(batches, bindings, lines, allocations, components, returns, items, actions, orders, json, clock,
+                manager, manager);
+    }
+
+    /** @param orderManager 批次、预点单所在库（行业库）的事务管理器；{@code manager} 是本模块表所在库（交易库）的 */
+    public BusinessReturnServiceImpl(
+            OrderBatchMapper batches,
+            CoreOrderBindingMapper bindings,
+            OrderLineMapper lines,
+            CoreLineAllocationMapper allocations,
+            OrderComponentMapper components,
+            ReturnMapper returns,
+            ReturnItemMapper items,
+            ReturnActionMapper actions,
+            Supplier<IndustryOrderPort> orders,
+            ObjectMapper json,
+            Clock clock,
+            PlatformTransactionManager manager,
+            PlatformTransactionManager orderManager) {
         this.batches = batches;
         this.bindings = bindings;
         this.lines = lines;
@@ -185,8 +207,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         this.clock = clock;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
-        batchLock = new OrderBatchLock(batches, manager);
+        batchLock = new OrderBatchLock(batches, orderManager);
+        kitchenClaims = new ReturnKitchenClaims(
+                returns, items, batches, actions, () -> kitchen.getObject(), manager, orderManager);
     }
 
     @Override
@@ -695,6 +718,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         json.writeValueAsString(request));
         var initial = read(() -> head(entity, store, number, false));
         boolean paid = BusinessReturnDocuments.read(initial, json).refund() != null;
+        // 厨房处理到一半断掉的先收尾：真停做了就不能再撤
+        kitchenClaims.resolve(initial);
         return underBatchLock(
                 entity,
                 store,
@@ -704,17 +729,16 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                     BusinessReturnDocuments.read(row, json);
                     var previous =
                             actions.selectList(
-                                    Wrappers.<FnbActionLog>lambdaQuery()
-                                            .eq(FnbActionLog::getTenantNo, "MAIN")
-                                            .eq(FnbActionLog::getEntityNo, entity)
-                                            .eq(FnbActionLog::getStoreNo, store)
-                                            .eq(FnbActionLog::getObjectType, "BUSINESS_RETURN")
-                                            .eq(FnbActionLog::getObjectNo, number)
-                                            .eq(FnbActionLog::getRequestNo, operation));
+                                    Wrappers.<FnbReturnAction>lambdaQuery()
+                                            .eq(FnbReturnAction::getTenantNo, "MAIN")
+                                            .eq(FnbReturnAction::getEntityNo, entity)
+                                            .eq(FnbReturnAction::getStoreNo, store)
+                                            .eq(FnbReturnAction::getReturnNo, number)
+                                            .eq(FnbReturnAction::getRequestNo, operation));
                     if (!previous.isEmpty()) {
                         if (previous.size() != 1
                                 || !actor.equals(previous.getFirst().getOperatorNo())
-                                || !hash.equals(previous.getFirst().getBeforeRef()))
+                                || !hash.equals(previous.getFirst().getRequestHash()))
                             throw conflict();
                         return view(row);
                     }
@@ -741,19 +765,18 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                             .set(FnbReturn::getUpdatedBy, actor)
                                             .set(FnbReturn::getUpdatedAt, now()))
                             != 1) throw conflict();
-                    var audit = new FnbActionLog();
+                    var audit = new FnbReturnAction();
                     stamp(audit, actor);
                     audit.setEntityNo(entity);
                     audit.setStoreNo(store);
-                    audit.setActionNo(BizKey.next("FACT"));
-                    audit.setObjectType("BUSINESS_RETURN");
-                    audit.setObjectNo(number);
+                    audit.setOperationNo(BizKey.next("FACT"));
+                    audit.setReturnNo(number);
                     audit.setAction(action);
                     audit.setOperatorNo(actor);
                     audit.setRequestNo(operation);
                     audit.setReason(request.reason());
-                    audit.setBeforeRef(hash);
-                    audit.setAfterRef(FoodCommandFingerprint.hash(status, number));
+                    audit.setRequestHash(hash);
+                    audit.setResultHash(FoodCommandFingerprint.hash(status, number));
                     if (actions.insert(audit) != 1) throw conflict();
                     changed(
                             row,

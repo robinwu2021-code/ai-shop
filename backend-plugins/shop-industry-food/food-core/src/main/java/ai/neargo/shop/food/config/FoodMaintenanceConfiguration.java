@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.food.service.KitchenReturnService;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.FoodMaintenanceService;
 import ai.neargo.shop.food.service.ProductionConsumptionService;
@@ -36,6 +37,7 @@ public class FoodMaintenanceConfiguration {
             ObjectProvider<ai.neargo.shop.food.service.ServiceSlotService> slots,
             ObjectProvider<ai.neargo.shop.food.service.ReservationService> reservations,
             ObjectProvider<ai.neargo.shop.food.service.QueueService> queues,
+            ObjectProvider<KitchenReturnService> kitchenReturns,
             ObjectProvider<PrepayTableOccupancy> prepayTables) {
         return new FoodMaintenanceServiceImpl(dispatch::getIfAvailable, notices::getIfAvailable,
                 production::getIfAvailable, amendments::getIfAvailable)
@@ -43,6 +45,7 @@ public class FoodMaintenanceConfiguration {
                 .withSlots(slots::getIfAvailable)
                 .withReservations(reservations::getIfAvailable)
                 .withQueues(queues::getIfAvailable)
+                .withKitchenReturns(kitchenReturns::getIfAvailable)
                 .withPrepayTables(prepayTables::getIfAvailable);
     }
 }

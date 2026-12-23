@@ -20,14 +20,14 @@ import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.OrderLineInput;
 import ai.neargo.shop.food.dto.ReplaceCartLineReq;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbSeat;
 import ai.neargo.shop.food.entity.FnbTable;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
@@ -143,7 +143,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     private final TableOccupancyMapper occupancies;
     private final TableResourceLocks resources;
     private final TableMapper tables;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final RequestIdempotencyPort idem;
     private final CatalogService catalog;
     private final StoreCardQueryPort stores;
@@ -161,7 +161,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
             TableOccupancyMapper occupancies,
             TableAreaMapper areas,
             TableMapper tables,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             RequestIdempotencyPort idem,
             CatalogService catalog,
             StoreCardQueryPort stores,
@@ -1256,20 +1256,20 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         if (events != null && changed != null)
             events.publish(new FoodCartChanged(row.getEntityNo(), row.getStoreNo(), row.getCheckNo(), row.getCartNo(),
                     changed, row.getVersion()), new PublishOptions("FOOD_CART:" + row.getCartNo(), 1));
-        var log = new FnbActionLog();
+        var log = new FnbOperationReceipt();
         log.setEntityNo(row.getEntityNo());
         log.setStoreNo(row.getStoreNo());
-        log.setActionNo(BizKey.next("FACT"));
+        log.setOperationNo(BizKey.next("FACT"));
         log.setObjectType("CHECK_CART");
         log.setObjectNo(row.getCartNo());
         log.setAction(operation);
         log.setOperatorNo(actor);
         log.setRequestNo(FoodCommandFingerprint.hash(key));
-        log.setAfterRef(
+        log.setResultHash(
                 FoodCommandFingerprint.hash(
                         row.getCartNo(), row.getVersion().toString(), row.getStatus()));
         actions.insert(log);
-        return log.getActionNo();
+        return log.getOperationNo();
     }
 
     private <T> Optional<T> receipt(

@@ -24,4 +24,6 @@ public class FnbCheck extends BaseEntity {
     private LocalDateTime closedAt;
     private String serviceEmployeeNo;
     private String serviceState;
+    /** 正在进行的结账单号；没有在结账时为空 */
+    private String currentSettlementNo;
 }

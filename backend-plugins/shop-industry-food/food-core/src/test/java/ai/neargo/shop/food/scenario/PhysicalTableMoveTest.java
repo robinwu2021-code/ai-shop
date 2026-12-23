@@ -8,7 +8,7 @@ import ai.neargo.shop.food.dto.CombineTablesReq;
 import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.TableVersionReq;
 import ai.neargo.shop.food.dto.TransferCheckReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
@@ -63,7 +63,7 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
     CheckService service(AssertableApplicationContext c) {
         var service=new CheckServiceImpl(c.getBean(CheckMapper.class),c.getBean(TableAreaMapper.class),
                 c.getBean(TableMapper.class),c.getBean(TableOccupancyMapper.class),c.getBean(SeatMapper.class),
-                c.getBean(TableOperationMapper.class),c.getBean(GuestSessionMapper.class),c.getBean(ActionLogMapper.class),
+                c.getBean(TableOperationMapper.class),c.getBean(GuestSessionMapper.class),c.getBean(OperationReceiptMapper.class),
                 c.getBean(StoreOperationService.class),c.getBean(RequestIdempotencyPort.class),
                 c.getBean("foodOutboxPublisher",OutboxPublisher.class),c.getBean(ObjectMapper.class),
                 c.getBean(PlatformTransactionManager.class),c.getBean(ReservationTableMapper.class),
