@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.Line;
@@ -31,13 +32,11 @@ public class PosActivityEffectServiceImpl implements PosActivityEffectService {
         if (through.isBefore(from) || through.isAfter(from.plusDays(365))) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (actor.allowedStores()!=null && !actor.allowedStores().contains(store)
                 || !merchants.storesOwned(actor.tenantNo(),actor.entityNo(),Set.of(store))) throw BizException.of(ErrorCode.NOT_FOUND);
-        var end=through.plusDays(1).atStartOfDay(zone).toInstant();
-        long start=from.atStartOfDay(zone).toInstant().toEpochMilli();
+        var days = BusinessCalendar.current().in(zone).range(from, through);
         return DataScopeContext.executeWithoutScope(() -> {
-            long endMillis = end.toEpochMilli();
-            var endUtc = LocalDateTime.ofInstant(end, ZoneOffset.UTC);
-            var coverage = facts.canonicalCoverage(actor.tenantNo(), actor.entityNo(), store, endMillis);
-            var lines = facts.canonicalLines(actor.tenantNo(), actor.entityNo(), store, activity, start, endMillis, endUtc);
+            var coverage = facts.canonicalCoverage(actor.tenantNo(), actor.entityNo(), store, days.endMillis());
+            var lines = facts.canonicalLines(actor.tenantNo(), actor.entityNo(), store, activity, days.startMillis(),
+                    days.endMillis(), days.endUtc());
             return aggregate(from,through,zone,coverage,lines);
         });
     }

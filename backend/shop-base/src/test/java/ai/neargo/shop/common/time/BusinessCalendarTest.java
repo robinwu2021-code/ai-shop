@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +35,30 @@ class BusinessCalendarTest {
         assertThat(cal.startOf(day)).isEqualTo(Instant.parse("2026-12-03T16:00:00Z"));
         assertThat(cal.dateOfUtc(LocalDateTime.of(2026, 12, 3, 16, 0))).isEqualTo(day);
         assertThat(cal.dateOfUtc(LocalDateTime.of(2026, 12, 3, 15, 59, 59))).isEqualTo(day.minusDays(1));
+    }
+
+    /** 门店时区换进来算；同一段时刻给出 UTC、存储时区、毫秒三种边界 */
+    @Test
+    void rangeOfAStoreDayInEveryStorageForm() {
+        var store = new BusinessCalendar(ZoneOffset.UTC, Clock.fixed(LATE_UTC, ZoneOffset.UTC), ZoneOffset.ofHours(4))
+                .in(ZoneId.of("Asia/Taipei"));
+        var today = store.range(null, null);
+        assertThat(today.first()).isEqualTo(LocalDate.of(2026, 12, 4)).isEqualTo(today.last());
+        assertThat(today.startUtc()).isEqualTo(LocalDateTime.of(2026, 12, 3, 16, 0));
+        assertThat(today.endUtc()).isEqualTo(LocalDateTime.of(2026, 12, 4, 16, 0));
+        assertThat(today.startLocal()).isEqualTo(LocalDateTime.of(2026, 12, 3, 20, 0));
+        assertThat(today.endLocal()).isEqualTo(LocalDateTime.of(2026, 12, 4, 20, 0));
+        assertThat(today.startMillis()).isEqualTo(Instant.parse("2026-12-03T16:00:00Z").toEpochMilli());
+        assertThat(today.endMillis()).isEqualTo(Instant.parse("2026-12-04T16:00:00Z").toEpochMilli());
+        assertThat(store.range(LocalDate.of(2026, 12, 1), null).endUtc()).isEqualTo(today.endUtc());
+    }
+
+    /** 夏令时切换的那天不是 24 小时 */
+    @Test
+    void aDaylightSavingDayEndsAtTheNextLocalMidnight() {
+        var day = LocalDate.of(2026, 3, 29);
+        var range = BusinessCalendar.of("+08:00", Clock.systemUTC()).in(ZoneId.of("Europe/Berlin")).range(day, day);
+        assertThat(range.endMillis() - range.startMillis()).isEqualTo(23 * 3600_000L);
     }
 
     @ParameterizedTest

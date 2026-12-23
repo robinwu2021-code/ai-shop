@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.MarketPort.MarketBrief;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -22,6 +23,7 @@ import ai.neargo.shop.trade.service.CashShiftCodes.EntryKind;
 import ai.neargo.shop.trade.service.CashShiftCodes.Reason;
 import ai.neargo.shop.trade.service.CashShiftCodes.ShiftStatus;
 import ai.neargo.shop.trade.service.CashShiftService;
+import ai.neargo.shop.trade.support.StoreCalendars;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -66,12 +68,12 @@ public class CashShiftServiceImpl implements CashShiftService {
     @Override
     public ShiftView open(Counter c, OpenCmd cmd) {
         MarketBrief market = market(c);
-        ZoneId zone = ZoneId.of(market.timeZone());
+        BusinessCalendar calendar = StoreCalendars.of(market);
+        ZoneId zone = calendar.zone();
         LocalDateTime openedAt = at(cmd.openedAt());
         ShiftRow prior = shifts.findByDeviceShift(c, cmd.deviceNo(), cmd.deviceShiftId());
         if (prior != null) return replayed(c, prior, zone);
-        DayRow day = BusinessDays.lock(shifts, c, openedAt.atOffset(ZoneOffset.UTC).atZoneSameInstant(zone)
-                .toLocalDate(), zone);
+        DayRow day = BusinessDays.lock(shifts, c, calendar.dateOfUtc(openedAt), calendar);
         if (DayStatus.CLOSED.equals(day.status())) throw BizException.of(ErrorCode.SHIFT_DAY_CLOSED);
         String no = BizKey.next(BizKey.CASH_SHIFT);
         try {
@@ -109,8 +111,9 @@ public class CashShiftServiceImpl implements CashShiftService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
     public List<ShiftView> list(Counter c, LocalDate businessDate) {
-        ZoneId zone = zone(c);
-        LocalDate date = businessDate == null ? LocalDate.now(zone) : businessDate;
+        BusinessCalendar calendar = StoreCalendars.of(market(c));
+        ZoneId zone = calendar.zone();
+        LocalDate date = businessDate == null ? calendar.today() : businessDate;
         return shifts.shiftsOfDate(c, date).stream()
                 .filter(s -> c.canOthers() || s.cashierNo().equals(c.actor()))
                 .map(s -> view(c, s, zone)).toList();
@@ -260,7 +263,7 @@ public class CashShiftServiceImpl implements CashShiftService {
     }
 
     private ZoneId zone(Counter c) {
-        return ZoneId.of(market(c).timeZone());
+        return StoreCalendars.of(market(c)).zone();
     }
 
     /** 门店所属主体的市场：币种、时区从这里取，不写死。 */

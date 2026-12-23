@@ -14,7 +14,7 @@ import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
-import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.trade.support.StoreCalendars;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -60,14 +60,16 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
     private final TerminalPaymentMapper attempts;
     private final StoreOrderRefundMapper refunds;
     private final OpsStoreOrderMapper details;
+    private final StoreCalendars calendars;
 
     public OrderPageQueryServiceImpl(SubOrderMapper subOrders, OrderItemMapper items, TerminalPaymentMapper attempts,
-            StoreOrderRefundMapper refunds, OpsStoreOrderMapper details) {
+            StoreOrderRefundMapper refunds, OpsStoreOrderMapper details, StoreCalendars calendars) {
         this.subOrders = subOrders;
         this.items = items;
         this.attempts = attempts;
         this.refunds = refunds;
         this.details = details;
+        this.calendars = calendars;
     }
 
     @Override
@@ -228,8 +230,11 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         }
         if (q.entries() != null && !q.entries().isEmpty()) entries(w, q.entries());
         if (q.q() != null && !q.q().isBlank()) search(w, q.q().trim());
-        if (q.from() != null) w.ge(time, BusinessCalendar.current().dayStartLocal(q.from()));
-        if (q.to() != null) w.lt(time, BusinessCalendar.current().dayStartLocal(q.to().plusDays(1)));
+        if (q.from() != null || q.to() != null) {
+            var calendar = calendars.of(merchantNo);
+            if (q.from() != null) w.ge(time, calendar.dayStartLocal(q.from()));
+            if (q.to() != null) w.lt(time, calendar.dayStartLocal(q.to().plusDays(1)));
+        }
         return w;
     }
 

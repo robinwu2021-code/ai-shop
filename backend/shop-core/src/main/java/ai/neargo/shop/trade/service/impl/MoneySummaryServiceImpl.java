@@ -3,11 +3,11 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.DayRange;
 import ai.neargo.shop.trade.mapper.MoneySummaryMapper;
 import ai.neargo.shop.trade.service.MoneySummaryService;
+import ai.neargo.shop.trade.support.StoreCalendars;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -20,24 +20,22 @@ public class MoneySummaryServiceImpl implements MoneySummaryService {
     private static final String STORED_VALUE = "STORED_VALUE";
 
     private final MoneySummaryMapper mapper;
+    private final StoreCalendars calendars;
 
-    public MoneySummaryServiceImpl(MoneySummaryMapper mapper) {
+    public MoneySummaryServiceImpl(MoneySummaryMapper mapper, StoreCalendars calendars) {
         this.mapper = mapper;
+        this.calendars = calendars;
     }
 
     @Override
     public Summary summary(String entityNo, Collection<String> storeNos, LocalDate from, LocalDate to) {
         if (storeNos != null && storeNos.isEmpty()) return new Summary(List.of(), List.of(), List.of());
-        var calendar = BusinessCalendar.current();
-        LocalDate first = from == null ? calendar.today() : from, last = to == null ? calendar.today() : to;
-        if (last.isBefore(first)) throw BizException.of(ErrorCode.BAD_REQUEST);
-        var start = calendar.dayStartLocal(first);
-        var end = calendar.dayStartLocal(last.plusDays(1));
+        DayRange days = calendars.of(entityNo).range(from, to);
+        if (days.last().isBefore(days.first())) throw BizException.of(ErrorCode.BAD_REQUEST);
         return DataScopeContext.executeWithoutScope(() -> {
-            var sold = mapper.sold(entityNo, storeNos, start, end);
-            var money = new ArrayList<>(mapper.payments(entityNo, storeNos, start, end));
-            money.addAll(mapper.onlineRefunds(entityNo, storeNos, start.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                    end.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()));
+            var sold = mapper.sold(entityNo, storeNos, days);
+            var money = new ArrayList<>(mapper.payments(entityNo, storeNos, days));
+            money.addAll(mapper.onlineRefunds(entityNo, storeNos, days));
             return new Summary(sold, List.copyOf(money), totals(sold, money));
         });
     }
