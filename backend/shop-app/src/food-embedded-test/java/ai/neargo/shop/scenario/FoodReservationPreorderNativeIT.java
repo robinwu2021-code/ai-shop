@@ -72,6 +72,41 @@ class FoodReservationPreorderNativeIT extends FoodPayFlowNativeSupport {
         assertThat(preorder(booking, "batch_no")).isNull();
     }
 
+    /** 早到不到 1 小时：不用取消预约，直接标到店，预点的菜照样送 */
+    @Test
+    void earlyGuestsAreSeatedAndTheirDishesAreSent() throws Exception {
+        var booking = book(line("A"), line("B"));
+        String check = checkOf(arrive(booking));
+        assertThat(run()).as(preorder(booking, "send_error")).isEqualTo(new Report(1, 0));
+        sentOnce(booking, check);
+    }
+
+    /** 早到时桌子前面还有一笔预约没来，或那一组还坐着，都不能入座；预约本身不受影响 */
+    @Test
+    void earlyGuestsWaitWhileTheTableStillBelongsToAnotherBooking() throws Exception {
+        String table = host.table(staff).path("tableNo").asString();
+        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        var first = reserve(table, now.plus(5, ChronoUnit.MINUTES), now.plus(30, ChronoUnit.MINUTES));
+        var second = reserve(table, now.plus(45, ChronoUnit.MINUTES), now.plus(105, ChronoUnit.MINUTES));
+        String before = reservationStatus(second);
+        assertThat(arrive(second).path("code").asInt()).as("前一笔还没来").isEqualTo(10409);
+        checkOf(arrive(first));
+        assertThat(arrive(second).path("code").asInt()).as("前一组还坐着").isEqualTo(10409);
+        assertThat(reservationStatus(second)).isEqualTo(before);
+    }
+
+    private Booking reserve(String table, Instant start, Instant end) throws Exception {
+        return new Booking(host.post("/biz/x/food/stores/" + STORE + "/reservations", Map.of("partySize", 2,
+                "startAt", start.toString(), "endAt", end.toString(), "contactRef", "guest",
+                "tables", List.of(tableVersion(table))), staff, host.key())
+                .path("reservation").path("reservationNo").asString(), table, null);
+    }
+
+    private String reservationStatus(Booking booking) {
+        return sql.queryForObject("SELECT status FROM " + ind("fnb_reservation") + " WHERE reservation_no=?",
+                String.class, booking.number());
+    }
+
     /** 存了以后餐牌改版，预点的那道菜送不出去：试三次后提醒，店员结束后不再试 */
     @Test
     void dishesThatCannotBeSentAreReportedToTheStaffWhoCanCloseThem() throws Exception {
