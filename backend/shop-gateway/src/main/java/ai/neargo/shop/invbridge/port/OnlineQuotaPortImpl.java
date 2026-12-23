@@ -3,15 +3,19 @@ package ai.neargo.shop.invbridge.port;
 import ai.neargo.shop.product.policy.SellRules;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.invbridge.InventoryWritebackService;
+import ai.neargo.shop.invbridge.StockFacts;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.OnlineQuotaPort;
+import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 /**
  * 「改库存」→ 线上额度（TDD-商品纳入进销存开关 §8 / §18.6）。
@@ -33,13 +37,15 @@ public class OnlineQuotaPortImpl implements OnlineQuotaPort {
     private final InvManagedPort invManaged;
     private final InventoryWritebackService writeback;
     private final MerchantQueryPort merchants;
+    private final StockFacts facts;
 
     public OnlineQuotaPortImpl(StockSyncService stockSync, InvManagedPort invManaged,
-                               InventoryWritebackService writeback, MerchantQueryPort merchants) {
+                               InventoryWritebackService writeback, MerchantQueryPort merchants, StockFacts facts) {
         this.stockSync = stockSync;
         this.invManaged = invManaged;
         this.writeback = writeback;
         this.merchants = merchants;
+        this.facts = facts;
     }
 
     @Override
@@ -57,6 +63,35 @@ public class OnlineQuotaPortImpl implements OnlineQuotaPort {
         stockSync.saveRule(store, SellRules.SCOPE_GOODS, goodsNo, SellRules.MANUAL, Math.max(0, qty), OPERATOR);
         log.info("[stock-quota] 改库存转成线上额度：store={} goods={} sku={} qty={}", store, goodsNo, skuNo, qty);
         return true;
+    }
+
+    @Override
+    public void hold(String lockNo, String entityNo, List<StockPort.SkuQty> items) {
+        // 按门店、SKU 排序再占：两张单买同几件时顺序一致，不会互相等
+        SortedMap<String, SortedMap<String, Integer>> byStore = new TreeMap<>();
+        for (StockPort.SkuQty item : items) {
+            String store = resolveStore(entityNo, item.storeNo());
+            if (store != null) {
+                byStore.computeIfAbsent(store, k -> new TreeMap<>()).merge(item.skuNo(), item.qty(), Math::addExact);
+            }
+        }
+        byStore.forEach((store, qty) -> {
+            if (!limits(entityNo, store)) return;
+            qty.keySet().retainAll(invManaged.managedSkus(List.copyOf(qty.keySet())));
+            if (!qty.isEmpty()) stockSync.holdOnline(entityNo, store, lockNo, qty);
+        });
+    }
+
+    @Override
+    public Integer left(String entityNo, String storeNo, String skuNo) {
+        String store = resolveStore(entityNo, storeNo);
+        return store == null || !limits(entityNo, store) || invManaged.managedSkus(List.of(skuNo)).isEmpty() ? null
+                : stockSync.onlineLeft(entityNo, store, skuNo);
+    }
+
+    /** 这家店的线上可卖由写回维护着；没维护的数是旧的，不能拿来拦单 */
+    private boolean limits(String entityNo, String storeNo) {
+        return facts.writebackAllowed(entityNo) && stockSync.enabled(storeNo);
     }
 
     /**

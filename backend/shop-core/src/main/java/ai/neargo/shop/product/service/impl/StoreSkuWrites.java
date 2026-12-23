@@ -8,7 +8,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
-/** 门店 SKU 行（门店价 + 店级库存同在一行）的写法，调用方负责事务与归属。 */
+/** 门店 SKU 行（门店价 + 店级库存同在一行）的写法：建行与门店价。行上的数量只由 {@code StockPort} 写。调用方负责事务与归属。 */
 @Component
 public class StoreSkuWrites {
 
@@ -33,33 +33,13 @@ public class StoreSkuWrites {
                         .isNotNull(PrdStoreSku::getSellableQty))) > 0;
     }
 
-    /** 这家店还没有店级库存时建出来：只设过门店价的行补上库存列，没有行就插一行 0 库存 */
-    public void startStoreStock(String entityNo, String storeNo, String skuNo, String market) {
-        int filled = DataScopeContext.executeWithoutScope(() -> rows.update(null, Wrappers.<PrdStoreSku>lambdaUpdate()
-                .set(PrdStoreSku::getSellableQty, 0)
-                .setSql("locked_qty = COALESCE(locked_qty, 0), version = version + 1")
-                .eq(PrdStoreSku::getStoreNo, storeNo).eq(PrdStoreSku::getSkuNo, skuNo).eq(PrdStoreSku::getMarket, market)
-                .isNull(PrdStoreSku::getSellableQty)));
-        if (filled > 0 || find(storeNo, skuNo, market) != null) {
-            return;
-        }
-        PrdStoreSku row = new PrdStoreSku();
-        row.setEntityNo(entityNo);
-        row.setStoreNo(storeNo);
-        row.setSkuNo(skuNo);
-        row.setMarket(market);
-        row.setSellableQty(0);
-        row.setLockedQty(0);
-        insertReviving(row);
-    }
-
     /** 只改价格两列（显式 set：划线价传空要能清掉），库存列不碰 */
     public void setPrice(Long rowId, Long price, Long originPrice) {
         DataScopeContext.executeWithoutScope(() -> rows.update(null, Wrappers.<PrdStoreSku>lambdaUpdate()
                 .eq(PrdStoreSku::getId, rowId).set(PrdStoreSku::getPrice, price).set(PrdStoreSku::getOriginPrice, originPrice)));
     }
 
-    /** 新建门店 SKU 行（门店价或店级库存）；唯一键被取消过的旧行占着时把它复活 */
+    /** 新建门店 SKU 行；唯一键被取消过的旧行占着时把它复活 */
     public void insertReviving(PrdStoreSku row) {
         try {
             DataScopeContext.executeWithoutScope(() -> rows.insert(row));

@@ -89,7 +89,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
 
     private OriginalStockRestoreService originalRestore;
 
-    /** 开店级 / 主体池库存行（只设过门店价的行补库存列，没有就插） */
+    /** 开库存时行还不存在：行由它建，数量在这里写 */
     private ai.neargo.shop.product.service.impl.StoreSkuWrites storeSkuWrites;
 
     @Autowired
@@ -248,6 +248,13 @@ public class StockPortImpl implements StockPort, ReservationOwner {
             throw new PartialLockException(failed);
         }
         return failed;
+    }
+
+    /** 平台库存没有另一份线上额度，与 {@link #lock} 相同。要自己标事务：在类里直接调 lock 不经代理，保存点就没了 */
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.NESTED)
+    public List<String> lockOnline(String lockNo, List<SkuQty> items) {
+        return lock(lockNo, items);
     }
 
     @Override
@@ -660,8 +667,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
                 var balances = storeStockMapper.lockSkuStoresCurrent(skuNo).stream()
                         .filter(row -> StockLockStates.ENTITY_POOL.equals(row.getStoreNo())).toList();
                 if (balances.isEmpty()) {
-                    storeSkuWrites.startStoreStock(identity.getEntityNo(), StockLockStates.ENTITY_POOL, skuNo,
-                            homeMarket.trim().toUpperCase(Locale.ROOT));
+                    startStoreStock(identity.getEntityNo(), StockLockStates.ENTITY_POOL, skuNo);
                 } else if (balances.size() != 1 || !identity.getEntityNo().equals(balances.getFirst().getEntityNo())) {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
@@ -669,5 +675,23 @@ public class StockPortImpl implements StockPort, ReservationOwner {
             });
             if (changed != 1) throw BizException.of(ErrorCode.CONFLICT);
         }
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
+    public void startStoreStock(String entityNo, String storeNo, String skuNo) {
+        String market = homeMarket.trim().toUpperCase(Locale.ROOT);
+        DataScopeContext.executeWithoutScope(() -> {
+            if (storeStockMapper.startStock(storeNo, skuNo, market) == 0
+                    && storeSkuWrites.find(storeNo, skuNo, market) == null) {
+                PrdStoreSku row = new PrdStoreSku();
+                row.setEntityNo(entityNo);
+                row.setStoreNo(storeNo);
+                row.setSkuNo(skuNo);
+                row.setMarket(market);
+                storeSkuWrites.insertReviving(row);
+                storeStockMapper.startStock(storeNo, skuNo, market);
+            }
+        });
     }
 }

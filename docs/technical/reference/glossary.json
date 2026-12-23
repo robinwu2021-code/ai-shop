@@ -43508,6 +43508,13 @@
         "module": "shop-core"
       },
       {
+        "host": "StockLockStates",
+        "name": "SELLABLE",
+        "value": "SELLABLE",
+        "zh": "prd_stock_lock.lock_type：占的是门店可售量（限量额度见 SaleRestrictions#LOCK_TYPE）",
+        "module": "shop-core"
+      },
+      {
         "host": "StoreCatalogKinds",
         "name": "TYPE_STANDARD",
         "value": "STANDARD",
