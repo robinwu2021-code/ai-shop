@@ -1,6 +1,6 @@
 行业	页面	Screen	位置	时机	顺序	方法	路径模板	时序	N+1	来源函数	备注
 美业	B10 门店首页	BeautyHomeScreen	feature/beauty/HomeScreens.kt:125	首屏	1	BOARD	board	并行		BoardController.load	board() 9 个请求，只用到计数
-美业	B10 门店首页	BeautyHomeScreen	feature/beauty/HomeScreens.kt:125	首屏	2	GET	/biz/x/beauty/store-policies	并行		loadCounts	
+美业	B10 门店首页	BeautyHomeScreen	feature/beauty/HomeScreens.kt:125	首屏	2	GET	/biz/x/beauty/store-policy	并行		loadCounts	
 美业	B13 服务项目	ServicesScreen	feature/beauty/ManageScreens.kt:56	首屏	1	BOARD	board	并行		ServicesController.load	只用 services、techs；ReloadOnResume，从 B14 返回再拉一次
 美业	B13 服务项目	ServicesScreen	feature/beauty/ManageScreens.kt:56	操作	1	—	setService	—		ServicesController.toggle	正式包回 Unsupported，不发请求
 美业	B14 服务详情	ServiceEditScreen	feature/beauty/ServiceEdit.kt:202	首屏	1	BOARD	board	并行		ServiceEditController.load	与 B13 完全重复；只为取一项服务
@@ -11,32 +11,32 @@
 美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	首屏	2	GET	/biz/members/{}	串行		BookController.load	带会员号或改约时
 美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	1	GET	/biz/members	—		RemoteBeautyRepository.lookup	按手机号
 美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	2	POST	/biz/members	串行		joinMember	无会员时
-美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	3	POST	/biz/x/beauty/availability/queries	串行		book	无幂等键
-美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	4	POST	/biz/x/beauty/guest-registrations	串行		book	
-美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	5	POST	/biz/x/beauty/appointments/previews	串行		book	
-美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	6	POST	/biz/x/beauty/appointments	串行		book	完成后回 B01 再 board
-美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	7	POST	/biz/x/beauty/appointments/{}/changes/previews	串行		reschedule	改约
-美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	8	POST	/biz/x/beauty/appointments/{}/changes	串行		reschedule	改约
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	3	POST	/biz/x/beauty/availability/list	串行		book	无幂等键
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	4	POST	/biz/x/beauty/guest-registration/create	串行		book	
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	5	POST	/biz/x/beauty/appointment/preview	串行		book	
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	6	POST	/biz/x/beauty/appointment/create	串行		book	完成后回 B01 再 board
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	7	POST	/biz/x/beauty/appointment/change/preview	串行		reschedule	改约
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	8	POST	/biz/x/beauty/appointment/change/create	串行		reschedule	改约
 美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	首屏	1	BOARD	board	并行		CheckInController.load	
 美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	首屏	2	GET	/biz/members/{}	串行		CheckInController.load	
-美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	1	POST	/biz/x/beauty/appointments/{}/no-shows	—		noShow	之后全量重载
-美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	2	POST	/biz/x/beauty/appointments/{}/cancellations	—		cancel	
-美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	3	POST	/biz/x/beauty/arrivals	串行		checkIn	签到并开始
-美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	4	POST	/biz/x/beauty/appointments/{}/work-orders	串行		checkIn	
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	1	POST	/biz/x/beauty/appointment/no-show/create	—		noShow	之后全量重载
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	2	POST	/biz/x/beauty/appointment/cancel	—		cancel	
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	3	POST	/biz/x/beauty/arrival/create	串行		checkIn	签到并开始
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	4	POST	/biz/x/beauty/work-order/create	串行		checkIn	
 美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	首屏	1	BOARD	board	并行		BoardController.load	
-美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	1	POST	/biz/x/beauty/guest-registrations	串行		walkIn	walkIn = book + checkIn，串行 5 个 POST
-美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	2	POST	/biz/x/beauty/appointments/previews	串行		walkIn	
-美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	3	POST	/biz/x/beauty/appointments	串行		walkIn	
-美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	4	POST	/biz/x/beauty/arrivals	串行		walkIn	
-美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	5	POST	/biz/x/beauty/appointments/{}/work-orders	串行		walkIn	
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	1	POST	/biz/x/beauty/guest-registration/create	串行		walkIn	walkIn = book + checkIn，串行 5 个 POST
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	2	POST	/biz/x/beauty/appointment/preview	串行		walkIn	
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	3	POST	/biz/x/beauty/appointment/create	串行		walkIn	
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	4	POST	/biz/x/beauty/arrival/create	串行		walkIn	
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	5	POST	/biz/x/beauty/work-order/create	串行		walkIn	
 美业	B02 服务中	ServiceOrderScreen	feature/beauty/ServiceOrderScreens.kt:97	首屏	1	BOARD	board	并行		ServiceOrderController.load	本地加服务后也全量重载
 美业	B02 服务中	ServiceOrderScreen	feature/beauty/ServiceOrderScreens.kt:97	首屏	2	GET	/biz/members/{}	串行		ServiceOrderController.load	
 美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	首屏	1	BOARD	board	并行		PayController.load	
 美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	首屏	2	GET	/biz/members/{}	串行		PayController.load	
 美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	首屏	3	GET	/biz/stores/{}/context	并行		StoreKindSource.current	无缓存
-美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	1	GET	/biz/x/beauty/work-orders/{}	串行		settle	现金结账 4 步串行
-美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	2	POST	/biz/x/beauty/work-orders/{}/service-submissions	串行		settle	
-美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	3	GET	/biz/x/beauty/work-orders/{}/bill	串行		settle	
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	1	GET	/biz/x/beauty/work-order/get	串行		settle	现金结账 4 步串行
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	2	POST	/biz/x/beauty/service-submission/create	串行		settle	
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	3	GET	/biz/x/beauty/work-order/bill	串行		settle	
 美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	4	POST	/biz/checkout/{}/offline-receipts	串行		settle	待收 >0 时
 美业	B03 服务单	OrderDoneScreen	feature/beauty/ServiceOrderScreens.kt:262	首屏	1	BOARD	board	并行		OrderDoneController.load	
 美业	B03 服务单	OrderDoneScreen	feature/beauty/ServiceOrderScreens.kt:262	首屏	2	GET	/biz/members/{}	串行		OrderDoneController.load	
@@ -50,11 +50,11 @@
 美业	B17 排班	ScheduleScreen	feature/beauty/StaffingScreens.kt:155	首屏	2	GET	/biz/schedules	串行		ScheduleController.load	
 美业	B17 排班	ScheduleScreen	feature/beauty/StaffingScreens.kt:155	操作	1	POST	/biz/schedule-rules	—		saveRule	
 美业	B16 停约	ClosureScreen	feature/beauty/ManageScreens.kt:96	首屏	1	BOARD	board	并行		ClosureController.load	提交回 Unsupported
-美业	B18 业绩	PerfScreen	feature/beauty/ManageScreens.kt:141	首屏	1	GET	/biz/x/beauty/reports/scheduling	串行		PerfController.load	
+美业	B18 业绩	PerfScreen	feature/beauty/ManageScreens.kt:141	首屏	1	GET	/biz/x/beauty/report/scheduling	串行		PerfController.load	
 美业	B18 业绩	PerfScreen	feature/beauty/ManageScreens.kt:141	首屏	2	BOARD	board	串行		PerfController.load	只用 techs
-美业	B22 线上预约	OnlineScreen	feature/beauty/ManageScreens.kt:174	首屏	1	GET	/biz/x/beauty/store-policies	串行		OnlineController.load	
+美业	B22 线上预约	OnlineScreen	feature/beauty/ManageScreens.kt:174	首屏	1	GET	/biz/x/beauty/store-policy	串行		OnlineController.load	
 美业	B22 线上预约	OnlineScreen	feature/beauty/ManageScreens.kt:174	首屏	2	BOARD	board	串行		OnlineController.load	只用 services
-美业	B22 线上预约	OnlineScreen	feature/beauty/ManageScreens.kt:174	操作	1	POST	/biz/x/beauty/store-policies/versions	—		save	
+美业	B22 线上预约	OnlineScreen	feature/beauty/ManageScreens.kt:174	操作	1	POST	/biz/x/beauty/store-policy/publish	—		save	
 美业	B23 技师的今天	MineScreen	feature/beauty/HomeScreens.kt:190	首屏	1	BOARD	board	并行		MineController.load	
 美业	B23 技师的今天	MineScreen	feature/beauty/HomeScreens.kt:190	首屏	2	GET	/biz/members/{}	串行	自己的预约数	MineController.load	不去重
 美业	B21 顾客档案	CustomerScreen	feature/beauty/CustomerScreens.kt:170	首屏	1	GET	/biz/members/{}	—		CustomerController.load	

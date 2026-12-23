@@ -42,9 +42,9 @@
   <line x1="16" y1="1359" x2="1264" y2="1359" stroke="#e2e8f0"/>
   <rect x="16" y="1359" width="64" height="20" fill="#f8fafc"/>
   <text x="24" y="1374" font-size="12" font-weight="600" fill="#64748b">预约逆向</text>
-  <text x="154" y="188" font-size="13" fill="#0f172a">可约查询 availability/queries（已有）</text>
+  <text x="154" y="188" font-size="13" fill="#0f172a">可约查询 availability/list（已有）</text>
   <line x1="144" y1="197" x2="754" y2="197" stroke="#64748b" stroke-width="1.6" marker-end="url(#a-old)"/>
-  <text x="154" y="215" font-size="13" fill="#0f172a">① POST /mp/x/beauty/appointments</text>
+  <text x="154" y="215" font-size="13" fill="#0f172a">① POST /mp/x/beauty/appointment/create</text>
   <text x="154" y="231" font-size="12" fill="#475569">payTiming=ONLINE（缺省 AT_STORE = 到店付，走柜台主流程）</text>
   <line x1="144" y1="240" x2="754" y2="240" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
   <rect x="570" y="258" width="380" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
@@ -66,7 +66,7 @@
   <text x="610" y="558" font-size="12" fill="#334155">建单失败不回滚预约：UNKNOWN 等恢复</text>
   <text x="154" y="583" font-size="13" fill="#0f172a">预约 + payment{storeOrderNo, dueMinor, tradeState}</text>
   <line x1="756" y1="592" x2="146" y2="592" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#a-new)"/>
-  <text x="154" y="658" font-size="13" fill="#0f172a">③ POST /mp/x/beauty/appointments/{no}/payments</text>
+  <text x="154" y="658" font-size="13" fill="#0f172a">③ POST /mp/x/beauty/appointment/pay</text>
   <text x="154" y="674" font-size="12" fill="#475569">Idempotency-Key；没单先补建</text>
   <line x1="144" y1="683" x2="754" y2="683" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
   <text x="774" y="701" font-size="13" fill="#0f172a">④ StoreOrderCollectionPort.link（新 SPI）</text>
@@ -87,7 +87,7 @@
   <rect x="600" y="957" width="320" height="50" rx="6" fill="#dbeafe" stroke="#2563eb"/>
   <text x="610" y="979" font-size="13" fill="#0f172a" font-weight="600">同一个消费者：送审行 trade_state=PAID</text>
   <text x="610" y="998" font-size="12" fill="#334155">H5、Pocket 预约详情显示已付</text>
-  <text x="154" y="1071" font-size="13" fill="#0f172a">⑦ 自助签到 /mp/x/beauty/arrivals（或前台签到）</text>
+  <text x="154" y="1071" font-size="13" fill="#0f172a">⑦ 自助签到 /mp/x/beauty/arrival/create（或前台签到）</text>
   <line x1="144" y1="1080" x2="754" y2="1080" stroke="#64748b" stroke-width="1.6" marker-end="url(#a-old)"/>
   <rect x="600" y="1098" width="320" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
   <text x="610" y="1120" font-size="13" fill="#0f172a" font-weight="600">开单（已有）：工单 + 按预约项生成任务</text>
@@ -98,7 +98,7 @@
   <line x1="756" y1="1211" x2="436" y2="1211" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#a-new)"/>
   <text x="444" y="1229" font-size="13" fill="#0f172a">未付才走：柜台通用收款，收同一张单（已有）</text>
   <line x1="434" y1="1238" x2="1104" y2="1238" stroke="#64748b" stroke-width="1.6" marker-end="url(#a-old)"/>
-  <text x="444" y="1256" font-size="13" fill="#0f172a">⑧ 技师 task-starts → 同主流程开工闸门</text>
+  <text x="444" y="1256" font-size="13" fill="#0f172a">⑧ 技师 service-task/start → 同主流程开工闸门</text>
   <line x1="434" y1="1265" x2="754" y2="1265" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
   <rect x="570" y="1283" width="380" height="50" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
   <text x="580" y="1305" font-size="13" fill="#0f172a" font-weight="600">对不上的任务（到店新加）：未结，走柜台送审另建单</text>

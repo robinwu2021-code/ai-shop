@@ -1,8 +1,8 @@
 # TDD-美业接口改名
 
-> 状态：设计已出，代码未动；等第三批两个分支合进 v2 后按最新代码重核再动手 · 2026-12-23 · 任务 3.15 · 问题 Q07
+> 状态：已实现，未部署；连库的测试没跑，没有连真实后端走过 · 2026-12-23 · 任务 3.15 · 问题 Q07
 > 依据：用户 12-22 定的 URL 规则，正文在 [java.md §4.1](../../.claude/skills/ai-shop-dev-standards/references/java.md)；做法照[接口路径不带参数（全量）](TDD-接口路径不带参数-全量.md)第三阶段与[零售接口改名对照](零售-接口改名对照.md)
-> 数目：[美业接口清单](美业-接口清单.tsv)现报 40 个不合规（B 端 28、C 端 12，其中 3 个带路径参数）；另加 7 个按编号查一条、没有以 `get` 结尾的（用户 12-23 定一起改），共 47 个：B 端 34、C 端 13
+> 数目：改名前[美业接口清单](美业-接口清单.tsv)报 40 个不合规（B 端 28、C 端 12，其中 3 个带路径参数）；另加 7 个按编号查一条、没有以 `get` 结尾的（用户 12-23 定一起改），共 47 个：B 端 34、C 端 13
 > 档位：1（动端点）。库表、权限码、词条、配置都不动
 
 ## §0 对账一 · 需求 → 设计
@@ -12,9 +12,9 @@
 | AC1 | 47 个地址全部换成合规的，互不撞名，也不和现有接口撞名 | §2.1、§2.2 对照表；美业 Controller |
 | AC2 | 3 个带路径参数的改成 `GET 固定地址?编号=` | `MpServiceController`、`MpStoreController`、`MpWorkOrderController` |
 | AC3 | 只改地址：方法、请求体、返回体、判权、防重键都不变 | Controller 只动注解；取编号的 3 个另改参数来源 |
-| AC4 | 旧 Pocket 连新后端照常能用 | B 端在调的 33 个旧地址进反向表 `biz-legacy-paths.tsv`，网关改写到新地址 |
+| AC4 | 旧 Pocket 连新后端照常能用 | B 端在调的 33 个旧地址进反向表 `biz-legacy-paths.tsv`，网关改写到新地址；改写后仍在 `/biz/x/beauty/**` 下，照常经过门店准入 `BeautyStoreAdmission` |
 | AC5 | Pocket 只调新地址 | `feature/beauty`、`core/network` 与测试 |
-| AC6 | 命名闸门通过，基线里 `/x/beauty/` 一行不剩 | `known-url-naming.txt` 少 68 行，`known-id-paths.txt` 至少少 2 行 |
+| AC6 | 命名闸门通过，基线里 `/x/beauty/` 一行不剩 | `known-url-naming.txt` 少 68 行，`known-id-paths.txt` 少 3 行 |
 
 孤立项：没有。
 
@@ -172,12 +172,33 @@
 | AC | 测试 |
 |---|---|
 | AC1、AC3 | 美业 Web 层测试改用新地址后全过；`check-url-naming.py --check` |
-| AC2 | `BeautyPublicCatalogControllerTest`；`BeautyNoIdPathTest` 加「缺编号回 400」 |
-| AC4 | `NoIdPathAliasFilterTest` 新增两条：每个旧地址改写到真实存在的接口；方法、请求体、查询串原样往下传 |
+| AC2 | `BeautyPublicCatalogControllerTest`：带编号能查、缺编号回 400、旧路径回 404；`BeautyBm04IngressTest` 查本人工单 |
+| AC4 | `NoIdPathAliasFilterTest` 新增两条：`every_renamed_path_lands_on_a_real_endpoint`（落到真实接口、旧地址自己已没有接口、仍在门店准入的范围里）；`a_renamed_path_only_changes_the_path`（方法、请求体、查询串原样往下传） |
 | AC5 | Pocket `RemoteBeautyTest`、`SchedulesTest`、`ServiceTasksTest` 等 |
 | AC6 | `check-url-naming.py`、`check-no-id-paths.py` |
 | 连库、只改不跑 | `BeautyPolicyEndToEndIT`、`StoreScopedDailyRoutesFlowTest`、`NoIdPathAliasFlowTest` |
 
 ## §6 对账二 · 设计 → 实现
 
-未开始。
+动手前并入 v2@f95ad921d9 重核：美业接口仍是 82 个，对照表不用增减。
+
+| 设计 | 实现 | 偏差 |
+|---|---|---|
+| 19 个 Controller 换地址 | 同设计；改后端点集合与对照表逐条核过，一致 | 无 |
+| 反向表 33 行 + 过滤器多读一张表 | `biz-legacy-paths.tsv`、`NoIdPathAliasFilter#loadLegacy` | 无 |
+| `biz-noid-aliases.tsv` 删 3 行 | 同设计 | `NoIdPathAliasFilterTest` 的行数下限从 900 调到 800：v2 上这张表早已只有 815 行，这条用例原来就是红的 |
+| 「缺编号回 400」加在 `BeautyNoIdPathTest` | 加在 `BeautyPublicCatalogControllerTest` | 换了位置：那里本来就测这两个查询 |
+| 脚本与部署说明 | 同设计 | `lib/beauty-bm03-runtime.mjs` 还停在更早的带编号路径，一并改到现在的地址，编号放请求体；只过了语法检查，没跑 |
+| 生成物 | 重出美业清单、网关接口清单、API 清单、交易开发清单、Pocket API 清单 | 后三份隔了几批没重出，差异里含别的模块的变化 |
+| 出口登记 | `docs/api/pocket-android-app-exits.json` 改 5 处 | 设计漏列；`check-app-backend-orphan.py` 靠它对齐 |
+
+**跑过的**：美业 Web 层 92 个用例；Pocket `:core:network` 与美业 4 个测试类共 115 个用例；`check-url-naming.py`、`check-no-id-paths.py`、`check-v2-docs.mjs`、`check-app-backend-orphan.py`。
+
+**没过的（v2 上原来就有，不是这次引起）**
+
+- `NoIdPathAliasFilterTest#every_alias_lands_on_a_real_endpoint`：餐饮 `POST /mp/x/food/return/cancel` 已有正式接口，映射表里同名的旧行没删，请求会被改写到旧接口。
+- `check-biz-p0.py`：报「P0 基线异常」，改名前的提交上同样报。
+
+**没跑的（连库）**：`BeautyPolicyEndToEndIT`、`StoreScopedDailyRoutesFlowTest`（两个都改了地址，只编译）、`NoIdPathAliasFlowTest`。
+
+**还留着旧地址的地方**：反向表本身；历史 TDD、交接、评审与 10 月的美业系统设计稿；`BeautyNoIdPathTest`、`BeautyBm04IngressTest` 里断言更早的旧地址已不存在的几行。

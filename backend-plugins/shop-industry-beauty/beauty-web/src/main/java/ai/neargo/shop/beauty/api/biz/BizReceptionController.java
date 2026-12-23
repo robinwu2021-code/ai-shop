@@ -47,7 +47,7 @@ public class BizReceptionController {
     }
 
     /** Delegates CHECK_IN without creating alternative business state or authority. */
-    @PostMapping("/arrivals")
+    @PostMapping("/arrival/create")
     public ArrivalVO checkIn(
             @Valid @RequestBody CheckInReq req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -66,7 +66,7 @@ public class BizReceptionController {
     }
 
     /** Delegates RECEIVE_WALK_IN without creating alternative business state or authority. */
-    @PostMapping("/walk-ins")
+    @PostMapping("/walk-in/create")
     public WalkInVO receiveWalkIn(
             @Valid @RequestBody ReceiveWalkInReq req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -86,7 +86,7 @@ public class BizReceptionController {
     }
 
     /** Delegates COORDINATE_EXCEPTION without creating alternative business state or authority. */
-    @PostMapping("/reception-exceptions")
+    @PostMapping("/reception-exception/create")
     public ReceptionExceptionVO coordinateReceptionException(
             @Valid @RequestBody ReceptionExceptionReq req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)

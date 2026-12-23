@@ -15,7 +15,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
-@RequestMapping("/mp/x/beauty/work-orders")
+@RequestMapping("/mp/x/beauty/work-order")
 public class MpWorkOrderController {
     private final ObjectProvider<WorkOrderService> workOrderService;
 
@@ -36,8 +36,8 @@ public class MpWorkOrderController {
     }
 
     /** Delegates GET_MY_WORK_ORDER without creating alternative business state or authority. */
-    @GetMapping("/{workOrderNo}")
-    public MyWorkOrderVO getMyWorkOrder(@PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo) {
+    @GetMapping("/get")
+    public MyWorkOrderVO getMyWorkOrder(@RequestParam @NotBlank @Size(max = 32) String workOrderNo) {
         requireConsumer();
         return workOrderService
                 .getObject()

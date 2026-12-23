@@ -147,7 +147,7 @@ class BeautyBm04IngressTest {
                 () -> {
                     try {
                         mvc.perform(
-                                        post("/biz/x/beauty/appointment/work-orders")
+                                        post("/biz/x/beauty/work-order/create")
                                                 .header("X-Store-No", "S")
                                                 .header("Idempotency-Key", "key")
                                                 .contentType("application/json")
@@ -653,22 +653,22 @@ class BeautyBm04IngressTest {
         BizContext.set(new BizContext("E", Set.of(), Set.of(), Set.of("S"), "S", false));
         var bodies =
                 Map.of(
-                        "/biz/x/beauty/appointment/cancellations",
+                        "/biz/x/beauty/appointment/cancel",
                         List.of(
                                 "{\"reason\":\"r\"}",
                                 "{\"expectedRevision\":-1,\"reason\":\"r\"}",
                                 "{\"expectedRevision\":1,\"reason\":\" \"}",
                                 "{\"expectedRevision\":1,\"reason\":\"" + "r".repeat(501) + "\"}"),
-                        "/biz/x/beauty/appointment/changes",
+                        "/biz/x/beauty/appointment/change/create",
                         List.of(
                                 "{\"expectedRevision\":1}",
                                 "{\"previewNo\":\"P\",\"expectedRevision\":1,\"reason\":\" \"}",
                                 "{\"previewNo\":\"" + "P".repeat(33) + "\",\"expectedRevision\":1}"),
-                        "/biz/x/beauty/appointment/no-shows",
+                        "/biz/x/beauty/appointment/no-show/create",
                         List.of(
                                 "{\"expectedRevision\":1}",
                                 "{\"expectedRevision\":1,\"reason\":\"r\",\"evidenceRef\":\" \"}"),
-                        "/biz/x/beauty/appointment/changes/previews",
+                        "/biz/x/beauty/appointment/change/preview",
                         List.of(
                                 "{\"expectedRevision\":1,\"items\":[],"
                                         + "\"startAt\":\"2026-10-20T10:00:00Z\"}",
@@ -710,7 +710,7 @@ class BeautyBm04IngressTest {
     private static String numberField(String method) {
         return switch (method) {
             case "claimGuest" -> "guestNo";
-            case "getWorkOrder", "submitServices", "getBill" -> "workOrderNo";
+            case "getWorkOrder", "getMyWorkOrder", "submitServices", "getBill" -> "workOrderNo";
             case "getSubmission" -> "submissionNo";
             case "getTrace" -> "businessNo";
             case "openWorkOrderFromAppointment" -> "appointmentNo";
@@ -722,23 +722,23 @@ class BeautyBm04IngressTest {
     private MockHttpServletRequestBuilder request(WireCase item, String resource, boolean encoded) {
         String route =
                 switch (item.method()) {
-                    case "registerGuest" -> "/biz/x/beauty/guest-registrations";
-                    case "claimGuest" -> "/biz/x/beauty/guest-registration/claims";
-                    case "checkIn" -> "/biz/x/beauty/arrivals";
-                    case "receiveWalkIn" -> "/biz/x/beauty/walk-ins";
-                    case "coordinateReceptionException" -> "/biz/x/beauty/reception-exceptions";
-                    case "issueArrivalChallenge" -> "/biz/x/beauty/arrival-challenges";
-                    case "getWorkOrder" -> "/biz/x/beauty/work-order";
-                    case "getMyWorkOrder" -> "/mp/x/beauty/work-orders/W";
-                    case "checkInMyAppointment" -> "/mp/x/beauty/arrivals";
-                    case "submitServices" -> "/biz/x/beauty/work-order/service-submissions";
+                    case "registerGuest" -> "/biz/x/beauty/guest-registration/create";
+                    case "claimGuest" -> "/biz/x/beauty/guest-registration/claim";
+                    case "checkIn" -> "/biz/x/beauty/arrival/create";
+                    case "receiveWalkIn" -> "/biz/x/beauty/walk-in/create";
+                    case "coordinateReceptionException" -> "/biz/x/beauty/reception-exception/create";
+                    case "issueArrivalChallenge" -> "/biz/x/beauty/arrival-challenge/issue";
+                    case "getWorkOrder" -> "/biz/x/beauty/work-order/get";
+                    case "getMyWorkOrder" -> "/mp/x/beauty/work-order/get";
+                    case "checkInMyAppointment" -> "/mp/x/beauty/arrival/create";
+                    case "submitServices" -> "/biz/x/beauty/service-submission/create";
                     case "getBill" -> "/biz/x/beauty/work-order/bill";
-                    case "getSubmission" -> "/biz/x/beauty/service-submission";
-                    case "getTrace" -> "/biz/x/beauty/trace";
+                    case "getSubmission" -> "/biz/x/beauty/service-submission/get";
+                    case "getTrace" -> "/biz/x/beauty/trace/get";
                     case "openWorkOrderFromAppointment" ->
-                            "/biz/x/beauty/appointment/work-orders";
-                    case "getOperation" -> "/biz/x/beauty/operation";
-                    case "recoverOperation" -> "/biz/x/beauty/operation/recoveries";
+                            "/biz/x/beauty/work-order/create";
+                    case "getOperation" -> "/biz/x/beauty/operation/get";
+                    case "recoverOperation" -> "/biz/x/beauty/operation/resume";
                     default -> throw new AssertionError("not a public route");
                 };
         String field = numberField(item.method());

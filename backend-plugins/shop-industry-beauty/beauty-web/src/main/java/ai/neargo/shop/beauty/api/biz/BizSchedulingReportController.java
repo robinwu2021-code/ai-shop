@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
-@RequestMapping("/biz/x/beauty/reports")
+@RequestMapping("/biz/x/beauty/report")
 public class BizSchedulingReportController {
     private final ObjectProvider<SchedulingReportService> reports;
     private final ObjectProvider<StoreDirectoryPort> directories;
