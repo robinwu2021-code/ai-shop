@@ -9,7 +9,6 @@ import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq;
 import ai.neargo.shop.beauty.dto.WalkInVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
@@ -46,7 +45,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -103,7 +101,7 @@ public final class WorkOrderCoordinator {
         authorize(entity, store, actor);
         if (req == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         return bindPrepaid(entity, store, openAppointment(entity, store, actor, number, req, key, endpoint,
-                fingerprint(endpoint, entity, store, number, req), null));
+                fingerprint(endpoint, entity, store, number, req)));
     }
     /**
      * 开单事务已提交：预约挂着线上付的门店订单就把新任务绑到它（规则 11），事务外。绑定失败不影响开单：同键重放开单、
@@ -119,64 +117,8 @@ public final class WorkOrderCoordinator {
         }
         return opened;
     }
-    public WorkOrderVO open(String entity, String store, String actor, OpenWorkOrderReq req, String key) {
-        authorize(entity, store, actor);
-        if (req == null || !store.equals(req.storeNo())) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-        if (req.appointmentNo() == null) { return openUnassignedAuthorized(entity, store, actor, req, key); }
-        return bindPrepaid(entity, store, openAppointment(entity, store, actor, req.appointmentNo(),
-                new OpenAppointmentWorkOrderReq(req.expectedRevision(), req.assignments(), req.startAt()), key,
-                "BAPI-054", fingerprint("BAPI-054", entity, store, req.appointmentNo(), req), req));
-    }
-    private WorkOrderVO openUnassignedAuthorized(String entity, String store, String actor, OpenWorkOrderReq req,
-            String key) {
-        var originalMemberScope =
-                req.memberNo() == null ? null : receptionAccess.customer(entity, store, actor);
-        String hash = fingerprint("BAPI-054", entity, store, null, req);
-        var prior = operations.find(entity, store, actor, "BAPI-054", key, hash);
-        if (succeeded(prior)) { return result(prior); }
-        // Current identity owner failures remain outside the stale-scope recovery boundary.
-        var identity = prior == null ? identity(entity, store, req) : canonical(prior);
-        var op = prior;
-        try {
-            var prepared = preparation.unassigned(entity, store, identity, req.items());
-            if (originalMemberScope != null) {
-                authorize(entity, store, actor);
-                // Preparation performs later owner IO; do not persist a new namespace under the
-                // original hash.
-                if (!originalMemberScope.equals(receptionAccess.customer(entity, store, actor))) {
-                    throw BizException.of(ErrorCode.FORBIDDEN);
-                }
-            }
-            String scopeHash = scopeHash(prepared);
-            op =
-                    prior == null
-                            ? operations.begin(
-                                    entity,
-                                    store,
-                                    actor,
-                                    "BAPI-054",
-                                    key,
-                                    hash,
-                                    identity,
-                                    new OpenPayload(
-                                            1,
-                                            null,
-                                            0,
-                                            req.items(),
-                                            List.of(),
-                                            null,
-                                            scopeHash,
-                                            0L))
-                            : prior;
-            if (succeeded(op)) { return result(op); }
-            AppointmentPersistence.require(payload(op).scopeHash().equals(scopeHash));
-            return openPrepared(null, actor, op, prepared, 0);
-        } catch (BizException stale) {
-            return completedOrThrow(entity, store, actor, "BAPI-054", key, hash, op, stale);
-        }
-    }
     private WorkOrderVO openAppointment(String entity, String store, String actor, String number,
-            OpenAppointmentWorkOrderReq req, String key, String endpoint, String hash, OpenWorkOrderReq full) {
+            OpenAppointmentWorkOrderReq req, String key, String endpoint, String hash) {
         String canonicalHash = canonicalOpenHash(entity, store, number, req, key);
         var op =
                 openAlias(
@@ -188,7 +130,6 @@ public final class WorkOrderCoordinator {
                         key,
                         endpoint,
                         hash,
-                        full,
                         canonicalHash);
         if (succeeded(op)) { return result(op); }
         if (op != null && BtyReceptionOperation.REJECTED.equals(op.getPhase())) { throw BizException.of(ErrorCode.CONFLICT); }
@@ -210,7 +151,6 @@ public final class WorkOrderCoordinator {
                         key,
                         endpoint,
                         hash,
-                        full,
                         canonicalHash,
                         null,
                         stale);
@@ -219,8 +159,6 @@ public final class WorkOrderCoordinator {
                 var verified = identities.guest(entity, store, observed.getGuestRef());
                 prepared = preparedForIdentity(observed, prepared, verified);
             }
-            // Explicit identity owner validation must not be swallowed by concurrency recovery.
-            if (full != null) { verifyFull(entity, store, full, prepared); }
             operations.begin(
                     entity,
                     store,
@@ -233,7 +171,7 @@ public final class WorkOrderCoordinator {
                             2,
                             number,
                             req.expectedRevision(),
-                            full == null ? List.of() : full.items(),
+                            List.of(),
                             req.assignments(),
                             req.startAt(),
                             scopeHash(prepared),
@@ -249,7 +187,6 @@ public final class WorkOrderCoordinator {
                             key,
                             endpoint,
                             hash,
-                            full,
                             canonicalHash);
             AppointmentPersistence.require(op != null);
             if (succeeded(op)) { return result(op); }
@@ -265,7 +202,6 @@ public final class WorkOrderCoordinator {
                     key,
                     endpoint,
                     hash,
-                    full,
                     canonicalHash,
                     op,
                     stale);
@@ -280,8 +216,7 @@ public final class WorkOrderCoordinator {
             OpenAppointmentWorkOrderReq req,
             String key,
             String endpoint,
-            String fullHash,
-            OpenWorkOrderReq full,
+            String requestHash,
             String canonicalHash) {
         var aliases = operations.findOpenAliases(entity, store, actor, key);
         AppointmentPersistence.require(aliases.size() <= 1);
@@ -313,14 +248,9 @@ public final class WorkOrderCoordinator {
                             && canonicalHash.equals(evidence.canonicalRequestHash())
                             && canonicalHash.equals(op.getRequestHash()));
         }
+        // 已下线的 BAPI-054 留下的行，原请求摘要口径不同，只核对上面的规范摘要
         if (origin.equals(endpoint)) {
-            AppointmentPersistence.require(fullHash.equals(originalHash));
-        } else if ("BAPI-054".equals(endpoint)) {
-            AppointmentPersistence.require(
-                    full != null
-                            && full.items().isEmpty()
-                            && full.customerRef() == null
-                            && full.guestNo() == null);
+            AppointmentPersistence.require(requestHash.equals(originalHash));
         }
         return op;
     }
@@ -333,8 +263,7 @@ public final class WorkOrderCoordinator {
             OpenAppointmentWorkOrderReq req,
             String key,
             String endpoint,
-            String fullHash,
-            OpenWorkOrderReq full,
+            String requestHash,
             String canonicalHash,
             BtyReceptionOperation original,
             BizException stale) {
@@ -348,8 +277,7 @@ public final class WorkOrderCoordinator {
                             req,
                             key,
                             endpoint,
-                            fullHash,
-                            full,
+                            requestHash,
                             canonicalHash);
             if (succeeded(completed) && (original == null || sameOperation(original, completed))) {
                 return result(completed);
@@ -380,16 +308,6 @@ public final class WorkOrderCoordinator {
                 req.startAt() == null ? "null" : req.startAt().toInstant().toString());
     }
 
-    private WorkOrderVO completedOrThrow(String entity, String store, String actor, String endpoint, String key,
-            String hash, BtyReceptionOperation original, BizException stale) {
-        if (stale.errorCode() == ErrorCode.CONFLICT) {
-            var completed = operations.find(entity, store, actor, endpoint, key, hash);
-            if (succeeded(completed) && (original == null || sameOperation(original, completed))) {
-                return result(completed);
-            }
-        }
-        throw stale;
-    }
     private boolean sameOperation(BtyReceptionOperation expected, BtyReceptionOperation actual) {
         return actual != null && Objects.equals(expected.getTenantNo(), actual.getTenantNo())
                 && Objects.equals(expected.getEntityNo(), actual.getEntityNo())
@@ -487,12 +405,9 @@ public final class WorkOrderCoordinator {
         if (succeeded(op)) { return result(op); }
         AppointmentPersistence.require(!BtyReceptionOperation.REJECTED.equals(op.getPhase()));
         try {
-            if (op.getAppointmentNo() != null) {
-                return resumeAppointment(entity, store, actor, op.getAppointmentNo(), op);
-            }
-            var prepared = preparation.unassigned(entity, store, canonical(op), payload(op).items());
-            AppointmentPersistence.require(payload(op).scopeHash().equals(scopeHash(prepared)));
-            return openPrepared(null, actor, op, prepared, 0);
+            // 不经预约的开单已下线：没做完的旧操作没有排人，不再往下做
+            AppointmentPersistence.require(op.getAppointmentNo() != null);
+            return resumeAppointment(entity, store, actor, op.getAppointmentNo(), op);
         } catch (BizException stale) {
             var winner = db.read(() -> receptionRows.selectScoped(entity, store, number));
             if (stale.errorCode() == ErrorCode.CONFLICT && succeeded(winner) && sameOperation(op, winner)) {
@@ -563,17 +478,15 @@ public final class WorkOrderCoordinator {
         boolean walkIn = "RECEIVE_WALK_IN".equals(op.getAction());
         return db.tx(() -> {
             if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, prepared.scope().entityNo(), prepared.scope().storeNo());
-            if (observed != null) {
-                var root = db.lock(observed);
-                if (root != null && workOrderNo.equals(root.getWorkOrderNo())) {
-                    // 第二步已经提交过：走入单此时已越过开始时间就撤销标记，否则直接去补第三步
-                    if (walkIn && !stillFuture(op)) {
-                        AppointmentPersistence.require(db.roots.releaseWorkOrderClaim(observed.getEntityNo(),
-                                observed.getStoreNo(), observed.getAppointmentNo(), workOrderNo, actor, now()) == 1);
-                        return Mark.RESCHEDULE;
-                    }
-                    return Mark.MARKED;
+            var root = db.lock(observed);
+            if (root != null && workOrderNo.equals(root.getWorkOrderNo())) {
+                // 第二步已经提交过：走入单此时已越过开始时间就撤销标记，否则直接去补第三步
+                if (walkIn && !stillFuture(op)) {
+                    AppointmentPersistence.require(db.roots.releaseWorkOrderClaim(observed.getEntityNo(),
+                            observed.getStoreNo(), observed.getAppointmentNo(), workOrderNo, actor, now()) == 1);
+                    return Mark.RESCHEDULE;
                 }
+                return Mark.MARKED;
             }
             if (walkIn) {
                 var original = db.json.readValue(op.getFrozenPayload(), WalkInPayload.class);
@@ -582,14 +495,12 @@ public final class WorkOrderCoordinator {
                         && original.appointmentNo().equals(op.getAppointmentNo())
                         && original.appointmentOperationNo().equals(op.getAppointmentOperationNo()));
             }
-            if (observed != null) { verifyAppointmentLocked(observed, prepared, revision, walkIn); }
+            verifyAppointmentLocked(observed, prepared, revision, walkIn);
             preparation.verifyLocked(prepared);
             // This check follows all lock acquisition: owner reads or lock waits may cross the frozen start.
             if (walkIn && !stillFuture(op)) { return Mark.RESCHEDULE; }
-            if (observed != null) {
-                AppointmentPersistence.require(db.roots.markWorkOrderOpened(observed.getEntityNo(),
-                        observed.getStoreNo(), observed.getAppointmentNo(), workOrderNo, revision, actor, now()) == 1);
-            }
+            AppointmentPersistence.require(db.roots.markWorkOrderOpened(observed.getEntityNo(),
+                    observed.getStoreNo(), observed.getAppointmentNo(), workOrderNo, revision, actor, now()) == 1);
             return Mark.MARKED;
         });
     }
@@ -674,7 +585,7 @@ public final class WorkOrderCoordinator {
             var assignments = prepared.assignments().stream().filter(a ->
                     Objects.equals(item.appointmentItemNo(), a.appointmentItemNo())).toList();
             var task = pendingTask(db.json, scope.entityNo(), root.getWorkOrderNo(), 1L, item,
-                    op.getAppointmentNo() == null ? "UNASSIGNED" : "ASSIGNED", prepared.frozen().definitions().get(i),
+                    "ASSIGNED", prepared.frozen().definitions().get(i),
                     assignments);
             tasks.insert(task); refs.add(new TaskReference(task.getTaskNo(), task.getSkuNo(),
                     task.getDefinitionVersionNo(), task.getQty(), task.getUom()));
@@ -685,8 +596,8 @@ public final class WorkOrderCoordinator {
         context.setWorkOrderNo(root.getWorkOrderNo()); context.setIdentityKind(prepared.identity().kind());
         context.setIdentityRef(prepared.identity().reference()); context.setSourceReceptionOperationNo(op
                 .getOperationNo());
-        context.setAppointmentArrangementRevision(prepared.frozen().holdEvidence() == null ? null
-                : prepared.frozen().holdEvidence().arrangementRevision());
+        context.setAppointmentArrangementRevision(prepared.frozen().holdEvidence()
+                .arrangementRevision());
         context.setFrozenScope(db.json.writeValueAsString(new WorkOrderScopeSnapshot(1, 1, hash,
                 prepared.frozen().policyVersionNo(), prepared.frozen().cancelRule(), prepared.frozen(),
                 prepared.assignments(), refs)));
@@ -724,27 +635,6 @@ public final class WorkOrderCoordinator {
                 && ownership.owns(root, canonical.reference()));
         return new PreparedWorkOrderScope(canonical, prepared.frozen(), prepared.assignments(), prepared.scope());
     }
-    private void verifyFull(String entity, String store, OpenWorkOrderReq req, PreparedWorkOrderScope prepared) {
-        if (req.customerRef() != null || req.guestNo() != null) {
-            AppointmentPersistence.require(identity(entity, store, req).equals(prepared.identity()));
-        }
-        if (!req.items().isEmpty()) {
-            var requested = req.items().stream().flatMap(item -> IntStream.range(0, item.qty())
-                    .mapToObj(i -> item.skuNo())).toList();
-            AppointmentPersistence.require(requested.equals(prepared.frozen().items().stream()
-                    .map(item -> item.skuNo()).toList()));
-        }
-    }
-    private VerifiedIdentity identity(String entity, String store, OpenWorkOrderReq req) {
-        if (req.memberNo() != null) {
-            return new VerifiedIdentity(
-                    "USER", identities.customerMember(entity, store, req.memberNo()));
-        }
-        return req.customerRef() != null
-                ? new VerifiedIdentity(
-                        "USER", identities.customer(entity, store, req.customerRef()))
-                : identities.guest(entity, store, req.guestNo());
-    }
     private void authorize(String entity, String store, String actor) {
         access.merchant(entity, store, actor, true); receptionAccess.customer(entity, store, actor);
     }
@@ -766,7 +656,7 @@ public final class WorkOrderCoordinator {
                 user.realm().name(),
                 user.subjectKind().name(),
                 user.userNo(),
-                number == null ? "UNASSIGNED" : number,
+                number,
                 db.json.writeValueAsString(req));
     }
     private String scopeHash(PreparedWorkOrderScope prepared) {

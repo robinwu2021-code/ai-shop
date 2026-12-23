@@ -611,7 +611,6 @@
 ① POST /biz/x/beauty/work-order/task-completions
 ① POST /biz/x/beauty/work-order/task-pauses
 ① POST /biz/x/beauty/work-order/task-starts
-① POST /biz/x/beauty/work-orders
 ① POST /biz/x/commerce/account/statement-imports
 ① POST /biz/x/commerce/accounts
 ① POST /biz/x/commerce/resource-mappings
@@ -1311,7 +1310,6 @@
 ② POST /biz/x/beauty/work-order/task-completions
 ② POST /biz/x/beauty/work-order/task-pauses
 ② POST /biz/x/beauty/work-order/task-starts
-② POST /biz/x/beauty/work-orders
 ② POST /biz/x/commerce/account-operation/recover
 ② POST /biz/x/commerce/account/authorize
 ② POST /biz/x/commerce/account/statement-imports

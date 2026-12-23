@@ -40,7 +40,6 @@ import ai.neargo.shop.beauty.dto.MyArrivalVO;
 import ai.neargo.shop.beauty.dto.MyCheckInReq;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.OperationVO;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
@@ -329,23 +328,6 @@ class BeautyBm04IngressTest {
                         "A",
                         new BeautyReceptionInternalApi.OpenAppointment(
                                 "A", new OpenAppointmentWorkOrderReq(1L, List.of(), null), "key")),
-                new WireCase(
-                        "openWorkOrder",
-                        "BAPI-054",
-                        "OPEN_WORK_ORDER",
-                        "MERCHANT",
-                        null,
-                        new BeautyReceptionInternalApi.OpenWorkOrder(
-                                new OpenWorkOrderReq(
-                                        null,
-                                        "S",
-                                        List.of(new AppointmentItemReq("SKU", 1)),
-                                        null,
-                                        "G",
-                                        null,
-                                        List.of(),
-                                        null),
-                                "key")),
                 new WireCase(
                         "getWorkOrder",
                         "BAPI-055",
@@ -746,7 +728,6 @@ class BeautyBm04IngressTest {
                     case "receiveWalkIn" -> "/biz/x/beauty/walk-ins";
                     case "coordinateReceptionException" -> "/biz/x/beauty/reception-exceptions";
                     case "issueArrivalChallenge" -> "/biz/x/beauty/arrival-challenges";
-                    case "openWorkOrder" -> "/biz/x/beauty/work-orders";
                     case "getWorkOrder" -> "/biz/x/beauty/work-order";
                     case "getMyWorkOrder" -> "/mp/x/beauty/work-orders/W";
                     case "checkInMyAppointment" -> "/mp/x/beauty/arrivals";
@@ -1046,8 +1027,7 @@ class BeautyBm04IngressTest {
                                 harness.mvc()
                                         .perform(request(item).content(body.toString()))
                                         .andExpect(jsonPath("$.code").value(10400));
-                                if (item.method().equals("openWorkOrder")
-                                        || item.method().equals("receiveWalkIn")) {
+                                if (item.method().equals("receiveWalkIn")) {
                                     body.remove("buyerUserNo");
                                     body.put("storeNo", "foreign");
                                     harness.mvc()

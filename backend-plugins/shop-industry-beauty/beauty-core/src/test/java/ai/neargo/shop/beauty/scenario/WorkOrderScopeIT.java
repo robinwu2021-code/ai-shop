@@ -15,7 +15,6 @@ import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
@@ -36,14 +35,10 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.member.GuestRegistrationPort;
-import ai.neargo.shop.spi.product.ServiceDefinitionPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 
@@ -51,8 +46,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.sql.Timestamp;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -70,371 +63,41 @@ import java.util.stream.IntStream;
  * {@code bty_reception_operation}；商品目录、人员资格、权限是受控夹具。
  */
 class WorkOrderScopeIT extends ReceptionFixture {
-    @Test
-    void openAliasesShareCanonicalIntentAndPreserveOriginalProofReplay() {
-        var expired = new AtomicBoolean();
-        var resolutions = new AtomicInteger();
-        business()
-                .withBean(
-                        "expiringProof",
-                        BeanPostProcessor.class,
-                        () ->
-                                new BeanPostProcessor() {
-                                    @Override
-                                    public Object postProcessAfterInitialization(
-                                            Object bean, String name) {
-                                        if (!(bean instanceof CustomerIdentityPort port)) {
-                                            return bean;
-                                        }
-                                        var observed = spy(port);
-                                        doAnswer(
-                                                        invocation -> {
-                                                            resolutions.incrementAndGet();
-                                                            if (expired.get()) {
-                                                                throw BizException.of(
-                                                                        ErrorCode
-                                                                                .MEMBER_CODE_INVALID);
-                                                            }
-                                                            return invocation.callRealMethod();
-                                                        })
-                                                .when(observed)
-                                                .resolveClaimReference(any(), any());
-                                        return observed;
-                                    }
-                                })
-                .run(
-                        c -> {
-                            var appointment = create(c);
-                            login(LoginUser.merchant("A", "operator"));
-                            var arrived =
-                                    c.getBean(ReceptionService.class)
-                                            .checkIn(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    request(
-                                                            appointment.appointmentNo(),
-                                                            appointment.revision()),
-                                                    "ARRIVE");
-                            var minimal =
-                                    new OpenAppointmentWorkOrderReq(arrived.revision(), List.of());
-                            var full =
-                                    new OpenWorkOrderReq(
-                                            "cr1_" + "c".repeat(43),
-                                            "S",
-                                            List.of(new AppointmentItemReq("SKU", 1)),
-                                            appointment.appointmentNo(),
-                                            null,
-                                            arrived.revision(),
-                                            List.of(),
-                                            null);
-                            var workOrders = c.getBean(WorkOrderService.class);
-                            var appointments = c.getBean(AppointmentService.class);
-                            var opened = assertDoesNotThrow(
-                                    () -> workOrders.openWorkOrder("E", "S", "A", full, "ALIAS"));
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT endpoint FROM bty_reception_operation"
-                                                        + " WHERE operation_no=?",
-                                                    String.class,
-                                                    opened.operationNo()))
-                                    .isEqualTo("BAPI-052");
-                            assertThat(
-                                            appointments.openWorkOrderFromAppointment(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    appointment.appointmentNo(),
-                                                    minimal,
-                                                    "ALIAS"))
-                                    .isEqualTo(opened);
-                            assertThat(workOrders.openWorkOrder("E", "S", "A", full, "ALIAS"))
-                                    .isEqualTo(opened);
-                            var original =
-                                    sql.queryForObject(
-                                            "SELECT frozen_payload FROM bty_reception_operation"
-                                                + " WHERE operation_no=?",
-                                            String.class,
-                                            opened.operationNo());
-                            assertThat(original).doesNotContain("cr1_", "customerRef", "ALIAS");
-                            assertThat(json.readTree(original).get("schemaVersion").asInt())
-                                    .isEqualTo(2);
-                            assertThat(
-                                            json.readTree(original)
-                                                    .get("replayEvidence")
-                                                    .get("originalEndpoint")
-                                                    .asString())
-                                    .isEqualTo("BAPI-054");
-                            int acceptedProofReads = resolutions.get();
-                            assertThat(acceptedProofReads).isPositive();
-                            clockAt = receptionClock.instant().plusSeconds(3600);
-                            expired.set(true);
-                            assertThat(workOrders.openWorkOrder("E", "S", "A", full, "ALIAS"))
-                                    .isEqualTo(opened);
-                            for (var changed :
-                                    List.of(
-                                            new OpenWorkOrderReq(
-                                                    "cr1_" + "d".repeat(43),
-                                                    "S",
-                                                    full.items(),
-                                                    appointment.appointmentNo(),
-                                                    null,
-                                                    arrived.revision(),
-                                                    List.of(),
-                                                    null),
-                                            new OpenWorkOrderReq(
-                                                    full.customerRef(),
-                                                    "S",
-                                                    List.of(new AppointmentItemReq("SKU", 2)),
-                                                    appointment.appointmentNo(),
-                                                    null,
-                                                    arrived.revision(),
-                                                    List.of(),
-                                                    null),
-                                            new OpenWorkOrderReq(
-                                                    null,
-                                                    "S",
-                                                    List.of(),
-                                                    appointment.appointmentNo(),
-                                                    null,
-                                                    arrived.revision() + 1,
-                                                    List.of(),
-                                                    null))) {
-                                assertThatThrownBy(
-                                                () ->
-                                                        workOrders.openWorkOrder(
-                                                                "E", "S", "A", changed, "ALIAS"))
-                                        .isInstanceOfSatisfying(
-                                                BizException.class,
-                                                failure ->
-                                                        assertThat(failure.errorCode())
-                                                                .isEqualTo(ErrorCode.CONFLICT));
-                            }
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_reception_operation"
-                                                        + " WHERE action='OPEN_WORK_ORDER'",
-                                                    Integer.class))
-                                    .isEqualTo(1);
-                            assertThat(count("bty_work_order")).isEqualTo(1);
-                            assertThat(resolutions).hasValue(acceptedProofReads);
-                        });
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void openAliasRaceAcceptsEitherWinnerAndLegacyRowsStayOriginal(boolean assertions) {
-        business()
-                .run(
-                        c -> {
-                            var appointment = create(c);
-                            login(LoginUser.merchant("A", "operator"));
-                            var arrived =
-                                    c.getBean(ReceptionService.class)
-                                            .checkIn(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    request(
-                                                            appointment.appointmentNo(),
-                                                            appointment.revision()),
-                                                    "ARRIVE");
-                            var minimal =
-                                    new OpenAppointmentWorkOrderReq(arrived.revision(), List.of());
-                            var full =
-                                    new OpenWorkOrderReq(
-                                            assertions ? "cr1_" + "c".repeat(43) : null,
-                                            "S",
-                                            List.of(),
-                                            appointment.appointmentNo(),
-                                            null,
-                                            arrived.revision(),
-                                            List.of(),
-                                            null);
-                            var gate = new CountDownLatch(1);
-                            try (var pool = Executors.newFixedThreadPool(2)) {
-                                var first =
-                                        pool.submit(
-                                                () -> {
-                                                    login(LoginUser.merchant("A", "operator"));
-                                                    gate.await(10, TimeUnit.SECONDS);
-                                                    return c.getBean(AppointmentService.class)
-                                                            .openWorkOrderFromAppointment(
-                                                                    "E",
-                                                                    "S",
-                                                                    "A",
-                                                                    appointment.appointmentNo(),
-                                                                    minimal,
-                                                                    "RACE");
-                                                });
-                                var second =
-                                        pool.submit(
-                                                () -> {
-                                                    login(LoginUser.merchant("A", "operator"));
-                                                    gate.await(10, TimeUnit.SECONDS);
-                                                    try {
-                                                        return c.getBean(WorkOrderService.class)
-                                                                .openWorkOrder(
-                                                                        "E", "S", "A", full,
-                                                                        "RACE");
-                                                    } catch (BizException failure) {
-                                                        return failure;
-                                                    }
-                                                });
-                                gate.countDown();
-                                var opened = first.get(25, TimeUnit.SECONDS);
-                                var other = second.get(25, TimeUnit.SECONDS);
-                                if (other instanceof BizException failure) {
-                                    assertThat(assertions).isTrue();
-                                    assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT);
-                                    assertThat(
-                                                    json.readTree(
-                                                                    sql.queryForObject(
-                                                                            "SELECT frozen_payload"
-                                                                                + " FROM"
-                                                                                + " bty_reception_operation"
-                                                                                + " WHERE"
-                                                                                + " operation_no=?",
-                                                                            String.class,
-                                                                            opened.operationNo()))
-                                                            .get("replayEvidence")
-                                                            .get("originalEndpoint")
-                                                            .asString())
-                                            .isEqualTo("BAPI-052");
-                                } else {
-                                    assertThat(other).isEqualTo(opened);
-                                }
-                                assertThat(count("bty_work_order")).isEqualTo(1);
-                                assertThat(
-                                                sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM"
-                                                            + " bty_reception_operation WHERE"
-                                                            + " action='OPEN_WORK_ORDER'",
-                                                        Integer.class))
-                                        .isEqualTo(1);
-                                assertThat(
-                                                sql.queryForObject(
-                                                        "SELECT endpoint FROM"
-                                                            + " bty_reception_operation WHERE"
-                                                            + " operation_no=?",
-                                                        String.class,
-                                                        opened.operationNo()))
-                                        .isEqualTo("BAPI-052");
-                                var nonminimal =
-                                        new OpenWorkOrderReq(
-                                                "cr1_" + "d".repeat(43),
-                                                "S",
-                                                List.of(),
-                                                appointment.appointmentNo(),
-                                                null,
-                                                arrived.revision(),
-                                                List.of(),
-                                                null);
-                                assertThatThrownBy(
-                                                () ->
-                                                        c.getBean(WorkOrderService.class)
-                                                                .openWorkOrder(
-                                                                        "E",
-                                                                        "S",
-                                                                        "A",
-                                                                        nonminimal,
-                                                                        "RACE"))
-                                        .isInstanceOf(BizException.class);
-                                // Exact old namespace/full fingerprint is retained, never
-                                // recomputed as canonical052 during recovery.
-                                var old =
-                                        (ObjectNode)
-                                                json.readTree(
-                                                        sql.queryForObject(
-                                                                "SELECT frozen_payload FROM"
-                                                                    + " bty_reception_operation"
-                                                                    + " WHERE operation_no=?",
-                                                                String.class,
-                                                                opened.operationNo()));
-                                old.put("schemaVersion", 1);
-                                old.remove("replayEvidence");
-                                String fullHash =
-                                        IdempotencyScope.requestHash(
-                                                "BEAUTY_RECEPTION_V1",
-                                                "BAPI-054",
-                                                "MAIN",
-                                                "E",
-                                                "S",
-                                                "MERCHANT",
-                                                "MCH",
-                                                "A",
-                                                appointment.appointmentNo(),
-                                                json.writeValueAsString(full));
-                                String derived =
-                                        ReceptionPreparation.derived("E", "S", "BAPI-054", "RACE");
-                                sql.update(
-                                        "UPDATE bty_reception_operation SET"
-                                            + " endpoint='BAPI-054',request_hash=?,derived_key_hash=?,frozen_payload=?"
-                                            + " WHERE operation_no=?",
-                                        fullHash,
-                                        derived,
-                                        old.toString(),
-                                        opened.operationNo());
-                                assertThat(
-                                                c.getBean(WorkOrderService.class)
-                                                        .openWorkOrder("E", "S", "A", full, "RACE"))
-                                        .isEqualTo(opened);
-                                assertThat(
-                                                c.getBean(AppointmentService.class)
-                                                        .openWorkOrderFromAppointment(
-                                                                "E",
-                                                                "S",
-                                                                "A",
-                                                                appointment.appointmentNo(),
-                                                                minimal,
-                                                                "RACE"))
-                                        .isEqualTo(opened);
-                                assertThat(
-                                                c.getBean(WorkOrderCoordinator.class)
-                                                        .recover(
-                                                                "E",
-                                                                "S",
-                                                                "A",
-                                                                opened.operationNo()))
-                                        .isEqualTo(opened);
-                                assertThat(
-                                                sql.queryForObject(
-                                                        "SELECT derived_key_hash FROM"
-                                                            + " bty_reception_operation WHERE"
-                                                            + " operation_no=?",
-                                                        String.class,
-                                                        opened.operationNo()))
-                                        .isEqualTo(derived);
-                                var duplicate =
-                                        new LinkedHashMap<>(
-                                                sql.queryForMap(
-                                                        "SELECT * FROM bty_reception_operation"
-                                                            + " WHERE operation_no=?",
-                                                        opened.operationNo()));
-                                duplicate.remove("id");
-                                duplicate.put("operation_no", "LEGACY_DUP");
-                                duplicate.put("endpoint", "BAPI-052");
-                                sql.update(
-                                        "INSERT INTO bty_reception_operation ("
-                                                + String.join(",", duplicate.keySet())
-                                                + ") VALUES ("
-                                                + String.join(
-                                                        ",",
-                                                        Collections.nCopies(duplicate.size(), "?"))
-                                                + ")",
-                                        duplicate.values().toArray());
-                                int holds = count("rsv_booking");
-                                assertThatThrownBy(
-                                                () ->
-                                                        c.getBean(WorkOrderService.class)
-                                                                .openWorkOrder(
-                                                                        "E", "S", "A", full,
-                                                                        "RACE"))
-                                        .isInstanceOf(BizException.class);
-                                assertThat(count("bty_work_order")).isEqualTo(1);
-                                assertThat(count("rsv_booking")).isEqualTo(holds);
-                            }
-                        });
+    /** 已下线的开单接口（BAPI-054）以前受理过的行：换到按预约开单同键重放、恢复都回原工单，不改写旧行。 */
+    @Test void rowsLeftByTheRetiredEndpointStillReplay() {
+        business().run(c -> {
+            var appointment = create(c);
+            login(LoginUser.merchant("A", "operator"));
+            var arrived = c.getBean(ReceptionService.class).checkIn("E", "S", "A",
+                    request(appointment.appointmentNo(), appointment.revision()), "ARRIVE");
+            var req = new OpenAppointmentWorkOrderReq(arrived.revision(), List.of());
+            var service = c.getBean(AppointmentService.class);
+            var opened = service.openWorkOrderFromAppointment("E", "S", "A", appointment.appointmentNo(), req, "OPEN");
+            var old = (ObjectNode) json.readTree(sql.queryForObject(
+                    "SELECT frozen_payload FROM bty_reception_operation WHERE operation_no=?", String.class,
+                    opened.operationNo()));
+            old.put("schemaVersion", 1);
+            old.remove("replayEvidence");
+            String derived = ReceptionPreparation.derived("E", "S", "BAPI-054", "OPEN");
+            sql.update("UPDATE bty_reception_operation SET endpoint='BAPI-054',request_hash=?,derived_key_hash=?,"
+                    + "frozen_payload=? WHERE operation_no=?", "a".repeat(64), derived, old.toString(),
+                    opened.operationNo());
+            assertThat(service.openWorkOrderFromAppointment("E", "S", "A", appointment.appointmentNo(), req, "OPEN"))
+                    .isEqualTo(opened);
+            assertThatThrownBy(() -> service.openWorkOrderFromAppointment("E", "S", "A", appointment.appointmentNo(),
+                    new OpenAppointmentWorkOrderReq(arrived.revision() + 1, List.of()), "OPEN"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.getBean(WorkOrderCoordinator.class).recover("E", "S", "A", opened.operationNo()))
+                    .isEqualTo(opened);
+            assertThat(sql.queryForObject("SELECT derived_key_hash FROM bty_reception_operation WHERE operation_no=?",
+                    String.class, opened.operationNo())).isEqualTo(derived);
+            // 没有预约号又没做完的旧操作：不再往下开
+            sql.update("UPDATE bty_reception_operation SET appointment_no=NULL,phase='TO_OPEN' WHERE operation_no=?",
+                    opened.operationNo());
+            assertThatThrownBy(() -> c.getBean(WorkOrderCoordinator.class).recover("E", "S", "A",
+                    opened.operationNo())).isInstanceOf(BizException.class);
+            assertThat(count("bty_work_order")).isEqualTo(1);
+        });
     }
 
     @Test void originalKeyReplaysAndDifferentKeysCreateOneScope() {
@@ -497,32 +160,24 @@ class WorkOrderScopeIT extends ReceptionFixture {
             login(LoginUser.merchant("A", "operator"));
             var arrived = c.getBean(ReceptionService.class).checkIn("E", "S", "A",
                     request(appointment.appointmentNo(), appointment.revision()), "ARRIVE");
-            var service = c.getBean(WorkOrderService.class);
-            var req = new OpenWorkOrderReq("cr1_" + "c".repeat(43), "S", List.of(), appointment.appointmentNo(),
-                    null, arrived.revision(), List.of(), null);
-            var opened = assertDoesNotThrow(() -> service.openWorkOrder("E", "S", "A", req, "OPEN"));
-            assertThat(service.openWorkOrder("E", "S", "A", req, "OPEN")).isEqualTo(opened);
+            var service = c.getBean(AppointmentService.class);
+            Function<OpenAppointmentWorkOrderReq, WorkOrderVO> open = body -> service.openWorkOrderFromAppointment(
+                    "E", "S", "A", appointment.appointmentNo(), body, "OPEN");
+            var req = new OpenAppointmentWorkOrderReq(arrived.revision(), List.of());
+            var opened = assertDoesNotThrow(() -> open.apply(req));
+            assertThat(open.apply(req)).isEqualTo(opened);
             var mutations = List.of(
-                    new OpenWorkOrderReq("cr1_" + "d".repeat(43), "S", List.of(), appointment.appointmentNo(), null,
-                            arrived.revision(), List.of(), null),
-                    new OpenWorkOrderReq(req.customerRef(), "S", List.of(new AppointmentItemReq("SKU", 1)),
-                            appointment.appointmentNo(), null, arrived.revision(), List.of(), null),
-                    new OpenWorkOrderReq(req.customerRef(), "S", List.of(), appointment.appointmentNo(), null,
-                            arrived.revision() + 1, List.of(), null),
-                    new OpenWorkOrderReq(req.customerRef(), "S", List.of(), appointment.appointmentNo(), null,
-                            arrived.revision(), List.of(), start.plusHours(1)),
-                    new OpenWorkOrderReq(req.customerRef(), "S", List.of(), appointment.appointmentNo(), null,
-                            arrived.revision(), List.of(new AppointmentAssignmentReq(0, "REQ", "R2", "P2")), null));
+                    new OpenAppointmentWorkOrderReq(arrived.revision() + 1, List.of()),
+                    new OpenAppointmentWorkOrderReq(arrived.revision(), List.of(), start.plusHours(1)),
+                    new OpenAppointmentWorkOrderReq(arrived.revision(),
+                            List.of(new AppointmentAssignmentReq(0, "REQ", "R2", "P2"))));
             for (var mutation : mutations) {
-                assertThatThrownBy(() -> service.openWorkOrder("E", "S", "A", mutation, "OPEN"))
-                        .isInstanceOf(BizException.class);
+                assertThatThrownBy(() -> open.apply(mutation)).isInstanceOf(BizException.class);
             }
             customerAllowed = false;
-            assertThatThrownBy(() -> service.openWorkOrder("E", "S", "A", req, "OPEN"))
-                    .isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> open.apply(req)).isInstanceOf(BizException.class);
             customerAllowed = true; allowed = false;
-            assertThatThrownBy(() -> service.openWorkOrder("E", "S", "A", req, "OPEN"))
-                    .isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> open.apply(req)).isInstanceOf(BizException.class);
             assertThat(count("bty_work_order")).isEqualTo(1);
         });
     }
@@ -587,72 +242,6 @@ class WorkOrderScopeIT extends ReceptionFixture {
                             .containsEntry("work_order_no", null).containsEntry("version", version);
                     assertThat(count("rsv_booking WHERE is_current=1 AND status='CONFIRMED'")).isEqualTo(1);
                 });
-    }
-    @Test void unassignedOrderHasNoResourceOrExecutableTask() {
-        business().run(c -> {
-            login(LoginUser.merchant("A", "operator"));
-            sql.update("DELETE FROM ind_config_revision"); sql.update("DELETE FROM ind_store_policy");
-            var service = c.getBean(WorkOrderService.class);
-            var req = new OpenWorkOrderReq("cr1_" + "c".repeat(43), "S", List.of(new AppointmentItemReq("SKU", 2)),
-                    null);
-            var opened = assertDoesNotThrow(() -> service.openWorkOrder("E", "S", "A", req, "OPEN"));
-            assertThat(opened.taskNos()).hasSize(2);
-            assertThat(service.openWorkOrder("E", "S", "A", req, "OPEN")).isEqualTo(opened);
-            var detail = service.getWorkOrder("E", "S", "A", opened.workOrderNo());
-            assertThat(detail.originalScopeRevision()).isEqualTo(1);
-            assertThat(detail.availableActions()).containsExactly("READ");
-            assertThat(detail.tasks()).allSatisfy(task -> {
-                assertThat(task.status()).isEqualTo("PENDING"); assertThat(task.assignmentState())
-                        .isEqualTo("UNASSIGNED");
-                assertThat(task.sourceState()).isEqualTo("UNBOUND"); assertThat(task.canStart()).isFalse();
-                assertThat(task.bindingRevision()).isZero(); assertThat(task.doneQty()).isZero();
-                assertThat(task.voidedQty()).isZero(); assertThat(task.qty()).isEqualByComparingTo("1");
-                assertThat(task.uom()).isEqualTo("COUNT"); assertThat(task.actualStartedAt()).isNull();
-                assertThat(task.plannedStartAt()).isNull(); assertThat(task.appointmentItemNo()).isNull();
-                assertThat(task.assignments()).isEmpty(); assertThat(task.steps()).isEmpty();
-                assertThat(task.participations()).isEmpty(); assertThat(task.taskSnapshot().definitionVersionNo())
-                        .isEqualTo("1");
-            });
-            assertThat(count("bty_appointment")).isZero();
-            assertThat(count("bty_service_step")).isZero(); assertThat(count("ind_assignment")).isZero();
-            assertThat(count("rsv_booking")).isZero();
-            String context = sql.queryForObject("SELECT frozen_scope FROM bty_work_order", String.class);
-            String draft = sql.queryForObject("SELECT frozen_command FROM bty_service_submission", String.class);
-            assertThat(json.readTree(context).get("scopeHash").asText())
-                    .isEqualTo(json.readTree(draft).get("scopeHash").asText());
-            assertThat(json.readTree(context).get("taskRefs").size()).isEqualTo(2);
-            assertThat(context).contains("durationMin", "requirements").doesNotContain(req.customerRef());
-            login(LoginUser.consumer("USR1", "customer"));
-            assertThat(service.getMyWorkOrder("USR1", opened.workOrderNo()).tasks()).hasSize(2);
-        });
-    }
-    @Test void unassignedPreparationRejectsForeignInactiveAndChangedHeads() {
-        business().run(c -> {
-            login(LoginUser.merchant("A", "operator"));
-            var loader = c.getBean(WorkOrderPreparation.class);
-            var identity = new VerifiedIdentity("USER", "USR1");
-            var items = List.of(new AppointmentItemReq("SKU", 1));
-            catalogEntity = "OTHER";
-            assertThatThrownBy(() -> loader.unassigned("E", "S", identity, items)).isInstanceOf(BizException.class);
-            catalogEntity = "E"; catalogStatus = "INACTIVE";
-            assertThatThrownBy(() -> loader.unassigned("E", "S", identity, items)).isInstanceOf(BizException.class);
-            catalogStatus = "ACTIVE";
-            var prepared = loader.unassigned("E", "S", identity, items);
-            // 服务定义发了新版（TDD §2.8 P5）：按版本号的乐观核对不通过
-            definition(17, 3, 4, List.of(), "REQ-NEW");
-            assertThatThrownBy(() -> tx(c, () -> { loader.verifyLocked(prepared); return null; }))
-                    .isInstanceOf(BizException.class);
-            sql.update("UPDATE prd_service_definition SET status='INACTIVE'");
-            assertThatThrownBy(() -> loader.unassigned("E", "S", identity, items)).isInstanceOf(BizException.class);
-            sql.update("UPDATE prd_service_definition SET status='ACTIVE'");
-            sql.update("UPDATE prd_service_definition SET goods_no='FOREIGN'");
-            assertThatThrownBy(() -> loader.unassigned("E", "S", identity, items)).isInstanceOf(BizException.class);
-            sql.update("UPDATE prd_service_definition SET goods_no='G'");
-            assertThatThrownBy(() -> loader.unassigned("OTHER", "S", identity, items)).isInstanceOf(BizException.class);
-            sql.update("UPDATE ind_config_revision SET snapshot_hash=?", "e".repeat(64));
-            assertThatThrownBy(() -> loader.unassigned("E", "S", identity, items)).isInstanceOf(BizException.class);
-            assertThat(count("rsv_booking")).isZero(); assertThat(count("bty_work_order")).isZero();
-        });
     }
     /** 开单时改到店后的时间：同一行业事务里换占用、确认新版，再按新版冻结范围开单；同键重放返回原结果。 */
     @Test void openingWithNewStartChangesReceptionFirstThenOpensOnTheNewRevision() {
@@ -923,26 +512,6 @@ class WorkOrderScopeIT extends ReceptionFixture {
                     assertThat(count("bty_service_task")).isEqualTo(2);
                 });
     }
-    @Test void unassignedExpandsMultipleDefinitionsAndEnforcesBounds() {
-        business().run(c -> {
-            login(LoginUser.merchant("A", "operator"));
-            // 同一商品 G 的第二个 SKU：按 SKU 覆盖（TDD §2.8 P5），连同默认行一起成为第 2 版
-            new TestServiceDefinitionPort(sql).publish(new ServiceDefinitionPort.Publish("E", "S", "SKU2", true, 1,
-                    new ServiceDefinitionPort.Timing(17, 0, 0), null, null, List.of(new ServiceDefinitionPort
-                            .Requirement(null, "MAIN", "STAFF", "G", 1, 0, 0, 17, "ANY_QUALIFIED")), null, "SEED"));
-            var items = List.of(new AppointmentItemReq("SKU", 2), new AppointmentItemReq("SKU2", 1));
-            var service = c.getBean(WorkOrderService.class);
-            var opened = service.openWorkOrder("E", "S", "A", new OpenWorkOrderReq("cr1_" + "c".repeat(43), "S", items,
-                    null), "OPEN");
-            var tasks = service.getWorkOrder("E", "S", "A", opened.workOrderNo()).tasks();
-            assertThat(tasks).extracting(task -> task.definitionVersionNo()).containsExactly("2", "2", "2");
-            assertThat(tasks).extracting(task -> task.taskSnapshot().bufferBeforeMin()).containsExactly(3, 3, 0);
-            assertThatThrownBy(() -> new OpenWorkOrderReq("cr1_" + "c".repeat(43), "S",
-                    List.of(new AppointmentItemReq("SKU", 10), new AppointmentItemReq("SKU2", 1)), null))
-                    .isInstanceOf(BizException.class);
-            assertThat(count("rsv_booking")).isZero(); assertThat(count("bty_appointment")).isZero();
-        });
-    }
     /** 到店后改在引擎里被拒（试算之后新时段被别人占了）：原占用与原版不动，接待操作记为被拒，同键重放不再改约也不开单。 */
     @Test void replacementRejectedKeepsOriginalHoldAndCannotOpenOnReplay() {
         var blockAfterMatch = new AtomicBoolean();
@@ -1049,16 +618,13 @@ class WorkOrderScopeIT extends ReceptionFixture {
     @Test void successfulReplayReturnsAlreadySucceededBegin() {
         runSuccessfulReplayRace("BEFORE_BEGIN");
     }
-    @Test void unassignedReplayIgnoresChangedPreparationAfterWinnerSucceeds() {
-        runSuccessfulReplayRace("UNASSIGNED");
-    }
     @Test void successfulOtherKeyDoesNotRescueStalePending() {
         runSuccessfulReplayRace("OTHER_KEY");
     }
     private void runSuccessfulReplayRace(String window) {
         var captured = new CountDownLatch(1); var winnerFinished = new CountDownLatch(1);
         var paused = new AtomicBoolean();
-        boolean replacement = "REPLACEMENT".equals(window), unassigned = "UNASSIGNED".equals(window);
+        boolean replacement = "REPLACEMENT".equals(window);
         business().withUserConfiguration(BeautyDefinitionConfiguration.class)
                 .withBean(ServiceProductFactsPort.class, () -> (entity, store, sku) -> {
                     outside(); return new ServiceProductFactsPort.Fact(entity, store, sku, "G", 1000, 17, 7L, 0L);
@@ -1074,13 +640,6 @@ class WorkOrderScopeIT extends ReceptionFixture {
                         }
                     }
                     @Override public Object postProcessAfterInitialization(Object bean, String name) {
-                        if (unassigned && bean instanceof WorkOrderPreparation real) {
-                            var controlled = spy(real);
-                            doAnswer(invocation -> { pause(); return invocation.callRealMethod(); })
-                                    .when(controlled).unassigned(anyString(), anyString(),
-                                            any(VerifiedIdentity.class), any());
-                            return controlled;
-                        }
                         if (replacement && bean instanceof AppointmentCoordinator real) {
                             var controlled = spy(real);
                             doAnswer(invocation -> {
@@ -1090,7 +649,7 @@ class WorkOrderScopeIT extends ReceptionFixture {
                             }).when(controlled).advance(anyString());
                             return controlled;
                         }
-                        if (replacement || unassigned || !(bean instanceof ReceptionPreparation real)) { return bean; }
+                        if (replacement || !(bean instanceof ReceptionPreparation real)) { return bean; }
                         var controlled = spy(real);
                         if ("ABSENCE".equals(window)) {
                             doAnswer(invocation -> {
@@ -1116,16 +675,12 @@ class WorkOrderScopeIT extends ReceptionFixture {
                         return controlled;
                     }
                 })).run(c -> {
-                    var root = unassigned ? null : create(c); login(LoginUser.merchant("A", "operator"));
-                    var arrived = unassigned ? null : c.getBean(ReceptionService.class).checkIn("E", "S", "A",
+                    var root = create(c); login(LoginUser.merchant("A", "operator"));
+                    var arrived = c.getBean(ReceptionService.class).checkIn("E", "S", "A",
                             request(root.appointmentNo(), root.revision()), "ARRIVE");
-                    var req = unassigned ? null : new OpenAppointmentWorkOrderReq(arrived.revision(), List.of(),
+                    var req = new OpenAppointmentWorkOrderReq(arrived.revision(), List.of(),
                             replacement ? start.plusHours(1) : start);
-                    var unassignedReq = new OpenWorkOrderReq("cr1_" + "c".repeat(43), "S",
-                            List.of(new AppointmentItemReq("SKU", 1)), null);
-                    Function<String, WorkOrderVO> open = key -> unassigned
-                            ? c.getBean(WorkOrderService.class).openWorkOrder("E", "S", "A", unassignedReq, key)
-                            : c.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A",
+                    Function<String, WorkOrderVO> open = key -> c.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A",
                                     root.appointmentNo(), req, key);
                     try (var pool = Executors.newSingleThreadExecutor(r -> new Thread(r, "task55c-loser"))) {
                         var loser = pool.submit(() -> {
@@ -1135,14 +690,6 @@ class WorkOrderScopeIT extends ReceptionFixture {
                         WorkOrderVO winner; String frozen, result;
                         try {
                             winner = open.apply("OTHER_KEY".equals(window) ? "OTHER" : "OPEN");
-                            if (unassigned) {
-                                c.getBean(ServiceDefinitionService.class).publishDefinitionVersion("E", "S", "A",
-                                        new PublishServiceDefinitionVersionReq("SKU", 1L,
-                                                new PublishServiceDefinitionVersionReq.Duration(17, 9, 12), List.of(
-                                                        new PublishServiceDefinitionVersionReq.Requirement(
-                                                                "NEW", "STAFF", "G", 1, 0, 0, 17,
-                                                                "ANY_QUALIFIED"))), "PUBLISH");
-                            }
                             frozen = sql.queryForObject(
                                 "SELECT frozen_payload FROM bty_reception_operation WHERE operation_no=?",
                                     String.class, winner.operationNo());
@@ -1218,9 +765,7 @@ class WorkOrderScopeIT extends ReceptionFixture {
                     assertThat(count("bty_service_submission")).isEqualTo(1);
                 });
     }
-    @Test void appointmentWithOrphanActualTaskRejectsOpening() { runOrphanTaskOpening(false); }
-    @Test void fullAppointmentWithOrphanActualTaskRejectsOpening() { runOrphanTaskOpening(true); }
-    private void runOrphanTaskOpening(boolean full) {
+    @Test void appointmentWithOrphanActualTaskRejectsOpening() {
         business().run(c -> {
             var root = create(c); login(LoginUser.merchant("A", "operator"));
             var arrived = c.getBean(ReceptionService.class).checkIn("E", "S", "A",
@@ -1231,16 +776,9 @@ class WorkOrderScopeIT extends ReceptionFixture {
                     + "status,binding_revision,execution_snapshot) VALUES ('MAIN','E',NOW(),NOW(),'ORPHAN','MISSING',"
                     + "1,'SKU','DV',?,1,0,0,'COUNT','PENDING',0,'{}')", item);
             int holds = count("rsv_booking");
-            assertThatThrownBy(() -> {
-                if (full) {
-                    c.getBean(WorkOrderService.class).openWorkOrder("E", "S", "A", new OpenWorkOrderReq(null,
-                            "S", List.of(), root.appointmentNo(), null, arrived.revision(), List.of(), null), "OPEN");
-                } else {
-                    c.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A",
-                            root.appointmentNo(), new OpenAppointmentWorkOrderReq(arrived.revision(), List.of()),
-                            "OPEN");
-                }
-            }).isInstanceOfSatisfying(BizException.class,
+            assertThatThrownBy(() -> c.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A",
+                    root.appointmentNo(), new OpenAppointmentWorkOrderReq(arrived.revision(), List.of()), "OPEN"))
+                    .isInstanceOfSatisfying(BizException.class,
                     failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT));
             assertThat(count("bty_service_task")).isEqualTo(1); assertThat(count("bty_work_order")).isZero();
             assertThat(count("bty_service_submission")).isZero();

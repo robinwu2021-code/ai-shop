@@ -4,13 +4,8 @@ package ai.neargo.shop.beauty.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ai.neargo.shop.auth.LoginUser;
-import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.service.AppointmentService;
-import ai.neargo.shop.beauty.service.ReceptionService;
-import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.MyAppointmentVO;
-import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
@@ -280,9 +275,6 @@ abstract class StoreSaleFixture extends SourceFixture {
                 .run(new JobInvocation("RUN", TriggerType.MANUAL, null, Map.of()));
     }
 
-    /** 最近一次建约的请求（同键重放用）。 */
-    CreateMyAppointmentReq lastBooking;
-
     /** 顾客 USR1 在 H5 预约 {@code qty} 项，选付款时点。 */
     MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key) {
         return book(context, qty, payTiming, key, start);
@@ -296,28 +288,6 @@ abstract class StoreSaleFixture extends SourceFixture {
     /** 顾客到店付，指定技师。 */
     MyAppointmentVO bookWith(ApplicationContext context, String personnelNo, java.time.OffsetDateTime at, String key) {
         return book(context, 1, CreateMyAppointmentReq.AT_STORE, key, at, personnelNo);
-    }
-
-    /** {@code personnelNo} 是顾客指定的技师；空＝不指定，由系统排。 */
-    MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
-            java.time.OffsetDateTime at, String personnelNo) {
-        login(LoginUser.consumer("USR1", "customer"));
-        var service = context.getBean(AppointmentService.class);
-        var preview = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S",
-                List.of(new AppointmentItemReq("SKU", qty)), at, personnelNo));
-        lastBooking = new CreateMyAppointmentReq(preview.previewNo(), List.of(), null, payTiming);
-        return service.createMyAppointment("USR1", lastBooking, key);
-    }
-
-    /** 前台签到并按预约开单（开单提交后到店绑定）。 */
-    WorkOrderVO arrive(ApplicationContext context, String appointmentNo) {
-        login(LoginUser.merchant("A", "operator"));
-        long revision = sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class,
-                appointmentNo);
-        var arrival = context.getBean(ReceptionService.class).checkIn("E", "S", "A", request(appointmentNo, revision),
-                "ARRIVE-" + appointmentNo);
-        return context.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A", appointmentNo,
-                new OpenAppointmentWorkOrderReq(arrival.revision(), List.of()), "OPEN-" + appointmentNo);
     }
 
     long appointmentRevision(String appointmentNo) {

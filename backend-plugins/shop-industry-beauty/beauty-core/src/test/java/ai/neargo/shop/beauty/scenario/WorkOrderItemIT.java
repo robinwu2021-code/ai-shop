@@ -193,11 +193,12 @@ class WorkOrderItemIT extends StoreSaleFixture {
         });
     }
 
-    /** 没有预约的现场单没有占用可加；没有权限的不能加。 */
+    /** 以前不经预约开的工单（已不能再开）没有占用可加；没有权限的不能加。 */
     @Test
     void workOrderWithoutAppointmentCannotTakeMoreItems() {
         business().run(context -> {
             var opened = open(context, 1, "OPEN");
+            sql.update("UPDATE bty_work_order SET appointment_no=NULL");
             conflict(() -> add(context, opened, null, null, "ADD"), WorkOrderItemServiceImpl.RESOURCE_PLAN_REQUIRED);
             allowed = false;
             assertThatThrownBy(() -> add(context, opened, null, null, "ADD-2"))

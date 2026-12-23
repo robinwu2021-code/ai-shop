@@ -148,12 +148,6 @@ N309	到店后撤单或撤项	状态	任务 VOIDED	常量	一致
 N309	到店后撤单或撤项	状态	工单 VOIDED	常量	一致	
 N309	到店后撤单或撤项	状态	预约 CANCELLED	常量	一致	
 N309	到店后撤单或撤项	状态	占用 RELEASED	常量	一致	
-N310	不经预约开工单	接口	POST /biz/x/beauty/work-orders	有	一致	
-N310	不经预约开工单	写表	bty_reception_operation bty_service_submission bty_service_task bty_work_order	bty_reception_operation bty_service_submission bty_service_task bty_work_order	一致	
-N310	不经预约开工单	状态	工单 OPEN	常量	一致	
-N310	不经预约开工单	状态	任务 PENDING	常量	一致	
-N310	不经预约开工单	命名	合规	POST /biz/x/beauty/work-orders：命名登记为不合规	不符	Q07
-N310	不经预约开工单	接口	见问题	见问题	多	Q17
 N401	送审建单	接口	POST /biz/x/beauty/work-order/service-submissions	有	一致	
 N401	送审建单	写表	bty_service_submission bty_service_task bty_source_allocation_guard bty_trade_binding bty_work_order	bty_service_submission bty_service_task bty_source_allocation_guard bty_trade_binding bty_work_order	一致	
 N401	送审建单	零售或平台接口	IndustryStoreOrderPort.create	IndustryStoreOrderPort.create	一致	

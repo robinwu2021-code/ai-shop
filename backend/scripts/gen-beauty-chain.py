@@ -157,6 +157,7 @@ class Index:
         self.port_pkg = {}
         self.entity = {}
         self.cls = {}
+        self.outer = {}   # 内部类 → 外层类：内部类直接调外层的方法、用外层的字段
         for f, s in self.src.items():
             self.port_pkg.update((n, p) for p, n in re.findall(r"import ai\.neargo\.shop\.spi\.(\w+)\.(?:\w+\.)*(\w+Port)\b", s))
             m = re.search(r'@TableName\((?:value\s*=\s*)?"(\w+)"', s)
@@ -165,6 +166,8 @@ class Index:
             for m in re.finditer(r"\b(class|interface|record)\s+(\w+)", s):
                 at = s.find("{", m.start())
                 self.cls.setdefault(m.group(2), (f, m.group(1), s[m.start():at], s[at:pair(s, at, "{", "}")]))
+                if m.group(2) != f.stem:
+                    self.outer.setdefault(m.group(2), f.stem)
         self.impl = {}
         for n, (_, kind, head, _) in self.cls.items():
             m = re.search(r"implements ([\w\s,.<>]+)", head)
@@ -277,6 +280,8 @@ class Tracer:
                 call, target = m.group(2), self.resolve(cls, chain)
                 if target is None or call in BEAN:
                     continue
+                if not chain and call not in ix.methods.get(target, {}):
+                    target = ix.outer.get(target, target)
                 count = arity(body[m.end():pair(body, m.end() - 1, "(", ")") - 1])
                 if target in ix.mappers:
                     merge(tables, self.mapper_tables(target, call, count))
@@ -311,7 +316,7 @@ class Tracer:
         for x in chain:
             if x == "this" or x in BEAN:
                 continue
-            at = self.ix.fields.get(at, {}).get(x) or (x if x in self.ix.cls else None)
+            at = self.ix.fields.get(at, {}).get(x) or self.ix.fields.get(self.ix.outer.get(at), {}).get(x) or (x if x in self.ix.cls else None)
             if at is None:
                 return None
         return at
