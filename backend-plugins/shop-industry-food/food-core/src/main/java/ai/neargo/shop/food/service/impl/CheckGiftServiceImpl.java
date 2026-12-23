@@ -230,6 +230,7 @@ public class CheckGiftServiceImpl implements CheckGiftService {
                                 .setSql("version=version+1")) != 1) throw BizException.of(ErrorCode.CONFLICT);
                         row.setStatus(FnbLineGift.REVOKED);
                         row.setRevokedBy(actor);
+                        row.setRevokeApproverNo(approval == null ? null : approval.approverNo());
                         row.setRevokedAt(now);
                         row.setRevokeReason(req.reason());
                     }
@@ -323,7 +324,7 @@ public class CheckGiftServiceImpl implements CheckGiftService {
                 row.getOperatorNo(), row.getApproverNo(), RowTimes.instant(row.getCreatedAt()), row.getStatus(),
                 row.getRevokedBy(), row.getRevokedAt() == null ? null : RowTimes.instant(row.getRevokedAt()),
                 row.getRevokeReason(), cost == null ? null : cost.minor(), cost == null ? null : cost.currency(),
-                tableNos, null, null, null);
+                tableNos, null, null, null, row.getRevokeApproverNo(), null);
     }
 
     private Map<String, String> names(Collection<FnbLineGift> rows) {

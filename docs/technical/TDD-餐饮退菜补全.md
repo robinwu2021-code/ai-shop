@@ -34,6 +34,8 @@
 
 - **端点**：新增 `/biz/x/food/return/list`（权限 `ORDER_VIEW`）和 `/biz/x/food/return/reject`（权限 `AFTERSALE`，要 `Idempotency-Key`）。旧的申请端点不变；撤回、批准的地址后来改了，见 §6.2。
 - **列表**：请求体 `checkNo`、`status`、`page`、`size` 都可不填；不填状态就是还没定案的。返回里的 `origin` 为 `STAFF`（店员申请）或 `SHORTAGE`（厨房缺货）。
+  `portions[{foodLineNo, portionNo, qty}]`（12-23 补）是分到几桌的菜退的哪几份，审核中也有；都没分过时不带。
+  哪一份在哪张桌单，对 `check/line/list` 的 `portions`。
 - **错误码与词条**：新增 `80109 FOOD_RETURN_PENDING`，`err.food.return_pending` 三语。
 - **发件箱**：`DINING_SERVICE_EVENT` 多一个下游 `food-shortage-return-v1`。
 - **库表**：不变。退菜单的状态多用一个已有的取值 `REJECTED`。

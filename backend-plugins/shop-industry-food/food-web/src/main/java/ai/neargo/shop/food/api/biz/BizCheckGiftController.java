@@ -79,7 +79,7 @@ public class BizCheckGiftController {
         var context = scope.current(request);
         var page = service.list(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(), req);
         var staff = names.of(context.merchantNo(), page.records().stream()
-                .flatMap(g -> Stream.of(g.operatorNo(), g.approverNo(), g.revokedBy())).toList());
+                .flatMap(g -> Stream.of(g.operatorNo(), g.approverNo(), g.revokedBy(), g.revokeApproverNo())).toList());
         return PageData.of(page.records().stream().map(g -> g.withNames(staff)).toList(), page.total(), page.page(),
                 page.size());
     }

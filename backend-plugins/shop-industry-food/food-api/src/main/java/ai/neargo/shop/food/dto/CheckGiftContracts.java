@@ -50,13 +50,14 @@ public final class CheckGiftContracts {
      * @param costMinor  库存已经实扣的成本，只在查询时给；没做、没扣、没接库存的没有
      * @param tableNos   赠的那一刻这张预点单坐的桌；只有查询带
      * @param operatorName 姓名只有查询带
+     * @param revokeApproverNo 撤销由店长当场授权时是那位店长
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record GiftVO(String giftNo, String checkNo, String batchNo, String foodLineNo, String portionNo,
             String name, BigDecimal qty, long amountMinor, String currency, String reason, String operatorNo,
             String approverNo, Instant giftedAt, String status, String revokedBy, Instant revokedAt,
             String revokeReason, Long costMinor, String costCurrency, List<String> tableNos, String operatorName,
-            String approverName, String revokedByName) {
+            String approverName, String revokedByName, String revokeApproverNo, String revokeApproverName) {
         public GiftVO {
             tableNos = tableNos == null ? null : List.copyOf(tableNos);
         }
@@ -66,7 +67,7 @@ public final class CheckGiftContracts {
             return new GiftVO(giftNo, checkNo, batchNo, foodLineNo, portionNo, name, qty, amountMinor, currency, reason,
                     operatorNo, approverNo, giftedAt, status, revokedBy, revokedAt, revokeReason, costMinor,
                     costCurrency, tableNos, named(names, operatorNo), named(names, approverNo),
-                    named(names, revokedBy));
+                    named(names, revokedBy), revokeApproverNo, named(names, revokeApproverNo));
         }
 
         private static String named(Map<String, String> names, String no) {
