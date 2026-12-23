@@ -27,13 +27,13 @@ class DirectRefundEventConsumerTest {
         assertThat(consumer.afterCommitOnly()).isFalse();
         assertThat(consumer.supports("STORE_ORDER_REFUNDED")).isTrue();
         consumer.consume(refunded("FOOD"));
-        verify(service).recordRefund("E", "A", "SO", "RF", 1200, "CNY");
+        verify(service).recordRefund("E", "A", "SO", "RF", 1500, "CNY");
         consumer.consume(refunded("RETAIL"));
         verifyNoMoreInteractions(service);
     }
 
     private SysOutbox refunded(String caller) {
-        var payload = new StoreOrderRefunded("SO", "G", caller, "E", "A", "RF", 1200, 1200, false, "U", "CNY",
+        var payload = new StoreOrderRefunded("SO", "G", caller, "E", "A", "RF", 1200, 1500, false, "U", "CNY",
                 3600L, 1L);
         var event = new SysOutbox();
         event.setEventType(payload.eventType());

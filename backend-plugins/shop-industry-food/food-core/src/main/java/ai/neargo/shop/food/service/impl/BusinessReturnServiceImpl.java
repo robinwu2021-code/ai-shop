@@ -537,28 +537,28 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     }
 
     @Override
-    public boolean startedRefund(String entity, String store, String batchNo, String checkNo, String refundNo) {
+    public long refundsStarted(String entity, String store, String storeOrderNo, List<String> batchNos,
+            String checkNo) {
+        if (refundRecords == null) return 0;
         return read(() -> {
             var rows = returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
                     .eq(FnbReturn::getTenantNo, "MAIN")
                     .eq(FnbReturn::getEntityNo, entity)
                     .eq(FnbReturn::getStoreNo, store)
-                    .eq(batchNo != null, FnbReturn::getBatchNo, batchNo)
-                    .eq(batchNo == null, FnbReturn::getCheckNo, checkNo));
-            boolean waiting = false;
+                    .and(q -> q.in(!batchNos.isEmpty(), FnbReturn::getBatchNo, batchNos)
+                            .or(checkNo != null, w -> w.eq(FnbReturn::getCheckNo, checkNo))));
+            long total = 0;
             for (var row : rows) {
-                if (refundNo.equals(row.getCoreCaseRef())) return true;
-                var intent = refundRecords == null ? null
-                        : refundRecords.intent(entity, store, row.getReturnNo(), false);
+                var intent = refundRecords.intent(entity, store, row.getReturnNo(), false);
                 if (intent == null || ReturnRefundRecords.REFUND_REFUSED.equals(intent.getStatus())) continue;
                 for (var attempt : refundRecords.progress(intent).attempts()) {
-                    if (attempt.view() == null) waiting = true;
-                    else if (refundNo.equals(attempt.view().refundNo())) return true;
+                    // 有一笔退款发出去了还没拿到结果：可能就是它，等记下再认
+                    if (attempt.view() == null) throw conflict();
+                    if (storeOrderNo.equals(attempt.view().storeOrderNo())) total = Math.addExact(total,
+                            Math.subtractExact(attempt.view().amountMinor(), attempt.view().failedMinor()));
                 }
             }
-            // 有一笔退款发出去了还没记下单号：可能就是它，等记下再认
-            if (waiting) throw conflict();
-            return false;
+            return total;
         });
     }
 

@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.policy.RecipePublicationSource;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
@@ -543,5 +545,30 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
             return new RecipeServiceImpl(heads, lines, checked, idem, json, manager, catalog, materials,
                     adjustments, options);
         }
+    }
+
+    @Test void disableIsStoreScopedReplaysAndMarksRecipeUnusableForNewMenus() {
+        run((c, f) -> {
+            var s = c.getBean(RecipeService.class);
+            var number = s.createRecipe("E", "A", "actor", create("TEA", "DEFAULT"), "create").recipe().recipeNo();
+            var request = new SetConfigStatusReq(number, 0L, "DISABLED", "配方作废");
+            var source = new RecipePublicationSource(c.getBean(RecipeMapper.class), c.getBean(RecipeLineMapper.class),
+                    c.getBean(RecipeAdjustmentMapper.class), c.getBean(OptionSpecPort.class), () -> true,
+                    c.getBean(ObjectMapper.class));
+            assertThat(source.disabled("E", "A", number)).isFalse();
+            code(() -> s.setStatusRecipe("E", "B", "actor", request, "store"), ErrorCode.NOT_FOUND);
+            code(() -> s.setStatusRecipe("OTHER", "A", "actor", request, "foreign"), ErrorCode.NOT_FOUND);
+            code(() -> s.setStatusRecipe("E", "A", "actor",
+                    new SetConfigStatusReq(number, 3L, "DISABLED", "配方作废"), "stale"), ErrorCode.CONFLICT);
+            var result = s.setStatusRecipe("E", "A", "actor", request, "disable");
+            assertThat(result.recipe().status()).isEqualTo("DISABLED");
+            assertThat(result.recipe().version()).isEqualTo(1);
+            assertThat(result.recipe().configVersion()).isEqualTo(1);
+            assertThat(s.setStatusRecipe("E", "A", "actor", request, "disable")).isEqualTo(result);
+            assertThat(source.disabled("E", "A", number)).isTrue();
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='DISABLE_RECIPE'",
+                    String.class)).isEqualTo("配方作废");
+            code(() -> s.replaceDefinition("E", "A", number, "actor", definition(1), "edit"), ErrorCode.CONFLICT);
+        });
     }
 }

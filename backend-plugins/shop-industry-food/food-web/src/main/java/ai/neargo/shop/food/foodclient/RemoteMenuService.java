@@ -3,6 +3,7 @@ package ai.neargo.shop.food.foodclient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.MenuItemInput;
 import ai.neargo.shop.food.dto.MenuCompositionVO;
 import ai.neargo.shop.food.dto.MenuCompositionResultVO;
@@ -163,6 +164,20 @@ public class RemoteMenuService implements MenuService {
         if (!MenuDefinitionPolicy.valid(head, store) || !menu.equals(head.menuNo())
                 || head.version() != req.version() + 1 || !"DISABLED".equals(head.status())) {
             throw new IllegalStateException("Invalid menu disable receipt");
+        }
+        return result;
+    }
+
+    @Override
+    public MenuResultVO setStatusMenu(String entity, String store, String actor, SetConfigStatusReq req,
+            String key) {
+        context(entity, store, actor, key);
+        var result = call(() -> api.setStatusMenu(
+                new MenuInternalApi.StatusCommand(entity, store, actor, key, req)));
+        var head = result == null ? null : result.menu();
+        if (!MenuDefinitionPolicy.valid(head, store) || !req.configNo().equals(head.menuNo())
+                || head.version() != req.version() + 1 || !req.status().equals(head.status())) {
+            throw new IllegalStateException("Invalid menu status receipt");
         }
         return result;
     }

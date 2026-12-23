@@ -214,8 +214,8 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         host.deliver(event(storeOrder, "STORE_ORDER_REFUNDED"), "food-direct-refund");
         assertThat(exceptions(batch, "OPEN")).as("退菜发起的退款不记").isEmpty();
 
-        String direct = host.post("/biz/store-orders/refunds", Map.of("storeOrderNo", storeOrder, "amountMinor", 100,
-                "reason", "native direct", "requestKey", host.key()), staff, host.key()).path("refundNo").asString();
+        host.post("/biz/store-orders/refunds", Map.of("storeOrderNo", storeOrder, "amountMinor", 100,
+                "reason", "native direct", "requestKey", host.key()), staff, host.key());
         host.deliver(sql.queryForObject("SELECT event_no FROM sys_outbox WHERE aggregate_id=? AND"
                 + " event_type='STORE_ORDER_REFUNDED' ORDER BY id DESC LIMIT 1", String.class, storeOrder),
                 "food-direct-refund");
@@ -223,7 +223,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(open).hasSize(1);
         var row = open.getFirst();
         assertThat(row.path("kind").asString()).isEqualTo("REFUNDED_ELSEWHERE");
-        assertThat(row.path("refundNo").asString()).isEqualTo(direct);
+        assertThat(row.path("refundNo").asString()).as("渠道退款单号").isNotBlank();
         assertThat(row.path("refundMinor").asLong()).isEqualTo(100);
         String number = row.path("exceptionNo").asString();
         host.deliver(event(number, "FOOD_ORDER_EXCEPTION"), "food-notice-v1");

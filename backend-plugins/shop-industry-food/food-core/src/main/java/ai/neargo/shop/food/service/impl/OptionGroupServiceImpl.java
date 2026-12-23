@@ -1,6 +1,8 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.food.policy.ConfigStatusPolicy;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.policy.OptionGroupViews;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
@@ -12,6 +14,7 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
+import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
 import ai.neargo.shop.food.entity.FnbModifier;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.policy.OptionSelectionPolicy;
@@ -217,6 +220,109 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
         actions.insert(audit);
         return new OptionGroupMutationVO(group, saved.version());
+    }
+
+    @Override
+    public OptionGroupMutationVO updateOptionGroup(String entity, String store, String actor,
+            UpdateOptionGroupReq req, String key) {
+        context(entity, store, actor, key);
+        if (req == null || req.version() == null || req.version() < 0 || req.name() == null
+                || req.name().isBlank() || req.name().trim().length() > 64) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        identifier(req.configNo());
+        var normalized = new UpdateOptionGroupReq(req.configNo(), req.version(), req.name().trim(),
+                quantity(req.minQty()), quantity(req.maxQty()));
+        if (normalized.minQty().compareTo(normalized.maxQty()) > 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        String scope = FoodCommandFingerprint.scope("UPDATE_OPTION_GROUP", entity, store);
+        String hash = FoodCommandFingerprint.hash("update-option-group:v1", json.writeValueAsString(normalized));
+        try {
+            return writeTransaction.execute(status -> idempotency.execute(key, scope, actor, hash,
+                    OptionGroupMutationVO.class, () -> {
+                        var row = editable(entity, normalized.configNo(), normalized.version());
+                        var before = views(entity, List.of(row)).getFirst();
+                        fits(before.data().items(), normalized.maxQty());
+                        return save(store, actor, key, "UPDATE_OPTION_GROUP", null, before,
+                                new OptionSpecPort.Group(entity, row.groupNo(), normalized.name(),
+                                        normalized.minQty(), normalized.maxQty(), "DRAFT", row.selectionRules(),
+                                        row.publishedRevisionNo(), row.version()));
+                    }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    @Override
+    public OptionGroupMutationVO setStatusOptionGroup(String entity, String store, String actor,
+            SetConfigStatusReq req, String key) {
+        context(entity, store, actor, key);
+        ConfigStatusPolicy.require(req, ConfigStatusPolicy.DISABLED);
+        String scope = FoodCommandFingerprint.scope("DISABLE_OPTION_GROUP", entity, store);
+        String hash = FoodCommandFingerprint.hash("disable-option-group:v1", json.writeValueAsString(req));
+        try {
+            return writeTransaction.execute(status -> idempotency.execute(key, scope, actor, hash,
+                    OptionGroupMutationVO.class, () -> {
+                        var row = editable(entity, req.configNo(), req.version());
+                        return save(store, actor, key, "DISABLE_OPTION_GROUP", req.reason(),
+                                views(entity, List.of(row)).getFirst(),
+                                new OptionSpecPort.Group(entity, row.groupNo(), row.name(), row.minQty(),
+                                        row.maxQty(), ConfigStatusPolicy.DISABLED, row.selectionRules(),
+                                        row.publishedRevisionNo(), row.version()));
+                    }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    /** 上限调小后，默认带出的和至少要选的都得放得下，否则顾客选不出合法组合。 */
+    private static void fits(List<OptionGroupConfigVO.Item> items, BigDecimal maxQty) {
+        var defaults = items.stream().map(i -> i.defaultQty()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        var minima = items.stream().map(i -> i.minQty()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (defaults.compareTo(maxQty) > 0 || minima.compareTo(maxQty) > 0) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+    }
+
+    private OptionSpecPort.Group editable(String entity, String group, long version) {
+        var row = options.group(entity, group, true);
+        if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (version != row.version() || row.version() == Long.MAX_VALUE
+                || !("DRAFT".equals(row.status()) || "ACTIVE".equals(row.status()))) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        return row;
+    }
+
+    private OptionGroupMutationVO save(String store, String actor, String key, String action, String reason,
+            OptionGroupConfigVO before, OptionSpecPort.Group next) {
+        String entity = next.entityNo();
+        if (!options.updateGroup(next)) throw BizException.of(ErrorCode.CONFLICT);
+        var saved = options.group(entity, next.groupNo(), false);
+        var audit = new FnbActionLog();
+        audit.setEntityNo(entity);
+        audit.setStoreNo(store);
+        audit.setActionNo(BizKey.next("FACT"));
+        audit.setObjectType("OPTION_GROUP");
+        audit.setObjectNo(next.groupNo());
+        audit.setAction(action);
+        audit.setOperatorNo(actor);
+        audit.setReason(reason);
+        audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action, entity, store), key));
+        audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(
+                views(entity, List.of(saved)).getFirst())));
+        actions.insert(audit);
+        return new OptionGroupMutationVO(next.groupNo(), saved.version());
+    }
+
+    private static void context(String entity, String store, String actor, String key) {
+        identifier(entity);
+        identifier(store);
+        if (actor == null || actor.isBlank() || actor.length() > 32 || !actor.equals(actor.trim())) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
+        if (key == null || key.isBlank() || key.length() > 128) throw BizException.of(ErrorCode.BAD_REQUEST);
+        noOuterTransaction();
     }
 
     private static boolean visible(String entity, String scope, String owner) {

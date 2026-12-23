@@ -17,8 +17,9 @@ public interface OrderExceptionService {
 
     /**
      * 门店订单退了一笔款：不是餐饮退菜发起的，就记一条给店员决定停做还是照做；不自动停厨房。
-     * 分不清时回冲突，由事件重投再认一次。
+     * 事件里的单号是渠道的，和餐饮记的退款单号对不上，所以按金额认：{@code refundedTotal}（这张单累计已退）
+     * 减去餐饮发起的和已记过的，还有剩才算。分不清时回冲突，由事件重投再认一次。
      */
-    void recordRefund(String entity, String store, String storeOrderNo, String refundNo, long refundMinor,
+    void recordRefund(String entity, String store, String storeOrderNo, String refundNo, long refundedTotal,
             String currency);
 }

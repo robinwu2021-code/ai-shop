@@ -6,7 +6,9 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.StationContracts.CreateStationReq;
 import ai.neargo.shop.food.dto.StationContracts.GetStationVO;
+import ai.neargo.shop.food.dto.StationContracts.ListSkuRoutesReq;
 import ai.neargo.shop.food.dto.StationContracts.ReplaceStationRoutesReq;
+import ai.neargo.shop.food.dto.StationContracts.SkuRouteVO;
 import ai.neargo.shop.food.dto.StationContracts.StationMutationVO;
 import ai.neargo.shop.food.dto.StationContracts.StationRoutesVO;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
@@ -62,6 +64,20 @@ public class RemoteStationService implements StationService {
                 || req.version()<0 || req.version()==Long.MAX_VALUE
                 || result.version()!=req.version()+1 && !(req.version()==0 && req.routes()!=null
                 && req.routes().isEmpty() && result.version()==0)) invalid();
+        return result;
+    }
+    @Override public PageData<SkuRouteVO> listSkuRoutes(String entity, String store, ListSkuRoutesReq req) {
+        var result = invoke(() -> api.listSkuRoutes(new StationInternalApi.SkuRouteLookup(entity, store, req)));
+        int page = req.page() == null ? 1 : req.page();
+        int size = req.size() == null ? 20 : req.size();
+        boolean unassigned = Boolean.TRUE.equals(req.unassignedOnly());
+        var seen = new HashSet<String>();
+        if (result == null || result.records() == null || result.page() != page || result.size() != size
+                || result.records().size() > size || result.total() < result.records().size()
+                || result.records().stream().anyMatch(r -> r == null || !id(r.skuNo()) || !seen.add(r.skuNo())
+                        || r.version() < 0 || r.routes() == null || unassigned && !r.routes().isEmpty())) {
+            invalid();
+        }
         return result;
     }
     @Override public StationRoutesVO getRoutes(String entity,String store,String sku) {

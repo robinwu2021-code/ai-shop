@@ -102,9 +102,8 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
     }
 
     @Override
-    public void recordRefund(String entity, String store, String storeOrderNo, String refundNo, long refundMinor,
+    public void recordRefund(String entity, String store, String storeOrderNo, String refundNo, long refundedTotal,
             String currency) {
-        var detail = Detail.refund(refundMinor, currency);
         var bound = scoped(() -> bindings.selectList(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
                 .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
                 .eq(FnbCoreOrderBinding::getEntityNo, entity)
@@ -112,30 +111,45 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         if (!bound.isEmpty()) {
             var batch = batch(entity, store, bound.getFirst().getBatchNo());
             // 没成的单，零售把钱退回去是正常收场
-            if (batch == null || List.of("CANCELLED", "FAILED").contains(batch.getStatus())
-                    || returns.get().startedRefund(entity, store, batch.getBatchNo(), null, refundNo)) return;
-            records.open(batch, REFUNDED_ELSEWHERE, refundNo, detail, () -> true);
+            if (batch == null || List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return;
+            long direct = direct(entity, store, storeOrderNo, List.of(batch.getBatchNo()), null, refundedTotal);
+            if (direct > 0) records.open(batch, REFUNDED_ELSEWHERE, refundNo,
+                    Detail.refund(storeOrderNo, direct, currency), () -> true);
             return;
         }
-        var checkNo = scoped(() -> settledCheck(entity, store, storeOrderNo));
-        if (checkNo == null) {
+        var items = scoped(() -> settledItems(entity, store, storeOrderNo));
+        if (items.isEmpty()) {
             LOG.warn("FOOD refund {} belongs to no known order: {}", refundNo, storeOrderNo);
-        } else if (!returns.get().startedRefund(entity, store, null, checkNo, refundNo)) {
-            records.openForCheck(entity, store, checkNo, REFUNDED_ELSEWHERE, refundNo, detail);
+            return;
         }
+        String checkNo = items.getFirst().getCheckNo();
+        // 拆菜、移批进来的批次，退菜记的是它原来的预点单，所以批次也要找
+        var batchNos = items.stream().map(FnbSettlementItem::getScopeKey).filter(Objects::nonNull)
+                .map(key -> key.substring(key.lastIndexOf(':') + 1)).distinct().toList();
+        long direct = direct(entity, store, storeOrderNo, batchNos, checkNo, refundedTotal);
+        if (direct > 0) records.openForCheck(entity, store, checkNo, REFUNDED_ELSEWHERE, refundNo,
+                Detail.refund(storeOrderNo, direct, currency));
     }
 
-    private String settledCheck(String entity, String store, String storeOrderNo) {
+    /** 累计已退里，既不是餐饮发起、也还没记过异常的那部分。事件先后颠倒时少算的，下一笔事件会补上。 */
+    private long direct(String entity, String store, String storeOrderNo, List<String> batchNos, String checkNo,
+            long refundedTotal) {
+        long started = returns.get().refundsStarted(entity, store, storeOrderNo, batchNos, checkNo);
+        return refundedTotal - started - records.refundsRecorded(entity, store, storeOrderNo,
+                checkNo == null ? batchNos.getFirst() : null, checkNo);
+    }
+
+    private List<FnbSettlementItem> settledItems(String entity, String store, String storeOrderNo) {
         var settlement = settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
                 .eq(FnbSettlement::getEntityNo, entity)
                 .eq(FnbSettlement::getStoreNo, store)
                 .eq(FnbSettlement::getCoreCashierRef, storeOrderNo)
                 .orderByDesc(FnbSettlement::getId).last("LIMIT 1"));
-        if (settlement == null) return null;
+        if (settlement == null) return List.of();
         return settlementItems.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()
                         .eq(FnbSettlementItem::getEntityNo, entity)
                         .eq(FnbSettlementItem::getSettlementNo, settlement.getSettlementNo())).stream()
-                .map(FnbSettlementItem::getCheckNo).filter(Objects::nonNull).findFirst().orElse(null);
+                .filter(item -> item.getCheckNo() != null).toList();
     }
 
     @Override

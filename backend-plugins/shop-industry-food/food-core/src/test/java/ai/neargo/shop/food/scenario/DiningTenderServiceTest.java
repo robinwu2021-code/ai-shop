@@ -46,7 +46,8 @@ class DiningTenderServiceTest extends FoodWriteGuardFixture {
                     + "sku_no VARCHAR(32),qty DECIMAL(12,3),seat_no VARCHAR(32),course_no VARCHAR(32),selection_version BIGINT,"
                     + "unit_amount BIGINT,receivable_amount BIGINT,currency CHAR(3),display_snapshot TEXT,source_line_ref VARCHAR(64),config_revision_nos TEXT,unit VARCHAR(16))");
             f.sql().execute("CREATE TABLE fnb_check_batch_membership (" + common + "check_no VARCHAR(32),batch_no VARCHAR(32),detached_at DATETIME(3))");
-            f.sql().execute("CREATE TABLE fnb_check_line_membership (" + common + "check_no VARCHAR(32),batch_no VARCHAR(32),active_line_no VARCHAR(32))");
+            f.sql().execute("CREATE TABLE fnb_check_line_membership (" + common
+                    + "store_no VARCHAR(32) DEFAULT 'A',check_no VARCHAR(32),batch_no VARCHAR(32),active_line_no VARCHAR(32))");
             // Check C1 in store A: two accepted postpay batches, one prepay, one cancelled; C2 and store Z are noise.
             batch(f, "B1", "A", "C1", "POSTPAY", "ACCEPTED", "O1", "S1");
             batch(f, "B2", "A", "C1", "POSTPAY", "ACCEPTED", "O2", "S2");

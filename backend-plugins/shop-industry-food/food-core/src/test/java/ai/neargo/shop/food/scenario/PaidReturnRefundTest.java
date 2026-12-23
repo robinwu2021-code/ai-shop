@@ -874,15 +874,19 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             var asked = c.request("k1", "1");
             c.ledger().lostReply = true;
             assertThatThrownBy(() -> c.approve(asked, "a1")).isInstanceOf(IllegalStateException.class);
-            assertThat(code(() -> c.exceptions().recordRefund("E", "S", "SO1", "SRX1", 1200, "CNY")))
+            assertThat(code(() -> c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, "CNY")))
                     .isEqualTo(ErrorCode.CONFLICT);
             c.approve(asked, "a1");
-            c.exceptions().recordRefund("E", "S", "SO1", "SRX1", 1200, "CNY");
+            // 渠道单号和餐饮记的退款单号不是一回事
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, "CNY");
             assertThat(c.open()).isEmpty();
+            // 同一张单后来又在订单中心退了 300：只记那 300，再重投也不多记
+            for (int i = 0; i < 2; i++) c.exceptions().recordRefund("E", "S", "SO1", "PR-2", 1500, "CNY");
+            assertThat(c.open()).singleElement().satisfies(row -> assertThat(row.refundMinor()).isEqualTo(300));
         });
         settled(false, c -> {
             c.approve(c.request("k1", "1"), "a1");
-            c.exceptions().recordRefund("E", "S", "SO1", "SRX1", 1000, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1000, "CNY");
             assertThat(c.open()).isEmpty();
         });
     }

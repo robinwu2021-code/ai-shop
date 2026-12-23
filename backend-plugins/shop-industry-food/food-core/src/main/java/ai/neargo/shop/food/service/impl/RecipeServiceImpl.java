@@ -1,6 +1,8 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.food.policy.ConfigStatusPolicy;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.common.BizException;
@@ -396,6 +398,34 @@ public class RecipeServiceImpl implements RecipeService {
     }
 
     @Override
+    public RecipeResultVO setStatusRecipe(String entity, String store, String actor, SetConfigStatusReq req,
+            String key) {
+        context(entity, store, actor, key);
+        ConfigStatusPolicy.require(req, ConfigStatusPolicy.DISABLED);
+        String scope = FoodCommandFingerprint.scope("DISABLE_RECIPE", entity, store);
+        String hash = FoodCommandFingerprint.hash("disable-recipe:v1", json.writeValueAsString(req));
+        try {
+            return write.execute(tx -> idem.execute(key, scope, actor, hash, RecipeResultVO.class, () -> {
+                var row = head(entity, store, req.configNo(), true);
+                if (!req.version().equals(row.getVersion()) || row.getConfigVersion() == null
+                        || row.getConfigVersion() == Long.MAX_VALUE
+                        || !List.of("DRAFT", "ACTIVE").contains(String.valueOf(row.getStatus()))) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                var before = view(entity, row);
+                row.setStatus(ConfigStatusPolicy.DISABLED);
+                row.setConfigVersion(row.getConfigVersion() + 1);
+                if (heads.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
+                var result = new RecipeResultVO(view(entity, row));
+                record(entity, store, actor, key, "DISABLE_RECIPE", before, result.recipe(), req.reason());
+                return result;
+            }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    @Override
     public RecipeResultVO getRecipe(String entity, String store, String number) {
         queryContext(entity, store);
         RecipeDefinitionPolicy.identifier(number);
@@ -526,6 +556,11 @@ public class RecipeServiceImpl implements RecipeService {
             String action,
             RecipeVO before,
             RecipeVO after) {
+        record(entity, store, actor, key, action, before, after, null);
+    }
+
+    private void record(String entity, String store, String actor, String key, String action,
+            RecipeVO before, RecipeVO after, String reason) {
         var audit = new FnbActionLog();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
@@ -534,6 +569,7 @@ public class RecipeServiceImpl implements RecipeService {
         audit.setObjectNo(after.recipeNo());
         audit.setAction(action);
         audit.setOperatorNo(actor);
+        audit.setReason(reason);
         audit.setRequestNo(
                 FoodCommandFingerprint.hash(
                         FoodCommandFingerprint.scope(action, entity, store), key));

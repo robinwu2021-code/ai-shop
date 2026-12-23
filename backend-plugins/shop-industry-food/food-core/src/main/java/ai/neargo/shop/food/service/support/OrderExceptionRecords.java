@@ -55,15 +55,15 @@ public class OrderExceptionRecords {
 
     /** 缺货的带停做的那一行、事件原文和退不了的原因；直接退款的带金额。 */
     public record Detail(String foodLineNo, BigDecimal qty, String refusal, ShortageFact fact, Long refundMinor,
-            String currency) {
-        public static final Detail NONE = new Detail(null, null, null, null, null, null);
+            String currency, String storeOrderNo) {
+        public static final Detail NONE = new Detail(null, null, null, null, null, null, null);
 
         public static Detail shortage(ShortageFact fact, String foodLineNo, String refusal) {
-            return new Detail(foodLineNo, fact.qty(), refusal, fact, null, null);
+            return new Detail(foodLineNo, fact.qty(), refusal, fact, null, null, null);
         }
 
-        public static Detail refund(long refundMinor, String currency) {
-            return new Detail(null, null, null, null, refundMinor, currency);
+        public static Detail refund(String storeOrderNo, long refundMinor, String currency) {
+            return new Detail(null, null, null, null, refundMinor, currency, storeOrderNo);
         }
     }
 
@@ -152,6 +152,18 @@ public class OrderExceptionRecords {
     public boolean shortageClosed(ShortageFact fact) {
         var row = find(fact.entityNo(), fact.storeNo(), OrderExceptionContracts.SHORTAGE_UNREFUNDED, fact.eventNo());
         return row != null && OrderExceptionContracts.CLOSE.equals(row.getResolution());
+    }
+
+    /** 这张门店订单已经记成「在别处退了款」的总额，处理过的也算。批次与预点单给一个。 */
+    public long refundsRecorded(String entity, String store, String storeOrderNo, String batchNo, String checkNo) {
+        return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
+                        .eq(FnbOrderException::getEntityNo, entity)
+                        .eq(FnbOrderException::getStoreNo, store)
+                        .eq(FnbOrderException::getKind, OrderExceptionContracts.REFUNDED_ELSEWHERE)
+                        .eq(batchNo != null, FnbOrderException::getBatchNo, batchNo)
+                        .eq(batchNo == null, FnbOrderException::getCheckNo, checkNo))).stream()
+                .map(this::detail).filter(d -> storeOrderNo.equals(d.storeOrderNo()))
+                .mapToLong(Detail::refundMinor).sum();
     }
 
     private FnbOrderException find(String entity, String store, String kind, String source) {

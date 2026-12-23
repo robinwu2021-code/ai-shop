@@ -31,7 +31,7 @@ GET /biz/x/food/stores/{storeNo}/kitchen/tasks
   query ?:String
   query :int
   query :int
-  -> PageData{records:[TaskVO{taskNo:String,ticketNo:String,batchNo:String,foodLineNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,qty:BigDecimal,makingQty:BigDecimal,readyQty:BigDecimal,servedQty:BigDecimal,voidQty:BigDecimal,status:String,seatNo:String,courseNo:String,version:long,ticketKind:String,originalTicketNo:String}],total:long,page:long,size:long}
+  -> PageData{records:[TaskVO{taskNo:String,ticketNo:String,batchNo:String,foodLineNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,qty:BigDecimal,makingQty:BigDecimal,readyQty:BigDecimal,servedQty:BigDecimal,voidQty:BigDecimal,status:String,seatNo:String,courseNo:String,version:long,ticketKind:String,originalTicketNo:String,title:String,specText:String,optionText:String,tableLabel:String}],total:long,page:long,size:long}
 GET /biz/x/food/stores/{storeNo}/policy
   path String
   query GetPolicyQuery{at:Instant}
@@ -56,7 +56,7 @@ GET /biz/x/food/stores/{storeNo}/table-areas
 GET /biz/x/food/stores/{storeNo}/tables
   path String
   query ListTablesQuery{page:Integer,size:Integer,areaNo:String,status:String,turnoverState:String,keyword:String}
-  -> PageData{records:[TableVO{tableNo:String,storeNo:String,areaNo:String,code:String,name:String,capacity:int,sortNo:int,status:String,turnoverState:String,resourceNo:String,version:long,prepayDining:Boolean}],total:long,page:long,size:long}
+  -> PageData{records:[TableVO{tableNo:String,storeNo:String,areaNo:String,code:String,name:String,capacity:int,sortNo:int,status:String,turnoverState:String,resourceNo:String,version:long,prepayDining:Boolean,hasTableCode:Boolean}],total:long,page:long,size:long}
 POST /biz/x/food/batches/{batchNo}/business-returns
   path String
   body CreateReq{batchVersion:Long,lines:[Line{foodLineNo:String,qty:BigDecimal,componentNo:String}],reason:String}
@@ -144,7 +144,7 @@ POST /biz/x/food/stores/{storeNo}/tables
   path String
   body CreateTableReq{areaNo:String,code:String,name:String,capacity:Integer,sortNo:Integer,resourceNo:String}
   header Idempotency-Key:String
-  -> TableResultVO{table:TableVO{tableNo:String,storeNo:String,areaNo:String,code:String,name:String,capacity:int,sortNo:int,status:String,turnoverState:String,resourceNo:String,version:long,prepayDining:Boolean}}
+  -> TableResultVO{table:TableVO{tableNo:String,storeNo:String,areaNo:String,code:String,name:String,capacity:int,sortNo:int,status:String,turnoverState:String,resourceNo:String,version:long,prepayDining:Boolean,hasTableCode:Boolean}}
 POST /biz/x/food/tasks/{taskNo}:start
   path String
   body TaskDeltaReq{version:Long,qty:BigDecimal,reason:String}
@@ -189,7 +189,7 @@ POST /biz/x/food/tasks/{taskNo}:remake
   path String
   body RemakeReq{version:Long,qty:BigDecimal,reason:String}
   header Idempotency-Key:String
-  -> TicketVO{ticketNo:String,batchNo:String,kind:String,originalTicketNo:String,status:String,tasks:[TaskVO{taskNo:String,ticketNo:String,batchNo:String,foodLineNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,qty:BigDecimal,makingQty:BigDecimal,readyQty:BigDecimal,servedQty:BigDecimal,voidQty:BigDecimal,status:String,seatNo:String,courseNo:String,version:long,ticketKind:String,originalTicketNo:String}]}
+  -> TicketVO{ticketNo:String,batchNo:String,kind:String,originalTicketNo:String,status:String,tasks:[TaskVO{taskNo:String,ticketNo:String,batchNo:String,foodLineNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,qty:BigDecimal,makingQty:BigDecimal,readyQty:BigDecimal,servedQty:BigDecimal,voidQty:BigDecimal,status:String,seatNo:String,courseNo:String,version:long,ticketKind:String,originalTicketNo:String,title:String,specText:String,optionText:String,tableLabel:String}]}
 PUT /biz/x/food/carts/{cartNo}/lines/{sourceLineRef}
   path String
   path String

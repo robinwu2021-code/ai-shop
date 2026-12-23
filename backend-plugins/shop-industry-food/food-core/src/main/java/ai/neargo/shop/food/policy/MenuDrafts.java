@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.policy;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import ai.neargo.shop.food.dto.MenuContextInput;
 import ai.neargo.shop.food.dto.MenuVO;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
@@ -19,17 +20,26 @@ public final class MenuDrafts {
         }
     }
 
-    /** priceCurrencies：条目号 → SKU → 币别；价格本身在条目 SKU 行上。 */
+    /**
+     * priceCurrencies：条目号 → SKU → 币别；价格本身在条目 SKU 行上。
+     * revisionFloor：停用后重新启用时已有的最大发布序号，旧数据没有这一项。
+     */
     private record Extension(long configVersion, List<Context> contexts,
-            Map<String, Map<String, String>> priceCurrencies) { }
+            Map<String, Map<String, String>> priceCurrencies,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long revisionFloor) { }
 
     @With
     public record Menu(String entityNo, String storeNo, String menuNo, String name, String menuType,
             String timezone, LocalDate validFrom, LocalDate validTo, Integer priority, String exclusiveGroup,
             String status, long configVersion, List<Context> contexts,
-            Map<String, Map<String, String>> priceCurrencies, long version) {
+            Map<String, Map<String, String>> priceCurrencies, Long revisionFloor, long version) {
         public boolean disabled() {
             return StoreMenuPort.DISABLED.equals(status);
+        }
+
+        /** 重新启用前发布的版本（含还没到点的排期）都不再对顾客生效，只认之后发布的。 */
+        public boolean superseded(long revision) {
+            return revisionFloor != null && revision <= revisionFloor;
         }
 
         /** 内容改动：回到草稿并推进配置版本。 */
@@ -99,7 +109,7 @@ public final class MenuDrafts {
                 menu.status(), menu.contexts().stream().map(Context::orderSource).distinct().sorted().toList(),
                 menu.contexts().stream().map(Context::fulfillment).distinct().sorted().toList(),
                 json.writeValueAsString(new Extension(menu.configVersion(), menu.contexts(),
-                        menu.priceCurrencies())), menu.version());
+                        menu.priceCurrencies(), menu.revisionFloor())), menu.version());
     }
 
     private Menu menu(StoreMenuPort.Head head) {
@@ -107,6 +117,6 @@ public final class MenuDrafts {
         return new Menu(head.entityNo(), head.storeNo(), head.menuNo(), head.name(), head.menuType(),
                 head.timezone(), head.validFrom(), head.validTo(), head.priority(), head.exclusiveGroup(),
                 head.status(), extension.configVersion(), extension.contexts(), extension.priceCurrencies(),
-                head.version());
+                extension.revisionFloor(), head.version());
     }
 }

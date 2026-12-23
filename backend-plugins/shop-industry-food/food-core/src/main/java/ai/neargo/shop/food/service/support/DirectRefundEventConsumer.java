@@ -32,7 +32,7 @@ public class DirectRefundEventConsumer extends PayloadOutboxConsumer {
         if (!DiningPaidEventConsumer.FOOD.equals(payload.path("caller").asString(null))) return;
         exceptions.getObject().recordRefund(payload.path("entityNo").asString(null),
                 payload.path("storeNo").asString(null), payload.path("storeOrderNo").asString(null),
-                payload.path("refundNo").asString(null), payload.path("refundMinor").asLong(),
+                payload.path("refundNo").asString(null), payload.path("refundedMinorTotal").asLong(),
                 payload.path("currency").asString(null));
     }
 }
