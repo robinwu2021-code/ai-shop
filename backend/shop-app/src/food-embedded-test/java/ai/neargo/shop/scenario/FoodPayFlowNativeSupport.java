@@ -39,6 +39,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -58,6 +60,7 @@ import java.util.UUID;
             "shop.food.menu-publication-enabled=true",
             "shop.food.recipe-publication-enabled=true",
             "shop.food.station-publication-enabled=true",
+            "shop.food.business-close.enabled=true",
             "shop.inventory.stock-authority=INVENTORY",
             "shop.services.internal-token=food-native-only",
             "shop.outbox.sources.platform.mode=UNIFIED"
@@ -540,6 +543,77 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     String storeOrderStatus(String storeOrder) {
         return sql.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class,
                 storeOrder);
+    }
+
+    /** 零售今天收了多少、退了多少（{@code /biz/order/money-summary}） */
+    record Retail(long collected, long refunded) {
+        Retail since(Retail before) {
+            return new Retail(collected - before.collected, refunded - before.refunded);
+        }
+    }
+
+    Retail retailMoney() throws Exception {
+        var today = LocalDate.now(ZoneOffset.UTC);
+        for (var total : host.ok("GET", "/biz/order/money-summary?from=" + today.minusDays(1) + "&to="
+                + today.plusDays(1), null, staff).path("totals"))
+            if ("TWD".equals(total.path("currency").asString()))
+                return new Retail(total.path("collectedMinor").asLong(), total.path("refundedMinor").asLong());
+        return new Retail(0, 0);
+    }
+
+    /** 今天还没结束，签不了：把这几单挪到几天前那个营业日，再开那一天 */
+    void moveToEndedDay(LocalDate day, List<String> batches, List<String> checks) throws Exception {
+        for (String batch : batches)
+            sql.update("UPDATE " + ind("fnb_order_batch") + " SET business_date=? WHERE batch_no=?", day, batch);
+        for (String check : checks)
+            sql.update("UPDATE " + ind("fnb_check") + " SET business_date=? WHERE check_no=?", day, check);
+        assertThat(host.post("/biz/x/food/business-days/" + day + ":open", Map.of(), staff, host.key())
+                .path("status").asString()).isEqualTo("OPEN");
+    }
+
+    JsonNode previewDay(LocalDate day) throws Exception {
+        return host.post("/biz/x/food/closes:preview", Map.of("businessDate", day.toString(), "currency", "TWD"), staff,
+                host.key());
+    }
+
+    JsonNode signDay(JsonNode preview, String signer) throws Exception {
+        return host.request("POST", "/biz/x/food/closes:sign", Map.of("closeNo", preview.path("closeNo").asString(),
+                "snapshotHash", preview.path("snapshotHash").asString()), signer, host.key());
+    }
+
+    /** 还没处理的：哪一单 → 为什么 */
+    static Map<String, String> unresolved(JsonNode close, String list) {
+        var result = new HashMap<String, String>();
+        for (var issue : close.path("report").path(list))
+            result.put(issue.path("sourceRef").asString(), issue.path("reason").asString());
+        return result;
+    }
+
+    /** 预览、换一个人签：没有没处理的，签完这天就关了；再预览、再签都是同一份 */
+    JsonNode closeDay(LocalDate day) throws Exception {
+        var preview = previewDay(day);
+        assertThat(unresolved(preview, "issues")).as(preview.toString()).isEmpty();
+        assertThat(unresolved(preview, "uncollected")).as(preview.toString()).isEmpty();
+        String signer = financeColleague();
+        var signed = signDay(preview, signer);
+        assertThat(signed.path("code").asInt()).as(signed.toString()).isZero();
+        assertThat(sql.queryForObject("SELECT status FROM " + ind("fnb_business_day") + " WHERE business_date=?",
+                String.class, day)).isEqualTo("CLOSED");
+        assertThat(signDay(preview, signer).path("data")).as("再签一次").isEqualTo(signed.path("data"));
+        assertThat(previewDay(day)).as("关了再预览").isEqualTo(signed.path("data"));
+        return signed.path("data").path("report");
+    }
+
+    /** 另一位能管帐的店员 */
+    private String financeColleague() throws Exception {
+        String tag = host.key().replaceAll("[^0-9]", "0").substring(0, 8);
+        String account = host.post("/biz/staff", Map.of("loginPhone", "139" + tag, "displayName", "native finance"),
+                staff, host.key()).path("mchAccountNo").asString();
+        String role = host.post("/biz/roles", Map.of("name", "NF_" + host.key().substring(0, 6),
+                "perms", List.of("biz:finance", "biz:order:view")), staff, host.key()).path("roleCode").asString();
+        host.post("/biz/staff/store", Map.of("mchAccountNo", account, "storeNo", STORE, "role", role, "granted", true),
+                staff, host.key());
+        return tokens.issue(TokenStore.SessionData.of(LoginUser.merchant(account, "native finance")));
     }
 
     record Seated(String check, String sessionNo, String access, Buyer buyer) { }

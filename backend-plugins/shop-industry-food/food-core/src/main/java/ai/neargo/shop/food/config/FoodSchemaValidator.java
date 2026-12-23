@@ -274,6 +274,8 @@ public final class FoodSchemaValidator {
         contracts.put(
                 "fnb_offline_signer",
                 List.of("key_no", "entity_no,store_no,device_no,device_generation"));
+        contracts.put("fnb_business_day", List.of("day_no", "entity_no,store_no,business_date"));
+        contracts.put("fnb_close_run", List.of("close_no", "day_no,currency,revision"));
         contracts.put("fnb_table_occupancy", List.of("occupancy_no", "entity_no,open_prepay_table_no"));
         contracts.put("fnb_offline_challenge", List.of("challenge_no"));
         contracts.put("fnb_offline_writer", List.of("entity_no,store_no", "lease_no"));
