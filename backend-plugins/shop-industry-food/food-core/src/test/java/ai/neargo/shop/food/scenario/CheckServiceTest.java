@@ -288,7 +288,8 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var history=c.getBean(TableService.class).listOccupancies("E","A",
                     new TableCommands.OccupancyList(t.tableNo(),null,null,1,20)).records();
             assertThat(history).extracting(TableOccupancyVO::endReason).containsExactly("COMPENSATED","EXPIRED");
-            assertThat(history.getLast().partySize()).isEqualTo(4);
+            assertThat(history.getLast().seats()).isEqualTo(4);
+            assertThat(history.getLast().partySize()).as("先付没问人数").isNull();
             assertThat(c.getBean(TableService.class).listOccupancies("E","A",new TableCommands.OccupancyList(null,
                     now.minusMinutes(31).toInstant(ZoneOffset.UTC),now.minusMinutes(20).toInstant(ZoneOffset.UTC),null,null))
                     .records()).extracting(TableOccupancyVO::sourceNo).containsExactlyInAnyOrder("OLD","B2");
