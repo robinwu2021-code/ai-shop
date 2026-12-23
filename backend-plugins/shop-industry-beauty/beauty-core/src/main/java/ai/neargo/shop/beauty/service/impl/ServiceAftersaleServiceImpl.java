@@ -30,6 +30,7 @@ import ai.neargo.shop.spi.approval.LightApprovalPort.Approval;
 import ai.neargo.shop.spi.approval.LightApprovalPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryTerminalRefundPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -60,6 +61,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     /** 审批单上的流程编码与对象类型。 */
     static final String SUBJECT = "BEAUTY_SERVICE_AFTERSALE";
     private static final String KEY_PREFIX = "BTSA";
+    /** 零售退款明细里在刷卡机上退的那一类。 */
+    private static final String CARD = "CARD";
     private static final int LIMIT = 100;
     private static final int RECOVERY_BATCH = 50;
     private static final Duration RECHECK = Duration.ofMinutes(1);
@@ -78,6 +81,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     private final BeautyMappers.ServiceAftersaleMapper aftersales;
     private final ObjectProvider<IndustryStoreOrderPort> storeOrders;
     private final ObjectProvider<IndustryOrderRefundPort> refunds;
+    private final ObjectProvider<IndustryTerminalRefundPort> terminalRefunds;
     private final ObjectProvider<LightApprovalPort> approvals;
     private final ObjectProvider<MediaStore> media;
     private final RedoAppointments redos;
@@ -88,6 +92,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.TradeBindingMapper bindings,
             BeautyMappers.ServiceSubmissionMapper submissions, BeautyMappers.ServiceAftersaleMapper aftersales,
             ObjectProvider<IndustryStoreOrderPort> storeOrders, ObjectProvider<IndustryOrderRefundPort> refunds,
+            ObjectProvider<IndustryTerminalRefundPort> terminalRefunds,
             ObjectProvider<LightApprovalPort> approvals, ObjectProvider<MediaStore> media,
             RedoAppointments redos, Clock clock) {
         this.db = db;
@@ -100,6 +105,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         this.aftersales = aftersales;
         this.storeOrders = storeOrders;
         this.refunds = refunds;
+        this.terminalRefunds = terminalRefunds;
         this.approvals = approvals;
         this.media = media;
         this.redos = redos;
@@ -464,25 +470,55 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     }
 
     private ServiceAftersaleVO detail(BtyServiceAftersale row, String actor) {
-        List<ServiceAftersaleVO.RefundLeg> legs = List.of();
-        if (row.getRefundNo() != null) {
-            try {
-                legs = refunds.getObject().get(row.getEntityNo(), row.getStoreNo(), row.getStoreOrderNo(),
-                        row.getRefundNo()).legs().stream().map(leg -> new ServiceAftersaleVO.RefundLeg(leg.kind(),
-                                leg.paymentMethod(), leg.amountMinor(), leg.outcome())).toList();
-            } catch (RuntimeException unavailable) {
-                log.warn("[beauty-aftersale] 售后 {} 的退款明细暂时查不到：{}", row.getAftersaleNo(),
-                        unavailable.toString());
-            }
-        }
         var approval = approvalPort().latest(BeautyTenant.NO, SUBJECT, row.getAftersaleNo())
                 .map(a -> new ServiceAftersaleVO.Approval(a.status(), a.decidedAt(), a.comment()))
                 .orElse(new ServiceAftersaleVO.Approval(LightApprovalPort.PENDING, null, null));
         boolean handler = access.can(row.getEntityNo(), row.getStoreNo(), actor, BizPerms.AFTERSALE);
         return view(row, task(row.getEntityNo(), row.getStoreNo(), row.getWorkOrderNo(), row.getTaskNo()), actor,
                 handler, handler || access.canViewOrders(row.getEntityNo(), row.getStoreNo(), actor),
-                images(row, true), approval, legs,
+                images(row, true), approval, legs(row),
                 redos.holding(row.getEntityNo(), List.of(row)).get(row.getAftersaleNo()));
+    }
+
+    /** 最近一次退款的各笔；零售暂时查不到时为空。 */
+    private List<ServiceAftersaleVO.RefundLeg> legs(BtyServiceAftersale row) {
+        if (row.getRefundNo() == null) return List.of();
+        List<IndustryOrderRefundPort.Leg> legs;
+        try {
+            legs = refunds.getObject().get(row.getEntityNo(), row.getStoreNo(), row.getStoreOrderNo(),
+                    row.getRefundNo()).legs();
+        } catch (RuntimeException unavailable) {
+            log.warn("[beauty-aftersale] 售后 {} 的退款明细暂时查不到：{}", row.getAftersaleNo(),
+                    unavailable.toString());
+            return List.of();
+        }
+        return legs(legs, legs.stream().anyMatch(leg -> CARD.equals(leg.kind())) ? attempts(row) : List.of());
+    }
+
+    /** 刷卡退款的申请号只为接着做，拿不到不影响看钱退到哪了。 */
+    private List<IndustryTerminalRefundPort.Attempt> attempts(BtyServiceAftersale row) {
+        var port = terminalRefunds.getIfAvailable();
+        if (port == null) return List.of();
+        try {
+            return port.attempts(row.getEntityNo(), row.getStoreNo(), row.getStoreOrderNo(), row.getRefundNo());
+        } catch (RuntimeException unavailable) {
+            log.warn("[beauty-aftersale] 售后 {} 的刷卡退款申请暂时查不到：{}", row.getAftersaleNo(),
+                    unavailable.toString());
+            return List.of();
+        }
+    }
+
+    /** 申请按收款单号对上那一笔；对不上的不给申请号。 */
+    static List<ServiceAftersaleVO.RefundLeg> legs(List<IndustryOrderRefundPort.Leg> legs,
+            List<IndustryTerminalRefundPort.Attempt> attempts) {
+        return legs.stream().map(leg -> {
+            var attempt = attempts.stream().filter(each -> CARD.equals(leg.kind()) && leg.payOrderNo() != null
+                    && leg.payOrderNo().equals(each.payOrderNo())).findFirst();
+            return new ServiceAftersaleVO.RefundLeg(leg.kind(), leg.paymentMethod(), leg.amountMinor(),
+                    leg.outcome(), leg.payOrderNo(),
+                    attempt.map(IndustryTerminalRefundPort.Attempt::refundAttemptNo).orElse(null),
+                    attempt.map(IndustryTerminalRefundPort.Attempt::status).orElse(null));
+        }).toList();
     }
 
     /** @param money 能看全店售后的金额；自己提的总看得到 */

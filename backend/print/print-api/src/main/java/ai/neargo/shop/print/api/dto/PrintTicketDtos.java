@@ -1,5 +1,7 @@
 package ai.neargo.shop.print.api.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import ai.neargo.shop.print.api.LocalPrintOutcome;
 import ai.neargo.shop.print.api.LocalPrintReason;
 import ai.neargo.shop.print.api.PrintJobKind;
@@ -18,7 +20,7 @@ public final class PrintTicketDtos {
 
     /**
      * 一份小票：一份打印事实和它唯一的打印请求。{@code requestStatus} 为空表示事实已冻结、打印中心还没接手；
-     * {@code jobs} 按生成先后排，初打在前。
+     * {@code jobs} 按生成先后排，初打在前。{@code serviceTaskNo} 是单据内容里写的服务任务，按项出的单才有。
      */
     public record TicketVO(
             String scene,
@@ -28,7 +30,8 @@ public final class PrintTicketDtos {
             String requestNo,
             String requestStatus,
             String blockCode,
-            List<TicketJobVO> jobs) {
+            List<TicketJobVO> jobs,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String serviceTaskNo) {
         public TicketVO {
             jobs = List.copyOf(Objects.requireNonNull(jobs, "jobs"));
         }

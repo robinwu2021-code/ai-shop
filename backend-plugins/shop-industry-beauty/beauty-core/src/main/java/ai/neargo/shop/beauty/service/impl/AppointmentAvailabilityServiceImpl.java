@@ -49,7 +49,8 @@ public final class AppointmentAvailabilityServiceImpl implements AppointmentAvai
         var scope = matching.scope(q.storeNo());
         AppointmentMatching.Search search;
         try {
-            search = matching.search(scope, publicOnly, q.items(), q.requestedPersonnelNo(), own);
+            search = matching.search(scope, publicOnly, q.items(), q.requestedAssignments(), q.requestedPersonnelNo(),
+                    own);
         } catch (BizException unsaleable) {
             if (unsaleable.errorCode() != ErrorCode.CONFLICT) { throw unsaleable; }
             return new AvailabilityVO(List.of(), OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1), true);

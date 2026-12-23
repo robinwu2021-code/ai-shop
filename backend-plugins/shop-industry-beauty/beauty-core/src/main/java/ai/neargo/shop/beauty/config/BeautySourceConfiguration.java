@@ -53,6 +53,7 @@ import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.spi.approval.LightApprovalPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryTerminalRefundPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
@@ -356,12 +357,13 @@ public class BeautySourceConfiguration {
             BeautyMappers.ServiceAftersaleMapper aftersales,
             ObjectProvider<IndustryStoreOrderPort> storeOrders,
             ObjectProvider<IndustryOrderRefundPort> refunds,
+            ObjectProvider<IndustryTerminalRefundPort> terminalRefunds,
             ObjectProvider<LightApprovalPort> approvals,
             ObjectProvider<MediaStore> media,
             RedoAppointments redos,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ServiceAftersaleServiceImpl(db, access, execution, orders, tasks, bindings, submissions, aftersales,
-                storeOrders, refunds, approvals, media, redos, clock);
+                storeOrders, refunds, terminalRefunds, approvals, media, redos, clock);
     }
 
     /** 收退款异常待办（TDD-美业收退款异常待办）。 */

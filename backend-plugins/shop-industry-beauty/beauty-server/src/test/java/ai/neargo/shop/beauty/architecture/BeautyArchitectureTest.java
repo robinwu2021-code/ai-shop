@@ -37,6 +37,8 @@ class BeautyArchitectureTest {
             "trade.IndustryStoreOrderPort", "trade.StoreOrderCollectionPort",
             // 查各行实付与已退；批准了的服务售后从这里退（TDD-美业售后与按量退），其余退款仍由收款人在零售做
             "trade.IndustryOrderRefundPort",
+            // 上面那次退款里刷卡的各笔的申请号，只读（TDD-美业核心流程补齐-第三批）
+            "trade.IndustryTerminalRefundPort",
             "product.StoreSalesCatalogPort", "product.ServiceCatalogFactsPort",
             "product.ServiceProductFactsPort", "product.ServiceDefinitionPort",
             // 通知与单据上的商品名称，只读（TDD-美业通知提醒与单据打印）

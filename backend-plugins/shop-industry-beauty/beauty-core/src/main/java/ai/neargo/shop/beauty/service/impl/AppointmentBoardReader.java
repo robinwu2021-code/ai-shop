@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 商家预约清单一页的投影，详情的摘要也用它：安排、服务单、任务、绑定、送审各查一次，不随行数增加。付没付看美业记的交易进度，不逐单问零售，
@@ -59,7 +60,7 @@ public final class AppointmentBoardReader {
     /** 从库里读出的一页，还没拼名字。 */
     private record Rows(Map<String, AppointmentMatching.Snapshot> arrangements, Map<String, BtyWorkOrder> orders,
             Map<String, List<BtyServiceTask>> tasks, Map<String, BtyTradeBinding> bindings,
-            List<BtyServiceSubmission> trades, Map<String, String> redos) { }
+            List<BtyServiceSubmission> trades, Map<String, String> redos, Map<String, String> requested) { }
 
     /** @param customers 看不看得了顾客资料 */
     List<AppointmentSummaryVO> summaries(String entity, String store, List<BtyAppointment> roots, boolean customers) {
@@ -67,8 +68,9 @@ public final class AppointmentBoardReader {
         var rows = db.read(() -> rows(entity, roots));
         var planned = rows.arrangements.values().stream().flatMap(plan -> plan.items().stream()).toList();
         var services = names.services(entity, store, planned.stream().map(AppointmentPlanItemVO::goodsNo).toList());
-        var people = names.people(entity, store, rows.arrangements.values().stream()
-                .flatMap(plan -> plan.assignments().stream()).map(AppointmentAssignmentVO::personnelNo).toList());
+        var people = names.people(entity, store, Stream.concat(rows.arrangements.values().stream()
+                .flatMap(plan -> plan.assignments().stream()).map(AppointmentAssignmentVO::personnelNo),
+                rows.requested.values().stream()).toList());
         var who = customers ? names.customers(entity, store, roots.stream()
                 .map(AppointmentBoardReader::identity).toList()) : Map.<VerifiedIdentity, CustomerBriefVO>of();
         return roots.stream().map(root -> {
@@ -78,7 +80,8 @@ public final class AppointmentBoardReader {
             return new AppointmentSummaryVO(root.getAppointmentNo(), root.getStoreNo(), root.getVersion(),
                     root.getStatus(), root.getStartAt().atOffset(ZoneOffset.UTC),
                     root.getEndAt().atOffset(ZoneOffset.UTC), revision(root), who.get(identity(root)),
-                    items(rows.arrangements.get(root.getAppointmentNo()), work, services, people),
+                    items(rows.arrangements.get(root.getAppointmentNo()), work, services, people,
+                            rows.requested),
                     order == null ? null : order.getWorkOrderNo(), order == null ? null : order.getStatus(),
                     order == null ? prepaid(root, rows) : settled(order, work, rows),
                     customerState(root, customers), online(root, rows.trades),
@@ -128,7 +131,8 @@ public final class AppointmentBoardReader {
                 work.stream().collect(Collectors.groupingBy(BtyServiceTask::getWorkOrderNo)),
                 bound.stream().filter(row -> row.getBindingRevision().equals(revisions.get(row.getTaskNo())))
                         .collect(Collectors.toMap(BtyTradeBinding::getTaskNo, Function.identity(),
-                                (one, other) -> other)), trades, redos.aftersales(entity, numbers));
+                                (one, other) -> other)), trades, redos.aftersales(entity, numbers),
+                db.requestedPersonnel(entity, numbers));
     }
 
     /** 没排定过的预约修订号是 0，对外给空。 */
@@ -142,7 +146,7 @@ public final class AppointmentBoardReader {
     }
 
     private static List<AppointmentSummaryVO.Item> items(AppointmentMatching.Snapshot plan, List<BtyServiceTask> work,
-            Map<String, String> services, Map<String, String> people) {
+            Map<String, String> services, Map<String, String> people, Map<String, String> requested) {
         if (plan == null) return List.of();
         var voided = work.stream().filter(task -> BtyServiceTask.VOIDED.equals(task.getStatus()))
                 .map(BtyServiceTask::getAppointmentItemNo).collect(Collectors.toSet());
@@ -151,8 +155,13 @@ public final class AppointmentBoardReader {
                         services.get(item.goodsNo()), plan.assignments().stream()
                                 .filter(each -> item.appointmentItemNo().equals(each.appointmentItemNo()))
                                 .map(AppointmentAssignmentVO::personnelNo).filter(Objects::nonNull).distinct()
-                                .map(no -> new AppointmentSummaryVO.Staff(no, people.get(no))).toList(),
-                        item.serviceStartAt(), item.serviceEndAt())).toList();
+                                .map(no -> staff(no, people)).toList(),
+                        item.serviceStartAt(), item.serviceEndAt(),
+                        staff(requested.get(item.appointmentItemNo()), people))).toList();
+    }
+
+    private static AppointmentSummaryVO.Staff staff(String personnelNo, Map<String, String> people) {
+        return personnelNo == null ? null : new AppointmentSummaryVO.Staff(personnelNo, people.get(personnelNo));
     }
 
     private static String customerState(BtyAppointment root, boolean customers) {

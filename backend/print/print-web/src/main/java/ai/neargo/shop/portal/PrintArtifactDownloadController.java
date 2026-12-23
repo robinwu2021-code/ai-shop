@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
-@ai.neargo.shop.portal.PrintEndpoint
+@ai.neargo.shop.print.api.PrintEndpoint
 @RestController
 @Profile("api")
 @ConditionalOnProperty(name = "shop.print.enabled", havingValue = "true")

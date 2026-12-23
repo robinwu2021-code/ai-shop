@@ -199,17 +199,20 @@ public final class AppointmentServiceImpl implements AppointmentService {
     public AppointmentChangePreviewVO previewAppointmentChange(String entity, String store, String actor,
             String number, PreviewAppointmentChangeReq req) {
         var root = merchantRoot(entity, store, actor, number, true);
-        return changePreview(root, req.expectedRevision(), req.items(), req.startAt(), req.assignments(), null, false);
+        return changePreview(root, req.expectedRevision(), req.items(), req.startAt(), req.assignments(), null, false,
+                Boolean.TRUE.equals(req.designationStated()));
     }
     @Override
     public AppointmentChangePreviewVO previewMyAppointmentChange(String user, String number,
             PreviewMyAppointmentChangeReq req) {
         access.consumer(user); var root = owned(number, true);
         return changePreview(root, req.expectedRevision(), req.items(), req.startAt(), List.of(),
-                req.requestedPersonnelNo(), true);
+                req.requestedPersonnelNo(), true, false);
     }
+    /** @param designationStated 顾客指定全按这次说的，没说的不沿用原来的 */
     private AppointmentChangePreviewVO changePreview(BtyAppointment root, Long expected, List<AppointmentItemReq> items,
-            OffsetDateTime start, List<AppointmentAssignmentReq> assignments, String person, boolean publicOnly) {
+            OffsetDateTime start, List<AppointmentAssignmentReq> assignments, String person, boolean publicOnly,
+            boolean designationStated) {
         revision(root, expected);
         AppointmentPersistence.require(db.currentRevision(root) != null && BtyAppointment.CONFIRMED.equals(root.getStatus()));
         if (redos.aftersaleOf(root.getEntityNo(), root.getAppointmentNo()) != null && !items(snapshot(root)).equals(
@@ -218,7 +221,8 @@ public final class AppointmentServiceImpl implements AppointmentService {
         }
         var match = matching.match(matching.scope(root.getStoreNo()), publicOnly, items, assignments, person, start,
                 coordinator.replacement(root));
-        var preview = preparations.save(match, root.getCustomerRef(), root, expected);
+        var preview = preparations.save(designationStated ? match.designationStated() : match, root.getCustomerRef(),
+                root, expected);
         return new AppointmentChangePreviewVO(preview.previewNo(), expected, preview);
     }
     @Override

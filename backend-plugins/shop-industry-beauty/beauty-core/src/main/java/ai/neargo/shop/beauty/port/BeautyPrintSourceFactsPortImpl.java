@@ -64,6 +64,8 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     public static final String SERVICE_ORDER = "SERVICE_ORDER";
     public static final String SERVICE_START = "SERVICE_START";
     public static final String SERVICE_COMPLETE = "SERVICE_COMPLETE";
+    /** 任务单的来源类型，一项一张。 */
+    public static final String TASK_SOURCE = "SERVICE_TASK";
 
     /** 工单号前缀：打印中心拿单号问每个来源，不是工单的直接跳过，不查库。 */
     private static final String WORK_ORDER_PREFIX = "BTWO";
@@ -80,7 +82,7 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     /** 一种单据：场景、来源类型、单据号里的类别位、触发码。 */
     private enum Kind {
         ORDER(SERVICE_ORDER, "SERVICE_WORK_ORDER", "BTO", "MANUAL_SERVICE_ORDER"),
-        TASK(SERVICE_START, "SERVICE_TASK", "BTT", "MANUAL_SERVICE_TASK"),
+        TASK(SERVICE_START, TASK_SOURCE, "BTT", "MANUAL_SERVICE_TASK"),
         COMPLETION(SERVICE_COMPLETE, "SERVICE_COMPLETION", "BTC", "MANUAL_SERVICE_COMPLETE");
 
         private final String scene;
