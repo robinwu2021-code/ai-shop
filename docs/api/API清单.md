@@ -8,13 +8,13 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1273 个接口**：后端已实现 987（78%）· 前端在调 1129
+**合计 1266 个接口**：后端已实现 927（73%）· 前端在调 1122
 
 ---
 
 ## C 端 `/mp/**` · c-app（消费者）
 
-共 **136** 个接口 ｜ 后端已实现 **131**（96%）｜ 前端在调 **136**
+共 **136** 个接口 ｜ 后端已实现 **125**（92%）｜ 前端在调 **136**
 
 ### after-sale（5）
 
@@ -281,12 +281,12 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/mp/stored-value/issuer-records` | Owned issuer history | — | `StoredValueIssuerRecordsPage` | 🔒 | ✅ | ✅ |
-| GET | `/mp/stored-value/issuers` | Owned funded wallets | — | `StoredValueIssuersPage` | 🔒 | ✅ | ✅ |
-| GET | `/mp/stored-value/notification-capability` | 储值消费微信通知能力 | — | `StoredValueNotificationCapability` | 🔒 | ✅ | ✅ |
-| GET | `/mp/stored-value/records/locate` | Locate owned wallet by durable document | — | `StoredValueIssuer` | 🔒 | ✅ | ✅ |
-| GET | `/mp/stored-value/store/{storeNo}/records` | 本人门店储值与核销记录 | — | `StoredValueRecordsPage` | 🔒 | ✅ | ✅ |
-| GET | `/mp/stored-value/stores` | 本人有储值记录的门店 | — | `StoredValueStoresPage` | 🔒 | ✅ | ✅ |
+| GET | `/mp/stored-value/issuer-records` | Owned issuer history | — | `StoredValueIssuerRecordsPage` | 🔒 | ⬜ | ✅ |
+| GET | `/mp/stored-value/issuers` | Owned funded wallets | — | `StoredValueIssuersPage` | 🔒 | ⬜ | ✅ |
+| GET | `/mp/stored-value/notification-capability` | 储值消费微信通知能力 | — | `StoredValueNotificationCapability` | 🔒 | ⬜ | ✅ |
+| GET | `/mp/stored-value/records/locate` | Locate owned wallet by durable document | — | `StoredValueIssuer` | 🔒 | ⬜ | ✅ |
+| GET | `/mp/stored-value/store/{storeNo}/records` | 本人门店储值与核销记录 | — | `StoredValueRecordsPage` | 🔒 | ⬜ | ✅ |
+| GET | `/mp/stored-value/stores` | 本人有储值记录的门店 | — | `StoredValueStoresPage` | 🔒 | ⬜ | ✅ |
 
 ### track（3）
 
@@ -329,7 +329,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **514** 个接口 ｜ 后端已实现 **400**（78%）｜ 前端在调 **512**
+共 **511** 个接口 ｜ 后端已实现 **350**（68%）｜ 前端在调 **509**
 
 ### activities（4）
 
@@ -396,14 +396,6 @@
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/business-types/{typeCode}/plans` | 本店行业的门店套餐与价格 | — | `MallPlanCatalog` | 🔒 | ✅ | ✅ |
-
-### campaign（3）
-
-| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
-|---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/biz/campaign` | 营销活动列表 | — | `数组` | 🔒 | ✅ | ✅ |
-| POST | `/biz/campaign` | 新建/编辑活动 | `SaveCampaignReqBody` | `MarketingCampaign` | 🔒 | ✅ | ✅ |
-| POST | `/biz/campaign/{campaignNo}/toggle` | 活动启停 | `ToggleCampaignReq` | `MarketingCampaign` | 🔒 | ✅ | ✅ |
 
 ### category（1）
 
@@ -501,7 +493,7 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/entity` | 一张证照的详情与门店 | — | `EntityStores` | 🔒 | ✅ | ✅ |
 | GET | `/biz/entity/payment-merchants` | 支付商户候选 | — | `数组` | 🔒 | ✅ | ✅ |
-| POST | `/biz/entity/stored-value/financial-permissions` | 准备所有人结算权限 | `SvFinancePermissionReq` | `SvFinancialPermissionResult` | 🔒 | ✅ | ✅ |
+| POST | `/biz/entity/stored-value/financial-permissions` | 准备所有人结算权限 | `SvFinancePermissionReq` | `SvFinancialPermissionResult` | 🔒 | ⬜ | ✅ |
 
 ### express（1）
 
@@ -669,7 +661,7 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| POST | `/biz/management/brands/{brandNo}/stored-value/issuer/activation` | Activate original brand snapshot | `SvBrandActivationRequest` | `SvBrandActivation` | 🔒 | ✅ | ✅ |
+| POST | `/biz/management/brands/{brandNo}/stored-value/issuer/activation` | Activate original brand snapshot | `SvBrandActivationRequest` | `SvBrandActivation` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/brands/{no}/stored-value/issuer` | 品牌储值发行设置 | — | `SvIssuerLookup` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/brands/{no}/stored-value/issuer` | 保存品牌发行草稿 | `IssuerConfigureRequest` | `IssuerView` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/brands/{no}/stored-value/store-breakdown` | mSvBrandStoreBreakdown | — | `SvFinanceStorePage` | 🔒 | ⬜ | ✅ |
@@ -688,21 +680,21 @@
 | GET | `/biz/management/context` | 管理空间上下文 | — | `ManagementContext` | 🔒 | ✅ | ✅ |
 | POST | `/biz/management/spaces` | 创建管理空间 | `ManagementSpaceCreateReq` | `ManagementSpace` | 🔒 | ✅ | ✅ |
 | GET | `/biz/management/stored-value/activities/{no}/summary` | mSvActivitySummary | — | `SvFinanceActivityPage` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/management/stored-value/activity-approvals` | 储值活动审批列表 | — | `SvGovernanceApprovalsPage` | 🔒 | ✅ | ✅ |
+| GET | `/biz/management/stored-value/activity-approvals` | 储值活动审批列表 | — | `SvGovernanceApprovalsPage` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/stored-value/activity-approvals/{no}` | 储值活动审批详情 | — | `SvApproval` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stored-value/activity-approvals/{no}/decisions` | 审批储值活动 | `SvGovernanceDecision` | `SvApproval` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/stored-value/financial-brand-changes/{no}` | 金融品牌变更原单 | — | `SvFinancialBrandChange` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stored-value/financial-brand-changes/{no}/resumptions` | 恢复金融品牌变更原单 | `SvFinanceManagementQuery` | `SvFinancialBrandChange` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/management/stored-value/financial-capability` | mSvFinanceCapability | — | `SvFinanceCapability` | 🔒 | ✅ | ✅ |
-| GET | `/biz/management/stored-value/financial-resources` | mSvFinanceResources | — | `数组` | 🔒 | ✅ | ✅ |
+| GET | `/biz/management/stored-value/financial-capability` | mSvFinanceCapability | — | `SvFinanceCapability` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/management/stored-value/financial-resources` | mSvFinanceResources | — | `数组` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/stored-value/issuers/{no}/collection-routes` | 已配置收款路由 | — | `数组` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stored-value/issuers/{no}/configuration-checks` | 检查发行配置影响 | `IssuerConfigureRequest` | `IssuerImpact` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/management/stored-value/policies` | 发行策略目录 | — | `数组` | 🔒 | ✅ | ✅ |
-| POST | `/biz/management/stored-value/policies` | 创建发行策略 | `SvGovernancePolicyCreate` | `SvPolicy` | 🔒 | ✅ | ✅ |
+| GET | `/biz/management/stored-value/policies` | 发行策略目录 | — | `数组` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/management/stored-value/policies` | 创建发行策略 | `SvGovernancePolicyCreate` | `SvPolicy` | 🔒 | ⬜ | ✅ |
 | PUT | `/biz/management/stored-value/policies/{no}` | 修订发行策略 | `SvGovernancePolicyEdit` | `SvPolicy` | 🔒 | ⬜ | ✅ |
-| POST | `/biz/management/stored-value/policy-permissions/prepare` | 准备已有管控权限的授权项 | `SvGovernanceManagement` | `SvGovernancePrepared` | 🔒 | ✅ | ✅ |
-| GET | `/biz/management/stored-value/policy-targets` | Authorized stored-value policy targets | — | `数组` | 🔒 | ✅ | ✅ |
-| GET | `/biz/management/stored-value/settlement-bills` | mSvSettlementBills | — | `SvFinanceBillPage` | 🔒 | ✅ | ✅ |
+| POST | `/biz/management/stored-value/policy-permissions/prepare` | 准备已有管控权限的授权项 | `SvGovernanceManagement` | `SvGovernancePrepared` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/management/stored-value/policy-targets` | Authorized stored-value policy targets | — | `数组` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/management/stored-value/settlement-bills` | mSvSettlementBills | — | `SvFinanceBillPage` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/stored-value/settlement-bills/{no}` | mSvSettlementBill | — | `SvSettlementBill` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/stored-value/settlement-bills/{no}/actions` | mSvSettlementActions | — | `SvBillActions` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stored-value/settlement-bills/{no}/adjustments` | mSvSettlementAdjust | `SvAdjustmentRequest` | `SvSettlementBill` | 🔒 | ⬜ | ✅ |
@@ -714,11 +706,11 @@
 | GET | `/biz/management/stored-value/settlement-bills/{no}/payments` | mSvSettlementPayments | — | `SvFinancePaymentPage` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stored-value/settlement-bills/{no}/payments` | mSvSettlementRegister | `SvPaymentRequest` | `SvSettlementPayment` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stored-value/settlement-bills/{no}/reconciliation-confirmations` | mSvSettlementReconcile | `SvDecisionRequest` | `SvSettlementBill` | 🔒 | ⬜ | ✅ |
-| POST | `/biz/management/stored-value/settlement-bills/generations` | mSvSettlementGenerate | `SvGenerationRequest` | `SvGenerated` | 🔒 | ✅ | ✅ |
-| GET | `/biz/management/stored-value/settlement-entity-candidates` | 有授权的结算主体 | — | `数组` | 🔒 | ✅ | ✅ |
+| POST | `/biz/management/stored-value/settlement-bills/generations` | mSvSettlementGenerate | `SvGenerationRequest` | `SvGenerated` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/management/stored-value/settlement-entity-candidates` | 有授权的结算主体 | — | `数组` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stored-value/settlement-payments/{no}/receipt-confirmations` | mSvSettlementReceipt | `SvReceiptRequest` | `SvSettlementPayment` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stored-value/settlement-payments/{no}/voids` | mSvSettlementVoid | `SvVoidRequest` | `SvSettlementPayment` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/management/stored-value/store-issuer-summary` | mSvLocalIssuerSummary | — | `SvFinanceSummaryPage` | 🔒 | ✅ | ✅ |
+| GET | `/biz/management/stored-value/store-issuer-summary` | mSvLocalIssuerSummary | — | `SvFinanceSummaryPage` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/stores/{no}/stored-value/issuer` | 门店发行设置 | — | `SvIssuerLookup` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stores/{no}/stored-value/issuer` | 保存门店发行配置 | `IssuerConfigureRequest` | `IssuerView` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stores/{no}/stored-value/issuer/access-refresh` | 同步原门店准入修订 | `SvIssuerManagementQuery` | `IssuerAccessAck` | 🔒 | ⬜ | ✅ |
@@ -1166,29 +1158,29 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/biz/stored-value/account-directory` | 门店储值顾客 | — | `SvAccountPage` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stored-value/accounts/{accountRef}` | 门店储值账户 | — | `SvAccount` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stored-value/brand-capability` | Brand readiness | — | `SvBrandCapability` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/consumptions` | Consume using existing consumer confirmation | `SvConsumptionSubmit` | `SvOperation` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/consumptions/order/{orderNo}/refund` | Return the full service payment to the original stored-value account | `SvConsumptionStoreQuery` | `SvServiceOrderRefund` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stored-value/consumptions/orders/{orderNo}` | Merchant original service status | — | `SvServiceView` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/consumptions/orders/{orderNo}/cancel` | Cancel original service without refund | `SvConsumptionStoreQuery` | `SvOperation` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/consumptions/preview` | Selected wallet service preview | `SvConsumptionCreate` | `SvConsumptionPreview` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/consumptions/resolve` | Resolve exact original preview without expired references | `SvConsumptionCreate` | `SvConsumptionResolution` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stored-value/context` | 储值上下文 | — | `SvContext` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stored-value/customer-candidates` | 查找可办理储值的会员 | — | `object` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/customer-selections` | 选用储值顾客 | `SvSelectCustomerReq` | `SvSelectedCustomer` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stored-value/governance-capability` | 储值管控能力 | — | `SvGovernanceCapability` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/issuer/configuration-versions` | 保存发行配置版本 | `IssuerVersionReq` | `IssuerView` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/plan-recharges` | 按方案办理储值 | `SvRechargeCreate` | `SvProgress` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stored-value/plan-recharges/{rechargeNo}` | 独立储值进度 | — | `SvProgress` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/plan-recharges/{rechargeNo}/cancel` | 取消未收款储值 | `SvCancelReq` | `SvProgress` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/plan-recharges/{rechargeNo}/receive` | 确认储值收款 | `SvReceive` | `SvProgress` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/plan-recharges/{rechargeNo}/submit` | 提交储值实收 | `SvReceipt` | `SvProgress` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stored-value/plans` | 门店储值方案 | — | `SvPlanPage` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stored-value/plans` | 创建门店储值方案 | `SvPlanCreate` | `SvPlan` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stored-value/plans/{planNo}` | 储值方案详情 | — | `SvPlan` | 🔒 | ✅ | ✅ |
-| PUT | `/biz/stored-value/plans/{planNo}/status` | 启停门店储值方案 | `SvPlanStatusReq` | `SvPlan` | 🔒 | ✅ | ✅ |
+| GET | `/biz/stored-value/account-directory` | 门店储值顾客 | — | `SvAccountPage` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stored-value/accounts/{accountRef}` | 门店储值账户 | — | `SvAccount` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stored-value/brand-capability` | Brand readiness | — | `SvBrandCapability` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/consumptions` | Consume using existing consumer confirmation | `SvConsumptionSubmit` | `SvOperation` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/consumptions/order/{orderNo}/refund` | Return the full service payment to the original stored-value account | `SvConsumptionStoreQuery` | `SvServiceOrderRefund` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stored-value/consumptions/orders/{orderNo}` | Merchant original service status | — | `SvServiceView` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/consumptions/orders/{orderNo}/cancel` | Cancel original service without refund | `SvConsumptionStoreQuery` | `SvOperation` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/consumptions/preview` | Selected wallet service preview | `SvConsumptionCreate` | `SvConsumptionPreview` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/consumptions/resolve` | Resolve exact original preview without expired references | `SvConsumptionCreate` | `SvConsumptionResolution` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stored-value/context` | 储值上下文 | — | `SvContext` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stored-value/customer-candidates` | 查找可办理储值的会员 | — | `object` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/customer-selections` | 选用储值顾客 | `SvSelectCustomerReq` | `SvSelectedCustomer` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stored-value/governance-capability` | 储值管控能力 | — | `SvGovernanceCapability` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/issuer/configuration-versions` | 保存发行配置版本 | `IssuerVersionReq` | `IssuerView` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/plan-recharges` | 按方案办理储值 | `SvRechargeCreate` | `SvProgress` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stored-value/plan-recharges/{rechargeNo}` | 独立储值进度 | — | `SvProgress` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/plan-recharges/{rechargeNo}/cancel` | 取消未收款储值 | `SvCancelReq` | `SvProgress` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/plan-recharges/{rechargeNo}/receive` | 确认储值收款 | `SvReceive` | `SvProgress` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/plan-recharges/{rechargeNo}/submit` | 提交储值实收 | `SvReceipt` | `SvProgress` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stored-value/plans` | 门店储值方案 | — | `SvPlanPage` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stored-value/plans` | 创建门店储值方案 | `SvPlanCreate` | `SvPlan` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stored-value/plans/{planNo}` | 储值方案详情 | — | `SvPlan` | 🔒 | ⬜ | ✅ |
+| PUT | `/biz/stored-value/plans/{planNo}/status` | 启停门店储值方案 | `SvPlanStatusReq` | `SvPlan` | 🔒 | ⬜ | ✅ |
 
 ### stores（49）
 
@@ -1230,17 +1222,17 @@
 | POST | `/biz/stores/{storeNo}/mall/orders/{orderNo}/refund-previews` | 平台商城：组件退款预览 | `MallRefundSelection` | `MallRefundPreview` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/stores/{storeNo}/mall/orders/{orderNo}/refunds` | 平台商城：申请组件退款 | `MallRefundRequest` | `MallRefundResult` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{storeNo}/mall/products` | 平台商城：本店可买的商品 | — | `MallStorefront` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts` | Separate local and brand wallets | — | `数组` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records` | Current store records of selected wallet | — | `SvRecordPage` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}` | 查询本店原储值进度 | — | `SvProgress` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}/cancel` | 取消本店未收款储值 | `SvCancelReq` | `SvProgress` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stores/{storeNo}/stored-value/issuer-recharges/cancel-create` | 取消未明确创建的原充值命令 | `SvRechargeCreate` | `SvProgress` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stores/{storeNo}/stored-value/issuer-recharges/confirm-offline` | 确认商家线下储值 | `SvRechargeCreate` | `SvProgress` | 🔒 | ✅ | ✅ |
-| POST | `/biz/stores/{storeNo}/stored-value/issuer-recharges/resolve` | 查询原充值创建结果 | `SvRechargeCreate` | `SvRechargeResolve` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stores/{storeNo}/stored-value/issuer-records` | 门店储值收支 | — | `SvRecordPage` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stores/{storeNo}/stored-value/issuer-records/{recordNo}` | 储值收支详情 | — | `SvRecord` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stores/{storeNo}/stored-value/issuers` | 门店可用发行方 | — | `StoreIssuerOptions` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | 会员可用储值方案 | — | `SvIssuerRechargeOptions` | 🔒 | ✅ | ✅ |
+| GET | `/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts` | Separate local and brand wallets | — | `数组` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records` | Current store records of selected wallet | — | `SvRecordPage` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}` | 查询本店原储值进度 | — | `SvProgress` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}/cancel` | 取消本店未收款储值 | `SvCancelReq` | `SvProgress` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stores/{storeNo}/stored-value/issuer-recharges/cancel-create` | 取消未明确创建的原充值命令 | `SvRechargeCreate` | `SvProgress` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stores/{storeNo}/stored-value/issuer-recharges/confirm-offline` | 确认商家线下储值 | `SvRechargeCreate` | `SvProgress` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/stores/{storeNo}/stored-value/issuer-recharges/resolve` | 查询原充值创建结果 | `SvRechargeCreate` | `SvRechargeResolve` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stores/{storeNo}/stored-value/issuer-records` | 门店储值收支 | — | `SvRecordPage` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stores/{storeNo}/stored-value/issuer-records/{recordNo}` | 储值收支详情 | — | `SvRecord` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stores/{storeNo}/stored-value/issuers` | 门店可用发行方 | — | `StoreIssuerOptions` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | 会员可用储值方案 | — | `SvIssuerRechargeOptions` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{storeNo}/subscription` | 平台商城：查询本店订阅版本 | — | `MallSubscriptionVersion` | 🔒 | ✅ | ✅ |
 | GET | `/biz/stores/mine` | 我能进的所有门店（按证照分组） | — | `数组` | 🔒 | ✅ | ✅ |
 
@@ -1252,7 +1244,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **623** 个接口 ｜ 后端已实现 **456**（73%）｜ 前端在调 **481**
+共 **619** 个接口 ｜ 后端已实现 **452**（73%）｜ 前端在调 **477**
 
 ### aftersale（5）
 
@@ -1655,14 +1647,10 @@
 | POST | `/ops/job/trigger` | 立即执行一次 | — | `JobRow` | — | ⬜ | ⬜ |
 | GET | `/ops/jobs` | 任务清单：定义与当前状态**已在后端合成一行** | — | `数组` | — | ✅ | ⬜ |
 
-### marketing（23）
+### marketing（19）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| POST | `/ops/campaign/archive` | archiveCampaign | — | `MerchantCampaign` | — | ✅ | ✅ |
-| POST | `/ops/campaign/toggle` | 停用 / 启用商家活动（矩阵 §2.3） | — | `MerchantCampaign` | — | ✅ | ✅ |
-| POST | `/ops/campaign/unarchive` | unarchiveCampaign | — | `MerchantCampaign` | — | ✅ | ✅ |
-| GET | `/ops/campaigns` | **商家自建的店铺活动**（平台治理视角） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/content-slot/archive` | archiveSlot | — | `ContentSlot` | — | ✅ | ✅ |
 | POST | `/ops/content-slot/enabled` | setSlotEnabled | — | `ContentSlot` | — | ✅ | ✅ |
 | POST | `/ops/content-slot/schedule` | 定时上下线：下线必须晚于上线 | — | `ContentSlot` | — | ✅ | ✅ |

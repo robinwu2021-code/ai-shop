@@ -3,13 +3,12 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodVO;
+import ai.neargo.shop.promotion.entity.EntTemplate;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
-import ai.neargo.shop.promotion.entity.PmtApply;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.entity.PmtPeriod;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper;
 import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.promotion.service.MarketingSummaryService;
@@ -24,7 +23,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Stream;
 
 /** {@link MarketingSummaryService} 的实现。 */
 @Service
@@ -34,7 +32,6 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
         return BusinessCalendar.current().zone();
     }
 
-    private final ApplyMapper applyMapper;
     private final ActivityMapper activityMapper;
     private final CouponTemplateService coupons;
     private final EntUsageMapper usages;
@@ -48,9 +45,8 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
         this.platformService = platformService;
     }
 
-    public MarketingSummaryServiceImpl(ApplyMapper applyMapper, ActivityMapper activityMapper,
+    public MarketingSummaryServiceImpl(ActivityMapper activityMapper,
                                        CouponTemplateService coupons, EntUsageMapper usages, PeriodService periodService) {
-        this.applyMapper = applyMapper;
         this.activityMapper = activityMapper;
         this.coupons = coupons;
         this.usages = usages;
@@ -61,29 +57,20 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
     public SummaryVO summary(String entityNo) {
         LocalDate today = LocalDate.now(zone());
         long monthStart = today.withDayOfMonth(1).atStartOfDay(zone()).toInstant().toEpochMilli();
-        /*
-         * ★ 显式钉 entity_no 后绕域：pmt_apply 未登记数据域（它是账本，从不作为检索入口），
-         * 其余几张在商家会话下有域。统一绕开、统一靠等值条件钉死这一家 ——
-         * 一屏数字来自两种可见性规则的话，某一天就会出现「首页 3 个、点进去 2 个」。
-         */
-        List<PmtApply> applies = DataScopeContext.executeWithoutScope(() ->
-                applyMapper.selectList(Wrappers.<PmtApply>lambdaQuery()
-                        .eq(PmtApply::getEntityNo, entityNo)
-                        .ge(PmtApply::getAppliedAt, monthStart)
-                        .isNull(PmtApply::getRevertedAt)));
-        // 活动减的钱记在 pmt_apply，券减的钱记在 ent_usage；同一单两样都用了只算一单
+        // 显式钉死这一家后绕域。活动和券减的钱都在使用记录里；同一单两样都用了只算一单
         List<EntUsage> used = DataScopeContext.executeWithoutScope(() ->
                 usages.selectList(Wrappers.<EntUsage>lambdaQuery()
                         .select(EntUsage::getAmountMinor, EntUsage::getSourceOrderNo)
                         .eq(EntUsage::getTenantNo, "MAIN")
                         .eq(EntUsage::getEntityNo, entityNo)
+                        // 用余额付款也记使用记录，但不是优惠
+                        .and(q -> q.isNull(EntUsage::getAssetKind).or()
+                                .ne(EntUsage::getAssetKind, EntTemplate.STORED_VALUE))
                         .eq(EntUsage::getUsageType, EntUsage.USE)
                         .eq(EntUsage::getStatus, EntUsage.COMMITTED)
                         .ge(EntUsage::getOccurredAt, LocalDateTime.ofInstant(Instant.ofEpochMilli(monthStart), ZoneOffset.UTC))));
-        long discount = applies.stream().mapToLong(a -> a.getAmountMinor() == null ? 0L : a.getAmountMinor()).sum()
-                + used.stream().mapToLong(EntUsage::getAmountMinor).sum();
-        int orders = (int) Stream.concat(applies.stream().map(PmtApply::getOrderNo), used.stream().map(EntUsage::getSourceOrderNo))
-                .filter(Objects::nonNull).distinct().count();
+        long discount = used.stream().mapToLong(EntUsage::getAmountMinor).sum();
+        int orders = (int) used.stream().map(EntUsage::getSourceOrderNo).filter(Objects::nonNull).distinct().count();
 
         int activities = DataScopeContext.executeWithoutScope(() ->
                 activityMapper.selectCount(Wrappers.<PmtActivity>lambdaQuery()

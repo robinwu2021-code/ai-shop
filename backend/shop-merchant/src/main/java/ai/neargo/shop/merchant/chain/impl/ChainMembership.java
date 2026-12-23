@@ -8,10 +8,8 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.impl.ChainAdmissionPolicy;
-import ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -19,7 +17,7 @@ import java.util.Map;
  * 门店入 / 退 / 换连锁的成员写入：唯一一处（n_base 四域 05 §1「一店同时只属一个连锁」）。
  *
  * <p>门店自己提交的入退换（{@code /biz/store/chain-changes}）、加盟主接受邀请（{@code /biz/store/chain-invitations/accept}）、
- * 开通连锁版时建默认连锁，都走这里写 {@code mch_chain_store}，阻断口径（储值影响 + 连锁权益准入）也只在这里算。
+ * 开通连锁版时建默认连锁，都走这里写 {@code mch_chain_store}，阻断口径（连锁权益准入）也只在这里算。
  * 调用方已在平台事务里持有集团锁、连锁行锁与门店行锁，并已绑好变更单号。
  */
 final class ChainMembership {
@@ -30,12 +28,9 @@ final class ChainMembership {
         this.db = db;
     }
 
-    /** 入连锁的阻断项：储值影响检查的阻断 + 没有连锁权益。退出不判准入（admitted 为 null） */
-    static List<String> blockers(BrandChangeImpactPort.Impact impact, ChainAdmissionPolicy.Admission admitted) {
-        var out = new ArrayList<String>();
-        if (impact.blocker() != null) out.add(impact.blocker());
-        if (admitted != null && !admitted.allowed()) out.add(ChainAdmissionPolicy.BLOCKER);
-        return out;
+    /** 入连锁的阻断项：没有连锁权益。退出不判准入（admitted 为 null） */
+    static List<String> blockers(ChainAdmissionPolicy.Admission admitted) {
+        return admitted != null && !admitted.allowed() ? List.of(ChainAdmissionPolicy.BLOCKER) : List.of();
     }
 
     /** 储值期间入退在途的门店不能再走普通入退 */

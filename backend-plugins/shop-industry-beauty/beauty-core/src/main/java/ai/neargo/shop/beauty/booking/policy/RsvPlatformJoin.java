@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * 预约资源与平台主体、门店、任职的应用层联表（照搬平台 {@code RsvPlatformJoin}，TDD-预约资源改走平台接口 §2.1）。
@@ -141,6 +142,15 @@ public class RsvPlatformJoin {
         result.sort(Comparator.comparing(ScheduleRuleFactRow::resourceNo).thenComparing(ScheduleRuleFactRow::ruleNo)
                 .thenComparing(ScheduleRuleFactRow::assignmentNo, Comparator.nullsFirst(Comparator.naturalOrder())));
         return result;
+    }
+
+    /** 各人从 {@code from} 起在本店的有效任职，按开始时刻排；人员停用的、没有任职的不在里面。 */
+    public Map<String, List<Employment>> employedFrom(String tenant, String entity, String store,
+            List<RsvResource> rows, LocalDateTime from) {
+        return employments(tenant, entity, staffOf(rows), Set.of(store), from, null).stream()
+                .filter(e -> "ACTIVE".equals(e.personnelStatus()) && "ACTIVE".equals(e.status()))
+                .sorted(Comparator.comparing(Employment::validFrom))
+                .collect(Collectors.groupingBy(Employment::personnelNo));
     }
 
     // ---- 内部 ----

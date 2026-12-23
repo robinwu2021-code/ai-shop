@@ -345,6 +345,7 @@ def project_migration(path, policies):
     _policy_require(set(entry["absentTables"]) == (set(names) if absent else set()), "table omission set")
     trigger_specs = descriptor.get("triggers")
     _policy_require(isinstance(trigger_specs, list) and trigger_specs, "descriptor trigger set")
+    trigger_specs = trigger_specs + descriptor.get("retiredTriggers", [])  # 迁移里仍建、运行期不再核对的
     expected = {trigger["name"]: trigger for trigger in trigger_specs}
     _policy_require(len(expected) == len(trigger_specs), "duplicate descriptor trigger")
     seen_tables = []
@@ -459,7 +460,8 @@ def main():
                        + ",".join(entry["absentTables"]) + "\n")
         else:
             out.append("-- Native trigger projection: " + entry["migration"] + " | "
-                       + ",".join(trigger["name"] for trigger in policy.descriptor["triggers"]) + "\n")
+                       + ",".join(trigger["name"] for trigger in policy.descriptor["triggers"]
+                                  + policy.descriptor.get("retiredTriggers", [])) + "\n")
     for name in order:
         cols = []
         for col in tables[name]:

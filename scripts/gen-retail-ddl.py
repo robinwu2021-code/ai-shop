@@ -277,7 +277,8 @@ ADD_UNIQUE = {
     'chn_connection': [('connection_no',)],
     'ord_appointment': [('tenant_no', 'entity_no', 'work_order_no')],
     'ord_split_share': [('share_no',)],
-    'prd_sku_barcode': [('entity_no', 'barcode')],
+    # 商品归属门店（ADR-031）：同一主体两家店的同码商品是两个 SKU，所以唯一到 SKU；一店一码由应用查重
+    'prd_sku_barcode': [('sku_no', 'barcode')],
     'ord_cart_item': [('cart_item_no',)],
     'ord_item': [('sub_order_no', 'line_no')],
     'prd_catalog_item_sku': [('catalog_item_no', 'sku_no')],
@@ -308,6 +309,7 @@ NAMED_INDEX = {
     'ord_order': [('idx_order_replaces', ('tenant_no', 'store_no', 'replaces_order_no'))],
 }
 ADD_INDEX = {
+    'prd_sku_barcode': [('entity_no', 'barcode')],
     'prd_fulfillment_requirement': [('goods_no', 'definition_version')],
     'ind_assignment': [('target_type', 'target_no'), ('entity_no', 'store_no', 'planned_start_at')],
     'ord_visit_attendee': [('check_no',)],

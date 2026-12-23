@@ -20,7 +20,8 @@ public class ActivityPresetExecutionPolicy {
         return List.copyOf(missing);
     }
 
-    public List<String> missing(ActivityActor actor, UnifiedActivityDefinition definition) {
+    /** @param currency 这家主体所在市场的币种；活动按别的币种填就没有单能用上 */
+    public List<String> missing(ActivityActor actor, UnifiedActivityDefinition definition, String currency) {
         List<String> missing = new ArrayList<>(missing(actor, definition.templateCode()));
         if (PAID_PRODUCTS.contains(definition.templateCode())) missing.add("PRESET_EXECUTOR");
         if ("AP004".equals(definition.templateCode())
@@ -31,7 +32,7 @@ public class ActivityPresetExecutionPolicy {
         if(RECHARGE_PRESETS.contains(definition.templateCode()) && !"RECHARGE".equals(definition.scene())) {
             missing.add("PRESET_EXECUTOR");
         }
-        if (!"CNY".equals(definition.currency())) missing.add("ORDER_CURRENCY_UNSUPPORTED");
+        if (!currency.equals(definition.currency())) missing.add("ORDER_CURRENCY_UNSUPPORTED");
         return List.copyOf(missing);
     }
 }

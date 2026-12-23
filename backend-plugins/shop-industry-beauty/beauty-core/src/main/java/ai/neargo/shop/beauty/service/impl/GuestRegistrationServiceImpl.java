@@ -54,7 +54,7 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
                 throw new IllegalStateException("Invalid guest registration result");
             }
             return new GuestRegistrationVO(null, result.guestNo(), result.claimToken(), result.state(),
-                    result.revision(), "SUCCEEDED", null);
+                    result.revision(), BtyReceptionOperation.SUCCEEDED, null);
         } catch (GuestRegistrationPort.ResultUnknown unknown) {
             return new GuestRegistrationVO(null, null, null, null, null, "PENDING", "REQUIRES_ORIGINAL_ACTOR");
         }
@@ -69,7 +69,7 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
         String hash = IdempotencyScope.requestHash("CLAIM_V1", guest, req.verifiedIdentity(), req.claimToken());
         var prior = preparations.findClaim(entity, store, key, hash);
         if (prior != null) {
-            if ("SUCCEEDED".equals(prior.getPhase())) { return result(prior); }
+            if (BtyReceptionOperation.SUCCEEDED.equals(prior.getPhase())) { return result(prior); }
             var fact = owner.getObject().get(scope, guest); ReceptionIdentity.validFact(fact, guest);
             if ("CLAIMED".equals(fact.state())) { return finish(prior, fact); }
         }
@@ -79,7 +79,7 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
         if ("CLAIMED".equals(verified.state())) { AppointmentPersistence.require(user.equals(verified.userNo())); }
         var op = preparations.beginClaim(entity, store, guest, user, key, hash);
         AppointmentPersistence.require(user.equals(op.getIdentityRef()));
-        if ("SUCCEEDED".equals(op.getPhase())) { return result(op); }
+        if (BtyReceptionOperation.SUCCEEDED.equals(op.getPhase())) { return result(op); }
         if ("CLAIMED".equals(verified.state())) { return finish(op, verified); }
         try {
             var claimed = owner.getObject().claim(scope, guest, new GuestRegistrationPort.ClaimCommand(
@@ -99,7 +99,7 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
                 .eq(BtyReceptionOperation::getStoreNo, store).eq(BtyReceptionOperation::getOperationNo, operationNo)
                 .eq(BtyReceptionOperation::getEndpoint, "BAPI-032")));
         if (op == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
-        if ("SUCCEEDED".equals(op.getPhase())) { return result(op); }
+        if (BtyReceptionOperation.SUCCEEDED.equals(op.getPhase())) { return result(op); }
         var payload = payload(op);
         var fact = owner.getObject().get(scope, payload.guestNo());
         ReceptionIdentity.validFact(fact, payload.guestNo());
@@ -116,7 +116,7 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
     private GuestClaimVO finishTransaction(BtyReceptionOperation observed, GuestRegistrationPort.GuestFact fact) {
         return steps.update(observed, op -> {
             AppointmentPersistence.require(op.getRequestHash().equals(observed.getRequestHash()));
-            if ("SUCCEEDED".equals(op.getPhase())) { return result(op); }
+            if (BtyReceptionOperation.SUCCEEDED.equals(op.getPhase())) { return result(op); }
             String hash = IdempotencyScope.requestHash("GUEST_CLAIM_RECEIPT_V1", op.getTenantNo(), op.getEntityNo(),
                     op.getStoreNo(), fact.guestNo(), "CLAIMED", fact.userNo(), Long.toString(fact.revision()));
             var receipt = receipts.selectOne(Wrappers.<BtyGuestClaimReceipt>lambdaQuery()
@@ -135,8 +135,8 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
                         && fact.revision() == receipt.getClaimRevision() && hash.equals(receipt.getOwnerReceiptHash()));
             }
             var result = new GuestClaimVO(op.getOperationNo(), fact.guestNo(), fact.userNo(), fact.revision(),
-                    "SUCCEEDED", null);
-            op.setPhase("SUCCEEDED"); op.setResult(db.json.writeValueAsString(result));
+                    BtyReceptionOperation.SUCCEEDED, null);
+            op.setPhase(BtyReceptionOperation.SUCCEEDED); op.setResult(db.json.writeValueAsString(result));
             steps.save(op);
             return result;
         });

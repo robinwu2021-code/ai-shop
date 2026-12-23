@@ -4,6 +4,8 @@ import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Purpose;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -41,10 +43,10 @@ public class StoreSaleDetail {
                     "CREATED", null, "WAIT_PAY", "建立訂單", null, null));
         }
         for (var line : journal.storeSaleEvents(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo())) {
-            boolean refund = "REFUND".equals(line.purpose()) || line.amountMinor() < 0;
+            boolean refund = Purpose.REFUND.equals(line.purpose()) || line.amountMinor() < 0;
             String event;
             String label;
-            if (refund && StoreOrderSettlementServiceImpl.RETURN_NOTE.equals(line.note())) {
+            if (refund && RefundKind.RETURN.equals(line.note())) {
                 event = EXCEPTION_RETURNED;
                 label = "退回異常收款";
             } else if (refund) {

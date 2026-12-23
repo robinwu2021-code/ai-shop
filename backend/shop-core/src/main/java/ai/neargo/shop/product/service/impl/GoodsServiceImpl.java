@@ -2,6 +2,7 @@ package ai.neargo.shop.product.service.impl;
 
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.product.service.GoodsService;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -70,7 +71,7 @@ public class GoodsServiceImpl implements GoodsService {
     /** 限时特价覆盖展示价。product → marketing 走 Port（ArchUnit 守着不许直连） */
     private final ai.neargo.shop.spi.marketing.CampaignPort campaignPort;
     /** 首页推荐位的运营配置。没配时 promoted() 仍走销量兜底 */
-    private final ai.neargo.shop.spi.marketing.ContentSlotPort contentSlotPort;
+    private final HomeFloorReader homeFloorReader;
     /** 门店级上架关系：门户只列本店在售的 */
     private final ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper;
     /** 店级库存的唯一一份判据（覆盖层规则）。买家侧详情按它换库存 */
@@ -83,7 +84,7 @@ public class GoodsServiceImpl implements GoodsService {
     public GoodsServiceImpl(GoodsMapper goodsMapper, SkuMapper skuMapper,
                             MerchantQueryPort merchantPort, ObjectMapper json,
                             ai.neargo.shop.spi.marketing.CampaignPort campaignPort,
-                            ai.neargo.shop.spi.marketing.ContentSlotPort contentSlotPort,
+                            HomeFloorReader homeFloorReader,
                             ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper,
                             ai.neargo.shop.product.service.StoreStockReader storeStockReader,
                             GoodsVisibility visibility,
@@ -97,7 +98,7 @@ public class GoodsServiceImpl implements GoodsService {
         this.merchantPort = merchantPort;
         this.json = json;
         this.campaignPort = campaignPort;
-        this.contentSlotPort = contentSlotPort;
+        this.homeFloorReader = homeFloorReader;
     }
 
     /**
@@ -144,7 +145,7 @@ public class GoodsServiceImpl implements GoodsService {
          *
          * 没配仍然走下面的销量兜底：删掉兜底的话，没人配过的社区首页那一屏直接空了。
          */
-        List<String> curated = contentSlotPort.homeFloorGoodsNos(communityNo);
+        List<String> curated = homeFloorReader.goodsNos(communityNo);
         if (!curated.isEmpty()) {
             List<GoodsVO> vos = byGoodsNos(curated.size() > limit ? curated.subList(0, limit) : curated);
             if (!vos.isEmpty()) {
@@ -155,7 +156,7 @@ public class GoodsServiceImpl implements GoodsService {
         }
         LambdaQueryWrapper<PrdGoods> w = Wrappers.<PrdGoods>lambdaQuery()
                 .eq(PrdGoods::getOnSale, true)
-                .eq(PrdGoods::getAuditStatus, "APPROVED");
+                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED);
         onShelf(null).accept(w);
 
         // 与 list() 同一条规矩：这里没有门店服务的商品不该出现 —— 用户看到也买不到
@@ -200,7 +201,7 @@ public class GoodsServiceImpl implements GoodsService {
         List<PrdGoods> rows = DataScopeContext.executeWithoutScope(() ->
                 goodsMapper.selectList(Wrappers.<PrdGoods>lambdaQuery()
                         .eq(PrdGoods::getOnSale, true)
-                        .eq(PrdGoods::getAuditStatus, "APPROVED")
+                        .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)
                         .in(PrdGoods::getGoodsNo, goodsNos)
                         .func(shelf)));
         if (rows.isEmpty()) {
@@ -320,7 +321,7 @@ public class GoodsServiceImpl implements GoodsService {
     public PageData<GoodsVO> list(GoodsQuery q) {
         LambdaQueryWrapper<PrdGoods> w = Wrappers.<PrdGoods>lambdaQuery()
                 .eq(PrdGoods::getOnSale, true)
-                .eq(PrdGoods::getAuditStatus, "APPROVED");
+                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED);
         onShelf(q.merchantNo()).accept(w);
 
         if (q.merchantNo() != null && !q.merchantNo().isBlank()) {
@@ -437,7 +438,7 @@ public class GoodsServiceImpl implements GoodsService {
         PrdGoods g = DataScopeContext.executeWithoutScope(() -> goodsMapper.selectOne(
                 Wrappers.<PrdGoods>lambdaQuery().select(PrdGoods::getAuditStatus)
                         .eq(PrdGoods::getGoodsNo, goodsNo).last("limit 1")));
-        if (g == null || !"APPROVED".equals(g.getAuditStatus())) {
+        if (g == null || !GoodsKinds.APPROVED.equals(g.getAuditStatus())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
     }
@@ -733,7 +734,7 @@ public class GoodsServiceImpl implements GoodsService {
         return DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
                         Wrappers.<PrdGoods>lambdaQuery()
                                 .eq(PrdGoods::getOnSale, true)
-                                .eq(PrdGoods::getAuditStatus, "APPROVED")
+                                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)
                                 .func(shelf)
                                 .like(PrdGoods::getTitle, keyword)
                                 .orderByDesc(PrdGoods::getSales)
@@ -750,7 +751,7 @@ public class GoodsServiceImpl implements GoodsService {
         return DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
                         Wrappers.<PrdGoods>lambdaQuery()
                                 .eq(PrdGoods::getOnSale, true)
-                                .eq(PrdGoods::getAuditStatus, "APPROVED")
+                                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)
                                 .func(shelf)
                                 .orderByDesc(PrdGoods::getSales)
                                 .orderByDesc(PrdGoods::getId)

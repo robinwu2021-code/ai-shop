@@ -1,13 +1,15 @@
 package ai.neargo.shop.member.service.impl;
 
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.entity.MbrReachTask;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachTaskMapper;
 import ai.neargo.shop.member.service.MemberReachService;
+import ai.neargo.shop.member.service.ScheduledReachService;
+import ai.neargo.shop.member.service.ScheduledReachService.Message;
 import ai.neargo.shop.spi.member.MemberQueryPort.Audience;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceResolution;
@@ -16,10 +18,8 @@ import ai.neargo.shop.spi.user.PersonPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
-import java.util.ArrayList;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,23 +45,22 @@ public class MemberReachServiceImpl implements MemberReachService {
      */
     static final String STORE_LINK = "/pages/store/index?merchantNo=%s&reach=%s";
     private static final int DESC_MAX = 128;
+    /** 一次请求最多占这么久；人多时剩下的由分钟任务接着发 */
+    private static final Duration SEND_BUDGET = Duration.ofSeconds(10);
 
     private final ReachLogMapper reachMapper;
     private final ReachTaskMapper taskMapper;
     private final MemberMapper memberMapper;
     private final AudienceResolver resolver;
     private final UserPushPort pushPort;
-    private final ai.neargo.shop.spi.notify.UserInboxPort inboxPort;
     private final PersonPort personPort;
     private final ReachAttribution attribution;
-    private final ObjectMapper json;
+    private final ScheduledReachService delivery;
 
     public MemberReachServiceImpl(ReachLogMapper reachMapper, ReachTaskMapper taskMapper,
                                   MemberMapper memberMapper, AudienceResolver resolver,
                                   UserPushPort pushPort, PersonPort personPort,
-                                  ReachAttribution attribution, ObjectMapper json,
-                                  ai.neargo.shop.spi.notify.UserInboxPort inboxPort) {
-        this.inboxPort = inboxPort;
+                                  ReachAttribution attribution, ScheduledReachService delivery) {
         this.reachMapper = reachMapper;
         this.taskMapper = taskMapper;
         this.memberMapper = memberMapper;
@@ -69,7 +68,7 @@ public class MemberReachServiceImpl implements MemberReachService {
         this.pushPort = pushPort;
         this.personPort = personPort;
         this.attribution = attribution;
-        this.json = json;
+        this.delivery = delivery;
     }
 
     @Override
@@ -79,91 +78,22 @@ public class MemberReachServiceImpl implements MemberReachService {
     }
 
     @Override
-    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ReachResult send(String entityNo, List<AudienceItem> audiences, String audienceDesc, String scene,
-                            String title, String body, String operatorNo) {
-        AudienceResolution r = sift(entityNo, audiences, scene);
-        String taskNo = BizKey.next(BizKey.REACH);
-        long now = System.currentTimeMillis();
-        // 只有「单个人群」时才记人群号：多项受众没有一个号能代表它，记一个会让回看按人群聚合时算错
-        String segmentNo = audiences != null && audiences.size() == 1
-                && AudienceItem.SEGMENT.equals(audiences.get(0).type()) ? audiences.get(0).value() : null;
-        int sent = 0;
-        int pushed = 0;
-        java.util.Set<String> devices = withDevice(r);
-
-        for (Audience t : r.reachable()) {
-            MbrReachLog row = new MbrReachLog();
-            row.setReachNo(BizKey.next(BizKey.REACH));
-            row.setEntityNo(entityNo);
-            row.setMemberNo(t.memberNo());
-            row.setSegmentNo(segmentNo);
-            row.setTaskNo(taskNo);
-            // 有设备的记 PUSH（站内信 + 推送），没有的记 INBOX（只进消息列表）
-            row.setChannel(devices.contains(t.userNo()) ? "PUSH" : "INBOX");
-            row.setScene(scene);
-            row.setSentAt(now);
-
-            /*
-             * **先进消息列表，有设备再推送**。买家多在小程序、没有推送设备 ——
-             * 站内信是一定送得到的那一处；推送只是「顺便亮一下屏」。
-             * 被平台营销日上限挡下的人不计入发出，也不再推送：那一天他已经被打扰够了。
-             */
-            String link = String.format(STORE_LINK, entityNo, row.getReachNo());
-            if (!inboxPort.deliverMarketing(t.userNo(), title, body, link, row.getReachNo())) {
-                continue;
-            }
-            reachMapper.insert(row);
-            sent++;
-            if (devices.contains(t.userNo()) && pushPort.pushToUser(t.userNo(), title, body, link)) {
-                pushed++;
-            }
-        }
-        List<ReachPlan.Skip> skipDetail = new ArrayList<>(skips(r));
-        int rejected = r.reachable().size() - sent;
-        if (rejected > 0) {
-            skipDetail.add(new ReachPlan.Skip("INBOX_REJECTED", rejected));
-        }
-        int skipped = r.matched() - sent;
-        writeTask(taskNo, entityNo, audiences, audienceDesc, scene, title, body, r.matched(), sent, pushed, skipped, skipDetail,
-                now, operatorNo);
-        log.info("[触达] {} 场景 {} 计划 {} 发出 {} 推送 {} 跳过 {}", entityNo, scene, r.matched(), sent, pushed,
-                skipped);
-        return new ReachResult(taskNo, sent, pushed, skipped, skipDetail);
+                            String title, String body, String operatorNo, String requestKey) {
+        String taskNo = delivery.sendNow(entityNo, new Message(audiences, audienceDesc, scene, title, body),
+                operatorNo, requestKey, SEND_BUDGET);
+        MbrReachTask t = taskMapper.selectOne(Wrappers.<MbrReachTask>lambdaQuery()
+                .eq(MbrReachTask::getEntityNo, entityNo).eq(MbrReachTask::getTaskNo, taskNo));
+        log.info("[触达] {} 场景 {} 计划 {} 发出 {} 推送 {} 跳过 {}", entityNo, scene, t.getMatchedCount(),
+                t.getSentCount(), t.getPushedCount(), t.getSkippedCount());
+        return new ReachResult(taskNo, t.getSentCount(), t.getPushedCount(), t.getSkippedCount(),
+                parseSkips(t.getSkipDetail()), t.getMatchedCount() - t.getSentCount() - t.getSkippedCount());
     }
 
     /** 这批能收到的人里，谁有推送设备（一次查完） */
     private java.util.Set<String> withDevice(AudienceResolution r) {
         return r.reachable().isEmpty() ? java.util.Set.of()
                 : pushPort.withDevice(r.reachable().stream().map(Audience::userNo).distinct().toList());
-    }
-
-    /**
-     * 批次头。<b>写在逐人明细之后</b>：发出人数要等推送结果回来才知道；
-     * 同一事务里，先写后写对读的人没有区别。
-     */
-    private void writeTask(String taskNo, String entityNo, List<AudienceItem> audiences, String audienceDesc,
-                           String scene, String title, String body, int matched,
-                           int sent, int pushed, int skipped, List<ReachPlan.Skip> skipDetail, long now, String operatorNo) {
-        MbrReachTask t = new MbrReachTask();
-        t.setTaskNo(taskNo);
-        t.setEntityNo(entityNo);
-        t.setScene(scene);
-        t.setTitle(title == null ? "" : title);
-        t.setBody(body);
-        List<AudienceItem> items = audiences == null ? List.of() : audiences;
-        t.setAudienceJson(json.writeValueAsString(items));
-        t.setAudienceDesc(clip(audienceDesc == null || audienceDesc.isBlank() ? fallbackDesc(items) : audienceDesc));
-        t.setMatchedCount(matched);
-        t.setSentCount(sent);
-        t.setPushedCount(pushed);
-        t.setSkippedCount(skipped);
-        t.setSkipDetail(skipDetail.isEmpty() ? null : skipDetail.stream()
-                .map(x -> x.reason() + ":" + x.count()).collect(Collectors.joining(",")));
-        t.setSentAt(now);
-        t.setStatsUntil(now + attribution.windowMillis());
-        t.setOperatorNo(operatorNo);
-        taskMapper.insert(t);
     }
 
     /** 旧版 App 不传描述：拼出受众项本身，至少不是一片空白 */
@@ -225,8 +155,7 @@ public class MemberReachServiceImpl implements MemberReachService {
                 .orderByDesc(MbrReachLog::getOrderedAmountMinor)
                 .last("limit " + ORDERED_MEMBERS_LIMIT));
         Map<String, MbrMember> members = rows.isEmpty() ? Map.of()
-                : memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
-                        .eq(MbrMember::getEntityNo, entityNo)
+                : memberMapper.selectList(MemberRows.ofEntity(entityNo)
                         .in(MbrMember::getMemberNo, rows.stream().map(MbrReachLog::getMemberNo).toList()))
                 .stream().collect(Collectors.toMap(MbrMember::getMemberNo, Function.identity(), (a, b) -> a));
         List<OrderedMember> ordered = rows.stream().map(r -> {

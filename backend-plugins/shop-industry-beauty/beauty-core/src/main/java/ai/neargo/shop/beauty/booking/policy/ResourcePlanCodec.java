@@ -24,6 +24,10 @@ public final class ResourcePlanCodec {
         return sourceLineRef.startsWith(itemNo + ":");
     }
 
+    public static String itemNo(String sourceLineRef) {
+        return sourceLineRef.substring(0, sourceLineRef.indexOf(':'));
+    }
+
     /** 已经过 {@link ResourcePlanContract.FrozenPlan} 校验的不可变视图；不代表许可或容量。 */
     public record FrozenPlan(List<Demand> demands, List<Qualification> qualifications) {
         public FrozenPlan {

@@ -15,11 +15,13 @@ import java.util.Set;
  * <p>业务拒绝（时段在过去、容量不足、资源不可用、预留已过期）以 {@link Outcome#rejection()} 返回，
  * 由调用方记到修订行；数据自相矛盾（桶与单元对不上、目标版本不符）抛 {@code RESOURCE_DEPENDENCY_UNAVAILABLE}。
  * 拒绝码：{@code PLAN_START_IN_PAST}、{@code CAPACITY_UNAVAILABLE}、{@code RESOURCE_UNAVAILABLE}、{@code HOLD_NOT_LIVE}，
- * 另有平台原样保留的 {@code CURRENT_HOLD_EXISTS}（同来源已有当前占用）、{@code ACTUAL_OUTSIDE_BOOKING}（开始时刻不在预约的任何一段时段内），
+ * 另有平台原样保留的 {@code CURRENT_HOLD_EXISTS}（同来源已有当前占用）、{@code ACTUAL_OUTSIDE_BOOKING}（早于预约的开始），
  * 以及 {@link #expire} 的 {@code HOLD_NOT_EXPIRED}。被拒时引擎没写过任何行。
  */
 public interface BeautyBooking {
     String SOURCE_APPOINTMENT = "APPOINTMENT";
+    /** {@link #prolong} 会压到别人约好的时段。 */
+    String NEXT_BOOKING_OVERLAP = "NEXT_BOOKING_OVERLAP";
 
     /** 新占用：写 HELD（预留 900 秒，到期由恢复任务调 {@link #expire}）。 */
     Outcome reserve(Scope scope, Source source, String holdNo, String frozenPlan);
@@ -32,6 +34,12 @@ public interface BeautyBooking {
      * 被拒时旧占用原样保留、一行未写；调用方若仍选择回滚事务也无妨。
      */
     Outcome replace(Scope scope, Source source, Target previous, String holdNo, String frozenPlan);
+
+    /**
+     * 到店后加项：把 {@code addedPlan}（只含新加的项目）直接按确认计入现有占用，占用的状态与别的项目不动。
+     * 占用须是 CONFIRMED 或 IN_USE；准入与新占用相同，被拒时一行未写。
+     */
+    Outcome extend(Scope scope, Source source, Target target, String addedPlan);
 
     /** 取消、爽约、作废：释放 HELD 或 CONFIRMED 占用，{@code reason} 记到 termination_reason。 */
     Outcome release(Scope scope, Source source, Target target, String reason);
@@ -47,16 +55,48 @@ public interface BeautyBooking {
 
     /**
      * 一个预约项目开始使用资源：只消耗这个项目的确认单元、只开它自己的实际使用段，别的项目仍按预约时段占着。
-     * 第一个开始的项目让占用进 IN_USE，此刻须落在预约的任一段内；之后的项目不看时段（前一项超时、提前做完都照常）。
+     * 第一个开始的项目让占用进 IN_USE，此刻不能早于预约的开始，晚了从此刻起按原时长算；之后的项目不看时段（前一项超时、提前做完都照常）。
      * 要用的资源此刻必须空着，提前开始还不能占到别人约好的时段，否则拒绝 {@code CAPACITY_UNAVAILABLE}。
+     * 班表只核每周规则：请假、停约不挡已约的客人。
      */
     Outcome start(Scope scope, Source source, Target target, String frozenPlan, String itemNo);
+
+    /**
+     * 做到一半换技师：前一位开着的使用段在此刻结束，后一位从同一时刻接上，预计结束不变；房间与别的项目不动，冻结计划也不动
+     * （{@link #end} 顺着上一段编号找到最新一段）。接手的人从此刻到预计结束要在班、没请假、会做、没有别的占用，已经超时的至少
+     * 空出此刻这一格；停约不挡，客人已经在店里了。不满足时拒绝 {@code RESOURCE_UNAVAILABLE} 或 {@code CAPACITY_UNAVAILABLE}。
+     */
+    Outcome handOver(Scope scope, Source source, Target target, String frozenPlan, String itemNo, HandOver change);
+
+    /**
+     * 没开始的项目换安排：放掉 {@code frozenPlan} 里有、{@code nextPlan} 里没有的确认单元，占上新的，两份计划只有这个项目不同
+     * （见 {@code ItemReplacement}）。新的需求按 {@link #handOver} 同一套条件核，自己放掉的份额不算占用。
+     */
+    Outcome reassignItem(Scope scope, Source source, Target target, String frozenPlan, String nextPlan,
+            String itemNo);
+
+    /** 现在调 {@link #handOver} 行不行；只读，提交时会再核。 */
+    boolean canHandOver(Scope scope, String holdNo, String frozenPlan, String itemNo, HandOver change);
+
+    /** 现在调 {@link #reassignItem} 行不行；只读，提交时会再核。 */
+    boolean canReassignItem(Scope scope, String holdNo, String frozenPlan, String nextPlan, String itemNo);
+
+    /**
+     * 改一个正在做的项目的预计结束：以最晚的那一段为准改到 {@code endAt}，各段移动同样的分钟数，不早于此刻。多占的那段时间
+     * 加上别人的超过容量、又没有 {@code allowOverlap} 时拒绝 {@link #NEXT_BOOKING_OVERLAP}；自己占用里的别的项目不算，
+     * 请假、停约、下班也不挡。
+     */
+    Outcome prolong(Scope scope, Source source, Target target, String frozenPlan, String itemNo, Instant endAt,
+            boolean allowOverlap);
 
     /** 一个预约项目做完：结束它的实际使用段，资源立即可用；占用仍是 IN_USE。 */
     Outcome end(Scope scope, Source source, Target target, String frozenPlan, String itemNo);
 
     /** 整单做完：占用进 FINISHED；还有没开始、也没经 {@link #releaseItem} 放掉的单元，一并释放。已开始的项目须都已 {@link #end}。 */
     Outcome finish(Scope scope, Source source, Target target);
+
+    /** 一笔占用里正在用的各段。 */
+    List<InUse> inUse(Scope scope, String holdNo);
 
     /** 按占用号读当前状态；不存在为空。 */
     Optional<Hold> hold(Scope scope, String holdNo);
@@ -70,8 +110,11 @@ public interface BeautyBooking {
     /** 五分钟一格的容量与已用；{@code credited} 非空时把该已确认占用自己的量记回（改约试算）。 */
     List<Capacity> capacity(Scope scope, Set<String> resourceNos, Instant from, Instant to, Target credited);
 
-    /** 班表展开后的可用窗口（最长 31 天）。 */
+    /** 能接新安排的窗口（最长 31 天）：每周班表展开，再扣掉请假与停约。 */
     List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to);
+
+    /** 每周班表原样展开（最长 31 天），不扣请假与停约：已约的还算不算在班上，看这个。 */
+    List<Window> rosterWindows(Scope scope, Set<String> resourceNos, Instant from, Instant to);
 
     /** 人员在本店（或主体级）已核验、{@code at} 时仍有效的技能（行业库 {@code rsv_personnel_skill}）。 */
     List<Skill> skills(Scope scope, Set<String> personnelNos, Instant at);
@@ -83,6 +126,13 @@ public interface BeautyBooking {
     }
 
     record Target(String holdNo, long holdVersion) {
+    }
+
+    /** 换下 {@code from}、换上 {@code to}（资源号）；{@code reason} 记到后一段的 change_reason。 */
+    record HandOver(String from, String to, String reason) {
+    }
+
+    record InUse(String itemNo, String resourceNo, Instant startAt, Instant expectedEndAt) {
     }
 
     record Hold(String holdNo, String sourceType, String sourceNo, String status, long version, boolean current,

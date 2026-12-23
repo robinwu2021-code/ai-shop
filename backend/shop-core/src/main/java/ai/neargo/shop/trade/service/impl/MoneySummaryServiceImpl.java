@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class MoneySummaryServiceImpl implements MoneySummaryService {
 
+    private static final String STORED_VALUE = "STORED_VALUE";
+
     private final MoneySummaryMapper mapper;
 
     public MoneySummaryServiceImpl(MoneySummaryMapper mapper) {
@@ -49,6 +51,8 @@ public class MoneySummaryServiceImpl implements MoneySummaryService {
             t[1] += s.amountMinor();
         }
         for (var m : money) {
+            // 储值付款的钱在充值那天已经收过，合计里再算就重了；明细行照样列出
+            if (STORED_VALUE.equals(m.method())) continue;
             long[] t = sums.computeIfAbsent(m.currency(), k -> new long[5]);
             t[2] += m.collectedMinor();
             t[3] += m.refundedMinor();

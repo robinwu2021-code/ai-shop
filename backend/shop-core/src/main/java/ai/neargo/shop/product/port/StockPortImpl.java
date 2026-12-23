@@ -21,8 +21,10 @@ import ai.neargo.shop.spi.product.StockPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -101,12 +103,6 @@ public class StockPortImpl implements StockPort, ReservationOwner {
     }
 
     @Override
-    public RestoreResult restoreOriginal(String purposeNo, String originalLockNo, List<SkuQty> items) {
-        originalRestore.restore(purposeNo, originalLockNo, items);
-        return RestoreResult.COMPLETED;
-    }
-
-    @Override
     public RestoreResult restoreOriginal(String purposeNo, StockDispositionPort.Original original,
             String confirmationOperationNo, List<SkuQty> items) {
         originalRestore.restore(purposeNo, original, confirmationOperationNo, items);
@@ -116,12 +112,11 @@ public class StockPortImpl implements StockPort, ReservationOwner {
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public void receiveReturn(String receiptNo, String afterSaleNo, String originalOrderNo,
                               String fulfillmentRef, List<ReturnLine> lines) {
-        var originals = DataScopeContext.executeWithoutScope(() -> lockMapper.lockOriginal(originalOrderNo));
-        StockLockRoots.requireNotDeleted(originals);
+        var deducted = deductedRows(originalOrderNo, fulfillmentRef);
         List<SkuQty> saleable = lines == null ? List.of() : lines.stream()
                 .filter(line -> line.quality() == ReturnQuality.SALEABLE)
                 .map(line -> new SkuQty(line.skuNo(), line.qty())).toList();
-        if (!saleable.isEmpty()) originalRestore.restore(receiptNo, originalOrderNo, saleable);
+        if (!saleable.isEmpty()) putBack(receiptNo, originalOrderNo, deducted, saleable);
         // With platform-only inventory there is no inventory quarantine ledger. Unsaleable returns are
         // intentionally not added back to sellable stock; the receipt remains an after-sale fact.
     }
@@ -381,13 +376,6 @@ public class StockPortImpl implements StockPort, ReservationOwner {
                             () -> storeStockMapper.releasePool(lock.getSkuNo(), lock.getQty())));
     }
 
-    /** Native original read makes routing independent of today's SKU or inventory configuration. */
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public boolean hasTrackedOriginal(String originalOrderNo) {
-        return DataScopeContext.executeWithoutScope(() -> lockMapper.lockOriginal(originalOrderNo).stream()
-                .anyMatch(row -> row.getSourceManifestHash() != null));
-    }
-
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public RestoreResult restore(String restoreNo, String originalOrderNo, List<SkuQty> items) {
@@ -396,27 +384,80 @@ public class StockPortImpl implements StockPort, ReservationOwner {
         return router.restore(restoreNo, originalOrderNo, items);
     }
 
+    /**
+     * 线上单归还：这张商家订单当初从哪里扣的就还到哪里（读锁行），不看现在的库存设置 ——
+     * 卖出之后才启用分店库存、或占的是预售额度的单，按现在的设置选落点都会还错（TDD-退款后归还补全 §2.5、§2.8）。
+     *
+     * <p><b>用保存点（NESTED）</b>：外层退款要能接住异常照常提交。加入外层事务的话，抛错会把外层标成只能回滚；
+     * 用保存点则只撤回这一次归还。
+     */
     @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public void restore(String restoreNo, List<SkuQty> items) {
-        for (SkuQty it : items) {
-            if (it.qty() <= 0) {
-                continue;
-            }
-            /*
-             * 走哪条路径的判据与扣减完全一致（hasStoreStock）——
-             * 两处判据不一致的话，会出现「从店级扣、回补到主体级」这种半边账，
-             * 而两个数都还是正的，没有任何地方会报错。
-             */
-            String storeNo = effectiveStore(it.skuNo(), it.storeNo());
-            if (storeNo != null && hasStoreStock(it.skuNo())) {
-                DataScopeContext.executeWithoutScope(
-                        () -> storeStockMapper.restoreStock(storeNo, it.skuNo(), it.qty()));
-            } else {
-                DataScopeContext.executeWithoutScope(
-                        () -> storeStockMapper.restorePool(it.skuNo(), it.qty()));
-            }
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.NESTED)
+    public RestoreResult restoreOriginal(String purposeNo, String originalLockNo, String fulfillmentRef,
+                                         List<SkuQty> items) {
+        putBack(purposeNo, originalLockNo, deductedRows(originalLockNo, fulfillmentRef), items);
+        return RestoreResult.COMPLETED;
+    }
+
+    /** 门店单归还：规则与线上单同一处；没扣过库存的单（没有锁行）不归还。保存点的理由同上。 */
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.NESTED)
+    public void restoreSale(String restoreNo, String originalLockNo, List<SkuQty> items) {
+        List<PrdStockLock> deducted = deductedRows(originalLockNo, null);
+        if (deducted.isEmpty()) {
+            LOG.info("[stock] {} 没有扣过库存，不归还：restoreNo={}", originalLockNo, restoreNo);
+            return;
         }
+        putBack(restoreNo, originalLockNo, deducted, items);
+    }
+
+    /** 这张单已实扣的锁行，锁住再读；给了商家订单号就只取它的（没记商家订单号的旧行也算） */
+    private List<PrdStockLock> deductedRows(String lockNo, String fulfillmentRef) {
+        List<PrdStockLock> originals = DataScopeContext.executeWithoutScope(() -> lockMapper.lockOriginal(lockNo));
+        StockLockRoots.requireNotDeleted(originals);
+        return originals.stream().filter(row -> StockLockStates.CONFIRMED.equals(row.getStatus()))
+                .filter(row -> fulfillmentRef == null || row.getFulfillmentRef() == null
+                        || fulfillmentRef.equals(row.getFulfillmentRef())).toList();
+    }
+
+    /** 按原锁行归还的唯一一份规则；同一 SKU 的几行（正价与赠品）先合并件数再对 */
+    private void putBack(String restoreNo, String lockNo, List<PrdStockLock> deducted, List<SkuQty> items) {
+        Map<String, Integer> wanted = new LinkedHashMap<>();
+        items.forEach(item -> wanted.merge(item.skuNo(), item.qty(), Math::addExact));
+        wanted.forEach((skuNo, qty) -> {
+            List<PrdStockLock> source = deducted.stream().filter(row -> skuNo.equals(row.getSkuNo())).toList();
+            if (!putBackSku(source, qty)) {
+                LOG.error("[stock] 按原单归还未命中：restoreNo={} lockNo={} sku={} qty={} 原锁={}", restoreNo, lockNo,
+                        skuNo, qty, source.stream().map(row -> "store=" + row.getStoreNo() + ",presale="
+                                + row.getPresale() + ",qty=" + row.getQty()).toList());
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+        });
+    }
+
+    /** 全退：每行还到各自那一处。只退一部分：几行都从同一处扣的才还，否则分不清该还哪一处，不猜 */
+    private boolean putBackSku(List<PrdStockLock> source, int qty) {
+        int sold = source.stream().mapToInt(PrdStockLock::getQty).sum();
+        if (qty <= 0 || qty > sold) {
+            return false;
+        }
+        if (qty == sold) {
+            return source.stream().allMatch(row -> restoreBalance(row, row.getQty()) == 1);
+        }
+        boolean samePlace = source.stream().map(row -> row.getPresale() + "|" + row.getStoreNo()).distinct().count() == 1;
+        return samePlace && restoreBalance(source.getFirst(), qty) == 1;
+    }
+
+    /** 已实扣的数加回原来那一处；返回写到的行数 */
+    private int restoreBalance(PrdStockLock original, int qty) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            if (Integer.valueOf(1).equals(original.getPresale())) {
+                return skuMapper.releasePresale(original.getSkuNo(), qty);
+            }
+            return original.getStoreNo() != null
+                    ? storeStockMapper.restoreStock(original.getStoreNo(), original.getSkuNo(), qty)
+                    : storeStockMapper.restorePool(original.getSkuNo(), qty);
+        });
     }
 
     /**

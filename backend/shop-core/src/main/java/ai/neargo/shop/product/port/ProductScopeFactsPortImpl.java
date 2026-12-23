@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.product.policy.CategoryStates;
 import ai.neargo.shop.store.entity.PrdCategory;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper;
@@ -72,7 +73,7 @@ public class ProductScopeFactsPortImpl implements ProductScopeFactsPort {
             var batch = ids.subList(from, Math.min(from + BATCH_SIZE, ids.size()));
             long count = DataScopeContext.executeWithoutScope(() -> categories.selectCount(
                     Wrappers.<PrdCategory>lambdaQuery().eq(PrdCategory::getTenantNo, tenantNo)
-                            .eq(PrdCategory::getStatus, "ACTIVE").in(PrdCategory::getCategoryNo, batch)));
+                            .eq(PrdCategory::getStatus, CategoryStates.ACTIVE).in(PrdCategory::getCategoryNo, batch)));
             if (count != batch.size()) {
                 return false;
             }

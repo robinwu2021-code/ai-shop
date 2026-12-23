@@ -8,8 +8,6 @@ import ai.neargo.shop.spi.entitlement.EntitlementUsePort.PreviewQuery;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.PreviewView;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.PreviewReason;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseItem;
-import ai.neargo.shop.spi.entitlement.EntitlementQueryPort.ActivationAction;
-import ai.neargo.shop.spi.entitlement.EntitlementQueryPort.ActivationQuote;
 import ai.neargo.shop.spi.entitlement.SourceDecisionPort;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import java.time.Instant;
@@ -73,15 +71,6 @@ class EntitlementPreviewContractTest {
         roundTrip(view, PreviewView.class);
         assertThatThrownBy(() -> new PreviewView("preview1", "card1", "护理卡", "顾客*", true,
                 PreviewReason.EXPIRED, 1, 29, 3, hash, expires)).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void activationQuoteHasNoCommitOperationAndRejectsContradictoryAction() {
-        roundTrip(new ActivationQuote("card1", "FIRST_USE", "ROLLING_DAYS", null, null,
-                ActivationAction.ON_FIRST_COMMIT), ActivationQuote.class);
-        assertThatThrownBy(() -> new ActivationQuote("card1", "PAID", "CALENDAR_MONTH",
-                Instant.parse("2026-10-01T00:00:00Z"), expires, ActivationAction.ON_FIRST_COMMIT))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

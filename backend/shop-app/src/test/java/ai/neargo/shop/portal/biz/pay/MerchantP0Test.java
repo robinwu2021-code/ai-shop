@@ -4,7 +4,6 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.gateway.core.resource.BizLegacyPolicy;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.portal.biz.BizStoreSyncController;
-import ai.neargo.shop.portal.biz.BizStoredValueController;
 import ai.neargo.shop.portal.biz.BizStaffController;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -45,17 +44,6 @@ class MerchantP0Test {
         var sync = new BizStoreSyncController(null, List.of(), null, "");
         assertThatThrownBy(() -> sync.snapshot("S1", request, null, null, null, 20))
                 .isInstanceOf(BizException.class).hasMessage("BIZ_ROLE_FORBIDDEN");
-    }
-
-    @Test
-    void paymentRefundDoesNotAuthorizeStoredValue() {
-        var sv = new BizStoredValueController(null, null, null, null, null, null, null);
-        asStaff(BizPerms.PAY_REFUND);
-        assertThatThrownBy(() -> sv.refundConsumption("O1", new BizStoredValueController.RefundConsumption("S1", null)))
-                .isInstanceOf(BizException.class).hasMessage("BIZ_ROLE_FORBIDDEN");
-        asStaff(BizPerms.SV_REFUND);
-        assertThatThrownBy(() -> sv.refundConsumption("O1", new BizStoredValueController.RefundConsumption("S2", null)))
-                .isInstanceOf(BizException.class).hasMessage("NOT_FOUND");
     }
 
     @Test

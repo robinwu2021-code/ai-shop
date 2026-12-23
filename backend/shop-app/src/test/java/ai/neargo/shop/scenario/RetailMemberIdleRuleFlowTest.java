@@ -40,9 +40,9 @@ class RetailMemberIdleRuleFlowTest {
 
     private void seed(String entity, String store, String member, int localDays) {
         long now = System.currentTimeMillis();
-        jdbc.update("INSERT INTO mbr_member(member_no,entity_no,person_no,status,source,level,"
-                + "last_order_at,joined_at,created_at,updated_at) VALUES (?,?,?,'ACTIVE','ORDER','REGULAR',"
-                + "?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", member, entity, "P-" + member,
+        jdbc.update("INSERT INTO mbr_member(member_no,entity_no,scope_no,person_no,status,source,level,"
+                + "last_order_at,joined_at,created_at,updated_at) VALUES (?,?,?,?,'ACTIVE','ORDER','REGULAR',"
+                + "?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", member, entity, entity, "P-" + member,
                 now - TimeUnit.DAYS.toMillis(1), now);
         jdbc.update("INSERT INTO mbr_store_profile(member_no,entity_no,store_no,level,last_order_at,"
                 + "tenant_no,store_profile_no,customer_no,first_seen_at,created_at,updated_at,created_by,updated_by)"

@@ -124,8 +124,11 @@ public final class H2FixtureProjection {
 
     private static void verifyTriggers(String sql, JsonNode descriptor) {
         Map<String, JsonNode> expected = new TreeMap<>();
-        for (JsonNode trigger : descriptor.path("triggers")) {
-            require(expected.putIfAbsent(text(trigger, "name"), trigger) == null, "duplicate descriptor trigger");
+        // retiredTriggers：迁移里仍建、运行期不再核对的
+        for (String group : List.of("triggers", "retiredTriggers")) {
+            for (JsonNode trigger : descriptor.path(group)) {
+                require(expected.putIfAbsent(text(trigger, "name"), trigger) == null, "duplicate descriptor trigger");
+            }
         }
         Set<String> seen = new HashSet<>();
         for (String statement : SchemaDdl.statements(sql)) {

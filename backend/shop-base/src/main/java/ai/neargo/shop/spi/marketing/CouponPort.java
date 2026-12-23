@@ -24,10 +24,9 @@ public interface CouponPort {
      * 下单成功后核销。
      *
      * @param allocation 这一单<b>实际减掉的分摊</b>（{@link #allocate} 的返回值原样带过来）。
-     *                   新模型要把它记进 {@code pmt_apply} —— 那一行记的是
+     *                   实现方要把它记下来 —— 那一行记的是
      *                   「<b>当时</b>减了多少」，而重算依赖的规则会变：
      *                   同一张券在三个月后重算，可能因为门槛改过、封顶调过而对不上账。
-     *                   老实现忽略这个参数（它只在用户券上盖一个 order_no）。
      */
     void markUsed(String userNo, String userCouponNo, String orderNo, Allocation allocation);
 
@@ -53,7 +52,17 @@ public interface CouponPort {
 
     /** 这一单此刻<b>正占用着</b>的券名（整单退款前告诉商家「会退回哪张券」）；没有返回 null */
     default String usedTitleOf(String orderNo) {
+        UsedCoupon used = usedOf(orderNo);
+        return used == null ? null : used.title();
+    }
+
+    /** 这一单此刻正占用着的券；没有返回 null */
+    default UsedCoupon usedOf(String orderNo) {
         return null;
+    }
+
+    /** @param funder 谁出的钱：MERCHANT / PLATFORM */
+    record UsedCoupon(String title, String funder) {
     }
 
     /**

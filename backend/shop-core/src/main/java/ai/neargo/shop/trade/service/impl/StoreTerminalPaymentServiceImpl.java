@@ -264,7 +264,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Override
     public AttemptView cancel(Scope scope, String storeOrderNo, String attemptNo) {
         OrdTerminalPayment row = requireAttempt(scope, storeOrderNo, attemptNo);
-        if (CollectionEntry.COLLECT.contains(row.getEntry())) {
+        if (!CollectionEntry.TERMINAL.contains(row.getEntry())) {
             if (collections == null) throw BizException.of(ErrorCode.PAY_CHANNEL_UNAVAILABLE);
             collections.cancel(attemptNo, scope.operatorNo());
             return view(reload(attemptNo), false);
@@ -324,7 +324,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private Outcome apply(String attemptNo, String eventId, PaidFacts pushed, boolean refresh) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
         // 收款码 / 付款链接（ADR-071）不经终端收款的推送与回查，由 CollectionAttempts 收尾
-        if (row == null || CollectionEntry.COLLECT.contains(row.getEntry())) return Outcome.IGNORED;
+        if (row == null || !CollectionEntry.TERMINAL.contains(row.getEntry())) return Outcome.IGNORED;
         // 已退回的异常收款：钱已还给顾客，收款推送重到不再挂单
         if (SUCCEEDED.equals(row.getStatus()) || RETURNED.equals(row.getStatus())) return Outcome.DUPLICATE;
         if (EXCEPTION.equals(row.getStatus())) return Outcome.EXCEPTION;

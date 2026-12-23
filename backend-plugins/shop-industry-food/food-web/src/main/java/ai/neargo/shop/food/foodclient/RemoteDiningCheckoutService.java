@@ -4,11 +4,13 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
+import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.dto.PayDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.spi.DiningCheckoutInternalApi;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
@@ -44,9 +46,10 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
         var result = invoke(() -> api.staffGet(new DiningCheckoutInternalApi.StaffGet(entity, store, actor, no)), no, store, null);
         if (result.payment() != null) throw malformed(); return result;
     }
-    @Override public DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key) {
-        var result = invoke(() -> api.staffCheckout(new DiningCheckoutInternalApi.StaffCheckout(entity, store, actor, checkNo, key)),
-                null, store, null);
+    @Override public DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo,
+            String key, DiningCheckoutBenefit benefit) {
+        var result = invoke(() -> api.staffCheckout(new DiningCheckoutInternalApi.StaffCheckout(entity, store, actor,
+                        checkNo, key, benefit)), null, store, null);
         if (!checkNo.equals(result.checkNo()) || result.payment() != null) throw malformed();
         return result;
     }
@@ -61,6 +64,9 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
                     || batch != null && !batch.equals(result.batchNo())) throw malformed();
             return result;
         } catch (ServiceCallException failure) {
+            // 活动、券用不上要让店员看到原因，不能只剩一个 409 / 500
+            var refused = IndustryStoreOrderPort.refusal(failure.remoteErrorCode());
+            if (refused.isPresent()) throw BizException.of(refused.get());
             ErrorCode code = switch (failure.statusCode()) {
                 case 400 -> ErrorCode.BAD_REQUEST; case 403 -> ErrorCode.FORBIDDEN; case 404 -> ErrorCode.NOT_FOUND;
                 case 409 -> ErrorCode.CONFLICT; case 423 -> ErrorCode.FOOD_RETURN_PENDING;

@@ -103,7 +103,7 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
 
     @Override
     public View get(String entityNo, String storeNo, String storeOrderNo, String refundNo) {
-        return view(refunds.get(new Scope(entityNo, storeNo, "SYSTEM", true, true), storeOrderNo, refundNo));
+        return view(refunds.get(new Scope(entityNo, storeNo, "SYSTEM", true, true, true), storeOrderNo, refundNo));
     }
 
     @Override
@@ -169,7 +169,7 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
     }
 
     private static Scope scope(Command c) {
-        return new Scope(c.entityNo(), c.storeNo(), c.operatorNo(), true, true);
+        return new Scope(c.entityNo(), c.storeNo(), c.operatorNo(), true, true, true);
     }
 
     private static List<LineQty> lines(Command c) {

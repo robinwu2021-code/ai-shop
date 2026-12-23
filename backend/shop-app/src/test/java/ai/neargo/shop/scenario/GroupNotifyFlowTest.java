@@ -1,7 +1,10 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.marketing.group.entity.MktGroupBuy;
-import ai.neargo.shop.marketing.group.entity.MktGroupMember;
+import ai.neargo.shop.promotion.event.GroupSettleNotifier;
+import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
+import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupMemberMapper;
+import ai.neargo.shop.promotion.entity.MktGroupBuy;
+import ai.neargo.shop.promotion.entity.MktGroupMember;
 import ai.neargo.shop.message.NotifyScene;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.AfterEach;
@@ -48,13 +51,13 @@ class GroupNotifyFlowTest {
     private String u2;
 
     @Autowired
-    private ai.neargo.shop.marketing.group.GroupSettleNotifier notifier;
+    private GroupSettleNotifier notifier;
     @Autowired
     private ai.neargo.shop.event.OutboxDispatcher dispatcher;
     @Autowired
-    private ai.neargo.shop.marketing.group.mapper.GroupMappers.GroupBuyMapper groupMapper;
+    private GroupBuyMapper groupMapper;
     @Autowired
-    private ai.neargo.shop.marketing.group.mapper.GroupMappers.GroupMemberMapper memberMapper;
+    private GroupMemberMapper memberMapper;
     @Autowired
     private ai.neargo.shop.message.mapper.MessageMappers.MessageMapper messageMapper;
 

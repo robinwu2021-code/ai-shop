@@ -104,6 +104,9 @@ public class PrdGoods extends BaseEntity {
     /** 最近一次驳回或强制下架的原因，过审时清空 */
     private String auditReason;
 
+    /** 是否被平台压下（强制下架或平台下架）：1 是；过审或商家重新上架时清零 */
+    private Integer platformSuspended;
+
     /** 最近一次送审的审核单号（审核过程在审核服务） */
     private String reviewNo;
 

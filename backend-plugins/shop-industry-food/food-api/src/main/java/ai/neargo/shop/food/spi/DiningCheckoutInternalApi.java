@@ -2,6 +2,7 @@ package ai.neargo.shop.food.spi;
 
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
+import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.dto.PayDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
@@ -23,7 +24,8 @@ public interface DiningCheckoutInternalApi {
     @PostExchange(ROOT + "/cancel") DiningSettlementVO customerCancel(@RequestBody Cancel request);
     @PostExchange(ROOT + "/staff/get") DiningSettlementVO staffGet(@RequestBody StaffGet request);
     /** 订单改造 V2：后付一桌结帐 */
-    record StaffCheckout(String entity, String store, String actor, String checkNo, String key) { }
+    record StaffCheckout(String entity, String store, String actor, String checkNo, String key,
+            DiningCheckoutBenefit benefit) { }
     @PostExchange(ROOT + "/staff/checkout") DiningSettlementVO staffCheckout(@RequestBody StaffCheckout request);
     record Original(String entity, String store, String number) { }
     @PostExchange(ROOT + "/recover-original") DiningSettlementVO recoverOriginal(@RequestBody Original request);

@@ -11,6 +11,9 @@ import lombok.Setter;
 @Setter
 @TableName("rsv_personnel_skill")
 public class RsvPersonnelSkill extends BaseEntity {
+    /** 技能状态：只有核验过的才能接这个项目。 */
+    public static final String VERIFIED = "VERIFIED";
+    public static final String REVOKED = "REVOKED";
     private String entityNo;
     private String skillNo;
     private String personnelNo;

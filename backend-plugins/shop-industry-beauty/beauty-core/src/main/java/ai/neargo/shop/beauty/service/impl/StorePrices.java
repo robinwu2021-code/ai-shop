@@ -31,8 +31,17 @@ public final class StorePrices {
 
     /** 币种取主体所在市场（与零售收银同源）。 */
     public String currency(String entity) {
+        return market(entity).currency();
+    }
+
+    /** 门店当地时区，同样取主体所在市场。 */
+    public String timeZone(String entity) {
+        return market(entity).timeZone();
+    }
+
+    private MarketPort.MarketBrief market(String entity) {
         return markets.getObject().find(merchants.getObject().marketOf(entity))
                 .filter(MarketPort.MarketBrief::enabled)
-                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)).currency();
+                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
     }
 }

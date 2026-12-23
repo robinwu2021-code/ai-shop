@@ -4374,66 +4374,7 @@ components:
         - "skuCount"
         - "createdAt"
       additionalProperties: false
-      description: "平台投放的营销场次。\n\n⚠️ **后端还没有这个对象，当前没有任何页面在用它**。 它连同  {@link  PlatformSlotType }  /  {@link  PlatformSlotStatus }  一起留在这里， 是因为这块 UI 已经设计完了（位置、场次重叠校验），等产品决定要不要建后端对象。\n\n「营销活动 · 活动」那个 tab 现在渲染的是  {@link  MerchantCampaign }  —— 商家自建的店铺活动，那是 `/ops/campaigns` 真正返回的东西。 两者曾经共用这一个类型，表现是**类型列一半中文一半原始枚举码**： `FLASH` 恰好两套都有所以译得出来，`FULL_CUT`/`COUPON`/`BUY_GIFT` 译不出来。"
-    MerchantCampaign:
-      type: "object"
-      properties:
-        archivedAt:
-          type:
-            - "string"
-            - "null"
-          description: "归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。"
-        documentNo:
-          type:
-            - "string"
-            - "null"
-          description: "Human-facing document number; null or absent for historical unmapped records."
-        campaignNo:
-          type: "string"
-          description: "活动号。跨端唯一，平台治理与商家自己看到的是同一个"
-        merchantNo:
-          type: "string"
-          description: "所属商家（主体号）。平台视角要按它归堆"
-        name:
-          type: "string"
-          description: "活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人"
-        type:
-          "$ref": "#/components/schemas/MerchantCampaignType"
-          description: "COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种"
-        status:
-          type: "string"
-          description: "RUNNING / ENDED / PAUSED"
-        startAt:
-          type: "number"
-          description: "开始时间（毫秒时间戳）"
-        endAt:
-          type: "number"
-          description: "结束时间（毫秒时间戳）"
-        goodsNos:
-          anyOf:
-            - type: "array"
-              items:
-                type: "string"
-            - type: "null"
-          description: "参与的商品号。**列表上只显示条数**，明细进详情看"
-      required:
-        - "campaignNo"
-        - "merchantNo"
-        - "name"
-        - "type"
-        - "status"
-        - "startAt"
-        - "endAt"
-      additionalProperties: false
-      description: "**商家自建的店铺活动**（`GET /ops/campaigns` 真正返回的东西）。\n\n<p>平台对它只有治理权：看得见、能停、能归档，**不能建也不能改内容** —— 那是商家自己的经营决定（矩阵 §2.3「平台停券与停活动」）。\n\n<p>字段对齐后端 `CampaignVO`。与  {@link  PlatformSlot }  是两个领域对象， 曾经被一根 HTTP 路径连着，见 `docs/technical/运营端营销列表契约错配.md`。"
-    MerchantCampaignType:
-      type: "string"
-      enum:
-        - "COUPON"
-        - "FULL_CUT"
-        - "FLASH"
-        - "BUY_GIFT"
-      description: "商家能建的活动类型。与 shared 的 `CampaignType` 同源（b-app 建的就是它）"
+      description: "平台投放的营销场次。\n\n⚠️ **后端还没有这个对象，当前没有任何页面在用它**。 它连同  {@link  PlatformSlotType }  /  {@link  PlatformSlotStatus }  一起留在这里， 是因为这块 UI 已经设计完了（位置、场次重叠校验），等产品决定要不要建后端对象。\n\n「营销活动 · 活动」那个 tab 渲染的是商家自己建的活动（新模型，`OpsPromoActivity`）， 与这里的平台场次是两个领域对象。"
     SlotKind:
       type: "string"
       enum:
@@ -16097,6 +16038,27 @@ components:
           items:
             type: "string"
           description: "风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见"
+        storeNo:
+          type:
+            - "string"
+            - "null"
+          description: "只对这家门店生效；空 = 全主体"
+        startAt:
+          type:
+            - "number"
+            - "null"
+          description: "开始时间（毫秒）；长期活动为空"
+        endAt:
+          type:
+            - "number"
+            - "null"
+          description: "结束时间（毫秒）；长期活动为空"
+        goodsCount:
+          type: "number"
+          description: "圈定的商品条数"
+        categoryCount:
+          type: "number"
+          description: "圈定的类目条数。与 `goodsCount` 都为 0 = 不限商品"
       required:
         - "couponNo"
         - "entityNo"
@@ -16113,6 +16075,20 @@ components:
         - "flags"
       additionalProperties: false
       description: "运营看到的一张券（新模型）。"
+    OpsActivityType:
+      type: "string"
+      enum:
+        - "FULL_CUT"
+        - "QTY_CUT"
+        - "DIRECT_CUT"
+        - "FLASH"
+        - "BUY_GIFT"
+        - "COUPON"
+        - "GROUP"
+        - "CUTOFF"
+        - "COMBO"
+        - "FISSION"
+      description: "运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4）， 换算在 `lib/ops-activity-type.ts`。"
     PlatformEnrollRule:
       type: "object"
       properties:
@@ -16380,6 +16356,11 @@ components:
         activityNo:
           type: "string"
           description: "活动号"
+        documentNo:
+          type:
+            - "string"
+            - "null"
+          description: "给人看的单号；历史数据可能没有"
         entityNo:
           type: "string"
           description: "所属商家"
@@ -16433,6 +16414,27 @@ components:
           items:
             type: "string"
           description: "风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见"
+        storeNo:
+          type:
+            - "string"
+            - "null"
+          description: "只在这家门店生效；空 = 这个商家的全部门店"
+        startAt:
+          type:
+            - "number"
+            - "null"
+          description: "开始时间（毫秒）。长期、周期活动没有"
+        endAt:
+          type:
+            - "number"
+            - "null"
+          description: "结束时间（毫秒）。长期、周期活动没有"
+        goodsCount:
+          type: "number"
+          description: "圈了几件商品；与 `categoryCount` 都是 0 = 全部商品"
+        categoryCount:
+          type: "number"
+          description: "圈了几个类目；与 `goodsCount` 都是 0 = 全部商品"
       required:
         - "activityNo"
         - "entityNo"
@@ -28916,159 +28918,6 @@ paths:
                   type: "string"
               required:
                 - "couponNo"
-        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
-  "/ops/campaigns":
-    get:
-      operationId: "listCampaigns"
-      summary: "**商家自建的店铺活动**（平台治理视角）"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    type: "object"
-                    properties:
-                      records:
-                        type: "array"
-                        items:
-                          "$ref": "#/components/schemas/MerchantCampaign"
-                      total:
-                        type: "integer"
-                      page:
-                        type: "integer"
-                      size:
-                        type: "integer"
-                    required:
-                      - "records"
-                      - "total"
-                      - "page"
-                      - "size"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/campaign/toggle":
-    post:
-      operationId: "toggleCampaign"
-      summary: "停用 / 启用商家活动（矩阵 §2.3）"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MerchantCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: "object"
-              properties:
-                campaignNo:
-                  type: "string"
-              required:
-                - "campaignNo"
-        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
-  "/ops/campaign/archive":
-    post:
-      operationId: "archiveCampaign"
-      summary: "archiveCampaign"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MerchantCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: "object"
-              properties:
-                campaignNo:
-                  type: "string"
-              required:
-                - "campaignNo"
-        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
-  "/ops/campaign/unarchive":
-    post:
-      operationId: "unarchiveCampaign"
-      summary: "unarchiveCampaign"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MerchantCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: "object"
-              properties:
-                campaignNo:
-                  type: "string"
-              required:
-                - "campaignNo"
         description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/content-slots":
     get:

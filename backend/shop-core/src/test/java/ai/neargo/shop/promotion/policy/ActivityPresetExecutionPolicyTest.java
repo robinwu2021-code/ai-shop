@@ -24,13 +24,13 @@ class ActivityPresetExecutionPolicyTest {
         assertTrue(policy.missing(foreign, "AP009").contains("ORDER_TENANT_UNSUPPORTED"));
         var usd = new UnifiedActivityDefinition("优惠", "ORDER", "AP009", 1, null,
                 null, null, null, null, null, 1, "USD");
-        assertTrue(policy.missing(actor, usd).contains("ORDER_CURRENCY_UNSUPPORTED"));
+        assertTrue(policy.missing(actor, usd, "CNY").contains("ORDER_CURRENCY_UNSUPPORTED"));
     }
     @Test void rechargeExecutorsAdmitOnlyTheFiveSameSchemaPresets() {
         for(String code:List.of("AP008","AP024","AP030","AP034","AP037")) {
             assertTrue(policy.missing(actor,code).isEmpty());
             var wrongScene=new UnifiedActivityDefinition("wrong","ORDER",code,1,null,null,null,null,null,null,1,"CNY");
-            assertTrue(policy.missing(actor,wrongScene).contains("PRESET_EXECUTOR"));
+            assertTrue(policy.missing(actor,wrongScene,"CNY").contains("PRESET_EXECUTOR"));
         }
         assertTrue(policy.missing(actor,"AP031").contains("PRESET_EXECUTOR"));
     }
@@ -39,7 +39,7 @@ class ActivityPresetExecutionPolicyTest {
             assertTrue(policy.missing(actor, code).isEmpty());
             var invalid = new UnifiedActivityDefinition("card", "ENTITLEMENT_GRANT", code, 1,
                     null, null, null, null, null, null, 1, "CNY");
-            assertTrue(policy.missing(actor, invalid).contains("PRESET_EXECUTOR"));
+            assertTrue(policy.missing(actor, invalid, "CNY").contains("PRESET_EXECUTOR"));
         }
     }
 }

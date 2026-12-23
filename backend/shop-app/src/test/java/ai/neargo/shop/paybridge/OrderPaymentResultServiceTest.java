@@ -127,7 +127,7 @@ class OrderPaymentResultServiceTest {
         var routed = new OrderPaymentResultServiceImpl(orders, settle, repair);
         routed.useStoreOrderCollections(null, settlements);
         String raw = RAW.replace("\"bizType\":\"MALL_ORDER\"", "\"bizType\":\"PAY_GROUP\"");
-        when(orders.selectOne(any())).thenReturn(order(OrdOrder.CLOSED));
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.CANCELLED), order(OrdOrder.CLOSED));
         when(settle.successPayment("O1")).thenReturn(receipt("PO1", 10000), receipt("PO1", 10000), receipt("PO9", 10000));
         when(settlements.recordLateOnline("O1", "PO1", "PAY_GROUP", 10000, "TWD", "NEWEBPAY_CARD_ONETIME"))
                 .thenReturn(true, false);

@@ -1,5 +1,5 @@
 # 固定 URL（路径不带参数）→ 现有端点。TDD-接口路径不带参数-全量、TDD-pocket接口路径对齐。NoIdPathAliasFilter 与 gen-api-catalog.py 等脚本都读这张表，三端共用。
-# 列：方法 新路径 现有端点模板 [现有端点方法] [现有请求体也声明的编号字段，取到后不从 body 删]。模板里的 {名} 即端上参数名：GET 取查询串，POST 取 JSON body（也认查询串）。
+# 列：方法 新路径 现有端点模板 [现有端点方法] [现有请求体也声明的编号字段，取到后不从 body 删]。模板里的 {名} 即端上参数名：GET 只认查询串，写操作只认 JSON 对象 body（body 是数组、原始字节、表单的才认查询串），两处同名不一致回 400（TDD-网关改写取参顺序）。
 # B 端 storeNo/entityNo 不传取 X-Store-No/X-Entity-No。控制器把新路径写成正式映射后，删掉对应行 —— 过滤器排在前面，留着会把请求改写到旧路径上。
 
 # ── Pocket 先上线的一批
@@ -115,94 +115,6 @@ POST	/mp/user/address/default	/mp/user/address/{addressId}/default
 GET	/ops/customers/member	/ops/customers/members/{personNo}
 
 # ── 储值
-GET	/biz/brand/stored-value/activities	/biz/management/brands/{brandNo}/stored-value/activities
-POST	/biz/brand/stored-value/activities	/biz/management/brands/{brandNo}/stored-value/activities
-GET	/biz/brand/stored-value/activity	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}
-GET	/biz/brand/stored-value/activity-context	/biz/management/brands/{brandNo}/stored-value/activity-context
-GET	/biz/brand/stored-value/activity-presets	/biz/management/brands/{brandNo}/stored-value/activity-presets
-GET	/biz/brand/stored-value/activity-schedules	/biz/management/brands/{brandNo}/stored-value/activity-schedules
-POST	/biz/brand/stored-value/activity/checks	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/checks
-POST	/biz/brand/stored-value/activity/copies	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/copies
-POST	/biz/brand/stored-value/activity/draft	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/draft	PUT
-POST	/biz/brand/stored-value/activity/stop-issuance	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/stop-issuance
-POST	/biz/brand/stored-value/activity/submissions	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/submissions
-GET	/biz/brand/stored-value/issuer	/biz/management/brands/{brandNo}/stored-value/issuer
-POST	/biz/brand/stored-value/issuer	/biz/management/brands/{brandNo}/stored-value/issuer
-POST	/biz/brand/stored-value/issuer/activation	/biz/management/brands/{brandNo}/stored-value/issuer/activation
-GET	/biz/brand/stored-value/store-breakdown	/biz/management/brands/{brandNo}/stored-value/store-breakdown
-GET	/biz/brand/stored-value/summary	/biz/management/brands/{brandNo}/stored-value/summary
-GET	/biz/store/stored-value/activities	/biz/stores/{storeNo}/stored-value/activities
-POST	/biz/store/stored-value/activities	/biz/stores/{storeNo}/stored-value/activities
-GET	/biz/store/stored-value/activity	/biz/stores/{storeNo}/stored-value/activities/{activityNo}
-GET	/biz/store/stored-value/activity-context	/biz/stores/{storeNo}/stored-value/activity-context
-GET	/biz/store/stored-value/activity-presets	/biz/stores/{storeNo}/stored-value/activity-presets
-GET	/biz/store/stored-value/activity-schedules	/biz/stores/{storeNo}/stored-value/activity-schedules
-POST	/biz/store/stored-value/activity/checks	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/checks
-POST	/biz/store/stored-value/activity/copies	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/copies
-POST	/biz/store/stored-value/activity/draft	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/draft	PUT
-POST	/biz/store/stored-value/activity/stop-issuance	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/stop-issuance
-POST	/biz/store/stored-value/activity/submissions	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/submissions
-GET	/biz/store/stored-value/customer-candidates	/biz/stores/{storeNo}/stored-value/customer-candidates
-GET	/biz/store/stored-value/customer-selection/accounts	/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts
-GET	/biz/store/stored-value/customer-selection/records	/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records
-POST	/biz/store/stored-value/customer-selections	/biz/stores/{storeNo}/stored-value/customer-selections
-GET	/biz/store/stored-value/effective-policy	/biz/stores/{storeNo}/stored-value/effective-policy
-GET	/biz/store/stored-value/financial-brand-change-original	/biz/management/stores/{storeNo}/stored-value/financial-brand-change-original
-POST	/biz/store/stored-value/financial-brand-changes	/biz/management/stores/{storeNo}/stored-value/financial-brand-changes
-GET	/biz/store/stored-value/issuer	/biz/management/stores/{storeNo}/stored-value/issuer
-POST	/biz/store/stored-value/issuer	/biz/management/stores/{storeNo}/stored-value/issuer
-GET	/biz/store/stored-value/issuer-recharge	/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}
-POST	/biz/store/stored-value/issuer-recharge/cancel	/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}/cancel
-POST	/biz/store/stored-value/issuer-recharges/cancel-create	/biz/stores/{storeNo}/stored-value/issuer-recharges/cancel-create	POST	storeNo
-POST	/biz/store/stored-value/issuer-recharges/confirm-offline	/biz/stores/{storeNo}/stored-value/issuer-recharges/confirm-offline	POST	storeNo
-POST	/biz/store/stored-value/issuer-recharges/resolve	/biz/stores/{storeNo}/stored-value/issuer-recharges/resolve	POST	storeNo
-GET	/biz/store/stored-value/issuer-record	/biz/stores/{storeNo}/stored-value/issuer-records/{recordNo}
-GET	/biz/store/stored-value/issuer-records	/biz/stores/{storeNo}/stored-value/issuer-records
-POST	/biz/store/stored-value/issuer/access-refresh	/biz/management/stores/{storeNo}/stored-value/issuer/access-refresh
-POST	/biz/store/stored-value/issuer/prepare	/biz/management/stores/{storeNo}/stored-value/issuer/prepare
-GET	/biz/store/stored-value/issuers	/biz/stores/{storeNo}/stored-value/issuers
-GET	/biz/store/stored-value/recharge-options	/biz/stores/{storeNo}/stored-value/recharge-options
-GET	/biz/store/stored-value/store-summary	/biz/stores/{storeNo}/stored-value/store-summary
-GET	/biz/stored-value/account	/biz/stored-value/accounts/{accountRef}
-GET	/biz/stored-value/activity-approval	/biz/management/stored-value/activity-approvals/{approvalNo}
-POST	/biz/stored-value/activity-approval/decisions	/biz/management/stored-value/activity-approvals/{approvalNo}/decisions
-GET	/biz/stored-value/activity/summary	/biz/management/stored-value/activities/{activityNo}/summary
-GET	/biz/stored-value/consumptions/order	/biz/stored-value/consumptions/orders/{orderNo}
-POST	/biz/stored-value/consumptions/order/cancel	/biz/stored-value/consumptions/orders/{orderNo}/cancel
-POST	/biz/stored-value/consumptions/order/refund	/biz/stored-value/consumptions/order/{orderNo}/refund
-GET	/biz/stored-value/financial-brand-change	/biz/management/stored-value/financial-brand-changes/{changeNo}
-POST	/biz/stored-value/financial-brand-change/resumptions	/biz/management/stored-value/financial-brand-changes/{changeNo}/resumptions
-GET	/biz/stored-value/issuer	/biz/management/stored-value/issuers/{issuerNo}
-GET	/biz/stored-value/issuer/collection-routes	/biz/management/stored-value/issuers/{issuerNo}/collection-routes
-POST	/biz/stored-value/issuer/configuration-checks	/biz/management/stored-value/issuers/{issuerNo}/configuration-checks
-POST	/biz/stored-value/migration-manifest/map	/biz/management/stored-value/migration-manifests/{manifestNo}/map
-POST	/biz/stored-value/migration-manifest/pause	/biz/management/stored-value/migration-manifests/{manifestNo}/pause
-GET	/biz/stored-value/plan	/biz/stored-value/plans/{planNo}
-GET	/biz/stored-value/plan-recharge	/biz/stored-value/plan-recharges/{rechargeNo}
-POST	/biz/stored-value/plan-recharge/cancel	/biz/stored-value/plan-recharges/{rechargeNo}/cancel
-POST	/biz/stored-value/plan-recharge/receive	/biz/stored-value/plan-recharges/{rechargeNo}/receive
-POST	/biz/stored-value/plan-recharge/submit	/biz/stored-value/plan-recharges/{rechargeNo}/submit
-POST	/biz/stored-value/plan/status	/biz/stored-value/plans/{planNo}/status	PUT
-POST	/biz/stored-value/policy/update	/biz/management/stored-value/policies/{policyNo}	PUT
-GET	/biz/stored-value/recharge	/biz/stored-value/recharges/{rechargeNo}
-POST	/biz/stored-value/recharge/cancel	/biz/stored-value/recharges/{rechargeNo}/cancel
-POST	/biz/stored-value/recharge/receive	/biz/stored-value/recharges/{rechargeNo}/receive
-POST	/biz/stored-value/recharge/submit	/biz/stored-value/recharges/{rechargeNo}/submit
-GET	/biz/stored-value/record	/biz/stored-value/records/{recordNo}
-GET	/biz/stored-value/settlement-bill	/biz/management/stored-value/settlement-bills/{billNo}
-GET	/biz/stored-value/settlement-bill/actions	/biz/management/stored-value/settlement-bills/{billNo}/actions
-POST	/biz/stored-value/settlement-bill/adjustments	/biz/management/stored-value/settlement-bills/{billNo}/adjustments
-POST	/biz/stored-value/settlement-bill/dispute-resolutions	/biz/management/stored-value/settlement-bills/{billNo}/dispute-resolutions
-POST	/biz/stored-value/settlement-bill/disputes	/biz/management/stored-value/settlement-bills/{billNo}/disputes
-GET	/biz/stored-value/settlement-bill/events	/biz/management/stored-value/settlement-bills/{billNo}/events
-GET	/biz/stored-value/settlement-bill/items	/biz/management/stored-value/settlement-bills/{billNo}/items
-GET	/biz/stored-value/settlement-bill/payment-resolutions	/biz/management/stored-value/settlement-bills/{billNo}/payment-resolutions
-GET	/biz/stored-value/settlement-bill/payments	/biz/management/stored-value/settlement-bills/{billNo}/payments
-POST	/biz/stored-value/settlement-bill/payments	/biz/management/stored-value/settlement-bills/{billNo}/payments
-POST	/biz/stored-value/settlement-bill/reconciliation-confirmations	/biz/management/stored-value/settlement-bills/{billNo}/reconciliation-confirmations
-POST	/biz/stored-value/settlement-payment/receipt-confirmations	/biz/management/stored-value/settlement-payments/{paymentNo}/receipt-confirmations
-POST	/biz/stored-value/settlement-payment/voids	/biz/management/stored-value/settlement-payments/{paymentNo}/voids
-GET	/mp/stored-value/store/records	/mp/stored-value/store/{storeNo}/records
 
 # ── 内容与媒体
 POST	/ops/content-slot/archive	/ops/content-slots/{slotNo}/archive
@@ -480,32 +392,8 @@ POST	/ops/payments/qr-code/disabled	/ops/payments/qr-codes/{qrCode}/disabled	PUT
 GET	/ops/payments/request-log	/ops/payments/request-logs/{requestLogId}
 
 # ── 权益与卡
-GET	/biz/entitlement	/biz/entitlements/{instanceNo}
-GET	/biz/entitlement-issue-batch	/biz/entitlement-issue-batches/{batchNo}
-POST	/biz/entitlement-template/draft	/biz/entitlement-templates/{templateNo}/draft	PUT
-POST	/biz/entitlement-template/issue-policy	/biz/entitlement-templates/{templateNo}/issue-policy	PUT
-POST	/biz/entitlement-template/publish	/biz/entitlement-templates/{templateNo}/publish
-POST	/biz/entitlement-template/status	/biz/entitlement-templates/{templateNo}/status	PUT
-GET	/biz/entitlement-use	/biz/entitlement-uses/{operationNo}
-POST	/biz/entitlement-use/cancel	/biz/entitlement-uses/{operationNo}/cancel
-GET	/mp/entitlement	/mp/entitlements/{instanceNo}
-GET	/mp/entitlement-claim	/mp/entitlement-claims/{intentNo}
 GET	/mp/entitlement-service-order	/mp/entitlement-service-orders/{serviceOrderNo}
-GET	/mp/entitlement-usage/detail	/mp/entitlement-usage/{usageNo}
-POST	/mp/entitlement/activation-quotes	/mp/entitlements/{instanceNo}/activation-quotes
-GET	/mp/entitlement/allowances	/mp/entitlements/{instanceNo}/allowances
-POST	/mp/entitlement/redeem-codes	/mp/entitlements/{instanceNo}/redeem-codes
-GET	/mp/entitlement/usage	/mp/entitlements/{instanceNo}/usage
 POST	/mp/order/entitlement-authorizations	/mp/orders/{orderNo}/entitlement-authorizations
-GET	/ops/pay/entitlement-exception	/ops/pay/entitlement-exceptions/{exceptionNo}
-GET	/ops/pay/entitlement-exception/actions	/ops/pay/entitlement-exceptions/{exceptionNo}/actions
-POST	/ops/pay/entitlement-exception/query-source	/ops/pay/entitlement-exceptions/{exceptionNo}/query-source
-POST	/ops/pay/entitlement-exception/retry-event	/ops/pay/entitlement-exceptions/{exceptionNo}/retry-event
-POST	/ops/pay/entitlement-exception/retry-grant	/ops/pay/entitlement-exceptions/{exceptionNo}/retry-grant
-GET	/ops/pay/entitlement-reconciliation	/ops/pay/entitlement-reconciliations/{reconNo}
-GET	/ops/pay/entitlement-reconciliation/differences	/ops/pay/entitlement-reconciliations/{reconNo}/differences
-POST	/ops/pay/entitlement/freeze	/ops/pay/entitlements/{instanceNo}/freeze
-GET	/ops/pay/entitlement/lifecycle	/ops/pay/entitlements/{instanceNo}/lifecycle
 
 # ── 消息通知
 POST	/mp/message/read	/mp/message/{messageNo}/read
@@ -624,15 +512,6 @@ GET	/mp/x/beauty/work-order	/mp/x/beauty/work-orders/{workOrderNo}
 GET	/biz/activity	/biz/activities/{activityNo}
 GET	/biz/activity/effect	/biz/activities/{activityNo}/effect
 POST	/biz/activity/publish	/biz/activities/{activityNo}/publish
-GET	/biz/brand/marketing/activities	/biz/management/brands/{brandNo}/marketing/activities
-GET	/biz/brand/marketing/commands	/biz/management/brands/{brandNo}/marketing/commands
-POST	/biz/brand/marketing/commands	/biz/management/brands/{brandNo}/marketing/commands
-GET	/biz/brand/marketing/context	/biz/management/brands/{brandNo}/marketing/context
-GET	/biz/brand/marketing/cost-rules	/biz/management/brands/{brandNo}/marketing/cost-rules
-GET	/biz/brand/marketing/cost-statements	/biz/management/brands/{brandNo}/marketing/cost-statements
-GET	/biz/brand/marketing/coupon-issues	/biz/management/brands/{brandNo}/marketing/coupon-issues
-GET	/biz/brand/marketing/coupons	/biz/management/brands/{brandNo}/marketing/coupons
-POST	/biz/campaign/toggle	/biz/campaign/{campaignNo}/toggle
 GET	/biz/coupon	/biz/coupons/{couponNo}
 GET	/biz/coupon-redeem	/biz/coupon-redeem/{redeemCode}
 GET	/biz/group	/biz/group/{groupNo}
@@ -651,9 +530,6 @@ POST	/mp/group-request/confirm	/mp/group-request/{requestNo}/confirm
 GET	/mp/group-request/detail	/mp/group-request/{requestNo}
 POST	/mp/group-request/interest	/mp/group-request/{requestNo}/interest
 GET	/mp/group-request/price-history	/mp/group-request/{requestNo}/price-history
-POST	/ops/campaign/archive	/ops/campaigns/{campaignNo}/archive
-POST	/ops/campaign/toggle	/ops/campaigns/{campaignNo}/toggle
-POST	/ops/campaign/unarchive	/ops/campaigns/{campaignNo}/unarchive
 POST	/ops/coupon/archive	/ops/coupons/{couponNo}/archive
 POST	/ops/coupon/budget	/ops/coupons/{couponNo}/budget
 POST	/ops/coupon/issue	/ops/coupons/{couponNo}/issue

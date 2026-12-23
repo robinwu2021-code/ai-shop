@@ -15,16 +15,19 @@ final class BookingSeed {
     private BookingSeed() {}
 
     static void staff(JdbcTemplate sql, int count) {
-        for (int n = 1; n <= count; n++) {
-            sql.update("INSERT INTO rsv_resource (tenant_no,entity_no,resource_no,store_no,resource_type,personnel_no,"
-                    + "name,capacity,status) VALUES ('MAIN','E',?,NULL,'STAFF',?,?,1,'ACTIVE')", "R" + n, "P" + n,
-                    "Technician " + n);
-            sql.update("INSERT INTO rsv_schedule_rule (tenant_no,entity_no,rule_no,rule_type,resource_no,store_no,"
-                    + "timezone,weekday_mask,start_minute,end_minute,end_day_offset,valid_from,status) VALUES "
-                    + "('MAIN','E',?,'WEEKLY',?,'S','UTC',127,0,0,1,'2020-01-01','ACTIVE')", "W" + n, "R" + n);
-            sql.update("INSERT INTO rsv_personnel_skill (tenant_no,entity_no,skill_no,personnel_no,goods_no,valid_from,"
-                    + "status) VALUES ('MAIN','E',?,?,'G','2020-01-01 00:00:00','VERIFIED')", "K" + n, "P" + n);
-        }
+        for (int n = 1; n <= count; n++) technician(sql, n);
+    }
+
+    /** 再加第 {@code n} 位技师。 */
+    static void technician(JdbcTemplate sql, int n) {
+        sql.update("INSERT INTO rsv_resource (tenant_no,entity_no,resource_no,store_no,resource_type,personnel_no,"
+                + "name,capacity,status) VALUES ('MAIN','E',?,NULL,'STAFF',?,?,1,'ACTIVE')", "R" + n, "P" + n,
+                "Technician " + n);
+        sql.update("INSERT INTO rsv_schedule_rule (tenant_no,entity_no,rule_no,rule_type,resource_no,store_no,"
+                + "timezone,weekday_mask,start_minute,end_minute,end_day_offset,valid_from,status) VALUES "
+                + "('MAIN','E',?,'WEEKLY',?,'S','UTC',127,0,0,1,'2020-01-01','ACTIVE')", "W" + n, "R" + n);
+        sql.update("INSERT INTO rsv_personnel_skill (tenant_no,entity_no,skill_no,personnel_no,goods_no,valid_from,"
+                + "status) VALUES ('MAIN','E',?,?,'G','2020-01-01 00:00:00','VERIFIED')", "K" + n, "P" + n);
     }
 
     /** 主体 E 在用；S、T 店营业；P1..P9 在两店都有在职任职。 */

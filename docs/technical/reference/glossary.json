@@ -3940,12 +3940,6 @@
           "ar": "استخدم هذا الرمز للاستبدال"
         },
         {
-          "key": "order.returned.cancelCoupon",
-          "zh-CN": "订单取消已返券，本单原优惠 {amount}（{time}）",
-          "en": "Coupon returned after cancellation. Original discount {amount} ({time})",
-          "ar": "أُعيدت القسيمة بعد إلغاء الطلب. الخصم الأصلي {amount} ({time})"
-        },
-        {
           "key": "order.returned.clawback",
           "zh-CN": "已收回本单赠送的 {n} 积分",
           "en": "{n} points earned on this order were taken back",
@@ -3962,12 +3956,6 @@
           "zh-CN": "{n} 积分已退回",
           "en": "{n} points returned",
           "ar": "تمت إعادة {n} نقطة"
-        },
-        {
-          "key": "order.returned.refundCoupon",
-          "zh-CN": "整单退款已返券，本单原优惠 {amount}（{time}）",
-          "en": "Coupon returned after a full refund. Original discount {amount} ({time})",
-          "ar": "أُعيدت القسيمة بعد الاسترداد الكامل. الخصم الأصلي {amount} ({time})"
         },
         {
           "key": "order.signedBeforeOrder",
@@ -32927,48 +32915,6 @@
           "ar": null
         },
         {
-          "key": "merchantCampaignStatus.ENDED",
-          "zh-CN": "已结束",
-          "en": "Ended",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignStatus.PAUSED",
-          "zh-CN": "已停用",
-          "en": "Paused",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignStatus.RUNNING",
-          "zh-CN": "进行中",
-          "en": "Running",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.BUY_GIFT",
-          "zh-CN": "买赠",
-          "en": "Buy & gift",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.COUPON",
-          "zh-CN": "发券",
-          "en": "Coupon",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.FLASH",
-          "zh-CN": "限时特价",
-          "en": "Flash price",
-          "ar": null
-        },
-        {
-          "key": "merchantCampaignType.FULL_CUT",
-          "zh-CN": "满减",
-          "en": "Spend & save",
-          "ar": null
-        },
-        {
           "key": "merchantStatus.ACTIVE",
           "zh-CN": "正常经营",
           "en": "Active",
@@ -33101,6 +33047,108 @@
           "ar": null
         },
         {
+          "key": "opsActivitySchedule.ALWAYS_ON",
+          "zh-CN": "长期",
+          "en": "Always on",
+          "ar": null
+        },
+        {
+          "key": "opsActivitySchedule.ONE_OFF",
+          "zh-CN": "短期",
+          "en": "One-off",
+          "ar": null
+        },
+        {
+          "key": "opsActivitySchedule.RECURRING",
+          "zh-CN": "周期",
+          "en": "Recurring",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.DRAFT",
+          "zh-CN": "草稿",
+          "en": "Draft",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.ENDED",
+          "zh-CN": "已结束",
+          "en": "Ended",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.PAUSED",
+          "zh-CN": "已暂停",
+          "en": "Paused",
+          "ar": null
+        },
+        {
+          "key": "opsActivityStatus.RUNNING",
+          "zh-CN": "进行中",
+          "en": "Running",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.BUY_GIFT",
+          "zh-CN": "买赠",
+          "en": "Buy & gift",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.COMBO",
+          "zh-CN": "组合优惠",
+          "en": "Bundle deal",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.COUPON",
+          "zh-CN": "发券",
+          "en": "Coupon",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.CUTOFF",
+          "zh-CN": "截单预售",
+          "en": "Pre-order cutoff",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.DIRECT_CUT",
+          "zh-CN": "直减",
+          "en": "Instant discount",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.FISSION",
+          "zh-CN": "裂变",
+          "en": "Referral",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.FLASH",
+          "zh-CN": "限时特价",
+          "en": "Flash price",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.FULL_CUT",
+          "zh-CN": "满减",
+          "en": "Spend & save",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.GROUP",
+          "zh-CN": "团购",
+          "en": "Group buy",
+          "ar": null
+        },
+        {
+          "key": "opsActivityType.QTY_CUT",
+          "zh-CN": "满件减",
+          "en": "Buy more, save",
+          "ar": null
+        },
+        {
           "key": "orderStatus.CANCELLED",
           "zh-CN": "已取消",
           "en": "Cancelled",
@@ -33114,14 +33162,14 @@
         },
         {
           "key": "orderStatus.FULFILLING",
-          "zh-CN": "履约中",
-          "en": "In fulfilment",
+          "zh-CN": "进行中",
+          "en": "In progress",
           "ar": null
         },
         {
           "key": "orderStatus.PAID",
-          "zh-CN": "待履约",
-          "en": "Awaiting fulfilment",
+          "zh-CN": "待处理",
+          "en": "To do",
           "ar": null
         },
         {
@@ -33903,6 +33951,78 @@
           "ar": "موظف التجهيز"
         },
         {
+          "key": "coupon.auto.birthday.audience",
+          "zh-CN": "今天过生日的会员",
+          "en": "Members whose birthday is today",
+          "ar": "الأعضاء الذين يصادف اليوم عيد ميلادهم"
+        },
+        {
+          "key": "coupon.auto.birthday.body",
+          "zh-CN": "送您一张生日礼券，已放进卡包。",
+          "en": "We have added a birthday coupon to your wallet.",
+          "ar": "أضفنا قسيمة عيد ميلاد إلى محفظتك."
+        },
+        {
+          "key": "coupon.auto.birthday.title",
+          "zh-CN": "生日快乐",
+          "en": "Happy birthday",
+          "ar": "عيد ميلاد سعيد"
+        },
+        {
+          "key": "coupon.auto.idle.audience",
+          "zh-CN": "很久没来的会员",
+          "en": "Members who have not visited for a long time",
+          "ar": "الأعضاء الذين لم يزورونا منذ مدة طويلة"
+        },
+        {
+          "key": "coupon.auto.idle.body",
+          "zh-CN": "送您一张券，已放进卡包，欢迎再来。",
+          "en": "We have added a coupon to your wallet. Come back and see us.",
+          "ar": "أضفنا قسيمة إلى محفظتك. نتطلع إلى زيارتك."
+        },
+        {
+          "key": "coupon.auto.idle.title",
+          "zh-CN": "好久不见",
+          "en": "We miss you",
+          "ar": "اشتقنا إليك"
+        },
+        {
+          "key": "coupon.auto.repurchase.audience",
+          "zh-CN": "刚满几天没再来的会员",
+          "en": "Members due for a repeat visit",
+          "ar": "الأعضاء الذين حان موعد زيارتهم التالية"
+        },
+        {
+          "key": "coupon.auto.repurchase.body",
+          "zh-CN": "送您一张券，已放进卡包，下次来可以用。",
+          "en": "We have added a coupon to your wallet for your next visit.",
+          "ar": "أضفنا قسيمة إلى محفظتك لزيارتك التالية."
+        },
+        {
+          "key": "coupon.auto.repurchase.title",
+          "zh-CN": "再来有优惠",
+          "en": "A coupon for your next visit",
+          "ar": "قسيمة لزيارتك التالية"
+        },
+        {
+          "key": "coupon.expiry.audience",
+          "zh-CN": "{0} 到期的持券会员",
+          "en": "Members holding coupons or cards that expire on {0}",
+          "ar": "الأعضاء الذين لديهم قسائم أو بطاقات تنتهي صلاحيتها في {0}"
+        },
+        {
+          "key": "coupon.expiry.body",
+          "zh-CN": "您有卡券将于 {0} 到期，请及时使用。",
+          "en": "You have a coupon or card expiring on {0}. Use it before it expires.",
+          "ar": "لديك قسيمة أو بطاقة تنتهي صلاحيتها في {0}. استخدمها قبل انتهاء صلاحيتها."
+        },
+        {
+          "key": "coupon.expiry.title",
+          "zh-CN": "卡券即将到期",
+          "en": "Your coupon or card expires soon",
+          "ar": "ستنتهي صلاحية قسيمتك أو بطاقتك قريبًا"
+        },
+        {
           "key": "err.address.phone_format",
           "zh-CN": "收货人手机号格式不对：中国大陆应为 11 位手机号，其他国家/地区填当地号码（3–20 位数字）",
           "en": "Recipient phone number looks wrong: 11 digits for the Chinese mainland, 3-20 digits elsewhere",
@@ -34191,6 +34311,12 @@
           "ar": "لا يمكن استخدام قسائم المنصة مع الدفع غير المتصل"
         },
         {
+          "key": "err.day_close.shift_open",
+          "zh-CN": "还有没交的班，先交班再日结",
+          "en": "Some shifts are still open. Close them before the day-end close.",
+          "ar": "ما زالت هناك ورديات لم تُسلَّم. سلّمها قبل إقفال اليوم."
+        },
+        {
           "key": "err.device.offline_orders_pending",
           "zh-CN": "本机还有未上传的离线单，请先上传再切换门店。",
           "en": "This device still has offline orders that have not been uploaded. Upload them before switching stores.",
@@ -34369,6 +34495,12 @@
           "zh-CN": "该商品仅限活动购买",
           "en": "This item is only available through a promotion",
           "ar": "هذا المنتج متاح فقط ضمن العروض"
+        },
+        {
+          "key": "err.goods.barcode_taken",
+          "zh-CN": "条码 {0} 已经用在本店另一件商品上",
+          "en": "Barcode {0} is already used by another item in this store",
+          "ar": "الباركود {0} مستخدم لمنتج آخر في هذا المتجر"
         },
         {
           "key": "err.goods.category_in_other_store",
@@ -34689,6 +34821,12 @@
           "ar": "نفدت القسائم"
         },
         {
+          "key": "err.marketing.coupon_store_mismatch",
+          "zh-CN": "这张券不能在本店使用",
+          "en": "This coupon cannot be used at this store",
+          "ar": "لا يمكن استخدام هذه القسيمة في هذا المتجر"
+        },
+        {
           "key": "err.marketing.coupon_total_below_issued",
           "zh-CN": "发行量不能低于已领张数",
           "en": "Issue count cannot be lower than the number already claimed",
@@ -34705,6 +34843,12 @@
           "zh-CN": "报名已截止或不满足报名门槛",
           "en": "Enrollment has closed, or the store does not meet the requirements",
           "ar": "انتهى التسجيل أو لا يستوفي المتجر الشروط"
+        },
+        {
+          "key": "err.marketing.enrollment_not_open",
+          "zh-CN": "平台活动报名暂未开放",
+          "en": "Enrollment for platform campaigns is not open yet",
+          "ar": "التسجيل في حملات المنصة غير متاح بعد"
         },
         {
           "key": "err.marketing.enrollment_over_budget",
@@ -34765,6 +34909,54 @@
           "zh-CN": "本期状态已变化，请刷新后再试",
           "en": "This batch has changed; refresh and try again",
           "ar": "تغيّرت حالة هذه الدفعة؛ حدّث الصفحة وحاول مجددًا"
+        },
+        {
+          "key": "err.marketing.times_card_buyer_required",
+          "zh-CN": "购买次卡需要先选择会员",
+          "en": "Select a member before selling a card",
+          "ar": "اختر عضوًا قبل بيع البطاقة"
+        },
+        {
+          "key": "err.marketing.times_card_goods_mismatch",
+          "zh-CN": "这张次卡不能用在这个项目上",
+          "en": "This card cannot be used for this item",
+          "ar": "لا يمكن استخدام هذه البطاقة لهذا العنصر"
+        },
+        {
+          "key": "err.marketing.times_card_not_on_sale",
+          "zh-CN": "这种次卡已停售",
+          "en": "This card is no longer on sale",
+          "ar": "هذه البطاقة لم تعد معروضة للبيع"
+        },
+        {
+          "key": "err.marketing.times_card_sku_invalid",
+          "zh-CN": "请选择类型为次卡的商品规格",
+          "en": "Choose an option of a product whose type is card",
+          "ar": "اختر خيارًا لمنتج من نوع بطاقة"
+        },
+        {
+          "key": "err.marketing.times_card_sku_taken",
+          "zh-CN": "这个规格已经在卖另一种次卡",
+          "en": "This item option already sells another card",
+          "ar": "هذا الخيار يبيع بطاقة أخرى بالفعل"
+        },
+        {
+          "key": "err.marketing.times_card_sold_out",
+          "zh-CN": "这种次卡已售完",
+          "en": "This card is sold out",
+          "ar": "نفدت هذه البطاقة"
+        },
+        {
+          "key": "err.marketing.times_card_used",
+          "zh-CN": "次卡已经用过，不能直接退款，请按金额退款",
+          "en": "This card has been used and cannot be refunded directly. Refund by amount instead",
+          "ar": "تم استخدام هذه البطاقة ولا يمكن استردادها مباشرة. أعد المبلغ يدويًا"
+        },
+        {
+          "key": "err.marketing.times_card_user_limit",
+          "zh-CN": "超过这种次卡的每人限购张数",
+          "en": "This exceeds the purchase limit per person for this card",
+          "ar": "يتجاوز هذا حد الشراء للشخص الواحد لهذه البطاقة"
         },
         {
           "key": "err.member.audience_empty",
@@ -35649,6 +35841,18 @@
           "ar": "لا يمكن تنفيذ هذا الإجراء على طلب السحب في حالته الحالية، يرجى التحديث وإعادة المحاولة"
         },
         {
+          "key": "err.shift.already_open",
+          "zh-CN": "你或这台收银机还有没交的班，先交班再开班",
+          "en": "You or this register still have an open shift. Close it before opening a new one.",
+          "ar": "لديك أو لدى هذا الجهاز وردية لم تُسلَّم بعد. سلّمها قبل فتح وردية جديدة."
+        },
+        {
+          "key": "err.shift.day_closed",
+          "zh-CN": "今天已经日结，不能再开班",
+          "en": "Today has already been closed out, so a new shift cannot be opened.",
+          "ar": "تم إقفال هذا اليوم، ولا يمكن فتح وردية جديدة."
+        },
+        {
           "key": "err.sms.verification_disabled",
           "zh-CN": "当前地区尚未开放短信验证，请使用邮箱登录",
           "en": "SMS verification is not available in this region. Use email sign-in.",
@@ -35737,6 +35941,84 @@
           "zh-CN": "该分类下还有商品，请先把它们移到别的分类",
           "en": "This shelf still has products — move them elsewhere first",
           "ar": "هذا الرف يحتوي على منتجات — انقلها أولاً"
+        },
+        {
+          "key": "err.stored_value.account_disabled",
+          "zh-CN": "这个储值账户已停用，请联系店长",
+          "en": "This stored-value account is disabled. Contact the store manager.",
+          "ar": "حساب الرصيد هذا متوقف. تواصل مع مدير المتجر."
+        },
+        {
+          "key": "err.stored_value.balance_insufficient",
+          "zh-CN": "储值余额不足",
+          "en": "The stored-value balance is not enough.",
+          "ar": "رصيد القيمة المخزنة غير كافٍ."
+        },
+        {
+          "key": "err.stored_value.customer_unbound",
+          "zh-CN": "顾客还没绑定手机号，绑定后才能办理储值",
+          "en": "The customer has not linked a phone number. Link one first to use stored value.",
+          "ar": "لم يربط العميل رقم هاتف بعد. يلزم ربطه أولاً لاستخدام الرصيد."
+        },
+        {
+          "key": "err.stored_value.disabled",
+          "zh-CN": "储值功能还没有开放",
+          "en": "Stored value is not available yet.",
+          "ar": "خدمة الرصيد المخزن غير متاحة بعد."
+        },
+        {
+          "key": "err.stored_value.lot_used",
+          "zh-CN": "这笔充值已经用过或正在付款，不能撤销",
+          "en": "This top-up has been used or is being used, so it cannot be reversed.",
+          "ar": "استُخدم هذا الشحن أو قيد الاستخدام، ولا يمكن عكسه."
+        },
+        {
+          "key": "err.stored_value.order_unavailable",
+          "zh-CN": "这张订单现在不能用储值付款",
+          "en": "This order cannot be paid with stored value right now.",
+          "ar": "لا يمكن دفع هذا الطلب بالرصيد حالياً."
+        },
+        {
+          "key": "err.stored_value.partial_refund",
+          "zh-CN": "储值付的部分只能整笔退，请调整退款金额",
+          "en": "The stored-value part can only be refunded in full. Adjust the refund amount.",
+          "ar": "لا يمكن رد الجزء المدفوع بالرصيد إلا كاملاً. عدّل مبلغ الاسترداد."
+        },
+        {
+          "key": "err.stored_value.payment_amount_changed",
+          "zh-CN": "付款金额已变化，请重新确认",
+          "en": "The payment amount has changed. Review it and confirm again.",
+          "ar": "تغير مبلغ الدفع. راجعه ثم أكّد من جديد."
+        },
+        {
+          "key": "err.stored_value.payment_expired",
+          "zh-CN": "这笔付款已失效，请店员重新发起",
+          "en": "This payment is no longer valid. Ask the staff to start it again.",
+          "ar": "لم تعد هذه الدفعة صالحة. اطلب من الموظف بدءها من جديد."
+        },
+        {
+          "key": "err.stored_value.plan_unavailable",
+          "zh-CN": "这个储值方案已停用，请换一个",
+          "en": "This stored-value plan is disabled. Choose another one.",
+          "ar": "خطة الرصيد هذه متوقفة. اختر خطة أخرى."
+        },
+        {
+          "key": "err.stored_value.recharge_state",
+          "zh-CN": "充值单状态已变化，请刷新后再操作",
+          "en": "The top-up status has changed. Refresh and try again.",
+          "ar": "تغيرت حالة عملية الشحن. حدّث الصفحة ثم حاول مجدداً."
+        },
+        {
+          "key": "err.stored_value.record_locked",
+          "zh-CN": "这是储值充值的收款，请到充值单处理",
+          "en": "This receipt belongs to a stored-value top-up. Handle it from the top-up record.",
+          "ar": "هذا الإيصال تابع لعملية شحن رصيد. عالجه من سجل الشحن."
+        },
+        {
+          "key": "err.stored_value.whole_unit_required",
+          "zh-CN": "金额要是整数元",
+          "en": "The amount must be a whole number.",
+          "ar": "يجب أن يكون المبلغ عدداً صحيحاً."
         },
         {
           "key": "err.token_expired",
@@ -36117,6 +36399,12 @@
           "ar": "Universal EC"
         },
         {
+          "key": "member.tag.from_activity",
+          "zh-CN": "来自「{0}」",
+          "en": "From “{0}”",
+          "ar": "من «{0}»"
+        },
+        {
           "key": "msg.refund_fail.deposit_short",
           "zh-CN": "商家在支付渠道的退款准备金不足，请联系平台",
           "en": "The merchant refund reserve at the payment provider is insufficient; please contact the platform",
@@ -36264,6 +36552,13 @@
     },
     {
       "table": "cmt_period",
+      "class": "PmtPeriod",
+      "zh": "社区集单的一期：一个集单活动在一个截单日的全部订单（ADR-024）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "cmt_period",
       "class": "CmtPeriod",
       "zh": "团购周期：截单时间、提货日 表 cmt_period（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
@@ -36347,11 +36642,25 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
+      "table": "ent_template",
+      "class": "SvPlan",
+      "zh": "储值方案：ent_template 里 kind=STORED_VALUE 的行，只属于一家门店。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
       "table": "ent_usage",
       "class": "EntUsage",
-      "zh": "使用记录：用了哪张券、抵了多少。",
+      "zh": "使用记录：用了哪张券、哪个活动，减了多少。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "ent_usage",
+      "class": "SvUsage",
+      "zh": "储值付款的使用记录（ent_usage）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
     },
     {
       "table": "ent_use_intent",
@@ -36359,6 +36668,13 @@
       "zh": "一次用券：先占住，订单成了再算用掉，没成就放开（会员营销库）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "ent_use_intent",
+      "class": "SvUseIntent",
+      "zh": "一笔储值付款的意图：ent_use_intent 里 source_type=STORED_VALUE_PAY 的行。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
     },
     {
       "table": "file_export",
@@ -36585,9 +36901,23 @@
       "package": "ai.neargo.shop.product.favorite.entity"
     },
     {
+      "table": "mbr_favorite",
+      "class": "UsrStoreFavorite",
+      "zh": "收藏的店（C-ST-07）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.user.entity"
+    },
+    {
       "table": "mbr_guest_registration",
       "class": "MbrGuestRegistration",
       "zh": "Only the member owner persists guest credentials; encrypted fields never form a public customer fact.",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.member.entity"
+    },
+    {
+      "table": "mbr_level_rule",
+      "class": "MbrLevelRule",
+      "zh": "商家定的会员等级规则，一版一行，发布后不改。",
       "module": "shop-core",
       "package": "ai.neargo.shop.member.entity"
     },
@@ -36862,21 +37192,21 @@
       "class": "MktAttribution",
       "zh": "归因关系（当前）。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.attribution.entity"
+      "package": "ai.neargo.shop.promotion.entity"
     },
     {
       "table": "mkt_attribution_log",
       "class": "MktAttributionLog",
       "zh": "归因判定留痕（append-only）。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.attribution.entity"
+      "package": "ai.neargo.shop.promotion.entity"
     },
     {
       "table": "mkt_attribution_rule",
       "class": "MktAttributionRule",
       "zh": "归因规则（P-9.1，单行配置，V121）。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.attribution.entity"
+      "package": "ai.neargo.shop.promotion.entity"
     },
     {
       "table": "mkt_campaign",
@@ -36886,67 +37216,11 @@
       "package": "ai.neargo.shop.marketing.campaign.entity"
     },
     {
-      "table": "mkt_content_slot",
-      "class": "MktContentSlot",
-      "zh": "内容位：运营配的首页楼层 / 轮播 / 频道。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.slot.entity"
-    },
-    {
-      "table": "mkt_coupon",
-      "class": "MktCoupon",
-      "zh": "券模板。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.coupon.entity"
-    },
-    {
-      "table": "mkt_coupon_issue",
-      "class": "MktCouponIssue",
-      "zh": "券的**主动发放**记录（P-7.1.2）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.coupon.entity"
-    },
-    {
-      "table": "mkt_quote",
-      "class": "MktQuote",
-      "zh": "商家报价。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
-    },
-    {
-      "table": "mkt_quote_revision",
-      "class": "MktQuoteRevision",
-      "zh": "改价留痕。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
-    },
-    {
-      "table": "mkt_request",
-      "class": "MktRequest",
-      "zh": "邻里求团需求单（C-8.2）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
-    },
-    {
-      "table": "mkt_request_interest",
-      "class": "MktRequestInterest",
-      "zh": "求团 +1。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
-    },
-    {
       "table": "mkt_store_visit",
       "class": "MktStoreVisit",
       "zh": "门店访问埋点（append-only）：扫码落地那一刻记一行，不要求登录。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.visit.entity"
-    },
-    {
-      "table": "mkt_user_coupon",
-      "class": "MktUserCoupon",
-      "zh": "用户券。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.coupon.entity"
+      "package": "ai.neargo.shop.promotion.entity"
     },
     {
       "table": "msg_faq",
@@ -36987,13 +37261,6 @@
       "table": "notify_scene_channel",
       "class": "MsgSceneChannel",
       "zh": "场景 × 通道 触达配置（设计：多渠道推送与运营端触达配置 · 需求 1）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.message.entity"
-    },
-    {
-      "table": "notify_stored_value_task",
-      "class": "StoredValueNotifyTask",
-      "zh": "Single committed consumption notification; SENDING is never automatically replayed.",
       "module": "shop-core",
       "package": "ai.neargo.shop.message.entity"
     },
@@ -37059,13 +37326,6 @@
       "zh": "营业日：订单归属哪一天（跨零点营业按门店的切日时间算） 表 ord_business_day（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_card_sale_snapshot",
-      "class": "OrdCardSaleSnapshot",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entitlement.entity"
     },
     {
       "table": "ord_cart",
@@ -37278,13 +37538,6 @@
       "package": "ai.neargo.shop.store.entity"
     },
     {
-      "table": "ord_legacy_coupon_checkout",
-      "class": "OrdLegacyCouponCheckout",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entitlement.entity"
-    },
-    {
       "table": "ord_manual_price_adjustment",
       "class": "OrdManualPriceAdjustment",
       "zh": "Versioned source-bound staff intent and real policy/owner review; no fund consumption occurs here.",
@@ -37311,20 +37564,6 @@
       "zh": "离线草稿单：断网时在设备上签名暂存的订单，联网后转正 表 ord_offline_draft（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_offline_record",
-      "class": "OrdOfflineRecord",
-      "zh": "商家自报的一笔 App 外收款（TDD-商户App外部记账）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_offline_record_event",
-      "class": "OrdOfflineRecordEvent",
-      "zh": "App 外收款记录的一步留痕：CREATE / CORRECT / VOID / REFUND，带前后值、原因与操作人。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
     },
     {
       "table": "ord_pay_group",
@@ -37467,13 +37706,6 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
-      "table": "ord_store_collection",
-      "class": "OrdStoreCollection",
-      "zh": "挂在门店零售单上的收款码 / 付款链接收款（V695，TDD-统一订单与开票资料 AC7 / AC16）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
       "table": "ord_store_order",
       "class": "OrdSubOrder",
       "zh": "子订单：**商家视角**——一个 entityNo、一次分账、一条履约链、一条售后链。",
@@ -37558,58 +37790,9 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
-      "table": "pmt_apply",
-      "class": "PmtApply",
-      "zh": "优惠发生记录：一单命中了什么、一张券被用了第几次。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_benefit_intent",
-      "class": "PmtBenefitIntent",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_command_dedup",
-      "class": "PmtCommandDedup",
-      "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_coupon",
-      "class": "PmtCoupon",
-      "zh": "券模板 = 权益 × 门槛 × 范围 × 有效期 × 发放 × 核销 × 次数。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_coupon_issue",
-      "class": "PmtCouponIssue",
-      "zh": "一批发放：发给谁、发了多少、跳过多少、谁发的。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_coupon_scope",
-      "class": "PmtCouponScope",
-      "zh": "券的适用范围（规则）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_coupon_version",
-      "class": "PmtCouponVersion",
-      "zh": "商家券每次发布的不可变定义，适用对象按同一版本保存在 pmt_activity_scope。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_effect_projection",
-      "class": "PmtEffectProjection",
-      "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
+      "table": "pmt_auto_coupon_rule",
+      "class": "PmtAutoCouponRule",
+      "zh": "自动发券规则（会员营销库）：每个主体每种最多一条。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -37621,25 +37804,18 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
-      "table": "pmt_enrollment_goods",
-      "class": "PmtEnrollmentGoods",
-      "zh": "报名的商品。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
       "table": "pmt_group",
       "class": "MktGroupBuy",
       "zh": "商家团（C-8.1）。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
+      "package": "ai.neargo.shop.promotion.entity"
     },
     {
       "table": "pmt_group_member",
       "class": "MktGroupMember",
       "zh": "参团成员。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
+      "package": "ai.neargo.shop.promotion.entity"
     },
     {
       "table": "pmt_invite",
@@ -37649,44 +37825,9 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
-      "table": "pmt_migration_decision",
-      "class": "PmtMigrationDecision",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.migration"
-    },
-    {
-      "table": "pmt_migration_return",
-      "class": "PmtMigrationReturn",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "pmt_migration_source",
-      "class": "PmtMigrationSource",
-      "zh": "Immutable source binding; LegacyCouponSourceCommitMapper is its sole writer.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.migration"
-    },
-    {
-      "table": "pmt_pay_coupon_projection",
-      "class": "PmtPayCouponProjection",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.migration"
-    },
-    {
-      "table": "pmt_period",
-      "class": "PmtPeriod",
-      "zh": "社区集单的一期：一个集单活动在一个截单日的全部订单（ADR-024）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_preset_template",
-      "class": "PmtPresetTemplate",
-      "zh": "A recommendation is configuration; its existence never enables an execution capability.",
+      "table": "pmt_platform_subsidy",
+      "class": "PmtPlatformSubsidy",
+      "zh": "平台补贴明细：平台在一单里出了多少，要随结算单补给商家（会员营销库，TDD-平台补贴随结算单补给商家）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -37705,30 +37846,9 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
-      "table": "pmt_recharge_intent",
-      "class": "PmtRechargeIntent",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_recharge_tier",
-      "class": "PmtRechargeTier",
-      "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
       "table": "pmt_reservation",
       "class": "PmtActivityReservation",
       "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_user_coupon",
-      "class": "PmtUserCoupon",
-      "zh": "发到某个人手上的那一张。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -37910,16 +38030,16 @@
     {
       "table": "prd_topic",
       "class": "PrdTopic",
-      "zh": "主题分类（陈列）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.topic.entity"
+      "zh": "专题与运营位：主题专题、榜单、首页楼层、轮播、频道 表 prd_topic（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_topic_goods",
       "class": "PrdTopicGoods",
-      "zh": "主题 × 商品，多对多。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.topic.entity"
+      "zh": "专题下的商品：有序，按商品或按规格挑选 表 prd_topic_goods（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prn_agent",
@@ -37993,10 +38113,38 @@
     },
     {
       "table": "rfq_quote",
+      "class": "MktQuote",
+      "zh": "商家报价。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.rfq.entity"
+    },
+    {
+      "table": "rfq_quote",
       "class": "RfqQuote",
       "zh": "报价回复：商家对求购给出的价格 表 rfq_quote（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rfq_quote_revision",
+      "class": "MktQuoteRevision",
+      "zh": "改价留痕。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.rfq.entity"
+    },
+    {
+      "table": "rfq_quote_revision",
+      "class": "RfqQuoteRevision",
+      "zh": "报价修订：每次改价留一行，C 端公示涨价 表 rfq_quote_revision（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rfq_request",
+      "class": "MktRequest",
+      "zh": "邻里求团需求单（C-8.2）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.rfq.entity"
     },
     {
       "table": "rfq_request",
@@ -38004,6 +38152,13 @@
       "zh": "求购：买家发布想买什么 表 rfq_request（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rfq_request_interest",
+      "class": "MktRequestInterest",
+      "zh": "求团 +1。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.rfq.entity"
     },
     {
       "table": "rfq_request_interest",
@@ -38116,6 +38271,48 @@
       "zh": "sec_secret_blob（db/secret V1 · TDD-支付服务-W5密钥模块）：密文存储：密钥私密材料与各域敏感字段的信封加密密文。",
       "module": "secret",
       "package": "ai.neargo.secret.store.entity"
+    },
+    {
+      "table": "sv_account",
+      "class": "SvAccount",
+      "zh": "储值账户：一个人在一家店一个币种一行。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_entry",
+      "class": "SvEntry",
+      "zh": "储值凭证明细：一张凭证动了哪几批、各多少。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_hold_allocation",
+      "class": "SvHoldAllocation",
+      "zh": "储值冻结明细：一笔付款在每一批里冻结多少。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_lot",
+      "class": "SvLot",
+      "zh": "储值批次：每次充值到账一批，扣款从旧到新逐批用。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_recharge",
+      "class": "SvRecharge",
+      "zh": "储值充值单。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_voucher",
+      "class": "SvVoucher",
+      "zh": "储值凭证：账户余额每变一次一张，也是店员和顾客看的流水。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
     },
     {
       "table": "sys_app_version",
@@ -38317,13 +38514,6 @@
       "table": "usr_person_merge_log",
       "class": "UsrPersonMergeLog",
       "zh": "人档合并留痕。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.user.entity"
-    },
-    {
-      "table": "usr_store_favorite",
-      "class": "UsrStoreFavorite",
-      "zh": "收藏的店（C-ST-07）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.user.entity"
     },
@@ -39062,7 +39252,49 @@
         "host": "BizKey",
         "name": "OFFLINE_RECORD",
         "value": "OFR",
-        "zh": "App 外收款记录（ord_offline_record）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到",
+        "zh": "App 外收款记录（ord_payment 的线下记账行）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "DELIVERY_TASK",
+        "value": "DLT",
+        "zh": "商家自送的配送任务（ord_fulfillment.fulfillment_no，TDD-自送配送任务指派）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "CASH_SHIFT",
+        "value": "CSH",
+        "zh": "收银班次（ord_cash_shift.shift_no，TDD-班次钱箱日结上服务端）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "CASH_ENTRY",
+        "value": "CSE",
+        "zh": "钱箱流水（ord_cash_entry.entry_no）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "CASH_COUNT",
+        "value": "CSC",
+        "zh": "现金清点单（ord_cash_count.count_no）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "DAY_CLOSE",
+        "value": "DCL",
+        "zh": "日结单（ord_day_close.close_no）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "BUSINESS_DAY",
+        "value": "BDY",
+        "zh": "营业日（ord_business_day.day_no）",
         "module": "shop-base"
       },
       {
@@ -39111,28 +39343,42 @@
         "host": "BizKey",
         "name": "STORED_VALUE_PLAN",
         "value": "SVP",
-        "zh": "",
+        "zh": "储值方案（ent_template，kind=STORED_VALUE）",
         "module": "shop-base"
       },
       {
         "host": "BizKey",
-        "name": "STORED_VALUE_PLAN_VERSION",
-        "value": "SVNV",
-        "zh": "",
+        "name": "STORED_VALUE_ACCOUNT",
+        "value": "SVN",
+        "zh": "储值账户（sv_account）",
         "module": "shop-base"
       },
       {
         "host": "BizKey",
-        "name": "STORED_VALUE_RELEASE_LINK",
-        "value": "SVLK",
-        "zh": "",
+        "name": "STORED_VALUE_LOT",
+        "value": "SVL",
+        "zh": "储值批次（sv_lot）",
         "module": "shop-base"
       },
       {
         "host": "BizKey",
-        "name": "STORED_VALUE_ACTIVITY_APPROVAL",
-        "value": "SVAP",
-        "zh": "",
+        "name": "STORED_VALUE_RECHARGE",
+        "value": "SVR",
+        "zh": "储值充值单（sv_recharge）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "STORED_VALUE_VOUCHER",
+        "value": "SVV",
+        "zh": "储值凭证（sv_voucher）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "STORED_VALUE_PAYMENT",
+        "value": "SVT",
+        "zh": "储值付款号，也是收款尝试号（ord_terminal_payment.attempt_no）",
         "module": "shop-base"
       },
       {
@@ -39144,93 +39390,9 @@
       },
       {
         "host": "BizKey",
-        "name": "STORED_VALUE_ISSUE_POLICY",
-        "value": "SVIP",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_POLICY_VERSION",
-        "value": "SVPV",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_ISSUER",
-        "value": "SVI",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_ISSUER_VERSION",
-        "value": "SIV",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_ISSUER_ACCESS",
-        "value": "SIA",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_MIGRATION",
-        "value": "SVM",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_QUOTA",
-        "value": "SVQ",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_QUOTA_RESERVATION",
-        "value": "SVQR",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_HOLD_ALLOCATION",
-        "value": "SVHA",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_CLEARING",
-        "value": "SVCL",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_RELEASE",
-        "value": "SVRL",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_RELEASE_TIER",
-        "value": "SVRT",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "SCOPE_MEMBER",
         "value": "MSM",
-        "zh": "",
+        "zh": "品牌、门店范围会员的旧号，不再发（新号用 MEMBER）。",
         "module": "shop-base"
       },
       {
@@ -39244,7 +39406,7 @@
         "host": "BizKey",
         "name": "MEMBER_SCOPE_LINK",
         "value": "MSL",
-        "zh": "",
+        "zh": "旧对照表的号，不再发",
         "module": "shop-base"
       },
       {
@@ -39272,7 +39434,7 @@
         "host": "BizKey",
         "name": "PROMO_COUPON",
         "value": "PC",
-        "zh": "券模板（新模型 pmt_coupon）。",
+        "zh": "券模板",
         "module": "shop-base"
       },
       {
@@ -39319,6 +39481,13 @@
       },
       {
         "host": "BizKey",
+        "name": "PROMO_EXPIRY_BATCH",
+        "value": "EXB",
+        "zh": "券到期提醒的一批",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
         "name": "PROMO_USAGE",
         "value": "EUG",
         "zh": "使用记录（ent_usage）",
@@ -39326,9 +39495,9 @@
       },
       {
         "host": "BizKey",
-        "name": "PROMO_APPLY",
-        "value": "PA",
-        "zh": "优惠发生记录：一单命中了什么、一张券被用了第几次",
+        "name": "PROMO_RESERVATION",
+        "value": "ERS",
+        "zh": "活动名额的一次占用（pmt_reservation）",
         "module": "shop-base"
       },
       {
@@ -39342,7 +39511,7 @@
         "host": "BizKey",
         "name": "PROMO_PERIOD",
         "value": "PD",
-        "zh": "集单的一期（pmt_period）",
+        "zh": "集单的一期（cmt_period）",
         "module": "shop-base"
       },
       {
@@ -39350,6 +39519,20 @@
         "name": "PROMO_ENROLLMENT",
         "value": "PE",
         "zh": "平台活动报名单（pmt_enrollment）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "PROMO_SUBSIDY",
+        "value": "PSB",
+        "zh": "平台补贴明细（pmt_platform_subsidy），也是送支付服务的幂等键",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "PROMO_AUTO_COUPON",
+        "value": "PAC",
+        "zh": "自动发券规则（pmt_auto_coupon_rule）",
         "module": "shop-base"
       },
       {
@@ -39399,13 +39582,6 @@
         "name": "ENTITLEMENT_DECISION",
         "value": "ED",
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "CARD_SALE_SNAPSHOT",
-        "value": "CSS",
-        "zh": "One immutable entitlement unit issued by a paid card order.",
         "module": "shop-base"
       },
       {
@@ -40305,6 +40481,13 @@
         "module": "shop-base"
       },
       {
+        "host": "Acquisition",
+        "name": "CUSTOMER",
+        "value": "CUSTOMER",
+        "zh": "老顾客转发",
+        "module": "shop-base"
+      },
+      {
         "host": "AudienceRef",
         "name": "ACTIVITY",
         "value": "ACTIVITY",
@@ -40386,6 +40569,13 @@
         "name": "NON_MEMBER",
         "value": "NON_MEMBER",
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "AudienceItem",
+        "name": "MEMBER",
+        "value": "MEMBER",
+        "zh": "单个会员，value 是会员号。",
         "module": "shop-base"
       },
       {
@@ -40585,6 +40775,13 @@
         "module": "shop-base"
       },
       {
+        "host": "PaymentMethods",
+        "name": "STORED_VALUE",
+        "value": "STORED_VALUE",
+        "zh": "用本店储值余额付。",
+        "module": "shop-base"
+      },
+      {
         "host": "Reverse",
         "name": "KIND_POI",
         "value": "POI",
@@ -40651,6 +40848,48 @@
         "host": "Payment",
         "name": "NOT_FOUND",
         "value": "NOT_FOUND",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Benefit",
+        "name": "AUTO",
+        "value": "AUTO",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Benefit",
+        "name": "EXPLICIT",
+        "value": "EXPLICIT",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Benefit",
+        "name": "NONE",
+        "value": "NONE",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Discount",
+        "name": "ACTIVITY",
+        "value": "ACTIVITY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Discount",
+        "name": "COUPON",
+        "value": "COUPON",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Discount",
+        "name": "MANUAL",
+        "value": "MANUAL",
         "zh": "",
         "module": "shop-base"
       },
@@ -41376,76 +41615,6 @@
         "module": "shop-core"
       },
       {
-        "host": "MktAttribution",
-        "name": "STORE_CODE",
-        "value": "STORE_CODE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktAttribution",
-        "name": "INVITER",
-        "value": "INVITER",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktAttribution",
-        "name": "CHANNEL",
-        "value": "CHANNEL",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktAttributionLog",
-        "name": "CREATED",
-        "value": "CREATED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktAttributionLog",
-        "name": "REPLACED",
-        "value": "REPLACED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktAttributionLog",
-        "name": "KEPT",
-        "value": "KEPT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktAttributionRule",
-        "name": "MAIN",
-        "value": "MAIN",
-        "zh": "一期恒 MAIN。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktAttributionRule",
-        "name": "KEEP_FIRST",
-        "value": "KEEP_FIRST",
-        "zh": "已有归属时保留先来的",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktAttributionRule",
-        "name": "OVERWRITE",
-        "value": "OVERWRITE",
-        "zh": "覆盖（后端既有行为，被 M6aStoreAttributionFlowTest 钉住）",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktAttributionRule",
-        "name": "ASK_USER",
-        "value": "ASK_USER",
-        "zh": "问用户 —— 一期不实现，存得下但引擎按 OVERWRITE 处理，见 AttributionServiceImpl",
-        "module": "shop-core"
-      },
-      {
         "host": "MktCampaign",
         "name": "COUPON",
         "value": "COUPON",
@@ -41502,230 +41671,6 @@
         "module": "shop-core"
       },
       {
-        "host": "Unusable",
-        "name": "BELOW_THRESHOLD",
-        "value": "BELOW_THRESHOLD",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "Unusable",
-        "name": "EXPIRED",
-        "value": "EXPIRED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "Unusable",
-        "name": "NOT_STARTED",
-        "value": "NOT_STARTED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "可领可用。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "PAUSED",
-        "value": "PAUSED",
-        "zh": "平台暂停（P-7.1）。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "ENDED",
-        "value": "ENDED",
-        "zh": "已结束，不可恢复。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "FULL_CUT",
-        "value": "FULL_CUT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "DISCOUNT",
-        "value": "DISCOUNT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "BY_PLATFORM",
-        "value": "PLATFORM",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "BY_MERCHANT",
-        "value": "MERCHANT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCouponIssue",
-        "name": "ALL",
-        "value": "ALL",
-        "zh": "发给所有人",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCouponIssue",
-        "name": "NEW_USER",
-        "value": "NEW_USER",
-        "zh": "发给新客",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCouponIssue",
-        "name": "COMMUNITY",
-        "value": "COMMUNITY",
-        "zh": "发给某个社区",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCouponIssue",
-        "name": "SINGLE_USER",
-        "value": "SINGLE_USER",
-        "zh": "发给某一个人 —— 客服补偿券走的就是这条",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktUserCoupon",
-        "name": "UNUSED",
-        "value": "UNUSED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktUserCoupon",
-        "name": "USED",
-        "value": "USED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktUserCoupon",
-        "name": "EXPIRED",
-        "value": "EXPIRED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktGroupBuy",
-        "name": "PENDING",
-        "value": "PENDING",
-        "zh": "等平台审核，C 端不可见、不可参团。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktGroupBuy",
-        "name": "OPEN",
-        "value": "OPEN",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktGroupBuy",
-        "name": "FORMED",
-        "value": "FORMED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktGroupBuy",
-        "name": "FAILED",
-        "value": "FAILED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktQuote",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "报价有效。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktQuote",
-        "name": "WITHDRAWN",
-        "value": "WITHDRAWN",
-        "zh": "商家自行撤回。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktQuote",
-        "name": "BREACH",
-        "value": "BREACH",
-        "zh": "平台判定毁约（P-8.2.5）。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "COLLECTING",
-        "value": "COLLECTING",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "QUOTED",
-        "value": "QUOTED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "LOCKED",
-        "value": "LOCKED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "CONFIRMED",
-        "value": "CONFIRMED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktRequest",
-        "name": "CLOSED",
-        "value": "CLOSED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktContentSlot",
-        "name": "HOME_FLOOR",
-        "value": "HOME_FLOOR",
-        "zh": "首页楼层：一组有序商品。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktContentSlot",
-        "name": "BANNER",
-        "value": "BANNER",
-        "zh": "轮播图。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktContentSlot",
-        "name": "CHANNEL",
-        "value": "CHANNEL",
-        "zh": "频道入口。",
-        "module": "shop-core"
-      },
-      {
         "host": "MemberQuery",
         "name": "REACH_ORDERED",
         "value": "ORDERED",
@@ -41744,6 +41689,27 @@
         "name": "REACH_NOT_OPENED",
         "value": "NOT_OPENED",
         "zh": "某次触达里：没来的（没点进店）",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrLevelRule",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrLevelRule",
+        "name": "DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrLevelRule",
+        "name": "DOWNGRADE_PERIODIC",
+        "value": "PERIODIC",
+        "zh": "单数、消费退下来就跟着降级",
         "module": "shop-core"
       },
       {
@@ -41838,6 +41804,27 @@
         "module": "shop-core"
       },
       {
+        "host": "MbrMemberSource",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "部分退款 / 整单退完。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrMemberSource",
+        "name": "ORDER_VOID",
+        "value": "ORDER_VOID",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrMemberTag",
+        "name": "BY_SYSTEM",
+        "value": "SYSTEM",
+        "zh": "按沉睡天数自动打上的，taggedBy 记它。",
+        "module": "shop-core"
+      },
+      {
         "host": "MbrReachLog",
         "name": "SCENE_NOTICE",
         "value": "NOTICE",
@@ -41905,6 +41892,13 @@
         "name": "MERGED",
         "value": "MERGED",
         "zh": "已并入别的标签。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MemberRows",
+        "name": "ENTITY",
+        "value": "ENTITY",
+        "zh": "主体范围的存储编码，等于 ScopeCodes.encode(ScopeType.ENTITY)。",
         "module": "shop-core"
       },
       {
@@ -42860,6 +42854,20 @@
         "module": "shop-core"
       },
       {
+        "host": "CategoryStates",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "启用",
+        "module": "shop-core"
+      },
+      {
+        "host": "CategoryStates",
+        "name": "ARCHIVED",
+        "value": "ARCHIVED",
+        "zh": "已归档（运营停用）",
+        "module": "shop-core"
+      },
+      {
         "host": "CategoryTemplates",
         "name": "TEMPLATE_STANDARD",
         "value": "STANDARD",
@@ -42996,7 +43004,7 @@
         "host": "GoodsKinds",
         "name": "DRAFT",
         "value": "DRAFT",
-        "zh": "审核状态：草稿（不进待审队列，上不了架）/ 待审 / 已过审",
+        "zh": "审核状态：草稿（不进待审队列，上不了架）/ 待审 / 已过审 / 已驳回",
         "module": "shop-core"
       },
       {
@@ -43011,6 +43019,55 @@
         "name": "APPROVED",
         "value": "APPROVED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "REJECTED",
+        "value": "REJECTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "ON_SALE",
+        "value": "ON_SALE",
+        "zh": "在售",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "OFF_SALE",
+        "value": "OFF_SALE",
+        "zh": "已下架",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "待审",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "REJECTED",
+        "value": "REJECTED",
+        "zh": "已驳回",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "DRAFT",
+        "value": "DRAFT",
+        "zh": "草稿",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsViewStatuses",
+        "name": "OUT_OF_STOCK",
+        "value": "OUT_OF_STOCK",
+        "zh": "只作筛选入参：缺货，所有 SKU 的默认可售量都为 0 的商品",
         "module": "shop-core"
       },
       {
@@ -43154,6 +43211,48 @@
         "module": "shop-core"
       },
       {
+        "host": "SkuBarcodes",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "状态 status：在用 / 停用",
+        "module": "shop-core"
+      },
+      {
+        "host": "SkuBarcodes",
+        "name": "DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SkuBarcodes",
+        "name": "UNIT",
+        "value": "UNIT",
+        "zh": "包装层级 pack_level：单品码 / 中包码 / 箱码。",
+        "module": "shop-core"
+      },
+      {
+        "host": "SkuBarcodes",
+        "name": "INNER",
+        "value": "INNER",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SkuBarcodes",
+        "name": "CASE",
+        "value": "CASE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SkuBarcodes",
+        "name": "SOURCE_MANUAL",
+        "value": "MANUAL",
+        "zh": "来源 source：商家录入",
+        "module": "shop-core"
+      },
+      {
         "host": "SpecDimRules",
         "name": "PLATFORM",
         "value": "PLATFORM",
@@ -43266,6 +43365,20 @@
         "module": "shop-core"
       },
       {
+        "host": "StandardGoodsStates",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "可引用",
+        "module": "shop-core"
+      },
+      {
+        "host": "StandardGoodsStates",
+        "name": "ARCHIVED",
+        "value": "ARCHIVED",
+        "zh": "已归档",
+        "module": "shop-core"
+      },
+      {
         "host": "StockLockStates",
         "name": "LOCKED",
         "value": "LOCKED",
@@ -43291,6 +43404,55 @@
         "name": "ALLOCATED",
         "value": "ALLOCATED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoreCatalogStages",
+        "name": "PUBLISHED",
+        "value": "PUBLISHED",
+        "zh": "已发布",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "TOPIC",
+        "value": "TOPIC",
+        "zh": "主题专题",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "HOME_FLOOR",
+        "value": "HOME_FLOOR",
+        "zh": "首页楼层：一组有序商品。",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "BANNER",
+        "value": "BANNER",
+        "zh": "轮播图。",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "CHANNEL",
+        "value": "CHANNEL",
+        "zh": "频道入口。",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "TopicTypes",
+        "name": "ARCHIVED",
+        "value": "ARCHIVED",
+        "zh": "归档不删：C 端历史链接还指着它",
         "module": "shop-core"
       },
       {
@@ -43336,16 +43498,16 @@
         "module": "shop-core"
       },
       {
-        "host": "PrdTopic",
-        "name": "TYPE_TOPIC",
-        "value": "TOPIC",
-        "zh": "主题专题。",
+        "host": "EntGrant",
+        "name": "ISSUE",
+        "value": "ISSUE",
+        "zh": "",
         "module": "shop-core"
       },
       {
         "host": "EntGrant",
-        "name": "ISSUE",
-        "value": "ISSUE",
+        "name": "PAID_CARD",
+        "value": "PAID_CARD",
         "zh": "",
         "module": "shop-core"
       },
@@ -43368,6 +43530,13 @@
         "name": "ACTIVITY",
         "value": "ACTIVITY",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "ORDER",
+        "value": "ORDER",
+        "zh": "卖出去的卡：来源是订单",
         "module": "shop-core"
       },
       {
@@ -43462,6 +43631,13 @@
         "module": "shop-core"
       },
       {
+        "host": "EntLedger",
+        "name": "REVOKE",
+        "value": "REVOKE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "EntTemplate",
         "name": "ACTIVE",
         "value": "ACTIVE",
@@ -43490,6 +43666,34 @@
         "module": "shop-core"
       },
       {
+        "host": "EntTemplate",
+        "name": "PAID_CARD",
+        "value": "PAID_CARD",
+        "zh": "次卡：当商品卖，付清后发给买家",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "SERVICE_UNITS",
+        "value": "SERVICE_UNITS",
+        "zh": "次卡的权益：服务次数",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "PAID_ORDER",
+        "value": "PAID_ORDER",
+        "zh": "次卡的发放方式：付费购买",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "STORED_VALUE",
+        "value": "STORED_VALUE",
+        "zh": "储值卡：储值活动的一个充值档位",
+        "module": "shop-core"
+      },
+      {
         "host": "EntUsage",
         "name": "USE",
         "value": "USE",
@@ -43507,6 +43711,13 @@
         "host": "EntUsage",
         "name": "ENTITLEMENT",
         "value": "ENTITLEMENT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "ACTIVITY",
+        "value": "ACTIVITY",
         "zh": "",
         "module": "shop-core"
       },
@@ -43532,6 +43743,20 @@
         "module": "shop-core"
       },
       {
+        "host": "EntUsage",
+        "name": "POS_ORDER",
+        "value": "POS_ORDER",
+        "zh": "使用方式：柜台建单时用的活动",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "QUOTA_OVERRUN",
+        "value": "QUOTA_OVERRUN",
+        "zh": "使用方式：限量或预算已满仍成交（并发下必然有的一点重叠）。",
+        "module": "shop-core"
+      },
+      {
         "host": "EntUseIntent",
         "name": "USE",
         "value": "USE",
@@ -43543,6 +43768,13 @@
         "name": "ORDER",
         "value": "ORDER",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUseIntent",
+        "name": "EXCHANGE",
+        "value": "EXCHANGE",
+        "zh": "店员当面核销，没有业务单",
         "module": "shop-core"
       },
       {
@@ -43563,6 +43795,104 @@
         "host": "EntUseIntent",
         "name": "RELEASED",
         "value": "RELEASED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttribution",
+        "name": "STORE_CODE",
+        "value": "STORE_CODE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttribution",
+        "name": "INVITER",
+        "value": "INVITER",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttribution",
+        "name": "CHANNEL",
+        "value": "CHANNEL",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttributionLog",
+        "name": "CREATED",
+        "value": "CREATED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttributionLog",
+        "name": "REPLACED",
+        "value": "REPLACED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttributionLog",
+        "name": "KEPT",
+        "value": "KEPT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttributionRule",
+        "name": "MAIN",
+        "value": "MAIN",
+        "zh": "一期恒 MAIN。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttributionRule",
+        "name": "KEEP_FIRST",
+        "value": "KEEP_FIRST",
+        "zh": "已有归属时保留先来的",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttributionRule",
+        "name": "OVERWRITE",
+        "value": "OVERWRITE",
+        "zh": "覆盖（后端既有行为，被 M6aStoreAttributionFlowTest 钉住）",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktAttributionRule",
+        "name": "ASK_USER",
+        "value": "ASK_USER",
+        "zh": "问用户 —— 一期不实现，存得下但引擎按 OVERWRITE 处理，见 AttributionServiceImpl",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktGroupBuy",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "等平台审核，C 端不可见、不可参团。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktGroupBuy",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktGroupBuy",
+        "name": "FORMED",
+        "value": "FORMED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktGroupBuy",
+        "name": "FAILED",
+        "value": "FAILED",
         "zh": "",
         "module": "shop-core"
       },
@@ -43819,6 +44149,34 @@
         "module": "shop-core"
       },
       {
+        "host": "PmtActivityReservation",
+        "name": "ENT_SALE",
+        "value": "ENT_SALE",
+        "zh": "次卡售卖：建单占名额，付清后转为发放，没付款就取消的释放",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtActivityReservation",
+        "name": "RESERVED",
+        "value": "RESERVED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtActivityReservation",
+        "name": "MOVED",
+        "value": "MOVED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtActivityReservation",
+        "name": "RELEASED",
+        "value": "RELEASED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "PmtActivityRule",
         "name": "CONDITION",
         "value": "CONDITION",
@@ -43872,34 +44230,6 @@
         "name": "BEN_POINTS",
         "value": "POINTS",
         "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtApply",
-        "name": "COUPON",
-        "value": "COUPON",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtApply",
-        "name": "ACTIVITY",
-        "value": "ACTIVITY",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtApply",
-        "name": "POINTS",
-        "value": "POINTS",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtApply",
-        "name": "QUOTA_OVERRUN",
-        "value": "QUOTA_OVERRUN",
-        "zh": "redeem_mode 的一个取值：活动限量 / 预算已满仍命中的那一单（并发下必然有的一点重叠）。",
         "module": "shop-core"
       },
       {
@@ -44074,14 +44404,14 @@
         "host": "PmtInvite",
         "name": "INVITED",
         "value": "INVITED",
-        "zh": "已邀请：落了行，奖励还没发出（发奖失败时看 rewardError）",
+        "zh": "已邀请：好友已登记，还没有付清的单",
         "module": "shop-core"
       },
       {
         "host": "PmtInvite",
         "name": "QUALIFIED",
         "value": "QUALIFIED",
-        "zh": "已达成：被邀请人有了首单（预留。",
+        "zh": "已达成：好友首单已付清，等满期限后发奖（发奖失败仍停在这里，原因看 rewardError）",
         "module": "shop-core"
       },
       {
@@ -44095,7 +44425,7 @@
         "host": "PmtInvite",
         "name": "INVALID",
         "value": "INVALID",
-        "zh": "无效：非新客等，照样落行让运营看得见，但不发奖",
+        "zh": "无效：非新客、首单整单退掉等，照样留行让运营看得见，但不发奖",
         "module": "shop-core"
       },
       {
@@ -44103,6 +44433,27 @@
         "name": "NOT_NEW_USER",
         "value": "NOT_NEW_USER",
         "zh": "无效原因：设备或手机号后四位已出现过",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "FIRST_ORDER_REFUNDED",
+        "value": "FIRST_ORDER_REFUNDED",
+        "zh": "无效原因：首单在期限内整单退掉",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "REWARD_ON_REGISTER",
+        "value": "REGISTER",
+        "zh": "发奖时机：好友登记时（2026-12-22 之前登记的行，奖励当时就发过，不再补发）",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "REWARD_ON_FIRST_PAID",
+        "value": "FIRST_PAID",
+        "zh": "发奖时机：好友首单付清满期限后",
         "module": "shop-core"
       },
       {
@@ -44141,31 +44492,66 @@
         "module": "shop-core"
       },
       {
-        "host": "PmtUserCoupon",
-        "name": "UNUSED",
-        "value": "UNUSED",
+        "host": "PmtPlatformSubsidy",
+        "name": "ACCRUAL",
+        "value": "ACCRUAL",
+        "zh": "应补：付清时平台出的那份",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "REVERSAL",
+        "value": "REVERSAL",
+        "zh": "冲回：退款或取消，金额为负",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "SOURCE_ACTIVITY",
+        "value": "ACTIVITY",
         "zh": "",
         "module": "shop-core"
       },
       {
-        "host": "PmtUserCoupon",
-        "name": "USED",
-        "value": "USED",
-        "zh": "一次性券用掉了，或次卡用满了",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtUserCoupon",
-        "name": "EXPIRED",
-        "value": "EXPIRED",
+        "host": "PmtPlatformSubsidy",
+        "name": "SOURCE_COUPON",
+        "value": "COUPON",
         "zh": "",
         "module": "shop-core"
       },
       {
-        "host": "PmtUserCoupon",
-        "name": "REVOKED",
-        "value": "REVOKED",
-        "zh": "平台/商家收回。",
+        "host": "PmtPlatformSubsidy",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "待送支付服务",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "SENT",
+        "value": "SENT",
+        "zh": "支付服务已收下",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtPlatformSubsidy",
+        "name": "HELD",
+        "value": "HELD",
+        "zh": "线下收款，不随结算单，留给人处理",
+        "module": "shop-core"
+      },
+      {
+        "host": "ActivityPresetCatalog",
+        "name": "ACTIVITY",
+        "value": "ACTIVITY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "ActivityPresetCatalog",
+        "name": "PAID_PRODUCT",
+        "value": "PAID_PRODUCT",
+        "zh": "",
         "module": "shop-core"
       },
       {
@@ -44236,6 +44622,202 @@
         "name": "KIND_RISK",
         "value": "RISK",
         "zh": "风险识别规则。",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvAccount",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvAccount",
+        "name": "FROZEN",
+        "value": "FROZEN",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvPlan",
+        "name": "KIND",
+        "value": "STORED_VALUE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvPlan",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvPlan",
+        "name": "DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "WAIT_COLLECTION",
+        "value": "WAIT_COLLECTION",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "SUBMITTED",
+        "value": "SUBMITTED",
+        "zh": "店员已确认收到钱：从这里起只往前做，不能取消",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "CREDITED",
+        "value": "CREDITED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "REVERSING",
+        "value": "REVERSING",
+        "zh": "余额已扣回，收款还没冲正",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "REVERSED",
+        "value": "REVERSED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "USE",
+        "value": "USE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "ENTITLEMENT",
+        "value": "ENTITLEMENT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "COMMITTED",
+        "value": "COMMITTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "REVERTED",
+        "value": "REVERTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "STANDARD",
+        "value": "STANDARD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "POS_ORDER",
+        "value": "POS_ORDER",
+        "zh": "使用方式：柜台付款",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "SOURCE_TYPE",
+        "value": "STORED_VALUE_PAY",
+        "zh": "不能用 ORDER：券的恢复任务会扫 ORDER 的占用",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "USE",
+        "value": "USE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "PREVIEWED",
+        "value": "PREVIEWED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "HELD",
+        "value": "HELD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "COMMITTED",
+        "value": "COMMITTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "RELEASED",
+        "value": "RELEASED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvVoucher",
+        "name": "RECHARGE",
+        "value": "RECHARGE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvVoucher",
+        "name": "RECHARGE_REVERSE",
+        "value": "RECHARGE_REVERSE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvVoucher",
+        "name": "CONSUME",
+        "value": "CONSUME",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvVoucher",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoredValueLedger",
+        "name": "TENANT",
+        "value": "MAIN",
+        "zh": "",
         "module": "shop-core"
       },
       {
@@ -44655,55 +45237,6 @@
         "host": "OrdItem",
         "name": "LINE_CUSTOM",
         "value": "CUSTOM",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecord",
-        "name": "RECORDED",
-        "value": "RECORDED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecord",
-        "name": "VOIDED",
-        "value": "VOIDED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecord",
-        "name": "REFUNDED",
-        "value": "REFUNDED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecordEvent",
-        "name": "CREATE",
-        "value": "CREATE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecordEvent",
-        "name": "CORRECT",
-        "value": "CORRECT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecordEvent",
-        "name": "VOID",
-        "value": "VOID",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecordEvent",
-        "name": "REFUND",
-        "value": "REFUND",
         "zh": "",
         "module": "shop-core"
       },
@@ -45254,6 +45787,167 @@
         "module": "shop-core"
       },
       {
+        "host": "OfflineReceipt",
+        "name": "RECORDED",
+        "value": "RECORDED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceipt",
+        "name": "VOIDED",
+        "value": "VOIDED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceipt",
+        "name": "REFUNDED",
+        "value": "REFUNDED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceiptEvent",
+        "name": "CREATE",
+        "value": "CREATE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceiptEvent",
+        "name": "CORRECT",
+        "value": "CORRECT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceiptEvent",
+        "name": "VOID",
+        "value": "VOID",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceiptEvent",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "CONFIRMED",
+        "value": "CONFIRMED",
+        "zh": "已收",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "记错作废，钱没收过",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "REVERSED",
+        "value": "REVERSED",
+        "zh": "整笔退过现金的原行：钱收过，退出去的是另一行负数",
+        "module": "shop-core"
+      },
+      {
+        "host": "Source",
+        "name": "OFFLINE",
+        "value": "OFFLINE",
+        "zh": "店员记的现金、转账、外部刷卡机",
+        "module": "shop-core"
+      },
+      {
+        "host": "Source",
+        "name": "STORE_COLLECT",
+        "value": "STORE_COLLECT",
+        "zh": "收款码、付款链接、指定终端",
+        "module": "shop-core"
+      },
+      {
+        "host": "Source",
+        "name": "ONLINE",
+        "value": "ONLINE",
+        "zh": "顾客线上付",
+        "module": "shop-core"
+      },
+      {
+        "host": "Purpose",
+        "name": "PAY",
+        "value": "PAY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Purpose",
+        "name": "DEPOSIT",
+        "value": "DEPOSIT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Purpose",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "退出去的一行，金额为负",
+        "module": "shop-core"
+      },
+      {
+        "host": "RefundKind",
+        "name": "VOID",
+        "value": "VOID",
+        "zh": "终端撤销",
+        "module": "shop-core"
+      },
+      {
+        "host": "RefundKind",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "终端退货，或原路退",
+        "module": "shop-core"
+      },
+      {
+        "host": "RefundKind",
+        "name": "RETURN",
+        "value": "RETURN",
+        "zh": "退回异常收款：这笔钱从没算作订单的退款",
+        "module": "shop-core"
+      },
+      {
+        "host": "RefundKind",
+        "name": "CASH",
+        "value": "CASH",
+        "zh": "退现金",
+        "module": "shop-core"
+      },
+      {
+        "host": "AbnormalReason",
+        "name": "LATE",
+        "value": "LATE",
+        "zh": "订单取消之后才到账",
+        "module": "shop-core"
+      },
+      {
+        "host": "AbnormalReason",
+        "name": "DUPLICATE",
+        "value": "DUPLICATE",
+        "zh": "付清之后又到一笔",
+        "module": "shop-core"
+      },
+      {
+        "host": "AbnormalReason",
+        "name": "AMOUNT_MISMATCH",
+        "value": "AMOUNT_MISMATCH",
+        "zh": "超出应付",
+        "module": "shop-core"
+      },
+      {
         "host": "InvoiceReadinessPolicy",
         "name": "NOT_PAID",
         "value": "NOT_PAID",
@@ -45331,6 +46025,195 @@
         "module": "shop-core"
       },
       {
+        "host": "MktQuote",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "报价有效。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktQuote",
+        "name": "WITHDRAWN",
+        "value": "WITHDRAWN",
+        "zh": "商家自行撤回。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktQuote",
+        "name": "BREACH",
+        "value": "BREACH",
+        "zh": "平台判定毁约（P-8.2.5）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "COLLECTING",
+        "value": "COLLECTING",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "QUOTED",
+        "value": "QUOTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "LOCKED",
+        "value": "LOCKED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "CONFIRMED",
+        "value": "CONFIRMED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MktRequest",
+        "name": "CLOSED",
+        "value": "CLOSED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "ShiftStatus",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "当班中",
+        "module": "shop-core"
+      },
+      {
+        "host": "ShiftStatus",
+        "name": "CLOSED",
+        "value": "CLOSED",
+        "zh": "已交班",
+        "module": "shop-core"
+      },
+      {
+        "host": "DayStatus",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "营业中",
+        "module": "shop-core"
+      },
+      {
+        "host": "DayStatus",
+        "name": "CLOSED",
+        "value": "CLOSED",
+        "zh": "已日结",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "OPENING",
+        "value": "OPENING",
+        "zh": "备用金：开班时一笔",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "PAY_IN",
+        "value": "PAY_IN",
+        "zh": "存入",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "PAY_OUT",
+        "value": "PAY_OUT",
+        "zh": "取出",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "OVER",
+        "value": "OVER",
+        "zh": "清点长款：实点比应有多",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntryKind",
+        "name": "SHORT",
+        "value": "SHORT",
+        "zh": "清点短款：实点比应有少",
+        "module": "shop-core"
+      },
+      {
+        "host": "CountPurpose",
+        "name": "SPOT",
+        "value": "SPOT",
+        "zh": "班中点钞：只留记录，不动账",
+        "module": "shop-core"
+      },
+      {
+        "host": "CountPurpose",
+        "name": "CLOSE",
+        "value": "CLOSE",
+        "zh": "交班清点",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "CHANGE_FUND",
+        "value": "CHANGE_FUND",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "OWNER_DEPOSIT",
+        "value": "OWNER_DEPOSIT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "BANK_DEPOSIT",
+        "value": "BANK_DEPOSIT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "EXPENSE",
+        "value": "EXPENSE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "WITHDRAW",
+        "value": "WITHDRAW",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Reason",
+        "name": "OTHER",
+        "value": "OTHER",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Payment",
+        "name": "CASH",
+        "value": "CASH",
+        "zh": "method：现金",
+        "module": "shop-core"
+      },
+      {
+        "host": "CashShiftCodes",
+        "name": "NATURAL_DAY_POLICY",
+        "value": "NATURAL",
+        "zh": "ord_business_day.policy_no：零售没有切日规则，按门店时区的自然日。",
+        "module": "shop-core"
+      },
+      {
         "host": "CollectionEntry",
         "name": "TERMINAL_READER",
         "value": "TERMINAL_READER",
@@ -45363,6 +46246,90 @@
         "name": "COLLECT_STANDEE",
         "value": "COLLECT_STANDEE",
         "zh": "顾客扫门店立牌，自己输金额付",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "STORED_VALUE",
+        "value": "STORED_VALUE",
+        "zh": "用储值余额付，等顾客本人确认。",
+        "module": "shop-core"
+      },
+      {
+        "host": "DeliveryTaskCodes",
+        "name": "SOURCE_SYSTEM",
+        "value": "SELF",
+        "zh": "source_system：商家自己履约，不是外部平台",
+        "module": "shop-core"
+      },
+      {
+        "host": "DeliveryTaskCodes",
+        "name": "SOURCE_TYPE",
+        "value": "SUB_ORDER",
+        "zh": "source_type：由门店订单触发",
+        "module": "shop-core"
+      },
+      {
+        "host": "DeliveryTaskCodes",
+        "name": "KIND",
+        "value": "SELF_DELIVERY",
+        "zh": "fulfillment_kind：自送。",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "已指派，还没出发",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "DOING",
+        "value": "DOING",
+        "zh": "配送中",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "DELIVERED",
+        "value": "DELIVERED",
+        "zh": "已送达",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "指派被取消，或改派给了别人",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "CLOSED",
+        "value": "CLOSED",
+        "zh": "只在查询结果里出现、不写库：任务没走完，订单已从别的路收尾（直接标送达、退款、改成快递）",
+        "module": "shop-core"
+      },
+      {
+        "host": "Stage",
+        "name": "ASSIGNED",
+        "value": "RIDER_ASSIGNED",
+        "zh": "已派到人",
+        "module": "shop-core"
+      },
+      {
+        "host": "Stage",
+        "name": "PICKED",
+        "value": "PICKED",
+        "zh": "已取货出发",
+        "module": "shop-core"
+      },
+      {
+        "host": "Stage",
+        "name": "DELIVERED",
+        "value": "DELIVERED",
+        "zh": "已送达",
         "module": "shop-core"
       },
       {
@@ -45489,6 +46456,13 @@
         "name": "OPS",
         "value": "OPS",
         "zh": "运营在申诉处置里手工合并",
+        "module": "shop-core"
+      },
+      {
+        "host": "UsrStoreFavorite",
+        "name": "TYPE_STORE",
+        "value": "STORE",
+        "zh": "收藏对象类型：门店",
         "module": "shop-core"
       },
       {
@@ -45677,6 +46651,27 @@
         "host": "MerchantCredentialVerifier",
         "name": "GRANT_EMAIL_OTP",
         "value": "EMAIL_OTP",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "Unusable",
+        "name": "BELOW_THRESHOLD",
+        "value": "BELOW_THRESHOLD",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "Unusable",
+        "name": "EXPIRED",
+        "value": "EXPIRED",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "Unusable",
+        "name": "NOT_STARTED",
+        "value": "NOT_STARTED",
         "zh": "",
         "module": "shop-gateway"
       },
@@ -46892,16 +47887,6 @@
       {
         "name": "Action",
         "values": [
-          "BEGIN_DRAIN",
-          "FREEZE",
-          "ABORT"
-        ],
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "name": "Action",
-        "values": [
           "BYPASS",
           "RECONFIRM",
           "READY"
@@ -46933,15 +47918,6 @@
         ],
         "zh": "Existing booking actions only; occupation actions require their own future contract.",
         "module": "shop-merchant"
-      },
-      {
-        "name": "ActivationAction",
-        "values": [
-          "NONE",
-          "ON_FIRST_COMMIT"
-        ],
-        "zh": "",
-        "module": "shop-base"
       },
       {
         "name": "ActivityCapability",
@@ -47200,6 +48176,25 @@
         "module": "shop-base"
       },
       {
+        "name": "AutoCouponTrigger",
+        "values": [
+          "BIRTHDAY",
+          "IDLE",
+          "REPURCHASE"
+        ],
+        "zh": "自动发券的三种规则。",
+        "module": "shop-core"
+      },
+      {
+        "name": "Basis",
+        "values": [
+          "ORDER_COUNT",
+          "SPEND"
+        ],
+        "zh": "按什么定级，都是入会以来的累计",
+        "module": "shop-core"
+      },
+      {
         "name": "BenefitKind",
         "values": [
           "ACTIVITY",
@@ -47225,6 +48220,26 @@
         ],
         "zh": "抢名额的三种结局。",
         "module": "shop-base"
+      },
+      {
+        "name": "BrandMarketingAction",
+        "values": [
+          "SAVE_ACTIVITY",
+          "PUBLISH_ACTIVITY",
+          "PAUSE_ACTIVITY",
+          "SAVE_COUPON",
+          "PUBLISH_COUPON",
+          "PAUSE_COUPON",
+          "PREVIEW_AUDIENCE",
+          "ISSUE_COUPON",
+          "SAVE_RULE",
+          "PUBLISH_RULE",
+          "GENERATE_STATEMENT",
+          "CONFIRM_STATEMENT",
+          "VOID_STATEMENT"
+        ],
+        "zh": "品牌营销的写动作，一个动作一个地址。",
+        "module": "shop-gateway"
       },
       {
         "name": "BuildStatus",
@@ -47325,6 +48340,16 @@
         "module": "shop-base"
       },
       {
+        "name": "CodeKind",
+        "values": [
+          "BARCODE",
+          "ITEM_CODE",
+          "SKU_NO"
+        ],
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "name": "Cohort",
         "values": [
           "UNUSED_MERCHANT_COUPONS",
@@ -47341,16 +48366,6 @@
           "CASH_ON_DELIVERY",
           "UNPAID",
           "UNKNOWN"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "CollectionMethod",
-        "values": [
-          "CASH",
-          "TRANSFER",
-          "MERCHANT_OFFLINE"
         ],
         "zh": "",
         "module": "shop-base"
@@ -47382,6 +48397,26 @@
         ],
         "zh": "",
         "module": "commerce"
+      },
+      {
+        "name": "Counter",
+        "values": [
+          "PUBLISHED",
+          "MERCHANT",
+          "PLATFORM"
+        ],
+        "zh": "名额记在哪一种计数上",
+        "module": "shop-core"
+      },
+      {
+        "name": "CounterCouponUse",
+        "values": [
+          "ORDER_DISCOUNT",
+          "STORE_EXCHANGE",
+          "TIMES_CARD"
+        ],
+        "zh": "柜台上这张券怎么用",
+        "module": "shop-core"
       },
       {
         "name": "CouponMode",
@@ -47802,6 +48837,16 @@
           "ACTIVITY_CHOICE_UNAVAILABLE",
           "ENROLLMENT_CLOSED",
           "ENROLLMENT_OVER_BUDGET",
+          "ENROLLMENT_NOT_OPEN",
+          "TIMES_CARD_USED",
+          "TIMES_CARD_GOODS_MISMATCH",
+          "TIMES_CARD_NOT_ON_SALE",
+          "TIMES_CARD_BUYER_REQUIRED",
+          "COUPON_STORE_MISMATCH",
+          "TIMES_CARD_SKU_TAKEN",
+          "TIMES_CARD_SKU_INVALID",
+          "TIMES_CARD_SOLD_OUT",
+          "TIMES_CARD_USER_LIMIT",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
@@ -47983,6 +49028,7 @@
           "GOODS_TITLE_TOO_LONG",
           "GOODS_TITLE_BANNED_WORD",
           "GOODS_TITLE_BANNED_WORD_REASON",
+          "GOODS_BARCODE_TAKEN",
           "GOODS_DRAFT_STALE",
           "PRESALE_CUTOFF_AFTER_ARRIVAL",
           "SPEC_TEMPLATE_CODE_REQUIRED",
@@ -47999,7 +49045,23 @@
           "FOOD_RETURN_PENDING",
           "FOOD_RETURN_QTY_NOT_REFUNDABLE",
           "FOOD_RETURN_COMPONENT_SETTLED",
-          "FOOD_RETURN_REFUND_EXCEEDS"
+          "FOOD_RETURN_REFUND_EXCEEDS",
+          "SHIFT_ALREADY_OPEN",
+          "SHIFT_DAY_CLOSED",
+          "DAY_CLOSE_SHIFT_OPEN",
+          "SV_DISABLED",
+          "SV_PLAN_UNAVAILABLE",
+          "SV_CUSTOMER_UNBOUND",
+          "SV_BALANCE_INSUFFICIENT",
+          "SV_RECHARGE_STATE",
+          "SV_LOT_USED",
+          "SV_PAYMENT_EXPIRED",
+          "SV_PAYMENT_AMOUNT_CHANGED",
+          "SV_WHOLE_UNIT_REQUIRED",
+          "SV_PARTIAL_REFUND",
+          "SV_ACCOUNT_DISABLED",
+          "SV_RECORD_LOCKED",
+          "SV_ORDER_UNAVAILABLE"
         ],
         "zh": "错误码（分段见 docs/api/响应格式规范.md §3，与本枚举的同步有守卫测试锁住）。",
         "module": "shop-base"
@@ -48360,20 +49422,6 @@
       {
         "name": "Kind",
         "values": [
-          "RECHARGE",
-          "SERVICE_USE",
-          "SERVICE_REFUND",
-          "ORDER_USE",
-          "ACTIVITY_BENEFIT",
-          "LEGACY_COUPON",
-          "HISTORICAL_COUPON_RETURN"
-        ],
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "name": "Kind",
-        "values": [
           "ACTIVITY_DISCOUNT",
           "COUPON_DISCOUNT",
           "MANUAL_DISCOUNT",
@@ -48401,6 +49449,17 @@
       {
         "name": "Kind",
         "values": [
+          "ACTIVITY",
+          "COUPON",
+          "RULE",
+          "STATEMENT"
+        ],
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "name": "Kind",
+        "values": [
           "BOOKING_V1",
           "OCCUPATION_V1"
         ],
@@ -48410,11 +49469,8 @@
       {
         "name": "Kind",
         "values": [
-          "COUPON",
           "PICKUP",
-          "CAMPAIGN",
-          "COMMUNITY",
-          "CONTENT_SLOT"
+          "COMMUNITY"
         ],
         "zh": "可归档的实体。",
         "module": "shop-store-mybatis"
@@ -48482,6 +49538,29 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "LocalPrintOutcome",
+        "values": [
+          "RECORDED",
+          "TRACE_ONLY",
+          "IN_FLIGHT",
+          "NO_JOB",
+          "REPLAYED"
+        ],
+        "zh": "本机打印回报在服务端的落点（TDD-零售小票并入打印任务 §2.5）。",
+        "module": "print"
+      },
+      {
+        "name": "LocalPrintReason",
+        "values": [
+          "OFFLINE",
+          "CLAIM_TIMEOUT",
+          "NO_JOB",
+          "PRINTER_FAULT"
+        ],
+        "zh": "收银机为什么没等服务端任务、自己在本机打了这张票（TDD-零售小票并入打印任务 §2.5）。",
+        "module": "print"
       },
       {
         "name": "LoginEvent",
@@ -49144,7 +50223,8 @@
           "NONE",
           "DEVICE_CONFIRMED",
           "PROVIDER_CONFIRMED",
-          "MANUAL_CONFIRMED"
+          "MANUAL_CONFIRMED",
+          "LOCAL_FALLBACK"
         ],
         "zh": "",
         "module": "print"
@@ -49377,31 +50457,6 @@
         "module": "secret"
       },
       {
-        "name": "Reason",
-        "values": [
-          "OK",
-          "NO_ACCOUNT",
-          "FROZEN",
-          "INSUFFICIENT_APPLICABLE_BALANCE"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "RechargeState",
-        "values": [
-          "NOT_FOUND",
-          "WAIT_COLLECTION",
-          "SUBMITTED",
-          "RECEIVED",
-          "CREDITED",
-          "CANCELLED",
-          "REJECTED"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "RecipeStatus",
         "values": [
           "COMPLETE",
@@ -49505,6 +50560,17 @@
         ],
         "zh": "",
         "module": "invoice"
+      },
+      {
+        "name": "Result",
+        "values": [
+          "FOUND",
+          "MULTIPLE",
+          "NOT_SOLD_HERE",
+          "NOT_FOUND"
+        ],
+        "zh": "",
+        "module": "shop-base"
       },
       {
         "name": "ReturnQuality",
@@ -50064,15 +51130,6 @@
         ],
         "zh": "密钥材料存在哪一档（sec_key_version.storage_tier，TDD-支付服务-开放API加解密与密钥分发 §2.8.1）。",
         "module": "secret"
-      },
-      {
-        "name": "StoreActivityType",
-        "values": [
-          "RECHARGE",
-          "CONSUMPTION"
-        ],
-        "zh": "",
-        "module": "shop-base"
       },
       {
         "name": "StoreFeature",
@@ -51845,17 +52902,6 @@
         "zh": "入驻申请的审核状态。"
       },
       {
-        "name": "MerchantCampaignType",
-        "client": "ops-web",
-        "values": [
-          "COUPON",
-          "FULL_CUT",
-          "FLASH",
-          "BUY_GIFT"
-        ],
-        "zh": "商家能建的活动类型。"
-      },
-      {
         "name": "MerchantChainStuck",
         "client": "ops-web",
         "values": [
@@ -52081,6 +53127,23 @@
           "FROZEN"
         ],
         "zh": "进件（收款开户）状态：占位 / 审核中 / 已开通 / 被拒 / 冻结。"
+      },
+      {
+        "name": "OpsActivityType",
+        "client": "ops-web",
+        "values": [
+          "FULL_CUT",
+          "QTY_CUT",
+          "DIRECT_CUT",
+          "FLASH",
+          "BUY_GIFT",
+          "COUPON",
+          "GROUP",
+          "CUTOFF",
+          "COMBO",
+          "FISSION"
+        ],
+        "zh": "运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4）， 换算在 `lib/ops-activity-type.ts`。"
       },
       {
         "name": "OpsApiKeyAccess",
@@ -54416,134 +55479,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_SOURCES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/sources\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_LOCATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/locate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_CHECK",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/check\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_OPTIONS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/options\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_REFRESH",
-      "type": "String",
-      "value": "\"/internal/stored-value/issuers/access-revisions\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_OPERATOR",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/operator\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_COMMAND",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/command\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_CAPABILITY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/capability\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_PAUSE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/pause\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_APPLY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/apply\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_PROBE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/probe\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_PREPARE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/prepare\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_PREPARE_STORE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/prepare-store\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_FIND",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/find\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_CONFIGURE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/configure\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ORGANIZATION_IMPACT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/organization-impact\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "LEGACY_TEMPLATE_ARCHIVE",
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-template/archive\"",
@@ -54832,54 +55767,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "ENT_QUERY_MINE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/query/mine\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "ENT_QUERY_DETAIL",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/query/detail\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "ENT_QUERY_HISTORY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/query/history\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "ENT_QUERY_USAGE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/query/usage\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "ENT_QUERY_ALLOWANCES",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/query/allowances\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "ENT_QUERY_ACTIVATION",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/query/activation\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "ENT_USE_FACTS",
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/facts\"",
@@ -54920,150 +55807,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "ENT_CODE_ISSUE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/code/issue\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "ENT_CODE_RESOLVE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/code/resolve\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "ENT_CODE_INVALIDATE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/code/invalidate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "ENT_MERCHANT_USAGE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/query/merchant-usage\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FACTS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/facts\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_SUBMIT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/submit\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RECEIVE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/receive\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CANCEL",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/cancel\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CREDIT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/credit\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/query/recharge\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BALANCE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/query/balance\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_STORE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/store\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_RECORDS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/records\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_NOTIFICATION_FACT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/notification-fact\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_STORES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/query/stores\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMPTIONS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/query/consumptions\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_USE_QUOTE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/use/quote\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "SALE_RESERVE",
       "type": "String",
       "value": "\"/internal/pay/entitlement/sale/reserve\"",
@@ -55088,129 +55831,9 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "EXCEPTIONS_RETRY_EVENT",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/exceptions/retry-event\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "EXCEPTIONS_DEAD_LETTERS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/exceptions/dead-letters\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "EXCEPTIONS_LIST",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/exceptions/list\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "EXCEPTIONS_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/exceptions/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "EXCEPTIONS_RETRY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/exceptions/retry-grant\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "EXCEPTIONS_SOURCE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/exceptions/query-source\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "RECON_CHECK",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/reconciliations/check\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "RECON_LIST",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/reconciliations/list\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "RECON_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/reconciliations/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "RECON_DIFFS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/reconciliations/differences\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "EXCEPTIONS_ACTIONS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/exceptions/actions\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LIFECYCLE_FREEZE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/lifecycle/freeze\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LIFECYCLE_STATE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/lifecycle/state\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CAPABILITIES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/capabilities\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "LIFECYCLE_EXPIRE",
       "type": "String",
       "value": "\"/internal/pay/entitlement/lifecycle/expire\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MARKETING_USAGE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/marketing/usage-effects\"",
       "zh": "",
       "module": "pay/pay-api"
     },
@@ -55232,14 +55855,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "SV_PRICING_CAPABILITIES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/capabilities/pricing\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "ENT_CAPABILITIES",
       "type": "String",
       "value": "\"/internal/pay/entitlement/capabilities\"",
@@ -55251,14 +55866,6 @@
       "name": "LIFECYCLE_REMINDERS",
       "type": "String",
       "value": "\"/internal/pay/entitlement/lifecycle/expiring-soon\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "EXCEPTIONS_LIST_ACROSS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/exceptions/list-scoped\"",
       "zh": "",
       "module": "pay/pay-api"
     },
@@ -55435,550 +56042,6 @@
       "name": "LEGACY_COUPON_QUERY",
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/query\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plans/create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_GET",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plans/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_LIST",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plans/list\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_STATUS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plans/status\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CUSTOMER_BIND",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/customers/bind\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_CONFIRM_OFFLINE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/confirm-offline\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/query\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_RECOVER",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/recover\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MERCHANT_DIRECTORY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/merchant/directory\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MERCHANT_ACCOUNT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/merchant/account\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MERCHANT_RECORDS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/merchant/records\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MERCHANT_RECORD",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/merchant/record\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_REPLAY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/replay\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_CANCEL_CREATION",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/cancel-creation\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_LOCATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/locate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_LIST",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/list\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_EVALUATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/evaluate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_CONFIGURE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/configure\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RELEASE_CHECK",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/releases/check\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RELEASE_PREPARE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/releases/prepare\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RELEASE_ACTIVATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/releases/activate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RELEASE_STOP",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/releases/stop\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_CAPABILITY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/capability\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_PLAN_BINDING",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/plan-binding\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_WALLETS_ACCOUNTS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/wallets/accounts\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_WALLETS_SELECT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/wallets/select\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_CAPABILITY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brands/capability\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_ACTIVATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brands/activate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_EXECUTION_ISSUERS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/issuers\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_OPTIONS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/recharge-options\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_CONFIRM",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/confirm-offline\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_RESUME",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/resume\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_REPLAY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/replay\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_CANCEL_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/cancel-create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_ISSUERS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/issuers\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_ISSUER",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/issuer\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_LOCATE_ISSUER",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/locate-issuer\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_ISSUER_RECORDS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/issuer-records\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FUNDED_CUSTOMERS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/wallets/funded-customers\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_WALLETS_RECORDS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/wallets/records\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_CAPABILITIES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/capabilities\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_DIRECTORY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/directory\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_SUMMARY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/summary\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_STORES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/stores\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_ACTIVITIES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/activities\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_LOCAL_ISSUERS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/local-issuers\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_LOCATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/locate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_BILLS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/bills\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_DETAIL",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/detail\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_ITEMS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/items\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_EVENTS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/events\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_PAYMENTS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/payments\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_GENERATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/generate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_RECONCILE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/reconcile\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_DISPUTE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/dispute\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_RESOLVE_DISPUTE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/resolve-dispute\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_ADJUST",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/adjust\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_REGISTER",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/register\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_CONFIRM",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/confirm\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_VOID_PAYMENT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/void-payment\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_RESOLVE_PAYMENT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/resolve-payment\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_MEMBERSHIP_TARGETS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/membership-targets\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_PREPARE_MEMBERSHIP",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/prepare-membership\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_COMMIT_MEMBERSHIP",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/commit-membership\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_COLLECTION_REQUIREMENT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/collection-requirement\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_COLLECTION_OPTIONS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/collection-options\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_REBUILD",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/rebuild-summary\"",
       "zh": "",
       "module": "pay/pay-api"
     },
@@ -56544,78 +56607,6 @@
     },
     {
       "host": "EntitlementCoreInternal",
-      "name": "LEGACY_COUPON_AUDIENCE",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/legacy-coupon/audience\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "HISTORY_RETURN_SOURCE",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/history-return/source\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "HISTORY_RETURN_ACK",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/history-return/ack\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "LEGACY_MIGRATION_COMMIT",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/source-commit\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "FROZEN_LEGACY_MANIFEST",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/frozen-manifest\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "FROZEN_LEGACY_SNAPSHOT",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/frozen-snapshot\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "LEGACY_CHECKOUT_SOURCE",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/legacy-checkout/source\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "LEGACY_CHECKOUT_DECISION",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/legacy-checkout/decision\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "LEGACY_CHECKOUT_REVERSAL",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/legacy-checkout/reversal\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
       "name": "USE_SOURCE",
       "type": "String",
       "value": "\"/internal/core/entitlement/source/use\"",
@@ -56656,22 +56647,6 @@
     },
     {
       "host": "EntitlementCoreInternal",
-      "name": "RECHARGE_SOURCE",
-      "type": "String",
-      "value": "\"/internal/core/stored-value/source\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "RECHARGE_BY_NO",
-      "type": "String",
-      "value": "\"/internal/core/stored-value/source-by-recharge\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
       "name": "SALE_SOURCE",
       "type": "String",
       "value": "\"/internal/core/entitlement/source/sale\"",
@@ -56699,6 +56674,14 @@
       "name": "VOIDED",
       "type": "String",
       "value": "\"VOIDED\", ALLOWANCE = \"ALLOWANCE\", NONE = \"NONE\"",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "Acquisition",
+      "name": "NONE",
+      "type": "Acquisition",
+      "value": "new Acquisition(null, null, null, null)",
       "zh": "",
       "module": "shop-base"
     },
@@ -56775,22 +56758,6 @@
       "module": "shop-base"
     },
     {
-      "host": "StoredValueMembership",
-      "name": "COORDINATION_IMPLEMENTATION_PROTOCOL",
-      "type": "int",
-      "value": "2",
-      "zh": "Build-level capability, raised only when the Core saga and central-collection proof are implemented and verified.",
-      "module": "shop-base"
-    },
-    {
-      "host": "StoredValuePolicies",
-      "name": "TARGET_TYPES",
-      "type": "Set<String>",
-      "value": "Set.of(\"SPACE\", \"BRAND_STORES\", \"STORE\")",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
       "host": "IndustrySourceDeclaration",
       "name": "SUPPORTED_FULFILLMENTS",
       "type": "Set<String>",
@@ -56836,6 +56803,14 @@
       "type": "String",
       "value": "\"X-Internal-Token\"",
       "zh": "进程之间的共享密钥放在这个请求头里。",
+      "module": "shop-base"
+    },
+    {
+      "host": "InternalServiceResponses",
+      "name": "ERROR_CODE_HEADER",
+      "type": "String",
+      "value": "\"X-Internal-Error-Code\"",
+      "zh": "业务拒绝的错误码名。",
       "module": "shop-base"
     },
     {
@@ -59495,6 +59470,30 @@
       "module": "shop-core"
     },
     {
+      "host": "MemberVOs",
+      "name": "BIRTHDAY",
+      "type": "String",
+      "value": "\"|(?:0[13578]|1[02])-(?:0[1-9]|[12]\\\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\\\d|30)|02-(?:0[1-9]|[12]\\\\d)\"",
+      "zh": "生日的月日，各月天数对得上（2 月给到 29）。",
+      "module": "shop-core"
+    },
+    {
+      "host": "MemberRows",
+      "name": "ENTITY_SQL",
+      "type": "String",
+      "value": "\"scope_type = 'ENTITY'\"",
+      "zh": "手写 SQL 用的主体范围条件。",
+      "module": "shop-core"
+    },
+    {
+      "host": "MemberRows",
+      "name": "REAL_SOURCE_SQL",
+      "type": "String",
+      "value": "\"source_type NOT IN ('\" + MbrMemberSource.REFUND + \"', '\" + MbrMemberSource.ORDER_VOID + \"')\"",
+      "zh": "手写 SQL 列来源时的条件：退款冲减也记在来源台账里，但不是来源。",
+      "module": "shop-core"
+    },
+    {
       "host": "LevelPolicy",
       "name": "KEY",
       "type": "String",
@@ -59679,6 +59678,22 @@
       "module": "shop-core"
     },
     {
+      "host": "SkuBarcodes",
+      "name": "PACK_LEVELS",
+      "type": "String",
+      "value": "\"UNIT|INNER|CASE\"",
+      "zh": "入参校验用：包装层级、码制 barcode_type 允许的取值",
+      "module": "shop-core"
+    },
+    {
+      "host": "SkuBarcodes",
+      "name": "TYPES",
+      "type": "String",
+      "value": "\"EAN13|UPC|ITF14|STORE|PLU\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
       "host": "SpecDimRules",
       "name": "MERCHANT_DIM_LIMIT",
       "type": "int",
@@ -59727,6 +59742,22 @@
       "module": "shop-core"
     },
     {
+      "host": "TopicTypes",
+      "name": "SLOTS",
+      "type": "Set<String>",
+      "value": "Set.of(HOME_FLOOR, BANNER, CHANNEL)",
+      "zh": "运营位的三种形态",
+      "module": "shop-core"
+    },
+    {
+      "host": "MktAttribution",
+      "name": "NO_ENTITY",
+      "type": "String",
+      "value": "\"\"",
+      "zh": "线索里没有商家（只带邀请人或渠道）时的主体号：平台级归因，一人一条。",
+      "module": "shop-core"
+    },
+    {
       "host": "Used",
       "name": "NONE",
       "type": "Used",
@@ -59740,6 +59771,14 @@
       "type": "int",
       "value": "0",
       "zh": "商家活动规则集的结构版本。",
+      "module": "shop-core"
+    },
+    {
+      "host": "SvUsage",
+      "name": "STORED_VALUE",
+      "type": "String",
+      "value": "SvPlan.KIND",
+      "zh": "资产类别",
       "module": "shop-core"
     },
     {
@@ -60015,6 +60054,110 @@
       "module": "shop-core"
     },
     {
+      "host": "Sql",
+      "name": "CONFIRMED",
+      "type": "String",
+      "value": "\"'\" + Status.CONFIRMED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "CANCELLED",
+      "type": "String",
+      "value": "\"'\" + Status.CANCELLED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "REVERSED",
+      "type": "String",
+      "value": "\"'\" + Status.REVERSED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "OFFLINE",
+      "type": "String",
+      "value": "\"'\" + Source.OFFLINE + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "STORE_COLLECT",
+      "type": "String",
+      "value": "\"'\" + Source.STORE_COLLECT + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "ONLINE",
+      "type": "String",
+      "value": "\"'\" + Source.ONLINE + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "PAY",
+      "type": "String",
+      "value": "\"'\" + Purpose.PAY + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "DEPOSIT",
+      "type": "String",
+      "value": "\"'\" + Purpose.DEPOSIT + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "REFUND",
+      "type": "String",
+      "value": "\"'\" + Purpose.REFUND + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "RETURN",
+      "type": "String",
+      "value": "\"'\" + RefundKind.RETURN + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "LATE",
+      "type": "String",
+      "value": "\"'\" + AbnormalReason.LATE + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "DUPLICATE",
+      "type": "String",
+      "value": "\"'\" + AbnormalReason.DUPLICATE + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "AMOUNT_MISMATCH",
+      "type": "String",
+      "value": "\"'\" + AbnormalReason.AMOUNT_MISMATCH + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
       "host": "InvoiceReadinessPolicy",
       "name": "FIELD_NAME",
       "type": "String",
@@ -60028,6 +60171,30 @@
       "type": "String",
       "value": "\"taxType\"",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Reason",
+      "name": "PATTERN",
+      "type": "String",
+      "value": "\"CHANGE_FUND|OWNER_DEPOSIT|BANK_DEPOSIT|EXPENSE|WITHDRAW|OTHER\"",
+      "zh": "入口校验用的写法",
+      "module": "shop-core"
+    },
+    {
+      "host": "Payment",
+      "name": "CONFIRMED",
+      "type": "String",
+      "value": "OrderPaymentCodes.Status.CONFIRMED",
+      "zh": "status：已收",
+      "module": "shop-core"
+    },
+    {
+      "host": "Payment",
+      "name": "REVERSED",
+      "type": "String",
+      "value": "OrderPaymentCodes.Status.REVERSED",
+      "zh": "status：已冲正（钱当时进过钱箱，退出去的是另一行负数）",
       "module": "shop-core"
     },
     {
@@ -60052,6 +60219,22 @@
       "type": "String",
       "value": "\"QR\", LINK = \"LINK\", STANDEE = \"STANDEE\"",
       "zh": "出码的出示形式（present_as）",
+      "module": "shop-core"
+    },
+    {
+      "host": "DeliveryTaskCodes",
+      "name": "RIDER_PREFIX",
+      "type": "String",
+      "value": "\"MCH_ACTOR:\"",
+      "zh": "rider_ref 的前缀，后面接店员号（mch_account_no）",
+      "module": "shop-core"
+    },
+    {
+      "host": "Status",
+      "name": "PATTERN",
+      "type": "String",
+      "value": "\"PENDING|DOING|DELIVERED|CANCELLED|CLOSED\"",
+      "zh": "查询条件允许的取值，给接口校验用",
       "module": "shop-core"
     },
     {
@@ -60731,14 +60914,6 @@
       "name": "SUBJECT_TYPE",
       "type": "String",
       "value": "\"shop.store_opening\"",
-      "zh": "",
-      "module": "shop-merchant"
-    },
-    {
-      "host": "StoredValueFinancialAuthorityService",
-      "name": "FINANCIAL",
-      "type": "Set<String>",
-      "value": "Set.of(\"sv.settlement.read\",\"sv.settlement.generate\",\"sv.settlement.reconcile\",\"sv.settlement.dispute\",\"sv.settlement.dispute.resolve\",\"sv.settlement.adjust\",\"sv.settlement.payment.register\",\"sv.settlement.receipt.confirm\",\"sv.settlement.payment.void\",\"sv.settlement.audit\",\"sv.issuer.collection.confirm\")",
       "zh": "",
       "module": "shop-merchant"
     },

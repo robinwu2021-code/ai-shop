@@ -31,6 +31,7 @@ GROUPS = [
     (r'^prd_(store_category|store_catalog|catalog_item|catalog_item_sku|catalog_schedule|store_sku|stock_lock|sales_quota|sellable_rule)$',
      'CatalogMappers', 'ProductTableMapper', '门店目录与可售：门店分类、目录、条目、时段、门店 SKU、锁量、限量估清、可售规则'),
     (r'^prd_spec_', 'SpecMappers', 'ProductTableMapper', '规格库：维度、取值、使用范围'),
+    (r'^prd_topic', 'TopicMappers', 'ProductTableMapper', '专题与运营位：专题、榜单、首页楼层，及其下的商品'),
     (r'^ord_(cart|cart_item|pay_group|store_order|item|item_component|business_day|offline_draft)$',
      'OrderMappers', 'TradeTableMapper', '购物车与订单：购物车、支付单、商家订单、订单行与组成、营业日、离线草稿'),
     (r'^ord_(pricing_definition|price_quote|price_quote_line|price_quote_allocation)$',
@@ -46,7 +47,7 @@ GROUPS = [
     (r'^rsv_', 'BookingMappers', 'TradeTableMapper', '预约资源：资源、班表、服务资格、时段容量、占用与单元、分段'),
     (r'^chn_', 'ChannelMappers', 'TradeTableMapper', '渠道：连接、资源映射、同步范围、账号、渠道订单'),
     (r'^cmt_', 'CommunityMappers', 'TradeTableMapper', '社区团购：自提点、团期、到货批次'),
-    (r'^rfq_', 'RfqMappers', 'TradeTableMapper', '求购报价：求购、意向、报价'),
+    (r'^rfq_', 'RfqMappers', 'TradeTableMapper', '求购报价：求购、意向、报价、报价修订'),
     # 打印事实与业务同事务冻结（Pocket《05-打印模块需求与设计》D6/F，2026-12-08）
     (r'^biz_print_fact$', 'PrintFactMappers', 'TradeTableMapper', '营业日与凭证：打印事实'),
 ]

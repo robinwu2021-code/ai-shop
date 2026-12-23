@@ -2,8 +2,9 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
+import ai.neargo.shop.promotion.entity.PmtCoupon;
+import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -39,11 +39,7 @@ class ActivityOrderQuotaSeparateDatabaseTest {
 
     @BeforeEach void ledgerTables() throws Exception {
         rights = new JdbcTemplate(memberData);
-        String schema = new String(new ClassPathResource("schema-test.sql").getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        for (String table : new String[] {"pmt_quota", "pmt_reservation"}) {
-            int from = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
-            rights.execute(schema.substring(from, schema.indexOf(");", from) + 2));
-        }
+        MemberMarketingTestTables.create(rights, "pmt_quota", "pmt_reservation", "ent_usage", "pmt_activity", "pmt_enrollment");
     }
 
     private String id() { return UUID.randomUUID().toString().replace("-", "").substring(0, 24); }
@@ -63,11 +59,12 @@ class ActivityOrderQuotaSeparateDatabaseTest {
 
     private String status(Request r) {
         return rights.queryForObject("SELECT status FROM pmt_reservation WHERE reservation_type=? AND source_key=?",
-                String.class, ActivityOrderQuota.TYPE, ActivityOrderQuota.sourceKey(r));
+                String.class, ActivityOrderQuota.TYPE, r.sourceKey());
     }
 
     private Request request(String activity, String order) {
-        return new Request(TENANT, activity, "V1", "U1", order, "S" + order, "E1", "ST1", "CNY", 100);
+        return new Request(Counter.PUBLISHED, TENANT, activity, "V1", "满减", null, "U1", order, "S" + order, "E1", "ST1", "CNY", 1,
+                100L, 0L, 100L, PmtCoupon.REDEEM_ORDER, null, true);
     }
 
     @Test void capacityIsInASeparateTransactionFromTheOrder() {
@@ -84,6 +81,7 @@ class ActivityOrderQuotaSeparateDatabaseTest {
         })).isInstanceOf(IllegalStateException.class);
         assertThat(used(activity)).isZero();
         assertThat(status(r)).isEqualTo("RELEASED");
+        assertThat(usages(activity)).isZero();
     }
 
     @Test void committedOrderKeepsAndConfirmsTheCapacity() {
@@ -92,5 +90,56 @@ class ActivityOrderQuotaSeparateDatabaseTest {
         new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r));
         assertThat(used(activity)).isEqualTo(1);
         assertThat(status(r)).isEqualTo("COMMITTED");
+        assertThat(usages(activity)).isEqualTo(1);
+    }
+
+    /** 正式库的额度表没有唯一约束：每次参与都多一行从零计数，每人限额就形同虚设 */
+    @Test void repeatedUseKeepsOneCounterPerPersonAndStopsAtTheLimit() {
+        String activity = activity();
+        for (int n = 0; n < 5; n++) {
+            var r = request(activity, "L" + n + activity);
+            new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r));
+        }
+        assertThat(rights.queryForObject("SELECT COUNT(*) FROM pmt_quota WHERE target_no=? AND quota_dimension='PER_USER'",
+                Integer.class, activity)).isEqualTo(1);
+        var sixth = request(activity, "L6" + activity);
+        try {
+            new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(sixth));
+        } catch (RuntimeException refused) {
+            // 拒绝的方式由调用方决定，这里只看名额没有多扣
+        }
+        assertThat(used(activity)).isEqualTo(5);
+    }
+
+    /** 商家旧模型活动的名额直接记在活动上：同样要随订单退回，回滚的单也不能把活动停掉 */
+    @Test void merchantActivityFollowsTheOrderToo() {
+        String activity = "A" + id();
+        rights.update("INSERT INTO pmt_activity(activity_no,entity_no,name,trigger_type,benefit_type,status,quota,quota_used,"
+                + "budget_used_minor,created_at,updated_at) VALUES(?,'E1','立减','NONE','CUT','RUNNING',1,0,0,"
+                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", activity);
+        assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
+            quota.reserve(merchant(activity, "O3"));
+            throw new IllegalStateException("order failed after capacity was taken");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(state(activity)).isEqualTo("RUNNING 0 0");
+        assertThat(usages(activity)).isZero();
+
+        new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(merchant(activity, "O4")));
+        assertThat(state(activity)).isEqualTo("ENDED 1 100");
+        assertThat(usages(activity)).isEqualTo(1);
+    }
+
+    private Request merchant(String activity, String order) {
+        return new Request(Counter.MERCHANT, TENANT, activity, null, "立减", null, "U1", order, null, "E1", null, "CNY", 1,
+                100L, 0L, 100L, PmtCoupon.REDEEM_ORDER, null, false);
+    }
+
+    private String state(String activity) {
+        return rights.queryForObject("SELECT status,quota_used,budget_used_minor FROM pmt_activity WHERE activity_no=?",
+                (rs, n) -> rs.getString(1) + " " + rs.getLong(2) + " " + rs.getLong(3), activity);
+    }
+
+    private long usages(String activity) {
+        return rights.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE activity_no=?", Long.class, activity);
     }
 }

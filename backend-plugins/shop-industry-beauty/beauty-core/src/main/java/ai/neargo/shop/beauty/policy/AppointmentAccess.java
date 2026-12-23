@@ -39,6 +39,10 @@ public final class AppointmentAccess {
         if (!allowed(user, entity, store, BizPerms.BOOKING_MANAGE)
                 && (write || !allowed(user, entity, store, BizPerms.BOOKING_VIEW))) { denied(); }
     }
+    /** 能不能管本店的预约（{@link BizPerms#BOOKING_MANAGE}）；要按结果选另一条权限时用，只核权限的用 {@link #merchant}。 */
+    public boolean canManage(String entity, String store, String actor) {
+        return allowed(current(actor), entity, store, BizPerms.BOOKING_MANAGE);
+    }
     public void root(BtyAppointment root, boolean write) {
         if (root == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         var user = SecurityUtils.requireUser();

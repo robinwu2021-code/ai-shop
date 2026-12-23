@@ -408,6 +408,45 @@ class BizOfflineRecordFlowTest {
         assertThat(code(call(s.owner(), s, get(PATH + "?from=2026-13-01")))).isEqualTo(10400);
     }
 
+    /** 筛选条件落在表的原列与原值上（TDD-收款事实与异常收款统一 §3.3 第 3 步）：每个对外取值都要筛得到，也要能组合 */
+    @Test
+    @DisplayName("★★ AC4 每种方式、状态都筛得到，多选与组合一致，翻页接得上")
+    void list_filters_cover_every_method_and_status() throws Exception {
+        Shop s = shop();
+        String sub = subOrder(s, "WAIT_OFFLINE_PAY");
+        String cash = data(record(s.owner(), s, key(), body(100, "TWD", "CASH", null, null, null)))
+                .get("recordNo").asString();
+        String transfer = data(record(s.owner(), s, key(), body(200, "TWD", "BANK_TRANSFER", sub, null, null)))
+                .get("recordNo").asString();
+        String pos = data(record(s.owner(), s, key(), body(300, "TWD", "EXTERNAL_POS", null, null, null)))
+                .get("recordNo").asString();
+        String other = data(record(s.owner(), s, key(), body(400, "TWD", "OTHER", null, null, null)))
+                .get("recordNo").asString();
+        data(record(s.owner(), s, null, pos, "void", "{\"reason\":\"记错了\",\"expectedVersion\":1}"));
+        jdbc.update("UPDATE ord_payment SET status='REVERSED' WHERE record_no=?", cash);
+
+        assertThat(found(s, "method=BANK_TRANSFER")).containsExactly(transfer);
+        assertThat(found(s, "method=OTHER")).containsExactly(other);
+        assertThat(found(s, "method=CASH,EXTERNAL_POS")).containsExactlyInAnyOrder(cash, pos);
+        assertThat(found(s, "status=REFUNDED")).containsExactly(cash);
+        assertThat(found(s, "status=REFUNDED,VOIDED")).containsExactlyInAnyOrder(cash, pos);
+        assertThat(found(s, "method=EXTERNAL_POS&status=RECORDED")).isEmpty();
+        assertThat(found(s, "method=BANK_TRANSFER&status=RECORDED&orderNo=" + sub)).containsExactly(transfer);
+        assertThat(found(s, "q=" + pos)).containsExactly(pos);
+        JsonNode first = data(json(call(s.owner(), s, get(PATH + "?status=RECORDED&size=1"))));
+        JsonNode second = data(json(call(s.owner(), s, get(PATH + "?status=RECORDED&size=1&cursor="
+                + first.get("nextCursor").asString()))));
+        assertThat(List.of(nos(first).getFirst(), nos(second).getFirst())).containsExactlyInAnyOrder(transfer, other);
+        assertThat(second.get("nextCursor").isNull()).isTrue();
+        JsonNode shown = data(json(call(s.owner(), s, get(PATH + "?method=BANK_TRANSFER")))).get("items").get(0);
+        assertThat(shown.get("method").asString()).isEqualTo("BANK_TRANSFER");
+        assertThat(shown.get("status").asString()).isEqualTo("RECORDED");
+    }
+
+    private List<String> found(Shop s, String query) throws Exception {
+        return nos(data(json(call(s.owner(), s, get(PATH + "?" + query)))));
+    }
+
     @Test
     @DisplayName("★★ AC4 跨度 to − from = 93 天放行，94 天 10400；to 早于 from 10400")
     void list_range_to_minus_from_93_ok_94_rejected() throws Exception {

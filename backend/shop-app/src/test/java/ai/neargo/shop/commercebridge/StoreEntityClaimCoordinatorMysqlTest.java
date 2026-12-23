@@ -170,12 +170,17 @@ class StoreEntityClaimCoordinatorMysqlTest {
             jdbc=new JdbcTemplate(ds);manager=new DataSourceTransactionManager(ds);tx=new TransactionTemplate(manager);
             String ddl=new ClassPathResource("schema-test.sql").getContentAsString(StandardCharsets.UTF_8);
             for(String table:List.of("mch_entity","mch_store","mch_account","mch_role","mch_entity_plan",
-                    "sys_audit_log","ord_offline_record")) {
+                    "sys_audit_log")) {
                 var match=Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS "+table+"\\s*\\(.*?\n\\);").matcher(ddl);
                 assertTrue(match.find(),table);
                 String sql=match.group().replaceAll("(?m)^.*ownership_change_no[^\n]*\n","");
                 jdbc.execute(sql);
             }
+            // 现金记录在门店交易库的 ord_payment（生产查历史也查它）
+            String trade=new ClassPathResource("db/n_trade/V1__trade_baseline.sql").getContentAsString(StandardCharsets.UTF_8);
+            var payment=Pattern.compile("(?s)CREATE TABLE `ord_payment` \\(.*?\n\\) ENGINE[^;]*;").matcher(trade);
+            assertTrue(payment.find(),"ord_payment");
+            jdbc.execute(payment.group());
             AccessMysqlFixture.businessState(jdbc);
             // 平台换表第 2 步：门店角色并进授权表、服务范围与履约方式换新结构；主体层覆盖小区退役（E/Q6，改挂靠只看门店自己的行）
             ai.neargo.shop.support.MysqlStoreRoleFixture.install(jdbc);
@@ -261,8 +266,8 @@ class StoreEntityClaimCoordinatorMysqlTest {
         int audits() {return jdbc.queryForObject("SELECT COUNT(*) FROM sys_audit_log WHERE op_action='STORE_ENTITY_CLAIM'",Integer.class);}
         void cashRecord() {
             jdbc.update("""
-                    INSERT INTO ord_offline_record(record_no,entity_no,store_no,amount_minor,currency,method,received_at,status,recorded_by,idem_key_hash,request_hash,created_at,updated_at)
-                    VALUES('R','M','S',1,'CNY','CASH',NOW(),'VOID','U',?,?,NOW(),NOW())
+                    INSERT INTO ord_payment(record_no,entity_no,store_no,amount_minor,currency,method,source,purpose,received_at,status,recorded_by,request_key,offline_request_hash)
+                    VALUES('R','M','S',1,'CNY','CASH','OFFLINE','PAY',NOW(),'CANCELLED','U',?,?)
                     ""","0".repeat(64),"1".repeat(64));
         }
         @Override public void close() {admin.execute("DROP DATABASE "+schema);}
@@ -393,7 +398,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
     @Test void priorRealSharedWriterCommitsHistoryBeforeClaimCanFreezeAndClaimThenRejects() throws Exception {
         try(var f=new Fixture();var pool=Executors.newFixedThreadPool(2)) {
             when(f.history.inspect(anyString(),anyString(),anyString())).thenAnswer(inv->new StoreRelinkHostFactsPort.Facts(
-                    f.jdbc.queryForObject("SELECT COUNT(*) FROM ord_offline_record WHERE tenant_no='MAIN' AND store_no='S'",Integer.class)>0,false));
+                    f.jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE tenant_no='MAIN' AND store_no='S'",Integer.class)>0,false));
             var shared=new CountDownLatch(1);var release=new CountDownLatch(1);var exclusive=new CountDownLatch(1);
             f.ds.exclusiveAttempt.set(exclusive);
             var writer=pool.submit(()->f.tx.execute(tx->{

@@ -1,8 +1,6 @@
 package ai.neargo.shop.paybridge.dto;
 
-import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.HoldView;
-import ai.neargo.shop.spi.entitlement.EntitlementUsePort.PreviewView;
 import ai.neargo.shop.trade.dto.ServiceOrderSnapshot;
 import java.time.Instant;
 import java.util.List;
@@ -16,19 +14,12 @@ public final class EntitlementServiceViews {
             return new Operation(value.operationNo(), value.status().name(), value.holdNo(), value.usageNo(),
                     value.occurredAt());
         }
-        public static Operation pending(String no, String status) { return new Operation(no, status, null, null, null);
-        }
     }
-    public record Preview(String operationNo, String orderRef, SourceRef sourceRef, PreviewView preview) { }
     public record Item(String itemNo, String title, int quantity) { }
     public record Asset(String instanceNo, String title, int unitsToUse, Integer remainingAfter) { }
     public record Confirmation(long orderRevision, String quoteRef, String selectionDigest, Instant expiresAt) { }
-    public record Payment(String assetKind,String currency,long amountMinor,String scopeType,String issuerName){
-        public Payment(String assetKind,String currency,long amountMinor){this(assetKind,currency,amountMinor,null,null);}
-    }
     public record ServiceView(String serviceOrderNo, String operationNo, String status, String storeNo, String storeName,
-            String serviceStaffName, List<Item> items, Instant serviceAt, Asset asset, Confirmation confirmation,
-            Payment payment) { }
+            String serviceStaffName, List<Item> items, Instant serviceAt, Asset asset, Confirmation confirmation) { }
     public static ServiceView consumer(ServiceOrderSnapshot s) {
         var p = s.preview() == null ? null : s.preview().preview();
         return new ServiceView(s.serviceOrderNo(), s.operationNo(), status(s), s.fact().storeNo(), s.fact().storeName(),
@@ -36,9 +27,7 @@ public final class EntitlementServiceViews {
                         i.quantity())).toList(), s.fact().serviceAt(),
                 p == null ? null : new Asset(p.instanceNo(), p.title(), p.unitsToUse(), p.remainingAfter()),
                 s.preview() == null ? null : new Confirmation(s.fact().source().sourceRevision(), s.preview().ref(),
-                        s.preview().digest(), s.preview().expiresAt()),
-                s.preview() == null || s.preview().moneyQuote() == null ? null
-                        : new Payment("STORED_VALUE",s.fact().currency(),s.preview().amountMinor(),s.preview().moneyQuote().walletProof()==null?"STORE":s.preview().moneyQuote().walletProof().selected().scopeType(),s.preview().moneyQuote().walletProof()==null?null:s.preview().moneyQuote().walletProof().selected().issuerName()));
+                        s.preview().digest(), s.preview().expiresAt()));
     }
     public static String status(ServiceOrderSnapshot s) {
         if (s.refundStatus() != null) return s.refundStatus();

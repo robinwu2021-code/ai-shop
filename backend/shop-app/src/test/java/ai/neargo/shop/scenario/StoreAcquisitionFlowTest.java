@@ -42,7 +42,7 @@ class StoreAcquisitionFlowTest {
     @Autowired
     private ObjectMapper json;
     @Autowired
-    private ai.neargo.shop.marketing.visit.mapper.VisitMappers.StoreVisitMapper visitMapper;
+    private ai.neargo.shop.promotion.mapper.VisitMappers.StoreVisitMapper visitMapper;
     @Autowired
     private ai.neargo.shop.merchant.service.StoreCodeService storeCodeService;
 
@@ -74,8 +74,8 @@ class StoreAcquisitionFlowTest {
 
         assertThat(countVisits(merchantNo)).isEqualTo(before + 1);
         var rows = visitMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                .<ai.neargo.shop.marketing.visit.entity.MktStoreVisit>lambdaQuery()
-                .eq(ai.neargo.shop.marketing.visit.entity.MktStoreVisit::getEntityNo, merchantNo));
+                .<ai.neargo.shop.promotion.entity.MktStoreVisit>lambdaQuery()
+                .eq(ai.neargo.shop.promotion.entity.MktStoreVisit::getEntityNo, merchantNo));
         var last = rows.get(rows.size() - 1);
         // 空的 userNo 是这一层的定义本身，不是漏填
         assertThat(last.getUserNo()).isNull();
@@ -229,8 +229,8 @@ class StoreAcquisitionFlowTest {
 
     private long countVisits(String merchantNo) {
         return visitMapper.selectCount(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                .<ai.neargo.shop.marketing.visit.entity.MktStoreVisit>lambdaQuery()
-                .eq(ai.neargo.shop.marketing.visit.entity.MktStoreVisit::getEntityNo, merchantNo));
+                .<ai.neargo.shop.promotion.entity.MktStoreVisit>lambdaQuery()
+                .eq(ai.neargo.shop.promotion.entity.MktStoreVisit::getEntityNo, merchantNo));
     }
 
     /** 从获客看板里挑出这家店那一行；找不到给 null（断言负责报错，不在这里抛）。 */

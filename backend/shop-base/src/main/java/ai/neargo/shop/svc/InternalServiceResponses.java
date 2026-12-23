@@ -11,8 +11,20 @@ import java.util.function.Supplier;
 
 /** Shared service-token and status semantics. Never copy private owner request/response bodies into error output. */
 public final class InternalServiceResponses {
+    /** 业务拒绝的错误码名；调用方经 {@code ServiceCallException.remoteErrorCode()} 读 */
+    public static final String ERROR_CODE_HEADER = "X-Internal-Error-Code";
+
     private InternalServiceResponses() { }
     public static ResponseEntity<?> invoke(String expected, String given, Supplier<?> operation) {
+        return invoke(expected, given, false, operation);
+    }
+
+    /** 同 {@link #invoke}，业务拒绝时多带错误码名：对方要区分「明确拒绝」和「结果不明」。状态码不变。 */
+    public static ResponseEntity<?> invokeCoded(String expected, String given, Supplier<?> operation) {
+        return invoke(expected, given, true, operation);
+    }
+
+    private static ResponseEntity<?> invoke(String expected, String given, boolean coded, Supplier<?> operation) {
         if (!accepts(expected, given)) {
             return ResponseEntity.status(401).build();
         }
@@ -21,8 +33,9 @@ public final class InternalServiceResponses {
             return result == null ? ResponseEntity.status(503).build() : ResponseEntity.ok(result);
         }
         catch (BizException failure) {
-            int status = status(failure.errorCode(), false);
-            return ResponseEntity.status(status).build();
+            var response = ResponseEntity.status(status(failure.errorCode(), false));
+            if (coded) response.header(ERROR_CODE_HEADER, failure.errorCode().name());
+            return response.build();
         } catch (IllegalArgumentException failure) { return ResponseEntity.badRequest().build(); }
     }
 
@@ -48,7 +61,7 @@ public final class InternalServiceResponses {
             return result == null ? ResponseEntity.status(503).build() : ResponseEntity.ok(result);
         } catch (BizException failure) {
             return ResponseEntity.status(status(failure.errorCode(), true))
-                    .header("X-Internal-Error-Code", failure.errorCode().name())
+                    .header(ERROR_CODE_HEADER, failure.errorCode().name())
                     .header("X-Internal-Request-Digest", digest)
                     .build();
         } catch (IllegalArgumentException failure) {

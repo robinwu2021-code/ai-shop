@@ -1,5 +1,7 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.promotion.entity.MktGroupBuy;
+import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
@@ -360,10 +362,10 @@ class M6cGroupFlowTest {
     // ---------------------------------------------------------------- helpers
 
     @Autowired
-    private ai.neargo.shop.marketing.group.mapper.GroupMappers.GroupBuyMapper groupBuyMapper;
+    private GroupBuyMapper groupBuyMapper;
 
     private String openGroupBuy(String merchantNo, String goodsNo, long price, int minCount) {
-        var g = new ai.neargo.shop.marketing.group.entity.MktGroupBuy();
+        var g = new MktGroupBuy();
         g.setGroupNo("GB-" + java.util.UUID.randomUUID().toString().substring(0, 8));
         g.setGoodsNo(goodsNo);
         g.setEntityNo(merchantNo);
@@ -658,10 +660,10 @@ class M6cGroupFlowTest {
         String groupNo = openGroupBuy("M0001", "G0001", 4500L, 2);
         // 成团的正向路径（付款落成员）在 GroupOrderFlowTest；这里只要一个已成团的团
         groupBuyMapper.update(null, com.baomidou.mybatisplus.core.toolkit.Wrappers
-                .<ai.neargo.shop.marketing.group.entity.MktGroupBuy>lambdaUpdate()
-                .set(ai.neargo.shop.marketing.group.entity.MktGroupBuy::getStatus, "FORMED")
-                .set(ai.neargo.shop.marketing.group.entity.MktGroupBuy::getJoinedCount, 2)
-                .eq(ai.neargo.shop.marketing.group.entity.MktGroupBuy::getGroupNo, groupNo));
+                .<MktGroupBuy>lambdaUpdate()
+                .set(MktGroupBuy::getStatus, "FORMED")
+                .set(MktGroupBuy::getJoinedCount, 2)
+                .eq(MktGroupBuy::getGroupNo, groupNo));
 
         mvc().perform(post("/ops/groups/" + groupNo + "/abort")
                         .header("Authorization", "Bearer " + opsLogin("goods", "goods123"))

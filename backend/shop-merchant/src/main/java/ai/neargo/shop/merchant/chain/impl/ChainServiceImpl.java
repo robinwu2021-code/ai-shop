@@ -24,7 +24,6 @@ import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.spi.org.StoreChainPort;
-import ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort;
 import java.sql.Timestamp;
 import java.text.Normalizer;
 import java.time.Instant;
@@ -36,7 +35,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.IntSupplier;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -57,17 +55,15 @@ public class ChainServiceImpl implements ChainService {
     private final ManagementRepository db;
     private final ManagementScopeService scopes;
     private final ManagementTokenCodec tokens;
-    private final BrandChangeImpactPort impacts;
     private final DocumentNumberCoordinator numbers;
     private final ChainAdmissionPolicy admission;
     private final ChainMembership membership;
 
     public ChainServiceImpl(ManagementRepository db, ManagementScopeService scopes, ManagementTokenCodec tokens,
-            BrandChangeImpactPort impacts, @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
         this.db = db;
         this.scopes = scopes;
         this.tokens = tokens;
-        this.impacts = impacts;
         this.numbers = numbers;
         this.admission = new ChainAdmissionPolicy(db);
         this.membership = new ChainMembership(db);
@@ -413,13 +409,11 @@ public class ChainServiceImpl implements ChainService {
 
     public Map<String, Object> check(Actor a, String store, ChainChangeCheck c) {
         var result = facts(a, store, c);
-        var impact = impacts.inspect(a.tenantNo(), (String) result.get("entityNo"), store);
         var admitted = result.get("toChainNo") == null ? null : admission.admit(a.tenantNo(), store);
-        var blockers = blockers(impact, admitted);
+        var blockers = ChainMembership.blockers(admitted);
         result.put("allowed", blockers.isEmpty());
         result.put("blockers", blockers);
         result.put("checkedAt", Instant.now().toString());
-        result.put("impact", impact);
         result.put("clearing", clearing(a, store, (String) result.get("entityNo"), (String) result.get("fromChainNo"), (String) result.get("toChainNo")));
         result.put("admission", admissionView(admitted));
         result.put("nextAction", blockers.contains(ChainAdmissionPolicy.BLOCKER) ? "BUY" : null);
@@ -454,9 +448,8 @@ public class ChainServiceImpl implements ChainService {
             throw BizException.of(ErrorCode.CONFLICT);
         if (c.reason() != null) text(c.reason(), 255);
         String to = (String) facts.get("toChainNo");
-        var impact = impacts.inspect(a.tenantNo(), (String) facts.get("entityNo"), store);
         var admitted = to == null ? null : admission.admit(a.tenantNo(), store);
-        var blockers = blockers(impact, admitted);
+        var blockers = ChainMembership.blockers(admitted);
         if (!blockers.isEmpty()) {
             var rejected = outcome(store, facts, null, null, admitted);
             rejected.put("applied", false);
@@ -485,10 +478,6 @@ public class ChainServiceImpl implements ChainService {
                 if (chain != null) db.emit(a, hash(commandId + "|" + chain), chain, "CHAIN_STORE_CHANGED", digest, result);
             return result;
         }));
-    }
-
-    private static List<String> blockers(BrandChangeImpactPort.Impact impact, ChainAdmissionPolicy.Admission admitted) {
-        return ChainMembership.blockers(impact, admitted);
     }
 
     private static Map<String, Object> admissionView(ChainAdmissionPolicy.Admission admitted) {

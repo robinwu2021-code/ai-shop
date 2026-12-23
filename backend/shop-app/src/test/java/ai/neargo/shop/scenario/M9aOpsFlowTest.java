@@ -1044,9 +1044,8 @@ class M9aOpsFlowTest {
          * 加一个 userNo 条件（本类其余收藏方法都那么写）—— 那样商家页会恒显示 0，
          * 而接口成功、日志干净，看起来完全像「真的没人收藏」。
          *
-         * ⚠️ 这一条**不守「绕数据域」**：起初以为 usr_store_favorite 受数据域管、
-         * B 端 SELF 维度会 fail-closed，实测撤掉 executeWithoutScope 照样绿 ——
-         * DataScopeRegistration 登记的 114 张表里没有 usr_ 族。那个 bypass 已删。
+         * 它也守「解域」：收藏在 mbr_favorite，按 SELF 登记了数据域，店主自己没收藏过自己的店，
+         * 不解域数出来就是 0。
          */
         String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126301");
         String bd = opsLogin("bd", "bd123");

@@ -33,7 +33,7 @@ class RetailStatusLiteralGuardTest {
 
     private static final List<String> OUT_OF_SCOPE = List.of(
             "/printing/", "/paybridge/", "/promotion/", "/payclient/", "/trade/order/points/",
-            "PointsRefundResourceServiceImpl", "OrderPointsRefundBindingMapper", "LegacyCoupon", "/spi/entitlement/",
+            "PointsRefundResourceServiceImpl", "OrderPointsRefundBindingMapper", "/spi/entitlement/",
             "/shop/merchant/", "/merchantbridge/", "BizEntityController", "DiningProductionConsumer",
             "ProductionConsumptionServiceImpl", "/src/test/");
 

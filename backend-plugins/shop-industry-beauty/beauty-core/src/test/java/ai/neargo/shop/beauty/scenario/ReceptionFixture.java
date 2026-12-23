@@ -65,6 +65,8 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
         @Override public Instant instant() { return clockAt == null ? Instant.now() : clockAt; }
     };
     boolean customerAllowed = true;
+    /** 平台回答的主体、门店与任职；要让人停用或离职的用例换掉它。 */
+    StaffEmploymentFactsPort employments = BookingSeed.platform();
     String catalogEntity = "E";
     String catalogStatus = "ACTIVE";
     boolean guestClaimed;
@@ -95,6 +97,8 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                 T0.minusYears(1).atOffset(ZoneOffset.UTC).toString(), "30", "60", "true", "PREPAID_SINGLE"));
         BookingSeed.staff(sql, 2);
     }
+    /** 平台认的本店在职人员。 */
+    List<String> staff = List.of("P1", "P2");
     /** 本店两间共享房（容量 2），全天可约；有房间需求的服务用。 */
     void rooms() {
         for (String room : List.of("ROOM1", "ROOM2")) {
@@ -113,7 +117,7 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
         return runner().withUserConfiguration(BeautyCatalogConfiguration.class, BeautyAppointmentConfiguration.class,
                         BeautyWriteGuardConfiguration.class)
                 .withBean(ObjectMapper.class, () -> json)
-                .withBean(StaffEmploymentFactsPort.class, BookingSeed::platform)
+                .withBean(StaffEmploymentFactsPort.class, () -> employments)
                 .withBean(CustomerIdentityPort.class, () -> new CustomerIdentityPort() {
                     @Override public ResolvedCustomer resolveReference(
                             EntitlementContext context, ReferenceQuery q) {
@@ -149,7 +153,7 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                     }
                 })
                 .withBean(PersonnelFactsPort.class, () -> q -> {
-                    outside(); return List.of("P1", "P2").stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
+                    outside(); return staff.stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
                             "A" + p, "S", p, "L", true, Instant.EPOCH, null, List.of("TECH"))).toList();
                 }).withInitializer(application -> application.getBeanFactory().addBeanPostProcessor(
                         new BeanPostProcessor() {

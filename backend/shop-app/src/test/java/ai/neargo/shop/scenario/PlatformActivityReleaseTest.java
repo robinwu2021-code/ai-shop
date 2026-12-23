@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 退的时候此前却按商家活动的口径去减<b>活动</b>上的 quota_used（平台活动那一列恒为 0，带条件的 UPDATE 一行不中），
  * 连带预算也没退 —— 每取消一单，报名就永久少一份、平台预算永久少一笔。
  */
-@SpringBootTest
+@SpringBootTest(properties = "shop.promotion.platform-enrollment.enabled=true")
 @ActiveProfiles("test")
 class PlatformActivityReleaseTest {
 
@@ -53,10 +53,11 @@ class PlatformActivityReleaseTest {
     void drop() {
         // 进行中的平台活动会让种子货对所有人按满减算 —— 留着会让别的用例金额断言莫名失败
         for (String no : made) {
-            jdbc.update("delete from pmt_enrollment_goods where enrollment_no in "
+            jdbc.update("delete from pmt_activity_scope where owner_type='ENROLLMENT' and owner_no in "
                     + "(select enrollment_no from pmt_enrollment where activity_no=?)", no);
             jdbc.update("delete from pmt_enrollment where activity_no=?", no);
-            jdbc.update("delete from pmt_apply where promo_no=?", no);
+            jdbc.update("delete from ent_usage where activity_no=?", no);
+            jdbc.update("delete from pmt_reservation where activity_no=?", no);
             jdbc.update("delete from pmt_activity where activity_no=?", no);
         }
         made.clear();
@@ -86,6 +87,11 @@ class PlatformActivityReleaseTest {
         pricing.release(orderNo);
         assertThat(quotaUsed(e.enrollmentNo())).as("★ 报名的份数没退 —— 每取消一单报名就永久少一份").isZero();
         assertThat(budgetUsed(a.activityNo())).as("★ 平台出的那 10 元没退回预算").isZero();
+
+        assertThat(jdbc.queryForList("select concat(usage_type,' ',status,' ',funder,' ',amount_minor) from ent_usage "
+                + "where activity_no=? order by id", String.class, a.activityNo())).containsExactly(
+                "USE REVERTED PLATFORM 1000", "USE REVERTED MERCHANT 1000",
+                "REVERSAL COMMITTED PLATFORM 1000", "REVERSAL COMMITTED MERCHANT 1000");
 
         pricing.release(orderNo);
         assertThat(quotaUsed(e.enrollmentNo())).as("重复取消不多退").isZero();

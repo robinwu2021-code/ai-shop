@@ -2,6 +2,7 @@ package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -31,7 +32,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Objects;
-import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -124,7 +124,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         changed(budgets.reserve(ctx.tenantNo(),cmd.activityNo(),cmd.quantity(),amount));
         participants.ensure(ctx.tenantNo(),cmd.activityNo(),cmd.userNo());
         changed(participants.reserve(ctx.tenantNo(),cmd.activityNo(),cmd.userNo(),cmd.quantity(),budget.getPerUserLimit()));
-        var permit = new ParticipationPermit("AR"+UUID.randomUUID().toString().replace("-",""),cmd.sourceRef(),
+        var permit = new ParticipationPermit(BizKey.next(BizKey.PROMO_RESERVATION),cmd.sourceRef(),
                 cmd.activityNo(),cmd.versionNo(),cmd.tierNo(),cmd.userNo(),cmd.entityNo(),cmd.storeNo(),cmd.currency(),
                 pay,bonus,d.rule().benefits().stream().map(b -> b.templateVersionNo()).filter(Objects::nonNull).toList(),
                 scope,version.getRuleHash(),Instant.now());

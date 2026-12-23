@@ -55,8 +55,26 @@ class ManagementAccountRoutePolicyTest {
                 "GET /biz/chain/dispatch-progress",
                 "POST /biz/chain/dispatches/nudge",
                 "POST /biz/chain/dispatches/withdraw",
-                "GET /biz/management/brands/B1/marketing/context",
-                "POST /biz/management/brands/B1/marketing/commands",
+                "GET /biz/brand-marketing/context",
+                "GET /biz/brand-marketing/command/get",
+                "GET /biz/brand-marketing/activity/list",
+                "GET /biz/brand-marketing/coupon/list",
+                "GET /biz/brand-marketing/coupon-issue/list",
+                "GET /biz/brand-marketing/cost-rule/list",
+                "GET /biz/brand-marketing/cost-statement/list",
+                "POST /biz/brand-marketing/activity/update",
+                "POST /biz/brand-marketing/activity/publish",
+                "POST /biz/brand-marketing/activity/pause",
+                "POST /biz/brand-marketing/coupon/create",
+                "POST /biz/brand-marketing/coupon/publish",
+                "POST /biz/brand-marketing/coupon/pause",
+                "POST /biz/brand-marketing/coupon-issue/preview",
+                "POST /biz/brand-marketing/coupon-issue/create",
+                "POST /biz/brand-marketing/cost-rule/create",
+                "POST /biz/brand-marketing/cost-rule/publish",
+                "POST /biz/brand-marketing/cost-statement/generate",
+                "POST /biz/brand-marketing/cost-statement/confirm",
+                "POST /biz/brand-marketing/cost-statement/cancel",
                 "GET /biz/stores/S1/operating-context",
                 "GET /biz/management/brand-changes/C1",
                 "POST /biz/management/brand-changes/C1/decisions",
@@ -115,7 +133,11 @@ class ManagementAccountRoutePolicyTest {
                 "GET /biz/chain/dispatches/preview",
                 "DELETE /biz/chain/dispatches",
                 "GET /biz/chain/dispatches/D1",
-                "DELETE /biz/management/brands/B1/marketing/commands",
+                "GET /biz/management/brands/B1/marketing/context",
+                "POST /biz/management/brands/B1/marketing/commands",
+                "GET /biz/brand-marketing/coupon/create",
+                "POST /biz/brand-marketing/coupon/list",
+                "POST /biz/brand-marketing/command/execute",
                 "PUT /biz/stores/S1/operating-context",
                 "POST /biz/management/brand-changes/C1",
                 "GET /biz/management/brand-changes/C1/decisions",
@@ -148,35 +170,4 @@ class ManagementAccountRoutePolicyTest {
         assertEquals("S1", member.pathStore());
     }
 
-    @Test
-    void storedValueGovernanceUsesAccountLaneAndUnlistedOnesStayDenied() {
-        // 2026-11-19 对新模型门店开放储值治理：逐条登记，进账户通道（不要求选门店）
-        for (String endpoint : List.of(
-                "GET /biz/management/brands/B1/stored-value/activities",
-                "POST /biz/management/brands/B1/stored-value/activities",
-                "PUT /biz/management/brands/B1/stored-value/activities/A1/draft",
-                "POST /biz/management/brands/B1/stored-value/issuer/activation",
-                "POST /biz/entity/stored-value/financial-permissions",
-                "GET /biz/management/stored-value/settlement-bills",
-                "POST /biz/management/stored-value/settlement-bills/BILL1/payments",
-                "POST /biz/management/stored-value/settlement-payments/P1/voids",
-                "GET /biz/management/stores/S1/stored-value/issuer",
-                "POST /biz/management/stores/S1/stored-value/financial-brand-changes")) {
-            String[] parts = endpoint.split(" ");
-            var route = policy.match(parts[0], parts[1]);
-            assertEquals(CommerceRoutePolicy.Lane.ACCOUNT, route.lane(), endpoint);
-            assertNull(route.pathStore(), endpoint);
-        }
-        // 没有列出来的储值管理入口、以及列出来的入口换一个方法，仍然关闭
-        for (String endpoint : List.of(
-                "POST /biz/management/stored-value/migration-manifests",
-                "POST /biz/management/stored-value/migration-manifests/M1/map",
-                "GET /biz/management/stored-value/issuers/I1",
-                "DELETE /biz/management/stored-value/settlement-bills/BILL1",
-                "GET /biz/management/brands/B1/stored-value/unknown",
-                "PUT /biz/management/stored-value/settlement-bills")) {
-            String[] parts = endpoint.split(" ");
-            assertEquals(CommerceRoutePolicy.Lane.DENY, policy.match(parts[0], parts[1]).lane(), endpoint);
-        }
-    }
 }

@@ -1,5 +1,9 @@
 package ai.neargo.shop.trade.mapper;
 
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CONFIRMED;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.OFFLINE;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
+
 import ai.neargo.shop.common.config.TradeSqlMapper;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -14,8 +18,8 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     record Facts(Integer schemaVersion, String memberNo) {}
 
     record Quote(String tenant, String quoteNo, String orderNo, String subNo, String entity, String store,
-                 String userNo, String memberNo, int schemaVersion, String currency, long goods, long activity,
-                 long manual, long receivable) {}
+                 String industry, String userNo, String memberNo, int schemaVersion, String currency, long goods,
+                 long activity, long coupon, long manual, long receivable) {}
     record QuoteLine(String tenant, String quoteNo, String quoteLineNo, String sourceLineNo, String pricingUnitRef,
                      int sort, String goodsNo, String skuNo, String title, String taxClass, int qty, long unitPrice,
                      long goods, long activity, long paid) {}
@@ -26,10 +30,11 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     @Insert("""
         INSERT INTO ord_price_quote(tenant_no,quote_no,entity_no,store_no,subject_no,industry_code,source_system,
           source_type,source_no,channel,quote_phase,currency,engine_spec_version,facts_snapshot,schema_version,
-          goods_minor,activity_discount_minor,manual_discount_minor,receivable_minor,remaining_due_minor,status,retained_ref)
-        VALUES (#{tenant},#{quoteNo},#{entity},#{store},#{userNo},'RETAIL','SELF','SUB_ORDER',#{subNo},'POS',
+          goods_minor,activity_discount_minor,coupon_discount_minor,manual_discount_minor,receivable_minor,
+          remaining_due_minor,status,retained_ref)
+        VALUES (#{tenant},#{quoteNo},#{entity},#{store},#{userNo},#{industry},'SELF','SUB_ORDER',#{subNo},'POS',
           'CHECKOUT',#{currency},'POS_SALE_FACTS',JSON_OBJECT('memberNo',#{memberNo},'taxCalculated',FALSE),
-          #{schemaVersion},#{goods},#{activity},#{manual},#{receivable},#{receivable},'CONSUMED',#{orderNo})
+          #{schemaVersion},#{goods},#{activity},#{coupon},#{manual},#{receivable},#{receivable},'CONSUMED',#{orderNo})
         """)
     int insertQuote(Quote quote);
 
@@ -127,14 +132,16 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         AND a.deleted=0
         """;
 
-    String CASH_RETURN = """
-        FROM ord_payment r JOIN ord_payment p ON p.tenant_no=r.tenant_no AND p.record_no=r.corrects_record_no
-          AND p.entity_no=r.entity_no AND p.store_no=r.store_no AND p.store_order_no=r.store_order_no AND p.deleted=0
-        WHERE r.tenant_no=s.tenant_no AND r.entity_no=s.entity_no AND r.store_no=s.store_no
-          AND r.store_order_no=s.store_order_no AND r.currency=s.currency AND r.source='OFFLINE' AND r.method='CASH'
-          AND p.currency=r.currency AND p.source='OFFLINE' AND p.method='CASH' AND p.status='REVERSED'
-          AND p.amount_minor=s.pay_amount AND r.amount_minor=-p.amount_minor AND r.status='CONFIRMED' AND r.deleted=0
-        """;
+    String CASH_RETURN = "FROM ord_payment r JOIN ord_payment p ON p.tenant_no=r.tenant_no"
+            + " AND p.record_no=r.corrects_record_no"
+            + " AND p.entity_no=r.entity_no AND p.store_no=r.store_no AND p.store_order_no=r.store_order_no"
+            + " AND p.deleted=0"
+            + " WHERE r.tenant_no=s.tenant_no AND r.entity_no=s.entity_no AND r.store_no=s.store_no"
+            + " AND r.store_order_no=s.store_order_no AND r.currency=s.currency AND r.source=" + OFFLINE
+            + " AND r.method='CASH'"
+            + " AND p.currency=r.currency AND p.source=" + OFFLINE + " AND p.method='CASH' AND p.status=" + REVERSED
+            + " AND p.amount_minor=s.pay_amount AND r.amount_minor=-p.amount_minor AND r.status=" + CONFIRMED
+            + " AND r.deleted=0 ";
 
     @Select("""
         SELECT s.store_order_no sub_no,s.currency,s.paid_at,

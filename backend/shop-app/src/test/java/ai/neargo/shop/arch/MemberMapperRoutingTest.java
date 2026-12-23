@@ -5,8 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.review.mapper.ReviewMappers;
 import ai.neargo.shop.config.ModuleMapperScanConfig;
-import ai.neargo.shop.marketing.attribution.mapper.AttributionMappers;
+import ai.neargo.shop.trade.rfq.mapper.GroupMappers;
+import ai.neargo.shop.promotion.mapper.VisitMappers;
+import ai.neargo.shop.promotion.mapper.AttributionMappers;
+import ai.neargo.shop.promotion.mapper.GroupBuyMappers;
 import ai.neargo.shop.member.mapper.MemberMappers;
+import ai.neargo.shop.storedvalue.mapper.StoredValueMappers;
+import ai.neargo.shop.user.mapper.UserMappers;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +42,10 @@ class MemberMapperRoutingTest {
             AttributionMappers.AttributionMapper.class,
             AttributionMappers.AttributionLogMapper.class,
             AttributionMappers.AttributionRuleMapper.class,
+            GroupBuyMappers.GroupBuyMapper.class,
+            GroupBuyMappers.GroupMemberMapper.class,
+            UserMappers.StoreFavoriteMapper.class,
+            VisitMappers.StoreVisitMapper.class,
             // 券模板（TDD-券迁移 P1）
             ai.neargo.shop.promotion.mapper.EntTemplateMapper.class,
             ai.neargo.shop.promotion.mapper.EntIssueBatchMapper.class,
@@ -47,7 +56,17 @@ class MemberMapperRoutingTest {
             ai.neargo.shop.promotion.mapper.EntUsageMapper.class,
             // 裂变邀请台账（P6-F）；裂变活动本身是 pmt_activity，走 ActivityMapper
             ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper.class,
-            ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper.class);
+            ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper.class,
+            // 会员储值
+            StoredValueMappers.PlanMapper.class,
+            StoredValueMappers.AccountMapper.class,
+            StoredValueMappers.LotMapper.class,
+            StoredValueMappers.RechargeMapper.class,
+            StoredValueMappers.VoucherMapper.class,
+            StoredValueMappers.EntryMapper.class,
+            StoredValueMappers.HoldAllocationMapper.class,
+            StoredValueMappers.UseIntentMapper.class,
+            StoredValueMappers.UsageMapper.class);
 
     private static List<String> handlesOf(Class<?> mapper) {
         List<MapperScan> scans = List.of(ModuleMapperScanConfig.class.getAnnotationsByType(MapperScan.class));
@@ -66,11 +85,22 @@ class MemberMapperRoutingTest {
     }
 
     @Test
-    @DisplayName("会员、标签、分群、设置、触达、归因、裂变 Mapper 只命中会员营销句柄")
+    @DisplayName("会员、标签、分群、设置、触达、归因、裂变、拼团、门店收藏 Mapper 只命中会员营销句柄")
     void memberMappersAreBoundToMemberMarketing() {
         for (Class<?> mapper : MEMBER_MARKETING) {
             assertThat(handlesOf(mapper)).as(mapper.getSimpleName() + " 应只被会员营销句柄收到")
                     .containsExactly(ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY);
+        }
+    }
+
+    @Test
+    @DisplayName("求团、报价与报价修订的 Mapper 只命中交易句柄")
+    void groupRequestMappersStayOnTrade() {
+        for (Class<?> mapper : List.of(GroupMappers.RequestMapper.class,
+                GroupMappers.RequestInterestMapper.class, GroupMappers.QuoteMapper.class,
+                GroupMappers.QuoteRevisionMapper.class)) {
+            assertThat(handlesOf(mapper)).as(mapper.getSimpleName() + " 应只被交易句柄收到")
+                    .containsExactly(ModuleDataSources.TRADE_SQL_SESSION_FACTORY);
         }
     }
 

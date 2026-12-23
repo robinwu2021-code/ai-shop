@@ -1,5 +1,7 @@
 package ai.neargo.shop.product.service.impl;
 
+import static ai.neargo.shop.product.policy.StandardGoodsStates.ACTIVE;
+
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.assembler.StandardGoodsAssembler;
@@ -19,7 +21,6 @@ public class StandardGoodsServiceImpl implements StandardGoodsService {
 
     /** 商家侧搜索的兜底条数：给太多在手机上翻不完，给太少常见品搜不全 */
     private static final int DEFAULT_LIMIT = 20;
-    private static final String ACTIVE = "ACTIVE";
 
     private final StandardGoodsMapper mapper;
     private final StandardGoodsAssembler assembler;

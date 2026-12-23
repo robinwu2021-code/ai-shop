@@ -12,11 +12,16 @@ import ai.neargo.shop.member.service.MemberTagService;
 import ai.neargo.shop.member.service.OpsMemberService;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachTaskMapper;
+import ai.neargo.shop.member.mapper.ReachRecipientMapper;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.member.service.impl.AudienceResolver;
 import ai.neargo.shop.member.service.impl.MemberReachServiceImpl;
 import ai.neargo.shop.member.service.impl.ReachAttribution;
+import ai.neargo.shop.member.service.impl.ScheduledReachServiceImpl;
 import ai.neargo.shop.spi.notify.UserInboxPort;
 import ai.neargo.shop.spi.notify.UserPushPort;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PersonPort;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import ai.neargo.shop.user.service.PersonService;
@@ -24,8 +29,10 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
@@ -64,7 +71,19 @@ class ReachEffectFlowTest {
     @Autowired private ai.neargo.shop.spi.notify.UserInboxPort inboxPort;
     @Autowired private ObjectMapper json;
 
+    @Autowired private ReachRecipientMapper recipients;
+    @Autowired private MerchantQueryPort merchants;
+    @Autowired private MarketPort markets;
+    @Autowired @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) private PlatformTransactionManager memberTx;
+
     private static int seq = 9500;
+
+    /** 真的业务代码，只把最末端的推送和消息列表换掉 */
+    private MemberReachService reachThrough(UserPushPort push, UserInboxPort inbox) {
+        return new MemberReachServiceImpl(reachMapper, taskMapper, memberMapper, resolver, push, personPort,
+                attribution, new ScheduledReachServiceImpl(taskMapper, recipients, resolver, attribution,
+                        segmentService, merchants, markets, inbox, push, json, memberTx));
+    }
 
     private record Buyer(String memberNo, String userNo, String personNo) {
     }
@@ -148,8 +167,7 @@ class ReachEffectFlowTest {
         buyer(entity);
         UserPushPort push = mock(UserPushPort.class);
         UserInboxPort rejectingInbox = mock(UserInboxPort.class);
-        MemberReachService service = new MemberReachServiceImpl(reachMapper, taskMapper, memberMapper, resolver,
-                push, personPort, attribution, json, rejectingInbox);
+        MemberReachService service = reachThrough(push, rejectingInbox);
 
         var result = service.send(entity, ALL, MbrReachLog.SCENE_NOTICE, "notice", "body", "OP");
         assertThat(result.sent()).isZero();
@@ -182,8 +200,7 @@ class ReachEffectFlowTest {
                 return new java.util.HashSet<>(userNos);
             }
         };
-        MemberReachService svc = new MemberReachServiceImpl(reachMapper, taskMapper, memberMapper, resolver,
-                capture, personPort, attribution, json, inboxPort);
+        MemberReachService svc = reachThrough(capture, inboxPort);
         String taskNo = svc.send(e, ALL, "全部会员", MbrReachLog.SCENE_NOTICE, "中秋新米到了", "来", "OP").taskNo();
         String reachNo = reachNoOf(taskNo, b.memberNo());
 

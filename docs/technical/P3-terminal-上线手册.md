@@ -138,6 +138,7 @@ NearPay 开启调用方鉴权（`near-pay.internal.open=false`）时，须在 Ne
 | 开关 | 默认 | .81 本次 | 说明 |
 |---|---|---|---|
 | `shop.store-terminal-payment.reconcile.enabled` | **true** | 保持 true | S-3 起补偿自带定时器（每 30 秒、每轮 200 条，锁 `store-terminal-payment-recon` 在 `n_base.shedlock`），不再依赖 .81 没开的 `shop.job.enabled`。要关：`run.sh` 的 `ARGS` 加 `--shop.store-terminal-payment.reconcile.enabled=false` 再 restart |
+| `shop.store-terminal-payment.reconcile.local-worker` | **true** | 保持 true | 只管自带定时器。任务系统启用这个任务并跑稳后才设 `false`，步骤见[定时任务-上线手册](定时任务-上线手册.md) §5 |
 | `shop.invoice.refund-adjust.enabled` | **false** | 保持 false | 退款后自动作废 / 折让发票（R-S1）。.81 另有 `--shop.invoice.stub.enabled=true`；正式打开须用户另行批准 |
 
 ### 3.5 验收

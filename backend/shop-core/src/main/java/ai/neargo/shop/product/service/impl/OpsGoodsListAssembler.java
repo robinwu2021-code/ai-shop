@@ -4,6 +4,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.product.assembler.GoodsDetailAssembler;
 import ai.neargo.shop.product.dto.OpsCategoryVO;
 import ai.neargo.shop.product.dto.OpsGoodsListVO;
+import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.policy.GoodsViewStatuses;
 import ai.neargo.shop.product.service.CategoryService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
@@ -65,7 +67,8 @@ public class OpsGoodsListAssembler {
                     titleI18n.get("ar")), g.getCover(), g.getEntityNo(),
                     brief == null ? g.getEntityNo() : brief.merchantName(), g.getCategoryNo(),
                     g.getCategoryNo() == null ? null : categoryNames.get(g.getCategoryNo()), status(g),
-                    skuRows(skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available, proj), storeOnSale);
+                    skuRows(skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available, proj), storeOnSale,
+                    Integer.valueOf(1).equals(g.getPlatformSuspended()));
         }).toList();
     }
 
@@ -101,8 +104,9 @@ public class OpsGoodsListAssembler {
     private static String status(PrdGoods g) {
         String audit = g.getAuditStatus() == null ? "" : g.getAuditStatus();
         return switch (audit) {
-            case "DRAFT", "AUDITING", "REJECTED" -> audit;
-            default -> Integer.valueOf(1).equals(g.getOnSale()) ? "ON_SALE" : "OFF_SALE";
+            case GoodsKinds.DRAFT, GoodsKinds.AUDITING, GoodsKinds.REJECTED -> audit;
+            default -> Integer.valueOf(1).equals(g.getOnSale())
+                    ? GoodsViewStatuses.ON_SALE : GoodsViewStatuses.OFF_SALE;
         };
     }
 }

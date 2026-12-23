@@ -3,7 +3,6 @@ backend/shop-base/src/main/java/ai/neargo/shop/spi/storedvalue/StoredValueFinanc
 backend/shop-base/src/main/java/ai/neargo/shop/spi/storedvalue/StoredValuePolicies.java 1
 backend/shop-base/src/main/java/ai/neargo/shop/spi/storedvalue/StoredValueReports.java 1
 backend/shop-base/src/main/java/ai/neargo/shop/spi/storedvalue/StoredValueSettlements.java 1
-backend/shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberScopeServiceImpl.java 1
 backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/StoredValueActivityReportOwnership.java 1
 backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityVersionServiceImpl.java 4
 backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/BrandActivityOwnershipServiceImpl.java 2

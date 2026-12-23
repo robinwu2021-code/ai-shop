@@ -1,5 +1,7 @@
 package ai.neargo.shop.promotion.dto;
 
+import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO.SkipReason;
+import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import java.util.List;
 
 /** 运营侧的券与活动视图（P8）。 */
@@ -39,20 +41,35 @@ public final class OpsPromotionVOs {
      *                      {@code ALWAYS_ON_FREE_CUT} 常驻 + 无门槛 + 直减（每一单都减，最容易被薅，置顶）
      * @param quotaReleased 被关单退回的份数（P4）。{@code quotaUsed} 已经不含它们 ——
      *                      这个数让运营知道「真实卖出」与「曾经被占过」差多少
+     * @param storeNo       只对这家门店生效；空 = 全主体
+     * @param startAt       开始时间（毫秒）；长期活动为空
+     * @param endAt         结束时间（毫秒）；长期活动为空
+     * @param goodsCount    圈定的商品条数
+     * @param categoryCount 圈定的类目条数。与 {@code goodsCount} 都为 0 = 不限商品
      */
     public record OpsActivityVO(String activityNo, String entityNo, String entityName,
                                 String name, String triggerType, String benefitType,
                                 String scheduleType, Integer quota, int quotaUsed,
                                 Long budgetMinor, long budgetUsedMinor, int audienceCount,
                                 String status, String endedReason, List<String> flags,
-                                int quotaReleased, String documentNo) {
-        public OpsActivityVO(String activityNo, String entityNo, String entityName,
-                                String name, String triggerType, String benefitType,
-                                String scheduleType, Integer quota, int quotaUsed,
-                                Long budgetMinor, long budgetUsedMinor, int audienceCount,
-                                String status, String endedReason, List<String> flags,
-                                int quotaReleased) { this(activityNo, entityNo, entityName, name, triggerType, benefitType, scheduleType, quota, quotaUsed, budgetMinor, budgetUsedMinor, audienceCount, status, endedReason, flags, quotaReleased, null); }
-        public OpsActivityVO withDocumentNo(String number) { return new OpsActivityVO(activityNo, entityNo, entityName, name, triggerType, benefitType, scheduleType, quota, quotaUsed, budgetMinor, budgetUsedMinor, audienceCount, status, endedReason, flags, quotaReleased, number); }
+                                int quotaReleased, String storeNo, Long startAt, Long endAt,
+                                int goodsCount, int categoryCount, String documentNo) {
+    }
 
+    /**
+     * 运营看到的一次发券。
+     *
+     * @param issueMode   {@code SINGLE_USER} 平台发给一个人 / {@code TARGETED} 商家按人群批量发
+     * @param targetDesc  发给一个人时填的说明；批量发放为空
+     * @param segmentNo   批量发放选的是一个人群时的人群号
+     * @param audiences   批量发放选的受众项（取或）；发给一个人时为空数组
+     * @param skipped     跳过多少人，原因分项在 {@code skipReasons}
+     * @param maxExposureAmount 这一批最多会花掉多少
+     */
+    public record OpsCouponIssueVO(String issueNo, String documentNo, String couponNo, String title,
+                                   String entityNo, String entityName, String issueMode, String targetDesc,
+                                   String segmentNo, List<AudienceItem> audiences, int planned, int issued,
+                                   int skipped, List<SkipReason> skipReasons, long maxExposureAmount,
+                                   String currency, String operatorNo, long issuedAt) {
     }
 }

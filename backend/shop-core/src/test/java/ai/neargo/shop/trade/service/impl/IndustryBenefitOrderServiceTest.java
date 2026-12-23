@@ -1,0 +1,156 @@
+package ai.neargo.shop.trade.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.member.PosSaleMemberPort;
+import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Discount;
+import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
+import ai.neargo.shop.trade.entity.OrdPriceQuote;
+import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
+import ai.neargo.shop.trade.policy.PriceQuoteStatus;
+import ai.neargo.shop.trade.service.StoreOrderService;
+import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
+import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
+import ai.neargo.shop.trade.service.StoreOrderService.LineCmd;
+import ai.neargo.shop.trade.service.StoreOrderService.Quoted;
+import ai.neargo.shop.trade.service.StoreOrderService.Scope;
+import ai.neargo.shop.trade.service.StoreOrderService.Source;
+import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 行业结账的算价与建单（TDD-行业结账用活动和券 §2.2）：活动 → 券 → 行业的整单优惠，占用交给建单主干。 */
+class IndustryBenefitOrderServiceTest {
+    private static final Scope SCOPE = new Scope("E1", "S1", "U1", false, false);
+    private static final Benefit BOTH = new Benefit(null, List.of("A1"), "CP-1", null);
+
+    private final PriceQuoteMapper quotes = mock(PriceQuoteMapper.class);
+    private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
+    private final PosActivityPort activities = mock(PosActivityPort.class);
+    private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
+    private final CouponPort coupons = mock(CouponPort.class);
+    private final StoreOrderService orders = mock(StoreOrderService.class);
+    private final StoreOwnershipWritePort ownership = mock(StoreOwnershipWritePort.class);
+    private final StoreSaleView placed = mock(StoreSaleView.class);
+    private IndustryBenefitOrderServiceImpl service;
+
+    @BeforeEach
+    void wire() {
+        service = new IndustryBenefitOrderServiceImpl(quotes, goods, activities, members, coupons, orders, ownership,
+                JsonMapper.builder().build(), 300);
+        when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of());
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
+        when(ownership.withStoreLock(any(), any(), any(), any()))
+                .thenAnswer(a -> a.<Supplier<?>>getArgument(3).get());
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("A1", "满减", 300, new long[] {1800, 1200}, true));
+        when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
+                200, true, List.of(new CouponPort.MerchantDiscount("E1", 200, "S1")), "两百券"));
+        when(orders.create(any(), any())).thenReturn(placed);
+    }
+
+    /** 餐饮一桌：两行 3000；{@code discount} 是批次自己的整单优惠 */
+    private static CreateCmd table(long discount) {
+        var lines = List.of(new LineCmd("SKU", "SKU-A", 2, 900L, "面", null, null, "B1", 1800L),
+                new LineCmd("SKU", "SKU-B", 1, 1200L, "汤", null, null, "B1", 1200L));
+        return new CreateCmd("FSET-1", "FSET-1", null, "TWD", lines,
+                discount == 0 ? List.of() : List.of(new AdjustmentCmd("DISCOUNT", "整单优惠", -discount)),
+                null, null, null, "M1", null, new Source("FOOD", "DINE_IN", null, null, null), null);
+    }
+
+    private static void assertCode(ErrorCode code, Runnable action) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void activityCouponThenTheIndustrysOwnDiscount() {
+        var bases = ArgumentCaptor.forClass(List.class);
+        when(coupons.allocate(eq("USER-1"), eq("CP-1"), bases.capture())).thenReturn(new CouponPort.Allocation(
+                200, true, List.of(new CouponPort.MerchantDiscount("E1", 200, "S1")), "两百券"));
+        var quote = service.quote(SCOPE, table(100), BOTH);
+        assertThat(((CouponPort.MerchantAmount) bases.getValue().getFirst()).goodsAmount()).isEqualTo(2700);
+        assertThat(quote.goodsMinor()).isEqualTo(3000);
+        assertThat(quote.totalMinor()).isEqualTo(2400);
+        assertThat(quote.discounts()).containsExactly(new Discount("ACTIVITY", "A1", "满减", 300),
+                new Discount("COUPON", "CP-1", "两百券", 200), new Discount("MANUAL", null, "整单优惠", 100));
+        verify(quotes, never()).insert(any(OrdPriceQuote.class));
+        verifyNoInteractions(orders);
+    }
+
+    @Test
+    void orderCarriesTheQuoteSoTheTrunkCanOccupy() {
+        var row = ArgumentCaptor.forClass(OrdPriceQuote.class);
+        var sent = ArgumentCaptor.forClass(CreateCmd.class);
+        assertThat(service.create(SCOPE, table(100), new Benefit(null, List.of("A1"), "CP-1", 2400L)))
+                .isSameAs(placed);
+        verify(quotes).insert(row.capture());
+        verify(orders).create(eq(SCOPE), sent.capture());
+        assertThat(row.getValue().getIndustryCode()).isEqualTo("FOOD");
+        assertThat(row.getValue().getSourceNo()).isEqualTo("FSET-1");
+        assertThat(row.getValue().getReceivableMinor()).isEqualTo(2400);
+        assertThat(sent.getValue().quoted()).isEqualTo(new Quoted(row.getValue().getQuoteNo(), "CP-1"));
+        assertThat(sent.getValue().activityFactsVersion()).isEqualTo(1);
+        assertThat(sent.getValue().adjustments()).containsExactly(new AdjustmentCmd("ACTIVITY", "满减", -300, "A1"),
+                new AdjustmentCmd("COUPON", "两百券", -200), new AdjustmentCmd("DISCOUNT", "整单优惠", -100));
+    }
+
+    @Test
+    void wrongExpectedTotalOrUnusableChoiceBuildsNothing() {
+        assertCode(ErrorCode.PRICE_CHANGED, () -> service.create(SCOPE, table(0),
+                new Benefit(null, List.of("A1"), null, 2600L)));
+        assertCode(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, () -> service.create(SCOPE, table(0),
+                new Benefit(null, List.of("A9"), null, null)));
+        assertCode(ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> service.create(SCOPE, table(2501), BOTH));
+        verify(quotes, never()).insert(any(OrdPriceQuote.class));
+        verify(orders, never()).create(any(), any());
+    }
+
+    /** 再送同一单号：券已经被这一单占着，重新算一定用不上，所以直接回原单 */
+    @Test
+    void replayReturnsTheOrderWithoutPricingAgain() {
+        when(quotes.selectOne(any())).thenReturn(consumed());
+        when(orders.get(SCOPE, "SO-1")).thenReturn(placed);
+        assertThat(service.create(SCOPE, table(0), BOTH)).isSameAs(placed);
+        verifyNoInteractions(activities, coupons);
+        verify(orders, never()).create(any(), any());
+    }
+
+    /** 两次同单号的请求同时到：后到的占不到券，等前一个提交后回它建的那一单；没有赢家才报错 */
+    @Test
+    void loserOfTheRaceReturnsTheWinnersOrder() {
+        when(orders.create(any(), any())).thenThrow(BizException.of(ErrorCode.COUPON_NOT_APPLICABLE));
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE, () -> service.create(SCOPE, table(0), BOTH));
+        when(quotes.selectOne(any())).thenReturn(null, consumed());
+        when(orders.get(SCOPE, "SO-1")).thenReturn(placed);
+        assertThat(service.create(SCOPE, table(0), BOTH)).isSameAs(placed);
+    }
+
+    private static OrdPriceQuote consumed() {
+        var row = new OrdPriceQuote();
+        row.setStatus(PriceQuoteStatus.CONSUMED);
+        row.setRetainedRef("SO-1");
+        return row;
+    }
+}

@@ -1,6 +1,6 @@
 // 营销域 mock（P-7.1 / P-7.2 / P-7.3）。
 // 券刻意留了「预算快用完」「已停用」「草稿」三种，否则预算校验与状态机在页面上验不到。
-import type { MerchantCampaign, PlatformSlot, ContentSlot, Coupon, CouponIssue } from "@/lib/types";
+import type { PlatformSlot, ContentSlot, Coupon, CouponIssue } from "@/lib/types";
 
 export const coupons: Coupon[] = [
   {
@@ -44,25 +44,11 @@ export const couponIssues: CouponIssue[] = [
 ];
 
 /**
- * **商家自建的店铺活动**（`/ops/campaigns` 返回的东西）。
- *
- * 此前这里造的是平台投放场次的数据（SECKILL / position / skuCount）——
- * 一个后端并不存在的对象。**mock 比后端好看**，于是页面在 mock 下一切正常，
- * 接上真后端才露出类型列打原始枚举码。
- */
-export const merchantCampaigns: MerchantCampaign[] = [
-  { campaignNo: "CM9001", merchantNo: "M0001", name: "开业满 50 减 8", type: "FULL_CUT", status: "RUNNING", startAt: Date.parse("2026-08-04T00:00:00Z"), endAt: Date.parse("2026-08-10T16:00:00Z"), goodsNos: ["G001", "G002"] },
-  { campaignNo: "CM9002", merchantNo: "M0001", name: "挂面尝鲜价", type: "FLASH", status: "RUNNING", startAt: Date.parse("2026-08-06T00:00:00Z"), endAt: Date.parse("2026-08-13T16:00:00Z"), goodsNos: ["G003"] },
-  { campaignNo: "CM9003", merchantNo: "M0002", name: "买二送一（抽纸）", type: "BUY_GIFT", status: "PAUSED", startAt: Date.parse("2026-08-01T00:00:00Z"), endAt: Date.parse("2026-08-31T16:00:00Z"), goodsNos: ["G010", "G011", "G012"] },
-  { campaignNo: "CM9004", merchantNo: "M0002", name: "店铺券·满 20 减 3", type: "COUPON", status: "ENDED", startAt: Date.parse("2026-07-01T00:00:00Z"), endAt: Date.parse("2026-07-31T16:00:00Z"), goodsNos: [] },
-];
-
-/**
  * 平台投放场次的 mock。**后端还没有这个对象** —— 保留它是为了那块 UI
  * （位置、秒杀场次重叠校验）在 mock 模式下仍能演示，以及把那几条产品规则
  * 记在测试里：首尾相接不算重叠、跨位置可并行。
  *
- * **单独一个数组**，不与 merchantCampaigns 混：两个领域对象共用一个数组
+ * **单独一个数组**，不与商家活动（mock/db/member.ts 的 opsPromoActivities）混：两个领域对象共用一个数组
  * 正是「类型列一半中文一半原始枚举码」的来源。
  */
 export const platformSlots: PlatformSlot[] = [
