@@ -935,7 +935,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                             hash,
                                                             principal,
                                                             access.buyerNo(),
-                                                            cart.getSessionNo(),
+                                                            // 同桌共用一辆车：记提交的人，不是建车的人
+                                                            access.sessionNo(),
                                                             "CONSUMER",
                                                             new Frozen(
                                                                     2,

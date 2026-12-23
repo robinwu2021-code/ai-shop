@@ -2739,6 +2739,42 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 同桌的人都没登录、共用一辆车：谁提交，单就记在谁名下，提交的人才查得到自己的单。 */
+    @Test
+    void sharedCartIsRecordedUnderTheGuestWhoSubmitsIt() {
+        run(true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET buyer_no=NULL,session_no='GUEST-1'");
+            var guest = new CartAccess("GUEST-2", "secret", null);
+            var host = c.facts.customer("C", BUYER, 0).payload();
+            var payload = new DiningPriceFacts.Payload(host.entityNo(), "GUEST-2", host.cart(), host.menus(),
+                    host.identities(), host.offers(), host.restrictions(), host.units(), host.composition(),
+                    host.currency(), host.amountMinor());
+            var evidence = new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload));
+            var cart = c.carts.customerGetCart("C", BUYER);
+            when(c.carts.customerGetCart("C", guest)).thenReturn(cart);
+            when(c.facts.customer("C", guest, 0)).thenReturn(evidence);
+            var quote = c.pricing.revalidateCustomer(null, null, "Q", DIGEST);
+            var projected = DiningPricingSourcePolicy.project(evidence, null,
+                    new PricingSourceRef("FOOD", "CART", "C", 0, null, null), "GUEST-2");
+            when(c.pricing.revalidateCustomer(any(), any(), anyString(), anyString())).thenReturn(
+                    new PricingCheckoutPort.QuoteVO(quote.quoteNo(), quote.status(), quote.expiresAt(),
+                            quote.sourceVersion(), projected.prices().sourceSnapshotHash(), quote.currency(),
+                            quote.lines(), quote.totals(), quote.confirmationDigest()));
+
+            var sent = new AtomicReference<IndustryOrderPort.Identity>();
+            doAnswer(call -> {
+                sent.set(((IndustryOrderPort.Command) call.getArgument(0)).identity());
+                return c.receipt.get();
+            }).when(c.core).place(any(), anyString());
+
+            assertThat(c.service.customerPlace("A", guest, postpayRequest(), "GUEST-SHARED").status())
+                    .isEqualTo("ACCEPTED");
+            assertThat(c.fixture.sql().queryForObject("SELECT party_no FROM fnb_order_batch", String.class))
+                    .isEqualTo("GUEST-2");
+            assertThat(sent.get().partyNo()).isEqualTo("GUEST-2");
+        });
+    }
+
     @Test
     void postpayAcceptsRealUnpaidOwnerProofAndPublishesQuotaAndDispatchInOneTransaction() {
         run(
