@@ -11,6 +11,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApprovalVO;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApproveReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.CancelReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CreateReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerApplyReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerLine;
@@ -736,6 +737,11 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.count("fnb_kitchen_ticket")).isZero();
             assertThat(c.ledger().executed).as("批准之前不退钱").isEmpty();
             var row = c.returns().get("E", "S", done.returnNo());
+            // 驳回、撤回都不收：否则钱没退、菜也没人做
+            assertThat(code(() -> c.returns().reject("E", "S", "BOSS",
+                    new RejectReq(row.returnNo(), row.version(), "不退"), "j1"))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> c.returns().cancel("E", "S", "CLERK", row.returnNo(),
+                    new CancelReq(row.version(), "不退了"), "c1"))).isEqualTo(ErrorCode.CONFLICT);
             assertThat(c.approve(row, "a1").refund().amountMinor()).isEqualTo(3600);
             assertThat(c.ledger().executed).hasSize(1);
             assertThat(released(c)).containsOnly(Map.entry(MAIN, "3"), Map.entry(ADDON, "3"));

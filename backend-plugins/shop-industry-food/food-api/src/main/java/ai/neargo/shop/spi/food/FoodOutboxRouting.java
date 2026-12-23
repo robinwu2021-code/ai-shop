@@ -40,7 +40,5 @@ public final class FoodOutboxRouting {
             Set.of(
                     "PLATFORM:FOOD_DISH_CHANGED", "PLATFORM:FOOD_STORE_POLICY_PUBLISHED",
                     "PLATFORM:FOOD_CONFIG_PUBLISHED", "PLATFORM:FOOD_SERVICE_CALENDAR_SAVED",
-                    "PLATFORM:FOOD_MENU_CHANGED", "PLATFORM:FOOD_MENU_DISABLED",
-                    // 店员提醒只在嵌入部署消费，独立部署只归档
-                    "PLATFORM:FOOD_ORDER_EXCEPTION");
+                    "PLATFORM:FOOD_MENU_CHANGED", "PLATFORM:FOOD_MENU_DISABLED");
 }

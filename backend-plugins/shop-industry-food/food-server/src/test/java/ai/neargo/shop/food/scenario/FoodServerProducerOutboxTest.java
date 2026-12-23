@@ -87,7 +87,7 @@ class FoodServerProducerOutboxTest {
         runner().run(context -> {
             FoodServerProducerAssertions.verify(context);
             // M10 P1 加的结帐、入桌、购物车三种，P3 起由桌面同步消费，不再只归档
-            assertThat(FoodOutboxRouting.ARCHIVE_ONLY).hasSize(7);
+            assertThat(FoodOutboxRouting.ARCHIVE_ONLY).hasSize(6);
             assertThat(FoodOutboxRouting.DELIVERY_TARGETS).hasSize(9)
                     .doesNotContainKey("DINING_STATION_RUNTIME_CHANGED");
             var facade=context.getBean(UnifiedOutboxFacade.class);
@@ -102,9 +102,9 @@ class FoodServerProducerOutboxTest {
                 }
             });
             var jdbc=new JdbcTemplate(context.getBean(DataSource.class));
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(16);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(15);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE status='ARCHIVED'",Long.class))
-                    .isEqualTo(7);
+                    .isEqualTo(6);
             for(String fact:FoodOutboxRouting.ARCHIVE_ONLY) {
                 String type=fact.substring("PLATFORM:".length());
                 assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox WHERE event_type=?",String.class,type))

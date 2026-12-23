@@ -1,6 +1,6 @@
 # TDD · 餐饮异常处理与补做收尾
 
-> 任务：餐饮任务清单 A5.1（T37 餐饮侧）、A5.2（T22）。档位 1：新增接口、事件和一张行业库表（V42，表稿送审中），不动交易库、不加权限码。
+> 任务：餐饮任务清单 A5.1（T37 餐饮侧）、A5.2（T22）。档位 1：新增接口、事件和一张行业库表（V42），不动交易库、不加权限码。
 > 日期 2026-12-23，代码基线 `88584e7503`。
 
 ## 0 断点核实
@@ -49,6 +49,8 @@
 | `REFUNDED_ELSEWHERE` 在别处退了款 | 退款单号 | `CLOSE` |
 
 系统发现已经解决时记 `AUTO`。有批次的，记录和处理都先锁批次，和厨房受理排同一条队。
+后付整单被退款的没有批次号，也就没有批次锁：记录靠唯一键、处理靠版本号，各只成功一次。
+`detail_json` 不放顾客姓名、电话。
 
 ### 2.2 没进厨房
 
@@ -58,7 +60,8 @@
 - `SEND_KITCHEN`：调厨房的受理，按批次防重。
 - `COOKED`：店员确认已用别的方式送厨，例如口头通知。
 - `RETURN`：在批次锁里确认没有出品单，把每行剩余数量建成一张退菜，厨房状态直接是「已处理」，等人批准才退钱。
-  这种退菜不能撤回或驳回，所以不会变成没退钱又没做。只有先付、后付的单有这一项，外卖平台的没有。
+  厨房已处理的退菜不能撤回或驳回（回 `CONFLICT`），只能批准，所以不会变成没退钱又没做，异常也不用重新打开。
+  代价：店员误点转退菜后没有反悔的路，只能退款后重新下单。只有先付、后付的单有这一项，外卖平台的没有。
   同一批还有没处理的退菜，或退过加料、套餐里的一项时，回 `CONFLICT`，先把那张处理完。
 
 `RETURN`、`COOKED` 之后厨房的受理不再建出品单。读列表时，已有出品单或批次不再是已受理的，自动记为 `AUTO`。
@@ -152,14 +155,13 @@
 ### 2.7 事件
 
 `FOOD_ORDER_EXCEPTION`：`entityNo`、`storeNo`、`exceptionNo`、`kind`、`batchNo`、`checkNo`、`tableNo`、`action`（`OPENED`、`HANDLED`）。
-与异常同一事务发。「餐飲全功能」会话已转给「打印与推送」加进 `NoticeContracts.EVENT_TYPES`；加之前没有消费者，发件箱会把它记成 `FAILED / NO_CONSUMER`，两边要一起上。
-独立部署登记为只归档。
+与异常同一事务发。提醒与投递登记在「打印与推送」的分支（`82af792673`），两种部署都投给 `food-notice-v1`；没合它之前没有消费者，两边要一起上。
 
 ### 2.8 改动文件
 
 | 位置 | 内容 |
 |---|---|
-| food-api | `OrderExceptionContracts`、`OrderExceptionService`、`FoodStuckOrderService`、`FoodStuckContracts`、`FoodOrderExceptionChanged`；`DiningOrderService`、`BusinessReturnService` 加默认方法；`FoodOutboxRouting` 加一行 |
+| food-api | `OrderExceptionContracts`、`OrderExceptionService`、`FoodStuckOrderService`、`FoodStuckContracts`、`FoodOrderExceptionChanged`；`DiningOrderService`、`BusinessReturnService` 加默认方法；落库脚本 `deploy/ume/food-tables/07` |
 | food-core | 新 `OrderExceptionRecords`、`OrderExceptionServiceImpl`、`FoodStuckOrderServiceImpl`；`FnbOrderException`、`DirectRefundEventConsumer`、V42；启动校验版本改 42；改恢复、下单、退菜、设备登记；`KitchenTaskServiceImpl` 加一处判断；`OrderBatchMapper` 加一条查询；装配 |
 | food-web | `BizOrderExceptionController`、`OpsFoodStuckOrderController`；装配 |
 
@@ -228,4 +230,6 @@ public interface IndustryRefundGuardPort {
 - `FoodDeploymentContractTest`：启动要求显式绑定 `member-marketing` 数据源。
 - `FoodPrimaryDatabaseTest.nativeKitchenUsesOriginalFrozenRoutes…`：换库后批次在行业库，夹具没有建 `fnb_order_batch`。
 
-没有验证：整个应用启动后的流程；三个库分开时的流程；表稿的审查还没有结果。
+表结构已由「餐饮流程节点清单」会话审查通过，补了一处约束。
+
+没有验证：整个应用启动后的流程；三个库分开时的流程。
