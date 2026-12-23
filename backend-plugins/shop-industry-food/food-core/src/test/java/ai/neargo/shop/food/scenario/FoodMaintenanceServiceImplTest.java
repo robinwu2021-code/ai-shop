@@ -45,6 +45,15 @@ class FoodMaintenanceServiceImplTest {
         verify(amendments).recover(50);
     }
 
+    /** 预约单送厨跟定时出品同一个任务；没打开预点菜时没有这一步。 */
+    @Test
+    void scheduledDispatchAlsoSendsPreorderedDishesOfSeatedGuests() {
+        var preorders = mock(ai.neargo.shop.food.service.support.ReservationPreorderDispatch.class);
+        when(dispatch.runDue(30)).thenReturn(new ScheduledDiningDispatchService.Report(1, 1, 0));
+        when(preorders.runDue(30)).thenReturn(new Report(2, 1));
+        assertThat(service.withPreorders(() -> preorders).run(Task.SCHEDULED_DISPATCH, 30)).isEqualTo(new Report(3, 1));
+    }
+
     @Test
     void productionRecoveryReportsOnlyProductionProgress() {
         when(production.recover(20)).thenReturn(new Report(2, 1));

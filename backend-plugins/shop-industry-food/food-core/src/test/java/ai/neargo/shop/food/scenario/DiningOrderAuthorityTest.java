@@ -335,6 +335,20 @@ class DiningOrderAuthorityTest {
         assertThat(service.demandPlan(prepay(), "ORDER", "SUB")).isNull();
     }
 
+    /** 套餐的可选菜各占各的货，与后付同一份清单；清单少了它，零售不收这张单。 */
+    @Test
+    void prepaidBundleWithoutAnyRecipeStillCarriesOneBranchPerChosenDish() {
+        source(List.of(unit("SKU", "a", "MAIN", "1"), unit("CHILD", "b", "BUNDLE_INCLUDED", "2")),
+                new MeasurementPolicy("EA", "COUNT", 0, null), null);
+        material("CHILD", "EA");
+        var plan = service.demandPlan(prepay(), "ORDER", "SUB");
+        assertThat(plan).isEqualTo(service.demandPlan(command, "ORDER", "SUB"));
+        assertThat(plan.branches()).singleElement().satisfies(branch -> {
+            assertThat(branch.sourceComponentRef()).isEqualTo("b".repeat(64));
+            assertThat(branch.quantity()).isEqualByComparingTo("2");
+        });
+    }
+
     @Test
     void bundleContainerHasNoPhysicalDemandButIncludedChildDoes() {
         source(

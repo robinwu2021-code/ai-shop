@@ -106,17 +106,17 @@
 
 | AC | 测试 |
 |---|---|
-| AC1 | `CheckClosingTest#aTableWhoseDishesWereAllReturnedCanBeClosed` |
+| AC1 | `CheckClosingTest#aTableWhoseDishesWereAllReturnedCanBeClosed`；真零售 `FoodPostpayFlowNativeIT#tableWithEveryDishReturnedCanBeCleared`（桌台待清、占用原因 `CLEARED`、不留结帐单） |
 | AC2 | `CheckClosingTest#onlyCartsWithSomethingInThemBlockClosing`、`CheckServiceTest#unknownDraftStatusIsNotProofOfNoWork` |
 | AC3 | `CheckClosingTest#moneyOrUnsettledWorkKeepsTheTableOpen`、`#aBatchMovedInCountsAsMoneyOwed`、`#aBatchAcceptedWhileReadingTheBillStopsTheClose` |
 | AC4 | `OrderOperationsAcceptanceTest#serviceReleaseAcceptsSettledReturnsAndRefusesOpenOnes` |
 | AC5 | `CheckClosingTest#writingOffAReleasedCheckKeepsTheUnpaidAmount`、`#aReleasedCheckOwingNothingIsCancelledWithoutWriteOff` |
 | AC6 | 同上、`#writeOffNeverCoversMoneyTakenOrAnOpenReturn`、`CheckApiTest#cancellingACheckNeedsTheAftersalePermissionAndAReason` |
-| AC7 | `CheckServiceTest#listAndDetailAreScopedAndSeatsKeepStableIdentity`、`#tradeFactsAndDraftsBlockClearWithoutMutatingHistory` |
+| AC7 | `CheckServiceTest#listAndDetailAreScopedAndSeatsKeepStableIdentity`、`#tradeFactsAndDraftsBlockClearWithoutMutatingHistory`；真零售 `FoodPostpayFlowNativeIT#partySizeChangesBeforeAndAfterOrderingWithoutTouchingTheBill`（超过桌台容量、正在收款时拒绝） |
 | AC8 | `CheckClosingTest#aReleasedUnpaidCheckTellsWhereWhenWhyAndHowMuch`、`#severalReleasedChecksAreEachChargedTheirOwnDishes`、`FoodPostpayFlowNativeIT#releasedTableWithMoneyOwedIsWrittenOffWithTheAmount` |
 
 `CheckServiceTest`、`CheckClosingTest` 在 H2 和 MySQL 9.7 上都跑过。独立部署的转发见 `RemoteCheckServiceTest`、`InternalCheckApiTest`；
 独立部署时「退菜没批完」在商城侧只显示为普通冲突。
 
-没有验证：零售应收在测试里是假的，没有连真零售跑过整条；行业库与交易库分开的真库用例没跑通
+连真零售的整链只跑过单库（真 MySQL），AC2、AC3 仍只有单测。没有验证：行业库与交易库分开的真库用例没跑通
 （`FoodCrossDomainDatabaseTest` 的建表还停在点餐表换库之前）；Pocket 没有作废入口，也没在机器上试过。

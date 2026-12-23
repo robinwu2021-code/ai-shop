@@ -87,6 +87,7 @@
 
 - `CLEAR` 与 `CHECK_SERVICE_RELEASE` 不会同时写：放台后服务状态不再是开着，`check/clear` 会拒绝；反过来帐单已作废，也不能再放台。
 - 没结帐放台时没有记欠多少，所以那行没有金额；当时没结看动作码，最后没收多少看 `CANCEL`。
+- 上一次菜后厨会记好几笔（端走、交接、整批交接完），这里只留一笔：堂食是 `SERVE`，外带、外送是 `CUSTODY_HANDOVER`。
 - 付清到转待清由维护任务补做，`TABLE_RELEASED` 会比 `PAID` 晚一会儿。
 - 清台按桌记，不带单号。并桌每张桌各一笔，`fromTable` 是那张桌。
 
@@ -133,6 +134,9 @@
 - `TableConfigurationApiTest`、`InternalTableConfigurationApiTest`：权限、参数上限、姓名、独立部署的内部接口。
 - 真 MySQL 单库整链：`FoodPostpayFlowNativeIT` 拆桌、没结帐放台后作废各一条，`FoodPostpayCompletionNativeIT` 付清后系统放台一条，
   `FoodPrepayTableTransferNativeIT` 换桌后两张桌各清台一条。
+- 真 MySQL 单库整链 `FoodMenuPricePostpayNativeIT#aWaitersCheckoutIsHandedToTheCashierAndTheRecordRunsFromOpenToPaid`：
+  服务员发起结帐、自己取消被拒（`70006`），收银员取消后桌台回到用餐中，加菜再结；开台、两次下单、两次发起、取消、收款都有记录，
+  发起结帐的人有姓名。
 - 没验：三库分开、餐饮独立部署整链、Pocket 页面。
 
 提醒：

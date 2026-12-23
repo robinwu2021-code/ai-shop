@@ -802,6 +802,24 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(menuOnly.batches()).isEmpty();
         });
     }
+    /** 移单、移菜把两张预点单开着的车作废（要在新车上重新报价）：作废的车不占位，两桌都要能再开车加菜。 */
+    @Test void cartArchivedByACheckMoveDoesNotBlockTheNextCart() {
+        run(t -> {
+            var staff=new CreateCartReq("CHECK",null,null,"POS","DINE_IN",null);
+            String first=cart(t);
+            t.f.sql().update("UPDATE fnb_check_cart SET status='ARCHIVED',version=version+1 WHERE check_no='CHECK'"
+                    + " AND status='OPEN'");
+            var second=t.service.createCart("E","A","staff",staff,"after-move").cart();
+            assertThat(second.cartNo()).isNotEqualTo(first);
+            assertThat(second.status()).isEqualTo("OPEN");
+            // 新车照旧一桌一辆；再移一次也不受前面作废的车影响
+            assertThat(t.service.createCart("E","A","other",staff,"same-cart").cart().cartNo()).isEqualTo(second.cartNo());
+            t.f.sql().update("UPDATE fnb_check_cart SET status='ARCHIVED',version=version+1 WHERE check_no='CHECK'"
+                    + " AND status='OPEN'");
+            assertThat(t.service.createCart("E","A","staff",staff,"after-second-move").cart().cartNo())
+                    .isNotIn(first,second.cartNo());
+        });
+    }
     @Test void closingTheCartsOfACheckOnlyTouchesOpenOnesAndRepeatIsHarmless() {
         run(t -> {
             cart(t);

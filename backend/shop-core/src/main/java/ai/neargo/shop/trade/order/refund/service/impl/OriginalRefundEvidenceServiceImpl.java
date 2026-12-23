@@ -6,6 +6,7 @@ import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -15,6 +16,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,9 +30,11 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class OriginalRefundEvidenceServiceImpl implements OriginalRefundEvidenceService {
     private final IndustryOrderSourceMapper sources;
+    private final IndustryStockHolds holds;
     private final ObjectMapper json;
-    public OriginalRefundEvidenceServiceImpl(IndustryOrderSourceMapper sources, ObjectMapper json) {
-        this.sources = sources; this.json = json;
+    public OriginalRefundEvidenceServiceImpl(IndustryOrderSourceMapper sources, IndustryStockHolds holds,
+            ObjectMapper json) {
+        this.sources = sources; this.holds = holds; this.json = json;
     }
 
     @Override
@@ -50,6 +54,11 @@ public class OriginalRefundEvidenceServiceImpl implements OriginalRefundEvidence
                 || !Objects.equals(source.getOrderNo(), child.getPayGroupNo()) || !Objects.equals(source.getSubOrderNo(), child.getStoreOrderNo())
                 || !Objects.equals(source.getBuyerNo(), child.getUserNo())
                 || !Objects.equals(source.getEntityNo(), child.getEntityNo()) || !Objects.equals(source.getStoreNo(), child.getStoreNo())) throw conflict();
+        // 没有清单的单只放回下单时占了的，不记库存的没有占过。到店服务单照旧：在途退款要与当时冻结的一致
+        if (source.getDemandPlanSnapshot() == null && !Fulfillments.STORE_VERIFY.equals(child.getFulfillment())) {
+            var held = holds.pieces(source).stream().map(StockPort.SkuQty::skuNo).toList();
+            targets.removeIf(target -> !held.contains(target.skuNo()));
+        }
         var envelope = json.readTree(source.getAllocationsJson());
         if (!envelope.path("evidence").isArray() || envelope.path("evidence").size() != items.size()) throw conflict();
         Map<Long, RefundPlan.OriginalPortion> portions = new HashMap<>();

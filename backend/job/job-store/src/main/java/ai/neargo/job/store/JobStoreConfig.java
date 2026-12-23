@@ -36,7 +36,7 @@ import javax.sql.DataSource;
  * 名字区分」—— 那是错的）。Spring 的 {@code determineAutowireCandidate} 先看
  * {@code @Primary}、再看优先级、**最后才按参数名兜底**；只要容器里有一个
  * {@code @Primary} 的 {@code DataSource}（嵌进业务实例时就有），
- * 参数名叫 {@code jobDataSource} 也会被它接走，于是 {@code job_*} 建进平台库
+ * 参数名叫 {@code jobStoreDataSource} 也会被它接走，于是 {@code job_*} 建进平台库
  * 而 {@code job-pool} 从不启动，**全程零报错**。
  *
  * <p><b>为什么是 {@code @AutoConfiguration} 而不是 {@code @Configuration}</b>：
@@ -54,8 +54,14 @@ public class JobStoreConfig {
     /** 本库自己的 Flyway 历史表，不与平台的 {@code flyway_schema_history} 混用。 */
     static final String HISTORY_TABLE = "job_flyway_history";
 
-    @Bean
-    DataSource jobDataSource(JobStoreProperties props) {
+    /**
+     * 任务库连接池的 bean 名。不能叫 {@code jobDataSource}：那是商城按模块接库时「任务」模块的句柄，
+     * 没单独绑库时指向主库；同名会让打开开关的应用起不来。
+     */
+    public static final String DATA_SOURCE = "jobStoreDataSource";
+
+    @Bean(DATA_SOURCE)
+    DataSource jobStoreDataSource(JobStoreProperties props) {
         JobStoreProperties.Datasource ds = props.getDatasource();
         if (ds.getUrl() == null || ds.getUrl().isBlank()) {
             throw new IllegalStateException(
@@ -87,9 +93,9 @@ public class JobStoreConfig {
      * 靠参数依赖表达顺序，不靠 {@code @DependsOn} 的字符串（那种写错了不报错）。
      */
     @Bean
-    JobMigrated jobFlyway(@Qualifier("jobDataSource") DataSource jobDataSource, JobStoreProperties props) {
+    JobMigrated jobFlyway(@Qualifier(DATA_SOURCE) DataSource jobStoreDataSource, JobStoreProperties props) {
         Flyway flyway = Flyway.configure()
-                .dataSource(jobDataSource)
+                .dataSource(jobStoreDataSource)
                 .locations(props.getFlywayLocations())
                 .table(HISTORY_TABLE)
                 .baselineOnMigrate(true)
@@ -102,13 +108,13 @@ public class JobStoreConfig {
     }
 
     @Bean
-    JdbcClient jobJdbcClient(@Qualifier("jobDataSource") DataSource jobDataSource, JobMigrated jobFlyway) {
-        return JdbcClient.create(jobDataSource);
+    JdbcClient jobJdbcClient(@Qualifier(DATA_SOURCE) DataSource jobStoreDataSource, JobMigrated jobFlyway) {
+        return JdbcClient.create(jobStoreDataSource);
     }
 
     @Bean
-    PlatformTransactionManager jobTransactionManager(@Qualifier("jobDataSource") DataSource jobDataSource) {
-        return new DataSourceTransactionManager(jobDataSource);
+    PlatformTransactionManager jobTransactionManager(@Qualifier(DATA_SOURCE) DataSource jobStoreDataSource) {
+        return new DataSourceTransactionManager(jobStoreDataSource);
     }
 
     @Bean

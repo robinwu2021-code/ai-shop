@@ -1128,7 +1128,7 @@ F25	提醒規則	GET	/biz/x/commerce/store/orders	（后端没有）	GET	/biz/x/
 F25	提醒規則	GET	/biz/x/commerce/store/resource-mappings	（后端没有）	GET	/biz/x/commerce/store/resource-mappings（建议）		渠道对接	后端缺
 F25	提醒規則	GET	/biz/x/food/batch/custody-receipts	（后端没有）	GET	/biz/x/food/batch/custody-receipts（建议）		餐饮	后端缺
 F25	提醒規則	GET	/biz/x/food/check/lines	（后端没有）	GET	/biz/x/food/check/lines（建议）		餐饮	后端缺
-F25	提醒規則	GET	/biz/x/food/devices	/biz/x/food/devices	GET	/biz/x/food/devices		餐饮	否
+F25	提醒規則	GET	/biz/x/food/devices	/biz/x/food/devices	POST	/biz/x/food/device/list		餐饮	是·后端已上线
 F25	提醒規則	GET	/biz/x/food/reservation	（后端没有）	GET	/biz/x/food/reservation（建议）		餐饮	后端缺
 F25	提醒規則	GET	/biz/x/food/store/batches	（后端没有）	GET	/biz/x/food/store/batches（建议）		餐饮	后端缺
 F25	提醒規則	GET	/biz/x/food/store/catalog	（后端没有）	GET	/biz/x/food/store/catalog（建议）		餐饮	后端缺
@@ -1162,7 +1162,7 @@ F26	候位	GET	/biz/x/commerce/store/resource-mappings	（后端没有）	GET	/b
 F26	候位	GET	/biz/x/food/batch/custody-receipts	（后端没有）	GET	/biz/x/food/batch/custody-receipts（建议）		餐饮	后端缺
 F26	候位	GET	/biz/x/food/check/lines	（后端没有）	GET	/biz/x/food/check/lines（建议）		餐饮	后端缺
 F26	候位	GET	/biz/x/food/queue-ticket	（后端没有）	GET	/biz/x/food/queue-ticket（建议）		餐饮	后端缺
-F26	候位	GET	/biz/x/food/queue-tickets	/biz/x/food/queue-tickets	GET	/biz/x/food/queue-tickets		餐饮	否
+F26	候位	GET	/biz/x/food/queue-tickets	/biz/x/food/queue-tickets	POST	/biz/x/food/queue-ticket/list		餐饮	是·后端已上线
 F26	候位	GET	/biz/x/food/reservation	（后端没有）	GET	/biz/x/food/reservation（建议）		餐饮	后端缺
 F26	候位	GET	/biz/x/food/store/batches	（后端没有）	GET	/biz/x/food/store/batches（建议）		餐饮	后端缺
 F26	候位	GET	/biz/x/food/store/catalog	（后端没有）	GET	/biz/x/food/store/catalog（建议）		餐饮	后端缺

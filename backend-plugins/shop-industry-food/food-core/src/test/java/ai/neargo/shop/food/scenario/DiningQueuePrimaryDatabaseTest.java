@@ -106,7 +106,8 @@ class DiningQueuePrimaryDatabaseTest extends FoodWriteGuardFixture {
         runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class,TableServiceTest.Areas.class,
                 DiningSessionTest.Sessions.class,CheckServiceTest.Checks.class,QueueMapper.class).run(c -> {
             var helper=new CheckServiceTest(); var f=helper.fixture(c);
-            new ResourceDatabasePopulator(new ClassPathResource("db/industry/food/V10__queue_ticket.sql")).execute(f.source());
+            new ResourceDatabasePopulator(new ClassPathResource("db/industry/food/V10__queue_ticket.sql"),
+                    new ClassPathResource("db/industry/food/V44__queue_short_no.sql")).execute(f.source());
             f.sql().update("INSERT INTO fnb_queue_ticket(entity_no,created_at,created_by,updated_at,updated_by,ticket_no,"
                     +"store_no,business_date,party_size,status,request_key,request_hash) "
                     +"VALUES('E',NOW(),'actor',NOW(),'actor','Q','A','2026-10-24',2,'CALLED',?,?)","1".repeat(64),"2".repeat(64));

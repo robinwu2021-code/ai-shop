@@ -2,13 +2,25 @@ package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.service.FoodServiceCallService;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.FoodServiceCallServiceImpl;
+import ai.neargo.shop.food.service.impl.FoodPickupCallServiceImpl;
+import ai.neargo.shop.food.service.support.NoticeInbox;
+import ai.neargo.shop.food.service.support.PickupReadiness;
+import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.realtime.RealtimeMailbox;
 import ai.neargo.shop.realtime.RealtimeNotifier;
 import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -46,12 +58,30 @@ public class FoodNoticeAutoConfiguration {
     FoodNoticeServiceImpl foodNoticeService(NoticeRuleMapper rules, NoticeDeliveryMapper deliveries,
             FoodKdsMapper devices, TableOccupancyMapper occupancies, TableMapper tables, OrderBatchMapper batches,
             ObjectMapper json, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry,
-            ObjectProvider<RealtimeNotifier> realtime, ObjectProvider<CatalogPriceSourcePort> markets) {
+            ObjectProvider<RealtimeNotifier> realtime, ObjectProvider<CatalogPriceSourcePort> markets,
+            ObjectProvider<RealtimeMailbox> inbox, FoodPickupCallServiceImpl pickups) {
         var service = new FoodNoticeServiceImpl(rules, deliveries, devices,
                 new FoodNoticeServiceImpl.Places(occupancies, tables, batches), json, industry, Clock.systemUTC());
         realtime.ifAvailable(service::setRealtime);
         service.setMarkets(markets::getIfAvailable);
+        service.setInbox(new NoticeInbox(inbox::getIfAvailable));
+        service.setPickups(pickups);
         return service;
+    }
+
+    @Bean
+    FoodPickupCallServiceImpl foodPickupCallService(OrderBatchMapper batches, CoreOrderBindingMapper bindings,
+            NoticeRuleMapper rules, PickupReadiness readiness, ObjectProvider<RealtimeMailbox> inbox,
+            ObjectProvider<CatalogPriceSourcePort> markets) {
+        return new FoodPickupCallServiceImpl(new FoodPickupCallServiceImpl.Sources(batches, bindings, rules),
+                readiness, inbox::getIfAvailable, markets::getIfAvailable, Clock.systemUTC());
+    }
+
+    @Bean
+    PickupReadiness pickupReadiness(KitchenTicketMapper tickets, KitchenTaskMapper tasks, KitchenEventMapper events,
+            OrderLineMapper lines, OrderComponentMapper components, ReturnItemMapper returns, PickupReceipts receipts) {
+        return new PickupReadiness(new PickupReadiness.Kitchen(tickets, tasks, events),
+                new PickupReadiness.Ordered(lines, components, returns), receipts::writtenOff);
     }
 
     @Bean

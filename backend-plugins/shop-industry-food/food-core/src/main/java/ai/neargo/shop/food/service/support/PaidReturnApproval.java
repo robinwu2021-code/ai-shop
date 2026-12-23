@@ -109,6 +109,10 @@ public final class PaidReturnApproval {
         var intent = sql(() -> batchLock.hold(e, s, source.getBatchNo(), null, batch -> tx.execute(status -> {
             var row = head(e, s, number, true);
             var prior = records.intent(e, s, number, true);
+            // 上次厨房没做成、停在批准中：再点一次同意就接着做，仍算第一次批的那个人
+            if (prior != null && ReturnRefundRecords.stalled(row, prior) && req.version().equals(row.getVersion())) {
+                return prior;
+            }
             if (prior != null && !reopened(prior, operation)) {
                 if (!operation.equals(prior.getOperationKey()) || !hash.equals(prior.getRequestHash())) {
                     throw conflict();
@@ -193,6 +197,9 @@ public final class PaidReturnApproval {
             boolean settled = IndustryOrderRefundPort.SUCCEEDED.equals(known.status());
             return settled ? known : refunds.get().get(e, s, known.storeOrderNo(), known.refundNo());
         }
+        if (attempt.amountMinor() == null && PaidBatchRefunds.nothing(frozen.refund()))
+            return new View(attempt.key(), frozen.refund().storeOrderNo(), IndustryOrderRefundPort.SUCCEEDED, 0, 0,
+                    frozen.refund().currency(), List.of(), null, null);
         var lines = attempt.amountMinor() != null ? null : frozen.refund().lines().stream()
                 .map(l -> new Line(l.orderItemId(), l.quantity())).toList();
         return refunds.get().refund(new Command(e, s, intent.getActorNo(), frozen.refund().storeOrderNo(), lines,
@@ -212,7 +219,7 @@ public final class PaidReturnApproval {
             var attempts = new ArrayList<Attempt>();
             for (var attempt : progress.attempts()) {
                 if (!attempt.key().equals(attemptKey)) attempts.add(attempt);
-                else if (!refused) attempts.add(new Attempt(attempt.key(), attempt.amountMinor(), result));
+                else if (!refused) attempts.add(attempt.answered(result));
             }
             boolean stock = released || progress.stockReleased();
             // 退款发出去的同时别人又补退了一次：以最后那次为准

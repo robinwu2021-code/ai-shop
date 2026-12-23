@@ -173,7 +173,7 @@ class FoodPaidOrderRefundTest {
     }
 
     @Test
-    @DisplayName("没做的放回库存：按累计停做的数量放，做好的不放")
+    @DisplayName("没做的放回库存：按累计停做的数量放，只放下单时占了的")
     void releasesOnlyWhatWasNotMade() {
         var o = paid("CNY", new long[] {600, 400}, new int[] {1, 3}, "CASH");
         jdbc.update("INSERT INTO ord_industry_order_source (tenant_no, entity_no, store_no, order_no, sub_order_no,"
@@ -183,8 +183,14 @@ class FoodPaidOrderRefundTest {
                 + " ?, 'U-FR', 'U-FR', 'FOOD', 'CART', ?, 1, ?, 'PREPAY', ?, ?, ?, 'BOUND', CURRENT_TIMESTAMP,"
                 + " CURRENT_TIMESTAMP)", E, S, o.pg(), o.so(), "C" + o.so(), "0".repeat(64), "Q" + o.so(),
                 "0".repeat(64), "0".repeat(64));
+        // 下单时冻结的占用只有 SKU1：另一道不记库存，停做了也没有可放回的
+        jdbc.update("INSERT INTO ord_create_intent (pay_no, user_no, endpoint, request_hash, stock_authority,"
+                + " stock_needs_json, status, next_attempt_at, created_at, updated_at) VALUES (?, 'U-FR', 'FR', ?,"
+                + " 'INVENTORY', ?, 'COMMITTED', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", o.pg(), "0".repeat(64),
+                "[{\"skuNo\":\"SKU1\",\"qty\":3,\"storeNo\":\"" + S + "\",\"fulfillmentRef\":\"" + o.so()
+                        + "\",\"lifecycleVersion\":2}]");
         doNothing().when(stock).releaseAllocatedTo(any(), any(), any());
-        refunds.releaseStock(E, S, o.pg(), "OP", List.of(new Release(ref(o, 0), BigDecimal.ZERO),
+        refunds.releaseStock(E, S, o.pg(), "OP", List.of(new Release(ref(o, 0), BigDecimal.ONE),
                 new Release(ref(o, 1), new BigDecimal("2.000000"))));
         verify(stock).releaseAllocatedTo(o.so(), o.pg(), List.of(new StockPort.SkuQty("SKU1", 2, S, o.so(), 2)));
     }

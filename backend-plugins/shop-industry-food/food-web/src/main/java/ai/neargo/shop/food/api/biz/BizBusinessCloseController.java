@@ -1,5 +1,10 @@
 package ai.neargo.shop.food.api.biz;
 
+import java.util.stream.Stream;
+import java.util.Map;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CurrencyClose;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.food.api.FoodBizStoreScope;
@@ -65,7 +70,21 @@ public class BizBusinessCloseController {
     public ReportVO report(@Valid @RequestBody PreviewReq body,
             HttpServletRequest request) {
         var c=scope.current(request);
-        return service.report(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body);
+        var report=service.report(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body);
+        return report.closing()==null ? report : report.withClosing(report.closing().withNames(
+                signers(c.merchantNo(),report.closing().currencies().stream())));
+    }
+    /** 一段日期各天关了没有：报表页的日历用，不用一天天查。 */
+    @PostMapping("/biz/x/food/business-day/list")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
+    public List<DayClosing> days(@Valid @RequestBody DaysReq body,HttpServletRequest request) {
+        var c=scope.current(request);
+        var days=service.closings(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body);
+        var staff=signers(c.merchantNo(),days.stream().flatMap(day -> day.signed().stream()));
+        return days.stream().map(day -> day.withNames(staff)).toList();
+    }
+    private Map<String,String> signers(String entity,Stream<CurrencyClose> closes) {
+        return names.of(entity,closes.map(CurrencyClose::signedBy).toList());
     }
     @PostMapping("/biz/x/food/business-day/close/preview")
     @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")

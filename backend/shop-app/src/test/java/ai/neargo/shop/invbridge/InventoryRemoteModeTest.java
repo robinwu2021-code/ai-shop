@@ -67,9 +67,10 @@ class InventoryRemoteModeTest {
                 .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086"))).doesNotThrowAnyException();
     }
 
-    private static SysOutbox event(long id, String payload) {
+    /** 与统一发件箱投递时一样：只有事件号，没有行 id */
+    private static SysOutbox event(long eventNo, String payload) {
         SysOutbox e = new SysOutbox();
-        e.setId(id);
+        e.setEventNo(String.valueOf(eventNo));
         e.setPayload(payload);
         return e;
     }

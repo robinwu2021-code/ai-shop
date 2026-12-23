@@ -264,7 +264,7 @@ class BusinessReturnServiceTest {
     void frozenCurrentOwnerBlocksReturnBeforeAnyPersistentChange() {
         var guard = mock(CheckBusinessGuardService.class);
         ReflectionTestUtils.setField(service, "checkGuard", guard);
-        doThrow(BizException.of(ErrorCode.CONFLICT)).when(guard).lockDishChecks(eq("E"), eq("S"), eq("B"), any());
+        doThrow(BizException.of(ErrorCode.CONFLICT)).when(guard).lockDishChecks(eq("E"), eq("S"), eq("B"), any(), any());
         assertThatThrownBy(() -> create("1", "frozen")).isInstanceOf(BizException.class);
         assertThat(headers).isEmpty();
         assertThat(details).isEmpty();
@@ -280,7 +280,7 @@ class BusinessReturnServiceTest {
             return null;
         });
         create("1", "changed");
-        verify(guard).lockDishChecks("E", "S", "B", List.of("L"));
+        verify(guard).lockDishChecks("E", "S", "B", List.of("L"), List.of());
         verify(guard).invalidateBatchShares("E", "S", "B", "A", "RETURN_REQUEST");
         // 员工申请退菜在同一个事务里发「批次变了」
         assertThat(events).singleElement().satisfies(event -> {

@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.api.biz;
 
+import java.util.stream.Stream;
+import java.util.Objects;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
@@ -63,7 +65,7 @@ public class BizTableController {
     @PostMapping("/biz/x/food/table/list")
     @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
     public PageData<TableVO> listTables(@Valid @RequestBody TableCommands.TableList req, HttpServletRequest request) {
-        var context = scope.body(req.storeNo(), request);
+        var context = scope.settings(req.storeNo(), request);
         var store = store(req.storeNo(), context.currentStoreNo());
         var page = service.listTables(context.merchantNo(), store, req.query());
         // 先付桌推算（TDD-餐饮先付堂食 §2.3 甲）只在新路径上标，旧路径给 Pocket 的形状不变
@@ -78,7 +80,7 @@ public class BizTableController {
     @PostMapping("/biz/x/food/table/get")
     @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
     public TableResultVO getTable(@Valid @RequestBody TableCommands.TableGet req, HttpServletRequest request) {
-        var context = scope.current(request);
+        var context = scope.settings(null, request);
         return service.getTable(context.merchantNo(), context.currentStoreNo(), req.tableNo());
     }
 
@@ -87,7 +89,7 @@ public class BizTableController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
     public TableResultVO createTable(@Valid @RequestBody TableCommands.TableCreate req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
-        var context = scope.body(req.storeNo(), request);
+        var context = scope.settings(req.storeNo(), request);
         return service.createTable(context.merchantNo(), store(req.storeNo(), context.currentStoreNo()),
                 SecurityUtils.currentUserNo(), req.table(), key);
     }
@@ -97,7 +99,7 @@ public class BizTableController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
     public TableResultVO saveTable(@Valid @RequestBody TableCommands.TableUpdate req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
-        var context = scope.current(request);
+        var context = scope.settings(null, request);
         return service.saveTable(context.merchantNo(), context.currentStoreNo(), req.tableNo(),
                 SecurityUtils.currentUserNo(), req.table(), key);
     }
@@ -107,7 +109,7 @@ public class BizTableController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
     public TableResultVO setStatusTable(@Valid @RequestBody TableCommands.TableSetStatus req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
-        var context = scope.current(request);
+        var context = scope.settings(null, request);
         return service.setStatusTable(context.merchantNo(), context.currentStoreNo(), req.tableNo(),
                 SecurityUtils.currentUserNo(), req.change(), key);
     }
@@ -118,7 +120,12 @@ public class BizTableController {
     public PageData<TableOccupancyVO> listOccupancies(@Valid @RequestBody TableCommands.OccupancyList req,
             HttpServletRequest request) {
         var context = scope.current(request);
-        return service.listOccupancies(context.merchantNo(), context.currentStoreNo(), req);
+        var page = service.listOccupancies(context.merchantNo(), context.currentStoreNo(), req);
+        var staff = names.of(context.merchantNo(), page.records().stream()
+                .flatMap(row -> Stream.of(row.movedFrom(), row.movedTo())).filter(Objects::nonNull)
+                .map(TableOccupancyVO.Move::operatorNo).toList());
+        return PageData.of(page.records().stream().map(row -> row.withNames(staff)).toList(), page.total(),
+                page.page(), page.size());
     }
 
     /** 一桌从开台到收款谁在什么时候做了什么（TDD-餐饮整桌操作记录与取消结帐提醒 §2）。 */
@@ -158,7 +165,7 @@ public class BizTableController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
     public OperationResultVO archiveTable(@Valid @RequestBody TableCommands.TableArchive req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
-        var context = scope.current(request);
+        var context = scope.settings(null, request);
         return service.archiveTable(context.merchantNo(), context.currentStoreNo(), req.tableNo(),
                 SecurityUtils.currentUserNo(), req.change(), key);
     }
@@ -169,7 +176,7 @@ public class BizTableController {
     @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
     public PageData<TableVO> listTablesByPath(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
             @Valid @ModelAttribute ListTablesQuery query, HttpServletRequest request) {
-        var context = scope.path(storeNo, request);
+        var context = scope.settings(storeNo, request);
         var page = service.listTables(context.merchantNo(), storeNo, query);
         // 有没有桌码只在新路径上给，这里去掉，Pocket 拿到的字段不变
         return new PageData<>(page.records().stream().map(t -> t.withTableCode(null)).toList(), page.total(),
@@ -183,7 +190,7 @@ public class BizTableController {
     public TableResultVO createTableByPath(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
             @Valid @RequestBody CreateTableReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
-        var context = scope.path(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.createTable(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), req, key);
     }
 

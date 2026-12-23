@@ -31,7 +31,10 @@ final class IndustrySchema {
                 + read("db/n_industry/V4__order_exception.sql")
                 + read("db/n_industry/V5__order_batch_stock.sql")
                 + read("db/n_industry/V6__day_close.sql")
-                + read("db/n_industry/V7__recipe.sql");
+                + read("db/n_industry/V7__recipe.sql")
+                + read("db/n_industry/V8__line_portion_and_gift.sql")
+                + read("db/n_industry/V9__queue_short_no.sql")
+                + read("db/n_industry/V11__reservation_preorder.sql");
         var db = new JdbcTemplate(source);
         // 一次性 MySQL 库（FOOD_TEST_DISPOSABLE）原生支持 JSON；只有 H2 要把 JSON 列按文本建。
         boolean h2 = Boolean.TRUE.equals(db.execute((java.sql.Connection c) ->

@@ -50,6 +50,7 @@ import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.policy.IndustryOrderAllocationPolicy;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.service.IndustryOrderAmendmentService;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -100,6 +101,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
     private final ObjectProvider<IndustryAmendmentSourcePort> evidence;
     private final ObjectProvider<PricingFeeScopePort> fees;
     private final IndustrySourceRegistry industries;
+    private final IndustryStockHolds holds;
 
     private record Facts(
             OrdIndustryOrderSource source, OrdOrder order, OrdSubOrder sub, List<OrdItem> items) {}
@@ -118,7 +120,8 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
             ObjectProvider<InventoryDemandPlanPort> inventory,
             ObjectProvider<IndustryAmendmentSourcePort> evidence,
             ObjectProvider<PricingFeeScopePort> fees,
-            IndustrySourceRegistry industries) {
+            IndustrySourceRegistry industries,
+            IndustryStockHolds holds) {
         this.persistence = persistence;
         this.writer = writer;
         this.events = events;
@@ -137,6 +140,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         this.evidence = evidence;
         this.fees = fees;
         this.industries = industries;
+        this.holds = holds;
     }
 
     @Override
@@ -183,7 +187,8 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                                 return prior;
                             }
                             exclusive(f);
-                            var plan = plan(f);
+                            // 有清单的先核对；整单都不记库存的没有清单，其余没有清单的不开放
+                            if (!holds.nothing(f.source())) plan(f);
                             var allocations = allocations(f);
                             var originalFees = originalFeeAllocations(f, ref, allocations);
                             var deltas = new ArrayList<Calculated>();
@@ -369,6 +374,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         var ref = c.reference();
         try {
             var f = sql(() -> facts(ref, false));
+            if (holds.nothing(f.source())) return confirm(journal, c, null);
             var p = plan(f);
             var proof = provider(inventory).query(p.scope());
             var targets = new ArrayList<InventoryDemandPlanPort.Target>();
@@ -414,22 +420,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                                         l.leafRef().equals(target.leafRef())
                                                 && l.releasedQty().compareTo(target.cumulativeQty())
                                                         >= 0)) throw conflict();
-            final var confirmed = proof;
-            return write(
-                    () -> {
-                        var current = byKey(ref, journal.operationKey());
-                        if ("CONFIRMED".equals(current.status())) return project(current, ref);
-                        var locked = facts(ref, true);
-                        eligible(locked, current.expectedSubVersion());
-                        appendDebt(current, ref, c.reason());
-                        persistence.confirm(
-                                current.id(), json.writeValueAsString(confirmed), c.actorNo());
-                        provider(fees)
-                                .reconcileOnAmendment(
-                                        ref, current.amendmentNo(), current.sourceHash());
-                        closeSatisfied(locked, ref, c.actorNo());
-                        return project(byKey(ref, current.operationKey()), ref);
-                    });
+            return confirm(journal, c, proof);
         } catch (RuntimeException unknown) {
             write(
                     () -> {
@@ -438,6 +429,25 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                     });
             throw unknown;
         }
+    }
+
+    /** @param proof 库存的放回回执；整单都不记库存的没有 */
+    private Receipt confirm(Journal journal, Command c, InventoryDemandPlanPort.Receipt proof) {
+        var ref = c.reference();
+        return write(
+                () -> {
+                    var current = byKey(ref, journal.operationKey());
+                    if ("CONFIRMED".equals(current.status())) return project(current, ref);
+                    var locked = facts(ref, true);
+                    eligible(locked, current.expectedSubVersion());
+                    appendDebt(current, ref, c.reason());
+                    persistence.confirm(
+                            current.id(), proof == null ? null : json.writeValueAsString(proof), c.actorNo());
+                    provider(fees)
+                            .reconcileOnAmendment(ref, current.amendmentNo(), current.sourceHash());
+                    closeSatisfied(locked, ref, c.actorNo());
+                    return project(byKey(ref, current.operationKey()), ref);
+                });
     }
 
     @Override

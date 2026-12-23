@@ -1396,7 +1396,7 @@
 | POST | `/biz/x/food/task/urge` | POST | `/biz/x/food/task/urge（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/task/void` | POST | `/biz/x/food/task/void（建议）` |  | 餐饮 | 后端缺 |
 
-## F25 提醒規則（33 个接口，18 处要动）
+## F25 提醒規則（33 个接口，19 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1412,7 +1412,7 @@
 | GET | `/biz/x/commerce/store/resource-mappings` | GET | `/biz/x/commerce/store/resource-mappings（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/food/batch/custody-receipts` | GET | `/biz/x/food/batch/custody-receipts（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/check/lines` | GET | `/biz/x/food/check/lines（建议）` |  | 餐饮 | 后端缺 |
-| GET | `/biz/x/food/devices` | GET | `/biz/x/food/devices` |  | 餐饮 | 否 |
+| GET | `/biz/x/food/devices` | POST | `/biz/x/food/device/list` |  | 餐饮 | 是·后端已上线 |
 | GET | `/biz/x/food/reservation` | GET | `/biz/x/food/reservation（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/store/batches` | GET | `/biz/x/food/store/batches（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/store/catalog` | GET | `/biz/x/food/store/catalog（建议）` |  | 餐饮 | 后端缺 |
@@ -1434,7 +1434,7 @@
 | POST | `/biz/x/food/session/waiting/list` | POST | `/biz/x/food/session/waiting/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## F26 候位（41 个接口，26 处要动）
+## F26 候位（41 个接口，27 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1451,7 +1451,7 @@
 | GET | `/biz/x/food/batch/custody-receipts` | GET | `/biz/x/food/batch/custody-receipts（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/check/lines` | GET | `/biz/x/food/check/lines（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/queue-ticket` | GET | `/biz/x/food/queue-ticket（建议）` |  | 餐饮 | 后端缺 |
-| GET | `/biz/x/food/queue-tickets` | GET | `/biz/x/food/queue-tickets` |  | 餐饮 | 否 |
+| GET | `/biz/x/food/queue-tickets` | POST | `/biz/x/food/queue-ticket/list` |  | 餐饮 | 是·后端已上线 |
 | GET | `/biz/x/food/reservation` | GET | `/biz/x/food/reservation（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/store/batches` | GET | `/biz/x/food/store/batches（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/store/catalog` | GET | `/biz/x/food/store/catalog（建议）` |  | 餐饮 | 后端缺 |

@@ -34,6 +34,8 @@ import ai.neargo.shop.food.dto.PrintFactVO;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.FoodNoticeService;
+import ai.neargo.shop.food.service.FoodPickupCallService;
+import ai.neargo.shop.food.dto.PickupCallVO;
 import ai.neargo.shop.food.dto.NoticeContracts.AckReq;
 import ai.neargo.shop.food.dto.NoticeContracts.NoticeVO;
 import ai.neargo.shop.food.dto.NoticeContracts.RuleReq;
@@ -265,6 +267,34 @@ class CheckApiTest {
             mvc.perform(post("/biz/x/food/notice/acknowledge").header("Authorization",auth(c,"screen"))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"deliveryNo\":\"FNTC1\",\"leaseToken\":\"L1\",\"result\":\"MAYBE\"}"))
+                    .andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+        });
+    }
+    /** 叫外带顾客来取：要「接单」、要幂等键，门店取自登录上下文；没有收件箱的部署回依赖不可用。 */
+    @Test void pickupCallNeedsReceiveAndAnIdempotencyKey() {
+        String body="{\"batchNo\":\"B1\"}";
+        runner.run(c -> mvc(c).perform(post("/biz/x/food/batch/pickup-call/send").header("Authorization",auth(c,"screen"))
+                .header("Idempotency-Key","K1").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(jsonPath("$.code").value(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE.code())));
+        FoodPickupCallService calls=new FoodPickupCallService() {
+            @Override public PickupCallVO call(String e,String s,String batch,String key) {
+                assertThat(List.of(e,s,batch,key)).containsExactly("E","A","B1","K1");
+                return new PickupCallVO(batch,false,"NOT_READY",null,"7K2M");
+            }
+            @Override public void withdraw(String e,String s,String batch) { }
+        };
+        runner.withBean(FoodPickupCallService.class,() -> calls).run(c -> {
+            var mvc=mvc(c);
+            mvc.perform(post("/biz/x/food/batch/pickup-call/send").header("Authorization",auth(c,"screen"))
+                    .header("Idempotency-Key","K1").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.data.called").value(false))
+                    .andExpect(jsonPath("$.data.reason").value("NOT_READY"))
+                    .andExpect(jsonPath("$.data.callNo").value("7K2M"));
+            mvc.perform(post("/biz/x/food/batch/pickup-call/send").header("Authorization",auth(c,"staff"))
+                    .header("Idempotency-Key","K1").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post("/biz/x/food/batch/pickup-call/send").header("Authorization",auth(c,"screen"))
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
         });
     }

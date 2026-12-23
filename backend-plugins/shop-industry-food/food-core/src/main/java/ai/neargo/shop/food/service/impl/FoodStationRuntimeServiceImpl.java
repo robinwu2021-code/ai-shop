@@ -24,6 +24,8 @@ import ai.neargo.shop.food.mapper.FoodKdsMapper;
 import ai.neargo.shop.food.mapper.FoodStationRuntimeMapper;
 import ai.neargo.shop.food.service.FoodKdsService;
 import ai.neargo.shop.food.service.FoodStationRuntimeService;
+import ai.neargo.shop.food.service.support.StationCallInbox;
+import ai.neargo.shop.food.service.support.StationCallInbox.Taken;
 
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -57,6 +59,13 @@ public class FoodStationRuntimeServiceImpl implements FoodStationRuntimeService 
     /** 实时通知（TDD-实时通知模块SSE §9 第二步）：语音指令生成后唤醒那台厨显来领；不设时只靠厨显轮询 */
     public void setRealtime(RealtimeNotifier realtime) {
         this.realtime = realtime;
+    }
+
+    private StationCallInbox inbox = new StationCallInbox(() -> null);
+
+    /** 通用收件箱：语音指令同时投一份带内容的，换了版的厨显从那里收；不设就只有旧接口 */
+    public void setInbox(StationCallInbox inbox) {
+        this.inbox = inbox;
     }
 
     /** 设备刷新信号；不设时只在本进程内传递。 */
@@ -131,7 +140,7 @@ public class FoodStationRuntimeServiceImpl implements FoodStationRuntimeService 
             bad();
         }
         String hash = PricingSnapshotHash.of(List.of(station, req));
-        return write(
+        var command = write(
                 () -> {
                     var state = mapper.state(e, s, station, true);
                     var old = mapper.original(e, s, actor, key);
@@ -164,6 +173,10 @@ public class FoodStationRuntimeServiceImpl implements FoodStationRuntimeService 
                     if ("CALL".equals(req.action())) wakeVoice(e, s, no, req.deviceNo());
                     return result;
                 });
+        // 指令提交后才投；同键重放时还排着的再投一次，上回没投进去的能补上，投进去过的不会多一条。旧接口已经发出的不补
+        if ("CALL".equals(req.action()) && "QUEUED".equals(command.status()))
+            inbox.post(e, s, station, command.commandNo(), req.deviceNo(), req.voiceText(), clock.instant());
+        return command;
     }
 
     @Override
@@ -175,12 +188,13 @@ public class FoodStationRuntimeServiceImpl implements FoodStationRuntimeService 
                     for (var expired : mapper.expired(e, s, grant.deviceNo(), clock.instant())) {
                         String no = text(expired, "command_no");
                         mapper.receipt(e, s, no, "UNKNOWN", "RECEIPT_TIMEOUT");
+                        inbox.close(e, s, no, "UNKNOWN");
                         publish(e, s, command(mapper.command(e, s, no, false)));
                     }
                     if (mapper.outstanding(e, s, grant.deviceNo())) {
                         return null;
                     }
-                    var next = mapper.next(e, s, grant.deviceNo(), stations(grant));
+                    var next = next(e, s, actor, grant);
                     if (next == null) {
                         return null;
                     }
@@ -239,10 +253,25 @@ public class FoodStationRuntimeServiceImpl implements FoodStationRuntimeService 
                         conflict();
                     }
                     mapper.receipt(e, s, req.commandNo(), req.status(), req.responseCode());
+                    inbox.close(e, s, req.commandNo(), req.status());
                     var result = command(mapper.command(e, s, req.commandNo(), false));
                     publish(e, s, result);
                     return result;
                 });
+    }
+
+    /** 下一条旧接口能发的指令：收件箱那边已有结果的记下来跳过，别人正拿着的先不发。 */
+    private Map<String, Object> next(String e, String s, String actor, FnbKdsSubscription grant) {
+        while (true) {
+            var next = mapper.next(e, s, grant.deviceNo(), stations(grant));
+            if (next == null) return null;
+            String no = text(next, "command_no");
+            var taken = inbox.take(e, s, actor, grant.deviceNo(), no, clock.instant());
+            if (taken == Taken.FREE) return next;
+            if (taken == Taken.BUSY) return null;
+            mapper.receipt(e, s, no, taken.name(), "INBOX");
+            publish(e, s, command(mapper.command(e, s, no, false)));
+        }
     }
 
     /** 锁住这台厨显的订阅行：同一台屏的领取与回执排队执行（原先借门店游标全店排队）。 */

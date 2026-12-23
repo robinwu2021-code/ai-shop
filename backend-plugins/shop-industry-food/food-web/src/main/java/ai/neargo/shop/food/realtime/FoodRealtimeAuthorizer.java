@@ -20,7 +20,8 @@ import java.util.Set;
 public class FoodRealtimeAuthorizer implements RealtimeAuthorizer {
 
     static final Set<String> CODES = Set.of(RealtimeBiz.FOOD_KITCHEN, RealtimeBiz.FOOD_STATION, RealtimeBiz.FOOD_QUEUE,
-            RealtimeBiz.FOOD_TABLE, RealtimeBiz.FOOD_MENU, RealtimeBiz.FOOD_NOTICE, RealtimeBiz.FOOD_VOICE);
+            RealtimeBiz.FOOD_TABLE, RealtimeBiz.FOOD_MENU, RealtimeBiz.FOOD_NOTICE, RealtimeBiz.FOOD_VOICE,
+            RealtimeBiz.FOOD_REMINDER, RealtimeBiz.FOOD_STATION_CALL, RealtimeBiz.FOOD_PICKUP_CALL);
 
     private static final Set<String> CUSTOMER_CODES = Set.of(RealtimeBiz.FOOD_TABLE, RealtimeBiz.FOOD_MENU);
 

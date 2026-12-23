@@ -9,6 +9,7 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.TaxClass;
@@ -22,6 +23,7 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.user.PersonPort;
 import ai.neargo.shop.trade.service.PricingFeeRuleService;
 
+import org.assertj.core.api.Condition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -161,6 +163,92 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(refund.path("status").asString()).isEqualTo("SUCCEEDED");
         assertThat(refund.path("amountMinor").asLong()).as("退一道只退它实付的").isEqualTo(3200);
         assertThat(couponStatus(coupon, customer)).as("没退完，券不退").isEqualTo("USED");
+    }
+
+    /** 用券付清后两道分两次退完：第一次不退券，退完那次整单成了已退款，券回到顾客手上，可以再用 */
+    @Test
+    void theCouponComesBackOnceEveryDishIsRefunded() throws Exception {
+        String phone = "137" + String.format("%08d", System.nanoTime() % 100_000_000);
+        String customer = login(phone);
+        String coupon = host.post("/mp/coupon/" + new CouponFixture(coupons).percent("M0001", "八五折", 8500, 99_900L)
+                + "/receive", Map.of(), customer, host.key()).path("userCouponNo").asString();
+        String check = openCheck();
+        String batch = staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check, "memberNo", memberOf(phone),
+                "couponNo", coupon), staff, host.key());
+        String order = settlement.path("storeOrderNo").asString();
+        long due = settlement.path("dueMinor").asLong();
+        assertThat(due).isEqualTo(6800);
+        collect(order, due);
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
+                .isEqualTo("CLOSED");
+
+        long refunded = 0;
+        for (String dish : foodLines(batch)) {
+            assertThat(couponStatus(coupon, customer)).as("没退完").isEqualTo("USED");
+            var refund = returnLine(batch, dish, "CANCEL").path("refund");
+            assertThat(refund.path("status").asString()).as(refund.toString()).isEqualTo("SUCCEEDED");
+            refunded += refund.path("amountMinor").asLong();
+            for (String event : sql.queryForList("SELECT e.event_no FROM sys_outbox e JOIN sys_outbox_delivery d"
+                    + " ON d.event_no=e.event_no WHERE e.aggregate_id=? AND e.event_type='STORE_ORDER_REFUNDED'"
+                    + " AND d.handler_id='store-order-benefit-return' AND d.status<>'SENT' ORDER BY e.id",
+                    String.class, order))
+                host.deliver(event, "store-order-benefit-return");
+        }
+        assertThat(refunded).as("两次合计退的就是实付").isEqualTo(due);
+        assertThat(couponStatus(coupon, customer)).as("退完，券回来").isEqualTo("UNUSED");
+    }
+
+    /**
+     * 服务员发起的结帐：他自己取消不了，收银员取消后桌台回到用餐中，能加菜再结。操作记录从开台到收款都在，
+     * 发起结帐的人有姓名；取消、收款的人在零售，拿到之前留空（清单 X19）。
+     */
+    @Test
+    void aWaitersCheckoutIsHandedToTheCashierAndTheRecordRunsFromOpenToPaid() throws Exception {
+        when(collections.voidOpen(any(), any(), any())).thenReturn(true);
+        String check = openCheck();
+        toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
+        String waiterRole = role("biz:order:view", "biz:verify", "biz:receive", "mch:pay:collect"); // 同 FNB_WAITER 模板
+        var waiter = colleague(waiterRole, STORE);
+        var cashier = colleague(clerkRole(), STORE);
+
+        var first = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check), waiter.token(), host.key());
+        String cancel = "/biz/store-orders/" + first.path("storeOrderNo").asString() + "/cancel";
+        assertThat(host.request("POST", cancel, Map.of("reason", "加菜"), waiter.token(), host.key()).path("code")
+                .asInt()).as("取消不放开给服务员").isEqualTo(ErrorCode.BIZ_ROLE_FORBIDDEN.code());
+        assertThat(checkStatus(check)).isEqualTo("SETTLING");
+        host.post(cancel, Map.of("reason", "加菜"), cashier.token(), host.key());
+        assertThat(await("OPEN", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
+                .isEqualTo("OPEN");
+
+        toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
+        var second = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check), waiter.token(), host.key());
+        assertThat(second.path("dueMinor").asLong()).as("两轮菜一起结").isEqualTo(16000);
+        collect(second.path("storeOrderNo").asString(), 16000);
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
+                .isEqualTo("CLOSED");
+
+        var page = host.post("/biz/x/food/table/record/list", Map.of("checkNo", check, "size", 100), staff, host.key());
+        var records = page.path("records").valueStream().toList();
+        assertThat(records.stream().map(row -> row.path("action").asString()).toList()).as(page.toString())
+                .contains("OPEN_CHECK").containsOnlyOnce("CHECKOUT_CANCEL", "PAID")
+                .areExactly(2, action("PLACE_ORDER")).areExactly(2, action("CHECKOUT_START"));
+        for (var row : records) {
+            String action = row.path("action").asString();
+            if ("CHECKOUT_START".equals(action)) {
+                assertThat(row.path("actorNo").asString()).isEqualTo(waiter.no());
+                assertThat(row.path("actorName").asString()).isEqualTo("native " + waiterRole);
+            }
+            if ("PAID".equals(action)) assertThat(row.path("amountMinor").asLong()).isEqualTo(16000);
+        }
+    }
+
+    private static Condition<String> action(String name) { return new Condition<>(name::equals, name); }
+
+    private String checkStatus(String check) {
+        return sql.queryForObject("SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", String.class, check);
     }
 
     /** 活动减 5.00 后打八五折：75.00 → 减 11.25 取整成 11.00 → 64.00，与零售柜台一样；店员凭店长授权单打，单只能用一次 */
@@ -427,9 +515,11 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
     }
 
     /** 能点单结帐、不能改价 */
-    private String clerkRole() throws Exception {
-        return host.post("/biz/roles", Map.of("name", "NC_" + host.key().substring(0, 6),
-                "perms", List.of("biz:order:create", "biz:order:view")), staff, host.key()).path("roleCode").asString();
+    private String clerkRole() throws Exception { return role("biz:order:create", "biz:order:view"); }
+
+    private String role(String... perms) throws Exception {
+        return host.post("/biz/roles", Map.of("name", "NC_" + host.key().substring(0, 6), "perms", List.of(perms)),
+                staff, host.key()).path("roleCode").asString();
     }
 
     private static final String PIN = "2580";

@@ -20,6 +20,7 @@
 - 编号前的集合名改单数；参数名用全称（`onboardingNo`、`jobName`），不用 `no`、`id`、`code`、`name`。
 - B 端 `storeNo`、`entityNo` 不传时取 `X-Store-No`、`X-Entity-No`；运营端、C 端必须传。
 - 12-14 的「查询也一律 POST」作废。那一批已上线的 `POST …/get` 保留可用，新代码不再用这种写法。
+- **餐饮除外**：餐饮商家端的查询也用 POST，参数放 body（用户另定）。地址以[餐饮-接口网址对照](餐饮-接口网址对照.md)为准，见 [TDD-餐饮接口网址收口](TDD-餐饮接口网址收口.md)。
 - **不改的外部契约**：支付与物流回调、`/open`、`/pay-ops`、`/checkout/v1`、`/terminal`、`/device/print`、`/internal`、`/api/inventory`、短链 `/s/`、`/l/`。地址登记在第三方、印在纸上，或是服务之间已约定的契约。
 
 | AC | 内容 | 落点 |
@@ -205,7 +206,7 @@ b-app、c-app 已不在用（前端只有 Pocket、H5、运营端），不切换
 
 | 情况 | 怎么写 | 例子 |
 |---|---|---|
-| 有自己业务含义的动作：`approve`、`reject`、`submit`、`publish`、`confirm`、`withdraw`、`refund`、`issue`、`verify`、`preview`、`transfer`（换桌、换台）等 | 登记在业务动词表 `VERBS` 里的直接用。动词原形，一个动作一个词 | `POST /biz/after-sale/approve` |
+| 有自己业务含义的动作：`approve`、`reject`、`submit`、`publish`、`confirm`、`withdraw`、`refund`、`issue`、`verify`、`preview`、`transfer`（换桌、换台）、`split`（一道菜按份拆给别桌）等 | 登记在业务动词表 `VERBS` 里的直接用。动词原形，一个动作一个词 | `POST /biz/after-sale/approve` |
 | `close` | 保留，与 `open` 成对（开关时段、关班）。不拿它表示作废或删除 | `POST /biz/appointment-slot/close` |
 | `revoke` | 保留：收回已经发出去的授权、凭证、邀请。作废单据仍是 `cancel` | `POST /biz/space/grant/revoke` |
 | `toggle`、`enable`、`disable` | 不用。启停是改状态，写 `…/status/update`，目标状态放请求体 | `POST /biz/pay-qr-code/status/update` |

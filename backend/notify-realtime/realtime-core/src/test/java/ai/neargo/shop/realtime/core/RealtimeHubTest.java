@@ -80,7 +80,8 @@ class RealtimeHubTest {
         await(() -> pos.names.size() >= 3);
         assertThat(pos.names.get(0)).isEqualTo("ready");
         assertThat((List<Object>) pos.frames("ready").get(0).get("bizCodes"))
-                .containsExactlyInAnyOrder(RealtimeBiz.FOOD_TABLE, RealtimeBiz.FOOD_NOTICE, RealtimeBiz.STORE_MESSAGE);
+                .containsExactlyInAnyOrder(RealtimeBiz.FOOD_TABLE, RealtimeBiz.FOOD_NOTICE, RealtimeBiz.STORE_MESSAGE,
+                        RealtimeBiz.FOOD_REMINDER, RealtimeBiz.FOOD_PICKUP_CALL);
         assertThat(pos.frames("refresh")).containsExactly(Map.of("v", 1, "biz", RealtimeBiz.FOOD_TABLE, "all", true));
         assertThat(pos.frames("task")).containsExactly(Map.of("v", 1, "biz", RealtimeBiz.FOOD_NOTICE));
     }
@@ -155,6 +156,41 @@ class RealtimeHubTest {
         hub.pump("E1", "S1");
         await(() -> a.count("message") == 2);
         assertThat(b.count("message")).isZero();
+    }
+
+    @Test
+    @DisplayName("某工位任一台：订了这个工位的两台厨显只有一台收到，没订的、没报工位的都不收")
+    void stationMessageGoesToOneSubscribedKds() throws Exception {
+        var k1 = open(subscriber(RealtimeClients.KDS, "S1", "U1", "K1", Set.of("ST1")));
+        var k2 = open(subscriber(RealtimeClients.KDS, "S1", "U2", "K2", Set.of("ST1", "ST2")));
+        var other = open(subscriber(RealtimeClients.KDS, "S1", "U3", "K3", Set.of("ST2")));
+        var none = open(subscriber(RealtimeClients.KDS, "S1", "U4", "K4", Set.of()));
+        settle();
+        deliver(new RealtimeNotice(1, "R1", RealtimeBiz.FOOD_REMINDER, "FOOD", "E1", "S1",
+                RealtimeTarget.stations(List.of("ST1")), Map.of("text", "5 桌催菜"), java.time.Instant.now(), null, null));
+        await(() -> k1.count("message") + k2.count("message") == 1);
+        hub.pump("E1", "S1");
+        settle();
+        assertThat(k1.count("message") + k2.count("message")).isEqualTo(1);
+        assertThat(other.count("message") + none.count("message")).isZero();
+    }
+
+    @Test
+    @DisplayName("每一台：断线期间发的，连上补到；播过并确认的，再连不重来")
+    void reconnectCatchesUpWithoutReplay() throws Exception {
+        var a = open(subscriber(RealtimeClients.CASHIER_POS, "S1", "U1", "D1", Set.of()));
+        settle();
+        deliver(new RealtimeNotice(1, "P1", RealtimeBiz.FOOD_PICKUP_CALL, "FOOD", "E1", "S1",
+                RealtimeTarget.store(), Map.of("text", "请取餐"), java.time.Instant.now(), null, null));
+        await(() -> a.count("message") == 1);
+        inbox.ack("E1", "S1", List.of((String) a.frames("message").get(0).get("inboxNo")), "PLAYED");
+        var late = open(subscriber(RealtimeClients.WAITER_POS, "S1", "U2", "D2", Set.of()));
+        await(() -> late.count("message") == 1);
+        inbox.ack("E1", "S1", List.of((String) late.frames("message").get(0).get("inboxNo")), "PLAYED");
+        var again = open(subscriber(RealtimeClients.CASHIER_POS, "S1", "U1", "D1", Set.of()));
+        settle();
+        assertThat(again.count("message")).isZero();
+        assertThat(a.count("message")).isEqualTo(1);
     }
 
     @Test

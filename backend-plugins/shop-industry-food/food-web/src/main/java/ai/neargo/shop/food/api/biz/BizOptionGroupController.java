@@ -1,7 +1,6 @@
 package ai.neargo.shop.food.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizContextFilter;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
@@ -16,6 +15,7 @@ import ai.neargo.shop.food.dto.OptionGroupResultVO;
 import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
 
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
@@ -27,7 +27,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.util.List;
 import java.util.Set;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
@@ -49,14 +48,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class BizOptionGroupController {
     private final OptionGroupService service;
-    private final StoreDirectoryPort stores;
-    private final FoodRequestScopeValidator scope;
+    private final FoodBizStoreScope scope;
 
     public BizOptionGroupController(OptionGroupService service, StoreDirectoryPort stores,
             FoodRequestScopeValidator scope) {
         this.service = service;
-        this.stores = stores;
-        this.scope = scope;
+        this.scope = new FoodBizStoreScope(stores, scope);
     }
 
     /** Uses the resolved current store; a body field cannot select another store or entity. */
@@ -68,7 +65,7 @@ public class BizOptionGroupController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
         var context = BizContext.current();
         if (context.currentStoreNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        requireStore(context.currentStoreNo(), request);
+        scope.settings(context.currentStoreNo(), request);
         queryFields(request, Set.of());
         return service.replaceOptionGroupItems(context.merchantNo(), context.currentStoreNo(), groupNo,
                 SecurityUtils.currentUserNo(), req, key);
@@ -91,7 +88,7 @@ public class BizOptionGroupController {
             @PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @Valid @RequestBody CreateOptionGroupReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
-        var context = requireStore(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.createOptionGroup(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), req, key);
     }
 
@@ -102,7 +99,7 @@ public class BizOptionGroupController {
             @PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @Valid @ModelAttribute ListOptionGroupsQuery query, HttpServletRequest request) {
         queryFields(request, Set.of("page", "size"));
-        var context = requireStore(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.listOptionGroups(context.merchantNo(), storeNo, query);
     }
 
@@ -112,7 +109,7 @@ public class BizOptionGroupController {
     public OptionGroupResultVO getOptionGroup(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @PathVariable("configNo") @NotBlank @Size(max=32) String configNo, HttpServletRequest request) {
         queryFields(request, Set.of());
-        var context = requireStore(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.getOptionGroup(context.merchantNo(), storeNo, configNo);
     }
 
@@ -130,7 +127,7 @@ public class BizOptionGroupController {
         queryFields(request, Set.of());
         var store = BizContext.current().currentStoreNo();
         if (store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        return requireStore(store, request);
+        return scope.settings(store, request);
     }
 
     private static void queryFields(HttpServletRequest request, Set<String> allowed) {
@@ -138,17 +135,5 @@ public class BizOptionGroupController {
                 || request.getParameterMap().values().stream().anyMatch(values -> values.length != 1)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-    }
-
-    private BizContext requireStore(String storeNo, HttpServletRequest request) {
-        BizContext context = BizContext.current();
-        // Check path/header before directory lookup as well as against the directory's actual owner.
-        scope.requireStoreTarget(context.merchantNo(), context.currentStoreNo(), context.merchantNo(), storeNo,
-                request.getHeader(BizContextFilter.STORE_HEADER), context.storeNos());
-        var card = stores.cards(List.of(storeNo)).get(storeNo);
-        if (card == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        scope.requireStoreTarget(context.merchantNo(), context.currentStoreNo(), card.entityNo(), card.storeNo(),
-                request.getHeader(BizContextFilter.STORE_HEADER), context.storeNos());
-        return context;
     }
 }
