@@ -125,7 +125,8 @@
 
 - 交易库、`shop-core`、`../inventory` 不改；「后付不建零售订单」开关不动。
 - 零售报表把人工折扣、批次优惠、取整零头都记成「整单优惠」，分不出人工打了多少。餐饮自己的快照与动作日志分得出。
-- 零售把整单优惠按比例摊到每一行，服务费那行也摊到一份。总额对，但收服务费的桌打过折再退菜，会比这道菜的实付多退一点。要零售让服务费行不参加摊分（X20，同券那一件）。
+- 零售把整单优惠按比例摊到每一行，服务费那行也摊到一份。总额对，但收服务费的桌打过折再退菜会多退。实测：两道菜各 40 元、服务费 30 元，打八折收 94 元，退一道退了 34 元，应该退 32 元。只用活动时没有这个问题。要零售让服务费行不参加摊分（X20，同券那一件）。
+- 现在的附加费（`shop.food.fees.enabled`，缺省关，没有环境打开）由零售摊进每道菜的金额，餐饮分不出来：折扣会连服务费一起打，退菜也会退掉一份服务费。改成整桌结帐时算、单列一行（C 方案 §3.5，等零售只读接口）就没有了，在那之前不要打开这个开关。
 - 附加费改成整桌结帐时算之后（C 方案 §3.5），第 3 步的「扣掉服务费」用那时算出来的费用。
 
 ## §5 测试
@@ -141,8 +142,11 @@
 | 服务费与折后应收分开存；收款中的帐单读快照 | `DiningPostpayCheckoutTest#theFeeIsFrozenApartFromTheDiscountedDue` | 已写，通过 |
 | 试算的权限与结帐一致 | `FoodRolePermissionTest`、`BizEndpointPermTest` | 已写，通过 |
 | 拆两桌各自打折，互不影响 | `DiningPostpayCheckoutTest#aDiscountStaysOnTheTableThatGotIt` | 已写，通过 |
+| 单列服务费的桌，活动、人工折扣后收款再退一道：退款、服务费、快照。人工折扣那条记的是零售现在多退的数，X20 改好后要跟着改 | `FoodMenuPricePostpayNativeIT#anActivityLeavesTheTableFeeWholeWhenADishIsReturned`、`#aManualDiscountRefundsSlightlyTooMuchUntilRetailKeepsTheFeeOut` | 已写，真 MySQL 通过；服务费是测试直接加到应收上的 |
+| 旧附加费混在菜钱里（已知的错） | `FoodMenuPricePostpayNativeIT#theOldPerBatchFeeIsHiddenInsideTheDishes` | 已写，C 方案 §3.5 做完后要改 |
+| 店长用 PIN 真签授权单；过期、别家门店、用过的都拒绝，拒绝后桌还开着、不留结帐单 | `FoodMenuPricePostpayNativeIT#onlyAFreshGrantFromThisStoreCanDiscount` | 已写，真 MySQL 通过 |
 | 折扣与零售柜台同一结果；店员凭授权单打折、收款、退一道 | `FoodMenuPricePostpayNativeIT#aClerkDiscountWithAGrantMatchesTheRetailCounter` | 已写，真 MySQL 通过 |
 
 对数用的例子：两道菜 80.00，活动减 5.00，剩 75.00；八五折券减 11.25，取整减 11.00；应收 64.00。退一道退 32.00。
 
-没验：Pocket 实机；用真店长密码或 PIN 签授权单再结帐（测试里授权单直接写进库，签发另有 `BizManagerGrantFlowTest`）；带服务费的桌打折后退菜；独立部署时试算的内部接口；带服务费的桌用券；真支付服务下取消收款（测试里没有支付服务，这一步由替身顶替）；整单退完退券只有零售自己的测试（`IndustryBenefitOrderScenarioTest`）。
+没验：Pocket 实机；店长用密码签授权单再结帐（PIN 已验）；独立部署时试算的内部接口；带服务费的桌用券；真支付服务下取消收款（测试里没有支付服务，这一步由替身顶替）；整单退完退券只有零售自己的测试（`IndustryBenefitOrderScenarioTest`）。
