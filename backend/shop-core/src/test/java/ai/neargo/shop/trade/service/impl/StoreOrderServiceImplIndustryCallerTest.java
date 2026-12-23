@@ -21,7 +21,7 @@ import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.spi.invoice.InvoicePort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
@@ -106,7 +106,7 @@ class StoreOrderServiceImplIndustryCallerTest {
         ReflectionTestUtils.setField(service, "cashSteps", ai.neargo.shop.CashStepsFixture.taiwan());
         ReflectionTestUtils.setField(service, "saleRestrictions", restrictions);
         ReflectionTestUtils.setField(service, "lineDelivery", mock(OrderLineDelivery.class));
-        ReflectionTestUtils.setField(service, "posActivities", mock(PosActivityPort.class));
+        ReflectionTestUtils.setField(service, "benefits", mock(OrderBenefitPort.class));
         ReflectionTestUtils.setField(service, "posFacts", mock(PosActivitySaleMapper.class));
         when(numbers.withReservation(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
         var today = LocalDate.now();

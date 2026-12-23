@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -58,7 +59,8 @@ class IndustryBenefitOrderServiceTest {
 
     @BeforeEach
     void wire() {
-        service = new IndustryBenefitOrderServiceImpl(quotes, goods, activities, members, coupons, orders, ownership,
+        service = new IndustryBenefitOrderServiceImpl(quotes, goods,
+                new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan()), members, orders, ownership,
                 JsonMapper.builder().build(), CashStepsFixture.taiwan(), 300);
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of());
         when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");

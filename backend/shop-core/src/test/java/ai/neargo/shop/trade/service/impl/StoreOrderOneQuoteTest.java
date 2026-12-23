@@ -19,8 +19,11 @@ import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.Kind;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
@@ -81,6 +84,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.ObjectProvider;
@@ -154,17 +158,18 @@ class StoreOrderOneQuoteTest {
         var ownership = mock(StoreOwnershipWritePort.class);
         var stock = mock(StockPort.class);
         var json = JsonMapper.builder().build();
+        var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS);
         orders = new StoreOrderServiceImpl(mock(OrderMapper.class), db.orders, db.items, mock(InvoiceDataFillMapper.class),
                 goods, mock(GoodsPricingPolicyPort.class), ownership, numbers, none(), db.tx,
                 mock(StoreOrderSettlementService.class));
         orders.setStatusWriter(statusWriter);
         orders.setEvents(mock(EventPublisher.class));
-        Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "posActivities",
-                activities, "posFacts", db.facts, "posCoupons", coupons, "counterQuotes", db.quotes,
+        Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "benefits",
+                benefits, "posFacts", db.facts, "counterQuotes", db.quotes,
                 "terminalPayments", none(), "cashSteps", STEPS).forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
         var held = new PosHoldServiceImpl(holds, goods, orders, null, json);
-        counter = new CounterQuoteServiceImpl(db.quotes, goods, activities, members, coupons, orders, held, json, STEPS, db.tx, 300);
-        industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, activities, members, coupons, orders, ownership,
+        counter = new CounterQuoteServiceImpl(db.quotes, goods, benefits, members, orders, held, json, STEPS, db.tx, 300);
+        industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, benefits, members, orders, ownership,
                 json, STEPS, 300);
 
         var sequence = new AtomicLong();
@@ -347,6 +352,27 @@ class StoreOrderOneQuoteTest {
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE MOD(amount_minor,100)<>0")).isZero();
     }
 
+    /** 每行 券:人工优惠。值是换到 {@code OrderBenefitPort} 之前（70b6785474）取的：那时从实付倒推，现在由会员营销直接给 */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            COUPON | CNY | 370:0,163:0,167:0
+            COUPON | TWD | 400:0,100:0,200:0
+            MANUAL | CNY | 0:375,0:165,0:170
+            MANUAL | TWD | 0:400,0:100,0:200
+            EVERYTHING | CNY | 390:318,153:124,157:129
+            EVERYTHING | TWD | 400:300,100:100,200:100
+            FOOD | CNY | 476:226,224:107
+            FOOD | TWD | 500:200,200:100
+            BEAUTY | CNY | 192:0,508:0
+            BEAUTY | TWD | 200:0,500:0
+            """)
+    void eachLineSaysWhatTheCouponAndTheCashierTookOff(Sale sale, String soldIn, String expected) {
+        currency = soldIn;
+        place(sale);
+        assertThat(String.join(",", db.sql.queryForList("SELECT CONCAT_WS(':',coupon_discount_minor,manual_discount_minor)"
+                + " FROM ord_price_quote_line ORDER BY sort_order", String.class))).isEqualTo(expected);
+    }
+
     /** 台币按行退：退哪一行就退报价摊给它的整元，三行分三次退完等于实付 */
     @Test
     void taiwanLineRefundsAddUpToWhatWasPaid() {
@@ -444,9 +470,8 @@ class StoreOrderOneQuoteTest {
         db.sql.update("UPDATE ord_item SET line_no=NULL");
         var order = db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
         var lines = db.items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id"));
-        PosSaleQuote.record(db.facts, order, "M1", 1, lines, List.of(
-                new PosSaleQuote.Share(0, 0, "USE-ORDER-13", "ORDER-13", "V-1", 7500, 1087),
-                new PosSaleQuote.Share(1, 0, "USE-ORDER-13", "ORDER-13", "V-1", 1700, 246)), new long[] {1087, 246}, 0, null, 1);
+        PosSaleQuote.record(db.facts, order, "M1", 1, lines, List.of(new Occupied(Kind.ORDER_ACTIVITY, "ORDER-13",
+                "USE-ORDER-13", "V-1", List.of(7500L, 1700L), List.of(1087L, 246L))), null, 1);
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote WHERE retained_ref=?", placed.orderNo())).isEqualTo(2);
         return placed;
     }

@@ -8,8 +8,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
@@ -65,14 +64,14 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
     private final TransactionTemplate writes;
     private final long ttlSeconds;
 
-    public CounterQuoteServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, PosActivityPort activities,
-            PosSaleMemberPort members, CouponPort coupons, StoreOrderService orders, PosHoldService holds,
+    public CounterQuoteServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, OrderBenefitPort benefits,
+            PosSaleMemberPort members, StoreOrderService orders, PosHoldService holds,
             ObjectMapper json, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Value("${shop.retail.counter.quote-ttl-seconds:300}") long ttlSeconds) {
         this.quotes = quotes;
         this.goods = goods;
-        this.pricing = new StoreOrderBenefitPricing(activities, coupons, cashSteps);
+        this.pricing = new StoreOrderBenefitPricing(benefits, cashSteps);
         this.members = members;
         this.orders = orders;
         this.holds = holds;
@@ -96,7 +95,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             long[] unit = new long[n];
             long[] amounts = new long[n];
             var skus = new SkuSnapshot[n];
-            var cart = new ArrayList<BenefitCart.Item>(n);
+            var cart = new ArrayList<OrderBenefitPort.Line>(n);
             for (int i = 0; i < n; i++) {
                 var line = sent.get(i);
                 if (OrdItem.LINE_SKU.equals(line.kind())) {
@@ -109,13 +108,13 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                     unit[i] = line.unitPriceMinor();
                 }
                 amounts[i] = Math.multiplyExact(unit[i], (long) line.quantity());
-                // 与建单主干拼给活动的购物车同形：自订行货号为空串，不参与任何活动
-                cart.add(new BenefitCart.Item(skus[i] == null ? "" : skus[i].goodsNo(),
+                // 与建单主干交给营销的行同形：自订行货号为空串，不参与任何活动
+                cart.add(new OrderBenefitPort.Line(skus[i] == null ? "" : skus[i].goodsNo(),
                         skus[i] == null ? null : skus[i].categoryNo(), line.quantity(), amounts[i]));
             }
             String userNo = cmd.memberNo() == null ? null
                     : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
-            var priced = pricing.price(scope, userNo, cmd.currency(), new BenefitCart(cart),
+            var priced = pricing.price(scope, userNo, cmd.currency(), cart,
                     new StoreOrderBenefitPricing.Choice(cmd.activityMode(), cmd.activityNos(), cmd.couponNo()),
                     (base, step) -> manual(scope, cmd.manual(), base, step));
             long[] payable = priced.payable();

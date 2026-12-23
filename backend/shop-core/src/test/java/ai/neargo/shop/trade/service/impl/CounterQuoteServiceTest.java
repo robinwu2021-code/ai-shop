@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -72,7 +73,8 @@ class CounterQuoteServiceTest {
 
     @BeforeEach
     void wire() {
-        service = new CounterQuoteServiceImpl(quotes, goods, activities, members, coupons, orders, holds,
+        service = new CounterQuoteServiceImpl(quotes, goods,
+                new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan()), members, orders, holds,
                 JsonMapper.builder().build(), CashStepsFixture.taiwan(), tx, 300);
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {

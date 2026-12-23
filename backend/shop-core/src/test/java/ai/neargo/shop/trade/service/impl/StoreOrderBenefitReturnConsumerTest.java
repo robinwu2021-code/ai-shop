@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.CashStepsFixture;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
@@ -29,7 +31,8 @@ class StoreOrderBenefitReturnConsumerTest {
     private final PlatformSwitchPort flags = mock(PlatformSwitchPort.class);
     private final ObjectMapper json = new ObjectMapper();
     private final StoreOrderBenefitReturnConsumer consumer =
-            new StoreOrderBenefitReturnConsumer(orders, activities, coupons, flags, json);
+            new StoreOrderBenefitReturnConsumer(orders,
+                    new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan()), flags, json);
 
     @Test
     @DisplayName("整单退完、单已是已退款、开关开着：券和名额都退")

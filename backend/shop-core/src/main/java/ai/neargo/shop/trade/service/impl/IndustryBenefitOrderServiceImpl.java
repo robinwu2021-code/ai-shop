@@ -4,8 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
@@ -62,13 +61,13 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
     private final ObjectMapper json;
     private final long ttlSeconds;
 
-    public IndustryBenefitOrderServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, PosActivityPort activities,
-            PosSaleMemberPort members, CouponPort coupons, StoreOrderService orders, StoreOwnershipWritePort ownership,
+    public IndustryBenefitOrderServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, OrderBenefitPort benefits,
+            PosSaleMemberPort members, StoreOrderService orders, StoreOwnershipWritePort ownership,
             ObjectMapper json, CashSteps cashSteps,
             @Value("${shop.retail.counter.quote-ttl-seconds:300}") long ttlSeconds) {
         this.quotes = quotes;
         this.goods = goods;
-        this.pricing = new StoreOrderBenefitPricing(activities, coupons, cashSteps);
+        this.pricing = new StoreOrderBenefitPricing(benefits, cashSteps);
         this.members = members;
         this.orders = orders;
         this.ownership = ownership;
@@ -133,18 +132,18 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
                 .distinct().toList();
         Map<String, SkuSnapshot> snapshots = skuNos.isEmpty() ? Map.of()
                 : StoreOrderServiceImpl.snapshots(goods, scope, skuNos, policy.storePrice());
-        var cart = new ArrayList<BenefitCart.Item>();
+        var cart = new ArrayList<OrderBenefitPort.Line>();
         for (var line : order.lines()) {
             var sku = line.skuNo() == null ? null : snapshots.get(line.skuNo());
             // 与建单主干同一口径：行业报价的单查不到货号照收、不参与按商品的活动；查到了却不是本店的，拒绝
             if (line.skuNo() != null && (sku != null || policy.storePrice())
                     && !StoreOrderServiceImpl.sellsHere(scope, sku)) throw BizException.of(ErrorCode.NOT_FOUND);
-            cart.add(new BenefitCart.Item(sku == null ? "" : sku.goodsNo(), sku == null ? null : sku.categoryNo(),
+            cart.add(new OrderBenefitPort.Line(sku == null ? "" : sku.goodsNo(), sku == null ? null : sku.categoryNo(),
                     line.quantity(), line.amountMinor()));
         }
         String userNo = order.memberNo() == null ? order.source().buyerUserNo()
                 : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), order.memberNo());
-        var priced = pricing.price(scope, userNo, order.currency(), new BenefitCart(cart), choice(benefit),
+        var priced = pricing.price(scope, userNo, order.currency(), cart, choice(benefit),
                 (base, step) -> manual(order.adjustments()));
         var lines = new ArrayList<LineView>();
         for (int i = 0; i < cart.size(); i++) {
