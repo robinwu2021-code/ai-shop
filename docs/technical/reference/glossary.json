@@ -33951,22 +33951,76 @@
           "ar": "موظف التجهيز"
         },
         {
+          "key": "coupon.auto.birthday.audience",
+          "zh-CN": "今天过生日的会员",
+          "en": "Members whose birthday is today",
+          "ar": "الأعضاء الذين يصادف اليوم عيد ميلادهم"
+        },
+        {
+          "key": "coupon.auto.birthday.body",
+          "zh-CN": "送您一张生日礼券，已放进卡包。",
+          "en": "We have added a birthday coupon to your wallet.",
+          "ar": "أضفنا قسيمة عيد ميلاد إلى محفظتك."
+        },
+        {
+          "key": "coupon.auto.birthday.title",
+          "zh-CN": "生日快乐",
+          "en": "Happy birthday",
+          "ar": "عيد ميلاد سعيد"
+        },
+        {
+          "key": "coupon.auto.idle.audience",
+          "zh-CN": "很久没来的会员",
+          "en": "Members who have not visited for a long time",
+          "ar": "الأعضاء الذين لم يزورونا منذ مدة طويلة"
+        },
+        {
+          "key": "coupon.auto.idle.body",
+          "zh-CN": "送您一张券，已放进卡包，欢迎再来。",
+          "en": "We have added a coupon to your wallet. Come back and see us.",
+          "ar": "أضفنا قسيمة إلى محفظتك. نتطلع إلى زيارتك."
+        },
+        {
+          "key": "coupon.auto.idle.title",
+          "zh-CN": "好久不见",
+          "en": "We miss you",
+          "ar": "اشتقنا إليك"
+        },
+        {
+          "key": "coupon.auto.repurchase.audience",
+          "zh-CN": "刚满几天没再来的会员",
+          "en": "Members due for a repeat visit",
+          "ar": "الأعضاء الذين حان موعد زيارتهم التالية"
+        },
+        {
+          "key": "coupon.auto.repurchase.body",
+          "zh-CN": "送您一张券，已放进卡包，下次来可以用。",
+          "en": "We have added a coupon to your wallet for your next visit.",
+          "ar": "أضفنا قسيمة إلى محفظتك لزيارتك التالية."
+        },
+        {
+          "key": "coupon.auto.repurchase.title",
+          "zh-CN": "再来有优惠",
+          "en": "A coupon for your next visit",
+          "ar": "قسيمة لزيارتك التالية"
+        },
+        {
           "key": "coupon.expiry.audience",
           "zh-CN": "{0} 到期的持券会员",
-          "en": "Members holding coupons that expire on {0}",
-          "ar": "الأعضاء الذين لديهم قسائم تنتهي صلاحيتها في {0}"
+          "en": "Members holding coupons or cards that expire on {0}",
+          "ar": "الأعضاء الذين لديهم قسائم أو بطاقات تنتهي صلاحيتها في {0}"
         },
         {
           "key": "coupon.expiry.body",
-          "zh-CN": "您有优惠券将于 {0} 到期，请及时使用。",
-          "en": "You have a coupon expiring on {0}. Use it before it expires.",
-          "ar": "لديك قسيمة تنتهي صلاحيتها في {0}. استخدمها قبل انتهاء صلاحيتها."
+          "zh-CN": "您有卡券将于 {0} 到期，请及时使用。",
+          "en": "You have a coupon or card expiring on {0}. Use it before it expires.",
+          "ar": "لديك قسيمة أو بطاقة تنتهي صلاحيتها في {0}. استخدمها قبل انتهاء صلاحيتها."
         },
         {
           "key": "coupon.expiry.title",
-          "zh-CN": "优惠券即将到期",
-          "en": "Your coupon expires soon",
-          "ar": "ستنتهي صلاحية قسيمتك قريبًا"
+          "zh-CN": "卡券即将到期",
+          "en": "Your coupon or card expires soon",
+          "ar": "ستنتهي صلاحية قسيمتك أو بطاقتك قريبًا"
         },
         {
           "key": "err.address.phone_format",
@@ -34761,6 +34815,12 @@
           "ar": "نفدت القسائم"
         },
         {
+          "key": "err.marketing.coupon_store_mismatch",
+          "zh-CN": "这张券不能在本店使用",
+          "en": "This coupon cannot be used at this store",
+          "ar": "لا يمكن استخدام هذه القسيمة في هذا المتجر"
+        },
+        {
           "key": "err.marketing.coupon_total_below_issued",
           "zh-CN": "发行量不能低于已领张数",
           "en": "Issue count cannot be lower than the number already claimed",
@@ -34843,6 +34903,42 @@
           "zh-CN": "本期状态已变化，请刷新后再试",
           "en": "This batch has changed; refresh and try again",
           "ar": "تغيّرت حالة هذه الدفعة؛ حدّث الصفحة وحاول مجددًا"
+        },
+        {
+          "key": "err.marketing.times_card_buyer_required",
+          "zh-CN": "购买次卡需要先选择会员",
+          "en": "Select a member before selling a card",
+          "ar": "اختر عضوًا قبل بيع البطاقة"
+        },
+        {
+          "key": "err.marketing.times_card_goods_mismatch",
+          "zh-CN": "这张次卡不能用在这个项目上",
+          "en": "This card cannot be used for this item",
+          "ar": "لا يمكن استخدام هذه البطاقة لهذا العنصر"
+        },
+        {
+          "key": "err.marketing.times_card_not_on_sale",
+          "zh-CN": "这种次卡已停售",
+          "en": "This card is no longer on sale",
+          "ar": "هذه البطاقة لم تعد معروضة للبيع"
+        },
+        {
+          "key": "err.marketing.times_card_sku_invalid",
+          "zh-CN": "请选择类型为次卡的商品规格",
+          "en": "Choose an option of a product whose type is card",
+          "ar": "اختر خيارًا لمنتج من نوع بطاقة"
+        },
+        {
+          "key": "err.marketing.times_card_sku_taken",
+          "zh-CN": "这个规格已经在卖另一种次卡",
+          "en": "This item option already sells another card",
+          "ar": "هذا الخيار يبيع بطاقة أخرى بالفعل"
+        },
+        {
+          "key": "err.marketing.times_card_used",
+          "zh-CN": "次卡已经用过，不能直接退款；请先撤销扣次，或按金额退款",
+          "en": "This card has been used and cannot be refunded directly. Undo the usage first, or refund by amount",
+          "ar": "تم استخدام هذه البطاقة ولا يمكن استردادها مباشرة. ألغِ الاستخدام أولاً أو أعد المبلغ يدويًا"
         },
         {
           "key": "err.member.audience_empty",
@@ -36207,6 +36303,12 @@
           "ar": "Universal EC"
         },
         {
+          "key": "member.tag.from_activity",
+          "zh-CN": "来自「{0}」",
+          "en": "From “{0}”",
+          "ar": "من «{0}»"
+        },
+        {
           "key": "msg.refund_fail.deposit_short",
           "zh-CN": "商家在支付渠道的退款准备金不足，请联系平台",
           "en": "The merchant refund reserve at the payment provider is insufficient; please contact the platform",
@@ -37116,13 +37218,6 @@
       "package": "ai.neargo.shop.store.entity"
     },
     {
-      "table": "ord_card_sale_snapshot",
-      "class": "OrdCardSaleSnapshot",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entitlement.entity"
-    },
-    {
       "table": "ord_cart",
       "class": "OrdCart",
       "zh": "购物车：谁、在哪家店、哪种履约方式、配送信息。",
@@ -37602,6 +37697,13 @@
       "table": "pmt_activity_version",
       "class": "PmtActivityVersion",
       "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "pmt_auto_coupon_rule",
+      "class": "PmtAutoCouponRule",
+      "zh": "自动发券规则（会员营销库）：每个主体每种最多一条。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -39367,6 +39469,13 @@
       },
       {
         "host": "BizKey",
+        "name": "PROMO_AUTO_COUPON",
+        "value": "PAC",
+        "zh": "自动发券规则（pmt_auto_coupon_rule）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
         "name": "REACH",
         "value": "RC",
         "zh": "触达记录：谁在什么时候被发过什么",
@@ -39412,13 +39521,6 @@
         "name": "ENTITLEMENT_DECISION",
         "value": "ED",
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "CARD_SALE_SNAPSHOT",
-        "value": "CSS",
-        "zh": "One immutable entitlement unit issued by a paid card order.",
         "module": "shop-base"
       },
       {
@@ -40315,6 +40417,13 @@
         "name": "AGG_WAYBILL",
         "value": "WAYBILL",
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Acquisition",
+        "name": "CUSTOMER",
+        "value": "CUSTOMER",
+        "zh": "老顾客转发",
         "module": "shop-base"
       },
       {
@@ -43287,6 +43396,13 @@
       },
       {
         "host": "EntGrant",
+        "name": "PAID_CARD",
+        "value": "PAID_CARD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
         "name": "CLAIM",
         "value": "CLAIM",
         "zh": "",
@@ -43304,6 +43420,13 @@
         "name": "ACTIVITY",
         "value": "ACTIVITY",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "ORDER",
+        "value": "ORDER",
+        "zh": "卖出去的卡：来源是订单",
         "module": "shop-core"
       },
       {
@@ -43398,6 +43521,13 @@
         "module": "shop-core"
       },
       {
+        "host": "EntLedger",
+        "name": "REVOKE",
+        "value": "REVOKE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "EntTemplate",
         "name": "ACTIVE",
         "value": "ACTIVE",
@@ -43423,6 +43553,27 @@
         "name": "STORE_EXCHANGE",
         "value": "STORE_EXCHANGE",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "PAID_CARD",
+        "value": "PAID_CARD",
+        "zh": "次卡：当商品卖，付清后发给买家",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "SERVICE_UNITS",
+        "value": "SERVICE_UNITS",
+        "zh": "次卡的权益：服务次数",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "PAID_ORDER",
+        "value": "PAID_ORDER",
+        "zh": "次卡的发放方式：付费购买",
         "module": "shop-core"
       },
       {
@@ -43507,6 +43658,20 @@
         "name": "ORDER",
         "value": "ORDER",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUseIntent",
+        "name": "EXCHANGE",
+        "value": "EXCHANGE",
+        "zh": "店员当面核销，没有业务单",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUseIntent",
+        "name": "SERVICE",
+        "value": "SERVICE",
+        "zh": "行业的服务单",
         "module": "shop-core"
       },
       {
@@ -47502,6 +47667,16 @@
         "module": "shop-base"
       },
       {
+        "name": "AutoCouponTrigger",
+        "values": [
+          "BIRTHDAY",
+          "IDLE",
+          "REPURCHASE"
+        ],
+        "zh": "自动发券的三种规则。",
+        "module": "shop-core"
+      },
+      {
         "name": "Basis",
         "values": [
           "ORDER_COUNT",
@@ -48154,6 +48329,13 @@
           "ENROLLMENT_CLOSED",
           "ENROLLMENT_OVER_BUDGET",
           "ENROLLMENT_NOT_OPEN",
+          "TIMES_CARD_USED",
+          "TIMES_CARD_GOODS_MISMATCH",
+          "TIMES_CARD_NOT_ON_SALE",
+          "TIMES_CARD_BUYER_REQUIRED",
+          "COUPON_STORE_MISMATCH",
+          "TIMES_CARD_SKU_TAKEN",
+          "TIMES_CARD_SKU_INVALID",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
@@ -56821,6 +57003,14 @@
       "module": "shop-base"
     },
     {
+      "host": "Acquisition",
+      "name": "NONE",
+      "type": "Acquisition",
+      "value": "new Acquisition(null, null, null, null)",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
       "host": "SmsRoutes",
       "name": "PROPERTY",
       "type": "String",
@@ -59618,6 +59808,14 @@
       "type": "java.util.Map<String, String>",
       "value": "java.util.Map.of( STATUS_PLANNED, STATUS_DISPATCHED, STATUS_DISPATCHED, STATUS_ARRIVED, STATUS_ARRIVED, STATUS_SIGNED)",
       "zh": "状态机：每个状态只有一条出路。",
+      "module": "shop-core"
+    },
+    {
+      "host": "MemberVOs",
+      "name": "BIRTHDAY",
+      "type": "String",
+      "value": "\"|(?:0[13578]|1[02])-(?:0[1-9]|[12]\\\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\\\d|30)|02-(?:0[1-9]|[12]\\\\d)\"",
+      "zh": "生日的月日，各月天数对得上（2 月给到 29）。",
       "module": "shop-core"
     },
     {

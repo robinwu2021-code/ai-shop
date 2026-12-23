@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1364** 个入口：支付 230、零售 733、餐饮 259、服务业 50、库存 46、平台与通用 46。
+共 **1376** 个入口：支付 230、零售 742、餐饮 259、服务业 53、库存 46、平台与通用 46。
 
 ## 支付（230）
 
@@ -314,9 +314,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（733）
+## 零售（742）
 
-网关判权：能提前判 456、只要求登录 195、留给入口判 82。构建：默认构建 665、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 331。
+网关判权：能提前判 465、只要求登录 195、留给入口判 82。构建：默认构建 674、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 340。
 
 ### activities（6）
 
@@ -372,6 +372,13 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/appointment-slots/{slotNo}/close` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizStoreFulfillmentController |
+
+### auto-coupon（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/auto-coupon/list` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizAutoCouponController |
+| POST | `/biz/auto-coupon/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizAutoCouponController |
 
 ### brand（10）
 
@@ -803,10 +810,11 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/marketing-summary` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizActivityMarketingSummaryController |
 
-### member（2）
+### member（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
+| POST | `/biz/member/birthday/update` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 未部署 | BizMemberController |
 | GET | `/biz/member/coupon/list` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizMemberSaleController |
 | GET | `/biz/member/order/list` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 未部署 | BizMemberSaleController |
 
@@ -1483,6 +1491,17 @@
 | GET | `/biz/stores/{storeNo}/receivables/{bizNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizReceivableController |
 | GET | `/biz/stores/{storeNo}/subscription` | `@perm.memberOfSelectedStore(#storeNo)` | 留给入口判 | 默认构建 | 已入网关 | BizFoundationController |
 
+### times-card（6）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/times-card/create` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
+| GET | `/biz/times-card/get` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
+| GET | `/biz/times-card/list` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
+| POST | `/biz/times-card/status/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
+| POST | `/biz/times-card/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
+| POST | `/biz/times-card/usage/cancel` | `@perm.canBiz('biz:verify')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
+
 ### unified-activity（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -2139,9 +2158,9 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（50）
+## 服务业（53）
 
-网关判权：只要求登录 35、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 50。生产：未部署 50。
+网关判权：只要求登录 38、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 53。生产：未部署 53。
 
 ### x/beauty/affected-appointment（1）
 
@@ -2258,6 +2277,14 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/service-submission` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
+
+### x/beauty/service-task（3）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/beauty/service-task/assign` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
+| GET | `/biz/x/beauty/service-task/assignee-candidate/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
+| POST | `/biz/x/beauty/service-task/stop` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 
 ### x/beauty/skill（2）
 

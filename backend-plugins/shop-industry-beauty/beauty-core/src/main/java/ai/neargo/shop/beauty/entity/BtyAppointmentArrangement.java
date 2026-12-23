@@ -27,6 +27,10 @@ public class BtyAppointmentArrangement extends BaseEntity {
     public static final String EXPIRED = "EXPIRED";
     public static final String DISCARDED = "DISCARDED";
 
+    /** 到店之后的两种变更（{@code action}）：加项、没开工的项目换技师；其余动作见字段说明。 */
+    public static final String ADD_ITEM = "ADD_ITEM";
+    public static final String CHANGE_STAFF = "CHANGE_STAFF";
+
     private String entityNo;
     private String appointmentNo;
     private Long arrangementRevision;
@@ -47,7 +51,7 @@ public class BtyAppointmentArrangement extends BaseEntity {
     private LocalDateTime expiresAt;
     /** 草稿基于的预约单版本（{@code bty_appointment.version}），新约为 0。 */
     private Long basedOnRevision;
-    /** 这次变更做什么：CREATE、CHANGE、RECEPTION_CHANGE、CANCEL、NO_SHOW。 */
+    /** 这次变更做什么：CREATE、CHANGE、RECEPTION_CHANGE、CANCEL、NO_SHOW，以及 {@link #ADD_ITEM}、{@link #CHANGE_STAFF}。 */
     private String action;
     /** 本版人数：美业固定 1（美业-预约功能 Y4）。 */
     private Integer partySize = 1;

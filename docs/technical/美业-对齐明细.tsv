@@ -201,17 +201,22 @@ N503	完工	状态	工单 FINISHED	常量	一致
 N503	完工	状态	占用 FINISHED	常量	一致	
 N503	完工	命名	合规	POST /biz/x/beauty/work-order/task-completions：命名登记为不合规	不符	Q07
 N504	暂停	接口	POST /biz/x/beauty/work-order/task-pauses	有	一致	
-N504	暂停	写表	bty_service_task	bty_service_task	一致	
+N504	暂停	写表	bty_service_task ind_assignment	bty_service_task ind_assignment	一致	
 N504	暂停	状态	任务 PAUSED	常量	一致	
 N504	暂停	命名	合规	POST /biz/x/beauty/work-order/task-pauses：命名登记为不合规	不符	Q07
 N505	恢复服务	接口	POST /biz/x/beauty/work-order/task-starts	有	一致	
 N505	恢复服务	写表	bty_service_task	bty_service_task	一致	
 N505	恢复服务	状态	任务 IN_SERVICE	常量	一致	
 N505	恢复服务	命名	合规	POST /biz/x/beauty/work-order/task-starts：命名登记为不合规	不符	Q07
-N506	换人接手	接口	要有	没有	缺	Q20
-N506	换人接手	写表	bty_service_task ind_assignment rsv_booking_segment	不写	缺	Q20
-N507	提前结束或只做一部分	接口	要有	没有	缺	Q20
-N507	提前结束或只做一部分	写表	bty_service_task	不写	缺	Q20
+N506	换人接手	接口	GET /biz/x/beauty/service-task/assignee-candidate/list；POST /biz/x/beauty/service-task/assign	有	一致	
+N506	换人接手	写表	bty_appointment bty_appointment_revision bty_service_task ind_assignment rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource_bucket	bty_appointment bty_appointment_revision bty_service_task ind_assignment rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource_bucket	一致	
+N507	提前结束或只做一部分	接口	POST /biz/x/beauty/service-task/stop	有	一致	
+N507	提前结束或只做一部分	写表	bty_service_step bty_service_submission bty_service_task bty_work_order ind_assignment rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource_bucket	bty_service_step bty_service_submission bty_service_task bty_work_order ind_assignment rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource_bucket	一致	
+N507	提前结束或只做一部分	状态	任务 DONE	常量	一致	
+N507	提前结束或只做一部分	状态	任务 VOIDED	常量	一致	
+N507	提前结束或只做一部分	状态	步骤 SKIPPED	常量	一致	
+N507	提前结束或只做一部分	状态	工单 FINISHED	常量	一致	
+N507	提前结束或只做一部分	状态	占用 FINISHED	常量	一致	
 N601	关单	接口	POST /biz/x/beauty/work-order/closures	有	一致	
 N601	关单	写表	bty_appointment bty_work_order	bty_appointment bty_work_order	一致	
 N601	关单	状态	工单 CLOSED	常量	一致	

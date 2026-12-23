@@ -29,11 +29,11 @@ public class MemberBirthdayBenefitJob implements JobHandler {
         return "member-birthday-benefit";
     }
 
-    /** 1 点（UTC）就是台北上午 9 点 */
+    /** 台湾时间上午 9 点 */
     @Bean
     public JobDeclaration memberBirthdayBenefitDeclaration() {
         return new JobDeclaration(name(), "会员生日送券", "给生日当天的会员发商家配好的券，并发站内消息；漏跑的三天内补上",
-                "shop-core", "0 0 1 * * *", false, 900, 1200, true, true);
+                "shop-core", "0 0 9 * * *", false, 900, 1200, true, true);
     }
 
     @Override

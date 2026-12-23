@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 628 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 637 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -18,12 +18,12 @@
 |---|---|---|---|---|---|---|---|---|
 | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 124 | ✅ | — | — | — | — | — |
 | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
+| `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 43 | ✅ | — | — | — | — | — |
-| `CAMPAIGN` | 营销活动、开团、报价 | 42 | ✅ | — | — | — | — | — |
-| `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 31 | ✅ | — | — | — | — | — |
+| `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 28 | ✅ | — | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 21 | ✅ | — | — | — | — | — |
-| `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
+| `VERIFY` | 核销、批量核销、按码搜索 | 18 | ✅ | — | — | — | — | — |
 | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
@@ -75,7 +75,7 @@
 | `SERVICE_TASK_CLOSE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 | `SV_REFUND` | 装置软件更新 | 0 | ✅ | — | — | — | — | — |
 
-**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`GOODS`、`CAMPAIGN`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`INVOICE_SETUP`、`PRINT_CONFIG`、`AFTERSALE`、`PRINT_RESOLVE`、`SHIP`、`SV_RECHARGE_CREATE`、`INVOICE_ISSUE`、`SV_ACCOUNT_READ`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_READ`、`INVOICE_VOID`、`PRINT_SUBMIT`、`PRINT_REPRINT`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`PRINT_SIMULATE`、`PRINT_EXTRA`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_USE`、`ENT_ISSUE`、`ENT_READ`、`ENT_TEMPLATE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`ENT_ISSUE_MANAGE`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`、`SV_REFUND`
+**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`CAMPAIGN`、`GOODS`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`INVOICE_SETUP`、`PRINT_CONFIG`、`AFTERSALE`、`PRINT_RESOLVE`、`SHIP`、`SV_RECHARGE_CREATE`、`INVOICE_ISSUE`、`SV_ACCOUNT_READ`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_READ`、`INVOICE_VOID`、`PRINT_SUBMIT`、`PRINT_REPRINT`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`PRINT_SIMULATE`、`PRINT_EXTRA`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_USE`、`ENT_ISSUE`、`ENT_READ`、`ENT_TEMPLATE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`ENT_ISSUE_MANAGE`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`、`SV_REFUND`
 —— 它们是「能把钱和人改掉」的那几组，连店长都不下放。
 
 ## 二、每个权限点覆盖的端点
@@ -263,6 +263,58 @@
 - `/biz/store/{storeNo}/stock-reconcile/{operationNo}`
 - `/biz/store/{storeNo}/stock-sync`
 
+### `CAMPAIGN`　（OWNER）
+
+- `/biz/activities`
+- `/biz/activities/{activityNo}`
+- `/biz/activities/{activityNo}/effect`
+- `/biz/activities/{activityNo}/publish`
+- `/biz/activities/{activityNo}/status`
+- `/biz/activity-conflicts`
+- `/biz/activity-presets`
+- `/biz/auto-coupon/list`
+- `/biz/auto-coupon/update`
+- `/biz/coupon-issues`
+- `/biz/coupon/usage/list`
+- `/biz/coupons`
+- `/biz/coupons/{couponNo}`
+- `/biz/coupons/{couponNo}/issue`
+- `/biz/coupons/{couponNo}/status`
+- `/biz/group-request/pool`
+- `/biz/group-request/{requestNo}/quote`
+- `/biz/group/pickups`
+- `/biz/group/{groupNo}`
+- `/biz/group/{groupNo}/dissolve`
+- `/biz/groups`
+- `/biz/marketing-summary`
+- `/biz/marketing/summary`
+- `/biz/member-reach/schedule`
+- `/biz/member-reach/send`
+- `/biz/member-reach/task/{taskNo}/cancel`
+- `/biz/period`
+- `/biz/period/{periodNo}`
+- `/biz/period/{periodNo}/cutoff`
+- `/biz/period/{periodNo}/decision`
+- `/biz/period/{periodNo}/purchase-lines`
+- `/biz/platform-activity`
+- `/biz/platform-activity/{activityNo}`
+- `/biz/platform-activity/{activityNo}/enrollment`
+- `/biz/platform-activity/{activityNo}/withdraw`
+- `/biz/pricing-manual-adjustments`
+- `/biz/pricing-manual-adjustments/{no}`
+- `/biz/pricing-manual-adjustments/{no}:quote`
+- `/biz/quote/{quoteNo}/revise`
+- `/biz/times-card/create`
+- `/biz/times-card/get`
+- `/biz/times-card/list`
+- `/biz/times-card/status/update`
+- `/biz/times-card/update`
+- `/biz/unified-activity/get`
+- `/biz/unified-activity/list`
+- `/biz/unified-activity/publish`
+- `/biz/unified-activity/status/update`
+- `/biz/unified-activity/update`
+
 ### `GOODS`　（OWNER）
 
 - `/biz/card-product-presets`
@@ -309,51 +361,6 @@
 - `/biz/store-sales-catalog/versions`
 - `/biz/store-spec-dims`
 
-### `CAMPAIGN`　（OWNER）
-
-- `/biz/activities`
-- `/biz/activities/{activityNo}`
-- `/biz/activities/{activityNo}/effect`
-- `/biz/activities/{activityNo}/publish`
-- `/biz/activities/{activityNo}/status`
-- `/biz/activity-conflicts`
-- `/biz/activity-presets`
-- `/biz/coupon-issues`
-- `/biz/coupon/usage/list`
-- `/biz/coupons`
-- `/biz/coupons/{couponNo}`
-- `/biz/coupons/{couponNo}/issue`
-- `/biz/coupons/{couponNo}/status`
-- `/biz/group-request/pool`
-- `/biz/group-request/{requestNo}/quote`
-- `/biz/group/pickups`
-- `/biz/group/{groupNo}`
-- `/biz/group/{groupNo}/dissolve`
-- `/biz/groups`
-- `/biz/marketing-summary`
-- `/biz/marketing/summary`
-- `/biz/member-reach/schedule`
-- `/biz/member-reach/send`
-- `/biz/member-reach/task/{taskNo}/cancel`
-- `/biz/period`
-- `/biz/period/{periodNo}`
-- `/biz/period/{periodNo}/cutoff`
-- `/biz/period/{periodNo}/decision`
-- `/biz/period/{periodNo}/purchase-lines`
-- `/biz/platform-activity`
-- `/biz/platform-activity/{activityNo}`
-- `/biz/platform-activity/{activityNo}/enrollment`
-- `/biz/platform-activity/{activityNo}/withdraw`
-- `/biz/pricing-manual-adjustments`
-- `/biz/pricing-manual-adjustments/{no}`
-- `/biz/pricing-manual-adjustments/{no}:quote`
-- `/biz/quote/{quoteNo}/revise`
-- `/biz/unified-activity/get`
-- `/biz/unified-activity/list`
-- `/biz/unified-activity/publish`
-- `/biz/unified-activity/status/update`
-- `/biz/unified-activity/update`
-
 ### `CUSTOMER`　（OWNER）
 
 - `/biz/cross-store/compare`
@@ -377,6 +384,7 @@
 - `/biz/member-tags/{tagNo}`
 - `/biz/member-tags/{tagNo}/merge`
 - `/biz/member-tags/{tagNo}/usage`
+- `/biz/member/birthday/update`
 - `/biz/member/order/list`
 - `/biz/members`
 - `/biz/members/audience-preview`
@@ -452,6 +460,7 @@
 - `/biz/pickup/verify`
 - `/biz/pickup/verify/batch`
 - `/biz/pickup/verify/search`
+- `/biz/times-card/usage/cancel`
 - `/biz/x/food/bottle-custody`
 - `/biz/x/food/bottle-custody/{custodyNo}`
 - `/biz/x/food/bottle-custody/{custodyNo}/movements`

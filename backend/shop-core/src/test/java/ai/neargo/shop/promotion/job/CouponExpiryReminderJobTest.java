@@ -47,7 +47,7 @@ class CouponExpiryReminderJobTest {
     }
 
     @Test
-    @DisplayName("声明默认停用，台北每天 10 点（进程是 UTC）")
+    @DisplayName("声明默认停用，台湾时间每天 10 点")
     void declarationIsStoppedByDefault() {
         var declaration = job.couponExpiryReminderDeclaration();
         assertThat(declaration.handlerName()).isEqualTo(job.name()).isEqualTo("coupon-expiry-reminder");

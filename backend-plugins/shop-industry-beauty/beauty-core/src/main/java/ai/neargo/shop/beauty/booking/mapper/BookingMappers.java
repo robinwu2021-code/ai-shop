@@ -495,6 +495,16 @@ public final class BookingMappers {
         List<RsvBookingSegment> lockByOccupation(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("hold") String hold);
 
+        /** 同 {@link #lockByOccupation}，不加锁。 */
+        @Select("""
+                SELECT * FROM rsv_booking_segment
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND occupation_no=#{hold} AND deleted=0
+                LIMIT 10001
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvBookingSegment> selectByOccupation(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("hold") String hold);
+
         /** 此刻还开着的使用段份数合计。 */
         @Select("""
                 SELECT COALESCE(SUM(qty),0) FROM rsv_booking_segment
@@ -507,11 +517,11 @@ public final class BookingMappers {
 
         @Insert("""
                 INSERT INTO rsv_booking_segment (tenant_no,entity_no,occupation_no,segment_no,
-                    logical_demand_no,resource_no,personnel_no,source_group_ref,role_slot,qty,
-                    qualification_json,actual_start_at,expected_end_at,deleted)
+                    logical_demand_no,previous_segment_no,resource_no,personnel_no,source_group_ref,role_slot,qty,
+                    qualification_json,change_reason,actual_start_at,expected_end_at,deleted)
                 VALUES (#{s.tenantNo},#{s.entityNo},#{s.occupationNo},#{s.segmentNo},#{s.logicalDemandNo},
-                    #{s.resourceNo},#{s.personnelNo},#{s.sourceGroupRef},#{s.roleSlot},#{s.qty},
-                    #{s.qualificationJson},#{s.actualStartAt},#{s.expectedEndAt},0)
+                    #{s.previousSegmentNo},#{s.resourceNo},#{s.personnelNo},#{s.sourceGroupRef},#{s.roleSlot},
+                    #{s.qty},#{s.qualificationJson},#{s.changeReason},#{s.actualStartAt},#{s.expectedEndAt},0)
                 """)
         int insertSegment(@Param("s") RsvBookingSegment segment);
 

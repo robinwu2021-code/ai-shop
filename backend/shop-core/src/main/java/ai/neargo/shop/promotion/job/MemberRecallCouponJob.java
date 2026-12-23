@@ -29,11 +29,11 @@ public class MemberRecallCouponJob implements JobHandler {
         return "member-recall-coupon";
     }
 
-    /** 2 点半（UTC）就是台北上午 10 点半，与生日、到期提醒错开 */
+    /** 台湾时间上午 10 点半，与生日、到期提醒错开 */
     @Bean
     public JobDeclaration memberRecallCouponDeclaration() {
         return new JobDeclaration(name(), "沉睡唤醒与复购发券", "给太久没来的、刚满几天没复购的会员发商家配好的券，并发站内消息",
-                "shop-core", "0 30 2 * * *", false, 900, 1200, true, true);
+                "shop-core", "0 30 10 * * *", false, 900, 1200, true, true);
     }
 
     @Override
