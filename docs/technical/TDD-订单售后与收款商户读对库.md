@@ -37,11 +37,16 @@
 
 ### 1.2 `AbsentTables`：没建的可选表读作空表
 
-- 名单写死在代码里，名单外的缺表照旧报错。只有 10 张：
+- 名单写死在代码里，名单外的缺表照旧报错。最初是这 10 张，现在以 `AbsentTables` 为准：
   - 积分：`ord_points_binding`、`ord_points_refund_execution`、`ord_points_refund_binding`
   - 旧券：`mkt_user_coupon`、`pmt_user_coupon`、`ord_legacy_coupon_checkout`（售后列表要查「会退回哪张券」，正式库没有旧券）
   - 发货单 `ord_shipment`：设计里已并进运单。查询按「没发过货」处理；快递发货后来改成不写它，见 [TDD-快递发货改写运单](TDD-快递发货改写运单.md)
   - 旧开票申请 `ord_invoice_request`；物流订阅 `lgs_channel_subscription`、`lgs_kd100_sub_attempt`
+- 2026-12-24 又加两张：
+  - `mch_admission_policy`（按法律形式配的准入限制）：没配就不限制，与 `AdmissionPortImpl` 原来的约定一样。填了 `legal_form` 的主体每次下单都查它。
+  - `cmt_community`（小区目录）：查不到名字就显示编号。服务范围里有小区的店，打开、保存门店资料都要读它。
+- `ord_ent_order_use`（订单用券的登记）**不走这份名单**：线上发起付款时还要往 `ord_ent_payment_seal` 写一行，只当空表读仍然付不了。
+  改成 `EntitlementOrderUseServiceImpl` 先看登记表建没建，没建就不可能有单用过券，发起付款、付款确认、取消、关单都跳过这一步。真要用券时照旧写表，会报缺表。
 - MyBatis 内部拦截器在 `beforePrepare` 用当前连接查一次元数据（每库每表只查一次，结果记住），不存在时把 `FROM / JOIN <表>` 换成同列的空子查询，并记一条 WARN。
 - `INSERT INTO`、`UPDATE <表>` 不改写，写入仍报「表不存在」。
 - 建表后要重启才生效。
