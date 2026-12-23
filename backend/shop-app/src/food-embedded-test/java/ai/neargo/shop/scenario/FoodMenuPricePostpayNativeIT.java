@@ -356,6 +356,46 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(discount(check, clerk, grant(STORE, clerk, boss)).path("code").asInt()).as("重新授权就行").isZero();
     }
 
+    /** 客人走了、放台关帐之后才回来付：与桌边结帐一样自动带出收款当时的活动，补收与零售实收都是活动后的数 */
+    @Test
+    void aReleasedTablePaysWithTheActivityRunningWhenItPays() throws Exception {
+        String check = openCheck();
+        String batch = staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString();
+        toKitchen(batch);
+        finishKitchen(batch);
+        for (var running : activities.list("M0001", false))
+            if (PmtActivity.RUNNING.equals(running.status()))
+                activities.setStatus("M0001", running.activityNo(), PmtActivity.PAUSED);
+        assertThat(quoteAuto(check).path("dueMinor").asLong()).as("放台前没有活动").isEqualTo(8000);
+        host.post("/biz/x/food/business-operations/checkCollaboration/releaseService", Map.of("check", check,
+                "version", host.checkVersion(check), "reason", "native left"), staff, host.key());
+        var day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(13);
+        moveToEndedDay(day, List.of(batch), List.of(check));
+        assertThat(signDay(previewDay(day), true).path("code").asInt()).isZero();
+
+        String activity = cut500();
+        var trial = quoteAuto(check);
+        assertThat(trial.path("dueMinor").asLong()).isEqualTo(7500);
+        assertThat(items(trial)).containsExactly("ACTIVITY:" + activity + ":500");
+        var stale = host.request("POST", "/biz/x/food/checks/checkout", Map.of("checkNo", check, "activityMode", "AUTO",
+                "expectedDueMinor", 8000), staff, host.key());
+        assertThat(stale.path("code").asInt()).as("还照放台前的数收").isEqualTo(20002);
+
+        var before = retailMoney();
+        var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check, "activityMode", "AUTO",
+                "expectedDueMinor", 7500), staff, host.key());
+        collect(settlement.path("storeOrderNo").asString(), 7500);
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
+                .isEqualTo("CLOSED");
+        assertThat(retailMoney().since(before)).isEqualTo(new Retail(7500, 0));
+        assertThat(previewDay(day.plusDays(1)).path("report").path("money").path("lateCollectedMinor").asLong())
+                .as("补收与零售当天实收相等").isEqualTo(7500);
+    }
+
+    private JsonNode quoteAuto(String check) throws Exception {
+        return host.post("/biz/x/food/check/quote", Map.of("checkNo", check, "activityMode", "AUTO"), staff, host.key());
+    }
+
     private static void refused(JsonNode result, String reason) {
         assertThat(result.path("code").asInt()).as(result.toString()).isEqualTo(70103);
         assertThat(result.path("data").path("reason").asString()).isEqualTo(reason);
