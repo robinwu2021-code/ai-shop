@@ -71,13 +71,13 @@ class PricingPreparationServiceTest {
         return config(industry, digest, NOW.plusSeconds(180));
     }
     private RuntimeConfig config(String industry, String digest, Instant expiresAt) throws Exception {
-        var rows = PricingRuntimeFixture.rows();
+        var row = PricingRuntimeFixture.revision();
         var evidence = new PricingConfigEvidencePort.Evidence(new PricingConfigEvidencePort.Scope("MAIN", "E", "A",
                 "CONF", false), PricingRuntimeFixture.CAPS, "CAP", expiresAt, Set.of(), List.of(source));
-        var compiled = PricingRuntimeConfigPolicy.verify(rows.revision(), rows.template(),
+        var compiled = PricingRuntimeConfigPolicy.verify(row,
                 evidence.capabilities());
         return new RuntimeConfig(scope, industry, "CONF", "R", 1, "TR", "PRICING_RULE_SPEC_V5",
-                rows.revision().getRuleCatalogVersion(), compiled, evidence, digest);
+                row.ruleCatalogVersion(), compiled, evidence, digest);
     }
     private void ready() throws Exception {
         when(sources.staff(scope, source)).thenReturn(source(null, 100));

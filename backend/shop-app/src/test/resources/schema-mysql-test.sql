@@ -27216,6 +27216,51 @@ CREATE TABLE IF NOT EXISTS ord_fulfillment_unit
     CONSTRAINT uk_seu_unit UNIQUE (tenant_no,unit_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS ord_pricing_definition
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    template_no varchar(32) NOT NULL,
+    version_no bigint NOT NULL,
+    revision_no varchar(32) NOT NULL,
+    status varchar(10) NOT NULL,
+    active_flag tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE' AND deleted = 0 THEN 1 END),
+    effective_from datetime(3) DEFAULT NULL,
+    effective_to datetime(3) DEFAULT NULL,
+    definition_kind varchar(24) NOT NULL,
+    scope_type varchar(16) NOT NULL,
+    industry_code varchar(32) NOT NULL DEFAULT '',
+    entity_no varchar(32) NOT NULL DEFAULT '',
+    store_no varchar(32) NOT NULL DEFAULT '',
+    template_code varchar(64) NOT NULL DEFAULT '',
+    name varchar(128) DEFAULT NULL,
+    base_definition_no varchar(32) DEFAULT NULL,
+    base_version_no bigint DEFAULT NULL,
+    content TEXT NOT NULL,
+    schema_version int DEFAULT NULL,
+    engine_spec_version varchar(64) DEFAULT NULL,
+    rule_catalog_version varchar(64) DEFAULT NULL,
+    currency char(3) DEFAULT NULL,
+    is_default tinyint DEFAULT NULL,
+    previous_version_no bigint DEFAULT NULL,
+    rollback_from_version_no bigint DEFAULT NULL,
+    seed_version varchar(64) DEFAULT NULL,
+    published_at datetime(3) DEFAULT NULL,
+    published_by varchar(32) DEFAULT NULL,
+    publish_reason varchar(256) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_pricing_definition_version UNIQUE (tenant_no,template_no,version_no),
+    CONSTRAINT uk_ord_pricing_definition_revision UNIQUE (tenant_no,revision_no),
+    CONSTRAINT uk_ord_pricing_definition_scope UNIQUE (tenant_no,definition_kind,industry_code,entity_no,store_no,template_code,version_no),
+    CONSTRAINT uk_ord_pricing_definition_active UNIQUE (tenant_no,definition_kind,industry_code,entity_no,store_no,template_code,active_flag)
+)
+$$
 ALTER TABLE ord_pay_group ADD COLUMN visit_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_pay_group ADD COLUMN payable_sealed_at bigint DEFAULT NULL

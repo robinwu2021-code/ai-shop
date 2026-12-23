@@ -47,12 +47,14 @@ import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
 import ai.neargo.shop.trade.assembler.PricingQuoteAssembler;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
 import ai.neargo.shop.trade.dto.PricingPreparation.RuntimeConfig;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.order.policy.PaymentImpactPolicy;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import ai.neargo.shop.trade.port.StoreTerminalPaymentResultPortImpl;
 import ai.neargo.shop.trade.service.CloseRuleService;
@@ -161,7 +163,7 @@ class IndustryServiceOrderMysqlTest {
                 StoreOrderMysqlTest.Db.PASS));
         var jdbc = new JdbcTemplate(StoreOrderMysqlTest.Db.ds);
         for (var table : List.of("ord_industry_fulfillment", "ord_industry_fulfillment_progress", "ord_industry_amendment",
-                "ord_store_pricing_config", "ord_store_pricing_revision")) {
+                "ord_pricing_definition")) {
             jdbc.execute(root.queryForMap("SHOW CREATE TABLE " + StoreOrderMysqlTest.Db.TEMPLATE + "." + table)
                     .get("Create Table").toString().replaceAll(" AUTO_INCREMENT=[0-9]+", ""));
         }
@@ -188,8 +190,7 @@ class IndustryServiceOrderMysqlTest {
         var quotes = new PriceQuoteServiceImpl(mapper(ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper.class),
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper.class),
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteAllocationMapper.class),
-                mapper(ai.neargo.shop.trade.mapper.TradeMappers.StorePricingConfigMapper.class),
-                mapper(ai.neargo.shop.trade.mapper.TradeMappers.StorePricingRevisionMapper.class), new Receipts(),
+                new PricingDefinitions(mapper(PricingDefinitionMapper.class)), new Receipts(),
                 new PricingQuoteAssembler(), tx);
         checkout = new PricingCheckoutServiceImpl(preparations, quotes, new PricingQuoteAssembler());
         orders = placement(quotes);
@@ -952,17 +953,18 @@ class IndustryServiceOrderMysqlTest {
             config = new PricingConfigCompiler().compile(definition, "{}", SystemConstraints.standard(),
                     new PricingCapabilities(8, 4, true, true, true)).config();
         }
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM ord_store_pricing_config", Long.class) > 0) return;
-        jdbc.update("INSERT INTO ord_store_pricing_config(tenant_no,entity_no,store_no,industry_code,config_no,template_no,"
-                + "active_revision_no,status,draft_template_revision_no,draft_override,draft_schema_version,draft_version,"
-                + "created_by,updated_by,created_at,updated_at) VALUES('MAIN','E1','S1',?,'CONF','TEMPLATE','R1','ACTIVE',"
-                + "'TR','{}',3,1,'T','T',NOW(),NOW())", INDUSTRY);
-        jdbc.update("INSERT INTO ord_store_pricing_revision(tenant_no,entity_no,store_no,industry_code,config_no,revision_no,"
-                + "revision,template_revision_no,schema_version,override_snapshot,effective_snapshot,effective_hash,"
-                + "engine_spec_version,rule_catalog_version,published_at,published_by,publish_reason,created_by,updated_by,"
-                + "created_at,updated_at) VALUES('MAIN','E1','S1',?,'CONF','R1',1,'TR',3,'{}',?,?,?,?,NOW(),'T','测试','T','T',"
-                + "NOW(),NOW())", INDUSTRY, config.canonicalJson(), config.configHash(),
-                PricingRuleCatalog.registryVersion(3), PricingRuntimeConfigPolicy.catalogHash(config));
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_definition", Long.class) > 0) return;
+        String insert = "INSERT INTO ord_pricing_definition(template_no,version_no,revision_no,status,definition_kind,"
+                + "scope_type,industry_code,entity_no,store_no,template_code,base_definition_no,base_version_no,"
+                + "schema_version,engine_spec_version,rule_catalog_version,content)"
+                + " VALUES(?,1,?,'ACTIVE',?,?,?,?,?,?,?,?,3,?,?,"
+                + "JSON_OBJECT(?,CAST(? AS JSON),'hash',?,'override',JSON_OBJECT()))";
+        String engine = PricingRuleCatalog.registryVersion(3);
+        String catalog = PricingRuntimeConfigPolicy.catalogHash(config);
+        jdbc.update(insert, "TEMPLATE", "TR", "TEMPLATE", "INDUSTRY", INDUSTRY, "", "", "DEFAULT", null, null, engine,
+                catalog, "definition", config.canonicalJson(), config.configHash());
+        jdbc.update(insert, "CONF", "R1", "STORE_CONFIG", "STORE", INDUSTRY, "E1", "S1", "", "TEMPLATE", 1, engine,
+                catalog, "effective", config.canonicalJson(), config.configHash());
     }
 
     private static Prepared prepared(PricingSourceRef source) {

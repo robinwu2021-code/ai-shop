@@ -4,24 +4,21 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Objects;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSeedValidator;
 import ai.neargo.shop.common.pricing.PricingSeedValidator.SeedPlan;
 import ai.neargo.shop.common.pricing.PricingSeedValidator.TemplateDraft;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.trade.dto.PricingConfigCommands.Context;
-import ai.neargo.shop.trade.entity.OrdPricingTemplate;
-import ai.neargo.shop.trade.mapper.TradeMappers.PricingTemplateMapper;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
+import ai.neargo.shop.trade.policy.PricingDefinitions.Draft;
+import ai.neargo.shop.trade.policy.PricingDefinitions.Seed;
 import ai.neargo.shop.trade.service.PricingSeedService;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -32,14 +29,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Seeds create drafts only. Permanent provenance outlives the short-lived idempotency receipt. */
 @Service
 public class PricingSeedServiceImpl implements PricingSeedService {
-    private final PricingTemplateMapper templates;
+    private final PricingDefinitions definitions;
     private final RequestIdempotencyPort idempotency;
     private final TransactionTemplate transactions;
     private final PricingSeedValidator validator = new PricingSeedValidator();
 
-    public PricingSeedServiceImpl(PricingTemplateMapper templates, RequestIdempotencyPort idempotency,
+    public PricingSeedServiceImpl(PricingDefinitions definitions, RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this.templates = templates;
+        this.definitions = definitions;
         this.idempotency = idempotency;
         this.transactions = new TransactionTemplate(manager);
     }
@@ -102,32 +99,18 @@ public class PricingSeedServiceImpl implements PricingSeedService {
     }
 
     private TemplateRef insert(Context c, SeedPlan plan, TemplateDraft draft) {
-        var row = new OrdPricingTemplate();
-        row.setTenantNo(c.tenantNo());
-        row.setCreatedAt(LocalDateTime.now());
-        row.setUpdatedAt(LocalDateTime.now());
-        row.setCreatedBy(c.actorNo());
-        row.setUpdatedBy(c.actorNo());
-        row.setVersion(0L);
-        row.setDeleted(0);
-        row.setTemplateNo(BizKey.next("PT"));
-        row.setIndustryCode(draft.industryCode());
-        row.setTemplateCode(templateCode(plan, draft));
-        row.setName(draft.sourceTemplateNo());
-        row.setStatus("ACTIVE");
-        row.setDraftContent(draft.definition());
-        row.setDraftSchemaVersion(draft.schemaVersion());
-        row.setDraftVersion(0L);
-        row.setSeedVersion(plan.seedVersion());
-        row.setSeedHash(plan.seedHash());
-        row.setSeedSnapshot(plan.provenanceSnapshot());
-        templates.insert(row);
-        return new TemplateRef(draft.sourceTemplateNo(), row.getTemplateNo(), draft.industryCode());
+        String no = definitions.createTemplate(c.tenantNo(), c.actorNo(), draft.industryCode(),
+                templateCode(plan, draft), draft.sourceTemplateNo(),
+                new Draft(draft.definition(), draft.schemaVersion(), null), seed(plan));
+        return new TemplateRef(draft.sourceTemplateNo(), no, draft.industryCode());
+    }
+
+    private static Seed seed(SeedPlan plan) {
+        return new Seed(plan.seedVersion(), plan.seedHash(), plan.provenanceSnapshot());
     }
 
     private ImportReport existing(Context c, SeedPlan plan) {
-        var rows = templates.selectList(new QueryWrapper<OrdPricingTemplate>()
-                .eq("tenant_no", c.tenantNo()).eq("seed_version", plan.seedVersion()));
+        var rows = definitions.seeded(c.tenantNo(), plan.seedVersion());
         if (rows.isEmpty()) return null;
         if (rows.size() != plan.templates().size()) throw BizException.of(ErrorCode.CONFLICT);
         var refs = new ArrayList<TemplateRef>();
@@ -136,10 +119,7 @@ public class PricingSeedServiceImpl implements PricingSeedService {
                     && templateCode(plan, draft).equals(row.getTemplateCode())).toList();
             if (matches.size() != 1) throw BizException.of(ErrorCode.CONFLICT);
             var row = matches.getFirst();
-            if (!Objects.equals(row.getSeedHash(), plan.seedHash())
-                    || !Objects.equals(row.getSeedSnapshot(), plan.provenanceSnapshot())) {
-                throw BizException.of(ErrorCode.CONFLICT);
-            }
+            if (!definitions.seed(row).equals(seed(plan))) throw BizException.of(ErrorCode.CONFLICT);
             refs.add(new TemplateRef(draft.sourceTemplateNo(), row.getTemplateNo(), draft.industryCode()));
         }
         return report(plan, ImportMode.DRAFT, refs);

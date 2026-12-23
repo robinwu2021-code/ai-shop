@@ -30,7 +30,8 @@ import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.idem.port.RequestIdempotencyPortImpl;
 import ai.neargo.shop.idem.SysIdempotentMapper;
 import ai.neargo.shop.trade.dto.PricingConfigCommands.Context;
-import ai.neargo.shop.trade.mapper.TradeMappers.PricingTemplateMapper;
+import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.service.PricingSeedService;
 import ai.neargo.shop.trade.service.PricingSeedService.ImportMode;
 import ai.neargo.shop.trade.service.impl.PricingSeedServiceImpl;
@@ -52,24 +53,20 @@ class PricingSeedServiceTest {
         root.execute("CREATE DATABASE " + database);
         var data = new DriverManagerDataSource(url + "_seed", "root", "");
         jdbc = new JdbcTemplate(data);
-        assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).contains("MariaDB");
-        for (String migration : List.of("V546__pricing_configuration_publication.sql",
-                "V547__pricing_seed_provenance.sql")) {
-            var text = Files.readString(Path.of("../shop-app/src/main/resources/db/migration/" + migration));
-            for (String sql : text.split(";")) if (!sql.isBlank()) jdbc.execute(sql);
-        }
+        assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.");
+        PricingDefinitionTable.create(jdbc);
         jdbc.execute("CREATE TABLE sys_idempotent(id BIGINT AUTO_INCREMENT PRIMARY KEY,idem_key VARCHAR(128),"
                 + "endpoint VARCHAR(128),user_no VARCHAR(64),request_hash CHAR(64),result_json LONGTEXT,"
                 + "created_at DATETIME,expire_at DATETIME,UNIQUE(idem_key,endpoint)) ENGINE=InnoDB");
         jdbc.execute("CREATE TABLE sys_outbox(id BIGINT AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB");
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
-        configuration.addMapper(PricingTemplateMapper.class);
+        configuration.addMapper(PricingDefinitionMapper.class);
         configuration.addMapper(SysIdempotentMapper.class);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(data); factory.setConfiguration(configuration);
         var session = new SqlSessionTemplate(factory.getObject());
-        service = new PricingSeedServiceImpl(session.getMapper(PricingTemplateMapper.class),
+        service = new PricingSeedServiceImpl(new PricingDefinitions(session.getMapper(PricingDefinitionMapper.class)),
                 new RequestIdempotencyPortImpl(session.getMapper(SysIdempotentMapper.class), JSON),
                 new DataSourceTransactionManager(data));
         seed = Files.readString(Path.of("../../docs/technical/design/schema/pricing-initial-data.example.json"));
@@ -82,13 +79,13 @@ class PricingSeedServiceTest {
         var first = service.importDrafts(platform(), next, ImportMode.DRAFT);
         assertThat(first.taxDraftCount()).isZero();
         assertThat(first.templateCount()).isEqualTo(3);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_template WHERE draft_schema_version=3",
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_definition WHERE schema_version=3",
                 Long.class)).isEqualTo(3);
         assertThat(service.importDrafts(platform(), next, ImportMode.DRAFT)).isEqualTo(first);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_template WHERE active_revision_no IS NOT NULL",
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_definition WHERE status<>'DRAFT'",
                 Long.class)).isZero();
-        assertThat(count("ord_pricing_template_revision")).isZero();
-        String snapshot = jdbc.queryForObject("SELECT seed_snapshot FROM ord_pricing_template LIMIT 1", String.class);
+        String snapshot = jdbc.queryForObject("SELECT content->>'$.seed.snapshot' FROM ord_pricing_definition LIMIT 1",
+                String.class);
         assertThat(snapshot).contains("platformTaxDefaultExample").doesNotContain("REQUIRES_PLATFORM_REVIEW");
         for (String malformed : List.of("{}", "{", "{\"schemaVersion\":3,\"schemaVersion\":2}",
                 "{\"schemaVersion\":999}",
@@ -97,12 +94,12 @@ class PricingSeedServiceTest {
                     .isInstanceOfSatisfying(BizException.class,
                             error -> assertThat(error.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
         }
-        assertThat(count("ord_pricing_template")).isEqualTo(3);
+        assertThat(count("ord_pricing_definition")).isEqualTo(3);
     }
 
     @BeforeEach
     void reset() {
-        jdbc.execute("DELETE FROM ord_pricing_template");
+        jdbc.execute("DELETE FROM ord_pricing_definition");
         jdbc.execute("DELETE FROM sys_idempotent");
     }
 
@@ -113,13 +110,13 @@ class PricingSeedServiceTest {
         assertThat(first.templates()).hasSize(3);
         assertThat(first.ruleCount()).isEqualTo(20);
         assertThat(first.taxDraftCount()).isEqualTo(2);
-        assertThat(count("ord_pricing_template")).isEqualTo(3);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_template WHERE active_revision_no IS NOT NULL",
+        assertThat(count("ord_pricing_definition")).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_definition WHERE status<>'DRAFT'",
                 Long.class)).isZero();
-        for (String table : List.of("ord_pricing_template_revision", "ord_store_pricing_config",
-                "ord_store_pricing_revision", "sys_outbox")) assertThat(count(table)).isZero();
+        assertThat(count("sys_outbox")).isZero();
         assertThat(service.importDrafts(platform(), seed, "PRICING_RULE_SPEC_V4", ImportMode.DRAFT)).isEqualTo(first);
-        String snapshot = jdbc.queryForObject("SELECT seed_snapshot FROM ord_pricing_template LIMIT 1", String.class);
+        String snapshot = jdbc.queryForObject("SELECT content->>'$.seed.snapshot' FROM ord_pricing_definition LIMIT 1",
+                String.class);
         assertThat(snapshot).contains("REQUIRES_PLATFORM_REVIEW_BEFORE_PUBLICATION");
         assertThat(snapshot).doesNotContain("storeDraftExamples", "ownerCapabilityFixtureExamples",
                 "calculationVectors");
@@ -131,7 +128,7 @@ class PricingSeedServiceTest {
                 "PRICING_RULE_SPEC_V4", ImportMode.DRY_RUN));
         assertThat(report.templates()).isEmpty();
         assertThat(report.templateCount()).isEqualTo(3);
-        assertThat(count("ord_pricing_template")).isZero();
+        assertThat(count("ord_pricing_definition")).isZero();
         assertThat(count("sys_idempotent")).isZero();
     }
 
@@ -146,7 +143,7 @@ class PricingSeedServiceTest {
                 "PRICING_RULE_SPEC_V4", ImportMode.DRAFT))
                 .isInstanceOf(BizException.class);
         assertThat(service.importDrafts(platform(), seed, "PRICING_RULE_SPEC_V4", ImportMode.DRAFT)).isEqualTo(first);
-        assertThat(count("ord_pricing_template")).isEqualTo(3);
+        assertThat(count("ord_pricing_definition")).isEqualTo(3);
     }
 
     @Test
@@ -154,27 +151,29 @@ class PricingSeedServiceTest {
         var first = assertDoesNotThrow(() -> service.importDrafts(platform(), seed,
                 "PRICING_RULE_SPEC_V4", ImportMode.DRAFT));
         assertThat(first.templates()).hasSize(3);
-        jdbc.update("UPDATE ord_pricing_template SET draft_content='{}',draft_version=draft_version+1 "
+        jdbc.update("UPDATE ord_pricing_definition SET content=JSON_SET(content,'$.definition',JSON_OBJECT()),"
+                + "version=version+1 "
                 + "WHERE template_no=?",
                 first.templates().getFirst().templateNo());
         var other = new Context("MAIN", "OTHER_OPS", true, null, null,
                 new PricingCapabilities(0, 0, false, false, false),
                 "NO_LIVE_GRANT", Instant.EPOCH, Set.of());
         assertThat(service.importDrafts(other, seed, "PRICING_RULE_SPEC_V4", ImportMode.DRAFT)).isEqualTo(first);
-        assertThat(jdbc.queryForObject("SELECT draft_content FROM ord_pricing_template WHERE template_no=?",
+        assertThat(jdbc.queryForObject("SELECT content->>'$.definition' FROM ord_pricing_definition"
+                + " WHERE template_no=?",
                 String.class, first.templates().getFirst().templateNo())).isEqualTo("{}");
     }
 
     @Test
     void secondTemplateFailureRollsBackEntireImportAndReceipt() {
-        jdbc.execute("CREATE TRIGGER fail_seed BEFORE INSERT ON ord_pricing_template FOR EACH ROW BEGIN "
+        jdbc.execute("CREATE TRIGGER fail_seed BEFORE INSERT ON ord_pricing_definition FOR EACH ROW BEGIN "
                 + "IF NEW.industry_code='RETAIL' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected failure'; "
                 + "END IF; END");
         try {
             assertThatThrownBy(() -> service.importDrafts(platform(), seed, "PRICING_RULE_SPEC_V4", ImportMode.DRAFT))
                     .isInstanceOf(RuntimeException.class);
         } finally { jdbc.execute("DROP TRIGGER fail_seed"); }
-        assertThat(count("ord_pricing_template")).isZero();
+        assertThat(count("ord_pricing_definition")).isZero();
         assertThat(count("sys_idempotent")).isZero();
         assertThat(service.importDrafts(platform(), seed,
                 "PRICING_RULE_SPEC_V4", ImportMode.DRAFT).templates()).hasSize(3);
@@ -192,7 +191,7 @@ class PricingSeedServiceTest {
             assertThat(assertDoesNotThrow(() -> a.get(10, TimeUnit.SECONDS)))
                     .isEqualTo(assertDoesNotThrow(() -> b.get(10, TimeUnit.SECONDS)));
         }
-        assertThat(count("ord_pricing_template")).isEqualTo(3);
+        assertThat(count("ord_pricing_definition")).isEqualTo(3);
         assertThat(count("sys_idempotent")).isEqualTo(1);
     }
 
@@ -210,7 +209,7 @@ class PricingSeedServiceTest {
                 "PRICING_RULE_SPEC_V4", ImportMode.DRAFT))
                 .isInstanceOfSatisfying(BizException.class,
                         error -> assertThat(error.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
-        assertThat(count("ord_pricing_template")).isZero();
+        assertThat(count("ord_pricing_definition")).isZero();
     }
 
     private static Context platform() {

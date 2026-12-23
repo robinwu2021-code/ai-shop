@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -49,14 +50,16 @@ import ai.neargo.shop.trade.dto.PricingConfigCommands.PublishReq;
 import ai.neargo.shop.trade.dto.PricingConfigCommands.ResetReq;
 import ai.neargo.shop.trade.dto.PricingConfigCommands.UpgradeReq;
 import ai.neargo.shop.trade.dto.PricingConfigCommands.RevisionVO;
-import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.policy.PricingPublicationPolicy;
 import ai.neargo.shop.trade.service.PricingTemplateService;
 import ai.neargo.shop.trade.service.StorePricingConfigService;
 import ai.neargo.shop.trade.service.impl.PricingTemplateServiceImpl;
 import ai.neargo.shop.trade.service.impl.StorePricingConfigServiceImpl;
 
-/** Uses real InnoDB transactions; an ordinary H2 run is not a substitute for this suite. */
+/** Uses a real MySQL: the content column is JSON, which reorders keys on read;
+ * an ordinary H2 run is not a substitute for this suite. */
 @EnabledIfEnvironmentVariable(named = "PRICING_TEST_DISPOSABLE", matches = "true")
 class PricingConfigServiceTest {
     private static JdbcTemplate jdbc;
@@ -73,29 +76,19 @@ class PricingConfigServiceTest {
         assertThat(url).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/pricing_test_[0-9a-f]+");
         dataSource = new DriverManagerDataSource(url, "root", "");
         jdbc = new JdbcTemplate(dataSource);
-        assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).contains("MariaDB");
-        String ddl = Files.readString(Path.of("../shop-app/src/main/resources/db/migration/"
-                + "V546__pricing_configuration_publication.sql"));
-        for (String sql : ddl.split(";")) {
-            if (!sql.isBlank()) jdbc.execute(sql);
-        }
-        for (String sql : Files.readString(Path.of("../shop-app/src/main/resources/db/migration/"
-                + "V547__pricing_seed_provenance.sql")).split(";")) {
-            if (!sql.isBlank()) jdbc.execute(sql);
-        }
+        assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.");
+        PricingDefinitionTable.create(jdbc);
         jdbc.execute("CREATE TABLE sys_idempotent(id BIGINT AUTO_INCREMENT PRIMARY KEY,idem_key VARCHAR(128),"
                 + "endpoint VARCHAR(128),user_no VARCHAR(64),request_hash CHAR(64),result_json LONGTEXT,"
                 + "created_at DATETIME,expire_at DATETIME,UNIQUE(idem_key,endpoint)) ENGINE=InnoDB");
         var config = new MybatisConfiguration();
         config.setMapUnderscoreToCamelCase(true);
-        for (var mapper : List.of(TradeMappers.PricingTemplateMapper.class,
-                TradeMappers.PricingTemplateRevisionMapper.class, TradeMappers.StorePricingConfigMapper.class,
-                TradeMappers.StorePricingRevisionMapper.class, SysIdempotentMapper.class)) {
-            config.addMapper(mapper);
-        }
+        config.addMapper(PricingDefinitionMapper.class);
+        config.addMapper(SysIdempotentMapper.class);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(dataSource);
         factory.setConfiguration(config);
+        factory.setPlugins(PricingDefinitionTable.optimisticLock());
         session = new SqlSessionTemplate(factory.getObject());
         var policy = buildPolicy(new RequestIdempotencyPortImpl(session.getMapper(SysIdempotentMapper.class), JSON));
         templates = new PricingTemplateServiceImpl(policy);
@@ -107,8 +100,7 @@ class PricingConfigServiceTest {
 
     @BeforeEach
     void reset() {
-        for (String table : List.of("ord_store_pricing_revision", "ord_store_pricing_config",
-                "ord_pricing_template_revision", "ord_pricing_template", "sys_idempotent")) {
+        for (String table : List.of("ord_pricing_definition", "sys_idempotent")) {
             jdbc.execute("DELETE FROM " + table);
         }
     }
@@ -120,38 +112,36 @@ class PricingConfigServiceTest {
                 .path("definition").toString();
         var draft = templates.create(platform(), new CreateTemplateReq("FOOD", "MERCHANT_TAX", "Food", next),
                 "MERCHANT_TAX_CREATE");
-        assertThat(jdbc.queryForObject("SELECT draft_schema_version FROM ord_pricing_template"
-                + " WHERE template_no=?", Integer.class, draft.no())).isEqualTo(3);
+        assertThat(PricingDefinitionTable.workingSchema(jdbc, draft.no())).isEqualTo(3);
         var preview = templates.preview(platform(), draft.no(), 0, null);
         assertThat(preview.compilation().valid()).isTrue();
         var revision = templates.publish(platform(), draft.no(),
                 new PublishReq(0, null, preview.previewHash(), "merchant tax", null), "MERCHANT_TAX_PUBLISH");
-        assertThat(jdbc.queryForObject("SELECT engine_spec_version FROM ord_pricing_template_revision"
-                + " WHERE revision_no=?", String.class, revision.revisionNo())).isEqualTo("PRICING_RULE_SPEC_V5");
+        assertThat(PricingDefinitionTable.ofRevision(jdbc, "engine_spec_version", revision.revisionNo(), String.class))
+                .isEqualTo("PRICING_RULE_SPEC_V5");
         var initialized = stores.initialize(store(), new InitializeReq(revision.revisionNo(), "init"),
                 "MERCHANT_TAX_INIT");
-        assertThat(jdbc.queryForObject("SELECT engine_spec_version FROM ord_store_pricing_revision"
-                + " WHERE revision_no=?", String.class, initialized.revisionNo())).isEqualTo("PRICING_RULE_SPEC_V5");
-        assertThat(jdbc.queryForObject("SELECT schema_version FROM ord_store_pricing_revision"
-                + " WHERE revision_no=?", Integer.class, initialized.revisionNo())).isEqualTo(3);
-        String catalog = jdbc.queryForObject("SELECT rule_catalog_version FROM ord_pricing_template_revision"
-                + " WHERE revision_no=?", String.class, revision.revisionNo());
-        assertThat(jdbc.queryForObject("SELECT rule_catalog_version FROM ord_store_pricing_revision"
-                + " WHERE revision_no=?", String.class, initialized.revisionNo())).isEqualTo(catalog);
-        assertThat(jdbc.queryForObject("SELECT draft_schema_version FROM ord_store_pricing_config"
-                + " WHERE config_no=?", Integer.class, initialized.parentNo())).isEqualTo(3);
+        assertThat(PricingDefinitionTable.ofRevision(jdbc, "engine_spec_version", initialized.revisionNo(),
+                String.class))
+                .isEqualTo("PRICING_RULE_SPEC_V5");
+        assertThat(PricingDefinitionTable.ofRevision(jdbc, "schema_version", initialized.revisionNo(), Integer.class))
+                .isEqualTo(3);
+        String catalog = PricingDefinitionTable.ofRevision(jdbc, "rule_catalog_version", revision.revisionNo(),
+                String.class);
+        assertThat(PricingDefinitionTable.ofRevision(jdbc, "rule_catalog_version", initialized.revisionNo(),
+                String.class))
+                .isEqualTo(catalog);
+        assertThat(PricingDefinitionTable.workingSchema(jdbc, initialized.parentNo())).isEqualTo(3);
         var saved = templates.saveDraft(platform(), draft.no(), new DraftSaveReq(1, definition, null),
                 "MERCHANT_TAX_SAVE_LEGACY");
-        assertThat(jdbc.queryForObject("SELECT draft_schema_version FROM ord_pricing_template"
-                + " WHERE template_no=?", Integer.class, draft.no())).isEqualTo(2);
+        assertThat(PricingDefinitionTable.workingSchema(jdbc, draft.no())).isEqualTo(2);
         var legacy = templates.publish(platform(), draft.no(), request(saved), "MERCHANT_TAX_LEGACY");
-        assertThat(jdbc.queryForObject("SELECT rule_catalog_version FROM ord_pricing_template_revision"
-                + " WHERE revision_no=?", String.class, legacy.revisionNo())).isNotEqualTo(catalog);
+        assertThat(PricingDefinitionTable.ofRevision(jdbc, "rule_catalog_version", legacy.revisionNo(), String.class))
+                .isNotEqualTo(catalog);
         var storeDraft = stores.getDraft(store(), initialized.parentNo());
         stores.upgradeTemplate(store(), storeDraft.no(), new UpgradeReq(storeDraft.draftVersion(),
                 legacy.revisionNo()), "MERCHANT_TAX_UPGRADE");
-        assertThat(jdbc.queryForObject("SELECT draft_schema_version FROM ord_store_pricing_config"
-                + " WHERE config_no=?", Integer.class, initialized.parentNo())).isEqualTo(2);
+        assertThat(PricingDefinitionTable.workingSchema(jdbc, initialized.parentNo())).isEqualTo(2);
     }
 
     @Test
@@ -171,7 +161,7 @@ class PricingConfigServiceTest {
         assertThatThrownBy(() -> stores.initialize(actualZero,
                 new InitializeReq(template.revisionNo(), "default"), "ZERO_DEFAULT"))
                 .isInstanceOf(BizException.class);
-        assertThat(count("ord_store_pricing_config")).isZero();
+        assertThat(PricingDefinitionTable.stores(jdbc)).isZero();
         String patch = """
                 {"couponLimits":{"total":0,"percent":0,"amountTotal":0,"cash":0,"deduction":0},
                  "discountCouponPolicy":{"maxUsedPerOrder":0},"allowedCouponCombinations":[],
@@ -190,7 +180,7 @@ class PricingConfigServiceTest {
         assertThatThrownBy(() -> stores.initialize(actualZero, new InitializeReq(template.revisionNo(),
                 "explicit no benefits", patch.replace("\"enabled\":false", "\"enabled\":true")), "ZERO_INIT"))
                 .isInstanceOf(BizException.class);
-        assertThat(count("ord_store_pricing_config")).isEqualTo(1);
+        assertThat(PricingDefinitionTable.stores(jdbc)).isEqualTo(1);
         // Native publish -> explicit initialize -> runtime resolve verifies the global defaults separately
         // and admits only the actual zero-benefit store override under negative owner proof.
         var runtime = runtimeConfig(scope -> { }, actualZero.capabilities());
@@ -232,7 +222,7 @@ class PricingConfigServiceTest {
             return other;
         }))
                 .isInstanceOf(BizException.class);
-        assertThat(count("ord_pricing_template_revision")).isZero();
+        assertThat(PricingDefinitionTable.publishedTemplates(jdbc)).isZero();
     }
 
     @Test
@@ -240,12 +230,12 @@ class PricingConfigServiceTest {
         var draft = create();
         var preview = templates.preview(platform(), draft.no(), 0, null);
         assertThat(preview.compilation().valid()).isTrue();
-        assertThat(count("ord_pricing_template_revision")).isZero();
+        assertThat(PricingDefinitionTable.publishedTemplates(jdbc)).isZero();
         var revision = templates.publish(platform(), draft.no(), new PublishReq(0, null,
                 preview.previewHash(), "first", null), "PUB1");
         assertThat(revision.revision()).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT schema_version FROM ord_pricing_template_revision WHERE revision_no=?",
-                Integer.class, revision.revisionNo())).isEqualTo(2);
+        assertThat(PricingDefinitionTable.ofRevision(jdbc, "schema_version", revision.revisionNo(), Integer.class))
+                .isEqualTo(2);
         assertThat(revision.previousRevisionNo()).isNull();
     }
 
@@ -260,7 +250,7 @@ class PricingConfigServiceTest {
             start.countDown();
             assertThat(first.get(10, TimeUnit.SECONDS) + second.get(10, TimeUnit.SECONDS)).isEqualTo(1);
         }
-        assertThat(count("ord_pricing_template_revision")).isEqualTo(1);
+        assertThat(PricingDefinitionTable.publishedTemplates(jdbc)).isEqualTo(1);
         assertThat(count("sys_idempotent")).isEqualTo(2); // create plus winning publish only.
     }
 
@@ -274,7 +264,7 @@ class PricingConfigServiceTest {
         assertThatThrownBy(() -> templates.publish(platform(), draft.no(),
                 new PublishReq(0, null, req.previewHash(), "different reason", null), "PUB1"))
                 .isInstanceOf(BizException.class);
-        assertThat(count("ord_pricing_template_revision")).isEqualTo(1);
+        assertThat(PricingDefinitionTable.publishedTemplates(jdbc)).isEqualTo(1);
     }
 
 
@@ -289,7 +279,7 @@ class PricingConfigServiceTest {
         var fresh = request(updated);
         assertThatThrownBy(() -> templates.publish(platform(), draft.no(), new PublishReq(1, "FOREIGN",
                 fresh.previewHash(), "bad pointer", null), "PUB2")).isInstanceOf(BizException.class);
-        assertThat(count("ord_pricing_template_revision")).isZero();
+        assertThat(PricingDefinitionTable.publishedTemplates(jdbc)).isZero();
     }
 
     @Test
@@ -356,9 +346,9 @@ class PricingConfigServiceTest {
         var draft = create();
         assertThatThrownBy(() -> templates.create(platform(), new CreateTemplateReq("FOOD", "DEFAULT", "dup",
                 definition), "CREATE2")).isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(() -> jdbc.update("UPDATE ord_pricing_template SET draft_content='broken' "
+        assertThatThrownBy(() -> jdbc.update("UPDATE ord_pricing_definition SET content='broken' "
                 + "WHERE template_no=?", draft.no())).isInstanceOf(RuntimeException.class);
-        assertThat(count("ord_pricing_template")).isEqualTo(1);
+        assertThat(PricingDefinitionTable.templates(jdbc)).isEqualTo(1);
     }
 
     @Test
@@ -403,7 +393,7 @@ class PricingConfigServiceTest {
         var retried = new PricingTemplateServiceImpl(buildPolicy(racy));
         var result = assertDoesNotThrow(() -> retried.publish(platform(), draft.no(), req, "RACE1"));
         assertThat(result).isEqualTo(original.get());
-        assertThat(count("ord_pricing_template_revision")).isEqualTo(1);
+        assertThat(PricingDefinitionTable.publishedTemplates(jdbc)).isEqualTo(1);
     }
 
     @Test
@@ -419,7 +409,7 @@ class PricingConfigServiceTest {
         assertThatThrownBy(() -> stores.publish(restricted, draft.no(), new PublishReq(draft.draftVersion(),
                 draft.activeRevisionNo(), preview.previewHash(), "rollback", first.revisionNo()), "ROLL1"))
                 .isInstanceOf(BizException.class);
-        assertThat(count("ord_store_pricing_revision")).isEqualTo(1);
+        assertThat(PricingDefinitionTable.publishedStores(jdbc)).isEqualTo(1);
     }
 
     @Test
@@ -431,8 +421,7 @@ class PricingConfigServiceTest {
         }
         String source = Files.readString(Path.of("src/main/java/ai/neargo/shop/trade/policy/"
                 + "PricingPublicationPolicy.java"));
-        assertThat(source).doesNotContain("templateRevisions.update", "templateRevisions.delete",
-                "storeRevisions.update", "storeRevisions.delete");
+        assertThat(source).doesNotContain("PricingDefinitionMapper", "Wrapper");
     }
 
     @Test
@@ -456,7 +445,7 @@ class PricingConfigServiceTest {
         assertThat(upgraded.templateRevisionNo()).isEqualTo(second.revisionNo());
         assertThat(upgraded.activeRevisionNo()).isEqualTo(first.revisionNo());
         assertThat(stores.upgradeTemplate(drafts, reset.no(), upgradeReq, "UPGRADE1")).isEqualTo(upgraded);
-        assertThat(count("ord_store_pricing_revision")).isEqualTo(1);
+        assertThat(PricingDefinitionTable.publishedStores(jdbc)).isEqualTo(1);
         assertThatThrownBy(() -> stores.resetOverrides(drafts, current.no(),
                 new ResetReq(upgraded.draftVersion(), List.of("taxBinding.storeMayEditRate")), "PROTECTED"))
                 .isInstanceOf(BizException.class);
@@ -468,7 +457,7 @@ class PricingConfigServiceTest {
         assertThatThrownBy(() -> templates.create(platform(), new CreateTemplateReq("FOOD", "DUPLICATE", "test",
                 "{\"couponMode\":\"SINGLE\",\"couponMode\":\"MULTI\"}"), "DUPLICATE"))
                 .isInstanceOf(BizException.class);
-        assertThat(count("ord_pricing_template")).isZero();
+        assertThat(PricingDefinitionTable.templates(jdbc)).isZero();
     }
 
     @Test
@@ -485,25 +474,106 @@ class PricingConfigServiceTest {
     }
 
     @Test
-    void runtimeRejectsForeignStoreAndTamperedEffectiveHash() throws Exception {
+    void runtimeRejectsForeignStoreAndTamperedContent() throws Exception {
         var published = initializeRuntimeConfig();
         var runtime = runtimeConfig(scope -> { });
         assertThatThrownBy(() -> runtime.resolve(new Scope("MAIN", "E2", "S1"), "FOOD"))
                 .isInstanceOf(BizException.class);
-        jdbc.update("UPDATE ord_store_pricing_revision SET effective_hash=? WHERE revision_no=?",
-                "0".repeat(64), published.revisionNo());
+        jdbc.update("UPDATE ord_pricing_definition SET content=JSON_SET(content,'$.effective.couponLimits.total',1)"
+                + " WHERE revision_no=?", published.revisionNo());
         assertThatThrownBy(() -> runtime.resolve(new Scope("MAIN", "E1", "S1"), "FOOD"))
                 .isInstanceOf(BizException.class);
     }
 
     @Test
-    void runtimeDetectsActivePointerMovedDuringOwnerRead() throws Exception {
+    void runtimeDetectsActiveVersionReplacedDuringOwnerRead() throws Exception {
         var published = initializeRuntimeConfig();
         var runtime = runtimeConfig(scope -> jdbc.update(
-                "UPDATE ord_store_pricing_config SET active_revision_no='MOVED' WHERE config_no=?",
-                published.parentNo()));
+                "UPDATE ord_pricing_definition SET status='DISABLED' WHERE template_no=?", published.parentNo()));
         assertThatThrownBy(() -> runtime.resolve(new Scope("MAIN", "E1", "S1"), "FOOD"))
                 .isInstanceOfSatisfying(BizException.class, error -> assertThat(error.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+    }
+
+    /** 换表：同一份定义存得下多版，发布后仍能存下一版草稿；旧版停用、只有一版生效 */
+    @Test
+    void everyPublishedVersionStaysAndOnlyTheLatestIsActive() {
+        var first = publishTemplate();
+        var draft = templates.getDraft(platform(), first.parentNo());
+        templates.saveDraft(platform(), draft.no(), new DraftSaveReq(draft.draftVersion(), definition, null), "S1");
+        draft = templates.getDraft(platform(), draft.no());
+        var second = templates.publish(platform(), draft.no(), request(draft), "P2");
+        assertThat(second.revision()).isEqualTo(2);
+        assertThat(second.previousRevisionNo()).isEqualTo(first.revisionNo());
+        assertThat(jdbc.queryForList("SELECT CONCAT(version_no,status) FROM ord_pricing_definition ORDER BY version_no",
+                String.class)).containsExactly("1DISABLED", "2ACTIVE");
+        assertThat(templates.getRevision(platform(), draft.no(), first.revisionNo())).isEqualTo(first);
+    }
+
+    /** 草稿行有自己的编号，但没发布之前不能被当成已发布的版本拿去用 */
+    @Test
+    void anUnpublishedDraftCannotBeUsedAsARevision() {
+        var draft = create();
+        String no = jdbc.queryForObject("SELECT revision_no FROM ord_pricing_definition", String.class);
+        assertThatThrownBy(() -> templates.getRevision(platform(), draft.no(), no)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> stores.initialize(store(), new InitializeReq(no, "init"), "INIT_DRAFT"))
+                .isInstanceOf(BizException.class);
+    }
+
+    /** 两人同时存同一份草稿：一个成、一个冲突，不死锁、不多出一版 */
+    @Test
+    void concurrentDraftSavesOnAPublishedTemplateLeaveOneDraft() throws Exception {
+        var no = publishTemplate().parentNo();
+        long version = templates.getDraft(platform(), no).draftVersion();
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var saves = List.of("A", "B").stream().map(key -> executor.submit(() -> {
+                start.await();
+                try {
+                    templates.saveDraft(platform(), no, new DraftSaveReq(version, definition, null), key);
+                    return 1;
+                } catch (BizException conflict) {
+                    return 0;
+                }
+            })).toList();
+            start.countDown();
+            assertThat(saves.get(0).get(10, TimeUnit.SECONDS) + saves.get(1).get(10, TimeUnit.SECONDS)).isEqualTo(1);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_definition", Long.class)).isEqualTo(2);
+    }
+
+    /** 两个请求同时给一家店建配置：唯一键只放进一份，另一个撞键，不死锁 */
+    @Test
+    void concurrentInitializationCreatesOneStoreConfig() throws Exception {
+        var template = publishTemplate();
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var inits = List.of("A", "B").stream().map(key -> executor.submit(() -> {
+                start.await();
+                try {
+                    stores.initialize(store(), new InitializeReq(template.revisionNo(), "init"), "INIT_" + key);
+                    return 1;
+                } catch (DuplicateKeyException taken) {
+                    return 0;
+                }
+            })).toList();
+            start.countDown();
+            assertThat(inits.get(0).get(10, TimeUnit.SECONDS) + inits.get(1).get(10, TimeUnit.SECONDS)).isEqualTo(1);
+        }
+        assertThat(PricingDefinitionTable.stores(jdbc)).isEqualTo(1);
+    }
+
+    /** 同一家店同一行业第二次初始化被拦；发布新版之后再来一次也一样 */
+    @Test
+    void aStoreKeepsOneConfigPerIndustry() {
+        var template = publishTemplate();
+        var first = stores.initialize(store(), new InitializeReq(template.revisionNo(), "init"), "INIT1");
+        assertThatThrownBy(() -> stores.initialize(store(), new InitializeReq(template.revisionNo(), "again"), "INIT2"))
+                .isInstanceOf(RuntimeException.class);
+        var draft = stores.getDraft(store(), first.parentNo());
+        stores.publish(store(), draft.no(), storeRequest(draft, null), "PUB2");
+        assertThatThrownBy(() -> stores.initialize(store(), new InitializeReq(template.revisionNo(), "again"), "INIT3"))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(PricingDefinitionTable.stores(jdbc)).isEqualTo(1);
     }
 
     private RevisionVO initializeRuntimeConfig() throws Exception {
@@ -530,18 +600,17 @@ class PricingConfigServiceTest {
             return new PricingConfigEvidencePort.Evidence(scope, actualCapabilities, "CAP_RUNTIME", expires, Set.of(),
                     List.of(new PricingSourceRef("OWNER", "CAPABILITY", "CAP_RUNTIME", 1, "S1", 1L)));
         });
-        return new PricingRuntimeConfigServiceImpl(session.getMapper(TradeMappers.StorePricingConfigMapper.class),
-                session.getMapper(TradeMappers.StorePricingRevisionMapper.class),
-                session.getMapper(TradeMappers.PricingTemplateRevisionMapper.class),
+        return new PricingRuntimeConfigServiceImpl(definitions(),
                 beans.getBeanProvider(PricingConfigEvidencePort.class));
     }
 
     private static PricingPublicationPolicy buildPolicy(RequestIdempotencyPortImpl idempotency) {
-        return new PricingPublicationPolicy(session.getMapper(TradeMappers.PricingTemplateMapper.class),
-                session.getMapper(TradeMappers.PricingTemplateRevisionMapper.class),
-                session.getMapper(TradeMappers.StorePricingConfigMapper.class),
-                session.getMapper(TradeMappers.StorePricingRevisionMapper.class), idempotency,
-                new DataSourceTransactionManager(dataSource), JSON, IndustrySourceFixture.registry());
+        return new PricingPublicationPolicy(definitions(), idempotency, new DataSourceTransactionManager(dataSource),
+                JSON, IndustrySourceFixture.registry());
+    }
+
+    private static PricingDefinitions definitions() {
+        return new PricingDefinitions(session.getMapper(PricingDefinitionMapper.class));
     }
 
     private int publishAttempt(String no, PublishReq req, String key, CountDownLatch start) throws Exception {
