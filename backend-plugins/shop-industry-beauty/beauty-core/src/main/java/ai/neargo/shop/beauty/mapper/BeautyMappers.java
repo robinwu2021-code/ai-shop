@@ -1083,6 +1083,19 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("from") LocalDateTime from,
                 @Param("to") LocalDateTime to);
 
+        /** 从 {@code from} 起在本店做过服务的人员号。 */
+        @Select(
+                """
+                SELECT DISTINCT personnel_no FROM ind_assignment
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                AND target_type='${@ai.neargo.shop.beauty.entity.BtyServiceParticipation@TARGET_TYPE}'
+                AND deleted=0 AND started_at>=#{from} AND personnel_no IS NOT NULL
+                """)
+        List<String> selectPersonnel(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("from") LocalDateTime from);
+
         /** 已经结束的参与段补记原因（暂停中换人或提前结束时，那一段在暂停时就结束了）。 */
         @Update(
                 """

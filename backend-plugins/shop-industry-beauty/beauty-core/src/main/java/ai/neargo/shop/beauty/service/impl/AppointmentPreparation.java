@@ -1,6 +1,8 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
+import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.shop.auth.SecurityUtils;
@@ -134,6 +136,43 @@ public final class AppointmentPreparation {
                 BizKey.next("BTCR"), IdempotencyScope.requestHash(reference)),
                 new CustomerIdentityPort.ReferenceQuery(preview.getEntityNo(), preview.getStoreNo(), reference));
         AppointmentPersistence.require(resolved.userNo().equals(preview.getCustomerRef()));
+    }
+    /**
+     * 给没登记顾客的预约补登记。已经是这个人就什么都不改（重复提交无害）；开了单的服务单上已经记着顾客，不能只改预约。
+     * 只改预约单，过去的修订照旧留着当时的样子。
+     */
+    void registerCustomer(BtyAppointment observed, RegisterAppointmentCustomerReq req) {
+        String entity = observed.getEntityNo(), store = observed.getStoreNo();
+        var who = req.guestNo() != null ? identities.guest(entity, store, req.guestNo())
+                : new ReceptionIdentity.VerifiedIdentity("USER", identities.customerMember(entity, store, req.memberNo()));
+        String user = "USER".equals(who.kind()) ? who.reference() : null;
+        String guest = user == null ? who.reference() : null;
+        db.tx(() -> {
+            var root = db.lock(observed);
+            if (Objects.equals(root.getCustomerRef(), user) && Objects.equals(root.getGuestRef(), guest)) return null;
+            if (root.getCustomerRef() != null || !ReceptionIdentity.anonymous(root.getGuestRef())) {
+                throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CUSTOMER_SET);
+            }
+            if (db.roots.countWorkOrders(entity, store, root.getAppointmentNo()) != 0) {
+                throw BeautyReasons.conflict(BeautyReasons.WORK_ORDER_OPENED);
+            }
+            if (!root.getVersion().equals(req.expectedRevision())) {
+                throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CHANGED);
+            }
+            AppointmentPersistence.require(BtyAppointment.CONFIRMED.equals(root.getStatus())
+                    || BtyAppointment.ARRIVED.equals(root.getStatus()));
+            AppointmentPersistence.require(db.roots.update(null, Wrappers.<BtyAppointment>lambdaUpdate()
+                    .set(BtyAppointment::getCustomerRef, user).set(BtyAppointment::getGuestRef, guest)
+                    .set(BtyAppointment::getVersion, root.getVersion() + 1)
+                    .set(BtyAppointment::getUpdatedBy, access.actor().operatorNo())
+                    .set(BtyAppointment::getUpdatedAt, AppointmentPersistence.now())
+                    .eq(BtyAppointment::getTenantNo, root.getTenantNo()).eq(BtyAppointment::getEntityNo, entity)
+                    .eq(BtyAppointment::getAppointmentNo, root.getAppointmentNo())
+                    .eq(BtyAppointment::getVersion, root.getVersion())) == 1);
+            db.audit.record(BeautyAudit.Action.APPOINTMENT_CUSTOMER, entity, store, root.getAppointmentNo(), null,
+                    BeautyAudit.facts("appointmentNo", root.getAppointmentNo(), "customerRef", user, "guestRef", guest));
+            return null;
+        });
     }
     public AppointmentPreviewVO view(BtyAppointmentArrangement p) {
         var snapshot = db.json.readValue(p.getSnapshot(), AppointmentMatching.Snapshot.class);

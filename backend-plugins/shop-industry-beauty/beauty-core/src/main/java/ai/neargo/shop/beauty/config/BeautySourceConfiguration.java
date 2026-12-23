@@ -142,9 +142,10 @@ public class BeautySourceConfiguration {
     @Bean
     StaffDirectoryService staffDirectoryService(AppointmentPersistence db, AppointmentAccess access,
             BookingMappers.ResourceMapper resources, BookingMappers.PersonnelSkillMapper skills,
-            ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel,
+            BeautyMappers.ServiceParticipationMapper participations,
+            ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel, DisplayNames names,
             @Qualifier("beautyReceptionClock") Clock clock) {
-        return new StaffDirectoryServiceImpl(db, access, resources, skills, personnel, clock);
+        return new StaffDirectoryServiceImpl(db, access, resources, skills, participations, personnel, names, clock);
     }
 
     /** 当日概览（TDD-美业当日概览与服务历史）。 */

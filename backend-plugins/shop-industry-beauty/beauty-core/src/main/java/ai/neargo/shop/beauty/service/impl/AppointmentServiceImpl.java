@@ -29,6 +29,7 @@ import ai.neargo.shop.beauty.dto.PreviewAppointmentReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
+import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
@@ -295,20 +296,28 @@ public final class AppointmentServiceImpl implements AppointmentService {
     @Override
     public AppointmentDetailVO getAppointment(String entity, String store, String actor, String number) {
         var root = merchantRoot(entity, store, actor, number, false);
-        var detail = detail(root, workOrders.committedWorkOrderNo(root));
+        var detail = detail(root, board.summaries(entity, store, List.of(root),
+                access.can(entity, store, actor, BizPerms.CUSTOMER)).getFirst(), workOrders.committedWorkOrderNo(root));
         return detail.payment() == null || access.canViewOrders(entity, store, actor) ? detail
                 : new AppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
                         detail.availableActions(), detail.workOrderNo(), detail.payment().withoutAmounts());
     }
     @Override
+    public AppointmentDetailVO registerCustomer(String entity, String store, String actor,
+            RegisterAppointmentCustomerReq req) {
+        preparations.registerCustomer(merchantRoot(entity, store, actor, req.appointmentNo(), true), req);
+        return getAppointment(entity, store, actor, req.appointmentNo());
+    }
+    @Override
     public MyAppointmentDetailVO getMyAppointment(String user, String number) {
-        access.consumer(user); var detail = detail(owned(number, false), null);
+        access.consumer(user); var root = owned(number, false);
+        var detail = detail(root, summary(root), null);
         return new MyAppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
                 detail.availableActions(), detail.payment());
     }
-    private AppointmentDetailVO detail(BtyAppointment root, String workOrderNo) {
+    private AppointmentDetailVO detail(BtyAppointment root, AppointmentSummaryVO summary, String workOrderNo) {
         var s = snapshot(root);
-        return new AppointmentDetailVO(summary(root), s == null ? List.of() : s.items(),
+        return new AppointmentDetailVO(summary, s == null ? List.of() : s.items(),
                 s == null ? List.of() : s.assignments(), s != null && BtyAppointment.CONFIRMED.equals(root.getStatus())
                         ? List.of("CHANGE", "CANCEL") : List.of(), workOrderNo, payment(root));
     }

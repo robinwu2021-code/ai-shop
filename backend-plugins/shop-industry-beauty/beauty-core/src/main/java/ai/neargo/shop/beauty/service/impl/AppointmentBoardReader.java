@@ -15,6 +15,7 @@ import ai.neargo.shop.beauty.entity.BtyTradeBinding;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
+import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -27,7 +28,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 商家预约清单一页的投影：安排、服务单、任务、绑定、送审各查一次，不随行数增加。付没付看美业记的交易进度，不逐单问零售，
+ * 商家预约清单一页的投影，详情的摘要也用它：安排、服务单、任务、绑定、送审各查一次，不随行数增加。付没付看美业记的交易进度，不逐单问零售，
  * 也不含金额。必须在事务外调用。
  */
 public final class AppointmentBoardReader {
@@ -76,7 +77,8 @@ public final class AppointmentBoardReader {
                     root.getEndAt().atOffset(ZoneOffset.UTC), revision(root), who.get(identity(root)),
                     items(rows.arrangements.get(root.getAppointmentNo()), work, services, people),
                     order == null ? null : order.getWorkOrderNo(), order == null ? null : order.getStatus(),
-                    order == null ? prepaid(root, rows.trades) : settled(order, work, rows));
+                    order == null ? prepaid(root, rows.trades) : settled(order, work, rows),
+                    customerState(root, customers), online(root, rows.trades));
         }).toList();
     }
 
@@ -147,6 +149,20 @@ public final class AppointmentBoardReader {
                                 .map(AppointmentAssignmentVO::personnelNo).filter(Objects::nonNull).distinct()
                                 .map(no -> new AppointmentSummaryVO.Staff(no, people.get(no))).toList(),
                         item.serviceStartAt(), item.serviceEndAt())).toList();
+    }
+
+    private static String customerState(BtyAppointment root, boolean customers) {
+        if (root.getCustomerRef() == null && ReceptionIdentity.anonymous(root.getGuestRef())) {
+            return AppointmentSummaryVO.UNREGISTERED;
+        }
+        return customers ? AppointmentSummaryVO.REGISTERED : AppointmentSummaryVO.NO_PERMISSION;
+    }
+
+    /** 顾客线上付的最近一张。 */
+    private static String online(BtyAppointment root, List<BtyServiceSubmission> trades) {
+        return trades.stream().filter(row -> Action.APPOINTMENT_PREPAY.equals(row.getAction())
+                        && root.getAppointmentNo().equals(row.getAppointmentNo()))
+                .reduce((earlier, later) -> later).map(BtyServiceSubmission::getTradeState).orElse(null);
     }
 
     /** 还没开单：看顾客线上付的那一张，没有就是没付。 */

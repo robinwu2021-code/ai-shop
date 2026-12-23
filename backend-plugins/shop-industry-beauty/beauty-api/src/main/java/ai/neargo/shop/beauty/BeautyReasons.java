@@ -37,6 +37,10 @@ public final class BeautyReasons {
 
     /** 预约被别人改过，重新读一次再试。 */
     public static final String APPOINTMENT_CHANGED = "APPOINTMENT_CHANGED";
+    /** 预约已经登记了别的顾客。 */
+    public static final String APPOINTMENT_CUSTOMER_SET = "APPOINTMENT_CUSTOMER_SET";
+    /** 已经开了服务单，不能再改预约上的。 */
+    public static final String WORK_ORDER_OPENED = "WORK_ORDER_OPENED";
     /** 还没到约定的开始时间，不能记爽约。 */
     public static final String APPOINTMENT_NOT_STARTED = "APPOINTMENT_NOT_STARTED";
     /** 可约的时间没能查全，不能说没有。 */

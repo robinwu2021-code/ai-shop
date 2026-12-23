@@ -1,6 +1,7 @@
 package ai.neargo.shop.beauty.scenario;
 
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
+import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
 import ai.neargo.shop.beauty.dto.StaffBriefVO;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
 import ai.neargo.shop.beauty.api.biz.BizStaffController;
@@ -385,16 +386,31 @@ class BeautyNoIdPathTest {
 
     /** 技师简表：只看当前门店；没有电话之类的字段。 */
     @Test void staff_list_is_scoped_to_the_current_store() throws Exception {
-        when(staffDirectory.list("E", "S", "U")).thenReturn(List.of(new StaffBriefVO("P1", "Amy",
+        when(staffDirectory.list("E", "S", "U", false)).thenReturn(List.of(new StaffBriefVO("P1", "Amy",
                 List.of(new StaffBriefVO.Skill("G1", null)), true)));
         perform(get("/biz/x/beauty/staff/list")).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].personnelNo").value("P1")).andExpect(jsonPath("$[0].name").value("Amy"))
                 .andExpect(jsonPath("$[0].services[0].goodsNo").value("G1"))
-                .andExpect(jsonPath("$[0].onDuty").value(true)).andExpect(jsonPath("$[0].length()").value(4));
+                .andExpect(jsonPath("$[0].onDuty").value(true)).andExpect(jsonPath("$[0].schedulable").value(true)).andExpect(jsonPath("$[0].length()").value(5));
+        perform(get("/biz/x/beauty/staff/list").param("includeUnschedulable", "true")).andExpect(status().isOk());
         perform(get("/biz/x/beauty/staff/list").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
-        verify(staffDirectory).list("E", "S", "U");
+        verify(staffDirectory).list("E", "S", "U", false);
+        verify(staffDirectory).list("E", "S", "U", true);
         verifyNoMoreInteractions(staffDirectory);
+    }
+
+    /** 补登记顾客：会员号与散客登记号恰好给一个。 */
+    @Test void appointment_customer_takes_exactly_one_reference() throws Exception {
+        perform(json("/biz/x/beauty/appointment/customer/update",
+                "{\"appointmentNo\":\"BA1\",\"expectedRevision\":2,\"memberNo\":\"M1\"}")).andExpect(status().isOk());
+        verify(appointments).registerCustomer("E", "S", "U", new RegisterAppointmentCustomerReq("BA1", 2L, "M1", null));
+        for (String who : List.of("", ",\"memberNo\":\"M1\",\"guestNo\":\"G1\"")) {
+            perform(json("/biz/x/beauty/appointment/customer/update",
+                    "{\"appointmentNo\":\"BA1\",\"expectedRevision\":2" + who + "}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        }
+        verifyNoMoreInteractions(appointments);
     }
 
     /** 预约清单：不给排序照旧，给了才正序，写错的 400。 */
