@@ -155,7 +155,7 @@ class OnlineLimitRemoteStockTest {
         when(products.entityOfSkus(anyCollection())).thenReturn(Map.of("A", "M", "B", "M"));
         presale = proxied(new PresaleStockServiceImpl(session.getMapper(SkuSqlMapper.class), locks,
                 session.getMapper(GoodsMapper.class)), transactions);
-        arrivals = new PresaleArrivals(client, presale, products, null);
+        arrivals = new PresaleArrivals(client, presale, products, null, mock(StoreLocations.class));
         var afterSales = mock(AfterSaleMapper.class);
         var afterSale = new OrdAfterSale();
         afterSale.setEntityNo("M");
@@ -164,7 +164,7 @@ class OnlineLimitRemoteStockTest {
         port = proxied(new RemoteInventoryStockPort(client, products, afterSales, null,
                 mock(OutboxEventBus.class), new StaticListableBeanFactory().getBeanProvider(OriginalStockReturnPort.class),
                 local, new StaticListableBeanFactory(Map.of("quota", quota)).getBeanProvider(OnlineQuotaPort.class),
-                presale, arrivals),
+                presale, arrivals, mock(StoreLocations.class)),
                 transactions);
         jdbc.update("INSERT INTO prd_sku(sku_no,goods_no,entity_no,market,price) VALUES('A','G','M','CN',1),('B','G','M','CN',1)");
         jdbc.update("INSERT INTO prd_goods(goods_no,entity_no,store_no) VALUES('G','M','S')");

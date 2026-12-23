@@ -38,8 +38,8 @@ public class ServiceMaterialCatalogPort implements MaterialCatalogQueryPort {
     public List<SkuMaterialFact> getSkuMaterials(String entityNo, String storeNo, List<String> skuNos) {
         MaterialCatalogQueryPort.validateLookup(entityNo, skuNos);
         if (!MaterialCatalogFacts.validKey(storeNo, 32)) throw BizException.of(ErrorCode.FORBIDDEN);
-        var facts = List.of(calls.call(entityNo, SkuMaterialFact[].class, s -> s.materials("by-sku",
-                Map.of("entityNo", entityNo, "storeNo", storeNo, "skuNos", skuNos))));
+        var facts = List.of(calls.callAt(entityNo, List.of(storeNo), SkuMaterialFact[].class,
+                s -> s.materials("by-sku", Map.of("entityNo", entityNo, "storeNo", storeNo, "skuNos", skuNos))));
         facts.forEach(f -> verified(f.material()));
         return facts;
     }

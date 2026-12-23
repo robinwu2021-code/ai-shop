@@ -11,6 +11,7 @@ import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Collection;
 import java.util.function.Function;
 
 /**
@@ -27,10 +28,21 @@ public class ServiceExactCalls {
 
     private final ObjectProvider<InventoryClient> client;
     private final JsonMapper json;
+    private final StoreLocations locations;
 
-    public ServiceExactCalls(ObjectProvider<InventoryClient> client, JsonMapper json) {
+    public ServiceExactCalls(ObjectProvider<InventoryClient> client, JsonMapper json, StoreLocations locations) {
         this.client = client;
         this.json = json;
+        this.locations = locations;
+    }
+
+    /** 要用到门店库位的调用：先保证这些门店有库位 */
+    <T> T callAt(String entityNo, Collection<String> storeNos, Class<T> type,
+                 Function<InventoryClient.Session, JsonNode> action) {
+        return call(entityNo, type, session -> {
+            storeNos.forEach(storeNo -> locations.ensure(entityNo, storeNo, ACTOR));
+            return action.apply(session);
+        });
     }
 
     <T> T call(String entityNo, Class<T> type, Function<InventoryClient.Session, JsonNode> action) {
