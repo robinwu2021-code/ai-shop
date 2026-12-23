@@ -116,7 +116,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     private static final Set<String> WITHDRAWN = Set.of("CANCELLED", "REJECTED");
     /** 付过钱的菜拆不出对应的退款、或可退额不够：厨房缺货时不自动生成，留给人处理 */
     private static final Set<ErrorCode> NOT_REFUNDABLE = Set.of(ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE,
-            ErrorCode.FOOD_RETURN_COMPONENT_SETTLED, ErrorCode.FOOD_RETURN_REFUND_EXCEEDS);
+            ErrorCode.FOOD_RETURN_COMPONENT_SETTLED, ErrorCode.FOOD_RETURN_REFUND_EXCEEDS,
+            ErrorCode.FOOD_LINE_SPLIT);
     private ObjectProvider<KitchenTaskService> kitchen;
 
     @Autowired
@@ -283,10 +284,13 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         accepted(initial);
         if (!normalized.batchVersion().equals(initial.getVersion())) throw conflict();
         var dishes = normalized.lines().stream().map(Line::foodLineNo).distinct().toList();
-        var paid = paidRefunds == null ? null : paidRefunds.find(initial, dishes);
+        var first = settled.get();
+        boolean ownTable = requestKey.startsWith(CUSTOMER_KEY);
+        var picked = picked(initial, first, ownTable);
+        var paid = paidRefunds == null ? null : paidRefunds.find(initial, dishes, picked);
         if (paid == null && !"POSTPAY".equals(initial.getPayMode())) throw unsupported();
         // 已经收了钱：退菜不再改应收，批准时按订单行退钱
-        var target = paid == null ? null : priced(entity, actor, initial, paid, settled.get());
+        var target = paid == null ? null : priced(entity, actor, initial, paid, first, picked);
         // 后付堂食在结帐前可以没有零售订单（StoreTradingOptions）：这时没有零售的证据可取，退掉的数量只记在退菜单上，
         // 结帐按「批次行 − 已核准的退菜」算应收（DiningPostpayCheckout）。
         final boolean unbilled = paid != null || read(() -> unbilled(entity, initial));
@@ -321,7 +325,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                                 initial.getFrozenRequest(),
                                                 batch.getFrozenRequest())) throw conflict();
                                 if (paid == null && (unbilled != unbilled(entity, batch)
-                                        || paidRefunds != null && paidRefunds.settledNow(batch, dishes))) throw conflict();
+                                        || paidRefunds != null && paidRefunds.settledNow(batch, dishes, picked)))
+                                    throw conflict();
                                 var currentBinding = unbilled ? null : binding(entity, batchNo);
                                 if (!unbilled
                                         && (!Objects.equals(
@@ -333,11 +338,14 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                 if (!unbilled) unpaid(batch, currentBinding, proof);
                                 var wanted = settled.get();
                                 if (wanted == null) return null;
+                                // 分过份的菜：锁外选好的那几份变了（又退了、又赠了、换桌了）就重来
+                                if (!picked.equals(picked(batch, wanted, ownTable))) throw conflict();
                                 var source = sourceItems(entity, batch, wanted, proof);
                                 for (var item : source) capacity(entity, store, batchNo, item);
                                 // 锁外试算之后别人又退了这道菜：行上剩的件数变了，重来
                                 if (paid != null && (target == null || !target.lines().equals(
-                                        paidRefunds.target(batch, paid, source).lines()))) throw conflict();
+                                        paidRefunds.target(batch, paid, source, picked).lines())))
+                                    throw conflict();
                                 String sourceHash =
                                         FoodCommandFingerprint.hash(
                                                 "business-return-source:v1",
@@ -362,7 +370,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                                 sourceHash,
                                                 evidence,
                                                 source,
-                                                target);
+                                                target,
+                                                picked.isEmpty() ? null : picked.stream()
+                                                        .map(PaidBatchRefunds.Chosen::returned).toList());
                                 var row = new FnbReturn();
                                 stamp(row, actor);
                                 row.setEntityNo(entity);
@@ -415,7 +425,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                                 .toList());
                                 return row;
                             },
-                            paid == null ? dishes : null);
+                            paid == null ? dishes : null,
+                            picked.stream().map(c -> c.portion().portionNo()).toList());
         } catch (DuplicateKeyException concurrent) {
             created = read(() -> byKey(entity, store, requestKey));
             if (created == null) throw conflict();
@@ -425,10 +436,15 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     }
 
     private RefundTarget priced(String entity, String actor, FnbOrderBatch batch, PaidBatchRefunds.Paid paid,
-            CreateReq wanted) {
+            CreateReq wanted, List<PaidBatchRefunds.Chosen> picked) {
         if (wanted == null) return null;
         var source = read(() -> sourceItems(entity, batch, wanted, null));
-        return paidRefunds.priced(batch, actor, paidRefunds.target(batch, paid, source));
+        return paidRefunds.priced(batch, actor, paidRefunds.target(batch, paid, source, picked));
+    }
+
+    /** 要退的菜里分过份的，各退哪几份；顾客只能退自己这桌的 */
+    private List<PaidBatchRefunds.Chosen> picked(FnbOrderBatch batch, CreateReq wanted, boolean ownTable) {
+        return paidRefunds == null || wanted == null ? List.of() : paidRefunds.pick(batch, wanted.lines(), ownTable);
     }
 
     @Override
@@ -990,7 +1006,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                     .toList());
                     return view(head(entity, store, number, false));
                 },
-                checkedDishes);
+                checkedDishes, BusinessReturnDocuments.portionNos(frozen));
         if (uncooked && exceptions != null) reopenException(initial);
         return withdrawn;
     }
@@ -1402,11 +1418,13 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             KitchenQuantityPolicy.positive(line.qty());
             if (!seen.add(line.foodLineNo())) throw bad();
             if (line.componentNo() != null) id(line.componentNo());
+            if (line.portionNo() != null) id(line.portionNo());
             lines.add(
                     new Line(
                             line.foodLineNo(),
                             new BigDecimal(line.qty().stripTrailingZeros().toPlainString()),
-                            line.componentNo()));
+                            line.componentNo(),
+                            line.portionNo()));
         }
         return new CreateReq(
                 request.batchVersion(),
@@ -1420,10 +1438,10 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
      */
     private <T> T underBatchLock(
             String entity, String store, String batchNo, Function<FnbOrderBatch, T> body,
-            List<String> checkedDishes) {
+            List<String> checkedDishes, List<String> checkedPortions) {
         Runnable checksFirst =
                 checkGuard == null || checkedDishes == null ? null
-                        : () -> checkGuard.lockDishChecks(entity, store, batchNo, checkedDishes);
+                        : () -> checkGuard.lockDishChecks(entity, store, batchNo, checkedDishes, checkedPortions);
         try {
             return read(
                     () ->

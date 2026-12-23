@@ -55,6 +55,14 @@ public final class BusinessCommandJournal {
         return result;
     }
 
+    /** 这个键之前做成过就回当时的结果，没有回空：做之前要先问别处、先核销授权的命令用。要在事务里 */
+    public <T> T find(String key, String command, String entity, String store, String actor, String hash,
+            Class<T> type) {
+        if (key == null || key.isBlank() || key.length() > 128) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var found = mapper.commandReceipt(entity, store, command, FoodCommandFingerprint.hash(key));
+        return found.isEmpty() ? null : replay(found.getFirst(), actor, hash, type);
+    }
+
     private <T> T replay(FoodBusinessOperationRow row, String actor, String hash, Class<T> type) {
         if (!Objects.equals(actor, row.text("operator_no"))
                 || !Objects.equals(hash, row.text("request_hash"))

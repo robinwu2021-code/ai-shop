@@ -167,6 +167,7 @@ public class ServiceEntitlementPersistenceTest {
                         + " VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16),deleted INT DEFAULT 0)");
         // V17 already supplies the full original line-membership table and its scope/quantity
         // constraints.
+        PortionTable.create(db);
         db.execute(
                 "CREATE TABLE fnb_check_batch_membership(entity_no VARCHAR(32),batch_no"
                     + " VARCHAR(32),check_no VARCHAR(32),detached_at TIMESTAMP,deleted INT DEFAULT"

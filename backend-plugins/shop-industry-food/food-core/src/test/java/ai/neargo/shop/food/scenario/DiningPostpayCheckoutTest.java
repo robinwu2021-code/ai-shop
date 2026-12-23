@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,6 +14,31 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.impl.CheckRegroupServiceImpl;
+import ai.neargo.shop.food.dto.CheckRegroupContracts;
+import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
+import ai.neargo.shop.food.service.impl.CheckCollaborationServiceImpl;
+import ai.neargo.shop.food.dto.CheckCollaborationContracts.MoveReq;
+import ai.neargo.shop.food.dto.CheckCollaborationContracts.LineMoveReq;
+import ai.neargo.shop.food.dto.CheckCollaborationContracts.CheckVersion;
+import ai.neargo.shop.food.service.support.LinePortions;
+import ai.neargo.shop.food.service.support.GiftCosts;
+import ai.neargo.shop.food.service.impl.CheckGiftServiceImpl;
+import ai.neargo.shop.food.service.impl.CheckBusinessGuardServiceImpl;
+import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
+import ai.neargo.shop.food.entity.FnbOrderLinePortion;
+import ai.neargo.shop.food.entity.FnbLineGift;
+import ai.neargo.shop.food.dto.CheckGiftContracts.RevokeReq;
+import ai.neargo.shop.food.dto.CheckGiftContracts.GiftResultVO;
+import ai.neargo.shop.food.dto.CheckGiftContracts.GiftReq;
+import ai.neargo.shop.food.dto.CheckGiftContracts;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
@@ -130,6 +156,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "check_no VARCHAR(32),payment_root_no VARCHAR(32) NOT NULL,store_order_no VARCHAR(32) NOT NULL,"
                     + "allocation_ref VARCHAR(64),due_amount BIGINT NOT NULL,core_version VARCHAR(64) NOT NULL,scope_key VARCHAR(128) NOT NULL,"
                     + "UNIQUE(settlement_no,scope_key))");
+            PortionTable.create(f.sql());
             f.sql().execute("CREATE TABLE fnb_table (" + common + "table_no VARCHAR(32),store_no VARCHAR(32),area_no VARCHAR(32),"
                     + "code VARCHAR(32),name VARCHAR(64),capacity INT,sort_no INT,resource_no VARCHAR(32),status VARCHAR(16),"
                     + "turnover_state VARCHAR(10),UNIQUE(store_no,code))");
@@ -1054,13 +1081,13 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             var c = t.c();
             var grants = discounts(c);
             assertThat(t.service().quoteBatch("E", "A", "STAFF", "B1", 0, null)).isEqualTo(
-                    new DiningCheckoutQuoteVO(null, "B1", "CNY", 3000, 0, 0, 3000, List.of()));
+                    new DiningCheckoutQuoteVO(null, "B1", "CNY", 3000, 0, 0, 3000, List.of(), null));
             quoted(c, 2600, ACTIVITY);
             var chosen = new DiningCheckoutBenefit("M1", null, List.of("A1"), null,
                     new DiningManualDiscount("PERCENT", null, 9000, "熟客"));
             var trial = t.service().quoteBatch("E", "A", "STAFF", "B1", 0, chosen);
             assertThat(trial).isEqualTo(new DiningCheckoutQuoteVO(null, "B1", "CNY", 3000, 0, 660, 2340,
-                    List.of(ACTIVITY, new Discount("MANUAL", null, "熟客", 260))));
+                    List.of(ACTIVITY, new Discount("MANUAL", null, "熟客", 260)), null));
 
             assertThat(code(() -> t.service().quoteBatch("E", "OTHER", "STAFF", "B1", 0, null)))
                     .as("别家门店").isEqualTo(ErrorCode.NOT_FOUND);
@@ -1769,6 +1796,475 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             t.pay(view.storeOrderNo());
             assertThat(counter.verify("E", "A", "STAFF", "B1", plain, "p1").batchNo()).isEqualTo("B1");
             assertThat(row(t.c(), view.settlementNo()).getStatus()).isEqualTo("SETTLED");
+        });
+    }
+
+    // ------------------------------------------------------------------ 赠菜（TDD-餐饮赠菜合并与按份拆 §5）
+
+    /** 赠菜服务接真的表；C1 是 FL1 两份 2000、FL2 1000、FL3 1800（批次少收 300），共收 4500 */
+    private record Gifting(Context c, CheckGiftServiceImpl gifts, LinePortions portions, ManagerGrantPort grants,
+            List<String> trail, CheckCollaborationServiceImpl moves, CheckRegroupServiceImpl regroup,
+            CheckRegroupServiceImpl.Parties parties) {
+        GiftResultVO give(String key, String line, String qty) {
+            return gifts.gift("E", "A", "STAFF", new GiftReq("C1", version(), List.of(new CheckGiftContracts.Item(line,
+                    null, qty == null ? null : new BigDecimal(qty))), "等太久", null), null, key);
+        }
+
+        long version() {
+            return c.f().sql().queryForObject("SELECT version FROM fnb_check WHERE check_no='C1'", Long.class);
+        }
+
+        long due() {
+            return due("C1");
+        }
+
+        long due(String check) {
+            return c.service().quote("E", "A", "STAFF", check, null).dueMinor();
+        }
+
+        CheckVersion at(String check) {
+            return new CheckVersion(check, c.f().sql().queryForObject("SELECT version FROM fnb_check WHERE check_no=?",
+                    Long.class, check));
+        }
+
+        /** 两桌：C1 留 FL1 两份（赠掉一份），C2 有 B2 整批与从 B1 拆来的 FL2；各收 1000、2500 */
+        void twoTables() {
+            secondCheck(c);
+            // B3 已单独付清：收过钱的桌不能并，另有用例
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no='B3'");
+            c.f().sql().update("UPDATE fnb_check SET service_state='OPEN',party_size=2");
+            c.f().sql().update("UPDATE fnb_check SET party_size=3 WHERE check_no='C2'");
+            give("g1", "FL1", "1");
+            moves.moveBatches("E", "A", "STAFF", new MoveReq(at("C1"), at("C2"), List.of("B2"), "换座"), "m1");
+            moves.moveLines("E", "A", "STAFF", new LineMoveReq(at("C1"), at("C2"), List.of("FL2"), "换座"), "m2");
+            assertThat(due("C1")).isEqualTo(1000);
+            assertThat(due("C2")).isEqualTo(2500);
+        }
+
+        int count(String where) {
+            return c.f().sql().queryForObject("SELECT COUNT(*) FROM " + where, Integer.class);
+        }
+    }
+
+    private void gifting(Consumer<Gifting> test) {
+        run(c -> {
+            var db = c.f().sql();
+            db.execute("CREATE ALIAS IF NOT EXISTS UTC_TIMESTAMP FOR"
+                    + " 'ai.neargo.shop.food.scenario.OrderOperationsAcceptanceTest.utc'");
+            ReceiptTable.create(db);
+            c.sql().getConfiguration().addMapper(OperationReceiptMapper.class);
+            c.sql().getConfiguration().addMapper(OrderLinePortionMapper.class);
+            c.sql().getConfiguration().addMapper(LineGiftMapper.class);
+            create(c.f(), FnbLineGift.class);
+            db.execute("CREATE TABLE fnb_business_share_plan(entity_no VARCHAR(32),store_no VARCHAR(32),"
+                    + "active_check_no VARCHAR(32),status VARCHAR(32),cancellation_reason VARCHAR(255),"
+                    + "updated_by VARCHAR(32),updated_at DATETIME(3),version BIGINT)");
+            db.execute("CREATE TABLE fnb_check_freeze(entity_no VARCHAR(32),store_no VARCHAR(32),active_check_no VARCHAR(32))");
+            db.execute("CREATE TABLE fnb_service_form(entity_no VARCHAR(32),store_no VARCHAR(32),form_no VARCHAR(32),"
+                    + "check_no VARCHAR(32),active_check_no VARCHAR(32),status VARCHAR(16))");
+            db.execute("CREATE TABLE IF NOT EXISTS fnb_table_occupancy(entity_no VARCHAR(32),check_no VARCHAR(32),"
+                    + "ended_at DATETIME(3),resource_claim_no VARCHAR(32))");
+            db.execute("DROP TABLE fnb_check_batch_membership");
+            db.execute("DROP TABLE fnb_check_line_membership");
+            IndustrySchema.create(c.f().source(), "fnb_check_batch_membership", "fnb_check_line_membership");
+            db.execute("CREATE TABLE fnb_check_cart(entity_no VARCHAR(32),store_no VARCHAR(32),check_no VARCHAR(32),"
+                    + "status VARCHAR(16),version BIGINT,updated_by VARCHAR(32),updated_at DATETIME(3))");
+            db.update("UPDATE fnb_check SET service_state='OPEN'");
+            db.update("UPDATE fnb_order_line SET unit='PIECE'");
+            db.update("UPDATE fnb_order_line SET qty=2 WHERE food_line_no='FL1'");
+            returnTables(c);
+            var grants = discounts(c);
+            var portions = new LinePortions(c.sql().getMapper(OrderLinePortionMapper.class),
+                    c.sql().getMapper(LineGiftMapper.class), c.sql().getMapper(ReturnMapper.class), new ObjectMapper());
+            c.service().withPortions(portions);
+            var mapper = new FoodBusinessOperationsMapper(c.f().source());
+            var trail = new ArrayList<String>();
+            var manager = c.f().tx().getTransactionManager();
+            var moves = new CheckCollaborationServiceImpl(mapper, new FoodIndustryOperationsMapper(c.f().source()),
+                    new CheckBusinessGuardServiceImpl(mapper), mock(RequestIdempotencyPort.class), new ObjectMapper(), manager);
+            moves.setPortions(portions);
+            var state = new CheckSettlementState(c.checks()).withEvents((event, options) -> {
+                if (event instanceof CheckChanged changed) trail.add(changed.action());
+                return null;
+            }, manager);
+            var sessions = mock(DiningSessionService.class);
+            var carts = mock(CheckCartService.class);
+            var tables = mock(TableOccupancyOperations.class);
+            var parties = new CheckRegroupServiceImpl.Parties(() -> sessions, () -> carts, () -> tables);
+            var regroup = new CheckRegroupServiceImpl(c.service(), portions, c.checks(),
+                    c.sql().getMapper(OrderLineMapper.class), c.sql().getMapper(OperationReceiptMapper.class), mapper,
+                    new FoodIndustryOperationsMapper(c.f().source()), new CheckBusinessGuardServiceImpl(mapper), state,
+                    parties, new ObjectMapper(), Clock.systemUTC(), manager);
+            test.accept(new Gifting(c, new CheckGiftServiceImpl(c.service(), portions,
+                    c.sql().getMapper(LineGiftMapper.class), c.sql().getMapper(OperationReceiptMapper.class), mapper,
+                    new CheckBusinessGuardServiceImpl(mapper), state, () -> grants, () -> null,
+                    new GiftCosts(c.sql().getMapper(OrderLineMapper.class), null, null, () -> null),
+                    new ObjectMapper(), Clock.systemUTC(), manager), portions, grants, trail, moves,
+                    regroup, parties));
+        });
+    }
+
+    /** 两份里赠一份：应收、帐单、结帐、门店订单都少这一份；谁赠的记在操作记录里 */
+    @Test void aGiftedPortionIsServedButNotCharged() {
+        gifting(g -> {
+            var c = g.c();
+            var made = g.give("g1", "FL1", "1");
+            assertThat(made.checkVersion()).isEqualTo(1);
+            assertThat(made.gifts()).singleElement().satisfies(gift -> {
+                assertThat(gift.amountMinor()).isEqualTo(1000);
+                assertThat(gift.qty()).isEqualByComparingTo("1");
+                assertThat(gift.operatorNo()).isEqualTo("STAFF");
+                assertThat(gift.reason()).isEqualTo("等太久");
+            });
+            assertThat(g.count("fnb_order_line_portion WHERE status='ACTIVE' AND food_line_no='FL1'")).isEqualTo(2);
+
+            var quote = c.service().quote("E", "A", "STAFF", "C1", null);
+            assertThat(quote.dueMinor()).isEqualTo(3500);
+            assertThat(quote.giftMinor()).isEqualTo(1000);
+            var bill = c.service().bill("E", "A", "C1", goods -> Map.of());
+            assertThat(bill.payableMinor()).isEqualTo(3500);
+
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
+            assertThat(view.dueMinor()).isEqualTo(3500);
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(c.storeOrders()).create(command.capture());
+            assertThat(command.getValue().lines().stream().mapToLong(IndustryStoreOrderPort.Line::amountMinor).sum()
+                    - command.getValue().discountMinor()).isEqualTo(3500);
+            assertThat(g.trail()).containsExactly(CheckGiftServiceImpl.GIFT);
+            assertThat(c.f().sql().queryForObject("SELECT operator_no FROM fnb_operation_receipt WHERE action=?",
+                    String.class, CheckGiftServiceImpl.GIFT)).isEqualTo("STAFF");
+            // 正在结帐，不能再改
+            assertThat(code(() -> g.give("g2", "FL2", null))).isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
+    /** 重送只赠一次；超过还剩的、已赠完的、旧版本的都拒绝，也不留下半截 */
+    @Test void aRepeatedOrOversizedGiftChangesNothing() {
+        gifting(g -> {
+            var req = new GiftReq("C1", 0L, List.of(new CheckGiftContracts.Item("FL1", null, BigDecimal.ONE)), "熟客", null);
+            var first = g.gifts().gift("E", "A", "STAFF", req, null, "same");
+            assertThat(g.gifts().gift("E", "A", "STAFF", req, null, "same").operationNo()).isEqualTo(first.operationNo());
+            assertThat(g.count("fnb_line_gift")).isEqualTo(1);
+
+            assertThat(code(() -> g.gifts().gift("E", "A", "STAFF", req, null, "stale"))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> g.give("k2", "FL1", "2"))).isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            assertThat(code(() -> g.give("k3", "FL1", "0.5"))).isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            g.give("k4", "FL1", null);
+            assertThat(code(() -> g.give("k5", "FL1", null))).isEqualTo(ErrorCode.FOOD_LINE_GIFTED);
+            assertThat(g.count("fnb_line_gift")).isEqualTo(2);
+            assertThat(g.count("fnb_operation_receipt WHERE object_type='COMMAND'")).isEqualTo(2);
+            assertThat(g.version()).isEqualTo(2);
+            assertThat(g.due()).isEqualTo(2500);
+        });
+    }
+
+    /** 没有改价权限的要授权单：无效的拒绝、什么都不改；有效的记下是哪位店长 */
+    @Test void aClerkNeedsTheManagersGrantForAGift() {
+        gifting(g -> {
+            var item = List.of(new CheckGiftContracts.Item("FL2", null, null));
+            assertThat(code(() -> g.gifts().gift("E", "A", "CLERK", new GiftReq("C1", 0L, item, "熟客", "BAD"), "N1", "k")))
+                    .isEqualTo(ErrorCode.MANAGER_GRANT_INVALID);
+            assertThat(g.count("fnb_line_gift")).isZero();
+
+            var req = new GiftReq("C1", 0L, item, "熟客", "G1");
+            var made = g.gifts().gift("E", "A", "CLERK", req, "N1", "k1");
+            assertThat(made.gifts().getFirst().approverNo()).isEqualTo("BOSS");
+            g.gifts().gift("E", "A", "CLERK", req, "N1", "k1");
+            verify(g.grants(), times(1)).consume("E", "A", "G1", "biz:order:reprice", "N1", FoodCommandFingerprint.hash(
+                    "check-gift-grant:v1", "E", "A", "k1"));
+            assertThat(code(() -> g.gifts().gift("E", "A", "CLERK", new GiftReq("C1", 1L,
+                    List.of(new CheckGiftContracts.Item("FL3", null, null)), "熟客", "G1"), "N1", "k2")))
+                    .as("同一张授权单不能赠第二次").isEqualTo(ErrorCode.MANAGER_GRANT_INVALID);
+        });
+    }
+
+    /** 撤销后照原价收；撤过的不能再撤 */
+    @Test void aRevokedGiftIsChargedAgain() {
+        gifting(g -> {
+            var gift = g.give("g1", "FL1", "1").gifts().getFirst().giftNo();
+            var undone = g.gifts().revoke("E", "A", "BOSS", new RevokeReq("C1", 1L, List.of(gift), "点错了", null), null, "r1");
+            assertThat(undone.gifts().getFirst().status()).isEqualTo("REVOKED");
+            assertThat(undone.gifts().getFirst().revokedBy()).isEqualTo("BOSS");
+            assertThat(g.due()).isEqualTo(4500);
+            assertThat(code(() -> g.gifts().revoke("E", "A", "BOSS", new RevokeReq("C1", 2L, List.of(gift), "点错了", null),
+                    null, "r2"))).isEqualTo(ErrorCode.CONFLICT);
+            // 撤了可以再赠
+            g.give("g2", "FL1", null);
+            assertThat(g.due()).isEqualTo(2500);
+            assertThat(g.trail()).containsExactly(CheckGiftServiceImpl.GIFT, CheckGiftServiceImpl.REVOKE,
+                    CheckGiftServiceImpl.GIFT);
+            assertThat(g.gifts().list("E", "A", "STAFF", new CheckGiftContracts.ListReq("C1", null, null, null, null))
+                    .total()).isEqualTo(3);
+        });
+    }
+
+    /** 折扣只减没赠的菜 */
+    @Test void aDiscountIgnoresGiftedDishes() {
+        gifting(g -> {
+            g.give("g1", "FL1", null);
+            var quote = g.c().service().quote("E", "A", "STAFF", "C1", rate(9000));
+            assertThat(quote.dueMinor()).isEqualTo(2250);
+        });
+    }
+
+    /** 整桌都赠：不建门店订单，直接结清关帐；重送认同一张 */
+    @Test void aFullyGiftedTableClosesWithoutAStoreOrder() {
+        gifting(g -> {
+            var c = g.c();
+            g.give("g1", "FL1", null);
+            g.give("g2", "FL2", null);
+            g.give("g3", "FL3", null);
+            assertThat(g.due()).isZero();
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
+            assertThat(view.status()).isEqualTo("SETTLED");
+            assertThat(view.dueMinor()).isZero();
+            verify(c.storeOrders(), never()).create(any());
+            assertThat(checkStatus(c)).isEqualTo("CLOSED");
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1").settlementNo()).isEqualTo(view.settlementNo());
+            assertThat(g.count("fnb_settlement")).isEqualTo(1);
+        });
+    }
+
+    /** 有份没定案的退菜，那份先不能赠 */
+    @Test void aDishBeingReturnedCannotBeGifted() {
+        gifting(g -> {
+            g.c().f().sql().update("INSERT INTO fnb_return(entity_no,store_no,return_no,batch_no,status) "
+                    + "VALUES('E','A','R1','B1','APPROVAL_PENDING')");
+            g.c().f().sql().update("INSERT INTO fnb_return_item(entity_no,return_no,food_line_no,qty) VALUES('E','R1','FL1',1)");
+            assertThat(code(() -> g.give("g1", "FL1", "1"))).isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            assertThat(g.count("fnb_line_gift")).isZero();
+            assertThat(g.count("fnb_order_line_portion")).isZero();
+        });
+    }
+
+    // ------------------------------------------------------------------ 合并
+
+    /** 合并后只收一次，等于两桌之和；旧帐单转已并桌，人数相加，桌、会话、购物车都收掉；重送不再并一次 */
+    @Test void twoTablesBecomeOneBill() {
+        gifting(g -> {
+            var c = g.c();
+            g.twoTables();
+            g.trail().clear();
+            var req = new CheckRegroupContracts.MergeReq(g.at("C2"), g.at("C1"), "拼桌");
+            var made = g.regroup().merge("E", "A", "STAFF", req, "merge");
+            assertThat(made.partySize()).isEqualTo(5);
+            assertThat(made.targetVersion()).isEqualTo(g.at("C1").version());
+            assertThat(g.due()).isEqualTo(3500);
+            assertThat(c.f().sql().queryForMap("SELECT status,service_state,party_size FROM fnb_check WHERE check_no='C2'"))
+                    .containsEntry("STATUS", "MERGED").containsEntry("SERVICE_STATE", "RELEASED");
+            assertThat(c.f().sql().queryForObject("SELECT party_size FROM fnb_check WHERE check_no='C1'", Integer.class))
+                    .isEqualTo(5);
+            assertThat(g.trail()).containsExactly(CheckRegroupServiceImpl.MERGE, CheckRegroupServiceImpl.MERGE);
+            assertThat(c.f().sql().queryForList("SELECT object_no FROM fnb_operation_receipt WHERE action='CHECK_MERGE'"
+                    + " AND operator_no='STAFF' ORDER BY object_no", String.class)).containsExactly("C1", "C2");
+
+            assertThat(g.regroup().merge("E", "A", "STAFF", req, "merge")).isEqualTo(made);
+            assertThat(g.due()).isEqualTo(3500);
+            assertThat(g.at("C1").version()).isEqualTo(made.targetVersion());
+            verify(g.parties().tables().get(), times(2)).release("E", "A", "C2", "STAFF");
+            verify(g.parties().sessions().get(), times(2)).revokeCheckSessions("E", "A", "C2", "STAFF");
+            verify(g.parties().carts().get(), times(2)).closeCheckCarts("E", "A", "C2", "STAFF");
+            verify(g.parties().tables().get(), never()).release("E", "A", "C1", "STAFF");
+
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "pay").dueMinor()).isEqualTo(3500);
+            assertThat(g.count("fnb_settlement")).isEqualTo(1);
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C2", "pay2"))).isNotNull();
+        });
+    }
+
+    /** 换个方向并也一样：赠送的份、拆过的菜都跟着走 */
+    @Test void mergingTheOtherWayGivesTheSameBill() {
+        gifting(g -> {
+            g.twoTables();
+            g.regroup().merge("E", "A", "STAFF", new CheckRegroupContracts.MergeReq(g.at("C1"), g.at("C2"), "拼桌"), "m");
+            var quote = g.c().service().quote("E", "A", "STAFF", "C2", null);
+            assertThat(quote.dueMinor()).isEqualTo(3500);
+            assertThat(quote.giftMinor()).isEqualTo(1000);
+        });
+    }
+
+    /** 正在结帐、有单没受理完、退菜没定案、版本旧了的都不能并，什么也不改 */
+    @Test void tablesInTheMiddleOfSomethingCannotBeMerged() {
+        gifting(g -> {
+            var c = g.c();
+            var db = c.f().sql();
+            g.twoTables();
+            var before = db.queryForList("SELECT check_no,status,party_size,version FROM fnb_check ORDER BY check_no");
+            var req = new CheckRegroupContracts.MergeReq(g.at("C2"), g.at("C1"), "拼桌");
+
+            assertThat(code(() -> g.regroup().merge("E", "A", "STAFF", new CheckRegroupContracts.MergeReq(
+                    new CheckVersion("C2", 0), g.at("C1"), "拼桌"), "old"))).isEqualTo(ErrorCode.CONFLICT);
+
+            db.update("INSERT INTO fnb_return(entity_no,store_no,return_no,batch_no,status) "
+                    + "VALUES('E','A','R1','B2','APPROVAL_PENDING')");
+            db.update("INSERT INTO fnb_return_item(entity_no,return_no,food_line_no,qty) VALUES('E','R1','FL3',1)");
+            assertThat(code(() -> g.regroup().merge("E", "A", "STAFF", req, "k1"))).isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            db.update("DELETE FROM fnb_return");
+
+            db.update("UPDATE fnb_order_batch SET status='PREPARED' WHERE batch_no='B1'");
+            assertThat(code(() -> g.regroup().merge("E", "A", "STAFF", req, "k2")))
+                    .isEqualTo(ErrorCode.FOOD_CHECK_NOT_MERGEABLE);
+            db.update("UPDATE fnb_order_batch SET status='ACCEPTED' WHERE batch_no='B1'");
+
+            db.update("UPDATE fnb_order_batch SET check_no='C2' WHERE batch_no='B3'");
+            assertThat(code(() -> g.regroup().merge("E", "A", "STAFF", req, "k2b"))).as("收过钱")
+                    .isEqualTo(ErrorCode.FOOD_CHECK_NOT_MERGEABLE);
+            db.update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no='B3'");
+
+            assertThat(db.queryForList("SELECT check_no,status,party_size,version FROM fnb_check ORDER BY check_no"))
+                    .isEqualTo(before);
+            c.service().checkout("E", "A", "STAFF", "C1", "pay");
+            assertThat(code(() -> g.regroup().merge("E", "A", "STAFF", new CheckRegroupContracts.MergeReq(g.at("C2"),
+                    g.at("C1"), "拼桌"), "k3"))).isEqualTo(ErrorCode.FOOD_CHECK_NOT_MERGEABLE);
+            assertThat(g.count("fnb_operation_receipt WHERE action='CHECK_MERGE'")).isZero();
+            verifyNoInteractions(g.parties().tables().get(), g.parties().sessions().get());
+        });
+    }
+
+    /** 帐单已经并好、旧桌没收拾完就断了：同一个键重送接着收拾，不会再并一次 */
+    @Test void anInterruptedMergeIsFinishedByResending() {
+        gifting(g -> {
+            g.twoTables();
+            var req = new CheckRegroupContracts.MergeReq(g.at("C2"), g.at("C1"), "拼桌");
+            doThrow(new IllegalStateException("断了")).doNothing().when(g.parties().tables().get())
+                    .release("E", "A", "C2", "STAFF");
+            assertThatThrownBy(() -> g.regroup().merge("E", "A", "STAFF", req, "k")).hasMessage("断了");
+            assertThat(g.regroup().merge("E", "A", "STAFF", req, "k").partySize()).isEqualTo(5);
+            assertThat(g.due()).isEqualTo(3500);
+            verify(g.parties().tables().get(), times(2)).release("E", "A", "C2", "STAFF");
+        });
+    }
+
+    // ------------------------------------------------------------------ 按份拆
+
+    private static CheckRegroupContracts.SplitReq split(Gifting g, String line, String portion, String qty) {
+        return new CheckRegroupContracts.SplitReq(g.at("C1"), g.at("C2"), List.of(
+                new CheckRegroupContracts.SplitItem(line, portion, new BigDecimal(qty))), "各付各的");
+    }
+
+    /** 三份 2000 拆一份：分出去的向下取，零头留原桌，两桌合计不变；各结各的，帐目查得到两桌；重送不再拆 */
+    @Test void aDishIsSharedByTwoTables() {
+        gifting(g -> {
+            var c = g.c();
+            secondCheck(c);
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no='B3'");
+            c.f().sql().update("UPDATE fnb_check SET service_state='OPEN'");
+            c.f().sql().update("UPDATE fnb_order_line SET qty=3 WHERE food_line_no='FL1'");
+            assertThat(g.due()).isEqualTo(4500);
+            var req = split(g, "FL1", null, "1");
+            var made = g.regroup().split("E", "A", "STAFF", req, "s1");
+            assertThat(made.portions()).singleElement().satisfies(p -> {
+                assertThat(p.checkNo()).isEqualTo("C2");
+                assertThat(p.qty()).isEqualByComparingTo("1");
+                assertThat(p.amountMinor()).isEqualTo(666);
+            });
+            assertThat(g.due("C1")).isEqualTo(3834);
+            assertThat(g.due("C2")).isEqualTo(666);
+            assertThat(g.at("C1").version()).isEqualTo(made.sourceVersion());
+            assertThat(g.at("C2").version()).isEqualTo(made.targetVersion());
+
+            assertThat(g.regroup().split("E", "A", "STAFF", req, "s1")).isEqualTo(made);
+            assertThat(g.due("C2")).isEqualTo(666);
+            assertThat(g.trail()).containsExactly(CheckRegroupServiceImpl.SPLIT, CheckRegroupServiceImpl.SPLIT);
+            assertThat(c.f().sql().queryForList("SELECT object_no FROM fnb_operation_receipt WHERE"
+                    + " action='CHECK_LINE_SPLIT' AND operator_no='STAFF' ORDER BY object_no", String.class))
+                    .containsExactly("C1", "C2");
+            // 拆给别桌的菜不能整道移
+            assertThat(code(() -> g.moves().moveLines("E", "A", "STAFF", new LineMoveReq(g.at("C1"), g.at("C2"),
+                    List.of("FL1"), "换座"), "m1"))).isEqualTo(ErrorCode.FOOD_LINE_SPLIT);
+            assertThat(code(() -> g.moves().currentLineOwner("E", "A", "FL1"))).isEqualTo(ErrorCode.FOOD_LINE_SPLIT);
+
+            assertThat(c.service().checkout("E", "A", "STAFF", "C2", "pay2").dueMinor()).isEqualTo(666);
+            assertThat(g.due("C1")).as("另一桌先结，这桌不变").isEqualTo(3834);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "pay1").dueMinor()).isEqualTo(3834);
+            assertThat(g.count("fnb_settlement")).isEqualTo(2);
+            c.f().sql().update("UPDATE fnb_settlement SET status='COLLECTING'");
+            assertThat(collections(c).collections("E", "A", List.of("B1")).getFirst().shares()).extracting(Share::checkNo, Share::amountMinor)
+                    .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("C1", 2334L),
+                            org.assertj.core.groups.Tuple.tuple("C2", 666L));
+        });
+    }
+
+    /** 拆过的再拆、并回来，合计始终不变；整道都拆走的菜可以跟着整道移 */
+    @Test void portionsCanBeSplitAgainAndMergedBack() {
+        gifting(g -> {
+            var c = g.c();
+            secondCheck(c);
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no='B3'");
+            c.f().sql().update("UPDATE fnb_check SET service_state='OPEN',party_size=2");
+            c.f().sql().update("UPDATE fnb_order_line SET qty=3 WHERE food_line_no='FL1'");
+            g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "s1");
+            g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "2"), "s2");
+            assertThat(g.due("C1")).isEqualTo(2500);
+            assertThat(g.due("C2")).isEqualTo(2000);
+            // 都在 C2 了：能从 C2 整道移回来
+            g.moves().moveLines("E", "A", "STAFF", new LineMoveReq(g.at("C2"), g.at("C1"), List.of("FL1"), "换座"), "m1");
+            assertThat(g.due("C1")).isEqualTo(4500);
+            g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "2"), "s3");
+            assertThat(g.due("C1") + g.due("C2")).isEqualTo(4500);
+            g.regroup().merge("E", "A", "STAFF", new CheckRegroupContracts.MergeReq(g.at("C2"), g.at("C1"), "拼桌"), "m");
+            assertThat(g.due("C1")).isEqualTo(4500);
+        });
+    }
+
+    /** 赠送的份、超过剩余、不是整数、称重的、退菜没定案、版本旧了、在结帐的都拆不了，什么也不改 */
+    @Test void portionsThatCannotBeSplitAreLeftAlone() {
+        gifting(g -> {
+            var c = g.c();
+            var db = c.f().sql();
+            secondCheck(c);
+            db.update("UPDATE fnb_check SET service_state='OPEN'");
+            g.give("g1", "FL2", null);
+            var portions = g.count("fnb_order_line_portion");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL2", null, "1"), "k1")))
+                    .isEqualTo(ErrorCode.FOOD_LINE_GIFTED);
+            for (String qty : List.of("3", "0.5"))
+                assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, qty), "k" + qty)))
+                        .isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            db.update("UPDATE fnb_order_line SET unit='KG' WHERE food_line_no='FL1'");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "k3")))
+                    .isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            db.update("UPDATE fnb_order_line SET unit='PIECE' WHERE food_line_no='FL1'");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "NONE", null, "1"), "k4")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            var stale = new CheckRegroupContracts.SplitReq(new CheckVersion("C1", 0), g.at("C2"),
+                    split(g, "FL1", null, "1").items(), "各付各的");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", stale, "k5"))).isEqualTo(ErrorCode.CONFLICT);
+            db.update("INSERT INTO fnb_return(entity_no,store_no,return_no,batch_no,status) "
+                    + "VALUES('E','A','R1','B1','APPROVAL_PENDING')");
+            db.update("INSERT INTO fnb_return_item(entity_no,return_no,food_line_no,qty) VALUES('E','R1','FL1',1)");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "k6")))
+                    .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            db.update("DELETE FROM fnb_return");
+            for (String settling : List.of("C2", "C1")) {
+                db.update("UPDATE fnb_check SET status=CASE WHEN check_no=? THEN 'SETTLING' ELSE 'OPEN' END", settling);
+                assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "k7" + settling)))
+                        .as(settling).isEqualTo(ErrorCode.CONFLICT);
+            }
+            assertThat(g.count("fnb_order_line_portion")).isEqualTo(portions);
+            assertThat(g.count("fnb_operation_receipt WHERE action='CHECK_LINE_SPLIT'")).isZero();
+        });
+    }
+
+    /** 赠过的菜移到别桌，赠送跟着走：两桌都不收这份，合计不变 */
+    @Test void aGiftFollowsItsDishToAnotherTable() {
+        gifting(g -> {
+            var c = g.c();
+            secondCheck(c);
+            c.f().sql().update("UPDATE fnb_check SET service_state='OPEN'");
+            g.give("g1", "FL1", "1");
+            g.moves().moveLines("E", "A", "STAFF", new LineMoveReq(new CheckVersion("C1", 1), new CheckVersion("C2", 0),
+                    List.of("FL1"), "换座"), "m1");
+            assertThat(g.count("fnb_order_line_portion WHERE status='ACTIVE' AND check_no='C2'")).isEqualTo(2);
+            assertThat(g.due()).isEqualTo(2500);
+            var there = c.service().quote("E", "A", "STAFF", "C2", null);
+            assertThat(there.dueMinor()).isEqualTo(1000);
+            assertThat(there.giftMinor()).isEqualTo(1000);
+            // 整批移走也一样
+            g.moves().moveBatches("E", "A", "STAFF", new MoveReq(new CheckVersion("C1", 2), new CheckVersion("C2", 1),
+                    List.of("B2"), "换座"), "m2");
+            assertThat(g.due()).isEqualTo(1000);
+            assertThat(c.service().quote("E", "A", "STAFF", "C2", null).dueMinor()).isEqualTo(2500);
         });
     }
 }

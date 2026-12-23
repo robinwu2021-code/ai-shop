@@ -85,6 +85,7 @@ public class FoodOperationsConfiguration {
             ObjectProvider<DiningPostpayCheckout> postpay,ObjectProvider<IndustryStoreOrderPort> storeOrders,
             ObjectProvider<IndustryOrderPort> coreOrders,ObjectProvider<StoreCardQueryPort> stores,
             RequestIdempotencyPort idem,ObjectMapper json,FoodReturnAmendmentMapper amendments,
+            FoodMappers.LineGiftMapper gifts,ai.neargo.shop.food.service.support.LinePortions portions,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,Environment environment) {
         if (!FoodFeatures.of(environment).businessClose()) return FoodFeatures.disabled(BusinessCloseService.class);
         var facts=new BusinessDayFacts(days,runs,exceptions,batches,lines,bindings,checks,receipts,occupancies,tables,
@@ -93,7 +94,7 @@ public class FoodOperationsConfiguration {
                 new UnbilledBatchReceivable(lines,components,returns,returnItems,json),
                 new IndustryBatchCollectionPortImpl(batches,lines,checks,receipts,settlements,settlementItems,json),
                 postpay.getObject(),storeOrders::getIfUnique,coreOrders::getIfUnique,json)
-                .withRefunds(new ReturnRefundRecords(amendments,json));
+                .withRefunds(new ReturnRefundRecords(amendments,json)).withGifts(gifts,portions);
         return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,facts,operations.getObject(),
                 numbers -> stores.getObject().cards(numbers),
                 ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem),json,manager);

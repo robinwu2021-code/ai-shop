@@ -21,6 +21,7 @@ import ai.neargo.shop.food.service.impl.BusinessReturnApprovalServiceImpl;
 import ai.neargo.shop.food.service.DiningOrderAuthorityService;
 import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.support.KitchenStops;
+import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.support.PaidBatchRefunds;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import java.time.Clock;
@@ -82,9 +83,10 @@ public class FoodBusinessAmendmentConfiguration {
     @Bean
     PaidBatchRefunds paidBatchRefunds(OrderLineMapper lines, CoreOrderBindingMapper bindings,
             CoreLineAllocationMapper allocations, SettlementMapper settlements, SettlementItemMapper settlementItems,
-            ReturnMapper returns, ObjectProvider<IndustryOrderRefundPort> refunds, ObjectMapper json) {
+            ReturnMapper returns, ObjectProvider<IndustryOrderRefundPort> refunds, ObjectMapper json,
+            LinePortions portions) {
         return new PaidBatchRefunds(lines, bindings, allocations, settlements, settlementItems, returns,
-                refunds::getObject, json);
+                refunds::getObject, json).withPortions(portions);
     }
 
     @Bean

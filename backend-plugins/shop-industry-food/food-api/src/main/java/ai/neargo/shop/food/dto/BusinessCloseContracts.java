@@ -73,6 +73,9 @@ public final class BusinessCloseContracts {
             long lateCollectedMinor,
             long lateRefundedMinor) {}
 
+    /** 这天赠掉的菜，不在实收里。{@code count} 是几笔，{@code amountMinor} 是免掉多少；赠过又退掉的不算 */
+    public record Gifts(long count, long amountMinor) {}
+
     public record ReportVO(
             LocalDate businessDate,
             String currency,
@@ -104,6 +107,8 @@ public final class BusinessCloseContracts {
             List<Issue> lateRefunded,
             /** 这天出现过的币种；都签完才算关闭 */
             List<String> currencies,
+            /** 没赠过不带 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) Gifts gifts,
             /** 现在关到哪了；只有查报表时带，签核快照里没有 */
             @JsonInclude(JsonInclude.Include.NON_NULL) Closing closing) {
         public ReportVO {
@@ -116,7 +121,7 @@ public final class BusinessCloseContracts {
                     originalOrderServiceQuantitiesByActionUnit, returnAndServiceScope, settlementAttemptCount,
                     requestedDueMinor, returnCount, salesCompleteness, settlementCompleteness, refundCompleteness,
                     issues, sourceHash, originalOrderReceivables, effectiveReceivableMinor,
-                    receivableAdjustmentMinor, money, uncollected, lateCollected, lateRefunded, currencies, value);
+                    receivableAdjustmentMinor, money, uncollected, lateCollected, lateRefunded, currencies, gifts, value);
         }
     }
 

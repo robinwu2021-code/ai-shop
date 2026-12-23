@@ -34473,6 +34473,12 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.check_not_mergeable",
+          "zh-CN": "有一桌正在结帐或已经收过钱，不能合并。请先结完或取消结帐。",
+          "en": "One of the tables is checking out or has been paid, so the bills cannot be merged. Finish or cancel that checkout first.",
+          "ar": "إحدى الطاولات قيد الدفع أو دُفعت بالفعل، لذا لا يمكن دمج الفاتورتين. أكمل الدفع أو ألغه أولًا."
+        },
+        {
           "key": "err.food.day_changed",
           "zh-CN": "预览之后又有变动，请重新预览再签。",
           "en": "Something changed after the preview. Preview again, then sign.",
@@ -34527,6 +34533,18 @@
           "ar": "لا يوجد سجل مخزون للصنف {0}. لم يُرسل الطلب. أنشئ السجل في المخزون ثم أرسل مجددًا."
         },
         {
+          "key": "err.food.line_gifted",
+          "zh-CN": "这道菜已经赠送了，请刷新后再看。",
+          "en": "This dish is already complimentary. Refresh and check again.",
+          "ar": "هذا الطبق مُقدَّم مجانًا بالفعل. حدّث الصفحة وتحقّق مجددًا."
+        },
+        {
+          "key": "err.food.line_split",
+          "zh-CN": "这道菜分在几桌，请按份操作，或到收过钱的那张帐单上处理。",
+          "en": "This dish is split between tables. Work with one portion, or go to the bill that was paid.",
+          "ar": "هذا الطبق مقسّم بين عدة طاولات. تعامل مع حصة واحدة، أو انتقل إلى الفاتورة المدفوعة."
+        },
+        {
           "key": "err.food.order_not_placed",
           "zh-CN": "这一单没有送成，点的菜已退回购物车。请核对菜品和价格后再送。",
           "en": "The order was not sent and the dishes are back in the cart. Check the dishes and prices, then send again.",
@@ -34537,6 +34555,12 @@
           "zh-CN": "还没收款，先收款再交餐。",
           "en": "Not paid yet. Take payment before handing over the food.",
           "ar": "لم يُدفع بعد. حصّل المبلغ قبل تسليم الطعام."
+        },
+        {
+          "key": "err.food.portion_qty_invalid",
+          "zh-CN": "份数不对：不能超过还剩的份数，按重量卖的菜只能整道处理。",
+          "en": "The quantity is not valid. It cannot exceed what is left, and dishes sold by weight can only be handled whole.",
+          "ar": "الكمية غير صحيحة. لا يمكن أن تتجاوز المتبقي، والأطباق المباعة بالوزن تُعالَج كاملةً فقط."
         },
         {
           "key": "err.food.quote_expired",
@@ -49692,6 +49716,10 @@
           "FOOD_ORDER_NOT_PLACED",
           "FOOD_QUOTE_EXPIRED",
           "FOOD_PICKUP_UNPAID",
+          "FOOD_LINE_GIFTED",
+          "FOOD_LINE_SPLIT",
+          "FOOD_PORTION_QTY_INVALID",
+          "FOOD_CHECK_NOT_MERGEABLE",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
           "SHIFT_ALREADY_OPEN",
