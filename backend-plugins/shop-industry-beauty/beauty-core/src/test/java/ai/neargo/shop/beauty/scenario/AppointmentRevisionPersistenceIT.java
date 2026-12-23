@@ -28,7 +28,8 @@ class AppointmentRevisionPersistenceIT extends BeautyExecutionFixture {
     private void draft(String preview, long basedOn) {
         seed("bty_appointment_revision", "preview_no", preview, "store_no", "S", "status", "DRAFT",
                 "based_on_revision", basedOn, "frozen_plan", "{}", "plan_hash", H,
-                "expires_at", T0.plusMinutes(5), "actor_no", "ACTOR", "actor_realm", "MERCHANT");
+                "start_at", T0, "end_at", T0.plusHours(1), "expires_at", T0.plusMinutes(5),
+                "actor_no", "ACTOR", "actor_realm", "MERCHANT");
     }
 
     /** 认领：调用者核对过的预约单版本 0，现在是 T0。 */
@@ -87,7 +88,8 @@ class AppointmentRevisionPersistenceIT extends BeautyExecutionFixture {
     @Test
     void confirmationSupersedesTheOlderVersion() {
         seed("bty_appointment_revision", "appointment_no", "A", "arrangement_revision", 1L, "store_no", "S",
-                "status", "CONFIRMED", "action", "CREATE", "based_on_revision", 0L, "change_no", "CH0");
+                "status", "CONFIRMED", "action", "CREATE", "based_on_revision", 0L, "change_no", "CH0",
+                "start_at", T0, "end_at", T0.plusHours(1));
         runner().run(context -> {
             assertThat(claim(context, "P1", 2L, "CHANGE", "CH1", "K".repeat(64))).isEqualTo(1);
             assertThat(settle(context, "CH1", "CONFIRMED", null)).isEqualTo(1);

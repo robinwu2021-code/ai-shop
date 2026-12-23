@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14">
+  <title>散客登记换表的步骤</title>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
+  <rect width="960" height="330" fill="#ffffff"/>
+  <rect x="482" y="50" width="456" height="116" rx="10" fill="#fff7ed" stroke="#fdba74" stroke-dasharray="5 4"/>
+  <g fill="#0f172a" font-size="16" font-weight="600"><text x="30" y="32">换表步骤</text></g>
+  <text x="710" y="42" text-anchor="middle" fill="#9a3412" font-size="13">停机窗口</text>
+  <g stroke="#475569" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <path d="M160 110H188"/><path d="M310 110H338"/><path d="M460 110H498"/><path d="M620 110H648"/><path d="M770 110H798"/>
+    <path d="M860 140V218"/><path d="M800 250H652"/><path d="M500 250H352"/>
+  </g>
+  <g stroke="#94a3b8" fill="#f8fafc">
+    <rect x="40" y="80" width="120" height="60" rx="8"/>
+    <rect x="190" y="80" width="120" height="60" rx="8" fill="#dcfce7"/>
+    <rect x="340" y="80" width="120" height="60" rx="8" fill="#dcfce7"/>
+    <rect x="500" y="80" width="120" height="60" rx="8" fill="#fef3c7"/>
+    <rect x="650" y="80" width="120" height="60" rx="8" fill="#fef3c7"/>
+    <rect x="800" y="80" width="120" height="60" rx="8" fill="#dbeafe"/>
+    <rect x="800" y="220" width="120" height="60" rx="8"/>
+    <rect x="500" y="220" width="150" height="60" rx="8"/>
+    <rect x="200" y="220" width="150" height="60" rx="8" fill="#fee2e2"/>
+  </g>
+  <g text-anchor="middle" fill="#0f172a">
+    <text x="100" y="106">0 预检</text><text x="100" y="126" font-size="12" fill="#475569">备份旧表</text>
+    <text x="250" y="106">1 建新表</text><text x="250" y="126" font-size="12" fill="#475569">旧包不受影响</text>
+    <text x="400" y="106">2 先搬一遍</text><text x="400" y="126" font-size="12" fill="#475569">可重复执行</text>
+    <text x="560" y="106">3 停旧包</text><text x="560" y="126" font-size="12" fill="#475569">旧表不再写</text>
+    <text x="710" y="106">4 补搬核对</text><text x="710" y="126" font-size="12" fill="#475569">差异必须为 0</text>
+    <text x="860" y="106">5 起新包</text><text x="860" y="126" font-size="12" fill="#475569">读写新表</text>
+    <text x="860" y="246">6 观察</text><text x="860" y="266" font-size="12" fill="#475569">旧表没有新写入</text>
+    <text x="575" y="246">7 旧表改名</text><text x="575" y="266" font-size="12" fill="#475569">改回即可恢复</text>
+    <text x="275" y="246">8 删旧表</text><text x="275" y="266" font-size="12" fill="#475569">之后只能从备份恢复</text>
+  </g>
+  <g fill="#475569" font-size="12">
+    <text x="30" y="312">1–4：直接起旧包即可退回。5–7：先把新增的登记和认领补回旧表，再起旧包。</text>
+  </g>
+</svg>

@@ -77,7 +77,7 @@ class BeautyStoreOrderEventConsumerTest {
                         .orElse(null);
                 if (row == null || !row.getTradeState().equals(args[2])) yield 0;
                 row.setTradeState((String) args[3]);
-                if (args[5] != null) row.setTradePaidMinor((Long) args[5]);
+                if (args[5] != null) row.setTradePaidAmount((Long) args[5]);
                 writes.incrementAndGet();
                 yield 1;
             }
@@ -98,7 +98,7 @@ class BeautyStoreOrderEventConsumerTest {
         row.setAction(Action.STORE_SALE);
         row.setStoreOrderNo(storeOrderNo);
         row.setTradeState(state);
-        row.setTradePaidMinor(0L);
+        row.setTradePaidAmount(0L);
         rows.put(storeOrderNo, row);
         return row;
     }
@@ -154,7 +154,7 @@ class BeautyStoreOrderEventConsumerTest {
         row.setAppointmentNo("BTAP1");
         consumer.consume(paid("BEAUTY", "SO9"));
         assertThat(row.getTradeState()).isEqualTo(TradeState.PAID);
-        assertThat(row.getTradePaidMinor()).isEqualTo(2000);
+        assertThat(row.getTradePaidAmount()).isEqualTo(2000);
         verifyNoInteractions(tasks, bindings, orders, retail);
     }
 
@@ -163,7 +163,7 @@ class BeautyStoreOrderEventConsumerTest {
         var row = row("SO1", TradeState.AWAITING_PAYMENT);
         consumer.consume(paid("BEAUTY", "SO1"));
         assertThat(row.getTradeState()).isEqualTo(TradeState.PAID);
-        assertThat(row.getTradePaidMinor()).isEqualTo(2000);
+        assertThat(row.getTradePaidAmount()).isEqualTo(2000);
         // 已付只记进度：不碰任务、绑定，也不回查零售（载荷自带金额）
         verifyNoInteractions(tasks, bindings, orders, retail);
     }

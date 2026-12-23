@@ -1040,3 +1040,14 @@ Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14
 启动日志里两处要知道的：`shop.ship.track-key` 没配，看件令牌停用；`CounterCampaignFence` 核对不过，这项能力关闭，但主代码里没有调用方，不影响结账，旧包有没有这条没查到。
 
 **没有验证**：登录后的流程一条都没走过，要在真机上走（任务清单 1.9）。
+
+## .81 换 `7e271b7e8-submitfix`（2026-12-23，**已换**）
+
+只为修「每次美业送审都读 `ord_store_pricing_config`，主库 `n_base` 没有这张表」。
+
+- **包**：`7e271b7e8` 加一处修复（分支 `claude/beauty81-submit-hotfix` 的 `af15cd2f0b`，内容同 v2 线上的 `09388ba4ac`）。sha256 `9305b23d58f7ef47a38bd843d3ce30a42013a6bd4a84e79f3a19837f5cd703d5`。与现包逐类比对，只有 `AbsentTables.class` 不同。不含试算、改价等其他改动。
+- **库**：没有脚本。
+- **执行**（用户批准「先换这一处」）：`swap.sh 7e271b7e8-submitfix 9305b23d… 7e271b7e8-beauty`，11:55:52–11:56:51 UTC 重启，中断约一分钟，没有触发自动退回。
+- **冒烟**：health UP；零售与美业公开读 200；`/biz/**`、`/ops/**` 未登录 401；日志没有缺表缺列。
+- **没有验证**：登录后真的送审一笔。第一次送审时日志应出现 `[absent-table] 库 n_base 没有表 ord_store_pricing_config`，这是正常提示，说明修复起了作用。
+- **退回**：把 .81 `~/backup/ai-shop-v2-beauty-before-7e271b7e8-submitfix-20261223T115551Z` 里的 `run.sh`、`release-ref` 拷回 `/data0/app/ai-shop-v2-beauty`，再 `run.sh restart`。库不用动。

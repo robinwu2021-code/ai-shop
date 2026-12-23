@@ -4031,8 +4031,7 @@ public class OrderServiceImpl implements OrderService {
                                             .eq(OrdOrder::getPayGroupNo, orderNo));
                     customerAccess.requireReadable(parent, scope);
                     var children = subOrders(parent.getPayGroupNo());
-                    if (children.isEmpty()
-                            || "GUEST".equals(parent.getCustomerKind()) && children.size() != 1) {
+                    if (children.isEmpty()) {
                         throw BizException.of(ErrorCode.NOT_FOUND);
                     }
                     for (var child : children) {

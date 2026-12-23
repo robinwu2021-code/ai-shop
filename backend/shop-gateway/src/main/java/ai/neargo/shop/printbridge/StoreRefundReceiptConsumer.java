@@ -2,14 +2,14 @@ package ai.neargo.shop.printbridge;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxConsumer;
-import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderRefunded;
 import ai.neargo.shop.trade.order.printing.BusinessPrintFactService;
+import java.time.Instant;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
-
-import java.time.ZoneId;
 
 /**
  * 门店订单退款落帐后冻结退款小票事实（TDD-零售小票并入打印任务 §2.3）。
@@ -18,14 +18,17 @@ import java.time.ZoneId;
  * 同一个退款单号重放只得到同一条事实，打印中心再按事实号去重。
  */
 @Component
-public class StoreRefundReceiptConsumer implements OutboxConsumer {
+public class StoreRefundReceiptConsumer implements OutboxConsumer.TimedPayloadConsumer {
     private static final String EVENT_TYPE = "STORE_ORDER_REFUNDED";
     private final BusinessPrintFactService facts;
     private final ObjectMapper json;
+    private final TransactionTemplate tx;
 
-    public StoreRefundReceiptConsumer(BusinessPrintFactService facts, ObjectMapper json) {
+    public StoreRefundReceiptConsumer(BusinessPrintFactService facts, ObjectMapper json,
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.facts = facts;
         this.json = json;
+        this.tx = new TransactionTemplate(manager);
     }
 
     @Override public String handlerId() { return "store-refund-receipt"; }
@@ -34,11 +37,10 @@ public class StoreRefundReceiptConsumer implements OutboxConsumer {
 
     /** 事实写交易库 biz_print_fact（MANDATORY），所以开交易事务。 */
     @Override
-    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
-    public void consume(SysOutbox row) {
-        var event = json.readValue(row.getPayload(), StoreOrderRefunded.class);
-        if (!event.aggregateId().equals(row.getAggregateId()) || !event.aggregateType().equals(row.getAggregateType()))
+    public void consumePayload(String storeOrderNo, String payload, Instant recordedAt) {
+        var event = json.readValue(payload, StoreOrderRefunded.class);
+        if (!event.aggregateId().equals(storeOrderNo))
             throw new IllegalArgumentException("Refund receipt event identity mismatch");
-        facts.recordStoreRefund(event, row.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant());
+        tx.executeWithoutResult(status -> facts.recordStoreRefund(event, recordedAt));
     }
 }

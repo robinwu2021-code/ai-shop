@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
@@ -64,7 +65,8 @@ class PosSaleCanonicalMysqlTest {
         order.setPayAmount(280L);
         String version = "0123456789abcdef".repeat(4);
         PosSaleQuote.record(facts, order, "M1", 1, List.of(item(1, 2, 125, 230), item(2, 1, 50, 50)),
-                List.of(new PosSaleQuote.Share(0, 0, "AP1", "ACT1", version, 250, 20)), new long[]{20, 0}, 0, null, 1);
+                List.of(new OrderBenefitPort.Occupied(OrderBenefitPort.Kind.ORDER_ACTIVITY, "ACT1", "AP1", version,
+                        List.of(250L, 0L), List.of(20L, 0L))), null, 1);
 
         assertThat(facts.canonicalFacts("MAIN", "S01", "S01")).isEqualTo(new PosActivitySaleMapper.Facts(1, "M1"));
         assertThat(db.queryForObject("""

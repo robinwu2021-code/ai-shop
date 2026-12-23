@@ -44,6 +44,11 @@ public class AbsentTables implements InnerInterceptor {
             entry("ord_points_refund_binding", List.of("after_sale_no", "sub_order_no", "phase", "source_version",
                     "command_json", "preparation_json", "cash_payment_no", "version", "created_at", "updated_at",
                     "outcome_json")),
+            // 门店计价配置：设计里已并进 ord_pricing_definition，没有门店启用。美业每次送审都查它，读空 = 没启用试算
+            entry("ord_store_pricing_config", List.of("config_no", "entity_no", "store_no", "industry_code",
+                    "template_no", "status", "active_revision_no", "draft_template_revision_no", "draft_override",
+                    "draft_schema_version", "draft_version", "id", "tenant_no", "created_at", "created_by",
+                    "updated_at", "updated_by", "version", "deleted")),
             // 微信发货上传、叫快递取件：设计里已并进运单，功能没启用
             entry("trd_shipping_upload", List.of("order_no", "out_trade_no", "logistics_type", "source_snapshot",
                     "status",

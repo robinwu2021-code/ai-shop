@@ -32,6 +32,7 @@ import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentLifecycleService;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.service.OrderService;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -72,6 +73,7 @@ class OnlineOrderDeskTest {
         service.setPaymentLifecycle(lifecycle);
         service.setPaymentResolutions(mock(PaymentResolutionService.class));
         service.setLineDelivery(mock(OrderLineDelivery.class));
+        service.setPaymentExceptions(mock(PaymentExceptionNotices.class));
         when(subs.selectOne(any())).thenReturn(second);
         when(subs.selectList(any())).thenReturn(List.of(second, first));
         when(payments.selectOne(any())).thenReturn(payment);
@@ -144,6 +146,25 @@ class OnlineOrderDeskTest {
         });
         assertThat(full.remark()).isEqualTo("少冰");
         assertThat(full.storeRemark()).isEqualTo("老客人");
+    }
+
+    @Test
+    @DisplayName("详情：带出这笔付款共几张子单、整笔应付；各行付款仍是这张子单的")
+    void fullShowsHowManyOrdersThePaymentCovers() {
+        payment.setOfflineConfirmedAt(1L);
+
+        var full = service.full("E1", "S1", "SO2");
+
+        assertThat(full.payGroup().orderCount()).isEqualTo(2);
+        assertThat(full.payGroup().amountMinor()).isEqualTo(3000L);
+        assertThat(full.payments()).singleElement().satisfies(p -> assertThat(p.amountMinor()).isEqualTo(1000L));
+    }
+
+    @Test
+    @DisplayName("详情：没有合并支付单的柜台单不带这一块")
+    void anOrderWithoutAPayGroupHasNone() {
+        second.setPayGroupNo(null);
+        assertThat(service.full("E1", "S1", "SO2").payGroup()).isNull();
     }
 
     @Test

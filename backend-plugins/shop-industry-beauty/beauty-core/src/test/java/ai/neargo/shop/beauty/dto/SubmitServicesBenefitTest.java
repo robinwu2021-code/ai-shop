@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.beauty.dto.SubmitServicesReq.BenefitChoice;
+import ai.neargo.shop.beauty.dto.SubmitServicesReq.Reprice;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq.SourceSelection;
 import ai.neargo.shop.common.BizException;
 import java.util.List;
@@ -24,7 +25,7 @@ class SubmitServicesBenefitTest {
     void absentChoiceLeavesTheRequestJsonUntouched() {
         String json = JsonMapper.builder().build().writeValueAsString(
                 new SourceSelection(SourceSelection.STORE_SALE, null, null, MEMBER));
-        assertThat(json).doesNotContain("benefit");
+        assertThat(json).doesNotContain("benefit", "manual", "expectedTotalMinor", "discounted");
     }
 
     @Test
@@ -33,6 +34,16 @@ class SubmitServicesBenefitTest {
         assertThat(sale(MEMBER, new BenefitChoice(null, null, "CP-1")).benefit().couponNo()).isEqualTo("CP-1");
         assertThatThrownBy(() -> sale(GUEST, new BenefitChoice(null, null, "CP-1")))
                 .isInstanceOf(BizException.class);
+    }
+
+    @Test
+    void repriceRoundTripsAndNeedsAReason() {
+        var mapper = JsonMapper.builder().build();
+        var source = new SourceSelection(SourceSelection.STORE_SALE, null, null, GUEST, null, null,
+                new Reprice("PERCENT", null, 9000, "熟客"), 900L);
+        assertThat(mapper.readValue(mapper.writeValueAsString(source), SourceSelection.class)).isEqualTo(source);
+        assertThatThrownBy(() -> new Reprice("AMOUNT", 100L, null, "")).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> new Reprice("AMOUNT", 0L, null, "熟客")).isInstanceOf(BizException.class);
     }
 
     @Test

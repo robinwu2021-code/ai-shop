@@ -1,4 +1,4 @@
-package ai.neargo.shop.beauty.booking.service;
+package ai.neargo.shop.beauty.booking.service.impl;
 
 import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
@@ -66,7 +66,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p><b>读操作</b>（capacity/candidates/facts/windows/rosterWindows）自己开只读、可重复读的事务（已有事务时加入）。
  */
-public class BeautyBookingService implements BeautyBooking {
+public class BeautyBookingServiceImpl implements BeautyBooking {
     private static final Duration HOLD_TTL = Duration.ofSeconds(900);
     private static final Set<String> STATUS_RELEASABLE = Set.of(RsvBooking.HELD, RsvBooking.CONFIRMED);
     /** 已确认、还没整单结束：可以单独放掉或追加一个项目。 */
@@ -86,7 +86,7 @@ public class BeautyBookingService implements BeautyBooking {
             BookingMappers.SegmentMapper segments) {
     }
 
-    public BeautyBookingService(BookingTables tables, RsvPlatformJoin platform, DataSource industry,
+    public BeautyBookingServiceImpl(BookingTables tables, RsvPlatformJoin platform, DataSource industry,
             PlatformTransactionManager industryTransactions, ObjectMapper json, Clock clock) {
         this.tables = tables;
         this.platform = platform;
@@ -254,7 +254,7 @@ public class BeautyBookingService implements BeautyBooking {
             var facts = lockRoots(scope, Set.of(), resourcesOf(item), true);
             var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
             // 只拦提前：客人按时到了，被前一位拖过整段时段，也还能开工
-            if (first && frozen.demands().stream().map(BeautyBookingService::startOf).allMatch(now::isBefore)) {
+            if (first && frozen.demands().stream().map(BeautyBookingServiceImpl::startOf).allMatch(now::isBefore)) {
                 throw new Rejected(BeautyReasons.ACTUAL_OUTSIDE_BOOKING);
             }
             var plan = ResourceDemandNormalizer.normalize(item.demands(), List.copyOf(facts.values()));
@@ -500,7 +500,7 @@ public class BeautyBookingService implements BeautyBooking {
         requireScope(scope);
         text(holdNo, 32);
         return Optional.ofNullable(tables.bookings().selectHold(scope.tenantNo(), scope.entityNo(),
-                scope.storeNo(), holdNo)).map(BeautyBookingService::toHold);
+                scope.storeNo(), holdNo)).map(BeautyBookingServiceImpl::toHold);
     }
 
     @Override
@@ -749,7 +749,7 @@ public class BeautyBookingService implements BeautyBooking {
      */
     private void requireFree(Scope scope, String holdNo, FrozenPlan item, Plan plan, Map<String, Fact> facts,
             Instant now) {
-        var planned = item.demands().stream().map(BeautyBookingService::startOf).min(Instant::compareTo).orElseThrow();
+        var planned = item.demands().stream().map(BeautyBookingServiceImpl::startOf).min(Instant::compareTo).orElseThrow();
         var begin = now.isBefore(planned) ? planned : now;
         var needed = item.demands().stream().filter(d -> !startOf(d).isAfter(begin)).map(Demand::resourceNo)
                 .distinct().map(facts::get).toList();
@@ -1186,7 +1186,7 @@ public class BeautyBookingService implements BeautyBooking {
 
     private Outcome success(Scope scope, String holdNo) {
         return new Outcome(toHold(Optional.ofNullable(tables.bookings().selectHold(scope.tenantNo(),
-                scope.entityNo(), scope.storeNo(), holdNo)).orElseThrow(BeautyBookingService::unavailable)), null);
+                scope.entityNo(), scope.storeNo(), holdNo)).orElseThrow(BeautyBookingServiceImpl::unavailable)), null);
     }
 
     private static Hold toHold(RsvBooking row) {

@@ -7,6 +7,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.trade.policy.CancelReasons;
+import ai.neargo.shop.trade.policy.InterventionLabel;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.PlatformOrderService;
 import ai.neargo.shop.trade.service.ProxyLimitService;
@@ -124,7 +125,7 @@ public class OpsOrderController {
     @PostMapping("/ops/orders/{orderNo}/intervene")
     @PreAuthorize("@perm.can('" + Perms.ORDER_MODIFY + "')")
     public MerchantOrderService.OpsOrderVO intervene(@PathVariable String orderNo,
-                                                     @RequestBody InterveneReq req) {
+                                                     @Valid @RequestBody InterveneReq req) {
         var vo = orderService.intervene(orderNo, req.to(), req.remark(), SecurityUtils.currentUserNo());
         auditLogPort.record("ORDER_INTERVENE", orderNo, req.to() + "：" + req.remark());
         return vo;
@@ -229,7 +230,7 @@ public class OpsOrderController {
     }
 
     /** @param to 目标状态，用**展示状态**的词（与端上一致） */
-    public record InterveneReq(String to, String remark) {
+    public record InterveneReq(String to, @Size(max = InterventionLabel.MAX_REMARK) String remark) {
     }
 
     /** @param reason 代客取消必须写原因，否则用户来问时没人说得清 */

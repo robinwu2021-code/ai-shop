@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.product.port.SaleRestrictionBook;
 import ai.neargo.shop.product.service.SaleRestrictionService.RestrictionVO;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;

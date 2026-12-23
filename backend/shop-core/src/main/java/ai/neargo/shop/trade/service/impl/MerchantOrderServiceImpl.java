@@ -50,6 +50,7 @@ import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
+import ai.neargo.shop.trade.policy.InterventionLabel;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
@@ -289,12 +290,14 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 order.receiver() == null ? null : order.receiver().salutation());
         MerchantOrderFullVO.Source source = new MerchantOrderFullVO.Source(sub.getCaller(), sub.getTrafficSource(),
                 main == null ? null : main.getAdmissionKind(), main == null ? null : main.getPayScene());
+        MerchantOrderFullVO.PayGroup payGroup = main == null ? null
+                : new MerchantOrderFullVO.PayGroup(siblingsOf(sub).size(), nz(main.getPayAmount()));
 
         // 门店销售单一单可有多笔收款，付款明细读收款流水，不从合并支付单推
         if (StoreOrderGate.collectable(sub)) {
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
                     storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub),
-                    lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub));
+                    lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup);
         }
 
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
@@ -334,7 +337,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             }
         }
         return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                payments, operations, invoice, lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub));
+                payments, operations, invoice, lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup);
     }
 
     /** 物流页（TDD-物流模块 B2）。setter 注入：存量手工构造本类的地方不用跟着改 */
@@ -1821,7 +1824,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         statusWriter.order(sub, OrderEvent.INTERVENE, Actor.PLATFORM, operatorNo,
-                "人工干预（" + from + " → " + to + "）：" + remark.trim(),
+                InterventionLabel.of(from, to, remark),
                 OrderContext.authorizedOnly().withIntervene(toStatus, true));
         return toOpsVO(sub);
     }
