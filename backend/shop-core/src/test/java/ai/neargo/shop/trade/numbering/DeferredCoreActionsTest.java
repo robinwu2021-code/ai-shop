@@ -34,7 +34,7 @@ class DeferredCoreActionsTest {
         orderFactory.addAdvisor(new DeferredCoreActions(transactions));
         var orderProxy = (OrderServiceImpl) orderFactory.getProxy();
         var merchantTarget = mock(MerchantOrderServiceImpl.class);
-        when(merchantTarget.confirmOfflinePay(anyString(), anyString(), anyString(), anyString())).thenAnswer(call -> {
+        when(merchantTarget.confirmOfflinePay(anyString(), anyString(), anyString(), anyString(), any())).thenAnswer(call -> {
             new TransactionTemplate(transactions).execute(status -> {
                 orderProxy.markPaid("ROOT", "OFFLINE", "PROOF"); assertEquals(0, completed.get()); return null;
             });
@@ -43,7 +43,7 @@ class DeferredCoreActionsTest {
         var transaction = new DefaultPointcutAdvisor(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         var advisors = new ArrayList<>(List.of(transaction, new DeferredCoreActions(transactions))); AnnotationAwareOrderComparator.sort(advisors);
         var merchantFactory = new ProxyFactory(merchantTarget); merchantFactory.setProxyTargetClass(true); advisors.forEach(merchantFactory::addAdvisor);
-        ((MerchantOrderServiceImpl) merchantFactory.getProxy()).confirmOfflinePay("M", "S", "CHILD", "OP");
+        ((MerchantOrderServiceImpl) merchantFactory.getProxy()).confirmOfflinePay("M", "S", "CHILD", "OP", "CASH");
         assertEquals(1, completed.get());
     }
     @Test void onlyRefundAfterCommitChainsCreateAnAfterSaleDeferralBoundary() {

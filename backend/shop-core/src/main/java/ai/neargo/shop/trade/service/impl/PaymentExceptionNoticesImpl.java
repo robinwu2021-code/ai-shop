@@ -9,12 +9,17 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper.GroupOrders;
 import ai.neargo.shop.trade.mapper.TradeMappers.PaymentExceptionNoticeMapper;
 import ai.neargo.shop.trade.service.PaymentExceptionNotices;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -82,19 +87,26 @@ public class PaymentExceptionNoticesImpl implements PaymentExceptionNotices {
                 n.getClosedAt() == null ? null : millis(n.getClosedAt()))).toList();
     }
 
+    /** 按业务单号、按支付单号分两次查：连成一条 OR，MySQL 两个索引都用不上，会扫全表 */
     private List<OrdPaymentExceptionNotice> rows(OrdSubOrder order) {
+        var found = new ArrayList<>(notices.selectList(query()
+                .in(OrdPaymentExceptionNotice::getBizNo,
+                        Stream.of(order.getStoreOrderNo(), order.getPayGroupNo()).filter(Objects::nonNull).toList())));
+        found.removeIf(n -> !(STORE_ORDER.equals(n.getBizType()) && n.getBizNo().equals(order.getStoreOrderNo())
+                || GROUP_TYPES.contains(n.getBizType()) && n.getBizNo().equals(order.getPayGroupNo())));
+        // 「＋收款」的单号不是订单号，按支付单号从这张订单的收款记录找
         var collected = notices.payOrdersOf(order.getStoreOrderNo());
-        return notices.selectList(Wrappers.<OrdPaymentExceptionNotice>lambdaQuery()
-                .eq(OrdPaymentExceptionNotice::getTenantNo, "MAIN")
-                .and(w -> w
-                        .and(s -> s.eq(OrdPaymentExceptionNotice::getBizType, STORE_ORDER)
-                                .eq(OrdPaymentExceptionNotice::getBizNo, order.getStoreOrderNo()))
-                        .or(order.getPayGroupNo() != null, g -> g.in(OrdPaymentExceptionNotice::getBizType, GROUP_TYPES)
-                                .eq(OrdPaymentExceptionNotice::getBizNo, order.getPayGroupNo()))
-                        // 「＋收款」的单号不是订单号，按支付单号从这张订单的收款记录找
-                        .or(!collected.isEmpty(), c -> c.eq(OrdPaymentExceptionNotice::getBizType, BIZ_COLLECT)
-                                .in(OrdPaymentExceptionNotice::getPayOrderNo, collected)))
-                .orderByAsc(OrdPaymentExceptionNotice::getDetectedAt, OrdPaymentExceptionNotice::getId));
+        if (!collected.isEmpty()) {
+            found.addAll(notices.selectList(query().eq(OrdPaymentExceptionNotice::getBizType, BIZ_COLLECT)
+                    .in(OrdPaymentExceptionNotice::getPayOrderNo, collected)));
+        }
+        found.sort(Comparator.comparing(OrdPaymentExceptionNotice::getDetectedAt)
+                .thenComparing(OrdPaymentExceptionNotice::getId));
+        return found;
+    }
+
+    private static LambdaQueryWrapper<OrdPaymentExceptionNotice> query() {
+        return Wrappers.<OrdPaymentExceptionNotice>lambdaQuery().eq(OrdPaymentExceptionNotice::getTenantNo, "MAIN");
     }
 
     private static LocalDateTime utc(long millis) {

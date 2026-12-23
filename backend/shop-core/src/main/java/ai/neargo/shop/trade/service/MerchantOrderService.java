@@ -31,10 +31,25 @@ public interface MerchantOrderService {
      * <p><b>操作人要留痕</b>：平台不碰这笔钱，出纠纷时平台能提供的只有
      * 「谁在什么时候点的确认」。缺了它，争议就变成两边各执一词。
      *
-     * @param operator 操作方。**当前传主体号** —— 与本域既有的 log(…, operatorNo) 同一口径；
-     *                 要精确到人得等 BizContext 带上操作员标识，那是另一件事
+     * @param operator 操作方。新入口传员工号；旧的带路径参数的入口仍传主体号，旧版 App 在用，不改
+     * @param method   收款方式，取值见 {@code OfflineReceiptCodes#METHODS}。给了就把整笔钱记成一行收款，
+     *                 现金由此进班次；空 = 旧入口，不记（TDD-线上单当面收款与备注取消 §2.2）
      */
-    OrderVO confirmOfflinePay(String merchantNo, String storeNo, String subOrderNo, String operator);
+    OrderVO confirmOfflinePay(String merchantNo, String storeNo, String subOrderNo, String operator, String method);
+
+    /**
+     * 改店内备注，空白 = 清掉。顾客下单时的留言是另一栏，不受影响；任何状态的单都能改。
+     *
+     * @return 保存后的备注，清掉了为空
+     */
+    String updateRemark(String merchantNo, String storeNo, String subOrderNo, String remark);
+
+    /**
+     * 取消还没付款的线上单。取消的是整笔付款，占用的库存、券、名额一起还，与顾客自己取消走同一段。
+     *
+     * <p>柜台单不走这里；这笔付款里有别的门店的单、或支付侧已经收到钱时拒绝。
+     */
+    OrderVO cancel(String merchantNo, String storeNo, String subOrderNo, String reason, String operatorNo);
 
     /**
      * 商家订单列表。

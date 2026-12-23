@@ -44,6 +44,9 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     /** 关单后才到账的自动退，明确失败满这么多次就停，转人工（TDD-收款事实与异常收款统一 §6 第 4 项，暂定值） */
     int LATE_AUTO_RETURN_LIMIT = 3;
 
+    /** 一笔合并付款的当面收款行的幂等键 */
+    String GROUP_OFFLINE_KEY = "CONCAT('GROUP:',#{payGroupNo})";
+
     /** 一笔异常收款（{@code p}）退回明确失败过几次：{@link #recordFailedReturn} 每次失败记一条 */
     String FAILED_RETURNS = "COALESCE(JSON_LENGTH(p.offline_history),0)";
 
@@ -334,6 +337,28 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " CONCAT('PG:',#{storeOrderNo}),#{receivedAt}) ")
     int insertPayGroupShare(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
             String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, LocalDateTime receivedAt);
+
+    /**
+     * 商家确认收到一笔线上单的当面付款（TDD-线上单当面收款与备注取消 §2.2）：合并支付单整笔记一行，挂在第一张门店订单上。
+     * {@code request_key} 按合并支付单取，同一笔钱记不成两行。不写 {@code offline_request_hash}：这一行跟着订单走，
+     * 不进线下记账列表，也不能单独更正或作废。
+     *
+     * @param method     表里的词，见 {@code OfflineReceiptCodes#storedMethod}
+     * @param receivedAt UTC，见 {@code OrderPaymentTimes#utc}
+     */
+    @Insert("INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,"
+            + " pay_group_no,store_order_no,biz_type,biz_no,source,purpose,status,request_key,recorded_by,"
+            + " received_at)"
+            + " VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},#{method},"
+            + " #{payGroupNo},#{storeOrderNo},'SUB_ORDER',#{storeOrderNo}," + OFFLINE + "," + PAY + "," + CONFIRMED
+            + "," + GROUP_OFFLINE_KEY + ",#{recordedBy},#{receivedAt}) ")
+    int insertGroupOffline(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
+            String method, String payGroupNo, String storeOrderNo, String recordedBy, LocalDateTime receivedAt);
+
+    /** {@link #insertGroupOffline} 那一行的付款方式（表里的词）；没记过为空 */
+    @Select("SELECT method FROM ord_payment WHERE entity_no=#{entityNo} AND source=" + OFFLINE
+            + " AND request_key=" + GROUP_OFFLINE_KEY + " AND deleted=0")
+    String groupOfflineMethod(String entityNo, String payGroupNo);
 
     /**
      * 订单改造 C7 / G4：线上单关了之后才付成功的一笔，记在第一张门店订单上（异常 LATE，等自动退回）。

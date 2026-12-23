@@ -122,6 +122,9 @@ public class OrdStoreOrder extends BaseEntity {
     /** 顾客下单备注 */
     private String remark;
 
+    /** 店内备注，商家填写，顾客看不到 */
+    private String storeRemark;
+
     /** 自提点名称快照 */
     private String pickupName;
 

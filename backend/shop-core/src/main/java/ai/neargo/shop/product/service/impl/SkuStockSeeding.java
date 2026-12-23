@@ -12,30 +12,26 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
-/** 保存 SKU 时的库存行：新 SKU 的初始库存，以及已启用分店库存的商品给新 SKU 补齐各店行。 */
+/** 保存 SKU 时的库存行：新 SKU 的初始库存，以及已启用分店库存的商品给新 SKU 补齐各店行。数量都经 {@link StockPort} 写。 */
 @Component
 public class SkuStockSeeding {
 
     private static final String ENTITY_POOL = "";
     private static final String STOCK_REASON = "OTHER";
 
-    private final StoreSkuWrites writes;
     private final StoreSkuMapper storeSkus;
     private final StockPort stockPort;
-    private final GoodsSkuStock stock;
 
-    public SkuStockSeeding(StoreSkuWrites writes, StoreSkuMapper storeSkus, StockPort stockPort, GoodsSkuStock stock) {
-        this.writes = writes;
+    public SkuStockSeeding(StoreSkuMapper storeSkus, StockPort stockPort) {
         this.storeSkus = storeSkus;
         this.stockPort = stockPort;
-        this.stock = stock;
     }
 
-    /** 初始库存只对新 SKU 有意义：建出库存行（商品所属门店，没有则主体池）再经 StockPort 设数 */
+    /** 初始库存只对新 SKU 有意义：建出库存行（商品所属门店，没有则主体池）再设数 */
     public void seedInitial(String merchantNo, String ownerStore, Map<String, Integer> initial) {
         String pool = ownerStore == null || ownerStore.isBlank() ? ENTITY_POOL : ownerStore;
         for (var e : initial.entrySet()) {
-            writes.startStoreStock(merchantNo, pool, e.getKey(), stock.homeMarket());
+            stockPort.startStoreStock(merchantNo, pool, e.getKey());
             stockPort.setOnHand(e.getKey(), ownerStore, e.getValue(), STOCK_REASON);
         }
     }
@@ -53,7 +49,7 @@ public class SkuStockSeeding {
         for (String skuNo : skuNos) {
             for (String storeNo : stores) {
                 if (!have.contains(skuNo + "@" + storeNo)) {
-                    writes.startStoreStock(merchantNo, storeNo, skuNo, stock.homeMarket());
+                    stockPort.startStoreStock(merchantNo, storeNo, skuNo);
                 }
             }
         }

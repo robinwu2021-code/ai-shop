@@ -42,6 +42,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -327,5 +328,26 @@ class CounterQuoteServiceTest {
         var read = service.get(CASHIER, quote.quoteNo());
         assertThat(read.lines()).isEqualTo(quote.lines());
         assertThat(read.holdNo()).isNull();
+    }
+
+    // ------------------------------------------------------------------ 已知缺陷，留着复现，修的那一步再打开
+
+    @Test
+    @Disabled("TDD-试算与报价统一 §2.4 第 15 条，第 2 步修：现在得 9405，带小数的台币收款时会被拒")
+    void taiwanDiscountsLandOnWholeDollars() {
+        prices.put("SKU-A", 9900L);
+        var quote = service.create(MANAGER, cart(null, "NONE", null, null, new ManualCmd("PERCENT", null, 9500, "熟客"),
+                sku("SKU-A", 1)));
+        assertThat(quote.totals().receivableMinor()).isEqualTo(9500);
+    }
+
+    @Test
+    @Disabled("TDD-试算与报价统一 §2.4 第 2 条，第 4 步修：现在按特价卖，但优惠明细是空的，名额也不扣")
+    void aFlashPriceShowsUpAsAnActivity() {
+        when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-A", new SkuSnapshot("SKU-A", "G-SKU-A", "E1", "品名",
+                null, null, "RETAIL", "C1", 2000, 10, true, List.of(), null, null, null, null, null, "S1", "FLASH-1", 500)));
+        var quote = service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-A", 1)));
+        assertThat(quote.totals().receivableMinor()).isEqualTo(2000);
+        assertThat(quote.discounts()).extracting(d -> d.refNo() + ":" + d.amountMinor()).containsExactly("FLASH-1:500");
     }
 }

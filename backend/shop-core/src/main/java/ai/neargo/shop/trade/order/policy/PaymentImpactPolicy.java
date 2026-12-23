@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 /**
  * 取消一次支付：影响哪些订单、能不能取消。真实影响集合先不带域读取，再借现有行级权限逐对象校验。
  *
- * <p>能不能取消只由 {@link #cancelRefusal} 判断，运营端预览、买家取消、平台代客取消都调它
+ * <p>能不能取消只由 {@link #cancelRefusal} 判断，运营端预览，买家、平台、商家取消都调它
  * （TDD-取消未付单关支付单 §7）：各判各的话，预览说能取消、点下去才被拒。
  */
 @Component
@@ -37,8 +37,8 @@ public class PaymentImpactPolicy {
     /** 买家能从这些状态取消，与支付单状态机 P4 相同 */
     private static final Set<String> BUYER_CANCELLABLE =
             Set.of(OrdOrder.POINTS_PENDING, OrdOrder.WAIT_PAY, OrdOrder.WAIT_OFFLINE_PAY);
-    /** 平台比买家少一个：积分还在预占、单没建完时不代客取消 */
-    private static final Set<String> PLATFORM_CANCELLABLE = Set.of(OrdOrder.WAIT_PAY, OrdOrder.WAIT_OFFLINE_PAY);
+    /** 平台和商家比买家少一个：积分还在预占、单没建完时不替顾客取消 */
+    private static final Set<String> STAFF_CANCELLABLE = Set.of(OrdOrder.WAIT_PAY, OrdOrder.WAIT_OFFLINE_PAY);
     /** {@code inventory_lifecycle_version}：先履约后收钱的单（餐饮后付点菜单、渠道单），不走未付单的取消与关单 */
     private static final int POSTPAY_LIFECYCLE = 3;
 
@@ -88,7 +88,7 @@ public class PaymentImpactPolicy {
     /**
      * 不能取消的原因；能取消为空。只看传进来的单和它的收款，不加锁：真实取消先锁住单再调，预览直接调。
      *
-     * @param actor 买家或平台
+     * @param actor 买家、平台或商家
      */
     public Optional<ErrorCode> cancelRefusal(PaymentSet set, Actor actor) {
         OrdOrder payment = set.payment();
@@ -150,7 +150,7 @@ public class PaymentImpactPolicy {
     private static boolean cancellable(OrdOrder payment, Actor actor) {
         String status = payment.getStatus();
         boolean selfPlaced = StoreOrderValues.Admission.LEGACY_FUNDED.equals(payment.getAdmissionKind());
-        return (actor == Actor.PLATFORM ? PLATFORM_CANCELLABLE : BUYER_CANCELLABLE).contains(status)
+        return (actor == Actor.BUYER ? BUYER_CANCELLABLE : STAFF_CANCELLABLE).contains(status)
                 && (selfPlaced
                         || OrdOrder.WAIT_OFFLINE_PAY.equals(status) && payment.getReceiptProvenance() == null);
     }

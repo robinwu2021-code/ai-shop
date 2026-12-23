@@ -1499,6 +1499,16 @@ class StoreOrderMysqlTest {
         assertEquals(1, count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE allocation_kind='ACTIVITY' "
                 + "AND application_ref='USE-Q1' AND rule_version='AV-Q1' AND amount_minor=300"));
         assertEquals("CONSUMED|" + order.storeOrderNo(), quoteState(quote.quoteNo()));
+        // 一张单一套报价：订单指向收银员确认的那张，行写在它下面，会员号也记上了（付清、活动效果要读）
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_price_quote WHERE retained_ref='" + order.storeOrderNo() + "'"));
+        assertEquals(quote.quoteNo(), jdbc.queryForObject("SELECT quote_no FROM ord_store_order WHERE store_order_no=?",
+                String.class, order.storeOrderNo()));
+        assertEquals(2, count("SELECT COUNT(*) FROM ord_price_quote_line WHERE quote_no='" + quote.quoteNo() + "'"));
+        assertEquals(new PosActivitySaleMapper.Facts(1, "M1"),
+                saleFacts.canonicalFacts("MAIN", order.storeOrderNo(), order.storeOrderNo()));
+        assertEquals(1, saleFacts.recordCanonicalMembership("MAIN", order.storeOrderNo(), order.storeOrderNo(), true));
+        assertEquals("1", jdbc.queryForObject("SELECT JSON_VALUE(facts_snapshot,'$.memberAtPayment') FROM ord_price_quote "
+                + "WHERE quote_no=?", String.class, quote.quoteNo()));
         assertEquals(order.storeOrderNo(), counter.get(CLERK, quote.quoteNo()).storeOrderNo());
         // 重送同一张报价：回原单，不再建
         assertEquals(order.storeOrderNo(), quotedOrder(quote, "K-QUOTED").storeOrderNo());
@@ -1538,8 +1548,9 @@ class StoreOrderMysqlTest {
         var first = quotedOrder(one, "K-CP-1");
         assertEquals(2300, first.totalMinor());
         assertEquals(first.storeOrderNo(), coupons.usedBy.get("CP-1"));
-        assertEquals(200L, jdbc.queryForObject("SELECT coupon_discount_minor FROM ord_price_quote "
-                + "WHERE source_type='SUB_ORDER' AND source_no=?", Long.class, first.storeOrderNo()));
+        assertEquals(one.quoteNo() + "|200", jdbc.queryForObject("SELECT CONCAT_WS('|',q.quote_no,q.coupon_discount_minor) "
+                + "FROM ord_price_quote q JOIN ord_store_order s ON s.quote_no=q.quote_no WHERE s.store_order_no=?",
+                String.class, first.storeOrderNo()));
 
         // 第二张单建单时券已被占：整单回滚，报价仍可用（换掉券重新试算即可）
         stock.locked.clear();

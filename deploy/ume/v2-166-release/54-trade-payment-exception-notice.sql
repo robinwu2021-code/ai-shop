@@ -1,6 +1,6 @@
 -- 54：多收付款通知表（审查单-交易库-多收付款通知表-2026-12-23；TDD-多收付款通知接收 §4.1）。
 -- 库：n_trade_full。**没有执行过；须独立审查后由用户安排执行，先于含本功能的包。**
--- 只新建一张空表，不动任何现有表。可重复执行。结构与模块迁移 V18__payment_exception_notice.sql 相同。
+-- 只新建一张空表，不动任何现有表。可重复执行。结构与模块迁移 V19__payment_exception_notice.sql 相同。
 SELECT DATABASE() AS db;
 CREATE TABLE IF NOT EXISTS `ord_payment_exception_notice` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

@@ -27214,6 +27214,8 @@ ALTER TABLE ord_store_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL
 $$
 ALTER TABLE ord_store_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL
 $$
+ALTER TABLE ord_store_order ADD COLUMN store_remark varchar(255) DEFAULT NULL
+$$
 ALTER TABLE ord_item ADD COLUMN line_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_item ADD COLUMN client_line_ref varchar(64) DEFAULT NULL

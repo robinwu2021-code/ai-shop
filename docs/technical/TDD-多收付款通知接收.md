@@ -38,6 +38,7 @@ nearpay 会发两种通知让商城知道。商城只登记、只显示，不改
 
 **没登记成就不回执**。`APPLIED`、`DUPLICATE`、`IGNORED` 都算送达，nearpay 不会再发，这笔多收的钱商城就再也不知道了。
 所以写库失败直接报错：HTTP 由 nearpay 重发；MQ 重投 5 次后进死信，消息还在。
+HTTP 也有上限：nearpay 默认投 12 次，之后标为 `GIVEN_UP`，要在 nearpay 人工重投。
 
 **`FOOD.` 路由键没有绑**。约定清单里没有它，商城现在连 `FOOD.PAYMENT_SUCCEEDED` 也不收。
 餐饮的通知走 HTTP 时能处理（`bizType=FOOD_CHECK` 认得）；线上收款统一开关 `shop.order.online-pay.unified` 打开后，餐饮单改走 `STORE_ORDER.`，也能处理。
@@ -73,7 +74,7 @@ nearpay 会发两种通知让商城知道。商城只登记、只显示，不改
 
 ### 4.1 表
 
-库：`n_trade_full`。模块迁移 `V18__payment_exception_notice.sql`；现场执行 `deploy/ume/v2-166-release/54-trade-payment-exception-notice.sql`，内容相同，独立审查后才能执行。
+库：`n_trade_full`。模块迁移 `V19__payment_exception_notice.sql`；现场执行 `deploy/ume/v2-166-release/54-trade-payment-exception-notice.sql`，内容相同，独立审查后才能执行。
 
 ```sql
 CREATE TABLE IF NOT EXISTS `ord_payment_exception_notice` (
@@ -152,6 +153,8 @@ MySQL 的几条要设 `COMMERCE_MYSQL_URL/USER/PASSWORD` 指向本机测试库�
 
 1. 独立审查 54 号脚本，在 `n_trade_full` 建表。**先建表再上包**，否则订单详情会报错。
 2. ai-shop 上线，确认队列已绑上 4 个新键。
-3. 最后才打开 nearpay 的 `near-pay.acq.shop-events.exception.enabled`。
+3. 最后才打开 nearpay 的 `near-pay.acq.shop-events.exception.enabled`。打开后看一眼死信和 `GIVEN_UP`。
+
+要回退时倒着来：先关 nearpay 开关，再退旧包，最后跑 54 的回退脚本。旧包不认识这两种通知，会回 400。
 
 开关关着期间发生的多收，nearpay 以后不会补发。

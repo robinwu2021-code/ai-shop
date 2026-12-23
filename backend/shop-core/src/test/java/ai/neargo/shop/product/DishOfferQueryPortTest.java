@@ -105,12 +105,14 @@ class DishOfferQueryPortTest {
     @Test void startingStoreStockInitializesMissingLockWithoutResettingReservations() {
         run((c, sql) -> {
             var stores = c.getBean(ai.neargo.shop.product.mapper.StoreSkuSqlMapper.class);
-            var writes = new ai.neargo.shop.product.service.impl.StoreSkuWrites(c.getBean(StoreSkuMapper.class), stores);
+            var stock = new ai.neargo.shop.product.port.StockPortImpl(null, null, stores, null);
+            stock.setStoreSkuWrites(
+                    new ai.neargo.shop.product.service.impl.StoreSkuWrites(c.getBean(StoreSkuMapper.class), stores));
             sql.update("""
                     INSERT INTO prd_store_sku(id, sku_no, entity_no, store_no, market, price, deleted, version)
                     VALUES (3, 'SKU', 'E', 'S', 'CN', 700, 0, 0)
                     """);
-            writes.startStoreStock("E", "S", "SKU", "CN");
+            stock.startStoreStock("E", "S", "SKU");
             assertThat(sql.queryForObject("SELECT locked_qty FROM prd_store_sku WHERE id=3", Integer.class))
                     .isZero();
             sql.update("UPDATE prd_store_sku SET locked_qty=NULL WHERE id=3");

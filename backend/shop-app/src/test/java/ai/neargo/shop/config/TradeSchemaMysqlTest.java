@@ -38,7 +38,7 @@ class TradeSchemaMysqlTest {
                 assertThat(count(root, fresh, table)).as("V8（零售 T2.4）：空库建出 " + table).isEqualTo(1);
             }
 
-            assertThat(count(root, fresh, "ord_payment_exception_notice")).as("V18（多收付款通知）").isEqualTo(1);
+            assertThat(count(root, fresh, "ord_payment_exception_notice")).as("V19（多收付款通知）").isEqualTo(1);
             assertThat(column(root, fresh, "prd_goods", "platform_suspended")).as("V10（零售 G07）").isEqualTo(1);
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
@@ -54,7 +54,7 @@ class TradeSchemaMysqlTest {
             old.execute("CREATE TABLE ord_after_sale (id bigint PRIMARY KEY, status varchar(10) NOT NULL DEFAULT 'APPLIED')");
             old.execute("CREATE TABLE ord_pay_group (id bigint PRIMARY KEY, status varchar(24) NOT NULL DEFAULT 'WAIT_PAY')");
             old.execute("CREATE TABLE ord_store_order (id bigint PRIMARY KEY, tenant_no varchar(32), store_no varchar(32),"
-                    + " fulfillment varchar(24), order_channel varchar(16), checkout_at datetime(3), caller varchar(16), order_kind varchar(16) NULL,"
+                    + " remark varchar(255), fulfillment varchar(24), order_channel varchar(16), checkout_at datetime(3), caller varchar(16), order_kind varchar(16) NULL,"
                     + " admission_kind varchar(24) NULL, inventory_lifecycle_version int, invoice_timing varchar(16), updated_at datetime(3))");
             old.execute("CREATE TABLE ord_split_plan (id bigint PRIMARY KEY, tenant_no varchar(32) NOT NULL,"
                     + " check_no varchar(32) COLLATE utf8mb4_bin NOT NULL, plan_no varchar(32) NOT NULL, status varchar(10) NOT NULL)");
@@ -106,7 +106,7 @@ class TradeSchemaMysqlTest {
                     "rfq_quote_revision", "prd_topic", "prd_topic_goods"}) {
                 assertThat(shape(root, existing, table)).as(table).isNotEmpty().isEqualTo(shape(root, fresh, table));
             }
-            assertThat(shape(root, existing, "ord_payment_exception_notice")).as("V18：存量库也建出同一张表")
+            assertThat(shape(root, existing, "ord_payment_exception_notice")).as("V19：存量库也建出同一张表")
                     .isNotEmpty().isEqualTo(shape(root, fresh, "ord_payment_exception_notice"));
             // V10 只加列、不补存量标记（按原因前缀补标记由人执行，见 TDD-上下架以门店层为准 §3）
             assertThat(old.queryForObject("SELECT platform_suspended FROM prd_goods", Integer.class)).isZero();
@@ -131,6 +131,9 @@ class TradeSchemaMysqlTest {
             assertThat(old.queryForObject("SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics"
                     + " WHERE table_schema = DATABASE() AND table_name = 'ord_fulfillment_unit' AND index_name = 'idx_seu_open'",
                     String.class)).as("V17").isEqualTo("tenant_no,entity_no,store_no,state");
+            // V18（线上单店内备注）：另加一列，顾客留言那一列不动
+            assertThat(column(root, fresh, "ord_store_order", "store_remark")).as("V18").isEqualTo(1);
+            assertThat(column(root, existing, "ord_store_order", "store_remark")).as("V18").isEqualTo(1);
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));

@@ -517,6 +517,7 @@ ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS accepted_at datetime(3) DEF
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS service_date date DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS cancel_reason varchar(100) DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS inventory_owner varchar(32) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS store_remark varchar(255) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN IF NOT EXISTS line_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN IF NOT EXISTS client_line_ref varchar(64) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN IF NOT EXISTS external_line_ref varchar(128) DEFAULT NULL;
@@ -1250,7 +1251,7 @@ CREATE TABLE IF NOT EXISTS ord_business_day (
   CONSTRAINT ord_business_day__uk_food_2 UNIQUE (store_no, business_date)
 );
 
--- 多收付款通知（模块迁移 V18）
+-- 多收付款通知（模块迁移 V19）
 CREATE TABLE IF NOT EXISTS ord_payment_exception_notice (
   id bigint NOT NULL AUTO_INCREMENT,
   tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',

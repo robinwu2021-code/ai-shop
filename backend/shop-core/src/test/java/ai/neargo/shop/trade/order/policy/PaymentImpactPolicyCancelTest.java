@@ -34,13 +34,13 @@ class PaymentImpactPolicyCancelTest {
     private final PaymentImpactPolicy policy = policy();
 
     @Test
-    @DisplayName("状态与支付单状态机一致；唯一的差别是平台不能取消积分还在预占的单")
+    @DisplayName("状态与支付单状态机一致；唯一的差别是平台和商家不能取消积分还在预占的单")
     void statusesFollowThePaymentMachine() {
         for (PaymentStatus status : PaymentStatus.values()) {
-            for (Actor actor : List.of(Actor.BUYER, Actor.PLATFORM)) {
+            for (Actor actor : List.of(Actor.BUYER, Actor.PLATFORM, Actor.MERCHANT)) {
                 boolean machine = PaymentMachine.MACHINE.allowed(status, actor, new PaymentContext(false, true, true, false))
                         .contains(PaymentEvent.CANCEL);
-                boolean expected = machine && !(actor == Actor.PLATFORM && status == PaymentStatus.POINTS_PENDING);
+                boolean expected = machine && !(actor != Actor.BUYER && status == PaymentStatus.POINTS_PENDING);
                 assertThat(policy.cancelRefusal(set(status.name(), sub()), actor).isEmpty())
                         .as("%s %s", actor, status).isEqualTo(expected);
             }
@@ -87,7 +87,7 @@ class PaymentImpactPolicyCancelTest {
     }
 
     private void assertRefused(PaymentImpactPolicy.PaymentSet set, ErrorCode code) {
-        for (Actor actor : List.of(Actor.BUYER, Actor.PLATFORM)) {
+        for (Actor actor : List.of(Actor.BUYER, Actor.PLATFORM, Actor.MERCHANT)) {
             assertThat(policy.cancelRefusal(set, actor)).as(actor.name()).contains(code);
         }
     }
