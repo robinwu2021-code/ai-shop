@@ -128,6 +128,10 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         var cancelled = host.post("/biz/x/food/check/cancel", cancelBody(seated.check(), true), staff, host.key());
         assertThat(cancelled.path("unpaidMinor").asLong()).isEqualTo(dishPrice());
         assertThat(checkStatus(seated.check())).isEqualTo("VOIDED");
+        assertThat(host.post("/biz/x/food/table/record/list", Map.of("checkNo", seated.check(), "size", 100), staff,
+                host.key()).path("records").valueStream().map(row -> row.path("action").asString()).toList())
+                .as("没付清放台只有一笔").containsOnlyOnce("CHECK_SERVICE_RELEASE", "CANCEL")
+                .doesNotContain("CLEAR", "TABLE_RELEASED");
         var actions = host.post("/biz/x/food/check/action/list", Map.of("checkNo", seated.check()), staff, host.key());
         assertThat(actions.path("records").valueStream().map(row -> row.path("unpaidMinor").asLong()).toList())
                 .as(actions.toString()).contains(dishPrice());
@@ -160,6 +164,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         move("moveLines", first, second, Map.of("foodLineNos", List.of(moved)));
         assertThat(billed(first)).containsExactly(foodLines(batch).getFirst());
         assertThat(billed(second)).containsExactly(moved);
+        movedDishShowsWhereItCameFrom(first, second);
 
         long traded = 0;
         for (var table : List.of(first, second)) {
@@ -378,6 +383,29 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .mapToLong(f -> f.value().amountMinor()).sum();
     }
 
+    /** 操作记录跟着菜走：在第二桌看得到它在第一桌下的单、移来的那一次，时间都落在刚才（两种时区口径都换对了） */
+    private void movedDishShowsWhereItCameFrom(Seated first, Seated second) throws Exception {
+        sql.update("UPDATE mch_account SET display_name='小王' WHERE mch_account_no='SF-M0001'");
+        var page = host.post("/biz/x/food/table/record/list", Map.of("checkNo", second.check(), "size", 100), staff,
+                host.key());
+        var records = page.path("records").valueStream().toList();
+        var latest = records.getFirst();
+        assertThat(latest.path("action").asString()).as(page.toString()).isEqualTo("CHECK_LINE_MOVE");
+        assertThat(latest.path("fromCheckNo").asString()).isEqualTo(first.check());
+        assertThat(latest.path("reason").asString()).isEqualTo("native moveLines");
+        assertThat(latest.path("items")).hasSize(1);
+        assertThat(latest.path("actorName").asString()).as(latest.toString()).isEqualTo("小王");
+        assertThat(latest.path("fromTable").asString()).isNotEqualTo(latest.path("toTable").asString());
+        assertThat(records).anySatisfy(row -> {
+            assertThat(row.path("action").asString()).isEqualTo("PLACE_ORDER");
+            assertThat(row.path("fromCheckNo").asString()).isEqualTo(first.check());
+        });
+        assertThat(records).extracting(row -> row.path("action").asString()).contains("OPEN_CHECK", "CHECK_BATCH_MOVE");
+        assertThat(records).allSatisfy(row -> assertThat(Instant.parse(row.path("occurredAt").asString()))
+                .as(row.toString()).isBetween(Instant.now().minusSeconds(1800), Instant.now().plusSeconds(60)));
+        assertThat(records).extracting(row -> row.path("recordNo").asString()).doesNotHaveDuplicates();
+    }
+
     private void move(String action, Seated from, Seated to, Map<String, Object> what) throws Exception {
         var request = new java.util.HashMap<String, Object>(what);
         request.put("source", Map.of("checkNo", from.check(), "version", checkVersion(from.check())));
@@ -406,20 +434,6 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
     private Map<String, Object> cancelBody(String check, boolean writeOff) {
         return Map.of("checkNo", check, "version", checkVersion(check), "reason", "native walkout",
                 "writeOff", writeOff);
-    }
-
-    /** 厨房把这批剩下的活做完、上桌：放台前不能还有没做完的（退菜时选了继续做的也算） */
-    private void finishKitchen(String batch) throws Exception {
-        for (String role : List.of("MAKE", "PACK"))
-            for (String task : sql.queryForList("SELECT t.task_no FROM " + ind("fnb_kitchen_task") + " t JOIN "
-                    + ind("fnb_order_line") + " l ON l.food_line_no=t.food_line_no WHERE l.batch_no=? AND t.task_role=?"
-                    + " AND t.status NOT IN ('SERVED','VOIDED')", String.class, batch, role)) {
-                String status = sql.queryForObject("SELECT status FROM " + ind("fnb_kitchen_task") + " WHERE task_no=?",
-                        String.class, task);
-                for (String step : "READY".equals(status) ? List.of("serve") : List.of("start", "ready", "serve"))
-                    host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task),
-                            "qty", 1, "reason", "native " + step), staff, host.key());
-            }
     }
 
     private long checkVersion(String check) {

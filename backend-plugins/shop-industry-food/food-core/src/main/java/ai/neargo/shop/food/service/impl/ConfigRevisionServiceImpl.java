@@ -49,12 +49,12 @@ import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.PublishConfigResultVO;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.SelectionRules;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
 import ai.neargo.shop.food.entity.FnbModifier;
 import ai.neargo.shop.food.entity.FnbModifierComponent;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
@@ -105,7 +105,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     private final ModifierMapper modifiers;
     private final ModifierComponentMapper components;
     private final OptionSpecPort options;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private RequestIdempotencyPort idem;
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
@@ -115,10 +115,17 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     private final TransactionTemplate read;
     private final TransactionTemplate write;
     private final TransactionTemplate bundleWrite;
-    /** 选配、菜单、工位路由的草稿在商品库，发布这几类用商品事务；其余草稿仍在主库。 */
+    /** 选配、菜单的草稿在商品库，发布这几类用商品事务。 */
     private TransactionTemplate productRead;
     private TransactionTemplate productWrite;
     private TransactionTemplate productSerializable;
+    /** 配方、工位的草稿与发布修订同在行业库，发布是一个行业事务。 */
+    private TransactionTemplate industryRead;
+    private TransactionTemplate industrySerializable;
+    /** 套餐、加料的草稿在交易库，发布用交易事务。 */
+    private TransactionTemplate tradeRead;
+    private TransactionTemplate tradeWrite;
+    private TransactionTemplate tradeSerializable;
     private final BundlePublicationSource bundles;
     private final RecipePublicationSource recipes;
     private final MaterialCatalogQueryPort materials;
@@ -138,7 +145,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
 
     public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
             ModifierComponentMapper components, OptionSpecPort options,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs) {
         this(revisions, modifiers, components, options, actions, idem, publisher, json,
                 manager, goods, specs, Clock.systemUTC());
@@ -146,7 +153,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
 
     public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
             ModifierComponentMapper components, OptionSpecPort options,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock) {
         this(revisions, modifiers, components, options, actions, idem, publisher, json,
@@ -155,7 +162,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
 
     public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
             ModifierComponentMapper components, OptionSpecPort options,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles) {
         this(revisions, modifiers, components, options, actions, idem, publisher, json, manager,
@@ -164,7 +171,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
 
     public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
             ModifierComponentMapper components, OptionSpecPort options,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles, RecipePublicationSource recipes,
             MaterialCatalogQueryPort materials) {
@@ -174,7 +181,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
 
     public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
             ModifierComponentMapper components, OptionSpecPort options,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles, RecipePublicationSource recipes,
             MaterialCatalogQueryPort materials, MenuPublicationSource menus, StationPublicationSource stations,
@@ -185,7 +192,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
 
     public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
             ModifierComponentMapper components, OptionSpecPort options,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles, RecipePublicationSource recipes,
             MaterialCatalogQueryPort materials, MenuPublicationSource menus, StationPublicationSource stations,
@@ -198,7 +205,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
     public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
             ModifierComponentMapper components, OptionSpecPort options,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles, RecipePublicationSource recipes,
             MaterialCatalogQueryPort materials, MenuPublicationSource menus, StationPublicationSource stations,
@@ -222,6 +229,33 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         productRead = read;
         productWrite = write;
         productSerializable = bundleWrite;
+        industryRead = read;
+        industrySerializable = bundleWrite;
+        tradeRead = read;
+        tradeWrite = write;
+        tradeSerializable = bundleWrite;
+    }
+
+    public ConfigRevisionServiceImpl withIndustryTransactions(PlatformTransactionManager manager) {
+        industryRead = new TransactionTemplate(manager);
+        industryRead.setReadOnly(true);
+        industryRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        industrySerializable = new TransactionTemplate(manager);
+        industrySerializable.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        idem = ReleasingIdempotency.wrap(idem);
+        return this;
+    }
+
+    public ConfigRevisionServiceImpl withTradeTransactions(PlatformTransactionManager manager) {
+        tradeRead = new TransactionTemplate(manager);
+        tradeRead.setReadOnly(true);
+        tradeRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        tradeWrite = new TransactionTemplate(manager);
+        tradeWrite.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tradeSerializable = new TransactionTemplate(manager);
+        tradeSerializable.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        idem = ReleasingIdempotency.wrap(idem);
+        return this;
     }
 
     /** 回执在平台库、与商品库不同事务：业务失败时要释放自己的占位。 */
@@ -237,16 +271,34 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         return this;
     }
 
-    private static boolean inProductStore(String kind) {
-        return Set.of("OPTION_GROUP", "MENU", "STATION").contains(kind);
-    }
-
     private TransactionTemplate reading(String kind) {
-        return inProductStore(kind) ? productRead : read;
+        return switch (kind) {
+            case "RECIPE", "STATION" -> industryRead;
+            case "OPTION_GROUP", "MENU" -> productRead;
+            default -> tradeRead;
+        };
     }
 
     private TransactionTemplate serializable(String kind) {
-        return inProductStore(kind) ? productSerializable : bundleWrite;
+        return switch (kind) {
+            case "RECIPE", "STATION" -> industrySerializable;
+            case "OPTION_GROUP", "MENU" -> productSerializable;
+            default -> tradeSerializable;
+        };
+    }
+
+    private TransactionTemplate publishing(String kind) {
+        return switch (kind) {
+            case "OPTION_GROUP" -> productWrite;
+            case "MODIFIER" -> tradeWrite;
+            default -> serializable(kind);
+        };
+    }
+
+    /** 上一修订跳过已取消的。 */
+    private static String previous(List<FnbConfigRevision> history) {
+        return history.stream().filter(r -> !"CANCELLED".equals(r.getStatus()))
+                .map(FnbConfigRevision::getRevisionNo).findFirst().orElse(null);
     }
 
     @Override
@@ -350,9 +402,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         currency.refresh();
         final PublicationMarketContext marketContext = currency.frozen();
         try {
-            var transaction = Set.of("BUNDLE", "RECIPE", "MENU", "STATION").contains(kind) ? serializable(kind)
-                    : inProductStore(kind) ? productWrite : write;
-            return transaction.execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
+            return publishing(kind).execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
                     PublishConfigResultVO.class, () -> {
                 currency.guardTransaction();
                 if (requested.isBefore(now.minusMinutes(5))) throw bad();
@@ -388,7 +438,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                         RecipePublicationDocuments.validate(json, number, document), entity, store);
                 PublicationDocuments.validate(json, kind, number, document);
                 if (menu) checkMenuConflict(entity, store, number, document, effective);
-                var history = revisions.findObject(entity, kind, number);
+                var history = actions.cancelInterrupted(revisions,
+                        revisions.findObject(entity, kind, number), req.version());
                 long sequence = history.isEmpty() ? 1 : Math.addExact(history.getFirst().getRevision(), 1);
                 var row = new FnbConfigRevision();
                 row.setEntityNo(entity); row.setCreatedBy(actor); row.setRevisionNo(BizKey.next("FREV"));
@@ -397,20 +448,20 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                 row.setDefinitionSnapshot(document); row.setContentHash(hash(document));
                 row.setEffectiveAt(effective.toLocalDateTime()); row.setScopeStoreNos(json.writeValueAsString(List.of(store)));
                 row.setStatus(effective.isAfter(now) ? "SCHEDULED" : "EFFECTIVE");
-                row.setPreviousRevisionNo(history.isEmpty() ? null : history.getFirst().getRevisionNo());
-                if (revisions.append(row) != 1) throw new IllegalStateException("Missing publication append");
+                row.setPreviousRevisionNo(previous(history));
                 if (menu) menus.advance(entity, store, number, req.version(), row);
                 else if (station) stations.advance(entity, store, number, req.version(), row);
                 else if (recipe) recipes.advance(entity, store, number, req.version(), row);
                 else advance(entity, kind, number, req.version(), row);
                 var result = new PublishConfigResultVO(view(row, now));
-                var audit = new FnbActionLog();
-                audit.setEntityNo(entity); audit.setStoreNo(store); audit.setActionNo(BizKey.next("FACT"));
+                var audit = new FnbOperationReceipt();
+                audit.setEntityNo(entity); audit.setStoreNo(store); audit.setOperationNo(BizKey.next("FACT"));
                 audit.setObjectType(kind); audit.setObjectNo(number); audit.setAction("PUBLISH_" + kind);
                 audit.setOperatorNo(actor); audit.setRequestNo(FoodCommandFingerprint.hash(endpoint, key));
-                audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(candidate)));
-                audit.setAfterRef(row.getContentHash()); actions.insert(audit);
-                publisher.publish(new ConfigPublished(entity, store, audit.getActionNo(), result.publication()),
+                audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(candidate)));
+                audit.setResultHash(row.getContentHash());
+                actions.publish(revisions, row, audit, req.version());
+                publisher.publish(new ConfigPublished(entity, store, audit.getOperationNo(), result.publication()),
                         new PublishOptions("FOOD_CONFIG:" + kind + ":" + number, 1));
                 return result;
             }));
@@ -470,7 +521,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                             MenuPublicationSnapshot.class).menu(), true);
                     checkMenuConflict(entity, store, source.getConfigNo(), source.getDefinitionSnapshot(), effective);
                 }
-                var history = revisions.findObject(entity, source.getConfigKind(), source.getConfigNo());
+                var history = actions.cancelInterrupted(revisions, revisions.findObject(entity,
+                        source.getConfigKind(), source.getConfigNo()), req.version());
                 var row = new FnbConfigRevision(); row.setEntityNo(entity); row.setCreatedBy(actor);
                 row.setRevisionNo(BizKey.next("FREV")); row.setConfigKind(source.getConfigKind());
                 row.setConfigNo(source.getConfigNo());
@@ -480,17 +532,17 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                 row.setContentHash(source.getContentHash()); row.setEffectiveAt(effective.toLocalDateTime());
                 row.setScopeStoreNos(json.writeValueAsString(List.of(store)));
                 row.setStatus(effective.isAfter(now) ? "SCHEDULED" : "EFFECTIVE");
-                row.setPreviousRevisionNo(history.getFirst().getRevisionNo());
-                if (revisions.append(row) != 1) throw new IllegalStateException("Missing republication append");
+                row.setPreviousRevisionNo(previous(history));
                 advanceHead(entity, store, row.getConfigKind(), row.getConfigNo(), req.version(), row);
                 var result = new PublishConfigResultVO(view(row, now));
-                var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-                audit.setActionNo(BizKey.next("FACT")); audit.setObjectType(row.getConfigKind());
+                var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+                audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType(row.getConfigKind());
                 audit.setObjectNo(row.getConfigNo()); audit.setAction("REPUBLISH_CONFIG");
                 audit.setOperatorNo(actor); audit.setReason(auditReason);
                 audit.setRequestNo(FoodCommandFingerprint.hash(endpoint, key));
-                audit.setBeforeRef(sourceNo); audit.setAfterRef(row.getRevisionNo()); actions.insert(audit);
-                publisher.publish(new ConfigPublished(entity, store, audit.getActionNo(), result.publication()),
+                audit.setRequestHash(sourceNo); audit.setResultHash(row.getRevisionNo());
+                actions.publish(revisions, row, audit, req.version());
+                publisher.publish(new ConfigPublished(entity, store, audit.getOperationNo(), result.publication()),
                         new PublishOptions("FOOD_CONFIG:" + row.getConfigKind() + ":" + row.getConfigNo(), 1));
                 return result;
             }));

@@ -12,6 +12,8 @@ import ai.neargo.shop.food.dto.ListTablesQuery;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
+import ai.neargo.shop.food.dto.TableRecordVO;
+import ai.neargo.shop.food.api.FoodStaffNames;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.service.FoodTableViewService;
@@ -47,12 +49,14 @@ public class BizTableController {
     private final TableService service;
     private final FoodBizStoreScope scope;
     private final ObjectProvider<FoodTableViewService> views;
+    private final FoodStaffNames names;
 
     public BizTableController(TableService service, StoreDirectoryPort stores, FoodRequestScopeValidator validator,
-            ObjectProvider<FoodTableViewService> views) {
+            ObjectProvider<FoodTableViewService> views, FoodStaffNames names) {
         this.service = service;
         this.scope = new FoodBizStoreScope(stores, validator);
         this.views = views;
+        this.names = names;
     }
 
     /** Pagination and filters cannot select another owner's table data. */
@@ -115,6 +119,18 @@ public class BizTableController {
             HttpServletRequest request) {
         var context = scope.current(request);
         return service.listOccupancies(context.merchantNo(), context.currentStoreNo(), req);
+    }
+
+    /** 一桌从开台到收款谁在什么时候做了什么（TDD-餐饮整桌操作记录与取消结帐提醒 §2）。 */
+    @PostMapping("/biz/x/food/table/record/list")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    public PageData<TableRecordVO> listRecords(@Valid @RequestBody TableCommands.RecordList req,
+            HttpServletRequest request) {
+        var context = scope.current(request);
+        var page = service.listRecords(context.merchantNo(), context.currentStoreNo(), req);
+        var staff = names.of(context.merchantNo(), page.records().stream().map(TableRecordVO::actorNo).toList());
+        return PageData.of(page.records().stream().map(row -> row.withNames(staff)).toList(), page.total(),
+                page.page(), page.size());
     }
 
     /** 店员确认已清台：待清、或只有先付客人占着（提早离开）→ 空闲。服务员就能点，不需要桌台配置权限。 */

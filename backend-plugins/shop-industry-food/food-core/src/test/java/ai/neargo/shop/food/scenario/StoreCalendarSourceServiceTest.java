@@ -102,7 +102,7 @@ class StoreCalendarSourceServiceTest extends FoodWriteGuardFixture {
                                     StoreCalendarSourcePolicy.acceptsAt(
                                             facts, Instant.parse("2026-10-20T07:00:00Z"), NOW))
                             .isFalse();
-                    for (var table : List.of("fnb_action_log", "sys_idempotent", "sys_outbox"))
+                    for (var table : List.of("fnb_operation_receipt", "sys_idempotent", "sys_outbox"))
                         assertThat(
                                         f.sql()
                                                 .queryForObject(

@@ -8,7 +8,6 @@ import ai.neargo.job.api.JobStatus;
 import ai.neargo.job.api.TriggerType;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
-import org.flywaydb.core.Flyway;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,9 +46,6 @@ final class FoodSplitDatabases {
      * 单库同样如此，待修）。测试先允许覆盖；修好后删掉。
      */
     static final String ALLOW_JOB_STORE = "spring.main.allow-bean-definition-overriding=true";
-    /** 还留在主库的餐饮表：操作留痕与配方，都没有建表稿，归属待定。 */
-    static final Set<String> FOOD_ON_MAIN =
-            Set.of("fnb_action_log", "fnb_recipe", "fnb_recipe_line", "fnb_recipe_adjustment");
     static final List<String> FOOD_ON_TRADE = List.of("fnb_business_share_plan", "fnb_charge_intent", "fnb_return",
             "fnb_return_action", "fnb_return_amendment", "fnb_return_item", "fnb_settlement", "fnb_settlement_item");
     /** 名字像交易库、零售代码仍经主库句柄读写的表（零售侧的现状，不在餐饮范围内）。 */
@@ -115,10 +111,7 @@ final class FoodSplitDatabases {
         keep(source("_trd"), RETAIL_ON_TRADE);
         new ResourceDatabasePopulator(script()).execute(source("_trd"));
 
-        Flyway.configure().dataSource(source("")).table("fnb_flyway_history")
-                .locations("classpath:db/industry/food").baselineOnMigrate(true).baselineVersion("0").load().migrate();
-        keep(source(""), table -> !RETAIL_ON_TRADE.test(table)
-                && (!table.startsWith("fnb_") || FOOD_ON_MAIN.contains(table)));
+        keep(source(""), table -> !RETAIL_ON_TRADE.test(table) && !table.startsWith("fnb_"));
     }
 
     private static FileSystemResource script() {
@@ -186,11 +179,11 @@ final class FoodSplitDatabases {
         return failed;
     }
 
-    /** 三个库里各有什么：餐饮表只在该在的库，主库不留迁移历史。 */
+    /** 三个库里各有什么：餐饮表只在该在的库，主库一张都没有。 */
     static void verify(ApplicationContext context) {
         assertThat(context.getBean(ModuleDataSources.TRADE_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
         assertThat(context.getBean(ModuleDataSources.INDUSTRY_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
-        assertThat(food("")).containsExactlyInAnyOrderElementsOf(FOOD_ON_MAIN);
+        assertThat(food("")).isEmpty();
         assertThat(food("_trd")).containsExactlyInAnyOrderElementsOf(FOOD_ON_TRADE);
     }
 

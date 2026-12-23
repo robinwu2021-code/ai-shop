@@ -5,6 +5,8 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
+import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
 import ai.neargo.shop.food.dto.PayDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
@@ -47,29 +49,48 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
         if (result.payment() != null) throw malformed(); return result;
     }
     @Override public DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo,
-            String key, DiningCheckoutBenefit benefit) {
+            String key, DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm) {
         var result = invoke(() -> api.staffCheckout(new DiningCheckoutInternalApi.StaffCheckout(entity, store, actor,
-                        checkNo, key, benefit)), null, store, null);
+                        checkNo, key, benefit, confirm)), null, store, null);
         if (!checkNo.equals(result.checkNo()) || result.payment() != null) throw malformed();
         return result;
     }
+    @Override public DiningCheckoutQuoteVO staffQuote(String entity, String store, String actor, String checkNo,
+            DiningCheckoutBenefit benefit) {
+        var result = call(() -> api.staffQuote(new DiningCheckoutInternalApi.StaffQuote(entity, store, actor, checkNo,
+                benefit)));
+        if (result == null || !checkNo.equals(result.checkNo()) || result.currency() == null || result.dueMinor() < 0
+                || result.discounts() == null) throw malformed();
+        return result;
+    }
+    @Override public DiningCheckoutQuoteVO staffBatchQuote(String entity, String store, String actor, String batchNo,
+            long version, DiningCheckoutBenefit benefit) {
+        var result = call(() -> api.staffBatchQuote(new DiningCheckoutInternalApi.StaffBatchQuote(entity, store, actor,
+                batchNo, version, benefit)));
+        if (result == null || !batchNo.equals(result.batchNo()) || result.currency() == null || result.dueMinor() < 0
+                || result.discounts() == null) throw malformed();
+        return result;
+    }
     @Override public DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo,
-            long version, String key, DiningCheckoutBenefit benefit) {
+            long version, String key, DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm) {
         var result = invoke(() -> api.staffBatchCheckout(new DiningCheckoutInternalApi.StaffBatchCheckout(entity, store,
-                actor, batchNo, version, key, benefit)), null, store, batchNo);
+                actor, batchNo, version, key, benefit, confirm)), null, store, batchNo);
         if (result.checkNo() != null || result.payment() != null) throw malformed();
         return result;
     }
     private static DiningSettlementVO invoke(Supplier<DiningSettlementVO> operation, String no, String store, String batch) {
+        var result = call(operation);
+        // 后付一桌结帐（batchNo 为空）在门店订单建成前没有单号
+        if (result == null || result.settlementNo() == null || result.status() == null
+                || result.batchNo() != null && (result.orderNo() == null || result.subOrderNo() == null)
+                || result.currency() == null || result.dueMinor() < 0 || result.version() < 0
+                || no != null && !no.equals(result.settlementNo()) || store != null && !store.equals(result.storeNo())
+                || batch != null && !batch.equals(result.batchNo())) throw malformed();
+        return result;
+    }
+    private static <T> T call(Supplier<T> operation) {
         try {
-            var result = ServiceCalls.call(ServiceName.FOOD, operation::get);
-            // 后付一桌结帐（batchNo 为空）在门店订单建成前没有单号
-            if (result == null || result.settlementNo() == null || result.status() == null
-                    || result.batchNo() != null && (result.orderNo() == null || result.subOrderNo() == null)
-                    || result.currency() == null || result.dueMinor() < 0 || result.version() < 0
-                    || no != null && !no.equals(result.settlementNo()) || store != null && !store.equals(result.storeNo())
-                    || batch != null && !batch.equals(result.batchNo())) throw malformed();
-            return result;
+            return ServiceCalls.call(ServiceName.FOOD, operation::get);
         } catch (ServiceCallException failure) {
             // 活动、券用不上要让店员看到原因，不能只剩一个 409 / 500
             var refused = IndustryStoreOrderPort.refusal(failure.remoteErrorCode());

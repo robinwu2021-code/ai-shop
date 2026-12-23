@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 647 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 649 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -27,10 +27,10 @@
 | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
+| `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 15 | ✅ | — | ✅ | — | — | — |
 | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 15 | ✅ | — | — | — | — | — |
 | `SHIP` | 发货、标记自送送达 | 14 | ✅ | — | — | — | — | — |
 | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
-| `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 13 | ✅ | — | ✅ | — | — | — |
 | `AFTERSALE` | 售后同意/驳回/收货 | 13 | ✅ | — | — | — | — | — |
 | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 12 | ✅ | — | — | — | — | — |
 | `RECEIVE` | 到货登记、分拣单、短少上报 | 8 | ✅ | — | — | ✅ | — | — |
@@ -544,6 +544,24 @@
 - `/biz/print/scenes`
 - `/biz/print/ticket/list`
 
+### `ORDER_CREATE`　（OWNER、CLERK）
+
+- `/biz/member/coupon/list`
+- `/biz/order/cancel`
+- `/biz/order/remark/update`
+- `/biz/register/products`
+- `/biz/sku-identity/lookup`
+- `/biz/store-order/quote/confirm`
+- `/biz/store-order/quote/create`
+- `/biz/store-order/quote/get`
+- `/biz/store-orders`
+- `/biz/store-orders/offline-import`
+- `/biz/store-orders/{storeOrderNo}/cancel`
+- `/biz/x/food/batch/settlement/create`
+- `/biz/x/food/batch/settlement/quote`
+- `/biz/x/food/check/quote`
+- `/biz/x/food/checks/checkout`
+
 ### `INVOICE_SETUP`　（OWNER）
 
 - `/biz/invoice-applications/{applicationNo}/cancellations`
@@ -595,22 +613,6 @@
 - `/biz/print/templates/{templateNo}/versions/{versionNo}`
 - `/biz/print/templates/{templateNo}/versions/{versionNo}/preview`
 - `/biz/print/templates/{templateNo}/versions/{versionNo}/publish`
-
-### `ORDER_CREATE`　（OWNER、CLERK）
-
-- `/biz/member/coupon/list`
-- `/biz/order/cancel`
-- `/biz/order/remark/update`
-- `/biz/register/products`
-- `/biz/sku-identity/lookup`
-- `/biz/store-order/quote/confirm`
-- `/biz/store-order/quote/create`
-- `/biz/store-order/quote/get`
-- `/biz/store-orders`
-- `/biz/store-orders/offline-import`
-- `/biz/store-orders/{storeOrderNo}/cancel`
-- `/biz/x/food/batch/settlement/create`
-- `/biz/x/food/checks/checkout`
 
 ### `AFTERSALE`　（OWNER）
 

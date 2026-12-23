@@ -29,6 +29,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -94,6 +95,8 @@ class FoodRolePermissionTest {
     private static final Call CANCEL_RETURN = post("/biz/x/food/return/cancel",
             "{\"returnNo\":\"R1\",\"version\":0,\"reason\":\"点错\"}");
     private static final Call CHECKOUT = post("/biz/x/food/checks/checkout", "{\"checkNo\":\"C1\"}");
+    private static final Call QUOTE = post("/biz/x/food/check/quote", "{\"checkNo\":\"C1\"}");
+    private static final Call BATCH_QUOTE = post("/biz/x/food/batch/settlement/quote", "{\"batchNo\":\"B1\",\"version\":0}");
     private static final Call SETTLEMENT = get("/biz/x/food/settlements/SET1");
     private static final Call SOLD_OUT = post("/biz/x/food/stores/A/sales-restrictions",
             "{\"skuNo\":\"SKU1\",\"mode\":\"SOLD_OUT\",\"reason\":\"卖完\"}");
@@ -117,7 +120,7 @@ class FoodRolePermissionTest {
     @DisplayName("服务员：开台、点菜、上菜、入桌、申请退菜、发起结账都行；批准退菜、改菜单与门店设定不行")
     void waiter() {
         verify("FNB_WAITER", OPENED_READS, OK);
-        verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, SETTLEMENT), OK);
+        verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE, BATCH_QUOTE, SETTLEMENT), OK);
         verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify("FNB_WAITER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, PUBLISH_POLICY), NO_PERMISSION);
         // 先付的钱服务员能收刷卡与扫码；现金登记要另一个权限，不给
@@ -128,7 +131,7 @@ class FoodRolePermissionTest {
     @DisplayName("收银员：看单看菜单、先付店开单、结账都行；批准退菜、改菜单与门店设定不行")
     void cashier() {
         verify("FNB_CASHIER", OPENED_READS, OK);
-        verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, WAITING), OK);
+        verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, QUOTE, BATCH_QUOTE, WAITING), OK);
         verify("FNB_CASHIER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify("FNB_CASHIER", List.of(SOLD_OUT, CREATE_STATION, PUBLISH_POLICY), NO_PERMISSION);
         // 收款端点在支付模块，按权限码判断；这里核对收银员带齐了
@@ -167,10 +170,32 @@ class FoodRolePermissionTest {
     @Test
     @DisplayName("发起结账：能建单就行；桌边服务与收款要两样都有，只有一样不行")
     void checkoutNeedsOrderCreateOrTableServiceWithCollect() {
-        verify(BizPerms.ORDER_CREATE, List.of(CHECKOUT), OK);
-        verify(BizPerms.PAY_COLLECT, List.of(CHECKOUT), NO_PERMISSION);
-        verify(BizPerms.VERIFY, List.of(CHECKOUT), NO_PERMISSION);
-        verify(BizPerms.ORDER_VIEW, List.of(CHECKOUT), NO_PERMISSION);
+        verify(BizPerms.ORDER_CREATE, List.of(CHECKOUT, QUOTE, BATCH_QUOTE), OK);
+        verify(BizPerms.PAY_COLLECT, List.of(CHECKOUT, QUOTE, BATCH_QUOTE), NO_PERMISSION);
+        verify(BizPerms.VERIFY, List.of(CHECKOUT, QUOTE, BATCH_QUOTE), NO_PERMISSION);
+        verify(BizPerms.ORDER_VIEW, List.of(CHECKOUT, QUOTE, BATCH_QUOTE), NO_PERMISSION);
+    }
+
+    private static Call discounted(String path, String target, String manual) {
+        return post(path, "{" + target + ",\"manual\":" + manual + "}");
+    }
+
+    @Test
+    @DisplayName("结账打折：能改价的直接打；店员要带店长授权单；试算不用授权；原因与折扣形状必须对")
+    void manualDiscountNeedsRepriceOrAGrant() {
+        String off = "{\"kind\":\"AMOUNT\",\"amountMinor\":500,\"reason\":\"等太久\"}";
+        String check = "/biz/x/food/checks/checkout", batch = "/biz/x/food/batch/settlement/create";
+        String table = "\"checkNo\":\"C1\"", takeaway = "\"batchNo\":\"B1\",\"version\":0", grant = ",\"grantNo\":\"G1\"";
+        assertThat(seeded("FNB_CASHIER")).doesNotContain(BizPerms.ORDER_REPRICE);
+        verify("FNB_CASHIER", List.of(discounted(check, table, off), discounted(batch, takeaway, off)), NO_PERMISSION);
+        verify("FNB_CASHIER", List.of(discounted("/biz/x/food/check/quote", table, off),
+                discounted("/biz/x/food/batch/settlement/quote", takeaway, off),
+                discounted(check, table + grant, off), discounted(batch, takeaway + grant, off)), OK);
+        verify("PRICER", List.of(discounted(check, table, off), discounted(batch, takeaway, off)), OK);
+        verify("PRICER", List.of(discounted(check, table, "{\"kind\":\"AMOUNT\",\"amountMinor\":500}"),
+                discounted(check, table, "{\"kind\":\"AMOUNT\",\"payableRateBp\":9000,\"reason\":\"熟客\"}"),
+                discounted(check, table, "{\"kind\":\"PERCENT\",\"payableRateBp\":10000,\"reason\":\"熟客\"}")),
+                BAD_REQUEST);
     }
 
     /** {@code actor} 是模板码或单个权限码。 */
@@ -248,7 +273,8 @@ class FoodRolePermissionTest {
         SecurityFilterChain chain(HttpSecurity http, MemoryTokenStore tokens) throws Exception {
             var context = new BizContextFilter((actor, requested) -> new BizContext("E", Set.of(), Set.of(),
                     Set.of("A"), "A", false, Map.of(),
-                    Map.of("A", actor.startsWith("FNB_") ? seeded(actor) : Set.of(actor))));
+                    Map.of("A", actor.startsWith("FNB_") ? seeded(actor) : actor.equals("PRICER")
+                            ? Set.of(BizPerms.ORDER_CREATE, BizPerms.ORDER_REPRICE) : Set.of(actor))));
             return http.csrf(csrf -> csrf.disable()).authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
                     .addFilterBefore(new MerchantTokenAuthFilter(tokens), UsernamePasswordAuthenticationFilter.class)
                     .addFilterAfter(context, MerchantTokenAuthFilter.class).build();
@@ -260,6 +286,11 @@ class FoodRolePermissionTest {
             when(stores.cards(anyCollection())).thenReturn(Map.of("A", new StoreDirectoryPort.StoreCard("A", "A", "E",
                     "", "ACTIVE", true, "", "", null, null, 0, 0)));
             return stores;
+        }
+
+        @Bean
+        StaffOperatorPort operators() {
+            return (merchantNo, principal, staffSession) -> "MCH-" + principal;
         }
 
         @Bean

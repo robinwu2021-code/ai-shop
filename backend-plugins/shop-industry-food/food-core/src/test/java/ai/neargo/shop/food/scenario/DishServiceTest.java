@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -13,7 +14,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import ai.neargo.shop.food.dto.DishPresentation;
 import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.dto.SaveDishReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.service.DishService;
 import ai.neargo.shop.food.policy.DiningMeasurementPolicy;
 import ai.neargo.shop.food.service.impl.DishServiceImpl;
@@ -54,7 +54,7 @@ class DishServiceTest extends FoodWriteGuardFixture {
         runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class, Dishes.class).run(c -> {
             var f = fixture(c);
             var source = new CatalogCurrencyBusinessTest.Sources();
-            var service = new DishServiceImpl(c.getBean(DishProfiles.class), c.getBean(ActionLogMapper.class),
+            var service = new DishServiceImpl(c.getBean(DishProfiles.class), c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class), c.getBean("foodOutboxPublisher", OutboxPublisher.class),
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
                     c.getBean(OptionSpecPort.class), (entity, store, keys) -> List.of(), source.currencies);
@@ -98,7 +98,7 @@ class DishServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> c.getBean(DishService.class)
                     .saveDish("E", "A", "G", "actor", request, "offline-media"))
                     .isInstanceOf(IllegalStateException.class);
-            for (String table : List.of("prd_goods WHERE industry_ext IS NOT NULL", "fnb_action_log", "sys_idempotent",
+            for (String table : List.of("prd_goods WHERE industry_ext IS NOT NULL", "fnb_operation_receipt", "sys_idempotent",
                     "sys_outbox")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
             }
@@ -127,7 +127,7 @@ class DishServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> s.saveDish("E", "A", "G", "actor", req(1L, "异载荷"), "edit"))
                     .isInstanceOf(BizException.class);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_goods WHERE industry_ext IS NOT NULL", Integer.class)).isOne();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(2);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isEqualTo(2);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isEqualTo(2);
         });
@@ -167,7 +167,7 @@ class DishServiceTest extends FoodWriteGuardFixture {
                         new SaveDishReq("SINGLE", 0, base.presentation(), measurement, null), "unit"))
                         .isInstanceOf(BizException.class);
             }
-            for (String table : List.of("prd_goods WHERE industry_ext IS NOT NULL", "fnb_action_log", "sys_idempotent",
+            for (String table : List.of("prd_goods WHERE industry_ext IS NOT NULL", "fnb_operation_receipt", "sys_idempotent",
                     "sys_outbox"))
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
         });
@@ -191,7 +191,7 @@ class DishServiceTest extends FoodWriteGuardFixture {
                 assertThat(DiningMeasurementPolicy.sameBaseUnit(persisted, unrelatedStockUnits.get(i))).isFalse();
             }
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_goods WHERE industry_ext IS NOT NULL", Integer.class)).isOne();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(3);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(3);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isEqualTo(3);
         });
     }
@@ -203,7 +203,7 @@ class DishServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> c.getBean(DishService.class)
                     .saveDish("E", "A", "G", "actor", req(null, "奶茶"), "rollback"))
                     .isInstanceOf(RuntimeException.class);
-            for (String table : List.of("prd_goods WHERE industry_ext IS NOT NULL", "fnb_action_log", "sys_idempotent",
+            for (String table : List.of("prd_goods WHERE industry_ext IS NOT NULL", "fnb_operation_receipt", "sys_idempotent",
                     "sys_outbox"))
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
         });
@@ -285,7 +285,7 @@ class DishServiceTest extends FoodWriteGuardFixture {
         @Bean FailAfterPublish failAfterPublish() { return new FailAfterPublish(); }
         @Bean Facts facts() { return new Facts(); }
         @Bean MediaFacts mediaFacts() { return new MediaFacts(); }
-        @Bean DishService dishService(DishProfiles dishes, ActionLogMapper actions, RequestIdempotencyPort idem,
+        @Bean DishService dishService(DishProfiles dishes, ConfigReceipts actions, RequestIdempotencyPort idem,
                 @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
                 PlatformTransactionManager manager, Facts facts, FailAfterPublish fail, OptionSpecPort options,
                 MediaFacts media) {

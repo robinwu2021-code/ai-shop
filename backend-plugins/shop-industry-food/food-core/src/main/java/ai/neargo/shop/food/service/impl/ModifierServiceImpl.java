@@ -15,10 +15,11 @@ import ai.neargo.shop.food.dto.ModifierComponentInput;
 import ai.neargo.shop.food.dto.ModifierConfigVO;
 import ai.neargo.shop.food.dto.ModifierMutationVO;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.entity.FnbModifier;
 import ai.neargo.shop.food.entity.FnbModifierComponent;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
@@ -45,14 +46,14 @@ public class ModifierServiceImpl implements ModifierService {
     private final CatalogCurrencyService currencies;
     private final ModifierMapper heads;
     private final ModifierComponentMapper components;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final GoodsCatalogQueryPort catalog;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
-    public ModifierServiceImpl(ModifierMapper heads, ModifierComponentMapper components, ActionLogMapper actions,
+    public ModifierServiceImpl(ModifierMapper heads, ModifierComponentMapper components, ConfigReceipts actions,
             RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort catalog) {
         this(heads, components, actions, idem, json, manager, catalog, (entity, store) ->
@@ -60,7 +61,7 @@ public class ModifierServiceImpl implements ModifierService {
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public ModifierServiceImpl(ModifierMapper heads, ModifierComponentMapper components, ActionLogMapper actions,
+    public ModifierServiceImpl(ModifierMapper heads, ModifierComponentMapper components, ConfigReceipts actions,
             RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort catalog,
             CatalogCurrencyService currencies) {
@@ -68,7 +69,7 @@ public class ModifierServiceImpl implements ModifierService {
         this.heads = heads;
         this.components = components;
         this.actions = actions;
-        this.idem = idem;
+        this.idem = ReleasingIdempotency.wrap(idem);
         this.json = json;
         this.catalog = catalog;
         write = new TransactionTemplate(manager);
@@ -259,19 +260,19 @@ public class ModifierServiceImpl implements ModifierService {
 
     private void record(String entity, String store, String actor, String key, String action,
             ModifierConfigVO before, ModifierConfigVO after, String reason) {
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("MODIFIER");
         audit.setObjectNo(after.configNo());
         audit.setAction(action);
         audit.setOperatorNo(actor);
         audit.setReason(reason);
         audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action, entity, store), key));
-        if (before != null) audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
-        actions.insert(audit);
+        if (before != null) audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
+        actions.record(audit);
     }
 
     private static CreateModifierReq normalize(CreateModifierReq input) {

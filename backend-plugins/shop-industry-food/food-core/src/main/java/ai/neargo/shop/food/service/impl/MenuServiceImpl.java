@@ -41,8 +41,8 @@ import ai.neargo.shop.food.dto.ReplaceMenuScheduleReq;
 import ai.neargo.shop.food.dto.WeekScheduleInput;
 import ai.neargo.shop.food.dto.ExceptionInput;
 import ai.neargo.shop.food.policy.MenuScheduleDefinitions;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.MenuDefinitionPolicy;
@@ -78,7 +78,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
     private final MenuDrafts menus;
     private final StoreMenuPort port;
     private final StorePolicyMapper policies;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
@@ -88,7 +88,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
     private RecipeMapper recipes;
     private ConfigRevisionMapper revisions;
 
-    public MenuServiceImpl(StoreMenuPort port, StorePolicyMapper policies, ActionLogMapper actions,
+    public MenuServiceImpl(StoreMenuPort port, StorePolicyMapper policies, ConfigReceipts actions,
             RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, Clock clock, MenuCompositionSource composition,
             MenuChannelBindingMapper channels, Supplier<MenuChannelAuthorityPort> channelAuthority) {
@@ -97,7 +97,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public MenuServiceImpl(StoreMenuPort port, StorePolicyMapper policies, ActionLogMapper actions,
+    public MenuServiceImpl(StoreMenuPort port, StorePolicyMapper policies, ConfigReceipts actions,
             RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, Clock clock, MenuCompositionSource composition,
             MenuChannelBindingMapper channels, Supplier<MenuChannelAuthorityPort> channelAuthority,
@@ -372,34 +372,34 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
 
     private void recordContext(String entity, String store, String actor, String key, MenuVO before,
             MenuVO after, List<MenuContextInput> previous, List<MenuContextInput> definition) {
-        var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
+        var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
         audit.setAction("REPLACE_MENU_CONTEXTS"); audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope("REPLACE_MENU_CONTEXTS", entity, store), key));
-        audit.setBeforeRef(FoodCommandFingerprint.hash(
+        audit.setRequestHash(FoodCommandFingerprint.hash(
                 json.writeValueAsString(new MenuContextsResultVO(before, previous))));
-        audit.setAfterRef(FoodCommandFingerprint.hash(
+        audit.setResultHash(FoodCommandFingerprint.hash(
                 json.writeValueAsString(new MenuContextsResultVO(after, definition))));
-        actions.insert(audit);
+        actions.record(audit);
         publisher.publish(new MenuChanged(entity, store, after.menuNo(), "REPLACE_MENU_CONTEXTS", after.version(),
-                audit.getActionNo(), after, null, null, definition),
+                audit.getOperationNo(), after, null, null, definition),
                 new PublishOptions("FOOD_MENU:" + after.menuNo(), 1));
     }
 
     private void recordComposition(String entity, String store, String actor, String key, MenuVO before,
             MenuVO after, MenuCompositionVO previous, MenuCompositionVO definition) {
-        var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
+        var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
         audit.setAction("REPLACE_MENU_COMPOSITION"); audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope("REPLACE_MENU_COMPOSITION", entity, store), key));
-        audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(
+        audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(
                 new MenuCompositionResultVO(before, previous))));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(
-                new MenuCompositionResultVO(after, definition)))); actions.insert(audit);
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(
+                new MenuCompositionResultVO(after, definition)))); actions.record(audit);
         publisher.publish(new MenuChanged(entity, store, after.menuNo(), "REPLACE_MENU_COMPOSITION", after.version(),
-                audit.getActionNo(), after, null, definition), new PublishOptions("FOOD_MENU:" + after.menuNo(), 1));
+                audit.getOperationNo(), after, null, definition), new PublishOptions("FOOD_MENU:" + after.menuNo(), 1));
     }
 
     private static void editable(MenuDrafts.Menu row, long version) {
@@ -537,15 +537,15 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
 
     private void record(String entity, String store, String actor, String key, String action, MenuVO before,
             MenuVO after, MenuScheduleVO beforeRules, MenuScheduleVO afterRules, String reason) {
-        var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
+        var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
         audit.setAction(action); audit.setOperatorNo(actor); audit.setReason(reason);
         audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action, entity, store), key));
-        if (before != null) audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(
+        if (before != null) audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(
                 beforeRules == null ? before : new MenuScheduleResultVO(before, beforeRules))));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(
-                afterRules == null ? after : new MenuScheduleResultVO(after, afterRules)))); actions.insert(audit);
-        publisher.publish(new MenuChanged(entity, store, after.menuNo(), action, after.version(), audit.getActionNo(),
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(
+                afterRules == null ? after : new MenuScheduleResultVO(after, afterRules)))); actions.record(audit);
+        publisher.publish(new MenuChanged(entity, store, after.menuNo(), action, after.version(), audit.getOperationNo(),
                 after, afterRules), new PublishOptions("FOOD_MENU:" + after.menuNo(), 1));
     }
 

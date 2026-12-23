@@ -23,8 +23,8 @@ import ai.neargo.shop.food.dto.DishVO;
 import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.policy.DiningMeasurementPolicy;
 import ai.neargo.shop.food.dto.SaveDishReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.DishService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -51,7 +51,7 @@ import tools.jackson.databind.ObjectMapper;
 public class DishServiceImpl implements DishService {
     private final CatalogCurrencyService currencies;
     private final DishProfiles dishes;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idempotency;
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
@@ -61,14 +61,14 @@ public class DishServiceImpl implements DishService {
     private final OptionSpecPort options;
     private final TransactionTemplate readTransaction;
 
-    public DishServiceImpl(DishProfiles dishes, ActionLogMapper actions, RequestIdempotencyPort idempotency,
+    public DishServiceImpl(DishProfiles dishes, ConfigReceipts actions, RequestIdempotencyPort idempotency,
             OutboxPublisher publisher, ObjectMapper json, PlatformTransactionManager manager,
             GoodsCatalogQueryPort catalog, OptionSpecPort options) {
         this(dishes, actions, idempotency, publisher, json, manager, catalog, options,
                 (entity, store, keys) -> { throw new IllegalStateException("Media ownership authority unavailable"); });
     }
 
-    public DishServiceImpl(DishProfiles dishes, ActionLogMapper actions, RequestIdempotencyPort idempotency,
+    public DishServiceImpl(DishProfiles dishes, ConfigReceipts actions, RequestIdempotencyPort idempotency,
             OutboxPublisher publisher, ObjectMapper json, PlatformTransactionManager manager,
             GoodsCatalogQueryPort catalog, OptionSpecPort options, MediaAssetQueryPort media) {
         this(dishes, actions, idempotency, publisher, json, manager, catalog, options,
@@ -76,7 +76,7 @@ public class DishServiceImpl implements DishService {
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public DishServiceImpl(DishProfiles dishes, ActionLogMapper actions, RequestIdempotencyPort idempotency,
+    public DishServiceImpl(DishProfiles dishes, ConfigReceipts actions, RequestIdempotencyPort idempotency,
             OutboxPublisher publisher, ObjectMapper json, PlatformTransactionManager manager,
             GoodsCatalogQueryPort catalog, OptionSpecPort options, MediaAssetQueryPort media,
             CatalogCurrencyService currencies) {
@@ -231,20 +231,20 @@ public class DishServiceImpl implements DishService {
                 current == null ? 1L : current.configVersion() + 1, current == null ? 0 : current.version());
         if (!(current == null ? dishes.create(row) : dishes.update(row))) throw BizException.of(ErrorCode.CONFLICT);
         var after = dishes.find(entity, goods, false).view();
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("DISH");
         audit.setObjectNo(goods);
         audit.setAction(req.version() == null ? "CREATE_DISH" : "SAVE_DISH");
         audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope("SAVE_DISH", entity, store), key));
-        audit.setBeforeRef(before == null ? null : snapshot(before));
-        audit.setAfterRef(snapshot(after));
-        actions.insert(audit);
+        audit.setRequestHash(before == null ? null : snapshot(before));
+        audit.setResultHash(snapshot(after));
+        actions.record(audit);
         publisher.publish(new DishChanged(entity, store, goods, audit.getAction(), after.version(),
-                audit.getActionNo(), before, after), new PublishOptions("FOOD_DISH:" + goods, 1));
+                audit.getOperationNo(), before, after), new PublishOptions("FOOD_DISH:" + goods, 1));
         return new DishResultVO(after);
     }
 
