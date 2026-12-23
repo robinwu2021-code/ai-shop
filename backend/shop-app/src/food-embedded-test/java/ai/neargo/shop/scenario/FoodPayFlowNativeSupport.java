@@ -658,6 +658,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 .path("status").asString()).isEqualTo("OPEN");
     }
 
+    /** 把一桌收清的时刻挪到那天中午；日结按它决定补收记在哪天 */
+    void paidOn(LocalDate day, String check) {
+        assertThat(sql.update("UPDATE " + ind("fnb_check") + " SET closed_at=? WHERE check_no=? AND status='CLOSED'",
+                day.atTime(12, 0), check)).isEqualTo(1);
+    }
+
     JsonNode previewDay(LocalDate day) throws Exception {
         return host.post("/biz/x/food/business-day/close/preview", Map.of("businessDate", day.toString(), "currency", "TWD"), staff,
                 host.key());

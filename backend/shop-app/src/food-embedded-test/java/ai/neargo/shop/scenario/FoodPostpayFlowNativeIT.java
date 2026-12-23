@@ -390,6 +390,10 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", left.check()))
                 .isEqualTo("CLOSED");
         assertThat(previewDay(day).path("report")).isEqualTo(signed);
+        var early = previewDay(day.plusDays(1));
+        assertThat(unresolved(early, "lateCollected")).as("钱是今天收的，不算在隔天").isEmpty();
+        assertThat(unresolved(early, "uncollected")).containsEntry(left.check(), "RELEASED_UNPAID");
+        paidOn(day.plusDays(1), left.check());
         var later = previewDay(day.plusDays(1));
         var next = later.path("report");
         assertThat(unresolved(later, "lateCollected")).as(next.toString()).containsExactly(Map.entry(left.check(), "LATE_COLLECTED"));

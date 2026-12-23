@@ -155,7 +155,24 @@ public final class PaidReturnApproval {
         return intent;
     }
 
-    /** 从意图上记的那一步接着走。读一次现状也走这里：还在退的会顺便问一次结果 */
+    /** 只看：已经有退款单、还没退成的问一次最新结果；不停菜、不放库存、不发起退款 */
+    public ApprovalVO look(FnbReturnAmendment intent, Frozen frozen) {
+        String e = intent.getEntityNo(), s = intent.getStoreNo();
+        var progress = records.progress(intent);
+        var last = progress.last();
+        var known = last.view();
+        if (known == null || IndustryOrderRefundPort.SUCCEEDED.equals(known.status())) return view(intent, frozen);
+        try {
+            var result = refunds.get().get(e, s, known.storeOrderNo(), known.refundNo());
+            if (result.equals(known)) return view(intent, frozen);
+            return finish(intent, frozen, last.key(), result, progress.stockReleased());
+        } catch (RuntimeException unanswered) {
+            log.warn("[food] 退菜 {} 没问到退款结果，照上次记的显示", intent.getReturnNo(), unanswered);
+            return view(sql(() -> records.intent(e, s, intent.getReturnNo(), false)), frozen);
+        }
+    }
+
+    /** 从意图上记的那一步接着走 */
     public ApprovalVO execute(FnbReturnAmendment intent, Frozen frozen) {
         if (List.of(CONFIRMED, ReturnRefundRecords.REFUND_REFUSED).contains(intent.getStatus())) {
             return view(intent, frozen);
