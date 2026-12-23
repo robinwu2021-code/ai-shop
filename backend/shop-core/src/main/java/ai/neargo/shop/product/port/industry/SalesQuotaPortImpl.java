@@ -141,10 +141,9 @@ public class SalesQuotaPortImpl implements SalesQuotaPort {
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.MANDATORY)
-    public List<Claim> lockClaims(String entityNo, String batchNo) {
-        return DataScopeContext.executeWithoutScope(() -> locks.selectList(claims()
-                .eq(PrdStockLock::getEntityNo, entityNo).eq(PrdStockLock::getBatchNo, batchNo)
-                .orderByAsc(PrdStockLock::getRestrictionNo).last("FOR UPDATE"))).stream().map(this::claim).toList();
+    public List<Claim> lockClaims(String entityNo, Collection<String> restrictionNos, String batchNo) {
+        return restrictionNos.isEmpty() ? List.of() : DataScopeContext.executeWithoutScope(
+                () -> sql.lockClaims(entityNo, restrictionNos, batchNo)).stream().map(this::claim).toList();
     }
 
     @Override
