@@ -1,7 +1,7 @@
 package ai.neargo.shop.trade.order.aftersale;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -25,16 +25,16 @@ public class AfterSaleResourceReturn {
 
     private final StockPort stock;
     private final StoreOrderMapper orders;
-    private final ObjectProvider<CouponPort> coupons;
+    private final ObjectProvider<OrderBenefitPort> benefits;
     private final ObjectProvider<PlatformSwitchPort> switches;
     private final String authority;
 
-    public AfterSaleResourceReturn(StockPort stock, StoreOrderMapper orders, ObjectProvider<CouponPort> coupons,
+    public AfterSaleResourceReturn(StockPort stock, StoreOrderMapper orders, ObjectProvider<OrderBenefitPort> benefits,
             ObjectProvider<PlatformSwitchPort> switches,
             @Value("${shop.inventory.stock-authority:PLATFORM}") String authority) {
         this.stock = stock;
         this.orders = orders;
-        this.coupons = coupons;
+        this.benefits = benefits;
         this.switches = switches;
         this.authority = authority;
     }
@@ -79,10 +79,10 @@ public class AfterSaleResourceReturn {
                 || OrdSubOrder.CANCELLED.equals(s.getStatus()))) {
             return;
         }
-        CouponPort coupon = coupons.getIfAvailable();
+        OrderBenefitPort benefit = benefits.getIfAvailable();
         PlatformSwitchPort flags = switches.getIfAvailable();
-        if (coupon != null && (flags == null || flags.bool("refund.return-coupon", true))) {
-            coupon.release(payGroupNo);
+        if (benefit != null && (flags == null || flags.bool("refund.return-coupon", true))) {
+            benefit.releaseCoupon(payGroupNo);
         }
     }
 }

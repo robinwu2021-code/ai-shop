@@ -48,6 +48,7 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -1174,6 +1175,7 @@ class IndustryServiceOrderMysqlTest {
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));
         ReflectionTestUtils.setField(service, "storeSettlements", context.getBeanProvider(StoreOrderSettlementService.class));
         ReflectionTestUtils.setField(service, "saleQuotes", saleQuotes());
+        ReflectionTestUtils.setField(service, "orderBenefits", context.getBean(OrderBenefitPort.class));
         service.setPaymentImpact(new PaymentImpactPolicy(mapper(ai.neargo.shop.trade.order.mapper.PaymentMapper.class),
                 mapper(ai.neargo.shop.trade.order.mapper.StoreOrderMapper.class), mock(MerchantQueryPort.class),
                 context.getBeanProvider(StoreTerminalPaymentService.class),

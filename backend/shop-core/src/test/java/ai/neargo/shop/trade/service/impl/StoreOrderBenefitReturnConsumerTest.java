@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderRefunded;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
@@ -26,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 class StoreOrderBenefitReturnConsumerTest {
 
     private final SubOrderMapper orders = mock(SubOrderMapper.class);
-    private final PosActivityPort activities = mock(PosActivityPort.class);
+    private final OrderActivityService activities = mock(OrderActivityService.class);
     private final CouponPort coupons = mock(CouponPort.class);
     private final PlatformSwitchPort flags = mock(PlatformSwitchPort.class);
     private final ObjectMapper json = new ObjectMapper();
@@ -40,7 +40,7 @@ class StoreOrderBenefitReturnConsumerTest {
     void returnsBoth() {
         given(true, true);
         consume(true);
-        verify(activities).cancel("SO1");
+        verify(activities).release("SO1");
         verify(coupons).release("SO1");
     }
 
@@ -73,7 +73,7 @@ class StoreOrderBenefitReturnConsumerTest {
         doThrow(new IllegalStateException("券服务不可用")).doNothing().when(coupons).release("SO1");
         assertThrows(IllegalStateException.class, () -> consume(true));
         consume(true);
-        verify(activities, times(2)).cancel("SO1");
+        verify(activities, times(2)).release("SO1");
         verify(coupons, times(2)).release("SO1");
     }
 

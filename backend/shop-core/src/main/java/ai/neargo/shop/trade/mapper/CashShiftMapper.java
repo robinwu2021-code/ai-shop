@@ -1,6 +1,11 @@
 package ai.neargo.shop.trade.mapper;
 
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.DEPOSIT;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.PAY;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
+
 import ai.neargo.shop.common.config.TradeSqlMapper;
+import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.service.CashShiftCodes;
 import ai.neargo.shop.trade.service.CashShiftCodes.CountPurpose;
 import ai.neargo.shop.trade.service.CashShiftCodes.DayStatus;
@@ -8,6 +13,7 @@ import ai.neargo.shop.trade.service.CashShiftCodes.EntryKind;
 import ai.neargo.shop.trade.service.CashShiftCodes.Payment;
 import ai.neargo.shop.trade.service.CashShiftCodes.ShiftStatus;
 import ai.neargo.shop.trade.service.CashShiftService.Counter;
+import ai.neargo.shop.trade.service.CashShiftService.MethodMoney;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -188,6 +194,32 @@ public interface CashShiftMapper extends TradeSqlMapper {
     @Select(CASH_SUMS + CASH_ROWS + OF_SHIFT)
     Cash cash(@Param("c") Counter c, @Param("s") ShiftRow s, @Param("currency") String currency,
               @Param("until") LocalDateTime until);
+
+    /**
+     * 一个班收、退的各种方式。归班规则同 {@link #OF_SHIFT}；刷卡、扫码的收款行不写收款人，按支付单找到发起收款的那位。
+     * 顾客自己在线上付的没有收款人，不属于任何班。写在 {@code <script>} 里，所以不用小于号。
+     */
+    String SHIFT_ROWS = " FROM ord_payment p LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no"
+            + " AND t.pay_order_no=p.pay_order_no WHERE p.tenant_no='MAIN' AND p.entity_no=#{c.entity}"
+            + " AND p.store_no=#{c.store} AND p.currency=#{s.currency} AND p.deleted=0"
+            + " AND p.purpose IN (" + PAY + "," + DEPOSIT + "," + REFUND + ")"
+            + " AND (p.status=" + CONFIRMED + " OR (p.amount_minor>0 AND p.status=" + REVERSED + "))"
+            + " AND p.received_at>=#{s.openedAt} AND #{until}>p.received_at AND (p.cash_shift_no=#{s.shiftNo}"
+            + " OR (p.cash_shift_no IS NULL AND COALESCE(p.recorded_by,t.operator_no)=#{s.cashierNo})) ";
+
+    @Select("SELECT " + MoneySummaryMapper.METHOD + " AS method," + MoneySummaryMapper.SUMS + SHIFT_ROWS
+            + "GROUP BY 1 ORDER BY 1")
+    List<MethodMoney> moneyByMethod(@Param("c") Counter c, @Param("s") ShiftRow s,
+                                    @Param("until") LocalDateTime until);
+
+    /** 这个班卖掉的订单一共优惠多少。一单分几次收、跨了班，算在收到最后一笔的那个班，几个班加起来不会重复 */
+    @Select("<script>SELECT COALESCE(SUM(o.discount_amount),0) FROM (SELECT DISTINCT p.store_order_no AS no" + SHIFT_ROWS
+            + "AND p.amount_minor>0 AND NOT EXISTS (SELECT 1 FROM ord_payment q WHERE q.tenant_no='MAIN'"
+            + " AND q.store_order_no=p.store_order_no AND q.deleted=0 AND q.amount_minor>0"
+            + " AND q.status IN (" + CONFIRMED + "," + REVERSED + ") AND q.received_at>p.received_at)) x"
+            + " JOIN ord_store_order o ON o.tenant_no='MAIN' AND o.store_order_no=x.no AND o.deleted=0"
+            + " WHERE " + TransactedOrders.SQL_SCRIPT + "</script>")
+    long discount(@Param("c") Counter c, @Param("s") ShiftRow s, @Param("until") LocalDateTime until);
 
     /** 把规则命中、还没写班次号的现金行写上班次号。只动这一列。 */
     @Update("UPDATE ord_payment p SET p.cash_shift_no=#{s.shiftNo} WHERE" + CASH_ROWS

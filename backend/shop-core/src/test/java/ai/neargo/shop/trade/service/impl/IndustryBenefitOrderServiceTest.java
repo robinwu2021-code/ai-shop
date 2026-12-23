@@ -17,7 +17,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
@@ -50,7 +50,7 @@ class IndustryBenefitOrderServiceTest {
 
     private final PriceQuoteMapper quotes = mock(PriceQuoteMapper.class);
     private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
-    private final PosActivityPort activities = mock(PosActivityPort.class);
+    private final OrderActivityService activities = mock(OrderActivityService.class);
     private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
     private final StoreOrderService orders = mock(StoreOrderService.class);
@@ -69,7 +69,7 @@ class IndustryBenefitOrderServiceTest {
         when(ownership.withStoreLock(any(), any(), any(), any()))
                 .thenAnswer(a -> a.<Supplier<?>>getArgument(3).get());
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("A1", "满减", 300, new long[] {1800, 1200}, true));
+                .thenReturn(new OrderActivityService.Offer("A1", "满减", 300, new long[] {1800, 1200}, true));
         when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
                 200, true, List.of(new CouponPort.MerchantDiscount("E1", 200, "S1")), "两百券"));
         when(orders.create(any(), any())).thenReturn(placed);
@@ -209,7 +209,7 @@ class IndustryBenefitOrderServiceTest {
                 "FLASH-1", 500));
         when(activities.limitedPrices("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
         when(activities.evaluate(any(), any(), any(), eq("USER-1"), any(), eq("FLASH-1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("FLASH-1", "限時特價", 1000, new long[] {1000}, false, "V", true));
+                .thenReturn(new OrderActivityService.Offer("FLASH-1", "限時特價", 1000, new long[] {1000}, false, "V", true));
         var order = new CreateCmd("S-1", "S-1", null, "TWD", List.of(new LineCmd("SKU", "SKU-A", 2, 2000L, null, null,
                 null, "B1", 4000L)), List.of(), null, null, null, "M1", null,
                 new Source("BEAUTY", "STORE_VERIFY", null, null, null), null);

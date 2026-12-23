@@ -1,13 +1,12 @@
-package ai.neargo.shop.spi.marketing;
+package ai.neargo.shop.promotion.service;
 
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import java.util.List;
 
 /**
- * Records a locked merchant offer and returns its verified allocation weights in cart order.
- *
- * <p>一个活动减多少、怎么占。几个活动与券之间怎么排在 {@link OrderBenefitPort}，零售调那一个，不直接调这里。
+ * 一个活动减多少、怎么占、怎么放回。只在会员营销里用：几个活动与券之间怎么排在 {@code OrderBenefitPort}，别的模块调那一个。
  */
-public interface PosActivityPort {
+public interface OrderActivityService {
     record Line(String goodsNo, String categoryNo, int quantity, long unitPriceMinor) {}
     record Use(String applyNo, String versionNo, long[] weights, boolean orderOffer) {}
 
@@ -15,7 +14,8 @@ public interface PosActivityPort {
     java.util.Set<String> itemOffers(String tenant, List<String> activityNos);
     Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo,
             String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines);
-    void cancel(String orderNo);
+    /** 把这一单占掉的名额与预算退回去（执行计划 B6）。幂等 */
+    void release(String orderNo);
 
     /**
      * 试算时一个活动能减多少（TDD-零售柜台服务端算价 §2.6）。{@code orderOffer} 为真是整单类，一单至多一个

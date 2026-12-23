@@ -56,7 +56,9 @@ class AmendmentIsNotAfterSaleTest {
 
         assertThat(afterSales.merchantList(entity, null)).isEmpty();
         assertThat(afterSales.merchantPage(entity, store, false, 1, 20).total()).isZero();
+        assertThat(afterSales.merchantPage(entity, store, true, 1, 20).total()).isZero();
         assertThat(afterSales.merchantPendingCount(entity, store)).isZero();
+        assertThat(afterSales.merchantPendingNos(entity, store, List.of("AM" + id))).isEmpty();
         assertThat(afterSales.merchantActiveForOrder(entity, store, order)).isNull();
         assertThat(afterSales.ofSubOrder(order)).isEmpty();
         assertThat(DataScopeContext.executeWithoutScope(() -> afterSales.opsList(null, entity))).isEmpty();
@@ -80,6 +82,8 @@ class AmendmentIsNotAfterSaleTest {
 
         assertThat(afterSales.merchantList(entity, null)).extracting("afterSaleNo").containsExactly("AS" + id);
         assertThat(afterSales.merchantPendingCount(entity, store)).isEqualTo(1);
+        assertThat(afterSales.merchantPendingNos(entity, store, List.of("AS" + id, "AM" + id)))
+                .containsExactly("AS" + id);
         assertThat(afterSales.ofSubOrder(order)).get().extracting("afterSaleNo").isEqualTo("AS" + id);
         assertThat(orders.worklist(entity, List.of(store), true, 1, 20).total()).isEqualTo(1);
         assertThat(count()).isEqualTo(before + 1);

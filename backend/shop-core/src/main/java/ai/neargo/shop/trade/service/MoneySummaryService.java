@@ -17,19 +17,22 @@ public interface MoneySummaryService {
      */
     record Summary(List<Sold> sold, List<Money> money, List<Total> totals) { }
 
-    record Sold(String orderChannel, String orderKind, String currency, long count, long amountMinor) { }
+    /** @param discountMinor 这些单的优惠合计，{@code amountMinor} 已经减掉它 */
+    record Sold(String orderChannel, String orderKind, String currency, long count, long amountMinor,
+                long discountMinor) { }
 
     /**
      * @param method         {@code SV_RECHARGE} 是储值充值（预收），{@code STORED_VALUE} 是用余额付的，后者不进 {@link Total}
      * @param collectedMinor 收进来的全部款，含重复款、晚到款
      * @param refundedMinor  订单退款
      * @param returnedMinor  退回的异常收款（重复、晚到、金额不符），不算订单退款
+     * @param refundedCount  订单退款几笔，数的是退出去的收款记录：一次退款拆到两笔原收款算两笔
      */
     record Money(String orderChannel, String orderKind, String method, String currency, long collectedCount,
-                 long collectedMinor, long refundedMinor, long returnedMinor) { }
+                 long collectedMinor, long refundedMinor, long returnedMinor, long refundedCount) { }
 
     record Total(String currency, long soldCount, long soldMinor, long collectedMinor, long refundedMinor,
-                 long returnedMinor, long netMinor) { }
+                 long returnedMinor, long netMinor, long refundedCount, long discountMinor) { }
 
     /** {@code storeNos} 为空集合时全是 0；为 null 时不按门店过滤。{@code from}、{@code to} 都含当天，空 = 今天 */
     Summary summary(String entityNo, Collection<String> storeNos, LocalDate from, LocalDate to);

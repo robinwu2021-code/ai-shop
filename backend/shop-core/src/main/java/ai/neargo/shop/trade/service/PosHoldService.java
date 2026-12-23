@@ -13,9 +13,14 @@ public interface PosHoldService {
     /**
      * @param expiresAt      整张挂单的失效时刻
      * @param leaseExpiresAt 当前认领的租约到期时刻；待取时为空
+     * @param parkedBy       挂单的人的操作人号
+     * @param parkedByName   挂单的人在店里的显示名；没填过为空
+     * @param parkedAt       挂单的时刻
+     * @param shortNo        挂单号末四位，给人对单用，不保证唯一；认领仍用 {@code holdNo}
      */
     record Ticket(String holdNo, String currency, long amountMinor, List<Line> lines, String status,
-                  Instant expiresAt, Instant leaseExpiresAt) {}
+                  Instant expiresAt, Instant leaseExpiresAt, String parkedBy, String parkedByName, Instant parkedAt,
+                  String shortNo) {}
     record Receipt(String storeOrderNo, String recordNo, long amountMinor) {}
     /** 某一次认领：{@code claimHash} 是令牌摘要。报价记着它，确认时据此认出还是不是同一次认领 */
     record Claim(String holdNo, String claimHash) {}

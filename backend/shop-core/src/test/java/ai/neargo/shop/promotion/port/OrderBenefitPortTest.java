@@ -30,7 +30,7 @@ import ai.neargo.shop.spi.marketing.OrderBenefitPort.Line;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Pick;
 import ai.neargo.shop.spi.marketing.ActivityRefusal;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -48,7 +48,7 @@ class OrderBenefitPortTest {
             new Line("", null, 1, 3400));
     private static final Choice AUTO = new Choice(ActivityMode.AUTO, null, null);
 
-    private final PosActivityPort activities = mock(PosActivityPort.class);
+    private final OrderActivityService activities = mock(OrderActivityService.class);
     private final CouponPort coupons = mock(CouponPort.class);
     private final OrderBenefitPort port = new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan(), mock(ai.neargo.shop.spi.member.MemberQueryPort.class));
     private final List<String> trace = new ArrayList<>();
@@ -63,21 +63,21 @@ class OrderBenefitPortTest {
                 .thenAnswer(a -> {
                     String no = a.getArgument(7);
                     trace.add("占" + no);
-                    return new PosActivityPort.Use("USE-" + no, "V-" + no,
+                    return new OrderActivityService.Use("USE-" + no, "V-" + no,
                             weights(no, a.getArgument(9)), !"Z-ITEM".equals(no));
                 });
         doAnswer(a -> trace.add("占券" + a.getArgument(1))).when(coupons).markUsed(any(), any(), any(), any());
     }
 
     /** Z-ITEM 只认 G1；其余按各行金额 */
-    private static long[] weights(String no, List<PosActivityPort.Line> lines) {
+    private static long[] weights(String no, List<OrderActivityService.Line> lines) {
         return lines.stream().mapToLong(l -> "Z-ITEM".equals(no) && !"G1".equals(l.goodsNo()) ? 0
                 : l.quantity() * l.unitPriceMinor()).toArray();
     }
 
     private void running(String no, long off) {
         when(activities.evaluate(any(), any(), any(), any(), any(), eq(no), anyList())).thenAnswer(a ->
-                new PosActivityPort.Offer(no, "活动 " + no, off, weights(no, a.getArgument(6)), !"Z-ITEM".equals(no), "V-" + no));
+                new OrderActivityService.Offer(no, "活动 " + no, off, weights(no, a.getArgument(6)), !"Z-ITEM".equals(no), "V-" + no));
     }
 
     private void coupon(long off, boolean byMerchant) {
@@ -159,7 +159,7 @@ class OrderBenefitPortTest {
                 () -> port.evaluate(member(), new Choice(ActivityMode.EXPLICIT, List.of("GONE"), null)));
         assertCode(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE,
                 () -> port.evaluate(member(), new Choice(ActivityMode.EXPLICIT, List.of("A1", "A2"), null)));
-        var none = mock(PosActivityPort.class);
+        var none = mock(OrderActivityService.class);
         assertThat(new OrderBenefitPortImpl(none, coupons, CashStepsFixture.taiwan(), mock(ai.neargo.shop.spi.member.MemberQueryPort.class)).evaluate(member(),
                 new Choice(ActivityMode.NONE, List.of("A1"), null)).applied()).isEmpty();
         verifyNoInteractions(none);
@@ -267,12 +267,12 @@ class OrderBenefitPortTest {
     @DisplayName("★★ 放回：活动与券可以分开放；整单退完两样都放")
     void releases() {
         port.releaseActivities("SO-1");
-        verify(activities).cancel("SO-1");
+        verify(activities).release("SO-1");
         verifyNoInteractions(coupons);
         port.releaseCoupon("SO-2");
         verify(coupons).release("SO-2");
         port.release("SO-3");
-        verify(activities).cancel("SO-3");
+        verify(activities).release("SO-3");
         verify(coupons).release("SO-3");
         verifyNoMoreInteractions(activities, coupons);
     }
@@ -281,18 +281,18 @@ class OrderBenefitPortTest {
 
     /** 一个单品活动：给出它在每件货上每件减多少；看不到的行（让出的）不减 */
     private void item(String no, boolean limitedPrice, java.util.Map<String, Long> perPiece) {
-        java.util.function.Function<List<PosActivityPort.Line>, long[]> off = lines -> lines.stream()
+        java.util.function.Function<List<OrderActivityService.Line>, long[]> off = lines -> lines.stream()
                 .mapToLong(l -> perPiece.getOrDefault(l.goodsNo(), 0L) * l.quantity()).toArray();
         when(activities.evaluate(any(), any(), any(), any(), any(), eq(no), anyList())).thenAnswer(a -> {
             long[] weights = off.apply(a.getArgument(6));
             long sum = java.util.Arrays.stream(weights).sum();
-            return sum == 0 ? null : new PosActivityPort.Offer(no, no, sum, weights, false, "V", limitedPrice);
+            return sum == 0 ? null : new OrderActivityService.Offer(no, no, sum, weights, false, "V", limitedPrice);
         });
         when(activities.apply(any(), any(), any(), any(), any(), any(), any(), eq(no), anyLong(), anyList()))
                 .thenAnswer(a -> {
                     long[] weights = off.apply(a.getArgument(9));
                     assertThat(java.util.Arrays.stream(weights).sum()).as(no).isEqualTo(a.<Long>getArgument(8));
-                    return new PosActivityPort.Use("USE-" + no, "V", weights, false);
+                    return new OrderActivityService.Use("USE-" + no, "V", weights, false);
                 });
     }
 
@@ -469,7 +469,7 @@ class OrderBenefitPortTest {
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("ORDER"), anyList())).thenAnswer(a -> {
             long[] weights = weights("ORDER", a.getArgument(6));
             return java.util.Arrays.stream(weights).sum() < 10000 ? null
-                    : new PosActivityPort.Offer("ORDER", "滿百折", 1000, weights, true, "V");
+                    : new OrderActivityService.Offer("ORDER", "滿百折", 1000, weights, true, "V");
         });
         refusing("ORDER", ActivityRefusal.amountShort(6700));
         var cart = shelf(new Line("G1", "C1", 1, 9500, true), new Line("G2", "C1", 1, 3300, true));

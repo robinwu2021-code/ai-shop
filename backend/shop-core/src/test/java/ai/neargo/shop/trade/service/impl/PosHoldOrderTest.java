@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.mapper.PosHoldMapper;
 import ai.neargo.shop.trade.mapper.PosHoldMapper.Row;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
@@ -30,6 +32,7 @@ import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,8 +50,9 @@ class PosHoldOrderTest {
     private final PosHoldMapper holds = mock(PosHoldMapper.class);
     private final StoreOrderService orders = mock(StoreOrderService.class);
     private final OfflineRecordService records = mock(OfflineRecordService.class);
+    private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
     private final PosHoldServiceImpl service =
-            new PosHoldServiceImpl(holds, null, orders, records, JsonMapper.builder().build());
+            new PosHoldServiceImpl(holds, null, orders, records, JsonMapper.builder().build(), merchants);
     /** 建单主干：交给挂单的「建单」动作 */
     private Supplier<StoreSaleView> create = () -> sale("OS-1", "C-1");
 
@@ -68,6 +72,7 @@ class PosHoldOrderTest {
         return new CreateCmd("K", clientNo, "POS", "TWD", List.of(), List.of(), null, null);
     }
 
+    private static final Instant PARKED = Instant.parse("2026-12-23T04:00:00Z");
     private static final Instant ENDS = Instant.parse("2026-12-23T04:15:00Z"), LEASE = Instant.parse("2026-12-23T04:03:00Z");
 
     private void held(String status, String cashier, String hash, String orderNo, int leased) {
@@ -77,7 +82,8 @@ class PosHoldOrderTest {
     private void held(String status, String cashier, String hash, String orderNo, int leased, int live) {
         var row = new Row("H1", "digest", "TWD", 5000,
                 "[{\"skuNo\":\"SKU-A\",\"title\":\"A\",\"quantity\":2,\"unitPriceMinor\":2500}]", status, cashier, hash,
-                orderNo, null, live, leased, ENDS.toEpochMilli(), leased == 1 ? LEASE.toEpochMilli() : null);
+                orderNo, null, live, leased, ENDS.toEpochMilli(), leased == 1 ? LEASE.toEpochMilli() : null,
+                "SF-1", PARKED.toEpochMilli());
         when(holds.lock(DESK, "H1")).thenReturn(row);
         when(holds.find(DESK, "H1")).thenReturn(row);
     }
@@ -111,6 +117,22 @@ class PosHoldOrderTest {
         assertThat(service.order(CASHIER, CLAIM, cmd("C-1")).storeOrderNo()).isEqualTo("OS-1");
         refused(PosHoldRefusal.SETTLED, () -> service.order(CASHIER, CLAIM, cmd("C-2")));
         refused(PosHoldRefusal.SETTLED, () -> service.order(CASHIER, new Claim("H1", "other"), cmd("C-1")));
+    }
+
+    /** 清单上看得出谁在什么时候挂的；没填显示名的只有号（TDD-Pocket只读数据补充 AC9） */
+    @Test
+    void theListSaysWhoParkedItAndWhen() {
+        when(holds.list(DESK)).thenReturn(List.of(parked("H0123456789abcdef0", "SF-1"), parked("H1", "SF-2")));
+        when(merchants.staffDisplayNames("E1", Set.of("SF-1", "SF-2"))).thenReturn(Map.of("SF-1", "小美"));
+
+        assertThat(service.list(DESK)).extracting(Ticket::parkedBy, Ticket::parkedByName, Ticket::parkedAt,
+                Ticket::shortNo).containsExactly(tuple("SF-1", "小美", PARKED, "DEF0"), tuple("SF-2", null, PARKED, "H1"));
+        verify(merchants).staffDisplayNames(any(), any());
+    }
+
+    private static Row parked(String holdNo, String by) {
+        return new Row(holdNo, "digest", "TWD", 5000, "[]", PosHoldStatus.OPEN, null, null, null, null, 1, 0,
+                ENDS.toEpochMilli(), null, by, PARKED.toEpochMilli());
     }
 
     @Test
