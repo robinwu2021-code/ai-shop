@@ -5,6 +5,7 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.ActionLogVO;
+import ai.neargo.shop.food.dto.CheckCancelVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
 import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
@@ -54,6 +55,10 @@ public class InternalCheckController {
     public OperationVO clear(@Valid @RequestBody CheckInternalApi.ClearCommand c) {
         return service.clearCheck(c.entityNo(),c.storeNo(),c.checkNo(),c.actorNo(),c.request(),c.idempotencyKey());
     }
+    @PostMapping(CheckInternalApi.CANCEL_PATH)
+    public CheckCancelVO cancel(@Valid @RequestBody CheckInternalApi.CancelCommand c) {
+        return service.cancelCheck(c.entityNo(),c.storeNo(),c.checkNo(),c.actorNo(),c.request(),c.idempotencyKey());
+    }
     @PostMapping(CheckInternalApi.TRANSFER_PATH)
     public OperationResultVO transfer(@Valid @RequestBody CheckInternalApi.TransferCommand c) {
         return service.transferCheck(c.entityNo(),c.storeNo(),c.checkNo(),c.actorNo(),c.request(),c.idempotencyKey());
@@ -73,7 +78,7 @@ public class InternalCheckController {
             case BAD_REQUEST -> 400;
             case FORBIDDEN -> 403;
             case NOT_FOUND -> 404;
-            case CONFLICT -> 409;
+            case CONFLICT, FOOD_RETURN_PENDING -> 409;
             default -> 500;
         };
         return ResponseEntity.status(status).build();

@@ -3,6 +3,8 @@ package ai.neargo.shop.food.service;
 import ai.neargo.shop.common.PageData;
 import java.time.Instant;
 import ai.neargo.shop.food.dto.ActionLogVO;
+import ai.neargo.shop.food.dto.CancelCheckReq;
+import ai.neargo.shop.food.dto.CheckCancelVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
 import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
@@ -32,6 +34,8 @@ public interface CheckService {
     CheckLinesVO listLines(String entityNo,String storeNo,String checkNo);
     CheckResultVO saveSeats(String entityNo,String storeNo,String checkNo,String actorNo,SaveCheckSeatsReq req,String key);
     OperationVO clearCheck(String entityNo,String storeNo,String checkNo,String actorNo,ClearCheckReq req,String key);
+    /** 作废已放台、还开着的帐单，留原因与操作人；有欠款时要写明按坏帐作废，金额记进操作记录。 */
+    CheckCancelVO cancelCheck(String entityNo,String storeNo,String checkNo,String actorNo,CancelCheckReq req,String key);
     OperationResultVO transferCheck(String entityNo,String storeNo,String checkNo,String actorNo,TransferCheckReq req,String key);
     OperationResultVO combineTables(String entityNo,String storeNo,String checkNo,String actorNo,CombineTablesReq req,String key);
     CheckResultVO openSharedCheck(String entityNo,String storeNo,String tableNo,String actorNo,OpenSharedCheckReq req,String key);

@@ -8,6 +8,7 @@ import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.CheckCommands;
+import ai.neargo.shop.food.dto.CheckCancelVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
 import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
@@ -137,6 +138,15 @@ public class BizCheckController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
         var context=scope.current(request);
         return service.clearCheck(context.merchantNo(),context.currentStoreNo(),req.checkNo(),
+                SecurityUtils.currentUserNo(),req.change(),key);
+    }
+    /** 作废已放台的帐单：可能放弃应收，用处理售后的权限，服务员没有。 */
+    @PostMapping("/biz/x/food/check/cancel")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.AFTERSALE+"')")
+    public CheckCancelVO cancelCheck(@Valid @RequestBody CheckCommands.Cancel req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        var context=scope.current(request);
+        return service.cancelCheck(context.merchantNo(),context.currentStoreNo(),req.checkNo(),
                 SecurityUtils.currentUserNo(),req.change(),key);
     }
     @PostMapping("/biz/x/food/check/transfer")

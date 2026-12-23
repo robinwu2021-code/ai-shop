@@ -61,6 +61,7 @@ import ai.neargo.shop.food.entity.FnbTableToken;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
@@ -263,9 +264,22 @@ public final class FoodMappers {
         // Presence is intentionally fail-closed, including historical or anomalously deleted facts.
         @Select("SELECT (SELECT COUNT(*) FROM fnb_order_batch WHERE entity_no=#{entity} AND check_no=#{check})"
                 +"+(SELECT COUNT(*) FROM fnb_check_batch_membership WHERE entity_no=#{entity} AND check_no=#{check})"
-                +"+(SELECT COUNT(*) FROM fnb_check_line_membership WHERE entity_no=#{entity} AND check_no=#{check})"
-                +"+(SELECT COUNT(*) FROM fnb_check_cart WHERE entity_no=#{entity} AND check_no=#{check} AND (status IS NULL OR status<>'CLOSED'))")
+                +"+(SELECT COUNT(*) FROM fnb_check_line_membership WHERE entity_no=#{entity} AND check_no=#{check})")
         long orderFacts(@Param("entity") String entity,@Param("check") String check);
+        /** 还占着这张帐单的购物车：正在提交的、状态不明的，和开着而且里面有菜的。空车不算。 */
+        @Select("SELECT COUNT(*) FROM fnb_check_cart c WHERE c.entity_no=#{entity} AND c.check_no=#{check} AND"
+                +" (c.status IS NULL OR c.status NOT IN ('OPEN','CLOSED','ARCHIVED') OR c.status='OPEN' AND EXISTS"
+                +" (SELECT 1 FROM fnb_check_cart_item i WHERE i.entity_no=c.entity_no AND i.cart_no=c.cart_no"
+                +" AND i.deleted=0))")
+        long cartFacts(@Param("entity") String entity,@Param("check") String check);
+        /** 有菜占着的座位：这张帐单下单的菜，和没关的购物车里的菜。 */
+        @Select("SELECT l.seat_no FROM fnb_order_batch b JOIN fnb_order_line l ON l.entity_no=b.entity_no"
+                +" AND l.batch_no=b.batch_no AND l.deleted=0 AND l.seat_no IS NOT NULL WHERE b.entity_no=#{entity}"
+                +" AND b.check_no=#{check} AND b.deleted=0 AND (b.status IS NULL OR b.status NOT IN ('CANCELLED','FAILED'))"
+                +" UNION SELECT i.seat_no FROM fnb_check_cart c JOIN fnb_check_cart_item i ON i.entity_no=c.entity_no"
+                +" AND i.cart_no=c.cart_no AND i.deleted=0 AND i.seat_no IS NOT NULL WHERE c.entity_no=#{entity}"
+                +" AND c.check_no=#{check} AND (c.status IS NULL OR c.status NOT IN ('CLOSED','ARCHIVED'))")
+        Set<String> usedSeats(@Param("entity") String entity,@Param("check") String check);
         @Select("SELECT b.batch_no FROM fnb_order_batch b WHERE b.tenant_no='MAIN' AND b.deleted=0 AND"
                     + " b.entity_no=#{entity} AND b.store_no=#{store} AND (EXISTS (SELECT 1 FROM"
                     + " fnb_check_line_membership lm WHERE lm.entity_no=b.entity_no AND"

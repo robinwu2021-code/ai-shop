@@ -12,7 +12,7 @@ final class ReceiptTable {
                 + "store_no VARCHAR(32) NOT NULL,operation_no VARCHAR(64) NOT NULL UNIQUE,"
                 + "object_type VARCHAR(32) NOT NULL,object_no VARCHAR(64) NOT NULL,action VARCHAR(32) NOT NULL,"
                 + "request_no VARCHAR(64) NOT NULL,request_hash VARCHAR(64),result_hash VARCHAR(64),"
-                + "result_json VARCHAR(16000),operator_no VARCHAR(64) NOT NULL,reason VARCHAR(255),"
+                + "result_json MEDIUMTEXT,operator_no VARCHAR(64) NOT NULL,reason VARCHAR(255),"
                 + "deleted INT NOT NULL DEFAULT 0,version BIGINT NOT NULL DEFAULT 0,"
                 + "created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),created_by VARCHAR(64),"
                 + "updated_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),updated_by VARCHAR(64),"
