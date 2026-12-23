@@ -732,8 +732,6 @@ POST	/biz/x/food/bundle/definition	/biz/x/food/bundles/{skuNo}/definition	PUT
 POST	/biz/x/food/business-day/open	/biz/x/food/business-days/{date}:open
 GET	/biz/x/food/business-return	/biz/x/food/business-returns/{returnNo}
 GET	/biz/x/food/business-return/approval	/biz/x/food/business-returns/{returnNo}/approval
-POST	/biz/x/food/business-return/approve	/biz/x/food/business-returns/{returnNo}:approve
-POST	/biz/x/food/business-return/cancel	/biz/x/food/business-returns/{returnNo}:cancel
 POST	/biz/x/food/business-return/link-replacement	/biz/x/food/business-returns/{returnNo}:link-replacement
 GET	/biz/x/food/check	/biz/x/food/checks/{checkNo}
 GET	/biz/x/food/check/business-share-plan	/biz/x/food/checks/{checkNo}/business-share-plans/{planNo}

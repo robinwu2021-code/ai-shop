@@ -315,8 +315,6 @@ POST	/biz/x/commerce/orders/{channelOrderNo}:accept	/biz/x/commerce/order/accept
 POST	/biz/x/commerce/orders/{channelOrderNo}:reject	/biz/x/commerce/order/reject
 POST	/biz/x/commerce/stores/{storeNo}/connections	/biz/x/commerce/store/connections
 POST	/biz/x/food/batches/{batchNo}/business-returns	/biz/x/food/batch/business-returns
-POST	/biz/x/food/business-returns/{returnNo}:approve	/biz/x/food/business-return/approve
-POST	/biz/x/food/business-returns/{returnNo}:cancel	/biz/x/food/business-return/cancel
 POST	/biz/x/food/queue-tickets/{ticketNo}:call	/biz/x/food/queue-ticket/call
 POST	/biz/x/food/queue-tickets/{ticketNo}:cancel	/biz/x/food/queue-ticket/cancel
 POST	/biz/x/food/queue-tickets/{ticketNo}:no-show	/biz/x/food/queue-ticket/no-show
@@ -327,6 +325,8 @@ POST	/biz/x/food/reservations/{reservationNo}:arrive	/biz/x/food/reservation/arr
 POST	/biz/x/food/reservations/{reservationNo}:cancel	/biz/x/food/reservation/cancel
 POST	/biz/x/food/reservations/{reservationNo}:change	/biz/x/food/reservation/change
 POST	/biz/x/food/reservations/{reservationNo}:no-show	/biz/x/food/reservation/no-show
+POST	/biz/x/food/return/approve	/biz/x/food/business-return/approve
+POST	/biz/x/food/return/cancel	/biz/x/food/business-return/cancel
 POST	/biz/x/food/returns/{returnNo}/kitchen	/biz/x/food/return/kitchen
 POST	/biz/x/food/stores/{storeNo}/quotes	/biz/x/food/store/quotes
 POST	/biz/x/food/stores/{storeNo}/reservations	/biz/x/food/store/reservations

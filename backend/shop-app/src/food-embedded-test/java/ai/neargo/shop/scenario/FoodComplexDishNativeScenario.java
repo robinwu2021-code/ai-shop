@@ -923,9 +923,11 @@ final class FoodComplexDishNativeScenario {
                                     "complex return"));
             String returnNo = returned.path("returnNo").asString(),
                     approvalKey = f.key(),
-                    approvalPath = "/biz/x/food/business-returns/" + returnNo + ":approve";
+                    approvalPath = "/biz/x/food/return/approve";
             var approval =
                     Map.of(
+                            "returnNo",
+                            returnNo,
                             "version",
                             returned.path("version").asLong(),
                             "reason",

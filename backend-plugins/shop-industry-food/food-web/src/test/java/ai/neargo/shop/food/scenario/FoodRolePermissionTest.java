@@ -89,10 +89,10 @@ class FoodRolePermissionTest {
     private static final Call SERVE = post("/biz/x/food/tasks/TASK1:serve", "{\"version\":0,\"qty\":1}");
     private static final Call REQUEST_RETURN = post("/biz/x/food/batches/B1/business-returns",
             "{\"batchVersion\":0,\"lines\":[{\"foodLineNo\":\"L1\",\"qty\":1}],\"reason\":\"太咸\"}");
-    private static final Call APPROVE_RETURN = post("/biz/x/food/business-returns/R1:approve", "{\"version\":0}");
+    private static final Call APPROVE_RETURN = post("/biz/x/food/return/approve", "{\"returnNo\":\"R1\",\"version\":0}");
     private static final Call RETRY_REFUND = post("/biz/x/food/return/refund/retry", "{\"returnNo\":\"R1\"}");
-    private static final Call CANCEL_RETURN = post("/biz/x/food/business-returns/R1:cancel",
-            "{\"version\":0,\"reason\":\"点错\"}");
+    private static final Call CANCEL_RETURN = post("/biz/x/food/return/cancel",
+            "{\"returnNo\":\"R1\",\"version\":0,\"reason\":\"点错\"}");
     private static final Call CHECKOUT = post("/biz/x/food/checks/checkout", "{\"checkNo\":\"C1\"}");
     private static final Call SETTLEMENT = get("/biz/x/food/settlements/SET1");
     private static final Call SOLD_OUT = post("/biz/x/food/stores/A/sales-restrictions",

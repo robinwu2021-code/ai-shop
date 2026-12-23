@@ -38,7 +38,7 @@
 <text x="38.0" y="161" font-size="12.5" fill="#1F2933">扫桌上的二维码，进到这一桌的点餐</text>
 <text x="38.0" y="178" font-size="12.5" fill="#1F2933">页</text>
 <text x="38.0" y="195" font-size="10.5" fill="#52606D">POST /mp/x/food/session/start</text>
-<rect x="28.0" y="230" width="226" height="67" rx="6" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.2"/><text x="38.0" y="248" font-size="11.5" font-weight="600" fill="#1D4ED8">第 2 步</text>
+<rect x="28.0" y="230" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="248" font-size="11.5" font-weight="600" fill="#047857">第 2 步</text>
 <text x="38.0" y="267" font-size="12.5" fill="#1F2933">看本店菜单</text>
 <text x="38.0" y="284" font-size="10.5" fill="#52606D">GET /mp/x/food/catalog</text>
 <rect x="28.0" y="319" width="226" height="67" rx="6" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.2"/><text x="38.0" y="337" font-size="11.5" font-weight="600" fill="#B91C1C">第 3 步</text>
@@ -61,7 +61,7 @@
 <text x="38.0" y="818" font-size="10.5" fill="#52606D">POST /mp/x/food/batch/place</text>
 <rect x="778.0" y="853" width="226" height="53" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="871" font-size="11.5" font-weight="600" fill="#047857">第 8 步</text>
 <text x="788.0" y="890" font-size="12.5" fill="#1F2933">在零售建一张待付款订单并占住库存</text>
-<rect x="778.0" y="928" width="226" height="70" rx="6" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.2"/><text x="788.0" y="946" font-size="11.5" font-weight="600" fill="#1D4ED8">第 9 步</text>
+<rect x="778.0" y="928" width="226" height="70" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="946" font-size="11.5" font-weight="600" fill="#047857">第 9 步</text>
 <text x="788.0" y="965" font-size="12.5" fill="#1F2933">把零售订单号对回这批菜，并把桌台</text>
 <text x="788.0" y="982" font-size="12.5" fill="#1F2933">占住</text>
 <rect x="28.0" y="1020" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="1038" font-size="11.5" font-weight="600" fill="#047857">第 10 步</text>
@@ -108,7 +108,7 @@
 <text x="788.0" y="2187" font-size="12.5" fill="#1F2933">菜上齐后把零售那张堂食订单记为已</text>
 <text x="788.0" y="2204" font-size="12.5" fill="#1F2933">完成</text>
 <text x="788.0" y="2221" font-size="10.5" fill="#52606D">无</text>
-<rect x="778.0" y="2256" width="226" height="67" rx="6" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.2"/><text x="788.0" y="2274" font-size="11.5" font-weight="600" fill="#1D4ED8">第 20 步</text>
+<rect x="778.0" y="2256" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="2274" font-size="11.5" font-weight="600" fill="#047857">第 20 步</text>
 <text x="788.0" y="2293" font-size="12.5" fill="#1F2933">到用餐时长后桌台转为待清</text>
 <text x="788.0" y="2310" font-size="10.5" fill="#52606D">任务 food-table-recovery</text>
 </svg>
