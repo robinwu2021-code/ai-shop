@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
+import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentQuery;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
@@ -19,6 +20,8 @@ import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import ai.neargo.shop.beauty.dto.UpdateServiceTaskExtensionReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
+import ai.neargo.shop.beauty.entity.BtyAppointment;
+import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
@@ -48,6 +51,34 @@ import java.util.concurrent.Executors;
 class ServiceTaskExtensionIT extends StoreSaleFixture {
 
     // ------------------------------------------------------------------ 占住、放出
+
+    /** TDD-美业通知提醒与单据打印 AC3、AC6：两个定时扫描的查询；做完了、到了店的不在里面。 */
+    @Test
+    void noticeSweepsFindTheOverdueTaskAndTheUpcomingAppointment() {
+        withTechnician().run(context -> {
+            var opened = running(context, 1);
+            String task = taskAt(1);
+            String next = bookWith(context, "P1", minute(120), "NEXT").appointmentNo();
+            var segments = context.getBean(BookingMappers.SegmentMapper.class);
+            assertThat(segments.selectOverdueSpans("MAIN", utc(0), utc(20), 10)).isEmpty();
+            assertThat(segments.selectOverdueSpans("MAIN", utc(0), utc(21), 10)).singleElement().satisfies(span -> {
+                assertThat(span.personnelNo()).isEqualTo("P1");
+                assertThat(span.goodsNo()).isEqualTo("G");
+                assertThat(span.expectedEndAt()).isEqualTo(utc(21));
+            });
+            var roots = context.getBean(BeautyMappers.AppointmentMapper.class);
+            var settled = LocalDateTime.now(ZoneOffset.UTC).plusDays(1);
+            assertThat(roots.selectStarting(utc(-1), utc(120), settled, 10)).extracting(BtyAppointment::getAppointmentNo)
+                    .containsExactly(next);
+            assertThat(roots.selectStarting(utc(-1), utc(120), settled.minusDays(2), 10)).isEmpty();
+            finishAt(context, opened.workOrderNo(), task, 30);
+            assertThat(segments.selectOverdueSpans("MAIN", utc(0), utc(60), 10)).isEmpty();
+        });
+    }
+
+    private LocalDateTime utc(int minute) {
+        return minute(minute).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+    }
 
     /** AC7：延长的时段新预约、改约、现场开单都约不到；改早就放出来。 */
     @Test

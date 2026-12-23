@@ -40611,6 +40611,41 @@
         "module": "shop-base"
       },
       {
+        "host": "BusinessNotice",
+        "name": "SERVICE_APPOINTMENT",
+        "value": "SERVICE_APPOINTMENT_NOTICE",
+        "zh": "服务预约约好、改约、取消与到店提醒（顾客）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BusinessNotice",
+        "name": "SERVICE_PAYMENT",
+        "value": "SERVICE_PAYMENT_NOTICE",
+        "zh": "服务收款、退款结果（顾客）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BusinessNotice",
+        "name": "SERVICE_TASK",
+        "value": "SERVICE_TASK_NOTICE",
+        "zh": "派工、改时间、换人、超时（做这项服务的人）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BusinessNotice",
+        "name": "SERVICE_SCHEDULE",
+        "value": "SERVICE_SCHEDULE_NOTICE",
+        "zh": "顾客自己约或改、超时压到下一位、请假影响到预约（前台与店长）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BusinessNotice",
+        "name": "SERVICE_TRADE_EXCEPTION",
+        "value": "SERVICE_TRADE_EXCEPTION",
+        "zh": "收了款没用上、退了款没收尾（店长）。",
+        "module": "shop-base"
+      },
+      {
         "host": "NotifyBizType",
         "name": "OTP",
         "value": "OTP",
@@ -59624,9 +59659,49 @@
     },
     {
       "host": "NotifyScene",
+      "name": "SERVICE_APPOINTMENT_NOTICE",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_APPOINTMENT",
+      "zh": "行业服务的五个场景（C 端两个、B 端三个）：文案与收件人由行业给，见 BusinessNotice",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "SERVICE_PAYMENT_NOTICE",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_PAYMENT",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "SERVICE_TASK_NOTICE",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_TASK",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "SERVICE_SCHEDULE_NOTICE",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_SCHEDULE",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "SERVICE_TRADE_EXCEPTION",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_TRADE_EXCEPTION",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
       "name": "ALL",
       "type": "Set<String>",
-      "value": "Set.of( ORDER_PAID, ORDER_ARRIVED, SUB_ORDER_COMPLETED, AFTER_SALE_REFUNDED, SUB_ORDER_PAID, AFTER_SALE_APPLIED, REVIEW_CREATED, NEW_GOODS_ON_SALE, SUB_ORDER_SHIPPED, SUB_ORDER_FULFILLMENT_CHANGED, GROUP_FORMED, GROUP_FAILED, AFTER_SALE_REJECTED, AFTER_SALE_RETURN_WAIT, WAYBILL_PROGRESSED, WAYBILL_SIGNED)",
+      "value": "Set.of( ORDER_PAID, ORDER_ARRIVED, SUB_ORDER_COMPLETED, AFTER_SALE_REFUNDED, SUB_ORDER_PAID, AFTER_SALE_APPLIED, REVIEW_CREATED, NEW_GOODS_ON_SALE, SUB_ORDER_SHIPPED, SUB_ORDER_FULFILLMENT_CHANGED, GROUP_FORMED, GROUP_FAILED, AFTER_SALE_REJECTED, AFTER_SALE_RETURN_WAIT, WAYBILL_PROGRESSED, WAYBILL_SIGNED, SERVICE_APPOINTMENT_NOTICE, SERVICE_PAYMENT_NOTICE, SERVICE_TASK_NOTICE, SERVICE_SCHEDULE_NOTICE, SERVICE_TRADE_EXCEPTION)",
       "zh": "全部场景码。",
       "module": "shop-core"
     },

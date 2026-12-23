@@ -149,7 +149,11 @@ public final class AppointmentPersistence {
     /** 当前生效的那一版修订；没有为空。 */
     public BtyAppointmentArrangement currentArrangement(BtyAppointment root) {
         Long revision = currentRevision(root);
-        if (revision == null) { return null; }
+        return revision == null ? null : arrangement(root, revision);
+    }
+
+    /** 预约单的某一版修订；没有这一版为空。 */
+    BtyAppointmentArrangement arrangement(BtyAppointment root, long revision) {
         return read(() -> arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
                 .eq(BtyAppointmentArrangement::getTenantNo, BeautyTenant.NO)
                 .eq(BtyAppointmentArrangement::getEntityNo, root.getEntityNo())
