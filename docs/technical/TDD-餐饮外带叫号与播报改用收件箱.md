@@ -122,11 +122,14 @@
 | 新增：`FoodNoticeInboxTest` 5、`FoodStationVoiceInboxTest` 6（含继承 2）、`FoodPickupCallTest` 7、`RealtimeInboxAccessTest` 5 | 全过 |
 | 整链 `FoodPickupCallNativeIT`：真宿主、本机 MySQL（`food_host_smoke_callout`）、真下单与厨房动作 | 2 条全过（含继承的启动 1 条）。没打包不叫；打包后叫一次；两台各收一份；再叫一次；交餐后不再叫、没播的撤回 |
 | 原有外带整链 `FoodTakeawayPostpayNativeIT` | 3 条全过 |
+| 基础能力整链（合入 `51cb304964` 后）：`FoodPrepayBaseCapabilityNativeIT` 11、`FoodPostpayBaseCapabilityNativeIT` 9，三库分开 | 全过。默认提醒的领取、确认、到期清理，收件箱关、开各验一遍 |
 | 提醒、推送、出品、接口：`FoodNotice*`、`FoodStation*`、`Kitchen*`、`FoodRealtimeTest`、`CheckApiTest`、`InternalFoodNoticeApiTest`、`FoodTableSyncTest`、`FoodWebIsolationTest`、`Realtime*` 等 | 156 条里 151 过、5 跳过 |
 | `ArchitectureTest`（默认形态）36、`BizEndpointPermTest` 13 | 全过，架构测试 1 条本来就跳过 |
 
 - 跳过的 5 条是 `FoodStationRuntimePersistenceTest`。它要在 MySQL 自建 `food_guard_it_*` 库，不符合本次约定的库名，没有跑。
-- 整链里的事件由用例逐条投给消费者，发件箱的定时投递在这套测试里是关的。
+- 基础能力整链本来就开着 `shop.realtime.enabled`，所以提醒会进收件箱，原来直接查待播表的两处断言会红。已改：默认提醒那条先关收件箱、按原断言验待播表，另加一条验收件箱；异常提醒改查收件箱。
+- 这两个类要分开跑。同一个 JVM 里连跑会共用应用上下文，后一个类拿到前一个类的收款方案。
+- `FoodPickupCallNativeIT` 里的事件由用例逐条投给消费者，发件箱的定时投递在那里是关的。
 - 真实的 SSE 长连接没有起进程实测，断线重连由 `RealtimeHubTest` 验证。
 
 ## 6 设计与实现对账
