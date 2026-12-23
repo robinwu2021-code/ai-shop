@@ -889,7 +889,7 @@ class StoreOrderMysqlTest {
                 }
             });
         }
-        return new ai.neargo.shop.trade.payment.OnlinePaymentService(
+        return new ai.neargo.shop.trade.payment.impl.OnlinePaymentServiceImpl(
                 new StaticListableBeanFactory(ports).getBeanProvider(ai.neargo.shop.spi.pay.PaymentPort.class),
                 new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.user.MerchantQueryPort.class), true);
     }
@@ -915,7 +915,7 @@ class StoreOrderMysqlTest {
                 return new RefundHandle("PRF-C7-1", status[0], null);
             }
         };
-        var online = new ai.neargo.shop.trade.payment.OnlinePaymentService(
+        var online = new ai.neargo.shop.trade.payment.impl.OnlinePaymentServiceImpl(
                 new org.springframework.beans.factory.support.StaticListableBeanFactory(java.util.Map.of("p", port))
                         .getBeanProvider(ai.neargo.shop.spi.pay.PaymentPort.class),
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
