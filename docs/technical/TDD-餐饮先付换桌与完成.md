@@ -116,7 +116,7 @@
 第一件（2026-12-23，MySQL 9.7，三库合一的整链环境）：
 
 - `FoodPrepayCompletionNativeIT` 8 条、`FoodPostpayCompletionNativeIT` 3 条（各含 1 条启动检查），全部通过。
-- `FoodPrepayCentsNativeIT#everyDishReturnedButTheCentsLeftKeepsTheOrderOpen` 1 条通过。
+- `FoodPrepayCentPriceNativeIT#everyDishReturnedButTheCentsLeftKeepsTheOrderOpen` 1 条通过。
 - 停在 `WAIT_FULFILL` 的几条断言的是现状，零售改好后要翻过来。
 - 外带核销那条是原有测试，这次没有重跑。
 
