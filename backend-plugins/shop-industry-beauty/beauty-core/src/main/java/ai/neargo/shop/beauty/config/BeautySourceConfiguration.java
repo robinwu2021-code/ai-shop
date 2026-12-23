@@ -1,6 +1,7 @@
 package ai.neargo.shop.beauty.config;
 
 import ai.neargo.shop.beauty.service.impl.DisplayNames;
+import ai.neargo.shop.beauty.service.impl.RedoAppointments;
 import ai.neargo.shop.beauty.service.impl.StaffDirectoryServiceImpl;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
@@ -103,11 +104,12 @@ public class BeautySourceConfiguration {
             BookingMappers.ResourceMapper resources,
             ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel, OverrunReader overruns,
             BeautyNotices notices, DisplayNames displayNames,
+            RedoAppointments redos,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
                 tasks, steps, participations, query, admission, checkout,
                 new ai.neargo.shop.beauty.service.impl.TaskReassignment(db, access, orders, tasks, resources, personnel,
-                        clock), overruns, notices, personnel, displayNames, clock);
+                        clock), overruns, notices, personnel, displayNames, redos, clock);
     }
 
     /** 房间、每周班表、技师技能的维护（TDD-美业加项撤单与排班维护）。 */
@@ -246,9 +248,9 @@ public class BeautySourceConfiguration {
             StorePrices prices,
             ObjectProvider<PricingCheckoutPort> pricing,
             ObjectProvider<IndustryOrderPort> industryOrders,
-            ObjectProvider<IndustryFulfillmentPort> fulfillments) {
+            ObjectProvider<IndustryFulfillmentPort> fulfillments, RedoAppointments redos) {
         return new PricedCheckout(db, orders, tasks, submissions, bindings, prices, pricing, industryOrders,
-                fulfillments);
+                fulfillments, redos);
     }
 
     /** 向零售登记的定价来源；零售收集所有行业的来源 bean。 */
@@ -324,7 +326,8 @@ public class BeautySourceConfiguration {
             BeautyMappers.TradeBindingMapper bindings,
             StoreSaleCheckout storeSaleCheckout,
             PricedCheckout pricedCheckout,
-            BeautyMappers.StorePolicyMapper policies) {
+            BeautyMappers.StorePolicyMapper policies,
+            RedoAppointments redos) {
         return new ServiceSubmissionServiceImpl(
                 db,
                 access,
@@ -336,7 +339,8 @@ public class BeautySourceConfiguration {
                 clock,
                 storeSaleCheckout,
                 pricedCheckout,
-                new CheckoutBenefits(db, policies, access));
+                new CheckoutBenefits(db, policies, access),
+                redos);
     }
 
     /** 做过的服务项目退款或补做（TDD-美业售后与按量退）。轻量审批、素材存储只有嵌入部署有。 */
@@ -354,9 +358,10 @@ public class BeautySourceConfiguration {
             ObjectProvider<IndustryOrderRefundPort> refunds,
             ObjectProvider<LightApprovalPort> approvals,
             ObjectProvider<MediaStore> media,
+            RedoAppointments redos,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ServiceAftersaleServiceImpl(db, access, execution, orders, tasks, bindings, submissions, aftersales,
-                storeOrders, refunds, approvals, media, clock);
+                storeOrders, refunds, approvals, media, redos, clock);
     }
 
     /** 收退款异常待办（TDD-美业收退款异常待办）。 */
@@ -384,7 +389,8 @@ public class BeautySourceConfiguration {
             @Qualifier("beautyReceptionClock") Clock clock,
             ObjectProvider<IndustryStoreOrderPort> storeOrders,
             BeautyMappers.SourceAllocationGuardMapper guards,
-            StoreSaleCheckout storeSaleCheckout) {
+            StoreSaleCheckout storeSaleCheckout,
+            RedoAppointments redos) {
         return new WorkOrderBillServiceImpl(
                 db,
                 access,
@@ -397,6 +403,7 @@ public class BeautySourceConfiguration {
                 clock,
                 storeOrders,
                 guards,
-                storeSaleCheckout);
+                storeSaleCheckout,
+                redos);
     }
 }

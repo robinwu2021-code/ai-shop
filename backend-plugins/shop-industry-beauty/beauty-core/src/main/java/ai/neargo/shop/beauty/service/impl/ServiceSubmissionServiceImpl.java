@@ -46,6 +46,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
     private final StoreSaleCheckout storeSaleCheckout;
     private final PricedCheckout pricedCheckout;
     private final CheckoutBenefits benefits;
+    private final RedoAppointments redos;
 
     public ServiceSubmissionServiceImpl(
             AppointmentPersistence db,
@@ -58,7 +59,9 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             Clock clock,
             StoreSaleCheckout storeSaleCheckout,
             PricedCheckout pricedCheckout,
-            CheckoutBenefits benefits) {
+            CheckoutBenefits benefits,
+            RedoAppointments redos) {
+        this.redos = redos;
         this.benefits = benefits;
         this.storeSaleCheckout = storeSaleCheckout;
         this.pricedCheckout = pricedCheckout;
@@ -130,6 +133,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         }
         // 现加的项目没有技师和时段，收了钱也开不了工：先用加项接口排好（TDD-美业加项撤单与排班维护 AC4）
         if (!req.additions().isEmpty()) throw BeautyReasons.conflict(ADD_ITEM_FIRST);
+        requireOwed(root, req);
         benefits.require(entity, store, actor, req.source());
         // 用了优惠或改价就要带上顾客看过的应收：零售重算对不上就不建单
         if (req.source().discounted() && req.source().expectedTotalMinor() == null)
@@ -294,6 +298,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         access.authorize(entity, store, actor, true, true);
         var root = query.root(entity, store, workOrder);
         if (!req.additions().isEmpty()) throw BeautyReasons.conflict(ADD_ITEM_FIRST);
+        requireOwed(root, req);
         benefits.require(entity, store, actor, req.source());
         // 走试算引擎的门店由它自己出试算单，这里算出来的不会是它要收的
         if (req.source().quote() != null || pricedCheckout.enabled(entity, store))
@@ -315,6 +320,15 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         return storeSaleCheckout.quote(entity, store, actor, workOrder, quantities, goods, req.source(),
                 buyer(customer(root.order(), req.source())),
                 benefits.enabled(entity, store));
+    }
+
+    /** 免费补做的那一项没有要收的，不能送审。 */
+    private void requireOwed(ServiceSubmissionQuery.Root root, SubmitServicesReq req) {
+        String redo = redos.aftersaleOf(root.order());
+        if (root.tasks().stream().anyMatch(task -> RedoAppointments.free(redo, task)
+                && overlaps(List.of(task.getTaskNo()), req))) {
+            throw BeautyReasons.conflict(BeautyReasons.REDO_FREE);
+        }
     }
 
     /** 工单还是端上看到的那一版，也还能出账。 */

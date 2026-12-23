@@ -22,6 +22,7 @@ import ai.neargo.shop.beauty.service.impl.ReceptionPreparation;
 import ai.neargo.shop.beauty.service.impl.ReceptionReassignment;
 import ai.neargo.shop.beauty.service.impl.ReceptionRecovery;
 import ai.neargo.shop.beauty.service.impl.ReceptionServiceImpl;
+import ai.neargo.shop.beauty.service.impl.RedoAppointments;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
@@ -135,7 +136,8 @@ public class BeautyReceptionConfiguration {
             BeautyMappers.ServiceParticipationMapper participations,
             BeautyMappers.ServiceSubmissionMapper submissions,
             BeautyMappers.ReceptionOperationMapper operations,
-            BeautyMappers.TradeBindingMapper bindings) {
+            BeautyMappers.TradeBindingMapper bindings,
+            RedoAppointments redos) {
         return new WorkOrderQuery(
                 db,
                 contexts,
@@ -144,7 +146,8 @@ public class BeautyReceptionConfiguration {
                 participations,
                 submissions,
                 operations,
-                bindings);
+                bindings,
+                redos);
     }
 
     @Bean

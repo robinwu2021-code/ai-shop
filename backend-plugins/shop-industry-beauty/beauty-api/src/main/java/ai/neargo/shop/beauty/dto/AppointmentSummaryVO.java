@@ -15,6 +15,7 @@ import java.util.List;
  * @param paymentState    {@link #UNPAID} 等三种；已取消、爽约、没排定的，或查不出来的为空。
  *                        「待关单」就是 FINISHED 且 {@link #PAID}
  * @param customerState   {@link #REGISTERED} 等三种；是 {@link #REGISTERED} 而 {@code customer} 为空的是暂时读不到
+ * @param aftersaleNo     这笔预约是给哪条售后免费补做的；不是为空
  * @param onlinePaymentState 顾客线上付那张单的进度，词同 {@link AppointmentPaymentVO#tradeState()}；没有为空
  */
 public record AppointmentSummaryVO(String appointmentNo, String storeNo, long revision, String status,
@@ -25,7 +26,8 @@ public record AppointmentSummaryVO(String appointmentNo, String storeNo, long re
         @JsonInclude(JsonInclude.Include.NON_NULL) String workOrderStatus,
         @JsonInclude(JsonInclude.Include.NON_NULL) String paymentState,
         @JsonInclude(JsonInclude.Include.NON_NULL) String customerState,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String onlinePaymentState) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String onlinePaymentState,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String aftersaleNo) {
     /** 一项都没付。 */
     public static final String UNPAID = "UNPAID";
     /** 付了一部分。 */
@@ -43,7 +45,7 @@ public record AppointmentSummaryVO(String appointmentNo, String storeNo, long re
     public AppointmentSummaryVO(String appointmentNo, String storeNo, long revision, String status,
             OffsetDateTime startAt, OffsetDateTime endAt, Long arrangementRevision) {
         this(appointmentNo, storeNo, revision, status, startAt, endAt, arrangementRevision, null, null, null, null,
-                null, null, null);
+                null, null, null, null);
     }
 
     /**

@@ -10,6 +10,7 @@ import ai.neargo.shop.beauty.dto.AppointmentDetailVO;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO;
 import ai.neargo.shop.beauty.dto.AppointmentPaymentVO;
+import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.AppointmentPreviewVO;
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
 import ai.neargo.shop.beauty.dto.AppointmentSummaryVO;
@@ -48,6 +49,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,13 +65,14 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private final ReceptionAccess receptionAccess;
     private final WorkOrderCoordinator workOrders;
     private final AppointmentBoardReader board;
+    private final RedoAppointments redos;
     public AppointmentServiceImpl(AppointmentPersistence db, AppointmentAccess access, AppointmentMatching matching,
             AppointmentPreparation preparations, AppointmentCoordinator coordinator,
                     ReceptionAccess receptionAccess,
-            WorkOrderCoordinator workOrders, AppointmentBoardReader board) {
+            WorkOrderCoordinator workOrders, AppointmentBoardReader board, RedoAppointments redos) {
         this.db = db; this.access = access; this.matching = matching;
         this.preparations = preparations; this.coordinator = coordinator; this.receptionAccess = receptionAccess;
-        this.workOrders = workOrders; this.board = board;
+        this.workOrders = workOrders; this.board = board; this.redos = redos;
     }
     /** 预约线上付（TDD-美业结账改走零售门店订单 S10）：零售门店订单可用时才有；没有时预约只能到店付。 */
     private StoreSaleCheckout storeSales;
@@ -86,6 +89,13 @@ public final class AppointmentServiceImpl implements AppointmentService {
         access.merchant(entity, store, actor, true);
         AppointmentPersistence.require(store.equals(req.storeNo()));
         var scope = matching.scope(store); AppointmentPersistence.require(entity.equals(scope.entityNo()));
+        if (req.aftersaleNo() != null) {
+            var redo = redos.schedulable(entity, store, req.aftersaleNo());
+            redo.requireOnly(req.items().stream().map(AppointmentItemReq::skuNo).toList(),
+                    req.items().stream().mapToInt(AppointmentItemReq::qty).sum());
+            return preparations.save(matching.match(scope, false, req.items(), req.requestedAssignments(),
+                    req.requestedPersonnelNo(), req.startAt()), redo.customer());
+        }
         return preparations.save(matching.match(scope, false, req.items(), req.requestedAssignments(),
                 req.requestedPersonnelNo(), req.startAt()), req.customerRef(), req.guestNo(), req.memberNo(), null, 0);
     }
@@ -108,14 +118,23 @@ public final class AppointmentServiceImpl implements AppointmentService {
         var prior = preparations.find(entity, store, "CREATE", key, IdempotencyScope.requestHash("CREATE", request));
         if (prior != null) { return outcome(coordinator.advance(prior.operationNo())); }
         // Only a new request may bind the preview to the currently observed guest/customer identity.
-        preparations.customer(p, req.customerRef(), req.guestNo(), req.memberNo());
-        return create(req.previewNo(), req.sourceRefs(), req.consentRef(), key, request);
+        if (req.aftersaleNo() == null) {
+            preparations.customer(p, req.customerRef(), req.guestNo(), req.memberNo());
+            return create(req.previewNo(), req.sourceRefs(), req.consentRef(), key, request, root -> { });
+        }
+        var redo = redos.schedulable(entity, store, req.aftersaleNo());
+        var planned = db.json.readValue(p.getSnapshot(), AppointmentMatching.Snapshot.class).items();
+        redo.requireOnly(planned.stream().map(AppointmentPlanItemVO::skuNo).toList(), planned.size());
+        preparations.customer(p, redo.customer());
+        return create(req.previewNo(), req.sourceRefs(), req.consentRef(), key, request,
+                root -> redos.schedule(redo, root, actor));
     }
     @Override
     public MyAppointmentVO createMyAppointment(String user, CreateMyAppointmentReq req, String key) {
         access.consumer(user);
         if (req.online() && storeSales == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-        var created = create(req.previewNo(), req.sourceRefs(), req.consentRef(), key, db.json.writeValueAsString(req));
+        var created = create(req.previewNo(), req.sourceRefs(), req.consentRef(), key, db.json.writeValueAsString(req),
+                root -> { });
         if (!req.online()) { return mine(created); }
         // 规则 9：建约已提交；事务外建门店订单，失败不回滚预约（送审行留着等恢复，H5「去付款」也会补建）
         var root = db.root(created.appointmentNo());
@@ -132,6 +151,9 @@ public final class AppointmentServiceImpl implements AppointmentService {
     @Override
     public AppointmentPaymentLinkVO payMyAppointment(String user, String number, String key) {
         access.consumer(user); var root = owned(number, true);
+        if (redos.aftersaleOf(root.getEntityNo(), number) != null) {
+            throw BeautyReasons.conflict(BeautyReasons.REDO_FREE);
+        }
         if (storeSales == null) { throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE); }
         return storeSales.link(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(), user, key);
     }
@@ -161,14 +183,16 @@ public final class AppointmentServiceImpl implements AppointmentService {
             throw BeautyReasons.conflict(StoreSaleCheckout.APPOINTMENT_PAID_CONTACT_STORE);
         }
     }
-    private AppointmentVO create(String preview, List<String> refs, String consent, String key, String request) {
+    /** {@code booked}：占到时段后，在同一个事务里再做的。 */
+    private AppointmentVO create(String preview, List<String> refs, String consent, String key, String request,
+            Consumer<BtyAppointment> booked) {
         financial(refs, consent);
         var p = db.preview(preview); preparations.own(p);
         // 只收新约的预览（基于预约单版本 0；改约预览基于的版本至少是 1）。不看预约单号：确认后草稿升为生效版、
         // 已写上预约单号，同键重放仍要走到下面的防重（TDD §2.6 第 4–6 项，步 4-3）
         AppointmentPersistence.require(p.getBasedOnRevision() != null && p.getBasedOnRevision() == 0);
         var op = preparations.prepare(p, null, 0, "CREATE", key, IdempotencyScope.requestHash("CREATE", request),
-                db.json.writeValueAsString(Map.of("previewNo", preview)));
+                db.json.writeValueAsString(Map.of("previewNo", preview)), booked);
         return outcome(op);
     }
     @Override
@@ -188,6 +212,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
             OffsetDateTime start, List<AppointmentAssignmentReq> assignments, String person, boolean publicOnly) {
         revision(root, expected);
         AppointmentPersistence.require(db.currentRevision(root) != null && BtyAppointment.CONFIRMED.equals(root.getStatus()));
+        if (redos.aftersaleOf(root.getEntityNo(), root.getAppointmentNo()) != null && !items(snapshot(root)).equals(
+                items.stream().map(item -> item.skuNo() + ":" + item.qty()).toList())) {
+            throw BeautyReasons.conflict(BeautyReasons.REDO_ITEMS_FIXED);
+        }
         var match = matching.match(matching.scope(root.getStoreNo()), publicOnly, items, assignments, person, start,
                 coordinator.replacement(root));
         var preview = preparations.save(match, root.getCustomerRef(), root, expected);

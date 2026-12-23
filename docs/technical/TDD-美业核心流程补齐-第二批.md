@@ -90,7 +90,7 @@
    - 售后行记下它排的那笔预约（`redo_appointment_no`），这一列就是唯一凭据。登记与建预约在同一个事务；资源被拒时不登记。
    - 「还占着」在排的那一刻看那笔预约：取消、爽约，或那一项已作废，就能重排。不在各个取消入口逐处清。
    - 哪一项是免费的：那笔预约开单时带进来的那一项（服务范围第 1 版）。到店后加的项目照旧要付清。
-   - 开工、关单、账单、结账、清单的付款状态都问同一处（`RedoAppointments`）；关单的条件在一条 SQL 里，那里写同一个判断。
+   - 开工、关单、账单、结账、清单的付款状态都问同一处（`RedoAppointments`）。开工、暂停、完工、关单的更新语句本来就各带一道「绑单份数对得上」的门槛，那里写同一个判断，其余任务照旧拦。
    - 改约只能改时间和技师。顾客自己也能改时间、取消，规则同普通预约。
    - 完工，或提前结束但做了一部分：同一事务里把售后记成已补做，处理人是做的人。一点没做的，售后仍待补做。
    - 预约里冻结的价格不改，它是排的时候的门店价；`paymentState` 给 `PAID`（没有要收的）。
@@ -113,7 +113,7 @@
 | 修改 | `AppointmentServiceImpl`、`AppointmentPreparation`、`AppointmentBoardReader` | 5.32、5.29 |
 | 修改 | `StaffDirectoryServiceImpl` | 5.32 |
 | 修改 | `ReceptionCoordinator` | 5.15 |
-| 修改 | `ServiceTaskWorkflowServiceImpl`、`WorkOrderQuery`、`WorkOrderBillServiceImpl`、`ServiceAftersaleServiceImpl`、`StoreSaleCheckout`、`BeautyMappers#closeFrozenScope` | 5.29 |
+| 修改 | `ServiceTaskWorkflowServiceImpl`、`WorkOrderQuery`、`WorkOrderBillServiceImpl`、`ServiceAftersaleServiceImpl`、`ServiceSubmissionServiceImpl`、`PricedCheckout`、`BeautyMappers`（`changeStatus`、`recordCompletion`、`closeFrozenScope`）、`BeautySchemaCheck` | 5.29 |
 | 修改 | `ServiceSubmissionServiceImpl` | 5.25 |
 
 ## §3 App 要怎么接

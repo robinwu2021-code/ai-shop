@@ -32,6 +32,18 @@ import java.util.List;
 
 /** Contains only implemented persistence slices; immutable version rows are appended, never republished in place. */
 public final class BeautyMappers {
+    /**
+     * 正在更新的任务是免费补做的那一项：不用绑单也能开工、完工。这是「先付清才能开工」唯一的例外，与
+     * {@code RedoAppointments#free} 同一判断。
+     */
+    private static final String FREE_REDO = """
+            (bty_service_task.scope_revision=${@ai.neargo.shop.beauty.entity.BtyWorkOrder@OPENING_SCOPE}
+            AND EXISTS (SELECT 1 FROM bty_work_order rw JOIN bty_service_aftersale redo ON redo.tenant_no=rw.tenant_no
+            AND redo.entity_no=rw.entity_no AND redo.redo_appointment_no=rw.appointment_no AND redo.deleted=0
+            WHERE rw.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND rw.entity_no=bty_service_task.entity_no
+            AND rw.work_order_no=bty_service_task.work_order_no AND rw.deleted=0))
+            """;
+
     private BeautyMappers() {
     }
 
@@ -545,7 +557,10 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
 
-        /** 本地范围/版本/前态条件不满足返回0；业务Service必须检查影响行并另验外部权威。 */
+        /**
+         * 本地范围/版本/前态条件不满足返回0；业务Service必须检查影响行并另验外部权威。免费补做的那一项没有绑单，与
+         * {@code RedoAppointments} 同一判断。
+         */
         @Update(
                 """
                 UPDATE bty_work_order SET status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@CLOSED}', closed_at=#{closedAt}, version=version+1,
@@ -564,7 +579,10 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 OR t.done_qty+t.voided_qty<>t.qty OR (t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@DONE}' AND (t.finished_at IS NULL OR t.done_qty<=0))
                 OR (t.finished_at>bty_work_order.finished_at OR t.finished_at>#{closedAt})
                 OR (t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}' AND (t.done_qty<>0 OR t.voided_qty<>t.qty))
-                OR (t.done_qty>0 AND ((SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
+                OR (t.done_qty>0 AND NOT (t.scope_revision=${@ai.neargo.shop.beauty.entity.BtyWorkOrder@OPENING_SCOPE}
+                AND EXISTS (SELECT 1 FROM bty_service_aftersale redo WHERE redo.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'
+                AND redo.entity_no=t.entity_no AND redo.redo_appointment_no=bty_work_order.appointment_no AND redo.deleted=0))
+                AND ((SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
                 WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=t.entity_no AND b.task_no=t.task_no
                 AND b.binding_revision=t.binding_revision AND b.deleted=0 AND b.uom=t.uom)<>t.qty
                 OR EXISTS (SELECT 1 FROM bty_trade_binding b WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=t.entity_no
@@ -678,15 +696,16 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 AND bty_service_task.scope_revision<=w.scope_revision
                 AND w.status IN (${@ai.neargo.shop.beauty.entity.BtyWorkOrder@WORKING_SQL}) AND w.scope_frozen=0) AND #{actorNo} IS NOT NULL AND
                 LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                AND (#{targetStatus}='${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}' OR (qty>voided_qty AND #{expectedBindingRevision}>0
-                AND #{expectedBindingRevision}>0
+                AND (#{targetStatus}='${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}' OR (qty>voided_qty AND (
+                """ + FREE_REDO + """
+                OR (#{expectedBindingRevision}>0
                 AND (SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
                 WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
                 AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom=bty_service_task.uom)
                 =bty_service_task.qty-bty_service_task.voided_qty
                 AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b
                 WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
-                AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom<>bty_service_task.uom)))
+                AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom<>bty_service_task.uom)))))
                 """)
         int changeStatus(
                 @Param("entityNo") String entityNo,
@@ -717,14 +736,16 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
                 AND w.work_order_no=bty_service_task.work_order_no AND w.deleted=0
                 AND bty_service_task.scope_revision<=w.scope_revision
-                AND w.status IN (${@ai.neargo.shop.beauty.entity.BtyWorkOrder@WORKING_SQL}) AND w.scope_frozen=0) AND #{expectedBindingRevision}>0
+                AND w.status IN (${@ai.neargo.shop.beauty.entity.BtyWorkOrder@WORKING_SQL}) AND w.scope_frozen=0) AND (
+                """ + FREE_REDO + """
+                OR (#{expectedBindingRevision}>0
                 AND (SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
                 WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
                 AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom=bty_service_task.uom)
                 =bty_service_task.qty-bty_service_task.voided_qty
                 AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b
                 WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
-                AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom<>bty_service_task.uom)
+                AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom<>bty_service_task.uom)))
                 AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
                 AND (done_qty+#{incrementQty}<qty-voided_qty OR (EXISTS (SELECT 1 FROM bty_service_step present_step
                 WHERE present_step.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND present_step.entity_no=#{entityNo}
@@ -1006,6 +1027,19 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 AND aftersale_no=#{row.aftersaleNo} AND deleted=0 AND version=#{row.version} AND status=#{from}
                 """)
         int advance(@Param("row") BtyServiceAftersale row, @Param("from") String from,
+                @Param("actorNo") String actorNo, @Param("updatedAt") LocalDateTime updatedAt);
+
+        /** 待补做的记下它排的预约；版本对不上（刚被别人排过、点了已补做）返回 0。 */
+        @Update(
+                """
+                UPDATE bty_service_aftersale SET redo_appointment_no=#{appointmentNo},
+                version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
+                AND aftersale_no=#{aftersaleNo} AND deleted=0 AND version=#{expectedVersion}
+                AND status='${@ai.neargo.shop.beauty.entity.BtyServiceAftersale@REDO_PENDING}'
+                """)
+        int scheduleRedo(@Param("entityNo") String entityNo, @Param("aftersaleNo") String aftersaleNo,
+                @Param("expectedVersion") long expectedVersion, @Param("appointmentNo") String appointmentNo,
                 @Param("actorNo") String actorNo, @Param("updatedAt") LocalDateTime updatedAt);
     }
 

@@ -41,22 +41,25 @@ public final class AppointmentBoardReader {
     private final BeautyMappers.TradeBindingMapper bindings;
     private final BeautyMappers.ServiceSubmissionMapper submissions;
     private final DisplayNames names;
+    private final RedoAppointments redos;
 
     public AppointmentBoardReader(AppointmentPersistence db, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.TradeBindingMapper bindings,
-            BeautyMappers.ServiceSubmissionMapper submissions, DisplayNames names) {
+            BeautyMappers.ServiceSubmissionMapper submissions, DisplayNames names,
+            RedoAppointments redos) {
         this.db = db;
         this.orders = orders;
         this.tasks = tasks;
         this.bindings = bindings;
         this.submissions = submissions;
         this.names = names;
+        this.redos = redos;
     }
 
     /** 从库里读出的一页，还没拼名字。 */
     private record Rows(Map<String, AppointmentMatching.Snapshot> arrangements, Map<String, BtyWorkOrder> orders,
             Map<String, List<BtyServiceTask>> tasks, Map<String, BtyTradeBinding> bindings,
-            List<BtyServiceSubmission> trades) { }
+            List<BtyServiceSubmission> trades, Map<String, String> redos) { }
 
     /** @param customers 看不看得了顾客资料 */
     List<AppointmentSummaryVO> summaries(String entity, String store, List<BtyAppointment> roots, boolean customers) {
@@ -77,8 +80,9 @@ public final class AppointmentBoardReader {
                     root.getEndAt().atOffset(ZoneOffset.UTC), revision(root), who.get(identity(root)),
                     items(rows.arrangements.get(root.getAppointmentNo()), work, services, people),
                     order == null ? null : order.getWorkOrderNo(), order == null ? null : order.getStatus(),
-                    order == null ? prepaid(root, rows.trades) : settled(order, work, rows),
-                    customerState(root, customers), online(root, rows.trades));
+                    order == null ? prepaid(root, rows) : settled(order, work, rows),
+                    customerState(root, customers), online(root, rows.trades),
+                    rows.redos.get(root.getAppointmentNo()));
         }).toList();
     }
 
@@ -124,7 +128,7 @@ public final class AppointmentBoardReader {
                 work.stream().collect(Collectors.groupingBy(BtyServiceTask::getWorkOrderNo)),
                 bound.stream().filter(row -> row.getBindingRevision().equals(revisions.get(row.getTaskNo())))
                         .collect(Collectors.toMap(BtyTradeBinding::getTaskNo, Function.identity(),
-                                (one, other) -> other)), trades);
+                                (one, other) -> other)), trades, redos.aftersales(entity, numbers));
     }
 
     /** 没排定过的预约修订号是 0，对外给空。 */
@@ -165,10 +169,11 @@ public final class AppointmentBoardReader {
                 .reduce((earlier, later) -> later).map(BtyServiceSubmission::getTradeState).orElse(null);
     }
 
-    /** 还没开单：看顾客线上付的那一张，没有就是没付。 */
-    private static String prepaid(BtyAppointment root, List<BtyServiceSubmission> trades) {
+    /** 还没开单：看顾客线上付的那一张，没有就是没付；免费补做的没有要收的，算付清。 */
+    private static String prepaid(BtyAppointment root, Rows rows) {
         if (!EXPECTED.contains(root.getStatus())) return null;
-        return trades.stream().anyMatch(row -> root.getAppointmentNo().equals(row.getAppointmentNo())
+        return rows.redos.containsKey(root.getAppointmentNo())
+                || rows.trades.stream().anyMatch(row -> root.getAppointmentNo().equals(row.getAppointmentNo())
                 && TradeState.PAID.equals(row.getTradeState())) ? AppointmentSummaryVO.PAID
                 : AppointmentSummaryVO.UNPAID;
     }
@@ -178,6 +183,10 @@ public final class AppointmentBoardReader {
         var paid = new ArrayList<Boolean>();
         for (var task : work) {
             if (BtyServiceTask.VOIDED.equals(task.getStatus())) continue;
+            if (RedoAppointments.free(rows.redos.get(order.getAppointmentNo()), task)) {
+                paid.add(true);
+                continue;
+            }
             var binding = rows.bindings.get(task.getTaskNo());
             if (binding == null) {
                 paid.add(false);

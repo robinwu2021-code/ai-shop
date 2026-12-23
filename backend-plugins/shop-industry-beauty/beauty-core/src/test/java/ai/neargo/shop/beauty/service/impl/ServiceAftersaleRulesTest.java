@@ -70,7 +70,7 @@ class ServiceAftersaleRulesTest {
         task.setQty(BigDecimal.ONE);
         task.setDoneQty(BigDecimal.ONE);
         return ServiceAftersaleServiceImpl.view(row(BtyServiceAftersale.REFUNDED, 1, 1000), task, actor, false, money,
-                List.of(), null, List.of(new ServiceAftersaleVO.RefundLeg("CASH", "CASH", 1000, "SUCCEEDED")));
+                List.of(), null, List.of(new ServiceAftersaleVO.RefundLeg("CASH", "CASH", 1000, "SUCCEEDED")), null);
     }
 
     @Test

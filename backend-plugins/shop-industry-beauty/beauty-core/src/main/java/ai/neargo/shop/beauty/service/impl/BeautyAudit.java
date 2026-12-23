@@ -38,6 +38,7 @@ public final class BeautyAudit {
         AFTERSALE_APPROVE("批准售後", true),
         AFTERSALE_REJECT("不批准售後", false),
         AFTERSALE_RETRY("售後再退一次", true),
+        AFTERSALE_REDO_SCHEDULE("安排補做", false),
         AFTERSALE_REDO_DONE("售後已補做", false),
         AFTERSALE_CLOSE("售後不再處理", true);
 

@@ -30,6 +30,7 @@ public final class WorkOrderQuery {
     private final BeautyMappers.ServiceSubmissionMapper submissions;
     private final BeautyMappers.ReceptionOperationMapper operations;
     private final BeautyMappers.TradeBindingMapper bindings;
+    private final RedoAppointments redos;
 
     public WorkOrderQuery(
             AppointmentPersistence db,
@@ -39,11 +40,13 @@ public final class WorkOrderQuery {
             BeautyMappers.ServiceParticipationMapper participations,
             BeautyMappers.ServiceSubmissionMapper submissions,
             BeautyMappers.ReceptionOperationMapper operations,
-            BeautyMappers.TradeBindingMapper bindings) {
+            BeautyMappers.TradeBindingMapper bindings,
+            RedoAppointments redos) {
         this.db = db; this.contexts = contexts; this.tasks = tasks;
         this.steps = steps; this.participations = participations; this.submissions = submissions;
         this.operations = operations;
         this.bindings = bindings;
+        this.redos = redos;
     }
     /** The Service has already authorized this persisted root in SQL; callers cannot supply a request number. */
     public WorkOrderDetailVO detail(BtyWorkOrder root) {
@@ -64,6 +67,7 @@ public final class WorkOrderQuery {
         if (!legacy && operation == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         var rows = db.ownedTasks(root.getEntityNo(), root.getAppointmentNo(),
                 tasks.selectForWorkOrder(root.getEntityNo(), root.getStoreNo(), root.getWorkOrderNo()));
+        String redo = redos.aftersaleOf(root);
         var currentBindings =
                 bindings.selectCurrentForWorkOrder(
                         root.getEntityNo(), root.getStoreNo(), root.getWorkOrderNo());
@@ -142,7 +146,8 @@ public final class WorkOrderQuery {
                                             taskSteps,
                                             people,
                                             legacy ? List.of() : List.of("READ"),
-                                            task.getVersion());
+                                            task.getVersion(),
+                                            RedoAppointments.free(redo, task) ? redo : null);
                                 })
                         .toList();
         var submission = submissions.selectOpenForWorkOrder(root.getEntityNo(), root.getStoreNo(),
@@ -174,7 +179,8 @@ public final class WorkOrderQuery {
                                                 : projected.stream()
                                                                 .allMatch(
                                                                         task ->
-                                                                                "BOUND_OBSERVED"
+                                                                                task.aftersaleNo() != null
+                                                                                        || "BOUND_OBSERVED"
                                                                                         .equals(
                                                                                                 task
                                                                                                         .sourceState()))

@@ -14,7 +14,8 @@ import java.time.OffsetDateTime;
  */
 public record PreviewAppointmentReq(String storeNo, String customerRef, List<AppointmentItemReq> items,
         List<AppointmentAssignmentReq> requestedAssignments, OffsetDateTime startAt, String guestNo,
-        String requestedPersonnelNo, @JsonInclude(JsonInclude.Include.NON_NULL) String memberNo) {
+        String requestedPersonnelNo, @JsonInclude(JsonInclude.Include.NON_NULL) String memberNo,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String aftersaleNo) {
     public PreviewAppointmentReq(String storeNo, String customerRef, List<AppointmentItemReq> items,
             List<AppointmentAssignmentReq> requestedAssignments, OffsetDateTime startAt) {
         this(storeNo, customerRef, items, requestedAssignments, startAt, null);
@@ -31,11 +32,22 @@ public record PreviewAppointmentReq(String storeNo, String customerRef, List<App
         this(storeNo, customerRef, items, requestedAssignments, startAt, guestNo, requestedPersonnelNo, null);
     }
 
+    public PreviewAppointmentReq(String storeNo, String customerRef, List<AppointmentItemReq> items,
+            List<AppointmentAssignmentReq> requestedAssignments, OffsetDateTime startAt, String guestNo,
+            String requestedPersonnelNo, String memberNo) {
+        this(storeNo, customerRef, items, requestedAssignments, startAt, guestNo, requestedPersonnelNo, memberNo, null);
+    }
+
     public PreviewAppointmentReq {
         if (guestNo != null && (guestNo.isBlank() || guestNo.length() > 32 || customerRef != null)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if (memberNo != null && (memberNo.isBlank() || memberNo.length() > 64 || customerRef != null || guestNo != null)) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        // 补做的顾客认原服务单上的，不能另给
+        if (aftersaleNo != null && (aftersaleNo.isBlank() || aftersaleNo.length() > 64 || customerRef != null
+                || guestNo != null || memberNo != null)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if ((storeNo == null || storeNo.isBlank() || storeNo.length() > 32)
