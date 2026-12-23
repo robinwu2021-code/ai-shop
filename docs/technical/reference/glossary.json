@@ -56196,6 +56196,14 @@
       "module": "job"
     },
     {
+      "host": "JobStoreConfig",
+      "name": "DATA_SOURCE",
+      "type": "String",
+      "value": "\"jobStoreDataSource\"",
+      "zh": "任务库连接池的 bean 名。",
+      "module": "job"
+    },
+    {
       "host": "WaybillProber",
       "name": "WX",
       "type": "String",
