@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.MarketPort.MarketBrief;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -18,6 +19,7 @@ import ai.neargo.shop.trade.service.CashShiftService;
 import ai.neargo.shop.trade.service.CashShiftService.Counter;
 import ai.neargo.shop.trade.service.CashShiftService.ShiftView;
 import ai.neargo.shop.trade.service.DayCloseService;
+import ai.neargo.shop.trade.support.StoreCalendars;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -51,11 +53,12 @@ public class DayCloseServiceImpl implements DayCloseService {
     @Override
     public DayView close(Counter c, LocalDate businessDate) {
         MarketBrief market = market(c);
-        ZoneId zone = ZoneId.of(market.timeZone());
-        if (businessDate.isAfter(LocalDate.now(zone))) throw BizException.of(ErrorCode.BAD_REQUEST);
+        BusinessCalendar calendar = StoreCalendars.of(market);
+        ZoneId zone = calendar.zone();
+        if (businessDate.isAfter(calendar.today())) throw BizException.of(ErrorCode.BAD_REQUEST);
         // 日结看的是全店的班，与操作人自己有没有「看别人的班次」无关：能日结就能看到合计
         Counter store = new Counter(c.entity(), c.store(), c.actor(), true);
-        DayRow day = BusinessDays.lock(mapper, store, businessDate, zone);
+        DayRow day = BusinessDays.lock(mapper, store, businessDate, calendar);
         CloseRow done = mapper.findClose(store, day.dayNo());
         if (done != null) return closed(store, day, done, zone);
         // 营业日已日结却没有零售的日结单：是别的业态（餐饮）结的，这里不再结一遍
@@ -84,8 +87,9 @@ public class DayCloseServiceImpl implements DayCloseService {
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
     public DayView get(Counter c, LocalDate businessDate) {
         MarketBrief market = market(c);
-        ZoneId zone = ZoneId.of(market.timeZone());
-        LocalDate date = businessDate == null ? LocalDate.now(zone) : businessDate;
+        BusinessCalendar calendar = StoreCalendars.of(market);
+        ZoneId zone = calendar.zone();
+        LocalDate date = businessDate == null ? calendar.today() : businessDate;
         Counter store = new Counter(c.entity(), c.store(), c.actor(), true);
         DayRow day = mapper.findDay(store, date);
         // 这一天没人开过班、也没日结过：一张全零的预览，不为了看一眼去建营业日行
@@ -100,11 +104,11 @@ public class DayCloseServiceImpl implements DayCloseService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
     public List<DayView> list(Counter c, LocalDate from, LocalDate to) {
-        ZoneId zone = ZoneId.of(market(c).timeZone());
-        LocalDate end = to == null ? LocalDate.now(zone) : to;
+        BusinessCalendar calendar = StoreCalendars.of(market(c));
+        LocalDate end = to == null ? calendar.today() : to;
         LocalDate start = from == null ? end.minusDays(30) : from;
         if (start.isAfter(end) || start.isBefore(end.minusDays(366))) throw BizException.of(ErrorCode.BAD_REQUEST);
-        return mapper.closes(c, start, end).stream().map(d -> view(d, 0, 0, List.of(), zone)).toList();
+        return mapper.closes(c, start, end).stream().map(d -> view(d, 0, 0, List.of(), calendar.zone())).toList();
     }
 
     /** 现在的合计：已交的班取定格的数字，没交的班只计数、列出来。 */

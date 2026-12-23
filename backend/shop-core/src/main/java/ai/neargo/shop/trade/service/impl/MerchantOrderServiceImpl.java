@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.state.TradeStates;
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.DayRange;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -1207,15 +1208,15 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @Override
     public java.util.List<DailyAgg> dailyStoreAggregates(java.time.LocalDate from,
                                                          java.time.LocalDate to) {
-        java.time.LocalDateTime fromTs = BusinessCalendar.current().dayStartLocal(from);
-        // 左闭右开：用 to 的 23:59:59 会漏掉那一秒里的单，而那种漏法只在跨年对账时被发现
-        java.time.LocalDateTime toTs = BusinessCalendar.current().dayStartLocal(to.plusDays(1));
+        // 左闭右开：用 to 的 23:59:59 会漏掉那一秒里的单，而那种漏法只在跨年对账时被发现。
+        // 全商户一次扫完，所以按平台的业务时区切日，不按各家门店的
+        DayRange days = BusinessCalendar.current().range(from, to);
 
         // ── ① 成交侧：口径与 stats() 共用 TRANSACTED
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
-                        .ge(OrdSubOrder::getCreatedAt, fromTs)
-                        .lt(OrdSubOrder::getCreatedAt, toTs)));
+                        .ge(OrdSubOrder::getCreatedAt, days.startLocal())
+                        .lt(OrdSubOrder::getCreatedAt, days.endLocal())));
 
         java.util.Map<String, Acc> acc = new java.util.LinkedHashMap<>();
         for (OrdSubOrder o : sold) {
@@ -1244,7 +1245,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         }
 
         // ── ② 退款侧：按 refundedAt 那一天归属，**不回冲原单那天**
-        addRefunds(acc, fromTs, toTs);
+        addRefunds(acc, days);
 
         // ── ③ 首单判定
         markNewBuyers(acc);
@@ -1267,20 +1268,17 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ai.neargo.shop.trade.mapper.MoneySummaryMapper moneySummaries;
 
-    private void addRefunds(java.util.Map<String, Acc> acc,
-                            java.time.LocalDateTime fromTs, java.time.LocalDateTime toTs) {
-        long fromMs = fromTs.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-        long toMs = toTs.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+    private void addRefunds(java.util.Map<String, Acc> acc, DayRange days) {
         List<ai.neargo.shop.trade.entity.OrdAfterSale> refunds =
                 DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectList(
                         Wrappers.<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
                                 .isNotNull(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt)
-                                .ge(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, fromMs)
-                                .lt(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, toMs)));
+                                .ge(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, days.startMillis())
+                                .lt(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, days.endMillis())));
         // 门店单的退款（现金、刷卡、原路退）记在收款记录里；售后单只管线上单
         if (moneySummaries != null) {
-            for (var r : DataScopeContext.executeWithoutScope(() -> moneySummaries.storeRefunds(fromTs, toTs))) {
-                java.time.LocalDate day = BusinessCalendar.current().dateOfLocal(r.refundedAt());
+            for (var r : DataScopeContext.executeWithoutScope(() -> moneySummaries.storeRefunds(days))) {
+                java.time.LocalDate day = r.day(BusinessCalendar.current());
                 Acc a = acc.computeIfAbsent(key(day, r.entityNo(), r.storeNo()),
                         k -> new Acc(day, r.entityNo(), r.storeNo()));
                 a.refundOrders++;
@@ -1304,8 +1302,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             if (sub == null || sub.getStoreNo() == null || "STORE".equals(sub.getOrderChannel())) {
                 continue;
             }
-            java.time.LocalDate day = java.time.Instant.ofEpochMilli(r.getRefundedAt())
-                    .atZone(BusinessCalendar.current().zone()).toLocalDate();
+            java.time.LocalDate day = BusinessCalendar.current().dateOfMillis(r.getRefundedAt());
             /*
              * 退款那天这家店**可能一单都没有**（前天的单今天退），
              * 所以这里要 computeIfAbsent 而不是只往已有的格子里加 ——
