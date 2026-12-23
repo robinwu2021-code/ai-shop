@@ -11,7 +11,7 @@ CREATE TABLE `fnb_order_exception` (
   `check_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '预点单编号；先付后吃的为空',
   `table_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '桌台编号；外带的为空',
   `status` varchar(24) NOT NULL COMMENT '状态：OPEN 待处理、HANDLED 已处理',
-  `detail_json` mediumtext NOT NULL COMMENT '发生时的事实原文：停做的菜与数量、退不了的原因、退款金额',
+  `detail_json` mediumtext NOT NULL COMMENT '发生时的事实原文：停做的菜与数量、退不了的原因、退款金额；不放顾客姓名、电话',
   `resolution` varchar(24) DEFAULT NULL COMMENT '怎么处理的：SEND_KITCHEN 补送厨房、COOKED 店员确认已用别的方式送厨、RETURN 转退菜、RETRY 再退一次、CLOSE 结束、AUTO 系统发现已解决；待处理为空',
   `return_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '转成的退菜单编号',
   `handled_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '处理人；系统处理的填 SYSTEM',
@@ -27,5 +27,5 @@ CREATE TABLE `fnb_order_exception` (
   UNIQUE KEY `uk_order_exception_no` (`exception_no`),
   UNIQUE KEY `uk_order_exception_source` (`entity_no`,`store_no`,`kind`,`source_no`),
   KEY `ix_order_exception_status` (`entity_no`,`store_no`,`status`,`id`),
-  CONSTRAINT `ck_fnb_order_exception_status` CHECK ((`status` = 'OPEN' AND `resolution` IS NULL AND `handled_at` IS NULL) OR (`status` = 'HANDLED' AND `resolution` IS NOT NULL AND `handled_by` IS NOT NULL AND `handled_at` IS NOT NULL))
+  CONSTRAINT `ck_fnb_order_exception_status` CHECK ((`status` = 'OPEN' AND `resolution` IS NULL AND `handled_by` IS NULL AND `handled_at` IS NULL AND `return_no` IS NULL) OR (`status` = 'HANDLED' AND `resolution` IS NOT NULL AND `handled_by` IS NOT NULL AND `handled_at` IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='要店员处理的点单异常：同一来源一行，处理后留作历史，不删行';
