@@ -222,7 +222,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 // 门店号带上：深链（微信通知/推送）落地要用它把当前门店对齐到这单所属的店，
                 // 否则详情按当前门店过滤会跨店 NOT_FOUND（店名置 null，落地只用 storeNo 切店）。
                 .withStore(new OrderVO.StoreBrief(sub.getStoreNo(), null))
-                .withDiscountLines(orderService.discountLinesOf(sub))
+                .withDiscountLines(StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
+                        ? storeSaleDiscounts.of(sub) : orderService.discountLinesOf(sub))
                 // 现场销售建单时明确 pointsIntegrated=false，实际冲正来自交易流水。
                 .withReturned(StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
                         ? null : orderService.returnedOf(sub))
@@ -251,6 +252,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private InvoiceRequestMapper invoiceRequests;
 
     private StoreSaleDetail storeSaleDetail;
+    private StoreSaleDiscounts storeSaleDiscounts;
     private OrderLineDelivery lineDelivery;
     private PaymentExceptionNotices paymentExceptions;
 
@@ -267,6 +269,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @Autowired
     public void setStoreSaleDetail(StoreSaleDetail detail) {
         this.storeSaleDetail = detail;
+    }
+
+    @Autowired
+    public void setStoreSaleDiscounts(StoreSaleDiscounts discounts) {
+        this.storeSaleDiscounts = discounts;
     }
 
     @Autowired(required = false)
@@ -953,16 +960,21 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
      */
     private OrderVO toVO(OrdSubOrder s) {
         // 顺序与退款预览的可退行一致：手机端按位置把两边的行对上，决定退哪一行
-        List<OrderVO.ItemVO> items = itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                        .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo()).orderByAsc(OrdItem::getId)).stream()
-                .map(i -> new OrderVO.ItemVO(i.getGoodsNo(), s.getEntityNo(), i.getSkuNo(),
+        List<OrdItem> rows = itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
+                .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo()).orderByAsc(OrdItem::getId));
+        List<Long> payable = StoreSaleDiscounts.payable(s, rows);
+        List<OrderVO.ItemVO> items = new java.util.ArrayList<>();
+        for (int n = 0; n < rows.size(); n++) {
+            OrdItem i = rows.get(n);
+            OrderVO.ItemVO item = new OrderVO.ItemVO(i.getGoodsNo(), s.getEntityNo(), i.getSkuNo(),
                         i.getTitle(), i.getCover(), i.getSpec(),
                         i.getPrice() == null ? 0L : i.getPrice(),
                         i.getQty() == null ? 0 : i.getQty(),
                         i.getAmount() == null ? 0L : i.getAmount(), i.getCategoryType(),
                         Boolean.TRUE.equals(i.getIsGift())).withPhysicalQuantity(i.getSaleQuantity(),
-                                i.getQuantityUnit(), i.getSourceComponentRef()))
-                .toList();
+                                i.getQuantityUnit(), i.getSourceComponentRef());
+            items.add(payable == null ? item : item.withPayable(payable.get(n)));
+        }
 
         // paidAt 只在主单上（子单没有这一列），同 toOpsVO 的做法 join 回去取
         var main = s.getPayGroupNo() == null ? null : DataScopeContext.executeWithoutScope(() ->

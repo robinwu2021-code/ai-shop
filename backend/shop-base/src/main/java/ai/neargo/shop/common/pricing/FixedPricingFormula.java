@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import ai.neargo.shop.common.promotion.CouponCalculation;
 import ai.neargo.shop.common.pricing.PricingFormula.Algorithm;
 import ai.neargo.shop.common.pricing.PricingFormula.Amount;
 import ai.neargo.shop.common.pricing.PricingFormula.Failure;
@@ -73,10 +72,10 @@ final class FixedPricingFormula implements PricingFormula {
                 indices.add(index);
                 base = Math.addExact(base, remaining[index]);
             }
-            long total = total(step, base);
+            long total = total(step, base, input.cashStep());
             List<Long> shares = step.operation() instanceof OwnerAllocated
                     ? step.quote().allocations().stream().map(a -> a.amount().minor()).toList()
-                    : CouponCalculation.allocate(total, bases);
+                    : PricingFormula.shares(total, bases, input.cashStep());
             var traces = new ArrayList<AllocationTrace>();
             var portions = new ArrayList<PortionAmount>();
             for (int i = 0; i < indices.size(); i++) {
@@ -143,7 +142,7 @@ final class FixedPricingFormula implements PricingFormula {
         }
         boolean frozen = formulaId.equals("LEGACY_OWNER_COMPAT") || step.kind() == BenefitKind.ACTIVITY;
         if (frozen != (step.operation() instanceof OwnerAllocated)
-                || quote.algorithm() != (frozen ? Algorithm.OWNER_FROZEN_V1 : Algorithm.SHARED_COUPON_V1)) {
+                || quote.algorithm() != (frozen ? Algorithm.OWNER_FROZEN_V1 : Algorithm.shared(input.cashStep()))) {
             throw failure(Status.UNAVAILABLE, "OWNER_ALGORITHM_UNSUPPORTED");
         }
         if (formulaId.equals("DEDUCT_THEN_STORED_VALUE_V1") && step.kind() == BenefitKind.PERCENT_COUPON) {
@@ -155,7 +154,7 @@ final class FixedPricingFormula implements PricingFormula {
         }
     }
 
-    private static long total(Step step, long base) {
+    private static long total(Step step, long base, long cashStep) {
         if (step.operation() instanceof OwnerAllocated) {
             long total = 0;
             for (var allocation : step.quote().allocations()) {
@@ -167,7 +166,7 @@ final class FixedPricingFormula implements PricingFormula {
             if (base < percent.minBaseMinor()) {
                 throw failure(Status.REJECTED, "THRESHOLD_NOT_MET");
             }
-            return CouponCalculation.discount("PERCENT", (long) percent.payableRateBp(), percent.capMinor(), base);
+            return PricingFormula.discount(percent, base, cashStep);
         }
         var amount = (Amount) step.operation();
         if (base < amount.minBaseMinor()) {
@@ -176,7 +175,7 @@ final class FixedPricingFormula implements PricingFormula {
         if (!BenefitSelection.isCoupon(step.kind()) && amount.amountMinor() > base) {
             throw failure(Status.REJECTED, "INSUFFICIENT_SCOPE_BALANCE");
         }
-        return CouponCalculation.discount("CASH", amount.amountMinor(), null, base);
+        return PricingFormula.discount(amount, base, cashStep);
     }
 
     private static long rounded(long total, long lineBase, long base) {

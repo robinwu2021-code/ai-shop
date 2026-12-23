@@ -15,6 +15,7 @@ import ai.neargo.shop.beauty.entity.BtyTradeBinding;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
+import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -27,7 +28,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 商家预约清单一页的投影：安排、服务单、任务、绑定、送审各查一次，不随行数增加。付没付看美业记的交易进度，不逐单问零售，
+ * 商家预约清单一页的投影，详情的摘要也用它：安排、服务单、任务、绑定、送审各查一次，不随行数增加。付没付看美业记的交易进度，不逐单问零售，
  * 也不含金额。必须在事务外调用。
  */
 public final class AppointmentBoardReader {
@@ -40,22 +41,25 @@ public final class AppointmentBoardReader {
     private final BeautyMappers.TradeBindingMapper bindings;
     private final BeautyMappers.ServiceSubmissionMapper submissions;
     private final DisplayNames names;
+    private final RedoAppointments redos;
 
     public AppointmentBoardReader(AppointmentPersistence db, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.TradeBindingMapper bindings,
-            BeautyMappers.ServiceSubmissionMapper submissions, DisplayNames names) {
+            BeautyMappers.ServiceSubmissionMapper submissions, DisplayNames names,
+            RedoAppointments redos) {
         this.db = db;
         this.orders = orders;
         this.tasks = tasks;
         this.bindings = bindings;
         this.submissions = submissions;
         this.names = names;
+        this.redos = redos;
     }
 
     /** 从库里读出的一页，还没拼名字。 */
     private record Rows(Map<String, AppointmentMatching.Snapshot> arrangements, Map<String, BtyWorkOrder> orders,
             Map<String, List<BtyServiceTask>> tasks, Map<String, BtyTradeBinding> bindings,
-            List<BtyServiceSubmission> trades) { }
+            List<BtyServiceSubmission> trades, Map<String, String> redos) { }
 
     /** @param customers 看不看得了顾客资料 */
     List<AppointmentSummaryVO> summaries(String entity, String store, List<BtyAppointment> roots, boolean customers) {
@@ -76,7 +80,9 @@ public final class AppointmentBoardReader {
                     root.getEndAt().atOffset(ZoneOffset.UTC), revision(root), who.get(identity(root)),
                     items(rows.arrangements.get(root.getAppointmentNo()), work, services, people),
                     order == null ? null : order.getWorkOrderNo(), order == null ? null : order.getStatus(),
-                    order == null ? prepaid(root, rows.trades) : settled(order, work, rows));
+                    order == null ? prepaid(root, rows) : settled(order, work, rows),
+                    customerState(root, customers), online(root, rows.trades),
+                    rows.redos.get(root.getAppointmentNo()));
         }).toList();
     }
 
@@ -122,7 +128,7 @@ public final class AppointmentBoardReader {
                 work.stream().collect(Collectors.groupingBy(BtyServiceTask::getWorkOrderNo)),
                 bound.stream().filter(row -> row.getBindingRevision().equals(revisions.get(row.getTaskNo())))
                         .collect(Collectors.toMap(BtyTradeBinding::getTaskNo, Function.identity(),
-                                (one, other) -> other)), trades);
+                                (one, other) -> other)), trades, redos.aftersales(entity, numbers));
     }
 
     /** 没排定过的预约修订号是 0，对外给空。 */
@@ -149,10 +155,25 @@ public final class AppointmentBoardReader {
                         item.serviceStartAt(), item.serviceEndAt())).toList();
     }
 
-    /** 还没开单：看顾客线上付的那一张，没有就是没付。 */
-    private static String prepaid(BtyAppointment root, List<BtyServiceSubmission> trades) {
+    private static String customerState(BtyAppointment root, boolean customers) {
+        if (root.getCustomerRef() == null && ReceptionIdentity.anonymous(root.getGuestRef())) {
+            return AppointmentSummaryVO.UNREGISTERED;
+        }
+        return customers ? AppointmentSummaryVO.REGISTERED : AppointmentSummaryVO.NO_PERMISSION;
+    }
+
+    /** 顾客线上付的最近一张。 */
+    private static String online(BtyAppointment root, List<BtyServiceSubmission> trades) {
+        return trades.stream().filter(row -> Action.APPOINTMENT_PREPAY.equals(row.getAction())
+                        && root.getAppointmentNo().equals(row.getAppointmentNo()))
+                .reduce((earlier, later) -> later).map(BtyServiceSubmission::getTradeState).orElse(null);
+    }
+
+    /** 还没开单：看顾客线上付的那一张，没有就是没付；免费补做的没有要收的，算付清。 */
+    private static String prepaid(BtyAppointment root, Rows rows) {
         if (!EXPECTED.contains(root.getStatus())) return null;
-        return trades.stream().anyMatch(row -> root.getAppointmentNo().equals(row.getAppointmentNo())
+        return rows.redos.containsKey(root.getAppointmentNo())
+                || rows.trades.stream().anyMatch(row -> root.getAppointmentNo().equals(row.getAppointmentNo())
                 && TradeState.PAID.equals(row.getTradeState())) ? AppointmentSummaryVO.PAID
                 : AppointmentSummaryVO.UNPAID;
     }
@@ -162,6 +183,10 @@ public final class AppointmentBoardReader {
         var paid = new ArrayList<Boolean>();
         for (var task : work) {
             if (BtyServiceTask.VOIDED.equals(task.getStatus())) continue;
+            if (RedoAppointments.free(rows.redos.get(order.getAppointmentNo()), task)) {
+                paid.add(true);
+                continue;
+            }
             var binding = rows.bindings.get(task.getTaskNo());
             if (binding == null) {
                 paid.add(false);

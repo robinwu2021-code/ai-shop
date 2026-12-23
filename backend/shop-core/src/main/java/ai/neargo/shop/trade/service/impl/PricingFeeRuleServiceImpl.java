@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingFeeEngine;
@@ -47,8 +48,10 @@ public class PricingFeeRuleServiceImpl
         implements PricingFeeRuleService {
     private final PricingFeeRuleMapper mapper;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
 
-    public PricingFeeRuleServiceImpl(PricingFeeRuleMapper mapper, ObjectMapper json) {
+    public PricingFeeRuleServiceImpl(PricingFeeRuleMapper mapper, ObjectMapper json, CashSteps cashSteps) {
+        this.cashSteps = cashSteps;
         this.mapper = mapper;
         this.json = json;
     }
@@ -120,6 +123,14 @@ public class PricingFeeRuleServiceImpl
     }
 
     @Override
+    public Plan ofQuote(Scope scope, String quoteNo) {
+        var rows = mapper.quoteResult(scope.tenantNo(), scope.entityNo(), scope.storeNo(), quoteNo);
+        if (rows.isEmpty() || rows.getFirst().get("result_snapshot") == null) return null;
+        var node = json.readTree((String) rows.getFirst().get("result_snapshot")).get("feePlan");
+        return node == null || node.isNull() ? null : json.treeToValue(node, Plan.class);
+    }
+
+    @Override
     public Plan resolve(Snapshot source) {
         if (source.fees() == null || source.fees().isEmpty()) return null;
         var result = new ArrayList<Resolved>();
@@ -152,7 +163,8 @@ public class PricingFeeRuleServiceImpl
                             .toList();
             result.add(
                     new PricingFeeEngine()
-                            .calculate(source.prices(), fee, rule, basis, applications));
+                            .calculate(source.prices(), fee, rule, basis, applications,
+                                    cashSteps.of(source.prices().currency())));
         }
         return new Plan(result, PricingSnapshotHash.of(result));
     }
@@ -441,21 +453,11 @@ public class PricingFeeRuleServiceImpl
             var definition = frozen.rule().definition();
             long target = locked.feeMinor();
             if (frozen.source().waiverEvidence() != null) target = 0;
-            else if (definition.method() == Method.PER_QUANTITY
-                    && frozen.source().kind() == Kind.HOTPOT)
-                target =
-                        BigDecimal.valueOf(definition.unitAmountMinor())
-                                .multiply(remainingQuantity)
-                                .setScale(0, RoundingMode.HALF_UP)
-                                .longValueExact();
-            else if (definition.method() == Method.MINIMUM)
-                target = Math.max(0, Math.subtractExact(definition.unitAmountMinor(), basis));
-            else if (definition.method() == Method.PERCENT)
-                target =
-                        BigDecimal.valueOf(basis)
-                                .multiply(BigDecimal.valueOf(definition.rateBp()))
-                                .divide(BigDecimal.valueOf(10000), 0, RoundingMode.HALF_UP)
-                                .longValueExact();
+            else if (definition.method() == Method.MINIMUM
+                    || definition.method() == Method.PERCENT
+                    || definition.method() == Method.PER_QUANTITY
+                            && frozen.source().kind() == Kind.HOTPOT)
+                target = PricingFeeEngine.target(definition, remainingQuantity, basis, frozen.step());
             long delta = Math.subtractExact(target, locked.feeMinor());
             if (delta != 0) {
                 var candidates =

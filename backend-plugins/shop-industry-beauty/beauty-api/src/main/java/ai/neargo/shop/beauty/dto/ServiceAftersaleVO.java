@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.List;
  * @param canHandle     当前登录的人能不能批准、重试
  * @param approval      审批结果；{@code status} 为 PENDING 待批、APPROVED 已批准、REJECTED 没批。只有详情有，列表为空
  * @param images        列表里只有素材键，详情才带临时可看的地址
+ * @param redoAppointmentNo 补做排的预约；没排过，或那笔没做成、可以重排的为空
  * @param refundLegs    退款各笔怎么退，只有详情有
  */
 public record ServiceAftersaleVO(
@@ -42,7 +44,8 @@ public record ServiceAftersaleVO(
         boolean canHandle,
         Approval approval,
         List<RefundLeg> refundLegs,
-        Instant redoneAt) {
+        Instant redoneAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String redoAppointmentNo) {
     /** 处理方式：退款。 */
     public static final String REFUND = "REFUND";
     /** 处理方式：补做。 */

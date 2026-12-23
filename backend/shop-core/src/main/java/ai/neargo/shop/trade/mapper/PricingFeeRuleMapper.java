@@ -158,6 +158,16 @@ public class PricingFeeRuleMapper {
                 quote);
     }
 
+    public List<PricingFeeEvidenceRow> quoteResult(String tenant, String e, String s, String quote) {
+        return rows(
+                "SELECT result_snapshot FROM ord_price_quote WHERE tenant_no=? AND entity_no=? AND store_no=?"
+                        + " AND quote_no=?",
+                tenant,
+                e,
+                s,
+                quote);
+    }
+
     public int application(
             String app,
             String e,

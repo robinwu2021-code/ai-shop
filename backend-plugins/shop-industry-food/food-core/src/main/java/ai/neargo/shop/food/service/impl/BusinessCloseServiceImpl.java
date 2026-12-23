@@ -179,7 +179,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         // 签了的那天不再变，之后才收、才退的不改它
         var opened = dayOf(entity, store, req.businessDate());
         var done = opened == null ? null : transaction(() -> signed(opened, req.currency()));
-        var report = done == null ? facts.read(entity, store, actor, req, opened) : close(done).report();
+        var report = done == null ? read(entity, store, actor, req, opened) : close(done).report();
         return report.withClosing(closing(opened, report.currencies()));
     }
 
@@ -209,7 +209,19 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
     }
 
     private ReportVO read(String entity, String store, String actor, PreviewReq req) {
-        return facts.read(entity, store, actor, req, dayOf(entity, store, req.businessDate()));
+        return read(entity, store, actor, req, dayOf(entity, store, req.businessDate()));
+    }
+
+    /** 还没开的那天，起止按现在的门店策略算。 */
+    private ReportVO read(String entity, String store, String actor, PreviewReq req, FnbBusinessDay day) {
+        List<LocalDateTime> bounds = null;
+        if (day != null) {
+            bounds = List.of(day.getStartsAt(), day.getEndsAt());
+        } else {
+            var policy = policies.current(entity, store);
+            if (policy != null) bounds = boundaries(req.businessDate(), policy.getTimezone(), policy.getCutoverMinute());
+        }
+        return facts.read(entity, store, actor, req, day, bounds);
     }
 
     /** 不加锁地看一眼；还没开就为空。 */
@@ -312,6 +324,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     metric(entity, actor, run, "UNCOLLECTED", money.uncollectedMinor(), null);
                     metric(entity, actor, run, "WRITTEN_OFF", money.writtenOffMinor(), null);
                     metric(entity, actor, run, "LATE_COLLECTED", money.lateCollectedMinor(), null);
+                    metric(entity, actor, run, "LATE_REFUNDED", money.lateRefundedMinor(), null);
                     for (var issue : report.issues()) {
                         var row = new FnbCloseException();
                         row.setEntityNo(entity);

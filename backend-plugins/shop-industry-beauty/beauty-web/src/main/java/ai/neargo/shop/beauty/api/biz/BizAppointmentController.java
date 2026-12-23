@@ -19,6 +19,7 @@ import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.dto.PreviewAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PreviewAppointmentReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
+import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.api.biz.NoIdBodies.AppointmentTarget;
 import ai.neargo.shop.beauty.service.AppointmentService;
@@ -96,6 +97,15 @@ public class BizAppointmentController {
         BookingStoreScope.require(directories, requestedStore);
         return appointmentService.getObject().getAppointment(BizContext.requireMerchantNo(),
                 BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), appointmentNo);
+    }
+
+    /** 给没登记顾客的预约补登记：body {@code {appointmentNo, expectedRevision, memberNo|guestNo}}；重复提交无害，不要幂等键。 */
+    @PostMapping("/appointment/customer/update")
+    public AppointmentDetailVO registerCustomer(@Valid @RequestBody RegisterAppointmentCustomerReq req,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return appointmentService.getObject().registerCustomer(BizContext.requireMerchantNo(),
+                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), req);
     }
 
     /** 改约试算：body {@code {appointmentNo, …}}。 */

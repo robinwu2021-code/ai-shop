@@ -89,6 +89,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private final BeautyNotices notices;
     private final ObjectProvider<PersonnelFactsPort> personnel;
     private final DisplayNames displayNames;
+    private final RedoAppointments redos;
     private final ServiceCompletion completion;
 
     public ServiceTaskWorkflowServiceImpl(AppointmentPersistence db, ServiceExecutionAccess execution,
@@ -97,7 +98,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             WorkOrderQuery query, TaskTradeAdmission admission,
             StoreSaleCheckout checkout, TaskReassignment reassignment, OverrunReader overruns,
             BeautyNotices notices, ObjectProvider<PersonnelFactsPort> personnel, DisplayNames displayNames,
-            Clock clock) {
+            RedoAppointments redos, Clock clock) {
         this.db = db;
         this.execution = execution;
         this.access = access;
@@ -113,6 +114,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         this.notices = notices;
         this.personnel = personnel;
         this.displayNames = displayNames;
+        this.redos = redos;
         this.clock = clock;
         this.completion = new ServiceCompletion(db, orders, tasks);
     }
@@ -135,12 +137,30 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         var services = displayNames.services(entity, store, mine.stream()
                 .map(task -> snapshot(task).taskSnapshot().goodsNo()).toList());
         var customers = customers(entity, store, actor, mine);
+        var free = free(entity, mine);
         return mine.stream().map(task -> project(task, BtyServiceTask.IN_SERVICE.equals(task.getStatus())
                 ? db.read(() -> steps.selectForTask(entity, store, task.getWorkOrderNo(), task.getTaskNo())) : List.of(),
                 me, RUNNING.contains(task.getStatus()) ? expectedEnd(task, store) : null, clock.instant(),
                 received.containsKey(task.getTaskNo()) ? handover(received.get(task.getTaskNo()), names) : null,
-                shown(snapshot(task), services, customers.get(task.getWorkOrderNo()))))
+                shown(snapshot(task), services, customers.get(task.getWorkOrderNo()), free.get(task.getTaskNo()))))
                 .toList();
+    }
+
+    /** 任务号 → 它在给哪条售后免费补做；要付款的不在里面。 */
+    private Map<String, String> free(String entity, List<BtyServiceTask> mine) {
+        if (mine.isEmpty()) return Map.of();
+        var appointments = db.read(() -> orders.selectList(Wrappers.<BtyWorkOrder>lambdaQuery()
+                        .eq(BtyWorkOrder::getTenantNo, BeautyTenant.NO).eq(BtyWorkOrder::getEntityNo, entity)
+                        .in(BtyWorkOrder::getWorkOrderNo, mine.stream().map(BtyServiceTask::getWorkOrderNo).toList())
+                        .isNotNull(BtyWorkOrder::getAppointmentNo))).stream()
+                .collect(Collectors.toMap(BtyWorkOrder::getWorkOrderNo, BtyWorkOrder::getAppointmentNo));
+        var aftersales = redos.aftersales(entity, appointments.values());
+        var free = new HashMap<String, String>();
+        for (var task : mine) {
+            String aftersale = aftersales.get(appointments.get(task.getWorkOrderNo()));
+            if (RedoAppointments.free(aftersale, task)) free.put(task.getTaskNo(), aftersale);
+        }
+        return free;
     }
 
     /** 服务单号 → 顾客称呼；没有顾客资料权限的只给首字。电话一律不给。 */
@@ -186,13 +206,14 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 .map(BeautyBooking.InUse::expectedEndAt).max(Comparator.naturalOrder()).orElse(null);
     }
 
-    /** 给技师看的：做什么、约好几点、给谁做。 */
-    record Shown(String serviceName, OffsetDateTime startAt, OffsetDateTime endAt, String customerName) { }
+    /** 给技师看的：做什么、约好几点、给谁做、是不是免费补做。 */
+    record Shown(String serviceName, OffsetDateTime startAt, OffsetDateTime endAt, String customerName,
+            String aftersaleNo) { }
 
     private static Shown shown(WorkOrderCoordinator.TaskExecutionSnapshot plan, Map<String, String> services,
-            String customer) {
+            String customer, String aftersale) {
         return new Shown(services.get(plan.taskSnapshot().goodsNo()), plan.plannedStartAt(), plan.plannedEndAt(),
-                customer);
+                customer, aftersale);
     }
 
     static MyTask project(BtyServiceTask task, List<BtyServiceStep> rows, String personnelNo, Instant expectedEndAt,
@@ -204,7 +225,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         return new MyTask(task.getWorkOrderNo(), task.getTaskNo(), task.getStatus(), task.getVersion(),
                 active, complete, personnelNo, expectedEndAt == null ? null : expectedEndAt.atOffset(ZoneOffset.UTC),
                 expectedEndAt != null && expectedEndAt.isBefore(now), handover,
-                shown.serviceName(), shown.startAt(), shown.endAt(), shown.customerName());
+                shown.serviceName(), shown.startAt(), shown.endAt(), shown.customerName(), shown.aftersaleNo());
     }
 
     private static boolean finished(BtyServiceStep step) {
@@ -561,8 +582,12 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         }
     }
 
-    /** 开工条件只有一条：任务当前绑定的零售门店订单都已付（规则 5、AC5）；没绑到门店订单的（未结、旧准入）同样不放行。 */
+    /**
+     * 开工条件只有一条：任务当前绑定的零售门店订单都已付（规则 5、AC5）；没绑到门店订单的（未结、旧准入）同样不放行。
+     * 唯一例外是批准了的免费补做。
+     */
     private void requireStartable(Locked c) {
+        if (RedoAppointments.free(redos.aftersaleOf(c.order), c.task)) return;
         var sales = admission.storeSales(c.store, c.task);
         if (sales.isEmpty() || !sales.stream().allMatch(row -> TradeState.PAID.equals(row.getTradeState()))) {
             throw BeautyReasons.conflict(BeautyReasons.TRADE_ORDER_UNPAID);
@@ -599,6 +624,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         require(tasks.recordCompletion(c.entity, c.store, task.getTaskNo(), task.getVersion(),
                 task.getBindingRevision(), remaining, c.now, c.actor, c.now) == 1);
         leave(c, participations(c), BtyServiceParticipation.TASK_DONE, false);
+        redos.done(c.order, task, c.actor, c.now);
         settle(c);
     }
 
@@ -626,6 +652,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         steps.skipUnfinished(c.entity, task.getTaskNo(), c.actor, c.now);
         require(tasks.stop(c.entity, c.store, task.getTaskNo(), task.getVersion(), doneQty, c.now, c.actor) == 1);
         leave(c, participations(c), reason, true);
+        if (doneQty.signum() > 0) redos.done(c.order, task, c.actor, c.now);
         audit(c, BeautyAudit.Action.TASK_STOP, reason, "qty", task.getQty(), "doneQty", doneQty);
         settle(c);
     }

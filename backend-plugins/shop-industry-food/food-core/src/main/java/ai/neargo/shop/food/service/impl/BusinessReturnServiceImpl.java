@@ -925,13 +925,16 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         return view(row);
                     }
                     long expected = request.version() == null ? row.getVersion() : request.version();
+                    // 批准了但厨房没做成、停在那里的付款退菜，也能撤
+                    var approval = refundRecords == null || frozen.refund() == null ? null
+                            : refundRecords.intent(entity, store, number, true);
+                    boolean stalled = approval != null && ReturnRefundRecords.stalled(row, approval);
                     if (expected != row.getVersion()
-                            || !FnbReturn.BUSINESS_REQUESTED.equals(row.getStatus())
+                            || !stalled && !FnbReturn.BUSINESS_REQUESTED.equals(row.getStatus())
                             || !kitchenStatus.equals(row.getKitchenStatus())
                             || row.getCoreCaseRef() != null
                             // 批准过的（就算退款没受理）库存可能已经放回，不能再改成要做
-                            || uncooked && refundRecords != null
-                                    && refundRecords.intent(entity, store, number, true) != null
+                            || uncooked && approval != null
                             || !FnbReturn.NOT_REQUESTED.equals(row.getFinancialStatus())) throw conflict();
                     if (returns.update(
                                     null,
@@ -941,7 +944,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                             .eq(FnbReturn::getStoreNo, store)
                                             .eq(FnbReturn::getReturnNo, number)
                                             .eq(FnbReturn::getVersion, expected)
-                                            .eq(FnbReturn::getStatus, FnbReturn.BUSINESS_REQUESTED)
+                                            .eq(FnbReturn::getStatus, row.getStatus())
                                             .eq(FnbReturn::getKitchenStatus, kitchenStatus)
                                             .eq(FnbReturn::getFinancialStatus, FnbReturn.NOT_REQUESTED)
                                             .isNull(FnbReturn::getCoreCaseRef)
@@ -952,6 +955,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                             .set(FnbReturn::getUpdatedBy, actor)
                                             .set(FnbReturn::getUpdatedAt, now()))
                             != 1) throw conflict();
+                    if (stalled) refundRecords.withdraw(approval, actor);
                     if (uncooked) items.update(null, Wrappers.<FnbReturnItem>lambdaUpdate()
                             .eq(FnbReturnItem::getTenantNo, "MAIN")
                             .eq(FnbReturnItem::getEntityNo, entity)

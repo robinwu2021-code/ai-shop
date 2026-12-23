@@ -118,7 +118,8 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                 amounts[i] = Math.multiplyExact(unit[i], (long) line.quantity());
                 // 与建单主干交给营销的行同形：自订行货号为空串，不参与任何活动
                 cart.add(new OrderBenefitPort.Line(skus[i] == null ? "" : skus[i].goodsNo(),
-                        skus[i] == null ? null : skus[i].categoryNo(), line.quantity(), amounts[i], tagged[i]));
+                        skus[i] == null ? null : skus[i].categoryNo(), line.quantity(), amounts[i], tagged[i],
+                        skus[i] != null && !tagged[i]));
             }
             // 停售、限量不够的不出报价，问的是建单时的同一处。这个单号已经建过单的不问：建单只会回那一单，限量可能正是它占掉的
             if (!placed(scope, cmd.clientOrderNo())) {

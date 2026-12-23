@@ -24,6 +24,9 @@ class CashStepGuardTest {
 
     private static final String COUPON = "shop-base/src/main/java/ai/neargo/shop/common/promotion/CouponCalculation.java";
 
+    /** 行业试算的税、费用、人工改价 */
+    private static final String PRICING_KERNEL = "shop-base/src/main/java/ai/neargo/shop/common/pricing/";
+
     private static final String SHARES = "shop-base/src/main/java/ai/neargo/shop/common/ProportionalShares.java";
     private static final Pattern ALLOCATE = Pattern.compile("\\b(?:LineShares|ProportionalShares)\\.allocate\\(");
 
@@ -42,10 +45,18 @@ class CashStepGuardTest {
             CORE + "trade/order/refund/policy/LineShares.java",
             SHARES,
             CORE + "promotion/port/OrderBenefitPortImpl.java",
+            CORE + "promotion/port/CheckoutBenefits.java",
+            CORE + "trade/service/impl/OnlineSaleQuote.java",
             CORE + "promotion/service/impl/ActivityPricingServiceImpl.java",
             CORE + "promotion/service/impl/UnifiedOrderActivityPricingServiceImpl.java",
             CORE + "promotion/service/impl/CouponUseServiceImpl.java",
-            COUPON);
+            COUPON,
+            PRICING_KERNEL + "PricingFeeEngine.java",
+            PRICING_KERNEL + "PricingFeeTaxEngine.java",
+            PRICING_KERNEL + "PricingFormula.java",
+            PRICING_KERNEL + "FixedPricingFormula.java",
+            CORE + "trade/policy/PricingManualPlanCompiler.java",
+            CORE + "trade/service/impl/PricingFeeRuleServiceImpl.java");
 
     /** 写死的进位：对 100 取余、除以 100，或按币种挑 100 */
     private static final Pattern HUNDRED = Pattern.compile("[%/]\\s*100L?\\b|floor(Mod|Div)\\([^;]*\\b100L?\\)|\\?\\s*100L?\\s*:");

@@ -1,6 +1,7 @@
 package ai.neargo.shop.spi.marketing;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 交易 → 会员营销：一张门店订单能用哪些优惠、占用、放回（TDD-试算与报价统一 §5.2、§6.4）。
@@ -38,9 +39,16 @@ public interface OrderBenefitPort {
      * @param goodsNo     自订行、查不到的货号为空串：不参与按商品的活动
      * @param amountMinor 这一行的成交金额；不必除得尽件数
      * @param listPriced  金额是标价 × 件数，没有人改过价。限时特价是价签上的价，这样的行不论活动怎么选都给；
-     *                    其余的行（改过价的、手输的、行业自己定价的）只在自动带出或点名时算
+     *                    其余的行（手输的、行业自己定价的）只在自动带出或点名时算
+     * @param repriced    店员改过这一行的价：改后的价就是成交价，不再给单品优惠；整单活动与券照算（§9 Q10）。
+     *                    行业自己定的价不是店员改价，不要标。与 {@code listPriced} 不会同时为真
      */
-    record Line(String goodsNo, String categoryNo, int quantity, long amountMinor, boolean listPriced) {
+    record Line(String goodsNo, String categoryNo, int quantity, long amountMinor, boolean listPriced,
+            boolean repriced) {
+        public Line(String goodsNo, String categoryNo, int quantity, long amountMinor, boolean listPriced) {
+            this(goodsNo, categoryNo, quantity, amountMinor, listPriced, false);
+        }
+
         public Line(String goodsNo, String categoryNo, int quantity, long amountMinor) {
             this(goodsNo, categoryNo, quantity, amountMinor, false);
         }
@@ -96,13 +104,14 @@ public interface OrderBenefitPort {
      * 能减多少。只读：不加锁、不占名额、不占券。
      *
      * @return 按算的先后排列
-     * @throws ai.neargo.shop.common.BizException 点名的活动或券用不上；带了券却没有顾客
+     * @throws ai.neargo.shop.common.BizException 点名的活动或券用不上；带了券却没有顾客。
+     *         活动用不上时 {@code data} 带每一个的原因，取值见 {@link ActivityRefusal.Reason}
      */
     Result evaluate(Cart cart, Choice choice);
 
     /**
      * 占用。在建单的事务里调，订单要已经写进去：事务没提交成，占用会放开。
-     * 活动按现在的规则重算一遍，与 {@code amountMinor} 差一分就拒绝。
+     * 活动按现在的规则重算一遍，与 {@code amountMinor} 差一分就拒绝，{@code data} 同 {@link #evaluate}。
      *
      * @param picks 次序不限，至多一张券
      * @return 按执行的先后：单品活动、整单活动、券
@@ -119,5 +128,84 @@ public interface OrderBenefitPort {
     default void release(String storeOrderNo) {
         releaseActivities(storeOrderNo);
         releaseCoupon(storeOrderNo);
+    }
+
+    // ------------------------------------------------------------------ 线上下单（TDD-试算与报价统一 §6.8）
+
+    /**
+     * 线上的一次提交。券可能跨店，所以几家店一起算；活动仍是各店算各店的。
+     *
+     * @param couponNo       整单至多一张；不用为空
+     * @param platformFunded 收不收平台出资的活动。线下付款的单没有资金流可补，不收
+     * @param listOptions    预览用：把每家店可选的整单活动、最省的组合一起带出来
+     */
+    record Checkout(String userNo, List<StoreCart> stores, String couponNo, boolean platformFunded, boolean listOptions) {}
+
+    /**
+     * @param settled       价已经定死的行（团价）：不参加单品优惠与整单活动，只参加券
+     * @param orderActivity 顾客选的整单活动；空 = 取减得最多的，{@link CampaignPort#CHOICE_NONE} = 不用
+     */
+    record StoreCart(Cart cart, Set<Integer> settled, String orderActivity) {}
+
+    /**
+     * @param stores     与提交的几家店同序
+     * @param coupon     没用券为空
+     * @param suggestion 没要选项、或没有东西可选时为空
+     */
+    record CheckoutResult(List<StoreResult> stores, CouponResult coupon, Suggestion suggestion) {
+        /** 赠品没货：照样成交，买赠整项不用。别的优惠不重算 */
+        public CheckoutResult withoutGifts() {
+            return new CheckoutResult(stores.stream().map(s -> new StoreResult(s.granted().stream()
+                    .filter(g -> g.gifts().isEmpty()).toList(), s.couponMinor(), s.options())).toList(), coupon, suggestion);
+        }
+    }
+
+    /**
+     * @param couponMinor 券减在每行多少，与行同序
+     * @param options     这家店可选的整单活动，减得多的在前
+     */
+    record StoreResult(List<Granted> granted, List<Long> couponMinor, List<Option> options) {}
+
+    /**
+     * 用上的一个活动。买赠的 {@code applied} 减额是 0，送的在 {@code gifts}。
+     *
+     * @param platformMinor 减额里平台出的部分
+     * @param enrollmentNo  平台活动的报名号，其余为空
+     * @param lines         拿哪几行算出来的（行序）；占用时还拿这几行
+     */
+    record Granted(Applied applied, long platformMinor, String enrollmentNo, List<Integer> lines, List<Gift> gifts) {}
+
+    /** @param valueMinor 赠品按标价值多少，占活动的预算 */
+    record Gift(int line, int quantity, long valueMinor) {}
+
+    record Option(String activityNo, String name, long amountMinor) {}
+
+    record CouponResult(String couponNo, String title, Funder funder, long amountMinor) {}
+
+    /**
+     * @param orderActivities 每家店用哪个整单活动，与店同序；没得选为空
+     * @param discountMinor   这样选一共减多少，含单品优惠
+     */
+    record Suggestion(List<String> orderActivities, String couponNo, long discountMinor) {}
+
+    /**
+     * 只读求值。先后与取舍同 {@link #evaluate}：单品优惠一行至多一项、减过的行不参加整单活动、整单活动每店至多一个、最后是券。
+     *
+     * @throws ai.neargo.shop.common.BizException 选的活动不成立回 {@code ACTIVITY_CHOICE_UNAVAILABLE}，券用不上回
+     *         {@code COUPON_NOT_APPLICABLE}
+     */
+    default CheckoutResult evaluateCheckout(Checkout checkout) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * 占用一次提交里的全部优惠，要在建单事务里调。都记在合并付款单号下，取消、退券照旧按它放回。
+     *
+     * @param storeOrderNos 与几家店同序
+     * @return 每家店占到的，先活动后券；次序同 {@code granted}
+     */
+    default List<List<Occupied>> occupyCheckout(String payGroupNo, List<String> storeOrderNos, Checkout checkout,
+            CheckoutResult result) {
+        throw new UnsupportedOperationException();
     }
 }

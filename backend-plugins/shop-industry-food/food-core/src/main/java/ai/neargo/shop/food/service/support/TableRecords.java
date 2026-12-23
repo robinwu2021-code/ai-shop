@@ -434,16 +434,30 @@ public final class TableRecords {
                             .in(FnbKitchenTask::getFoodLineNo, numbers))
                     .stream().collect(Collectors.toMap(FnbKitchenTask::getTaskNo, FnbKitchenTask::getFoodLineNo));
             if (tasks.isEmpty()) return;
-            for (var row : followups.events().selectList(Wrappers.<FnbKitchenEvent>lambdaQuery()
+            var happened = followups.events().selectList(Wrappers.<FnbKitchenEvent>lambdaQuery()
                     .eq(FnbKitchenEvent::getEntityNo, entity)
-                    .in(FnbKitchenEvent::getTaskNo, tasks.keySet()))) {
+                    .in(FnbKitchenEvent::getTaskNo, tasks.keySet()));
+            var done = happened.stream().collect(Collectors.groupingBy(row -> tasks.get(row.getTaskNo()),
+                    Collectors.mapping(FnbKitchenEvent::getAction, Collectors.toSet())));
+            for (var row : happened) {
                 var line = lines.get(tasks.get(row.getTaskNo()));
                 var batch = batches.get(line.getBatchNo());
+                if (repeated(row.getAction(), done.get(line.getFoodLineNo()), batch)) continue;
                 var at = utc(row.getCreatedAt());
                 add("KITCHEN:" + row.getEventNo(), row.getAction(), at, kind(row.getCreatedBy()), row.getCreatedBy(),
                         row.getReason(), List.of(new Item(title(line), row.getQty())), null, null, origin(batch),
                         originTable(batch, at), null);
             }
+        }
+
+        /** 上一次菜后厨记了好几笔（做好端走、交接、整批交接完）：堂食只留「上菜」，外带只留「交餐」。 */
+        private boolean repeated(String action, Set<String> done, FnbOrderBatch batch) {
+            return switch (action) {
+                case "HANDOVER" -> done.contains("CUSTODY_HANDOVER");
+                case "CUSTODY_HANDOVER" -> "DINE_IN".equals(batch.getFulfillment()) && done.contains("SERVE");
+                case "SERVE" -> !"DINE_IN".equals(batch.getFulfillment()) && done.contains("CUSTODY_HANDOVER");
+                default -> false;
+            };
         }
 
         private void returns() {

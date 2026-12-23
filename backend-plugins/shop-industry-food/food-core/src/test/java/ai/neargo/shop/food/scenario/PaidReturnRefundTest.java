@@ -607,6 +607,43 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 厨房没做成、停在批准中的单：换个人、换个键再同意一次就接着做；页面版本旧了不行 */
+    @Test
+    void approvalStuckAtTheKitchenContinuesWhenApprovedAgain() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.fault().refused = true;
+            assertThatThrownBy(() -> c.approve(asked, "a1")).isInstanceOf(IllegalStateException.class);
+            c.fault().heal();
+
+            assertThat(code(() -> c.approve(asked, "a2"))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(c.approve(c.returns().get("E", "S", asked.returnNo()), "a2").refund().status())
+                    .isEqualTo("SUCCEEDED");
+            refundedOnce(c, asked);
+        });
+    }
+
+    /** 同样停住的单也能撤回：菜照做、钱不退，恢复作业不会再把它做掉，之后能重新申请 */
+    @Test
+    void approvalStuckAtTheKitchenCanBeWithdrawn() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.fault().refused = true;
+            assertThatThrownBy(() -> c.approve(asked, "a1")).isInstanceOf(IllegalStateException.class);
+            c.fault().heal();
+
+            assertThat(c.cancel(c.returns().get("E", "S", asked.returnNo()), "c1").status()).isEqualTo("CANCELLED");
+            c.approvals().recover(10);
+            untouchedMoneyAndStock(c);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("0");
+
+            var again = c.request("k2", "1");
+            assertThat(c.approve(again, "a3").refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(code(() -> c.cancel(c.returns().get("E", "S", again.returnNo()), "c2")))
+                    .as("退过钱的不能撤").isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
     @Test
     void lostKitchenReplyIsCheckedAgainstTheKitchenBeforeRefunding() {
         prepaid(c -> {

@@ -80,6 +80,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     private final ObjectProvider<IndustryOrderRefundPort> refunds;
     private final ObjectProvider<LightApprovalPort> approvals;
     private final ObjectProvider<MediaStore> media;
+    private final RedoAppointments redos;
     private final Clock clock;
 
     public ServiceAftersaleServiceImpl(AppointmentPersistence db, AppointmentAccess access,
@@ -87,7 +88,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.TradeBindingMapper bindings,
             BeautyMappers.ServiceSubmissionMapper submissions, BeautyMappers.ServiceAftersaleMapper aftersales,
             ObjectProvider<IndustryStoreOrderPort> storeOrders, ObjectProvider<IndustryOrderRefundPort> refunds,
-            ObjectProvider<LightApprovalPort> approvals, ObjectProvider<MediaStore> media, Clock clock) {
+            ObjectProvider<LightApprovalPort> approvals, ObjectProvider<MediaStore> media,
+            RedoAppointments redos, Clock clock) {
         this.db = db;
         this.access = access;
         this.execution = execution;
@@ -100,6 +102,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         this.refunds = refunds;
         this.approvals = approvals;
         this.media = media;
+        this.redos = redos;
         this.clock = clock;
     }
 
@@ -417,6 +420,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     public ServiceAftersaleVO complete(String entity, String store, String actor, ServiceAftersaleActionReq request) {
         if (!access.canManage(entity, store, actor)) requireHandler(entity, store, actor);
         var row = expected(entity, store, request, BtyServiceAftersale.REDO_PENDING);
+        // 排了预约的，做完那一项自动了结
+        redos.requireFree(row);
         row.setStatus(BtyServiceAftersale.REDO_DONE);
         row.setRedoneAt(now());
         row.setRedoneBy(actor);
@@ -441,8 +446,9 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
                         .eq(BtyServiceTask::getTenantNo, BeautyTenant.NO).eq(BtyServiceTask::getEntityNo, entity)
                         .in(BtyServiceTask::getTaskNo, rows.stream().map(BtyServiceAftersale::getTaskNo).toList())))
                 .stream().collect(Collectors.toMap(BtyServiceTask::getTaskNo, task -> task));
+        var holding = redos.holding(entity, rows);
         return rows.stream().map(row -> view(row, served.get(row.getTaskNo()), actor, handler, money,
-                images(row, false), null, List.of())).toList();
+                images(row, false), null, List.of(), holding.get(row.getAftersaleNo()))).toList();
     }
 
     @Override
@@ -475,13 +481,14 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         boolean handler = access.can(row.getEntityNo(), row.getStoreNo(), actor, BizPerms.AFTERSALE);
         return view(row, task(row.getEntityNo(), row.getStoreNo(), row.getWorkOrderNo(), row.getTaskNo()), actor,
                 handler, handler || access.canViewOrders(row.getEntityNo(), row.getStoreNo(), actor),
-                images(row, true), approval, legs);
+                images(row, true), approval, legs,
+                redos.holding(row.getEntityNo(), List.of(row)).get(row.getAftersaleNo()));
     }
 
     /** @param money 能看全店售后的金额；自己提的总看得到 */
     static ServiceAftersaleVO view(BtyServiceAftersale row, BtyServiceTask task, String actor, boolean handler,
             boolean money, List<ServiceAftersaleVO.Image> images, ServiceAftersaleVO.Approval approval,
-            List<ServiceAftersaleVO.RefundLeg> legs) {
+            List<ServiceAftersaleVO.RefundLeg> legs, String redoAppointment) {
         boolean mine = actor.equals(row.getCreatedBy());
         boolean priced = money || mine;
         return new ServiceAftersaleVO(row.getAftersaleNo(), row.getVersion(), row.getWorkOrderNo(), row.getTaskNo(),
@@ -489,7 +496,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
                 row.getStatus(), row.getReason(), images, row.getCurrency(), priced ? row.getAppliedAmount() : null,
                 priced ? row.getRefundAmount() : null, priced ? row.getRefundedAmount() : null, row.getFailureCode(),
                 row.getCloseReason(), instant(row.getCreatedAt()), mine, handler, approval,
-                priced ? legs : List.of(), instant(row.getRedoneAt()));
+                priced ? legs : List.of(), instant(row.getRedoneAt()), redoAppointment);
     }
 
     private List<ServiceAftersaleVO.Image> images(BtyServiceAftersale row, boolean signed) {

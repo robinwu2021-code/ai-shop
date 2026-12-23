@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
+import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
+import ai.neargo.shop.beauty.dto.SubmissionTaskVO;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.service.AppointmentService;
@@ -190,6 +193,77 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
                     + " AND failure_code='TASK_CHANGED' AND store_order_no='SO1'")).isOne();
             assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isZero();
             assertThat(count("SELECT COUNT(*) FROM bty_source_allocation_guard")).isZero();
+        });
+    }
+
+    /** TDD-美业核心流程补齐-第二批 AC14–AC16：结果不明时换个人、换台机器按服务端的标识接着做，只有一张单。 */
+    @Test
+    void anotherOperatorResumesTheUnknownCheckout() {
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            var service = context.getBean(ServiceSubmissionService.class);
+            assertThat(service.listActive("E", "S", "A", root.workOrderNo())).isEmpty();
+            loseResponse = true;
+            var pending = submit(context, root, "SALE", root.taskNos().getFirst());
+
+            login(LoginUser.merchant("B", "another operator"));
+            assertThat(service.listActive("E", "S", "B", root.workOrderNo())).singleElement().satisfies(row -> {
+                assertThat(row.submissionNo()).isEqualTo(pending.submissionNo());
+                assertThat(row.tradeState()).isEqualTo(TradeState.UNKNOWN);
+                assertThat(row.tasks()).extracting(SubmissionTaskVO::taskNo).isEqualTo(root.taskNos());
+            });
+            // 还不通：仍是结果不明，不多出一次送审
+            assertThat(service.resume("E", "S", "B", pending.submissionNo()).tradeState())
+                    .isEqualTo(TradeState.UNKNOWN);
+            loseResponse = false;
+            var resumed = service.resume("E", "S", "B", pending.submissionNo());
+            assertThat(resumed.tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
+            assertThat(resumed.storeOrder().storeOrderNo()).isEqualTo("SO1");
+            assertThat(service.resume("E", "S", "B", pending.submissionNo())).isEqualTo(resumed);
+            assertThat(retail).hasSize(1);
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE action='STORE_SALE'")).isOne();
+            assertThat(creates).extracting(IndustryStoreOrderPort.CreateCommand::clientOrderNo)
+                    .containsOnly(pending.submissionNo());
+
+            // 待付的还在清单里，另起一次说清正在结账；付清了就不在，再结说已付过
+            assertThat(service.listActive("E", "S", "B", root.workOrderNo())).hasSize(1);
+            login(LoginUser.merchant("A", "operator"));
+            conflict(() -> submit(context, root, "OTHER", root.taskNos().getFirst()),
+                    BeautyReasons.CHECKOUT_IN_PROGRESS);
+            paid(context, "SO1", 1000);
+            assertThat(service.listActive("E", "S", "A", root.workOrderNo())).isEmpty();
+            conflict(() -> submit(context, root, "OTHER", root.taskNos().getFirst()), BeautyReasons.TASK_BILLED);
+            assertThat(creates).allSatisfy(command ->
+                    assertThat(command.clientOrderNo()).isEqualTo(pending.submissionNo()));
+
+            assertThatThrownBy(() -> service.resume("E", "OTHER", "A", pending.submissionNo()))
+                    .isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> service.resume("E", "S", "A", "NONE"))
+                    .isInstanceOfSatisfying(BizException.class,
+                            failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        });
+    }
+
+    /** AC14、AC16：顾客线上付的那张没建成就到了店，前台看得到、接得上，不会另建一张重复收。 */
+    @Test
+    void unknownAppointmentPaymentIsResumedInsteadOfBilledAgain() {
+        business().run(context -> {
+            loseResponse = true;
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = arrive(context, booked.appointmentNo()).workOrderNo();
+            loseResponse = false;
+            var service = context.getBean(ServiceSubmissionService.class);
+            var active = service.listActive("E", "S", "A", order);
+            assertThat(active).singleElement().satisfies(row -> {
+                assertThat(row.action()).isEqualTo(ServiceSubmissionVO.APPOINTMENT_PREPAY);
+                assertThat(row.tradeState()).isEqualTo(TradeState.UNKNOWN);
+            });
+            conflict(() -> resubmit(context, order, "SALE", List.of(taskAt(1))), BeautyReasons.CHECKOUT_IN_PROGRESS);
+
+            var resumed = service.resume("E", "S", "A", active.getFirst().submissionNo());
+            assertThat(resumed.tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
+            assertThat(resumed.tasks()).extracting(SubmissionTaskVO::taskNo).containsExactly(taskAt(1));
+            assertThat(retail).hasSize(1);
         });
     }
 
