@@ -1657,6 +1657,10 @@ public enum ErrorCode {
     FOOD_QUOTE_EXPIRED(80135, "err.food.quote_expired"),
     /** 后付外带没收清不能交餐。不复用 CONFLICT：下一步是去收款，或由有售后权限的人放行 */
     FOOD_PICKUP_UNPAID(80136, "err.food.pickup_unpaid"),
+    /** 点菜被拒：这道菜沽清、停售或下架了，参数是菜名。不复用 BAD_REQUEST：下一步是换一道菜 */
+    FOOD_DISH_SOLD_OUT(80137, "err.food.dish_sold_out"),
+    /** 点菜被拒：剩下的不够点这么多，参数是菜名、还剩几份 */
+    FOOD_DISH_LEFT_SHORT(80138, "err.food.dish_left_short"),
 
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**

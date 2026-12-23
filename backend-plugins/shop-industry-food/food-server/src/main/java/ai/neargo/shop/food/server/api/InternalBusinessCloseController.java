@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.server.api;
 
+import ai.neargo.shop.food.spi.BusinessCloseInternalApi.ClosingsQuery;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
@@ -42,6 +44,10 @@ public class InternalBusinessCloseController {
     @PostMapping("/internal/food/business-close/report")
     public ReportVO report(@Valid @RequestBody ReportQuery c) {
         return service.report(c.entity(),c.store(),c.actor(),c.request());
+    }
+    @PostMapping("/internal/food/business-close/closings")
+    public List<DayClosing> closings(@Valid @RequestBody ClosingsQuery c) {
+        return service.closings(c.entity(),c.store(),c.actor(),c.request());
     }
     @PostMapping("/internal/food/business-close/preview")
     public CloseVO preview(@Valid @RequestBody PreviewCommand c) {

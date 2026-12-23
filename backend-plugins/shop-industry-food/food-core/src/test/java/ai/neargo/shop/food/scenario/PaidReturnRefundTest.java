@@ -231,6 +231,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
     /** 退菜叫厨房停做时出的毛病：没停成；停成了但没收到回音；停成后连厨房的现状也问不到（进程断在定案前）。 */
     private static final class KitchenFault {
         boolean refused;
+        /** 厨房说现在停不了（有人在改这道菜），不是连不上 */
+        boolean busy;
         boolean replyLost;
         boolean cutOff;
         private boolean down;
@@ -241,6 +243,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                     new Class<?>[] {KitchenTaskService.class}, (proxy, method, args) -> {
                         stopping = "returnAct".equals(method.getName());
                         if (down || stopping && refused) throw new IllegalStateException("kitchen down");
+                        if (stopping && busy) throw BizException.of(ErrorCode.CONFLICT);
                         try {
                             return method.invoke(kitchen, args);
                         } catch (InvocationTargetException failure) {
@@ -272,7 +275,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         }
 
         void heal() {
-            refused = replyLost = cutOff = down = false;
+            refused = busy = replyLost = cutOff = down = false;
         }
     }
 
@@ -619,6 +622,25 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(code(() -> c.approve(asked, "a2"))).isEqualTo(ErrorCode.CONFLICT);
             assertThat(c.approve(c.returns().get("E", "S", asked.returnNo()), "a2").refund().status())
                     .isEqualTo("SUCCEEDED");
+            refundedOnce(c, asked);
+        });
+    }
+
+    /** 停住的单打得开：读的时候接着做又没做成，照样回停在哪，页面才能续做或撤回 */
+    @Test
+    void approvalStuckAtTheKitchenCanStillBeOpened() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.fault().busy = true;
+            assertThat(code(() -> c.approve(asked, "a1"))).isEqualTo(ErrorCode.CONFLICT);
+
+            var seen = c.approvals().get("E", "S", "BOSS", asked.returnNo());
+            assertThat(seen.pending()).isTrue();
+            assertThat(seen.returnNo()).isEqualTo(asked.returnNo());
+            untouchedMoneyAndStock(c);
+
+            c.fault().heal();
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
             refundedOnce(c, asked);
         });
     }

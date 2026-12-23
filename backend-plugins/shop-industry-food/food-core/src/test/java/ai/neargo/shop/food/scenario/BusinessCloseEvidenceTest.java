@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -156,7 +158,10 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.prepaid("B1", "PAID", 1200, 1200, 0);
             c.prepaid("B2", "PAID", 900, 900, 0);
             c.currency("B2", "USD");
-            var open = List.of(new CurrencyClose("CNY", false, null, null), new CurrencyClose("USD", false, null, null));
+            var open = List.of(new CurrencyClose("CNY", false, null, null, null, null),
+                    new CurrencyClose("USD", false, null, null, null, null));
+            var month = new DaysReq(DAY.minusDays(30), DAY.plusDays(31));
+            assertThat(c.service.closings("E", "S", "A", month)).as("还没开过的不列").isEmpty();
             assertThat(c.report().closing()).as("还没开过").isEqualTo(new Closing(null, open));
             c.day();
             var preview = c.preview();
@@ -165,7 +170,15 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             var cny = c.sign(preview);
             assertThat(c.dayStatus()).isEqualTo("CLOSING");
             assertThat(c.report().closing()).isEqualTo(new Closing("CLOSING", List.of(
-                    new CurrencyClose("CNY", true, cny.closeNo(), cny.signedAt()), open.get(1))));
+                    new CurrencyClose("CNY", true, cny.closeNo(), cny.signedAt(), cny.signedBy(), null), open.get(1))));
+            assertThat(cny.signedBy()).isNotBlank();
+            assertThat(c.service.closings("E", "S", "A", month)).containsExactly(new DayClosing(DAY, "CLOSING",
+                    List.of(c.report().closing().currencies().getFirst())));
+            assertThat(c.service.closings("E", "S", "A", new DaysReq(DAY.plusDays(1), DAY.plusDays(2)))).isEmpty();
+            refused(ErrorCode.BAD_REQUEST, () -> c.service.closings("E", "S", "A",
+                    new DaysReq(DAY, DAY.plusDays(62))));
+            refused(ErrorCode.BAD_REQUEST, () -> c.service.closings("E", "S", "A",
+                    new DaysReq(DAY, DAY.minusDays(1))));
             var usd = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY, "USD"), "KEY");
             assertThat(usd.report().money().collectedMinor()).isEqualTo(900);
             c.sign(usd);
