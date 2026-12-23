@@ -136,7 +136,7 @@
 | `ReservationPreorderDispatchTest` | 占住、退避、断了接着做、报价过期重报、结束的条件、先付店不送 | 10 条全过 |
 | `ReservationPreorderAcceptanceTest`、`ReservationLifecycleTest` | 原来的手动流程 | 19 条全过 |
 | `FoodMaintenanceServiceImplTest`、`FoodSchemaValidatorTest`、`PaidReturnRefundTest`、`FoodNoticeServiceTest`、装配与守卫类 | 任务、启动核对表、异常、提醒、关着开关时的装配 | 全过 |
-| `FoodPrimaryDatabaseTest`、`FoodCrossDomainDatabaseTest`、`FoodIndustryDatabaseTest`、`FoodFirstTradeMapperDatabaseTest`、`FoodServerPrimaryDatabaseTest` | 迁移 V48、分库读写 | 全过；合入第三批、第四批后各重跑一次，也全过 |
+| `FoodPrimaryDatabaseTest`、`FoodCrossDomainDatabaseTest`、`FoodIndustryDatabaseTest`、`FoodFirstTradeMapperDatabaseTest`、`FoodServerPrimaryDatabaseTest` | 迁移 V48、分库读写 | 全过；合入第三批后重跑也全过。合入第四批后 `FoodPrimaryDatabaseTest` 26 条里 5 条没过，都不是这次改动引起的：1 条是表数没跟着改，4 条是赠菜服务装配的位置不对，赠菜那边已用 `13e85af6d2` 修好；其余几个类全过 |
 | 脚本 15 | 建、重复建会停下、回退、再建、有数据时回退不删 | 过 |
 
 没跑：独立部署餐饮服务的整链、任务平台真的按 15 秒触发（测试里直接调用任务）。
