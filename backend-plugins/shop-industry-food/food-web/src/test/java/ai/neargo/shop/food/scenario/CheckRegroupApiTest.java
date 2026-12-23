@@ -33,13 +33,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 
 /** 合并的路径、权限与独立部署转发（TDD-餐饮赠菜合并与按份拆 §3.4）。 */
 class CheckRegroupApiTest {
-    @Test void mergingNeedsTheVerifyPermission() {
+    @Test void regroupingNeedsTheVerifyPermission() {
         var perms = Arrays.stream(BizCheckRegroupController.class.getDeclaredMethods())
                 .filter(m -> m.isAnnotationPresent(PostMapping.class))
                 .collect(Collectors.toMap(m -> m.getAnnotation(PostMapping.class).value()[0],
                         m -> m.getAnnotation(PreAuthorize.class).value()));
         assertThat(perms).isEqualTo(Map.of(
-                "/biz/x/food/check/merge", "@perm.canBiz('" + BizPerms.VERIFY + "')"));
+                "/biz/x/food/check/merge", "@perm.canBiz('" + BizPerms.VERIFY + "')",
+                "/biz/x/food/check/line/split", "@perm.canBiz('" + BizPerms.VERIFY + "')"));
     }
 
     /** 餐饮侧拒绝的原因要原样到店员手上，不能都变成「数据变了」 */

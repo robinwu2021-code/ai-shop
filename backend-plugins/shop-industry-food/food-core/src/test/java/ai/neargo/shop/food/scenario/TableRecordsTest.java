@@ -150,6 +150,7 @@ class TableRecordsTest extends FoodWriteGuardFixture {
                     FnbCheckCart.class, FnbGuestSession.class, FnbKitchenTask.class, FnbKitchenEvent.class,
                     FnbReturn.class, FnbReturnItem.class, FnbReturnAction.class, FnbReturnAmendment.class,
                     FnbSettlement.class)) create(f, entity);
+            PortionTable.create(new org.springframework.jdbc.core.JdbcTemplate(f.source()));
             IndustrySchema.create(f.source(), "fnb_check_batch_membership", "fnb_check_line_membership");
             var json = new ObjectMapper();
             var ops = new TableOccupancyOperations(null, sql.getMapper(TableMapper.class),
@@ -324,6 +325,28 @@ class TableRecordsTest extends FoodWriteGuardFixture {
             });
             assertThat(c.check("C3")).extracting(TableRecordVO::action)
                     .containsExactly("CHECK_LINE_MOVE", "CHECK_MERGE", "PLACE_ORDER");
+        });
+    }
+
+    /** 按份拆：两桌各看到一次，写明拆了几份、从哪桌到哪桌 */
+    @Test void aSplitIsSeenFromBothTables() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.check("C2", "T2", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1");
+            for (var held : java.util.List.of("C1", "C2"))
+                c.sql().update("INSERT INTO fnb_order_line_portion(entity_no,store_no,portion_no,batch_no,food_line_no,"
+                        + "check_no,qty,status) VALUES('E','A',?,'B1','L1',?,1,'ACTIVE')", "P" + held, held);
+            c.receipt("OP1", "CHECK", "C1", "CHECK_LINE_SPLIT", "U2", "各付各的", local(3));
+            c.receipt("OP1T", "CHECK", "C2", "CHECK_LINE_SPLIT", "U2", "各付各的", local(3));
+            c.sql().update("UPDATE fnb_operation_receipt SET result_json=? WHERE action='CHECK_LINE_SPLIT'",
+                    "{\"operationNo\":\"OP1\",\"sourceCheckNo\":\"C1\",\"targetCheckNo\":\"C2\",\"items\":["
+                            + "{\"batchNo\":\"B1\",\"foodLineNo\":\"L1\",\"qty\":1}]}");
+            for (var no : java.util.List.of("C1", "C2"))
+                assertThat(c.check(no)).as(no).extracting(TableRecordVO::recordNo, TableRecordVO::action,
+                        TableRecordVO::fromTable, TableRecordVO::toTable, r -> r.items().size()).contains(
+                        tuple("OP:OP1", "CHECK_LINE_SPLIT", "1", "2", 1));
+            assertThat(c.check("C2")).extracting(TableRecordVO::action).contains("PLACE_ORDER");
         });
     }
 

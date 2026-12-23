@@ -285,7 +285,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         if (!normalized.batchVersion().equals(initial.getVersion())) throw conflict();
         var dishes = normalized.lines().stream().map(Line::foodLineNo).distinct().toList();
         var first = settled.get();
-        var picked = picked(initial, first);
+        boolean ownTable = requestKey.startsWith(CUSTOMER_KEY);
+        var picked = picked(initial, first, ownTable);
         var paid = paidRefunds == null ? null : paidRefunds.find(initial, dishes, picked);
         if (paid == null && !"POSTPAY".equals(initial.getPayMode())) throw unsupported();
         // 已经收了钱：退菜不再改应收，批准时按订单行退钱
@@ -338,7 +339,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                 var wanted = settled.get();
                                 if (wanted == null) return null;
                                 // 分过份的菜：锁外选好的那几份变了（又退了、又赠了、换桌了）就重来
-                                if (!picked.equals(picked(batch, wanted))) throw conflict();
+                                if (!picked.equals(picked(batch, wanted, ownTable))) throw conflict();
                                 var source = sourceItems(entity, batch, wanted, proof);
                                 for (var item : source) capacity(entity, store, batchNo, item);
                                 // 锁外试算之后别人又退了这道菜：行上剩的件数变了，重来
@@ -424,7 +425,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                                 .toList());
                                 return row;
                             },
-                            paid == null ? dishes : null);
+                            paid == null ? dishes : null,
+                            picked.stream().map(c -> c.portion().portionNo()).toList());
         } catch (DuplicateKeyException concurrent) {
             created = read(() -> byKey(entity, store, requestKey));
             if (created == null) throw conflict();
@@ -440,9 +442,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         return paidRefunds.priced(batch, actor, paidRefunds.target(batch, paid, source, picked));
     }
 
-    /** 要退的菜里分过份的，各退哪几份 */
-    private List<PaidBatchRefunds.Chosen> picked(FnbOrderBatch batch, CreateReq wanted) {
-        return paidRefunds == null || wanted == null ? List.of() : paidRefunds.pick(batch, wanted.lines());
+    /** 要退的菜里分过份的，各退哪几份；顾客只能退自己这桌的 */
+    private List<PaidBatchRefunds.Chosen> picked(FnbOrderBatch batch, CreateReq wanted, boolean ownTable) {
+        return paidRefunds == null || wanted == null ? List.of() : paidRefunds.pick(batch, wanted.lines(), ownTable);
     }
 
     @Override
@@ -1004,7 +1006,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                     .toList());
                     return view(head(entity, store, number, false));
                 },
-                checkedDishes);
+                checkedDishes, BusinessReturnDocuments.portionNos(frozen));
         if (uncooked && exceptions != null) reopenException(initial);
         return withdrawn;
     }
@@ -1436,10 +1438,10 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
      */
     private <T> T underBatchLock(
             String entity, String store, String batchNo, Function<FnbOrderBatch, T> body,
-            List<String> checkedDishes) {
+            List<String> checkedDishes, List<String> checkedPortions) {
         Runnable checksFirst =
                 checkGuard == null || checkedDishes == null ? null
-                        : () -> checkGuard.lockDishChecks(entity, store, batchNo, checkedDishes);
+                        : () -> checkGuard.lockDishChecks(entity, store, batchNo, checkedDishes, checkedPortions);
         try {
             return read(
                     () ->

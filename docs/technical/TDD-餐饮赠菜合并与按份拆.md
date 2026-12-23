@@ -212,7 +212,8 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | 修改 | `CheckCollaborationServiceImpl` | 移批、移菜带上份 |
 | 修改 | `DiningPostpayCheckout`、`PaidBatchRefunds`、`UnbilledBatchReceivable` | 逐份应收、全赠、按份退 |
 | 修改 | `BusinessReturnServiceImpl`、`PaidReturnApproval` | 退菜认份 |
-| 修改 | 归属查询的 SQL | 加份这一层 |
+| 新增 | `mapper/DishOwnership` | 「这道菜归哪桌」的 SQL 只写在这里，各归属查询都用它 |
+| 修改 | `CheckBusinessGuardService#lockDishChecks` | 多收份号：退哪一份，只看那份在的桌 |
 | 修改 | `BusinessDayFacts`、`TableRecords`、`FoodPrintServiceImpl` | 见 3.7 |
 | 新增 | food-web 控制器与远程实现、food-server 内部接口 | 嵌入与独立部署都通 |
 
@@ -246,9 +247,16 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | M3 | `DiningPostpayCheckoutTest#twoTablesBecomeOneBill`（桌台、会话、购物车三步核对调用，桌台自己的放台另有原来的用例） | 过 |
 | C1（合并） | `DiningPostpayCheckoutTest#twoTablesBecomeOneBill`（重送）、`#anInterruptedMergeIsFinishedByResending`（中断后补做） | 过 |
 | C2（合并） | `TableRecordsTest#aMergeIsSeenFromBothTables` | 过 |
-| 权限、独立部署 | `CheckRegroupApiTest` | 过 |
+| S1 | `DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`、`#portionsCanBeSplitAgainAndMergedBack` | 过 |
+| S2 | 各结各的：`DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`；退款：`PaidReturnRefundTest#aPortionIsRefundedOnTheTableThatPaidForIt`、`#aCustomerReturnsOnlyThePortionOnTheirTable`；关掉的桌只挡自己的份：`CheckAmendmentGuardTest#aClosedTableDoesNotBlockAPortionOnAnotherTable` | 过 |
+| S3 | 拆份不写出品任务（`FoodModuleWriteBoundaryTest` 限定只写帐单模块的表）；没有单独的出单用例 | 过 |
+| C1（按份拆） | `DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`（重送）、`#portionsThatCannotBeSplitAreLeftAlone` | 过 |
+| C2（按份拆） | `TableRecordsTest#aSplitIsSeenFromBothTables` | 过 |
+| 权限、独立部署 | `CheckRegroupApiTest`（合并两条通道都测；拆份测了权限，内部转发没有单独用例） | 过 |
 
 库表：V46 与脚本 13 在本机 MySQL 9.7.4 上建出来的结构逐字一致；零份、重复赠送、撤销缺人缺时间都被约束拒绝；空表能回退，有数据时回退会跳过。没有在共享库执行。
+
+归属查询：把「份、单行、整批、下单时那张」四种归属放进同一批菜，在本机 MySQL 9.7.4 上逐条查过，拆成两桌的菜两桌都查得到、不重复，已被替换的旧份不算。
 
 ## §6 实现后的偏差
 
@@ -257,3 +265,9 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 - 合并时留下那桌的购物车不清：它的预点单没换，车里的菜还能照送。原稿写两桌都清。
 - 合并后人数超过留下那桌的座位时，人数照加，占座数留着原来的。
 - 合并、按份拆放在同一个服务 `CheckRegroupService`，不进 `CheckCollaborationServiceImpl`。
+- 整道拆过去也允许，等于移整道。一道菜分在两桌时，移菜、移批回 `FOOD_LINE_SPLIT`；都在同一桌时照常能移。
+- 按份拆不动两桌的购物车：两张预点单都还开着。
+- 这一批正在另一桌结帐时不能拆，回 `CONFLICT`，结完再拆。
+- 顾客自己申请退菜，只能退留在自己桌的份。
+- 拆出去的份再移到第三桌，第三桌的操作记录里看不到更早那次拆份，原来两桌都看得到。
+- 网址动词表登记了 `split`。

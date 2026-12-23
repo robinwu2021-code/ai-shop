@@ -156,6 +156,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "check_no VARCHAR(32),payment_root_no VARCHAR(32) NOT NULL,store_order_no VARCHAR(32) NOT NULL,"
                     + "allocation_ref VARCHAR(64),due_amount BIGINT NOT NULL,core_version VARCHAR(64) NOT NULL,scope_key VARCHAR(128) NOT NULL,"
                     + "UNIQUE(settlement_no,scope_key))");
+            PortionTable.create(f.sql());
             f.sql().execute("CREATE TABLE fnb_table (" + common + "table_no VARCHAR(32),store_no VARCHAR(32),area_no VARCHAR(32),"
                     + "code VARCHAR(32),name VARCHAR(64),capacity INT,sort_no INT,resource_no VARCHAR(32),status VARCHAR(16),"
                     + "turnover_state VARCHAR(10),UNIQUE(store_no,code))");
@@ -1854,7 +1855,6 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             c.sql().getConfiguration().addMapper(OperationReceiptMapper.class);
             c.sql().getConfiguration().addMapper(OrderLinePortionMapper.class);
             c.sql().getConfiguration().addMapper(LineGiftMapper.class);
-            create(c.f(), FnbOrderLinePortion.class);
             create(c.f(), FnbLineGift.class);
             db.execute("CREATE TABLE fnb_business_share_plan(entity_no VARCHAR(32),store_no VARCHAR(32),"
                     + "active_check_no VARCHAR(32),status VARCHAR(32),cancellation_reason VARCHAR(255),"
@@ -2132,6 +2132,114 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(g.regroup().merge("E", "A", "STAFF", req, "k").partySize()).isEqualTo(5);
             assertThat(g.due()).isEqualTo(3500);
             verify(g.parties().tables().get(), times(2)).release("E", "A", "C2", "STAFF");
+        });
+    }
+
+    // ------------------------------------------------------------------ 按份拆
+
+    private static CheckRegroupContracts.SplitReq split(Gifting g, String line, String portion, String qty) {
+        return new CheckRegroupContracts.SplitReq(g.at("C1"), g.at("C2"), List.of(
+                new CheckRegroupContracts.SplitItem(line, portion, new BigDecimal(qty))), "各付各的");
+    }
+
+    /** 三份 2000 拆一份：分出去的向下取，零头留原桌，两桌合计不变；各结各的，帐目查得到两桌；重送不再拆 */
+    @Test void aDishIsSharedByTwoTables() {
+        gifting(g -> {
+            var c = g.c();
+            secondCheck(c);
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no='B3'");
+            c.f().sql().update("UPDATE fnb_check SET service_state='OPEN'");
+            c.f().sql().update("UPDATE fnb_order_line SET qty=3 WHERE food_line_no='FL1'");
+            assertThat(g.due()).isEqualTo(4500);
+            var req = split(g, "FL1", null, "1");
+            var made = g.regroup().split("E", "A", "STAFF", req, "s1");
+            assertThat(made.portions()).singleElement().satisfies(p -> {
+                assertThat(p.checkNo()).isEqualTo("C2");
+                assertThat(p.qty()).isEqualByComparingTo("1");
+                assertThat(p.amountMinor()).isEqualTo(666);
+            });
+            assertThat(g.due("C1")).isEqualTo(3834);
+            assertThat(g.due("C2")).isEqualTo(666);
+            assertThat(g.at("C1").version()).isEqualTo(made.sourceVersion());
+            assertThat(g.at("C2").version()).isEqualTo(made.targetVersion());
+
+            assertThat(g.regroup().split("E", "A", "STAFF", req, "s1")).isEqualTo(made);
+            assertThat(g.due("C2")).isEqualTo(666);
+            assertThat(g.trail()).containsExactly(CheckRegroupServiceImpl.SPLIT, CheckRegroupServiceImpl.SPLIT);
+            assertThat(c.f().sql().queryForList("SELECT object_no FROM fnb_operation_receipt WHERE"
+                    + " action='CHECK_LINE_SPLIT' AND operator_no='STAFF' ORDER BY object_no", String.class))
+                    .containsExactly("C1", "C2");
+            // 拆给别桌的菜不能整道移
+            assertThat(code(() -> g.moves().moveLines("E", "A", "STAFF", new LineMoveReq(g.at("C1"), g.at("C2"),
+                    List.of("FL1"), "换座"), "m1"))).isEqualTo(ErrorCode.FOOD_LINE_SPLIT);
+            assertThat(code(() -> g.moves().currentLineOwner("E", "A", "FL1"))).isEqualTo(ErrorCode.FOOD_LINE_SPLIT);
+
+            assertThat(c.service().checkout("E", "A", "STAFF", "C2", "pay2").dueMinor()).isEqualTo(666);
+            assertThat(g.due("C1")).as("另一桌先结，这桌不变").isEqualTo(3834);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "pay1").dueMinor()).isEqualTo(3834);
+            assertThat(g.count("fnb_settlement")).isEqualTo(2);
+            c.f().sql().update("UPDATE fnb_settlement SET status='COLLECTING'");
+            assertThat(collections(c).collections("E", "A", List.of("B1")).getFirst().shares()).extracting(Share::checkNo, Share::amountMinor)
+                    .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("C1", 2334L),
+                            org.assertj.core.groups.Tuple.tuple("C2", 666L));
+        });
+    }
+
+    /** 拆过的再拆、并回来，合计始终不变；整道都拆走的菜可以跟着整道移 */
+    @Test void portionsCanBeSplitAgainAndMergedBack() {
+        gifting(g -> {
+            var c = g.c();
+            secondCheck(c);
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no='B3'");
+            c.f().sql().update("UPDATE fnb_check SET service_state='OPEN',party_size=2");
+            c.f().sql().update("UPDATE fnb_order_line SET qty=3 WHERE food_line_no='FL1'");
+            g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "s1");
+            g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "2"), "s2");
+            assertThat(g.due("C1")).isEqualTo(2500);
+            assertThat(g.due("C2")).isEqualTo(2000);
+            // 都在 C2 了：能从 C2 整道移回来
+            g.moves().moveLines("E", "A", "STAFF", new LineMoveReq(g.at("C2"), g.at("C1"), List.of("FL1"), "换座"), "m1");
+            assertThat(g.due("C1")).isEqualTo(4500);
+            g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "2"), "s3");
+            assertThat(g.due("C1") + g.due("C2")).isEqualTo(4500);
+            g.regroup().merge("E", "A", "STAFF", new CheckRegroupContracts.MergeReq(g.at("C2"), g.at("C1"), "拼桌"), "m");
+            assertThat(g.due("C1")).isEqualTo(4500);
+        });
+    }
+
+    /** 赠送的份、超过剩余、不是整数、称重的、退菜没定案、版本旧了、在结帐的都拆不了，什么也不改 */
+    @Test void portionsThatCannotBeSplitAreLeftAlone() {
+        gifting(g -> {
+            var c = g.c();
+            var db = c.f().sql();
+            secondCheck(c);
+            db.update("UPDATE fnb_check SET service_state='OPEN'");
+            g.give("g1", "FL2", null);
+            var portions = g.count("fnb_order_line_portion");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL2", null, "1"), "k1")))
+                    .isEqualTo(ErrorCode.FOOD_LINE_GIFTED);
+            for (String qty : List.of("3", "0.5"))
+                assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, qty), "k" + qty)))
+                        .isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            db.update("UPDATE fnb_order_line SET unit='KG' WHERE food_line_no='FL1'");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "k3")))
+                    .isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            db.update("UPDATE fnb_order_line SET unit='PIECE' WHERE food_line_no='FL1'");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "NONE", null, "1"), "k4")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            var stale = new CheckRegroupContracts.SplitReq(new CheckVersion("C1", 0), g.at("C2"),
+                    split(g, "FL1", null, "1").items(), "各付各的");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", stale, "k5"))).isEqualTo(ErrorCode.CONFLICT);
+            db.update("INSERT INTO fnb_return(entity_no,store_no,return_no,batch_no,status) "
+                    + "VALUES('E','A','R1','B1','APPROVAL_PENDING')");
+            db.update("INSERT INTO fnb_return_item(entity_no,return_no,food_line_no,qty) VALUES('E','R1','FL1',1)");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "k6")))
+                    .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            db.update("DELETE FROM fnb_return");
+            db.update("UPDATE fnb_check SET status='SETTLING' WHERE check_no='C2'");
+            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "k7"))).isNotNull();
+            assertThat(g.count("fnb_order_line_portion")).isEqualTo(portions);
+            assertThat(g.count("fnb_operation_receipt WHERE action='CHECK_LINE_SPLIT'")).isZero();
         });
     }
 

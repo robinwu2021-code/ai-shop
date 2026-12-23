@@ -43,6 +43,7 @@ public class CheckAmendmentGuardTest {
         db.execute(
                 "CREATE TABLE fnb_order_line(tenant_no VARCHAR(32),entity_no VARCHAR(32),batch_no"
                     + " VARCHAR(32),food_line_no VARCHAR(32),deleted INT)");
+        PortionTable.create(db);
         db.execute(
                 "CREATE TABLE fnb_check_line_membership(tenant_no VARCHAR(32),entity_no"
                     + " VARCHAR(32),batch_no VARCHAR(32),active_line_no VARCHAR(32),check_no"
@@ -104,8 +105,21 @@ public class CheckAmendmentGuardTest {
     void aClosedTableBlocksOnlyItsOwnDishes() {
         db.update("INSERT INTO fnb_order_line VALUES('MAIN','E','B','L2',0)");
         assertThatThrownBy(() -> guard.lockBatchChecks("E", "S", "B")).isInstanceOf(BizException.class);
-        assertThatCode(() -> guard.lockDishChecks("E", "S", "B", List.of("L"))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> guard.lockDishChecks("E", "S", "B", List.of("L", "L2")))
+        assertThatCode(() -> guard.lockDishChecks("E", "S", "B", List.of("L"), List.of())).doesNotThrowAnyException();
+        assertThatThrownBy(() -> guard.lockDishChecks("E", "S", "B", List.of("L", "L2"), List.of()))
+                .isInstanceOf(BizException.class);
+    }
+
+    /** 一道菜按份拆到两桌：退哪一份只看那份在的桌 */
+    @Test
+    void aClosedTableDoesNotBlockAPortionOnAnotherTable() {
+        db.update("INSERT INTO fnb_order_line_portion(entity_no,food_line_no,portion_no,check_no,status) VALUES"
+                + "('E','L','P1','OLD','ACTIVE'),('E','L','P2','NEW','ACTIVE'),('E','L','P0','NEW','REPLACED')");
+        assertThatCode(() -> guard.lockDishChecks("E", "S", "B", List.of("L"), List.of("P2")))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> guard.lockDishChecks("E", "S", "B", List.of("L"), List.of("P1")))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> guard.lockDishChecks("E", "S", "B", List.of("L"), List.of()))
                 .isInstanceOf(BizException.class);
     }
 

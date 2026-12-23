@@ -226,12 +226,16 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                         var split = portionsOf(e, List.of(batch));
                                         for (var line : read.lines())
                                             if (mine.contains(line.foodLineNo())) {
-                                                original = Math.addExact(original, line.originalMinor());
-                                                // 分过份的只算这桌没赠的份
-                                                var own = split.stream()
+                                                // 分过份的只算这桌没赠的份；分到几桌的，原始应收也只算这桌的份
+                                                var all = split.stream()
                                                         .filter(p -> p.foodLineNo().equals(line.foodLineNo())).toList();
-                                                effective = Math.addExact(effective, own.isEmpty() ? line.effectiveMinor()
-                                                        : own.stream().filter(p -> !p.gifted() && p.checkNo().equals(check))
+                                                var own = all.stream().filter(p -> p.checkNo().equals(check)).toList();
+                                                original = Math.addExact(original, own.size() == all.size()
+                                                        ? line.originalMinor() : own.stream()
+                                                                .mapToLong(LinePortions.Portion::amountMinor)
+                                                                .reduce(0, Math::addExact));
+                                                effective = Math.addExact(effective, all.isEmpty() ? line.effectiveMinor()
+                                                        : own.stream().filter(p -> !p.gifted())
                                                                 .mapToLong(LinePortions.Portion::keptMinor)
                                                                 .reduce(0, Math::addExact));
                                             }
@@ -330,6 +334,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
     @Override
     public String currentLineOwner(String e, String store, String line) {
         var rows = mapper.checkCollaborationSelectOrderLine2(e, store, line);
+        if (rows.size() > 1) throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
         if (rows.size() != 1 || rows.getFirst().text("current_check_no") == null)
             throw BizException.of(ErrorCode.CONFLICT);
         return (String) rows.getFirst().text("current_check_no");
@@ -566,8 +571,13 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                                             .checkCollaborationSelectCheckBatchMembership2(
                                                                     e, original.text("batch_no"));
                                         if (owners.size() > 1) conflict();
-                                        String owner =
-                                                (String)
+                                        var split = portionsOf(e, List.of(original.text("batch_no"))).stream()
+                                                .filter(p -> p.foodLineNo().equals(line)).toList();
+                                        if (split.stream().map(LinePortions.Portion::checkNo).distinct().count() > 1)
+                                            throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
+                                        // 整道按份拆到别桌的，跟份走
+                                        String owner = !split.isEmpty() ? split.getFirst().checkNo()
+                                                : (String)
                                                         (owners.isEmpty()
                                                                 ? original.text("check_no")
                                                                 : owners.getFirst()
@@ -578,10 +588,6 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                         if (mapper.checkCollaborationCountSettlementItem(
                                                         e, original.text("batch_no"))
                                                 > 0) conflict();
-                                        var split = portionsOf(e, List.of(original.text("batch_no"))).stream()
-                                                .filter(p -> p.foodLineNo().equals(line)).toList();
-                                        if (split.stream().anyMatch(p -> !p.checkNo().equals(owner)))
-                                            throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
                                         if (!split.isEmpty())
                                             portions.move(e, split, req.target().checkNo(), actor);
                                         mapper.checkCollaborationUpdateCheckLineMembership(

@@ -179,16 +179,19 @@ public final class FoodMappers {
         List<String> lineNosBySku(@Param("entity") String entity, @Param("store") String store,
                 @Param("sku") String sku);
 
-        /** 一批里每道菜现在归哪张帐单，规则同 {@link CheckMapper#owned}。 */
-        @Select("SELECT l.food_line_no,COALESCE(lm.check_no,bm.check_no,b.check_no) AS check_no FROM fnb_order_batch b"
+        /** 一批里每道菜现在归哪张帐单，规则同 {@link CheckMapper#owned}；分到几桌的一桌一行，homeCheckNo 是没分出去的那桌。 */
+        @Select("SELECT l.food_line_no," + DishOwnership.OWNER + " AS check_no," + DishOwnership.HOME + " AS home_check_no"
+                + " FROM fnb_order_batch b"
                 + " JOIN fnb_order_line l ON l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
                 + " LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=b.entity_no AND lm.deleted=0"
                 + " AND lm.active_line_no=l.food_line_no"
                 + " LEFT JOIN fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no"
                 + " AND bm.deleted=0 AND bm.detached_at IS NULL"
-                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.batch_no=#{batch} ORDER BY l.id")
+                + DishOwnership.JOIN_PORTIONS
+                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.batch_no=#{batch}"
+                + " GROUP BY l.id,l.food_line_no," + DishOwnership.OWNER + "," + DishOwnership.HOME + " ORDER BY l.id")
         List<DishOwner> owners(@Param("entity") String entity, @Param("batch") String batch);
-        record DishOwner(String foodLineNo, String checkNo) { }
+        record DishOwner(String foodLineNo, String checkNo, String homeCheckNo) { }
     }
     public interface CoreLineAllocationMapper extends IndustryTableMapper<FnbCoreLineAllocation> { }
     public interface OrderComponentMapper extends IndustryTableMapper<FnbOrderComponent> { }
@@ -301,7 +304,8 @@ public final class FoodMappers {
         // Presence is intentionally fail-closed, including historical or anomalously deleted facts.
         @Select("SELECT (SELECT COUNT(*) FROM fnb_order_batch WHERE entity_no=#{entity} AND check_no=#{check})"
                 +"+(SELECT COUNT(*) FROM fnb_check_batch_membership WHERE entity_no=#{entity} AND check_no=#{check})"
-                +"+(SELECT COUNT(*) FROM fnb_check_line_membership WHERE entity_no=#{entity} AND check_no=#{check})")
+                +"+(SELECT COUNT(*) FROM fnb_check_line_membership WHERE entity_no=#{entity} AND check_no=#{check})"
+                +"+(SELECT COUNT(*) FROM fnb_order_line_portion WHERE entity_no=#{entity} AND check_no=#{check})")
         long orderFacts(@Param("entity") String entity,@Param("check") String check);
         /** 还占着这张帐单的购物车：正在提交的、状态不明的，和开着而且里面有菜的。空车不算。 */
         @Select("SELECT COUNT(*) FROM fnb_check_cart c WHERE c.entity_no=#{entity} AND c.check_no=#{check} AND"
@@ -317,32 +321,25 @@ public final class FoodMappers {
                 +" AND i.cart_no=c.cart_no AND i.deleted=0 AND i.seat_no IS NOT NULL WHERE c.entity_no=#{entity}"
                 +" AND c.check_no=#{check} AND (c.status IS NULL OR c.status NOT IN ('CLOSED','ARCHIVED'))")
         Set<String> usedSeats(@Param("entity") String entity,@Param("check") String check);
-        @Select("SELECT b.batch_no FROM fnb_order_batch b WHERE b.tenant_no='MAIN' AND b.deleted=0 AND"
-                    + " b.entity_no=#{entity} AND b.store_no=#{store} AND (EXISTS (SELECT 1 FROM"
-                    + " fnb_check_line_membership lm WHERE lm.entity_no=b.entity_no AND"
-                    + " lm.batch_no=b.batch_no AND lm.active_line_no IS NOT NULL AND"
-                    + " lm.check_no=#{check}) OR EXISTS (SELECT 1 FROM fnb_order_line l WHERE"
-                    + " l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0 AND NOT"
-                    + " EXISTS (SELECT 1 FROM fnb_check_line_membership lm WHERE"
-                    + " lm.entity_no=l.entity_no AND lm.active_line_no=l.food_line_no) AND (EXISTS"
-                    + " (SELECT 1 FROM fnb_check_batch_membership m WHERE m.entity_no=b.entity_no AND"
-                    + " m.batch_no=b.batch_no AND m.detached_at IS NULL AND m.deleted=0 AND"
-                    + " m.check_no=#{check}) OR (b.check_no=#{check} AND NOT EXISTS (SELECT 1 FROM"
-                    + " fnb_check_batch_membership m WHERE m.entity_no=b.entity_no AND"
-                    + " m.batch_no=b.batch_no AND m.detached_at IS NULL AND m.deleted=0))))) ORDER BY"
-                    + " b.batch_no")
+        @Select("SELECT b.batch_no FROM fnb_order_batch b LEFT JOIN fnb_check_batch_membership bm ON"
+                +" bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL"
+                +" WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.store_no=#{store}"
+                +" AND EXISTS (SELECT 1 FROM fnb_order_line l LEFT JOIN fnb_check_line_membership lm ON"
+                +" lm.entity_no=l.entity_no AND lm.active_line_no=l.food_line_no WHERE l.entity_no=b.entity_no"
+                +" AND l.batch_no=b.batch_no AND l.deleted=0 AND "+DishOwnership.HELD_BY_CHECK+") ORDER BY b.batch_no")
         List<String> currentBatchNos(
                 @Param("entity") String entity,
                 @Param("store") String store,
                 @Param("check") String check);
 
         /**
-         * 这张帐单现在拥有的菜：行归属 → 整批归属 → 下单时的帐单。先按索引取碰过这张帐单的批次，不扫整店历史。还没有菜的批次也回一行，菜号为空。
+         * 这张帐单现在拥有的菜：份 → 行归属 → 整批归属 → 下单时的帐单。先按索引取碰过这张帐单的批次，不扫整店历史。还没有菜的批次也回一行，菜号为空。
          */
         @Select("SELECT b.batch_no,l.food_line_no FROM (SELECT batch_no FROM fnb_order_batch WHERE"
                 +" entity_no=#{entity} AND check_no=#{check} UNION SELECT batch_no FROM fnb_check_batch_membership"
                 +" WHERE entity_no=#{entity} AND check_no=#{check} UNION SELECT batch_no FROM"
-                +" fnb_check_line_membership WHERE entity_no=#{entity} AND store_no=#{store} AND check_no=#{check}) c"
+                +" fnb_check_line_membership WHERE entity_no=#{entity} AND store_no=#{store} AND check_no=#{check}"
+                +" UNION SELECT batch_no FROM fnb_order_line_portion WHERE entity_no=#{entity} AND check_no=#{check}) c"
                 +" JOIN fnb_order_batch b ON b.batch_no=c.batch_no LEFT JOIN fnb_order_line l ON"
                 +" l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
                 +" LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=b.entity_no AND lm.deleted=0"
@@ -350,15 +347,16 @@ public final class FoodMappers {
                 +" LEFT JOIN fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no"
                 +" AND bm.deleted=0 AND bm.detached_at IS NULL"
                 +" WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.store_no=#{store}"
-                +" AND COALESCE(lm.check_no,bm.check_no,b.check_no)=#{check} ORDER BY b.id,l.id")
+                +" AND "+DishOwnership.HELD_BY_CHECK+" ORDER BY b.id,l.id")
         List<OwnedLine> owned(@Param("entity") String entity,@Param("store") String store,@Param("check") String check);
         record OwnedLine(String batchNo,String foodLineNo) { }
 
         /** {@link #owned} 的批量版：几张帐单一次查 */
-        @Select("<script>SELECT COALESCE(lm.check_no,bm.check_no,b.check_no) AS check_no,b.batch_no,l.food_line_no FROM"
+        @Select("<script>SELECT "+DishOwnership.OWNER+" AS check_no,b.batch_no,l.food_line_no FROM"
                 +" (SELECT batch_no FROM fnb_order_batch WHERE entity_no=#{entity} AND check_no IN "+CHECKS
                 +" UNION SELECT batch_no FROM fnb_check_batch_membership WHERE entity_no=#{entity} AND check_no IN "+CHECKS
                 +" UNION SELECT batch_no FROM fnb_check_line_membership WHERE entity_no=#{entity} AND store_no=#{store}"
+                +" AND check_no IN "+CHECKS+" UNION SELECT batch_no FROM fnb_order_line_portion WHERE entity_no=#{entity}"
                 +" AND check_no IN "+CHECKS+") c"
                 +" JOIN fnb_order_batch b ON b.batch_no=c.batch_no LEFT JOIN fnb_order_line l ON"
                 +" l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
@@ -366,8 +364,10 @@ public final class FoodMappers {
                 +" AND lm.active_line_no=l.food_line_no"
                 +" LEFT JOIN fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no"
                 +" AND bm.deleted=0 AND bm.detached_at IS NULL"
+                +DishOwnership.JOIN_PORTIONS
                 +" WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.store_no=#{store}"
-                +" AND COALESCE(lm.check_no,bm.check_no,b.check_no) IN "+CHECKS+" ORDER BY b.id,l.id</script>")
+                +" AND "+DishOwnership.OWNER+" IN "+CHECKS+" GROUP BY b.id,l.id,b.batch_no,l.food_line_no,"
+                +DishOwnership.OWNER+" ORDER BY b.id,l.id</script>")
         List<CheckLine> ownedByChecks(@Param("entity") String entity,@Param("store") String store,
                 @Param("checks") java.util.Collection<String> checks);
         String CHECKS="<foreach collection='checks' item='no' open='(' separator=',' close=')'>#{no}</foreach>";
@@ -408,7 +408,7 @@ public final class FoodMappers {
                         + " active_line_no=#{line}")
         List<String> lineOwners(@Param("entity") String entity, @Param("line") String line);
         /**
-         * 帐单当前归属的菜品行（G-1）：归属按 行归属 → 整批归属 → 原批次帐单（同 {@link DiningBatchQueryMapper}）；
+         * 帐单当前归属的菜品行（G-1）：归属按 份 → 行归属 → 整批归属 → 原批次帐单（同 {@link DiningBatchQueryMapper}）；
          * 取消、失败的批次不列。按下单先后，最多 500 行。
          */
         @Select("SELECT l.food_line_no,l.batch_no,b.status AS batch_status,l.goods_no,l.sku_no,l.qty,l.unit,l.seat_no,"
@@ -419,7 +419,7 @@ public final class FoodMappers {
                 +" bm.tenant_no=l.tenant_no AND bm.entity_no=l.entity_no AND bm.batch_no=l.batch_no AND bm.deleted=0"
                 +" AND bm.detached_at IS NULL WHERE l.tenant_no='MAIN' AND l.entity_no=#{entity} AND l.deleted=0"
                 +" AND b.store_no=#{store} AND b.status NOT IN ('CANCELLED','FAILED')"
-                +" AND COALESCE(lm.check_no,bm.check_no,b.check_no)=#{check}"
+                +" AND "+DishOwnership.HELD_BY_CHECK
                 +" ORDER BY b.created_at,l.batch_no,l.food_line_no LIMIT 500")
         List<LineRow> currentLines(@Param("entity") String entity,@Param("store") String store,@Param("check") String check);
         record LineRow(String foodLineNo,String batchNo,String batchStatus,String goodsNo,String skuNo,

@@ -55,17 +55,17 @@ public class FoodBusinessOperationsMapper {
         return all.toArray();
     }
 
-    /** 一批菜现在归哪张预点单：先看单行归属，再看整批归属，都没有就是下单时那张。 */
+    /** 一批菜现在归哪张预点单，规则见 {@link DishOwnership}；会有多行，取的时候要去重。 */
     private static final String OWNED_BY_CHECK =
             " FROM fnb_order_batch b LEFT JOIN fnb_order_line l ON l.tenant_no=b.tenant_no AND"
                     + " l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0 LEFT JOIN"
                     + " fnb_check_line_membership lm ON lm.tenant_no=b.tenant_no AND lm.entity_no=b.entity_no AND"
                     + " lm.active_line_no=l.food_line_no AND lm.deleted=0 LEFT JOIN fnb_check_batch_membership bm ON"
                     + " bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no AND"
-                    + " bm.deleted=0 AND bm.detached_at IS NULL";
+                    + " bm.deleted=0 AND bm.detached_at IS NULL" + DishOwnership.JOIN_PORTIONS;
     private static final String OWNED_WHERE =
-            " WHERE b.tenant_no='MAIN' AND b.entity_no=? AND b.store_no=? AND b.deleted=0 AND"
-                    + " COALESCE(lm.check_no,bm.check_no,b.check_no)=?";
+            " WHERE b.tenant_no='MAIN' AND b.entity_no=? AND b.store_no=? AND b.deleted=0 AND "
+                    + DishOwnership.OWNER + "=?";
 
     private static List<FoodBusinessOperationRow> rows(List<Map<String, Object>> rows) {
         return rows.stream().map(FoodBusinessOperationRow::new).toList();
@@ -137,12 +137,12 @@ public class FoodBusinessOperationsMapper {
                             + " b.store_no=? AND b.batch_no=? AND b.tenant_no='MAIN' AND b.deleted=0"
                             + " AND NOT EXISTS(SELECT 1 FROM fnb_order_line ol WHERE ol.tenant_no=b.tenant_no"
                             + " AND ol.entity_no=b.entity_no AND ol.batch_no=b.batch_no AND ol.deleted=0) UNION SELECT"
-                            + " COALESCE(lm.check_no,bm.check_no,b.check_no) AS check_no FROM"
+                            + " " + DishOwnership.OWNER + " AS check_no FROM"
                             + " fnb_order_batch b JOIN fnb_order_line l ON l.entity_no=b.entity_no"
                             + " AND l.tenant_no=b.tenant_no AND l.deleted=0 AND l.batch_no=b.batch_no LEFT JOIN fnb_check_line_membership lm ON"
                             + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND lm.active_line_no=l.food_line_no LEFT"
                             + " JOIN fnb_check_batch_membership bm ON bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
+                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
                             + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=? AND b.store_no=? AND b.batch_no=? ORDER BY"
                             + " check_no",
                         e,
@@ -153,13 +153,17 @@ public class FoodBusinessOperationsMapper {
                         batch2));
     }
 
-    /** 这几道菜现在所在的帐单，按编号排序（锁的顺序）。 */
-    public List<String> checkBusinessGuardDishChecks(String e, String store, String batch, Collection<String> dishes) {
+    /** 这几道菜现在所在的帐单，按编号排序（锁的顺序）；给了份号时，分过份的菜只看那几份。 */
+    public List<String> checkBusinessGuardDishChecks(String e, String store, String batch, Collection<String> dishes,
+            Collection<String> portionNos) {
         if (dishes.isEmpty()) return List.of();
-        return db.queryForList("SELECT DISTINCT COALESCE(lm.check_no,bm.check_no,b.check_no) AS check_no" + OWNED_BY_CHECK
-                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=? AND b.store_no=? AND b.batch_no=?"
-                + " AND COALESCE(lm.check_no,bm.check_no,b.check_no) IS NOT NULL AND l.food_line_no IN " + marks(dishes)
-                + " ORDER BY check_no", String.class, args(dishes, e, store, batch));
+        var values = new ArrayList<Object>(dishes);
+        values.addAll(portionNos);
+        return db.queryForList("SELECT DISTINCT " + DishOwnership.OWNER + " AS check_no" + OWNED_BY_CHECK
+                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=? AND b.store_no=? AND b.batch_no=? AND "
+                + DishOwnership.OWNER + " IS NOT NULL AND l.food_line_no IN " + marks(dishes)
+                + (portionNos.isEmpty() ? "" : " AND (p.id IS NULL OR p.portion_no IN " + marks(portionNos) + ")")
+                + " ORDER BY check_no", String.class, args(values, e, store, batch));
     }
 
     public long checkBusinessGuardPendingReturns(String entity, String store, String check) {
@@ -247,10 +251,11 @@ public class FoodBusinessOperationsMapper {
                             + " JOIN fnb_check_batch_membership bm ON bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND"
                             + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
                             + " WHERE b.entity_no=? AND b.store_no=? AND l.deleted=0 AND"
-                            + " b.deleted=0 AND COALESCE(lm.check_no,bm.check_no,b.check_no)=?"
+                            + " b.deleted=0 AND " + DishOwnership.HELD_BY
                             + " ORDER BY l.batch_no,l.food_line_no FOR UPDATE",
                         e,
                         store,
+                        check,
                         check));
     }
 
@@ -258,13 +263,13 @@ public class FoodBusinessOperationsMapper {
             String e, String store, String line) {
         return rows(
                 db.queryForList(
-                        "SELECT COALESCE(lm.check_no,bm.check_no,b.check_no) AS current_check_no"
+                        "SELECT DISTINCT " + DishOwnership.OWNER + " AS current_check_no"
                             + " FROM fnb_order_line l JOIN fnb_order_batch b ON"
                             + " b.entity_no=l.entity_no AND b.batch_no=l.batch_no LEFT JOIN"
                             + " fnb_check_line_membership lm ON lm.entity_no=l.entity_no AND"
                             + " lm.active_line_no=l.food_line_no LEFT JOIN"
                             + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
+                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
                             + " WHERE b.entity_no=? AND b.store_no=? AND l.food_line_no=? AND"
                             + " l.deleted=0 AND b.deleted=0",
                         e,
@@ -283,10 +288,11 @@ public class FoodBusinessOperationsMapper {
                             + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
                             + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
                             + " WHERE b.entity_no=? AND b.store_no=? AND l.deleted=0 AND"
-                            + " b.deleted=0 AND COALESCE(lm.check_no,bm.check_no,b.check_no)=?"
+                            + " b.deleted=0 AND " + DishOwnership.HELD_BY
                             + " ORDER BY l.food_line_no FOR UPDATE",
                         e,
                         store,
+                        check,
                         check));
     }
 
@@ -1281,9 +1287,9 @@ public class FoodBusinessOperationsMapper {
                             + " LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=l.entity_no"
                             + " AND lm.active_line_no=l.food_line_no LEFT JOIN"
                             + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
-                            + " WHERE b.entity_no=? AND b.store_no=? AND b.deleted=0 AND"
-                            + " COALESCE(lm.check_no,bm.check_no,b.check_no)=? ORDER BY b.batch_no",
+                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
+                            + " WHERE b.entity_no=? AND b.store_no=? AND b.deleted=0 AND "
+                            + DishOwnership.OWNER + "=? ORDER BY b.batch_no",
                         e,
                         store,
                         check));

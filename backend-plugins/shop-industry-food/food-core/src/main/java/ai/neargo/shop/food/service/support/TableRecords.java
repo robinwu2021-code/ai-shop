@@ -84,8 +84,8 @@ public final class TableRecords {
     private static final Duration LONGEST = Duration.ofDays(1);
     private static final Set<String> MOVES = Set.of("CHECK_BATCH_MOVE", "CHECK_LINE_MOVE");
     private static final Set<String> GIFTS = Set.of(CheckGiftServiceImpl.GIFT, CheckGiftServiceImpl.REVOKE);
-    /** 合并：两张帐单各有一条，明细里写着哪桌并到哪桌、有哪些菜。 */
-    private static final Set<String> REGROUPS = Set.of(CheckRegroupServiceImpl.MERGE);
+    /** 合并、按份拆：两张帐单各有一条，明细里写着从哪桌到哪桌、有哪些菜。 */
+    private static final Set<String> REGROUPS = Set.of(CheckRegroupServiceImpl.MERGE, CheckRegroupServiceImpl.SPLIT);
     private static final Set<String> TABLE_MOVES = Set.of("TRANSFER", "COMBINE_TABLES");
     /** 记了没收多少钱的：作废已放台的帐单，后付外带没收款先交餐、作废。 */
     private static final Set<String> UNPAID = Set.of("CANCEL", PickupReceipts.RELEASE, PickupReceipts.CANCEL);
@@ -336,7 +336,7 @@ public final class TableRecords {
             }
         }
 
-        /** 合并：两桌看到的是同一次操作，编号也一样。 */
+        /** 合并、按份拆：两桌看到的是同一次操作，编号也一样。 */
         private void regrouped(FnbOperationReceipt row) {
             var detail = tree(row.getResultJson());
             String source = detail.path("sourceCheckNo").asString(), target = detail.path("targetCheckNo").asString();
@@ -410,7 +410,7 @@ public final class TableRecords {
                                 tablesAt(row.getObjectNo(), local(row.getCreatedAt())), null);
         }
 
-        /** 赠菜、合并记录里的菜与份数 */
+        /** 赠菜、合并、按份拆记录里的菜与份数 */
         private Map<String, BigDecimal> given(FnbOperationReceipt row) {
             var result = new LinkedHashMap<String, BigDecimal>();
             for (var item : tree(row.getResultJson()).path("items"))

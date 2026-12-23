@@ -40,7 +40,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -145,37 +144,8 @@ public class CheckGiftServiceImpl implements CheckGiftService {
         if (dish == null) throw BizException.of(ErrorCode.CONFLICT);
         if (mapper.checkCollaborationCountReturnItem(entity, item.foodLineNo()) > 0)
             throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
-        long step = checkout.step(dish.currency());
-        var rows = portions.load(entity, List.of(dish.batch().getBatchNo())).dish(item.foodLineNo());
-        if (rows.isEmpty()) {
-            if (item.portionNo() != null) throw BizException.of(ErrorCode.CONFLICT);
-            var wanted = wanted(item, dish.qty(), dish.line().getUnit());
-            var whole = portions.create(entity, store, dish.batch().getBatchNo(), item.foodLineNo(), checkNo,
-                    dish.qty(), dish.amountMinor(), dish.currency(), null, operation, actor);
-            return List.of(portions.take(entity, store, whole, wanted, checkNo, step, operation, actor));
-        }
-        var mine = rows.stream().filter(p -> p.checkNo().equals(checkNo) && p.kept().signum() > 0
-                && (item.portionNo() == null || item.portionNo().equals(p.portionNo()))).toList();
-        if (mine.isEmpty()) throw BizException.of(ErrorCode.CONFLICT);
-        var open = mine.stream().filter(p -> !p.gifted()).sorted(Comparator.comparing(Portion::id)).toList();
-        if (open.isEmpty()) throw BizException.of(ErrorCode.FOOD_LINE_GIFTED);
-        var left = wanted(item, open.stream().map(Portion::kept).reduce(BigDecimal.ZERO, BigDecimal::add),
-                dish.line().getUnit());
-        var result = new ArrayList<Portion>();
-        for (var row : open) {
-            if (left.signum() <= 0) break;
-            var taken = left.min(row.kept());
-            result.add(portions.take(entity, store, row, taken, checkNo, step, operation, actor));
-            left = left.subtract(taken);
-        }
-        return result;
-    }
-
-    private static BigDecimal wanted(Item item, BigDecimal kept, String unit) {
-        var wanted = item.qty() == null ? kept : item.qty();
-        if (wanted.compareTo(kept) > 0 || !CheckOperationRules.divisible(unit, kept, wanted))
-            throw BizException.of(ErrorCode.FOOD_PORTION_QTY_INVALID);
-        return wanted;
+        return portions.cut(new LinePortions.Cut(entity, store, actor, checkNo, checkNo,
+                checkout.step(dish.currency()), operation), dish, item.portionNo(), item.qty());
     }
 
     private FnbLineGift insert(String entity, String store, String actor, GiftReq req, Portion given, Remaining read,

@@ -533,6 +533,7 @@ public class OrderOperationsAcceptanceTest {
             db.execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',"+common+",store_no VARCHAR(32),batch_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(32))");
             db.execute("CREATE TABLE fnb_order_line ("+common+",batch_no VARCHAR(32),food_line_no VARCHAR(32),seat_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16))");
             db.execute("CREATE TABLE fnb_check_batch_membership ("+common+",membership_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),operation_no VARCHAR(32),attached_at TIMESTAMP,detached_at TIMESTAMP)");
+            PortionTable.create(db);
             db.execute("CREATE TABLE fnb_check_line_membership ("+common+",store_no VARCHAR(32),membership_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),food_line_no VARCHAR(32),active_line_no VARCHAR(32),source_seat_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16),operation_no VARCHAR(32),attached_at TIMESTAMP,detached_at TIMESTAMP,UNIQUE(entity_no,active_line_no))");
             db.execute("CREATE TABLE fnb_return (entity_no VARCHAR(32),store_no VARCHAR(32),return_no VARCHAR(32),status VARCHAR(32),deleted INT)");
             db.execute("CREATE TABLE fnb_return_item (entity_no VARCHAR(32),return_no VARCHAR(32),food_line_no VARCHAR(32),deleted INT)");

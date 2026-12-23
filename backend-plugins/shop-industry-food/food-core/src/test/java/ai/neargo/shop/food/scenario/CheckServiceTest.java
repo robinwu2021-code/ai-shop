@@ -106,6 +106,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 +"kind VARCHAR(24),check_no VARCHAR(32),target_check_no VARCHAR(32),request_key VARCHAR(64),request_hash CHAR(64),"
                 +"expected_versions "+jsonType+",target_scope "+jsonType+",resource_operation_ref VARCHAR(64),status VARCHAR(24),reason VARCHAR(255),"
                 +"UNIQUE(store_no,kind,request_key))");
+        PortionTable.create(f.sql());
         for(String name:List.of("fnb_order_batch","fnb_check_batch_membership","fnb_check_line_membership",
                 "fnb_settlement_item","fnb_return"))
             f.sql().execute("CREATE TABLE "+name+" (entity_no VARCHAR(32),check_no VARCHAR(32),deleted INT DEFAULT 0)");
@@ -456,7 +457,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
     }
     @Test void tradeFactsAndDraftsBlockClearWithoutMutatingHistory() {
         for(String payMode:List.of("PREPAY","POSTPAY"))
-        for(String fact:List.of("fnb_order_batch","fnb_check_batch_membership","fnb_settlement_item","fnb_return","buffet_entitlement","fnb_check_cart")) {
+        for(String fact:List.of("fnb_order_batch","fnb_check_batch_membership","fnb_order_line_portion","fnb_settlement_item","fnb_return","buffet_entitlement","fnb_check_cart")) {
             run(c -> {
                 var f=fixture(c,payMode);var t=table(c,"T1");var target=table(c,"T2");var s=c.getBean(CheckService.class);
                 var check=s.openCheck("E","A","actor",new OpenCheckReq(List.of(t.tableNo()),2,payMode,null,List.of(new TableVersionReq(t.tableNo(),t.version())),"EXCLUSIVE",List.of(),null),"open").check();

@@ -19,6 +19,7 @@ import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper.DishOwner;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
@@ -34,6 +35,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -89,10 +91,15 @@ public final class PaidBatchRefunds {
     /**
      * 要退的菜里分过份的，各退哪几份；没分过的不在结果里。没指定时先挑还没结帐、没赠送的，再挑赠送的；都结过帐时只在
      * 一张结帐单里挑，几张都有就说不清该退谁的钱，要指定哪一份。只读本地的表。
+     *
+     * @param ownTable 只挑没分去别桌的：顾客只能退自己这桌的
      */
-    public List<Chosen> pick(FnbOrderBatch batch, List<Line> wanted) {
+    public List<Chosen> pick(FnbOrderBatch batch, List<Line> wanted, boolean ownTable) {
         if (portions == null || !"POSTPAY".equals(batch.getPayMode())) return List.of();
         var split = portions.load(batch.getEntityNo(), List.of(batch.getBatchNo()));
+        var homes = !ownTable || split.all().isEmpty() ? Map.<String, String>of()
+                : sql(() -> lines.owners(batch.getEntityNo(), batch.getBatchNo())).stream().collect(Collectors.toMap(
+                        DishOwner::foodLineNo, DishOwner::homeCheckNo, (x, y) -> x));
         var result = new ArrayList<Chosen>();
         for (var line : wanted) {
             var rows = split.dish(line.foodLineNo());
@@ -106,6 +113,8 @@ public final class PaidBatchRefunds {
                 rows = rows.stream().filter(p -> p.portionNo().equals(line.portionNo())).toList();
                 if (rows.isEmpty()) throw conflict();
             }
+            if (ownTable) rows = rows.stream()
+                    .filter(p -> p.checkNo().equals(homes.get(p.foodLineNo()))).toList();
             result.addAll(pick(batch, rows, line.qty()));
         }
         return result;

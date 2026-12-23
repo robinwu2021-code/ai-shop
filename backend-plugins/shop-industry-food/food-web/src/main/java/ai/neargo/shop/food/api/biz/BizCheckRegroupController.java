@@ -7,7 +7,9 @@ import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.CheckRegroupContracts.CheckMergeVO;
+import ai.neargo.shop.food.dto.CheckRegroupContracts.LineSplitVO;
 import ai.neargo.shop.food.dto.CheckRegroupContracts.MergeReq;
+import ai.neargo.shop.food.dto.CheckRegroupContracts.SplitReq;
 import ai.neargo.shop.food.service.CheckRegroupService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 两桌合并（TDD-餐饮赠菜合并与按份拆 §3.4）。 */
+/** 两桌合并、按份拆给别桌（TDD-餐饮赠菜合并与按份拆 §3.4）。 */
 @RestController
 @Profile("api")
 @ConditionalOnFoodWebEnabled
@@ -45,5 +47,13 @@ public class BizCheckRegroupController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
         var context = scope.current(request);
         return service.merge(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(), req, key);
+    }
+
+    @PostMapping("/biz/x/food/check/line/split")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    public LineSplitVO split(@Valid @RequestBody SplitReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.split(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(), req, key);
     }
 }

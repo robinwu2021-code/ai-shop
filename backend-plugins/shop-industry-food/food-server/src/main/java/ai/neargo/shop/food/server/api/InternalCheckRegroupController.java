@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.CheckRegroupContracts.CheckMergeVO;
+import ai.neargo.shop.food.dto.CheckRegroupContracts.LineSplitVO;
 import ai.neargo.shop.food.service.CheckRegroupService;
 import ai.neargo.shop.food.spi.CheckRegroupInternalApi;
 import jakarta.validation.Valid;
@@ -15,7 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 两桌合并的内部入口，只给已核过登录的店员接口调。 */
+/** 两桌合并、按份拆的内部入口，只给已核过登录的店员接口调。 */
 @RestController
 @Validated
 @ConditionalOnFoodEnabled
@@ -30,6 +31,11 @@ public class InternalCheckRegroupController {
     @PostMapping(CheckRegroupInternalApi.MERGE_PATH)
     public CheckMergeVO merge(@Valid @RequestBody CheckRegroupInternalApi.Merge c) {
         return service.merge(c.entityNo(), c.storeNo(), c.actorNo(), c.definition(), c.key());
+    }
+
+    @PostMapping(CheckRegroupInternalApi.SPLIT_PATH)
+    public LineSplitVO split(@Valid @RequestBody CheckRegroupInternalApi.Split c) {
+        return service.split(c.entityNo(), c.storeNo(), c.actorNo(), c.definition(), c.key());
     }
 
     @ExceptionHandler(BizException.class)

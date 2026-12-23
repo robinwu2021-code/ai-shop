@@ -1625,6 +1625,47 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 两份各在一桌：C1 那份（P1）收过 1000，C2 那份（P2）还没结 */
+    private void onTwoTables(Consumer<Context> test) {
+        halfGifted(c -> {
+            c.db().update("DELETE FROM fnb_line_gift");
+            c.db().update("UPDATE fnb_order_line_portion SET check_no='C2' WHERE portion_no='P2'");
+            c.db().update("UPDATE fnb_settlement SET request_snapshot=REPLACE(request_snapshot,'P2','P1')");
+            test.accept(c);
+        });
+    }
+
+    /** 指明退收过钱的那份：只退那份的钱；没指明先退没结帐的，不退钱 */
+    @Test
+    void aPortionIsRefundedOnTheTableThatPaidForIt() {
+        onTwoTables(c -> {
+            var asked = c.returns().create("E", "S", "CLERK", "B", new CreateReq(0L,
+                    List.of(new Line("L", BigDecimal.ONE, null, "P1")), "太咸"), "k1");
+            assertThat(c.approve(asked, "a1").refund().amountMinor()).isEqualTo(1000);
+            assertThat(c.ledger().executed).hasSize(1);
+        });
+        onTwoTables(c -> {
+            c.request("k1", "1");
+            assertThat(c.db().queryForObject("SELECT request_snapshot FROM fnb_return", String.class))
+                    .contains("\"portionNo\":\"P2\"").doesNotContain("\"portionNo\":\"P1\"");
+            assertThat(c.ledger().executed).isEmpty();
+        });
+    }
+
+    /** 顾客只能退自己这桌的那份，别桌的没结帐也不会替他退 */
+    @Test
+    void aCustomerReturnsOnlyThePortionOnTheirTable() {
+        onTwoTables(c -> {
+            assertThat(code(() -> c.returns().customerApply(TABLE, new CustomerApplyReq("SES1", "B",
+                    List.of(new CustomerLine("SRC", new BigDecimal("2"))), "太咸"), "c1")))
+                    .isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            c.returns().customerApply(TABLE, new CustomerApplyReq("SES1", "B",
+                    List.of(new CustomerLine("SRC", BigDecimal.ONE)), "太咸"), "c2");
+            assertThat(c.db().queryForObject("SELECT request_snapshot FROM fnb_return", String.class))
+                    .contains("\"portionNo\":\"P1\"");
+        });
+    }
+
     private static Map<String, Object> snapshotLine(String batchNo, String skuNo) {
         var line = new HashMap<String, Object>();
         line.put("sourceBatchNo", batchNo);

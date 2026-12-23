@@ -12,6 +12,7 @@ import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout.Dishes;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -19,7 +20,9 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -161,6 +164,58 @@ public final class LinePortions {
                 all - given, source.currency(), source.portionNo(), operationNo, actor);
         return create(entity, store, source.batchNo(), source.foodLineNo(), checkNo, wanted, given, source.currency(),
                 source.portionNo(), operationNo, actor);
+    }
+
+    /**
+     * 从一张帐单上拿几份。
+     *
+     * @param from 从哪张帐单拿
+     * @param to   拿出来的归哪张；赠菜还归原来那张
+     * @param step 收得到的最小一笔
+     */
+    public record Cut(String entity, String store, String actor, String from, String to, long step,
+            String operationNo) { }
+
+    /**
+     * 从这道菜在 {@code cut.from} 上没赠的份里拿出 {@code wanted} 份（空为全部）：没分过份的先建份，金额的零头留在原来那桌。
+     * 要在行业库事务里、锁着帐单调用。
+     *
+     * @param dish 这道菜整道还剩多少，没分过份时照它建份
+     */
+    public List<Portion> cut(Cut cut, Dishes dish, String portionNo, BigDecimal wanted) {
+        String line = dish.line().getFoodLineNo(), batch = dish.batch().getBatchNo();
+        var rows = load(cut.entity(), List.of(batch)).dish(line);
+        if (rows.isEmpty()) {
+            if (portionNo != null) throw BizException.of(ErrorCode.CONFLICT);
+            var asked = asked(wanted, dish.qty(), dish.line().getUnit());
+            rows = List.of(create(cut.entity(), cut.store(), batch, line, cut.from(), dish.qty(), dish.amountMinor(),
+                    dish.currency(), null, cut.operationNo(), cut.actor()));
+            return List.of(take(cut.entity(), cut.store(), rows.getFirst(), asked, cut.to(), cut.step(),
+                    cut.operationNo(), cut.actor()));
+        }
+        var mine = rows.stream().filter(p -> p.checkNo().equals(cut.from()) && p.kept().signum() > 0
+                && (portionNo == null || portionNo.equals(p.portionNo()))).toList();
+        if (mine.isEmpty()) throw BizException.of(ErrorCode.CONFLICT);
+        var open = mine.stream().filter(p -> !p.gifted()).sorted(Comparator.comparing(Portion::id)).toList();
+        if (open.isEmpty()) throw BizException.of(ErrorCode.FOOD_LINE_GIFTED);
+        var left = asked(wanted, open.stream().map(Portion::kept).reduce(BigDecimal.ZERO, BigDecimal::add),
+                dish.line().getUnit());
+        var result = new ArrayList<Portion>();
+        for (var row : open) {
+            if (left.signum() <= 0) break;
+            var taken = left.min(row.kept());
+            result.add(take(cut.entity(), cut.store(), row, taken, cut.to(), cut.step(), cut.operationNo(),
+                    cut.actor()));
+            left = left.subtract(taken);
+        }
+        return result;
+    }
+
+    private static BigDecimal asked(BigDecimal wanted, BigDecimal kept, String unit) {
+        if (wanted == null) return kept;
+        if (wanted.compareTo(kept) > 0 || !CheckOperationRules.divisible(unit, kept, wanted))
+            throw BizException.of(ErrorCode.FOOD_PORTION_QTY_INVALID);
+        return wanted;
     }
 
     /** 建一份：第一次给一道菜分份时，整道剩下的先建成一份，再从它分 */
