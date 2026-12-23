@@ -14,6 +14,7 @@ import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.*;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
@@ -166,7 +167,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         var owner=new LinkedHashMap<String,Object>();
         owner.put("event",e); owner.put("fields",fields); owner.put("currency",currency);
         Instant at=refund!=null && refund.receivedAt()!=null
-                ? refund.receivedAt().atZone(ZoneId.systemDefault()).toInstant() : recordedAt;
+                ? OrderPaymentTimes.instant(refund.receivedAt(),refund.storedUtc()) : recordedAt;
         return save(sub.getTenantNo(),sub.getEntityNo(),sub.getStoreNo(),"REFUND",e.refundNo(),
                 sub.getPayGroupNo(),sub.getStoreOrderNo(),"REFUND_RECEIPT","REFUND_CONFIRMED",at,
                 currency,fields,lines,json.writeValueAsString(owner),diagnostics);

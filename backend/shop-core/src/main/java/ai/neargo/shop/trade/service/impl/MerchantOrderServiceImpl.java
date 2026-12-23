@@ -33,6 +33,7 @@ import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.order.OrderStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
+import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -1283,8 +1284,10 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         Wrappers.<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
                                 .isNotNull(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt)
                                 .ge(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, days.startMillis())
-                                .lt(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, days.endMillis())));
-        // 门店单的退款（现金、刷卡、原路退）记在收款记录里；售后单只管线上单
+                                .lt(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, days.endMillis())
+                                // 由统一退款单退的，下面从收款记录里算
+                                .apply(moneySummaries != null, "NOT " + AfterSaleRefundMapper.REFUND_IN_PAYMENTS)));
+        // 门店单的退款（现金、刷卡、原路退）、统一退款单替售后退的，都在收款记录里；售后单只剩线上单的旧执行
         if (moneySummaries != null) {
             for (var r : DataScopeContext.executeWithoutScope(() -> moneySummaries.storeRefunds(days))) {
                 java.time.LocalDate day = r.day(BusinessCalendar.current());

@@ -12,7 +12,7 @@
 - **D49 说的「执行记在三处」不准。** `ord_refund_execution` 已经没人读写。售后与统一退款记在同一张 `ord_refund_obligation` 上，分裂的是写法、状态、执行器、恢复任务和落帐。
 - **接起来不用改表。** 退款单上本来就有 `after_sale_no` 列，只是统一退款没写它。
 - **分六步**（§2.3），前三步已做完。第 3 步带开关 `shop.trade.after-sale.unified-refund`，默认关；关着时售后照旧执行，统一退款有三处小改进（§2.5）。
-- **打开开关之前必须先改一处报表**：线上售后退款会在经营汇总和经营日报里各算两遍（§4 第一行）。那几个文件正由别的会话改，这里没有动。
+- **两份报表已经改成一笔退款只算一次**（§2.7），开关打开前不用再改报表；还要做现场核对和真退一笔（§5.3）。
 
 现状部分的证据都来自读代码（基线 `02defe2648`），没有连任何库，也没有跑过真实退款。`T/` 指 `backend/shop-core/src/main/java/ai/neargo/shop/trade/`，`GW/` 指 `backend/shop-gateway/src/main/java/ai/neargo/shop/`。
 
@@ -132,7 +132,7 @@
 |---|---|---|---|---|---|
 | **1** 收尾收成一处（**已实现**） | 售后四条成功路径都走 `AfterSaleRefundCompletion` | 无 | 无 | 低，行为不变 | 回退代码 |
 | **2** 退款单认得售后（**已实现**） | 加「按售后退」的内部入口：写 `after_sale_no`、放行线上零售单、按 §2.2 处理库存与收尾、可退额只算一份；`refundOnline` 现在写死按行业单查支付类型，要改成按单子传。细节见 §2.5 | 无 | 无 | 中，要碰 `applyRefund` | 回退代码 |
-| **3** 新决定走退款单（**已实现，开关关着**） | 加开关 `shop.trade.after-sale.unified-refund`，默认关。打开后，新的决定生成退款单；已有 `RF-` 执行的不变 | 无 | 先改 §4 第一行的报表；§5.3 的两条语句；测试商户真退一笔 | 高，线上售后第一次真的退钱 | 关开关。已经生成的退款单由统一退款做完，不受影响 |
+| **3** 新决定走退款单（**已实现，开关关着**） | 加开关 `shop.trade.after-sale.unified-refund`，默认关。打开后，新的决定生成退款单；已有 `RF-` 执行的不变 | 无 | 报表已改（§2.7）；§5.3 的两条语句；测试商户真退一笔 | 高，线上售后第一次真的退钱 | 关开关。已经生成的退款单由统一退款做完，不受影响 |
 | **4** 存量过渡 | 见 §2.6 | 改数据，由程序逐张做，不写迁移 | 先跑 §5.3，再逐张对 near-pay | 高，做错会重复退 | 已重新发起的不能退回；所以逐张、先核后做 |
 | **5** 关旧路 | Pocket 支付单详情改走预览加统一退款；然后打开 `shop.pay.order-refund-only`；没有门店订单的支付单按 §7 第 5 项定 | 无 | 旧版 Pocket 已经没人用；near-pay 有没有还在退的 | 中，旧版 App 会退不了 | 关开关 |
 | **6** 删旧执行 | 删 `BasicRefundExecution*`、`RefundPreparation*`、`RefundResult*`、`RefundFinancialOwner*`、`CanonicalRefundExecutionJournal`、`OrdRefundExecution` 及 `RF-` 的读写；`RefundRetryJob` 只留积分单；旧表随旧主库退役 | 门店交易库无；旧主库的表另行安排 | 没有未了结的 `RF-` 行 | 中 | 回退代码，历史行不删 |
@@ -226,6 +226,30 @@
 
 不批量自动重发：停了很久的售后，商家可能已经用别的办法退给买家了。
 
+### 2.7 报表里一笔退款只算一次
+
+**原来为什么会算两遍。** 统一退款单替售后退成一笔，库里有两处记录：售后单 `ord_after_sale`（`refund_minor`、`refunded_at`），和一行负数收款 `ord_payment`（来源 `ONLINE`、用途 `REFUND`）。两份报表都是两边各取一次再相加：
+
+| 报表 | 从收款记录取 | 从售后单取 |
+|---|---|---|
+| 经营汇总 `MoneySummaryServiceImpl` | `MoneySummaryMapper#payments` | `#onlineRefunds` |
+| 经营日报 `MerchantOrderServiceImpl#addRefunds` | `MoneySummaryMapper#storeRefunds` | 直接查售后单 |
+
+旧执行（`RF-`）不写负数收款行，所以开关关着时没有这个问题。
+
+**改法。** 从售后单取的那一边，排除由统一退款单退的。条件只写一处：`AfterSaleRefundMapper.REFUND_IN_PAYMENTS`，即这张售后有 `kind='AFTER_SALE'` 的方案行，且金额大于 0。
+
+- 按售后单号认，不比金额和时间。同一张单同一刻退两笔一样多的，不会被当成一笔。
+- 看有没有方案，不看开关。开关开过又关掉，走过新路的售后仍然只算一次。
+- 零元售后没有收款行，照旧从售后单数一笔。
+- 日报拿不到收款记录的部署（`MoneySummaryMapper` 没装配）不排除，那时售后单是唯一来源。
+
+**开关打开后，数字有三处与原来的口径不同，都是跟着收款记录走：**
+
+- 归在钱退成的那一天，按每笔收款行的时间，不是售后收尾的时间。
+- 一张售后分几笔收款退的，日报的退款笔数按收款行数，与门店退款现在的数法一样。
+- 用储值付的，汇总里记在 `STORED_VALUE` 那一行，不再记成 `ONLINE`；合计不含储值，与门店单一致。
+
 ## §3 选型
 
 | 问题 | 采纳 | 没采纳与理由 |
@@ -240,7 +264,7 @@
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| **线上售后退款在报表里算两遍**。现在线上退款只记在售后单上，报表从售后单加；走退款单后还会写负数收款行，报表两边都加 | 打开开关后，经营汇总与经营日报的退款额翻倍、净收偏少 | **没有修，打开开关前必须先改**：`MoneySummaryMapper#onlineRefunds` 与 `MerchantOrderServiceImpl#addRefunds` 里从售后单加的那部分，排除有 `ASR-` 方案行的售后。开关关着时没有影响 |
+| **线上售后退款在报表里算两遍**。现在线上退款只记在售后单上，报表从售后单加；走退款单后还会写负数收款行，报表两边都加 | 打开开关后，经营汇总与经营日报的退款额翻倍、净收偏少 | **已改**，见 §2.7。开关关着时数字不变，有测试 |
 | 两条路各退一次 | 多退钱 | 可退额在同一把订单锁里只算一份，两种执行都扣；near-pay 另有单笔上限 |
 | 没退回的货被加回库存 | 库存虚增 | 售后退的不走整单归还，有测试 |
 | 台币分摊出零头 | 统一退款只收整元，售后按分算 | 按整元退，见 §2.5 与 §7 第 2 项 |
@@ -273,6 +297,8 @@
 | AC2 | `AfterSaleRefundSuccessPathsTest` 新增 1 条 | 卡单任务不替走新路的售后再建旧执行 |
 | 相邻 | `Refund*Test`、`AfterSale*Test`、`BasicPartialRefundPolicyTest`、`OriginalRefundEvidenceTest`、`IndustryAfterSaleServiceTest`、`PointsRefundStockFailureTest`、`DeferredCoreActionsTest`、`StoreOrderServiceImplIndustryCallerTest`、`NativeChannelAfterSaleServiceTest`、`StoreOrderBenefitReturnConsumerTest` | 全过 |
 | 相邻（主应用） | `CrossDomainWriteConventionTest`、`ModuleTxManagerConventionTest`、`OrderDeliveryGateTest`、`RemoteRefundOutcomeTest` | 全过 |
+
+**报表（§2.7）**：`AfterSaleRefundReportTest`，6 条，汇总与日报跑同一份内存库。旧执行、统一退款单、两种混在一起且金额时间都相同、钱还没退成、零元、没有收款记录。改前红 2 条（150 算成 300、450 算成 600），旧执行那条改前改后都绿；改后全绿。
 
 除「记账没成」那条，新测试是与实现一起写的，没有逐条看着它先红。
 
@@ -367,6 +393,7 @@ WHERE tenant_no = 'MAIN' AND kind = 'CASH' AND execution_no LIKE 'RF-%' AND stat
 - [x] 目标形态、分步、过渡、选型（§2–§4）
 - [x] 第 1 步实现与单元测试
 - [x] 第 2、3 步实现与单元测试，开关默认关
-- [ ] 打开开关之前：改报表（§4 第一行）、现场核对（§5.3）、测试商户真退一笔
+- [x] 报表里一笔退款只算一次（§2.7）
+- [ ] 打开开关之前：现场核对（§5.3）、测试商户真退一笔
 - [ ] §7 第 2–6 项待确认
 - [ ] 第 4–6 步

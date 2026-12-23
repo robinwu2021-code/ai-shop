@@ -156,7 +156,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     /** {@link #sumRecorded} 里属于储值充值的部分：是预收，不是营业额 */
     @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE" + SCOPE + OWNED
-            + " AND status='CONFIRMED' AND biz_type='SV_RECHARGE' AND received_at>=#{from} AND received_at<#{to}")
+            + " AND status=" + CONFIRMED + " AND biz_type='SV_RECHARGE' AND received_at>=#{from} AND received_at<#{to}")
     long sumRecharged(String tenant, String entity, String store, LocalDateTime from, LocalDateTime to);
 
     @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE" + SCOPE + OWNED
