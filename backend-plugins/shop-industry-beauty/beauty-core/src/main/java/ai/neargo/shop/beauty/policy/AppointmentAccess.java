@@ -52,12 +52,13 @@ public final class AppointmentAccess {
     public boolean canViewOrders(String entity, String store, String actor) {
         return allowed(current(actor), entity, store, BizPerms.ORDER_VIEW);
     }
+    /** 顾客用别人的单号与不存在的一样，不让人试出单号存不存在。 */
     public void root(BtyAppointment root, boolean write) {
         if (root == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         var user = SecurityUtils.requireUser();
         if ("CONSUMER".equals(user.realm().name())) {
             consumer(user.userNo());
-            if (!ownership.owns(root, user.userNo())) { denied(); }
+            if (!ownership.owns(root, user.userNo())) { throw BizException.of(ErrorCode.NOT_FOUND); }
         } else {
             merchant(root.getEntityNo(), root.getStoreNo(), user.userNo(), write);
         }

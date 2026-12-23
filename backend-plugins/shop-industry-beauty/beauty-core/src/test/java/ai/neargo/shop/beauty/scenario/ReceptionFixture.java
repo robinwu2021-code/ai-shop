@@ -16,6 +16,8 @@ import ai.neargo.shop.beauty.dto.ReceptionIdentityProof;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
@@ -57,6 +59,8 @@ import tools.jackson.databind.ObjectMapper;
 abstract class ReceptionFixture extends BeautyExecutionFixture {
     final ObjectMapper json = new ObjectMapper();
     boolean allowed = true;
+    /** 别的主体的会员号，会员域说不存在。 */
+    static final String FOREIGN_MEMBER = "M-FOREIGN";
     String proofUser = "USR1";
     volatile Instant clockAt;
     final Clock receptionClock = new Clock() {
@@ -99,6 +103,8 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
     }
     /** 平台认的本店在职人员。 */
     List<String> staff = List.of("P1", "P2");
+    /** 不对顾客公开的。 */
+    Set<String> hiddenStaff = Set.of();
     /** 查任职时抛它（平台暂时读不到）。 */
     RuntimeException personnelFailure;
     /** 本店两间共享房（容量 2），全天可约；有房间需求的服务用。 */
@@ -130,7 +136,9 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                     }
                     @Override public ResolvedCustomer resolveCounterReference(
                             EntitlementContext context, CounterReferenceQuery q) {
-                        outside(); return new ResolvedCustomer("USR1");
+                        outside();
+                        if (FOREIGN_MEMBER.equals(q.memberNo())) { throw BizException.of(ErrorCode.NOT_FOUND); }
+                        return new ResolvedCustomer("USR1");
                     }
                     @Override public ResolvedCustomer resolveClaimReference(
                             EntitlementContext context, ReferenceQuery q) {
@@ -158,7 +166,7 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                     outside();
                     if (personnelFailure != null) throw personnelFailure;
                     return staff.stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
-                            "A" + p, "S", p, "L", true, Instant.EPOCH, null, List.of("TECH"))).toList();
+                            "A" + p, "S", p, "L", !hiddenStaff.contains(p), Instant.EPOCH, null, List.of("TECH"))).toList();
                 }).withInitializer(application -> application.getBeanFactory().addBeanPostProcessor(
                         new BeanPostProcessor() {
                             // 业务步骤里注入失败（原来挂在操作日志上，日志退役后挂到同一步的业务写入上，TDD §2.6 第 12 项）
