@@ -8,9 +8,9 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.CreateMenuChannelBindingReq;
 import ai.neargo.shop.food.dto.MenuChannelBindingVO;
 import ai.neargo.shop.food.dto.UpdateMenuChannelBindingReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.MenuDrafts;
@@ -35,14 +35,14 @@ import tools.jackson.databind.ObjectMapper;
 public class MenuChannelBindingServiceImpl implements MenuChannelBindingService {
     private final MenuChannelBindingMapper bindings;
     private final MenuDrafts menus;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final Supplier<MenuChannelAuthorityPort> authority;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
     public MenuChannelBindingServiceImpl(MenuChannelBindingMapper bindings,StoreMenuPort menus,
-            ActionLogMapper actions,RequestIdempotencyPort idem,ObjectMapper json,
+            ConfigReceipts actions,RequestIdempotencyPort idem,ObjectMapper json,
             PlatformTransactionManager manager,Supplier<MenuChannelAuthorityPort> authority) {
         this.bindings=bindings; this.menus=new MenuDrafts(menus,json); this.actions=actions;
         this.idem=idem; this.json=json; this.authority=authority;
@@ -142,15 +142,15 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
     }
     private void record(String entity,String store,String actor,String key,String action,
             MenuChannelBindingVO before,MenuChannelBindingVO after) {
-        var log = new FnbActionLog();
+        var log = new FnbOperationReceipt();
         log.setEntityNo(entity);
         log.setStoreNo(store);
-        log.setActionNo(BizKey.next("FACT"));
+        log.setOperationNo(BizKey.next("FACT"));
         log.setObjectType("MENU_CHANNEL_BINDING"); log.setObjectNo(after.bindingNo());
         log.setAction(action); log.setOperatorNo(actor);
         log.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action,entity,store),key));
-        if(before!=null) log.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        log.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.insert(log);
+        if(before!=null) log.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        log.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.record(log);
     }
     private static MenuChannelBindingVO view(FnbMenuChannelBinding row) {
         return new MenuChannelBindingVO(row.getBindingNo(),row.getMenuNo(),row.getStoreNo(),row.getProvider(),

@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -9,7 +11,6 @@ import ai.neargo.shop.food.dto.CreateMenuChannelBindingReq;
 import org.mybatis.spring.SqlSessionTemplate;
 import java.util.List;
 import ai.neargo.shop.food.dto.UpdateMenuChannelBindingReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
 import ai.neargo.shop.food.service.impl.MenuChannelBindingServiceImpl;
 import ai.neargo.shop.food.spi.MenuChannelAuthorityPort;
@@ -54,7 +55,8 @@ class MenuChannelBindingServiceTest extends FoodWriteGuardFixture {
             };
             var service=new MenuChannelBindingServiceImpl(template.getMapper(MenuChannelBindingMapper.class),
                     ProductTables.menus(template,c.getBean(ObjectMapper.class)),
-                    FoodAuditFault.failAfterInsert(c.getBean(ActionLogMapper.class),fail::get,"after-binding-audit"),
+                    new ConfigReceipts(FoodAuditFault.failAfterInsert(c.getBean(OperationReceiptMapper.class),
+                            fail::get,"after-binding-audit"),c.getBean(PlatformTransactionManager.class)),
                     c.getBean(RequestIdempotencyPort.class),c.getBean(ObjectMapper.class),c.getBean(PlatformTransactionManager.class),() -> authority);
             test.accept(new State(f,service,allow,fail,outage));
         });

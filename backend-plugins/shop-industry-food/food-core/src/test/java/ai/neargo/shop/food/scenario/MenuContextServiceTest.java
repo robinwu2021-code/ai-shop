@@ -42,7 +42,7 @@ class MenuContextServiceTest {
             var stopped = s.disableMenu("E", "A", id, "actor", req, "stop");
             assertThat(stopped.menu().status()).isEqualTo("DISABLED");
             assertThat(m.fixture().sql().queryForObject(
-                    "SELECT reason FROM fnb_action_log WHERE action='DISABLE_MENU'", String.class))
+                    "SELECT reason FROM fnb_operation_receipt WHERE action='DISABLE_MENU'", String.class))
                     .isEqualTo("门店停售");
             assertThat(s.disableMenu("E", "A", id, "actor", req, "stop")).isEqualTo(stopped);
             MenuServiceTest.code(() -> s.updateMenu("E", "A", id, "actor",

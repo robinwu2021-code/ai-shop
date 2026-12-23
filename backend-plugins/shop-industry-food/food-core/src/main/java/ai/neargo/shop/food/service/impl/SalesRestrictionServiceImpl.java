@@ -11,9 +11,9 @@ import ai.neargo.shop.food.dto.SalesRestrictionReq;
 import ai.neargo.shop.food.dto.SalesRestrictionQuery;
 import ai.neargo.shop.food.dto.SalesRestrictionVO;
 import ai.neargo.shop.food.dto.SalesRestrictionEvaluationVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.MenuDefinitionPolicy;
@@ -44,7 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 public class SalesRestrictionServiceImpl implements SalesRestrictionService {
     private final SalesQuotaPort rows;
     private final StorePolicyMapper policies;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final Clock clock;
@@ -53,7 +53,7 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
-    public SalesRestrictionServiceImpl(SalesQuotaPort rows, StorePolicyMapper policies, ActionLogMapper actions,
+    public SalesRestrictionServiceImpl(SalesQuotaPort rows, StorePolicyMapper policies, ConfigReceipts actions,
             RequestIdempotencyPort idem, ObjectMapper json, PlatformTransactionManager manager,
             Clock clock, GoodsCatalogQueryPort goods, OutboxPublisher publisher) {
         this.rows = rows; this.policies = policies; this.actions = actions; this.idem = idem;
@@ -202,13 +202,13 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
     }
     private void record(String entity, String store, String actor, String key, String action,
             SalesRestrictionVO before, SalesRestrictionVO after) {
-        var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("SALES_RESTRICTION");
+        var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("SALES_RESTRICTION");
         audit.setObjectNo(after.restrictionNo()); audit.setAction(action); audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope("SALES_RESTRICTION", entity, store), key));
-        if (before != null) audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.insert(audit);
+        if (before != null) audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.record(audit);
         // 与写入同一事务：回滚了就没有这条，其他设备不会白刷
         publisher.publish(new FoodSalesRestrictionChanged(entity, store, after.restrictionNo(), after.skuNo(),
                 after.mode(), action, after.version()),

@@ -175,7 +175,7 @@ class FoodConfigPublicationPrimaryDatabaseTest {
                                         e -> assertThat(e.statusCode()).isEqualTo(404));
                         var sql = new JdbcTemplate(c.getBean(DataSource.class));
                         assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_config_revision", Integer.class)).isEqualTo(4);
-                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(8);
+                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(8);
                         for (String table : List.of("prd_goods", "ord_pay_group")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
                         }
