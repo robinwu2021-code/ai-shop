@@ -41,7 +41,6 @@ shop-core/src/main/java/ai/neargo/shop/platform/perm/RolePermResolver.java 1
 shop-core/src/main/java/ai/neargo/shop/platform/perm/impl/PermConfigServiceImpl.java 4
 shop-core/src/main/java/ai/neargo/shop/product/api/biz/BizGoodsAssistController.java 11
 shop-core/src/main/java/ai/neargo/shop/product/api/biz/BizGoodsShelfController.java 4
-shop-core/src/main/java/ai/neargo/shop/product/port/CardProductSalePortImpl.java 1
 shop-core/src/main/java/ai/neargo/shop/product/port/GoodsCatalogQueryPortImpl.java 5
 shop-core/src/main/java/ai/neargo/shop/product/port/GoodsQueryPortImpl.java 2
 shop-core/src/main/java/ai/neargo/shop/product/review/impl/ReviewServiceImpl.java 10
@@ -94,7 +93,7 @@ shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryChannelStockPr
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryOrderServiceImpl.java 1
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/InvoiceRequestServiceImpl.java 1
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/MerchantOrderServiceImpl.java 11
-shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OrderServiceImpl.java 89
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OrderServiceImpl.java 88
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreOrderServiceImpl.java 9
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreOrderSettlementServiceImpl.java 4
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreTerminalPaymentServiceImpl.java 1

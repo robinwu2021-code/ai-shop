@@ -28,7 +28,7 @@ import org.springframework.test.context.ActiveProfiles;
         "shop.promotion.activity.enabled=true","shop.promotion.presets.enabled=true",
         "shop.pay.entitlement.catalog.enabled=true","shop.pay.entitlement.issue.enabled=true",
         "shop.pay.entitlement.use.enabled=true","shop.pay.paid-card.enabled=true",
-        "shop.trade.paid-card-sale.enabled=true","shop.pay.stored-value.enabled=true",
+        "shop.pay.stored-value.enabled=true",
         "spring.datasource.url=jdbc:h2:mem:preset-acceptance;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"})
 @ActiveProfiles("test")
 class PresetCapabilityAcceptanceTest {

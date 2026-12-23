@@ -60,6 +60,22 @@ final class ReadOnlyBooking implements BeautyBooking {
     @Override public Outcome end(Scope scope, Source source, Target target, String frozenPlan, String itemNo) {
         throw write();
     }
+    @Override public Outcome handOver(Scope scope, Source source, Target target, String frozenPlan, String itemNo,
+            HandOver change) {
+        throw write();
+    }
+    @Override public Outcome reassignItem(Scope scope, Source source, Target target, String frozenPlan,
+            String nextPlan, String itemNo) {
+        throw write();
+    }
+    @Override public boolean canHandOver(Scope scope, String holdNo, String frozenPlan, String itemNo,
+            HandOver change) {
+        throw write();
+    }
+    @Override public boolean canReassignItem(Scope scope, String holdNo, String frozenPlan, String nextPlan,
+            String itemNo) {
+        throw write();
+    }
     @Override public Outcome finish(Scope scope, Source source, Target target) { throw write(); }
     @Override public Optional<Hold> hold(Scope scope, String holdNo) { throw write(); }
 

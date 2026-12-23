@@ -12,7 +12,10 @@ import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
+import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
+import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
+import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
@@ -161,6 +164,44 @@ public class BizWorkOrderController {
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
         return workflows.getObject().completeTask(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getTaskNo(), req.getBody(), idempotencyKey);
+    }
+
+    /** 现在能接手的技师（权限同换技师）。 */
+    @GetMapping("/service-task/assignee-candidate/list")
+    public List<AssigneeCandidateVO> listAssigneeCandidates(
+            @RequestParam @NotBlank @Size(max = 32) String workOrderNo,
+            @RequestParam @NotBlank @Size(max = 32) String taskNo,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return workflows.getObject().listAssigneeCandidates(BizContext.requireMerchantNo(),
+                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), workOrderNo, taskNo);
+    }
+
+    /**
+     * 换技师（本人任务，或能管预约的人）：body {@code {workOrderNo, taskNo, expectedTaskRevision, fromPersonnelNo,
+     * toPersonnelNo, reason}}。
+     */
+    @PostMapping("/service-task/assign")
+    public WorkOrderDetailVO assignTask(
+            @Valid @RequestBody WorkOrderTaskTarget<AssignServiceTaskReq> req,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return workflows.getObject().assignTask(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getTaskNo(), req.getBody(), idempotencyKey);
+    }
+
+    /** 提前结束（本人任务，或能管预约的人）：body {@code {workOrderNo, taskNo, expectedTaskRevision, doneQty, reason}}。 */
+    @PostMapping("/service-task/stop")
+    public WorkOrderDetailVO stopTask(
+            @Valid @RequestBody WorkOrderTaskTarget<StopServiceTaskReq> req,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return workflows.getObject().stopTask(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
                 SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getTaskNo(), req.getBody(), idempotencyKey);
     }
 

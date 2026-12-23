@@ -716,3 +716,27 @@ CREATE TABLE IF NOT EXISTS sv_hold_allocation (
 );
 -- 会员营销库 V12：储值付款金额（意图号唯一键旧结构里已有）
 ALTER TABLE ent_use_intent ADD COLUMN IF NOT EXISTS pay_amount bigint DEFAULT NULL;
+
+CREATE TABLE IF NOT EXISTS pmt_auto_coupon_rule (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  rule_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  trigger_type varchar(16) NOT NULL,
+  coupon_no varchar(32) NOT NULL,
+  idle_days int DEFAULT NULL,
+  total_limit int NOT NULL,
+  enabled tinyint NOT NULL DEFAULT 0,
+  scan_after_id bigint NOT NULL DEFAULT 0,
+  scanned_at datetime(3) DEFAULT NULL,
+  last_error varchar(64) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_auto_coupon_rule UNIQUE (tenant_no, rule_no),
+  CONSTRAINT uk_auto_coupon_type UNIQUE (tenant_no, entity_no, trigger_type)
+);

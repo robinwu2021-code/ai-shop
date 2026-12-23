@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 582 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 591 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -23,12 +23,12 @@
 |---|---|---|---|---|---|---|---|---|---|
 | `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 101 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
+| `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 43 | ✅ | — | — | — | — | — |
-| `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 42 | ✅ | — | — | — | — | — |
-| `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 31 | ✅ | — | — | — | — | — |
+| `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 19 | ✅ | — | — | — | — | — |
-| `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
+| `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 18 | ✅ | — | — | — | — | — |
 | `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
@@ -262,6 +262,65 @@
 | —（b-app 未接） | — | `/biz/inventory/food-stock-projections/{}` | — | — |
 | —（b-app 未接） | — | `/biz/inventory/safety-stock/update` | — | — |
 
+### `biz:campaign`　营销活动、开团、报价
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| 活动列表 | GET | `/biz/activities` | `mActivities` | activities、group-open |
+| 建 / 改活动（敞口在这一步算清） | POST | `/biz/activities` | `mSaveActivity` | activity-edit |
+| 活动详情 | GET | `/biz/activities/{activityNo}` | `mActivity` | activity-edit |
+| 启停 / 结束 | PUT | `/biz/activities/{activityNo}/status` | `mSetActivityStatus` | activity-edit |
+| 这些商品已经在哪些活动里 | POST | `/biz/activity-conflicts` | `mActivityConflicts` | activity-edit |
+| 发放记录（含跳过明细） | GET | `/biz/coupon-issues` | `mCouponIssues` | coupon、coupon-issues、reach-tasks |
+| 券列表 | GET | `/biz/coupons` | `mCoupons` | coupon-issues、coupons、reach-tasks |
+| 建券 / 改券（敞口在这一步算清） | POST | `/biz/coupons` | `mSaveCoupon` | coupon-edit |
+| 券详情 | GET | `/biz/coupons/{couponNo}` | `mCoupon` | coupon、coupon-edit、coupon-send |
+| 按人群定向发券 | POST | `/biz/coupons/{couponNo}/issue` | `mIssueCoupon` | coupon-send |
+| 暂停 / 恢复 / 结束 | PUT | `/biz/coupons/{couponNo}/status` | `mSetCouponStatus` | coupon |
+| 报价 | POST | `/biz/group-request/:requestNo/quote` | `mQuote` | quotes |
+| 可报价需求单 | GET | `/biz/group-request/pool` | `mRequestList` | quotes |
+| 团详情 | GET | `/biz/group/:groupNo` | `mGroup` | group |
+| 散团（参团已付款的单全额退款） | POST | `/biz/group/:groupNo/dissolve` | `mDissolveGroup` | group |
+| 开团可选的自提点 | GET | `/biz/group/pickups` | `mGroupPickups` | group-open |
+| 我的商家团 | GET | `/biz/groups` | `mGroupList` | groups |
+| 开团 | POST | `/biz/groups` | `mCreateGroup` | group-open |
+| 营销入口一屏的数字 | GET | `/biz/marketing/summary` | `mMarketingSummary` | marketing |
+| 按门店当地时间预约触达 | POST | `/biz/member-reach/schedule` | `mScheduleReach` | member-reach |
+| 群发（会打扰真实用户） | POST | `/biz/member-reach/send` | `mSendReach` | member-reach |
+| 到期前撤销预约 | POST | `/biz/member-reach/task/{taskNo}/cancel` | `mCancelReach` | reach-task |
+| 社区集单：按状态列期 | GET | `/biz/period` | `mPeriods` | periods |
+| 社区集单：一期详情（按商品 / 自提点汇总） | GET | `/biz/period/{periodNo}` | `mPeriod` | period |
+| 社区集单：提前截单 | POST | `/biz/period/{periodNo}/cutoff` | `mCutoffPeriod` | period |
+| 社区集单：未达起订量时取消本期或照常发货 | POST | `/biz/period/{periodNo}/decision` | `mDecidePeriod` | period |
+| 社区集单：按 SKU 汇总给进货单 | GET | `/biz/period/{periodNo}/purchase-lines` | `mPeriodPurchaseLines` | purchase-edit |
+| 平台活动（可报名 / 已报名 / 已结束） | GET | `/biz/platform-activity` | `mPlatformActivities` | platform-activities |
+| 平台活动详情（含我的报名） | GET | `/biz/platform-activity/:activityNo` | `mPlatformActivity` | platform-activity-apply |
+| 报名平台活动（审核前可改） | POST | `/biz/platform-activity/:activityNo/enrollment` | `mEnroll` | platform-activity-apply |
+| 撤回待审的报名 | POST | `/biz/platform-activity/:activityNo/withdraw` | `mWithdrawEnrollment` | platform-activity-apply |
+| —（b-app 未接） | — | `/biz/quote/{}/revise` | — | — |
+| —（b-app 未接） | — | `/biz/coupon/usage/list` | — | — |
+| —（b-app 未接） | — | `/biz/auto-coupon/list` | — | — |
+| —（b-app 未接） | — | `/biz/auto-coupon/update` | — | — |
+| —（b-app 未接） | — | `/biz/times-card/list` | — | — |
+| —（b-app 未接） | — | `/biz/times-card/get` | — | — |
+| —（b-app 未接） | — | `/biz/times-card/create` | — | — |
+| —（b-app 未接） | — | `/biz/times-card/update` | — | — |
+| —（b-app 未接） | — | `/biz/times-card/status/update` | — | — |
+| —（b-app 未接） | — | `/biz/activity-presets` | — | — |
+| —（b-app 未接） | — | `/biz/marketing-summary` | — | — |
+| —（b-app 未接） | — | `/biz/activities/{}/effect` | — | — |
+| —（b-app 未接） | — | `/biz/activities/{}/publish` | — | — |
+| —（b-app 未接） | — | `/biz/pricing-manual-adjustments` | — | — |
+| —（b-app 未接） | — | `/biz/pricing-manual-adjustments/{}` | — | — |
+| —（b-app 未接） | — | `/biz/pricing-manual-adjustments/{}{}` | — | — |
+| —（b-app 未接） | — | `/biz/unified-activity/list` | — | — |
+| —（b-app 未接） | — | `/biz/unified-activity/get` | — | — |
+| —（b-app 未接） | — | `/biz/unified-activity/update` | — | — |
+| —（b-app 未接） | — | `/biz/unified-activity/status/update` | — | — |
+| —（b-app 未接） | — | `/biz/unified-activity/publish` | — | — |
+
 ### `biz:goods`　建/改商品、上下架、规格模板、识图
 
 **可用角色**：老板
@@ -315,58 +374,6 @@
 | —（b-app 未接） | — | `/biz/chain/store-dispatch` | — | — |
 | —（b-app 未接） | — | `/biz/chain/store-dispatches/apply` | — | — |
 
-### `biz:campaign`　营销活动、开团、报价
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 活动列表 | GET | `/biz/activities` | `mActivities` | activities、group-open |
-| 建 / 改活动（敞口在这一步算清） | POST | `/biz/activities` | `mSaveActivity` | activity-edit |
-| 活动详情 | GET | `/biz/activities/{activityNo}` | `mActivity` | activity-edit |
-| 启停 / 结束 | PUT | `/biz/activities/{activityNo}/status` | `mSetActivityStatus` | activity-edit |
-| 这些商品已经在哪些活动里 | POST | `/biz/activity-conflicts` | `mActivityConflicts` | activity-edit |
-| 发放记录（含跳过明细） | GET | `/biz/coupon-issues` | `mCouponIssues` | coupon、coupon-issues、reach-tasks |
-| 券列表 | GET | `/biz/coupons` | `mCoupons` | coupon-issues、coupons、reach-tasks |
-| 建券 / 改券（敞口在这一步算清） | POST | `/biz/coupons` | `mSaveCoupon` | coupon-edit |
-| 券详情 | GET | `/biz/coupons/{couponNo}` | `mCoupon` | coupon、coupon-edit、coupon-send |
-| 按人群定向发券 | POST | `/biz/coupons/{couponNo}/issue` | `mIssueCoupon` | coupon-send |
-| 暂停 / 恢复 / 结束 | PUT | `/biz/coupons/{couponNo}/status` | `mSetCouponStatus` | coupon |
-| 报价 | POST | `/biz/group-request/:requestNo/quote` | `mQuote` | quotes |
-| 可报价需求单 | GET | `/biz/group-request/pool` | `mRequestList` | quotes |
-| 团详情 | GET | `/biz/group/:groupNo` | `mGroup` | group |
-| 散团（参团已付款的单全额退款） | POST | `/biz/group/:groupNo/dissolve` | `mDissolveGroup` | group |
-| 开团可选的自提点 | GET | `/biz/group/pickups` | `mGroupPickups` | group-open |
-| 我的商家团 | GET | `/biz/groups` | `mGroupList` | groups |
-| 开团 | POST | `/biz/groups` | `mCreateGroup` | group-open |
-| 营销入口一屏的数字 | GET | `/biz/marketing/summary` | `mMarketingSummary` | marketing |
-| 按门店当地时间预约触达 | POST | `/biz/member-reach/schedule` | `mScheduleReach` | member-reach |
-| 群发（会打扰真实用户） | POST | `/biz/member-reach/send` | `mSendReach` | member-reach |
-| 到期前撤销预约 | POST | `/biz/member-reach/task/{taskNo}/cancel` | `mCancelReach` | reach-task |
-| 社区集单：按状态列期 | GET | `/biz/period` | `mPeriods` | periods |
-| 社区集单：一期详情（按商品 / 自提点汇总） | GET | `/biz/period/{periodNo}` | `mPeriod` | period |
-| 社区集单：提前截单 | POST | `/biz/period/{periodNo}/cutoff` | `mCutoffPeriod` | period |
-| 社区集单：未达起订量时取消本期或照常发货 | POST | `/biz/period/{periodNo}/decision` | `mDecidePeriod` | period |
-| 社区集单：按 SKU 汇总给进货单 | GET | `/biz/period/{periodNo}/purchase-lines` | `mPeriodPurchaseLines` | purchase-edit |
-| 平台活动（可报名 / 已报名 / 已结束） | GET | `/biz/platform-activity` | `mPlatformActivities` | platform-activities |
-| 平台活动详情（含我的报名） | GET | `/biz/platform-activity/:activityNo` | `mPlatformActivity` | platform-activity-apply |
-| 报名平台活动（审核前可改） | POST | `/biz/platform-activity/:activityNo/enrollment` | `mEnroll` | platform-activity-apply |
-| 撤回待审的报名 | POST | `/biz/platform-activity/:activityNo/withdraw` | `mWithdrawEnrollment` | platform-activity-apply |
-| —（b-app 未接） | — | `/biz/quote/{}/revise` | — | — |
-| —（b-app 未接） | — | `/biz/coupon/usage/list` | — | — |
-| —（b-app 未接） | — | `/biz/activity-presets` | — | — |
-| —（b-app 未接） | — | `/biz/marketing-summary` | — | — |
-| —（b-app 未接） | — | `/biz/activities/{}/effect` | — | — |
-| —（b-app 未接） | — | `/biz/activities/{}/publish` | — | — |
-| —（b-app 未接） | — | `/biz/pricing-manual-adjustments` | — | — |
-| —（b-app 未接） | — | `/biz/pricing-manual-adjustments/{}` | — | — |
-| —（b-app 未接） | — | `/biz/pricing-manual-adjustments/{}{}` | — | — |
-| —（b-app 未接） | — | `/biz/unified-activity/list` | — | — |
-| —（b-app 未接） | — | `/biz/unified-activity/get` | — | — |
-| —（b-app 未接） | — | `/biz/unified-activity/update` | — | — |
-| —（b-app 未接） | — | `/biz/unified-activity/status/update` | — | — |
-| —（b-app 未接） | — | `/biz/unified-activity/publish` | — | — |
-
 ### `biz:customer`　顾客列表（含累计消费额）、经营数据
 
 **可用角色**：老板
@@ -408,6 +415,7 @@
 | —（b-app 未接） | — | `/biz/member/order/list` | — | — |
 | —（b-app 未接） | — | `/biz/member-tag/idle-rule/update` | — | — |
 | —（b-app 未接） | — | `/biz/member-grade/get` | — | — |
+| —（b-app 未接） | — | `/biz/member/birthday/update` | — | — |
 
 ### `biz:store`　门店经营面：装修、配送规则、店铺码、分享物料
 
@@ -490,6 +498,7 @@
 | 核销自提码 | POST | `/biz/pickup/verify` | `mVerify` | verify |
 | 批量核销 | POST | `/biz/pickup/verify/batch` | `mVerifyBatch` | verify |
 | 按取货码片段搜单 | GET | `/biz/pickup/verify/search` | `mVerifySearch` | verify |
+| —（b-app 未接） | — | `/biz/times-card/usage/cancel` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/bottle-custody` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/bottle-custody/{}/withdrawals` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/bottle-custody/{}` | — | — |
@@ -1036,6 +1045,8 @@
 | `/biz/auth/pos-pin/recovery/challenges/{}/verify` | `biz:order:view` | 老板、店长 |
 | `/biz/auth/pos-pin/recovery/methods` | `biz:order:view` | 老板、店长 |
 | `/biz/auth/pos-pin/verify` | `biz:order:view` | 老板、店长 |
+| `/biz/auto-coupon/list` | `biz:campaign` | 老板 |
+| `/biz/auto-coupon/update` | `biz:campaign` | 老板 |
 | `/biz/card-product-presets` | `biz:goods` | 老板 |
 | `/biz/cash-count/create` | `undefined` | 老板 |
 | `/biz/cash-entry/create` | `undefined` | 老板 |
@@ -1090,6 +1101,7 @@
 | `/biz/member-grade/stop` | `biz:store:admin` | 老板 |
 | `/biz/member-settings/update` | `biz:store:admin` | 老板 |
 | `/biz/member-tag/idle-rule/update` | `biz:customer` | 老板 |
+| `/biz/member/birthday/update` | `biz:customer` | 老板 |
 | `/biz/member/coupon/list` | `biz:order:create` | 老板、店员 |
 | `/biz/member/order/list` | `biz:customer` | 老板 |
 | `/biz/merchant/onboarding` | `biz:finance` | 老板 |
@@ -1280,6 +1292,12 @@
 | `/biz/stores/{}/channel-order-policies` | `biz:store:admin` | 老板 |
 | `/biz/stores/{}/pos/access` | `biz:receive` | 老板、理货员 |
 | `/biz/stores/{}/receivables/{}` | `undefined` | 老板 |
+| `/biz/times-card/create` | `biz:campaign` | 老板 |
+| `/biz/times-card/get` | `biz:campaign` | 老板 |
+| `/biz/times-card/list` | `biz:campaign` | 老板 |
+| `/biz/times-card/status/update` | `biz:campaign` | 老板 |
+| `/biz/times-card/update` | `biz:campaign` | 老板 |
+| `/biz/times-card/usage/cancel` | `biz:verify` | 老板 |
 | `/biz/unified-activity/get` | `biz:campaign` | 老板 |
 | `/biz/unified-activity/list` | `biz:campaign` | 老板 |
 | `/biz/unified-activity/publish` | `biz:campaign` | 老板 |

@@ -1,6 +1,7 @@
 package ai.neargo.shop.spi.member;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * promotion → member：<b>发给哪一群人</b>。
@@ -114,6 +115,26 @@ public interface MemberQueryPort {
      *                  只给可触达的话，商家会以为人群本来就只有 25 个人
      */
     record SegmentAudience(int matched, List<Audience> reachable) {
+    }
+
+    /**
+     * 自动发券到点了的正式会员，按会员表主键翻页。
+     *
+     * @return 有账号没账号的都给，调用方靠最后一行的主键往下翻
+     */
+    List<DueMember> due(DueQuery query);
+
+    /**
+     * @param birthdays     生日在这几个月日里（{@code MM-DD}）；空 = 不按生日筛
+     * @param lastOrderFrom 上次下单不早于（毫秒）；空 = 不限
+     * @param lastOrderTo   上次下单不晚于（毫秒）；空 = 不限
+     */
+    record DueQuery(String entityNo, Set<String> birthdays, Long lastOrderFrom, Long lastOrderTo, long afterId,
+                    int limit) {
+    }
+
+    /** @param userNo 没有注册时为空 */
+    record DueMember(long id, String userNo, String birthday, Long lastOrderAt) {
     }
 
     /** @param userNo 平台账号。线索会员没有账号，不会出现在这里 */

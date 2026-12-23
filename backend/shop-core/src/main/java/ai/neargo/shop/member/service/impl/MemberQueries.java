@@ -160,7 +160,7 @@ class MemberQueries {
                             merchantPort.find(m.getEntityNo())
                                     .map(x -> x.merchantName()).orElse(m.getEntityNo()),
                             m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentMinor()),
-                            nz(m.getReachOptOut()) == 1, nz(m.getJoinedAt())))
+                            nz(m.getReachOptOut()) == 1, nz(m.getJoinedAt()), m.getBirthday()))
                     .toList();
         });
     }
@@ -292,7 +292,7 @@ class MemberQueries {
                 tagService.tagsOf(entityNo, memberNo),
                 last == null ? null : new MemberVOs.LastReach(last.getTaskNo(),
                         last.getScene(), nz(last.getSentAt()), last.getOpenedAt(), last.getOrderedAt()),
-                m.getGradeCode(), m.getLevelRuleVersionNo()));
+                m.getGradeCode(), m.getLevelRuleVersionNo(), m.getBirthday()));
     }
 
     /**

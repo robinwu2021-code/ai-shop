@@ -26,7 +26,7 @@ class JobRunnerTest {
     }
 
     private JobRunner runnerWith(WorkerTestFixture.FakeBusiness biz) {
-        return new JobRunner(biz, f.runs, f.logs, f.props);
+        return new JobRunner(biz, f.runs, f.logs, f.props, WorkerTestFixture.ZONE);
     }
 
     @Test

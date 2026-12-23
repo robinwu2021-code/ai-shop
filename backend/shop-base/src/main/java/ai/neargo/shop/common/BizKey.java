@@ -123,6 +123,8 @@ public final class BizKey {
     public static final String PROMO_ENROLLMENT = "PE";
     /** 平台补贴明细（{@code pmt_platform_subsidy}），也是送支付服务的幂等键 */
     public static final String PROMO_SUBSIDY = "PSB";
+    /** 自动发券规则（{@code pmt_auto_coupon_rule}） */
+    public static final String PROMO_AUTO_COUPON = "PAC";
     /** 触达记录：谁在什么时候被发过什么 */
     public static final String REACH = "RC";
     /** 内容位（首页楼层/轮播/频道）。与预约时段 APS 分开：那是时间段，这是版位 */
@@ -133,8 +135,6 @@ public final class BizKey {
     public static final String ENTITLEMENT_INTENT = "EI";
     public static final String ENTITLEMENT_AUTHORIZATION = "EA";
     public static final String ENTITLEMENT_DECISION = "ED";
-    /** One immutable entitlement unit issued by a paid card order. */
-    public static final String CARD_SALE_SNAPSHOT = "CSS";
     public static final String ADDRESS = "AD";
     public static final String TICKET = "TK";
     public static final String MESSAGE = "MSG";

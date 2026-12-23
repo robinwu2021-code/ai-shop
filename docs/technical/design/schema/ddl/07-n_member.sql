@@ -41,6 +41,7 @@ CREATE TABLE `mbr_member` (
   `last_consume_at` datetime(3) DEFAULT NULL COMMENT '最近一次储值或卡券实际核销时间',
   `reach_opt_out` tinyint DEFAULT NULL COMMENT '买家是否关掉了这家店的消息；商家看得到状态，看不到原因',
   `remark` varchar(255) DEFAULT NULL COMMENT '商家备注，如「三单元张阿姨」',
+  `birthday` char(5) DEFAULT NULL COMMENT '生日，只有月日 MM-DD，本人自愿填；空 = 没填',
   `shared_profile` json NULL COMMENT '品牌范围下允许各门店共享的会员资料',
   `joined_at` bigint DEFAULT NULL COMMENT '入会时间（毫秒）',
   `claimed_at` bigint DEFAULT NULL COMMENT '线索被本人认领的时间（毫秒）',
@@ -52,6 +53,7 @@ CREATE TABLE `mbr_member` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
+  KEY `ix_member_birthday` (`entity_no`, `birthday`),
   KEY `idx_mbr_member_last` (`entity_no`, `last_order_at`),
   KEY `idx_mbr_member_level` (`entity_no`, `level`),
   KEY `idx_mbr_member_store` (`entity_no`, `first_store_no`),
@@ -484,6 +486,31 @@ CREATE TABLE `pmt_enrollment` (
   UNIQUE KEY `uk_enrollment_once` (`tenant_no`, `activity_no`, `entity_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='活动报名：商家报名平台活动';
 
+CREATE TABLE `pmt_auto_coupon_rule` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `rule_no` varchar(32) NOT NULL COMMENT '规则号，也是发放记录的来源单号',
+  `entity_no` varchar(32) NOT NULL COMMENT '商家主体号',
+  `trigger_type` varchar(16) NOT NULL COMMENT '规则种类：BIRTHDAY 生日 / IDLE 沉睡唤醒 / REPURCHASE 复购',
+  `coupon_no` varchar(32) NOT NULL COMMENT '发哪张券（ent_template.template_no）',
+  `idle_days` int DEFAULT NULL COMMENT '上次下单后满几天；生日规则为空',
+  `total_limit` int NOT NULL COMMENT '一共最多发几张',
+  `enabled` tinyint NOT NULL DEFAULT 0 COMMENT '是否开启：0 关 / 1 开',
+  `scan_after_id` bigint NOT NULL DEFAULT 0 COMMENT '进度：会员表主键扫到哪了，0 = 从头',
+  `scanned_at` datetime(3) DEFAULT NULL COMMENT '上次处理的时间，UTC；久没处理的先处理',
+  `last_error` varchar(64) DEFAULT NULL COMMENT '最近一次发不出去的原因码，发成后清空',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_auto_coupon_rule` (`tenant_no`, `rule_no`),
+  UNIQUE KEY `uk_auto_coupon_type` (`tenant_no`, `entity_no`, `trigger_type`),
+  KEY `ix_auto_coupon_due` (`enabled`, `trigger_type`, `scanned_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='自动发券规则：生日、沉睡唤醒、复购';
+
 CREATE TABLE `pmt_platform_subsidy` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
@@ -659,6 +686,7 @@ CREATE TABLE `ent_template` (
   `store_no` varchar(32) DEFAULT NULL COMMENT '储值卡：所属门店方案；空 = 主体通用',
   `issuer_no` varchar(64) DEFAULT NULL COMMENT '发行方号（sv_issuer）：储值卡、连锁券',
   `activity_no` varchar(32) DEFAULT NULL COMMENT '储值卡：由储值活动档位产生时的活动号',
+  `sale_sku_no` varchar(32) DEFAULT NULL COMMENT '次卡：卖它的规格号，付清后按它发卡；其余类别为空',
   `management_no` varchar(32) DEFAULT NULL COMMENT '连锁券：商户集团号（mch_group）',
   `brand_no` varchar(32) DEFAULT NULL COMMENT '品牌券：品牌号',
   `cost_rule_version_no` varchar(32) DEFAULT NULL COMMENT '品牌券：采用的成本分摊规则版本号',
@@ -702,6 +730,7 @@ CREATE TABLE `ent_template` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_ent_templates` (`tenant_no`, `entity_no`, `kind`, `status`, `id`),
+  KEY `ix_template_sale_sku` (`tenant_no`, `sale_sku_no`),
   KEY `uk_template` (`tenant_no`, `template_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='卡券模板：券、次卡、储值卡，每行一版，带面额、门槛、有效期；发出的券按当时那一版执行';
 
@@ -789,6 +818,7 @@ CREATE TABLE `ent_grant` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_grant_recovery` (`tenant_no`, `status`, `updated_at`),
+  KEY `ix_grant_source` (`tenant_no`, `source_type`, `source_no`),
   KEY `uk_grant` (`tenant_no`, `grant_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发放记录：发给了谁、因为什么';
 
@@ -846,7 +876,7 @@ CREATE TABLE `ent_ledger` (
   `entry_no` varchar(32) DEFAULT NULL COMMENT '流水号（原储值凭证号并入此列）',
   `instance_no` varchar(32) DEFAULT NULL COMMENT '卡券实例号（储值为批次实例）',
   `asset_seq` bigint DEFAULT NULL COMMENT '该卡券上的有序记账序号',
-  `biz_type` varchar(24) DEFAULT NULL COMMENT '业务类型：GRANT 发放 / RECHARGE 充值入账 / HOLD 预占 / USE 核销 / CONSUME 储值消费 / RELEASE 释放 / REVERSE 回补 / EXPIRE 过期 / FREEZE 冻结',
+  `biz_type` varchar(24) DEFAULT NULL COMMENT '业务类型：GRANT 发放 / RECHARGE 充值入账 / HOLD 预占 / USE 核销 / CONSUME 储值消费 / RELEASE 释放 / REVERSE 回补 / REVOKE 收回 / EXPIRE 过期 / FREEZE 冻结',
   `biz_no` varchar(32) DEFAULT NULL COMMENT '来源业务单号：发放号、使用意图号、回补号',
   `units_delta` int DEFAULT NULL COMMENT '次数变化',
   `reserved_delta` int DEFAULT NULL COMMENT '冻结次数变化',

@@ -75,6 +75,7 @@ class MpEndpointAuthTest {
 
     private static final Set<String> REQUIRES_LOGIN = Set.of(
             "POST /mp/member-code",
+            "POST /mp/my-membership/birthday/update",
             "POST /mp/orders/{orderNo}/entitlement-authorizations",
             "GET /mp/entitlement-service-orders",
             "GET /mp/entitlement-service-orders/{serviceOrderNo}",
@@ -575,6 +576,7 @@ class MpEndpointAuthTest {
             java.util.Map.entry("POST /mp/order/points-quote", "{\"items\":[{\"goodsNo\":\"G0001\",\"skuNo\":\"SK0001\",\"qty\":1}],\"fulfillment\":\"STORE_PICKUP\",\"pickupNo\":\"PP0001\",\"usePoints\":20}"),
             java.util.Map.entry("POST /mp/stored-value/payment/confirm", "{\"paymentNo\":\"P1\",\"amountMinor\":1}"),
             java.util.Map.entry("POST /mp/stored-value/payment/reject", "{\"paymentNo\":\"P1\"}"),
+            java.util.Map.entry("POST /mp/my-membership/birthday/update", "{\"entityNo\":\"M1\"}"),
             java.util.Map.entry("POST /mp/push-token", "{\"platform\":\"ANDROID\",\"clientId\":\"PROBE\"}"),
             java.util.Map.entry("POST /mp/invoice-carrier", "{\"carrierType\":\"3J0002\",\"carrierId\":\"/ABC+123\"}"),
             java.util.Map.entry("PUT /mp/sales-invoice/choice", "{\"orderNo\":\"PROBE-ORDER\",\"kind\":\"CONSUMER\"}"),

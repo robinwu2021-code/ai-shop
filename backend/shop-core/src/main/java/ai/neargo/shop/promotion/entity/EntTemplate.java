@@ -19,6 +19,12 @@ public class EntTemplate extends BaseEntity {
     public static final String DISABLED = "DISABLED";
     public static final String ORDER_COUPON = "ORDER_COUPON";
     public static final String STORE_EXCHANGE = "STORE_EXCHANGE";
+    /** 次卡：当商品卖，付清后发给买家 */
+    public static final String PAID_CARD = "PAID_CARD";
+    /** 次卡的权益：服务次数 */
+    public static final String SERVICE_UNITS = "SERVICE_UNITS";
+    /** 次卡的发放方式：付费购买 */
+    public static final String PAID_ORDER = "PAID_ORDER";
     /** 储值卡：储值活动的一个充值档位 */
     public static final String STORED_VALUE = "STORED_VALUE";
 
@@ -35,6 +41,8 @@ public class EntTemplate extends BaseEntity {
     private String entityNo;
     /** 储值卡：由哪场储值活动产生 */
     private String activityNo;
+    /** 次卡：卖它的规格 */
+    private String saleSkuNo;
     private String title;
     private String funder;
     private String currency;

@@ -179,22 +179,33 @@ class MemberProfiles {
         return m;
     }
 
+    private MbrMember ofUser(String userNo, String entityNo) {
+        return personPort.findByUser(userNo).flatMap(person -> find(entityNo, person.personNo()))
+                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+    }
+
+    void setBirthdayByUser(String userNo, String entityNo, String birthday) {
+        setBirthday(entityNo, ofUser(userNo, entityNo).getMemberNo(), birthday);
+    }
+
+    void setBirthday(String entityNo, String memberNo, String birthday) {
+        // 显式 set：清空是写 null
+        int rows = memberMapper.update(null, MemberRows.updateOfEntity(entityNo)
+                .eq(MbrMember::getMemberNo, memberNo)
+                .set(MbrMember::getBirthday, birthday == null || birthday.isBlank() ? null : birthday)
+                .set(MbrMember::getUpdatedAt, LocalDateTime.now()));
+        if (rows == 0) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+    }
+
     /** 他自己关或开这家店的消息，按账号反查，不收端上传来的会员号 */
     void setReachOptOutByUser(String userNo, String entityNo, boolean optOut) {
         /*
          * 会员号可猜，收下就等于「谁都能替别人退订」——
          * 而退订这件事一旦能被别人代劳，它就不再是承诺。
          */
-        String personNo = personPort.findByUser(userNo)
-                .map(PersonPort.PersonView::personNo).orElse(null);
-        if (personNo == null) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
-        MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
-                .eq(MbrMember::getPersonNo, personNo).last("limit 1"));
-        if (m == null) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
+        MbrMember m = ofUser(userNo, entityNo);
         memberMapper.update(null, MemberRows.updateOfEntity(entityNo)
                 .eq(MbrMember::getId, m.getId())
                 .set(MbrMember::getReachOptOut, optOut ? 1 : 0));

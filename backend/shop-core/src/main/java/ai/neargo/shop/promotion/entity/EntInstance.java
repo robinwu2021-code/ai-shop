@@ -42,6 +42,11 @@ public class EntInstance extends BaseEntity {
     private String ruleSnapshot;
     private Long assetSeq;
 
+    /** 一次都没用过 */
+    public boolean unused() {
+        return remainingUnits.equals(totalUnits);
+    }
+
     public boolean usableAt(LocalDateTime now) {
         return ACTIVE.equals(status) && remainingUnits > reservedUnits
                 && !now.isBefore(effectiveFrom) && now.isBefore(effectiveUntil);

@@ -39,6 +39,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -165,10 +166,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     @Override
     public void reward(String userNo, String couponNo, int count, String activityNo, String requestKey) {
         if (count > 0) {
-            // 发放号由键算出，重复发放在下面按发放号认出来
-            String grantNo = BizKey.PROMO_GRANT
-                    + digest(activityNo, userNo, requestKey).substring(BizKey.PROMO_GRANT.length());
-            direct(couponNo, userNo, count, grantNo, EntGrant.ACTIVITY, activityNo, null, null, (t, now) -> { });
+            direct(couponNo, userNo, count, rewardGrantNo(activityNo, userNo, requestKey), EntGrant.ACTIVITY,
+                    activityNo, null, null, (t, now) -> { });
         }
     }
 
@@ -205,6 +204,78 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                         });
                     });
         });
+    }
+
+    // ---- 卖出去的次卡 ----
+
+    @Override
+    public void syncSold(SoldCards sold) {
+        DataScopeContext.executeWithoutScope(() -> {
+            EntTemplate t = templates.cardSoldBy(TENANT, sold.entityNo(), sold.skuNo(), sold.orderedAt());
+            if (t == null) {
+                return null;    // 没绑次卡的规格：只卖货，不发卡
+            }
+            return documentNumbers.transaction(Map.of(DocumentType.MARKETING_USER_COUPON, Math.max(1, sold.owed())),
+                    () -> {
+                        lockOwner(sold.entityNo());
+                        return memberTx.execute(tx -> {
+                            syncLocked(sold, t);
+                            return null;
+                        });
+                    });
+        });
+    }
+
+    private void syncLocked(SoldCards sold, EntTemplate t) {
+        PmtActivityBudget quota = lock(t.getTemplateNo());
+        String grantNo = soldGrantNo(sold.orderNo(), sold.lineNo());
+        if (!grants.exists(Wrappers.<EntGrant>lambdaQuery().eq(EntGrant::getTenantNo, TENANT)
+                .eq(EntGrant::getGrantNo, grantNo))) {
+            if (sold.owed() > 0) {
+                spend(quota, sold.owed(), 0L);
+                EntGrant grant = grant(grantNo, EntGrant.ORDER, sold.orderNo(), null, t, sold.userNo(), null, now());
+                grant.setGrantType(EntGrant.PAID_CARD);
+                grant.setStoreNo(sold.storeNo());
+                grant.setQuantity(sold.owed());
+                give(grant, t, snapshot(t), usersOf(t.getTemplateNo(), List.of(sold.userNo())).get(sold.userNo()),
+                        sold.paidAt());
+            }
+            return;
+        }
+        // 先收没用过的
+        List<EntInstance> live = instances.lockGranted(TENANT, grantNo).stream()
+                .filter(i -> !EntInstance.REVOKED.equals(i.getStatus()))
+                .sorted(Comparator.comparing(EntInstance::unused).reversed()).toList();
+        int surplus = Math.max(0, live.size() - sold.owed());
+        live.stream().limit(surplus).forEach(i -> revoke(i, sold.orderNo()));
+        if (surplus > 0) {
+            changed(quotas.addUsed(quota.getId(), -surplus, 0L));
+        }
+    }
+
+    @Override
+    public String rewardGrantNo(String activityNo, String userNo, String requestKey) {
+        return BizKey.PROMO_GRANT + digest(activityNo, userNo, requestKey).substring(BizKey.PROMO_GRANT.length());
+    }
+
+    /** 发放号由订单行算出，同一行只发得出一次 */
+    static String soldGrantNo(String orderNo, String lineNo) {
+        return BizKey.PROMO_GRANT + ActivityCommandDeduplicator.hash(orderNo + "|" + lineNo)
+                .substring(0, 32 - BizKey.PROMO_GRANT.length());
+    }
+
+    private void revoke(EntInstance i, String orderNo) {
+        if (!i.unused()) {
+            log.warn("[次卡] 收回了用过的卡 card={} order={} 剩余 {}/{}", i.getInstanceNo(), orderNo,
+                    i.getRemainingUnits(), i.getTotalUnits());
+        }
+        int left = i.getRemainingUnits();
+        i.setRemainingUnits(0);
+        i.setAssetSeq(i.getAssetSeq() + 1);
+        changed(instances.update(Wrappers.<EntInstance>lambdaUpdate().eq(EntInstance::getId, i.getId())
+                .set(EntInstance::getStatus, EntInstance.REVOKED).set(EntInstance::getRemainingUnits, 0)
+                .set(EntInstance::getAssetSeq, i.getAssetSeq())));
+        changed(ledger.insert(entry(i, EntLedger.REVOKE, i.getGrantNo(), -left, now())));
     }
 
     /** 平台券没有商家主体可锁 */
@@ -441,7 +512,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     private String instance(EntGrant grant, EntTemplate t, String rule, int unit, LocalDateTime now) {
         EntInstance i = new EntInstance();
         i.setTenantNo(TENANT);
-        i.setInstanceNo(EntTemplate.STORE_EXCHANGE.equals(t.getKind())
+        i.setInstanceNo(PmtCoupon.REDEEM_STORE_CODE.equals(t.getRedeemMode())
                 ? EntInstance.STORE_CODE_PREFIX + storeCode() : BizKey.next(BizKey.PROMO_USER_COUPON));
         i.setTemplateVersionNo(t.getVersionNo());
         i.setGrantNo(grant.getGrantNo());
@@ -463,20 +534,25 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         changed(documentNumbers.bind(DocumentType.MARKETING_USER_COUPON, SYSTEM, "ent_instance", i,
                 i.getInstanceNo(), instances::insert, EntInstance::setDocumentNo));
 
+        changed(ledger.insert(entry(i, EntLedger.GRANT, grant.getGrantNo(), i.getTotalUnits(), now)));
+        return i.getInstanceNo();
+    }
+
+    /** {@code i} 的次数、序号已经是记完之后的 */
+    private static EntLedger entry(EntInstance i, String bizType, String bizNo, int units, LocalDateTime now) {
         EntLedger entry = new EntLedger();
         entry.setTenantNo(TENANT);
         entry.setEntryNo(BizKey.next(BizKey.PROMO_LEDGER));
         entry.setInstanceNo(i.getInstanceNo());
-        entry.setAssetSeq(1L);
-        entry.setBizType(EntLedger.GRANT);
-        entry.setBizNo(grant.getGrantNo());
-        entry.setUnitsDelta(i.getTotalUnits());
+        entry.setAssetSeq(i.getAssetSeq());
+        entry.setBizType(bizType);
+        entry.setBizNo(bizNo);
+        entry.setUnitsDelta(units);
         entry.setReservedDelta(0);
-        entry.setAfterUnits(i.getTotalUnits());
-        entry.setAfterReserved(0);
+        entry.setAfterUnits(i.getRemainingUnits());
+        entry.setAfterReserved(i.getReservedUnits());
         entry.setOccurredAt(now);
-        changed(ledger.insert(entry));
-        return i.getInstanceNo();
+        return entry;
     }
 
     /** @param entityNo 给了就要求这张券是它的 */

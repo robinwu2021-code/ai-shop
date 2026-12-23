@@ -26,10 +26,13 @@ import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentQuery;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
+import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
+import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
+import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
@@ -40,12 +43,14 @@ import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.TradeExceptionService;
+import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
@@ -71,6 +76,7 @@ class BeautyNoIdPathTest {
     private final ServiceOperationRecoveryService recoveries = mock(ServiceOperationRecoveryService.class);
     private final ServiceSubmissionService submissions = mock(ServiceSubmissionService.class);
     private final WorkOrderItemService items = mock(WorkOrderItemService.class);
+    private final ServiceTaskWorkflowService workflows = mock(ServiceTaskWorkflowService.class);
     private final StoreResourceService resources = mock(StoreResourceService.class);
     private final TradeExceptionService tradeExceptions = mock(TradeExceptionService.class);
     private final ScheduleExceptionService scheduleExceptions = mock(ScheduleExceptionService.class);
@@ -88,6 +94,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("submissions", submissions);
         beans.registerSingleton("directory", directory);
         beans.registerSingleton("items", items);
+        beans.registerSingleton("workflows", workflows);
         beans.registerSingleton("resources", resources);
         beans.registerSingleton("tradeExceptions", tradeExceptions);
         beans.registerSingleton("scheduleExceptions", scheduleExceptions);
@@ -95,6 +102,8 @@ class BeautyNoIdPathTest {
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
                 beans.getBeanProvider(WorkOrderItemService.class));
+        ReflectionTestUtils.invokeMethod(workOrderController, "setWorkflows",
+                beans.getBeanProvider(ServiceTaskWorkflowService.class));
         mvc = MockMvcBuilders.standaloneSetup(
                         new BizAppointmentController(beans.getBeanProvider(AppointmentService.class), stores),
                         workOrderController,
@@ -186,6 +195,35 @@ class BeautyNoIdPathTest {
                 "{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"reason\":\"r\"}"))
             perform(json("/biz/x/beauty/work-order/cancel", body)).andExpect(jsonPath("$.code").value(10400));
         verifyNoMoreInteractions(items);
+    }
+
+    /** 换技师、提前结束（TDD-美业换人接手与提前结束）。权限在服务层判：本人任务或能管预约。 */
+    @Test void service_tasks_are_reassigned_and_stopped_through_flat_bodies() throws Exception {
+        when(workflows.listAssigneeCandidates("E", "S", "U", "W1", "T1"))
+                .thenReturn(List.of(new AssigneeCandidateVO("P2", "小美")));
+        perform(get("/biz/x/beauty/service-task/assignee-candidate/list").param("workOrderNo", "W1")
+                .param("taskNo", "T1")).andExpect(jsonPath("$[0].personnelNo").value("P2"))
+                .andExpect(jsonPath("$[0].displayName").value("小美"));
+        String assign = "/biz/x/beauty/service-task/assign", stop = "/biz/x/beauty/service-task/stop";
+        String task = "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"expectedTaskRevision\":3,";
+        String assignBody = task + "\"fromPersonnelNo\":\"P1\",\"toPersonnelNo\":\"P2\",\"reason\":\"臨時有事\"}";
+        String stopBody = task + "\"doneQty\":%s,\"reason\":\"%s\"}";
+        perform(json(assign, assignBody)).andExpect(status().isOk());
+        verify(workflows).assignTask("E", "S", "U", "W1", "T1", new AssignServiceTaskReq(3, "P1", "P2", "臨時有事"),
+                "K1");
+        perform(json(stop, stopBody.formatted("0.25", "先走"))).andExpect(status().isOk());
+        verify(workflows).stopTask("E", "S", "U", "W1", "T1", new StopServiceTaskReq(3, new BigDecimal("0.25"), "先走"),
+                "K1");
+        // 负数、三位小数、没写原因；没说换成谁
+        for (String bad : List.of(stopBody.formatted("-0.5", "r"), stopBody.formatted("0.255", "r"),
+                stopBody.formatted("0.5", " "), task + "\"reason\":\"r\"}"))
+            perform(json(stop, bad)).andExpect(jsonPath("$.code").value(10400));
+        perform(json(assign, task + "\"fromPersonnelNo\":\"P1\",\"reason\":\"r\"}"))
+                .andExpect(jsonPath("$.code").value(10400));
+        for (var foreign : List.of(json(assign, assignBody), json(stop, stopBody.formatted("0.25", "先走"))))
+            perform(foreign.header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
+        verify(workflows).listAssigneeCandidates("E", "S", "U", "W1", "T1");
+        verifyNoMoreInteractions(workflows);
     }
 
     /** 房间、班表、技能的维护（同上）。 */

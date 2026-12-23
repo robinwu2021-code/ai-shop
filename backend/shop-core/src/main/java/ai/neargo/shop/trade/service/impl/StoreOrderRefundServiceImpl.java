@@ -7,6 +7,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
+import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -29,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,6 +79,13 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private final Clock clock;
     @Autowired
     private StoredValueReturnPort storedValue;
+    private TimesCardSalePort timesCards;
+
+    /** 手工构造的测试里没有它，退款其余行为不变 */
+    @Autowired(required = false)
+    public void setTimesCards(TimesCardSalePort timesCards) {
+        this.timesCards = timesCards;
+    }
 
     public StoreOrderRefundServiceImpl(SubOrderMapper subOrders, OfflinePaymentMapper payments,
             StoreOrderRefundMapper plans, OrderItemMapper items, RefundLedgerMapper ledger,
@@ -213,6 +222,11 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             return false;
         }
         if (!PAID_STATES.contains(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        // 用过的次卡不自动折算；商家自己填金额的放行，那就是人工处理
+        if (timesCards != null && (amountMinor == null || !lines.isEmpty())) {
+            timesCards.requireRefundable(storeOrderNo, lines.stream()
+                    .collect(Collectors.toMap(l -> String.valueOf(l.orderItemId()), LineQty::qty, Integer::sum)));
+        }
         var sources = sources(sub);
         if (claimed) {
             var refund = lineRefund(sub, lines);

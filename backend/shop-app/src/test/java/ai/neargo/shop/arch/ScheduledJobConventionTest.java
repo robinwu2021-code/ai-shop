@@ -243,6 +243,32 @@ class ScheduledJobConventionTest {
         assertThat(enablers.get(0)).doesNotContain("没有 worker 门");
     }
 
+    /**
+     * 会员营销的任务只由任务系统触发（2026-12-22 用户定）。留着自带定时，worker profile 一开就会排两遍。
+     */
+    @Test
+    @DisplayName("★★★ 会员营销的任务只留任务体，不得再带 @Scheduled / @SchedulerLock")
+    void memberMarketingJobsHaveNoOwnSchedule() throws IOException {
+        List<Path> files = new ArrayList<>();
+        for (String dir : List.of("shop-core/src/main/java/ai/neargo/shop/promotion/job",
+                "shop-core/src/main/java/ai/neargo/shop/member/job",
+                "shop-core/src/main/java/ai/neargo/shop/storedvalue/job")) {
+            try (var found = Files.list(BACKEND.resolve(dir))) {
+                List<Path> jobs = found.filter(p -> p.toString().endsWith("Job.java")).toList();
+                assertThat(jobs).as("%s 下一个任务都没扫到", dir).isNotEmpty();
+                files.addAll(jobs);
+            }
+        }
+        List<String> selfScheduled = new ArrayList<>();
+        for (Path file : files) {
+            String code = stripComments(Files.readString(file, StandardCharsets.UTF_8));
+            if (code.contains("@Scheduled") || code.contains("@SchedulerLock")) {
+                selfScheduled.add(file.getFileName().toString());
+            }
+        }
+        assertThat(selfScheduled).as("排期写在任务声明里，锁由 LockedJobs 统一加").isEmpty();
+    }
+
     @Test
     @DisplayName("★★ 遗留的 @Scheduled 触发器要挂 shop.job.enabled —— 但这道闸已经比从前弱")
     void legacyScheduledTriggersAreGated() throws IOException {

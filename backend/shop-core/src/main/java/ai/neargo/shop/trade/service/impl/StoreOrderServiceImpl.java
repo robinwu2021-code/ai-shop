@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
@@ -125,6 +126,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @Autowired private PosActivitySaleMapper posFacts;
     /** 按柜台报价建的单用的券（TDD-零售柜台服务端算价 §2.5）：建单占用，取消退回 */
     @Autowired private CouponPort posCoupons;
+    /** 次卡能不能卖；手工构造的测试里没有 */
+    @Autowired(required = false) private TimesCardSalePort timesCards;
     /** 柜台报价：建单同一事务标成已用；取消时查这一单用没用券 */
     @Autowired private PriceQuoteMapper counterQuotes;
     /** SKU 行建单锁、付清扣（{@link StoreOrderSettlementServiceImpl}）、取消放；lockNo = 子单号（TDD-统一订单与开票资料 P3 增量 · AC13） */
@@ -493,6 +496,12 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             }
             goodsMinor = Math.addExact(goodsMinor, item.getAmount());
             lines.add(item);
+        }
+        var cardSkus = lines.stream().filter(l -> TimesCardSalePort.GOODS_TYPE.equals(l.getCategoryType()))
+                .map(OrdItem::getSkuNo).distinct().toList();
+        if (timesCards != null && !cardSkus.isEmpty()) {
+            timesCards.requireSellable(scope.entityNo(), cardSkus,
+                    cmd.memberNo() != null || cmd.source().buyerUserNo() != null);
         }
         long discountMinor = 0;
         for (var adjustment : cmd.adjustments()) discountMinor = Math.subtractExact(discountMinor, adjustment.amountMinor());

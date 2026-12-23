@@ -113,8 +113,8 @@ P2 **没改**的写死 Asia/Shanghai，分两类：
 
 **仍待处理**：
 - `shop-report` 汇总按日分桶的口径（本次只改了读取侧的「今天」）；
-- `JobRegistry` 的 cron 按 JVM 时区算下次触发；`YtoTraceProvider` 按 JVM 时区解读圆通时间（外部协议，应固定 +8）；
-- P4：inventory-domain、job-core、餐饮插件。
+- ~~`JobRegistry` 的 cron 按 JVM 时区算下次触发~~：2026-12-23 已改，与 `JobRunner` 一起按 `shop.business-zone` 算；`YtoTraceProvider` 按 JVM 时区解读圆通时间（外部协议，应固定 +8）；
+- P4：inventory-domain、餐饮插件。
 
 ## §5 对账三 · 实现 → 需求
 

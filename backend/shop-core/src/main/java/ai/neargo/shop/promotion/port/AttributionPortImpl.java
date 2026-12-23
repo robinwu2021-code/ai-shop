@@ -1,9 +1,16 @@
 package ai.neargo.shop.promotion.port;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.promotion.dto.AttributionVO;
+import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.MktAttribution;
 import ai.neargo.shop.promotion.entity.MktAttributionLog;
+import ai.neargo.shop.promotion.entity.PmtActivity;
+import ai.neargo.shop.promotion.entity.PmtInvite;
 import ai.neargo.shop.promotion.mapper.AttributionMappers.AttributionLogMapper;
+import ai.neargo.shop.promotion.mapper.EntUsageMapper;
+import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
+import ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper;
 import ai.neargo.shop.promotion.service.AttributionService;
 import ai.neargo.shop.promotion.service.FissionInviteService;
 import ai.neargo.shop.spi.marketing.AttributionPort;
@@ -28,14 +35,21 @@ public class AttributionPortImpl implements AttributionPort {
     private final AttributionService attributionService;
     private final FissionInviteService fissionInviteService;
     private final AttributionLogMapper logMapper;
+    private final InviteMapper invites;
+    private final ActivityMapper activities;
+    private final EntUsageMapper usages;
 
     public AttributionPortImpl(
             AttributionService attributionService,
             FissionInviteService fissionInviteService,
-            AttributionLogMapper logMapper) {
+            AttributionLogMapper logMapper,
+            InviteMapper invites, ActivityMapper activities, EntUsageMapper usages) {
         this.attributionService = attributionService;
         this.fissionInviteService = fissionInviteService;
         this.logMapper = logMapper;
+        this.invites = invites;
+        this.activities = activities;
+        this.usages = usages;
     }
 
     /**
@@ -69,6 +83,35 @@ public class AttributionPortImpl implements AttributionPort {
         // 对 B 店而言这是平台带来的客户，不能让 B 店蹭 A 店的零佣金档
         var current = attributionService.current(userNo, merchantNo);
         return current == null ? PLATFORM : current.trafficSource();
+    }
+
+    @Override
+    public Acquisition acquiredBy(String userNo, String entityNo, String storeOrderNo) {
+        // 顾客的会话按 SELF 过滤，这几张表按主体登记
+        return DataScopeContext.executeWithoutScope(() -> {
+            PmtInvite invite = invites.selectOne(Wrappers.<PmtInvite>lambdaQuery()
+                    .eq(PmtInvite::getInviteeUserNo, userNo).ne(PmtInvite::getStatus, PmtInvite.INVALID)
+                    .eq(PmtInvite::getRewardOn, PmtInvite.REWARD_ON_FIRST_PAID)
+                    .and(first -> first.isNull(PmtInvite::getFirstPaidOrderNo)
+                            .or().eq(PmtInvite::getFirstPaidOrderNo, storeOrderNo))
+                    .orderByDesc(PmtInvite::getId).last("LIMIT 1"));
+            if (invite != null) {
+                PmtActivity activity = activities.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+                        .eq(PmtActivity::getActivityNo, invite.getActivityNo()).last("LIMIT 1"));
+                return new Acquisition(invite.getInviterUserNo(), Acquisition.CUSTOMER, invite.getActivityNo(),
+                        activity == null ? null : activity.getName());
+            }
+            AttributionVO attribution = attributionService.current(userNo, entityNo);
+            String inviter = attribution != null && MktAttribution.INVITER.equals(attribution.source())
+                    ? attribution.inviterNo() : null;
+            // 他在这家店还没有别的单，查到的就是这一单用的活动
+            EntUsage used = usages.selectOne(Wrappers.<EntUsage>lambdaQuery()
+                    .eq(EntUsage::getUserNo, userNo).eq(EntUsage::getEntityNo, entityNo)
+                    .eq(EntUsage::getPromoType, EntUsage.ACTIVITY).eq(EntUsage::getUsageType, EntUsage.USE)
+                    .ne(EntUsage::getStatus, EntUsage.REVERTED).orderByDesc(EntUsage::getId).last("LIMIT 1"));
+            return new Acquisition(inviter, null, used == null ? null : used.getActivityNo(),
+                    used == null ? null : used.getTitle());
+        });
     }
 
     @Override

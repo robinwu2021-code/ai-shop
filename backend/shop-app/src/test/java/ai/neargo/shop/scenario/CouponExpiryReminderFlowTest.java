@@ -193,16 +193,26 @@ class CouponExpiryReminderFlowTest {
     }
 
     @Test
-    @DisplayName("已用、已撤的券，次卡，都不提醒")
+    @DisplayName("已用、已撤的不提醒；次卡和券一样提醒")
     void onlyUsableCouponsAreReminded() {
         String used = holding(member().userNo(), 3);
         String revoked = holding(member().userNo(), 3);
-        String card = holding(member().userNo(), 3);
         db.update("UPDATE ent_instance SET status='EXHAUSTED',remaining_units=0 WHERE instance_no=?", used);
         db.update("UPDATE ent_instance SET status='REVOKED' WHERE instance_no=?", revoked);
-        db.update("UPDATE ent_instance SET kind='PAID_CARD' WHERE instance_no=?", card);
-
         reminders.remind(now);
         assertThat(tasks()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("次卡快到期同样提醒，重复跑只发一次；用完的不提醒")
+    void timesCardsAreRemindedToo() {
+        String card = holding(member().userNo(), 3);
+        String finished = holding(member().userNo(), 3);
+        db.update("UPDATE ent_instance SET kind='PAID_CARD' WHERE instance_no IN (?,?)", card, finished);
+        db.update("UPDATE ent_instance SET status='EXHAUSTED',remaining_units=0 WHERE instance_no=?", finished);
+
+        reminders.remind(now);
+        reminders.remind(now);
+        assertThat(tasks()).hasSize(1);
     }
 }

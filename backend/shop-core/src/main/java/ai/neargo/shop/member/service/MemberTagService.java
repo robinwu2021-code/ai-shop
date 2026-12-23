@@ -56,6 +56,9 @@ public interface MemberTagService {
                                                          String tagNo, boolean add, boolean confirm,
                                                          String operatorNo);
 
+    /** 活动带来的新会员：打上「来自某活动」。标签满了、商家停用或并掉了同名标签都只跳过，不影响入会 */
+    void tagFromActivity(String entityNo, String memberNo, String activityName);
+
     /** 某个会员身上的标签（详情页用） */
     List<TagVO> tagsOf(String entityNo, String memberNo);
 }
