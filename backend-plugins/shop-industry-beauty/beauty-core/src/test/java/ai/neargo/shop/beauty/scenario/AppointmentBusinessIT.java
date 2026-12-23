@@ -9,6 +9,8 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.config.BeautyAppointmentConfiguration;
 import ai.neargo.shop.beauty.config.BeautyCatalogConfiguration;
 import ai.neargo.shop.beauty.config.BeautyWriteGuardConfiguration;
+import ai.neargo.shop.beauty.dto.PreviewAppointmentChangeReq;
+import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
 import ai.neargo.shop.beauty.dto.MyAppointmentVO;
@@ -404,6 +406,82 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             assertThat(sql.queryForObject("SELECT actor_no FROM bty_appointment_revision WHERE change_no=?",
                     String.class, created.operationNo())).isEqualTo("M1");
         });
+    }
+
+    /** 顾客在自己这端指定的人写在每一项上；没指定、由系统排的留空。 */
+    @Test
+    void consumerChoiceOfTechnicianIsKeptOnEveryItem() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            var chosen = service.previewMyAppointment("USR1", preview(2));
+            var root = service.createMyAppointment("USR1", new CreateMyAppointmentReq(chosen.previewNo(), List.of(),
+                    null), "CHOSEN");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly("P1", "P1");
+
+            var any = service.previewMyAppointment("USR1", preview(1, start.plusHours(3), null));
+            var open = service.createMyAppointment("USR1", new CreateMyAppointmentReq(any.previewNo(), List.of(),
+                    null), "ANY");
+            assertThat(requestedPersonnel(open.appointmentNo())).containsOnlyNulls().hasSize(1);
+        });
+    }
+
+    /** 顾客自己改约是重新说一遍要什么：换了人算新的，不再指定就留空。 */
+    @Test
+    void consumerChangeReplacesTheChoiceOfTechnician() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            var root = create(service, start, "BASE");
+            var second = consumerChange(service, root.appointmentNo(), root.revision(), "P2", "TO-P2");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly("P2");
+            consumerChange(service, root.appointmentNo(), second.revision(), null, "TO-ANY");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsOnlyNulls().hasSize(1);
+        });
+    }
+
+    /** 店里改约、换技师只是安排：顾客原来指定的人不变，店里添的项目没有指定。 */
+    @Test
+    void storeChangeKeepsTheCustomersChoice() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            var root = create(service, start, "BASE");
+            login(LoginUser.merchant("M1", "first"));
+            var preview = service.previewAppointmentChange("E", "S", "M1", root.appointmentNo(),
+                    new PreviewAppointmentChangeReq(root.revision(), List.of(new AppointmentItemReq("SKU", 2)), start,
+                            List.of(new AppointmentAssignmentReq(0, "REQ", null, "P2"))));
+            assertThat(preview.preview().assignments().getFirst().personnelNo()).isEqualTo("P2");
+            service.changeAppointment("E", "S", "M1", root.appointmentNo(),
+                    new ChangeAppointmentReq(preview.previewNo(), root.revision(), "swap", null), "SWAP");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly("P1", null);
+        });
+    }
+
+    /** 店里建的预约只说由谁做，分不出是不是顾客指定的：留空，不当成指定。 */
+    @Test
+    void storeBookingDoesNotClaimTheCustomerChose() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
+                    List.of(new AppointmentItemReq("SKU", 1)),
+                    List.of(new AppointmentAssignmentReq(0, "REQ", null, "P2")), start));
+            var root = service.createAppointment("E", "S", "M1",
+                    new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), "STORE");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsOnlyNulls().hasSize(1);
+        });
+    }
+
+    private MyAppointmentVO consumerChange(AppointmentService service, String appointment, long revision,
+            String personnel, String key) {
+        var preview = service.previewMyAppointmentChange("USR1", appointment, new PreviewMyAppointmentChangeReq(
+                revision, start, List.of(new AppointmentItemReq("SKU", 1)), personnel));
+        return service.changeMyAppointment("USR1", appointment,
+                new ChangeAppointmentReq(preview.previewNo(), revision, "change", null), key);
+    }
+
+    /** 当前生效的各项上顾客指定的人，按服务先后。 */
+    private List<String> requestedPersonnel(String appointment) {
+        return sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item WHERE appointment_no=? "
+                + "AND status='CONFIRMED' ORDER BY sequence_no", String.class, appointment);
     }
 
     private MyAppointmentVO create(AppointmentService service, OffsetDateTime at, String key) {

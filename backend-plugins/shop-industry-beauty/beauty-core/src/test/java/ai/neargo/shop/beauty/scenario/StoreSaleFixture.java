@@ -298,7 +298,8 @@ abstract class StoreSaleFixture extends SourceFixture {
         return book(context, 1, CreateMyAppointmentReq.AT_STORE, key, at, personnelNo);
     }
 
-    private MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
+    /** {@code personnelNo} 是顾客指定的技师；空＝不指定，由系统排。 */
+    MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
             java.time.OffsetDateTime at, String personnelNo) {
         login(LoginUser.consumer("USR1", "customer"));
         var service = context.getBean(AppointmentService.class);

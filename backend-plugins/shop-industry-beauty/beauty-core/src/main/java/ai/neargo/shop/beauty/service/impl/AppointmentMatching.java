@@ -343,7 +343,8 @@ public final class AppointmentMatching {
         String plan = ResourcePlanContract.encode(demands, qualifications);
         return new Matched(scope, policyVersion, startAt.withOffsetSameInstant(ZoneOffset.UTC),
                 lastServiceEnd.atOffset(ZoneOffset.UTC), plan,
-                new Snapshot(items, assignments, price, cancelRule), pool.size() < 50);
+                new Snapshot(items, assignments, price, cancelRule, publicOnly ? requestedPerson : null),
+                pool.size() < 50);
     }
     /** No IO here: undo every allocation on backtrack and distinguish exhausted work from proven infeasibility. */
     private Choice[] allocate(List<Slot> slots, boolean truncated) {
@@ -448,8 +449,12 @@ public final class AppointmentMatching {
     private void bad() { throw BizException.of(ErrorCode.BAD_REQUEST); }
     /** A bounded search cannot claim that unexamined candidates do not exist. */
     public static final class IncompleteSearch extends RuntimeException { }
+    /**
+     * 一版安排。{@code requestedPersonnelNo} 是顾客在自己这端指定的技师，没指定、由系统排的为空；店里试算时填的人只是安排，
+     * 不记在这里。
+     */
     public record Snapshot(List<AppointmentPlanItemVO> items, List<AppointmentAssignmentVO> assignments,
-            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule) { }
+            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo) { }
     public record Matched(Scope scope, String policyVersionNo, OffsetDateTime startAt, OffsetDateTime endAt,
             String plan, Snapshot snapshot, boolean complete) { }
 }
