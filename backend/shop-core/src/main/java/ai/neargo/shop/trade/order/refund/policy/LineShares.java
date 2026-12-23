@@ -40,9 +40,7 @@ public final class LineShares {
             rem[i] = split[1].longValueExact();
             given += out[i];
         }
-        Integer[] order = new Integer[weights.length];
-        Arrays.setAll(order, i -> i);
-        Arrays.sort(order, (x, y) -> rem[x] != rem[y] ? Long.compare(rem[y], rem[x]) : Integer.compare(x, y));
+        Integer[] order = byRemainder(rem);
         for (int k = 0; given < total; k++) {
             int i = order[k % order.length];
             if (weights[i] > 0) {
@@ -51,6 +49,50 @@ public final class LineShares {
             }
         }
         return out;
+    }
+
+    /**
+     * 按各行金额摊一笔不超过合计的钱，每行落在步长上（台币整元；{@code step} 为 1 时与 {@link #allocate(long, long[])} 相同）。
+     *
+     * <p>余数按小数部分从大到小、一样大的给前面的行，每行补一个步长。任何一行都不超过它自己的金额。
+     * 金额本身就带零头的（标价 NT$30.50），整步长摊不下的那一点按同一顺序补到还有余地的行上，合计仍一分不差。
+     */
+    public static long[] allocate(long total, long[] amounts, long step) {
+        if (step == 1) return allocate(total, amounts);
+        long[] out = new long[amounts.length];
+        long sum = Arrays.stream(amounts).filter(a -> a > 0).reduce(0L, Math::addExact);
+        if (total <= 0 || sum <= 0) return out;
+        if (total > sum) throw new IllegalArgumentException("Total exceeds line amounts");
+        long[] rem = new long[amounts.length];
+        long left = total;
+        var denominator = BigInteger.valueOf(sum).multiply(BigInteger.valueOf(step));
+        for (int i = 0; i < amounts.length; i++) {
+            var split = BigInteger.valueOf(total).multiply(BigInteger.valueOf(Math.max(0, amounts[i])))
+                    .divideAndRemainder(denominator);
+            out[i] = split[0].longValueExact() * step;
+            rem[i] = split[1].longValueExact();
+            left -= out[i];
+        }
+        Integer[] order = byRemainder(rem);
+        for (int i : order) {
+            if (left < step) break;
+            if (out[i] + step > amounts[i]) continue;
+            out[i] += step;
+            left -= step;
+        }
+        for (int i : order) {
+            long more = Math.min(left, Math.max(0, amounts[i]) - out[i]);
+            out[i] += more;
+            left -= more;
+        }
+        return out;
+    }
+
+    private static Integer[] byRemainder(long[] rem) {
+        Integer[] order = new Integer[rem.length];
+        Arrays.setAll(order, i -> i);
+        Arrays.sort(order, (x, y) -> rem[x] != rem[y] ? Long.compare(rem[y], rem[x]) : Integer.compare(x, y));
+        return order;
     }
 
     /** 子单商品实付（实付 − 运费），不小于 0 */

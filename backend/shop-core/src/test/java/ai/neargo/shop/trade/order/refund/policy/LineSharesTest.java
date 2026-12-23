@@ -6,9 +6,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Random;
 import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** 行实付分摊（TDD-订单状态机 AC19 / AC20）。 */
 class LineSharesTest {
@@ -25,6 +27,47 @@ class LineSharesTest {
         long[] s = LineShares.allocate(10000L, new long[]{1, 1, 1});
         assertThat(LongStream.of(s).sum()).isEqualTo(10000L);
         assertThat(s).containsExactly(3334L, 3333L, 3333L);
+    }
+
+    @Test
+    @DisplayName("★★★ 台币按整元摊：余数给小数部分大的行，一样大给前面的行；Σ 恰等于总额")
+    void wholeDollarShares() {
+        assertThat(LineShares.allocate(20000L, new long[]{9900, 9900, 9900}, 100)).containsExactly(6700L, 6700L, 6600L);
+        // 1000 按 7500 : 3300 : 3400 分是 528、232、239：剩两元，先给小数部分最大的
+        assertThat(LineShares.allocate(1000L, new long[]{7500, 3300, 3400}, 100)).containsExactly(500L, 200L, 300L);
+        assertThat(LineShares.allocate(200L, new long[]{100, 100, 100}, 100)).containsExactly(100L, 100L, 0L);
+        assertThat(LineShares.allocate(500L, new long[]{0, 1000, 0}, 100)).containsExactly(0L, 500L, 0L);
+    }
+
+    @Test
+    @DisplayName("★★ 行金额本身带零头：不超过这一行的金额，整元摊不下的零头补在还有余地的行上")
+    void sharesNeverExceedAnOddLine() {
+        assertThat(LineShares.allocate(100L, new long[]{50, 50}, 100)).containsExactly(50L, 50L);
+        assertThat(LineShares.allocate(10100L, new long[]{5050, 5050}, 100)).containsExactly(5050L, 5050L);
+        assertThat(LineShares.allocate(4600L, new long[]{4222, 555}, 100)).containsExactly(4100L, 500L);
+        assertThatThrownBy(() -> LineShares.allocate(200L, new long[]{100, 50}, 100))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("★★ 随机一千组：合计不差、不超过行金额、整元进整元出；有角分的币种与原来的摊法相同")
+    void anyCartAddsUp() {
+        var random = new Random(20261223);
+        for (int n = 0; n < 1000; n++) {
+            boolean whole = n % 2 == 0;
+            long[] amounts = random.longs(1 + random.nextInt(6), 0, 100_000)
+                    .map(a -> whole ? a / 100 * 100 : a).toArray();
+            long sum = LongStream.of(amounts).sum();
+            long total = sum == 0 ? 0 : random.nextLong(sum + 1);
+            if (whole) total = total / 100 * 100;
+            long[] shares = LineShares.allocate(total, amounts, 100);
+            assertThat(LongStream.of(shares).sum()).isEqualTo(total);
+            for (int i = 0; i < shares.length; i++) {
+                assertThat(shares[i]).isBetween(0L, amounts[i]);
+                if (whole) assertThat(shares[i] % 100).isZero();
+            }
+            assertThat(LineShares.allocate(total, amounts, 1)).isEqualTo(LineShares.allocate(total, amounts));
+        }
     }
 
     @Test

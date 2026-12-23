@@ -5,6 +5,7 @@ import static ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.now;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -66,12 +67,12 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
 
     public CounterQuoteServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, PosActivityPort activities,
             PosSaleMemberPort members, CouponPort coupons, StoreOrderService orders, PosHoldService holds,
-            ObjectMapper json,
+            ObjectMapper json, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Value("${shop.retail.counter.quote-ttl-seconds:300}") long ttlSeconds) {
         this.quotes = quotes;
         this.goods = goods;
-        this.pricing = new StoreOrderBenefitPricing(activities, coupons);
+        this.pricing = new StoreOrderBenefitPricing(activities, coupons, cashSteps);
         this.members = members;
         this.orders = orders;
         this.holds = holds;
@@ -116,7 +117,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                     : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
             var priced = pricing.price(scope, userNo, cmd.currency(), new BenefitCart(cart),
                     new StoreOrderBenefitPricing.Choice(cmd.activityMode(), cmd.activityNos(), cmd.couponNo()),
-                    (base, discounts) -> manual(scope, cmd.manual(), base, discounts));
+                    (base, step) -> manual(scope, cmd.manual(), base, step));
             long[] payable = priced.payable();
             var lines = new ArrayList<LineView>(n);
             for (int i = 0; i < n; i++) {
@@ -150,16 +151,17 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                 cmd.hold().token(), cmd.currency());
     }
 
-    /** 整单人工优惠：在活动与券之后的金额上算；按比例时实付四舍五入到最小货币单位 */
-    private static long manual(Scope scope, ManualCmd manual, long base, List<DiscountView> discounts) {
-        if (manual == null) return 0;
+    /**
+     * 整单人工优惠：在活动与券之后的金额上算。按比例时算的是减额，零头不减（台币再取到整元）；
+     * 有角分的币种仍是应付四舍五入到分。
+     */
+    private static List<DiscountView> manual(Scope scope, ManualCmd manual, long base, long step) {
+        if (manual == null) return List.of();
         if (!scope.mayReprice()) throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
-        long off = MANUAL_PERCENT.equals(manual.kind())
-                ? base - (Math.multiplyExact(base, (long) manual.payableRateBp()) + 5_000) / 10_000
-                : manual.amountMinor();
-        if (off > base) throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
-        if (off > 0) discounts.add(new DiscountView(DISCOUNT_MANUAL, null, manual.reason(), off));
-        return off;
+        long off = !MANUAL_PERCENT.equals(manual.kind()) ? manual.amountMinor()
+                : step == 1 ? base - (Math.multiplyExact(base, (long) manual.payableRateBp()) + 5_000) / 10_000
+                : Math.multiplyExact(base, 10_000L - manual.payableRateBp()) / 10_000;
+        return List.of(new DiscountView(DISCOUNT_MANUAL, null, manual.reason(), off));
     }
 
     // ------------------------------------------------------------------ 看报价

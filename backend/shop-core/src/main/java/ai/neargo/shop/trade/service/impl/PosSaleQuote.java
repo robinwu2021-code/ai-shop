@@ -29,9 +29,11 @@ final class PosSaleQuote {
 
     /**
      * @param quoted 按哪张报价建的；旧建单为空
+     * @param step   摊到行的步长，与订单行实付的摊法相同
      */
     static void record(PosActivitySaleMapper facts, OrdSubOrder order, String memberNo, int schemaVersion,
-                       List<OrdItem> lines, List<Share> shares, long[] activityTotals, long couponMinor, Quoted quoted) {
+                       List<OrdItem> lines, List<Share> shares, long[] activityTotals, long couponMinor, Quoted quoted,
+                       long step) {
         String tenant = order.getTenantNo();
         String subNo = order.getStoreOrderNo();
         // 对外单号（订单改造 K3：单店零售单就是门店订单号）
@@ -48,7 +50,7 @@ final class PosSaleQuote {
         for (int i = 0; i < afterActivity.length; i++) {
             afterActivity[i] = lines.get(i).getAmount() - activityTotals[i] - lines.get(i).getPaidShareMinor();
         }
-        long[] coupons = LineShares.allocate(couponMinor, afterActivity);
+        long[] coupons = LineShares.allocate(couponMinor, afterActivity, step);
         int couponStep = shares.stream().mapToInt(Share::step).max().orElse(-1) + 1;
         String[] quoteLineNos = new String[lines.size()];
         for (int i = 0; i < lines.size(); i++) {

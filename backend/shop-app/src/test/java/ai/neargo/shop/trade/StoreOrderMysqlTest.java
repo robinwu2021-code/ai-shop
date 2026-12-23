@@ -5052,12 +5052,21 @@ class StoreOrderMysqlTest {
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
 
         @Bean
+        ai.neargo.shop.common.CashSteps cashSteps() {
+            var markets = mock(MarketPort.class);
+            when(markets.all()).thenReturn(List.of(
+                    new MarketPort.MarketBrief("TW", "台灣", "TWD", 2, "Asia/Taipei", 1, true)));
+            return new ai.neargo.shop.common.CashSteps(markets);
+        }
+
+        @Bean
         ai.neargo.shop.trade.service.CounterQuoteService counterQuotes(
                 ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper quotes, GoodsQueryPort goods,
                 PosActivityPort activities, PosSaleMemberPort members, FakeCoupons coupons, StoreOrderService orders,
-                PosHoldService holds, tools.jackson.databind.ObjectMapper json, PlatformTransactionManager tx) {
+                PosHoldService holds, tools.jackson.databind.ObjectMapper json, ai.neargo.shop.common.CashSteps cashSteps,
+                PlatformTransactionManager tx) {
             return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, activities, members,
-                    coupons, orders, holds, json, tx, 300);
+                    coupons, orders, holds, json, cashSteps, tx, 300);
         }
 
         @Bean

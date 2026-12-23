@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
@@ -63,10 +64,11 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
 
     public IndustryBenefitOrderServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, PosActivityPort activities,
             PosSaleMemberPort members, CouponPort coupons, StoreOrderService orders, StoreOwnershipWritePort ownership,
-            ObjectMapper json, @Value("${shop.retail.counter.quote-ttl-seconds:300}") long ttlSeconds) {
+            ObjectMapper json, CashSteps cashSteps,
+            @Value("${shop.retail.counter.quote-ttl-seconds:300}") long ttlSeconds) {
         this.quotes = quotes;
         this.goods = goods;
-        this.pricing = new StoreOrderBenefitPricing(activities, coupons);
+        this.pricing = new StoreOrderBenefitPricing(activities, coupons, cashSteps);
         this.members = members;
         this.orders = orders;
         this.ownership = ownership;
@@ -143,7 +145,7 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
         String userNo = order.memberNo() == null ? order.source().buyerUserNo()
                 : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), order.memberNo());
         var priced = pricing.price(scope, userNo, order.currency(), new BenefitCart(cart), choice(benefit),
-                (base, discounts) -> manual(order.adjustments(), base, discounts));
+                (base, step) -> manual(order.adjustments()));
         var lines = new ArrayList<LineView>();
         for (int i = 0; i < cart.size(); i++) {
             var line = order.lines().get(i);
@@ -171,15 +173,9 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
     }
 
     /** 行业自己的整单优惠（餐饮批次优惠、退菜差额）：排在活动和券之后，超过剩余金额就拒绝，不替它截断 */
-    private static long manual(List<AdjustmentCmd> adjustments, long base, List<DiscountView> discounts) {
-        long total = 0;
-        for (var adjustment : adjustments) {
-            long off = Math.negateExact(adjustment.amountMinor());
-            total = Math.addExact(total, off);
-            discounts.add(new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, adjustment.name(), off));
-        }
-        if (total > base) throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
-        return total;
+    private static List<DiscountView> manual(List<AdjustmentCmd> adjustments) {
+        return adjustments.stream().map(a -> new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, a.name(),
+                Math.negateExact(a.amountMinor()))).toList();
     }
 
     private static <T> T unscoped(Supplier<T> action) {

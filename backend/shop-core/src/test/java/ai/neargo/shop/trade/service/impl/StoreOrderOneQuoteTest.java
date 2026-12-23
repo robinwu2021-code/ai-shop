@@ -10,6 +10,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.CashStepsFixture;
+import ai.neargo.shop.common.CashStepPolicy;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
@@ -34,6 +37,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.PosHoldMapper;
+import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
@@ -58,6 +62,7 @@ import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.Source;
+import ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.time.Instant;
@@ -71,10 +76,13 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -88,27 +96,47 @@ class StoreOrderOneQuoteTest {
     private static final Scope MANAGER = new Scope("E1", "S1", "U1", true, false);
     private static final String HOLD = "H1", TOKEN = "0123456789abcdef";
 
-    /** 每种单一张，后面是改动前（v2@4a874fabbd）取出来的数：商品额|优惠|应收;每行 金额:实付:活动优惠 */
+    /**
+     * 每种单一张，两组数都是 商品额|优惠|应收;每行 金额:实付:活动优惠。前一组是有角分的币种，改动前（v2@4a874fabbd，
+     * 进位统一之前在 v2@56f860fa89 上又取了一遍）取出来的；后一组是台币，照 §3.1 手算。
+     */
     enum Sale {
-        PLAIN("14200|0|14200;7500:7500:0,3300:3300:0,3400:3400:0"),
-        ORDER_ACTIVITY("14200|1333|12867;7500:6796:704,3300:2990:310,3400:3081:319"),
-        ITEM_AND_ORDER_ACTIVITY("14200|2083|12117;7500:6750:750,3300:2643:657,3400:2724:676"),
-        COUPON("14200|700|13500;7500:7130:0,3300:3137:0,3400:3233:0"),
-        MANUAL("14200|710|13490;7500:7125:0,3300:3135:0,3400:3230:0"),
-        MEMBER("14200|0|14200;7500:7500:0,3300:3300:0,3400:3400:0"),
-        REPRICED_AND_CUSTOM("4777|101|4676;4222:4133:0,555:543:0"),
-        EVERYTHING("14200|3354|10846;7500:6042:750,3300:2366:657,3400:2438:676"),
-        HOLD_CLAIMED("9200|1333|7867;7500:6413:1087,1700:1454:246"),
-        FOOD("10300|2366|7934;7000:5392:906,3300:2542:427"),
-        BEAUTY("9100|700|8400;2500:2308:0,6600:6092:0");
+        PLAIN("14200|0|14200;7500:7500:0,3300:3300:0,3400:3400:0",
+                "14200|0|14200;7500:7500:0,3300:3300:0,3400:3400:0"),
+        ORDER_ACTIVITY("14200|1333|12867;7500:6796:704,3300:2990:310,3400:3081:319",
+                "14200|1300|12900;7500:6800:700,3300:3000:300,3400:3100:300"),
+        ITEM_AND_ORDER_ACTIVITY("14200|2083|12117;7500:6750:750,3300:2643:657,3400:2724:676",
+                "14200|2000|12200;7500:6800:700,3300:2700:600,3400:2700:700"),
+        COUPON("14200|700|13500;7500:7130:0,3300:3137:0,3400:3233:0",
+                "14200|700|13500;7500:7100:0,3300:3200:0,3400:3200:0"),
+        MANUAL("14200|710|13490;7500:7125:0,3300:3135:0,3400:3230:0",
+                "14200|700|13500;7500:7100:0,3300:3200:0,3400:3200:0"),
+        MEMBER("14200|0|14200;7500:7500:0,3300:3300:0,3400:3400:0",
+                "14200|0|14200;7500:7500:0,3300:3300:0,3400:3400:0"),
+        REPRICED_AND_CUSTOM("4777|101|4676;4222:4133:0,555:543:0",
+                "4777|177|4600;4222:4100:0,555:500:0"),
+        EVERYTHING("14200|3354|10846;7500:6042:750,3300:2366:657,3400:2438:676",
+                "14200|3200|11000;7500:6100:700,3300:2500:600,3400:2400:700"),
+        HOLD_CLAIMED("9200|1333|7867;7500:6413:1087,1700:1454:246",
+                "9200|1300|7900;7500:6400:1100,1700:1500:200"),
+        FOOD("10300|2366|7934;7000:5392:906,3300:2542:427",
+                "10300|2300|8000;7000:5400:900,3300:2600:400"),
+        BEAUTY("9100|700|8400;2500:2308:0,6600:6092:0",
+                "9100|700|8400;2500:2300:0,6600:6100:0");
 
         final String before;
+        final String taiwan;
 
-        Sale(String before) {
+        Sale(String before, String taiwan) {
             this.before = before;
+            this.taiwan = taiwan;
         }
     }
 
+    private static final CashSteps STEPS = CashStepsFixture.taiwan();
+
+    /** 有角分的币种；台币的用例自己换 */
+    private String currency = "CNY";
     private final QuotedSaleTables db = new QuotedSaleTables();
     private final Activities activities = new Activities();
     private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
@@ -133,11 +161,11 @@ class StoreOrderOneQuoteTest {
         orders.setEvents(mock(EventPublisher.class));
         Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "posActivities",
                 activities, "posFacts", db.facts, "posCoupons", coupons, "counterQuotes", db.quotes,
-                "terminalPayments", none()).forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
+                "terminalPayments", none(), "cashSteps", STEPS).forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
         var held = new PosHoldServiceImpl(holds, goods, orders, null, json);
-        counter = new CounterQuoteServiceImpl(db.quotes, goods, activities, members, coupons, orders, held, json, db.tx, 300);
+        counter = new CounterQuoteServiceImpl(db.quotes, goods, activities, members, coupons, orders, held, json, STEPS, db.tx, 300);
         industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, activities, members, coupons, orders, ownership,
-                json, 300);
+                json, STEPS, 300);
 
         var sequence = new AtomicLong();
         when(numbers.withReservation(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
@@ -155,12 +183,15 @@ class StoreOrderOneQuoteTest {
         when(goods.bookingSnapshot(any(), any(), any())).thenAnswer(a -> sku(a.getArgument(2)));
         when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(700, true,
                 List.of(new CouponPort.MerchantDiscount("E1", 700, "S1")), "七元券"));
-        var row = new PosHoldMapper.Row(HOLD, "digest", "TWD", 9900, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
+        when(holds.lock(any(), eq(HOLD))).thenAnswer(a -> heldCart());
+        when(holds.find(any(), eq(HOLD))).thenAnswer(a -> heldCart());
+        when(holds.ordered(any(), any(), any(), any())).thenReturn(1);
+    }
+
+    private PosHoldMapper.Row heldCart() {
+        return new PosHoldMapper.Row(HOLD, "digest", currency, 9900, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2400},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
                 + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1);
-        when(holds.lock(any(), eq(HOLD))).thenReturn(row);
-        when(holds.find(any(), eq(HOLD))).thenReturn(row);
-        when(holds.ordered(any(), any(), any(), any())).thenReturn(1);
     }
 
     private static <T> ObjectProvider<T> none() {
@@ -176,7 +207,7 @@ class StoreOrderOneQuoteTest {
                 true, List.of(), null, null, null, null, null, "S1");
     }
 
-    /** ITEM-10 只减 SKU-A 一成；ORDER-13 整单减 13.33 元。与建单同一段算法：占用时金额对不上就不给用 */
+    /** ITEM-10 只减 SKU-A 一成；ORDER-13 整单减 13.33 元；台币都取到整元，与营销那边一样。与建单同一段算法：占用时金额对不上就不给用 */
     private static final class Activities implements PosActivityPort {
         final List<String> running = new ArrayList<>();
         final List<String> cancelled = new ArrayList<>();
@@ -188,7 +219,7 @@ class StoreOrderOneQuoteTest {
             long[] weights = lines.stream().mapToLong(l -> l.goodsNo().isEmpty() || item && !"G-SKU-A".equals(l.goodsNo())
                     ? 0 : l.quantity() * l.unitPriceMinor()).toArray();
             long base = java.util.Arrays.stream(weights).sum();
-            long off = item ? base / 10 : Math.min(base, 1333);
+            long off = CashStepPolicy.floor(item ? base / 10 : Math.min(base, 1333), STEPS.of(currency));
             return off == 0 ? null : new Offer(no, "活动 " + no, off, weights, !item);
         }
 
@@ -242,7 +273,7 @@ class StoreOrderOneQuoteTest {
                     new ManualCmd(CounterQuoteService.MANUAL_PERCENT, null, 9500, "熟客"), "ITEM-10", "ORDER-13");
             case HOLD_CLAIMED -> {
                 activities.running.add("ORDER-13");
-                yield order(new QuoteCmd("C-1", "TWD", null, "M1", null, null, null, null, new HoldCmd(HOLD, TOKEN)));
+                yield order(new QuoteCmd("C-1", currency, null, "M1", null, null, null, null, new HoldCmd(HOLD, TOKEN)));
             }
             case FOOD -> industry(Caller.FOOD, Fulfillments.DINE_IN, List.of(dish("SKU-A", 3, 7_000), dish("SKU-B", 1, 3_300)),
                     List.of(new AdjustmentCmd(StoreOrderService.ADJUSTMENT_DISCOUNT, "批次优惠", -333)),
@@ -255,7 +286,7 @@ class StoreOrderOneQuoteTest {
 
     private Placed counter(List<LineCmd> lines, String memberNo, String couponNo, ManualCmd manual, String... running) {
         activities.running.addAll(List.of(running));
-        return order(new QuoteCmd("C-1", "TWD", lines, memberNo, null, null, couponNo, manual));
+        return order(new QuoteCmd("C-1", currency, lines, memberNo, null, null, couponNo, manual));
     }
 
     private Placed order(QuoteCmd cmd) {
@@ -272,7 +303,7 @@ class StoreOrderOneQuoteTest {
 
     private Placed industry(String caller, String fulfillment, List<StoreOrderService.LineCmd> lines,
             List<AdjustmentCmd> discounts, Benefit benefit) {
-        var view = industry.create(MANAGER, new CreateCmd("K-1", "C-1", null, "TWD", lines, discounts, null, null, null, "M1",
+        var view = industry.create(MANAGER, new CreateCmd("K-1", "C-1", null, currency, lines, discounts, null, null, null, "M1",
                 null, new Source(caller, fulfillment, null, null, null), null), benefit);
         return new Placed(text("SELECT quote_no FROM ord_price_quote WHERE source_type='COUNTER'"), view.storeOrderNo());
     }
@@ -305,10 +336,40 @@ class StoreOrderOneQuoteTest {
         assertThat(money(place(sale))).isEqualTo(sale.before);
     }
 
-    /** 只有收银员确认的那一张，订单指向它；行与分摊写在它下面，三层对得上 */
+    /** 台币：优惠、应收、每行的实付与分摊都是整元，合计一分不差 */
     @ParameterizedTest
     @EnumSource
-    void theOrderKeepsTheQuoteTheCashierConfirmed(Sale sale) {
+    void taiwanAmountsAreWholeDollars(Sale sale) {
+        currency = "TWD";
+        assertThat(money(place(sale))).isEqualTo(sale.taiwan);
+        if (sale == Sale.REPRICED_AND_CUSTOM) return;   // 单价本身带零头，优惠里有取整去掉的那一点
+        assertThat(count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE MOD(amount_minor,100)<>0")).isZero();
+    }
+
+    /** 台币按行退：退哪一行就退报价摊给它的整元，三行分三次退完等于实付 */
+    @Test
+    void taiwanLineRefundsAddUpToWhatWasPaid() {
+        currency = "TWD";
+        var placed = place(Sale.EVERYTHING);
+        var order = db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
+        var lines = db.items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id"));
+        var rows = mock(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class);
+        when(rows.selectList(any())).thenReturn(lines);
+        var refunds = new ServiceLineRefunds(rows, mock(StoreOrderRefundMapper.class), null, null, statusWriter, null);
+        assertThat(lines).extracting(l -> refunds.plan(order, List.of(new LineQty(l.getId(), l.getQty())),
+                order.getPayAmount()).amountMinor()).containsExactly(6100L, 2500L, 2400L);
+        assertThat(order.getPayAmount()).isEqualTo(6100L + 2500 + 2400);
+    }
+
+    static Stream<Arguments> everySaleInBothCurrencies() {
+        return Stream.of(Sale.values()).flatMap(s -> Stream.of(Arguments.of(s, "CNY"), Arguments.of(s, "TWD")));
+    }
+
+    /** 只有收银员确认的那一张，订单指向它；行与分摊写在它下面，三层对得上 */
+    @ParameterizedTest
+    @MethodSource("everySaleInBothCurrencies")
+    void theOrderKeepsTheQuoteTheCashierConfirmed(Sale sale, String soldIn) {
+        currency = soldIn;
         var placed = place(sale);
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote")).isEqualTo(1);
         assertThat(text("SELECT quote_no FROM ord_store_order")).isEqualTo(placed.quoteNo());
@@ -384,7 +445,7 @@ class StoreOrderOneQuoteTest {
         var lines = db.items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id"));
         PosSaleQuote.record(db.facts, order, "M1", 1, lines, List.of(
                 new PosSaleQuote.Share(0, 0, "USE-ORDER-13", "ORDER-13", "V-1", 7500, 1087),
-                new PosSaleQuote.Share(1, 0, "USE-ORDER-13", "ORDER-13", "V-1", 1700, 246)), new long[] {1087, 246}, 0, null);
+                new PosSaleQuote.Share(1, 0, "USE-ORDER-13", "ORDER-13", "V-1", 1700, 246)), new long[] {1087, 246}, 0, null, 1);
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote WHERE retained_ref=?", placed.orderNo())).isEqualTo(2);
         return placed;
     }
@@ -402,12 +463,12 @@ class StoreOrderOneQuoteTest {
         when(statusWriter.order(any(), eq(OrderEvent.PAID), any(), any(), any(), any())).thenReturn(
                 new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.COMPLETED, OrderEvent.PAID, Actor.SYSTEM, List.of()));
         long due = count("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", orderNo);
-        when(offline.sumRecordedOfOrder("MAIN", "E1", "S1", orderNo, "TWD")).thenReturn(due);
+        when(offline.sumRecordedOfOrder("MAIN", "E1", "S1", orderNo, currency)).thenReturn(due);
         var receipt = new OfflineReceipt();
         receipt.setEntityNo("E1");
         receipt.setStoreNo("S1");
         receipt.setOrderNo(orderNo);
-        receipt.setCurrency("TWD");
+        receipt.setCurrency(currency);
         receipt.setAmountMinor(due);
         settlement.afterOfflineRecorded(receipt, null, Instant.now());
         assertThat(count("SELECT COUNT(*) FROM ord_store_order WHERE store_order_no=? AND paid_at IS NOT NULL", orderNo))
@@ -442,7 +503,7 @@ class StoreOrderOneQuoteTest {
     /** 没带报价号、却带活动的旧建单：没有确认过的报价可用，照旧自己补一张 */
     @Test
     void theOldEntryWithoutAQuoteStillWritesItsOwn() {
-        var view = orders.create(MANAGER, new CreateCmd("K-1", "C-1", "POS", "TWD",
+        var view = orders.create(MANAGER, new CreateCmd("K-1", "C-1", "POS", currency,
                 List.of(new StoreOrderService.LineCmd(OrdItem.LINE_SKU, "SKU-A", 2, 2500, null, null, null)),
                 List.of(new AdjustmentCmd(StoreOrderService.ADJUSTMENT_ACTIVITY, null, -1333, "ORDER-13"),
                         new AdjustmentCmd(StoreOrderService.ADJUSTMENT_DISCOUNT, "抹零", -67)), null, null, 1, "M1"));
