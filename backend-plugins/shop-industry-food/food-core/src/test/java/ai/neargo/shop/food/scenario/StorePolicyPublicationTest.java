@@ -18,6 +18,7 @@ import ai.neargo.shop.food.dto.StoreTradingOptionsVO;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.OperationVO;
+import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ServiceCalendarMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
@@ -69,6 +70,13 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
     static void createPolicyTables(Fixture f) {
         IndustrySchema.create(f.sql().getDataSource(), "ind_store_policy");
         ReceiptTable.create(f.sql());
+        // 配置服务仍把操作留痕写在 fnb_action_log，公用本夹具的测试要有这张表
+        f.sql().execute("CREATE TABLE IF NOT EXISTS fnb_action_log (id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),created_at DATETIME(3),"
+                + "created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),version BIGINT DEFAULT 0,"
+                + "deleted INT DEFAULT 0,action_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),object_type VARCHAR(32),"
+                + "object_no VARCHAR(32),action VARCHAR(32),operator_no VARCHAR(32),request_no VARCHAR(64),"
+                + "reason VARCHAR(255),before_ref VARCHAR(64),after_ref VARCHAR(64))");
     }
     @Test void seatingOptionsAreTheOnlyCapabilitiesAStoreMaySetItself() {
         runner().withUserConfiguration(Publication.class).run(c -> {
@@ -336,6 +344,13 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
         @Bean MapperFactoryBean<OperationReceiptMapper> actions(
                 @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
             var factory = new MapperFactoryBean<>(OperationReceiptMapper.class);
+            factory.setSqlSessionTemplate(template);
+            return factory;
+        }
+        // 门店策略改用行业库回执表后不再要它；菜品、餐牌等配置服务的测试都从这里拿操作日志
+        @Bean MapperFactoryBean<ActionLogMapper> configActions(
+                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
+            var factory = new MapperFactoryBean<>(ActionLogMapper.class);
             factory.setSqlSessionTemplate(template);
             return factory;
         }
