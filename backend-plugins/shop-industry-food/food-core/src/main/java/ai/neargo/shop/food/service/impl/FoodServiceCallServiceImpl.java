@@ -10,10 +10,10 @@ import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.ServiceCallContracts.CallReq;
 import ai.neargo.shop.food.dto.ServiceCallContracts.CallVO;
 import ai.neargo.shop.food.dto.TableContracts.TableAccessVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.service.FoodServiceCallService;
@@ -40,13 +40,13 @@ public class FoodServiceCallServiceImpl implements FoodServiceCallService {
     private final GuestSessionMapper sessions;
     private final OrderBatchMapper batches;
     private final PrepayDiningBatches prepaid;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final OutboxPublisher publisher;
     private final TransactionTemplate write;
     private final Clock clock;
 
     public FoodServiceCallServiceImpl(FoodTableViewService tables, GuestSessionMapper sessions,
-            OrderBatchMapper batches, PrepayDiningBatches prepaid, ActionLogMapper actions,
+            OrderBatchMapper batches, PrepayDiningBatches prepaid, OperationReceiptMapper actions,
             OutboxPublisher publisher, PlatformTransactionManager manager, Clock clock) {
         this.tables = tables;
         this.sessions = sessions;
@@ -82,36 +82,36 @@ public class FoodServiceCallServiceImpl implements FoodServiceCallService {
                 .orderByAsc(FnbGuestSession::getId)
                 .last("LIMIT 1 FOR UPDATE"));
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-        var last = actions.selectOne(Wrappers.<FnbActionLog>lambdaQuery()
-                .eq(FnbActionLog::getEntityNo, seat.entityNo())
-                .eq(FnbActionLog::getStoreNo, seat.storeNo())
-                .eq(FnbActionLog::getObjectType, OBJECT)
-                .eq(FnbActionLog::getObjectNo, seat.tableNo())
-                .eq(FnbActionLog::getAction, "CALL_" + request.kind())
-                .orderByDesc(FnbActionLog::getId)
+        var last = actions.selectOne(Wrappers.<FnbOperationReceipt>lambdaQuery()
+                .eq(FnbOperationReceipt::getEntityNo, seat.entityNo())
+                .eq(FnbOperationReceipt::getStoreNo, seat.storeNo())
+                .eq(FnbOperationReceipt::getObjectType, OBJECT)
+                .eq(FnbOperationReceipt::getObjectNo, seat.tableNo())
+                .eq(FnbOperationReceipt::getAction, "CALL_" + request.kind())
+                .orderByDesc(FnbOperationReceipt::getId)
                 .last("LIMIT 1"));
         if (last != null) {
-            var at = Instant.parse(last.getAfterRef());
-            if (at.plus(REPEAT).isAfter(now)) return new CallVO(last.getActionNo(), at);
+            var at = Instant.parse(last.getResultHash());
+            if (at.plus(REPEAT).isAfter(now)) return new CallVO(last.getOperationNo(), at);
         }
         String note = request.note() == null || request.note().isBlank() ? null : request.note().trim();
-        var row = new FnbActionLog();
+        var row = new FnbOperationReceipt();
         row.setEntityNo(seat.entityNo());
         row.setStoreNo(seat.storeNo());
-        row.setActionNo(BizKey.next("FCAL"));
+        row.setOperationNo(BizKey.next("FCAL"));
         row.setObjectType(OBJECT);
         row.setObjectNo(seat.tableNo());
         row.setAction("CALL_" + request.kind());
         row.setOperatorNo(seat.sessionNo());
-        row.setRequestNo(row.getActionNo());
+        row.setRequestNo(row.getOperationNo());
         row.setReason(note);
-        row.setBeforeRef(batchNo);
-        row.setAfterRef(now.toString());
+        row.setRequestHash(batchNo);
+        row.setResultHash(now.toString());
         actions.insert(row);
         publisher.publish(new FoodCustomerCalled(seat.entityNo(), seat.storeNo(), seat.checkNo(), seat.tableNo(),
-                        seat.sessionNo(), row.getActionNo(), batchNo, note, request.kind()),
-                new PublishOptions("FOOD:CALL:" + row.getActionNo(), 1));
-        return new CallVO(row.getActionNo(), now);
+                        seat.sessionNo(), row.getOperationNo(), batchNo, note, request.kind()),
+                new PublishOptions("FOOD:CALL:" + row.getOperationNo(), 1));
+        return new CallVO(row.getOperationNo(), now);
     }
 
     /** 开了单的看批次挂在哪张预点单；先付的没有预点单，看是不是这张桌还在用餐的批次，上一桌客人的不算。 */

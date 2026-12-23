@@ -18,10 +18,10 @@ import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreSeatingOptions;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbServiceCalendar;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ServiceCalendarMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
@@ -65,7 +65,7 @@ public class StoreOperationServiceImpl implements StoreOperationService {
     private static final String ACTION_PREFIX = "FACT";
     private final StorePolicyMapper policies;
     private final ServiceCalendarMapper calendars;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final RequestIdempotencyPort idempotency;
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
@@ -74,7 +74,7 @@ public class StoreOperationServiceImpl implements StoreOperationService {
 
     /** Reuses the platform primary transaction and its existing idempotency/outbox implementations. */
     @Autowired
-    public StoreOperationServiceImpl(StorePolicyMapper policies, ActionLogMapper actions,
+    public StoreOperationServiceImpl(StorePolicyMapper policies, OperationReceiptMapper actions,
             ServiceCalendarMapper calendars,
             RequestIdempotencyPort idempotency, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectMapper json, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
@@ -82,7 +82,7 @@ public class StoreOperationServiceImpl implements StoreOperationService {
     }
 
     /** Explicit clock keeps reads deterministic; publication effective time always comes from the typed request. */
-    public StoreOperationServiceImpl(StorePolicyMapper policies, ActionLogMapper actions,
+    public StoreOperationServiceImpl(StorePolicyMapper policies, OperationReceiptMapper actions,
             ServiceCalendarMapper calendars,
             RequestIdempotencyPort idempotency, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, Clock clock) {
@@ -218,24 +218,24 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         } else if (calendars.updateById(row) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(entityNo);
         audit.setStoreNo(storeNo);
-        audit.setActionNo(BizKey.next(ACTION_PREFIX));
+        audit.setOperationNo(BizKey.next(ACTION_PREFIX));
         audit.setObjectType("SERVICE_CALENDAR");
         audit.setObjectNo(row.getCalendarNo());
         audit.setAction("SAVE_CALENDAR");
         audit.setOperatorNo(actorNo);
         audit.setRequestNo(requestNo);
-        audit.setBeforeRef(before);
-        audit.setAfterRef(FoodCommandFingerprint.hash(row.getMode(), row.getIntervals(), row.getPolicyNo(),
+        audit.setRequestHash(before);
+        audit.setResultHash(FoodCommandFingerprint.hash(row.getMode(), row.getIntervals(), row.getPolicyNo(),
                 row.getVersion().toString()));
         actions.insert(audit);
         publisher.publish(new ServiceCalendarSaved(entityNo, storeNo, row.getCalendarNo(), date, row.getMode(),
-                        row.getVersion(), audit.getActionNo()),
+                        row.getVersion(), audit.getOperationNo()),
                 new PublishOptions("FOOD_CALENDAR:"
                         + FoodCommandFingerprint.hash(entityNo, storeNo, date.toString()), 1));
-        return new OperationVO(audit.getActionNo(), "SUCCEEDED", row.getVersion(), row.getCalendarNo());
+        return new OperationVO(audit.getOperationNo(), "SUCCEEDED", row.getVersion(), row.getCalendarNo());
     }
 
     private OperationVO publish(String entityNo, String storeNo, String actorNo, CreatePolicyReq req,
@@ -288,23 +288,23 @@ public class StoreOperationServiceImpl implements StoreOperationService {
     private OperationVO published(FnbStorePolicy policy, long before, String action, String actorNo,
             String requestNo, Instant effectiveFrom) {
         long version = before + 1;
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(policy.getEntityNo());
         audit.setStoreNo(policy.getStoreNo());
-        audit.setActionNo(BizKey.next(ACTION_PREFIX));
+        audit.setOperationNo(BizKey.next(ACTION_PREFIX));
         audit.setObjectType("STORE_POLICY");
         audit.setObjectNo(policy.getPolicyNo());
         audit.setAction(action);
         audit.setOperatorNo(actorNo);
         audit.setRequestNo(requestNo);
-        audit.setBeforeRef(before == 0 ? null : policy.getPolicyNo() + ":" + before);
-        audit.setAfterRef(policy.getPolicyNo() + ":" + version);
+        audit.setRequestHash(before == 0 ? null : policy.getPolicyNo() + ":" + before);
+        audit.setResultHash(policy.getPolicyNo() + ":" + version);
         actions.insert(audit);
         publisher.publish(new StorePolicyPublished(policy.getEntityNo(), policy.getStoreNo(), policy.getPolicyNo(),
-                        version, effectiveFrom, audit.getActionNo()),
+                        version, effectiveFrom, audit.getOperationNo()),
                 new PublishOptions("FOOD_POLICY:"
                         + FoodCommandFingerprint.hash(policy.getEntityNo(), policy.getStoreNo()), 1));
-        return new OperationVO(audit.getActionNo(), "SUCCEEDED", version, policy.getPolicyNo());
+        return new OperationVO(audit.getOperationNo(), "SUCCEEDED", version, policy.getPolicyNo());
     }
 
     private void validate(CreatePolicyReq req) {

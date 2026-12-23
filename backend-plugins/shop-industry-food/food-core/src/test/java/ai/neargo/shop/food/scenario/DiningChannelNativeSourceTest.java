@@ -193,6 +193,7 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             sql.getMapper(SalesRestrictionMapper.class),
                                             sql.getMapper(StorePolicyMapper.class),
                                             sql.getMapper(SalesQuotaClaimMapper.class),
+                                            sql.getMapper(OrderBatchMapper.class),
                                             CLOCK);
                             var json = c.getBean(ObjectMapper.class);
                             var store =

@@ -55,8 +55,9 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
             f.sql().execute("CREATE TABLE fnb_reservation_table (" + COMMON
                     + "store_no VARCHAR(32),reservation_no VARCHAR(32),table_no VARCHAR(32),"
                     + "UNIQUE(entity_no,reservation_no,table_no,deleted))");
-            for (String table : List.of("fnb_service_slot", "fnb_capacity_claim", "fnb_business_command",
+            for (String table : List.of("fnb_service_slot", "fnb_capacity_claim",
                     "fnb_reservation_preorder", "fnb_queue_notice")) collaborationTable(f, table);
+            ReceiptTable.create(f.sql());
             f.sql().execute("ALTER TABLE fnb_capacity_claim ADD COLUMN batch_no VARCHAR(32)");
             f.sql().execute("CREATE TABLE fnb_queue_ticket (" + COMMON
                     + "ticket_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),business_date DATE,party_size INT,contact_ref VARCHAR(64),"
@@ -89,11 +90,11 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
     private ReservationServiceImpl reservations(AssertableApplicationContext c) {
         return new ReservationServiceImpl(c.getBean(ReservationMapper.class), c.getBean(ReservationTableMapper.class),
                 c.getBean(TableAreaMapper.class), c.getBean(TableMapper.class), c.getBean(TableOccupancyMapper.class),
-                c.getBean(ActionLogMapper.class), mock(CheckService.class), c.getBean(StoreOperationService.class),
+                c.getBean(OperationReceiptMapper.class), mock(CheckService.class), c.getBean(StoreOperationService.class),
                 c.getBean(RequestIdempotencyPort.class), json(c), stores(), manager(c), manager(c));
     }
     private TableServiceImpl guardedTables(AssertableApplicationContext c) {
-        return new TableServiceImpl(c.getBean(TableAreaMapper.class), c.getBean(TableMapper.class), c.getBean(ActionLogMapper.class),
+        return new TableServiceImpl(c.getBean(TableAreaMapper.class), c.getBean(TableMapper.class), c.getBean(OperationReceiptMapper.class),
                 c.getBean(RequestIdempotencyPort.class), manager(c), c.getBean(ReservationTableMapper.class));
     }
     private TableVO table(AssertableApplicationContext c) {
@@ -132,7 +133,7 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForObject("SELECT reserved_qty FROM fnb_service_slot", BigDecimal.class)).isZero();
             assertThat(f.sql().queryForObject("SELECT consumed_qty FROM fnb_service_slot", BigDecimal.class)).isZero();
             // 时段在业务域、按请求键派生的时段号回查（TDD-餐饮域迁移新库 §8-Q1），建时段与预占都不再写永久命令回执。
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_business_command", Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isZero();
         });
     }
 
@@ -157,7 +158,7 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForList("SELECT * FROM fnb_table")).isEqualTo(disabled);
             assertThat(f.sql().queryForList("SELECT * FROM fnb_reservation")).isEqualTo(before);
             assertThat(f.sql().queryForList("SELECT * FROM fnb_reservation_table")).isEqualTo(members);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(2);
             // Negative control: a cancelled appointment no longer prevents the same archive command.
             reservations.cancel("E", "A", "actor", reservation.reservation().reservationNo(),
                     new ReservationContracts.TransitionReq(0L, "cancelled"), "cancel");
@@ -226,7 +227,7 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
 
     private QueueServiceImpl queue(AssertableApplicationContext c, QueueNotificationServiceImpl notices) {
         var queue = new QueueServiceImpl(c.getBean(QueueTicketMapper.class), c.getBean(StorePolicyMapper.class),
-                c.getBean(ActionLogMapper.class), c.getBean(StoreOperationService.class), mock(CheckService.class), stores(),
+                c.getBean(OperationReceiptMapper.class), c.getBean(StoreOperationService.class), mock(CheckService.class), stores(),
                 c.getBean(RequestIdempotencyPort.class), json(c), manager(c));
         queue.setNotifications(notices); return queue;
     }
@@ -255,7 +256,7 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
                     .containsExactly("old-day", "foreign", "second");
             assertThat(notices.list("E", "A", "first")).hasSize(1).first().satisfies(n -> assertThat(n.status()).isEqualTo("PENDING"));
             assertThat(provider.calls).isEmpty();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isOne();
             assertThat(queue.callNext("E", "A", "actor", LocalDate.of(2026, 10, 24), "next").ticketNo()).isEqualTo("second");
         });
     }

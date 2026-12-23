@@ -19,11 +19,11 @@ import ai.neargo.shop.food.dto.ReservationContracts.DetailVO;
 import ai.neargo.shop.food.dto.ReservationContracts.TransitionReq;
 import ai.neargo.shop.food.dto.ReservationVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbReservation;
 import ai.neargo.shop.food.entity.FnbReservationTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReservationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
@@ -91,7 +91,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final ReservationMapper reservations;
     private final ReservationTableMapper memberships;
     private final TableOccupancyMapper occupancies;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final CheckService checks;
     private final StoreOperationService policies;
     private final RequestIdempotencyPort idem;
@@ -109,14 +109,14 @@ public class ReservationServiceImpl implements ReservationService {
             TableAreaMapper areas,
             TableMapper tables,
             TableOccupancyMapper occupancies,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             CheckService checks,
             StoreOperationService policies,
             RequestIdempotencyPort idem,
             ObjectMapper json,
             StoreCardQueryPort stores,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
-            @Qualifier("transactionManager") PlatformTransactionManager tradeManager) {
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager tradeManager) {
         this.reservations = reservations;
         this.memberships = memberships;
         this.occupancies = occupancies;
@@ -562,11 +562,11 @@ public class ReservationServiceImpl implements ReservationService {
 
     private boolean audited(FnbReservation row, String operation) {
         return actions.selectCount(
-                        Wrappers.<FnbActionLog>lambdaQuery()
-                                .eq(FnbActionLog::getEntityNo, row.getEntityNo())
-                                .eq(FnbActionLog::getObjectType, "RESERVATION")
-                                .eq(FnbActionLog::getObjectNo, row.getReservationNo())
-                                .eq(FnbActionLog::getAction, operation))
+                        Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                .eq(FnbOperationReceipt::getEntityNo, row.getEntityNo())
+                                .eq(FnbOperationReceipt::getObjectType, "RESERVATION")
+                                .eq(FnbOperationReceipt::getObjectNo, row.getReservationNo())
+                                .eq(FnbOperationReceipt::getAction, operation))
                 > 0;
     }
 
@@ -690,10 +690,10 @@ public class ReservationServiceImpl implements ReservationService {
 
     private void audit(
             FnbReservation row, String actor, String operation, String reason, String key) {
-        var action = new FnbActionLog();
+        var action = new FnbOperationReceipt();
         action.setEntityNo(row.getEntityNo());
         action.setStoreNo(row.getStoreNo());
-        action.setActionNo(BizKey.next("FACT"));
+        action.setOperationNo(BizKey.next("FACT"));
         action.setObjectType("RESERVATION");
         action.setCreatedBy(actor);
         action.setUpdatedBy(actor);
@@ -706,7 +706,7 @@ public class ReservationServiceImpl implements ReservationService {
                                 operation, row.getEntityNo(), row.getStoreNo()),
                         key));
         action.setReason(reason);
-        action.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(detail(row))));
+        action.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(detail(row))));
         actions.insert(action);
     }
 

@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.SalesQuotaClaimSource;
 import ai.neargo.shop.food.dto.SalesQuotaClaimVO;
+import ai.neargo.shop.food.mapper.FoodMappers;
 import ai.neargo.shop.food.mapper.FoodMappers.SalesQuotaClaimMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
@@ -45,11 +46,13 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
                     + "UNIQUE(restriction_no,batch_no))");
             f.sql().update("INSERT INTO ind_store_policy(tenant_no,industry_code,entity_no,policy_no,store_no,timezone,cutover_minute) VALUES('MAIN','FNB','E','P','A','UTC',240)");
             SqlSessionTemplate template = context.getBean(SqlSessionTemplate.class);
-            for (Class<?> type : List.of(StorePolicyMapper.class, SalesRestrictionMapper.class, SalesQuotaClaimMapper.class)) {
+            for (Class<?> type : List.of(StorePolicyMapper.class, SalesRestrictionMapper.class, SalesQuotaClaimMapper.class,
+                    FoodMappers.OrderBatchMapper.class)) {
                 if (!template.getConfiguration().hasMapper(type)) template.getConfiguration().addMapper(type);
             }
             SalesQuotaClaimService service = new SalesQuotaClaimServiceImpl(template.getMapper(SalesRestrictionMapper.class),
                     template.getMapper(StorePolicyMapper.class), template.getMapper(SalesQuotaClaimMapper.class),
+                    template.getMapper(FoodMappers.OrderBatchMapper.class),
                     Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC));
             task.accept(new Context(f, service));
         });
@@ -99,7 +102,8 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
         run(c -> {
             var db = c.fixture.sql();
             db.execute("CREATE TABLE fnb_order_batch (id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),"
-                    + "store_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24))");
+                    + "store_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24),accepted_at DATETIME(3),"
+                    + "tenant_no VARCHAR(32) DEFAULT 'MAIN',deleted INT DEFAULT 0)");
             quota(c, "R1", "10");
             for (String batch : List.of("ACCEPTED", "CANCELLED", "UNKNOWN", "FRESH")) {
                 reserve(c, batch, "1");

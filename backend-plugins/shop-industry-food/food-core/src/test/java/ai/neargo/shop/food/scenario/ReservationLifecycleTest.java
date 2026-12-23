@@ -27,12 +27,12 @@ import ai.neargo.shop.food.dto.ReservationContracts.DetailVO;
 import ai.neargo.shop.food.dto.ReservationContracts.TransitionReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbReservation;
 import ai.neargo.shop.food.entity.FnbReservationTable;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableArea;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReservationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
@@ -69,7 +69,7 @@ class ReservationLifecycleTest {
     final TableAreaMapper areas=mock(TableAreaMapper.class);
     final TableMapper tables=mock(TableMapper.class);
     final TableOccupancyMapper occupancies=mock(TableOccupancyMapper.class);
-    final ActionLogMapper actions=mock(ActionLogMapper.class);
+    final OperationReceiptMapper actions=mock(OperationReceiptMapper.class);
     final CheckService checks=mock(CheckService.class);
     final StoreOperationService policies=mock(StoreOperationService.class);
     final RequestIdempotencyPort idem=mock(RequestIdempotencyPort.class);
@@ -137,7 +137,7 @@ class ReservationLifecycleTest {
         var result=service.cancel("E","S","staff",row.getReservationNo(),new TransitionReq(0L,"guest cancelled"),"cancel");
         assertThat(result.reservation().status()).isEqualTo("CANCELLED");
         assertThat(result.reservation().version()).isEqualTo(1L);
-        verify(actions,times(2)).insert(any(FnbActionLog.class));
+        verify(actions,times(2)).insert(any(FnbOperationReceipt.class));
     }
     @Test void paidOrExternallyHeldLegacyReservationsCannotBeMutated() {
         create(); saved.get().setResourceHoldNo("shared-authority");
@@ -216,7 +216,7 @@ class ReservationLifecycleTest {
         when(actions.selectCount(any())).thenReturn(0L);
         assertThat(split.recoverTransitions(java.time.Duration.ofMinutes(5),10)).isEqualTo(1);
         verify(preorders).cancelled(eq("E"),eq("S"),eq(row.getReservationNo()),eq("SYSTEM"),anyString());
-        verify(actions).insert(org.mockito.ArgumentMatchers.<FnbActionLog>argThat(a -> "RESERVATION_NO_SHOW".equals(a.getAction())));
+        verify(actions).insert(org.mockito.ArgumentMatchers.<FnbOperationReceipt>argThat(a -> "RESERVATION_NO_SHOW".equals(a.getAction())));
         when(actions.selectCount(any())).thenReturn(1L);
         assertThat(split.recoverTransitions(java.time.Duration.ofMinutes(5),10)).isZero();
     }

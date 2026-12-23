@@ -83,9 +83,11 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
     }
 
     private final TransactionTemplate tx;
+    private final TransactionTemplate orderTx;
     private final OrderBatchLock batchLock;
     @Autowired private CheckBusinessGuardService checkGuard;
 
+    /** 单库：订单表与本模块的表同一个事务管理器。 */
     public BusinessReturnApprovalServiceImpl(
             FoodReturnAmendmentMapper intents,
             ReturnMapper returns,
@@ -96,6 +98,21 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
             ObjectProvider<IndustryOrderAmendmentPort> owner,
             ObjectMapper json,
             PlatformTransactionManager manager) {
+        this(intents, returns, batches, bindings, carts, sources, owner, json, manager, manager);
+    }
+
+    /** @param orderManager 批次、预点单所在库（行业库）的事务管理器；{@code manager} 是本模块表所在库（交易库）的 */
+    public BusinessReturnApprovalServiceImpl(
+            FoodReturnAmendmentMapper intents,
+            ReturnMapper returns,
+            OrderBatchMapper batches,
+            CoreOrderBindingMapper bindings,
+            CheckCartMapper carts,
+            IndustryAmendmentSourcePort sources,
+            ObjectProvider<IndustryOrderAmendmentPort> owner,
+            ObjectMapper json,
+            PlatformTransactionManager manager,
+            PlatformTransactionManager orderManager) {
         this.intents = intents;
         this.returns = returns;
         this.batches = batches;
@@ -106,8 +123,9 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
         this.json = json;
         tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
-        batchLock = new OrderBatchLock(batches, manager);
+        batchLock = new OrderBatchLock(batches, orderManager);
+        orderTx = new TransactionTemplate(orderManager);
+        orderTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     @Override
@@ -232,7 +250,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
         if (!"HANDLED".equals(row.getKitchenStatus())) return view(initial);
         try {
             if (checkGuard != null)
-                write(
+                guarded(
                         () -> {
                             checkGuard.lockBatchChecks(e, s, row.getBatchNo());
                             checkGuard.invalidateBatchShares(
@@ -257,7 +275,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
             if (binding == null) {
                 // 没有零售订单的后付堂食批次：不调零售改单，直接核准；应收到结帐时按核准的退菜扣。
                 if (!unbilled(e, batch)) throw conflict();
-                return view(write(() -> {
+                return view(guarded(() -> {
                     var current = intent(e, s, number, true);
                     if ("CONFIRMED".equals(current.getStatus())) return current;
                     current.setStatus("CONFIRMED");
@@ -334,7 +352,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
             if (receipt == null || !ref.equals(receipt.reference())) throw conflict();
             final var confirmed = receipt;
             var completed =
-                    write(
+                    guarded(
                             () -> {
                                 var current = intent(e, s, number, true);
                                 current.setReceiptSnapshot(json.writeValueAsString(confirmed));
@@ -564,6 +582,11 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
 
     private <T> T write(Supplier<T> work) {
         return read(() -> tx.execute(s -> work.get()));
+    }
+
+    /** 作废预点单上的平分方案要先锁预点单：外层开行业事务拿锁，里层写交易库，里层先提交。 */
+    private <T> T guarded(Supplier<T> work) {
+        return read(() -> orderTx.execute(locked -> tx.execute(s -> work.get())));
     }
 
     private static BizException bad() {

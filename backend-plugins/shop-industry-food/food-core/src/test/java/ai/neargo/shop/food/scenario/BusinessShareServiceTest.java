@@ -90,8 +90,8 @@ class BusinessShareServiceTest {
         batch.setVersion(2L);batch.setStatus("ACCEPTED");batch.setAcceptedAt(LocalDateTime.of(2026,10,24,12,0));
         batch.setCartVersion(3L);batch.setQuoteRef("Q");batch.setQuoteHash("digest");
         batch.setFrozenRequest(frozen(100,1));when(batches.selectOne(any())).thenReturn(batch);
-        when(plans.currentBatchNos("E","S","C")).thenReturn(List.of("B"));
-        when(plans.liveMemberships("E","B")).thenReturn(List.of());
+        when(checks.currentBatchNos("E","S","C")).thenReturn(List.of("B"));
+        when(checks.liveMemberships("E","B")).thenReturn(List.of());
         var binding=new FnbCoreOrderBinding();binding.setEntityNo("E");binding.setBatchNo("B");
         binding.setBindingNo("BIND");binding.setVersion(0L);binding.setPaymentRootNo("ROOT");
         binding.setStoreOrderNo("ORIGINAL_ORDER");when(bindings.selectOne(any())).thenReturn(binding);
@@ -149,7 +149,7 @@ class BusinessShareServiceTest {
         assertThat(service.get("E","S","C",plan.planNo()).localSourcesCurrent()).isFalse();
     }
     @Test void originalKeyReplayRechecksEligibilityInsteadOfReplayingOldTrueFlag() {
-        var plan=create("key");when(plans.currentBatchNos("E","S","C")).thenReturn(List.of());
+        var plan=create("key");when(checks.currentBatchNos("E","S","C")).thenReturn(List.of());
         var replay=create("key");assertThat(replay.planNo()).isEqualTo(plan.planNo());
         assertThat(replay.status()).isEqualTo("STALE");assertThat(replay.localSourcesCurrent()).isFalse();
     }
@@ -169,7 +169,7 @@ class BusinessShareServiceTest {
                 new ConfirmReq(0L,plan.sourceHash(),plan.planHash()),"confirm-key");
         assertThat(confirmed.version()).isEqualTo(1);assertThat(confirmed.status()).isEqualTo("CONFIRMED_BUSINESS_ONLY");
         assertThat(confirmed.settlementEligible()).isFalse();
-        when(plans.currentBatchNos("E","S","C")).thenReturn(List.of());
+        when(checks.currentBatchNos("E","S","C")).thenReturn(List.of());
         var cancelled=service.cancel("E","S","A","C",plan.planNo(),new CancelReq(1L,"new source"),"cancel-key");
         assertThat(cancelled.status()).isEqualTo("CANCELLED_BUSINESS_ONLY");assertThat(cancelled.version()).isEqualTo(2);
         assertThat(cancelled.division()).isEqualTo(plan.division());assertThat(stored.getActiveCheckNo()).isNull();
@@ -197,7 +197,7 @@ class BusinessShareServiceTest {
         assertThat(service.get("E","S","C",plan.planNo()).localSourcesCurrent()).isFalse();
     }
     @Test void activeMembershipOnAnotherCheckNeverFallsBackToOriginalCheck() {
-        when(plans.liveMemberships("E","B")).thenReturn(List.of(new MembershipScope("M","OTHER","B",0L,
+        when(checks.liveMemberships("E","B")).thenReturn(List.of(new MembershipScope("M","OTHER","B",0L,
                 LocalDateTime.of(2026,10,24,12,0),"OP")));
         assertThatThrownBy(() -> create("key")).isInstanceOf(BizException.class);assertThat(stored).isNull();
     }

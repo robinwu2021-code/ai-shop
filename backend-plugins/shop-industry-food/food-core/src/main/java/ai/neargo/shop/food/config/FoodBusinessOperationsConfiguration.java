@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
@@ -56,8 +59,10 @@ public class FoodBusinessOperationsConfiguration {
     @Bean
     @ConditionalOnMissingBean(FoodBusinessOperationsMapper.class)
     FoodBusinessOperationsMapper foodBusinessOperationsMapper(
-            @Qualifier("dataSource") DataSource source) {
-        return new FoodBusinessOperationsMapper(source);
+            @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry,
+            @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource trade,
+            @Qualifier("dataSource") DataSource main, Environment environment) {
+        return new FoodBusinessOperationsMapper(industry, trade, main, FoodFeatures.of(environment));
     }
 
     /** 业务操作里只碰行业库的部分（交接、责任、定时出品、门店策略、桌台、堂食权益）。 */
@@ -82,8 +87,8 @@ public class FoodBusinessOperationsConfiguration {
             CheckBusinessGuardService guard,
             RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
-        return new CheckCollaborationServiceImpl(mapper, industry, guard, idem, json, manager);
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new CheckCollaborationServiceImpl(mapper, industry, guard, ReleasingIdempotency.wrap(idem), json, manager);
     }
 
     @Bean
@@ -91,13 +96,17 @@ public class FoodBusinessOperationsConfiguration {
     ReservationPreorderService reservationPreorderService(
             FoodBusinessOperationsMapper mapper,
             FoodIndustryOperationsMapper industry,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             RequestIdempotencyPort idem,
             CheckCartService carts,
             DiningOrderService orders,
-            ObjectMapper json) {
+            ObjectMapper json,
+            Environment environment) {
+        if (!FoodFeatures.of(environment).reservationPreorders()) {
+            return FoodFeatures.disabled(ReservationPreorderService.class);
+        }
         return new ReservationPreorderServiceImpl(
-                mapper, industry, manager, idem, carts, orders, json, Clock.systemUTC());
+                mapper, industry, manager, ReleasingIdempotency.wrap(idem), carts, orders, json, Clock.systemUTC());
     }
 
     @Bean
@@ -116,7 +125,7 @@ public class FoodBusinessOperationsConfiguration {
     BusinessOperationsService businessOperationsService(
             FoodBusinessOperationsMapper mapper,
             FoodIndustryOperationsMapper industry,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager,
             RequestIdempotencyPort idem,
             ObjectMapper json,
@@ -124,7 +133,7 @@ public class FoodBusinessOperationsConfiguration {
             DiningReturnService returns,
             QueueService queues) {
         return new BusinessOperationsServiceImpl(
-                mapper, industry, manager, industryManager, idem, json, orders, returns, queues);
+                mapper, industry, manager, industryManager, ReleasingIdempotency.wrap(idem), json, orders, returns, queues);
     }
 
     @Bean
@@ -164,17 +173,26 @@ public class FoodBusinessOperationsConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(ServiceFormMapper.class)
-    ServiceFormMapper serviceFormMapper(@Qualifier("dataSource") DataSource source) {
-        return new ServiceFormMapper(source);
+    ServiceFormMapper serviceFormMapper(@Qualifier("dataSource") DataSource source,
+            @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource orders) {
+        return new ServiceFormMapper(source, orders);
     }
 
     @Bean
     @ConditionalOnMissingBean(ServiceFormService.class)
+    @ConditionalOnProperty(name = "shop.food.service-forms.enabled", havingValue = "false", matchIfMissing = true)
+    ServiceFormService disabledServiceFormService() {
+        return FoodFeatures.disabled(ServiceFormService.class);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(ServiceFormService.class)
+    @ConditionalOnProperty(name = "shop.food.service-forms.enabled", havingValue = "true")
     ServiceFormServiceImpl serviceFormService(
             ServiceFormMapper mapper,
             FoodBusinessOperationsMapper operations,
             FoodIndustryOperationsMapper industry,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             ServiceSlotService slots,
             ServiceSlotLifecycle capacity,
             ObjectProvider<ReservationService> reservations,

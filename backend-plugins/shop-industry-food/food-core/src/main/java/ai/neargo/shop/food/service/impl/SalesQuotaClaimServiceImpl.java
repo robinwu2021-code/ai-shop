@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -27,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,13 +49,15 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
     private final SalesRestrictionMapper restrictions;
     private final StorePolicyMapper policies;
     private final SalesQuotaClaimMapper claims;
+    private final OrderBatchMapper batches;
     private final Clock clock;
 
     public SalesQuotaClaimServiceImpl(SalesRestrictionMapper restrictions, StorePolicyMapper policies,
-                                     SalesQuotaClaimMapper claims, Clock clock) {
+                                     SalesQuotaClaimMapper claims, OrderBatchMapper batches, Clock clock) {
         this.restrictions = restrictions;
         this.policies = policies;
         this.claims = claims;
+        this.batches = batches;
         this.clock = clock;
     }
 
@@ -125,15 +129,33 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
     @Override
     public int settleStale(Instant before, int limit) {
         return DataScopeContext.executeWithoutScope(() -> {
+            var until = LocalDateTime.ofInstant(before, ZoneOffset.UTC);
+            int most = Math.max(1, Math.min(limit, 200));
             int settled = 0;
-            for (var batch : claims.settledBatchesWithReservedClaims(
-                    LocalDateTime.ofInstant(before, ZoneOffset.UTC), Math.max(1, Math.min(limit, 200)))) {
-                transition(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(),
-                        "ACCEPTED".equals(batch.getStatus()) ? "CONSUMED" : "RELEASED");
-                settled++;
+            var seen = new HashSet<List<String>>();
+            // 批次在行业库，不联表：先翻「已占」的占用，再按批次号问状态；还没结果的跳过，不挡后面的
+            for (var page = reserved(until, 0L); !page.isEmpty() && settled < most;
+                    page = reserved(until, page.getLast().getId())) {
+                for (var claim : page) {
+                    if (settled == most || !seen.add(List.of(claim.getEntityNo(), claim.getBatchNo()))) continue;
+                    var states = batches.states(claim.getEntityNo(), List.of(claim.getBatchNo()));
+                    if (states.isEmpty()
+                            || !List.of("ACCEPTED", "CANCELLED", "FAILED").contains(states.getFirst().status())) {
+                        continue;
+                    }
+                    transition(claim.getEntityNo(), states.getFirst().storeNo(), claim.getBatchNo(),
+                            "ACCEPTED".equals(states.getFirst().status()) ? "CONSUMED" : "RELEASED");
+                    settled++;
+                }
             }
             return settled;
         });
+    }
+
+    private List<FnbSalesQuotaClaim> reserved(LocalDateTime before, long after) {
+        return claims.selectList(Wrappers.<FnbSalesQuotaClaim>lambdaQuery()
+                .eq(FnbSalesQuotaClaim::getStatus, "RESERVED").lt(FnbSalesQuotaClaim::getCreatedAt, before)
+                .gt(FnbSalesQuotaClaim::getId, after).orderByAsc(FnbSalesQuotaClaim::getId).last("LIMIT 200"));
     }
 
     private List<SalesQuotaClaimVO> transition(String entity, String store, String batch, String target) {

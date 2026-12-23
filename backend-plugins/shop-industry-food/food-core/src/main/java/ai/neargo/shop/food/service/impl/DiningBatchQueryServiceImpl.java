@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.common.BizException;
@@ -38,7 +39,7 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
     private final TransactionTemplate read;
 
     public DiningBatchQueryServiceImpl(DiningBatchQueryMapper batches,StoreCardQueryPort stores,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
         this.batches=batches; this.stores=stores; read=new TransactionTemplate(manager);
         read.setReadOnly(true); read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeSpec;
+import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
@@ -48,7 +49,7 @@ import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.dto.OrderLineInput;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
 import ai.neargo.shop.food.service.impl.DiningCheckoutServiceImpl;
 import ai.neargo.shop.food.service.DiningReturnService;
@@ -67,7 +68,7 @@ import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbSalesQuotaClaim;
 import ai.neargo.shop.food.entity.FnbSalesRestriction;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
@@ -101,6 +102,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mockito.stubbing.Answer;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -196,7 +198,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                             SqlSessionTemplate sql = context.getBean(SqlSessionTemplate.class);
                             List<Class<?>> mapperTypes =
                                     List.of(
-                                            ActionLogMapper.class,
+                                            OperationReceiptMapper.class,
                                             CheckCartMapper.class,
                                             StorePolicyMapper.class,
                                             OrderBatchMapper.class,
@@ -211,7 +213,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                             }
                             for (Class<?> type :
                                     List.of(
-                                            FnbActionLog.class,
+                                            FnbOperationReceipt.class,
                                             FnbCheckCart.class,
                                             FnbStorePolicy.class,
                                             FnbOrderBatch.class,
@@ -406,6 +408,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             sql.getMapper(SalesRestrictionMapper.class),
                                             sql.getMapper(StorePolicyMapper.class),
                                             sql.getMapper(SalesQuotaClaimMapper.class),
+                                            sql.getMapper(OrderBatchMapper.class),
                                             CLOCK);
                             AtomicBoolean failBind = new AtomicBoolean();
                             AtomicBoolean timeout = new AtomicBoolean();
@@ -632,7 +635,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     postpay || staff ? publisher : null,
                                                     null,
                                                     null,
-                                                    sql.getMapper(ActionLogMapper.class))
+                                                    sql.getMapper(OperationReceiptMapper.class))
                                                     .withIdentities(() -> identities);
                             test.accept(
                                     new Context(
@@ -817,7 +820,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                     c.fixture
                                             .sql()
                                             .queryForObject(
-                                                    "SELECT COUNT(*) FROM fnb_action_log",
+                                                    "SELECT COUNT(*) FROM fnb_operation_receipt",
                                                     Integer.class))
                             .isOne();
                     assertThat(c.coreCalls).hasValue(1);
@@ -885,7 +888,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                     c.fixture
                                             .sql()
                                             .queryForObject(
-                                                    "SELECT COUNT(*) FROM fnb_action_log WHERE "
+                                                    "SELECT COUNT(*) FROM fnb_operation_receipt WHERE "
                                                             + "action='REJECT_CANCEL_PLACEMENT'",
                                                     Integer.class))
                             .isOne();
@@ -936,7 +939,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                     c.fixture
                                             .sql()
                                             .queryForObject(
-                                                    "SELECT COUNT(*) FROM fnb_action_log",
+                                                    "SELECT COUNT(*) FROM fnb_operation_receipt",
                                                     Integer.class))
                             .isZero();
                 });
@@ -2154,7 +2157,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                 + "financial_status VARCHAR(24),deleted TINYINT DEFAULT 0)");
         var checkout = new DiningCheckoutServiceImpl(c.carts(), session.getMapper(OrderBatchMapper.class),
                 session.getMapper(CoreOrderBindingMapper.class), session.getMapper(SettlementMapper.class),
-                session.getMapper(SettlementItemMapper.class), session.getMapper(ChargeIntentMapper.class), c.quotas(),
+                session.getMapper(SettlementItemMapper.class), session.getMapper(ChargeIntentMapper.class), transactional(c),
                 () -> core, c.publisher(), new ObjectMapper(), CLOCK, c.manager());
         ((DiningOrderServiceImpl) c.service()).withSettlements(() -> checkout);
         var recovery = new DiningTransactionRecoveryServiceImpl(session.getMapper(OrderBatchMapper.class),
@@ -2162,6 +2165,19 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                 mock(DiningReturnService.class), CLOCK, c.manager())
                 .withPrepayExpiry(session.getMapper(CoreOrderBindingMapper.class));
         return new Chain(checkout, recovery);
+    }
+
+    /** 装配里限量服务有事务代理，没有外层事务时自己开一个；直接 new 出来的要补上这一层。 */
+    private static SalesQuotaClaimService transactional(Context c) {
+        var tx = new TransactionTemplate(c.manager());
+        return (SalesQuotaClaimService) Proxy.newProxyInstance(DiningOrderServiceTest.class.getClassLoader(),
+                new Class<?>[] {SalesQuotaClaimService.class}, (proxy, method, args) -> tx.execute(status -> {
+                    try {
+                        return method.invoke(c.quotas(), args);
+                    } catch (ReflectiveOperationException failure) {
+                        throw new IllegalStateException(failure.getCause());
+                    }
+                }));
     }
 
     /** 零售替身：按订单号读 fixture 里那张回执（员工口径），付清就把状态改成已付。 */

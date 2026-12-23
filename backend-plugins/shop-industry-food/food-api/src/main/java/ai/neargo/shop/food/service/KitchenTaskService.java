@@ -29,6 +29,20 @@ public interface KitchenTaskService {
     }
     List<TaskVO> queue(String entity, String store, String station, String batch);
     EventVO act(String entity, String store, String actor, String task, TaskActionReq req, String key);
+
+    /**
+     * 退菜单要的停做、报损。在调用方已开的行业事务里做（调用方拿着批次锁）；同一个键只做一次，重放回原来那条。
+     * 只有本地实现提供。
+     */
+    default EventVO returnAct(String entity, String store, String actor, String task, TaskActionReq req, String key) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** 这些键里有没有已经做过的 {@link #returnAct}。只有本地实现提供。 */
+    default boolean returnActed(String entity, String store, List<String> keys) {
+        throw new UnsupportedOperationException();
+    }
+
     TicketVO remake(String entity, String store, String actor, String task, RemakeReq req, String key);
     HandoverVO handover(String entity,String store,String actor,String batch,HandoverReq req,String key);
     CustodyReceiptVO confirmPacking(String entity,String store,String actor,String batch,PackingReq req,String key);
