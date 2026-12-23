@@ -34,9 +34,14 @@ public interface PmtActivityBudgetMapper extends MemberMarketingTableMapper<PmtA
                @Param("quantity") int quantity, @Param("amount") long amount,
                @Param("usedQuantity") int usedQuantity, @Param("usedAmount") long usedAmount);
 
-    /** 券模板的总量行。发放与改券都先锁它：同一张券的写入在这里排队。 */
+    /**
+     * 券模板的总量行。发放与改券都先锁它：同一张券的写入在这里排队。
+     *
+     * <p>唯一键的五列要写全：少了 {@code user_no}，MySQL 会连这一行前面的间隙一起锁，
+     * 而顾客第一次领券正要往那里插「个人已领」行，两个人同时领就会死锁。
+     */
     @Select("SELECT * FROM pmt_quota WHERE tenant_no=#{tenant} AND target_type='TEMPLATE' AND target_no=#{template} "
-            + "AND quota_dimension='TOTAL' AND deleted=0 FOR UPDATE")
+            + "AND quota_dimension='TOTAL' AND user_no='' AND deleted=0 FOR UPDATE")
     PmtActivityBudget lockTemplate(@Param("tenant") String tenant, @Param("template") String template);
 
     /** 每个人领了这张券几张。加锁读：要在总量行锁住之后读到别人刚提交的数 */
@@ -54,4 +59,14 @@ public interface PmtActivityBudgetMapper extends MemberMarketingTableMapper<PmtA
     @Update("UPDATE pmt_quota SET quota_used=quota_used+#{count},budget_used_minor=budget_used_minor+#{amount},"
             + "version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=#{id}")
     int addUsed(@Param("id") Long id, @Param("count") int count, @Param("amount") long amount);
+
+    /** 占住或放开几张：总量行与每人行同一句 */
+    @Update("UPDATE pmt_quota SET quota_held=quota_held+#{count},version=version+1,updated_at=CURRENT_TIMESTAMP "
+            + "WHERE id=#{id} AND quota_held+#{count}>=0")
+    int addHeld(@Param("id") Long id, @Param("count") int count);
+
+    /** 有没有人已经超过这个张数；没有返回空。加锁读的理由同 {@link #lockTemplateUsers} */
+    @Select("SELECT id FROM pmt_quota WHERE tenant_no=#{tenant} AND target_type='TEMPLATE' AND target_no=#{template} "
+            + "AND quota_dimension='PER_USER' AND deleted=0 AND quota_held+quota_used>#{limit} LIMIT 1 FOR UPDATE")
+    Long userOver(@Param("tenant") String tenant, @Param("template") String template, @Param("limit") int limit);
 }

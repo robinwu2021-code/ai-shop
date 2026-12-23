@@ -139,6 +139,7 @@ class BackendI18nParityTest {
         var calls = Pattern.compile("Messages\\.get\\(\\s*\"([^\"]+)\"");
         // 发票厂商显示名称（TDD-发票B端接口补齐 AC4）是第二个字面量 Messages.get 生产者
         for (String root : List.of("../shop-core/src/main/java/ai/neargo/shop/message",
+                "../shop-core/src/main/java/ai/neargo/shop/promotion", "../shop-core/src/main/java/ai/neargo/shop/member",
                 "../invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice")) {
             try (var sources = java.nio.file.Files.walk(java.nio.file.Path.of(root))) {
                 for (var source : sources.filter(p -> p.toString().endsWith(".java")).toList()) {

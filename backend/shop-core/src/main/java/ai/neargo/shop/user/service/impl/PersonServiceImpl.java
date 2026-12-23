@@ -17,6 +17,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /** 见 {@link PersonService}。 */
@@ -39,6 +41,8 @@ public class PersonServiceImpl implements PersonService {
             ai.neargo.shop.spi.member.MemberEventPort> memberEvents;
 
     /** 人档随账号注销一起作废。取值与 {@code UserServiceImpl.STATUS_DEREGISTERED} 一致 */
+    /** 一条 IN 带多少个账号 */
+    private static final int LINKED_CHUNK = 500;
     private static final String DEREGISTERED_ACCOUNT = "DEREGISTERED";
     /** 人档自己的状态：已随账号注销 */
     private static final String DEREGISTERED = "DEREGISTERED";
@@ -98,6 +102,18 @@ public class PersonServiceImpl implements PersonService {
         if(hash==null)throw BizException.of(ErrorCode.BAD_REQUEST);
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(()->
                 Optional.ofNullable(byHash(hash)).filter(p->UsrPerson.ACTIVE.equals(p.getStatus())));
+    }
+
+    @Override
+    public int countLinked(Collection<String> userNos) {
+        List<String> all = List.copyOf(userNos);
+        long linked = 0;
+        for (int i = 0; i < all.size(); i += LINKED_CHUNK) {
+            linked += personMapper.selectCount(Wrappers.<UsrPerson>lambdaQuery()
+                    .in(UsrPerson::getUserNo, all.subList(i, Math.min(i + LINKED_CHUNK, all.size())))
+                    .eq(UsrPerson::getStatus, UsrPerson.ACTIVE));
+        }
+        return Math.toIntExact(linked);
     }
 
     @Override

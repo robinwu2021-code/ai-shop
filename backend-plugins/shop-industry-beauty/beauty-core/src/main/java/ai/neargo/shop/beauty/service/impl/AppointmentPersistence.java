@@ -3,12 +3,15 @@ package ai.neargo.shop.beauty.service.impl;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
 import ai.neargo.shop.beauty.entity.BtyAppointmentItem;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
@@ -78,6 +81,50 @@ public final class AppointmentPersistence {
     public BtyAppointment root(String number) {
         return read(() -> roots.selectOne(Wrappers.<BtyAppointment>lambdaQuery()
                 .eq(BtyAppointment::getTenantNo, BeautyTenant.NO).eq(BtyAppointment::getAppointmentNo, number)));
+    }
+
+    /**
+     * 到店之后安排变了（加项、换技师）：照当前这一版的顾客、规则与开始时间写一版新的，直接生效，预约单指向它。占用已由调用者在
+     * 同一事务里改好，占用号不变。请求键没有时传空（防重记在任务上）。
+     */
+    void advance(BtyAppointment root, BtyAppointmentArrangement current, String action, AppointmentAccess.Actor actor,
+            AppointmentMatching.Snapshot snapshot, String plan, LocalDateTime endAt, String keyHash,
+            String requestHash) {
+        var now = now();
+        var row = new BtyAppointmentArrangement();
+        row.setEntityNo(root.getEntityNo());
+        row.setStoreNo(root.getStoreNo());
+        row.setAppointmentNo(root.getAppointmentNo());
+        row.setPreviewNo(BizKey.next("BTPR"));
+        row.setChangeNo(BizKey.next("BTOP"));
+        row.setRequestKeyHash(keyHash);
+        row.setRequestHash(requestHash);
+        row.setArrangementRevision(arrangements.nextRevision(root.getEntityNo(), root.getStoreNo(),
+                root.getAppointmentNo()));
+        row.setAction(action);
+        row.setStatus(BtyAppointmentArrangement.CONFIRMED);
+        row.setHoldNo(root.getHoldNo());
+        row.setSnapshot(json.writeValueAsString(snapshot));
+        row.setFrozenPlan(plan);
+        row.setPlanHash(ResourcePlanContract.hash(plan));
+        row.setStartAt(root.getStartAt());
+        row.setEndAt(endAt);
+        row.setTimezone(root.getTimezone());
+        row.setPolicyVersionNo(root.getPolicyVersionNo());
+        row.setCustomerRef(root.getCustomerRef());
+        row.setGuestRef(root.getGuestRef());
+        row.setPartySize(current.getPartySize());
+        row.setActorNo(actor.operatorNo());
+        row.setActorRealm(actor.realm());
+        row.setActorKind(actor.subjectKind());
+        row.setBasedOnRevision(root.getVersion());
+        row.setExpiresAt(now);
+        arrangements.insert(row);
+        arrangements.supersedeBefore(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(),
+                row.getArrangementRevision(), actor.operatorNo(), now);
+        root.setCurrentRevision(row.getArrangementRevision());
+        root.setEndAt(endAt);
+        require(roots.updateById(root) == 1);
     }
 
     /** 按主体与门店取预约：别的门店的预约与不存在的一样查不到。 */

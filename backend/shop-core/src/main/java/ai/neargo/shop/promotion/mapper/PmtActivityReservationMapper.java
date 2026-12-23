@@ -56,4 +56,25 @@ public interface PmtActivityReservationMapper extends MemberMarketingTableMapper
             + "WHERE reservation_type='ORDER_ACT' AND tenant_no=#{tenant} AND source_key=#{source} AND deleted=0 AND status='RESERVED'")
     int deferOrder(@Param("tenant") String tenant, @Param("source") String source,
                    @Param("retryAfter") java.time.LocalDateTime retryAfter);
+
+    /** 次卡一个订单行占的名额；没占过返回空 */
+    @Select("SELECT * FROM pmt_reservation WHERE reservation_type='ENT_SALE' AND tenant_no=#{tenant} AND source_key=#{source} "
+            + "AND deleted=0")
+    PmtActivityReservation findCard(@Param("tenant") String tenant, @Param("source") String source);
+
+    /** @param grant 转给哪一次发放；释放时为空 */
+    @Update("UPDATE pmt_reservation SET status=#{to},grant_no=#{grant},version=version+1,updated_at=CURRENT_TIMESTAMP(3) "
+            + "WHERE reservation_type='ENT_SALE' AND tenant_no=#{tenant} AND source_key=#{source} AND deleted=0 AND status='RESERVED'")
+    int moveCard(@Param("tenant") String tenant, @Param("source") String source, @Param("to") String to,
+                 @Param("grant") String grant);
+
+    @Select("SELECT * FROM pmt_reservation WHERE reservation_type='ENT_SALE' AND tenant_no=#{tenant} AND deleted=0 "
+            + "AND status='RESERVED' AND deadline<=#{now} ORDER BY deadline,id LIMIT #{limit}")
+    java.util.List<PmtActivityReservation> pendingCards(@Param("tenant") String tenant,
+            @Param("now") java.time.LocalDateTime now, @Param("limit") int limit);
+
+    @Update("UPDATE pmt_reservation SET deadline=#{retryAfter},updated_at=CURRENT_TIMESTAMP(3) "
+            + "WHERE reservation_type='ENT_SALE' AND tenant_no=#{tenant} AND source_key=#{source} AND deleted=0 AND status='RESERVED'")
+    int deferCard(@Param("tenant") String tenant, @Param("source") String source,
+                  @Param("retryAfter") java.time.LocalDateTime retryAfter);
 }

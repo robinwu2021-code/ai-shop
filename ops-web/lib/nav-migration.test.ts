@@ -12,6 +12,7 @@ const v658 = read('V658__ops_menu_matrix_consolidation.sql');
 const v668 = read('V668__ops_platform_settings_navigation.sql');
 const v669 = read('V669__ops_platform_mall_navigation.sql');
 const v670 = read('V670__ops_platform_purchase_reporting.sql');
+const v782 = read('V782__ops_order_menu_rename.sql');
 const v680 = read('V680__api_resource_perm_and_menu.sql');
 /** 发票模块自带迁移链（db/invoice，ADR-063）：V10 加「电子发票」菜单点，V14 归入 main 合并后的「应付发票」分组。 */
 const invoiceMenu = readFileSync(new URL('../../backend/invoice/invoice-domain/src/main/resources/db/invoice/V14__invoice_ops_menu_regroup.sql', import.meta.url), 'utf8');
@@ -80,7 +81,7 @@ it('the database menu after all navigation migrations matches nav.ts point by po
     expect(v658).toContain(`'${fn}'`);
   }
   const functions = new Map<string, { name: string; sort: number }>();
-  for (const sql of [v657, v658, v668, v669]) for (const line of sql.split("\n")) {
+  for (const sql of [v657, v658, v668, v669, v782]) for (const line of sql.split("\n")) {
     const m = line.match(/UPDATE sys_function SET name='([^']+)',sort=(\d+),.*WHERE function_code='([^']+)'/);
     if (m) functions.set(m[3], { name: m[1], sort: Number(m[2]) });
   }

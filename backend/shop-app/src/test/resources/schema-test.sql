@@ -3568,6 +3568,8 @@ CREATE TABLE IF NOT EXISTS mbr_member
     deleted TINYINT(4) NOT NULL DEFAULT 0,
     grade_code VARCHAR(32) NULL,
     level_rule_version_no VARCHAR(64) NULL,
+    scope_type VARCHAR(16) NOT NULL DEFAULT 'ENTITY',
+    scope_no VARCHAR(64) NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_mbr_member_no UNIQUE (member_no),
     CONSTRAINT uk_mbr_member_person UNIQUE (tenant_no, entity_no, person_no)
@@ -10401,7 +10403,7 @@ CREATE TABLE IF NOT EXISTS prn_request
     expected_results TEXT NULL,
     actual_results TEXT NULL,
     status VARCHAR(10) DEFAULT NULL,
-    block_code VARCHAR(32) DEFAULT NULL,
+    block_code VARCHAR(64) DEFAULT NULL,
     last_error_code VARCHAR(32) DEFAULT NULL,
     next_check_at DATETIME(3) DEFAULT NULL,
     deadline_at DATETIME(3) DEFAULT NULL,
@@ -21174,6 +21176,164 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE tenant_no='MAIN' AND po
 UPDATE risk_rule SET rule_kind = 'RISK', rule_no = CONCAT('RISK-', type), window_seconds = window_seconds * 3600
 WHERE rule_kind IS NULL;
 UPDATE risk_event SET event_kind = 'RISK' WHERE event_kind IS NULL;
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'pos:cash:out','BIZ_ROLE_PERMS','从钱箱取出现金、现金进出','pos:cash:out','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='pos:cash:out');
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'pos:shift:dayend','BIZ_ROLE_PERMS','日结','pos:shift:dayend','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='pos:shift:dayend');
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/cash-shift/open','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#open','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/cash-shift/open');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/cash-shift/open'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/cash-shift/close','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#close','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/cash-shift/close');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/cash-shift/close'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/cash-shift/current','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#current','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/cash-shift/current');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/cash-shift/current'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/cash-shift/get','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#get','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/cash-shift/get');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/cash-shift/get'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/cash-shift/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#list','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/cash-shift/list');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/cash-shift/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/cash-entry/create','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#record','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/cash-entry/create');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:cash:out','pos:cash:out','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/cash-entry/create'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/cash-entry/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#entries','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/cash-entry/list');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/cash-entry/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/cash-count/create','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#count','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/cash-count/create');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/cash-count/create'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/day-close/create','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDayCloseController#close','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/day-close/create');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:dayend','pos:shift:dayend','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/day-close/create'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/day-close/get','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDayCloseController#get','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/day-close/get');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:dayend','pos:shift:dayend','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/day-close/get'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/day-close/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDayCloseController#list','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/day-close/list');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:dayend','pos:shift:dayend','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/day-close/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL;
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'biz:ship','BIZ_ROLE_PERMS','发货与标记送达','biz:ship','IMPLEMENTED',1,'INLINE','ACTION',310,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:ship');
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-task/assign','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#assign','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-task/assign');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-task/assign'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-task/cancel','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#cancel','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-task/cancel');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-task/cancel'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/order/store-delivery-task/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#storeTasks','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/store-delivery-task/list');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/store-delivery-task/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/order/delivery-task/courier/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#couriers','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/delivery-task/courier/list');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/delivery-task/courier/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-task/start','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCourierController#start','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-task/start');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-task/start'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+UPDATE sys_function SET name='订单配送',sort=60,updated_at=NOW() WHERE function_code='OPS_ORDER' AND end_code='OPS';
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:void"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:void"',perms)=0;

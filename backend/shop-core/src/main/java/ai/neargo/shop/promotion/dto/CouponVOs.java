@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.dto;
 
+import ai.neargo.shop.common.promotion.CouponCalculation;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
 
@@ -133,14 +134,27 @@ public final class CouponVOs {
     }
 
 
-        /** 与下单算价同一个实现（{@link ai.neargo.shop.promotion.entity.PmtCoupon#discountFor}） */
+        /** 与下单算价同一个实现 */
         public long discountFor(long base) {
-            var c = new ai.neargo.shop.promotion.entity.PmtCoupon();
-            c.setBenefitMode(benefitMode);
-            c.setBenefitValue(benefitValue);
-            c.setBenefitCapMinor(capMinor);
-            return c.discountFor(base);
+            return CouponCalculation.discount(benefitMode, benefitValue, capMinor, base);
         }
+    }
+
+    /**
+     * 一笔核销：谁、哪天、用了哪张券、减了多少。
+     *
+     * @param documentNo   券号，与顾客券包里看到的一致
+     * @param phoneMasked  顾客手机号（脱敏）；没留过手机号为空
+     * @param storeNo      到店核销的门店；下单抵扣的没有记门店，为空
+     * @param operatorNo   到店核销的店员；下单抵扣为空
+     * @param amountMinor  减了多少（分）。到店兑换给的是东西，为 0
+     * @param orderNo      下单抵扣的订单；到店核销为空
+     * @param revertedAt   订单取消、券退回的时刻；没退回为空
+     */
+    public record CouponUsageVO(String usageNo, String couponNo, String title, String userCouponNo,
+                                String documentNo, String phoneMasked, String redeemMode, String storeNo,
+                                String operatorNo, int times, long amountMinor, String currency, String orderNo,
+                                long usedAt, Long revertedAt) {
     }
 
     /**
@@ -157,5 +171,30 @@ public final class CouponVOs {
         return new HeldCoupon(userCouponNo, coupon, status, usableNow, receivedAt, usedAt, expireAt, number);
     }
 
+    }
+
+    /** 柜台上这张券怎么用 */
+    public enum CounterCouponUse {
+        /** 抵扣券：放进报价的 {@code couponNos} */
+        ORDER_DISCOUNT,
+        /** 到店兑换券：一次性，扫顾客出示的核销码核销 */
+        STORE_EXCHANGE,
+        /** 次卡：能核销多次，同样扫码核销 */
+        TIMES_CARD
+    }
+
+    /**
+     * 会员名下此刻能用的一张券（柜台选券）。
+     *
+     * @param userCouponNo   放进报价 {@code couponNos} 的标识；只有抵扣券有，兑换券和次卡为空，要扫顾客的核销码
+     * @param benefitText    券面上那句话
+     * @param benefitValue   减多少，或万分比折扣（8500 = 八五折）
+     * @param minAmount      满多少可用，空 = 无门槛
+     * @param currency       金额币种；2026-12-22 之前发出的券没有记，为空时按门店币种
+     * @param remainingTimes 还能用几次
+     */
+    public record CounterCouponVO(CounterCouponUse use, String userCouponNo, String couponNo, String title,
+                                  String benefitText, String benefitMode, Long benefitValue, Long maxDiscountAmount,
+                                  Long minAmount, String currency, int totalTimes, int remainingTimes, long expireAt) {
     }
 }

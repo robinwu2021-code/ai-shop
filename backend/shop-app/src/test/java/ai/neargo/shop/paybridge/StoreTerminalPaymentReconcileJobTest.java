@@ -2,6 +2,7 @@ package ai.neargo.shop.paybridge;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,9 +10,11 @@ import java.util.Optional;
 import net.javacrumbs.shedlock.core.DefaultLockingTaskExecutor;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
+import net.javacrumbs.shedlock.core.LockingTaskExecutor;
 import net.javacrumbs.shedlock.core.SimpleLock;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 补偿任务的装配与调度（P3 刷卡任务书 S-3）：只看自己的开关、不看 {@code shop.job.enabled}；每轮进同名分布式锁、
@@ -58,6 +61,20 @@ class StoreTerminalPaymentReconcileJobTest {
     }
 
     @Test
+    void localWorkerOffLeavesOnlyTheJobEngineTrigger() {
+        var port = new Recording();
+        var job = new StoreTerminalPaymentReconcileJob(port, (LockingTaskExecutor) null, 50, 30, false);
+        job.start();
+        try {
+            assertThat(ReflectionTestUtils.getField(job, "timer")).isNull();
+            assertThat(job.run(null).status()).isEqualTo(JobStatus.SUCCESS);
+            assertThat(port.limits).containsExactly(50);
+        } finally {
+            job.stop();
+        }
+    }
+
+    @Test
     void eachTickRunsUnderTheSameLockAsTheJobEngine() {
         var port = new Recording();
         var held = new ArrayList<String>();
@@ -67,7 +84,8 @@ class StoreTerminalPaymentReconcileJobTest {
             if (!free[0]) return Optional.empty();
             return Optional.of((SimpleLock) () -> { });
         };
-        var job = new StoreTerminalPaymentReconcileJob(port, new DefaultLockingTaskExecutor(provider), 50, 30);
+        var job = new StoreTerminalPaymentReconcileJob(port, new DefaultLockingTaskExecutor(provider), 50, 30,
+                true);
 
         assertThat(job.tick()).isEqualTo(3);
         free[0] = false;

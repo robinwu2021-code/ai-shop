@@ -24,11 +24,8 @@ public class ArchiveServiceImpl implements ArchiveService {
      * 不要让路径参数直接流到 SQL 里。
      */
     private static final Map<Kind, String[]> TABLES = Map.of(
-            Kind.COUPON, new String[]{"mkt_coupon", "coupon_no"},
             Kind.PICKUP, new String[]{"cmt_pickup_point", "pickup_no"},
-            Kind.CAMPAIGN, new String[]{"mkt_campaign", "campaign_no"},
-            Kind.COMMUNITY, new String[]{"cmt_community", "community_no"},
-            Kind.CONTENT_SLOT, new String[]{"mkt_content_slot", "slot_no"});
+            Kind.COMMUNITY, new String[]{"cmt_community", "community_no"});
 
     private final ArchiveMapper archiveMapper;
     private final AuditLogPort auditLogPort;

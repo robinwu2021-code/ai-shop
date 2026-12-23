@@ -1,6 +1,7 @@
 package ai.neargo.shop.member.port;
 
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.spi.member.MemberQueryPort;
@@ -8,7 +9,6 @@ import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.user.PersonPort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -27,6 +27,12 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
         if (person == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return personPort.find(person).map(PersonPort.PersonView::userNo)
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+    }
+
+    @Override public String requirePerson(String tenant, String entity, String store, String memberNo) {
+        String person = memberMapper.posMemberPerson(tenant, entity, store, memberNo);
+        if (person == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return person;
     }
 
     @Override public boolean active(String tenant,String entity,String store,String memberNo) {
@@ -50,6 +56,19 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
     }
 
     @Override
+    public List<DueMember> due(DueQuery q) {
+        return memberMapper.selectList(MemberRows.ofEntity(q.entityNo()).eq(MbrMember::getStatus, MbrMember.ACTIVE)
+                        .gt(MbrMember::getId, q.afterId())
+                        .in(!q.birthdays().isEmpty(), MbrMember::getBirthday, q.birthdays())
+                        .ge(q.lastOrderFrom() != null, MbrMember::getLastOrderAt, q.lastOrderFrom())
+                        .le(q.lastOrderTo() != null, MbrMember::getLastOrderAt, q.lastOrderTo())
+                        .orderByAsc(MbrMember::getId).last("LIMIT " + q.limit())).stream()
+                .map(m -> new DueMember(m.getId(),
+                        personPort.find(m.getPersonNo()).map(PersonPort.PersonView::userNo).orElse(null),
+                        m.getBirthday(), m.getLastOrderAt())).toList();
+    }
+
+    @Override
     public MemberSnapshot judge(String entityNo, String userNo) {
         if (entityNo == null || userNo == null || userNo.isBlank()) {
             return MemberSnapshot.notMember();
@@ -65,8 +84,7 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
             if (personNo == null) {
                 return MemberSnapshot.notMember();
             }
-            MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                    .eq(MbrMember::getEntityNo, entityNo)
+            MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                     .eq(MbrMember::getPersonNo, personNo).last("limit 1"));
             if (m == null || !MbrMember.ACTIVE.equals(m.getStatus())) {
                 // 线索会员不算会员：商家录了个号不等于这个人来过
@@ -151,8 +169,7 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
             if (personNo == null) {
                 return false;
             }
-            MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                    .eq(MbrMember::getEntityNo, entityNo)
+            MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                     .eq(MbrMember::getPersonNo, personNo).last("limit 1"));
             return m != null && MbrMember.ACTIVE.equals(m.getStatus())
                     && segmentService.matchesSnapshot(entityNo, ruleSnapshot, m.getMemberNo());

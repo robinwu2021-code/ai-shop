@@ -169,7 +169,7 @@ public final class PricedCheckout {
         }
         AppointmentPersistence.require(order.getVersion() == source.sourceVersion()
                 && !Boolean.TRUE.equals(order.getScopeFrozen())
-                && List.of(BtyWorkOrder.OPEN, BtyWorkOrder.IN_SERVICE).contains(order.getStatus()));
+                && BtyWorkOrder.WORKING.contains(order.getStatus()));
         var open = db.read(() -> open(entity, store, number));
         AppointmentPersistence.require(!open.isEmpty());
         var priced = new TreeMap<String, StorePrices.Price>();
@@ -244,7 +244,8 @@ public final class PricedCheckout {
         return PricingSourceFacts.freeze(scope, null, source, CHANNEL, PricingSnapshotHash.of(components), components);
     }
 
-    private static String componentRef(String taskNo) {
+    /** 一项任务在零售订单行上的来源组件（{@code ord_item.source_component_ref}）。 */
+    static String componentRef(String taskNo) {
         return IdempotencyScope.requestHash("BEAUTY_SERVICE_TASK", taskNo);
     }
 

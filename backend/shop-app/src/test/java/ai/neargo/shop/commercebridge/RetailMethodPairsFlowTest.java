@@ -250,19 +250,21 @@ class RetailMethodPairsFlowTest {
     void unified_addresses_reach_the_new_model_without_a_query_string() throws Exception {
         String[] o = newModelOwner("15965032004");
         String status = "{\"activityNo\":\"A1\",\"expectedRevision\":0,\"status\":\"PAUSED\",\"reason\":\"r\"}";
-        assertEquals("BizVersionedActivityController#find", handler(o, get("/biz/unified-activities")));
-        assertEquals("BizVersionedActivityController#saveDraft", handler(o, body(post("/biz/unified-activities"), "{}")));
-        assertEquals("BizVersionedActivityController#get", handler(o, get("/biz/unified-activity").param("activityNo", "A1")));
+        assertEquals("BizVersionedActivityController#find", handler(o, get("/biz/unified-activity/list")));
+        assertEquals("BizVersionedActivityController#saveDraft", handler(o, body(post("/biz/unified-activity/update"), "{}")));
+        assertEquals("BizVersionedActivityController#get", handler(o, get("/biz/unified-activity/get").param("activityNo", "A1")));
+        assertEquals("BizVersionedActivityController#publishDraft", handler(o,
+                body(post("/biz/unified-activity/publish"), "{\"activityNo\":\"A1\",\"expectedRevision\":0}")));
         assertEquals("BizVersionedActivityController#updateStatus",
                 handler(o, body(post("/biz/unified-activity/status/update"), status)));
 
         JsonNode viaOld = ok(o, get("/biz/activities").param("model", "unified"));
-        JsonNode viaNew = ok(o, get("/biz/unified-activities"));
+        JsonNode viaNew = ok(o, get("/biz/unified-activity/list"));
         assertEquals(viaOld, viaNew);
         // 活动号不存在：两种写法同一个业务码
         String old = mvc.perform(as(o, get("/biz/activity").param("activityNo", "A-NONE").param("model", "unified")))
                 .andReturn().getResponse().getContentAsString();
-        String now = mvc.perform(as(o, get("/biz/unified-activity").param("activityNo", "A-NONE")))
+        String now = mvc.perform(as(o, get("/biz/unified-activity/get").param("activityNo", "A-NONE")))
                 .andReturn().getResponse().getContentAsString();
         assertEquals(json.readTree(old).path("code"), json.readTree(now).path("code"));
     }

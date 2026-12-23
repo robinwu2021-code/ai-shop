@@ -35,6 +35,8 @@ class BeautyArchitectureTest {
     /** 美业准用的零售端口（TDD-美业与零售隔离 §1.1）；增减先改那张表。 */
     private static final Set<String> RETAIL_PORTS = Set.of(
             "trade.IndustryStoreOrderPort", "trade.StoreOrderCollectionPort",
+            // 只用 items 查各行已退几份（TDD-美业只退一项作废对应任务）；退款仍由收款人在零售做
+            "trade.IndustryOrderRefundPort",
             "product.StoreSalesCatalogPort", "product.ServiceCatalogFactsPort",
             "product.ServiceProductFactsPort", "product.ServiceDefinitionPort",
             // 试算、按试算单建单、记履约（TDD-美业接零售试算与记履约）；后三个是来源端口的值类型
@@ -209,6 +211,46 @@ class BeautyArchitectureTest {
             }
         }
         assertTrue(hits.isEmpty(), "use BeautyTenant.NO instead of the literal tenant:\n" + String.join("\n", hits));
+    }
+
+    /** 美业自有表与占用表的状态、阶段取值只写在实体常量上，代码与注解 SQL 都引用常量（用户 2026-11-27 定）。 */
+    @Test
+    void statusLiteralsLiveOnlyOnEntityConstants() throws Exception {
+        List<String> hits = new ArrayList<>();
+        Path main = reactorRoot().resolve("beauty-core/src/main/java");
+        try (var files = Files.walk(main)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")
+                    && !f.getParent().getFileName().toString().equals("entity")).toList()) {
+                String source = Files.readString(file);
+                for (var hit : statusLiterals(source))
+                    hits.add(reactorRoot().relativize(file) + ":" + source.substring(0, hit.start()).lines().count()
+                            + "  " + hit.group().strip());
+            }
+        }
+        assertTrue(hits.isEmpty(), "use the constant on the owning entity:\n" + String.join("\n", hits));
+    }
+
+    @Test
+    void negativeFixtureRejectsStatusLiterals() {
+        for (String bad : List.of("AND w.status='OPEN'", "s.status NOT IN ('DONE','SKIPPED')", "#{targetStatus}='VOIDED'",
+                "phase = 'RECEIVED'", "root.setStatus(\"OPEN\")", "op.setPhase(\"SUCCEEDED\")",
+                "\"CONFIRMED\".equals(root.getStatus())", "\"HELD\".equals(unit.bookingStatus())",
+                "root.setStatus(late ? \"NO_SHOW\" : \"CANCELLED\")", ".eq(BtyStorePolicy::getStatus, \"ACTIVE\")"))
+            assertFalse(statusLiterals(bad).isEmpty(), bad);
+        for (String good : List.of("s.action='OPEN'", "\"CANCEL\".equals(action)", "root.setStatus(BtyWorkOrder.OPEN)",
+                "w.status IN (${@x.BtyWorkOrder@WORKING_SQL})", "\"ACTIVE\".equals(store.status())"))
+            assertTrue(statusLiterals(good).isEmpty(), good);
+    }
+
+    /** 门店、商品、人员的状态是平台事实（{@code store.status()} 等），不归这条管。 */
+    private static List<java.util.regex.MatchResult> statusLiterals(String source) {
+        String word = "[\"'][A-Z][A-Z_]+[\"']";
+        Pattern literal = Pattern.compile(
+                "(?:\\b(?:status|phase|trade_state)|#\\{(?:target|expected)?(?:Status|status)\\})\\s*(?:=|<>|(?:NOT\\s+)?IN\\s*\\()\\s*" + word
+                + "|\\.set(?:Status|Phase|TradeState)\\((?!\\w+\\.[A-Z_]+\\))[^;]*?(?:\\(|\\?|:)?\\s*(?<!equals\\()" + word + "(?!\\.equals)[^;]*;?"
+                + "|" + word + "\\s*\\.equals\\(\\w+\\.(?:get(?:Status|Phase|TradeState)|bookingStatus)\\("
+                + "|::get(?:Status|Phase|TradeState),\\s*" + word);
+        return literal.matcher(source).results().toList();
     }
 
     @Test

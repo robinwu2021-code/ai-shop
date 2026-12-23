@@ -1,5 +1,7 @@
 package ai.neargo.shop.product.service.impl;
 
+import static ai.neargo.shop.product.policy.GoodsKinds.AUDITING;
+
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
@@ -23,8 +25,6 @@ import org.springframework.stereotype.Service;
 /** 运营端读商品。商品行与修订行的查询都不豁免数据域：运营的可见范围由数据域定，B 端路径上传漏一次参数就会把全平台开出去。 */
 @Service
 public class OpsGoodsQueryServiceImpl implements OpsGoodsQueryService {
-
-    private static final String AUDITING = "AUDITING";
 
     private final GoodsMapper goods;
     private final GoodsRevisionMapper revisionRows;

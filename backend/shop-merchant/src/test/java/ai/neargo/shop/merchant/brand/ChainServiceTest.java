@@ -4,7 +4,6 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.brand.impl.BrandServiceImpl;
 import ai.neargo.shop.merchant.chain.ChainService;
 import ai.neargo.shop.merchant.chain.impl.ChainServiceImpl;
-import ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort;
 import org.junit.jupiter.api.Test;
 import static ai.neargo.shop.merchant.brand.ManagementModels.*;
 import static org.assertj.core.api.Assertions.*;
@@ -16,14 +15,14 @@ import java.util.concurrent.*;
  */
 class ChainServiceTest {
  private record Setup(BrandFixture f,ChainService chains,String management,String chain){}
- private static ChainService chains(BrandFixture f,BrandChangeImpactPort impacts){
-  return new ChainServiceImpl(f.repo,f.scopes,new ManagementTokenCodec("0123456789abcdefghijklmnopqrstuvwxyz-secret",f.repo.json),impacts,f.numbers());
+ private static ChainService chains(BrandFixture f){
+  return new ChainServiceImpl(f.repo,f.scopes,new ManagementTokenCodec("0123456789abcdefghijklmnopqrstuvwxyz-secret",f.repo.json),f.numbers());
  }
  private Setup setup() throws Exception {
   var f=new BrandFixture();var m=f.no(f.space(),"managementNo");
   f.scopes.grant(f.owner,m,new GrantCommand("MCH:MA1","STORE","S1","store.read",null,null,false,null,false));
   f.scopes.grant(f.owner,m,new GrantCommand("MCH:MA1","STORE","S1","store.brand.change",null,null,false,null,false));
-  var chains=chains(f,(a,e,s)->new BrandChangeImpactPort.Impact(true,false,0,0,0,0));
+  var chains=chains(f);
   var c=f.chain(chains,m,"示例连锁");return new Setup(f,chains,m,f.no(c,"chainNo"));
  }
  private ChainChangeSubmit command(Setup s){
@@ -140,32 +139,19 @@ class ChainServiceTest {
   assertThat(s.f.jdbc.queryForObject("SELECT chain_no FROM mch_chain_store WHERE store_no='S1' AND status='ACTIVE'",String.class)).isEqualTo(second);
   assertThat(s.f.jdbc.queryForObject("SELECT scope_revision FROM mch_chain WHERE chain_no=?",Long.class,s.chain)).isEqualTo(2);
  }
- @Test void staleTokenAndUnknownOrFinancialImpactsNeverApply() throws Exception {
+ @Test void staleTokenNeverApplies() throws Exception {
   var s=setup();var c=command(s);s.f.jdbc.update("UPDATE mch_store SET version=1 WHERE store_no='S1'");
   assertThatThrownBy(()->s.chains.submit(s.f.owner,"S1",c,"stale")).isInstanceOf(BizException.class);
-  var unknown=chains(s.f,(a,e,st)->new BrandChangeImpactPort.Impact(false,false,0,0,0,0));
-  assertThat(unknown.check(s.f.owner,"S1",new ChainChangeCheck("JOIN",s.chain))).containsEntry("allowed",false);
-  var fresh=new ChainChangeSubmit("JOIN",s.chain,(String)unknown.check(s.f.owner,"S1",new ChainChangeCheck("JOIN",s.chain)).get("checkToken"),1,0,null,0L,"加入连锁");
-  assertThat(unknown.submit(s.f.owner,"S1",fresh,"unknown")).containsEntry("applied",false);
   assertThat(s.f.jdbc.queryForObject("SELECT count(*) FROM mch_chain_store",Long.class)).isZero();
  }
  @Test void originalSubmitReplaysAfterBindingHasChanged() throws Exception {
   var s=setup();var c=command(s);var original=s.chains.submit(s.f.owner,"S1",c,"original");var no=s.f.no(original,"changeNo");
-  // 已改绑后影响检查依赖不可用，重放仍返回原结果（不重算）
-  var unavailable=chains(s.f,(a,e,st)->{throw new IllegalStateException("Pay unavailable");});
-  assertThat(unavailable.submit(s.f.owner,"S1",c,"original")).containsEntry("changeNo",no).containsEntry("applied",true);
+  assertThat(s.chains.submit(s.f.owner,"S1",c,"original")).containsEntry("changeNo",no).containsEntry("applied",true);
  }
  @Test void currentStoreAndChainVersionsAreFrozenInCheck() throws Exception {
   var s=setup();var c=command(s);
   var forged=new ChainChangeSubmit("JOIN",s.chain,c.checkToken(),0,0,null,999L,"修改版本");
   assertThatThrownBy(()->s.chains.submit(s.f.owner,"S1",forged,"forged")).isInstanceOf(BizException.class);
- }
- @Test void impactBlockerNeverApplies() throws Exception {
-  var s=setup();var c=command(s);
-  var indebted=chains(s.f,(a,e,st)->new BrandChangeImpactPort.Impact(true,false,1,0,0,0));
-  var result=indebted.submit(s.f.owner,"S1",c,"after-debt");
-  assertThat(result).containsEntry("applied",false);assertThat(result.get("blockers")).asList().containsExactly("STORED_VALUE_UNRESOLVED");
-  assertThat(s.f.jdbc.queryForObject("SELECT count(*) FROM mch_chain_store",Long.class)).isZero();
  }
  @Test void newModelStoreNeedsChainEntitlement() throws Exception {
   var s=setup();s.f.jdbc.update("UPDATE mch_store SET commerce_model='STORE_V1' WHERE store_no='S1'");

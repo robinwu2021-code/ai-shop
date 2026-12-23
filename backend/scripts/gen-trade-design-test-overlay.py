@@ -66,12 +66,14 @@ for k, c in pay_keys:
     body.append('    CONSTRAINT %s UNIQUE (%s)' % (name, c.replace('`', '').replace(' ', '')))
 lines.append('CREATE TABLE IF NOT EXISTS ord_payment\n(\n' + ',\n'.join(body) + '\n);')
 # design-only tables the legacy chain never had: copied whole (H2 takes a generated column without STORED)
-for table in ['ord_terminal_payment', 'ord_terminal_refund']:
+for table in ['ord_terminal_payment', 'ord_terminal_refund', 'ord_fulfillment']:
     cols, keys = design_cols(table)
     body = ['    %s %s' % (n, re.sub(r'\s+STORED$', '', t).replace('`', '')) for n, t in cols]
     body.append('    PRIMARY KEY (id)')
     for k, c in keys:
-        body.append('    CONSTRAINT %s UNIQUE (%s)' % (k, c.replace('`', '').replace(' ', '')))
+        # H2 constraint names are schema-wide: a legacy table may already own the design name
+        name = 'uk_%s_%s' % (table, k[len('uk_'):]) if re.search(r'\b%s\b' % k, test) else k
+        body.append('    CONSTRAINT %s UNIQUE (%s)' % (name, c.replace('`', '').replace(' ', '')))
     lines.append('CREATE TABLE IF NOT EXISTS %s\n(\n' % table + ',\n'.join(body) + '\n);')
 for table in ['ord_pay_group', 'ord_store_order', 'ord_item', 'ord_price_quote', 'ord_price_quote_allocation',
               'ord_after_sale', 'ord_after_sale_item', 'ord_refund_obligation']:

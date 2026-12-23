@@ -56,8 +56,7 @@ class ServiceTaskWorkflowIT extends StoreSaleFixture {
             String order = opened.workOrderNo();
             String task = opened.taskNos().getFirst();
             var flow = context.getBean(ServiceTaskWorkflowService.class);
-            // 顾客在预约项目上指定了 P1，开工的正是 P1：参与段记为指定（提成依据）
-            sql.update("UPDATE bty_appointment_item SET requested_personnel_no='P1'");
+            // 顾客预约时指定了 P1，开工的正是 P1：参与段记为指定（提成依据）
 
             var started = flow.startTask("E", "S", "A", order, task, taskRevision(task), "K-START");
             assertThat(started.workOrder().status()).isEqualTo("IN_SERVICE");
@@ -75,14 +74,15 @@ class ServiceTaskWorkflowIT extends StoreSaleFixture {
             assertThat(sql.queryForObject("SELECT status FROM bty_appointment", String.class)).isEqualTo("IN_SERVICE");
             assertThat(holdStatus()).isEqualTo("IN_USE");
 
-            // 暂停不动占用；再开工是继续，不重复建步骤与参与段
+            // 暂停不动占用；再开工是继续，不重复建步骤，参与另起一段
             flow.pauseTask("E", "S", "A", order, task, taskRevision(task), "K-PAUSE");
             assertThat(taskStatus(task)).isEqualTo("PAUSED");
             assertThat(holdStatus()).isEqualTo("IN_USE");
             flow.startTask("E", "S", "A", order, task, taskRevision(task), "K-RESUME");
             assertThat(taskStatus(task)).isEqualTo("IN_SERVICE");
             assertThat(count("SELECT COUNT(*) FROM bty_service_step")).isOne();
-            assertThat(count("SELECT COUNT(*) FROM ind_assignment")).isOne();
+            assertThat(count("SELECT COUNT(*) FROM ind_assignment")).isEqualTo(2);
+            assertThat(count("SELECT COUNT(*) FROM ind_assignment WHERE ended_at IS NULL")).isOne();
 
             conflict(() -> flow.completeTask("E", "S", "A", order, task, taskRevision(task), "K-EARLY"),
                     "STEPS_UNFINISHED");
@@ -128,12 +128,24 @@ class ServiceTaskWorkflowIT extends StoreSaleFixture {
             var again = flow.startTask("E", "S", "A", order, task, before, "K1");
             assertThat(again.tasks().getFirst().taskRevision()).isEqualTo(first.tasks().getFirst().taskRevision());
             assertThat(count("SELECT COUNT(*) FROM bty_service_step")).isOne();
-            // 没有顾客指定：轮排
-            assertThat(sql.queryForList("SELECT designated FROM ind_assignment", Integer.class)).containsExactly(0);
 
             refused(() -> flow.pauseTask("E", "S", "A", order, task, taskRevision(task), "K1"), ErrorCode.CONFLICT);
             refused(() -> flow.pauseTask("E", "S", "A", order, task, before, "K2"), ErrorCode.CONFLICT);
             assertThat(taskStatus(task)).isEqualTo("IN_SERVICE");
+        });
+    }
+
+    /** 顾客没指定、由系统排到 P1：P1 来做也不算指定。 */
+    @Test
+    void technicianPickedBySystemIsNotDesignated() {
+        withTechnician().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "ANY", start, null);
+            paid(context, booked.payment().storeOrderNo(), 1000);
+            var opened = arrive(context, booked.appointmentNo());
+            String task = opened.taskNos().getFirst();
+            startAt(context, opened.workOrderNo(), task, 1);
+            assertThat(sql.queryForMap("SELECT personnel_no, designated FROM ind_assignment"))
+                    .containsEntry("personnel_no", "P1").containsEntry("designated", 0);
         });
     }
 

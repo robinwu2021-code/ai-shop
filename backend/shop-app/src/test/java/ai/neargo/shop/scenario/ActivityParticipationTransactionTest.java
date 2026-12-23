@@ -62,7 +62,7 @@ class ActivityParticipationTransactionTest {
         return new EntitlementContext(tenant, "SYSTEM", "request", "a".repeat(64));
     }
     private String seed(int personal, long quota, long budget) {
-        String no = "ACT" + UUID.randomUUID().toString().replace("-", "");
+        String no = "ACT" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         Instant now = Instant.now();
         var definition = new UnifiedActivityDefinition("fixture", "RECHARGE", "FIXTURE", 1,
                 new RedemptionScope("STORES", List.of("store")), null,
@@ -99,7 +99,7 @@ class ActivityParticipationTransactionTest {
         row.setCreatedBy("SYSTEM"); row.setUpdatedBy("SYSTEM");
     }
     private ReserveActivity command(String activity, String user) {
-        var ref = new SourceRef("FIXTURE", "RECHARGE", UUID.randomUUID().toString(), null, null, null, 0);
+        var ref = new SourceRef("FIXTURE", "RECHARGE", UUID.randomUUID().toString().replace("-", ""), null, null, null, 0);
         var cmd = new ReserveActivity(ref, activity, activity + "V", "tier", user, "entity", "store", "CNY", 1);
         source.intents.put(tenant + ref.grantKey(), cmd);
         return cmd;

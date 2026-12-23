@@ -29,8 +29,7 @@ public final class CustomerOwnership {
 
     /**
      * 「我的预约」的归属条件，用在分页查询与计数里、LIMIT 之前：本人的预约，或本人认领过的访客的预约。
-     * 认领回执在行业库、预约在交易库（TDD-美业域迁移新库 B-5d），先在行业库查出本人认领的「主体 + 门店 + 访客」，
-     * 再按值拼进交易库的查询；原来是交易库查询里 EXISTS 行业表，分库后会静默查不到。
+     * 先查出本人认领的「主体 + 门店 + 访客」，再按值拼进预约的查询。
      */
     public Predicate appointmentPredicate(String user) {
         var claimed = DataScopeContext.executeWithoutScope(() -> receipts.selectList(

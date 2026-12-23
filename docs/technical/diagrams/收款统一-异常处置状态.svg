@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" width="1000" height="430" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+  <title>异常收款的处置状态：由收款记录与退回义务推出来，不另存</title>
+  <desc>有不属于订单的金额、还没有退回义务时是待退回。发起退回后写一条退回义务，状态退回中。退成变已退回，是终点。明确失败变退回失败，等人再退一次，每次用新的退款号。关单后到账的由系统自动发起，失败满三次停下来等人。运营可以把已经线下处理的标成不退，要写原因。</desc>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
+  <rect width="1000" height="430" fill="#ffffff"/>
+  <text x="24" y="32" font-size="17" fill="#0f172a" text-anchor="start" font-weight="600">异常收款的处置状态：由收款记录与退回义务推出来，不另存</text>
+  <rect x="40" y="150" width="170" height="70" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="125.0" y="180.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">待退回</text>
+  <text x="125.0" y="199.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">没有退回义务</text>
+  <rect x="330" y="150" width="180" height="70" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
+  <text x="420.0" y="180.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">退回中</text>
+  <text x="420.0" y="199.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">PENDING、PROCESSING</text>
+  <rect x="690" y="60" width="190" height="70" rx="8" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.4"/>
+  <text x="785.0" y="90.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">已退回</text>
+  <text x="785.0" y="109.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">SUCCEEDED</text>
+  <rect x="690" y="230" width="190" height="70" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4"/>
+  <text x="785.0" y="260.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">退回失败</text>
+  <text x="785.0" y="279.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">FAILED</text>
+  <rect x="330" y="330" width="180" height="64" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="420.0" y="357.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">不退</text>
+  <text x="420.0" y="376.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">ABANDONED，写明原因</text>
+  <path d="M210,185 L330,185" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="270" y="175" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">发起退回</text>
+  <path d="M510,170 L600,170 L600,95 L690,95" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="645" y="85" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">退成</text>
+  <path d="M510,200 L600,200 L600,265 L690,265" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="645" y="257" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">明确失败</text>
+  <path d="M785,300 L785,318 L560,318 L560,240 L420,240 L420,220" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="672" y="336" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">再退一次，换新退款号</text>
+  <path d="M125,220 L125,362 L330,362" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="228" y="352" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">运营标记不退</text>
+  <path d="M860,300 L860,378 L510,378" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="685" y="394" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">运营标记不退</text>
+  <text x="40" y="80" font-size="12" fill="#64748b" text-anchor="start" font-weight="400">关单后到账：系统自动发起；失败满 3 次停下来等人。</text>
+  <text x="40" y="100" font-size="12" fill="#64748b" text-anchor="start" font-weight="400">重复、多收、核对不过：等店里或运营发起。</text>
+</svg>

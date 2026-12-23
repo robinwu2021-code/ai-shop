@@ -581,7 +581,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                     .contains(sub.getStatus())) throw conflict();
                     if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
                         statusWriter.order(sub, OrderEvent.ACCEPT_UNPAID, Actor.BUYER, identity.actorNo(),
-                                "已接单，待履约（未收款）", OrderContext.authorizedOnly());
+                                "已接单，待处理（未收款）", OrderContext.authorizedOnly());
                         sub.setUpdatedBy(identity.actorNo());
                         if (sub.getVerifyCode() == null)
                             sub.setVerifyCode(

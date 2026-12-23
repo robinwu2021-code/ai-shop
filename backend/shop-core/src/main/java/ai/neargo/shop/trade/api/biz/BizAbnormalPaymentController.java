@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 本店的异常收款待办：重复款、多收的，有退款权限的人确认后原路退 */
+/** 本店的异常收款待办：重复款、多收的、自动退失败停下来的晚到款，有退款权限的人确认后原路退 */
 @Profile("api")
 @RestController
 @Validated

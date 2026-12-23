@@ -75,28 +75,22 @@ class MpEndpointAuthTest {
 
     private static final Set<String> REQUIRES_LOGIN = Set.of(
             "POST /mp/member-code",
+            "POST /mp/my-membership/birthday/update",
             "POST /mp/orders/{orderNo}/entitlement-authorizations",
-            "POST /mp/entitlement-quotes",
             "GET /mp/entitlement-service-orders",
             "GET /mp/entitlement-service-orders/{serviceOrderNo}",
-            "GET /mp/stored-value/stores",
-            "GET /mp/stored-value/store/{storeNo}/records",
-            "GET /mp/stored-value/consumptions",
-            "GET /mp/entitlements",
-            "GET /mp/entitlements/{instanceNo}",
-            "GET /mp/entitlements/{instanceNo}/usage",
-            "GET /mp/entitlement-usage",
-            "GET /mp/entitlement-usage/{usageNo}",
-            "GET /mp/entitlements/{instanceNo}/allowances",
-            "POST /mp/entitlements/{instanceNo}/activation-quotes",
-            "POST /mp/entitlements/{instanceNo}/redeem-codes",
-            "POST /mp/entitlement-claims",
-            "GET /mp/entitlement-claims/{intentNo}",
             "POST /mp/user/login/phone",
             "GET /mp/after-sale",
             "GET /mp/after-sale/{afterSaleNo}",
             "GET /mp/cart",
             "GET /mp/coupon/mine",
+            "GET /mp/stored-value/store/list",
+            "GET /mp/stored-value/payment/list",
+            "GET /mp/stored-value/payment/get",
+            "POST /mp/stored-value/payment/confirm",
+            "POST /mp/stored-value/payment/reject",
+            "GET /mp/stored-value/record/list",
+            "GET /mp/stored-value/record/get",
             "GET /mp/group-buy/hosted",
             "GET /mp/invoice/mine",
             // 电子发票（ADR-063 §8）：载具与开法都是「我的」，身份只取登录态
@@ -124,10 +118,6 @@ class MpEndpointAuthTest {
             // Current buyer-owned points contract; the retired singular endpoints have no handlers.
             "GET /mp/order/{orderNo}/points-state",
             "POST /mp/order/points-quote",
-            "GET /mp/stored-value/issuers",
-            "GET /mp/stored-value/issuer-records",
-            "GET /mp/stored-value/records/locate",
-            "GET /mp/stored-value/notification-capability",
             "GET /mp/store/{no}/frequent",
             "GET /mp/ticket",
             "GET /mp/ticket/{ticketNo}",
@@ -572,14 +562,11 @@ class MpEndpointAuthTest {
             case "PATCH" -> MockMvcRequestBuilders.patch(url);
             default -> MockMvcRequestBuilders.get(url);
         };
-        if (endpoint.equals("GET /mp/stored-value/consumptions")) {
-            // Query arguments, like PROBE_BODY, must reach the authentication layer rather than fail binding.
-            req.param("entityNo", "M1").param("storeNo", "S1");
-        }
         try {
             if (endpoint.equals("GET /mp/points/entries")) req.param("typeCode", "TYPE");
-            if (endpoint.equals("GET /mp/stored-value/records/locate")) req.param("focusDocumentNo", "PROBE-DOCUMENT");
-            if (endpoint.equals("GET /mp/stored-value/issuer-records")) req.param("issuerRef", "PROBE-ISSUER");
+            if (endpoint.startsWith("GET /mp/stored-value/")) {
+                req.param("storeNo", "S1").param("recordNo", "R1").param("paymentNo", "P1");
+            }
             return mvc().perform(req.header("Idempotency-Key", "AUTH-PROBE").contentType(MediaType.APPLICATION_JSON)
                             .content(PROBE_BODY.getOrDefault(endpoint, "{}")))
                     .andReturn().getResponse().getStatus();
@@ -604,13 +591,13 @@ class MpEndpointAuthTest {
      */
     private static final java.util.Map<String, String> PROBE_BODY = java.util.Map.ofEntries(
             java.util.Map.entry("POST /mp/order/points-quote", "{\"items\":[{\"goodsNo\":\"G0001\",\"skuNo\":\"SK0001\",\"qty\":1}],\"fulfillment\":\"STORE_PICKUP\",\"pickupNo\":\"PP0001\",\"usePoints\":20}"),
-            java.util.Map.entry("POST /mp/entitlement-quotes", "{\"orderDraftRef\":\"PROBE-SUB\",\"orderRevision\":0,\"selectedInstanceNos\":[]}"),
+            java.util.Map.entry("POST /mp/stored-value/payment/confirm", "{\"paymentNo\":\"P1\",\"amountMinor\":1}"),
+            java.util.Map.entry("POST /mp/stored-value/payment/reject", "{\"paymentNo\":\"P1\"}"),
+            java.util.Map.entry("POST /mp/my-membership/birthday/update", "{\"entityNo\":\"M1\"}"),
             java.util.Map.entry("POST /mp/push-token", "{\"platform\":\"ANDROID\",\"clientId\":\"PROBE\"}"),
             java.util.Map.entry("POST /mp/invoice-carrier", "{\"carrierType\":\"3J0002\",\"carrierId\":\"/ABC+123\"}"),
             java.util.Map.entry("PUT /mp/sales-invoice/choice", "{\"orderNo\":\"PROBE-ORDER\",\"kind\":\"CONSUMER\"}"),
             java.util.Map.entry("POST /mp/orders/{orderNo}/entitlement-authorizations", "{\"orderRevision\":0,\"quoteRef\":\"PROBE-QUOTE\",\"selectionDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"requestKey\":\"PROBE-REQUEST\"}"),
-            java.util.Map.entry("POST /mp/entitlement-claims", "{\"templateVersionNo\":\"V1\",\"entityNo\":\"M1\",\"storeNo\":\"S1\"}"),
-            java.util.Map.entry("POST /mp/entitlements/{instanceNo}/redeem-codes", "{\"useContext\":\"STORE_EXCHANGE\"}"),
             java.util.Map.entry("POST /mp/ticket", "{\"subject\":\"探针\",\"content\":\"探针\"}"),
             java.util.Map.entry("POST /mp/order/{orderNo}/after-sale", "{\"type\":\"REFUND\",\"reason\":\"探针\"}"),
             java.util.Map.entry("POST /mp/after-sale/{afterSaleNo}/ship", "{\"expressNo\":\"PROBE1\"}"),

@@ -1,7 +1,7 @@
 package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
-import ai.neargo.shop.trade.entity.OrdOfflineRecord;
+import ai.neargo.shop.trade.payment.OfflineReceipt;
 
 /**
  * 门店零售单的收款挂单与付清（TDD-统一订单与开票资料 AC7 / AC16）。
@@ -28,7 +28,7 @@ public interface StoreOrderSettlementService {
      * @param shareNo 收的是哪一份；不按份收为空。给了就必须正好等于这一份还没收的
      * @param receivedAt 实收时间：离线补传的单付清时间取它，其余按现在
      */
-    void afterOfflineRecorded(OrdOfflineRecord record, String shareNo, java.time.Instant receivedAt);
+    void afterOfflineRecorded(OfflineReceipt record, String shareNo, java.time.Instant receivedAt);
 
     /**
      * 作废 / 更正一条挂单现金记录之前（调用方事务内、记录行已锁）：所挂的门店零售单已付清回 {@code STORE_ORDER_PAYMENT_LOCKED}。
@@ -40,7 +40,7 @@ public interface StoreOrderSettlementService {
     void afterOfflineChanged(String entityNo, String storeNo, String orderNo);
 
     /** 在收款退款交易中鎖定子單、核對付款與發票，並標記全額退款。 */
-    void refundCash(OrdOfflineRecord record, String actorNo);
+    void refundCash(OfflineReceipt record, String actorNo);
 
     /**
      * 收款码 / 付款链接收款成功：{@code bizNo} 是本店门店零售单的子单号就挂上（一张支付单只挂一次）并跑付清判断。
@@ -128,9 +128,13 @@ public interface StoreOrderSettlementService {
         return false;
     }
 
-    /** 订单改造 C7：线上晚到的那笔退回了，记一行退回（note RETURN）抵掉；同一退款号只记一次。没有这笔返回 false */
+    /**
+     * 订单改造 C7：线上晚到的那笔退回了，记一行退回（note RETURN）抵掉；同一退款号只记一次。没有这笔返回 false
+     *
+     * @param operator 谁退的；自动退的为空
+     */
     default boolean recordLateOnlineReturn(String payOrderNo, String refundNo, long refundMinor,
-                                           java.time.LocalDateTime refundedAt) {
+                                           java.time.LocalDateTime refundedAt, String operator) {
         return false;
     }
 

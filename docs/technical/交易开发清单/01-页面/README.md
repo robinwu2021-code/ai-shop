@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。
 
-- Screen 238 个；`ApiRequest` 调用点 473 处，去重接口 386 个；服务端对不上的调用点 34 处（34 个接口）。
+- Screen 240 个；`ApiRequest` 调用点 485 处，去重接口 396 个；服务端对不上的调用点 38 处（38 个接口）。
 - 每个页面首屏发哪些请求、串并行与 N+1，静态解析判不准，见专题 [商品服务菜品](../10-关联/商品服务菜品.md) 与 [审查](../20-审查/页面与API.md)。
 
 | 模块 | Screen | 调用点 | 去重接口 | 对不上 |
@@ -18,7 +18,7 @@
 | feature/beauty | 18 | 31 | 27 | 0 |
 | feature/chain | 13 | 0 | 0 | 0 |
 | feature/device | 5 | 0 | 0 | 0 |
-| feature/dine | 24 | 103 | 94 | 32 |
+| feature/dine | 26 | 115 | 104 | 36 |
 | feature/goods | 5 | 17 | 16 | 0 |
 | feature/home | 1 | 0 | 0 | 0 |
 | feature/inventory | 14 | 22 | 22 | 0 |
@@ -41,7 +41,7 @@
 - `GET /biz/store/snapshots/{}` ← backend.page
 - `GET /biz/x/commerce/order/accept` ← dine.acceptDelivery
 - `GET /biz/x/commerce/order/reject` ← dine.rejectDelivery
-- `GET /biz/x/food/batch/business-returns` ← dine.returnLines
+- `GET /biz/x/food/batch/business-returns` ← dine.createReturn
 - `GET /biz/x/food/batch/cancel` ← dine.cancelBatch
 - `GET /biz/x/food/batch/get` ← dine.cancelBatch
 - `GET /biz/x/food/batch/handover` ← dine.deliveryPicked
@@ -61,6 +61,10 @@
 - `GET /biz/x/food/quote/confirm` ← dine.prepareCart
 - `GET /biz/x/food/reservation/arrive` ← dine.arrive
 - `GET /biz/x/food/reservation/no-show` ← dine.noShow
+- `GET /biz/x/food/return/list` ← dine.returnHistory
+- `GET /biz/x/food/return/reject` ← dine.rejectReturn
+- `GET /biz/x/food/session/authorize` ← dine.acceptJoin
+- `GET /biz/x/food/session/reject` ← dine.rejectJoin
 - `GET /biz/x/food/store/quotes` ← dine.prepareCart
 - `GET /biz/x/food/table/create` ← dine.addTable
 - `GET /biz/x/food/task/fire` ← dine.act

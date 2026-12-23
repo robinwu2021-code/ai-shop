@@ -156,7 +156,7 @@ it("HTTP：两个固定路径，编号在请求体，保存带 Idempotency-Key",
   await storeHttp.getFoodStoreCapability("E1", "S1");
   expect(s.post).toHaveBeenCalledWith("/ops/x/food/store-capability/get", { entityNo: "E1", storeNo: "S1" });
   await storeHttp.saveFoodStoreCapability(body, "KEY");
-  expect(s.post).toHaveBeenCalledWith("/ops/x/food/store-capability/save", body, undefined, { "Idempotency-Key": "KEY" });
+  expect(s.post).toHaveBeenCalledWith("/ops/x/food/store-capability/update", body, undefined, { "Idempotency-Key": "KEY" });
 });
 
 it("mock 与后端同口径：没有设定 10404，旧版本 10409", async () => {

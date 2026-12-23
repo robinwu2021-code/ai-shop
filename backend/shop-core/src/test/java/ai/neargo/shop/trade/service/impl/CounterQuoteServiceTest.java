@@ -1,0 +1,299 @@
+package ai.neargo.shop.trade.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.member.PosSaleMemberPort;
+import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.trade.entity.OrdPriceQuote;
+import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
+import ai.neargo.shop.trade.policy.PriceQuoteStatus;
+import ai.neargo.shop.trade.service.CounterQuoteService;
+import ai.neargo.shop.trade.service.CounterQuoteService.LineCmd;
+import ai.neargo.shop.trade.service.CounterQuoteService.ManualCmd;
+import ai.neargo.shop.trade.service.CounterQuoteService.OrderCmd;
+import ai.neargo.shop.trade.service.CounterQuoteService.OrderLine;
+import ai.neargo.shop.trade.service.CounterQuoteService.QuoteCmd;
+import ai.neargo.shop.trade.service.CounterQuoteService.QuoteView;
+import ai.neargo.shop.trade.service.StoreOrderService;
+import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
+import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
+import ai.neargo.shop.trade.service.StoreOrderService.Quoted;
+import ai.neargo.shop.trade.service.StoreOrderService.Scope;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 柜台试算与带报价号建单（TDD-零售柜台服务端算价 §5）：优惠按「门店现价 → 活动 → 券 → 人工」的顺序由服务端算；
+ * 建单的金额只取库里的报价，端上送来的行只用来核对。
+ */
+class CounterQuoteServiceTest {
+    static final Scope CASHIER = new Scope("E1", "S1", "U1", false, false);
+    static final Scope MANAGER = new Scope("E1", "S1", "U2", true, false);
+
+    private final PriceQuoteMapper quotes = mock(PriceQuoteMapper.class);
+    private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
+    private final PosActivityPort activities = mock(PosActivityPort.class);
+    private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
+    private final CouponPort coupons = mock(CouponPort.class);
+    private final StoreOrderService orders = mock(StoreOrderService.class);
+    private final PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
+    private final Map<String, Long> prices = new HashMap<>(Map.of("SKU-A", 2500L, "SKU-X", 600L));
+    private CounterQuoteService service;
+    private OrdPriceQuote saved;
+
+    @BeforeEach
+    void wire() {
+        service = new CounterQuoteServiceImpl(quotes, goods, activities, members, coupons, orders,
+                JsonMapper.builder().build(), tx, 300);
+        when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
+            var out = new HashMap<String, SkuSnapshot>();
+            for (String no : a.<List<String>>getArgument(0)) {
+                if (prices.containsKey(no)) out.put(no, new SkuSnapshot(no, "G-" + no, "E1", "品名 " + no, null, null,
+                        "RETAIL", "C1", prices.get(no), 10, true, new ArrayList<>(), null, null, null, null, null, "S1"));
+            }
+            return out;
+        });
+        when(quotes.insert(any(OrdPriceQuote.class))).thenAnswer(a -> {
+            saved = a.getArgument(0);
+            return 1;
+        });
+        // 建单读回的就是试算时存下的那一张
+        when(quotes.selectOne(any())).thenAnswer(a -> saved);
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
+    }
+
+    private static LineCmd sku(String skuNo, int qty) {
+        return new LineCmd("SKU", skuNo, qty, null, null, null, null);
+    }
+
+    private static QuoteCmd cart(String memberNo, String mode, List<String> activityNos, String couponNo,
+            ManualCmd manual, LineCmd... lines) {
+        return new QuoteCmd("C-1", "TWD", List.of(lines), memberNo, mode, activityNos, couponNo, manual);
+    }
+
+    private static OrderCmd order(QuoteView quote, String clientOrderNo, OrderLine... lines) {
+        return new OrderCmd("KEY-1", quote.quoteNo(), quote.confirmationDigest(), clientOrderNo, List.of(lines),
+                null, null, null, null);
+    }
+
+    private static void assertCode(ErrorCode code, Runnable action) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void quotesStorePriceActivityCouponAndManualInOrder() {
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1", "A2"));
+        // A1 单品活动只减 SKU-A；A2 整单活动只在没被 A1 减过的行上算
+        when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("USER-1"), eq("TWD"), eq("A1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("A1", "第二件折", 1000, new long[] {1000, 0}, false));
+        when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("USER-1"), eq("TWD"), eq("A2"), anyList()))
+                .thenAnswer(a -> {
+                    List<PosActivityPort.Line> seen = a.getArgument(6);
+                    boolean yielded = seen.get(0).quantity() == 0;
+                    return yielded ? new PosActivityPort.Offer("A2", "滿額折", 60, new long[] {0, 600}, true)
+                            : new PosActivityPort.Offer("A2", "滿額折", 560, new long[] {5000, 600}, true);
+                });
+        var bases = ArgumentCaptor.forClass(List.class);
+        when(coupons.allocate(eq("USER-1"), eq("CP-1"), bases.capture())).thenReturn(new CouponPort.Allocation(
+                500, true, List.of(new CouponPort.MerchantDiscount("E1", 500, "S1")), "五百券"));
+
+        var quote = service.create(MANAGER, cart("M1", null, null, "CP-1",
+                new ManualCmd("PERCENT", null, 9000, "店長折扣"), sku("SKU-A", 2), sku("SKU-X", 1)));
+
+        // 商品 5600 → 活动 1000 + 60 → 券在 4540 上减 500 → 九折在 4040 上减 404 → 应收 3636
+        assertThat(((CouponPort.MerchantAmount) bases.getValue().getFirst()).goodsAmount()).isEqualTo(4540);
+        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(5600, 1964, 3636));
+        assertThat(quote.discounts()).extracting(d -> d.kind() + ":" + d.refNo() + ":" + d.amountMinor())
+                .containsExactly("ACTIVITY:A1:1000", "ACTIVITY:A2:60", "COUPON:CP-1:500", "MANUAL:null:404");
+        assertThat(quote.lines()).extracting(l -> l.payableMinor()).containsExactly(3204L, 432L);
+        assertThat(quote.lines()).extracting(l -> l.listPriceMinor()).containsExactly(2500L, 600L);
+        assertThat(quote.unavailable()).isEmpty();
+        assertThat(quote.status()).isEqualTo(PriceQuoteStatus.READY);
+        assertThat(saved.getSourceType()).isEqualTo(CounterQuoteService.SOURCE_TYPE);
+        assertThat(saved.getSourceNo()).isEqualTo("C-1");
+        assertThat(saved.getStatus()).isEqualTo(PriceQuoteStatus.ACTIVE);
+        assertThat(List.of(saved.getGoodsMinor(), saved.getActivityDiscountMinor(), saved.getCouponDiscountMinor(),
+                saved.getManualDiscountMinor(), saved.getReceivableMinor())).containsExactly(5600L, 1060L, 500L, 404L, 3636L);
+        // 试算只读：不扣活动、不占券
+        verify(activities, never()).apply(any(), any(), any(), any(), any(), any(), any(), any(), any(Long.class), any());
+        verify(coupons, never()).markUsed(any(), any(), any(), any());
+    }
+
+    @Test
+    void chosenActivityOrCouponThatDoesNotApplyFailsTheQuoteInsteadOfPricingWithoutIt() {
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("A9"), anyList())).thenReturn(null);
+        when(coupons.allocate(any(), eq("CP-9"), anyList()))
+                .thenThrow(BizException.of(ErrorCode.COUPON_NOT_APPLICABLE));
+        // 平台出资的券柜台不收
+        when(coupons.allocate(any(), eq("CP-PLATFORM"), anyList())).thenReturn(new CouponPort.Allocation(
+                100, false, List.of(new CouponPort.MerchantDiscount("E1", 100, "S1")), "平台券"));
+
+        assertCode(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, () -> service.create(CASHIER,
+                cart("M1", "EXPLICIT", List.of("A9"), null, null, sku("SKU-A", 1))));
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE, () -> service.create(CASHIER,
+                cart("M1", "NONE", null, "CP-9", null, sku("SKU-A", 1))));
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE, () -> service.create(CASHIER,
+                cart("M1", "NONE", null, "CP-PLATFORM", null, sku("SKU-A", 1))));
+        assertCode(ErrorCode.BAD_REQUEST, () -> service.create(CASHIER,
+                cart(null, "NONE", null, "CP-9", null, sku("SKU-A", 1))));
+        verify(quotes, never()).insert(any(OrdPriceQuote.class));
+        verify(activities, never()).running(any(), any(), any());
+    }
+
+    @Test
+    void autoModeTakesTheBestOrderOfferAndListsTheOnesItLeftOut() {
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1", "A2", "A3"));
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("A1", "滿千折一百", 100, new long[] {2500}, true));
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("A2"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("A2", "滿千折三百", 300, new long[] {2500}, true));
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("A3"), anyList())).thenReturn(null);
+
+        var quote = service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-A", 1)));
+
+        assertThat(quote.discounts()).extracting(d -> d.refNo() + ":" + d.amountMinor()).containsExactly("A2:300");
+        assertThat(quote.unavailable()).extracting(u -> u.kind() + ":" + u.refNo() + ":" + u.reason())
+                .containsExactly("ACTIVITY:A1:EXCLUSIVE");
+        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(2500, 300, 2200));
+    }
+
+    @Test
+    void repriceAndManualDiscountNeedThePermission() {
+        var cheaper = new LineCmd("SKU", "SKU-A", 1, 2000L, null, null, null);
+        assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> service.create(CASHIER, cart(null, "NONE", null, null, null, cheaper)));
+        assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> service.create(CASHIER, cart(null, "NONE", null, null,
+                new ManualCmd("AMOUNT", 100L, null, null), sku("SKU-A", 1))));
+
+        var quote = service.create(MANAGER, cart(null, "NONE", null, null, new ManualCmd("AMOUNT", 100L, null, "熟客"),
+                cheaper));
+
+        assertThat(quote.lines().getFirst().unitPriceMinor()).isEqualTo(2000);
+        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(2000, 100, 1900));
+        assertCode(ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> service.create(MANAGER, cart(null, "NONE", null, null,
+                new ManualCmd("AMOUNT", 2001L, null, null), cheaper)));
+    }
+
+    @Test
+    void quotedOrderCarriesTheServerSideDiscountsAndCouponToTheOrderTrunk() {
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("A1", "滿額折", 300, new long[] {5000}, true));
+        when(coupons.allocate(any(), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
+                200, true, List.of(new CouponPort.MerchantDiscount("E1", 200, "S1")), "兩百券"));
+        var quote = service.create(MANAGER, cart("M1", "EXPLICIT", List.of("A1"), "CP-1",
+                new ManualCmd("AMOUNT", 100L, null, "熟客"), sku("SKU-A", 2)));
+
+        service.createOrder(MANAGER, order(quote, "C-1", new OrderLine("SKU", "SKU-A", 2, 2500)));
+
+        var sent = ArgumentCaptor.forClass(CreateCmd.class);
+        verify(orders).create(eq(MANAGER), sent.capture());
+        assertThat(sent.getValue().adjustments()).containsExactly(
+                new AdjustmentCmd("ACTIVITY", "滿額折", -300, "A1"), new AdjustmentCmd("COUPON", "兩百券", -200),
+                new AdjustmentCmd("DISCOUNT", "熟客", -100));
+        assertThat(sent.getValue().quoted()).isEqualTo(new Quoted(quote.quoteNo(), "CP-1"));
+        assertThat(sent.getValue().memberNo()).isEqualTo("M1");
+        assertThat(sent.getValue().activityFactsVersion()).isEqualTo(1);
+        assertThat(sent.getValue().lines()).extracting(l -> l.skuNo() + "x" + l.quantity() + "@" + l.unitPriceMinor())
+                .containsExactly("SKU-Ax2@2500");
+    }
+
+    @Test
+    void foreignStoreQuoteIsNotFound() {
+        var quote = service.create(CASHIER, cart(null, "NONE", null, null, null, sku("SKU-A", 1)));
+        saved = null;   // 按本店条件查不到：别店的报价号
+
+        assertCode(ErrorCode.NOT_FOUND, () -> service.createOrder(CASHIER,
+                order(quote, "C-1", new OrderLine("SKU", "SKU-A", 1, 2500))));
+        assertCode(ErrorCode.NOT_FOUND, () -> service.get(CASHIER, quote.quoteNo()));
+    }
+
+    @Test
+    void otherClientOrderNoIsConflict() {
+        var quote = service.create(CASHIER, cart(null, "NONE", null, null, null, sku("SKU-A", 1)));
+
+        assertCode(ErrorCode.CONFLICT, () -> service.createOrder(CASHIER,
+                order(quote, "C-2", new OrderLine("SKU", "SKU-A", 1, 2500))));
+        verify(orders, never()).create(any(), any());
+    }
+
+    @Test
+    void expiredSupersededOrTamperedQuoteIsStale() {
+        var quote = service.create(CASHIER, cart(null, "NONE", null, null, null, sku("SKU-A", 1)));
+        var line = new OrderLine("SKU", "SKU-A", 1, 2500);
+
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> service.createOrder(CASHIER, new OrderCmd("KEY-1",
+                quote.quoteNo(), "0".repeat(64), "C-1", List.of(line), null, null, null, null)));
+        saved.setStatus(PriceQuoteStatus.SUPERSEDED);
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> service.createOrder(CASHIER, order(quote, "C-1", line)));
+        saved.setStatus(PriceQuoteStatus.ACTIVE);
+        saved.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1));
+        // 摘要含有效期：按库里的过期时刻重算也对得上，仍因过期被拒
+        var expired = service.get(CASHIER, quote.quoteNo());
+        assertThat(expired.status()).isEqualTo(PriceQuoteStatus.EXPIRED);
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> service.createOrder(CASHIER, order(expired, "C-1", line)));
+        verify(orders, never()).create(any(), any());
+    }
+
+    @Test
+    void changedLinesAreStale() {
+        var quote = service.create(CASHIER, cart(null, "NONE", null, null, null, sku("SKU-A", 1), sku("SKU-X", 1)));
+        var a = new OrderLine("SKU", "SKU-A", 1, 2500);
+        var x = new OrderLine("SKU", "SKU-X", 1, 600);
+
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> service.createOrder(CASHIER, order(quote, "C-1", a)));
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> service.createOrder(CASHIER, order(quote, "C-1", x, a)));
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> service.createOrder(CASHIER,
+                order(quote, "C-1", new OrderLine("SKU", "SKU-A", 2, 2500), x)));
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> service.createOrder(CASHIER,
+                order(quote, "C-1", new OrderLine("SKU", "SKU-A", 1, 2400), x)));
+        verify(orders, never()).create(any(), any());
+    }
+
+    @Test
+    void changedStorePriceIsRejected() {
+        var quote = service.create(CASHIER, cart(null, "NONE", null, null, null, sku("SKU-A", 1)));
+        prices.put("SKU-A", 2600L);
+
+        assertCode(ErrorCode.PRICE_CHANGED, () -> service.createOrder(CASHIER,
+                order(quote, "C-1", new OrderLine("SKU", "SKU-A", 1, 2500))));
+        verify(orders, never()).create(any(), any());
+    }
+
+    @Test
+    void consumedQuoteReturnsTheOrderItMade() {
+        var quote = service.create(CASHIER, cart(null, "NONE", null, null, null, sku("SKU-A", 1)));
+        saved.setStatus(PriceQuoteStatus.CONSUMED);
+        saved.setRetainedRef("OS-1");
+
+        service.createOrder(CASHIER, order(quote, "C-1", new OrderLine("SKU", "SKU-A", 1, 2500)));
+
+        verify(orders).get(CASHIER, "OS-1");
+        verify(orders, never()).create(any(), any());
+        assertThat(service.get(CASHIER, quote.quoteNo()).storeOrderNo()).isEqualTo("OS-1");
+    }
+}

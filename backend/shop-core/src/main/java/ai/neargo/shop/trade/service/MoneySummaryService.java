@@ -20,6 +20,7 @@ public interface MoneySummaryService {
     record Sold(String orderChannel, String orderKind, String currency, long count, long amountMinor) { }
 
     /**
+     * @param method         {@code SV_RECHARGE} 是储值充值（预收），{@code STORED_VALUE} 是用余额付的，后者不进 {@link Total}
      * @param collectedMinor 收进来的全部款，含重复款、晚到款
      * @param refundedMinor  订单退款
      * @param returnedMinor  退回的异常收款（重复、晚到、金额不符），不算订单退款

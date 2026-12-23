@@ -3,10 +3,13 @@ package ai.neargo.shop.member.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Messages;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.member.dto.MemberVOs.BatchTagVO;
 import ai.neargo.shop.member.dto.MemberVOs.MergePreviewVO;
 import ai.neargo.shop.member.dto.MemberVOs.TagVO;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrMemberTag;
 import ai.neargo.shop.member.entity.MbrTag;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
@@ -35,6 +38,8 @@ public class MemberTagServiceImpl implements MemberTagService {
     private static final String KEY_MAX_PER_MEMBER = "member.tag.max-per-member";
     private static final int DEFAULT_MAX_PER_MERCHANT = 50;
     private static final int DEFAULT_MAX_PER_MEMBER = 10;
+    /** 标签名的列宽 */
+    private static final int NAME_MAX = 32;
 
     private final TagMapper tagMapper;
     private final MemberTagMapper memberTagMapper;
@@ -60,8 +65,7 @@ public class MemberTagServiceImpl implements MemberTagService {
                         .eq(MbrTag::getEntityNo, entityNo)
                         .ne(MbrTag::getStatus, MbrTag.MERGED)
                         .orderByAsc(MbrTag::getId)).stream()
-                .map(t -> new TagVO(t.getTagNo(), t.getName(), t.getTagType(), t.getStatus(),
-                        countOf(t.getTagNo())))
+                .map(this::vo)
                 .toList();
     }
 
@@ -74,14 +78,15 @@ public class MemberTagServiceImpl implements MemberTagService {
         for (MbrMemberTag r : rows) {
             MbrTag t = byNo(r.getTagNo());
             if (t != null) {
-                out.add(new TagVO(t.getTagNo(), t.getName(), t.getTagType(), t.getStatus(), 0));
+                out.add(new TagVO(t.getTagNo(), t.getName(), t.getTagType(), t.getStatus(), 0,
+                        t.getAutoIdleDays()));
             }
         }
         return out;
     }
 
     @Override
-    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public TagVO create(String entityNo, String name, String operatorNo) {
         // 非空与长度由入口 TagEditReq（Create 组）约束
         String n = name.trim();
@@ -97,11 +102,7 @@ public class MemberTagServiceImpl implements MemberTagService {
             }
             return vo(exist);
         }
-        long count = tagMapper.selectCount(Wrappers.<MbrTag>lambdaQuery()
-                .eq(MbrTag::getEntityNo, entityNo)
-                .eq(MbrTag::getTagType, MbrTag.MCH)
-                .eq(MbrTag::getStatus, MbrTag.ACTIVE));
-        if (count >= intSetting(KEY_MAX_PER_MERCHANT, DEFAULT_MAX_PER_MERCHANT)) {
+        if (full(entityNo)) {
             throw BizException.of(ErrorCode.MEMBER_TAG_LIMIT);
         }
         MbrTag t = new MbrTag();
@@ -124,12 +125,12 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public TagVO rename(String entityNo, String tagNo, String name) {
         MbrTag t = require(entityNo, tagNo);
         assertNotSystem(t);
         String n = name == null ? "" : name.trim();
-        if (n.isEmpty() || n.length() > 32) {
+        if (n.isEmpty() || n.length() > NAME_MAX) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         MbrTag dup = byName(entityNo, n);
@@ -143,7 +144,7 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public TagVO setEnabled(String entityNo, String tagNo, boolean enabled) {
         MbrTag t = require(entityNo, tagNo);
         assertNotSystem(t);
@@ -153,7 +154,7 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MergePreviewVO merge(String entityNo, String fromTagNo, String intoTagNo,
                                 boolean confirm, String operatorNo) {
         if (fromTagNo == null || fromTagNo.equals(intoTagNo)) {
@@ -198,7 +199,7 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public void tag(String entityNo, List<String> memberNos, List<String> add, List<String> remove,
                     String operatorNo) {
         if (memberNos == null || memberNos.isEmpty()) {
@@ -251,7 +252,7 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public BatchTagVO batch(String entityNo, List<String> memberNos, String tagNo, boolean add,
                             boolean confirm, String operatorNo) {
         MbrTag t = require(entityNo, tagNo);
@@ -316,8 +317,7 @@ public class MemberTagServiceImpl implements MemberTagService {
         List<String> distinct = memberNos.stream().filter(java.util.Objects::nonNull).distinct().toList();
         java.util.Set<String> ok = new java.util.HashSet<>();
         for (int i = 0; i < distinct.size(); i += CHUNK) {
-            memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
-                            .eq(MbrMember::getEntityNo, entityNo)
+            memberMapper.selectList(MemberRows.ofEntity(entityNo)
                             .in(MbrMember::getMemberNo, distinct.subList(i, Math.min(i + CHUNK, distinct.size())))
                             .select(MbrMember::getMemberNo))
                     .forEach(m -> ok.add(m.getMemberNo()));
@@ -325,7 +325,31 @@ public class MemberTagServiceImpl implements MemberTagService {
         return distinct.stream().filter(ok::contains).toList();
     }
 
+    @Override
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    public void tagFromActivity(String entityNo, String memberNo, String activityName) {
+        String name = Messages.get("member.tag.from_activity", activityName);
+        name = name.substring(0, Math.min(name.length(), NAME_MAX)).strip();
+        MbrTag tag = byName(entityNo, name);
+        if (tag == null && full(entityNo)) {
+            log.info("[member] 商家标签已满，新会员 {} 不打「{}」", memberNo, name);
+            return;
+        }
+        if (tag != null && (!MbrTag.ACTIVE.equals(tag.getStatus()) || MbrTag.SYS.equals(tag.getTagType()))) {
+            return;
+        }
+        String tagNo = tag == null ? create(entityNo, name, MbrMemberTag.BY_SYSTEM).tagNo() : tag.getTagNo();
+        batch(entityNo, List.of(memberNo), tagNo, true, true, MbrMemberTag.BY_SYSTEM);
+    }
+
     // ---------------------------------------------------------------- 内部
+
+    private boolean full(String entityNo) {
+        return tagMapper.selectCount(Wrappers.<MbrTag>lambdaQuery()
+                .eq(MbrTag::getEntityNo, entityNo)
+                .eq(MbrTag::getTagType, MbrTag.MCH)
+                .eq(MbrTag::getStatus, MbrTag.ACTIVE)) >= intSetting(KEY_MAX_PER_MERCHANT, DEFAULT_MAX_PER_MERCHANT);
+    }
 
     /**
      * 系统标签只读。
@@ -373,7 +397,7 @@ public class MemberTagServiceImpl implements MemberTagService {
 
     private TagVO vo(MbrTag t) {
         return new TagVO(t.getTagNo(), t.getName(), t.getTagType(), t.getStatus(),
-                countOf(t.getTagNo()));
+                countOf(t.getTagNo()), t.getAutoIdleDays());
     }
 
     private int intSetting(String key, int fallback) {

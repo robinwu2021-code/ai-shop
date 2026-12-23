@@ -18,6 +18,11 @@ public final class CustomerReportingFixture {
     create(db,"V222__usr_person.sql","usr_person");
     create(db,"V224__mbr_member.sql","mbr_member","mbr_member_store","mbr_member_source");
     create(db,"V545__brand_member_scopes.sql","mbr_store_profile");
+    // 会员范围两列：原样重放 V779 的加列语句
+    var memberScope=Pattern.compile("(?is)ALTER TABLE mbr_member ADD COLUMN[^;]*;").matcher(source("V779__mbr_member_scope.sql"));
+    int memberScopeColumns=0;
+    while(memberScope.find()){db.execute(memberScope.group());memberScopeColumns++;}
+    if(memberScopeColumns!=2)throw new IllegalStateException("Member scope ALTERs missing");
     // 集团、品牌、绑定、经营主体按新库结构建（平台换表第 2 步 G 与 I：mch_management_space → mch_group，建品牌与经营主体的幂等改走统一防重）
     try{ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(db,"mch_group","mch_brand","mch_chain","mch_chain_store","mch_operating_entity","mch_login");}
     catch(java.io.IOException e){throw new IllegalStateException(e);}

@@ -10,6 +10,8 @@ spring:
     web-application-type: none
 
 shop:
+  # 所有任务的 cron 按这个时区算（台湾时间）。与业务系统同名同值；写固定偏移
+  business-zone: ${SHOP_BUSINESS_ZONE:+08:00}
   job:
     # store 模块的开关。worker 没有库就没有意义，所以这里默认开 —— 与业务侧相反
     enabled: true

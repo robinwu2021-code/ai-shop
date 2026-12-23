@@ -83,10 +83,6 @@
         "column": "tenant_no"
       },
       {
-        "table": "pmt_enrollment_goods",
-        "column": "tenant_no"
-      },
-      {
         "table": "mkt_campaign",
         "column": "entity_no"
       },
@@ -244,7 +240,9 @@
       "timing": "BEFORE",
       "parent": true,
       "body": "BEGIN\n    DECLARE parent_entity VARCHAR(64) DEFAULT NULL;\n    DECLARE parent_owner VARCHAR(16) DEFAULT NULL;\n    IF OLD.tenant_no IS NULL OR CHAR_LENGTH(TRIM(OLD.tenant_no)) = 0 THEN\n        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Counter campaign tenant missing';\n    END IF;\n    SELECT entity_no, owner INTO parent_entity, parent_owner FROM pmt_activity\n    WHERE activity_no = OLD.activity_no AND tenant_no = OLD.tenant_no\n      AND BINARY tenant_no = BINARY OLD.tenant_no\n      AND BINARY activity_no = BINARY OLD.activity_no LOCK IN SHARE MODE;\n    IF parent_entity IS NULL THEN\n        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Counter campaign parent missing';\n    END IF;\n    IF NOT (BINARY parent_owner <=> BINARY 'PLATFORM') OR NOT (BINARY parent_entity <=> BINARY 'PLATFORM') THEN\n        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Counter enrollment parent invalid';\n    END IF;\n    IF OLD.entity_no IS NULL OR CHAR_LENGTH(TRIM(OLD.entity_no)) = 0 THEN\n        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Counter campaign entity missing';\n    END IF;\n    INSERT INTO mkt_counter_campaign_fence (tenant_no, scope_kind, scope_no, revision)\n    VALUES (OLD.tenant_no, 'ENTITY', OLD.entity_no, 1)\n    ON DUPLICATE KEY UPDATE revision = revision + 1;\nEND"
-    },
+    }
+  ],
+  "retiredTriggers": [
     {
       "name": "trg_ccf_pmt_enrollment_goods_insert",
       "table": "pmt_enrollment_goods",

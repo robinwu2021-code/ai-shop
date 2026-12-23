@@ -2,6 +2,7 @@ package ai.neargo.shop.store.entity;
 
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -21,6 +22,6 @@ public class RfqRequestInterest extends BaseEntity {
     /** 表达意向的用户编号 */
     private String userNo;
 
-    /** +1 时间（毫秒时间戳） */
-    private Long at;
+    /** +1 时间（UTC） */
+    private LocalDateTime at;
 }

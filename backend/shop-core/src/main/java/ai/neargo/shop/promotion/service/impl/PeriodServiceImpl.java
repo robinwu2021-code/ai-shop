@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.PeriodVOs.Decision;
 import ai.neargo.shop.promotion.dto.PeriodVOs.GoodsQty;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodDetailVO;
@@ -23,6 +24,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -133,13 +135,13 @@ public class PeriodServiceImpl implements PeriodService {
             throw BizException.of(ErrorCode.PERIOD_STATE_CONFLICT);
         }
         long now = System.currentTimeMillis();
-        if (p.getCutoffAt() > now) {
+        if (UtcTime.millis(p.getCutoffAt()) > now) {
             // 截单时刻改写成此刻：之后下的单按 cutoff_at 判定，自然落进下一期
-            int n = casUpdate(p, PmtPeriod.OPEN, w -> w.set(PmtPeriod::getCutoffAt, now));
+            int n = casUpdate(p, PmtPeriod.OPEN, w -> w.set(PmtPeriod::getCutoffAt, UtcTime.of(now)));
             if (n == 0) {
                 throw BizException.of(ErrorCode.PERIOD_STATE_CONFLICT);
             }
-            p.setCutoffAt(now);
+            p.setCutoffAt(UtcTime.of(now));
         }
         advance(p);
         log.info("[集单] 提前截单 {} by {}", periodNo, operatorNo);
@@ -156,7 +158,7 @@ public class PeriodServiceImpl implements PeriodService {
         long now = System.currentTimeMillis();
         int n = casUpdate(p, PmtPeriod.SHORT, w -> w.set(PmtPeriod::getStatus, to)
                 .set(PmtPeriod::getDecidedBy, operatorNo)
-                .set(PmtPeriod::getDecidedAt, now));
+                .set(PmtPeriod::getDecidedAt, UtcTime.of(now)));
         if (n == 0) {
             // 与超时自动取消撞在同一刻：先到的赢，后到的看到的是「状态已变化」而不是自己的选择生效了
             throw BizException.of(ErrorCode.PERIOD_STATE_CONFLICT);
@@ -174,7 +176,7 @@ public class PeriodServiceImpl implements PeriodService {
     public int advanceDue(long now) {
         List<PmtPeriod> due = scoped(() -> periodMapper.selectList(Wrappers.<PmtPeriod>lambdaQuery()
                 .eq(PmtPeriod::getStatus, PmtPeriod.OPEN)
-                .le(PmtPeriod::getCutoffAt, now)
+                .le(PmtPeriod::getCutoffAt, UtcTime.of(now))
                 .last("limit 500")));
         int n = 0;
         for (PmtPeriod p : due) {
@@ -190,12 +192,12 @@ public class PeriodServiceImpl implements PeriodService {
         int refunds = 0;
         List<PmtPeriod> overdue = scoped(() -> periodMapper.selectList(Wrappers.<PmtPeriod>lambdaQuery()
                 .eq(PmtPeriod::getStatus, PmtPeriod.SHORT)
-                .le(PmtPeriod::getDecideDeadline, now)
+                .le(PmtPeriod::getDecideDeadline, UtcTime.of(now))
                 .last("limit 200")));
         for (PmtPeriod p : overdue) {
             int n = casUpdate(p, PmtPeriod.SHORT, w -> w.set(PmtPeriod::getStatus, PmtPeriod.CANCELLED)
                     .set(PmtPeriod::getDecidedBy, PmtPeriod.BY_SYSTEM)
-                    .set(PmtPeriod::getDecidedAt, now));
+                    .set(PmtPeriod::getDecidedAt, UtcTime.of(now)));
             if (n > 0) {
                 refunds += orderPort.refundAll(p.getPeriodNo(), CANCEL_REASON);
                 log.info("[集单] 未达起订量且超时未处理，自动取消 {}", p.getPeriodNo());
@@ -207,7 +209,7 @@ public class PeriodServiceImpl implements PeriodService {
          */
         List<PmtPeriod> recent = scoped(() -> periodMapper.selectList(Wrappers.<PmtPeriod>lambdaQuery()
                 .eq(PmtPeriod::getStatus, PmtPeriod.CANCELLED)
-                .ge(PmtPeriod::getCutoffAt, now - LATE_PAY_SWEEP.toMillis())
+                .ge(PmtPeriod::getCutoffAt, UtcTime.of(now).minus(LATE_PAY_SWEEP))
                 .last("limit 200")));
         for (PmtPeriod p : recent) {
             refunds += orderPort.refundAll(p.getPeriodNo(), CANCEL_REASON);
@@ -232,7 +234,7 @@ public class PeriodServiceImpl implements PeriodService {
         int hours = a.getDecideHours() == null || a.getDecideHours() <= 0
                 ? defaultDecideHours : a.getDecideHours();
         // 时限在进入 SHORT 这一刻写死：之后商家改活动的时限，不影响已经在等的这一期
-        long deadline = p.getCutoffAt() + Duration.ofHours(hours).toMillis();
+        LocalDateTime deadline = p.getCutoffAt().plusHours(hours);
         return casUpdate(p, PmtPeriod.OPEN, w -> w.set(PmtPeriod::getStatus, PmtPeriod.SHORT)
                 .set(PmtPeriod::getDecideDeadline, deadline)) > 0;
     }
@@ -282,15 +284,15 @@ public class PeriodServiceImpl implements PeriodService {
         long amount = kept.stream().mapToLong(PeriodLine::amountMinor).sum();
         int customers = (int) kept.stream().map(PeriodLine::userNo).distinct().count();
         return new PeriodVO(p.getPeriodNo(), p.getActivityNo(), a == null ? null : a.getName(),
-                p.getPeriodDate(), p.getCutoffAt() == null ? 0L : p.getCutoffAt(),
+                p.getPeriodDate(), p.getCutoffAt() == null ? 0L : UtcTime.millis(p.getCutoffAt()),
                 p.getPickupDate(), a == null ? null : a.getPickupFrom(),
                 p.getStatus(), qty, customers, amount,
                 a == null ? null : a.getMinQty(), a == null ? null : a.getPeriodQuota(),
-                p.getDecideDeadline());
+                UtcTime.millis(p.getDecideDeadline()));
     }
 
     /**
-     * ★ 绕数据域：任务没有会话，而 pmt_period 按 entity_no 登记了 MERCHANT 维度 ——
+     * ★ 绕数据域：任务没有会话，而 cmt_period 按 entity_no 登记了 MERCHANT 维度 ——
      * 不绕的话任务里查出来恒为空，于是没有一期会被截单，也没有一期会被取消退款。
      * 边界靠显式条件：任务按状态与时刻扫全量（这正是任务的本意），商家动作走 require 钉死 entity_no。
      */

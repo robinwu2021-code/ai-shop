@@ -33,6 +33,9 @@ import java.util.Map;
  *
  * <p>作用域是 {@code pickup_no}，与商家域的 {@code entity_no} **正交**：
  * 一家店可以不做自提点，一个自提点也会承接别家的货。因此这里不复用 `/biz/order` 的过滤。
+ *
+ * <p>例外是核销（{@code /verify}、{@code /verify/batch}）：到店核销的服务单没有自提点，
+ * 按「能管这张单所属门店、且在那家店有 {@code biz:verify}」判（TDD-服务单核销权限）。
  */
 @Profile("api")
 @RestController

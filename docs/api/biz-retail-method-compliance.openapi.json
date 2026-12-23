@@ -529,7 +529,7 @@
         }
       }
     },
-    "/biz/unified-activities": {
+    "/biz/unified-activity/list": {
       "get": {
         "summary": "与 GET /biz/activities?model=unified 等价的合规写法（参数、权限、响应相同）",
         "responses": {
@@ -537,7 +537,29 @@
             "description": "业务响应，与 GET /biz/activities?model=unified 相同"
           }
         }
-      },
+      }
+    },
+    "/biz/unified-activity/get": {
+      "get": {
+        "summary": "与 GET /biz/activity?model=unified 等价的合规写法（参数、权限、响应相同）",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "activityNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务响应，与 GET /biz/activity?model=unified 相同"
+          }
+        }
+      }
+    },
+    "/biz/unified-activity/update": {
       "post": {
         "summary": "与 POST /biz/activities?model=unified 等价的合规写法（参数、权限、响应相同）",
         "requestBody": {
@@ -554,26 +576,6 @@
         "responses": {
           "200": {
             "description": "业务响应，与 POST /biz/activities?model=unified 相同"
-          }
-        }
-      }
-    },
-    "/biz/unified-activity": {
-      "get": {
-        "summary": "与 GET /biz/activity?model=unified 等价的合规写法（参数、权限、响应相同）",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "activityNo",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "业务响应，与 GET /biz/activity?model=unified 相同"
           }
         }
       }
@@ -595,6 +597,27 @@
         "responses": {
           "200": {
             "description": "业务响应，与 PUT /biz/activity/status?model=unified 相同"
+          }
+        }
+      }
+    },
+    "/biz/unified-activity/publish": {
+      "post": {
+        "summary": "与 POST /biz/activity/publish 等价的合规写法（权限、响应相同；活动号放请求体）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "activityNo、expectedRevision，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 POST /biz/activity/publish 相同"
           }
         }
       }

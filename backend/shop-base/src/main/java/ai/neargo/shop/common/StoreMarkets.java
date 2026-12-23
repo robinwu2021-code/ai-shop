@@ -39,4 +39,18 @@ public class StoreMarkets {
                 .map(m -> m.trim().toUpperCase(Locale.ROOT))
                 .orElse(defaultMarket);
     }
+
+    /** 主体按哪个市场经营，回落口径与 {@link #of} 相同 */
+    public String ofEntity(String entityNo) {
+        MerchantQueryPort port = merchants.getIfAvailable();
+        return Optional.ofNullable(port).map(p -> p.marketOf(entityNo))
+                .filter(m -> !m.isBlank())
+                .map(m -> m.trim().toUpperCase(Locale.ROOT))
+                .orElse(defaultMarket);
+    }
+
+    /** 部署默认市场：平台自己（没有主体）的东西按它 */
+    public String platform() {
+        return defaultMarket;
+    }
 }

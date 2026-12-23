@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" viewBox="0 0 980 560" role="img" font-family="system-ui,-apple-system,'PingFang SC',sans-serif">
+<title>连锁：Pocket 十三个占位页与后端接口的对照</title>
+<desc>左列是 Pocket 连锁模块的六组页面，右列是后端对应的接口组，中间的线标出对照结论。门店分组、成员门店、总部角色、他店概况这几组后端接口都在，只差字段；总部下发的建立与套用接口在，但套用只记状态、不改门店商品，建立下发缺编内容的界面；品牌会员后端没有；连锁管理、品牌资料、加盟邀请、跨店对比后端有而 Pocket 没有页面。</desc>
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="#8A94A2" stroke-width="1.4" stroke-linecap="round"/></marker>
+<style>
+.h{font-size:11px;fill:#8A94A2;letter-spacing:.12em}
+.n{font-size:12.5px;font-weight:600;fill:#161A21}
+.t{font-size:10.5px;fill:#5A6472}
+.l{font-size:10.5px;font-weight:600;paint-order:stroke;stroke:#fff;stroke-width:4;stroke-linejoin:round}
+.ok{fill:#F2F8F4;stroke:#7FB894;stroke-width:1.5}
+.mid{fill:#FDF6EC;stroke:#E0B27A;stroke-width:1.5}
+.no{fill:#FCEFEF;stroke:#D98A8A;stroke-width:1.5}
+.ext{fill:#EEF4FC;stroke:#7FA2CC;stroke-width:1.5}
+.lok{stroke:#7FB894;stroke-width:1.6;fill:none}
+.lmid{stroke:#E0B27A;stroke-width:1.6;fill:none}
+.lno{stroke:#D98A8A;stroke-width:1.6;fill:none;stroke-dasharray:5 4}
+.cok{fill:#3E8A5A}.cmid{fill:#A9742A}.cno{fill:#B05050}
+</style></defs>
+
+<text class="h" x="24" y="26">POCKET 占位页（feature/chain）</text>
+<text class="h" x="610" y="26">后端接口（shop-gateway · shop-merchant）</text>
+
+<!-- 行 1 -->
+<rect class="mid" x="24" y="40" width="330" height="62" rx="8"/>
+<text class="n" x="38" y="62">门店侧：Z01 总览 · Z02 他店概况</text>
+<text class="t" x="38" y="82">同连锁门店今日数字、偏低库存、他店库存</text>
+<rect class="mid" x="610" y="40" width="346" height="62" rx="8"/>
+<text class="n" x="624" y="62">overview · peer · peer-stock（3 个）</text>
+<text class="t" x="624" y="82">不含本店；无笔数、开班人；库存按 SKU 号不按条码</text>
+<path class="lmid" d="M354 71H610" marker-end="url(#ar)"/>
+<text class="l cmid" x="424" y="66">接口在，字段要补</text>
+
+<!-- 行 2 -->
+<rect class="no" x="24" y="116" width="330" height="62" rx="8"/>
+<text class="n" x="38" y="138">收下发：Z03 列表 · Z04 详情与套用</text>
+<text class="t" x="38" y="158">调价显示原价、新价、本店价；可保留本店价</text>
+<rect class="no" x="610" y="116" width="346" height="62" rx="8"/>
+<text class="n" x="624" y="138">store-dispatches · store-dispatch · apply（3 个）</text>
+<text class="t" x="624" y="158">套用只把这一行记成已套用，不改门店商品与价格</text>
+<path class="lno" d="M354 147H610" marker-end="url(#ar)"/>
+<text class="l cno" x="414" y="142">接得上，但套用不生效</text>
+
+<!-- 行 3 -->
+<rect class="no" x="24" y="192" width="330" height="62" rx="8"/>
+<text class="n" x="38" y="214">发下发：Z08 建立 · Z09 进度与催办</text>
+<text class="t" x="38" y="234">只选类型、范围、时间；没有编内容的界面</text>
+<rect class="mid" x="610" y="192" width="346" height="62" rx="8"/>
+<text class="n" x="624" y="214">dispatches · preview · progress · nudge · withdraw</text>
+<text class="t" x="624" y="234">必填 payload；预览是每店影响；催办只记时间</text>
+<path class="lno" d="M354 223H610" marker-end="url(#ar)"/>
+<text class="l cno" x="410" y="218">缺内容从哪来这一步设计</text>
+
+<!-- 行 4 -->
+<rect class="ok" x="24" y="268" width="330" height="62" rx="8"/>
+<text class="n" x="38" y="290">Z05、Z10 门店分组 · Z13 总部角色</text>
+<text class="t" x="38" y="310">分组名称、门店、下发规则；角色只读</text>
+<rect class="ok" x="610" y="268" width="346" height="62" rx="8"/>
+<text class="n" x="624" y="290">store-groups（读、整组覆盖）· hq-roles</text>
+<text class="t" x="624" y="310">枚举名与幅度单位要映射；角色回的是授权行</text>
+<path class="lok" d="M354 299H610" marker-end="url(#ar)"/>
+<text class="l cok" x="432" y="294">可以先接</text>
+
+<!-- 行 5 -->
+<rect class="mid" x="24" y="344" width="330" height="62" rx="8"/>
+<text class="n" x="38" y="366">Z06 直营与加盟 · Z11 加盟店详情</text>
+<text class="t" x="38" y="386">加盟主、主体、合约期、月费与抽成、三个开关</text>
+<rect class="mid" x="610" y="344" width="346" height="62" rx="8"/>
+<text class="n" x="624" y="366">stores · franchise · franchise/update</text>
+<text class="t" x="624" y="386">无加盟主联络人、主体名称；开关键名不同</text>
+<path class="lmid" d="M354 375H610" marker-end="url(#ar)"/>
+<text class="l cmid" x="424" y="370">接口在，字段要补</text>
+
+<!-- 行 6 -->
+<rect class="no" x="24" y="420" width="330" height="62" rx="8"/>
+<text class="n" x="38" y="442">Z07 品牌会员 · Z12 品牌会员规则</text>
+<text class="t" x="38" y="462">等级门槛、积分比例、生日加倍、储值跨店</text>
+<rect class="no" x="610" y="420" width="346" height="62" rx="8" stroke-dasharray="5 4"/>
+<text class="n" x="624" y="442">没有（归会员域）</text>
+<text class="t" x="624" y="462">且与「商户侧积分暂不做」「连锁积分不做」冲突</text>
+<path class="lno" d="M354 451H610" marker-end="url(#ar)"/>
+<text class="l cno" x="438" y="446">后端没有</text>
+
+<!-- 行 7 -->
+<rect class="ext" x="24" y="496" width="330" height="48" rx="8" stroke-dasharray="5 4"/>
+<text class="n" x="38" y="518">没有页面</text>
+<text class="t" x="38" y="535">三端里都没有人能点到</text>
+<rect class="ext" x="610" y="496" width="346" height="48" rx="8"/>
+<text class="n" x="624" y="518">连锁管理 12 · 品牌 10 · 邀请 3 · 跨店 2</text>
+<text class="t" x="624" y="535">建连锁、入退连锁、结算指定、撤回下发等</text>
+<path class="lno" d="M610 520H354" marker-end="url(#ar)"/>
+<text class="l cno" x="418" y="515">后端有，没有页面</text>
+</svg>

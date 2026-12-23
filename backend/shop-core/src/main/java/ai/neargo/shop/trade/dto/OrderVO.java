@@ -134,7 +134,7 @@ public record OrderVO(String orderNo,
                        *
                        * <p>合计仍在 {@code amount.discountMinor}，这里只是把它拆开：
                        * 买家看到的「优惠 −¥10」此前来历不明（活动？券？两者叠加？），
-                       * 而后端一直知道 —— `pmt_apply` 每一笔都记着是哪个活动减的。
+                       * 而后端一直知道 —— 使用记录（`ent_usage`）每一笔都记着是哪个活动减的。
                        *
                        * <p>明细是**解释不是账**：与合计对不上时以合计为准。
                        * 老订单（走老模型 mkt_campaign 的那些）没有明细，为空。
@@ -472,15 +472,10 @@ public record OrderVO(String orderNo,
     }
 
     /** 订单关闭后券与积分去了哪。三项都可能为空 / 0 —— 有才说 */
-    public record CouponReturn(String sourceType, long discountMinor, long decidedAt) { }
-
-    public record Returned(String couponTitle, long pointsReturned, long pointsClawedBack, CouponReturn couponReturn) {
-        public Returned(String couponTitle, long pointsReturned, long pointsClawedBack) {
-            this(couponTitle, pointsReturned, pointsClawedBack, null);
-        }
+    public record Returned(String couponTitle, long pointsReturned, long pointsClawedBack) {
         public boolean isEmpty() {
             return (couponTitle == null || couponTitle.isBlank())
-                    && couponReturn == null && pointsReturned <= 0 && pointsClawedBack <= 0;
+                    && pointsReturned <= 0 && pointsClawedBack <= 0;
         }
     }
 

@@ -1,6 +1,9 @@
 package ai.neargo.shop.product.port;
 
+import static ai.neargo.shop.product.policy.CategoryStates.ACTIVE;
+
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.store.entity.PrdCategory;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper;
@@ -14,8 +17,6 @@ import java.util.List;
 /** {@link CategoryUsagePort} 实现。 */
 @Component
 public class CategoryUsagePortImpl implements CategoryUsagePort {
-
-    private static final String ACTIVE = "ACTIVE";
 
     private final CategoryMapper categoryMapper;
     private final GoodsMapper goodsMapper;
@@ -63,7 +64,7 @@ public class CategoryUsagePortImpl implements CategoryUsagePort {
                 a[1]++;
             }
             // 库里那列叫 AUDITING，对外叫 PENDING（词典 §11）—— 两个名字指同一件事
-            if ("AUDITING".equals(g.getAuditStatus())) {
+            if (GoodsKinds.AUDITING.equals(g.getAuditStatus())) {
                 a[2]++;
             }
         }

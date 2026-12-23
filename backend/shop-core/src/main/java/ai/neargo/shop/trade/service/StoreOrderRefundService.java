@@ -9,11 +9,17 @@ import java.util.List;
  */
 public interface StoreOrderRefundService {
 
-    record Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund) {
+    record Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund,
+                 boolean storedValueRefund) {
+        public Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund) {
+            this(entityNo, storeNo, operatorNo, cashRefund, channelRefund, false);
+        }
+
         public boolean allows(String kind) {
             return switch (kind) {
                 case "CASH" -> cashRefund;
                 case "CARD", "COLLECT" -> channelRefund;
+                case "STORED_VALUE" -> storedValueRefund;
                 default -> false;
             };
         }
@@ -23,8 +29,9 @@ public interface StoreOrderRefundService {
     record LineQty(Long orderItemId, Integer qty) { }
 
     /**
-     * {@code amountMinor} 为空 = 退剩余可退全额。{@code lines} 只收到店服务的行业先付单（零售单按商品退走售后，餐饮按菜退走
-     * {@link #refundLines}）：给了就按行退，金额由后端算，同时给 {@code amountMinor} 时两者须一致；不给就只退钱，不减要做的份数。
+     * {@code amountMinor} 为空 = 退剩余可退全额。{@code lines} 收零售门店单（柜台按商品退，TDD-柜台按商品退）与到店服务的行业单
+     * （餐饮按菜退走 {@link #refundLines}）：给了就按行退，金额由后端算，同时给 {@code amountMinor} 时两者须一致，钱退成后记件数，
+     * 零售的那几件随即归还库存；不给就只退钱，不记件数，库存要到整单退完才归还。
      */
     record RefundCmd(String storeOrderNo, Long amountMinor, String reason, String requestKey, List<LineQty> lines) {
         public RefundCmd {
@@ -43,7 +50,8 @@ public interface StoreOrderRefundService {
     enum NextStep { RETURN_CASH, GO_TERMINAL, WAIT, MANUAL_CONFIRM, NONE }
 
     /**
-     * 一笔的结果。{@code kind}：CASH 现金、CARD 终端刷卡、COLLECT 收款码 / 付款链接 / 线上；{@code paymentMethod} 是原来的付款方式。
+     * 一笔的结果。{@code kind}：CASH 现金、CARD 终端刷卡、COLLECT 收款码 / 付款链接 / 线上、STORED_VALUE 储值余额（只能整笔退）；
+     * {@code paymentMethod} 是原来的付款方式。
      * {@code outcome}：CASH_TO_RETURN 请退现金；TERMINAL_REQUIRED 到终端执行；PROCESSING 处理中；SUCCEEDED 已退；FAILED 失败。
      * {@code refundNo}：终端是退款尝试号，收款单是 near-pay 退款单号，现金是退款行的去重键。
      * {@code failMessage}：失败原因，按请求语言给店员看的话。

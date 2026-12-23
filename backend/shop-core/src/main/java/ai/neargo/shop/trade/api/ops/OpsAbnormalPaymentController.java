@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 全平台的异常收款待办（重复款、多收），支付运营端「重复收款」页用（权限与那边的「退款确认」页一致）；确认后原路退 */
+/** 全平台的异常收款待办（重复款、多收、自动退失败停下来的晚到款），支付运营端「重复收款」页用（权限与那边的「退款确认」页一致）；确认后原路退 */
 @Profile("ops")
 @RestController
 @Validated

@@ -7,6 +7,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.config.PromotionFeatureProperties;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollCommand;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollRule;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollmentVO;
@@ -15,11 +16,9 @@ import ai.neargo.shop.promotion.dto.PlatformVOs.PlatformDraft;
 import ai.neargo.shop.promotion.approval.EnrollmentApprovalSubject;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtEnrollment;
-import ai.neargo.shop.promotion.entity.PmtEnrollmentGoods;
 import ai.neargo.shop.promotion.entity.PmtActivityScope;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.EnrollmentGoodsMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.EnrollmentMapper;
 import ai.neargo.shop.promotion.service.PlatformActivityService;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -69,11 +68,11 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
 
     private final ActivityMapper activityMapper;
     private final EnrollmentMapper enrollmentMapper;
-    private final EnrollmentGoodsMapper enrollmentGoodsMapper;
     private final PmtActivityScopeMapper scopes;
     private final MerchantQueryPort merchantPort;
     private final GoodsQueryPort goodsPort;
     private final ObjectMapper json;
+    private final PromotionFeatureProperties features;
 
     /** 审批出口（T18）：启用后报名即送审。 */
     private ObjectProvider<EnrollmentApprovalSubject> approvals;
@@ -84,16 +83,16 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
     }
 
     public PlatformActivityServiceImpl(ActivityMapper activityMapper, EnrollmentMapper enrollmentMapper,
-                                       EnrollmentGoodsMapper enrollmentGoodsMapper, PmtActivityScopeMapper scopes,
+                                       PmtActivityScopeMapper scopes,
                                        MerchantQueryPort merchantPort, GoodsQueryPort goodsPort,
-                                       ObjectMapper json) {
+                                       ObjectMapper json, PromotionFeatureProperties features) {
         this.activityMapper = activityMapper;
         this.enrollmentMapper = enrollmentMapper;
-        this.enrollmentGoodsMapper = enrollmentGoodsMapper;
         this.scopes = scopes;
         this.merchantPort = merchantPort;
         this.goodsPort = goodsPort;
         this.json = json;
+        this.features = features;
     }
 
     // ================================================================ 运营
@@ -339,6 +338,9 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public EnrollmentVO enroll(String entityNo, String activityNo, EnrollCommand cmd) {
+        if (!features.getPlatformEnrollment().isEnabled()) {
+            throw BizException.of(ErrorCode.ENROLLMENT_NOT_OPEN);
+        }
         PmtActivity a = requirePlatform(activityNo);
         long now = System.currentTimeMillis();
         if (!PmtActivity.RUNNING.equals(a.getStatus()) || nz(a.getEnrollDeadline()) < now) {
@@ -397,12 +399,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
             if (updated != 1) throw BizException.of(ErrorCode.CONFLICT);
         }
         int sort = 0;
-        enrollmentGoodsMapper.hardDeleteByEnrollment(row.getEnrollmentNo());
         for (String g : cmd.goodsNos().stream().distinct().toList()) {
-            PmtEnrollmentGoods eg = new PmtEnrollmentGoods();
-            eg.setEnrollmentNo(row.getEnrollmentNo());
-            eg.setGoodsNo(g);
-            enrollmentGoodsMapper.insert(eg);
             var scope = new PmtActivityScope();
             scope.setTenantNo(row.getTenantNo());
             scope.setOwnerType("ENROLLMENT");

@@ -24,14 +24,15 @@ import java.util.*;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
 class ActivityVersionManagementTest {
     private final ActivityMapper heads = mock(ActivityMapper.class);
-    private final PmtPresetTemplateMapper presets = mock(PmtPresetTemplateMapper.class);
-    private final MemberActivityCommandDeduplicator commands = mock(MemberActivityCommandDeduplicator.class);
+    private final ActivityPresetCatalog presets = mock(ActivityPresetCatalog.class);
+    private final ActivityCommandDeduplicator commands = mock(ActivityCommandDeduplicator.class);
+    private final PlatformTransactionManager memberTx = mock(PlatformTransactionManager.class);
     private final BrandActivityOwnershipService brandOwners = mock(BrandActivityOwnershipService.class);
     private final ActivityActor actor = new ActivityActor("MAIN", "M1", "U1", null);
 
@@ -46,10 +47,10 @@ class ActivityVersionManagementTest {
         when(heads.insert(any(PmtActivity.class))).thenReturn(1);
         var service = new ActivityVersionServiceImpl(heads, mock(UnifiedActivityManagementMapper.class),
                 mock(PmtActivityVersionMapper.class), mock(PmtActivityBudgetMapper.class),
-                mock(PmtActivityScopeMapper.class), mock(PmtRechargeTierMapper.class), presets, commands,
+                mock(PmtActivityScopeMapper.class), mock(EntTemplateMapper.class), presets, commands,
                 new ActivityRuleValidator(), mock(EntitlementScopeValidationService.class), catalog,
                 mock(ProductScopeFactsPort.class), mock(MemberQueryPort.class), new PromotionFeatureGate(props),
-                evidence, new ObjectMapper(), mock(org.springframework.transaction.PlatformTransactionManager.class));
+                evidence, new ObjectMapper(), mock(MarketingCurrency.class), memberTx);
         var coordinator = mock(ai.neargo.shop.numbering.store.DocumentNumberCoordinator.class);
         when(coordinator.transaction(anyMap(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
         when(coordinator.findAll(any(), anyCollection())).thenReturn(Map.of());
@@ -69,9 +70,9 @@ class ActivityVersionManagementTest {
                 100L, 10000L, 1, "CNY");
     }
     private void preset(String effect) {
-        var row = new PmtPresetTemplate(); row.setTemplateCode("AP001"); row.setTemplateVersion(2);
-        row.setName("预置优惠"); row.setDraftSchema("{\"scene\":\"ORDER\",\"effect\":\"" + effect + "\"}");
-        when(presets.catalog("MAIN", "ACTIVITY")).thenReturn(List.of(row));
+        var row = new ActivityPreset("AP001", 2, "ACTIVITY", "成交优惠", "预置优惠", List.of(), List.of(),
+                new ObjectMapper().createObjectNode().put("scene", "ORDER").put("effect", effect));
+        when(presets.list("ACTIVITY")).thenReturn(List.of(row));
     }
     @Test void scopedDraftAllowsOnlyTheConfiguredMerchantStoreAndLeavesPublicationClosed() {
         var props = new PromotionFeatureProperties();
@@ -103,6 +104,15 @@ class ActivityVersionManagementTest {
         assertEquals("预置优惠", saved.definition().name()); assertEquals("ORDER", saved.definition().scene());
         assertEquals(2, saved.definition().templateVersion()); assertEquals(100L, saved.definition().rule().benefits().getFirst().amountMinor());
         assertEquals("DRAFT", saved.status()); assertNull(saved.currentVersionNo());
+    }
+    @Test void memberTransactionOpensInsideTheReceiptSoAFailureReleasesTheKey() {
+        var service = service(); preset("CUT");
+        service.saveDraft(actor, new SaveDraft(null, null, definition(null, null)), "KEY1");
+        var order = inOrder(commands, memberTx);
+        order.verify(commands).execute(any(), anyString(), anyString(), any(), anyString(), any(), any());
+        order.verify(memberTx).getTransaction(any());
+        order.verify(memberTx).commit(any());
+        order.verifyNoMoreInteractions();
     }
     @Test void presetEffectCannotBeReplacedWithCheaperCapabilityRequirements() {
         var service = service(); preset("GIFT");

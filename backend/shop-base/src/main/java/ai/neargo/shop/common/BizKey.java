@@ -41,8 +41,20 @@ public final class BizKey {
     public static final String AFTER_SALE = "AS";
     /** 购物车行（ord_cart_item.cart_item_no） */
     public static final String CART_ITEM = "CRT";
-    /** App 外收款记录（{@code ord_offline_record}）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到 */
+    /** App 外收款记录（{@code ord_payment} 的线下记账行）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到 */
     public static final String OFFLINE_RECORD = "OFR";
+    /** 商家自送的配送任务（{@code ord_fulfillment.fulfillment_no}，TDD-自送配送任务指派） */
+    public static final String DELIVERY_TASK = "DLT";
+    /** 收银班次（{@code ord_cash_shift.shift_no}，TDD-班次钱箱日结上服务端） */
+    public static final String CASH_SHIFT = "CSH";
+    /** 钱箱流水（{@code ord_cash_entry.entry_no}） */
+    public static final String CASH_ENTRY = "CSE";
+    /** 现金清点单（{@code ord_cash_count.count_no}） */
+    public static final String CASH_COUNT = "CSC";
+    /** 日结单（{@code ord_day_close.close_no}） */
+    public static final String DAY_CLOSE = "DCL";
+    /** 营业日（{@code ord_business_day.day_no}） */
+    public static final String BUSINESS_DAY = "BDY";
     /** 门店销售单的指定终端收款尝试（TDD-门店销售单指定终端收款）；即 near-pay outOrderNo，结果推送按此前缀分流 */
     public static final String TERMINAL_PAYMENT_ATTEMPT = "TPA";
     /** 门店销售单的终端退款尝试（TDD-POS统一登录与角色权限 S-7）；即 near-pay 退款预建的 outRefundNo */
@@ -59,26 +71,24 @@ public final class BizKey {
     public static final String PERSON = "PS";
     /** 会员：一个人 × 一家主体的关系。与 PERSON 分开 —— 一份人档可以是好几家店的会员 */
     public static final String MEMBER = "MB";
+    /** 储值方案（{@code ent_template}，{@code kind=STORED_VALUE}） */
     public static final String STORED_VALUE_PLAN = "SVP";
-    public static final String STORED_VALUE_PLAN_VERSION = "SVNV";
-    public static final String STORED_VALUE_RELEASE_LINK = "SVLK";
-    public static final String STORED_VALUE_ACTIVITY_APPROVAL = "SVAP";
+    /** 储值账户（{@code sv_account}） */
+    public static final String STORED_VALUE_ACCOUNT = "SVN";
+    /** 储值批次（{@code sv_lot}） */
+    public static final String STORED_VALUE_LOT = "SVL";
+    /** 储值充值单（{@code sv_recharge}） */
+    public static final String STORED_VALUE_RECHARGE = "SVR";
+    /** 储值凭证（{@code sv_voucher}） */
+    public static final String STORED_VALUE_VOUCHER = "SVV";
+    /** 储值付款号，也是收款尝试号（{@code ord_terminal_payment.attempt_no}） */
+    public static final String STORED_VALUE_PAYMENT = "SVT";
     /** 轻量审批单（{@code sys_approval}）：店内、商户侧的快速审批 */
     public static final String LIGHT_APPROVAL = "LAP";
-    public static final String STORED_VALUE_ISSUE_POLICY = "SVIP";
-    public static final String STORED_VALUE_POLICY_VERSION = "SVPV";
-    public static final String STORED_VALUE_ISSUER = "SVI";
-    public static final String STORED_VALUE_ISSUER_VERSION = "SIV";
-    public static final String STORED_VALUE_ISSUER_ACCESS = "SIA";
-    public static final String STORED_VALUE_MIGRATION = "SVM";
-    public static final String STORED_VALUE_QUOTA = "SVQ";
-    public static final String STORED_VALUE_QUOTA_RESERVATION = "SVQR";
-    public static final String STORED_VALUE_HOLD_ALLOCATION = "SVHA";
-    public static final String STORED_VALUE_CLEARING = "SVCL";
-    public static final String STORED_VALUE_RELEASE = "SVRL";
-    public static final String STORED_VALUE_RELEASE_TIER = "SVRT";
+    /** 品牌、门店范围会员的旧号，不再发（新号用 {@link #MEMBER}）；存量重发完再删 */
     public static final String SCOPE_MEMBER = "MSM";
     public static final String STORE_MEMBER_PROFILE = "MSP";
+    /** 旧对照表的号，不再发 */
     public static final String MEMBER_SCOPE_LINK = "MSL";
     /** 会员来源明细。每一次来源一行 */
     public static final String MEMBER_SOURCE = "MS";
@@ -86,7 +96,7 @@ public final class BizKey {
     public static final String MEMBER_TAG = "MT";
     /** 人群：一组筛选条件。发券、活动受众、触达共用它，避免同一群人算出三个数 */
     public static final String MEMBER_SEGMENT = "SG";
-    /** 券模板（新模型 pmt_coupon）。与老 mkt_coupon 的号分开 —— 两套表并存期间要一眼看出是哪一套 */
+    /** 券模板 */
     public static final String PROMO_COUPON = "PC";
     public static final String PROMO_COUPON_VERSION = "PCV";
     /** 用户券（新模型）。发到某个人手上的那一张 */
@@ -99,16 +109,22 @@ public final class BizKey {
     public static final String PROMO_LEDGER = "ELG";
     /** 一次用券意图（{@code ent_use_intent}） */
     public static final String PROMO_USE = "EUI";
+    /** 券到期提醒的一批 */
+    public static final String PROMO_EXPIRY_BATCH = "EXB";
     /** 使用记录（{@code ent_usage}） */
     public static final String PROMO_USAGE = "EUG";
-    /** 优惠发生记录：一单命中了什么、一张券被用了第几次 */
-    public static final String PROMO_APPLY = "PA";
+    /** 活动名额的一次占用（{@code pmt_reservation}） */
+    public static final String PROMO_RESERVATION = "ERS";
     /** 活动（新模型 pmt_activity）。与老 mkt_campaign 的号分开 */
     public static final String PROMO_ACTIVITY = "PT";
-    /** 集单的一期（pmt_period） */
+    /** 集单的一期（cmt_period） */
     public static final String PROMO_PERIOD = "PD";
     /** 平台活动报名单（pmt_enrollment） */
     public static final String PROMO_ENROLLMENT = "PE";
+    /** 平台补贴明细（{@code pmt_platform_subsidy}），也是送支付服务的幂等键 */
+    public static final String PROMO_SUBSIDY = "PSB";
+    /** 自动发券规则（{@code pmt_auto_coupon_rule}） */
+    public static final String PROMO_AUTO_COUPON = "PAC";
     /** 触达记录：谁在什么时候被发过什么 */
     public static final String REACH = "RC";
     /** 内容位（首页楼层/轮播/频道）。与预约时段 APS 分开：那是时间段，这是版位 */
@@ -119,8 +135,6 @@ public final class BizKey {
     public static final String ENTITLEMENT_INTENT = "EI";
     public static final String ENTITLEMENT_AUTHORIZATION = "EA";
     public static final String ENTITLEMENT_DECISION = "ED";
-    /** One immutable entitlement unit issued by a paid card order. */
-    public static final String CARD_SALE_SNAPSHOT = "CSS";
     public static final String ADDRESS = "AD";
     public static final String TICKET = "TK";
     public static final String MESSAGE = "MSG";

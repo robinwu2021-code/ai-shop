@@ -112,7 +112,7 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
     private PublicStoreVO publicStore(ServiceCatalogFactsPort.Store store, Instant now) {
         var head = policies.selectOne(BtyStorePolicy.beautyQuery()
                 .eq(BtyStorePolicy::getTenantNo, BeautyTenant.NO).eq(BtyStorePolicy::getEntityNo, store.entityNo())
-                .eq(BtyStorePolicy::getStoreNo, store.storeNo()).eq(BtyStorePolicy::getStatus, "ACTIVE"));
+                .eq(BtyStorePolicy::getStoreNo, store.storeNo()).eq(BtyStorePolicy::getStatus, BtyStorePolicy.ACTIVE));
         if (head == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         var version = policyVersions.selectOne(BtyStorePolicyVersion.beautyQuery()
                 .eq(BtyStorePolicyVersion::getTenantNo, BeautyTenant.NO)

@@ -24,20 +24,15 @@ import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
-import ai.neargo.shop.spi.entitlement.CardSaleEvents;
-import ai.neargo.shop.spi.entitlement.EntitlementContext;
-import ai.neargo.shop.spi.entitlement.LegacyCouponCheckoutSourcePort.MerchantGroup;
-import ai.neargo.shop.spi.entitlement.LegacyCouponCheckoutSourcePort.Outcome;
-import ai.neargo.shop.spi.entitlement.PaidCardPaymentGatePort;
 import ai.neargo.shop.spi.fulfillment.FreightPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.GroupJoinPort.GroupQuote;
+import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.pay.PayOrderNumbers;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
-import ai.neargo.shop.spi.product.CardProductSalePort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.settle.SettlePort;
@@ -47,7 +42,6 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PickupQueryPort;
 import ai.neargo.shop.trade.dto.OrderPayMethodVO;
 import ai.neargo.shop.trade.dto.OrderVO;
-import ai.neargo.shop.trade.entitlement.CardSaleSnapshotPlan;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -91,23 +85,16 @@ import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.EntitlementOrderUseService;
-import ai.neargo.shop.trade.service.LegacyCouponBoundOrderService;
-import ai.neargo.shop.trade.service.LegacyCouponCheckoutJournal;
-import ai.neargo.shop.trade.service.LegacyCouponOrderCreationCoordinator;
-import ai.neargo.shop.trade.service.LegacyCouponOrderPricingService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderStatusView;
 import ai.neargo.shop.trade.support.OrderNoGenerator;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -123,8 +110,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.SerializationFeature;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 
@@ -135,7 +120,7 @@ import ai.neargo.shop.trade.policy.PricingMarketPolicy;
  * 每组一个子订单，各自算钱、各自履约、各自分账。预览与下单**共用同一个拆分方法**， 否则「预览 2 个包裹、下单变 3 个」这类问题会一直复发。
  */
 @Service
-public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingService, LegacyCouponBoundOrderService {
+public class OrderServiceImpl implements OrderService {
 
     /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
     private StoreOrderProjection projection;
@@ -153,46 +138,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     @Autowired(required = false) private IndustryOrderSourceMapper industryOrderSources;
     /** 支付单（支付服务 I3）：去支付先建一张，通道尝试挂在它下面。没装（独立形态未接上）时照旧走原路 */
     @Autowired(required = false) private PaymentPort paymentPort;
-    @Autowired private LegacyCouponCheckoutJournal legacyCheckoutJournal;
     /** 支付渠道展示名读统一字典（TDD-基础能力库对齐 §2.3 1b） */
     @Autowired private DictionaryPort dictionary;
-    @Autowired private ObjectProvider<LegacyCouponOrderCreationCoordinator> legacyCreationCoordinators;
-    @Autowired private ObjectProvider<LegacyCouponBoundOrderService> coreCreationWriters;
-    @Autowired private ObjectMapper legacyCheckoutJson;
-
-    @Override
-    public LegacyCouponOrderPricingService.Snapshot snapshot(String userNo,CreateOrderCommand cmd) {
-        if(userNo==null || userNo.isBlank() || cmd==null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        Split raw=split(cmd);
-        Split priced=repriced(raw,groupQuoteOf(cmd,raw,userNo));
-        Split actual=withFreight(priced,cmd,storesOf(cmd,priced),userNo);
-        var auto=campaignPort.autoDiscount(merchantAmounts(cmd,actual,storesOf(cmd,actual)),cmd.activityChoices());
-        return legacyPricing(userNo,cmd,actual,auto);
-    }
-    private LegacyCouponOrderPricingService.Snapshot legacyPricing(String userNo,CreateOrderCommand cmd,Split split,
-                                                                  CampaignPort.Discount auto) {
-        var groups=split.groups.stream().map(g->new MerchantGroup(g.key(),g.merchantNo,g.storeNo(),
-                Math.subtractExact(g.goodsAmount(),auto.of(g.merchantNo,g.storeNo())))).toList();
-        var lines=split.groups.stream().flatMap(g->g.lines.stream().map(l->new LegacyPricingLine(g.key(),g.merchantNo,
-                g.storeNo(),l.snapshot.goodsNo(),l.skuNo(),l.qty(),l.snapshot.price()))).toList();
-        String payload=legacyCheckoutJson.writer().with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
-                .writeValueAsString(new LegacyPricingSeal(userNo,cmd,lines,groups));
-        try {
-            String digest =
-                    HexFormat.of()
-                            .formatHex(
-                                    MessageDigest.getInstance("SHA-256")
-                                            .digest(payload.getBytes(StandardCharsets.UTF_8)));
-            return new LegacyCouponOrderPricingService.Snapshot(CURRENCY_CNY,groups,digest);
-        } catch (java.security.NoSuchAlgorithmException failure) {
-            throw new IllegalStateException("SHA-256 unavailable");
-        }
-    }
-    private record LegacyPricingLine(String groupKey,String merchantNo,String storeNo,String goodsNo,String skuNo,
-                                     int quantity,long priceMinor) { }
-    private record LegacyPricingSeal(String userNo,CreateOrderCommand command,List<LegacyPricingLine> lines,
-                                     List<MerchantGroup> groups) { }
-
 
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(OrderServiceImpl.class);
@@ -340,10 +287,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     private final ai.neargo.shop.spi.user.CommunityQueryPort communityPort;
     private final RequestIdempotencyPort idempotency;
     private final OutboxEventBus eventBus;
-    /** 支付成功后告诉会员域「他买了一单」。trade 不认识会员表，也不该认识 */
-    private final ai.neargo.shop.spi.member.MemberEventPort memberEventPort;
-    /** 买家的人档号。没有（微信登录未授权手机号）就不入会 */
-    private final ai.neargo.shop.spi.user.PersonPort personPort;
     private final ai.neargo.shop.spi.user.AppointmentSlotPort appointmentSlotPort;
     /** 订单详情要说「评价过没有」与「有没有挂着售后单」。**只在详情用**，列表不查 */
     private final ai.neargo.shop.spi.product.ReviewQueryPort reviewQueryPort;
@@ -357,19 +300,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
      */
     private ai.neargo.shop.spi.marketing.PeriodPort periodPort;
 
-    /** Pay facts for paid-card sale snapshots; optional until the paid-card product flow is wired. */
-    private ai.neargo.shop.trade.entitlement.CardSaleSnapshotService cardSaleSnapshotService;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setCardSaleSnapshotService(
-            ai.neargo.shop.trade.entitlement.CardSaleSnapshotService cardSaleSnapshotService) {
-        this.cardSaleSnapshotService = cardSaleSnapshotService;
-    }
-
-    private PaidCardPaymentGatePort cardPaymentGate;
-    @Autowired(required=false)
-    public void setCardPaymentGate(PaidCardPaymentGatePort gate) { this.cardPaymentGate=gate; }
-
     private ObjectProvider<OrderService> orderServiceProvider;
 
     @Autowired
@@ -377,11 +307,12 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         this.orderServiceProvider = orderServiceProvider;
     }
 
-    private CardProductSalePort cardProductSales;
+    private TimesCardSalePort timesCards;
 
-    @Autowired
-    public void setCardProductSales(CardProductSalePort cardProductSales) {
-        this.cardProductSales = cardProductSales;
+    /** 切片测试里没有它，次卡按普通商品卖 */
+    @Autowired(required = false)
+    public void setTimesCards(TimesCardSalePort timesCards) {
+        this.timesCards = timesCards;
     }
 
     private EntitlementOrderUseService entitlementOrderUses;
@@ -569,8 +500,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                             ai.neargo.shop.spi.user.CommunityQueryPort communityPort,
                             RequestIdempotencyPort idempotency, OutboxEventBus eventBus,
                             ai.neargo.shop.spi.user.AdmissionPort admissionPort,
-                            ai.neargo.shop.spi.member.MemberEventPort memberEventPort,
-                            ai.neargo.shop.spi.user.PersonPort personPort,
                             CloseRuleService closeRuleService,
                             ShipmentTraceQueryPort shipmentTracePort,
                             OrderNoGenerator orderNoGenerator,
@@ -606,8 +535,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         this.communityPort = communityPort;
         this.idempotency = idempotency;
         this.eventBus = eventBus;
-        this.memberEventPort = memberEventPort;
-        this.personPort = personPort;
     }
 
     // ---------------------------------------------------------------- 预览与下单
@@ -975,7 +902,12 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         var lines=new ArrayList<>(campaignPort.appliedOf(sub.getPayGroupNo()).stream()
                 .filter(d -> d.merchantNo() == null || d.merchantNo().equals(sub.getEntityNo()))
                 .map(d -> new OrderVO.DiscountLine(d.kind(), d.name(), d.amountMinor(), d.funder())).toList());
-        if(legacyCheckoutJournal!=null) lines.addAll(legacyCheckoutJournal.discountLines(sub.getTenantNo(),sub.getStoreOrderNo()));
+        CouponPort.UsedCoupon coupon = couponPort.usedOf(sub.getPayGroupNo());
+        // 券减了多少没有逐单记：这一单的优惠去掉活动那几条，剩下的就是它
+        long byCoupon = sub.getDiscountAmount() - lines.stream().mapToLong(OrderVO.DiscountLine::amountMinor).sum();
+        if (coupon != null && byCoupon > 0) {
+            lines.add(new OrderVO.DiscountLine(OrderVO.DiscountLine.COUPON, coupon.title(), byCoupon, coupon.funder()));
+        }
         return List.copyOf(lines);
     }
 
@@ -989,17 +921,15 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             return null;
         }
         String title = couponPort.returnedTitleOf(sub.getPayGroupNo());
-        var couponReturn = legacyCheckoutJournal == null ? null : legacyCheckoutJournal.couponReturn(
-                sub.getTenantNo(),sub.getPayGroupNo(),sub.getEntityNo(),sub.getStoreNo());
         var root=orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
                 .eq(OrdOrder::getPayGroupNo,sub.getPayGroupNo()).last("LIMIT 1"));
         if (root != null && Boolean.TRUE.equals(root.getPointsIntegrated())) {
             if (pointsRefundSource == null)
                 throw new IllegalStateException("POINTS_IMPLEMENTATION_REQUIRED");
             var totals=pointsRefundSource.confirmedTotals(sub.getStoreOrderNo());
-            return new OrderVO.Returned(title,totals.returnedPoints(),totals.reclaimedPoints(),couponReturn);
+            return new OrderVO.Returned(title,totals.returnedPoints(),totals.reclaimedPoints());
         }
-        return new OrderVO.Returned(title,0,0,couponReturn);
+        return new OrderVO.Returned(title,0,0);
     }
 
     /** 一件货的限购与已买量 */
@@ -1323,9 +1253,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
      *               取当前登录人会去扣客服自己的券，而且不会有任何报错
      */
     private Discounts discountsOf(CreateOrderCommand cmd, Split split, String userNo) {
-        return discountsOf(cmd,split,userNo,null);
-    }
-    private Discounts discountsOf(CreateOrderCommand cmd,Split split,String userNo,LegacyCouponBoundOrderService.Binding binding) {
         if (split.groups.isEmpty()) {
             return Discounts.none();
         }
@@ -1340,14 +1267,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         // 顾客对活动的选择（批 2）：没选的店按最优；选的那个不成立就拒（ACTIVITY_CHOICE_UNAVAILABLE）
         CampaignPort.Discount auto = campaignPort.autoDiscount(merchantAmounts(cmd, split, stores),
                 cmd.activityChoices());
-        if(binding!=null) {
-            var pricing=legacyPricing(userNo,cmd,split,auto);
-            if(!pricing.commandHash().equals(binding.commandHash())) throw BizException.of(ErrorCode.CONFLICT);
-            var fact=legacyCheckoutJournal.bind(binding.context(),binding.checkoutNo(),userNo,pricing.commandHash(),pricing.groups(),binding.held());
-            if(!java.util.Objects.equals(cmd.couponNo(),fact.origin().sourceNo())) throw BizException.of(ErrorCode.CONFLICT);
-            var shares=binding.held().allocations().stream().map(a->new CouponPort.MerchantDiscount(a.merchantNo(),a.discountMinor(),a.storeNo())).toList();
-            return new Discounts(auto,new CouponPort.Allocation(binding.held().discountMinor(),true,shares,null));
-        }
         if (cmd.couponNo() == null || cmd.couponNo().isBlank()) {
             return new Discounts(auto, CouponPort.Allocation.none());
         }
@@ -1603,15 +1522,12 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     @Override
     public OrderVO createFor(String userNo, CreateOrderCommand cmd, String idempotencyKey,
                              Integer payMinutes) {
-        var coordinator=legacyCreationCoordinators==null?null:legacyCreationCoordinators.getIfAvailable();
-        if(coordinator!=null && cmd!=null && cmd.couponNo()!=null && !cmd.couponNo().isBlank())
-            return coordinator.createFor(userNo,cmd,idempotencyKey,payMinutes);
         boolean callerTransaction = org.springframework.transaction.support.TransactionSynchronizationManager
                 .isActualTransactionActive();
         String inputHash = createRequestHasher.hash(cmd);
         java.util.function.Supplier<OrderVO> create = () -> idempotency.execute(
                 idempotencyKey, "POST /mp/order", userNo, inputHash, OrderVO.class,
-                () -> doCreate(cmd, userNo, payMinutes, idempotencyKey, inputHash, null));
+                () -> doCreate(cmd, userNo, payMinutes, idempotencyKey, inputHash));
         OrderVO initial = sourceTransactions == null ? create.get() : sourceTransactions.execute(s -> create.get());
         if (!ai.neargo.shop.trade.order.contract.ContractOrderStatus.POINTS_PROCESSING.equals(initial.status())) return initial;
         String root = initial.payOrderNo();
@@ -1629,38 +1545,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 ()->pointsPlacement.resume(orderNo));
     }
 
-    @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
-    public OrderVO createCoreFor(String userNo,CreateOrderCommand cmd,String idempotencyKey,Integer payMinutes) {
-        String hash=createRequestHasher.hash(cmd);
-        var result=idempotency.execute(idempotencyKey,"POST /mp/order",userNo,hash,OrderVO.class,
-                ()->doCreate(cmd,userNo,payMinutes,idempotencyKey,hash,null));
-        if(ContractOrderStatus.POINTS_PROCESSING.equals(result.status()))
-            resumePointsAfterCommit(result.payOrderNo());
-        return result;
-    }
-
-    @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly=true)
-    public OrderVO readCreated(EntitlementContext ctx,String checkoutNo,String userNo) {
-        var fact=legacyCheckoutJournal.resolve(ctx,checkoutNo);
-        var decision=legacyCheckoutJournal.decision(ctx,checkoutNo).orElseThrow(()->BizException.of(ErrorCode.CONFLICT));
-        if(!fact.userNo().equals(userNo) || !fact.selectionActorNo().equals(ctx.actorNo()) || decision.outcome()!=Outcome.COMMIT)
-            throw BizException.of(ErrorCode.CONFLICT);
-        return detailOf(decision.orderNo(),userNo,"MP");
-    }
-
-    @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
-    public OrderVO createBound(String userNo,CreateOrderCommand cmd,String idempotencyKey,Integer payMinutes,
-                               LegacyCouponBoundOrderService.Binding binding) {
-        if(binding==null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        String hash=createRequestHasher.hash(cmd);
-        var result=idempotency.execute(idempotencyKey,"POST /mp/order",userNo,hash,OrderVO.class,
-                ()->doCreate(cmd,userNo,payMinutes,idempotencyKey,hash,binding));
-        legacyCheckoutJournal.commit(binding.context(),binding.checkoutNo(),result.payOrderNo(),binding.held());
-        return result;
-    }
-
     /**
-     * 事务位于createCoreFor/createBound代理入口；本方法由同类lambda调用， 自调用不走代理，写在这里的 {@code @Transactional} 完全不生效
+     * 事务由 createFor 开；doCreate 由同类 lambda 调用， 自调用不走代理，写在这里的 {@code @Transactional} 完全不生效
      * —— 那样「锁了库存但订单没落库」会变成常态，且测试很难发现。
      */
     private record CreatePricing(
@@ -1678,8 +1564,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
 
     private CreatePricing checkoutPricing(
             String userNo,
-            CreateOrderCommand cmd,
-            LegacyCouponBoundOrderService.Binding binding) {
+            CreateOrderCommand cmd) {
         Split raw = split(cmd);
         if (raw.items.isEmpty()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -1782,7 +1667,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
          */
         GiftSelection selectedGifts = giftQtyOf(split);
         Map<String, Integer> gifts = selectedGifts.quantities();
-        Discounts discounts = binding == null ? discountsOf(cmd, split, userNo) : discountsOf(cmd, split, userNo, binding);
+        Discounts discounts = discountsOf(cmd, split, userNo);
 
         /*
          * 子单号**提前生成**：积分抵扣要落到各个子单上（三家里退了一家时才退得准），
@@ -1825,9 +1710,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             String userNo,
             Integer payMinutes,
             String idempotencyKey,
-            String inputHash,
-            LegacyCouponBoundOrderService.Binding binding) {
-        CreatePricing pricing = checkoutPricing(userNo, cmd, binding);
+            String inputHash) {
+        CreatePricing pricing = checkoutPricing(userNo, cmd);
         Split split = pricing.split();
         if (purchaseLimit != null) {
             purchaseLimit.requireForCreate(userNo, split.qtyByGoods(), split.limitsByGoods());
@@ -2110,16 +1994,9 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             // 行实付快照（TDD-订单状态机 AC19）：子单商品实付按行金额比例分摊，最大余数法，Σ 恰等于商品实付
             long[] shares = LineShares.allocate(LineShares.goodsPaid(sub),
                     g.lines.stream().mapToLong(Line::amount).toArray());
-            long[] couponShares = null;
-            if (binding != null) {
-                long[] lineDiscounts = g.lines.stream().mapToLong(Line::amount).toArray();
-                for (int i = 0; i < shares.length; i++) lineDiscounts[i] -= shares[i];
-                couponShares = LineShares.allocate(discounts.coupon().discountOf(g.merchantNo(), g.storeNo()), lineDiscounts);
-            }
             int lineIdx = 0;
             for (Line line : g.lines) {
                 OrdItem item = new OrdItem();
-                if (couponShares != null) item.setCouponShareMinor(couponShares[lineIdx]);
                 item.setPaidShareMinor(shares[lineIdx++]);
                 item.setStoreOrderNo(subOrderNo);
                 item.setPayGroupNo(orderNo);
@@ -2149,21 +2026,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                             new ai.neargo.shop.spi.points.PointsEarnPort.EarnLine(
                                     String.valueOf(item.getId()), item.getGoodsNo(), item.getCategoryNo(), item.getQty(), 0, 0, null));
                 }
-                if (cardProductSales != null && cardSaleSnapshotService != null) {
-                    var definition=cardProductSales.saleDefinition(g.merchantNo,line.snapshot.goodsNo(),line.skuNo());
-                    if (definition != null && definition.isPresent()) {
-                        var d=definition.get();
-                        if (!java.util.Objects.equals(order.getCurrency(),d.currency())) throw BizException.of(ErrorCode.CONFLICT);
-                        var rule =
-                                new CardSaleSnapshotPlan.EntitlementRule(
-                                        d.templateVersionNo(), "PAID_CARD", d.ruleSnapshot());
-                        cardSaleSnapshotService.capture(new CardSaleSnapshotPlan.OrderFacts(orderNo,userNo,order.getCurrency()),
-                                List.of(new CardSaleSnapshotPlan.SaleLine(CardSaleSnapshotPlan.orderLineIdentity(item.getId()),
-                                        subOrderNo,g.merchantNo,sub.getStoreNo(),line.snapshot.goodsNo(),line.skuNo(),item.getPrice(),line.qty,
-                                        java.util.Collections.nCopies(d.unitsPerItem(),rule))));
-                    }
-                }
-
                 int giftQty = gifts.getOrDefault(line.snapshot.skuNo(), 0);
                 if (giftQty > 0) {
                     /*
@@ -2172,7 +2034,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                      * 「买了 3 件」还是「买 2 件送 1 件」，而这两者的售后与分账都不同。
                      */
                     OrdItem gift = new OrdItem();
-                    if (couponShares != null) gift.setCouponShareMinor(0L);
                     gift.setStoreOrderNo(subOrderNo);
                     gift.setPayGroupNo(orderNo);
                     gift.setGoodsNo(line.snapshot.goodsNo());
@@ -2198,6 +2059,12 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             }
         }
 
+        // 次卡先占名额再收钱：卖完了、超过每人限购的在这里拒绝，整单回滚
+        if (timesCards != null && split.items.stream()
+                .anyMatch(l -> TimesCardSalePort.GOODS_TYPE.equals(l.snapshot.categoryType()))) {
+            subOrderNos.forEach(timesCards::hold);
+        }
+
         // 清掉已下单的购物车行
         cartMapper.delete(
                 Wrappers.<OrdCartItem>lambdaQuery()
@@ -2211,13 +2078,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
          * 而那个数只有这里知道 —— 它是这一单算价的结果，事后重算会因为
          * 券的门槛/封顶被改过而对不上。
          */
-        if (binding == null) {
-            couponPort.markUsed(userNo, cmd.couponNo(), orderNo, discounts.coupon());
-            refundCouponScopes.freeze(orderNo,cmd.couponNo(),discounts.coupon());
-        } else {
-            legacyCheckoutJournal.commit(
-                    binding.context(), binding.checkoutNo(), orderNo, binding.held());
-        }
+        couponPort.markUsed(userNo, cmd.couponNo(), orderNo, discounts.coupon());
+        refundCouponScopes.freeze(orderNo, cmd.couponNo(), discounts.coupon());
 
         /*
          * 活动扣限量。**放在这里而不是算价那一步**：算价会被反复调用
@@ -2503,7 +2365,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         if (order.getPayDeadlineAt() != null && order.getPayDeadlineAt() < System.currentTimeMillis()) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
-        if (cardPaymentGate != null) cardPaymentGate.requireReady(order.getTenantNo(),orderNo);
         /*
          * **先在支付域记一行「发起了」，再把参数给端上。**
          *
@@ -2793,7 +2654,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             if (entitlementOrderUses != null) {
                 entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), orderNo);
             }
-            if (cardSaleSnapshotService != null) cardSaleSnapshotService.recordPaidFromOrder(orderNo);
             return;   // 幂等：回调会重发，重复到达不能重复扣库存、重复发事件
         }
         if (Boolean.TRUE.equals(order.getPointsIntegrated()) && proof == null) {
@@ -2813,7 +2673,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), orderNo);
         }
-        if (cardSaleSnapshotService != null) cardSaleSnapshotService.recordPaidFromOrder(orderNo);
 
         // 锁定转实扣
         List<OrdSubOrder> paidSubOrders = subOrders(orderNo);
@@ -2870,29 +2729,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             }
 
             /*
-             * 入会与会员指标（P1）。**在发分之前** —— 两者互不依赖，
-             * 但会员那条更靠近「他是谁」，出问题也更好排查。
-             *
-             * <p><b>没有人档就什么都不做</b>：微信登录没授权手机号的人不入会。
-             * 会员必须有已验证手机号是准入规则，而交易永远优先 ——
-             * 他照常买到东西，商家会在会员页顶部看到「另有 N 位买家未绑手机号，未计入」。
-             *
-             * <p>失败不阻塞支付：这一步是派生数据，夜里的全量重算会兜住；
-             * 而支付回调抛异常会让渠道重试，重试又会撞上「订单已支付」的幂等分支。
-             */
-            // 会员营销库有独立事务：推迟到订单提交之后，回滚的订单不会在会员库留下指标；onOrderPaid 按子单号幂等。
-            final String memberSub = sub.getStoreOrderNo();
-            AfterCommit.runOutsideTransaction("会员入会 sub=" + memberSub, sourceTransactions.getTransactionManager(), () -> {
-                String personNo = personPort.findByUser(order.getUserNo())
-                        .map(ai.neargo.shop.spi.user.PersonPort.PersonView::personNo).orElse(null);
-                memberEventPort.onOrderPaid(new ai.neargo.shop.spi.member.MemberEventPort.OrderPaid(
-                        memberSub, order.getUserNo(), personNo,
-                        sub.getEntityNo(), sub.getStoreNo(),
-                        sub.getPayAmount() == null ? 0L : sub.getPayAmount(),
-                        order.getPaidAt()));
-            });
-
-            /*
              * 累加收款额度用量（P2-3）。
              *
              * 放在这个循环里而不是主单上：额度是**按商家**算的，
@@ -2940,7 +2776,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             // 订单改造 K5：带 caller 的门店订单事件，行业（餐饮、美业）按 caller 认领
             eventBus.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getCaller(),
                     sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(),
-                    payChannel));
+                    payChannel, order.getUserNo(), order.getCurrency(), order.getPaidAt()));
         }
         // 订单改造 Q4：付款后在同一事务里刷新门店订单投影（pay_state、progress），线上订单页不用等兜底任务
         if (projection != null) projection.payGroup(orderNo);
@@ -2999,7 +2835,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                                             .toInstant().toEpochMilli()));
             /*
              * **优惠依据只在详情查**（与上面那三样同一条理由：列表一次几十条）。
-             * 读的是当时落下的 `pmt_apply`，不是按现在的规则重算 —— 规则可能早改了。
+             * 读的是当时落下的使用记录（`ent_usage`），不是按现在的规则重算 —— 规则可能早改了。
              */
             var lines = discountLinesOf(sub);
             if (!lines.isEmpty()) {
@@ -3256,22 +3092,27 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             }
             order = current;
         }
+        // 与逾期关单同一个判断；那边跳过等下一轮，这里有人在等结果，要明确拒绝
+        if (OrdOrder.WAIT_PAY.equals(order.getStatus()) && counterCollecting(order)) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
+        }
         boolean pointsIntegrated = Boolean.TRUE.equals(order.getPointsIntegrated());
+        boolean offlinePay = OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus());
         statusWriter.payment(order, PaymentEvent.CANCEL, actor, operatorNo, label,
-                new PaymentContext(OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus()), true, true, false));
+                new PaymentContext(offlinePay, true, true, false));
         order.setCancelReason(reason);
         orderMapper.updateById(order);
-        if (cardSaleSnapshotService != null
-                && cardSaleSnapshotService.recordCancelledFromOrder(order.getPayGroupNo()) > 0) {
-            eventBus.publish(new CardSaleEvents.Cancelled(order.getPayGroupNo()));
-        }
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), order.getPayGroupNo());
         }
 
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
-            statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, operatorNo, label,
+            var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, operatorNo, label,
                     OrderContext.authorizedOnly());
+            // 与超时关单、店员取消一致：行业靠取消事件收尾（零售任务 T4.7）
+            if (fired.changed()) eventBus.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(),
+                    sub.getPayGroupNo(), sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(),
+                    OrderEvent.CANCEL.name(), reason));
         }
         stockPort.release(order.getPayGroupNo());
         couponPort.release(order.getPayGroupNo());
@@ -3286,6 +3127,27 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             resumePointsAfterCommit(order.getPayGroupNo());
 
         }
+        // 待当面收款的单从没建过在线支付单，不去找支付服务
+        if (!offlinePay) closeOnlinePayOrder(order, reason);
+    }
+
+    /**
+     * 未付的单关了 / 取消了，把它的在线支付单也关掉（R18 · TDD-支付服务-I3支付单退款流水 S7 · TDD-取消未付单关支付单）。
+     * 逾期关单、对账关单、买家取消、平台代取消都走这一处。
+     *
+     * <p>提交之后再关：关单回滚而支付单已关的话，下一次付款会被当成关单后到账。支付侧关前必查单，查到已付就不关，
+     * 那笔钱按晚到付款处理。关不掉只记日志，不影响取消。
+     */
+    private void closeOnlinePayOrder(OrdOrder order, String reason) {
+        if (paymentPort == null) return;
+        String orderNo = order.getPayGroupNo();
+        boolean industry = industryOwned(order);
+        if (onlinePayments != null) {
+            onlinePayments.closeAfterCommit(orderNo, industry, reason);
+            return;
+        }
+        String bizType = industry ? PaymentPort.FOOD_CHECK : PaymentPort.MALL_ORDER;
+        AfterCommit.run("关支付单 orderNo=" + orderNo, () -> paymentPort.closePayment(bizType, orderNo, reason));
     }
 
     /**
@@ -3385,10 +3247,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         }
         order.setCancelReason(reason);
         orderMapper.updateById(order);
-        if (cardSaleSnapshotService != null
-                && cardSaleSnapshotService.recordCancelledFromOrder(order.getPayGroupNo()) > 0) {
-            eventBus.publish(new CardSaleEvents.Cancelled(order.getPayGroupNo()));
-        }
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), order.getPayGroupNo());
         }
@@ -3422,19 +3280,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             resumePointsAfterCommit(order.getPayGroupNo());
 
         }
-        if (paymentPort != null) {
-            // 关到支付这一层（R18 · TDD-支付服务-I3支付单退款流水 S7）：提交之后再关 —— 关单回滚而支付单已关的话，
-            // 下一次付款会被当成关单后到账。支付侧关前必查单，查到已付就不关
-            String orderNo = order.getPayGroupNo();
-            boolean industry = industryOwned(order);
-            if (onlinePayments != null) {
-                onlinePayments.closeAfterCommit(orderNo, industry, reason);
-            } else {
-                String bizType = industry ? PaymentPort.FOOD_CHECK : PaymentPort.MALL_ORDER;
-                AfterCommit.run("关支付单 orderNo=" + orderNo,
-                        () -> paymentPort.closePayment(bizType, orderNo, reason));
-            }
-        }
+        closeOnlinePayOrder(order, reason);
         return true;
     }
 
@@ -3442,8 +3288,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     private ObjectProvider<ai.neargo.shop.trade.service.StoreTerminalPaymentService> counterAttempts;
 
     /**
-     * 行业先付单（餐饮点餐 M9 步骤 7c；美业）正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点也不关 ——
-     * 关了会把收到的钱晾在已取消的单上。等收齐（转已付）或店员处理；下一轮再看。
+     * 行业先付单（餐饮点餐 M9 步骤 7c；美业）正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点不关，买家、平台也不能取消 ——
+     * 关了会把收到的钱晾在已取消的单上。等收齐（转已付）或店员处理；逾期关单下一轮再看。
      */
     private boolean counterCollecting(OrdOrder order) {
         var subs = subOrders(order.getPayGroupNo()).stream().filter(StoreOrderGate::industryPrepay).toList();
@@ -3675,9 +3521,9 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             lines.add(new Line(s, item.qty()));
         }
         for (Line line : lines) {
-            if ("CARD".equals(line.snapshot.categoryType())) {
-                if (cardProductSales == null) throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
-                cardProductSales.requirePurchasable(line.snapshot.merchantNo(), line.snapshot.goodsNo(), line.skuNo());
+            if (timesCards != null && TimesCardSalePort.GOODS_TYPE.equals(line.snapshot.categoryType())) {
+                // 线上下单一定有买家
+                timesCards.requireSellable(line.snapshot.merchantNo(), List.of(line.skuNo()), true);
             }
         }
         /*

@@ -6,7 +6,7 @@
 import { db, delay, nextNo, persist } from "@shared/mock/db";
 import { ApiError } from "@shared/net/http-client";
 import type { ReachScene } from "@shared/types";
-import type { ActivityConflict, BatchPeriod, BatchPeriodDetail, CouponIssueBatch, MarketingCampaign, MerchantCoupon, StoreActivity } from "@shared/types";
+import type { ActivityConflict, BatchPeriod, BatchPeriodDetail, CouponIssueBatch, MerchantCoupon, StoreActivity } from "@shared/types";
 import { isPhone } from "@shared/utils/validate";
 import {
   allMockMembers,
@@ -31,10 +31,7 @@ import type { MerchantApi } from "../contract";
 export const ACTIVITY_RISK_UNCONFIRMED = 40034;
 
 export const marketingMock: Pick<MerchantApi,
-  "mCampaignList"
-  | "mSaveCampaign"
-  | "mToggleCampaign"
-  | "mCustomers"
+  "mCustomers"
   | "mMembers"
   | "mMemberStats"
   | "mMemberDetail"
@@ -85,71 +82,6 @@ export const marketingMock: Pick<MerchantApi,
   async mResolveMemberCode() {
     throw new Error("统一会员凭证仅支持真实后端，演示模式不签发身份凭证");
   },
-  // ---------------------------------------------------------------- 营销
-  async mCampaignList() {
-    const merchantNo = db.merchant.merchantNo;
-    // 过期的活动自动置 ENDED：靠人手动结束的话，列表里永远挂着一堆「进行中」的死活动
-    const now = Date.now();
-    db.campaigns.forEach((c) => {
-      if (c.status === "RUNNING" && c.endAt <= now) c.status = "ENDED";
-    });
-    return delay(db.campaigns.filter((c) => c.merchantNo === merchantNo));
-  },
-
-  async mSaveCampaign(payload) {
-    const merchantNo = requireMerchant();
-    if (payload.endAt <= payload.startAt) throw new Error("结束时间要晚于开始时间");
-    // 限时特价必须限定商品：全店改价不是「特价」，是调价，走商品编辑
-    if (payload.type === "FLASH" && !payload.goodsNos.length) {
-      throw new Error("限时特价必须选择参与商品");
-    }
-    /*
-     * 只有满减能限定门店（后端 70005）。判据是活动在哪一刻生效：
-     * 满减在算价时生效，那时顾客已选好自提点；限时特价与买赠改的是商品页的展示，
-     * 而浏览商品时自提点还没选 —— 会出现「页面 ¥9.90、下单 ¥12.80」。
-     * mock 也要拒，否则开发期建得成、连真后端才被打回。
-     */
-    if (payload.storeNo && payload.type !== "FULL_CUT") {
-      throw new Error("只有满减能限定门店");
-    }
-    if (payload.type === "COUPON" && !payload.totalCount) {
-      // 不设上限的券等于开着口子发钱，预算穿了才发现就晚了
-      throw new Error("店铺券必须设置发放总量");
-    }
-
-    if (payload.campaignNo) {
-      const c = db.campaigns.find((x) => x.campaignNo === payload.campaignNo);
-      if (!c) throw new Error("活动不存在");
-      if (c.status === "ENDED") throw new Error("已结束的活动不能再改");
-      Object.assign(c, payload);
-      persist();
-      return delay({ ...c });
-    }
-
-    const created: MarketingCampaign = {
-      ...payload,
-      campaignNo: nextNo("CP"),
-      merchantNo,
-      status: payload.startAt <= Date.now() ? "RUNNING" : "DRAFT",
-      takenCount: 0,
-      usedCount: 0,
-      goodsNos: payload.goodsNos,
-    };
-    db.campaigns.unshift(created);
-    persist();
-    return delay({ ...created });
-  },
-
-  async mToggleCampaign(campaignNo, running) {
-    const c = db.campaigns.find((x) => x.campaignNo === campaignNo);
-    if (!c) throw new Error("活动不存在");
-    // 已结束不可复活：时段已过，再打开只会得到一个立刻又结束的活动
-    if (c.status === "ENDED") throw new Error("活动已结束，不能重新开启");
-    c.status = running ? "RUNNING" : "PAUSED";
-    persist();
-    return delay({ ...c });
-  },
-
   // ---------------------------------------------------------------- 客户与复购
   async mCustomers() {
     const merchantNo = db.merchant.merchantNo;
@@ -562,6 +494,7 @@ export const marketingMock: Pick<MerchantApi,
       pushed: plan.pushable,
       skipped: plan.matched - plan.reachable,
       skips: plan.skips,
+      pending: 0,
     });
   },
 

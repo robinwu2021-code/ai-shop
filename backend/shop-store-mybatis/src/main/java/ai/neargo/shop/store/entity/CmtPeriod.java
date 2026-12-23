@@ -2,6 +2,7 @@ package ai.neargo.shop.store.entity;
 
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -27,8 +28,8 @@ public class CmtPeriod extends BaseEntity {
     /** 截单日（YYYY-MM-DD，市场时区） */
     private String periodDate;
 
-    /** 截单时刻（毫秒时间戳），提前截单时改写 */
-    private Long cutoffAt;
+    /** 截单时刻（UTC），提前截单时改写 */
+    private LocalDateTime cutoffAt;
 
     /** 提货日（YYYY-MM-DD），写进订单的到货日 */
     private String pickupDate;
@@ -36,12 +37,12 @@ public class CmtPeriod extends BaseEntity {
     /** 周期状态：OPEN 收单中 / SHORT 未达起订量待处理 / CONFIRMED 已成团 / CANCELLED 已取消 */
     private String status;
 
-    /** SHORT 状态的处理截止时刻（毫秒），过点商家未处理即自动取消；进入 SHORT 时按活动设置写死 */
-    private Long decideDeadline;
+    /** SHORT 状态的处理截止时刻（UTC），过点商家未处理即自动取消；进入 SHORT 时按活动设置写死 */
+    private LocalDateTime decideDeadline;
 
     /** SHORT 的处理人；SYSTEM 表示超时自动取消 */
     private String decidedBy;
 
-    /** SHORT 处理时刻（毫秒时间戳） */
-    private Long decidedAt;
+    /** SHORT 处理时刻（UTC） */
+    private LocalDateTime decidedAt;
 }

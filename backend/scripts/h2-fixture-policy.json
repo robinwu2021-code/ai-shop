@@ -6,7 +6,7 @@
       "migration": "backend/shop-app/src/main/resources/db/migration/V603__counter_campaign_owner_fence.sql",
       "sourceSha256": "7151507414413188096b2bed9cebbea21bfb46e5ab5eab9636b5458b432f39bf",
       "descriptor": "backend/shop-core/src/main/resources/schema/counter-campaign-owner-fence-descriptor.json",
-      "descriptorSha256": "194d705c2b44d3ff0dde762df970d0a1216a8a9b00de263091fd07490901228d",
+      "descriptorSha256": "4fd7159e202a15630247f26215b7266ea7e20b5904133c3fd1928f0ab846ac15",
       "datasource": "PRIMARY",
       "mode": "PROJECT_WITH_NATIVE_TRIGGERS",
       "capability": "counter-campaign-fence",

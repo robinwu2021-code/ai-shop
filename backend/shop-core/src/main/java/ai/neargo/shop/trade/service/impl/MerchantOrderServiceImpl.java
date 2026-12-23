@@ -12,7 +12,6 @@ import ai.neargo.shop.common.StoreMarkets;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.spi.entitlement.PaidCardPaymentGatePort;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
@@ -68,10 +67,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private static final org.slf4j.Logger LOG =
             org.slf4j.LoggerFactory.getLogger(MerchantOrderServiceImpl.class);
 
-    private PaidCardPaymentGatePort cardPaymentGate;
     private TransactionTemplate offlineTransactions;
-    @Autowired(required=false)
-    public void setCardPaymentGate(PaidCardPaymentGatePort gate) { this.cardPaymentGate=gate; }
     @Autowired
     public void setOfflineTransactions(@Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.offlineTransactions=new TransactionTemplate(manager);
@@ -417,10 +413,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(sub.getStatus(), OrdSubOrder.FULFILLING);
         String old = sub.getExpressNo();
         if (!shipped) {
-            statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo,
-                    "商家发货：" + no, OrderContext.authorizedOnly());
-            if (orderPrintFacts != null && OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment()))
-                orderPrintFacts.recordDeliveryHandover(sub.getPayGroupNo(), sub.getStoreOrderNo(), no);
+            handOver(sub, no, "商家发货：" + no, operatorNo);
         }
         sub.setExpressNo(no);
         sub.setExpressCompany(expressCompany);
@@ -431,6 +424,51 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         notifyShipping(sub);
         publishShipped(sub, no, expressCompany);
         return toVO(sub);
+    }
+
+    /** 货离店：订单转履约中；自送的同时出配送交接单（{@code deliveryNo} 为空时单上印订单号）。 */
+    private void handOver(OrdSubOrder sub, String deliveryNo, String label, String operatorNo) {
+        statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo, label,
+                OrderContext.authorizedOnly());
+        if (orderPrintFacts != null && OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment())) {
+            orderPrintFacts.recordDeliveryHandover(sub.getPayGroupNo(), sub.getStoreOrderNo(), deliveryNo);
+        }
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED,
+            propagation = Propagation.MANDATORY)
+    public void lockForDelivery(String merchantNo, String storeNo, String subOrderNo) {
+        lockDeliverable(merchantNo, storeNo, subOrderNo);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
+    public void startDelivery(String merchantNo, String storeNo, String subOrderNo, String operatorNo) {
+        OrdSubOrder sub = lockDeliverable(merchantNo, storeNo, subOrderNo);
+        if (OrdSubOrder.FULFILLING.equals(sub.getStatus())) {
+            return;
+        }
+        handOver(sub, null, "商家开始配送", operatorNo);
+        notifyShipping(sub);
+        publishShipped(sub, null, null);
+    }
+
+    private OrdSubOrder lockDeliverable(String merchantNo, String storeNo, String subOrderNo) {
+        OrdSubOrder sub = DataScopeContext.executeWithoutScope(() -> shippingLocks.lockOrder(subOrderNo));
+        if (sub == null || !new OrderActor(merchantNo, storeNo).owns(sub)) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        boolean waiting = OrdSubOrder.WAIT_FULFILL.equals(sub.getStatus())
+                || OrdSubOrder.FULFILLING.equals(sub.getStatus());
+        if (!waiting || !OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment())) {
+            throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+        }
+        requireGenericFulfillment(sub);
+        if (hasOpenAfterSale(subOrderNo)) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        return sub;
     }
 
     @Override
@@ -462,8 +500,6 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if(order==null || !OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus())) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
-        // Source/pay checks run before acquiring a core write lock. Repeat ownership/state checks under the lock.
-        if(cardPaymentGate!=null) cardPaymentGate.requireReady(order.getTenantNo(),order.getPayGroupNo());
         return offlineTransactions.execute(status -> confirmOfflinePayLocked(merchantNo,storeNo,subOrderNo,operator));
     }
 
@@ -795,8 +831,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
      * 需要联系买家走平台客服通道，而不是把号码散出去（M11/B12）。
      */
     private OrderVO toVO(OrdSubOrder s) {
+        // 顺序与退款预览的可退行一致：手机端按位置把两边的行对上，决定退哪一行
         List<OrderVO.ItemVO> items = itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                        .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo())).stream()
+                        .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo()).orderByAsc(OrdItem::getId)).stream()
                 .map(i -> new OrderVO.ItemVO(i.getGoodsNo(), s.getEntityNo(), i.getSkuNo(),
                         i.getTitle(), i.getCover(), i.getSpec(),
                         i.getPrice() == null ? 0L : i.getPrice(),

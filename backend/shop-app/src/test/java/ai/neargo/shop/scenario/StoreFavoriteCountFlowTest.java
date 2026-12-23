@@ -1,6 +1,10 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.common.data.scope.DataScopeSpec;
+import ai.neargo.shop.auth.ScopeDim;
+import ai.neargo.shop.product.favorite.entity.PrdGoodsFavorite;
+import ai.neargo.shop.product.favorite.mapper.FavoriteMappers.GoodsFavoriteMapper;
 import ai.neargo.shop.user.entity.UsrStoreFavorite;
 import ai.neargo.shop.user.mapper.UserMappers.StoreFavoriteMapper;
 import ai.neargo.shop.user.service.StoreFavoriteService;
@@ -13,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,12 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p><b>它与其余收藏方法是反方向的查询</b>：那些按当前登录人查，这一个按店查、跨所有人。
  *
- * <p><b>这个类只守「跨用户计数对不对」</b>（数得全、别家的不混进来、空店号不去数全表）。
- *
- * <p>⚠️ <b>一开始这里声明过守「绕数据域」，那是错的</b>：撤掉 impl 里的
- * {@code executeWithoutScope} 这三条照样全绿，查了 {@code DataScopeRegistration}
- * 才知道登记的 114 张表里没有 usr_ 族 —— 这张表压根不受数据域管，
- * 那个 bypass 是多余的（已删）。
+ * <p>守四件事：跨用户数得全、别家的不混进来、空店号不去数全表、<b>换谁登录都是同一个数</b>
+ * （表在 {@code mbr_favorite}，按 SELF 登记了数据域，实现必须解域）；以及同表的商品收藏不算进来。
  *
  * <p>真实链路那一半由 {@code M9aOpsFlowTest.bizProfileShowsFavoriteCount} 守：
  * 带 B 端令牌走 {@code /biz/merchant/profile}，验商家端真的拿到了跨用户的数。
@@ -39,13 +40,15 @@ class StoreFavoriteCountFlowTest {
     private StoreFavoriteService favoriteService;
     @Autowired
     private StoreFavoriteMapper favoriteMapper;
+    @Autowired
+    private GoodsFavoriteMapper goodsFavoriteMapper;
 
     private final List<Long> created = new ArrayList<>();
 
     /** 造的收藏行要删掉 —— 它进的是共享种子库，留着会让别的测试数出别的数 */
     @AfterEach
     void cleanUp() {
-        created.forEach(id -> DataScopeContext.executeWithoutScope(() -> favoriteMapper.deleteById(id)));
+        created.forEach(id -> DataScopeContext.executeWithoutScope(() -> favoriteMapper.purgeById(id)));
         created.clear();
     }
 
@@ -86,6 +89,37 @@ class StoreFavoriteCountFlowTest {
 
         assertThat(favoriteService.countByMerchant(mine)).isEqualTo(1);
         assertThat(favoriteService.countByMerchant(other)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("★★★ 带着别人的登录态来数，数出来还是全部 —— 没解域就只剩自己那一条")
+    void countIsTheSameWhoeverAsks() {
+        long n = System.nanoTime() % 100_000_000L;
+        String merchant = "M-FAVCNT-SCOPE-" + n;
+        seedFavorite("U-FAV-S1" + n, merchant);
+        seedFavorite("U-FAV-S2" + n, merchant);
+        try {
+            DataScopeContext.set(DataScopeSpec.of(ScopeDim.SELF, Set.of("U-FAV-S1" + n)));
+            assertThat(favoriteService.countByMerchant(merchant)).isEqualTo(2);
+        } finally {
+            DataScopeContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("★★★ 同表的商品收藏不算「收藏本店」")
+    void goodsFavoritesAreNotCounted() {
+        long n = System.nanoTime() % 100_000_000L;
+        String merchant = "M-FAVCNT-GOODS-" + n;
+        seedFavorite("U-FAV-G1" + n, merchant);
+        PrdGoodsFavorite goods = new PrdGoodsFavorite();
+        goods.setUserNo("U-FAV-G2" + n);
+        goods.setEntityNo(merchant);
+        goods.setGoodsNo("G-FAVCNT-" + n);
+        DataScopeContext.executeWithoutScope(() -> goodsFavoriteMapper.insert(goods));
+        created.add(goods.getId());
+
+        assertThat(favoriteService.countByMerchant(merchant)).isEqualTo(1);
     }
 
     @Test

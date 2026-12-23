@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.service.IndustryBenefitOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -11,15 +12,33 @@ import org.springframework.stereotype.Component;
 /**
  * 行业结帐建门店订单（订单改造 V2）：走零售同一个 {@link StoreOrderService#create}，单子是门店销售单（STORE_SALE），
  * 只是 {@code caller}、{@code fulfillment} 记行业，所以收款、现金、退款、取消都用通用的门店订单接口。
+ * 带活动、券的先经 {@link IndustryBenefitOrderService} 算价，再走同一个建单。
  */
 @Component
 public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
     private final StoreOrderService orders;
+    private final IndustryBenefitOrderService benefits;
 
-    public IndustryStoreOrderPortImpl(StoreOrderService orders) { this.orders = orders; }
+    public IndustryStoreOrderPortImpl(StoreOrderService orders, IndustryBenefitOrderService benefits) {
+        this.orders = orders;
+        this.benefits = benefits;
+    }
 
     @Override
     public View create(CreateCommand c) {
+        var order = order(c);
+        var scope = scope(c.entityNo(), c.storeNo(), c.operatorNo());
+        return view(c.benefit() == null ? orders.create(scope, order) : benefits.create(scope, order, c.benefit()));
+    }
+
+    @Override
+    public Quote quote(CreateCommand c) {
+        var none = new Benefit(Benefit.NONE, null, null, null);
+        return benefits.quote(scope(c.entityNo(), c.storeNo(), c.operatorNo()), order(c),
+                c.benefit() == null ? none : c.benefit());
+    }
+
+    private static StoreOrderService.CreateCmd order(CreateCommand c) {
         if (c == null || c.lines().isEmpty() || c.discountMinor() < 0) throw BizException.of(ErrorCode.BAD_REQUEST);
         var lines = c.lines().stream().map(l -> {
             if (l.quantity() <= 0 || l.amountMinor() < 0) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -30,11 +49,9 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
         }).toList();
         var adjustments = c.discountMinor() == 0 ? List.<StoreOrderService.AdjustmentCmd>of()
                 : List.of(new StoreOrderService.AdjustmentCmd("DISCOUNT", "整单优惠", -c.discountMinor()));
-        var view = orders.create(scope(c.entityNo(), c.storeNo(), c.operatorNo()),
-                new StoreOrderService.CreateCmd(c.idempotencyKey(), c.clientOrderNo(), null, c.currency(), lines,
-                        adjustments, null, null, null, c.memberNo(), null,
-                        new StoreOrderService.Source(c.caller(), c.fulfillment(), null, null, c.buyerUserNo()), null));
-        return view(view);
+        return new StoreOrderService.CreateCmd(c.idempotencyKey(), c.clientOrderNo(), null, c.currency(), lines,
+                adjustments, null, null, null, c.memberNo(), null,
+                new StoreOrderService.Source(c.caller(), c.fulfillment(), null, null, c.buyerUserNo()), null);
     }
 
     @Override
@@ -53,7 +70,10 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
     }
 
     private static View view(StoreOrderService.StoreSaleView v) {
+        // 没带出行的视图说不出减了多少，留空
+        Long discount = v.lines().isEmpty() ? null
+                : v.lines().stream().mapToLong(StoreOrderService.LineView::amountMinor).sum() - v.totalMinor();
         return new View(v.storeOrderNo(), v.clientOrderNo(), v.status(), v.currency(), v.totalMinor(), v.paidMinor(),
-                v.refundedMinor());
+                v.refundedMinor(), discount);
     }
 }

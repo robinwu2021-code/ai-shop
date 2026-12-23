@@ -29,6 +29,7 @@ import ai.neargo.shop.merchantbridge.impl.BrandCouponApplicationServiceImpl;
 import ai.neargo.shop.promotion.port.BrandCouponSourcePortImpl;
 import ai.neargo.shop.promotion.service.BrandCouponService;
 import ai.neargo.shop.promotion.service.impl.BrandCouponServiceImpl;
+import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
 import ai.neargo.shop.spi.entitlement.EntitlementIssueAudiencePort.AudienceSnapshot;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
@@ -86,6 +87,20 @@ class BrandCouponApplicationMysqlTest {
     }
 
     @Test
+    void currencyFollowsTheIssuerMarketAndLegacyCnySourcesStayReadable() throws Exception {
+        try (var f = new Fixture()) {
+            String id = (String) f.app.execute(ACTOR, "saveCoupon", f.save(), "CREATE").get("id");
+            assertThat(f.core.get(ACTOR, id).snapshot().coupon().currency()).isEqualTo("TWD");
+            assertThat(f.core.get(ACTOR, id).snapshot().definition().currency()).isEqualTo("TWD");
+            f.jdbc.update("UPDATE pmt_brand_coupon_source SET source_json="
+                    + "REPLACE(REPLACE(source_json,'\"TWD\"','\"CNY\"'),'{\"coupon\":{',"
+                    + "'{\"coupon\":{\"type\":\"cashCoupon\",\"status\":\"draft\",')");
+            assertThat(f.app.detail(ACTOR, id)).containsEntry("currency", "CNY").containsEntry("currencyScale", 2);
+            assertThat(f.core.get(ACTOR, id).snapshot().definition().currency()).isEqualTo("CNY");
+        }
+    }
+
+    @Test
     void lostPublicationReplyKeepsOriginalVersionRuleAndCrossEntityScope() throws Exception {
         try (var f = new Fixture()) {
             String id = (String) f.app.execute(ACTOR, "saveCoupon", f.save(), "CREATE").get("id");
@@ -136,11 +151,11 @@ class BrandCouponApplicationMysqlTest {
             assertThat(f.nativeAudiences.values().iterator().next().recipients())
                     .extracting(recipient -> recipient.userNo())
                     .containsExactly("U1");
-            f.jdbc.update("UPDATE mbr_scope_member SET status='BLOCKED',version=1 WHERE customer_no='P1'");
+            f.jdbc.update("UPDATE mbr_member SET status='BLOCKED',version=1 WHERE person_no='P1'");
             clearInvocations(f.templates, f.batches);
             assertThat(f.app.getResult(ACTOR, "ISSUE")).containsEntry("state", "PENDING");
             assertThat(f.app.issues(ACTOR)).singleElement().satisfies(row -> {
-                assertThat(row).containsEntry("state", "PENDING").containsEntry("currency", "CNY")
+                assertThat(row).containsEntry("state", "PENDING").containsEntry("currency", "TWD")
                         .containsEntry("currencyScale", 2).containsEntry("audienceLabel", "ALL")
                         .containsEntry("issued", null).containsEntry("skipped", null);
                 assertThat(Instant.parse((String) row.get("createdAt"))).isBeforeOrEqualTo(Instant.now());
@@ -233,12 +248,13 @@ class BrandCouponApplicationMysqlTest {
                     if (!statement.find()) throw new IllegalStateException("Production source DDL is missing");
                     jdbc.execute(statement.group());
                 }
-                jdbc.execute("CREATE TABLE mbr_scope_member (tenant_no VARCHAR(64),scope_member_no VARCHAR(64),"
-                        + "scope_type VARCHAR(16),scope_no VARCHAR(64),customer_no VARCHAR(64),"
+                jdbc.execute("CREATE TABLE mbr_member (tenant_no VARCHAR(64),member_no VARCHAR(64),"
+                        + "scope_type VARCHAR(16),scope_no VARCHAR(64),person_no VARCHAR(64),"
                         + "first_store_no VARCHAR(64),status VARCHAR(24),version BIGINT,deleted TINYINT,"
-                        + "PRIMARY KEY(tenant_no,scope_member_no)) ENGINE=InnoDB");
+                        + "PRIMARY KEY(tenant_no,member_no)) ENGINE=InnoDB");
                 var json = new ObjectMapper();
-                var db = new MemberScopeRepository(jdbc, new DataSourceTransactionManager(source), json);
+                var memberTx = new DataSourceTransactionManager(source);
+                var db = new MemberScopeRepository(source, memberTx, memberTx, json);
                 var stores = List.of(new BrandPromotionScopePort.Store("S1", "E1", 0, "BIND1", 0, "CN"),
                         new BrandPromotionScopePort.Store("S2", "E2", 0, "BIND2", 0, "CN"));
                 when(brands.find("MAIN", "M1", "B1", "E1"))
@@ -254,7 +270,9 @@ class BrandCouponApplicationMysqlTest {
                 var audienceService = new BrandAudienceSnapshotServiceImpl(db, identityPort, users, brands, json);
                 var audiences = new BrandAudienceSnapshotPortImpl(audienceService);
                 var costs = mock(BrandPromotionCostService.class);
-                core = new BrandCouponServiceImpl(db, brands, audiences, costs, json);
+                var currencies = mock(MarketingCurrency.class);
+                when(currencies.of("E1")).thenReturn("TWD");
+                core = new BrandCouponServiceImpl(db, brands, audiences, costs, json, currencies);
                 port = new BrandCouponSourcePortImpl(core, audiences, brands, json);
                 app = new BrandCouponApplicationServiceImpl(core, audiences, costs, templates, batches);
                 paymentTransport();
@@ -335,15 +353,14 @@ class BrandCouponApplicationMysqlTest {
         }
 
         private Map<String, Object> save() {
-            return Map.ofEntries(Map.entry("name", "品牌减免券"), Map.entry("type", "cashCoupon"),
-                    Map.entry("status", "draft"), Map.entry("storeIds", List.of("S1", "S2")),
-                    Map.entry("currency", "CNY"), Map.entry("currencyScale", 2), Map.entry("faceValueMinor", 500L),
+            return Map.ofEntries(Map.entry("name", "品牌减免券"), Map.entry("storeIds", List.of("S1", "S2")),
+                    Map.entry("faceValueMinor", 500L),
                     Map.entry("thresholdMinor", 1000L), Map.entry("validDays", 30), Map.entry("limit", 100L),
                     Map.entry("perPerson", 1));
         }
 
         private void member(String customer, String status, String user) {
-            jdbc.update("INSERT INTO mbr_scope_member VALUES('MAIN',?,'BRAND','B1',?,'S2',?,0,0)",
+            jdbc.update("INSERT INTO mbr_member VALUES('MAIN',?,'BRAND','B1',?,'S2',?,0,0)",
                     "MEMBER_" + customer, customer, status);
             identities.put(customer, new Identity(customer, user, null, true));
         }

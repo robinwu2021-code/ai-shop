@@ -51,7 +51,7 @@ LAYOUT = [
     (r'^biz_print_fact$', '列印事实', 'store.entity', 'store.mapper.PrintFactMappers', 'TradeTableMapper', True),
     (r'^chn_', '渠道', 'commerce.entity', 'commerce.mapper.ChannelMappers', 'TradeTableMapper', False),
     (r'^cmt_', '社区团购', 'community.entity', 'community.mapper.CommunityMappers', 'TradeTableMapper', False),
-    (r'^rfq_', '求购报价', 'marketing.group.entity', 'marketing.group.mapper.RfqMappers', 'TradeTableMapper', False),
+    (r'^rfq_', '求购报价', 'trade.rfq.entity', 'trade.rfq.mapper.GroupMappers', 'TradeTableMapper', False),
 ]
 
 # 重写后的目标服务（交易开发清单 §3）→ 直接依赖的 Mapper（表）
@@ -83,7 +83,7 @@ TARGET_SERVICES = [
     ('R6', 'commerce.service.impl.ChannelConnectionServiceImpl', '渠道账号、连接、映射、同步范围', ['chn_account', 'chn_connection', 'chn_resource_mapping', 'chn_catalog_scope']),
     ('R6', 'commerce.service.impl.ChannelOrderServiceImpl', '渠道订单导入与履约同步', ['chn_order']),
     ('R6', 'community.service.impl.CommunityGroupServiceImpl', '社区团购：自提点、团期、到货批次', ['cmt_pickup_point', 'cmt_period', 'cmt_arrival_batch']),
-    ('R6', 'marketing.group.service.impl.RfqServiceImpl', '求购与报价', ['rfq_request', 'rfq_request_interest', 'rfq_quote']),
+    ('R6', 'trade.rfq.service.impl.GroupRequestServiceImpl', '求购与报价', ['rfq_request', 'rfq_request_interest', 'rfq_quote']),
 ]
 
 
@@ -216,7 +216,7 @@ def main():
           f'- 69 张表全部带齐 8 个审计列（`{"`、`".join(AUDIT)}`），统一继承 `BaseEntity`；' + (f'例外 {len(missing_audit)} 张：' + '；'.join(f'`{t}` 缺 {",".join(l)}' for t, l in missing_audit) if missing_audit else '无例外。'),
           ('- **缺审计列的表不能直接继承 `BaseEntity`**（MyBatis-Plus 会按基类字段拼列，缺列即报错）。两种处理：① 改 DDL 补齐（设计约定每表都有审计四列 + 乐观锁 + 逻辑删，这几张属 DDL 缺陷，改 .61 需批准）；② 这几张实体不继承 `BaseEntity`，按实有列声明字段。建议 ①。' if missing_audit else ''),
           '- 一表一个实体 Mapper；集合类按子域分（`OrderMappers`、`QuoteMappers`…），集合内去掉表前缀（规范 §七）。',
-          '- 不在 MapperScan 现有扫描包里的三组（渠道 `commerce.mapper`、社区团购 `community.mapper`、求购 `marketing.group.mapper`）要在 `ModuleMapperScanConfig` 的交易扫描里登记。', '',
+          '- 不在 MapperScan 现有扫描包里的两组（渠道 `commerce.mapper`、社区团购 `community.mapper`）要在 `ModuleMapperScanConfig` 的交易扫描里登记。', '',
           '## 2 Mapper 清单（69）', '',
           '处置：' + '；'.join(f'{k} {v}' for k, v in sorted(disp_count.items())) + '。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。', '']
     for g, rs in by_group.items():
