@@ -75,7 +75,7 @@ public class CoreIndustryOrderPortImpl implements IndustryOrderPort {
             var result = call.get();
             if (result != null && (result.orderNo() == null || result.subOrderNo() == null
                     || order != null && !order.equals(result.orderNo()) || result.status() == null)) {
-                throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+                throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
             }
             return result;
         });
@@ -89,7 +89,9 @@ public class CoreIndustryOrderPortImpl implements IndustryOrderPort {
                 case 403 -> ErrorCode.FORBIDDEN;
                 case 404 -> ErrorCode.NOT_FOUND;
                 case 409 -> ErrorCode.CONFLICT;
-                case 503 -> ErrorCode.PRICING_OWNER_UNSUPPORTED;
+                // 零售自己答「不支持」才是拒绝；连不上、超载时请求可能还在那边走
+                case 503 -> ErrorCode.PRICING_OWNER_UNSUPPORTED.name().equals(failure.remoteErrorCode())
+                        ? ErrorCode.PRICING_OWNER_UNSUPPORTED : ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE;
                 default -> null;
             };
             if (code != null) throw BizException.of(code);

@@ -23,8 +23,8 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 /**
- * 点餐业务的跨表查询与写入。预点单、批次、归属、桌车在行业库，结账、退菜、分开付在交易库；
- * 服务费、服务单、预点、个案、叫号通知还没定去处，留在主库，功能没打开时表不存在，读一律当作没有。
+ * 点餐业务的跨表查询与写入。预点单、批次、归属、桌车、预约的预点菜在行业库，结账、退菜、分开付在交易库；
+ * 服务费、服务单、个案、叫号通知还没定去处，留在主库，功能没打开时表不存在，读一律当作没有。
  * 一条 SQL 只碰一个库：跨库的判断先按预点单取号，再到另一个库按号查。
  */
 public class FoodBusinessOperationsMapper {
@@ -55,17 +55,17 @@ public class FoodBusinessOperationsMapper {
         return all.toArray();
     }
 
-    /** 一批菜现在归哪张预点单：先看单行归属，再看整批归属，都没有就是下单时那张。 */
+    /** 一批菜现在归哪张预点单，规则见 {@link DishOwnership}；会有多行，取的时候要去重。 */
     private static final String OWNED_BY_CHECK =
             " FROM fnb_order_batch b LEFT JOIN fnb_order_line l ON l.tenant_no=b.tenant_no AND"
                     + " l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0 LEFT JOIN"
                     + " fnb_check_line_membership lm ON lm.tenant_no=b.tenant_no AND lm.entity_no=b.entity_no AND"
                     + " lm.active_line_no=l.food_line_no AND lm.deleted=0 LEFT JOIN fnb_check_batch_membership bm ON"
                     + " bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no AND"
-                    + " bm.deleted=0 AND bm.detached_at IS NULL";
+                    + " bm.deleted=0 AND bm.detached_at IS NULL" + DishOwnership.JOIN_PORTIONS;
     private static final String OWNED_WHERE =
-            " WHERE b.tenant_no='MAIN' AND b.entity_no=? AND b.store_no=? AND b.deleted=0 AND"
-                    + " COALESCE(lm.check_no,bm.check_no,b.check_no)=?";
+            " WHERE b.tenant_no='MAIN' AND b.entity_no=? AND b.store_no=? AND b.deleted=0 AND "
+                    + DishOwnership.OWNER + "=?";
 
     private static List<FoodBusinessOperationRow> rows(List<Map<String, Object>> rows) {
         return rows.stream().map(FoodBusinessOperationRow::new).toList();
@@ -96,7 +96,7 @@ public class FoodBusinessOperationsMapper {
         }
         if ("PREORDER".equals(kind) && !features.reservationPreorders()) return List.of();
         return rows(
-                ("PREORDER".equals(kind) ? main : db).queryForList(
+                db.queryForList(
                         "SELECT * FROM "
                                 + table
                                 + " WHERE tenant_no='MAIN' AND deleted=0 AND entity_no=? AND"
@@ -137,12 +137,12 @@ public class FoodBusinessOperationsMapper {
                             + " b.store_no=? AND b.batch_no=? AND b.tenant_no='MAIN' AND b.deleted=0"
                             + " AND NOT EXISTS(SELECT 1 FROM fnb_order_line ol WHERE ol.tenant_no=b.tenant_no"
                             + " AND ol.entity_no=b.entity_no AND ol.batch_no=b.batch_no AND ol.deleted=0) UNION SELECT"
-                            + " COALESCE(lm.check_no,bm.check_no,b.check_no) AS check_no FROM"
+                            + " " + DishOwnership.OWNER + " AS check_no FROM"
                             + " fnb_order_batch b JOIN fnb_order_line l ON l.entity_no=b.entity_no"
                             + " AND l.tenant_no=b.tenant_no AND l.deleted=0 AND l.batch_no=b.batch_no LEFT JOIN fnb_check_line_membership lm ON"
                             + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND lm.active_line_no=l.food_line_no LEFT"
                             + " JOIN fnb_check_batch_membership bm ON bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
+                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
                             + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=? AND b.store_no=? AND b.batch_no=? ORDER BY"
                             + " check_no",
                         e,
@@ -153,13 +153,17 @@ public class FoodBusinessOperationsMapper {
                         batch2));
     }
 
-    /** 这几道菜现在所在的帐单，按编号排序（锁的顺序）。 */
-    public List<String> checkBusinessGuardDishChecks(String e, String store, String batch, Collection<String> dishes) {
+    /** 这几道菜现在所在的帐单，按编号排序（锁的顺序）；给了份号时，分过份的菜只看那几份。 */
+    public List<String> checkBusinessGuardDishChecks(String e, String store, String batch, Collection<String> dishes,
+            Collection<String> portionNos) {
         if (dishes.isEmpty()) return List.of();
-        return db.queryForList("SELECT DISTINCT COALESCE(lm.check_no,bm.check_no,b.check_no) AS check_no" + OWNED_BY_CHECK
-                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=? AND b.store_no=? AND b.batch_no=?"
-                + " AND COALESCE(lm.check_no,bm.check_no,b.check_no) IS NOT NULL AND l.food_line_no IN " + marks(dishes)
-                + " ORDER BY check_no", String.class, args(dishes, e, store, batch));
+        var values = new ArrayList<Object>(dishes);
+        values.addAll(portionNos);
+        return db.queryForList("SELECT DISTINCT " + DishOwnership.OWNER + " AS check_no" + OWNED_BY_CHECK
+                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=? AND b.store_no=? AND b.batch_no=? AND "
+                + DishOwnership.OWNER + " IS NOT NULL AND l.food_line_no IN " + marks(dishes)
+                + (portionNos.isEmpty() ? "" : " AND (p.id IS NULL OR p.portion_no IN " + marks(portionNos) + ")")
+                + " ORDER BY check_no", String.class, args(values, e, store, batch));
     }
 
     public long checkBusinessGuardPendingReturns(String entity, String store, String check) {
@@ -247,10 +251,11 @@ public class FoodBusinessOperationsMapper {
                             + " JOIN fnb_check_batch_membership bm ON bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND"
                             + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
                             + " WHERE b.entity_no=? AND b.store_no=? AND l.deleted=0 AND"
-                            + " b.deleted=0 AND COALESCE(lm.check_no,bm.check_no,b.check_no)=?"
+                            + " b.deleted=0 AND " + DishOwnership.HELD_BY
                             + " ORDER BY l.batch_no,l.food_line_no FOR UPDATE",
                         e,
                         store,
+                        check,
                         check));
     }
 
@@ -258,13 +263,13 @@ public class FoodBusinessOperationsMapper {
             String e, String store, String line) {
         return rows(
                 db.queryForList(
-                        "SELECT COALESCE(lm.check_no,bm.check_no,b.check_no) AS current_check_no"
+                        "SELECT DISTINCT " + DishOwnership.OWNER + " AS current_check_no"
                             + " FROM fnb_order_line l JOIN fnb_order_batch b ON"
                             + " b.entity_no=l.entity_no AND b.batch_no=l.batch_no LEFT JOIN"
                             + " fnb_check_line_membership lm ON lm.entity_no=l.entity_no AND"
                             + " lm.active_line_no=l.food_line_no LEFT JOIN"
                             + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
+                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
                             + " WHERE b.entity_no=? AND b.store_no=? AND l.food_line_no=? AND"
                             + " l.deleted=0 AND b.deleted=0",
                         e,
@@ -283,17 +288,19 @@ public class FoodBusinessOperationsMapper {
                             + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
                             + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
                             + " WHERE b.entity_no=? AND b.store_no=? AND l.deleted=0 AND"
-                            + " b.deleted=0 AND COALESCE(lm.check_no,bm.check_no,b.check_no)=?"
+                            + " b.deleted=0 AND " + DishOwnership.HELD_BY
                             + " ORDER BY l.food_line_no FOR UPDATE",
                         e,
                         store,
+                        check,
                         check));
     }
 
+    /** 还没有结果的送单；被拒的（FAILED）没有送成，不算 */
     public Long checkCollaborationCountOrderBatch(String e, String store, String check) {
         return db.queryForObject(
                 "SELECT COUNT(*) FROM fnb_order_batch WHERE entity_no=? AND store_no=? AND"
-                        + " check_no=? AND deleted=0 AND status NOT IN ('ACCEPTED','CANCELLED')",
+                        + " check_no=? AND deleted=0 AND status NOT IN ('ACCEPTED','CANCELLED','FAILED')",
                 Long.class,
                 e,
                 store,
@@ -472,6 +479,23 @@ public class FoodBusinessOperationsMapper {
                 + " s.status IN ('FROZEN','COLLECTING') AND s.deleted=0 AND (i.scope_key LIKE CONCAT('CHECK:%:', ?)"
                 + (roots.isEmpty() ? "" : " OR i.payment_root_no IN " + marks(roots)) + ")",
                 Long.class, args(roots, e, batchNo));
+    }
+
+    /** 单行归属在这张帐单的菜，已受理的批次才算。改归属的都先锁帐单，这里不再锁行。 */
+    public List<FoodBusinessOperationRow> checkRegroupOwnedLines(String e, String store, String check) {
+        return rows(db.queryForList("SELECT lm.batch_no,lm.food_line_no,lm.source_seat_no,lm.qty,lm.unit"
+                + " FROM fnb_check_line_membership lm JOIN fnb_order_batch b ON b.entity_no=lm.entity_no"
+                + " AND b.batch_no=lm.batch_no AND b.deleted=0 AND b.status='ACCEPTED' WHERE lm.entity_no=?"
+                + " AND lm.store_no=? AND lm.check_no=? AND lm.active_line_no IS NOT NULL AND lm.deleted=0"
+                + " ORDER BY lm.food_line_no", e, store, check));
+    }
+
+    /** 整批归属在这张帐单（没移过的看下单那张）的已受理批次。 */
+    public List<String> checkRegroupOwnedBatches(String e, String store, String check) {
+        return db.queryForList("SELECT b.batch_no FROM fnb_order_batch b LEFT JOIN fnb_check_batch_membership bm"
+                + " ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
+                + " WHERE b.tenant_no='MAIN' AND b.entity_no=? AND b.store_no=? AND b.deleted=0 AND b.status='ACCEPTED'"
+                + " AND COALESCE(bm.check_no,b.check_no)=? ORDER BY b.batch_no", String.class, e, store, check);
     }
 
     public int checkCollaborationUpdateCheckLineMembership(String actor, String e, String line) {
@@ -657,7 +681,7 @@ public class FoodBusinessOperationsMapper {
 
     public Long reservationPreorderCountReservationPreorder(
             String e, String s, String reservation) {
-        return main.queryForObject(
+        return db.queryForObject(
                 "SELECT COUNT(*) FROM fnb_reservation_preorder WHERE entity_no=? AND store_no=? AND"
                         + " active_reservation_no=?",
                 Long.class,
@@ -676,7 +700,7 @@ public class FoodBusinessOperationsMapper {
             String value7,
             String a,
             String a2) {
-        return main.update(
+        return db.update(
                 "INSERT INTO fnb_reservation_preorder"
                     + " (entity_no,store_no,preorder_no,reservation_no,active_reservation_no,status,cutoff_at,selection_snapshot,created_at,updated_at,created_by,updated_by)"
                     + " VALUES (?,?,?,?,?,'DRAFT',?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),?,?)",
@@ -693,7 +717,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder(
             String a, String a2, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='PREPARING',prepare_actor=?,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
                     + " WHERE entity_no=? AND preorder_no=?",
@@ -705,7 +729,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder2(
             String cartNo, String a, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='READY',cart_no=?,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
                     + " WHERE entity_no=? AND preorder_no=? AND status='PREPARING'",
@@ -717,7 +741,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder3(
             String hash, String value2, String a, String a2, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='CONVERTING',conversion_hash=?,conversion_request=?,convert_actor=?,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
                     + " WHERE entity_no=? AND preorder_no=?",
@@ -731,7 +755,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder4(
             String state, String batchNo, String state2, String a, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET status=?,batch_no=?,active_reservation_no=CASE"
                         + " WHEN ?='CONVERTED' THEN NULL ELSE active_reservation_no"
                         + " END,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3) WHERE"
@@ -746,7 +770,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder5(
             String reason, String a, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='CANCELLED',active_reservation_no=NULL,cancellation_reason=?,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
                     + " WHERE entity_no=? AND preorder_no=?",
@@ -759,7 +783,7 @@ public class FoodBusinessOperationsMapper {
     public List<FoodBusinessOperationRow> reservationPreorderSelectReservationPreorder(
             String e, String s, String reservation, String no, boolean lock) {
         return rows(
-                main.queryForList(
+                db.queryForList(
                         "SELECT * FROM fnb_reservation_preorder WHERE entity_no=? AND store_no=?"
                                 + " AND reservation_no=? AND preorder_no=? AND deleted=0"
                                 + (lock ? " FOR UPDATE" : ""),
@@ -948,7 +972,7 @@ public class FoodBusinessOperationsMapper {
             String entity, String store, String reservation) {
         if (!features.reservationPreorders()) return List.of();
         return rows(
-                main.queryForList(
+                db.queryForList(
                         "SELECT * FROM fnb_reservation_preorder WHERE entity_no=? AND store_no=?"
                                 + " AND active_reservation_no=? ORDER BY preorder_no FOR UPDATE",
                         entity,
@@ -959,7 +983,7 @@ public class FoodBusinessOperationsMapper {
     public int cancelReservationPreorder(
             String entity, String preorder, String reason, String actor) {
         if (!features.reservationPreorders()) return 0;
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='CANCELLED',active_reservation_no=NULL,cancellation_reason=?,version=version+1,updated_at=UTC_TIMESTAMP(3),updated_by=?"
                     + " WHERE entity_no=? AND preorder_no=? AND status IN ('DRAFT','READY')",
@@ -1264,9 +1288,9 @@ public class FoodBusinessOperationsMapper {
                             + " LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=l.entity_no"
                             + " AND lm.active_line_no=l.food_line_no LEFT JOIN"
                             + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
-                            + " WHERE b.entity_no=? AND b.store_no=? AND b.deleted=0 AND"
-                            + " COALESCE(lm.check_no,bm.check_no,b.check_no)=? ORDER BY b.batch_no",
+                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
+                            + " WHERE b.entity_no=? AND b.store_no=? AND b.deleted=0 AND "
+                            + DishOwnership.OWNER + "=? ORDER BY b.batch_no",
                         e,
                         store,
                         check));
@@ -1366,7 +1390,7 @@ public class FoodBusinessOperationsMapper {
     /** 购物车是不是已取消预点单的购物车。 */
     public boolean cartOfCancelledPreorder(String e, String store, String cart) {
         if (!features.reservationPreorders()) return false;
-        return main.queryForObject(
+        return db.queryForObject(
                         "SELECT COUNT(*) FROM fnb_reservation_preorder WHERE entity_no=? AND store_no=? AND cart_no=?"
                                 + " AND status='CANCELLED'",
                         Integer.class,

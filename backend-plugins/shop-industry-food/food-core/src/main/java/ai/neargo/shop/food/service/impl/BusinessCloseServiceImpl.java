@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.service.impl;
 
+import java.util.stream.Collectors;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -179,7 +182,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         // 签了的那天不再变，之后才收、才退的不改它
         var opened = dayOf(entity, store, req.businessDate());
         var done = opened == null ? null : transaction(() -> signed(opened, req.currency()));
-        var report = done == null ? facts.read(entity, store, actor, req, opened) : close(done).report();
+        var report = done == null ? read(entity, store, actor, req, opened) : close(done).report();
         return report.withClosing(closing(opened, report.currencies()));
     }
 
@@ -202,14 +205,55 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                 currency -> {
                                     var run = signed.get(currency);
                                     return run == null
-                                            ? new CurrencyClose(currency, false, null, null)
-                                            : new CurrencyClose(currency, true, run.getCloseNo(), run.getSignedAt());
+                                            ? new CurrencyClose(currency, false, null, null, null, null)
+                                            : closed(run);
                                 })
                         .toList());
     }
 
+    private static CurrencyClose closed(FnbCloseRun run) {
+        return new CurrencyClose(run.getCurrency(), true, run.getCloseNo(), run.getSignedAt(), run.getSignedBy(), null);
+    }
+
+    @Override
+    public List<DayClosing> closings(String entity, String store, String actor, DaysReq req) {
+        scope(entity, store, actor);
+        if (req == null || req.from() == null || req.to() == null || req.to().isBefore(req.from())
+                || ChronoUnit.DAYS.between(req.from(), req.to()) >= MAX_DAYS) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var opened = days.selectList(Wrappers.<FnbBusinessDay>lambdaQuery()
+                .eq(FnbBusinessDay::getEntityNo, entity)
+                .eq(FnbBusinessDay::getStoreNo, store)
+                .between(FnbBusinessDay::getBusinessDate, req.from(), req.to())
+                .orderByAsc(FnbBusinessDay::getBusinessDate));
+        if (opened.isEmpty()) return List.of();
+        var signed = runs.selectList(Wrappers.<FnbCloseRun>lambdaQuery()
+                        .eq(FnbCloseRun::getEntityNo, entity)
+                        .in(FnbCloseRun::getDayNo, opened.stream().map(FnbBusinessDay::getDayNo).toList())
+                        .eq(FnbCloseRun::getStatus, "SIGNED")
+                        .orderByAsc(FnbCloseRun::getCurrency))
+                .stream().collect(Collectors.groupingBy(FnbCloseRun::getDayNo,
+                        Collectors.mapping(BusinessCloseServiceImpl::closed, Collectors.toList())));
+        return opened.stream().map(day -> new DayClosing(day.getBusinessDate(), day.getStatus(),
+                signed.getOrDefault(day.getDayNo(), List.of()))).toList();
+    }
+
+    /** 日历一次最多看两个月。 */
+    private static final int MAX_DAYS = 62;
+
     private ReportVO read(String entity, String store, String actor, PreviewReq req) {
-        return facts.read(entity, store, actor, req, dayOf(entity, store, req.businessDate()));
+        return read(entity, store, actor, req, dayOf(entity, store, req.businessDate()));
+    }
+
+    /** 还没开的那天，起止按现在的门店策略算。 */
+    private ReportVO read(String entity, String store, String actor, PreviewReq req, FnbBusinessDay day) {
+        List<LocalDateTime> bounds = null;
+        if (day != null) {
+            bounds = List.of(day.getStartsAt(), day.getEndsAt());
+        } else {
+            var policy = policies.current(entity, store);
+            if (policy != null) bounds = boundaries(req.businessDate(), policy.getTimezone(), policy.getCutoverMinute());
+        }
+        return facts.read(entity, store, actor, req, day, bounds);
     }
 
     /** 不加锁地看一眼；还没开就为空。 */
@@ -312,6 +356,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     metric(entity, actor, run, "UNCOLLECTED", money.uncollectedMinor(), null);
                     metric(entity, actor, run, "WRITTEN_OFF", money.writtenOffMinor(), null);
                     metric(entity, actor, run, "LATE_COLLECTED", money.lateCollectedMinor(), null);
+                    metric(entity, actor, run, "LATE_REFUNDED", money.lateRefundedMinor(), null);
                     for (var issue : report.issues()) {
                         var row = new FnbCloseException();
                         row.setEntityNo(entity);

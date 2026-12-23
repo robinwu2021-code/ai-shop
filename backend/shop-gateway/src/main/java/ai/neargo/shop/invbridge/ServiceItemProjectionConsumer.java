@@ -88,8 +88,8 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
             String action = onSale.asBoolean() ? "ON_SALE" : "OFF_SALE";
             for (JsonNode sku : skus) {
                 if (sku != null && !sku.isNull()) {
-                    send(entityNo, sku.asString(), s -> s.itemState("onsale:" + event.getId() + ":" + sku.asString(),
-                            sku.asString(), action, null));
+                    String key = "onsale:" + event.getEventNo() + ":" + sku.asString();
+                    send(entityNo, sku.asString(), s -> s.itemState(key, sku.asString(), action, null));
                 }
             }
             return;
@@ -104,7 +104,7 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
             JsonNode replaced = p.get("replacedBy");
             String succeededBy = replaced != null && replaced.isArray() && replaced.size() == 1
                     ? replaced.get(0).asString() : null;
-            send(entityNo, skuNo, s -> s.itemState("retire:" + event.getId(), skuNo, "RETIRE", succeededBy));
+            send(entityNo, skuNo, s -> s.itemState("retire:" + event.getEventNo(), skuNo, "RETIRE", succeededBy));
             return;
         }
         boolean modeChange = SKU_INV_MODE_CHANGED.equals(type);
@@ -112,15 +112,15 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
         if (managed != null && !managed.isNull() && !managed.asBoolean()) {
             // 改成不记：归档（商城已过两道判）；保存时就不记：空则归档、有数不动
             String action = modeChange ? "DEACTIVATE" : "ARCHIVE_IF_EMPTY";
-            send(entityNo, skuNo, s -> s.itemState((modeChange ? "sku-mode:" : "sku-upsert:") + event.getId(),
+            send(entityNo, skuNo, s -> s.itemState((modeChange ? "sku-mode:" : "sku-upsert:") + event.getEventNo(),
                     skuNo, action, null));
             return;
         }
         send(entityNo, skuNo, s -> {
-            s.upsertItem((modeChange ? "sku-mode:" : "sku-upsert:") + event.getId(), skuNo, spec(p));
+            s.upsertItem((modeChange ? "sku-mode:" : "sku-upsert:") + event.getEventNo(), skuNo, spec(p));
             if (modeChange) {
                 // upsert 不改状态：之前改成不记被归档的，拨回 ACTIVE
-                s.itemState("sku-mode-on:" + event.getId(), skuNo, "ACTIVATE", null);
+                s.itemState("sku-mode-on:" + event.getEventNo(), skuNo, "ACTIVATE", null);
             }
         });
     }

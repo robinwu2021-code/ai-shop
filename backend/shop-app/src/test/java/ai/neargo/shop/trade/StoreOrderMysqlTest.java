@@ -4786,6 +4786,13 @@ class StoreOrderMysqlTest {
                     jdbc.execute(new String(remark.readAllBytes(), StandardCharsets.UTF_8));
                 }
             }
+            // 优惠名称列：同上
+            if (jdbc.queryForList("SHOW COLUMNS FROM ord_price_quote_allocation LIKE 'benefit_name'").isEmpty()) {
+                try (var name = StoreOrderMysqlTest.class.getResourceAsStream(
+                        "/db/n_trade/V21__quote_allocation_benefit_name.sql")) {
+                    jdbc.execute(new String(name.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
             // 待交付单元（TDD-付清后按商品种类交接 步骤 2）：同上，按设计 DDL 原样建
             var unitDdl = Pattern.compile("CREATE TABLE `ord_fulfillment_unit` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
                     .matcher(design);

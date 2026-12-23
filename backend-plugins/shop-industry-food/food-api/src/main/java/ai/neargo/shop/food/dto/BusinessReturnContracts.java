@@ -30,11 +30,17 @@ public final class BusinessReturnContracts {
 
     private BusinessReturnContracts() {}
 
+    /** @param portionNo 退哪一份；不传时由服务端按「先没结帐、再没赠送」挑，没分过份的菜不要传 */
     public record Line(
             @NotBlank @Size(max = 32) String foodLineNo,
             @JsonDeserialize(using = SalesRestrictionPolicy.DecimalDeserializer.class) @NotNull
                     BigDecimal qty,
-            String componentNo) {
+            String componentNo,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 32) String portionNo) {
+        public Line(String foodLineNo, BigDecimal qty, String componentNo) {
+            this(foodLineNo, qty, componentNo, null);
+        }
+
         public Line(String foodLineNo, BigDecimal qty) {
             this(foodLineNo, qty, null);
         }
@@ -215,6 +221,10 @@ public final class BusinessReturnContracts {
      */
     public record OwnerRead(String checkedAt, Result original) {}
 
+    /** 退的是哪一份、几件（TDD-餐饮赠菜合并与按份拆 §3.1） */
+    public record PortionReturn(String foodLineNo, String portionNo, BigDecimal qty) {}
+
+    /** @param portions 分过份的菜退的是哪几份；都没分过时不带 */
     public record Frozen(
             String kind,
             int schema,
@@ -232,7 +242,8 @@ public final class BusinessReturnContracts {
             String sourceHash,
             OwnerRead ownerRead,
             List<SourceItem> items,
-            @JsonInclude(JsonInclude.Include.NON_NULL) RefundTarget refund) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) RefundTarget refund,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<PortionReturn> portions) {
         public Frozen {
             items = List.copyOf(items);
         }

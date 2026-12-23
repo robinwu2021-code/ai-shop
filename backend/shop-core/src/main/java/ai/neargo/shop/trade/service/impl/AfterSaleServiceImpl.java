@@ -420,10 +420,12 @@ public class AfterSaleServiceImpl implements AfterSaleService {
          * → 渠道不支持部分退则拒。上限是剩余可退额，不再是实付（第二张售后只能退剩下的）。
          */
         var originalItems = refundQuery.lockItems(sub);
+        boolean refundOnly = beforePreparation || OrdAfterSale.REFUND_ONLY.equals(cmd.type());
+        boolean linesOpen = refundOnly && storeRefunds != null && storeRefunds.refundsLines(sub, originalItems);
         RefundPlan plan = requestPlanner.planOriginal(sub, originalItems,
                 cmd.items() == null ? null : cmd.items().stream()
                         .map(i -> new RefundLine(i.itemId(), i.qty(), 0L)).toList(),
-                cmd.refundMinor(), cmd.ruleReason(), System.currentTimeMillis());
+                cmd.refundMinor(), cmd.ruleReason(), System.currentTimeMillis(), linesOpen);
         if (timesCards != null) {
             timesCards.requireRefundable(subOrderNo, plan.lines().stream()
                     .collect(Collectors.toMap(l -> String.valueOf(l.itemId()), RefundLine::qty, Integer::sum)));
@@ -431,7 +433,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         long refund = plan.totalMinor();
         if (refund != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0)) {
             boolean frozenCoupon = BasicRefundPolicy.hasOriginalCoupon(sub, originalItems);
-            if (pointsIntegrated(sub) || !frozenCoupon && (source == null
+            if (pointsIntegrated(sub) || !linesOpen && !frozenCoupon && (source == null
                     || couponPort != null && couponPort.usedTitleOf(sub.getPayGroupNo()) != null))
                 throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
             var latest = latestOf(subOrderNo);

@@ -163,6 +163,23 @@ class ReservationLifecycleTest {
         verify(memberships).overlaps("E","S","T",row.getStartAt(),row.getEndAt(),row.getReservationNo());
     }
 
+    /** 客人早到：订位开始前 1 小时内可以标到店，再早不行 */
+    @Test void guestsMayArriveUpToAnHourEarly() {
+        create(); var row=saved.get();
+        var at=LocalDateTime.ofInstant(Instant.now().truncatedTo(ChronoUnit.MILLIS),ZoneOffset.UTC);
+        var arrive=new ArriveReq(0L,List.of(new TableVersionReq("T",3L)));
+        when(policies.getPolicy(eq("E"),eq("S"),any()))
+                .thenReturn(new StoreOperationPolicyResultVO("POL","UTC",0,"POSTPAY",List.of(),0));
+        when(checks.openReservedCheck(eq("E"),eq("S"),eq("staff"),any(),anyString(),any()))
+                .thenReturn(new CheckResultVO(new CheckVO("CHECK","S",at.toLocalDate(),"OPEN","POSTPAY",2,List.of("T"),0)));
+        row.setStartAt(at.plusMinutes(61)); row.setEndAt(at.plusMinutes(120));
+        code(() -> service.arrive("E","S","staff",row.getReservationNo(),arrive,"too-early"),ErrorCode.CONFLICT);
+        assertThat(row.getStatus()).isNotEqualTo("ARRIVED");
+        row.setStartAt(at.plusMinutes(60));
+        assertThat(service.arrive("E","S","staff",row.getReservationNo(),arrive,"early").reservation().checkNo())
+                .isEqualTo("CHECK");
+    }
+
     // ---- 跨库：订位在行业库，预点单与服务单在交易库（ADR-068 修订二、TDD-餐饮域迁移新库 §2.7）----
     final DataSource industryDb=h2("industry");
     final DataSource tradeDb=h2("trade");

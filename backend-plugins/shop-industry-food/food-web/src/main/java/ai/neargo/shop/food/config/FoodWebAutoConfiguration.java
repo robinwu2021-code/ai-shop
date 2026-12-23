@@ -1,5 +1,9 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.food.api.biz.BizCheckGiftController;
+import ai.neargo.shop.food.api.biz.BizCheckRegroupController;
+import ai.neargo.shop.food.service.CheckGiftService;
+import ai.neargo.shop.food.service.CheckRegroupService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import ai.neargo.shop.auth.PermChecker;
 import ai.neargo.shop.food.api.biz.BizUnpaidPickupController;
@@ -17,6 +21,7 @@ import ai.neargo.shop.food.api.biz.BizCatalogController;
 import ai.neargo.shop.food.api.biz.BizCheckActionController;
 import ai.neargo.shop.food.api.biz.BizCheckPrintController;
 import ai.neargo.shop.food.api.biz.BizFoodNoticeController;
+import ai.neargo.shop.food.api.biz.BizFoodPickupCallController;
 import ai.neargo.shop.food.api.biz.BizOrderExceptionController;
 import ai.neargo.shop.food.api.biz.BizCheckController;
 import ai.neargo.shop.food.api.biz.BizCheckSeatController;
@@ -79,6 +84,7 @@ import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.FoodNoticeService;
+import ai.neargo.shop.food.service.FoodPickupCallService;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
@@ -224,6 +230,26 @@ public class FoodWebAutoConfiguration {
             StoreDirectoryPort stores,
             FoodRequestScopeValidator scope, @Qualifier("perm") PermChecker permissions) {
         return new BizDiningPickupVerificationController(service, stores, scope, permissions);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({CheckRegroupService.class, StoreDirectoryPort.class})
+    @ConditionalOnMissingBean(BizCheckRegroupController.class)
+    BizCheckRegroupController bizCheckRegroupController(CheckRegroupService service, StoreDirectoryPort stores,
+            FoodRequestScopeValidator scope) {
+        return new BizCheckRegroupController(service, stores, scope);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({CheckGiftService.class, StoreDirectoryPort.class})
+    @ConditionalOnMissingBean(BizCheckGiftController.class)
+    BizCheckGiftController bizCheckGiftController(CheckGiftService service, StoreDirectoryPort stores,
+            FoodRequestScopeValidator scope, ObjectProvider<StaffOperatorPort> operators) {
+        return new BizCheckGiftController(service, stores, scope, operators::getIfAvailable);
     }
 
     @Bean
@@ -782,6 +808,17 @@ public class FoodWebAutoConfiguration {
     BizFoodNoticeController bizFoodNoticeController(
             ObjectProvider<FoodNoticeService> notices, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
         return new BizFoodNoticeController(notices, stores, scope);
+    }
+
+    /** 外带叫号：要有通用收件箱，实现只在嵌入部署有，没有时端点回依赖不可用。 */
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean(StoreDirectoryPort.class)
+    @ConditionalOnMissingBean(BizFoodPickupCallController.class)
+    BizFoodPickupCallController bizFoodPickupCallController(ObjectProvider<FoodPickupCallService> calls,
+            StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
+        return new BizFoodPickupCallController(calls, stores, scope);
     }
 
     /** 点单异常：实现只在嵌入部署有，没有时端点回依赖不可用。 */

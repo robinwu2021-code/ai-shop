@@ -40,7 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 class StoreOnlyStaffFlowTest {
 
     private static final String OWNER_PWD = "Owner-pass-15";
-    private static final String TEMP = "[2-9a-km-np-z]{10}";
+    private static final String TEMP = "[0-9]{4}";
 
     @Autowired private WebApplicationContext context;
     @Autowired private ObjectMapper json;
@@ -147,9 +147,8 @@ class StoreOnlyStaffFlowTest {
 
         assertThat(enter(choice, null).path("code").asInt()).isEqualTo(10476);
         assertThat(enter(choice, "short").path("code").asInt()).isEqualTo(10400);
-        JsonNode same = enter(choice, temp);
-        assertThat(same.path("code").asInt()).isEqualTo(10400);
-        assertThat(same.path("data").path("reason").asString()).isEqualTo("SAME_AS_TEMP_PASSWORD");
+        // 临时密码只有 4 位，拿它当新密码先被 6 位下限拒掉
+        assertThat(enter(choice, temp).path("code").asInt()).isEqualTo(10400);
 
         JsonNode entered = enter(choice, "Fen-own-pass-1");
         assertThat(entered.path("code").asInt()).as(entered.toString()).isZero();

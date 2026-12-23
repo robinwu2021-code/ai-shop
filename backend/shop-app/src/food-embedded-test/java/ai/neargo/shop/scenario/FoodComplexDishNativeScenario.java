@@ -256,7 +256,9 @@ final class FoodComplexDishNativeScenario {
                                 "version",
                                 definition.path("menu").path("version").asLong(),
                                 "contexts",
-                                List.of(Map.of("orderSource", "POS", "fulfillment", "DINE_IN"))));
+                                List.of(
+                                        Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
+                                        Map.of("orderSource", "POS", "fulfillment", "PICKUP"))));
         var schedules =
                 put(
                         "/biz/x/food/menus/" + menu + "/definition",
@@ -342,8 +344,17 @@ final class FoodComplexDishNativeScenario {
         return no;
     }
 
+    /** 可点的一行、各工位该收到的菜与份数、它们共用的原料 */
+    record Dish(Map<String, Object> line, Map<String, BigDecimal> tasks, String ingredient) {}
+
     void bundleAndCombo() throws Exception {
         f.policy(token);
+        var dish = bundleWithCombo();
+        execute(dish.line(), 1600, dish.tasks(), dish.ingredient(), BigDecimal.ONE, 4);
+    }
+
+    /** 套餐 10 元，含一道不加价、一道加 4 元，另加 2 元的组合加料：一套 16 元，三份菜各在一个工位 */
+    Dish bundleWithCombo() throws Exception {
         var root = product(1000, "BUNDLE", "EA", false);
         var sideA = product(300, "SINGLE", "EA", false);
         var sideB = product(400, "SINGLE", "EA", false);
@@ -482,9 +493,8 @@ final class FoodComplexDishNativeScenario {
                                 1,
                                 "configVersion",
                                 groupPub.path("publication").path("revision").asLong())));
-        execute(
+        return new Dish(
                 line,
-                1600,
                 Map.of(
                         sideA.sku(),
                         BigDecimal.ONE,
@@ -492,9 +502,7 @@ final class FoodComplexDishNativeScenario {
                         BigDecimal.ONE,
                         extra.sku(),
                         BigDecimal.ONE),
-                inventory.itemIdOf("M0001", "SK0003"),
-                BigDecimal.ONE,
-                4);
+                inventory.itemIdOf("M0001", "SK0003"));
     }
 
     void measuredRecipe() throws Exception {

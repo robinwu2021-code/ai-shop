@@ -154,7 +154,7 @@ class FoodPrimaryDatabaseTest {
                     + " fnb_bottle_custody(tenant_no,entity_no,store_no,custody_no,owner_ref,sku_no,unit,remaining_qty,expires_at,status,created_at,created_by,updated_at,updated_by)"
                     + " VALUES('MAIN','E','S','OLD','ORIGINAL_CUSTOMER','SKU','PIECE',2,'2099-01-01','ACTIVE','2026-10-29','A','2026-10-29','A')");
         assertThat(initialize(FoodProperties.MigrationMode.MIGRATE).version())
-                .isEqualTo("43");
+                .isEqualTo("48");
         var row =
                 sql.queryForMap(
                         "SELECT owner_ref,remaining_qty,deposited_qty,status FROM"
@@ -372,7 +372,7 @@ class FoodPrimaryDatabaseTest {
                     + " fnb_option_group_item(entity_no,created_at,created_by,updated_at,updated_by,option_item_no,group_no,source_kind,spec_value_no,min_qty,max_qty,default_qty,sort_no)"
                     + " VALUES('E',NOW(),'SYSTEM',NOW(),'SYSTEM','OLD','OG','SPEC_VALUE','OLD_VALUE',0,1,0,0)");
         assertThat(initialize(FoodProperties.MigrationMode.MIGRATE).version())
-                .isEqualTo("43");
+                .isEqualTo("48");
         assertThat(
                         sql.queryForObject(
                                 "SELECT spec_value_no FROM fnb_option_group_item", String.class))
@@ -402,7 +402,7 @@ class FoodPrimaryDatabaseTest {
                     + " VALUES('E',NOW(),'SYSTEM',NOW(),'SYSTEM',"
                     + "'OLD_OCC','OLD_TABLE','OLD_CHECK',4,NOW())");
         var result = initialize(FoodProperties.MigrationMode.MIGRATE);
-        assertThat(result.version()).isEqualTo("43");
+        assertThat(result.version()).isEqualTo("48");
         assertThat(sql.queryForObject("SELECT sharing_mode FROM fnb_table_occupancy", String.class))
                 .isEqualTo("EXCLUSIVE");
         assertThat(
@@ -444,7 +444,7 @@ class FoodPrimaryDatabaseTest {
                                 "SELECT COUNT(*) FROM information_schema.tables WHERE"
                                         + " table_schema=DATABASE() AND table_name LIKE 'fnb\\_%'",
                                 Integer.class))
-                .isEqualTo(142);
+                .as("V1–V48 建 143 张餐饮表，另加迁移历史表").isEqualTo(144);
         assertThat(columnExists("fnb_bottle_custody", "owner_ref")).isTrue();
         assertThat(columnExists("fnb_bottle_custody", "deposited_qty")).isTrue();
         assertThat(columnExists("fnb_bottle_custody", "customer_no")).isFalse();
@@ -564,6 +564,25 @@ class FoodPrimaryDatabaseTest {
                             assertThat(mapper.deleteById(a.getId())).isOne();
                             assertThat(mapper.selectById(a.getId())).isNull();
                         });
+    }
+
+    /** 赠菜、合并、按份拆跟业务操作一起装配：没有那份配置时餐饮照样起得来，有时各只有一个。 */
+    @Test
+    void giftAndRegroupFollowBusinessOperations() {
+        appliedFood();
+        var base = withIndustryDatabase(runner());
+        base.run(context -> assertThat(context)
+                .hasNotFailed()
+                .hasSingleBean(ai.neargo.shop.food.service.support.LinePortions.class)
+                .doesNotHaveBean(ai.neargo.shop.food.service.CheckGiftService.class)
+                .doesNotHaveBean(ai.neargo.shop.food.service.CheckRegroupService.class));
+        // 预点菜、加工单等开关一个都没打开
+        base.withConfiguration(AutoConfigurations.of(
+                        ai.neargo.shop.food.config.FoodBusinessOperationsConfiguration.class))
+                .run(context -> assertThat(context)
+                        .hasNotFailed()
+                        .hasSingleBean(ai.neargo.shop.food.service.CheckGiftService.class)
+                        .hasSingleBean(ai.neargo.shop.food.service.CheckRegroupService.class));
     }
 
     @Test
@@ -816,7 +835,10 @@ class FoodPrimaryDatabaseTest {
                             new ClassPathResource("db/n_industry/V4__order_exception.sql"),
                             new ClassPathResource("db/n_industry/V5__order_batch_stock.sql"),
                             new ClassPathResource("db/n_industry/V6__day_close.sql"),
-                        new ClassPathResource("db/n_industry/V7__recipe.sql"))
+                        new ClassPathResource("db/n_industry/V7__recipe.sql"),
+                        new ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
+                        new ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
+                        new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"))
                     .execute(industry);
         }
         return industry;

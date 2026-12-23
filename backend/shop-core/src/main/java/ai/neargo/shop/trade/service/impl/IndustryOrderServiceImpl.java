@@ -23,6 +23,7 @@ import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
@@ -83,6 +84,7 @@ import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.PricingSourceService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -97,7 +99,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
@@ -114,6 +115,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 
 /**
@@ -220,6 +222,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private final CloseRuleService closeRules;
     private final PlatformTransactionManager transactionManager;
     private final IndustrySourceRegistry industries;
+    private final InvManagedPort managed;
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Value("${shop.inventory.stock-authority:PLATFORM}")
@@ -250,7 +253,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             PurchaseLimitGuard purchaseLimits,
             CloseRuleService closeRules,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager transactionManager,
-            IndustrySourceRegistry industries) {
+            IndustrySourceRegistry industries,
+            InvManagedPort managed) {
         this.intents = intents;
         this.bindings = bindings;
         this.payments = payments;
@@ -276,6 +280,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         this.closeRules = closeRules;
         this.transactionManager = transactionManager;
         this.industries = industries;
+        this.managed = managed;
     }
 
     @Override
@@ -439,7 +444,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                     command.mode() == Mode.POSTPAY ? guard.minutes() * 60L : PREPAY_PLAN_HOLD_SECONDS,
                                     command.mode() == Mode.POSTPAY ? 3 : 2);
             demandReceipt(exactPlan, held, Set.of("HELD"));
-        } else {
+        } else if (!needs(intent).isEmpty()) {
             var inventory = inventory();
             List<StockPort.SkuQty> needs = needs(intent);
             var stockLines =
@@ -512,7 +517,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             demandReceipt(
                     plan, accepted, Set.of("ACCEPTED_UNPAID", "PARTIAL_UNPAID", "ISSUED_UNPAID"));
             if (accepted.lifecycleVersion() != 3) throw conflict();
-        } else {
+        } else if (!needs(intent).isEmpty()) {
             var actual = inventory().acceptUnpaid(scope);
             if (actual == null
                     || !scope.equals(actual.scope())
@@ -553,7 +558,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                     InventoryReservationPort.ReservedLine
                                                             ::fulfillmentRef))
                             .toList();
-            if (expected.isEmpty() || !expected.equals(received)) throw conflict();
+            if (!expected.equals(received)) throw conflict();
         }
         return transaction(
                 () -> {
@@ -608,14 +613,22 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Override
     public Result cancel(Command command, String key) {
         outside();
-        validate(command, key);
-        return cancelOriginal(command, key, false, Fulfillments.STORE_PICKUP);
+        validate(command, key, true);
+        return cancelOriginal(command, key, false, placedFulfillment(command, key));
+    }
+
+    /** 取消入口不带履约方式：按当初留下的请求指纹认。还没有建单记录的按自取留底，同一个键之后怎么下都会被挡 */
+    private String placedFulfillment(Command command, String key) {
+        var placed = intent(command.identity(), key);
+        return Stream.of(Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY)
+                .filter(f -> placed != null && placementHash(command, f).equals(placed.getRequestHash()))
+                .findFirst().orElse(Fulfillments.STORE_PICKUP);
     }
 
     @Override
     public Result cancelForStore(Command command, String key, String fulfillment) {
         outside();
-        validateStaff(command, key);
+        validateStaff(command, key, true);
         declaration(command, Objects.toString(fulfillment, ""));
         return cancelOriginal(command, key, true, fulfillment);
     }
@@ -780,6 +793,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
 
     private OrdCreateIntent prepare(
             Command command, String key, String hash, Snapshot snapshot, boolean tombstone, boolean stocked) {
+        var pieces = stocked && !requiresDemandPlan(snapshot) ? pieces(snapshot) : Map.<String, Integer>of();
         try {
             return numbers.transaction(
                     Map.of(DocumentType.TRADE_ORDER, 1, DocumentType.TRADE_SUBORDER, 1),
@@ -788,18 +802,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         var order = numbers.takeReserved(DocumentType.TRADE_ORDER);
                         var sub = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
                         var identity = command.identity();
-                        var quantities = new LinkedHashMap<String, Integer>();
-                        if (stocked && !requiresDemandPlan(snapshot))
-                            snapshot.prices()
-                                    .units()
-                                    .forEach(
-                                            u ->
-                                                    quantities.merge(
-                                                            u.skuNo(),
-                                                            quantity(u.quantity()),
-                                                            Math::addExact));
                         var needs =
-                                quantities.entrySet().stream()
+                                pieces.entrySet().stream()
                                         .map(
                                                 e ->
                                                         new StockPort.SkuQty(
@@ -871,6 +875,15 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             exact(existing, command.identity(), hash);
             return existing;
         }
+    }
+
+    /** 要占的整件数量：不记库存的不占，库存 0 也能卖。这里定下后不再改，后面付款、交货、放回都认它 */
+    private Map<String, Integer> pieces(Snapshot snapshot) {
+        var quantities = new LinkedHashMap<String, Integer>();
+        snapshot.prices().units()
+                .forEach(u -> quantities.merge(u.skuNo(), quantity(u.quantity()), Math::addExact));
+        quantities.keySet().retainAll(managed.managedSkus(List.copyOf(quantities.keySet())));
+        return quantities;
     }
 
     private Result persist(
@@ -1317,13 +1330,13 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var source = binding(identity, orderNo, false);
         if (source.getDemandPlanSnapshot() != null) {
             var plan = json.readValue(source.getDemandPlanSnapshot(), Plan.class);
-            var targets =
-                    plan.branches().stream()
-                            .flatMap(b -> b.leaves().stream())
-                            .map(l -> new InventoryDemandPlanPort.Target(l.leafRef(), l.quantity()))
-                            .toList();
-            demandReceipt(plan,demands(source,plan).releaseTo(plan.scope(),"CANCEL_"+source.getOrderNo(),plan.planHash(),targets),Set.of("RELEASED","EXPIRED"));
-        } else {
+            // 库存不够时服务那边没有这张单，放回会报「找不到」；撤回两种情况都认，还挡得住迟到的占用
+            var withdrawn = demands(source, plan).withdraw(
+                    plan, "INTENT_CANCEL:" + orderNo, "POSTPAY".equals(source.getOrderMode()) ? 3 : 2);
+            if (withdrawn == null
+                    || !plan.scope().equals(withdrawn.scope())
+                    || !plan.planHash().equals(withdrawn.planHash())) throw conflict();
+        } else if (!IndustryStockHolds.nothing(json, source, frozen(orderNo))) {
             var cancelled = inventory().cancelAll(inventoryScope(source));
             if (cancelled == null
                     || !inventoryScope(source).equals(cancelled.scope())
@@ -1342,6 +1355,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     update(locked);
                     return null;
                 });
+    }
+
+    private OrdCreateIntent frozen(String orderNo) {
+        return DataScopeContext.executeWithoutScope(() -> intents.selectOne(
+                Wrappers.<OrdCreateIntent>lambdaQuery().eq(OrdCreateIntent::getPayNo, orderNo)));
     }
 
     private Result result(OrdIndustryOrderSource binding) {
@@ -1485,7 +1503,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     }
 
     private List<StockPort.SkuQty> needs(OrdCreateIntent intent) {
-        return json.readValue(intent.getStockNeedsJson(), new TypeReference<>() {});
+        return IndustryStockHolds.pieces(json, intent);
     }
 
     private InventoryReservationPort inventory() {
@@ -1673,7 +1691,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             return json.readValue(original.getDemandPlanSnapshot(), Plan.class);
         Plan plan = sources.demandPlan(command, original.getOrderNo(), original.getSubOrderNo());
         if (plan == null) {
-            if (requiresDemandPlan(source)) throw unsupported();
+            if (requiresDemandPlan(source)) requireUntracked(source, Set.of());
             return null;
         }
         if (!InventoryDemandPlanFacts.hash(plan).equals(plan.planHash())) throw unsupported();
@@ -1693,22 +1711,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     || !seen.add(branch.sourceComponentRef())
                     || part.quantity().compareTo(branch.quantity()) != 0) throw unsupported();
         }
-        for (var part : source.composition()) {
-            boolean container =
-                    part.kind() == Kind.MAIN
-                            && source.composition().stream()
-                                    .anyMatch(
-                                            c ->
-                                                    c.unit()
-                                                                    .sourceLineNo()
-                                                                    .equals(
-                                                                            part.unit()
-                                                                                    .sourceLineNo())
-                                                            && c.kind()
-                                                                    .name()
-                                                                    .startsWith("BUNDLE_"));
-            if (!container && !seen.contains(part.unit().componentRef())) throw unsupported();
-        }
+        requireUntracked(source, seen);
         return transaction(
                 () -> {
                     var intent = intents.lock(original.getOrderNo());
@@ -1724,6 +1727,17 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     update(locked);
                     return plan;
                 });
+    }
+
+    /** 清单里没有的，只能是套餐外壳或不记库存的菜；记库存的少一道都不收 */
+    private void requireUntracked(Snapshot source, Set<String> planned) {
+        var left = source.composition().stream()
+                .filter(part -> !planned.contains(part.unit().componentRef()))
+                .filter(part -> part.kind() != Kind.MAIN || source.composition().stream().noneMatch(
+                        c -> c.unit().sourceLineNo().equals(part.unit().sourceLineNo())
+                                && c.kind().name().startsWith("BUNDLE_")))
+                .map(part -> part.unit().skuNo()).distinct().toList();
+        if (!left.isEmpty() && !managed.managedSkus(left).isEmpty()) throw unsupported();
     }
 
     private InventoryDemandPlanPort demands(OrdIndustryOrderSource source,Plan plan) {

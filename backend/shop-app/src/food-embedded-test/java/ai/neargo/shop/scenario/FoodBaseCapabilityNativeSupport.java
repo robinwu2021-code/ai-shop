@@ -11,15 +11,18 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.TriggerType;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
+import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintDeviceDtos.*;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.printing.center.template.PrintSceneRegistry;
+import ai.neargo.shop.realtime.core.RealtimeProperties;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -63,6 +66,7 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
 
     @MockitoSpyBean KitchenTaskService kitchen;
     @MockitoSpyBean IndustryOrderPort retail;
+    @Autowired RealtimeProperties realtime;
     private volatile boolean kitchenDown;
 
     @DynamicPropertySource
@@ -171,9 +175,18 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
         for (var device : devices) device.body().close();
     }
 
-    /** A4.2：一条规则都没设，出好菜也提醒服务员；没人领的由定时任务清掉 */
+    /** A4.2：一条规则都没设，出好菜也提醒服务员；没人领的由定时任务清掉。通用收件箱没开，走待播表 */
     @Test
     void readyDishRemindsTheWaiterWithoutAnyRuleAndUnclaimedOnesAreCleared() throws Exception {
+        realtime.setEnabled(false);
+        try {
+            remindTheWaiter();
+        } finally {
+            realtime.setEnabled(true);
+        }
+    }
+
+    private void remindTheWaiter() throws Exception {
         assertThat(host.post("/biz/x/food/notice-rule/get", Map.of(), staff, host.key())).isEmpty();
         String screen = device("ORDER_SCREEN");
         var order = order();
@@ -196,6 +209,37 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
                 String.class, id)).isEqualTo("EXPIRED");
         assertThat(claim(screen)).extracting(n -> n.path("text").asString())
                 .noneMatch(text -> text.contains(order.label()));
+        assertThat(inbox(order.label())).as("收件箱没开就不落").isEmpty();
+    }
+
+    /** 同上，通用收件箱开着：提醒只落收件箱，旧接口照样领、确认；过了时效的领不到 */
+    @Test
+    void readyDishReminderInTheInboxIsStillClaimedThroughTheOldEndpoint() throws Exception {
+        String screen = device("ORDER_SCREEN");
+        var order = order();
+        inKitchen(order);
+        ready(makeTask(order, 0));
+        var notice = eventually("默认提醒", () -> claim(screen).stream()
+                .filter(n -> n.path("text").asString().contains(order.label())).findFirst().orElse(null));
+        assertThat(host.post("/biz/x/food/notice/acknowledge", Map.of("deliveryNo",
+                notice.path("deliveryNo").asString(), "leaseToken", notice.path("leaseToken").asString(),
+                "result", "PLAYED"), staff, host.key()).path("status").asString()).isEqualTo("DONE");
+        assertThat(inbox(order.label())).containsExactly("ACKED");
+
+        ready(makeTask(order, 1));
+        eventually("第二条提醒", () -> inbox(order.label()).contains("PENDING") ? true : null);
+        sql.update("UPDATE rt_inbox SET expires_at=occurred_at WHERE status='PENDING' AND payload LIKE ?",
+                "%" + order.label() + "%");
+        assertThat(claim(screen)).extracting(n -> n.path("text").asString())
+                .noneMatch(text -> text.contains(order.label()));
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_notice_delivery") + " WHERE text LIKE ?",
+                Long.class, "%" + order.label() + "%")).as("不再写待播表").isZero();
+    }
+
+    /** 收件箱里写着这张桌的提醒，各是什么状态 */
+    private List<String> inbox(String label) {
+        return sql.queryForList("SELECT status FROM rt_inbox WHERE biz_code='FOOD_REMINDER' AND payload LIKE ?"
+                + " ORDER BY id", String.class, "%" + label + "%");
     }
 
     /** A5.1：受理超过一小时没进厨房，定时任务记成异常并提醒；店员补送后做得成，异常收掉 */
@@ -380,9 +424,11 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
                 "reason", reason), staff, host.key());
     }
 
+    /** 这个异常的提醒；收件箱里的通知号按来源取哈希 */
     String noticeText(String exceptionNo) {
-        return sql.queryForList("SELECT text FROM " + ind("fnb_notice_delivery") + " WHERE source_event_no=?",
-                String.class, "FOOD_ORDER_EXCEPTION:" + exceptionNo).stream().findFirst().orElse(null);
+        return sql.queryForList("SELECT payload FROM rt_inbox WHERE notice_id LIKE ?", String.class, "FN:"
+                + FoodCommandFingerprint.hash("FOOD_ORDER_EXCEPTION:" + exceptionNo).substring(0, 32) + ":%")
+                .stream().findFirst().map(payload -> json.readTree(payload).path("text").asString()).orElse(null);
     }
 
     void run(String job) {

@@ -37,6 +37,7 @@ import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Route;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 import java.util.List;
 import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -135,7 +136,7 @@ class OfflineNonCashRefundTest {
         when(items.selectList(any())).thenReturn(List.of(item(7L, 300)));
         when(ledger.addItemRefund(anyLong(), anyInt(), anyLong())).thenReturn(1);
         var industry = new IndustryOrderRefundPortImpl(service, orders, items, mock(TradeMappers.IndustryOrderSourceMapper.class),
-                absent(), mock(StockPort.class), new JsonMapper());
+                absent(), mock(StockPort.class), mock(IndustryStockHolds.class), new JsonMapper());
         var command = new Command("E1", "S1", "U1", "SO1", List.of(new Line(7L, 1)), null, "退菜", "KEY-0001");
 
         for (var view : List.of(industry.preview(command), industry.refund(command))) {

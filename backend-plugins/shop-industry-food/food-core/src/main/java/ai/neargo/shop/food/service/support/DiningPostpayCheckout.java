@@ -13,6 +13,7 @@ import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.PortionReturn;
 import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.dto.TableBillVO;
@@ -73,6 +74,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 订单改造 V2：餐饮后付一桌结帐。
@@ -106,12 +108,21 @@ public class DiningPostpayCheckout {
      * 冻结快照：建门店订单要的全部内容，轮询据此补建。{@code foodLineNos} 与 {@code lines} 一一对应，记每行是哪道菜
      * （结帐后退这道菜要找得到订单上的行）；不是菜的行为空串，早先的快照没有这一栏。
      * {@code feeMinor} 是 {@code lines} 里服务费等费用的合计，不算菜钱；没有费用时不带，早先的快照也没有。
+     * {@code portionNos} 也与 {@code lines} 一一对应，记每行是哪一份，没分过份的为空串；{@code gifts} 是赠掉、没收钱的份
+     * （TDD-餐饮赠菜合并与按份拆 §3.3）。都没有时不带。
      */
     record Postpay(int schema, String kind, String checkNo, String actor, String currency, long dueMinor,
             List<String> seenBatchNos, List<Part> parts, List<IndustryStoreOrderPort.Line> lines,
             long discountMinor, @JsonInclude(JsonInclude.Include.NON_NULL) List<String> foodLineNos,
             @JsonInclude(JsonInclude.Include.NON_NULL) Promotion promotion,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Long feeMinor) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long feeMinor,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<String> portionNos,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Gift> gifts) {
+        /** 整桌都赠掉了：没有钱要收，不建门店订单 */
+        boolean free() {
+            return lines.isEmpty();
+        }
+
         /** 优惠前的合计：菜钱加费用 */
         long listedMinor() {
             return lines.stream().mapToLong(IndustryStoreOrderPort.Line::amountMinor).reduce(0, Math::addExact);
@@ -124,14 +135,18 @@ public class DiningPostpayCheckout {
             all.add(new Discount(Discount.MANUAL, null, reason, off));
             return new Postpay(schema, kind, checkNo, actor, currency, dueMinor - off, seenBatchNos, parts, lines,
                     Math.addExact(discountMinor, off), foodLineNos,
-                    new Promotion(promotion.chosen(), promotion.activityNos(), List.copyOf(all)), feeMinor);
+                    new Promotion(promotion.chosen(), promotion.activityNos(), List.copyOf(all)), feeMinor, portionNos,
+                    gifts);
         }
 
         Postpay promoted(long due, Promotion chosen) {
             return new Postpay(schema, kind, checkNo, actor, currency, due, seenBatchNos, parts, lines, discountMinor,
-                    foodLineNos, chosen, feeMinor);
+                    foodLineNos, chosen, feeMinor, portionNos, gifts);
         }
     }
+
+    /** 赠掉的一份：{@code amountMinor} 是免掉的钱，已扣退掉的 */
+    public record Gift(String batchNo, String foodLineNo, String portionNo, int quantity, long amountMinor) { }
 
     /**
      * 冻结的会员、活动与券（TDD-行业结账用活动和券 §2.3）。自动带出的活动在这里已定成点名的几个：之后补建门店订单用的是
@@ -182,8 +197,28 @@ public class DiningPostpayCheckout {
         return frozen.checkNo() != null ? QUOTE_PREFIX + frozen.checkNo() : BATCH_PREFIX + batchOf(frozen);
     }
 
-    /** 门店订单的一行，和它是哪道菜 */
-    private record Dish(String foodLineNo, IndustryStoreOrderPort.Line line) { }
+    /** 门店订单的一行，和它是哪道菜、哪一份；没分过份的 {@code portionNo} 是空串 */
+    private record Dish(String foodLineNo, String portionNo, IndustryStoreOrderPort.Line line) {
+        Dish(String foodLineNo, IndustryStoreOrderPort.Line line) {
+            this(foodLineNo, "", line);
+        }
+    }
+
+    /** 一批里的一道菜或一份。{@code mine} 归这桌；赠掉的不收钱 */
+    private record Piece(Dish dish, boolean mine, boolean gifted) {
+        long amountMinor() {
+            return dish.line().amountMinor();
+        }
+
+        boolean charged() {
+            return mine && !gifted;
+        }
+
+        Gift gift() {
+            return new Gift(dish.line().sourceBatchNo(), dish.foodLineNo(), dish.portionNo(), dish.line().quantity(),
+                    dish.line().amountMinor());
+        }
+    }
 
     /** 一个后付批次：核心根、核心子单、冻结时的应收 */
     public record Part(String batchNo, String rootNo, String subOrderNo, long dueMinor, long sourceVersion) { }
@@ -210,6 +245,18 @@ public class DiningPostpayCheckout {
     private PickupReceipts pickups;
 
     private ManualDiscounts manuals;
+    private LinePortions portions;
+
+    /** 装上后，分过份的菜按份算：各归各的桌，赠掉的不收。 */
+    public DiningPostpayCheckout withPortions(LinePortions portions) {
+        this.portions = portions;
+        return this;
+    }
+
+    private LinePortions.Loaded portionsOf(String entity, Collection<FnbOrderBatch> rows) {
+        return portions == null ? LinePortions.Loaded.NONE
+                : portions.load(entity, rows.stream().map(FnbOrderBatch::getBatchNo).toList());
+    }
 
     /** 装上后，结帐时可以人工打折。 */
     public DiningPostpayCheckout withManualDiscounts(ManualDiscounts manuals) {
@@ -322,7 +369,12 @@ public class DiningPostpayCheckout {
         long fee = Objects.requireNonNullElse(priced.feeMinor(), 0L);
         var discounts = priced.promotion() == null ? null : priced.promotion().discounts();
         return new DiningCheckoutQuoteVO(priced.checkNo(), batchOf(priced), priced.currency(), listed - fee, fee,
-                listed - priced.dueMinor(), priced.dueMinor(), discounts == null ? List.of() : discounts);
+                listed - priced.dueMinor(), priced.dueMinor(), discounts == null ? List.of() : discounts,
+                giftMinor(priced.gifts()));
+    }
+
+    private static Long giftMinor(List<Gift> gifts) {
+        return gifts == null ? null : gifts.stream().mapToLong(Gift::amountMinor).sum();
     }
 
     /** 这桌现在该收多少：各批应收，再减店员选的优惠。试算与结帐都只走这里。 */
@@ -412,11 +464,13 @@ public class DiningPostpayCheckout {
     /** 这批外带现在该收多少：批次应收，再减店员选的优惠。试算与结帐都只走这里；能不能结由调用方先核（{@link #settleable}）。 */
     private Postpay pricedBatch(FnbOrderBatch batch, String actor, DiningCheckoutBenefit chosen) {
         String entity = batch.getEntityNo(), store = batch.getStoreNo();
-        var sum = receivables(entity, store, actor, List.of(new Root(batch, sql(() -> binding(batch)), null)), true);
+        var sum = receivables(entity, store, actor, List.of(new Root(batch, sql(() -> binding(batch)), null, null,
+                List.of())), true);
         if (sum.parts().isEmpty() || sum.dishes().isEmpty() || sum.dueMinor() == 0) throw conflict();
         return promoted(entity, store, new Postpay(2, "POSTPAY", null, actor, sum.currency(), sum.dueMinor(),
                 List.of(batch.getBatchNo()), sum.parts(), sum.dishes().stream().map(Dish::line).toList(),
-                sum.discountMinor(), sum.dishes().stream().map(Dish::foodLineNo).toList(), null, sum.fee()), chosen);
+                sum.discountMinor(), sum.dishes().stream().map(Dish::foodLineNo).toList(), null, sum.fee(), null, null),
+                chosen);
     }
 
     /** 这批外带现在能不能结帐、能不能作废；能就回状态摘要，锁住批次后再比一次。只读餐饮自己的表。 */
@@ -679,13 +733,17 @@ public class DiningPostpayCheckout {
         try {
             current = complete(source, false);
         } catch (BizException refused) {
-            // 选的活动或券已经用不上：结帐单已取消、桌台已退回，收尾完了；其余失败留给下一轮
+            // 被明确拒绝：结帐单已取消、桌台已退回，收尾完了；其余失败留给下一轮
             var latest = sql(() -> settlements.selectById(source.getId()));
             if (!"CANCELLED".equals(latest.getStatus())) throw refused;
             return view(latest, postpay(latest));
         }
         if (!"COLLECTING".equals(current.status()) && !"SETTLED".equals(current.status())) return current;
         var frozen = postpay(source);
+        if (frozen.free()) {
+            close(source, frozen);
+            return current;
+        }
         var order = storeOrders().get(source.getEntityNo(), source.getStoreNo(), current.storeOrderNo());
         boolean paid = "PAID".equals(order.status()) && order.paidMinor() >= order.totalMinor();
         boolean cancelled = "CANCELLED".equals(order.status());
@@ -780,15 +838,15 @@ public class DiningPostpayCheckout {
             throw conflict();
         long owed = 0;
         String currency = null;
-        for (var root : bound(live, source.owned(), loaded.dishes(), loaded.bindings())) {
+        for (var root : bound(live, source.owned(), loaded.dishes(), loaded.bindings(), checkNo, loaded.portions())) {
             long amount;
             String unit;
             if (root.binding() == null) {
                 if (loaded.unbilled() == null) throw conflict();
                 var own = loaded.unbilled().read(root.batch());
                 if (root.whole() && own.returnsPending()) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
-                amount = own.lines().stream().filter(l -> root.owns(l.foodLineNo()))
-                        .mapToLong(UnbilledBatchReceivable.Line::effectiveMinor).reduce(0, Math::addExact);
+                amount = pieces(root, dishes(root.batch(), own)).stream().filter(Piece::charged)
+                        .mapToLong(Piece::amountMinor).reduce(0, Math::addExact);
                 unit = own.currency();
             } else {
                 var actual = roots().getForStore(new Scope("MAIN", entity, store), actor,
@@ -828,7 +886,8 @@ public class DiningPostpayCheckout {
      * @param bindings 这些批次与零售订单的对应，不论状态
      */
     private record Bills(Map<String, Source> sources, Set<String> settled, List<FnbOrderLine> dishes,
-            List<FnbCoreOrderBinding> bindings, UnbilledBatchReceivable.Loaded unbilled) { }
+            List<FnbCoreOrderBinding> bindings, UnbilledBatchReceivable.Loaded unbilled,
+            LinePortions.Loaded portions) { }
 
     private Bills bills(String entity, String store, Collection<String> checkNos) {
         var sources = sources(entity, store, checkNos);
@@ -838,7 +897,8 @@ public class DiningPostpayCheckout {
         var known = bound.stream().map(FnbCoreOrderBinding::getBatchNo).collect(Collectors.toSet());
         return new Bills(sources, settled(entity, checkNos), live.isEmpty() ? List.of() : dishes(entity, live), bound,
                 unbilled == null ? null
-                        : unbilled.load(live.stream().filter(b -> !known.contains(b.getBatchNo())).toList()));
+                        : unbilled.load(live.stream().filter(b -> !known.contains(b.getBatchNo())).toList()),
+                portionsOf(entity, live));
     }
 
     /**
@@ -846,12 +906,13 @@ public class DiningPostpayCheckout {
      * @param returnsPending 归这张帐单的菜有退菜还没定案
      */
     private record Source(List<FnbOrderBatch> batches, List<FnbReturn> returns, Map<String, Set<String>> owned,
-            boolean returnsPending) {
+            boolean returnsPending, List<LinePortions.Portion> portions) {
         String facts() {
             var all = new ArrayList<String>();
             batches.forEach(b -> all.add("B:" + b.getBatchNo() + ":" + b.getStatus()));
             owned.forEach((batch, dishes) -> dishes.forEach(line -> all.add("L:" + batch + ":" + line)));
             returns.forEach(r -> all.add("R:" + r.getReturnNo() + ":" + r.getStatus()));
+            portions.forEach(p -> all.add("P:" + p.portionNo() + ":" + p.checkNo() + ":" + p.giftNo()));
             return PricingSnapshotHash.of(all.stream().sorted().toList());
         }
     }
@@ -882,6 +943,7 @@ public class DiningPostpayCheckout {
                         .eq(FnbReturnItem::getEntityNo, entity)
                         .in(FnbReturnItem::getReturnNo, open.stream().map(FnbReturn::getReturnNo).toList())).stream()
                         .collect(Collectors.groupingBy(FnbReturnItem::getReturnNo));
+        var split = portionsOf(entity, found);
         var result = new HashMap<String, Source>();
         for (String checkNo : checkNos) {
             var mine = owned.getOrDefault(checkNo, Map.of());
@@ -889,7 +951,9 @@ public class DiningPostpayCheckout {
                     found.stream().filter(b -> mine.containsKey(b.getBatchNo())).toList(),
                     heads.stream().filter(r -> mine.containsKey(r.getBatchNo())).toList(), mine,
                     open.stream().filter(r -> mine.containsKey(r.getBatchNo()))
-                            .anyMatch(r -> touches(r, mine, asked.getOrDefault(r.getReturnNo(), List.of())))));
+                            .anyMatch(r -> touches(r, mine, asked.getOrDefault(r.getReturnNo(), List.of()), checkNo,
+                                    split)),
+                    split.all().stream().filter(p -> mine.containsKey(p.batchNo())).toList()));
         }
         return result;
     }
@@ -904,16 +968,23 @@ public class DiningPostpayCheckout {
         return result;
     }
 
-    private boolean touches(FnbReturn row, Map<String, Set<String>> owned) {
+    private boolean touches(FnbReturn row, Map<String, Set<String>> owned, String checkNo,
+            LinePortions.Loaded split) {
         return touches(row, owned, returnItems.selectList(Wrappers.<FnbReturnItem>lambdaQuery()
                 .eq(FnbReturnItem::getEntityNo, row.getEntityNo())
-                .eq(FnbReturnItem::getReturnNo, row.getReturnNo())));
+                .eq(FnbReturnItem::getReturnNo, row.getReturnNo())), checkNo, split);
     }
 
-    /** 这张退菜单退的是不是归这张帐单的菜；没有明细的说不清，算是。 */
-    private static boolean touches(FnbReturn row, Map<String, Set<String>> owned, List<FnbReturnItem> items) {
+    /** 这张退菜单退的是不是归这张帐单的菜；分过份的看退的是不是这桌的份；没有明细的说不清，算是。 */
+    private boolean touches(FnbReturn row, Map<String, Set<String>> owned, List<FnbReturnItem> items, String checkNo,
+            LinePortions.Loaded split) {
+        if (items.isEmpty()) return true;
         var mine = owned.getOrDefault(row.getBatchNo(), Set.of());
-        return items.isEmpty() || items.stream().anyMatch(i -> mine.contains(i.getFoodLineNo()));
+        var rows = split.batch(row.getBatchNo());
+        if (rows.isEmpty()) return items.stream().anyMatch(i -> mine.contains(i.getFoodLineNo()));
+        var asked = portions.returned(row).stream().map(PortionReturn::portionNo).toList();
+        return items.stream().anyMatch(i -> split.dish(i.getFoodLineNo()).isEmpty() && mine.contains(i.getFoodLineNo()))
+                || rows.stream().anyMatch(p -> asked.contains(p.portionNo()) && p.checkNo().equals(checkNo));
     }
 
     /** 这几张帐单里有没取消的结帐单（进行中的、已经付清的）的。 */
@@ -958,29 +1029,39 @@ public class DiningPostpayCheckout {
             // 预点单已经是结帐中，不会再有新的退菜申请进来，这里查一次就够
             if (returns != null && !roots.isEmpty()) {
                 var owned = owned(entity, store, checkNo);
+                var split = portionsOf(entity, roots.stream().map(Root::batch).toList());
                 if (returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
                         .eq(FnbReturn::getTenantNo, "MAIN")
                         .eq(FnbReturn::getEntityNo, entity)
                         .in(FnbReturn::getBatchNo, batchNos(roots))
-                        .in(FnbReturn::getStatus, FnbReturn.UNSETTLED)).stream().anyMatch(r -> touches(r, owned)))
+                        .in(FnbReturn::getStatus, FnbReturn.UNSETTLED)).stream().anyMatch(r -> touches(r, owned, checkNo,
+                        split)))
                     throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
             }
             return roots;
         });
         var sum = receivables(entity, store, actor, accepted, true);
+        var gifts = sum.gifts().isEmpty() ? null : sum.gifts();
+        // 整桌全赠（或剩下的收不到一元）：没有门店订单可建，结帐单直接付清
+        if (gifts != null && sum.dueMinor() == 0)
+            return new Postpay(2, "POSTPAY", checkNo, actor, sum.currency(), 0, batchNos(accepted), List.of(),
+                    List.of(), 0, List.of(), null, null, null, gifts);
         if (sum.parts().isEmpty() || sum.dishes().isEmpty()) throw conflict();
+        var split = sum.dishes().stream().map(Dish::portionNo).toList();
         return new Postpay(2, "POSTPAY", checkNo, actor, sum.currency(), sum.dueMinor(), batchNos(accepted),
                 sum.parts(), sum.dishes().stream().map(Dish::line).toList(), sum.discountMinor(),
-                sum.dishes().stream().map(Dish::foodLineNo).toList(), null, sum.fee());
+                sum.dishes().stream().map(Dish::foodLineNo).toList(), null, sum.fee(),
+                split.stream().allMatch(String::isEmpty) ? null : split, gifts);
     }
 
     /**
      * 几批的应收合计与逐行金额。
      *
      * @param feeMinor 已列成行的批次级费用（在 {@code dishes} 里，菜品行号为空）
+     * @param gifts    归这桌、赠掉不收的份
      */
     private record Receivables(String currency, long dueMinor, long discountMinor, long feeMinor, List<Part> parts,
-            List<Dish> dishes) {
+            List<Dish> dishes, List<Gift> gifts) {
         /** 存进快照的费用；没有就不带，没费用的快照与从前一样 */
         Long fee() {
             return feeMinor == 0 ? null : feeMinor;
@@ -1000,11 +1081,13 @@ public class DiningPostpayCheckout {
         long due = 0, discount = 0, fee = 0;
         var parts = new ArrayList<Part>();
         var out = new ArrayList<Dish>();
+        var gifts = new ArrayList<Gift>();
         for (var root : accepted) {
             if (root.binding() == null) {
                 var own = unbilledLines(root, settling);
                 if (currency != null && !currency.equals(own.currency())) throw conflict();
                 currency = own.currency();
+                gifts.addAll(own.gifts());
                 long receivable = own.lines().stream().mapToLong(d -> d.line().amountMinor()).sum();
                 if (receivable == 0) continue;
                 parts.add(new Part(root.batch().getBatchNo(), null, null, receivable,
@@ -1023,6 +1106,9 @@ public class DiningPostpayCheckout {
             if ("PAID".equals(actual.status()) || "CANCELLED".equals(actual.status())) continue;
             currency = actual.currency();
             var share = share(root, actual);
+            gifts.addAll(share.gifts());
+            // 归这桌的都赠掉了：没有要收的
+            if (!share.gifts().isEmpty() && share.dueMinor() == 0 && share.dishes().isEmpty()) continue;
             parts.add(new Part(root.batch().getBatchNo(), actual.orderNo(), actual.subOrderNo(), share.dueMinor(),
                     actual.sourceVersion()));
             due = Math.addExact(due, share.dueMinor());
@@ -1036,7 +1122,7 @@ public class DiningPostpayCheckout {
         }
         // 台币收不了角分：零头当整单优惠减掉；各批的应收（parts）不动
         long payable = collectable(due, currency);
-        return new Receivables(currency, payable, Math.addExact(discount, due - payable), fee, parts, out);
+        return new Receivables(currency, payable, Math.addExact(discount, due - payable), fee, parts, out, gifts);
     }
 
     /**
@@ -1053,7 +1139,8 @@ public class DiningPostpayCheckout {
         long pending = sql(() -> pendingBatches(entity, checkNo));
         var sum = receivables(entity, store, "SYSTEM", accepted, false);
         // 单独付清、取消的批次不在结帐里，这里也不列
-        var counted = sum.parts().stream().map(Part::batchNo).toList();
+        var counted = Stream.concat(sum.parts().stream().map(Part::batchNo), sum.gifts().stream().map(Gift::batchNo))
+                .distinct().toList();
         var shown = accepted.stream().map(Root::batch).filter(b -> counted.contains(b.getBatchNo())).toList();
         var mine = accepted.stream().collect(Collectors.toMap(root -> root.batch().getBatchNo(), root -> root));
         var rows = shown.isEmpty() ? List.<FnbOrderLine>of() : sql(() -> lines.selectList(
@@ -1075,11 +1162,14 @@ public class DiningPostpayCheckout {
             out.add(new TableBillVO.BatchVO(batch.getBatchNo(),
                     batch.getCreatedAt() == null ? null : batch.getCreatedAt().toInstant(ZoneOffset.UTC),
                     rows.stream().filter(l -> batch.getBatchNo().equals(l.getBatchNo()))
-                            .map(l -> new TableBillVO.LineVO(l.getFoodLineNo(),
-                                    l.getGoodsNo() == null ? null : names.get(l.getGoodsNo()),
-                                    OrderLineDisplay.read(json, l.getDisplaySnapshot()).options(), l.getQty(),
-                                    returned.getOrDefault(l.getFoodLineNo(), BigDecimal.ZERO),
-                                    amounts.getOrDefault(l.getFoodLineNo(), 0L)))
+                            .map(l -> {
+                                var own = mine.get(batch.getBatchNo()).counts(l,
+                                        returned.getOrDefault(l.getFoodLineNo(), BigDecimal.ZERO));
+                                return new TableBillVO.LineVO(l.getFoodLineNo(),
+                                        l.getGoodsNo() == null ? null : names.get(l.getGoodsNo()),
+                                        OrderLineDisplay.read(json, l.getDisplaySnapshot()).options(), own.qty(),
+                                        own.returned(), amounts.getOrDefault(l.getFoodLineNo(), 0L), own.gifted());
+                            })
                             .toList()));
         }
         long listed = Math.addExact(sum.dueMinor(), sum.discountMinor());
@@ -1087,7 +1177,7 @@ public class DiningPostpayCheckout {
         var settlement = CheckSettlementState.SETTLING.equals(check.getStatus())
                 ? sql(() -> collecting(entity, store, checkNo)) : null;
         long payable = sum.dueMinor(), paid = 0, fee = sum.feeMinor();
-        if (settlement != null) {
+        if (settlement != null && settlement.getCoreCashierRef() != null) {
             var order = storeOrders().get(entity, store, settlement.getCoreCashierRef());
             var frozen = postpay(settlement);
             payable = order.totalMinor();
@@ -1121,7 +1211,7 @@ public class DiningPostpayCheckout {
     }
 
     /** 一批里归这桌的部分：应收 = 各行金额 + 批次级差额（费用为正，优惠为负）。 */
-    private record Share(long dueMinor, long diffMinor, List<Dish> dishes) { }
+    private record Share(long dueMinor, long diffMinor, List<Dish> dishes, List<Gift> gifts) { }
 
     /**
      * 整批都归这桌就用这批的应收；只有一部分时取这几道菜的金额，批次级差额按退后金额分摊。分摊只看这一批自己的行，
@@ -1132,37 +1222,65 @@ public class DiningPostpayCheckout {
         var all = lines(root.batch(), actual);
         if (root.whole()) {
             long listed = all.stream().mapToLong(d -> d.line().amountMinor()).reduce(0, Math::addExact);
-            return new Share(receivable, Math.subtractExact(receivable, listed), all);
+            return new Share(receivable, Math.subtractExact(receivable, listed), all, List.of());
         }
         // 对不上菜的行没有归属，和批次级差额一起分摊
-        var dishes = all.stream().filter(d -> !d.foodLineNo().isEmpty())
-                .sorted(Comparator.comparing(Dish::foodLineNo)).toList();
-        long listed = dishes.stream().mapToLong(d -> d.line().amountMinor()).reduce(0, Math::addExact);
+        var dishes = pieces(root, all.stream().filter(d -> !d.foodLineNo().isEmpty())
+                .sorted(Comparator.comparing(Dish::foodLineNo)).toList());
+        var gifts = dishes.stream().filter(p -> p.mine() && p.gifted()).map(Piece::gift).toList();
+        long listed = dishes.stream().mapToLong(Piece::amountMinor).reduce(0, Math::addExact);
         long diff = Math.subtractExact(receivable, listed);
         // 菜都退光了还有批次级费用：没有金额可分摊，归这批第一道菜所在的桌
         if (diff != 0 && listed == 0) {
-            long whole = root.owns(first(root.batch())) ? diff : 0;
-            return new Share(whole, whole, List.of());
+            long whole = root.owns(first(root.batch())) && gifts.isEmpty() ? diff : 0;
+            return new Share(whole, whole, List.of(), gifts);
         }
-        long seen = 0, given = 0, mine = 0, own = 0, step = cashStep.applyAsLong(actual.currency());
+        long seen = 0, given = 0, mine = 0, own = 0, free = 0, step = cashStep.applyAsLong(actual.currency());
         for (var dish : dishes) {
-            seen = Math.addExact(seen, dish.line().amountMinor());
+            seen = Math.addExact(seen, dish.amountMinor());
             // 先乘后除，累计取整：每行分到累计数的差，最后一行正好分完
             long upTo = diff == 0 ? 0 : BigDecimal.valueOf(diff).multiply(BigDecimal.valueOf(seen))
                     .divide(BigDecimal.valueOf(listed), 0, RoundingMode.DOWN).longValueExact();
             // 分到各桌的也要收得到；最后一道菜拿剩下的，零头不会丢
             if (seen != listed) upTo -= upTo % step;
-            if (root.owns(dish.foodLineNo())) {
+            if (dish.charged()) {
                 mine = Math.addExact(mine, upTo - given);
-                own = Math.addExact(own, dish.line().amountMinor());
-            }
+                own = Math.addExact(own, dish.amountMinor());
+            } else if (dish.gifted()) free = Math.addExact(free, dish.amountMinor() + upTo - given);
             given = upTo;
         }
-        // 另一桌已经付清：剩下多少收多少。这之后本桌又退过菜，按比例重新分会差几分钱
-        var collected = collectedElsewhere(root);
-        if (collected != null) mine = Math.max(0, receivable - collected) - own;
+        // 另一桌已经付清：扣掉它付的、各桌赠掉的，剩下多少收多少。这之后本桌又退过菜，按比例重新分会差几分钱。
+        // 分过份的，本桌的份都赠了、退了又没有批次级费用时不收：剩的只会是取整差
+        long goods = all.stream().mapToLong(d -> d.line().amountMinor()).reduce(0, Math::addExact);
+        boolean nothingLeft = own == 0 && !root.portions().isEmpty() && (!gifts.isEmpty() || receivable == goods);
+        var collected = nothingLeft ? null : collectedElsewhere(root);
+        if (collected != null) mine = Math.max(0, receivable - collected - free) - own;
         return new Share(Math.addExact(own, mine), mine,
-                all.stream().filter(d -> root.owns(d.foodLineNo())).toList());
+                dishes.stream().filter(Piece::charged).map(Piece::dish).toList(), gifts);
+    }
+
+    /**
+     * 把一批的各道菜展开成份：没分过份的整道一件；分过的按份，全退掉的份不列。有零售订单的批次，付款后退掉的份还在原单的
+     * 应收里（钱从结帐的门店订单退），要照样列着占住它那部分，不然会被当成批次级费用摊给别桌。
+     */
+    private static List<Piece> pieces(Root root, List<Dish> dishes) {
+        var result = new ArrayList<Piece>();
+        for (var dish : dishes) {
+            var split = root.portions().stream().filter(p -> p.foodLineNo().equals(dish.foodLineNo())).toList();
+            if (split.isEmpty()) result.add(new Piece(dish, root.owns(dish.foodLineNo()), false));
+            for (var part : split) {
+                boolean ordered = root.binding() != null;
+                var qty = ordered ? part.ordered() : part.kept();
+                if (qty.signum() <= 0) continue;
+                var line = dish.line();
+                result.add(new Piece(new Dish(dish.foodLineNo(), part.portionNo(), new IndustryStoreOrderPort.Line(
+                        line.sourceBatchNo(), line.skuNo(), line.name(),
+                        qty.setScale(0, RoundingMode.CEILING).intValueExact(),
+                        ordered ? part.orderedMinor() : part.keptMinor())),
+                        part.checkNo().equals(root.checkNo()), part.gifted()));
+            }
+        }
+        return result;
     }
 
     /** 这批别桌的菜都已付清时，它们一共收了多少；还有没付的回空。 */
@@ -1170,7 +1288,7 @@ public class DiningPostpayCheckout {
         var batch = root.batch();
         return sql(() -> {
             var others = lines.owners(batch.getEntityNo(), batch.getBatchNo()).stream()
-                    .filter(o -> !root.owns(o.foodLineNo())).map(o -> o.checkNo()).collect(Collectors.toSet());
+                    .map(o -> o.checkNo()).filter(no -> !no.equals(root.checkNo())).collect(Collectors.toSet());
             long sum = 0;
             for (var check : others) {
                 var scopes = items.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()
@@ -1257,6 +1375,12 @@ public class DiningPostpayCheckout {
      */
     private Postpay promoted(String entity, String store, Postpay frozen, DiningCheckoutBenefit chosen) {
         if (chosen == null) return frozen;
+        if (frozen.free()) {
+            // 整桌全赠，没有应收可减
+            if (chosen.manual() != null || chosen.couponNo() != null || chosen.activityNos() != null
+                    && !chosen.activityNos().isEmpty()) throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
+            return frozen;
+        }
         var manual = chosen.manual();
         if (manual == null) return benefited(entity, store, frozen, chosen);
         if (manuals == null) throw unsupported();
@@ -1286,8 +1410,9 @@ public class DiningPostpayCheckout {
     }
 
     /**
-     * 活动用不上时，在错误里带上是哪几个（{@code unavailableActivityNos}），店员去掉它们就能接着结。零售只回「有活动用不上」，
-     * 所以选了几个时逐个试算；单个都能用、只是不能一起用，或这时试算不了，就不带，照原来的错误回。
+     * 活动用不上时，在错误里带上是哪几个（{@code unavailableActivityNos}），店员去掉它们就能接着结。零售给的原因与差多少
+     * （{@code reason}、{@code unusable} 等）原样留着；它也列「不能一起用」的，那种不必都去掉，所以选了几个时仍逐个试算。
+     * 单个都能用、只是不能一起用，或这时试算不了，就不带，照原来的错误回。
      */
     private BizException named(BizException refused, String entity, String store, Postpay frozen, String memberNo,
             List<String> activityNos) {
@@ -1304,8 +1429,11 @@ public class DiningPostpayCheckout {
                 gone.add(no);
             }
         }
-        return gone.isEmpty() ? refused
-                : new BizDetailedException(refused.errorCode(), Map.of("unavailableActivityNos", List.copyOf(gone)));
+        if (gone.isEmpty()) return refused;
+        var details = new LinkedHashMap<String, Object>();
+        if (refused instanceof BizDetailedException detailed) details.putAll(detailed.details());
+        details.put("unavailableActivityNos", List.copyOf(gone));
+        return new BizDetailedException(refused.errorCode(), details);
     }
 
     private static IndustryStoreOrderPort.CreateCommand command(String entity, String store, String number,
@@ -1315,9 +1443,15 @@ public class DiningPostpayCheckout {
                 number, number, frozen.currency(), frozen.lines(), frozen.discountMinor(), memberNo, null, benefit);
     }
 
+    /** 门店订单明确没有建成：选的优惠用不上，或者这种单零售不收（{@code BAD_REQUEST}）。其余当结果不明，留给轮询。 */
+    private static boolean refusedOutright(BizException refused) {
+        return refused.errorCode() == ErrorCode.BAD_REQUEST
+                || IndustryStoreOrderPort.REFUSALS.contains(refused.errorCode());
+    }
+
     /**
-     * 选的活动或券被明确拒绝（名额刚被抢完、券被别的单占了、优惠变了）：门店订单没有建成，冻结的结帐单取消。留着它这桌既收不了款
-     * 也加不了菜，轮询再送也还是同样被拒。回这一次有没有取消。
+     * 建门店订单被明确拒绝：冻结的结帐单取消。留着它这桌（这张外带）既收不了款也加不了菜，轮询再送也还是同样被拒。
+     * 回这一次有没有取消。
      */
     private boolean cancelRefused(FnbSettlement source) {
         return transaction(() -> {
@@ -1337,6 +1471,7 @@ public class DiningPostpayCheckout {
     private DiningSettlementVO complete(FnbSettlement source, boolean settling) {
         var frozen = postpay(source);
         if (!"FROZEN".equals(source.getStatus())) return view(source, frozen);
+        if (frozen.free()) return given(source, frozen);
         var promotion = frozen.promotion();
         IndustryStoreOrderPort.View created;
         try {
@@ -1344,8 +1479,7 @@ public class DiningPostpayCheckout {
                     source.getSettlementNo(), frozen, promotion == null ? null : promotion.chosen().memberNo(),
                     promotion == null ? null : promotion.benefit(frozen.dueMinor())));
         } catch (BizException refused) {
-            if (promotion != null && IndustryStoreOrderPort.REFUSALS.contains(refused.errorCode())
-                    && cancelRefused(source) && !settling && frozen.checkNo() != null)
+            if (refusedOutright(refused) && cancelRefused(source) && !settling && frozen.checkNo() != null)
                 sql(() -> checks.reopen(source.getEntityNo(), source.getStoreNo(), frozen.checkNo(),
                         Objects.requireNonNullElse(frozen.actor(), "SYSTEM")));
             throw promotion == null ? refused : named(refused, source.getEntityNo(), source.getStoreNo(), frozen,
@@ -1387,6 +1521,20 @@ public class DiningPostpayCheckout {
             return locked;
         });
         return view(saved, frozen);
+    }
+
+    /** 整桌全赠：没有钱要收，结帐单直接付清，随后照付清的关帐单、走清台。中断了由轮询从这里接着做 */
+    private DiningSettlementVO given(FnbSettlement source, Postpay frozen) {
+        var done = transaction(() -> {
+            var locked = lock(source);
+            if (!"FROZEN".equals(locked.getStatus())) return locked;
+            locked.setStatus("SETTLED");
+            update(locked);
+            settlementChanged(locked, frozen, "SETTLED");
+            return locked;
+        });
+        if ("SETTLED".equals(done.getStatus())) close(done, frozen);
+        return view(done, frozen);
     }
 
     /**
@@ -1439,10 +1587,36 @@ public class DiningPostpayCheckout {
                 new PublishOptions(checkNo == null ? "FOOD:BATCH:" + batchNo : "FOOD_CHECK:" + checkNo, 1));
     }
 
-    /** @param owned 这批里归这桌的菜；整批都归这桌时为空 */
-    private record Root(FnbOrderBatch batch, FnbCoreOrderBinding binding, Set<String> owned) {
+    /** 一行里归这桌的数量：点了几件、退了几件、赠掉几件（没赠为空） */
+    private record Counts(BigDecimal qty, BigDecimal returned, BigDecimal gifted) { }
+
+    /**
+     * @param owned    这批里归这桌的菜；整批都归这桌时为空
+     * @param checkNo  哪张帐单；外带按批次结为空
+     * @param portions 这批分过份的菜的份，包括归别桌的
+     */
+    private record Root(FnbOrderBatch batch, FnbCoreOrderBinding binding, Set<String> owned, String checkNo,
+            List<LinePortions.Portion> portions) {
+        /** 整批都归这桌、没分过份：直接用这批的应收 */
         boolean whole() {
-            return owned == null;
+            return owned == null && portions.isEmpty();
+        }
+
+        /** @param returned 这道菜一共退了几件 */
+        Counts counts(FnbOrderLine line, BigDecimal returned) {
+            var split = portions.stream().filter(p -> p.foodLineNo().equals(line.getFoodLineNo())).toList();
+            var mine = split.stream().filter(p -> p.checkNo().equals(checkNo)).toList();
+            var gifted = sum(mine.stream().filter(LinePortions.Portion::gifted).toList(), LinePortions.Portion::kept);
+            // 分到几桌的只列这桌的份；分份之前退掉的不知道算谁的，都在一桌时才列
+            return mine.size() == split.size()
+                    ? new Counts(line.getQty(), returned, gifted.signum() == 0 ? null : gifted)
+                    : new Counts(sum(mine, LinePortions.Portion::qty), sum(mine, LinePortions.Portion::returned),
+                            gifted.signum() == 0 ? null : gifted);
+        }
+
+        private static BigDecimal sum(List<LinePortions.Portion> rows,
+                Function<LinePortions.Portion, BigDecimal> value) {
+            return rows.stream().map(value).reduce(BigDecimal.ZERO, BigDecimal::add);
         }
 
         boolean owns(String foodLineNo) {
@@ -1462,31 +1636,34 @@ public class DiningPostpayCheckout {
                 .eq(FnbOrderBatch::getPayMode, "POSTPAY")
                 .eq(FnbOrderBatch::getStatus, "ACCEPTED")
                 .orderByAsc(FnbOrderBatch::getId));
-        return bound(entity, accepted, owned);
+        return bound(entity, accepted, owned, checkNo);
     }
 
     /** 每批对上它的零售订单；从来没有过零售订单的留空，对不清楚的拒绝。 */
-    private List<Root> bound(String entity, List<FnbOrderBatch> accepted, Map<String, Set<String>> owned) {
+    private List<Root> bound(String entity, List<FnbOrderBatch> accepted, Map<String, Set<String>> owned,
+            String checkNo) {
         if (accepted.isEmpty()) return List.of();
-        return bound(accepted, owned, dishes(entity, accepted), bindings(entity, accepted));
+        return bound(accepted, owned, dishes(entity, accepted), bindings(entity, accepted), checkNo,
+                portionsOf(entity, accepted));
     }
 
     private static List<Root> bound(List<FnbOrderBatch> accepted, Map<String, Set<String>> owned,
-            List<FnbOrderLine> dishes, List<FnbCoreOrderBinding> known) {
+            List<FnbOrderLine> dishes, List<FnbCoreOrderBinding> known, String checkNo, LinePortions.Loaded portions) {
         var result = new ArrayList<Root>();
         for (var batch : accepted) {
             var mine = owned.get(batch.getBatchNo());
+            var split = portions.batch(batch.getBatchNo());
             var part = dishes.stream().anyMatch(l -> batch.getBatchNo().equals(l.getBatchNo())
                     && !mine.contains(l.getFoodLineNo())) ? mine : null;
             var all = known.stream().filter(b -> batch.getBatchNo().equals(b.getBatchNo())).toList();
             // 先吃后付、堂食，而且从来没有过零售订单的对应关系（StoreTradingOptions）
             if (all.isEmpty() && "DINE_IN".equals(batch.getFulfillment()) && batch.getCheckNo() != null) {
-                result.add(new Root(batch, null, part));
+                result.add(new Root(batch, null, part, checkNo, split));
                 continue;
             }
             var matches = all.stream().filter(b -> "BOUND".equals(b.getStatus())).toList();
             if (matches.size() != 1) throw conflict();
-            result.add(new Root(batch, matches.getFirst(), part));
+            result.add(new Root(batch, matches.getFirst(), part, checkNo, split));
         }
         return result;
     }
@@ -1505,7 +1682,7 @@ public class DiningPostpayCheckout {
                 .in(FnbCoreOrderBinding::getBatchNo, rows.stream().map(FnbOrderBatch::getBatchNo).toList()));
     }
 
-    private record Unbilled(String currency, List<Dish> lines) { }
+    private record Unbilled(String currency, List<Dish> lines, List<Gift> gifts) { }
 
     /** 没有零售订单的一批：逐行应收见 {@link UnbilledBatchReceivable}；退菜还没定案的批次不能结帐，全退的行不列。 */
     private Unbilled unbilledLines(Root root, boolean settling) {
@@ -1514,13 +1691,65 @@ public class DiningPostpayCheckout {
         var read = sql(() -> unbilled.read(batch));
         // 拆开的批次：退的是不是自己的菜，前面已逐张看过
         if (settling && root.whole() && read.returnsPending()) throw conflict();
-        var result = new ArrayList<Dish>();
-        for (var line : read.lines()) {
-            if (line.keptQty().signum() == 0 || !root.owns(line.foodLineNo())) continue;
-            result.add(new Dish(line.foodLineNo(), new IndustryStoreOrderPort.Line(batch.getBatchNo(), line.skuNo(),
-                    null, line.keptQty().setScale(0, RoundingMode.CEILING).intValueExact(), line.effectiveMinor())));
+        var pieces = pieces(root, dishes(batch, read));
+        return new Unbilled(read.currency(), pieces.stream().filter(Piece::charged).map(Piece::dish).toList(),
+                pieces.stream().filter(p -> p.mine() && p.gifted()).map(Piece::gift).toList());
+    }
+
+    /** 没有零售订单的一批还剩的菜；全退的不列 */
+    private static List<Dish> dishes(FnbOrderBatch batch, UnbilledBatchReceivable.Batch read) {
+        return read.lines().stream().filter(l -> l.keptQty().signum() != 0)
+                .map(l -> new Dish(l.foodLineNo(), new IndustryStoreOrderPort.Line(batch.getBatchNo(), l.skuNo(), null,
+                        l.keptQty().setScale(0, RoundingMode.CEILING).intValueExact(), l.effectiveMinor()))).toList();
+    }
+
+    /**
+     * 这张帐单上几道菜现在还剩几件、值多少，建份用（赠菜、按份拆）。分过份的菜也给整道的，由调用方改用份。要问零售，只能在事务外调。
+     *
+     * @param facts 读的时候各批次、退菜的状态摘要；锁住帐单后用 {@link #facts} 再比，变了就要重来
+     */
+    public record Remaining(String facts, Map<String, Dishes> dishes) { }
+
+    public record Dishes(FnbOrderBatch batch, FnbOrderLine line, BigDecimal qty, long amountMinor, String currency) { }
+
+    public Remaining remaining(String entity, String store, String actor, String checkNo) {
+        outside();
+        String facts = facts(entity, store, checkNo);
+        var result = new HashMap<String, Dishes>();
+        for (var root : sql(() -> accepted(entity, store, checkNo))) {
+            String currency;
+            List<Dish> dishes;
+            if (root.binding() == null) {
+                if (unbilled == null) throw unsupported();
+                var read = sql(() -> unbilled.read(root.batch()));
+                currency = read.currency();
+                dishes = dishes(root.batch(), read);
+            } else {
+                var actual = roots().getForStore(new Scope("MAIN", entity, store), actor,
+                        root.binding().getPaymentRootNo());
+                if (actual == null || !root.binding().getStoreOrderNo().equals(actual.subOrderNo())) throw conflict();
+                // 已单独收过、取消的不能再改
+                if ("PAID".equals(actual.status()) || "CANCELLED".equals(actual.status())) continue;
+                currency = actual.currency();
+                dishes = lines(root.batch(), actual);
+            }
+            var gone = unbilled == null ? Map.<String, BigDecimal>of()
+                    : sql(() -> unbilled.returnedLines(root.batch()));
+            for (var line : sql(() -> dishes(entity, List.of(root.batch())))) {
+                if (!root.owns(line.getFoodLineNo())) continue;
+                var kept = line.getQty().subtract(gone.getOrDefault(line.getFoodLineNo(), BigDecimal.ZERO));
+                var dish = dishes.stream().filter(d -> line.getFoodLineNo().equals(d.foodLineNo())).findFirst()
+                        .orElse(null);
+                if (kept.signum() > 0 && dish != null) result.put(line.getFoodLineNo(),
+                        new Dishes(root.batch(), line, kept, dish.line().amountMinor(), currency));
+            }
         }
-        return new Unbilled(read.currency(), result);
+        return new Remaining(facts, result);
+    }
+
+    /** 收得到的最小一笔 */
+    public long step(String currency) {
+        return cashStep.applyAsLong(currency);
     }
 
     private static boolean sameRoots(Postpay frozen, List<Root> now) {

@@ -37,7 +37,7 @@
 - AC10（U6/U9）：两个补偿任务可重复执行、重跑不变。
 - AC11（U7）：所有 `MchStoreMapper.insert` 调用方都调了 `ensure`（`DevSeeder` 白名单）。
 - AC12（U8）：员工编号分配与 1001 规则；A8 改号回 `notice`。
-- AC13（I9）：A7 `accountKind=STORE_ONLY` 返回临时密码（10 位，去掉 0/o/1/l）与过期时间；建出的 `usr_account.account_origin=STAFF`，`usr_identity` 只有一条 PASSWORD；带手机或 Email、缺门店或角色 → 10400。
+- AC13（I9）：A7 `accountKind=STORE_ONLY` 返回临时密码（4 位数字，2026-12-23 用户定；原为 10 位）与过期时间；建出的 `usr_account.account_origin=STAFF`，`usr_identity` 只有一条 PASSWORD；带手机或 Email、缺门店或角色 → 10400。
 - AC14（I10）：临时密码登录的票据带 `mustChangePassword`；`enter` 不带新密码 → 10476；新密码太短或与临时密码相同 → 10400；改密后进入，临时密码随即失效。
 - AC15（I11）：临时密码过 24 小时 → 10456（`mch_login_log.reason=TEMP_PASSWORD_EXPIRED`）；A12 重发后旧的失效、旧会话被登出；同键重放返回同一个；临时密码不进审计。
 - AC16（I12）：店长（`biz:staff:pwd-reset`）只能给本店、角色都不是店长的门店型员工重发；另一位店长、别家门店员工 → 70006 `TARGET_NOT_MANAGEABLE`；联络型员工 → 10409 `NOT_STORE_ONLY`；店员（没有这个权限码）→ 70006。

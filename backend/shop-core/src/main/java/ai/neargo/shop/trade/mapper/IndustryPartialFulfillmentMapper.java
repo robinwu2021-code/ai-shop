@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.mapper;
 
+import ai.neargo.shop.common.config.TradeSqlMapper;
 import ai.neargo.shop.trade.entity.OrdIndustryFulfillment;
 
 import org.apache.ibatis.annotations.Insert;
@@ -11,7 +12,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Mapper
-public interface IndustryPartialFulfillmentMapper {
+public interface IndustryPartialFulfillmentMapper extends TradeSqlMapper {
     @Select(
             "SELECT * FROM ord_industry_fulfillment WHERE status IN ('PREPARED','UNKNOWN') AND"
                     + " command_snapshot IS NOT NULL AND deleted=0 ORDER BY id LIMIT #{limit}")

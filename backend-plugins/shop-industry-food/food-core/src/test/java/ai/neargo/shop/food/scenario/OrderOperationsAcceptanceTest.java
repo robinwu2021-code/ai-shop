@@ -115,6 +115,24 @@ public class OrderOperationsAcceptanceTest {
         }
     }
 
+    /** 被拒的送单没有送成，不挡放台；还没有结果的要等 */
+    @Test
+    void serviceReleaseIgnoresRefusedBatchesButWaitsForUnknownOnes() {
+        for (String status : List.of("FAILED", "UNKNOWN")) {
+            var f = new Collaboration();
+            f.db.update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,check_no,status)"
+                    + " VALUES ('E','S','B2','C2',?)", status);
+            if ("FAILED".equals(status)) {
+                f.service.releaseService("E", "S", "staff", "C2", 0, "客人离店", "release");
+                verify(f.tables).release("E", "S", "C2", "staff");
+            } else {
+                assertThatThrownBy(() -> f.service.releaseService("E", "S", "staff", "C2", 0, "客人离店", "release"))
+                        .isInstanceOf(BizException.class);
+                verifyNoInteractions(f.tables);
+            }
+        }
+    }
+
     @Test
     void serviceReleaseRetryRedoesTheStepsThatFailedAfterCommit() {
         var f = new Collaboration();
@@ -533,6 +551,7 @@ public class OrderOperationsAcceptanceTest {
             db.execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',"+common+",store_no VARCHAR(32),batch_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(32))");
             db.execute("CREATE TABLE fnb_order_line ("+common+",batch_no VARCHAR(32),food_line_no VARCHAR(32),seat_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16))");
             db.execute("CREATE TABLE fnb_check_batch_membership ("+common+",membership_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),operation_no VARCHAR(32),attached_at TIMESTAMP,detached_at TIMESTAMP)");
+            PortionTable.create(db);
             db.execute("CREATE TABLE fnb_check_line_membership ("+common+",store_no VARCHAR(32),membership_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),food_line_no VARCHAR(32),active_line_no VARCHAR(32),source_seat_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16),operation_no VARCHAR(32),attached_at TIMESTAMP,detached_at TIMESTAMP,UNIQUE(entity_no,active_line_no))");
             db.execute("CREATE TABLE fnb_return (entity_no VARCHAR(32),store_no VARCHAR(32),return_no VARCHAR(32),status VARCHAR(32),deleted INT)");
             db.execute("CREATE TABLE fnb_return_item (entity_no VARCHAR(32),return_no VARCHAR(32),food_line_no VARCHAR(32),deleted INT)");
@@ -621,7 +640,7 @@ public class OrderOperationsAcceptanceTest {
             var item = new ai.neargo.shop.food.dto.BusinessReturnContracts.SourceItem("L1","LINE","ALLOC",7L,new BigDecimal("0.25"),BigDecimal.ONE,0L,List.of(component));
             original.setRequestSnapshot(json.writeValueAsString(new ai.neargo.shop.food.dto.BusinessReturnContracts.Frozen(
                     "BUSINESS_RETURN_V1",1,"E","S","B1",0L,"CART1",0L,"BIND",0L,"BUYER","A",
-                    "return one portion",HASH,ownerRead,List.of(item),null)));
+                    "return one portion",HASH,ownerRead,List.of(item),null,null)));
         }
         IndustryOrderAmendmentPort.Receipt receipt() {
             return new IndustryOrderAmendmentPort.Receipt("AMEND1",ref,"CONFIRMED",false,"CNY",-100L,900L,1,List.of(),null);

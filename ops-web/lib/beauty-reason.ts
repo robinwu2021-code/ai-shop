@@ -55,6 +55,8 @@ const REASONS: Record<string, [zh: string, en: string]> = {
   REDO_ITEMS_FIXED: ["补做只能是原来那个项目，时间和技师可以改", "A redo must be the original service. Only the time and technician can change"],
   REDO_FREE: ["这是免费补做，不用付款", "This is a free redo. No payment is needed"],
   CHECKOUT_IN_PROGRESS: ["这些项目正在另一次结账里，请接着那一次收款", "These items are already in another checkout. Continue that one"],
+  CHECKOUT_FAILED: ["这次结账建不成订单，请重新结账", "This checkout could not create an order. Please check out again"],
+  CHECKOUT_UNCONFIRMED: ["还不确定这次结账有没有建成订单，请稍后再试", "It is not yet clear whether this checkout created an order. Please try again later"],
   TASK_BILLED: ["这些项目已经付过款了", "These items have already been paid"],
   APPOINTMENT_NOT_STARTED: ["还没到约定的时间", "The booked time has not come yet"],
   SEARCH_INCOMPLETE: ["可约时间没能查全，请缩小范围再试", "Not all available times could be checked. Please narrow the search and try again"],

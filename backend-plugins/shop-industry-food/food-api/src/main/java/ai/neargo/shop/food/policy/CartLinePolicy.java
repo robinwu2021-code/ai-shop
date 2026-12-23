@@ -59,20 +59,25 @@ public final class CartLinePolicy {
         if (item.dish() == null
                 || item.dish().measurement() == null
                 || !DiningMeasurementPolicy.valid(item.dish().measurement())
-                || !Boolean.TRUE.equals(sku.onSale())
-                || !Boolean.FALSE.equals(sku.restricted())) throw bad();
+                || sku.restricted() == null) throw bad();
+        if (!Boolean.TRUE.equals(sku.onSale()) || sku.restricted())
+            throw BizException.of(ErrorCode.FOOD_DISH_SOLD_OUT, item.title());
         DiningMeasurementPolicy.quantity(item.dish().measurement(), line.qty());
         if ("COUNT".equals(item.dish().measurement().mode())
-                        && !"BUNDLE".equals(item.dish().dishKind())
-                        && sku.recipeNo() == null
-                        && sku.available() != null
-                        && line.qty().compareTo(BigDecimal.valueOf(sku.available())) > 0
-                || sku.remainingQuota() != null && line.qty().compareTo(sku.remainingQuota()) > 0)
-            throw bad();
+                && !"BUNDLE".equals(item.dish().dishKind())
+                && sku.recipeNo() == null
+                && sku.available() != null) enough(line, item.title(), BigDecimal.valueOf(sku.available()));
+        if (sku.remainingQuota() != null) enough(line, item.title(), sku.remainingQuota());
         var dependencies =
                 menu.dependencies() == null ? List.<CatalogDependencyVO>of() : menu.dependencies();
         selections(line, item.optionGroupNos(), dependencies, json);
         bundles(line, "BUNDLE".equals(item.dish().dishKind()), dependencies);
+    }
+
+    private static void enough(OrderLineInput line, String dish, BigDecimal left) {
+        if (line.qty().compareTo(left) <= 0) return;
+        if (left.signum() <= 0) throw BizException.of(ErrorCode.FOOD_DISH_SOLD_OUT, dish);
+        throw BizException.of(ErrorCode.FOOD_DISH_LEFT_SHORT, dish, left.stripTrailingZeros().toPlainString());
     }
 
     private static void selections(

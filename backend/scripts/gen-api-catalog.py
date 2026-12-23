@@ -35,6 +35,8 @@ POCKET = os.path.abspath(os.path.join(os.environ.get('POCKET_DIR', os.path.join(
 OUT = os.path.join(ROOT, 'docs/technical/API清单')
 # 已上线的新路径：网关别名表（TDD-pocket接口路径对齐），每行「方法 新路径 现有端点模板」
 ALIASES = os.path.join(ROOT, 'backend/shop-gateway/src/main/resources/gateway/biz-noid-aliases.tsv')
+# 餐饮商家端：旧地址 → 正式地址的对照表（人工定的，NoIdPathAliasFilterTest 与代码对账）；查询也用 POST，以它为准
+FOOD = os.path.join(ROOT, 'docs/technical/餐饮-接口网址对照.md')
 # 旧路径方法（legacyXxx、xxxByPath）↔ 同控制器正式方法的无编号新路径（「已上线」开头，pocket页面.tsv 才会标「是·后端已上线」）
 PAIRED = '已上线（新路径处理器）'
 
@@ -203,6 +205,17 @@ def load_aliases():
     return out
 
 
+def load_food():
+    """(方法, 归一化旧地址) → (新地址, 参数)；归别的任务、还没定新地址的行不取。"""
+    out = {}
+    with open(FOOD, encoding='utf-8') as f:
+        for line in f:
+            m = re.match(r'\| `(\w+) (/biz/x/food/[^`]+)` \| `(/biz/x/food/[^`]+)` \|', line)
+            if m:
+                out[(m[1], norm(m[2]))] = (m[3], re.findall(r'\{(\w+)', m[2]))
+    return out
+
+
 def load_pocket():
     if not os.path.exists(POCKET):
         return None
@@ -214,6 +227,8 @@ def build():
     eps = load_endpoints()
     fixed = load_nbase()
     aliases = load_aliases()
+    food = load_food()
+    handled = {(e['方法'], e['路径']) for e in eps}
     pocket = load_pocket()
     pages = {r['id']: r for r in (pocket or {}).get('resources', [])}
     for e in eps:
@@ -255,6 +270,9 @@ def build():
         paired = legacy_pair(e) if '{' in e['路径'] else None
         if not own(e['路径']):
             e['新路径'], e['参数'], e['来源'] = e['路径'], [], '外部契约，不改'
+        elif key in food:
+            (e['新路径'], e['参数']), e['新方法'] = food[key], 'POST'
+            e['来源'] = PAIRED if ('POST', e['新路径']) in handled else '已上线（网关别名）'
         elif key in aliases:
             e['新路径'], e['参数'], e['新方法'] = aliases[key]
             e['来源'] = '已上线（网关别名）'

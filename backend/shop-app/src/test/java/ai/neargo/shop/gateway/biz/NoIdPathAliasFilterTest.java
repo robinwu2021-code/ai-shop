@@ -36,7 +36,8 @@ class NoIdPathAliasFilterTest {
                     + "GET\t/mp/store\t/mp/store/{storeNo}\n"
                     + "POST\t/biz/auth/pos-pin/update\t/biz/auth/pos-pin\tPUT\n"
                     + "PUT\t/biz/inventory/count/lines\t/biz/inventory/counts/{countNo}/lines\n"
-                    + "POST\t/biz/x/food/batch/cancel\t/biz/x/food/batches/{batchNo}:cancel\n")
+                    + "POST\t/biz/x/food/batch/cancel\t/biz/x/food/batches/{batchNo}:cancel\n"
+                    + "POST\t/biz/x/food/report/get\t/biz/x/food/reports/{view}\tGET\n")
                     .getBytes(StandardCharsets.UTF_8))), JSON);
 
     private record Passed(HttpServletRequest request, String body, int status) {}
@@ -148,6 +149,24 @@ class NoIdPathAliasFilterTest {
     }
 
     /** TDD-接口路径不带参数-全量 AC2：运营端、C 端同一套规则；作用域头只对 B 端有效 */
+    /** 查询类 POST 的 body 里可以放列表（报表选多家店）：以前整个被丢掉，查出来的是没筛过的结果。 */
+    @Test
+    void post_query_passes_lists_of_plain_values_on() throws Exception {
+        var out = run(json("POST", "/biz/x/food/report/get",
+                "{\"view\":\"daily\",\"storeNos\":[\"S1\",\"S2\"],\"limit\":10}")).request();
+        assertEquals("/biz/x/food/reports/daily", out.getRequestURI());
+        assertEquals("S1,S2", out.getParameter("storeNos"));
+        assertEquals(java.util.Set.of("storeNos", "limit"), out.getParameterMap().keySet());
+        assertEquals("", run(json("POST", "/biz/x/food/report/get", "{\"view\":\"daily\",\"storeNos\":[]}"))
+                .request().getParameter("storeNos"), "空列表也要传下去，由现有端点拒绝");
+        // 逗号会让一个值变成两个；查询串里再给一份时不挑，都拒绝
+        assertEquals(400, run(json("POST", "/biz/x/food/report/get",
+                "{\"view\":\"daily\",\"storeNos\":[\"S1,S2\"]}")).status());
+        var both = json("POST", "/biz/x/food/report/get", "{\"view\":\"daily\",\"storeNos\":[\"S1\"]}");
+        both.setQueryString("storeNos=S2");
+        assertEquals(400, run(both).status());
+    }
+
     @Test
     void ops_and_mp_paths_are_rewritten_too_but_scope_headers_are_biz_only() throws Exception {
         var mp = new MockHttpServletRequest("GET", "/mp/store");
@@ -420,6 +439,43 @@ class NoIdPathAliasFilterTest {
         assertEquals(List.of(), shadowing);
     }
 
+    /**
+     * 餐饮的接口一律 POST 加固定地址（TDD-餐饮接口网址收口 AC1、AC2）：商家端每个带编号的、或不是 POST 的旧地址，
+     * 对照表里都要有一行；写了新地址的，新地址要么在别名表里指回这个旧地址，要么控制器自己就有。
+     */
+    @Test
+    void every_dining_path_has_a_fixed_post_address() throws Exception {
+        java.util.Set<String> endpoints = endpoints();
+        java.util.Map<String, String> aliases = new java.util.HashMap<>();
+        try (var in = new ClassPathResource(NoIdPathAliasConfiguration.TABLE).getInputStream()) {
+            for (var a : NoIdPathAliasFilter.load(in))
+                aliases.put(a.method() + " " + a.path(),
+                        a.targetMethod() + " " + a.template().replaceAll("\\{[^}]+}", "{}"));
+        }
+        java.util.Map<String, String> table = new java.util.LinkedHashMap<>();
+        for (String line : java.nio.file.Files.readAllLines(
+                java.nio.file.Path.of("../../docs/technical/餐饮-接口网址对照.md"))) {
+            var row = java.util.regex.Pattern.compile("^\\| `(\\w+) (/biz/x/food/[^`]+)` \\| "
+                            + "(?:`(/biz/x/food/[^`]+)`|([^|]+)) \\|")
+                    .matcher(line);
+            if (row.find()) table.put(row.group(1) + " " + row.group(2).replaceAll("\\{[^}]+}", "{}"),
+                    row.group(3) == null ? "" : row.group(3));
+        }
+        var old = endpoints.stream()
+                .filter(e -> e.contains(" /biz/x/food/") && (e.contains("{") || !e.startsWith("POST ")))
+                .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new));
+        assertEquals(old, new java.util.TreeSet<>(table.keySet()));
+        var wrong = new java.util.ArrayList<String>();
+        table.forEach((from, to) -> {
+            if (to.isEmpty()) return;
+            String key = "POST " + to;
+            if (!from.equals(aliases.get(key)) && !endpoints.contains(key)) wrong.add(from + " → " + to);
+        });
+        assertEquals(List.of(), wrong);
+        // 语音与提醒的 4 个归另一个任务，这里只列不改
+        assertEquals(4, table.values().stream().filter(String::isEmpty).count());
+    }
+
     private static java.util.Set<String> endpoints() throws Exception {
         var catalog = java.nio.file.Path.of("../../docs/technical/交易开发清单/60-API到数据库/endpoints.tsv");
         java.util.Set<String> endpoints = new java.util.HashSet<>();
@@ -463,17 +519,16 @@ class NoIdPathAliasFilterTest {
         }
     }
 
-    /** TDD-餐饮退菜补全 AC7：Pocket 在用的旧地址转到新地址，编号留在请求体里；带编号的老模板已经不认。 */
+    /** TDD-餐饮退菜补全 AC7：Pocket 换成新地址后，旧地址不再转过去。 */
     @Test
-    void dining_return_decisions_reach_the_renamed_paths() throws Exception {
+    void retired_dining_return_paths_are_not_rewritten() throws Exception {
         var shipped = new NoIdPathAliasConfiguration().noIdPathAliasFilter(JSON);
         String body = "{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"mistake\"}";
         for (String action : List.of("approve", "cancel")) {
             var chain = new MockFilterChain();
             shipped.doFilter(json("POST", "/biz/x/food/business-return/" + action, body), new MockHttpServletResponse(), chain);
             var out = (HttpServletRequest) chain.getRequest();
-            assertEquals("/biz/x/food/return/" + action, out.getRequestURI());
-            assertEquals(body, new String(out.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+            assertEquals("/biz/x/food/business-return/" + action, out.getRequestURI());
         }
     }
 

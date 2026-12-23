@@ -4,12 +4,13 @@ package ai.neargo.shop.food.service;
  * FOOD 后台补偿任务的唯一入口：由平台任务框架（外部调度器经 {@code /internal/job/{name}/run}）触发。
  *
  * <p>嵌入部署时由 food-core 本地执行；独立部署时 shop-app 只有 food-web，经内部令牌调 food-server 执行。
- * 每个任务只推进库里已有的原记录（原批次、原通知、原耗用事件、原退菜改单），不创建新的订单、收款或退款。
+ * 每个任务只推进库里已有的原记录（原批次、原通知、原耗用事件、原退菜改单），不收款、不退款；
+ * 只有预点的菜会下单，请求键是预点编号，一份只会有一单。
  */
 public interface FoodMaintenanceService {
 
     enum Task {
-        /** 预约出餐到点下厨（原批次）。 */
+        /** 预约取餐到点下厨（原批次）；预约的客人到店开台后，把预点的菜送厨房。 */
         SCHEDULED_DISPATCH,
         /** 排队叫号通知重发（原通知）。 */
         QUEUE_NOTICE,

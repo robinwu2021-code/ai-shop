@@ -32,7 +32,7 @@ public class SkuStockSeeding {
         String pool = ownerStore == null || ownerStore.isBlank() ? ENTITY_POOL : ownerStore;
         for (var e : initial.entrySet()) {
             stockPort.startStoreStock(merchantNo, pool, e.getKey());
-            stockPort.setOnHand(e.getKey(), ownerStore, e.getValue(), STOCK_REASON);
+            stockPort.seedOnHand(e.getKey(), ownerStore, e.getValue(), STOCK_REASON);
         }
     }
 

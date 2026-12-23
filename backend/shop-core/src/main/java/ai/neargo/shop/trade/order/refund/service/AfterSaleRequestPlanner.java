@@ -66,12 +66,17 @@ public class AfterSaleRequestPlanner {
         return plan;
     }
 
-    /** Selected quantities are priced from immutable original shares, never from caller money. */
+    /**
+     * Selected quantities are priced from immutable original shares, never from caller money.
+     *
+     * @param byStoreRefund 真 = 退一部分由统一退款单执行：有优惠的也按行实付退，当面收的现金也退得了，不看支付渠道
+     */
     public RefundPlan planOriginal(OrdSubOrder sub, List<OrdItem> original, List<RefundLine> items,
-            Long amount, String reasonCode, long now) {
+            Long amount, String reasonCode, long now, boolean byStoreRefund) {
         if (!window.isOpen(sub.getCompletedAt(), reasonCode, now)) throw BizException.of(ErrorCode.AFTERSALE_WINDOW_CLOSED);
-        RefundPlan plan = BasicRefundPolicy.select(sub, original, items, amount, cashSteps.of(sub.getCurrency()));
-        if ((plan.totalMinor() != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0))
+        RefundPlan plan = BasicRefundPolicy.select(sub, original, items, amount, cashSteps.of(sub.getCurrency()),
+                byStoreRefund);
+        if (!byStoreRefund && (plan.totalMinor() != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0))
                 && !query.view(sub).partialSupported()) throw BizException.of(ErrorCode.AFTERSALE_CHANNEL_PARTIAL_UNSUPPORTED);
         return plan;
     }

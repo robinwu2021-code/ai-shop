@@ -106,7 +106,7 @@
 
 - **不变**：权限（`AFTERSALE`）、`Idempotency-Key`、错误码、返回体。没有库表改动。
 - **带编号的地址为什么能直接删**：商家端、小程序、运营端和 H5 仓库都没有调。Pocket 只有几个旧分支用过，都已并入它的 main，main 不再用。
-- **还留着的旧地址**：`POST /biz/x/food/business-return/approve`、`/business-return/cancel`（不带编号的网关别名）。Pocket 的 `RemoteDine` 在用，所以移到 `biz-legacy-paths.tsv`，转到新地址，请求体原样往下传。Pocket 换完、旧 App 升级后删这两行。
+- **旧地址已删**：不带编号的 `POST /biz/x/food/business-return/approve`、`/business-return/cancel` 原来由网关转到新地址。Pocket 12-23 已换（它的提交 `73e269d9`，要和这一版一起上线），两行从 `biz-legacy-paths.tsv` 删掉。
 - **存档的请求不变**：`ApproveReq` 会存库、`ApproveReq` 与 `CancelReq` 都算进防重指纹，所以对外另用 `DecideReq`、`WithdrawReq` 带编号，进服务前换回原来的两个。改名前后同一个防重键照样认得出是同一次。
 - **没改的**：同组的申请（`batches/{batchNo}/business-returns`）、查询（`business-returns/{returnNo}`、`…/approval`）、关联换菜（`:link-replacement`）仍带编号，不在这次范围。
-- **测试**：餐饮 H2 相关类 100 个、网关别名 24 个、门店准入 1 个通过。本机 MySQL 整链两条各自单独跑通过：`FoodPostpayFlowNativeIT#dishReturnedBeforeTheKitchenIsShownAsVoided`（含用旧地址重放同一个防重键）、`FoodPrepayCompletionNativeIT#returnedThenTheRestServed`；两条放在同一次里跑时，第二条在建购物车就回 10400，没走到退菜，原因没查。撤回只有接口层测试，没有整链用例。
+- **测试**：餐饮 H2 相关类 100 个、网关别名 24 个、门店准入 1 个通过。本机 MySQL 整链两条各自单独跑通过：`FoodPostpayFlowNativeIT#dishReturnedBeforeTheKitchenIsShownAsVoided`（含重放同一个防重键）、`FoodPrepayCompletionNativeIT#returnedThenTheRestServed`；两条放在同一次里跑时，第二条在建购物车就回 10400，没走到退菜，原因没查。撤回只有接口层测试，没有整链用例。

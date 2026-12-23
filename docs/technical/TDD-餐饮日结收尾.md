@@ -53,7 +53,7 @@
    确认时的每张单和金额存在签核快照里，谁签的就是谁确认的。
 2. **预览和签核可以是同一个人**，两步各记一次人和时间（`previewedBy`、`signedBy`），同一个人也都记。
 3. **过了切日时间才能关**，不变。
-4. **关账后才退的款**不改已关的那天，算在零售退款当天；要在餐饮留记录用「更正」（`close/adjust`）。
+4. **关账后才退的款**不改已关的那天，算在零售退款当天，当天的报表要加上它并看得出是退哪天的单（下面「关账之后才退的钱」）。
 
 结转仍要两个人（提的人不能自己批），这次没动，见 §8。
 
@@ -68,6 +68,18 @@
 - 与零售当天实收对账：餐饮当天实收 + 补收 = 零售按收款日算的实收（口径差别见 §4）。
 - 一桌坐过切日、走了才收的：后一天那几批已经算在后一天的实收里，补收只算前一天的部分。
 - 「上次日结」指同一币种最近签过的那天，从它的快照里找未收的单。中间有天没签、或日子没按顺序签，都不会漏，也不会列两次。
+
+### 关账之后才退的钱
+
+退款当天的报表把它**加进 `refundedMinor`、减掉 `netMinor`**，其中多少属于已关的日子看 `money.lateRefundedMinor`，
+逐笔列在 `lateRefunded`，`businessDate` 是原来那天。所以各天的 `refundedMinor` 相加正好是全部退款，不漏也不重。
+
+- 只有原来那天在退款之前已签（同一币种）才算「关账后」。还没签的，退款仍在它自己那天的合计里。
+- 「当天」按退款时刻落在哪个营业日的起止里；那天还没开，起止按门店现在的营业策略算。
+- 两个来源：付款退菜，时刻记在退款进度里（`settledAt`）；不经退菜、在订单中心直接退的，用餐饮收到退款事件的时刻，
+  零售的事件里没有退款时间。事件要是晚到、中间那天正好签了，这笔会在两天各算一次；要避免得零售在事件里补退款时间。
+- 整桌结账跨几天的，按各批应收分摊，只有已关那几天的份算到今天。分摊取整可能差 1 个最小货币单位。
+- 与零售当天退款对账：退款当天的餐饮退款里，已含前几天的；补收仍是另列，两者不对称是因为用户要当天报表「加上」退款。
 
 ### 接口
 
@@ -135,6 +147,7 @@
 | `CARRIED` | 前几天结转来的，原来那件还没办完 | `SYNC` | `ORDER` | 结转的编号 |
 | `RELEASED_UNPAID` | 放了台没收 | `AR`，在 `uncollected` | `TABLE` | 帐单号 |
 | `PICKUP_UNPAID` | 后付外带没收 | `AR`，在 `uncollected` | `ORDER` | 批次号 |
+| `LATE_REFUNDED` | 今天退的，原来那天已关账 | `REFUND`，在 `lateRefunded` | `RETURN`；订单中心直接退的是 `ORDER_EXCEPTION` | 退菜单号或异常编号 |
 | `LATE_COLLECTED` | 上次日结列为未收，后来收到了 | `AR`，在 `lateCollected` | 同原来那条 | 同原来那条 |
 
 只有 `SYNC` 能结转到下一天，要两个人；其余必须处理完。金额说不出时不返回 `amountMinor`，那张单不算进合计。
@@ -156,12 +169,14 @@
 | 更正 | `close/adjust` | `originalCloseNo`、`currentDayNo`、`coreReference`、`reason`、`approvalRef` | `operationNo`、`status` |
 
 - **日结单**：`closeNo`、`dayNo`、`currency`、`revision`、`status`（`REVIEW` 待签、`SIGNED` 已签）、`snapshotHash`、`previewedBy`、`signedBy`、`signedAt`、`report`。
-- **报表**里页面要用的：`issues`、`uncollected`、`lateCollected`（§5），`money`，`currencies` 这天出现过的币种，`batchCount`、`returnCount`。
-- **`money`**（最小货币单位）：`collectedMinor` 实收、`refundedMinor` 退款、`netMinor` 净收、`uncollectedMinor` 未收（只算这天的）、`writtenOffMinor` 坏账、`lateCollectedMinor` 补收前几天的（不含在实收里）。
+- **报表**里页面要用的：`issues`、`uncollected`、`lateCollected`、`lateRefunded`（§5），`money`，`currencies` 这天出现过的币种，`batchCount`、`returnCount`。
+- **`money`**（最小货币单位）：`collectedMinor` 实收、`refundedMinor` 退款、`netMinor` 净收、`uncollectedMinor` 未收（只算这天的）、`writtenOffMinor` 坏账、`lateCollectedMinor` 补收前几天的（不含在实收里）、`lateRefundedMinor` 退前几天的（**已含**在退款里，只用来说明）。
 - **未收**：`uncollected` 里 `businessDate` 等于这天的要店员勾选确认；更早的只提示，不用勾。
 - **营业日状态**：`OPEN` 没关、`CLOSING` 还有币种没签、`CLOSED` 已关。
 - **关账状态**：只有 `report/get` 带 `closing`，看订单的权限就能看：`dayStatus` 营业日状态（还没开过是空），`currencies` 每个币种一条
-  `currency`、`signed` 签了没有、`closeNo`、`signedAt`（UTC；没签的这两个是空）。预览、签核、`close/get` 里的 `report` 没有它。
+  `currency`、`signed` 签了没有、`closeNo`、`signedAt`（UTC）、`signedBy`（没签的这三个是空），另带 `signedByName`，规则同下面的「姓名」。预览、签核、`close/get` 里的 `report` 没有它。
+- **一段日期关了没有**：`POST /biz/x/food/business-day/list`（`biz:order:view`，只读），入参 `from`、`to`，两头都算、最多 62 天，超过回 10400。
+  按日期从早到晚，每天 `businessDate`、`dayStatus`、`signed`（只列签了的币种，字段同上）。没开过营业日的那天不在清单里，页面当没关。
 - **姓名**：日结单另带 `previewedByName`、`signedByName`，读的时候按员工编号查，查不到就不返回，页面显示编号。姓名不进快照。
   餐饮其他页面要显示员工姓名也用同一处：`FoodStaffNames`（`food-web`）。
 - **错误码**：80120–80123 见 §3。其余：10400 参数不对；10403 门店不对；10404 编号不存在；10409 有人同时在操作，或结转、更正的条件不符。
@@ -176,7 +191,8 @@
 | 先付从开台走到关账，含线上付、部分退款，收退与零售汇总相等 | `FoodPrepayFlowNativeIT#prepaidDayClosesAndAgreesWithRetail` | 单库通过；**三库分开是红的**，见下 |
 | 先吃后付从开台走到关账，含坏账作废，收退与零售汇总相等 | `FoodPostpayFlowNativeIT#postpaidDayClosesAndAgreesWithRetail`，单库与三库分开各一遍 | 通过 |
 | 没收的桌：不确认被拒、确认后关账、隔天收到另列补收，补收与零售当天实收相等 | `FoodPostpayFlowNativeIT#unpaidTableIsConfirmedAtCloseAndCollectedOnALaterDay`，单库与三库分开各一遍 | 通过 |
-| 后付外带没收：零售拒收、结账单停在没建成订单时，列未收，确认后能关 | `FoodTakeawayPostpayNativeIT#checkoutWaitsForRetailToAcceptPickupOrders` | 通过 |
+| 关账后退款算退款当天：退菜退的、直接退的、原来那天没关的、坐过切日的桌 | `BusinessCloseEvidenceTest` 三条、`FoodPrepayFlowNativeIT#prepaidDayClosesAndAgreesWithRetail` | 通过 |
+| 后付外带没收：零售拒收、结账单当场取消时，列未收，确认后能关 | `FoodTakeawayPostpayNativeIT#checkoutWaitsForRetailToAcceptPickupOrders` | 通过 |
 | 结转两个人、没到切日签不了 | `FoodOperationalCloseNativeHttpIT`、`FoodNonPaymentNativeHttpIT#futureBusinessDayPreviewCannotBecomeAnEarlySignedClose` | 通过 |
 | 权限、门店准入、错误码不重号、三种语言齐全 | `OperationsHttpAcceptanceTest`、`BizEndpointPermTest`、`StoreScopedDailyRoutesFlowTest#foodPluginRoutesPassAdmission`、`ErrorCodeUniqueTest`、`BackendI18nParityTest` | 通过 |
 | 关账状态从没开过到全签完、快照里没有它；签核人姓名真实查出，查不到只回编号 | `BusinessCloseEvidenceTest#dayStaysClosingUntilEveryCurrencyIsSigned`、`FoodOperationalCloseNativeHttpIT`、`OperationsHttpAcceptanceTest` | 通过 |

@@ -14,6 +14,7 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
+import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Quoted;
 import java.util.ArrayList;
 import java.util.List;
@@ -71,8 +72,44 @@ class PosSaleQuoteTest {
         assertThat(saved).extracting(PosActivitySaleMapper.QuoteLine::paid).containsExactly(4 * step, 4 * step, 2 * step);
     }
 
+    /** 几项人工优惠各摊各的：没有一笔是负的，每行、每项加起来都一分不差（标价带角分、最后一项是取整的也一样） */
+    @Test
+    void everyManualItemAddsUpByLineAndByItem() {
+        var random = new Random(611);
+        for (int n = 0; n < 400; n++) {
+            long step = n % 2 == 0 ? 1 : 100;
+            long[] amounts = random.longs(1 + random.nextInt(6), 300, 6000).toArray();
+            long goods = LongStream.of(amounts).sum();
+            var off = new ArrayList<>(List.of((1 + random.nextInt(2)) * step, step));
+            long tail = (goods - LongStream.of(off.get(0), off.get(1)).sum()) % step;
+            if (tail > 0) off.add(tail);
+            long manual = off.stream().mapToLong(Long::longValue).sum();
+            var facts = mock(PosActivitySaleMapper.class);
+            var adjustments = new ArrayList<AdjustmentCmd>();
+            for (int i = 0; i < off.size(); i++) adjustments.add(new AdjustmentCmd("DISCOUNT", "原因" + i, -off.get(i)));
+            var lines = record(facts, amounts, LineShares.allocate(goods - manual, amounts, step),
+                    LongStream.of(amounts).map(a -> 0).boxed().toList(), adjustments, step);
+            var saved = ArgumentCaptor.forClass(PosActivitySaleMapper.Allocation.class);
+            verify(facts, org.mockito.Mockito.atLeastOnce()).insertAllocation(saved.capture());
+            assertThat(saved.getAllValues()).allMatch(a -> a.discount() > 0 && a.basis() >= a.discount());
+            for (int i = 0; i < off.size(); i++) {
+                String reason = "原因" + i;
+                assertThat(saved.getAllValues().stream().filter(a -> reason.equals(a.reason()))
+                        .mapToLong(PosActivitySaleMapper.Allocation::discount).sum()).isEqualTo(off.get(i));
+            }
+            for (var line : lines) {
+                assertThat(saved.getAllValues().stream().filter(a -> line.quoteLineNo().equals(a.quoteLineNo()))
+                        .mapToLong(PosActivitySaleMapper.Allocation::discount).sum()).isEqualTo(line.manual());
+            }
+        }
+    }
+
     private static List<PosActivitySaleMapper.QuoteLine> record(long[] amounts, long[] paid, List<Long> coupon, long step) {
-        var facts = mock(PosActivitySaleMapper.class);
+        return record(mock(PosActivitySaleMapper.class), amounts, paid, coupon, List.of(), step);
+    }
+
+    private static List<PosActivitySaleMapper.QuoteLine> record(PosActivitySaleMapper facts, long[] amounts, long[] paid,
+            List<Long> coupon, List<AdjustmentCmd> adjustments, long step) {
         when(facts.recordFacts(any(), any(), any())).thenReturn(1);
         when(facts.linkLine(any(), any(), anyLong(), any())).thenReturn(1);
         when(facts.linkQuote(any(), any(), any(), any())).thenReturn(1);
@@ -90,7 +127,7 @@ class PosSaleQuoteTest {
             lines.add(item);
         }
         PosSaleQuote.record(facts, order, null, 1, lines, List.of(new Occupied(Kind.COUPON, "CP-1", "CP-1", null,
-                LongStream.of(amounts).boxed().toList(), coupon)), new Quoted("PQ-1", "CP-1"), step);
+                LongStream.of(amounts).boxed().toList(), coupon)), adjustments, new Quoted("PQ-1", "CP-1"), step);
         var saved = ArgumentCaptor.forClass(PosActivitySaleMapper.QuoteLine.class);
         verify(facts, times(amounts.length)).insertQuoteLine(saved.capture());
         return saved.getAllValues();

@@ -40,6 +40,7 @@ import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -71,8 +72,8 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
     private boolean failSettle;
     private long quotePrice = 1000;
     private Long goodsRevision = 7L;
-    private final OffsetDateTime start = OffsetDateTime.now(ZoneOffset.UTC).plusDays(1)
-            .truncatedTo(ChronoUnit.DAYS).plusHours(10);
+    private final OffsetDateTime start = OffsetDateTime.now(ZoneId.of("Asia/Taipei")).plusDays(1)
+            .truncatedTo(ChronoUnit.DAYS).plusHours(18).withOffsetSameInstant(ZoneOffset.UTC);
 
     @BeforeEach
     void database() throws Exception {

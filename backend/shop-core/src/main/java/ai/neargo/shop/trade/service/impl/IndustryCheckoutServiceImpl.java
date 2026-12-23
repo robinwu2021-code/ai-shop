@@ -38,6 +38,7 @@ import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.service.IndustryCheckoutService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -82,6 +83,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     private final ObjectProvider<InventoryReservationPort> inventoryProviders;
     private final OrderService orders;
     private final PaymentResolutionService resolutions;
+    private final IndustryStockHolds holds;
     private final PlatformTransactionManager transactionManager;
     private final JsonMapper json = JsonMapper.builder().build();
     @Value("${shop.inventory.stock-authority:PLATFORM}") private String stockAuthority;
@@ -93,7 +95,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             ObjectProvider<OrdinaryPaymentPort> paymentProviders,
             ObjectProvider<OrdinaryPaymentInitiationPort> initiationProviders,
             ObjectProvider<InventoryReservationPort> inventoryProviders, OrderService orders,
-            PaymentResolutionService resolutions,
+            PaymentResolutionService resolutions, IndustryStockHolds holds,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager transactionManager) {
         this.bindings = bindings;
         this.payments = payments;
@@ -109,6 +111,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         this.inventoryProviders = inventoryProviders;
         this.orders = orders;
         this.resolutions = resolutions;
+        this.holds = holds;
         this.transactionManager = transactionManager;
     }
 
@@ -416,6 +419,10 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         if (Fulfillments.STORE_VERIFY.equals(bound.sub().getFulfillment())) return true;
         try {
             if (bound.binding().getDemandPlanSnapshot() != null) return planAllocated(bound);
+            var expected = new HashMap<String, Integer>();
+            holds.pieces(bound.binding()).forEach(p -> expected.merge(p.skuNo(), p.qty(), Math::addExact));
+            // 整单都不记库存：没有占用，收清就是就绪
+            if (expected.isEmpty()) return true;
             var candidates = inventoryProviders.orderedStream().limit(2).toList();
             if (candidates.size() != 1) return false;
             var scope = new InventoryReservationPort.Scope(bound.identity().tenantNo(), bound.identity().entityNo(), bound.order().getPayGroupNo());
@@ -423,17 +430,12 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             if (actual == null || !scope.equals(actual.scope()) || actual.lifecycleVersion() != 2 || !actual.paymentAcknowledged()
                     || !Set.of(InventoryReservationPort.State.ALLOCATED, InventoryReservationPort.State.PARTIALLY_COMMITTED,
                             InventoryReservationPort.State.COMMITTED).contains(actual.state())) return false;
-            var evidence = json.readTree(bound.binding().getAllocationsJson()).path("allocations");
-            var expected = new HashMap<String, Integer>();
-            for (var line : json.readTree(bound.binding().getAllocationsJson()).path("evidence")) {
-                expected.merge(line.path("source").path("skuNo").asText(), line.path("allocation").path("qty").asInt(), Math::addExact);
-            }
             var received = new HashMap<String, Integer>();
             for (var line : actual.originalLines()) {
                 if (!bound.sub().getStoreOrderNo().equals(line.fulfillmentRef())) return false;
                 received.merge(line.skuNo(), line.qty(), Math::addExact);
             }
-            return !evidence.isEmpty() && !expected.isEmpty() && expected.equals(received);
+            return expected.equals(received);
         } catch (RuntimeException unavailable) { return false; }
     }
     private InventoryDemandPlanPort.Plan plan(Bound bound) {

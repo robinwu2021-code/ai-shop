@@ -133,6 +133,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         sql.update("UPDATE mch_store SET pay_merchant_no='PM-NATIVE' WHERE store_no=?", STORE);
         if ("PREPAY".equals(payPolicy())) openPrepayDineIn();
         fixture.contexts = List.of(Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
+                Map.of("orderSource", "WAITER", "fulfillment", "DINE_IN"),
                 Map.of("orderSource", "QR", "fulfillment", "DINE_IN"),
                 Map.of("orderSource", "POS", "fulfillment", "PICKUP"),
                 Map.of("orderSource", "H5", "fulfillment", "PICKUP"));
@@ -462,9 +463,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                     staff, host.key());
             result = host.post(approve, approval, staff, key);
         }
-        // 还没换地址的 Pocket 用旧地址重放，也要认得出是同一次
-        for (String path : List.of(approve, "/biz/x/food/business-return/approve"))
-            assertThat(host.post(path, approval, staff, key)).as("重放不再退一次").isEqualTo(result);
+        assertThat(host.post(approve, approval, staff, key)).as("重放不再退一次").isEqualTo(result);
         return result;
     }
 

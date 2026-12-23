@@ -62,10 +62,10 @@ import tools.jackson.databind.ObjectMapper;
  */
 class FoodNoticeServiceTest extends FoodWriteGuardFixture {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Instant T0 = Instant.parse("2026-12-21T04:00:00Z");
+    static final Instant T0 = Instant.parse("2026-12-21T04:00:00Z");
 
     /** 测试里拨得动的时钟。 */
-    private static final class Dial extends Clock {
+    static final class Dial extends Clock {
         Instant now = T0;
 
         @Override
@@ -122,14 +122,14 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
         });
     }
 
-    private static void device(Fixture f, String no, String type) {
+    static void device(Fixture f, String no, String type) {
         f.sql().update("INSERT INTO ind_store_device(tenant_no,entity_no,store_no,device_no,device_type,display_name,"
                 + "status,generation,deleted,version,created_at,created_by,updated_at,updated_by)"
                 + " VALUES('MAIN','E','S',?,?,'设备','ACTIVE',0,0,0,CURRENT_TIMESTAMP,'T',CURRENT_TIMESTAMP,'T')",
                 no, type);
     }
 
-    private static void create(Fixture f, Class<?> entity) {
+    static void create(Fixture f, Class<?> entity) {
         var table = TableInfoHelper.getTableInfo(entity);
         var columns = new StringBuilder("id BIGINT AUTO_INCREMENT PRIMARY KEY");
         for (var field : table.getFieldList()) {
@@ -145,12 +145,12 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
         f.sql().execute("CREATE TABLE " + table.getTableName() + " (" + columns + ")");
     }
 
-    private static RuleReq rule(String type, String action, String kind, String ref, String template, boolean on,
+    static RuleReq rule(String type, String action, String kind, String ref, String template, boolean on,
             long version) {
         return new RuleReq(type, action, kind, ref, template, true, on, version);
     }
 
-    private static OutboxEnvelope event(String no, String type, String payload, Instant at) {
+    static OutboxEnvelope event(String no, String type, String payload, Instant at) {
         return new OutboxEnvelope(no, "PLATFORM", no, "FOOD_CHECK", "C1", type, 1, "FOOD_CHECK:C1", 1, payload, at);
     }
 

@@ -17,7 +17,7 @@
 | B3 | 没人领的提醒会清理 | 属实：只有设备来领时才顺带标过期 | `FoodNoticeServiceTest`、`FoodNoticeStandaloneTest`（任务） |
 | B4 | 独立部署时顾客呼叫不丢 | 属实：服务只在嵌入部署装配，事件也没登记投递 | `FoodNoticeStandaloneTest`、`InternalFoodNoticeApiTest`、`FoodServerProducerOutboxTest` |
 | C1 | 出品任务带菜名、规格、桌号 | 属实 | `KitchenQueueMapperTest`、`KitchenQueueApiTest` |
-| D1 | 先付改购物车，同桌收到推送 | 属实：事件只带预点单号 | `CartServiceTest`、`FoodTableSyncTest` |
+| D1 | 先付改购物车，同桌收到推送 | 属实：事件只带预点单号 | `CartServiceTest`、`FoodTableSyncTest`；真零售 `FoodPrepayTableSyncNativeIT`（两台手机同桌，改车、下单都收到刷新；事件由测试手动投递） |
 | D2 | 桌面视图列出先付已下的单与金额 | 属实：没有预点单就返回空；共用车也只有本人看得到 | `CartServiceTest` |
 | D3 | 先付换桌能打印、能推送 | 没有这条路 | `FoodPrintServiceTest`、`FoodTableSyncTest` |
 

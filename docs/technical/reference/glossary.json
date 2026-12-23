@@ -34473,6 +34473,12 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.check_not_mergeable",
+          "zh-CN": "有一桌正在结帐或已经收过钱，不能合并。请先结完或取消结帐。",
+          "en": "One of the tables is checking out or has been paid, so the bills cannot be merged. Finish or cancel that checkout first.",
+          "ar": "إحدى الطاولات قيد الدفع أو دُفعت بالفعل، لذا لا يمكن دمج الفاتورتين. أكمل الدفع أو ألغه أولًا."
+        },
+        {
           "key": "err.food.day_changed",
           "zh-CN": "预览之后又有变动，请重新预览再签。",
           "en": "Something changed after the preview. Preview again, then sign.",
@@ -34497,6 +34503,18 @@
           "ar": "لا تزال هناك أمور لم تُعالج. أكملها قبل إقفال اليوم."
         },
         {
+          "key": "err.food.dish_left_short",
+          "zh-CN": "{0} 只剩 {1} 份，请减少数量。",
+          "en": "Only {1} of {0} left. Lower the quantity.",
+          "ar": "لم يتبقَّ من {0} سوى {1}. قلّل الكمية."
+        },
+        {
+          "key": "err.food.dish_sold_out",
+          "zh-CN": "{0} 现在点不了：已沽清或停售。",
+          "en": "{0} is sold out or not on sale right now.",
+          "ar": "{0} غير متاح الآن: نفد أو أُوقف بيعه."
+        },
+        {
           "key": "err.food.dish_station_missing",
           "zh-CN": "{0} 还没分配出品站，没有送厨。请先在出品站设置里分配，再送单。",
           "en": "{0} has no kitchen station. The order was not sent. Assign a station first, then send again.",
@@ -34515,6 +34533,18 @@
           "ar": "لا يوجد سجل مخزون للصنف {0}. لم يُرسل الطلب. أنشئ السجل في المخزون ثم أرسل مجددًا."
         },
         {
+          "key": "err.food.line_gifted",
+          "zh-CN": "这道菜已经赠送了，请刷新后再看。",
+          "en": "This dish is already complimentary. Refresh and check again.",
+          "ar": "هذا الطبق مُقدَّم مجانًا بالفعل. حدّث الصفحة وتحقّق مجددًا."
+        },
+        {
+          "key": "err.food.line_split",
+          "zh-CN": "这道菜分在几桌，请按份操作，或到收过钱的那张帐单上处理。",
+          "en": "This dish is split between tables. Work with one portion, or go to the bill that was paid.",
+          "ar": "هذا الطبق مقسّم بين عدة طاولات. تعامل مع حصة واحدة، أو انتقل إلى الفاتورة المدفوعة."
+        },
+        {
           "key": "err.food.order_not_placed",
           "zh-CN": "这一单没有送成，点的菜已退回购物车。请核对菜品和价格后再送。",
           "en": "The order was not sent and the dishes are back in the cart. Check the dishes and prices, then send again.",
@@ -34525,6 +34555,12 @@
           "zh-CN": "还没收款，先收款再交餐。",
           "en": "Not paid yet. Take payment before handing over the food.",
           "ar": "لم يُدفع بعد. حصّل المبلغ قبل تسليم الطعام."
+        },
+        {
+          "key": "err.food.portion_qty_invalid",
+          "zh-CN": "份数不对：不能超过还剩的份数，按重量卖的菜只能整道处理。",
+          "en": "The quantity is not valid. It cannot exceed what is left, and dishes sold by weight can only be handled whole.",
+          "ar": "الكمية غير صحيحة. لا يمكن أن تتجاوز المتبقي، والأطباق المباعة بالوزن تُعالَج كاملةً فقط."
         },
         {
           "key": "err.food.quote_expired",
@@ -39137,6 +39173,27 @@
       },
       {
         "host": "RealtimeBiz",
+        "name": "FOOD_REMINDER",
+        "value": "FOOD_REMINDER",
+        "zh": "门店提醒，带内容（FOOD_NOTICE 只是「来领」的信号，给没换版的端）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_STATION_CALL",
+        "value": "FOOD_STATION_CALL",
+        "zh": "工位呼叫的语音，带内容",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_PICKUP_CALL",
+        "value": "FOOD_PICKUP_CALL",
+        "zh": "外带做好，叫顾客来取",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
         "name": "PRINT_JOB",
         "value": "PRINT_JOB",
         "zh": "",
@@ -39321,6 +39378,20 @@
         "host": "RealtimeInbox",
         "name": "PENDING",
         "value": "PENDING",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeInbox",
+        "name": "DELIVERED",
+        "value": "DELIVERED",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeInbox",
+        "name": "ACKED",
+        "value": "ACKED",
         "zh": "",
         "module": "notify-realtime"
       },
@@ -47403,6 +47474,27 @@
         "module": "shop-merchant"
       },
       {
+        "host": "PersonnelChangeVO",
+        "name": "ACCOUNT_NONE",
+        "value": "NONE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelChangeVO",
+        "name": "ACCOUNT_DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelChangeVO",
+        "name": "OWNER_ACCOUNT_KEPT",
+        "value": "OWNER_KEPT",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
         "host": "StoreVO",
         "name": "OTHER",
         "value": "OTHER",
@@ -47554,6 +47646,27 @@
         "name": "PASSWORD",
         "value": "PASSWORD",
         "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchPersonnel",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "在职：可排班、可预约。",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchPersonnel",
+        "name": "SUSPENDED",
+        "value": "SUSPENDED",
+        "zh": "停用：可以恢复。",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchPersonnel",
+        "name": "LEFT",
+        "value": "LEFT",
+        "zh": "离职：不能恢复。",
         "module": "shop-merchant"
       },
       {
@@ -48093,6 +48206,48 @@
         "name": "PREFIX",
         "value": "MLG",
         "zh": "商家登录人号前缀",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "ACCOUNT_NOT_FOUND",
+        "value": "ACCOUNT_NOT_FOUND",
+        "zh": "拒绝原因（错误响应的 data.reason），码本身不变（TDD-店主兼任技师绑定 §2）。",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "ACCOUNT_DISABLED",
+        "value": "ACCOUNT_DISABLED",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "ACCOUNT_LINKED_ELSEWHERE",
+        "value": "ACCOUNT_LINKED_ELSEWHERE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "PERSONNEL_SUSPENDED",
+        "value": "PERSONNEL_SUSPENDED",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "PERSONNEL_LEFT",
+        "value": "PERSONNEL_LEFT",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "REVISION_CHANGED",
+        "value": "REVISION_CHANGED",
+        "zh": "",
         "module": "shop-merchant"
       },
       {
@@ -49701,6 +49856,12 @@
           "FOOD_ORDER_NOT_PLACED",
           "FOOD_QUOTE_EXPIRED",
           "FOOD_PICKUP_UNPAID",
+          "FOOD_LINE_GIFTED",
+          "FOOD_LINE_SPLIT",
+          "FOOD_PORTION_QTY_INVALID",
+          "FOOD_CHECK_NOT_MERGEABLE",
+          "FOOD_DISH_SOLD_OUT",
+          "FOOD_DISH_LEFT_SHORT",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
           "DAY_CLOSE_SHIFT_OPEN",
@@ -56138,6 +56299,14 @@
       "type": "String",
       "value": "\"X-Job-Token\"",
       "zh": "请求头：调度器与业务侧之间的共享密钥",
+      "module": "job"
+    },
+    {
+      "host": "JobStoreConfig",
+      "name": "DATA_SOURCE",
+      "type": "String",
+      "value": "\"jobStoreDataSource\"",
+      "zh": "任务库连接池的 bean 名。",
       "module": "job"
     },
     {

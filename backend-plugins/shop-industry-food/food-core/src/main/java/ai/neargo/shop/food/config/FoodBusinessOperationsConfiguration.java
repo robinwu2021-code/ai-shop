@@ -1,5 +1,25 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.service.CheckGiftService;
+import ai.neargo.shop.food.service.CheckRegroupService;
+import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.ProductionConsumptionService;
+import ai.neargo.shop.food.service.impl.CheckGiftServiceImpl;
+import ai.neargo.shop.food.service.impl.CheckRegroupServiceImpl;
+import ai.neargo.shop.food.service.support.CheckSettlementState;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.GiftCosts;
+import ai.neargo.shop.food.service.support.LinePortions;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
@@ -28,6 +48,11 @@ import ai.neargo.shop.food.service.impl.CheckBusinessGuardServiceImpl;
 import ai.neargo.shop.food.service.impl.CheckCollaborationServiceImpl;
 import ai.neargo.shop.food.service.impl.FoodFeeSourceServiceImpl;
 import ai.neargo.shop.food.service.impl.QueueNotificationServiceImpl;
+import ai.neargo.shop.food.mapper.FoodMappers.ReservationMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReservationPreorderMapper;
+import ai.neargo.shop.food.service.DiningPricingService;
+import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
 import ai.neargo.shop.food.service.support.ReservationPreorderLifecycle;
 import ai.neargo.shop.food.service.impl.ReservationPreorderServiceImpl;
 import ai.neargo.shop.food.service.impl.ScheduledDiningDispatchServiceImpl;
@@ -40,6 +65,7 @@ import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
@@ -92,6 +118,36 @@ public class FoodBusinessOperationsConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(CheckGiftService.class)
+    CheckGiftService checkGiftService(DiningPostpayCheckout checkout, LinePortions portions, LineGiftMapper gifts,
+            OperationReceiptMapper receipts, FoodBusinessOperationsMapper mapper, CheckBusinessGuardService guard,
+            CheckMapper checks, @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
+            ObjectProvider<ManagerGrantPort> grants, ObjectProvider<GoodsCatalogQueryPort> goods,
+            OrderLineMapper lines, KitchenTaskMapper tasks, KitchenEventMapper events,
+            ObjectProvider<ProductionConsumptionService> consumption, ObjectMapper json,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new CheckGiftServiceImpl(checkout, portions, gifts, receipts, mapper, guard,
+                new CheckSettlementState(checks).withEvents(publisher.getIfAvailable(), manager),
+                grants::getIfUnique, goods::getIfAvailable,
+                new GiftCosts(lines, tasks, events, consumption::getIfAvailable), json, Clock.systemUTC(), manager);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(CheckRegroupService.class)
+    CheckRegroupService checkRegroupService(DiningPostpayCheckout checkout, LinePortions portions, CheckMapper checks,
+            OrderLineMapper lines, OperationReceiptMapper receipts, FoodBusinessOperationsMapper mapper,
+            FoodIndustryOperationsMapper industry, CheckBusinessGuardService guard,
+            @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
+            ObjectProvider<DiningSessionService> sessions, ObjectProvider<CheckCartService> carts,
+            ObjectProvider<TableOccupancyOperations> tables, ObjectMapper json,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new CheckRegroupServiceImpl(checkout, portions, checks, lines, receipts, mapper, industry, guard,
+                new CheckSettlementState(checks).withEvents(publisher.getIfAvailable(), manager),
+                new CheckRegroupServiceImpl.Parties(sessions::getIfAvailable, carts::getIfAvailable,
+                        tables::getIfAvailable), json, Clock.systemUTC(), manager);
+    }
+
+    @Bean
     @ConditionalOnMissingBean(ReservationPreorderService.class)
     ReservationPreorderService reservationPreorderService(
             FoodBusinessOperationsMapper mapper,
@@ -107,6 +163,22 @@ public class FoodBusinessOperationsConfiguration {
         }
         return new ReservationPreorderServiceImpl(
                 mapper, industry, manager, ReleasingIdempotency.wrap(idem), carts, orders, json, Clock.systemUTC());
+    }
+
+    /** 客人到店开台后自动送厨；预点菜没打开时没有这个 bean，任务跳过这一步。 */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(name = "shop.food.reservation-preorders.enabled", havingValue = "true")
+    ReservationPreorderDispatch reservationPreorderDispatch(
+            ReservationPreorderMapper rows,
+            ReservationMapper reservations,
+            FoodBusinessOperationsMapper batches,
+            ReservationPreorderService preorders,
+            DiningPricingService pricing,
+            OrderExceptionRecords exceptions,
+            ObjectMapper json) {
+        return new ReservationPreorderDispatch(
+                rows, reservations, batches, preorders, pricing, exceptions, json, Clock.systemUTC());
     }
 
     @Bean

@@ -38,8 +38,9 @@ public class CheckBusinessGuardServiceImpl implements CheckBusinessGuardService 
     }
 
     @Override
-    public void lockDishChecks(String e, String store, String batch, Collection<String> foodLineNos) {
-        for (var check : mapper.checkBusinessGuardDishChecks(e, store, batch, foodLineNos))
+    public void lockDishChecks(String e, String store, String batch, Collection<String> foodLineNos,
+            Collection<String> portionNos) {
+        for (var check : mapper.checkBusinessGuardDishChecks(e, store, batch, foodLineNos, portionNos))
             assertMutable(e, store, check);
     }
 

@@ -17,20 +17,26 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * {@code /internal/food/**} 的第二道：令牌之后，验宿主签发的范围凭证（TDD-餐饮系统-内部调用签名凭证）。
+ * 内部接口的第二道：令牌之后，验宿主签发的范围凭证（TDD-餐饮系统-内部调用签名凭证）。
  *
  * <p>先把请求体整个读进来 —— 摘要要绑请求体，且 Controller 之后还要原样再读一遍。
  * 凭证不成立 401，凭证成立但与请求体的主体 / 门店 / 操作人不符 403，都不进 Controller。
  */
 public final class FoodScopeVerificationFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(FoodScopeVerificationFilter.class);
-    private static final String PREFIX = "/internal/food/";
+    /**
+     * 只有健康检查不验签，其余一律要验。不按 {@code /internal/food/} 开头来挑：原始网址可以编码
+     * （{@code /internal/%66ood/…}），而路由看的是解码后的路径，那样会绕过去。
+     */
+    private static final Set<String> UNSIGNED =
+            Set.of("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness");
 
     private final List<byte[]> keys;
     private final LongSupplier nowEpochSeconds;
@@ -42,7 +48,7 @@ public final class FoodScopeVerificationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith(PREFIX);
+        return UNSIGNED.contains(request.getRequestURI());
     }
 
     @Override

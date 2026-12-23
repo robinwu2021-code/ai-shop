@@ -15,9 +15,11 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 门店型员工的临时密码（19 号方案 §15.3）。
  *
- * <p>只由这里生成：10 位，数字与小写字母，去掉 0/o、1/l；老板、店长、开发都不能指定。
+ * <p>只由这里生成：4 位数字（2026-12-23 用户定，方便当面念给员工）；老板、店长、开发都不能指定。
  * 原文只在发放接口的响应里出现一次 —— 落库的是 {@code usr_identity} 里的 bcrypt 哈希（由调用方经
  * {@code AuthService.setPassword} 写入），这里不打日志、不进审计。
+ *
+ * <p>位数短，靠三件事兜底：登录失败按人、门店、设备、IP 限流（{@code StoreLoginGuard}），24 小时过期，首次登录必须改密。
  *
  * <p>同一个 {@code Idempotency-Key} 10 分钟内重放返回同一个临时密码（A12）：原文只放在本机内存里，
  * 多实例或重启后重放会发一个新的 —— 那时旧的随即失效，员工拿到的总是最后一次显示的那个。
@@ -25,9 +27,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class TempPasswords {
 
-    /** 去掉易混字符 0/o、1/l 后的 32 个字符 */
-    static final String ALPHABET = "23456789abcdefghijkmnpqrstuvwxyz";
-    static final int LENGTH = 10;
+    static final String ALPHABET = "0123456789";
+    static final int LENGTH = 4;
     public static final Duration VALID_FOR = Duration.ofHours(24);
     static final Duration REPLAY_WINDOW = Duration.ofMinutes(10);
 

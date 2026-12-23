@@ -261,7 +261,7 @@ class FoodModuleWriteBoundaryTest {
         Map<String, String> modules = new HashMap<>();
         module(modules, "TABLE", "fnb_table", "fnb_table_area", "fnb_table_occupancy", "fnb_table_operation");
         module(modules, "CHECK", "fnb_check", "fnb_seat", "fnb_check_freeze", "fnb_check_batch_membership",
-                "fnb_check_line_membership");
+                "fnb_check_line_membership", "fnb_order_line_portion", "fnb_line_gift");
         module(modules, "ENTRY", "fnb_guest_session", "fnb_table_token");
         module(modules, "CART", "fnb_check_cart", "fnb_check_cart_item", "fnb_cart_delivery");
         module(modules, "ORDER", "fnb_order_batch", "fnb_order_line", "fnb_order_component",
