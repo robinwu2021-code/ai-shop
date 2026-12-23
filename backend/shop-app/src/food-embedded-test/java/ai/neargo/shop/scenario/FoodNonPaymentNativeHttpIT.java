@@ -804,7 +804,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         if (taxes.getMerchant(store).effective() == null)
             taxes.saveMerchant(
                     store,
-                    new PricingTaxSettingCommands.SaveReq(0, 0, PriceTaxMode.EXCLUSIVE),
+                    new PricingTaxSettingCommands.SaveReq(0, 500, PriceTaxMode.INCLUSIVE),
                     key());
         if (sql.queryForObject(
                         "SELECT COUNT(*) FROM ord_store_pricing_config WHERE entity_no='M0001' AND"
