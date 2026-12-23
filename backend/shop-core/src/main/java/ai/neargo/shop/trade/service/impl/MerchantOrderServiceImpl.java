@@ -1769,7 +1769,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         List<OrdSubOrder> live = subOrderMapper.selectList(
                 Wrappers.<OrdSubOrder>lambdaQuery()
                         .in(OrdSubOrder::getStatus, OrdSubOrder.WAIT_PAY,
-                                OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING));
+                                OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING)
+                        // 堂食点菜单一直停在待履约，不是卡住
+                        .apply(OrderPageQueryService.WITHOUT_DINE_BATCHES));
 
         List<OrderExceptionVO> out = new java.util.ArrayList<>();
         for (OrdSubOrder o : live) {

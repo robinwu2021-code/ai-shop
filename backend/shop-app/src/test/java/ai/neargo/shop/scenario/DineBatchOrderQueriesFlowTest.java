@@ -91,6 +91,17 @@ class DineBatchOrderQueriesFlowTest {
     }
 
     @Test
+    @DisplayName("★★★ 运营异常队列：放久了的点菜单不报卡住，放久了的快递单照报")
+    void exceptionsSkipDineBatches() {
+        String batch = batch("U", "UNPAID", 1);
+        String express = order("U", "WAIT_FULFILL", "EXPRESS");
+        jdbc.update("UPDATE ord_store_order SET created_at=?, updated_at=? WHERE store_no=?",
+                LocalDateTime.now().minusDays(20), LocalDateTime.now().minusDays(20), store);
+        assertThat(DataScopeContext.executeWithoutScope(() -> merchantOrders.exceptions()))
+                .extracting(e -> e.order().orderNo()).contains(express).doesNotContain(batch);
+    }
+
+    @Test
     @DisplayName("★★★ 在途：没付的点菜单挡注销，付清、作废的不挡；普通单照挡")
     void onlyUnconcludedBatchesAreOpen() {
         String user = "U" + run;
