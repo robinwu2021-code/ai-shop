@@ -27,7 +27,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -222,15 +221,6 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         refunds.refund(new StoreOrderRefundService.Scope(row.getEntityNo(), row.getStoreNo(), operatorNo, false,
                 false, true), new StoreOrderRefundService.RefundCmd(row.getStoreOrderNo(), null, reason,
                 "SVR:" + paymentNo));
-    }
-
-    @Override
-    public List<String> expire(int limit) {
-        List<OrdTerminalPayment> due = unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
-                .eq("entry", CollectionEntry.STORED_VALUE).eq("status", CollectionAttemptStatus.PENDING)
-                .le("expire_at", LocalDateTime.now()).orderByAsc("id").last("LIMIT " + limit)));
-        return due.stream().filter(row -> unscoped(() -> move(row, CollectionAttemptStatus.EXPIRED, null)))
-                .map(OrdTerminalPayment::getAttemptNo).toList();
     }
 
     /** 与别的收款同一个次序：合并支付单 → 门店订单 → 收款尝试 */

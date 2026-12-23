@@ -269,18 +269,6 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
         return new Recovered(done, due.size() - done, stuck);
     }
 
-    @Override
-    public int expire(int limit) {
-        List<String> expired = tender.expire(limit);
-        // 只放没冻结过的；已冻结的由恢复任务按收没收下来定
-        intents.update(Wrappers.<SvUseIntent>lambdaUpdate().eq(SvUseIntent::getTenantNo, TENANT)
-                .eq(SvUseIntent::getSourceType, SvUseIntent.SOURCE_TYPE)
-                .eq(SvUseIntent::getStatus, SvUseIntent.PREVIEWED)
-                .le(SvUseIntent::getExpiresAt, StoredValueTimes.now())
-                .set(SvUseIntent::getStatus, SvUseIntent.RELEASED).set(SvUseIntent::getUpdatedAt, LocalDateTime.now()));
-        return expired.size();
-    }
-
     // ---- 三步 ----
 
     /** ① 占住余额。并发点两次，后一次看到已经不是待确认就跳过 */

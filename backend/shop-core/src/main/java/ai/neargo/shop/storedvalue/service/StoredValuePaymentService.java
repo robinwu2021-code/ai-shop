@@ -35,9 +35,6 @@ public interface StoredValuePaymentService {
     /** 已确认、停在中间的做完 */
     Recovered recover(int limit);
 
-    /** 没人确认的到点作废，返回作废了几笔 */
-    int expire(int limit);
-
     /** @param operatorNo 员工号；授权单认的是它 */
     record RefundCmd(String entityNo, String storeNo, String operatorNo, boolean canRefund, String paymentNo,
                      String reason, String grantNo) {

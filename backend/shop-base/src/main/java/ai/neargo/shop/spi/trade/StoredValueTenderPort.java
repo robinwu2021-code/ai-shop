@@ -1,7 +1,6 @@
 package ai.neargo.shop.spi.trade;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
 /**
@@ -46,9 +45,6 @@ public interface StoredValueTenderPort {
 
     /** 顾客没确认就撤回；{@code rejected} 是顾客自己点了不付。已收下的不动 */
     Attempt close(String paymentNo, boolean rejected);
-
-    /** 把过了有效期还在等的标成已过期，返回它们的付款号 */
-    List<String> expire(int limit);
 
     /** 整笔退回余额，走门店统一退款；重复调用只退一次，没退完的由退款对账任务接着做。权限由调用方先判 */
     void refund(String paymentNo, String operatorNo, String reason);
