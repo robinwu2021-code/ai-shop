@@ -11,14 +11,19 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.product.StockPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.order.policy.PaymentImpactPolicy;
 import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** Legacy prepayment closure cannot erase an independently accepted or issued unpaid reservation. */
@@ -32,6 +37,10 @@ class PostpayLegacyCancellationGuardTest {
         ReflectionTestUtils.setField(service,"subOrderMapper",children);
         ReflectionTestUtils.setField(service,"orderMapper",payments);
         ReflectionTestUtils.setField(service,"stockPort",stock);
+        var none=new StaticListableBeanFactory();
+        service.setPaymentImpact(new PaymentImpactPolicy(payments,children,mock(MerchantQueryPort.class),
+                none.getBeanProvider(StoreTerminalPaymentService.class),
+                none.getBeanProvider(StoreOrderSettlementService.class)));
         parent.setPayGroupNo("ORDER"); parent.setStatus(OrdOrder.WAIT_PAY);
         var child=new OrdSubOrder(); child.setInventoryLifecycleVersion(3); child.setStatus(OrdSubOrder.COMPLETED);
         when(children.selectList(any())).thenReturn(List.of(child));

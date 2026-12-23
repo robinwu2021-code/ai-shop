@@ -207,9 +207,16 @@ export interface OrderIntervention {
   at: string;
 }
 
+/**
+ * 不能取消的原因，取后端错误码的名字；真去取消时拒绝的是同一个码。
+ * FORBIDDEN 没有整笔付款的权限；ORDER_STATE_ILLEGAL 当前状态不能取消；
+ * STORE_ORDER_COLLECTION_PENDING 门店正在收款或已经收到了款。
+ */
+export type CancellationBlockedCode = "FORBIDDEN" | "ORDER_STATE_ILLEGAL" | "STORE_ORDER_COLLECTION_PENDING";
+
 /** 只有完整授权且可取消时才含主单金额和影响明细。 */
 export type CancellationImpact =
-  | { canCancel: false; blockedCode: string }
+  | { canCancel: false; blockedCode: CancellationBlockedCode }
   | { canCancel: true; requestedOrderNo: string; payOrderNo: string; totalPayableMinor: number;
       currency: string; affectedOrders: CancellationAffectedOrder[] };
 

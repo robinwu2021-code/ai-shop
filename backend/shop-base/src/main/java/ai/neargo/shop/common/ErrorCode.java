@@ -418,7 +418,10 @@ public enum ErrorCode {
     STORE_ORDER_COLLECTION_IN_PROGRESS(20035, "err.trade.store_order_collection_in_progress"),
     /** 指定终端收款：支付服务拒绝这台终端（不存在、不属本店、已停用或币别不符）。 */
     STORE_ORDER_TERMINAL_UNAVAILABLE(20033, "err.trade.store_order_terminal_unavailable"),
-    /** 订单改造 C6：取消时这张单还有收款码 / 付款链接作废不了（付款结果未定）或已收了钱还没入帐，稍后再取消。 */
+    /**
+     * 不能取消：门店正在为这张单收款，或已经收到了款。店员取消时是收款码 / 付款链接作废不了（付款结果未定，或收了钱还没入帐，
+     * 订单改造 C6）；买家、平台取消时是行业先付单有收款没了结，或已收了部分款（TDD-取消未付单关支付单 §7）。
+     */
     STORE_ORDER_COLLECTION_PENDING(20034, "err.trade.store_order_collection_pending"),
     /** 这笔付款属于门店订单：要在订单里退款，订单、付款记录和发票才一致（订单领域 N7） */
     STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),
