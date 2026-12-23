@@ -1855,6 +1855,7 @@ CREATE TABLE `ord_fulfillment_unit` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
+  KEY `idx_seu_open` (`tenant_no`, `entity_no`, `store_no`, `state`),
   KEY `idx_seu_source` (`tenant_no`, `entity_no`, `store_no`, `source_line_no`, `unit_ordinal`),
   UNIQUE KEY `uk_seu_source_unit` (`tenant_no`, `source_line_no`, `unit_ordinal`),
   UNIQUE KEY `uk_seu_task` (`tenant_no`, `entity_no`, `caller`, `task_no`),

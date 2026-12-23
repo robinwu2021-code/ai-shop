@@ -25,6 +25,7 @@ import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.delivery.SellableKinds;
 import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.entity.OrdInvoiceDataFill;
@@ -146,6 +147,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @Autowired private ObjectProvider<StoreTerminalPaymentService> terminalPayments;
 
     @Autowired private ObjectProvider<OfflineTableBillPort> tableBills;
+
+    @Autowired private OrderLineDelivery lineDelivery;
 
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
@@ -798,7 +801,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return new StoreSaleView(sub.getStoreOrderNo(), sub.getClientOrderNo(), status(sub),
                 sub.getCurrency(), sub.getPayAmount(), paidMinor,
                 sub.getRefundedMinor() == null ? 0 : sub.getRefundedMinor(), sub.getInvoiceTiming(), lineViews, readiness,
-                refunds, sub.getOrderKind(), sub.getRemark());
+                refunds, sub.getOrderKind(), sub.getRemark(), lineDelivery.progressOf(sub));
     }
 
     private static String status(OrdSubOrder sub) {

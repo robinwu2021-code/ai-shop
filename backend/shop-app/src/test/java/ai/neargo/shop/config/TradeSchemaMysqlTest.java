@@ -80,6 +80,8 @@ class TradeSchemaMysqlTest {
             // V16（零售 G04）：停售与限量加生效唯一键，占用按单号查
             old.execute(baselineTable("prd_sales_quota"));
             old.execute(baselineTable("prd_stock_lock"));
+            // V17（零售 G19 步骤 6）：给待交付单元加索引
+            old.execute(baselineTable("ord_fulfillment_unit"));
             // V7（零售 T1.4）：存量库已按部署脚本手工建过挂单表、里面有数据
             old.execute(Files.readString(Path.of("../../deploy/ume/v2-166-release/14-pos-hold.sql")));
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
@@ -123,6 +125,9 @@ class TradeSchemaMysqlTest {
                 assertThat(shape(root, existing, table)).as("V16 " + table).isNotEmpty().isEqualTo(shape(root, fresh, table));
             }
             assertThat(column(root, existing, "prd_sales_quota", "active_key")).as("V16（零售 G04）").isEqualTo(1);
+            assertThat(old.queryForObject("SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics"
+                    + " WHERE table_schema = DATABASE() AND table_name = 'ord_fulfillment_unit' AND index_name = 'idx_seu_open'",
+                    String.class)).as("V17").isEqualTo("tenant_no,entity_no,store_no,state");
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));

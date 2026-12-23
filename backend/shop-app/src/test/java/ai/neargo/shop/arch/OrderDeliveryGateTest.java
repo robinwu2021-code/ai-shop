@@ -57,12 +57,13 @@ class OrderDeliveryGateTest {
     }
 
     @Test
-    @DisplayName("★★ 待交付单元只由 OrderLineDelivery 写；主干挂接（正式环境不装配）那两处是仅有的例外")
+    @DisplayName("★★ 待交付单元由 OrderLineDelivery 登记和作废、SoldServicePortImpl 记行业做到哪一步；主干挂接（正式环境不装配）那两处是仅有的例外")
     void unitsAreWrittenInOnePlace() {
         assertThat(sources(BACKEND.resolve("shop-core/src/main/java")).stream()
                 .filter(f -> String.join("\n", code(f)).contains("FulfillmentUnitMapper"))
                 .map(f -> f.getFileName().toString()))
-                .containsExactlyInAnyOrder("OrderLineDelivery.java", "OrderPlacementPortImpl.java", "PaymentPortImpl.java");
+                .containsExactlyInAnyOrder("OrderLineDelivery.java", "SoldServicePortImpl.java", "OrderPlacementPortImpl.java",
+                        "PaymentPortImpl.java");
     }
 
     @Test
