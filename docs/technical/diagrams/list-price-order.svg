@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+  <title>某店某 SKU 标多少钱：取价顺序只在 SkuListPrices 一处</title>
+  <desc>左边是四个取价端口和宿主里原来自己判先后的几处读方，都指向中间的 SkuListPrices。中间按目录内售价、门店价、SKU 默认价的先后取第一个填了的。右边是三层价所在的表。限时特价、券、税、费在标价之后，不在本图范围。</desc>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
+  <rect width="1120" height="560" fill="#ffffff"/>
+  <text x="24" y="32" font-size="17" fill="#0f172a" font-weight="600">某店某 SKU 标多少钱：取价顺序只在 SkuListPrices 一处</text>
+  <g fill="none" stroke="#cbd5e1" stroke-dasharray="4 4">
+    <rect x="24" y="56" width="330" height="430" rx="10"/>
+    <rect x="414" y="56" width="300" height="430" rx="10"/>
+    <rect x="774" y="56" width="322" height="430" rx="10"/>
+  </g>
+  <g font-size="13" fill="#64748b" font-weight="600">
+    <text x="36" y="76">谁来问价</text>
+    <text x="426" y="76">先后：取第一个填了的</text>
+    <text x="786" y="76">价记在哪（门店交易库）</text>
+  </g>
+  <g fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4">
+    <rect x="40" y="92" width="298" height="58" rx="8"/>
+    <rect x="40" y="162" width="298" height="58" rx="8"/>
+    <rect x="40" y="232" width="298" height="58" rx="8"/>
+    <rect x="40" y="302" width="298" height="58" rx="8"/>
+  </g>
+  <rect x="40" y="386" width="298" height="84" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <g text-anchor="middle">
+    <g font-size="14" fill="#0f172a" font-weight="600">
+      <text x="189" y="117">GoodsQueryPort#storePrices</text>
+      <text x="189" y="187">CatalogPriceSourcePort</text>
+      <text x="189" y="257">ServiceProductFactsPort</text>
+      <text x="189" y="327">DishOfferQueryPort</text>
+      <text x="189" y="411">宿主里的其他读方</text>
+    </g>
+    <g font-size="12" fill="#475569">
+      <text x="189" y="137">连锁配货：哪些 SKU 单独定过价</text>
+      <text x="189" y="207">餐饮与零售的渠道目录、菜单价来源</text>
+      <text x="189" y="277">美业服务项目（经 bookingSnapshot）</text>
+      <text x="189" y="347">餐饮点单与菜单（经 snapshot）</text>
+      <text x="189" y="432">买家列表与详情、下单快照</text>
+      <text x="189" y="451">收银列表、按码查、离线快照</text>
+    </g>
+    <g fill="#ecfdf5" stroke="#10b981" stroke-width="1.4">
+      <rect x="432" y="112" width="264" height="74" rx="8"/>
+      <rect x="432" y="232" width="264" height="74" rx="8"/>
+      <rect x="432" y="352" width="264" height="74" rx="8"/>
+    </g>
+    <g font-size="14" fill="#0f172a" font-weight="600">
+      <text x="564" y="144">1　目录内售价</text>
+      <text x="564" y="264">2　门店价</text>
+      <text x="564" y="384">3　SKU 默认价</text>
+    </g>
+    <g font-size="12" fill="#475569">
+      <text x="564" y="166">目录此刻生效、条目在售、价填了</text>
+      <text x="564" y="286">这家店在这个市场填了价</text>
+      <text x="564" y="406">也没填：没标价</text>
+    </g>
+    <g fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4">
+      <rect x="790" y="112" width="290" height="74" rx="8"/>
+      <rect x="790" y="232" width="290" height="74" rx="8"/>
+      <rect x="790" y="352" width="290" height="74" rx="8"/>
+    </g>
+    <g font-size="14" fill="#0f172a" font-weight="600">
+      <text x="935" y="144">prd_catalog_item_sku.price</text>
+      <text x="935" y="264">prd_store_sku.price</text>
+      <text x="935" y="384">prd_sku.price</text>
+    </g>
+    <g font-size="12" fill="#475569">
+      <text x="935" y="166">现在没有代码写，恒为空</text>
+      <text x="935" y="286">商家改门店价时写</text>
+      <text x="935" y="406">建商品、改商品时写</text>
+    </g>
+  </g>
+  <g stroke="#64748b" stroke-width="1.4" fill="none" marker-end="url(#a)">
+    <path d="M338,121 H384 V149 H430"/>
+    <path d="M338,191 H384 V149 H430"/>
+    <path d="M338,261 H384 V149 H430"/>
+    <path d="M338,331 H384 V149 H430"/>
+    <path d="M338,428 H384 V149 H430"/>
+    <path d="M564,186 V230"/>
+    <path d="M564,306 V350"/>
+    <path d="M790,149 H698"/>
+    <path d="M790,269 H698"/>
+    <path d="M790,389 H698"/>
+  </g>
+  <g font-size="12" fill="#64748b">
+    <text x="574" y="213">没有才看下一层</text>
+    <text x="574" y="333">没有才看下一层</text>
+    <text x="24" y="518">0 元算有价，空才算没有。限时特价、券、税、费都在标价之后，各自的先后不在这里定。</text>
+  </g>
+</svg>
