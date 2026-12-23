@@ -26,7 +26,8 @@ import org.apache.ibatis.annotations.Select;
 /** 金额统计的汇总查询（{@link ai.neargo.shop.trade.service.MoneySummaryService}） */
 public interface MoneySummaryMapper extends TradeSqlMapper {
 
-    @Select("<script>SELECT o.order_channel, o.order_kind, o.currency, COUNT(*) AS count, SUM(o.pay_amount) AS amount_minor"
+    @Select("<script>SELECT o.order_channel, o.order_kind, o.currency, COUNT(*) AS count, SUM(o.pay_amount) AS amount_minor,"
+            + " SUM(o.discount_amount) AS discount_minor"
             + " FROM ord_store_order o WHERE o.tenant_no='MAIN' AND o.entity_no=#{entity} AND o.deleted=0"
             + " AND " + TransactedOrders.SQL_SCRIPT
             + " AND o.checkout_at &gt;= #{days.startLocal} AND o.checkout_at &lt; #{days.endLocal}"
@@ -36,20 +37,26 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
     List<Sold> sold(@Param("entity") String entity, @Param("stores") Collection<String> stores,
                     @Param("days") DayRange days);
 
+    /** 一行收款记录算哪种方式。收款表别名 {@code p}；班次汇总也用它，两处不会说成两种方式 */
+    String METHOD = "CASE WHEN p.biz_type='SV_RECHARGE' THEN 'SV_RECHARGE' ELSE COALESCE(p.method, CASE p.source WHEN "
+            + ONLINE + " THEN 'ONLINE' ELSE 'OTHER' END) END";
+
+    /** 退出去的一行，不含退回的异常收款 */
+    String IS_REFUND = "0 > p.amount_minor AND NOT (p.purpose=" + REFUND + " AND COALESCE(p.note,'')=" + RETURN + ")";
+
+    /** 收与退的五个合计，列的先后就是 {@link Money} 的字段先后。不用小于号，在 {@code <script>} 内外都能拼 */
+    String SUMS = " SUM(CASE WHEN p.amount_minor > 0 THEN 1 ELSE 0 END) AS collected_count,"
+            + " SUM(CASE WHEN p.amount_minor > 0 THEN p.amount_minor ELSE 0 END) AS collected_minor,"
+            + " SUM(CASE WHEN " + IS_REFUND + " THEN -p.amount_minor ELSE 0 END) AS refunded_minor,"
+            + " SUM(CASE WHEN p.purpose=" + REFUND + " AND p.note=" + RETURN
+            + " THEN -p.amount_minor ELSE 0 END) AS returned_minor,"
+            + " SUM(CASE WHEN " + IS_REFUND + " THEN 1 ELSE 0 END) AS refunded_count";
+
     /**
      * 收款记录里进出的钱。现金整笔退会把原行改成 REVERSED 再记一行负数，所以两种状态都要；CANCELLED 是记错作废的，没收过。
      * 收款码、刷卡旧行没写 {@code received_at}，用建行时间。储值充值单独一种方式 {@code SV_RECHARGE}：是预收，不属于订单。
      */
-    @Select("<script>SELECT o.order_channel, o.order_kind, CASE WHEN p.biz_type='SV_RECHARGE' THEN 'SV_RECHARGE'"
-            + " ELSE COALESCE(p.method, CASE p.source WHEN " + ONLINE
-            + " THEN 'ONLINE' ELSE 'OTHER' END) END AS method,"
-            + " p.currency, SUM(CASE WHEN p.amount_minor &gt; 0 THEN 1 ELSE 0 END) AS collected_count,"
-            + " SUM(CASE WHEN p.amount_minor &gt; 0 THEN p.amount_minor ELSE 0 END) AS collected_minor,"
-            + " SUM(CASE WHEN p.amount_minor &lt; 0 AND NOT (p.purpose=" + REFUND
-            + " AND COALESCE(p.note,'')=" + RETURN + ")"
-            + " THEN -p.amount_minor ELSE 0 END) AS refunded_minor,"
-            + " SUM(CASE WHEN p.purpose=" + REFUND + " AND p.note=" + RETURN + " THEN -p.amount_minor"
-            + " ELSE 0 END) AS returned_minor"
+    @Select("<script>SELECT o.order_channel, o.order_kind, " + METHOD + " AS method, p.currency," + SUMS
             + " FROM ord_payment p LEFT JOIN ord_store_order o ON o.store_order_no=p.store_order_no"
             + " WHERE p.tenant_no='MAIN' AND p.entity_no=#{entity} AND p.deleted=0"
             + " AND p.status IN (" + CONFIRMED + "," + REVERSED + ")"
@@ -64,7 +71,8 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
 
     /** 线上单走售后旧执行的退款只记在售后单上；由统一退款单退的在 {@link #payments} 里，这里排除 */
     @Select("<script>SELECT o.order_channel, o.order_kind, 'ONLINE' AS method, o.currency, 0 AS collected_count,"
-            + " 0 AS collected_minor, SUM(ord_after_sale.refund_minor) AS refunded_minor, 0 AS returned_minor"
+            + " 0 AS collected_minor, SUM(ord_after_sale.refund_minor) AS refunded_minor, 0 AS returned_minor,"
+            + " COUNT(*) AS refunded_count"
             + " FROM ord_after_sale JOIN ord_store_order o ON o.store_order_no=ord_after_sale.store_order_no"
             + " WHERE o.tenant_no='MAIN' AND o.entity_no=#{entity} AND o.order_channel &lt;&gt; 'STORE'"
             + " AND ord_after_sale.deleted=0 AND ord_after_sale.refunded_at &gt;= #{days.startMillis}"

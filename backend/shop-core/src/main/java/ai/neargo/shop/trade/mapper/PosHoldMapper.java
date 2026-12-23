@@ -10,10 +10,10 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 public interface PosHoldMapper extends TradeSqlMapper {
-    /** 两个时刻是毫秒时间戳：由写入它们的库换算，不受 JVM 时区影响。leaseEndMs 只在此刻有有效认领时才有 */
+    /** 时刻都是毫秒时间戳：由写入它们的库换算，不受 JVM 时区影响。leaseEndMs 只在此刻有有效认领时才有 */
     record Row(String holdNo, String requestHash, String currency, long amountMinor, String items, String status,
                String cashierNo, String claimHash, String storeOrderNo, String recordNo, int live, int leased,
-               long expiresAtMs, Long leaseEndMs) {}
+               long expiresAtMs, Long leaseEndMs, String createdBy, long createdAtMs) {}
 
     /** 状态值的 SQL 写法（带引号），取自 {@link PosHoldStatus}；下面的 SQL 只拼这几个，不写字面量 */
     String OPEN = "'" + PosHoldStatus.OPEN + "'", CLAIMED = "'" + PosHoldStatus.CLAIMED + "'",
@@ -28,7 +28,8 @@ public interface PosHoldMapper extends TradeSqlMapper {
                    IF(expires_at>NOW(3),1,0) AS live,IF(lease_end>NOW(3),1,0) AS leased,
                    CAST(ROUND(UNIX_TIMESTAMP(expires_at)*1000) AS SIGNED) AS expires_at_ms,
                    CASE WHEN status=""" + CLAIMED + """
-             AND lease_end>NOW(3) THEN CAST(ROUND(UNIX_TIMESTAMP(lease_end)*1000) AS SIGNED) END AS lease_end_ms
+             AND lease_end>NOW(3) THEN CAST(ROUND(UNIX_TIMESTAMP(lease_end)*1000) AS SIGNED) END AS lease_end_ms,
+                   created_by,CAST(ROUND(UNIX_TIMESTAMP(created_at)*1000) AS SIGNED) AS created_at_ms
             FROM ord_pos_hold WHERE
             """ + SCOPE;
 

@@ -304,7 +304,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (StoreOrderGate.collectable(sub)) {
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
                     storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub),
-                    lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup);
+                    lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
+                    sub.getPayState());
         }
 
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
@@ -344,7 +345,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             }
         }
         return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                payments, operations, invoice, lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup);
+                payments, operations, invoice, lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
+                sub.getPayState());
     }
 
     /** 物流页（TDD-物流模块 B2）。setter 注入：存量手工构造本类的地方不用跟着改 */
@@ -972,7 +974,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         i.getQty() == null ? 0 : i.getQty(),
                         i.getAmount() == null ? 0L : i.getAmount(), i.getCategoryType(),
                         Boolean.TRUE.equals(i.getIsGift())).withPhysicalQuantity(i.getSaleQuantity(),
-                                i.getQuantityUnit(), i.getSourceComponentRef());
+                                i.getQuantityUnit(), i.getSourceComponentRef())
+                        .withRefunded(i.getRefundedQty() == null ? 0 : i.getRefundedQty(), nz(i.getRefundedMinor()));
             items.add(payable == null ? item : item.withPayable(payable.get(n)));
         }
 

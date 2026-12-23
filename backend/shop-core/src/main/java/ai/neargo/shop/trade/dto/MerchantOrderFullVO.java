@@ -18,12 +18,13 @@ import java.util.List;
  * @param deliveries 每行服务做了几份，没有登记过的给空数组
  * @param paymentExceptions 多收的付款，只供显示，不算进上面的金额；没有的给空数组
  * @param payGroup 这笔付款整体的张数与应付，可能含别的门店的订单；没有合并支付单的柜台单为空
+ * @param payState 付款状态，与订单列表的同一个值：UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID
  */
 public record MerchantOrderFullVO(OrderVO order, String currency, String remark, String storeRemark,
                                   Customer customer, Source source,
                                   List<Payment> payments, List<Operation> operations, Invoice invoice,
                                   List<ServiceDeliveryVO> deliveries, List<PaymentExceptionVO> paymentExceptions,
-                                  PayGroup payGroup) {
+                                  PayGroup payGroup, String payState) {
 
     /** @param phone 口径同 OrderVO.receiver：自送 / 快递给全号，其余后四位 */
     public record Customer(String nickname, String receiverName, String phone, String salutation) {

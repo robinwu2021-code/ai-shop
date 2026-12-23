@@ -5421,8 +5421,9 @@ class StoreOrderMysqlTest {
 
         @Bean
         PosHoldService posHolds(PosHoldMapper holds, GoodsQueryPort goods, StoreOrderService orders,
-                OfflineRecordService records, tools.jackson.databind.ObjectMapper json) {
-            return new PosHoldServiceImpl(holds, goods, orders, records, json);
+                OfflineRecordService records, tools.jackson.databind.ObjectMapper json,
+                ai.neargo.shop.spi.user.MerchantQueryPort merchants) {
+            return new PosHoldServiceImpl(holds, goods, orders, records, json, merchants);
         }
 
         /** 商品快照替身：建单主干与柜台试算读同一份门店现价 */

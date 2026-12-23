@@ -16,6 +16,7 @@ import ai.neargo.shop.fulfillment.dto.VerifyResultVO;
 import ai.neargo.shop.fulfillment.service.PickupService;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.trade.order.aftersale.AfterSaleStoreRefunds;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import ai.neargo.shop.fulfillment.dto.PickupOrderVO;
@@ -140,10 +141,25 @@ public class BizPickupController {
                          * 端上据它屏蔽全部 biz:invoice:* —— 店主的 "*" 也不例外，
                          * 否则没装发票的环境里店主会看到一排点了就 404 的入口。
                          */
-                        "invoice", invoicePort.getIfAvailable() != null),
+                        "invoice", invoicePort.getIfAvailable() != null,
+                        // 售后退款走不走统一退款单：线上单能不能按商品退、现金由谁退，端上的说法跟着它变
+                        "unifiedRefund", unifiedRefund()),
                 SecurityUtils.currentUserNo(),
                 operator.userNo(), operator.staffNo(), operator.displayName(), operator.employeeCode(),
                 pinEnabled(ctx.merchantNo()), loginCodeOf(ctx.currentStoreNo()));
+    }
+
+    private ObjectProvider<AfterSaleStoreRefunds> storeRefunds;
+
+    @Autowired
+    void setStoreRefunds(ObjectProvider<AfterSaleStoreRefunds> storeRefunds) {
+        this.storeRefunds = storeRefunds;
+    }
+
+    /** 与真正决定走哪条退款的是同一个变量，不另读一遍配置 */
+    private boolean unifiedRefund() {
+        var refunds = storeRefunds == null ? null : storeRefunds.getIfAvailable();
+        return refunds != null && refunds.enabled();
     }
 
     private ai.neargo.shop.merchant.service.StoreLoginCodes loginCodes;

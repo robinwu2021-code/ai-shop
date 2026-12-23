@@ -2,6 +2,7 @@ package ai.neargo.shop.member.dto;
 
 import ai.neargo.shop.member.entity.MbrLevelRule.Basis;
 import ai.neargo.shop.spi.trade.MemberPurchasePort;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -120,19 +121,25 @@ public final class MemberVOs {
      * @param phoneMasked 展示用的脱敏号 138****8000（与 C 端同一口径）；解不开时是 ****8000
      * @param level     按主体或按门店的分层，取哪一个由主体的经营口径决定
      * @param tagNames  他身上的商家标签名（名单卡片第二行，原型 m01）。只在名单接口里填，其余为空列表
+     * @param gradeCode     权益等级（金卡、银卡，商家自己定的），与 {@code level} 是两回事；没定级不给
+     * @param gradeName     等级名字，取当前生效的规则
+     * @param payableRateBp 会员价付标价的几成（万分比），95 折 = 9500；这一级不打折、或不是正式会员时不给
      */
     public record MemberVO(String memberNo, String personNo, String phoneTail, String phoneMasked, String status,
                            String source, String level, String firstStoreNo,
                            Integer orderCount, Long totalSpentMinor,
                            Integer d90OrderCount, Long lastOrderAt, Integer daysSinceLast,
                            boolean reachOptOut, String remark, long joinedAt,
-                           List<String> tagNames) {
+                           List<String> tagNames,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) String gradeCode,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) String gradeName,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) Integer payableRateBp) {
 
         /** 换上标签名（名单页按页批量取，不逐行查） */
         public MemberVO withTags(List<String> names) {
             return new MemberVO(memberNo, personNo, phoneTail, phoneMasked, status, source, level, firstStoreNo,
                     orderCount, totalSpentMinor, d90OrderCount, lastOrderAt, daysSinceLast,
-                    reachOptOut, remark, joinedAt, names);
+                    reachOptOut, remark, joinedAt, names, gradeCode, gradeName, payableRateBp);
         }
     }
 

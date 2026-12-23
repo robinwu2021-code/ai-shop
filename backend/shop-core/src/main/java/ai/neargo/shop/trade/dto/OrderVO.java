@@ -825,25 +825,36 @@ public record OrderVO(String orderNo,
                          /** 这一行分到的优惠合计，{@code amount − payableMinor}。只有商家端的门店销售单给；没存过的旧单不给 */
                          @JsonInclude(JsonInclude.Include.NON_NULL) Long discountMinor,
                          /** 这一行优惠后要付的，各行之和是订单应付。退款不减。与 {@code discountMinor} 同时出现 */
-                         @JsonInclude(JsonInclude.Include.NON_NULL) Long payableMinor) {
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long payableMinor,
+                         /** 这一行已退几件，钱退到才算；按金额退、没选商品的不计。只有商家端给，没退过是 0 */
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Integer refundedQty,
+                         /** 这一行已退多少钱。与 {@code refundedQty} 同时出现 */
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long refundedMinor) {
         public ItemVO(String goods, String merchant, String sku, String title, String cover, String spec,
                 long price, int qty, long amount, String type, boolean gift, Integer max,
                 String reason, Integer perUser, Integer bought) {
             this(goods, merchant, sku, title, cover, spec, price, qty, amount, type, gift, max,
-                    reason, perUser, bought, null, null, null, null, null);
+                    reason, perUser, bought, null, null, null, null, null, null, null);
         }
         /** Original exact industry quantity is independent from the legacy integer billing-unit counter. */
         public ItemVO withPhysicalQuantity(BigDecimal quantity, String unit, String component) {
             return new ItemVO(goodsNo, merchantNo, skuNo, title, cover, spec, price, qty, amount, type,
                     isGift, maxQty, limitReason, limitPerUser, boughtQty, quantity, unit, component, discountMinor,
-                    payableMinor);
+                    payableMinor, refundedQty, refundedMinor);
         }
 
         /** 门店销售单这一行的实付 */
         public ItemVO withPayable(long payable) {
             return new ItemVO(goodsNo, merchantNo, skuNo, title, cover, spec, price, qty, amount, type,
                     isGift, maxQty, limitReason, limitPerUser, boughtQty, saleQuantity, quantityUnit,
-                    sourceComponentRef, amount - payable, payable);
+                    sourceComponentRef, amount - payable, payable, refundedQty, refundedMinor);
+        }
+
+        /** 商家端看的已退件数与金额 */
+        public ItemVO withRefunded(int refundedQty, long refundedMinor) {
+            return new ItemVO(goodsNo, merchantNo, skuNo, title, cover, spec, price, qty, amount, type,
+                    isGift, maxQty, limitReason, limitPerUser, boughtQty, saleQuantity, quantityUnit,
+                    sourceComponentRef, discountMinor, payableMinor, refundedQty, refundedMinor);
         }
 
         public static final String LIMIT_STOCK = "STOCK";

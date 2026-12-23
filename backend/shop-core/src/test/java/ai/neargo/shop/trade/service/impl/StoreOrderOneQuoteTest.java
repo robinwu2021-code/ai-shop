@@ -37,6 +37,7 @@ import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
@@ -174,7 +175,7 @@ class StoreOrderOneQuoteTest {
         Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "benefits",
                 benefits, "posFacts", db.facts, "counterQuotes", db.quotes,
                 "terminalPayments", none(), "cashSteps", STEPS).forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
-        var held = new PosHoldServiceImpl(holds, goods, orders, null, json);
+        var held = new PosHoldServiceImpl(holds, goods, orders, null, json, mock(MerchantQueryPort.class));
         counter = new CounterQuoteServiceImpl(db.quotes, goods, mock(SaleRestrictionPort.class), benefits, members, orders,
                 held, json, STEPS, db.tx, 300);
         industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, benefits, members, orders, ownership,
@@ -205,7 +206,7 @@ class StoreOrderOneQuoteTest {
         return new PosHoldMapper.Row(HOLD, "digest", currency, 9900, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2400},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
                 + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
-                0, 0L);
+                0, 0L, "U1", 0);
     }
 
     private static <T> ObjectProvider<T> none() {
