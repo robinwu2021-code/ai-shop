@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodIndustryTables;
 import ai.neargo.shop.food.dto.ClearCheckReq;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -55,11 +57,16 @@ import java.util.UUID;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 跨域流程的新库测试（TDD-餐饮域迁移新库 AC1）：交易句柄在主库，行业句柄绑到按 {@code db/n_industry/V1、V2}
+ * 跨域流程的新库测试（TDD-餐饮域迁移新库 AC1）：交易句柄在主库，行业句柄绑到按 {@code db/n_industry} V1–V3
  * 新建的另一个库，两边是两个连接池、两个事务。开台补偿、开台超时扫描、清台补做、并台向前补做在真实分库下跑。
  */
 @EnabledIfEnvironmentVariable(named = "FOOD_TEST_DISPOSABLE", matches = "true")
 class FoodCrossDomainDatabaseTest {
+    /** 随点餐一起搬到行业库的表（V3）。 */
+    private static final List<String> ORDER_TABLES = List.of("fnb_table_token", "fnb_guest_session", "fnb_check_cart",
+            "fnb_check_cart_item", "fnb_order_batch", "fnb_order_line", "fnb_order_component", "fnb_core_order_binding",
+            "fnb_core_line_allocation", "fnb_check", "fnb_seat", "fnb_check_batch_membership",
+            "fnb_check_line_membership", "fnb_check_freeze", "fnb_operation_receipt");
     private String base;
     private String user;
     private String password;
@@ -92,9 +99,12 @@ class FoodCrossDomainDatabaseTest {
         for (String table : FoodIndustryTables.retired()) trade.execute("DROP TABLE IF EXISTS " + table);
         new ResourceDatabasePopulator(
                         new ClassPathResource("db/n_industry/V1__industry_design.sql"),
-                        new ClassPathResource("db/n_industry/V2__industry_supplement.sql"))
+                        new ClassPathResource("db/n_industry/V2__industry_supplement.sql"),
+                        new ClassPathResource("db/n_industry/V3__order_tables.sql"))
                 .execute(industrySource);
         ind = new JdbcTemplate(industrySource);
+        // 主库不留同名表：有谁还从主库读写点餐表，这里就会报缺表。
+        for (String table : ORDER_TABLES) trade.execute("DROP TABLE IF EXISTS " + table);
     }
 
     @AfterEach
@@ -105,7 +115,8 @@ class FoodCrossDomainDatabaseTest {
 
     /** 宿主提供的端口：这里的流程用不到，只为装配起来。 */
     private static final List<Class<?>> HOST_PORTS = List.of(
-            ai.neargo.shop.spi.user.StoreCardQueryPort.class);
+            ai.neargo.shop.spi.user.StoreCardQueryPort.class,
+            ai.neargo.shop.spi.product.industry.SalesQuotaPort.class);
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private ApplicationContextRunner runner() {
@@ -118,6 +129,10 @@ class FoodCrossDomainDatabaseTest {
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withPropertyValues(
                         "shop.food.enabled=true",
+                        // 占用补做要认到店单、预订预点和权益事件，这三项默认关
+                        "shop.food.service-forms.enabled=true",
+                        "shop.food.reservation-preorders.enabled=true",
+                        "shop.food.service-entitlements.enabled=true",
                         "spring.datasource.url=" + base + primary,
                         "spring.datasource.username=" + user,
                         "spring.datasource.password=" + password,
@@ -177,43 +192,42 @@ class FoodCrossDomainDatabaseTest {
         return ind.queryForObject("SELECT turnover_state FROM fnb_table WHERE table_no=?", String.class, tableNo);
     }
 
-    /** 让主库（订单域）上某张表的写入失败；业务域在另一个库，已经提交的不受影响。 */
-    private void failTrade(String table, String event) {
-        trade.execute("CREATE TRIGGER xd_fail BEFORE " + event + " ON " + table
-                + " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected trade failure'");
+    /** 让预点单这一步写不进去；占台是前一个事务，已经提交的不受影响。 */
+    private void failCheckStep(String table, String event) {
+        ind.execute("CREATE TRIGGER xd_fail BEFORE " + event + " ON " + table
+                + " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected check failure'");
     }
 
-    private void healTrade() {
-        trade.execute("DROP TRIGGER IF EXISTS xd_fail");
+    private void healCheckStep() {
+        ind.execute("DROP TRIGGER IF EXISTS xd_fail");
     }
 
     @Test
-    void openingWritesCheckToTradeAndOccupancyToIndustry() {
+    void openingWritesCheckAndOccupancyToTheIndustryDatabaseOnly() {
         runner().run(c -> {
             var s = store(c);
             var t = s.table("T1");
             var check = s.checks().openCheck("E", "A", "actor", s.open(t, 2), "open").check();
-            assertThat(trade.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class,
+            assertThat(ind.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class,
                     check.checkNo())).isEqualTo("OPEN");
             assertThat(activeOccupancies(check.checkNo())).isOne();
             assertThat(turnover(t.tableNo())).isEqualTo("IN_USE");
-            // 两边各在自己的库：主库没有占台表，行业库没有账单表。
             assertThat(tableExists(primary, "fnb_table_occupancy")).isFalse();
-            assertThat(tableExists(industry, "fnb_check")).isFalse();
+            assertThat(tableExists(primary, "fnb_check")).isFalse();
         });
     }
 
-    /** 订单域失败：业务域已在行业库提交的占台被补偿结束，桌台复原；修好后同一请求重放能开成。 */
+    /** 预点单写不进去：先提交的占台被补偿结束，桌台复原；修好后同一请求重放能开成。 */
     @Test
-    void openingCompensatesTheIndustryOccupancyWhenTheTradeSideFails() {
+    void openingEndsTheOccupancyWhenTheCheckStepFails() {
         runner().run(c -> {
             var s = store(c);
             var t = s.table("T1");
             var req = s.open(t, 2);
-            failTrade("fnb_check", "INSERT");
+            failCheckStep("fnb_check", "INSERT");
             assertThatThrownBy(() -> s.checks().openCheck("E", "A", "actor", req, "open"));
-            healTrade();
-            assertThat(trade.queryForObject("SELECT COUNT(*) FROM fnb_check", Long.class)).isZero();
+            healCheckStep();
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_check", Long.class)).isZero();
             assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE ended_at IS NULL",
                     Long.class)).isZero();
             assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE ended_at IS NOT NULL",
@@ -226,9 +240,9 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
-    /** 开台超时扫描：行业库上有占台而交易库没有账单（交易没提交就崩了），超时后结束占台；有账单的不动。 */
+    /** 开台超时扫描：有占台而没有预点单（写预点单前就崩了），超时后结束占台；有预点单的不动。 */
     @Test
-    void openingRecoveryEndsIndustryOccupancyWhoseCheckNeverReachedTrade() {
+    void openingRecoveryEndsOccupancyWhoseCheckWasNeverWritten() {
         runner().run(c -> {
             var s = store(c);
             var t1 = s.table("T1");
@@ -236,7 +250,7 @@ class FoodCrossDomainDatabaseTest {
             var kept = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "kept").check();
             var lost = s.checks().openCheck("E", "A", "actor", s.open(t2, 2), "lost").check();
             for (String table : List.of("fnb_seat", "fnb_check"))
-                trade.update("DELETE FROM " + table + " WHERE check_no=?", lost.checkNo());
+                ind.update("DELETE FROM " + table + " WHERE check_no=?", lost.checkNo());
             ind.update("UPDATE fnb_table_occupancy SET started_at=UTC_TIMESTAMP(3) - INTERVAL 10 MINUTE");
             assertThat(s.impl().recoverOpenings(Duration.ofMinutes(5), 100)).isOne();
             assertThat(activeOccupancies(lost.checkNo())).isZero();
@@ -246,16 +260,16 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
-    /** 全部清台以订单域为准：账单已作废、行业库的占台没结束（业务步没做成），清台补做扫描结束它。 */
+    /** 全部清台以预点单为准：预点单已作废、占台没结束（后一步没做成），清台补做扫描结束它。 */
     @Test
-    void closingRecoveryEndsIndustryOccupancyOfAVoidedTradeCheck() {
+    void closingRecoveryEndsOccupancyOfAVoidedCheck() {
         runner().run(c -> {
             var s = store(c);
             var t1 = s.table("T1");
             var t2 = s.table("T2");
             var open = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "open").check();
             var voided = s.checks().openCheck("E", "A", "actor", s.open(t2, 2), "void").check();
-            trade.update("UPDATE fnb_check SET status='VOID' WHERE check_no=?", voided.checkNo());
+            ind.update("UPDATE fnb_check SET status='VOID' WHERE check_no=?", voided.checkNo());
             assertThat(s.impl().recoverClosings(100)).isOne();
             assertThat(activeOccupancies(voided.checkNo())).isZero();
             assertThat(activeOccupancies(open.checkNo())).isOne();
@@ -264,9 +278,9 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
-    /** 正常的全部清台：交易库作废账单，行业库结束占台。 */
+    /** 正常的全部清台：预点单作废，占台结束。 */
     @Test
-    void clearingVoidsTheTradeCheckAndEndsTheIndustryOccupancy() {
+    void clearingVoidsTheCheckAndEndsTheOccupancy() {
         runner().run(c -> {
             var s = store(c);
             var t = s.table("T1");
@@ -275,15 +289,15 @@ class FoodCrossDomainDatabaseTest {
                     + " AND ended_at IS NULL", String.class, check.checkNo());
             s.checks().clearCheck("E", "A", check.checkNo(), "actor",
                     new ClearCheckReq(check.version(), "客人离开", null, occupancies), "clear");
-            assertThat(trade.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class,
+            assertThat(ind.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class,
                     check.checkNo())).isNotEqualTo("OPEN");
             assertThat(activeOccupancies(check.checkNo())).isZero();
         });
     }
 
-    /** 并台：占台先在行业库挪好；订单域失败不补偿，修好后同一请求重放补上账单这一步，占台不重复挪。 */
+    /** 并台：占台先挪好；预点单这一步失败不补偿，修好后同一请求重放补上，占台不重复挪。 */
     @Test
-    void combiningMovesIndustryOccupancyFirstAndTheSameRequestCompletesTheTradeStep() {
+    void combiningMovesOccupancyFirstAndTheSameRequestCompletesTheCheckStep() {
         runner().run(c -> {
             var s = store(c);
             var t1 = s.table("T1");
@@ -291,16 +305,16 @@ class FoodCrossDomainDatabaseTest {
             var check = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "open").check();
             var req = new CombineTablesReq(check.version(),
                     List.of(new TableVersionReq(t2.tableNo(), t2.version())), "并台");
-            failTrade("fnb_check", "UPDATE");
+            failCheckStep("fnb_check", "UPDATE");
             assertThatThrownBy(() -> s.checks().combineTables("E", "A", check.checkNo(), "actor", req, "combine"));
-            healTrade();
+            healCheckStep();
             assertThat(activeOccupancies(check.checkNo())).isEqualTo(2);
-            assertThat(trade.queryForObject("SELECT version FROM fnb_check WHERE check_no=?", Long.class,
+            assertThat(ind.queryForObject("SELECT version FROM fnb_check WHERE check_no=?", Long.class,
                     check.checkNo())).isEqualTo(check.version());
             var done = s.checks().combineTables("E", "A", check.checkNo(), "actor", req, "combine");
             assertThat(done.operation().status()).isEqualTo("SUCCEEDED");
             assertThat(activeOccupancies(check.checkNo())).isEqualTo(2);
-            assertThat(trade.queryForObject("SELECT version FROM fnb_check WHERE check_no=?", Long.class,
+            assertThat(ind.queryForObject("SELECT version FROM fnb_check WHERE check_no=?", Long.class,
                     check.checkNo())).isGreaterThan(check.version());
             assertThat(s.checks().combineTables("E", "A", check.checkNo(), "actor", req, "combine")
                     .operation().operationNo()).isEqualTo(done.operation().operationNo());
@@ -313,7 +327,7 @@ class FoodCrossDomainDatabaseTest {
     }
 
     private long checkVersion(String checkNo) {
-        return trade.queryForObject("SELECT version FROM fnb_check WHERE check_no=?", Long.class, checkNo);
+        return ind.queryForObject("SELECT version FROM fnb_check WHERE check_no=?", Long.class, checkNo);
     }
 
     private List<String> occupiedTables(String checkNo) {
@@ -321,9 +335,9 @@ class FoodCrossDomainDatabaseTest {
                 + " AND deleted=0", String.class, checkNo);
     }
 
-    /** 换台：账单能不能动在交易库问，占台在行业库挪；重放答回原操作。 */
+    /** 换台：先问预点单能不能动，再挪占台；重放答回原操作。 */
     @Test
-    void transferringMovesTheIndustryOccupancyAndBumpsTheTradeCheck() {
+    void transferringMovesTheOccupancyAndBumpsTheCheck() {
         runner().run(c -> {
             var s = store(c);
             var t1 = s.table("T1");
@@ -339,9 +353,9 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
-    /** 改人数、部分清台也在行业事务里先问账单能不能动。 */
+    /** 改人数、部分清台也先问预点单能不能动。 */
     @Test
-    void reseatingAndPartialClearingAskTheTradeCheckFirst() {
+    void reseatingAndPartialClearingAskTheCheckFirst() {
         runner().run(c -> {
             var s = store(c);
             var t1 = s.table("T1");
@@ -357,14 +371,14 @@ class FoodCrossDomainDatabaseTest {
             s.checks().clearCheck("E", "A", check.checkNo(), "actor",
                     new ClearCheckReq(checkVersion(check.checkNo()), "撤一桌", null, occupancy), "clear");
             assertThat(occupiedTables(check.checkNo())).containsExactly(t1.tableNo());
-            assertThat(trade.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class,
+            assertThat(ind.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class,
                     check.checkNo())).isEqualTo("OPEN");
         });
     }
 
-    /** 账单被冻结时，三种桌台改动都拒绝，且行业库、交易库都不留痕迹。 */
+    /** 预点单被冻结时，三种桌台改动都拒绝，且不留痕迹。 */
     @Test
-    void frozenTradeCheckRefusesEveryTableChange() {
+    void frozenCheckRefusesEveryTableChange() {
         runner().run(c -> {
             var s = store(c);
             var t1 = s.table("T1");
@@ -385,7 +399,7 @@ class FoodCrossDomainDatabaseTest {
     }
 
     private void freeze(String checkNo) {
-        trade.update("INSERT INTO fnb_check_freeze(entity_no,created_at,created_by,updated_at,updated_by,store_no,"
+        ind.update("INSERT INTO fnb_check_freeze(entity_no,created_at,created_by,updated_at,updated_by,store_no,"
                 + "freeze_no,check_no,active_check_no,source_hash,status,reason)"
                 + " VALUES('E',NOW(3),'actor',NOW(3),'actor','A','FREEZE',?,?,REPEAT('0',64),'ACTIVE','结帐')",
                 checkNo, checkNo);
@@ -429,9 +443,9 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
-    /** 订单域里一张已接单的批次（只填 NOT NULL 列）。 */
+    /** 一张已接单的批次（只填 NOT NULL 列）。 */
     private void acceptedBatch(String batch, String cart) {
-        trade.update("INSERT INTO fnb_order_batch (entity_no,created_at,created_by,updated_at,updated_by,batch_no,store_no,"
+        ind.update("INSERT INTO fnb_order_batch (entity_no,created_at,created_by,updated_at,updated_by,batch_no,store_no,"
                 + "request_key,request_hash,source,operator_no,status,frozen_request,cart_no,cart_version,quote_ref,"
                 + "quote_hash,business_date,policy_no,fulfillment,pay_mode,actor_realm,quota_claim_refs) VALUES ('E',"
                 + "UTC_TIMESTAMP(3),'actor',UTC_TIMESTAMP(3),'actor',?,'A',?,REPEAT('h',64),'STAFF','actor','ACCEPTED',"
@@ -476,7 +490,7 @@ class FoodCrossDomainDatabaseTest {
     }
 
     private void cart(String cart, String status) {
-        trade.update("INSERT INTO fnb_check_cart (entity_no,created_at,created_by,updated_at,updated_by,cart_no,store_no,"
+        ind.update("INSERT INTO fnb_check_cart (entity_no,created_at,created_by,updated_at,updated_by,cart_no,store_no,"
                 + "status,order_source,fulfillment) VALUES ('E',UTC_TIMESTAMP(3),'actor',UTC_TIMESTAMP(3),'actor',?,'A',?,"
                 + "'WAITER','PICKUP')", cart, status);
     }
@@ -595,7 +609,7 @@ class FoodCrossDomainDatabaseTest {
             var impl = (ai.neargo.shop.food.service.impl.ServiceSlotServiceImpl) AopTestUtils.getUltimateTargetObject(slots);
             assertThat(impl.recoverBindings(10)).isEqualTo(3);
             // 取消在订单域提交了，提交后的释放没跑到；CART-P 的时段已过下达时刻。
-            trade.update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no IN ('BATCH-X','BATCH-P')");
+            ind.update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no IN ('BATCH-X','BATCH-P')");
             ind.update("UPDATE fnb_service_slot SET order_cutoff_at='2000-01-01 10:00:00',dispatch_at='2000-01-01 11:00:00',"
                     + "starts_at='2000-01-01 12:00:00',ends_at='2000-01-01 13:00:00' WHERE slot_no=?", past.slotNo());
             // 宽限期内的不动（取消提交后的释放可能正在跑）。
@@ -624,15 +638,18 @@ class FoodCrossDomainDatabaseTest {
         /** 平台发件箱在主库（与应用一致），餐饮事件照常入箱。 */
         @org.springframework.context.annotation.Bean
         ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade foodProducer(
-                javax.sql.DataSource dataSource,
-                org.springframework.transaction.PlatformTransactionManager transactionManager,
+                @Qualifier("dataSource") javax.sql.DataSource dataSource,
+                @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) javax.sql.DataSource industry,
+                @Qualifier("transactionManager") PlatformTransactionManager transactionManager,
+                @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryTransactions,
                 ObjectMapper json) {
+            // 与 OutboxConfiguration 一致：行业事务里也能写主库的发件箱
+            ai.neargo.shop.event.outbox.runtime.OutboxTransactions.register(industryTransactions);
             var facade = new ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade(json);
             facade.setArchiveOnly(ai.neargo.shop.spi.food.FoodOutboxRouting.ARCHIVE_ONLY);
             facade.registerProducer(
-                    new ai.neargo.shop.event.outbox.runtime.JdbcOutboxStore(
-                            ai.neargo.shop.event.outbox.runtime.JdbcOutboxStore.Source.PLATFORM,
-                            dataSource, transactionManager, json),
+                    ai.neargo.shop.event.outbox.runtime.JdbcOutboxStore.platformOnSameMysqlInstance(
+                            dataSource, dataSource, transactionManager, json, List.of(industry)),
                     ai.neargo.shop.spi.food.FoodOutboxRouting.DELIVERY_TARGETS);
             return facade;
         }

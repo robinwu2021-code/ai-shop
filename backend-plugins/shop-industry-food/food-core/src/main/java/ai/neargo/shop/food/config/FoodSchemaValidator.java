@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,14 +30,10 @@ import javax.sql.DataSource;
 public final class FoodSchemaValidator {
     public static final String HISTORY = "fnb_flyway_history";
     private static final String RESOURCE = "db/industry/food/V1__food_business_tables.sql";
+    /** 各库按建表脚本建时的版本标记。 */
+    static final String SCRIPTED = "scripted";
     private static final String SHA256 =
             "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9";
-    private static final Map<String, List<String>> TRADE_RELINK_UNIQUE_KEYS = Map.of(
-            "fnb_order_batch", List.of("batch_no", "store_no,request_key"),
-            "fnb_channel_order_source", List.of("source_no", "tenant_no,entity_no,store_no,import_no",
-                    "tenant_no,channel_store_key,external_order_key", "cart_no", "batch_no"),
-            "fnb_channel_import_guard", List.of("guard_no", "tenant_no,entity_no,store_no,import_no"));
-
     private final PlatformWritePrerequisites writePrerequisites;
 
     /** Default for single-schema consumers and standalone migration checks. */
@@ -49,20 +46,28 @@ public final class FoodSchemaValidator {
     }
 
     public FoodSchemaReady initialize(DataSource source, FoodProperties.MigrationMode mode) {
-        return initialize(source, source, source, mode);
+        return initialize(source, source, source, mode, FoodFeatures.ALL);
     }
 
-    FoodSchemaReady initialize(DataSource source, DataSource trade, FoodProperties.MigrationMode mode) {
-        return initialize(source, trade, source, mode);
+    /** 一张餐饮表在哪个库；没有单独绑库的归主库。 */
+    private record Place(String name, DataSource source, Map<String, Set<String>> tables) {
+        String label(String detail) {
+            return name.isEmpty() ? detail : name + ":" + detail;
+        }
     }
 
     /**
-     * 每个句柄只在自己连的库上校验自己那部分表（TDD-餐饮域迁移新库 P1-4）。行业句柄单独绑库时，
-     * 主库不再要求 {@link FoodIndustryTables} 里的表，改在行业库上检查它们的列与唯一键。
-     * 商品与订单事实由交易句柄校验，餐饮迁移历史仍由主库承接。
+     * 三个库各查各的表，只要求已打开的功能用到的表；缺的带上库名（industry:、trade:，不带的是主库）。
+     *
+     * <p>餐饮私有迁移只在单库时用：主库里没有它的历史、行业库又单独绑了，说明各库是按建表脚本建的，
+     * 就只核对表结构，不查迁移历史。
      */
     public FoodSchemaReady initialize(
-            DataSource source, DataSource trade, DataSource industry, FoodProperties.MigrationMode mode) {
+            DataSource source,
+            DataSource trade,
+            DataSource industry,
+            FoodProperties.MigrationMode mode,
+            FoodFeatures features) {
         if (mode == FoodProperties.MigrationMode.OFF) return FoodSchemaReady.off();
         boolean separateTrade = source != trade;
         boolean separateIndustry = source != industry;
@@ -73,6 +78,47 @@ public final class FoodSchemaValidator {
         var tradeFacts = separateTrade ? columns(trade, Set.of("prd_goods", "ord_pay_group")) : before;
         require(tradeFacts.containsKey("prd_goods"), "missing trade fact: prd_goods");
         require(tradeFacts.containsKey("ord_pay_group"), "missing trade fact: ord_pay_group");
+        boolean scripted = separateIndustry && mode == FoodProperties.MigrationMode.VALIDATE
+                && !before.containsKey(HISTORY);
+        String version = scripted ? SCRIPTED : migrated(source, before, expected.keySet(), mode);
+
+        expected.keySet().removeAll(features.unusedTables());
+        var main = new Place("", source, columns(source));
+        var onTrade = separateTrade ? new Place("trade", trade, columns(trade, FoodTradeTables.all())) : main;
+        var onIndustry = separateIndustry
+                ? new Place("industry", industry, columns(industry, FoodIndustryTables.NAMES)) : main;
+        Map<String, Place> places = new TreeMap<>();
+        for (String table : expected.keySet())
+            places.put(table, FoodIndustryTables.NAMES.contains(table) ? onIndustry
+                    : FoodTradeTables.all().contains(table) ? onTrade : main);
+        expected.keySet().removeIf(table -> FoodIndustryTables.OPTIONAL.contains(table)
+                && !places.get(table).tables().containsKey(table));
+
+        List<String> missing = new ArrayList<>();
+        expected.forEach((table, fields) -> {
+            var place = places.get(table);
+            var present = place.tables().get(table);
+            if (present == null) missing.add(place.label(table));
+            else for (String field : fields)
+                if (!present.contains(field)) missing.add(place.label(table + "." + field));
+        });
+        require(missing.isEmpty(), "missing food tables or columns: " + missing);
+        missing.addAll(writePrerequisites.missing(source));
+        for (var place : new LinkedHashSet<>(List.of(main, onTrade, onIndustry))) {
+            var here = new TreeMap<>(place.tables());
+            here.keySet().removeIf(table -> places.get(table) != place || !expected.containsKey(table));
+            missingFoodUniqueKeys(place.source(), here).forEach(key -> missing.add(place.label(key)));
+        }
+        Collections.sort(missing);
+        return new FoodSchemaReady(true, version, missing);
+    }
+
+    /** 单库：餐饮私有迁移的历史要齐、没有来历不明的餐饮表。返回当前版本。 */
+    private static String migrated(
+            DataSource source,
+            Map<String, Set<String>> before,
+            Set<String> known,
+            FoodProperties.MigrationMode mode) {
         boolean history = before.containsKey(HISTORY);
         boolean existing =
                 before.keySet().stream().anyMatch(n -> n.startsWith("fnb_") && !n.equals(HISTORY));
@@ -84,7 +130,7 @@ public final class FoodSchemaValidator {
         unknown.removeIf(
                 n -> !n.startsWith("fnb_")
                         || n.equals(HISTORY)
-                        || expected.containsKey(n)
+                        || known.contains(n)
                         || FoodIndustryTables.retired().contains(n));
         require(unknown.isEmpty(), "unknown food tables: " + unknown);
         // Local object, deliberately NOT a Spring Flyway bean. No platform
@@ -116,51 +162,7 @@ public final class FoodSchemaValidator {
         require(
                 current != null && "40".equals(current.getVersion().getVersion()),
                 "food migration version must be 40");
-        var actual = columns(source);
-        expected.keySet().removeIf(table -> FoodIndustryTables.OPTIONAL.contains(table) && !actual.containsKey(table));
-        if (separateIndustry) actual.keySet().removeAll(FoodIndustryTables.NAMES);
-        var industryActual =
-                separateIndustry ? columns(industry, FoodIndustryTables.NAMES) : Map.<String, Set<String>>of();
-        List<String> missing = new ArrayList<>();
-        expected.forEach(
-                (table, fields) -> {
-                    boolean onIndustry = separateIndustry && FoodIndustryTables.NAMES.contains(table);
-                    var present = (onIndustry ? industryActual : actual).getOrDefault(table, Set.of());
-                    fields.forEach(
-                            field -> {
-                                if (!present.contains(field))
-                                    missing.add((onIndustry ? "industry:" : "") + table + "." + field);
-                            });
-                });
-        require(missing.isEmpty(), "missing food columns: " + missing);
-        missing.addAll(writePrerequisites.missing(source));
-        missing.addAll(missingFoodUniqueKeys(source, actual));
-        if (separateIndustry)
-            missingFoodUniqueKeys(industry, industryActual).forEach(key -> missing.add("industry:" + key));
-        // 这三张交易旧表随 F-0 挂主库：唯一键在主库上查；交易句柄只校验宿主商品、订单事实
-        missing.addAll(missingRelinkContract(source, expected));
-        Collections.sort(missing);
-        return new FoodSchemaReady(true, current.getVersion().getVersion(), missing);
-    }
-
-    /** Check the relink history tables on the primary handle that serves them (F-0). */
-    private static List<String> missingRelinkContract(
-            DataSource source, Map<String, Set<String>> expected) {
-        Set<String> tables = TRADE_RELINK_UNIQUE_KEYS.keySet();
-        Map<String, Set<String>> actual = columns(source, tables);
-        List<String> missing = new ArrayList<>();
-        for (String table : tables) {
-            Set<String> fields = actual.get(table);
-            if (fields == null) {
-                missing.add(table);
-                continue;
-            }
-            for (String field : expected.get(table)) {
-                if (!fields.contains(field)) missing.add(table + "." + field);
-            }
-        }
-        missing.addAll(missingUniqueKeys(source, actual, TRADE_RELINK_UNIQUE_KEYS));
-        return missing;
+        return current.getVersion().getVersion();
     }
 
     private static List<String> missingFoodUniqueKeys(
@@ -180,12 +182,6 @@ public final class FoodSchemaValidator {
                         Map.entry(
                                 "fnb_queue_ticket",
                                 List.of("ticket_no", "entity_no,store_no,request_key")),
-                        Map.entry(
-                                "fnb_production_consumption",
-                                List.of("consumption_no", "source_event_no,purpose")),
-                        Map.entry(
-                                "fnb_production_consumption_line",
-                                List.of("consumption_no,line_no")),
                         Map.entry("fnb_return", List.of("entity_no,store_no,request_key")),
                         Map.entry("fnb_settlement", List.of("entity_no,store_no,request_key")),
                         Map.entry(
@@ -197,7 +193,6 @@ public final class FoodSchemaValidator {
                                         "adjustment_no",
                                         "recipe_no,option_item_no,target_line_no")));
         var contracts = new HashMap<>(required);
-        contracts.put("fnb_business_command", List.of("scope_hash,request_key_hash"));
         contracts.put(
                 "fnb_business_organization",
                 List.of("entity_no,store_no,external_ref", "organization_no"));
@@ -207,17 +202,12 @@ public final class FoodSchemaValidator {
                 "fnb_check_freeze", List.of("entity_no,store_no,active_check_no", "freeze_no"));
         contracts.put(
                 "fnb_check_line_membership", List.of("entity_no,active_line_no", "membership_no"));
-        contracts.put("fnb_dining_device", List.of("entity_no,store_no,device_no"));
         contracts.put(
                 "fnb_fee_contract_claim",
                 List.of("entity_no,store_no,cart_no,cart_version,rule_no"));
         contracts.put(
                 "fnb_fee_source_binding",
                 List.of("binding_no", "entity_no,store_no,binding_scope,rule_no"));
-        contracts.put("fnb_identity_authorization", List.of("authorization_no", "session_no"));
-        contracts.put(
-                "fnb_identity_operation",
-                List.of("entity_no,store_no,actor_no,action,request_key_hash", "operation_no"));
         contracts.put(
                 "fnb_kds_subscription", List.of("device_no"));
         contracts.put("ind_store_device", List.of("device_no"));
@@ -255,7 +245,8 @@ public final class FoodSchemaValidator {
                 List.of("party_no", "tenant_no,entity_no,store_no,channel_store_key,party_key"));
         contracts.put(
                 "fnb_channel_order_source",
-                TRADE_RELINK_UNIQUE_KEYS.get("fnb_channel_order_source"));
+                List.of("source_no", "tenant_no,entity_no,store_no,import_no",
+                        "tenant_no,channel_store_key,external_order_key", "cart_no", "batch_no"));
         contracts.put(
                 "fnb_service_entitlement",
                 List.of("entitlement_no", "entity_no,store_no,form_no,attendee_no,sku_no"));
@@ -277,7 +268,8 @@ public final class FoodSchemaValidator {
                 List.of("movement_no", "tenant_no,entity_no,store_no,key_hash"));
         contracts.put(
                 "fnb_channel_import_guard",
-                TRADE_RELINK_UNIQUE_KEYS.get("fnb_channel_import_guard"));
+                List.of("guard_no", "tenant_no,entity_no,store_no,import_no"));
+        contracts.put("fnb_order_batch", List.of("batch_no", "store_no,request_key"));
         contracts.put(
                 "fnb_offline_signer",
                 List.of("key_no", "entity_no,store_no,device_no,device_generation"));

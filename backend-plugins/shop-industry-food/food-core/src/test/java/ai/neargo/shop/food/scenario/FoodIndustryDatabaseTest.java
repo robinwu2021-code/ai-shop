@@ -89,7 +89,8 @@ class FoodIndustryDatabaseTest {
                 primarySql.execute("DROP TABLE IF EXISTS " + table);
             new ResourceDatabasePopulator(
                             new ClassPathResource("db/n_industry/V1__industry_design.sql"),
-                            new ClassPathResource("db/n_industry/V2__industry_supplement.sql"))
+                            new ClassPathResource("db/n_industry/V2__industry_supplement.sql"),
+                            new ClassPathResource("db/n_industry/V3__order_tables.sql"))
                     .execute(industrySource);
 
             new ApplicationContextRunner()
