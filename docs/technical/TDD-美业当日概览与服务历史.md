@@ -1,6 +1,6 @@
 # TDD-美业当日概览与服务历史
 
-状态：已实现，未合并、未部署（2026-12-23）
+状态：已实现，已合入本地 v2 与 Pocket main，未推送、未部署（2026-12-23）
 关联：[美业-任务清单](美业-任务清单.md) 1.29、2.25、2.23、2.24；[美业-功能接口库表对齐](美业-功能接口库表对齐.md) Q21；[TDD-美业全店排程与超时](TDD-美业全店排程与超时.md)；[TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md)
 代码基线：ai-shop `876ada0d6b`，Pocket main `f56aa9f6`
 创建：2026-12-23 · 最后更新：2026-12-23
@@ -194,7 +194,7 @@ orders[]:  storeOrderNo, status, currency, totalMinor, paidMinor, refundedMinor
 
 没跑：两边的全量套件、.81 与真机。按 12-23 的约定，开发期只跑改到的单元测试，合并后统一跑。
 
-`StoreOrderMysqlTest` 在基线上起不来，缺 `StoredValueReturnPort` 的替身，这次在测试里补了一个。
+`StoreOrderMysqlTest` 在基线上起不来，缺 `StoredValueReturnPort` 的替身。当时自己补了一个，合并时改用零售第六拨的那个。
 
 ## §6 对账二 · 设计 → 实现
 

@@ -5002,10 +5002,6 @@ class StoreOrderMysqlTest {
         }
 
         @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
-        /** 储值退回由会员营销覆盖，这里的单都不用储值付 */
-        @Bean ai.neargo.shop.spi.marketing.StoredValueReturnPort storedValueReturns() {
-            return mock(ai.neargo.shop.spi.marketing.StoredValueReturnPort.class);
-        }
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
 
         @Bean
