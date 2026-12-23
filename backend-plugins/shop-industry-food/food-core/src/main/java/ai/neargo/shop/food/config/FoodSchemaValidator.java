@@ -116,23 +116,8 @@ public final class FoodSchemaValidator {
         require(
                 current != null && "39".equals(current.getVersion().getVersion()),
                 "food migration version must be 39");
-        try (var connection = source.getConnection();
-                var column =
-                        connection
-                                .getMetaData()
-                                .getColumns(
-                                        connection.getCatalog(),
-                                        connection.getSchema(),
-                                        "fnb_option_group_item",
-                                        "spec_value_no")) {
-            require(
-                    column.next() && column.getInt("COLUMN_SIZE") == 64,
-                    "spec_value_no must preserve 64 characters");
-        } catch (SQLException failure) {
-            throw new IllegalStateException(
-                    "Cannot validate original specification identity width");
-        }
         var actual = columns(source);
+        expected.keySet().removeIf(table -> FoodIndustryTables.OPTIONAL.contains(table) && !actual.containsKey(table));
         if (separateIndustry) actual.keySet().removeAll(FoodIndustryTables.NAMES);
         var industryActual =
                 separateIndustry ? columns(industry, FoodIndustryTables.NAMES) : Map.<String, Set<String>>of();
@@ -203,7 +188,6 @@ public final class FoodSchemaValidator {
                                 List.of("consumption_no,line_no")),
                         Map.entry("fnb_return", List.of("entity_no,store_no,request_key")),
                         Map.entry("fnb_settlement", List.of("entity_no,store_no,request_key")),
-                        Map.entry("fnb_menu_item_option_group", List.of("menu_item_no,group_no")),
                         Map.entry(
                                 "fnb_recipe", List.of("recipe_no", "store_no,sku_no,recipe_code")),
                         Map.entry("fnb_recipe_line", List.of("line_no", "recipe_no,line_no")),
@@ -494,14 +478,6 @@ public final class FoodSchemaValidator {
                             "sort_no",
                             "option_identity_hash"));
             expected.put("fnb_recipe_adjustment", adjustment);
-            expected.get("fnb_menu_item").add("option_mode");
-            expected.get("fnb_menu_item_sku").add("recipe_no");
-            var options = new TreeSet<>(common);
-            options.addAll(List.of("menu_item_no", "group_no", "sort_no"));
-            expected.put("fnb_menu_item_option_group", options);
-            expected.get("fnb_menu_context")
-                    .addAll(List.of("channel_binding_no", "channel_scope_key", "price_policy_ref"));
-            expected.get("fnb_sales_restriction").addAll(List.of("order_source", "fulfillment"));
             var channel = new TreeSet<>(common);
             channel.addAll(
                     List.of(
@@ -868,8 +844,6 @@ public final class FoodSchemaValidator {
                                     "status",
                                     "store_no",
                                     "voice_text"));
-            expected.computeIfAbsent("fnb_menu_item", key -> new TreeSet<>())
-                    .addAll(List.of("price_overrides"));
             expected.computeIfAbsent("fnb_operation_case", key -> new TreeSet<>())
                     .addAll(
                             List.of(

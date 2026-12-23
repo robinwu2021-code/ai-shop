@@ -17,29 +17,17 @@ import ai.neargo.shop.spi.product.CatalogPriceSourcePort.Market;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import ai.neargo.shop.food.dto.UpdateMenuReq;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuContextMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuItemOptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuItemSkuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuCategoryMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuScheduleMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuExceptionMapper;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeSpec;
 import ai.neargo.shop.auth.ScopeDim;
 import ai.neargo.shop.food.config.FoodDataScopeRegistration;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.service.MenuService;
 import ai.neargo.shop.food.policy.MenuCompositionSource;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import ai.neargo.shop.food.service.impl.MenuServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -48,10 +36,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
@@ -70,64 +56,16 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
                     + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-            if ("true".equals(System.getenv("FOOD_TEST_DISPOSABLE"))) {
-                try {
-                    String ddl = new ClassPathResource("db/industry/food/V1__food_business_tables.sql")
-                            .getContentAsString(StandardCharsets.UTF_8);
-                    for (String table : List.of("fnb_menu", "fnb_menu_store",
-                            "fnb_menu_schedule", "fnb_menu_exception", "fnb_menu_category", "fnb_menu_item",
-                                    "fnb_menu_item_sku")) {
-                        var match = Pattern.compile("CREATE TABLE `" + table + "` \\(.*?;", Pattern.DOTALL)
-                                .matcher(ddl);
-                        assertThat(match.find()).isTrue();
-                        f.sql().execute(match.group());
-                    }
-                } catch (IOException failure) { throw new IllegalStateException(failure); }
-            } else {
-                f.sql().execute("CREATE TABLE fnb_menu (" + common + "menu_no VARCHAR(32) UNIQUE,name VARCHAR(64),"
-                        + "menu_type VARCHAR(16),timezone VARCHAR(64),valid_from DATE,valid_to DATE,priority INT,"
-                        + "exclusive_group VARCHAR(32),status VARCHAR(16),config_version BIGINT,"
-                        + "published_revision_no VARCHAR(32))");
-                f.sql().execute("CREATE TABLE fnb_menu_store (" + common + "menu_no VARCHAR(32),store_no VARCHAR(32),"
-                        + "override_revision_no VARCHAR(32),UNIQUE(menu_no,store_no))");
-            }
-            if (!"true".equals(System.getenv("FOOD_TEST_DISPOSABLE"))) {
-                f.sql().execute("CREATE TABLE fnb_menu_schedule (" + common + "schedule_no VARCHAR(32) UNIQUE,"
-                        + "menu_no VARCHAR(32),weekday INT,start_time TIME,end_time TIME,end_day_offset INT)");
-                f.sql().execute("CREATE TABLE fnb_menu_exception (" + common + "exception_no VARCHAR(32) UNIQUE,"
-                        + "menu_no VARCHAR(32),local_date DATE,mode VARCHAR(16),start_time TIME,end_time TIME,"
-                        + "end_day_offset INT,UNIQUE(menu_no,local_date))");
-            }
-            if ("true".equals(System.getenv("FOOD_TEST_DISPOSABLE"))) {
-                new ResourceDatabasePopulator(new ClassPathResource(
-                        "db/industry/food/V6__menu_composition.sql"), new ClassPathResource(
-                        "db/industry/food/V25__food_menu_item_prices.sql")).execute(f.source());
-            } else {
-                f.sql().execute("CREATE TABLE fnb_menu_category (" + common + "menu_no VARCHAR(32),"
-                        + "category_no VARCHAR(32) UNIQUE,name VARCHAR(64),sort_no INT)");
-                f.sql().execute("CREATE TABLE fnb_menu_item (" + common + "menu_item_no VARCHAR(32) UNIQUE,"
-                        + "category_no VARCHAR(32),goods_no VARCHAR(32),sort_no INT,enabled BOOLEAN,"
-                        + "sku_scope VARCHAR(16),option_mode VARCHAR(16),price_overrides TEXT,UNIQUE(category_no,goods_no))");
-                f.sql().execute("CREATE TABLE fnb_menu_item_sku (" + common + "menu_item_no VARCHAR(32),"
-                        + "sku_no VARCHAR(32),selection_mode VARCHAR(16),recipe_no VARCHAR("
-                                + "32),UNIQUE(menu_item_no,sku_no))");
-                f.sql().execute("CREATE TABLE fnb_menu_item_option_group (" + common + "menu_item_no VARCHAR(32),"
-                        + "group_no VARCHAR(32),sort_no INT,UNIQUE(menu_item_no,group_no))");
-            }
-            f.sql().execute("CREATE TABLE fnb_menu_context (" + common + "context_no VARCHAR(32),menu_no VARCHAR(32),"
-                    + "order_source VARCHAR(24),fulfillment VARCHAR(24),channel_binding_no VARCHAR(32),"
-                    + "channel_scope_key VARCHAR(32),price_policy_ref VARCHAR(64))");
+            ProductTables.create(f.sql());
             f.sql().execute("CREATE TABLE fnb_menu_channel_binding (" + common + "binding_no VARCHAR(32),"
                     + "menu_no VARCHAR(32),store_no VARCHAR(32),provider VARCHAR(32),channel_account_ref VARCHAR(64),"
                     + "external_store_ref VARCHAR(64),status VARCHAR(16))");
             f.sql().update("INSERT INTO ind_store_policy(tenant_no,industry_code,entity_no,policy_no,store_no,timezone) VALUES('MAIN','FNB','E','P1','A','Asia/Shanghai')");
             var template = c.getBean(SqlSessionTemplate.class);
-            for (var type : List.of(MenuMapper.class, MenuStoreMapper.class, StorePolicyMapper.class,
-                    MenuScheduleMapper.class, MenuExceptionMapper.class, MenuContextMapper.class,
-                    MenuChannelBindingMapper.class, MenuCategoryMapper.class,
-                    MenuItemMapper.class, MenuItemSkuMapper.class, MenuItemOptionGroupMapper.class)) {
+            for (var type : List.of(StorePolicyMapper.class, MenuChannelBindingMapper.class)) {
                 if (!template.getConfiguration().hasMapper(type)) template.getConfiguration().addMapper(type);
             }
+            var menus = ProductTables.menus(template, c.getBean(ObjectMapper.class));
             var outbox = c.getBean("foodOutboxPublisher", OutboxPublisher.class);
             c.getBean(UnifiedOutboxFacade.class).setArchiveOnly(Set.of("PLATFORM:FOOD_MENU_CHANGED", "PLATFORM:FOOD_MENU_DISABLED"));
             var fail = new AtomicBoolean();
@@ -142,19 +80,16 @@ class MenuServiceTest extends FoodWriteGuardFixture {
                     throw new UnsupportedOperationException();
                 }
             };
-            var service = new MenuServiceImpl(template.getMapper(MenuMapper.class),
-                    template.getMapper(MenuStoreMapper.class), template.getMapper(StorePolicyMapper.class),
+            var service = new MenuServiceImpl(menus, template.getMapper(StorePolicyMapper.class),
                     c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class), (event, options) -> {
                         var receipt = outbox.publish(event, options);
                         if (fail.get()) throw new IllegalStateException("after-menu-outbox");
                         return receipt;
                     }, c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class),
                     Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC),
-                    template.getMapper(MenuScheduleMapper.class), template.getMapper(MenuExceptionMapper.class),
-                    new MenuCompositionSource(template.getMapper(MenuCategoryMapper.class),
-                            template.getMapper(MenuItemMapper.class), template.getMapper(MenuItemSkuMapper.class),
-                            template.getMapper(MenuItemOptionGroupMapper.class), catalog),
-                    template.getMapper(MenuContextMapper.class), template.getMapper(MenuChannelBindingMapper.class),
+                    new MenuCompositionSource(menus, catalog,
+                            ProductTables.options(template, c.getBean(ObjectMapper.class))),
+                    template.getMapper(MenuChannelBindingMapper.class),
                     () -> null);
             action.accept(new Menus(f, service, fail, template, c));
         });
@@ -171,16 +106,15 @@ class MenuServiceTest extends FoodWriteGuardFixture {
         run(m -> {
             var c = m.context();
             var t = m.template();
+            var menus = ProductTables.menus(t, c.getBean(ObjectMapper.class));
             var source = new CatalogCurrencyBusinessTest.Sources();
-            var service = new MenuServiceImpl(t.getMapper(MenuMapper.class), t.getMapper(MenuStoreMapper.class),
+            var service = new MenuServiceImpl(menus,
                     t.getMapper(StorePolicyMapper.class), c.getBean(ActionLogMapper.class),
                     c.getBean(RequestIdempotencyPort.class), c.getBean("foodOutboxPublisher", OutboxPublisher.class),
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class),
                     Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC),
-                    t.getMapper(MenuScheduleMapper.class), t.getMapper(MenuExceptionMapper.class),
-                    new MenuCompositionSource(t.getMapper(MenuCategoryMapper.class), t.getMapper(MenuItemMapper.class),
-                            t.getMapper(MenuItemSkuMapper.class), t.getMapper(MenuItemOptionGroupMapper.class),
-                            source.goods), t.getMapper(MenuContextMapper.class),
+                    new MenuCompositionSource(menus, source.goods,
+                            ProductTables.options(t, c.getBean(ObjectMapper.class))),
                     t.getMapper(MenuChannelBindingMapper.class),
                     () -> null, source.currencies);
             var number = service.createMenu("E", "A", "actor", input("Foreign menu"), "create-foreign").configNo();
@@ -189,7 +123,7 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             var request = new ReplaceMenuCompositionReq("COMPOSITION", 0L,
                     List.of(new MenuCategoryInput(null, "Drinks", 0, List.of(item))));
             var first = service.replaceComposition("E", "A", number, "actor", request, "foreign-definition");
-            var tables = List.of("fnb_menu_item", "fnb_action_log", "sys_outbox", "sys_idempotent");
+            var tables = List.of("prd_catalog_item", "fnb_action_log", "sys_outbox", "sys_idempotent");
             var counts = tables.stream().map(table -> m.fixture().sql()
                     .queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).toList();
             if (offline) source.offline = true;
@@ -240,18 +174,17 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             var created = s.createMenu("E", "A", "actor", input("早餐"), "create");
             assertThat(created.version()).isZero(); assertThat(created.status()).isEqualTo("DRAFT");
             var id = created.configNo();
-            assertThat(f.sql().queryForObject("SELECT store_no FROM fnb_menu_store", String.class)).isEqualTo("A");
-            f.sql().update("UPDATE fnb_menu SET status='PUBLISHED',published_revision_no='HIST' WHERE menu_no=?", id);
+            assertThat(f.sql().queryForObject("SELECT store_no FROM prd_store_catalog", String.class)).isEqualTo("A");
+            f.sql().update("UPDATE prd_store_catalog SET published_at=CURRENT_TIMESTAMP WHERE catalog_no=?", id);
+            assertThat(s.getMenu("E", "A", id).config().status()).isEqualTo("PUBLISHED");
             var auditStart = LocalDateTime.now().minusSeconds(1);
             var changed = s.updateMenu("E", "A", id, "actor", update(0, "节日午餐", null), "edit").menu();
-            assertThat(f.sql().queryForObject("SELECT updated_at FROM fnb_menu", LocalDateTime.class))
+            assertThat(f.sql().queryForObject("SELECT updated_at FROM prd_store_catalog", LocalDateTime.class))
                     .isBetween(auditStart, LocalDateTime.now().plusSeconds(1));
-            assertThat(f.sql().queryForObject("SELECT updated_by FROM fnb_menu", String.class)).isEqualTo("actor");
+            assertThat(f.sql().queryForObject("SELECT updated_by FROM prd_store_catalog", String.class)).isEqualTo("actor");
             assertThat(changed.exclusiveGroup()).isNull(); assertThat(changed.version()).isEqualTo(1);
             assertThat(changed.configVersion()).isEqualTo(1); assertThat(changed.status()).isEqualTo("DRAFT");
             assertThat(s.getMenu("E", "A", id).config()).isEqualTo(changed);
-            assertThat(f.sql().queryForObject("SELECT published_revision_no FROM fnb_menu", String.class))
-                    .isEqualTo("HIST");
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isZero();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(2);
         });
@@ -268,10 +201,10 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             s.updateMenu("E", "A", receipt.configNo(), "actor", update(0, "午餐", "MEAL"), "edit");
             code(() -> s.updateMenu("E", "A", receipt.configNo(), "actor", update(0, "晚餐", null), "stale"),
                     ErrorCode.CONFLICT);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_menu", Integer.class)).isEqualTo(1);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_store_catalog", Integer.class)).isEqualTo(1);
         });
     }
-    @Test void actualBindingAndEntityProtectReadsWritesAndSharedHeads() {
+    @Test void actualStoreAndEntityProtectReadsAndWrites() {
         run(m -> {
             var s = m.service(); var f = m.fixture();
             var id = s.createMenu("E", "A", "actor", input("早餐"), "create").configNo();
@@ -279,12 +212,6 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             code(() -> s.getMenu("E", "B", id), ErrorCode.NOT_FOUND);
             code(() -> s.updateMenu("E", "B", id, "actor", update(0, "晚餐", null), "bad"), ErrorCode.NOT_FOUND);
             assertThat(s.listMenus("E", "B", null).records()).isEmpty();
-            f.sql().update("INSERT INTO fnb_menu_store(entity_no,menu_no,store_no,created_at,created_by,"
-                    + "updated_at,updated_by) VALUES('E',?,'B',CURRENT_TIMESTAMP(3),'actor',"
-                    + "CURRENT_TIMESTAMP(3),'actor')", id);
-            code(() -> s.updateMenu("E", "A", id, "actor", update(0, "晚餐", null), "shared"), ErrorCode.CONFLICT);
-            f.sql().update("DELETE FROM fnb_menu_store WHERE menu_no=?", id);
-            code(() -> s.getMenu("E", "A", id), ErrorCode.NOT_FOUND);
         });
     }
     @Test void outboxFailureRollsBackHeadBindingAuditAndReceiptThenSameKeyCanRetry() {
@@ -292,7 +219,7 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             m.fail().set(true);
             assertThatThrownBy(() -> m.service().createMenu("E", "A", "actor", input("早餐"), "create"))
                     .isInstanceOf(IllegalStateException.class);
-            for (String table : List.of("fnb_menu", "fnb_menu_store", "fnb_action_log", "sys_outbox",
+            for (String table : List.of("prd_store_catalog", "fnb_action_log", "sys_outbox",
                     "sys_idempotent")) {
                 assertThat(m.fixture().sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
             }
@@ -324,7 +251,7 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             }
             code(() -> s.createMenu("OTHER", "A", "actor", input("早餐"), "bad"), ErrorCode.CONFLICT);
             code(() -> s.listMenus("E", "A", new ListMenusQuery(0, 20, null, null)), ErrorCode.BAD_REQUEST);
-            assertThat(m.fixture().sql().queryForObject("SELECT COUNT(*) FROM fnb_menu", Integer.class)).isZero();
+            assertThat(m.fixture().sql().queryForObject("SELECT COUNT(*) FROM prd_store_catalog", Integer.class)).isZero();
         });
     }
 }

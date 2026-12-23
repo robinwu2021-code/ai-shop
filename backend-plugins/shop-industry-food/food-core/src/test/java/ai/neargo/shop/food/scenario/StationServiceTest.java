@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.StationContracts.CreateStationReq;
@@ -14,7 +15,6 @@ import ai.neargo.shop.food.dto.StationContracts.ReplaceStationRoutesReq;
 import ai.neargo.shop.food.dto.StationContracts.StationRouteInput;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SkuStationMapper;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.policy.StationPublicationSource;
 import ai.neargo.shop.food.service.impl.StationServiceImpl;
@@ -53,9 +53,6 @@ class StationServiceTest extends FoodWriteGuardFixture {
                     f.sql().execute("CREATE TABLE fnb_station (" + common + "station_no VARCHAR(32) UNIQUE,"
                             + "store_no VARCHAR(32),name VARCHAR(64),station_type VARCHAR(24),enabled BOOLEAN,"
                             + "published_revision_no VARCHAR(32))");
-                    f.sql().execute("CREATE TABLE fnb_sku_station (" + common + "sku_no VARCHAR(32),"
-                            + "station_no VARCHAR(32),task_role VARCHAR(16),route_version BIGINT,store_no VARCHAR(32),"
-                            + "UNIQUE(store_no,sku_no,station_no,task_role))");
                     test.accept(c, f);
                 });
     }
@@ -133,7 +130,7 @@ class StationServiceTest extends FoodWriteGuardFixture {
             assertThat(s.getRoutes("E","A","SKU").routes()).extracting(StationRouteInput::taskRole)
                     .containsExactly("ASSEMBLE","MAKE","PACK");
             var source=new StationPublicationSource(
-                    c.getBean(StationMapper.class),c.getBean(SkuStationMapper.class),() -> true);
+                    c.getBean(StationMapper.class),c.getBean(StationRoutePort.class),() -> true);
             var captured=f.tx().execute(tx -> source.capture("E","A",a,true));
             assertThat(captured.routes()).hasSize(2);
             assertThat(captured.routes()).allMatch(r -> r.routeVersion()==1);
@@ -156,11 +153,7 @@ class StationServiceTest extends FoodWriteGuardFixture {
         @Bean MapperFactoryBean<StationMapper> stationHeads(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
             var b=new MapperFactoryBean<>(StationMapper.class); b.setSqlSessionTemplate(t); return b;
         }
-        @Bean MapperFactoryBean<SkuStationMapper> stationRoutes(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var b=new MapperFactoryBean<>(SkuStationMapper.class); b.setSqlSessionTemplate(t); return b;
-        }
-        @Bean StationService stationService(StationMapper heads,SkuStationMapper routes,ActionLogMapper actions,
+        @Bean StationService stationService(StationMapper heads,StationRoutePort routes,ActionLogMapper actions,
                 RequestIdempotencyPort idem,ObjectMapper json,PlatformTransactionManager manager,State state) {
             var catalog=mock(GoodsCatalogQueryPort.class);
             when(catalog.getSku(anyString(),anyString(),anyString())).thenAnswer(i -> {
@@ -170,7 +163,7 @@ class StationServiceTest extends FoodWriteGuardFixture {
                         i.getArgument(0),i.getArgument(1),0);
             });
             ActionLogMapper checked=FoodAuditFault.failAfterInsert(actions,state.fail::get,"after-station-audit");
-            return new StationServiceImpl(heads,routes,checked,idem,json,manager,catalog);
+            return new StationServiceImpl(heads,routes,checked,idem,json,manager,manager,catalog);
         }
     }
 }

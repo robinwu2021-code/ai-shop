@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Select;
 public interface StoreCatalogSqlMapper extends ProductTableMapper<PrdStoreCatalog> {
 
     @Select("SELECT * FROM prd_store_catalog WHERE tenant_no='MAIN' "
-            + "AND entity_no=#{entity} AND store_no=#{store} AND deleted=0 "
+            + "AND entity_no=#{entity} AND store_no=#{store} AND deleted=0 AND catalog_type IS NULL "
             + "ORDER BY version_no DESC LIMIT 1 FOR UPDATE")
     PrdStoreCatalog lockLatest(@Param("entity") String entity, @Param("store") String store);
 }

@@ -74,6 +74,8 @@ final class FoodComplexDishNativeScenario {
         g.setGoodsNo(goodsNo);
         g.setStoreNo(STORE);
         g.setTitle("native " + tag);
+        g.setIndustryCode(null);
+        g.setIndustryExt(null);
         g.setSales(0);
         g.setVersion(0L);
         g.setFulfillments("[\"DINE_IN\",\"STORE_PICKUP\"]");
@@ -292,8 +294,8 @@ final class FoodComplexDishNativeScenario {
                         .asString();
         String itemNo =
                 f.sql.queryForObject(
-                        "SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c ON"
-                                + " i.category_no=c.category_no WHERE c.menu_no=? AND i.goods_no=?",
+                        "SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c ON"
+                                + " i.category_no=c.category_no WHERE c.catalog_no=? AND i.goods_no=?",
                         String.class,
                         menu,
                         root.goods());
@@ -745,8 +747,8 @@ final class FoodComplexDishNativeScenario {
                 assertThat((BigDecimal) task.get("qty")).isEqualByComparingTo(qty);
                 assertThat(
                                 f.sql.queryForObject(
-                                        "SELECT COUNT(*) FROM fnb_sku_station WHERE"
-                                            + " entity_no='M0001' AND sku_no=? AND station_no=?",
+                                        "SELECT COUNT(*) FROM prd_fulfillment_requirement WHERE"
+                                            + " requirement_type='STATION' AND deleted=0 AND entity_no='M0001' AND sku_no=? AND station_no=?",
                                         Integer.class,
                                         sku,
                                         task.get("station_no")))

@@ -3,19 +3,17 @@ package ai.neargo.shop.food.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.SpecValueCatalogQueryPort;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
 import ai.neargo.shop.food.service.OptionGroupService;
 import ai.neargo.shop.food.service.impl.OptionGroupServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -29,6 +27,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -38,15 +37,7 @@ class OptionGroupServiceTest extends FoodWriteGuardFixture {
     Fixture fixture(AssertableApplicationContext c) {
         var f = prepare(c);
         StorePolicyPublicationTest.createPolicyTables(f);
-        String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
-                + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-        f.sql().execute("CREATE TABLE fnb_option_group (" + common + "group_no VARCHAR(32) UNIQUE,"
-                + "name VARCHAR(64),min_qty DECIMAL(18,6),max_qty DECIMAL(18,6),"
-                + "published_revision_no VARCHAR(32),status VARCHAR(16),selection_rules TEXT)");
-        f.sql().execute("CREATE TABLE fnb_option_group_item (" + common + "option_item_no VARCHAR(32) UNIQUE,"
-                + "group_no VARCHAR(32),source_kind VARCHAR(16),spec_value_no VARCHAR(64),modifier_no VARCHAR(32),"
-                + "min_qty DECIMAL(18,6),max_qty DECIMAL(18,6),default_qty DECIMAL(18,6),sort_no INT)");
+        ProductTables.create(f.sql());
         return f;
     }
 
@@ -71,7 +62,7 @@ class OptionGroupServiceTest extends FoodWriteGuardFixture {
             assertThat(group.data().publishedRevisionNo()).isNull();
             assertThatThrownBy(() -> service.createOptionGroup("E", "A", "actor", req("冰度", "1", "2"), "new"))
                     .isInstanceOf(BizException.class);
-            for (String table : List.of("fnb_option_group", "fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("prd_spec_dim", "fnb_action_log", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isOne();
             }
             assertThat(f.sql().queryForObject("SELECT object_no FROM fnb_action_log", String.class))
@@ -95,7 +86,7 @@ class OptionGroupServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> service.createOptionGroup("E", "A", " ", req("糖度", "0", "1"), "bad"))
                     .isInstanceOf(BizException.class);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isZero();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_option_group", Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_spec_dim", Integer.class)).isZero();
         });
     }
 
@@ -104,15 +95,11 @@ class OptionGroupServiceTest extends FoodWriteGuardFixture {
             var f = fixture(c);
             var service = c.getBean(OptionGroupService.class);
             for (String number : List.of("A", "B", "C")) {
-                f.sql().update("INSERT INTO fnb_option_group(entity_no,group_no,name,min_qty,max_qty,status,"
-                        + "selection_rules) VALUES('E',?, ?,0,2,'DRAFT','{}')", number, number);
+                ProductTables.group(f.sql(), "E", number, number, 0, 2, "DRAFT");
             }
-            f.sql().update("INSERT INTO fnb_option_group(entity_no,group_no,name,min_qty,max_qty,status,"
-                    + "selection_rules) VALUES('OTHER','FOREIGN','foreign',0,1,'DRAFT','{}')");
+            ProductTables.group(f.sql(), "OTHER", "FOREIGN", "foreign", 0, 1, "DRAFT");
             for (String number : List.of("I2", "I1")) {
-                f.sql().update("INSERT INTO fnb_option_group_item(entity_no,group_no,option_item_no,source_kind,"
-                        + "spec_value_no,min_qty,max_qty,default_qty,sort_no) VALUES('E','B',?,'SPEC_VALUE',?,0,1,0,0)",
-                        number, number);
+                ProductTables.specItem(f.sql(), "E", "B", number, number, 0);
             }
             var page = service.listOptionGroups("E", "A", new ListOptionGroupsQuery(2, 1));
             assertThat(page.total()).isEqualTo(3);
@@ -138,7 +125,7 @@ class OptionGroupServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> c.getBean(OptionGroupService.class)
                     .createOptionGroup("E", "A", "actor", req("糖度", "0", "1"), "rollback"))
                     .isInstanceOf(RuntimeException.class);
-            for (String table : List.of("fnb_option_group", "fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("prd_spec_dim", "fnb_action_log", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
             }
         });
@@ -175,35 +162,21 @@ class OptionGroupServiceTest extends FoodWriteGuardFixture {
     static class Failure { final AtomicBoolean enabled = new AtomicBoolean(); }
 
     @Configuration(proxyBeanMethods = false)
+    @Import(ProductTables.Ports.class)
     static class Groups {
         @Bean Sources optionSources() { return new Sources(); }
-        @Bean MapperFactoryBean<DishMapper> optionDishes(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var f = new MapperFactoryBean<>(DishMapper.class); f.setSqlSessionTemplate(t); return f;
-        }
-        @Bean MapperFactoryBean<DishOptionGroupMapper> optionLinks(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var f = new MapperFactoryBean<>(DishOptionGroupMapper.class); f.setSqlSessionTemplate(t); return f;
-        }
         @Bean MapperFactoryBean<ModifierMapper> optionModifiers(
                 @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
             var f = new MapperFactoryBean<>(ModifierMapper.class); f.setSqlSessionTemplate(t); return f;
         }
         @Bean Failure optionGroupFailure() { return new Failure(); }
-        @Bean MapperFactoryBean<OptionGroupMapper> groups(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var f = new MapperFactoryBean<>(OptionGroupMapper.class); f.setSqlSessionTemplate(t); return f;
-        }
-        @Bean MapperFactoryBean<OptionGroupItemMapper> items(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var f = new MapperFactoryBean<>(OptionGroupItemMapper.class); f.setSqlSessionTemplate(t); return f;
-        }
-        @Bean OptionGroupService optionGroupService(OptionGroupMapper groups, OptionGroupItemMapper items,
-                ActionLogMapper actions, RequestIdempotencyPort idem, ObjectMapper json,
-                PlatformTransactionManager manager, Failure failure, DishMapper dishes, DishOptionGroupMapper bindings,
+        @Bean OptionGroupService optionGroupService(OptionSpecPort options, ActionLogMapper actions, RequestIdempotencyPort idem, ObjectMapper json,
+                PlatformTransactionManager manager, Failure failure, DishProfiles dishes,
                 ModifierMapper modifiers, Sources sources) {
             ActionLogMapper checked = FoodAuditFault.failAfterInsert(actions, failure.enabled::get,
                     "after-group-audit");
-            return new OptionGroupServiceImpl(groups, items, checked, idem, json, manager,
-                    dishes, bindings, modifiers, sources, sources);
+            return new OptionGroupServiceImpl(options, checked, idem, json, manager,
+                    dishes, modifiers, sources, sources);
         }
     }
 }

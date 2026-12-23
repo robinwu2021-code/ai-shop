@@ -659,6 +659,8 @@ public class ReviewServiceImpl implements ReviewService {
         }
         g.setRating(agg.ratingX10());
         g.setRatingCount(agg.count());
+        // 行业档案由行业自己定向更新，不随整行写回
+        g.setIndustryExt(null);
         DataScopeContext.executeWithoutScope(() -> goodsMapper.updateById(g));
     }
 

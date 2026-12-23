@@ -88,11 +88,27 @@ public final class FoodIndustryTables {
                     "fnb_stock_item", "fnb_stock_balance", "fnb_stock_reservation", "fnb_stock_reservation_item",
                     "fnb_stock_command", "fnb_stock_movement", "fnb_return_stock_disposition");
 
-    /** 主库里不再要求的旧表：改名的、合并掉的与直接退役的。 */
+    /**
+     * 并入商品模块的旧表（TDD-餐饮F1商品并入prd）：餐饮经商品模块的端口读写，这些表不再使用。
+     * 私有迁移仍会建，主库里可能还留着，校验器不再要求、也不当作未知表。
+     */
+    public static final Set<String> MOVED_TO_PRODUCT =
+            Set.of("fnb_dish", "fnb_option_group", "fnb_option_group_item", "fnb_dish_option_group",
+                    "fnb_sku_station", "fnb_menu", "fnb_menu_store", "fnb_menu_context", "fnb_menu_category",
+                    "fnb_menu_item", "fnb_menu_item_sku", "fnb_menu_item_option_group", "fnb_menu_schedule",
+                    "fnb_menu_exception", "fnb_sales_restriction", "fnb_sales_quota_claim");
+
+    /** 套餐、加料与渠道餐牌绑定：没开这些功能的部署可以没有表，有的话照常校验列。 */
+    public static final Set<String> OPTIONAL =
+            Set.of("fnb_bundle", "fnb_bundle_group", "fnb_bundle_choice", "fnb_modifier", "fnb_modifier_component",
+                    "fnb_menu_channel_binding");
+
+    /** 主库里不再要求的旧表：改名的、合并掉的、并入商品模块的与直接退役的。 */
     public static Set<String> retired() {
         var all = new java.util.HashSet<String>(RENAMED.keySet());
         all.addAll(MERGED);
         all.addAll(DROPPED);
+        all.addAll(MOVED_TO_PRODUCT);
         return Set.copyOf(all);
     }
 }

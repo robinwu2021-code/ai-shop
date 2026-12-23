@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.common.BizException;
@@ -15,14 +16,10 @@ import ai.neargo.shop.food.dto.RecipeResultVO;
 import ai.neargo.shop.food.dto.RecipeVO;
 import ai.neargo.shop.food.dto.ReplaceRecipeDefinitionReq;
 import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroupItem;
 import ai.neargo.shop.food.entity.FnbRecipe;
 import ai.neargo.shop.food.entity.FnbRecipeAdjustment;
 import ai.neargo.shop.food.entity.FnbRecipeLine;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -63,8 +60,7 @@ public class RecipeServiceImpl implements RecipeService {
     private final RecipeLineMapper lines;
     private final ActionLogMapper actions;
     private final RecipeAdjustmentMapper adjustments;
-    private final OptionGroupItemMapper optionItems;
-    private final OptionGroupMapper optionGroups;
+    private final OptionSpecPort options;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final GoodsCatalogQueryPort catalog;
@@ -82,10 +78,9 @@ public class RecipeServiceImpl implements RecipeService {
             GoodsCatalogQueryPort catalog,
             MaterialCatalogQueryPort materials,
             RecipeAdjustmentMapper adjustments,
-            OptionGroupItemMapper optionItems,
-            OptionGroupMapper optionGroups) {
+            OptionSpecPort options) {
         this(heads, lines, actions, idem, json, manager, catalog, materials, adjustments,
-                optionItems, optionGroups, (entity, store) -> CatalogCurrencySession.legacy(catalog, entity,
+                options, (entity, store) -> CatalogCurrencySession.legacy(catalog, entity,
                 store));
     }
 
@@ -100,8 +95,7 @@ public class RecipeServiceImpl implements RecipeService {
             GoodsCatalogQueryPort catalog,
             MaterialCatalogQueryPort materials,
             RecipeAdjustmentMapper adjustments,
-            OptionGroupItemMapper optionItems,
-            OptionGroupMapper optionGroups,
+            OptionSpecPort options,
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
         this.heads = heads;
@@ -109,8 +103,7 @@ public class RecipeServiceImpl implements RecipeService {
         this.actions = actions;
         this.idem = idem;
         this.adjustments = adjustments;
-        this.optionItems = optionItems;
-        this.optionGroups = optionGroups;
+        this.options = options;
         this.json = json;
         this.catalog = catalog;
         this.materials = materials;
@@ -343,32 +336,22 @@ public class RecipeServiceImpl implements RecipeService {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
             }
-            var item =
-                    optionItems.selectOne(
-                            Wrappers.<FnbOptionGroupItem>lambdaQuery()
-                                    .eq(FnbOptionGroupItem::getEntityNo, entity)
-                                    .eq(FnbOptionGroupItem::getOptionItemNo, input.optionItemNo())
-                                    .last("FOR UPDATE"));
+            var item = options.item(entity, input.optionItemNo(), true);
             if (item == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-            var group =
-                    optionGroups.selectOne(
-                            Wrappers.<FnbOptionGroup>lambdaQuery()
-                                    .eq(FnbOptionGroup::getEntityNo, entity)
-                                    .eq(FnbOptionGroup::getGroupNo, item.getGroupNo())
-                                    .last("FOR UPDATE"));
+            var group = options.group(entity, item.groupNo(), true);
             if (group == null
                     || !List.of("DRAFT", "ACTIVE")
-                            .contains(group.getStatus() == null ? "" : group.getStatus())) {
+                            .contains(group.status() == null ? "" : group.status())) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
             String identity =
                     RecipeAdjustmentPolicy.optionIdentity(
                             entity,
-                            item.getGroupNo(),
-                            item.getOptionItemNo(),
-                            item.getSourceKind(),
-                            item.getSpecValueNo(),
-                            item.getModifierNo());
+                            item.groupNo(),
+                            item.itemNo(),
+                            item.sourceKind(),
+                            item.specValueNo(),
+                            item.modifierNo());
             if (input.adjustmentNo() != null
                     && !identity.equals(old.get(input.adjustmentNo()).optionIdentityHash())) {
                 throw BizException.of(ErrorCode.CONFLICT);
