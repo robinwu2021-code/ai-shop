@@ -3,7 +3,7 @@
   "info": {
     "title": "门店临时停售与限量",
     "version": "1.0.0",
-    "description": "真源：docs/technical/TDD-限量与临时停售.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。下单被拒时：20038 商品临时停售，data 带 skuNo、title；20039 限量不够，data 带 skuNo、title、left。"
+    "description": "真源：docs/technical/TDD-限量与临时停售.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。柜台试算与下单被拒时：20038 商品临时停售，20039 限量不够，data 的结构见 SaleRefusal。"
   },
   "paths": {
     "/biz/sale-restriction/list": {
@@ -314,6 +314,75 @@
         "responses": {
           "200": {
             "description": "成功，无数据"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SaleRefusal": {
+        "type": "object",
+        "description": "20038、20039 的 data。有停售的回 20038，否则 20039；skuNo、title、left 说的是 unsellable 的第一件",
+        "required": [
+          "skuNo",
+          "title",
+          "unsellable"
+        ],
+        "properties": {
+          "skuNo": {
+            "type": "string",
+            "description": "第一件的 SKU 编号"
+          },
+          "title": {
+            "type": "string",
+            "description": "第一件的商品名"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "第一件还能卖几件；停售时没有这个字段"
+          },
+          "unsellable": {
+            "type": "array",
+            "minItems": 1,
+            "description": "这一单里全部卖不了的商品，停售在前",
+            "items": {
+              "$ref": "#/components/schemas/UnsellableItem"
+            }
+          }
+        }
+      },
+      "UnsellableItem": {
+        "type": "object",
+        "required": [
+          "skuNo",
+          "title",
+          "reason"
+        ],
+        "properties": {
+          "skuNo": {
+            "type": "string",
+            "description": "SKU 编号；同一 SKU 分成几行时只列一次，按合计件数判"
+          },
+          "title": {
+            "type": "string",
+            "description": "商品名"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "GOODS_SALE_PAUSED",
+              "GOODS_SALE_LIMIT_SHORT"
+            ],
+            "description": "停售 / 限量不够；又停售又超限的只说停售"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "限量还能卖几件；停售时没有这个字段"
           }
         }
       }

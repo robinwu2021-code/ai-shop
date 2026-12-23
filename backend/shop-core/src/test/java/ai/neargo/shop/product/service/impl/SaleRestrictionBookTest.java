@@ -15,8 +15,10 @@ import ai.neargo.shop.product.port.SaleRestrictionBook;
 import ai.neargo.shop.product.service.SaleRestrictionService;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.SaleRestrictionPort.Line;
 import ai.neargo.shop.spi.product.SaleRestrictionPort.Sale;
+import ai.neargo.shop.spi.product.SaleRestrictionPort.Unsellable;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -57,12 +59,26 @@ class SaleRestrictionBookTest {
         book.sell(Sale.enforced("E1", "S1", order, List.of(lines)));
     }
 
-    private static void refused(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, ErrorCode code,
-                                Map<String, Object> details, Object... args) {
+    private static Unsellable paused(String sku) {
+        return new Unsellable(sku, "名-" + sku, ErrorCode.GOODS_SALE_PAUSED, null);
+    }
+
+    private static Unsellable tooFew(String sku, int left) {
+        return new Unsellable(sku, "名-" + sku, ErrorCode.GOODS_SALE_LIMIT_SHORT, left);
+    }
+
+    /** 错误码、文案参数与旧字段都说第一件，{@code unsellable} 列全 */
+    private static void refused(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, Unsellable first,
+                                Unsellable... others) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BizDetailedException.class, e -> {
-            assertThat(e.errorCode()).isEqualTo(code);
+            assertThat(e.errorCode()).isEqualTo(first.reason());
+            var details = new java.util.HashMap<String, Object>(Map.of("skuNo", first.skuNo(), "title", first.title(),
+                    SaleRestrictionPort.UNSELLABLE, java.util.stream.Stream.concat(java.util.stream.Stream.of(first),
+                            java.util.Arrays.stream(others)).toList()));
+            if (first.left() != null) details.put("left", first.left());
             assertThat(e.details()).isEqualTo(details);
-            assertThat(e.args()).containsExactly(args);
+            assertThat(e.args()).isEqualTo(first.left() == null ? new Object[] {first.title()}
+                    : new Object[] {first.title(), first.left()});
         });
     }
 
@@ -70,8 +86,7 @@ class SaleRestrictionBookTest {
     @DisplayName("★★ 停售的拒绝并带商品名；别的门店、别的商品照卖；解除后能卖")
     void pausedSkuIsRefusedOnlyInThisStore() {
         settings.pause("E1", "S1", "A", null, null);
-        refused(() -> sell("O1", line("B", 1), line("A", 1)), ErrorCode.GOODS_SALE_PAUSED,
-                Map.of("skuNo", "A", "title", "名-A"), "名-A");
+        refused(() -> sell("O1", line("B", 1), line("A", 1)), paused("A"));
         assertThatCode(() -> sell("O2", line("B", 1))).doesNotThrowAnyException();
         assertThatCode(() -> book.sell(Sale.enforced("E1", "S2", "O3", List.of(line("A", 1))))).doesNotThrowAnyException();
         settings.resume("E1", "S1", "A");
@@ -84,7 +99,7 @@ class SaleRestrictionBookTest {
         Instant until = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MILLIS);
         settings.pause("E1", "S1", "A", until, null);
         refused(() -> book.sell(new Sale("E1", "S1", "O1", until.minusMillis(1), List.of(line("A", 1)))),
-                ErrorCode.GOODS_SALE_PAUSED, Map.of("skuNo", "A", "title", "名-A"), "名-A");
+                paused("A"));
         assertThatCode(() -> book.sell(new Sale("E1", "S1", "O2", until, List.of(line("A", 1)))))
                 .doesNotThrowAnyException();
     }
@@ -94,8 +109,7 @@ class SaleRestrictionBookTest {
     void limitRefusesWithTheRemainder() {
         settings.limit("E1", "S1", "A", 10, null, null);
         sell("O1", line("A", 5), line("A", 3));
-        refused(() -> sell("O2", line("A", 2), line("A", 1)), ErrorCode.GOODS_SALE_LIMIT_SHORT,
-                Map.of("skuNo", "A", "title", "名-A", "left", 2), "名-A", 2);
+        refused(() -> sell("O2", line("A", 2), line("A", 1)), tooFew("A", 2));
         sell("O3", line("A", 2));
         assertThat(book.states("S1", List.of("A")).get("A").left()).isZero();
         assertThat(db.count("prd_stock_lock")).as("一单一行占用").isEqualTo(2);
@@ -143,14 +157,12 @@ class SaleRestrictionBookTest {
         settings.limit("E1", "S1", "CUT", 1, null, null);
         settings.limit("E1", "S1", "CREAM", 2, null, null);
         var served = new Line("CUT", "名-CUT", 3, false);
-        refused(() -> sell("O1", served, line("CREAM", 3)), ErrorCode.GOODS_SALE_LIMIT_SHORT,
-                Map.of("skuNo", "CREAM", "title", "名-CREAM", "left", 2), "名-CREAM", 2);
+        refused(() -> sell("O1", served, line("CREAM", 3)), tooFew("CREAM", 2));
         sell("O2", served, line("CREAM", 2));
         assertThat(db.sold("CUT")).isEqualTo(3);
         assertThat(db.sold("CREAM")).isEqualTo(2);
         settings.pause("E1", "S1", "CREAM", null, null);
-        refused(() -> sell("O3", served, line("CREAM", 1)), ErrorCode.GOODS_SALE_PAUSED,
-                Map.of("skuNo", "CREAM", "title", "名-CREAM"), "名-CREAM");
+        refused(() -> sell("O3", served, line("CREAM", 1)), paused("CREAM"));
     }
 
     @Test
@@ -162,7 +174,7 @@ class SaleRestrictionBookTest {
         assertThat(db.sold("A")).isZero();
         Instant noon = BusinessCalendar.current().startOf(tomorrow).plus(12, ChronoUnit.HOURS);
         refused(() -> book.sell(new Sale("E1", "S1", "O2", noon, List.of(line("A", 2)))),
-                ErrorCode.GOODS_SALE_LIMIT_SHORT, Map.of("skuNo", "A", "title", "名-A", "left", 1), "名-A", 1);
+                tooFew("A", 1));
     }
 
     @Test
@@ -170,13 +182,55 @@ class SaleRestrictionBookTest {
     void readOnlyCheckTakesNothing() {
         settings.limit("E1", "S1", "A", 2, null, null);
         book.requireSellable("S1", List.of(line("A", 2)));
-        refused(() -> book.requireSellable("S1", List.of(line("A", 2), line("A", 1))), ErrorCode.GOODS_SALE_LIMIT_SHORT,
-                Map.of("skuNo", "A", "title", "名-A", "left", 2), "名-A", 2);
+        refused(() -> book.requireSellable("S1", List.of(line("A", 2), line("A", 1))), tooFew("A", 2));
         settings.pause("E1", "S1", "A", null, null);
-        refused(() -> book.requireSellable("S1", List.of(line("A", 1))), ErrorCode.GOODS_SALE_PAUSED,
-                Map.of("skuNo", "A", "title", "名-A"), "名-A");
+        refused(() -> book.requireSellable("S1", List.of(line("A", 1))), paused("A"));
         assertThat(db.sold("A")).isZero();
         assertThat(db.count("prd_stock_lock")).isZero();
+    }
+
+    @Test
+    @DisplayName("★★ 几件都卖不了时一次列全，停售在前；试算问的与建单问的答案相同，都不占限量")
+    void everyUnsellableItemIsListedTheSameWayForQuoteAndOrder() {
+        settings.limit("E1", "S1", "A", 2, null, null);
+        settings.limit("E1", "S1", "B", 5, null, null);
+        settings.limit("E1", "S1", "C", 1, null, null);
+        settings.pause("E1", "S1", "C", null, null);
+        settings.pause("E1", "S1", "D", null, null);
+        sell("O0", line("A", 2));
+        Line[] cart = {line("A", 1), line("B", 3), line("C", 9), line("B", 3), line("D", 1), line("E", 1)};
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable ask : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                () -> book.requireSellable("S1", List.of(cart)), () -> sell("O1", cart))) {
+            refused(ask, paused("C"), paused("D"), tooFew("A", 0), tooFew("B", 5));
+        }
+        Line[] noPaused = {line("A", 1), line("B", 6)};
+        refused(() -> book.requireSellable("S1", List.of(noPaused)), tooFew("A", 0), tooFew("B", 5));
+        refused(() -> sell("O2", noPaused), tooFew("A", 0), tooFew("B", 5));
+        assertThat(db.sold("B")).isZero();
+        assertThat(db.count("prd_stock_lock")).as("只有 O0 那一行").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("★ 只计数的行不进清单：服务已经做完，停售也收")
+    void countedLinesAreNeverListed() {
+        settings.pause("E1", "S1", "CUT", null, null);
+        settings.pause("E1", "S1", "CREAM", null, null);
+        refused(() -> sell("O1", new Line("CUT", "名-CUT", 1, false), line("CREAM", 1)), paused("CREAM"));
+    }
+
+    @Test
+    @DisplayName("★ 端上看到的 data：旧字段不动，清单里停售的不带 left，原因是错误码的名字")
+    void refusalAsJson() {
+        settings.pause("E1", "S1", "A", null, null);
+        settings.limit("E1", "S1", "B", 2, null, null);
+        assertThatThrownBy(() -> book.requireSellable("S1", List.of(line("A", 1), line("B", 3))))
+                .isInstanceOfSatisfying(BizDetailedException.class, e -> {
+                    var json = tools.jackson.databind.json.JsonMapper.builder().build();
+                    assertThat(json.readTree(json.writeValueAsString(e.details()))).isEqualTo(json.readTree("""
+                            {"skuNo":"A","title":"名-A","unsellable":[
+                              {"skuNo":"A","title":"名-A","reason":"GOODS_SALE_PAUSED"},
+                              {"skuNo":"B","title":"名-B","reason":"GOODS_SALE_LIMIT_SHORT","left":2}]}"""));
+                });
     }
 
     @Test

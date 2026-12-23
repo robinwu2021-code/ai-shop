@@ -1,10 +1,10 @@
 # TDD-收银读端补字段与小修
 
-状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，待合入）
+状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，待合入；§2.9 同日补，分支 `claude/retail-c13-quote-blocked-986d28`，待合入，口径待用户确认）
 关联需求：[零售-任务清单](./零售-任务清单.md)；Pocket 仓库的 `docs/NearShop-Pocket按码找商品-2026-12-23.md` §10、`NearShop-Pocket停售与限量-2026-12-23.md` §11、`NearShop-Pocket挂单按报价建单-2026-12-23.md` §10
 创建：2026-12-23 · 最后更新：2026-12-23
 
-Pocket 把收银接到服务端后列出的几条读端小项，加上合入核对时记下的两处小缺陷。只加返回字段、收紧两处入参长度、修并发丢改；不加接口、迁移、权限码、错误码。
+Pocket 把收银接到服务端后列出的几条读端小项，加上合入核对时记下的两处小缺陷。只加返回字段、收紧两处入参长度、修并发丢改、把停售与限量的拒绝提前到试算；不加接口、迁移、权限码、错误码。
 
 ## 验收标准
 
@@ -17,6 +17,10 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - AC7：Given 取消原因超过流水列放得下的长度 When 从柜台、运营端代客、顾客端取消 Then 回 10400，不会走到写库才失败。
 - AC8：Given 运营读出 SKU 之后有人买了预售 When 保存预售设置，或合并规格值 Then 回 10409，不再静默丢掉改动。
 - AC9：Given 一个 SKU 填过商家货号 When 没有商品权限的收银员读 `/biz/register/products` Then SKU 带 `merchantSkuCode`，与 `/biz/goods` 的同名字段相同；没填过为空。
+- AC10：Given 购物车（或认领到的挂单）里一件停售、一件限量只剩 2 件却要 3 件 When 柜台试算 Then 不出报价，回 20038，`data.unsellable` 列出这两件、各自的原因，限量那件带还能卖几件；什么都没占。
+- AC11：Given 试算通过之后限量被别人卖完 When 按报价建单 Then 照旧被拒，`data` 与试算被拒时同一个结构。
+- AC12：Given 同一个 SKU 在一单里分成几行 When 试算 Then 按合计件数判，清单里只列一次。
+- AC13：Given 建单成功但收银机没收到回应，最后一件正是这张单占掉的 When 报价过期后用同一个 `clientOrderNo` 再试算 Then 照常出报价，确认时拿回原单。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -29,6 +33,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC7 | §2.6 三个控制器的入参 |
 | AC8 | §2.7 `PlatformProductServiceImpl`、`SpecLibraryServiceImpl` |
 | AC9 | §2.8 `BizRegisterController` |
+| AC10 到 AC13 | §2.9 `SaleRestrictionBook`、`CounterQuoteServiceImpl#create` |
 
 **孤立项**：没有。
 
@@ -43,8 +48,9 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 5 | 五处拒绝都回不带详情的 10409；认领与列表都不带时间 |
 | 6 | 过长的那一列是 `ord_status_log.label varchar(64)`，在主库 V1，见 §2.6 |
 | 7 | 两处都用 `updateById`，带版本条件，但不看返回的行数 |
+| 8 | 柜台试算不看停售与限量，建单时才由 `SaleRestrictionBook#sell` 拒，而且只说第一件，见 §2.9 |
 
-不受影响的：挂单的状态机与租约长度、限量的扣数、建单与算价的类、b-app 与 H5 的请求。
+不受影响的：挂单的状态机与租约长度、限量怎么扣、金额怎么算、b-app 与 H5 的请求。
 
 ## §2 方案
 
@@ -145,11 +151,65 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 货号不是经营秘密一类的字段（成本价才是），本店成员可见；买家端仍然不下发。
 
+### 2.9 试算时就说清哪几件卖不了
+
+**改之前**：试算（`CounterQuoteServiceImpl#create`，含带挂单的）完全不看停售与限量。收银员按下收款、按报价建单时，才在 `StoreOrderServiceImpl#registerSale` 调 `SaleRestrictionBook#sell` 被拒，而且只说第一件，改完一件再收款又被第二件挡住。
+
+**口径（暂定，待用户确认）**
+
+| # | 口径 | 理由 |
+|---|---|---|
+| Q1 | 试算遇到卖不了的就拒绝，不出报价 | 报价是「可以照此收款」的凭据，含卖不了的货的报价没有意义 |
+| Q2 | 一次列出全部卖不了的，不是只说第一件 | 收银员一次改完 |
+| Q3 | 几件原因不同时，有停售的就回 20038，否则 20039 | 与建单原来的先后一致：停售的要拿掉，限量不够的改数量即可 |
+| Q4 | 同一件又停售又超限，只说停售 | 停售时剩几件没有意义 |
+| Q5 | 试算不占限量，占的时刻仍是建单 | 试算每改一次购物车就来一次。报价有效期内限量被别人卖完，建单照旧拒 |
+| Q6 | 线上额度、现货库存不在试算里判 | 见下面「没有一起做的」 |
+
+**错误里带什么**：错误码、文案、`skuNo`、`title`、`left` 都不变，说的是第一件；多一个 `unsellable`，列全：
+
+```json
+{
+  "code": 20038,
+  "msg": "「牛奶」暂时停售",
+  "data": {
+    "skuNo": "SK1",
+    "title": "牛奶",
+    "unsellable": [
+      { "skuNo": "SK1", "title": "牛奶", "reason": "GOODS_SALE_PAUSED" },
+      { "skuNo": "SK2", "title": "鸡蛋", "reason": "GOODS_SALE_LIMIT_SHORT", "left": 2 }
+    ]
+  }
+}
+```
+
+- `reason` 用错误码的名字，不另设一套原因。`left` 只有限量不够时才有。
+- 清单按 SKU 列，不按行：同一 SKU 分成几行时按合计判，端上按 `skuNo` 标出对应的每一行。
+- 不读 `unsellable` 的端与现在一样。
+
+**判定收在一处**：`SaleRestrictionBook` 里只有一个方法判断哪些卖不了，只读检查 `requireSellable` 与建单登记 `sell` 都用它，宿主里也只有这个类会给出这两个错误码（美业加商品时那次停售提示在插件里，读的是同一个类的 `states`）。试算调 `requireSellable`，在算优惠之前。`sell` 仍以带条件的 UPDATE 为准：前面扣成了的不再判，扣不成的那条换成加锁读到的数，和后面还没扣的一起判。清单里后面几件的 `left` 取自事务快照，可能旧一点；真正放不放行仍看 UPDATE。
+
+因为都在这一处，线上下单、行业按来源建单、行业结账、渠道准备被拒时也带同样的清单，错误码不变。
+
+**同一单号建过单的不再判**：建单的回应丢了、报价又过期时，Pocket 会用同一个 `clientOrderNo` 再试算一次，确认时拿回原单。最后一件可能正是被这张单占掉的，这时拒绝就会让收银员拿不回自己的单。所以这个单号已经有一张用掉的报价时跳过这一步，和建单对重送的处理一致。
+
+**端上怎么用**：试算、确认报价回 20038、20039 时，读 `data.unsellable`，把购物车里每个 `skuNo` 相符的行标出来，并按 `reason` 与 `left` 提示拿掉或改成几件；挂单的行改不了，提示放回挂单。没有 `unsellable`（旧后端）时照旧用 `skuNo`、`left`。Pocket 现在试算失败时已经认这两个码，但只标第一件，它的 `flatten` 会丢掉数组。
+
+**没有一起做的**
+
+| 哪一种 | 现状 | 为什么不做 |
+|---|---|---|
+| 线上额度 | 柜台建单本来就不受它限制（[TDD-进销存为准时线上额度拦单](./TDD-进销存为准时线上额度拦单.md) AC4） | 试算若拒，会挡住本来能卖的单。那份规则是给到店顾客留货的 |
+| 现货库存不够（20005） | 建单锁库存时拒，文案里列出全部缺货的货号，`data` 为空 | 不在这一件的范围。以进销存服务为准时要逐件远程查，每次改购物车都查一遍，要先定要不要 |
+| 行业门店单的试算 | `IndustryBenefitOrderServiceImpl#quote` 不看停售与限量。建单时：美业随单买的实物会拒，服务只计数；餐饮不判不计 | 试算本来就没有这一段。现有 Pocket 美业页不认试算时的 20039，只会显示笼统的失败；送审被拒时反而说得清。要做就与 Pocket 一起改 |
+
+**已知的边界**：取消未付款的单，占用随取消事件归还。取消之后立刻试算，可能还看到旧的剩余数，再试一次即可；建单原来就有这个情况。
+
 ### 契约变更
 
-- **端点**：没有新增。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；两个取消入口的 `reason` 上限变小。
+- **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；两个取消入口的 `reason` 上限变小。
 - **库表、迁移、权限码、词条、配置项**：没有。
-- **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改。
+- **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改；`unsellable` 的结构登记在 `sale-restriction.openapi.json` 的 `SaleRefusal`，`counter-quote.openapi.json` 的试算与确认引用它。
 
 ### 模块设计
 
@@ -164,10 +224,12 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 修改 | `BizStoreOrderController`、`BizOrderController`、`OpsOrderController`、`MpTradeController` | 入参上限 |
 | 修改 | `ops-web/app/orders/proxy-cancel-drawer.tsx`、`intervene-dialog.tsx` | 输入框上限 |
 | 修改 | `PlatformProductServiceImpl`、`SpecLibraryServiceImpl` | §2.7 |
+| 修改 | `shop-base/…/spi/product/SaleRestrictionPort.java`、`shop-core/…/product/port/SaleRestrictionBook.java` | §2.9 清单与判定 |
+| 修改 | `shop-core/…/trade/service/impl/CounterQuoteServiceImpl.java` | §2.9 试算时问 |
 
 ## §3 没做的，各自先要定什么
 
-- **试算时带回哪些行卖不了**：要改算价的类，另一件正在改。先定试算遇到停售、限量不够时是照算并标出来，还是拒绝。
+- **试算时也说现货不够、美业试算也说停售与限量**：见 §2.9「没有一起做的」。
 - **订单取消后挂单回不回待取**：先定要不要回；回的话，时限重新算还是接着原来的 15 分钟。
 - **秤码规则**：先定 [TDD-按码找商品](./TDD-按码找商品.md) §3 的五项，再定称重商品按什么单位和小数位计价（G02）。
 - **配送指派相关**：不在这一件里，要先定的看 [TDD-自送配送任务指派](./TDD-自送配送任务指派.md)。
@@ -185,7 +247,13 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC7 | `CancelReasonLimitTest` 四条 | ✅ |
 | AC9 | `RegisterProductTest#registerCarriesTheSameSaleFactsAsTheMerchantList`、`#registerProjectionUsesStorePriceAndExcludesManagementFields`（字段名单） | ✅ |
 | AC8 | `StaleUpdateConflictTest#presale_settings_saved_over_a_concurrent_sale_are_a_conflict`、`#merging_spec_values_over_a_concurrent_change_is_a_conflict`，修之前这两条是红的 | ✅ |
+| AC10 | `CounterQuoteServiceTest#unsellableItemsRefuseTheQuoteAndNothingIsStored`（含挂单）、`SaleRestrictionBookTest#everyUnsellableItemIsListedTheSameWayForQuoteAndOrder`、`#refusalAsJson` | ✅ |
+| AC11 | `SaleRestrictionBookTest#everyUnsellableItemIsListedTheSameWayForQuoteAndOrder`；试算与建单问同一处由 `SaleRestrictionCallSiteTest#counterQuote`、`#onlyTheBookRefuses` 守住 | ✅ |
+| AC12 | 同上，B 分两行各 3 件、限量 5 | ✅ |
+| AC13 | `CounterQuoteServiceTest#aClientOrderNoThatAlreadyBecameAnOrderIsNotRefusedByItsOwnSale` | ✅ |
 
 ## §6 对账二 · 设计 → 实现
 
 改到的文件与 §2 模块设计一致。另外：`SkuIdentityServiceImpl` 的条码转换并到 `SkuBarcodeBook#view`，两个接口的条码才是同一个写法；`counter-quote.openapi.json` 补了 `data.reason` 的说明；`docs/technical/reference/` 下三份对照表随新常量重出。
+
+§2.9（2026-12-23）改到的文件与模块设计一致。`StoreOrderOneQuoteTest`、`StoreSalePlacementTest` 只跟着改了构造参数，钉住的金额一个没变。没有验证：真 MySQL 上两台收银机同时抢最后一件时清单是否列全（`SaleRestrictionMysqlTest` 没跑）、经 HTTP 的真实响应、与 Pocket 联调。

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,6 +21,7 @@ import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
@@ -60,6 +62,7 @@ class CounterQuoteServiceTest {
 
     private final PriceQuoteMapper quotes = mock(PriceQuoteMapper.class);
     private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
+    private final SaleRestrictionPort restrictions = mock(SaleRestrictionPort.class);
     private final PosActivityPort activities = mock(PosActivityPort.class);
     private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
@@ -72,7 +75,7 @@ class CounterQuoteServiceTest {
 
     @BeforeEach
     void wire() {
-        service = new CounterQuoteServiceImpl(quotes, goods,
+        service = new CounterQuoteServiceImpl(quotes, goods, restrictions,
                 new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan()), members, orders, holds,
                 JsonMapper.builder().build(), CashStepsFixture.taiwan(), tx, 300);
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
@@ -324,6 +327,35 @@ class CounterQuoteServiceTest {
         service.createOrder(CASHIER, order(quote, "C-1", line));
         verify(holds).order(eq(CASHIER), eq(claim), any(CreateCmd.class));
         verify(orders, never()).create(any(), any());
+    }
+
+    /** 卖不了的问建单时那一处，原样抛出；没有报价落库，也不去算优惠（TDD-收银读端补字段与小修 §2.9） */
+    @Test
+    void unsellableItemsRefuseTheQuoteAndNothingIsStored() {
+        var refusal = BizException.of(ErrorCode.GOODS_SALE_PAUSED, "品名 SKU-A");
+        doThrow(refusal).when(restrictions).requireSellable("S1", List.of(
+                new SaleRestrictionPort.Line("SKU-A", "品名 SKU-A", 2), new SaleRestrictionPort.Line("SKU-A", "品名 SKU-A", 1)));
+        assertThatThrownBy(() -> service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-A", 2),
+                new LineCmd("CUSTOM", null, 1, 100L, "手输", null, null), sku("SKU-A", 1)))).isSameAs(refusal);
+
+        when(holds.claimed(any(), eq("H1"), eq("token"), eq("TWD"))).thenReturn(new PosHoldService.Claimed(
+                new PosHoldService.Claim("H1", "hash"), List.of(new PosHoldService.Line("SKU-A", "舊名", 2, 2400),
+                        new PosHoldService.Line("SKU-A", "舊名", 1, 2400))));
+        assertThatThrownBy(() -> service.create(CASHIER, new QuoteCmd("C-1", "TWD", null, null, "NONE", null, null,
+                null, new HoldCmd("H1", "token")))).isSameAs(refusal);
+        verify(quotes, never()).insert(any(OrdPriceQuote.class));
+        verify(activities, never()).running(any(), any(), any());
+    }
+
+    /** 建单成了、回应没收到、报价又过期：同一单号再试算不能被自己那一单占掉的限量挡住，否则收银员拿不回那一单 */
+    @Test
+    void aClientOrderNoThatAlreadyBecameAnOrderIsNotRefusedByItsOwnSale() {
+        doThrow(BizException.of(ErrorCode.GOODS_SALE_LIMIT_SHORT, "品名 SKU-A", 0)).when(restrictions)
+                .requireSellable(any(), anyList());
+        when(quotes.selectCount(any())).thenReturn(1L);
+        assertThat(service.create(CASHIER, cart(null, "NONE", null, null, null, sku("SKU-A", 1))).totals()
+                .receivableMinor()).isEqualTo(2500);
+        verify(restrictions, never()).requireSellable(any(), anyList());
     }
 
     @Test

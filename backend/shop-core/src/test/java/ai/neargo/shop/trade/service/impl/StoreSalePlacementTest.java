@@ -171,7 +171,8 @@ class StoreSalePlacementTest {
                 restrictions, "storeDirectory", stores, "cashSteps", STEPS)
                 .forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
         held = new PosHoldServiceImpl(holds, goods, orders, records, json);
-        counter = new CounterQuoteServiceImpl(db.quotes, goods, benefits, members, orders, held, json, STEPS, db.tx, 300);
+        counter = new CounterQuoteServiceImpl(db.quotes, goods, restrictions, benefits, members, orders, held, json, STEPS,
+                db.tx, 300);
         industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, benefits, members, orders, ownership,
                 json, STEPS, 300);
 

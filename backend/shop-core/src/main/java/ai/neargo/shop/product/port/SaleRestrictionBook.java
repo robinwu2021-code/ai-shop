@@ -16,10 +16,12 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,13 +50,15 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public void sell(Sale sale) {
         var wanted = wanted(sale.lines());
-        for (PrdSalesQuota rule : inForce(sale.storeNo(), wanted.keySet(), sale.soldAt())) {
+        var inForce = inForce(sale.storeNo(), wanted.keySet(), sale.soldAt());
+        for (int i = 0; i < inForce.size(); i++) {
+            PrdSalesQuota rule = inForce.get(i);
             Line line = wanted.get(rule.getSkuNo());
             if (SaleRestrictions.SOLD_OUT.equals(rule.getMode())) {
                 if (line.enforce()) {
-                    throw paused(line);
+                    throw refused(unsellable(inForce, wanted));
                 }
-            } else if (take(rule, line)) {
+            } else if (take(inForce.subList(i, inForce.size()), wanted)) {
                 claim(sale, rule, line);
             }
         }
@@ -63,14 +67,9 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
     @Override
     public void requireSellable(String storeNo, List<Line> lines) {
         var wanted = wanted(lines);
-        for (PrdSalesQuota rule : inForce(storeNo, wanted.keySet(), Instant.now())) {
-            Line line = wanted.get(rule.getSkuNo());
-            if (SaleRestrictions.SOLD_OUT.equals(rule.getMode())) {
-                throw paused(line);
-            }
-            if (SaleRestrictions.left(rule) < line.qty()) {
-                throw tooFew(line, rule);
-            }
+        var unsellable = unsellable(inForce(storeNo, wanted.keySet(), Instant.now()), wanted);
+        if (!unsellable.isEmpty()) {
+            throw refused(unsellable);
         }
     }
 
@@ -134,8 +133,15 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
                 .orderByAsc(PrdSalesQuota::getId)));
     }
 
-    /** @return 计进去了；false = 规则刚被解除，这一单不受限 */
-    private boolean take(PrdSalesQuota rule, Line line) {
+    /**
+     * 扣第一条规则的限量。
+     *
+     * @param rest 这一条和它后面还没扣的：不够时一起判，把卖不了的说全
+     * @return 计进去了；false = 规则刚被解除，这一单不受限
+     */
+    private boolean take(List<PrdSalesQuota> rest, Map<String, Line> wanted) {
+        PrdSalesQuota rule = rest.getFirst();
+        Line line = wanted.get(rule.getSkuNo());
         while (scoped(() -> rules.update(null, Wrappers.<PrdSalesQuota>lambdaUpdate()
                 .setSql("consumed_qty = consumed_qty + {0}, version = version + 1", line.qty())
                 .eq(PrdSalesQuota::getId, rule.getId()).eq(PrdSalesQuota::getStatus, SaleRestrictions.ACTIVE)
@@ -146,8 +152,8 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
             if (current == null || !SaleRestrictions.ACTIVE.equals(current.getStatus())) {
                 return false;
             }
-            if (SaleRestrictions.left(current) < line.qty()) {
-                throw tooFew(line, current);
+            if (line.enforce() && SaleRestrictions.left(current) < line.qty()) {
+                throw refused(unsellable(Stream.concat(Stream.of(current), rest.stream().skip(1)).toList(), wanted));
             }
         }
         return true;
@@ -168,15 +174,34 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
         scoped(() -> claims.insert(row));
     }
 
-    private static BizDetailedException paused(Line line) {
-        return new BizDetailedException(ErrorCode.GOODS_SALE_PAUSED,
-                Map.of("skuNo", line.skuNo(), "title", title(line)), title(line));
+    /** 这些规则下卖不了的，停售在前；只计数的行不算 */
+    private static List<Unsellable> unsellable(List<PrdSalesQuota> rules, Map<String, Line> wanted) {
+        var out = new LinkedHashMap<String, Unsellable>();
+        for (PrdSalesQuota rule : rules) {
+            Line line = wanted.get(rule.getSkuNo());
+            if (!line.enforce()) {
+                continue;
+            }
+            if (SaleRestrictions.SOLD_OUT.equals(rule.getMode())) {
+                out.putIfAbsent(line.skuNo(), new Unsellable(line.skuNo(), title(line), ErrorCode.GOODS_SALE_PAUSED, null));
+            } else if (SaleRestrictions.left(rule) < line.qty()) {
+                out.putIfAbsent(line.skuNo(), new Unsellable(line.skuNo(), title(line), ErrorCode.GOODS_SALE_LIMIT_SHORT,
+                        SaleRestrictions.left(rule)));
+            }
+        }
+        return List.copyOf(out.values());
     }
 
-    private static BizDetailedException tooFew(Line line, PrdSalesQuota rule) {
-        int left = SaleRestrictions.left(rule);
-        return new BizDetailedException(ErrorCode.GOODS_SALE_LIMIT_SHORT,
-                Map.of("skuNo", line.skuNo(), "title", title(line), "left", left), title(line), left);
+    /** 错误码、文案与 skuNo、title、left 说第一件，全部的在 {@link SaleRestrictionPort#UNSELLABLE} */
+    private static BizDetailedException refused(List<Unsellable> unsellable) {
+        Unsellable first = unsellable.getFirst();
+        var details = new HashMap<String, Object>(Map.of("skuNo", first.skuNo(), "title", first.title(),
+                UNSELLABLE, unsellable));
+        if (first.left() == null) {
+            return new BizDetailedException(first.reason(), details, first.title());
+        }
+        details.put("left", first.left());
+        return new BizDetailedException(first.reason(), details, first.title(), first.left());
     }
 
     private static String title(Line line) {
