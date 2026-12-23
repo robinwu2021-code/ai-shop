@@ -66,9 +66,9 @@ public final class AppointmentPreparation {
     }
     public AppointmentPreviewVO save(AppointmentMatching.Matched match, String customerRef, BtyAppointment target,
             long expected) {
-        return save(match, customerRef, null, target, expected);
+        return save(match, customerRef, null, null, target, expected);
     }
-    public AppointmentPreviewVO save(AppointmentMatching.Matched match, String customerRef, String guestNo,
+    public AppointmentPreviewVO save(AppointmentMatching.Matched match, String customerRef, String guestNo, String memberNo,
             BtyAppointment target, long expected) {
         var user = SecurityUtils.requireUser();
         String customer;
@@ -83,6 +83,9 @@ public final class AppointmentPreparation {
         else if (guest != null) {
             customer = "USER".equals(guest.kind()) ? guest.reference() : null;
             verifiedGuest = "GUEST".equals(guest.kind()) ? guest.reference() : null;
+        }
+        else if (memberNo != null) {
+            customer = identities.customerMember(match.scope().entityNo(), match.scope().storeNo(), memberNo);
         }
         else if (customerRef == null) { customer = null; }
         else {
@@ -108,7 +111,12 @@ public final class AppointmentPreparation {
         db.tx(() -> { if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, p.getEntityNo(), p.getStoreNo()); p.setStatus(BtyAppointmentArrangement.DRAFT); db.arrangements.insert(p); return null; });
         return view(p);
     }
-    public void customer(BtyAppointmentArrangement preview, String reference, String guestNo) {
+    public void customer(BtyAppointmentArrangement preview, String reference, String guestNo, String memberNo) {
+        if (memberNo != null) {
+            AppointmentPersistence.require(identities.customerMember(preview.getEntityNo(), preview.getStoreNo(),
+                    memberNo).equals(preview.getCustomerRef()));
+            return;
+        }
         if (guestNo != null) {
             if (reference != null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
             var identity = identities.guest(preview.getEntityNo(), preview.getStoreNo(), guestNo);

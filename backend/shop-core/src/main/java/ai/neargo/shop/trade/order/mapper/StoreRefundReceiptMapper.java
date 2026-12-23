@@ -9,11 +9,11 @@ import org.apache.ibatis.annotations.Select;
 /** 退款小票事实用的只读查询：门店订单收款流水 {@code ord_payment} 上的退款行与被退的收款行。 */
 public interface StoreRefundReceiptMapper extends TradeSqlMapper {
 
-    record PaymentRow(String recordNo, String method, String payChannel, String payOrderNo, String correctsRecordNo,
-                      String note, String recordedBy, String currency, LocalDateTime receivedAt) { }
+    record PaymentRow(String recordNo, String source, String method, String payChannel, String payOrderNo,
+                      String correctsRecordNo, String note, String recordedBy, String currency, LocalDateTime receivedAt) { }
 
     String ROW = """
-            SELECT record_no,method,pay_channel,pay_order_no,corrects_record_no,note,recorded_by,currency,received_at
+            SELECT record_no,source,method,pay_channel,pay_order_no,corrects_record_no,note,recorded_by,currency,received_at
             FROM ord_payment
             WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_order_no=#{order} AND deleted=0
             """;

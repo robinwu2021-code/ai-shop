@@ -12,6 +12,7 @@ import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
@@ -34,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -56,6 +58,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
 
     private final PriceQuoteMapper quotes;
     private final GoodsQueryPort goods;
+    private final SaleRestrictionPort saleRestrictions;
     private final StoreOrderBenefitPricing pricing;
     private final PosSaleMemberPort members;
     private final StoreOrderService orders;
@@ -64,13 +67,14 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
     private final TransactionTemplate writes;
     private final long ttlSeconds;
 
-    public CounterQuoteServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, OrderBenefitPort benefits,
-            PosSaleMemberPort members, StoreOrderService orders, PosHoldService holds,
+    public CounterQuoteServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, SaleRestrictionPort saleRestrictions,
+            OrderBenefitPort benefits, PosSaleMemberPort members, StoreOrderService orders, PosHoldService holds,
             ObjectMapper json, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Value("${shop.retail.counter.quote-ttl-seconds:300}") long ttlSeconds) {
         this.quotes = quotes;
         this.goods = goods;
+        this.saleRestrictions = saleRestrictions;
         this.pricing = new StoreOrderBenefitPricing(benefits, cashSteps);
         this.members = members;
         this.orders = orders;
@@ -116,6 +120,12 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                 cart.add(new OrderBenefitPort.Line(skus[i] == null ? "" : skus[i].goodsNo(),
                         skus[i] == null ? null : skus[i].categoryNo(), line.quantity(), amounts[i], tagged[i]));
             }
+            // 停售、限量不够的不出报价，问的是建单时的同一处。这个单号已经建过单的不问：建单只会回那一单，限量可能正是它占掉的
+            if (!placed(scope, cmd.clientOrderNo())) {
+                saleRestrictions.requireSellable(scope.storeNo(), IntStream.range(0, n).filter(i -> skus[i] != null)
+                        .mapToObj(i -> new SaleRestrictionPort.Line(skus[i].skuNo(), skus[i].title(),
+                                sent.get(i).quantity())).toList());
+            }
             String userNo = cmd.memberNo() == null ? null
                     : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
             var priced = pricing.price(scope, userNo, cmd.currency(), cart,
@@ -146,6 +156,12 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             });
             return view(row, body);
         });
+    }
+
+    /** 这个端上单号已经按报价建成过门店订单（建单的回应没收到，报价过期后又来试算） */
+    private boolean placed(Scope scope, String clientOrderNo) {
+        return quotes.selectCount(counter(new QueryWrapper<OrdPriceQuote>(), scope).eq("source_no", clientOrderNo)
+                .eq("status", PriceQuoteStatus.CONSUMED)) > 0;
     }
 
     /** 挂单记的是当时的成交价。它就是现在的特价时按标价给：价没有变，不能让收银员看到「挂单后改过价」 */

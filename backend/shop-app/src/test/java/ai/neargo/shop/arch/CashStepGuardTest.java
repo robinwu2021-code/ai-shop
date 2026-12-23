@@ -27,8 +27,13 @@ class CashStepGuardTest {
     private static final String SHARES = "shop-base/src/main/java/ai/neargo/shop/common/ProportionalShares.java";
     private static final Pattern ALLOCATE = Pattern.compile("\\b(?:LineShares|ProportionalShares)\\.allocate\\(");
 
-    /** 算价的类：一处都不许有 */
+    /** 开票把整单优惠摊到课税别：台湾的发票只收整元的明细 */
+    private static final String INVOICE_SOURCE =
+            "shop-app/src/main/java/ai/neargo/shop/invoicebridge/port/SubOrderInvoiceSourcePortImpl.java";
+
+    /** 算价与摊钱的类：一处都不许有 */
     private static final List<String> PRICING = List.of(
+            INVOICE_SOURCE,
             CORE + "trade/service/impl/StoreOrderBenefitPricing.java",
             CORE + "trade/service/impl/CounterQuoteServiceImpl.java",
             CORE + "trade/service/impl/IndustryBenefitOrderServiceImpl.java",

@@ -3,7 +3,9 @@ package ai.neargo.shop.invoicebridge.port;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.ProportionalShares;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
@@ -44,8 +46,10 @@ import tools.jackson.databind.ObjectMapper;
  * （{@code allocations_json} 把订单行连到报价源行），没有行业绑定的普通零售单按应税。
  * STANDARD → 应税、ZERO_RATED → 零税率、EXEMPT → 免税。
  *
- * <p><b>混合税别</b>时整单级的优惠 / 积分折抵 / 称重调整按各税别的明细金额比例（最大余数法，与
- * {@link LineShares} 同一算法）分到各税别，每个税别各出一行（TDD-统一订单与开票资料 AC10；原先回 NOT_READY）。
+ * <p><b>混合税别</b>时优惠与积分折抵按行实付归：减在哪一行，就算哪一行的税别（用户 2026-12-23 定，
+ * TDD-试算与报价统一 Q13）。没有行实付的旧单、行实付与优惠对不上的单，和称重调整，按各税别的明细金额比例
+ * （最大余数法，与 {@link LineShares} 同一算法）分。每个税别各出一行（TDD-统一订单与开票资料 AC10）。
+ * 每一份落在币种的步长上（{@link CashSteps}）：台湾的发票只收整元的明细（TDD-试算与报价统一 §6.6）。
  *
  * <p>主体与门店已由发票域按登录上下文收窄后传入，这里显式按它们查，所以绕开数据域拦截器（同一事实不判两次）。
  */
@@ -62,15 +66,18 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
     private final IndustryOrderSourceMapper industrySources;
     private final PriceQuoteLineMapper quoteLines;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
 
     public SubOrderInvoiceSourcePortImpl(SubOrderMapper subOrders, OrderMapper orders, OrderItemMapper items,
-            IndustryOrderSourceMapper industrySources, PriceQuoteLineMapper quoteLines, ObjectMapper json) {
+            IndustryOrderSourceMapper industrySources, PriceQuoteLineMapper quoteLines, ObjectMapper json,
+            CashSteps cashSteps) {
         this.subOrders = subOrders;
         this.orders = orders;
         this.items = items;
         this.industrySources = industrySources;
         this.quoteLines = quoteLines;
         this.json = json;
+        this.cashSteps = cashSteps;
     }
 
     @Override
@@ -118,21 +125,28 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
         var taxTypes = frozenData ? Map.<Long, String>of() : taxTypesByItem(binding);
         var lines = new ArrayList<Line>();
         var weightByType = new LinkedHashMap<String, Long>();
+        var deductedByType = new LinkedHashMap<String, Long>();
         for (var item : rows) {
             BigDecimal quantity = item.getSaleQuantity() != null ? item.getSaleQuantity()
                     : BigDecimal.valueOf(item.getQty());
             String type = frozenData ? lineType(item.getTaxClass()) : taxTypes.getOrDefault(item.getId(), Line.TAXABLE);
             String name = frozenData ? item.getInvoiceName() : item.getTitle();
             weightByType.merge(type, Math.max(0L, item.getAmount()), Math::addExact);
+            deductedByType.merge(type, item.getAmount() - value(item.getPaidShareMinor()), Math::addExact);
             lines.add(new Line(String.valueOf(item.getId()), name, quantity, item.getQuantityUnit(),
                     item.getPrice(), item.getAmount(), type));
         }
         long freight = value(sub.getFreightAmount()), discount = value(sub.getDiscountAmount()),
                 points = value(sub.getPointsDeductMinor()), weigh = value(sub.getWeighAdjustMinor());
         if (freight > 0) lines.add(new Line("FREIGHT", "運費", BigDecimal.ONE, null, freight, freight, Line.TAXABLE));
-        if (discount > 0) addSplit(lines, weightByType, "DISCOUNT", "折扣", -discount);
-        if (points > 0) addSplit(lines, weightByType, "POINTS", "點數折抵", -points);
-        if (weigh != 0) addSplit(lines, weightByType, "WEIGH", "秤重調整", weigh);
+        long step = cashSteps.of(saleCurrency);
+        boolean byLinePaid = weigh == 0 && deductedByType.values().stream().allMatch(d -> d >= 0)
+                && deductedByType.values().stream().reduce(0L, Math::addExact) == discount + points;
+        var balance = byLinePaid ? toStep(deductedByType, step) : weightByType;
+        boolean drawDown = byLinePaid || step > 1;
+        if (discount > 0) addSplit(lines, balance, "DISCOUNT", "折扣", -discount, step, drawDown);
+        if (points > 0) addSplit(lines, balance, "POINTS", "點數折抵", -points, step, drawDown);
+        if (weigh != 0) addSplit(lines, balance, "WEIGH", "秤重調整", weigh, step, drawDown);
         String industry = binding == null || "CORE".equals(binding.getSourceSystem()) ? "RETAIL"
                 : binding.getSourceSystem();
         return new InvoiceSource(industry, saleCurrency, Instant.ofEpochMilli(salePaidAt),
@@ -174,24 +188,39 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
         return out;
     }
 
+    /** 线上单的行实付摊到分，按税别加起来会带角分，收到步长上 */
+    private static Map<String, Long> toStep(Map<String, Long> byType, long step) {
+        long[] amounts = ProportionalShares.toStep(byType.values().stream().mapToLong(Long::longValue).toArray(), step);
+        var out = new LinkedHashMap<String, Long>();
+        for (String type : byType.keySet()) out.put(type, amounts[out.size()]);
+        return out;
+    }
+
     /**
-     * 整单级金额（折扣 / 积分为负，称重调整可正可负）按各税别明细金额比例分到各税别，最大余数法：
-     * Σ 恰等于原额。只有一个税别时就是一行，与原先相同；分到 0 的税别不出行。
+     * 整单级金额（折扣 / 积分为负，称重调整可正可负）按 {@code balance} 的比例分到各税别，最大余数法：
+     * Σ 恰等于原额。只有一个税别时就是一行；分到 0 的税别不出行。
+     *
+     * @param balance 按行实付归时是各税别一共减了多少（优惠与积分两笔分完，恰好用尽）；按比例时是各税别的明细金额
+     * @param drawDown 每分一笔就从 {@code balance} 里减掉，下一笔按剩下的分。有步长的币种（台币整元）余数一次就是一元，
+     *     几笔都按原金额分，快扣完的单会有一个税别被扣成负数；比剩下的还多就不开。没有步长又按比例分的，照旧按原金额分到分
      */
-    private static void addSplit(List<Line> lines, Map<String, Long> weightByType, String ref, String name,
-            long amount) {
-        List<String> types = weightByType.isEmpty() ? List.of(Line.TAXABLE) : new ArrayList<>(weightByType.keySet());
+    private static void addSplit(List<Line> lines, Map<String, Long> balance, String ref, String name,
+            long amount, long step, boolean drawDown) {
+        List<String> types = balance.isEmpty() ? List.of(Line.TAXABLE) : new ArrayList<>(balance.keySet());
         if (types.size() == 1) {
             lines.add(new Line(ref, name, BigDecimal.ONE, null, amount, amount, types.getFirst()));
             return;
         }
-        long[] weights = types.stream().mapToLong(weightByType::get).toArray();
-        long[] shares = LineShares.allocate(Math.abs(amount), weights);
+        long[] weights = types.stream().mapToLong(balance::get).toArray();
+        if (drawDown && Math.abs(amount) > Arrays.stream(weights).sum()) throw notReady();
+        // 原额本身带的零头不舍不补，留在一份上，由税制按「不是整元不开」处理
+        long[] shares = LineShares.allocate(Math.abs(amount), weights, step);
         if (Arrays.stream(shares).sum() != Math.abs(amount)) throw notReady(); // 明细全为 0：分不了
         for (int i = 0; i < types.size(); i++) {
             if (shares[i] == 0) continue;
             long part = amount < 0 ? -shares[i] : shares[i];
             lines.add(new Line(ref + ":" + types.get(i), name, BigDecimal.ONE, null, part, part, types.get(i)));
+            if (drawDown) balance.merge(types.get(i), part, Long::sum);
         }
     }
 

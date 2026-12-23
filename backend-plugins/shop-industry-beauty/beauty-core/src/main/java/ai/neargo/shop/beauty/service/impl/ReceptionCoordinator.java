@@ -43,6 +43,8 @@ import org.slf4j.MDC;
 /** Arrival observes owner proof outside locks and commits only local presence/audit facts under the root lock. */
 public final class ReceptionCoordinator {
     private static final Logger LOG = LoggerFactory.getLogger(ReceptionCoordinator.class);
+    /** 店员签到的接待操作。 */
+    private static final String STAFF_CHECK_IN = "BAPI-047";
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final ReceptionAccess receptionAccess;
@@ -256,21 +258,24 @@ public final class ReceptionCoordinator {
                 op.getAppointmentNo(), null, walkInPayload(op).selectedStartAt(), recovery);
     }
     public ArrivalVO checkIn(String entity, String store, String actor, CheckInReq req, String key) {
-        access.merchant(entity, store, actor, true); receptionAccess.customer(entity, store, actor);
+        access.merchant(entity, store, actor, true);
         if (req == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
+        var proof = req.identityProof();
+        // 凭证要读顾客资料才核得了；不带凭证的只凭管理本店预约的权限
+        if (proof != null) { receptionAccess.customer(entity, store, actor); }
         var root = scoped(entity, store, req.appointmentNo());
-        String hash = fingerprint("BAPI-047", entity, store, req);
-        var prior = preparations.find(entity, store, actor, "BAPI-047", key, hash);
+        String hash = fingerprint(STAFF_CHECK_IN, entity, store, req);
+        var prior = preparations.find(entity, store, actor, STAFF_CHECK_IN, key, hash);
         if (succeeded(prior)) { return arrival(prior); }
         // 匿名预约（BTG 占位、无公共临客记录）不凭字符串充凭证：明确要求先有身份（Task55 设计 §5.1）
-        if (root.getCustomerRef() == null
-                && (root.getGuestRef() == null || root.getGuestRef().startsWith("BTG"))) {
+        if (root.getCustomerRef() == null && ReceptionIdentity.anonymous(root.getGuestRef())) {
             throw BizException.of(ErrorCode.BEAUTY_IDENTITY_REQUIRED);
         }
-        var proof = req.identityProof();
-        if (proof == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         VerifiedIdentity identity;
-        if (proof.customerRef() != null) {
+        if (proof == null) {
+            identity = root.getCustomerRef() != null ? new VerifiedIdentity("USER", root.getCustomerRef())
+                    : new VerifiedIdentity("GUEST", root.getGuestRef());
+        } else if (proof.customerRef() != null) {
             String user = identities.customer(entity, store, proof.customerRef());
             AppointmentPersistence.require(ownership.owns(root, user));
             identity = new VerifiedIdentity("USER", user);
@@ -280,7 +285,7 @@ public final class ReceptionCoordinator {
             AppointmentPersistence.require("GUEST".equals(identity.kind()) || ownership.owns(root,
                     identity.reference()));
         }
-        return arrive(root, actor, req.expectedRevision(), "BAPI-047", key, hash, identity, null);
+        return arrive(root, actor, req.expectedRevision(), STAFF_CHECK_IN, key, hash, identity, null);
     }
     public MyArrivalVO checkInMine(String user, MyCheckInReq req, String key) {
         access.consumer(user);
@@ -306,6 +311,9 @@ public final class ReceptionCoordinator {
         // 先受理，再单开一个事务标到店，最后落结果（ReceptionSteps.once）
         var prior = preparations.find(observed.getEntityNo(), observed.getStoreNo(), actor, endpoint, key, hash);
         if (succeeded(prior)) { return arrival(prior); }
+        if (prior == null && observed.getVersion() != revision) {
+            throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CHANGED);
+        }
         AppointmentPersistence.require(prior != null || BtyAppointment.CONFIRMED.equals(observed.getStatus()));
         var evidence = BtyAppointment.CONFIRMED.equals(observed.getStatus())
                 ? appointments.currentHold(observed) : null;
@@ -318,7 +326,8 @@ public final class ReceptionCoordinator {
             var root = db.lock(observed);
             // 上次已标到店、提交后断了：按预约上的到店时刻补结果
             if (arrived(root, revision, at)) { return arrivalResult(root, revision, root.getCheckedInAt(), op); }
-            AppointmentPersistence.require(evidence != null && root.getVersion() == revision && BtyAppointment.CONFIRMED.equals(root.getStatus())
+            if (root.getVersion() != revision) { throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CHANGED); }
+            AppointmentPersistence.require(evidence != null && BtyAppointment.CONFIRMED.equals(root.getStatus())
                     && root.getCheckedInAt() == null
                     && Objects.equals(root.getCurrentRevision(), evidence.arrangementRevision())
                     && Objects.equals(observed.getHoldNo(), root.getHoldNo())
@@ -328,10 +337,14 @@ public final class ReceptionCoordinator {
                     && Objects.equals(observed.getGuestRef(), root.getGuestRef())
                     && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0);
             verifyArrangement(root, evidence);
-            if (!at.isBefore(root.getEndAt())) { throw BizException.of(ErrorCode.BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE); }
+            if (!at.isBefore(root.getEndAt())) { throw BeautyReasons.of(ErrorCode.BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE); }
             if (challenge != null) { challenge(root, challenge, at); }
             AppointmentPersistence.require(db.roots.markArrived(root.getEntityNo(), root.getStoreNo(),
                     root.getAppointmentNo(), revision, BtyAppointment.CONFIRMED, at, actor, at) == 1);
+            if (STAFF_CHECK_IN.equals(endpoint)) {
+                db.audit.record(BeautyAudit.Action.APPOINTMENT_CHECK_IN, root.getEntityNo(), root.getStoreNo(),
+                        root.getAppointmentNo(), null, BeautyAudit.facts("appointmentNo", root.getAppointmentNo()));
+            }
             publish(root, op, revision + 1, BtyAppointment.ARRIVED);
             return arrivalResult(root, revision, at, op);
         }, (row, result) -> { complete(row, result); return result; }, this::arrivalOrConflict);

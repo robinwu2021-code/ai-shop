@@ -13,6 +13,13 @@ public interface UserQueryPort {
 
     Optional<UserBrief> find(String userNo);
 
+    /** 一次取多人，按账号给；没有的不在里面。清单页用，免得逐行问。 */
+    default java.util.Map<String, UserBrief> findAll(java.util.Set<String> userNos) {
+        var found = new java.util.HashMap<String, UserBrief>();
+        userNos.forEach(no -> find(no).ifPresent(brief -> found.put(no, brief)));
+        return found;
+    }
+
     /**
      * @param phoneTail 手机号后四位。**完整号码永远不出这个 Port**（B12）——
      *                  商家侧的顾客列表、履约台都只需要「认得出是谁」，不需要能打过去

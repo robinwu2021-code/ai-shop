@@ -12,18 +12,19 @@ import org.apache.ibatis.annotations.Select;
 /** 运营端门店订单详情的各段记录（订单领域 G4、G7、G8），都按订单号取；能不能看由调用方先按数据域查订单行判定 */
 public interface OpsStoreOrderMapper extends TradeSqlMapper {
 
-    record PaymentSummary(String storeOrderNo, String methods) {}
+    /** 一张单用过的一种收款方式；{@code method} 是库里的词 */
+    record ReceivedMethod(String storeOrderNo, String source, String method) {}
 
-    /** 旧门店单可能没写 pay_summary。调用方已按门店限定当前页，不能用未成功的尝试代替实收。 */
+    /** 每张单已入账收款用过的方式，同一张单按方式排。调用方已按门店限定当前页，不能用未成功的尝试代替实收。 */
     @Select("<script>"
-            + " SELECT store_order_no, GROUP_CONCAT(DISTINCT method ORDER BY method SEPARATOR '+') AS methods"
+            + " SELECT DISTINCT store_order_no, source, method"
             + " FROM ord_payment"
             + " WHERE tenant_no='MAIN' AND purpose=" + PAY + " AND status=" + CONFIRMED + " AND deleted=0"
-            + " AND store_order_no IN"
+            + " AND method IS NOT NULL AND store_order_no IN"
             + " <foreach item=\"no\" collection=\"list\" open=\"(\" separator=\",\" close=\")\">#{no}</foreach>"
-            + " GROUP BY store_order_no"
+            + " ORDER BY store_order_no, method, source"
             + " </script> ")
-    List<PaymentSummary> paymentSummaries(List<String> orders);
+    List<ReceivedMethod> receivedMethods(List<String> orders);
 
     /** 支付单号对应的订单号：正在收的在尝试表，已入账的在收款表 */
     @Select("""

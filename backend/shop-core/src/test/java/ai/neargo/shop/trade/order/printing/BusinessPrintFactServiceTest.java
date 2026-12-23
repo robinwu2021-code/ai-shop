@@ -4,9 +4,15 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.store.entity.BizPrintFact;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
+import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderRefunded;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.mapper.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -17,8 +23,10 @@ class BusinessPrintFactServiceTest {
     final ObjectMapper json = new ObjectMapper();
     final PaymentMapper orders=mock(PaymentMapper.class);
     final OrderItemMapper items=mock(OrderItemMapper.class);
+    final StoreOrderMapper storeOrders=mock(StoreOrderMapper.class);
+    final StoreRefundReceiptMapper refundRows=mock(StoreRefundReceiptMapper.class);
     final BusinessPrintFactService service = new ai.neargo.shop.trade.order.printing.service.impl.BusinessPrintFactServiceImpl(rows, orders, items,
-            mock(StoreOrderMapper.class), mock(StoreRefundReceiptMapper.class), json, events);
+            storeOrders, refundRows, json, events);
     @Test void fullReferenceAndScopeAreRequiredToReadFrozenFacts() {
         when(rows.selectOne(any())).thenReturn(null);
         assertThrows(PrintFailure.class, () -> service.snapshot(new PrintFactRef("OTHER","M1","S1","RECHARGE","F1","1","RECHARGE_RECEIPT","hash")));
@@ -80,6 +88,24 @@ class BusinessPrintFactServiceTest {
         service.recordRefund(sale,sub,ex);
         verify(rows,times(2)).insert(capture.capture());
         assertEquals("BLOCKED",capture.getValue().getPrintability());
+    }
+    /** 店里自己收的，退款小票上的渠道用对外的词：外接刷卡机不能印成收款终端的 CARD */
+    @ParameterizedTest
+    @CsvSource({"OFFLINE,CARD,EXTERNAL_POS", "OFFLINE,TRANSFER,BANK_TRANSFER", "OFFLINE,CASH,CASH",
+            "STORE_COLLECT,CARD,CARD"})
+    void aStoreRefundReceiptNamesTheChannelTheCustomerUsed(String source, String method, String shown) {
+        var sub=new OrdSubOrder();
+        sub.setTenantNo("MAIN"); sub.setEntityNo("M1"); sub.setStoreNo("S1"); sub.setStoreOrderNo("SO1");
+        sub.setCurrency("TWD");
+        when(storeOrders.selectOne(any())).thenReturn(sub);
+        when(refundRows.refundRow("MAIN","M1","SO1","RF1")).thenReturn(new StoreRefundReceiptMapper.PaymentRow("R2",
+                source,method,null,null,"R1","EXTERNAL","U1","TWD",LocalDateTime.of(2026,12,23,2,0)));
+
+        service.recordStoreRefund(new StoreOrderRefunded("SO1",null,null,"M1","S1","RF1",300,300,true,null,"TWD",
+                300L,null),Instant.EPOCH);
+
+        var saved=org.mockito.ArgumentCaptor.forClass(BizPrintFact.class); verify(rows).insert(saved.capture());
+        assertEquals(shown,json.readTree(saved.getValue().getSnapshot()).at("/fields/refundChannel").asText());
     }
     @Test void scanUsesRequestedSourceAndAllThreeScopeKeys() {
         when(rows.selectList(any())).thenReturn(List.of());

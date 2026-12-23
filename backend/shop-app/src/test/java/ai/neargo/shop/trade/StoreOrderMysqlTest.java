@@ -1538,7 +1538,7 @@ class StoreOrderMysqlTest {
         markPaid(view);
         assertEquals("READY", orders.get(CLERK, view.storeOrderNo()).invoiceReadiness().state());
         var source = invoiceSource.load(new InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER", view.storeOrderNo());
-        assertEquals(List.of("Test Tissue|2500|TAXABLE", "外銷品|1000|ZERO", "折扣|-238|TAXABLE", "折扣|-95|ZERO"),
+        assertEquals(List.of("Test Tissue|2500|TAXABLE", "外銷品|1000|ZERO", "折扣|-233|TAXABLE", "折扣|-100|ZERO"),
                 source.lines().stream().map(l -> l.name() + "|" + l.amountMinor() + "|" + l.taxType()).toList());
         assertEquals(3167, source.totalMinor());
         assertEquals(source.totalMinor(), source.lines().stream().mapToLong(Line::amountMinor).sum());
@@ -1614,7 +1614,7 @@ class StoreOrderMysqlTest {
     /** 行业批量读（TDD-美业当日概览与服务历史 AC1、AC3）：每张与单张读相同，别店的读不到，查询次数不随张数增长。 */
     @Test
     void industryReadsManyOrdersInAFixedNumberOfQueries() {
-        var port = new IndustryStoreOrderPortImpl(orders, null);
+        var port = new IndustryStoreOrderPortImpl(orders, null, collectionRows);
         var split = create(CLERK, "POS-LIST-1", "K-LIST-1", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
         pay(split, 400);
         assertTrue(settlements.attachCollection(collection("PYO-LIST-1", "S1", split.storeOrderNo(), "TWD", 600)));
@@ -1632,8 +1632,15 @@ class StoreOrderMysqlTest {
         var many = new java.util.concurrent.atomic.AtomicInteger();
         var all = counting(many, () -> port.list(refs));
 
-        assertEquals(java.util.Set.copyOf(refs.stream().map(r -> port.get("E1", "S1", r.storeOrderNo())).toList()),
+        // 收款方式只有单张读才给（TDD-美业核心流程补齐 AC14）
+        assertEquals(java.util.Set.copyOf(refs.stream().map(r -> port.get("E1", "S1", r.storeOrderNo()))
+                .map(v -> new IndustryStoreOrderPort.View(v.storeOrderNo(), v.clientOrderNo(), v.status(), v.currency(),
+                        v.totalMinor(), v.paidMinor(), v.refundedMinor(), v.discountMinor())).toList()),
                 java.util.Set.copyOf(all));
+        var methods = port.get("E1", "S1", split.storeOrderNo()).paymentMethods();
+        assertEquals("CASH", methods.getFirst());
+        assertEquals(2, methods.size());
+        assertEquals(List.of(), port.get("E1", "S1", discounted.storeOrderNo()).paymentMethods());
         assertEquals(1, single.size());
         assertEquals(3, one.get());
         assertEquals(one.get(), many.get());
@@ -5396,11 +5403,12 @@ class StoreOrderMysqlTest {
         @Bean
         ai.neargo.shop.trade.service.CounterQuoteService counterQuotes(
                 ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper quotes, GoodsQueryPort goods,
+                ai.neargo.shop.spi.product.SaleRestrictionPort saleRestrictions,
                 ai.neargo.shop.spi.marketing.OrderBenefitPort benefits, PosSaleMemberPort members, StoreOrderService orders,
                 PosHoldService holds, tools.jackson.databind.ObjectMapper json, ai.neargo.shop.common.CashSteps cashSteps,
                 PlatformTransactionManager tx) {
-            return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, benefits, members,
-                    orders, holds, json, cashSteps, tx, 300);
+            return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, saleRestrictions, benefits,
+                    members, orders, holds, json, cashSteps, tx, 300);
         }
 
         @Bean
@@ -5470,9 +5478,10 @@ class StoreOrderMysqlTest {
 
         @Bean
         SubOrderInvoiceSourcePortImpl invoiceSource(SubOrderMapper subs, OrderMapper orders, OrderItemMapper items,
-                IndustryOrderSourceMapper bindings, PriceQuoteLineMapper quoteLines, FakeInvoices invoices) {
+                IndustryOrderSourceMapper bindings, PriceQuoteLineMapper quoteLines, FakeInvoices invoices,
+                ai.neargo.shop.common.CashSteps cashSteps) {
             var source = new SubOrderInvoiceSourcePortImpl(subs, orders, items, bindings, quoteLines,
-                    tools.jackson.databind.json.JsonMapper.builder().build());
+                    tools.jackson.databind.json.JsonMapper.builder().build(), cashSteps);
             invoices.source = source;
             return source;
         }

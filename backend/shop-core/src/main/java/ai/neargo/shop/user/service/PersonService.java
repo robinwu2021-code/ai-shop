@@ -20,6 +20,9 @@ public interface PersonService {
 
     Optional<UsrPerson> findByUser(String userNo);
 
+    /** 这些账号的人档；没绑过手机号的不在里面 */
+    java.util.List<UsrPerson> findByUsers(Collection<String> userNos);
+
     Optional<UsrPerson> find(String personNo);
 
     /** 这些账号里有多少个有人档（绑过手机号） */

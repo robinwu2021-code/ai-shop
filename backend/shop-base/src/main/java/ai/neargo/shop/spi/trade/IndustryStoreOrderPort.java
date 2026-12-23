@@ -131,9 +131,18 @@ public interface IndustryStoreOrderPort {
      * @param paidMinor    收进来的合计，退款不减
      * @param refundedMinor 退成的累计；净收 = {@code paidMinor − refundedMinor}
      * @param discountMinor 整单优惠合计（活动、券、整单优惠）；对方是旧版本时为空
+     * @param paymentMethods 收进来的钱用过哪几种方式（CASH、CARD、BANK_TRANSFER、EXTERNAL_POS 等，与订单页同一套词）；
+     *                       还没收是空表。只有按单号读（{@link #get}）给，其余为空
      */
     record View(String storeOrderNo, String clientOrderNo, String status, String currency, long totalMinor,
-            long paidMinor, long refundedMinor, @JsonInclude(JsonInclude.Include.NON_NULL) Long discountMinor) {
+            long paidMinor, long refundedMinor, @JsonInclude(JsonInclude.Include.NON_NULL) Long discountMinor,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<String> paymentMethods) {
+        public View(String storeOrderNo, String clientOrderNo, String status, String currency, long totalMinor,
+                long paidMinor, long refundedMinor, Long discountMinor) {
+            this(storeOrderNo, clientOrderNo, status, currency, totalMinor, paidMinor, refundedMinor, discountMinor,
+                    null);
+        }
+
         public View(String storeOrderNo, String clientOrderNo, String status, String currency, long totalMinor,
                 long paidMinor, long refundedMinor) {
             this(storeOrderNo, clientOrderNo, status, currency, totalMinor, paidMinor, refundedMinor, null);

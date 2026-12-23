@@ -60,6 +60,11 @@ class MemberAudienceFlowTest {
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
+    @Autowired
+    private MemberQueryPort memberPort;
+    @Autowired
+    private ai.neargo.shop.spi.user.UserQueryPort userPort;
+
     private static int seq = 7400;
 
     private record Buyer(String userNo, String memberNo) {
@@ -104,6 +109,22 @@ class MemberAudienceFlowTest {
     private long discount(String e, String userNo) {
         return pricing.autoDiscount(userNo,
                 List.of(new CampaignPort.MerchantAmount(e, 9_000, 1, null))).total();
+    }
+
+    @Test
+    @DisplayName("一次认多个账号：只给本主体的有效会员，与逐个判断相同；称呼也一次取齐")
+    void manyUsersAtOnce() {
+        String e = entity();
+        var mine = buyer(e);
+        var other = buyer(entity());
+        var asked = java.util.Set.of(mine.userNo(), other.userNo(), "U-NOBODY");
+        assertThat(memberPort.membersAmong(e, asked)).containsExactly(mine.userNo());
+        assertThat(asked).filteredOn(no -> memberPort.judge(e, no).member()).containsExactly(mine.userNo());
+        assertThat(memberPort.membersAmong(e, java.util.Set.of())).isEmpty();
+        jdbc.update("INSERT INTO usr_account(user_no,nickname,status,tenant_no,created_at,updated_at) "
+                + "VALUES (?,'王小明','ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", mine.userNo());
+        assertThat(userPort.findAll(asked))
+                .isEqualTo(java.util.Map.of(mine.userNo(), userPort.find(mine.userNo()).orElseThrow()));
     }
 
     @Test

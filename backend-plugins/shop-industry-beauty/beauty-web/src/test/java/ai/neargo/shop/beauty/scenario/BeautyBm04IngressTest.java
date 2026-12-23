@@ -201,6 +201,8 @@ class BeautyBm04IngressTest {
         var json = JsonMapper.builder().build();
         for (String accepted :
                 List.of(
+                        // 不送顾客：按服务单自己认（TDD-美业核心流程补齐 AC1）
+                        "{\"mode\":\"STORE_SALE\"}",
                         "{\"mode\":\"STORE_SALE\",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
                         "{\"mode\":\"STORE_SALE\",\"activityChoices\":{},\"lines\":[],"
                                 + "\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}")) {
@@ -213,7 +215,6 @@ class BeautyBm04IngressTest {
                         "{\"mode\":\"EXISTING\",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
                         "{\"mode\":\"MANUAL_PREPARE\",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
                         "{}",
-                        "{\"mode\":\"STORE_SALE\"}",
                         "{\"mode\":\"STORE_SALE\",\"activityChoices\":{\"A\":\"B\"}"
                                 + ",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
                         "{\"mode\":\"STORE_SALE\",\"lines\":[{\"taskNo\":\"T\"}]"

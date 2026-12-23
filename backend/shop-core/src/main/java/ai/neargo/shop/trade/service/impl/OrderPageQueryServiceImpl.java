@@ -9,9 +9,12 @@ import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper;
+import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper.ReceivedMethod;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.CollectionEntry;
@@ -323,18 +326,13 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         }
         Map<String, String> refundStates = new HashMap<>();
         for (var r : unscoped(() -> refunds.states(nos))) refundStates.put(r.storeOrderNo(), r.state());
-        var missing = subs.stream().filter(s -> s.getPaySummary() == null || s.getPaySummary().isBlank())
-                .map(OrdSubOrder::getStoreOrderNo).toList();
-        Map<String, String> summaries = new HashMap<>();
-        if (!missing.isEmpty()) {
-            for (var row : unscoped(() -> details.paymentSummaries(missing))) {
-                summaries.put(row.storeOrderNo(), row.methods());
-            }
-        }
+        Map<String, List<ReceivedMethod>> received = unscoped(() -> details.receivedMethods(nos)).stream()
+                .collect(Collectors.groupingBy(ReceivedMethod::storeOrderNo));
         var out = new ArrayList<Row>(subs.size());
         for (OrdSubOrder s : subs) {
             OrdTerminalPayment a = shown.get(s.getStoreOrderNo());
-            String summary = summaries.getOrDefault(s.getStoreOrderNo(), s.getPaySummary());
+            var methods = received.getOrDefault(s.getStoreOrderNo(), List.of());
+            String summary = paySummary(s.getPaySummary(), methods);
             boolean cash = (a == null || !"SUCCEEDED".equals(a.getStatus())) && summary != null
                     && summary.contains(CASH);
             out.add(new Row(s.getStoreOrderNo(), s.getStoreOrderNo(), s.getPayGroupNo(), s.getStoreNo(),
@@ -344,9 +342,22 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
                     last4.get(s.getStoreOrderNo()), millis(s.getCheckoutAt()), nz(millis(s.getCreatedAt())),
                     s.getPaidAt(), s.getOrderKind(), s.getRemark(), s.getOperatorNo(),
                     cash ? CASH : a == null ? null : a.getEntry(), a == null ? null : a.getPayOrderNo(),
-                    a == null ? null : collectState(a.getStatus()), refundStates.get(s.getStoreOrderNo())));
+                    a == null ? null : collectState(a.getStatus()), refundStates.get(s.getStoreOrderNo()),
+                    methods.stream().map(OrderPageQueryServiceImpl::shownMethod).distinct().toList()));
         }
         return out;
+    }
+
+    /** 旧字段：订单行上没存摘要的按流水拼，用库里的词，已装机的 App 认的是它 */
+    private static String paySummary(String stored, List<ReceivedMethod> methods) {
+        if (methods.isEmpty() || (stored != null && !stored.isBlank())) return stored;
+        return methods.stream().map(ReceivedMethod::method).distinct().collect(Collectors.joining("+"));
+    }
+
+    /** 店里自己收的换成对外的词：外接刷卡机与终端刷卡在库里都是 CARD，只有来源不同 */
+    private static String shownMethod(ReceivedMethod received) {
+        return Source.OFFLINE.equals(received.source()) ? OfflineReceiptCodes.shownMethod(received.method())
+                : received.method();
     }
 
     private static String collectState(String attemptStatus) {

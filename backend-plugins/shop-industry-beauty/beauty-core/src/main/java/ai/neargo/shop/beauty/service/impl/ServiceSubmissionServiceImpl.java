@@ -1,5 +1,7 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
+import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.CheckoutQuoteVO;
@@ -132,7 +134,8 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         // 用了优惠或改价就要带上顾客看过的应收：零售重算对不上就不建单
         if (req.source().discounted() && req.source().expectedTotalMinor() == null)
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        var terms = terms(entity, store, actor, root, req);
+        var customer = customer(root.order(), req.source());
+        var terms = terms(entity, store, actor, root, req, customer);
         BtyServiceSubmission accepted;
         try {
             accepted =
@@ -271,6 +274,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                         frozen,
                                         goods,
                                         req.source(),
+                                        buyer(customer),
                                         pricing,
                                         terms == null ? null : terms.quote());
                             });
@@ -309,6 +313,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         });
         AppointmentPersistence.require(!quantities.isEmpty() || !goods.isEmpty());
         return storeSaleCheckout.quote(entity, store, actor, workOrder, quantities, goods, req.source(),
+                buyer(customer(root.order(), req.source())),
                 benefits.enabled(entity, store));
     }
 
@@ -321,9 +326,23 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                         : !order.getScopeFrozen() && BtyWorkOrder.WORKING.contains(order.getStatus()));
     }
 
+    /** 请求没带顾客就按服务单认；带了的为空，按请求的走。认不出账号的用不了券。必须在事务外调用。 */
+    private VerifiedIdentity customer(BtyWorkOrder order, SubmitServicesReq.SourceSelection source) {
+        if (source.counterCustomer() != null) return null;
+        var customer = access.customer(order);
+        if (source.benefit() != null && source.benefit().couponNo() != null && buyer(customer) == null)
+            throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
+        return customer;
+    }
+
+    private static String buyer(VerifiedIdentity customer) {
+        return customer != null && CounterCustomerRef.USER.equals(customer.kind()) ? customer.reference() : null;
+    }
+
     /** 门店启用了试算就备好买家、价格与带来的试算单；没启用返回 null，此时不能带试算单。必须在事务外调用。 */
     private PricedCheckout.Terms terms(
-            String entity, String store, String actor, ServiceSubmissionQuery.Root root, SubmitServicesReq req) {
+            String entity, String store, String actor, ServiceSubmissionQuery.Root root, SubmitServicesReq req,
+            VerifiedIdentity customer) {
         var quote = req.source().quote();
         boolean enabled = pricedCheckout.enabled(entity, store);
         // 试算单是照当时的工单算的：没启用试算的用不了它
@@ -335,7 +354,8 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         root.tasks().stream().filter(task -> overlaps(List.of(task.getTaskNo()), req))
                 .forEach(task -> skus.add(task.getSkuNo()));
         return pricedCheckout.terms(entity, store, actor, root.order().getWorkOrderNo(), req.expectedRevision(),
-                access.customer(entity, store, req.source().counterCustomer()), skus, quote);
+                customer != null ? customer : access.customer(entity, store, req.source().counterCustomer()), skus,
+                quote);
     }
 
     /**

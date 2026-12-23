@@ -1,5 +1,7 @@
 package ai.neargo.shop.spi.product;
 
+import ai.neargo.shop.common.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -9,14 +11,18 @@ import java.util.Map;
  * 门店给一个 SKU 设的临时停售与限量（TDD-限量与临时停售 §2.3）。四条建单路径都在写单的事务里登记一次，
  * 停售的拒、限量不够的拒，扣数与写单同进退。
  *
- * <p>停售回 {@code GOODS_SALE_PAUSED}，限量不足回 {@code GOODS_SALE_LIMIT_SHORT}，都带商品名，后者带剩余数。
+ * <p>停售回 {@code GOODS_SALE_PAUSED}，限量不足回 {@code GOODS_SALE_LIMIT_SHORT}，都带商品名，后者带剩余数。几件都卖不了时，
+ * 错误码与文案说第一件（停售在前），{@code data.unsellable} 列全（TDD-收银读端补字段与小修 §2.9）。
  */
 public interface SaleRestrictionPort {
+
+    /** 被拒时错误 {@code data} 里的键：全部卖不了的商品，{@link Unsellable} 的列表 */
+    String UNSELLABLE = "unsellable";
 
     /** 登记一张门店订单卖了什么；必须在写单的事务里调 */
     void sell(Sale sale);
 
-    /** 只读检查：此刻停售或限量不够就抛，不占限量。给「先答应、后成交」的渠道单在答应之前用 */
+    /** 只读检查：此刻停售或限量不够就抛，与 {@link #sell} 同一个判断，不占限量。柜台试算、渠道单在答应之前用 */
     void requireSellable(String storeNo, List<Line> lines);
 
     /** 没付款就取消的单，把占的限量还回去；重复调用不重复还 */
@@ -63,5 +69,15 @@ public interface SaleRestrictionPort {
      * @param left        限量还剩几件，卖超了也是 0；没设限量为空
      */
     record State(boolean paused, Instant pausedUntil, Integer left) {
+    }
+
+    /**
+     * 一件卖不了的商品；同一 SKU 分成几行时合成一件，按合计件数判。
+     *
+     * @param reason 停售 {@code GOODS_SALE_PAUSED} / 限量不够 {@code GOODS_SALE_LIMIT_SHORT}；又停售又超限的只说停售
+     * @param left   限量还能卖几件；停售时为空
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Unsellable(String skuNo, String title, ErrorCode reason, Integer left) {
     }
 }

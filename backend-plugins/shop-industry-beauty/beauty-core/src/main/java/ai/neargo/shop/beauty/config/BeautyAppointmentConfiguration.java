@@ -1,5 +1,11 @@
 package ai.neargo.shop.beauty.config;
 
+import ai.neargo.shop.spi.user.UserQueryPort;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.member.MemberQueryPort;
+import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
+import ai.neargo.shop.beauty.service.impl.DisplayNames;
+import ai.neargo.shop.beauty.service.impl.AppointmentBoardReader;
 import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.job.AppointmentRecoveryJob;
@@ -96,11 +102,26 @@ public class BeautyAppointmentConfiguration {
             BeautyMappers.ServiceParticipationMapper participations, AppointmentAccess access) {
         return new SchedulingReportServiceImpl(appointments, participations, access);
     }
+    /** 清单上显示用的项目、技师、顾客名字（TDD-美业核心流程补齐）。 */
+    @Bean
+    DisplayNames displayNames(ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<PersonnelFactsPort> personnel,
+            ObjectProvider<UserQueryPort> users, ObjectProvider<MemberQueryPort> members,
+            GuestRegistrationStore guests, @Qualifier("beautyReceptionClock") Clock clock) {
+        return new DisplayNames(goods, personnel, users, members, guests, clock);
+    }
+    @Bean
+    AppointmentBoardReader appointmentBoardReader(AppointmentPersistence db, BeautyMappers.WorkOrderMapper orders,
+            BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.TradeBindingMapper bindings,
+            BeautyMappers.ServiceSubmissionMapper submissions, DisplayNames names) {
+        return new AppointmentBoardReader(db, orders, tasks, bindings, submissions, names);
+    }
     @Bean
     AppointmentServiceImpl appointmentServiceImpl(AppointmentPersistence db, AppointmentAccess access,
             AppointmentMatching matching, AppointmentPreparation preparation, AppointmentCoordinator
-            coordinator, ReceptionAccess receptionAccess, WorkOrderCoordinator workOrders) {
-        return new AppointmentServiceImpl(db, access, matching, preparation, coordinator, receptionAccess, workOrders);
+            coordinator, ReceptionAccess receptionAccess, WorkOrderCoordinator workOrders,
+            AppointmentBoardReader board) {
+        return new AppointmentServiceImpl(db, access, matching, preparation, coordinator, receptionAccess, workOrders,
+                board);
     }
     @Bean
     AppointmentAvailabilityServiceImpl appointmentAvailabilityServiceImpl(AppointmentPersistence db,

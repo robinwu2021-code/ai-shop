@@ -88,6 +88,15 @@ public final class ReceptionIdentity {
         if (result == null || !user.userNo().equals(result.userNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
         return result.userNo();
     }
+    /** 单据上已经记着的散客现在是谁：被认领了就是那个账号。只换身份，不给资料，看单据的权限由调用方核对。 */
+    public VerifiedIdentity recorded(String entity, String store, String guestNo) {
+        return guests.claimedBy(entity, store, guestNo).map(user -> new VerifiedIdentity("USER", user))
+                .orElseGet(() -> new VerifiedIdentity("GUEST", guestNo));
+    }
+
+    /** 没有登记顾客的预约：散客号只是占位，登记库里没有这个人。 */
+    public static boolean anonymous(String guestNo) { return guestNo == null || guestNo.startsWith("BTG"); }
+
     private static VerifiedIdentity identity(GuestFact fact) {
         return fact.claimed() ? new VerifiedIdentity("USER", fact.userNo())
                 : new VerifiedIdentity("GUEST", fact.guestNo());

@@ -13,7 +13,9 @@ import ai.neargo.shop.trade.entity.*;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.*;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import org.springframework.stereotype.Service;
@@ -149,7 +151,8 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         if(currency==null) throw new IllegalArgumentException("Refund currency or order binding mismatch");
         String originalNo=refund==null ? e.refundNo()
                 : refund.correctsRecordNo()!=null ? refund.correctsRecordNo() : refund.payOrderNo();
-        String channel=row==null ? null : row.payChannel()!=null ? row.payChannel() : row.method();
+        String channel=row==null ? null : row.payChannel()!=null ? row.payChannel()
+                : Source.OFFLINE.equals(row.source()) ? OfflineReceiptCodes.shownMethod(row.method()) : row.method();
         var fields=new LinkedHashMap<String,Object>();
         fields.put("refundNo",e.refundNo());
         fields.put("originalPaymentNo",originalNo);

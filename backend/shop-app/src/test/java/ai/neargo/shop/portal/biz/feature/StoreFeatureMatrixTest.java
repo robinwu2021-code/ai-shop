@@ -110,6 +110,10 @@ class StoreFeatureMatrixTest {
                 PayActivation.NOT_ACTIVE).actions();
         assertEquals("AVAILABLE", cash.get("order.refund.cash"));
         assertEquals("NO_PERMISSION", cash.get("order.refund.channel"));
+        assertEquals("NO_PERMISSION", cash.get("order.refund.external"));
+        assertEquals("AVAILABLE", StoreFeatureMatrix.forStore(store, catalog, Set.of(BizPerms.EXTERNAL_REFUND),
+                PayActivation.NOT_ACTIVE).actions().get("order.refund.external"));
+        assertEquals("NO_PERMISSION", manager.get("order.refund.external"));
         assertEquals("NO_PERMISSION", manager.get("order.refund.channel"));
         assertEquals("NO_PERMISSION", clerk.get("order.refund.cash"));
         assertEquals("NO_PERMISSION", clerk.get("invoice.read"));

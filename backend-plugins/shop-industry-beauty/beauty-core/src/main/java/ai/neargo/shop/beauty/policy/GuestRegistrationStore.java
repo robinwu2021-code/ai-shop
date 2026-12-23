@@ -1,5 +1,7 @@
 package ai.neargo.shop.beauty.policy;
 
+import java.util.Optional;
+import java.util.Collection;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.entity.IndGuestRegistration;
@@ -122,6 +124,36 @@ public final class GuestRegistrationStore {
                         .eq(IndGuestRegistration::getClaimedUserNo, userNo)
                         .eq(IndGuestRegistration::getStatus, IndGuestRegistration.CLAIMED)
                         .orderByAsc(IndGuestRegistration::getId)));
+    }
+
+    /** 这位散客被哪个账号认领了；没认领为空。不碰称呼与电话。 */
+    public Optional<String> claimedBy(String entityNo, String storeNo, String guestNo) {
+        return DataScopeContext.executeWithoutScope(() -> rows.selectList(Wrappers.<IndGuestRegistration>lambdaQuery()
+                        .select(IndGuestRegistration::getClaimedUserNo)
+                        .eq(IndGuestRegistration::getTenantNo, BeautyTenant.NO)
+                        .eq(IndGuestRegistration::getEntityNo, entityNo)
+                        .eq(IndGuestRegistration::getStoreNo, storeNo)
+                        .eq(IndGuestRegistration::getGuestNo, guestNo)
+                        .isNotNull(IndGuestRegistration::getClaimedUserNo))).stream()
+                .map(IndGuestRegistration::getClaimedUserNo).findFirst();
+    }
+
+    /** 登记时留的称呼与电话；{@code userNo} 是认领的账号，没认领为空。只给展示用，电话出去前要遮罩。 */
+    public record Registered(String guestNo, String displayName, String contact, String userNo) {
+        @Override public String toString() { return "Registered[REDACTED]"; }
+    }
+
+    /** 本店的这些散客；没有的不在里面。权限由调用方先核对。 */
+    public List<Registered> registered(String entityNo, String storeNo, Collection<String> guestNos) {
+        if (guestNos.isEmpty()) { return List.of(); }
+        return DataScopeContext.executeWithoutScope(() -> rows.selectList(Wrappers.<IndGuestRegistration>lambdaQuery()
+                        .eq(IndGuestRegistration::getTenantNo, BeautyTenant.NO)
+                        .eq(IndGuestRegistration::getEntityNo, entityNo)
+                        .eq(IndGuestRegistration::getStoreNo, storeNo)
+                        .in(IndGuestRegistration::getGuestNo, guestNos))).stream()
+                .map(row -> new Registered(row.getGuestNo(), row.getDisplayName(), crypto.decrypt(BeautyTenant.NO,
+                        entityNo, storeNo, row.getGuestNo(), CONTACT, row.getContactCipher()), row.getClaimedUserNo()))
+                .toList();
     }
 
     private IndGuestRegistration row(ReceptionAccess.Scope scope, String guestNo) {

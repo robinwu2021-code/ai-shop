@@ -59,7 +59,7 @@
 | 开单 | POST /biz/store-orders 需要 biz:order:create | Register 可用。建单失败停止后续收款 |
 | 现金与外部登记 | POST /biz/payment/offline-records 按方式分别检查 pay:cash:receive、mch:pay:offline:record | PayScreens 仅展示已授权方式。示例只显示现金 |
 | 电子收款与查单 | mch:pay:collect 可收款。GET /biz/payment/collect-status 等仅收款权查询限本店本人交易摘要，完整查看另验 mch:pay:order:view | 示例隐藏扫码。增配电子收款后也不开放全店支付流水 |
-| 原单退款 | POST /biz/store-orders/refunds 按原单逐渠道检查 mch:pay:cash:refund 或 mch:pay:refund，混合单需同时满足。外部非现金线下退款暂拒绝 | 订单详情先验订单可见，再验退款渠道。示例无退款入口 |
+| 原单退款 | POST /biz/store-orders/refunds 按原单逐渠道检查 mch:pay:cash:refund、mch:pay:external:refund 或 mch:pay:refund，混合单需同时满足。mch:pay:external:refund 管线下收的转账、外接刷卡机等，Pocket 还没有入口 | 订单详情先验订单可见，再验退款渠道。示例无退款入口 |
 | 储值消费退款 | BizStoredValueController 验当前店和 biz:sv:refund | 不继承支付退款权，真实提现未开放 |
 | 员工身份 | /biz/staff/temp-password 仅重发临时密码。修改其他员工登录联系方式或指定密码限属主 | 店长默认不可变更他人登录身份。员工本人修改资料走独立接口 |
 | 会员数据 | GET /biz/store/snapshots/members 不接受单独建单权 | 当前店缺权时不读取会员快照。按条件查找最小顾客摘要待补 |

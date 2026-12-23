@@ -15,6 +15,7 @@ class BeautyBookingRoutesTest {
                 {"biz.BizSchedulingReportController", "/biz/x/beauty/report"},
                 {"biz.BizTradeExceptionController", "/biz/x/beauty/trade-exception"},
                 {"biz.BizScheduleBoardController", "/biz/x/beauty"},
+                {"biz.BizStaffController", "/biz/x/beauty/staff"},
                 {"biz.BizScheduleExceptionController", "/biz/x/beauty"}}) {
             Class<?> type = assertDoesNotThrow(() -> Class.forName("ai.neargo.shop.beauty.api." + route[0]));
             assertThat(type.getAnnotation(RequestMapping.class).value()).containsExactly(route[1]);

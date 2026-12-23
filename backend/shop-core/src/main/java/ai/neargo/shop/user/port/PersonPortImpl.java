@@ -41,6 +41,11 @@ public class PersonPortImpl implements PersonPort {
     }
 
     @Override
+    public java.util.List<PersonView> findByUsers(Collection<String> userNos) {
+        return personService.findByUsers(userNos).stream().map(this::view).toList();
+    }
+
+    @Override
     public Optional<PersonView> find(String personNo) {
         return personService.find(personNo).map(this::view);
     }

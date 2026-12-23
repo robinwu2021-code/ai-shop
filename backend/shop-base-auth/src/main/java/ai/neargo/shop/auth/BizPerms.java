@@ -230,6 +230,8 @@ public final class BizPerms {
     public static final String DELIVERY_SELF = "biz:delivery:self";
     public static final String CASH_REFUND = "mch:pay:cash:refund";
     public static final String SV_REFUND = "biz:sv:refund";
+    /** 退店里自己收的转账、外接刷卡机、其他：不进班次，与现金退款分开授权 */
+    public static final String EXTERNAL_REFUND = "mch:pay:external:refund";
 
     /**
      * 仅供校验 n_base 预置模板（18-role-p0.sql）。运行时按当前门店解析角色点和直授。
@@ -259,6 +261,7 @@ public final class BizPerms {
             Map.entry(DELIVERY_SELF, "本人配送任务"),
             Map.entry(CASH_REFUND, "原现金单退款"),
             Map.entry(SV_REFUND, "储值退款"),
+            Map.entry(EXTERNAL_REFUND, "线下收款退款（非现金）"),
             Map.entry(PRINT_READ, "查看打印任务"),
             Map.entry(PRINT_SUBMIT, "提交打印"),
             Map.entry(PRINT_REPRINT, "补打小票"),
@@ -379,7 +382,7 @@ public final class BizPerms {
             PRICING_CONFIG_READ, PRICING_CONFIG_UPDATE, PRICING_CONFIG_PUBLISH, PRICING_TAX_READ, PRICING_TAX_UPDATE,
             PAY_ORDER_VIEW, PAY_OFFLINE_MANAGE,
             ENT_USE, ENT_ISSUE, ENT_READ, ENT_TEMPLATE_READ, ENT_TEMPLATE_WRITE, ENT_TEMPLATE_PUBLISH, ENT_ISSUE_MANAGE,
-            CHECKOUT_PREPARE, MANUAL_CONFIRM);
+            CHECKOUT_PREPARE, MANUAL_CONFIRM, EXTERNAL_REFUND);
 
     /** 角色页下发的勾选项：可持有的码里去掉 App 还没有入口的。 */
     public static Set<String> selectableCodes() {

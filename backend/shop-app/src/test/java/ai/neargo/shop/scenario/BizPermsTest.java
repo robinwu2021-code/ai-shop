@@ -161,7 +161,7 @@ class BizPermsTest {
         // TDD-B端角色页收起未接入App的权限码：收的是界面，不是后端校验
         for (String hidden : Set.of(
                 BizPerms.PRICING_CONFIG_READ, BizPerms.PAY_ORDER_VIEW,
-                BizPerms.ENT_USE)) {
+                BizPerms.ENT_USE, BizPerms.EXTERNAL_REFUND)) {
             assertThat(BizPerms.selectableCodes()).as(hidden + " 不该出现在角色页").doesNotContain(hidden);
             assertThat(BizPerms.assignableCodes()).as(hidden + " 仍可由自定义角色持有").contains(hidden);
         }
@@ -172,7 +172,7 @@ class BizPermsTest {
                 BizPerms.INVOICE_ISSUE, BizPerms.SV_RECHARGE_RECEIVE, BizPerms.PRINT_EXTRA, BizPerms.REPORT_EXPORT);
         // 可见列表只会比可持有列表小，不会多出码来
         assertThat(BizPerms.assignableCodes()).containsAll(BizPerms.selectableCodes());
-        assertThat(BizPerms.assignableCodes().size() - BizPerms.selectableCodes().size()).isEqualTo(19);
+        assertThat(BizPerms.assignableCodes().size() - BizPerms.selectableCodes().size()).isEqualTo(20);
         assertThat(BizPerms.selectableCodes()).contains(BizPerms.PAY_OFFLINE_RECORD, BizPerms.ORDER_CREATE, BizPerms.ORDER_REPRICE,
                 BizPerms.INVOICE_TAX_OVERRIDE, BizPerms.BOOKING_VIEW, BizPerms.BOOKING_MANAGE, BizPerms.CASH_RECEIVE);
         // 预置角色不受影响：店员照样能建单、看预约

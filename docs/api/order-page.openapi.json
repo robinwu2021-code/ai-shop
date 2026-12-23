@@ -1,0 +1,336 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "订单页列表",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-订单改造Q1Q3Q4-订单页查询.md、docs/technical/TDD-线下非现金收款的退款.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。只写带 orderChannel 的新查询；不带的是旧分页，形状不同，不在这里。运营端 GET /ops/store-orders 的 items[].order 是同一种行。"
+  },
+  "paths": {
+    "/biz/order": {
+      "get": {
+        "summary": "订单列表，游标翻页，不计总数。门店订单按结帐时间、线上订单按下单时间倒序",
+        "x-permission": "biz:order:view",
+        "parameters": [
+          {
+            "name": "orderChannel",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "STORE",
+                  "ONLINE",
+                  "PLATFORM"
+                ]
+              }
+            },
+            "description": "STORE，或 ONLINE / PLATFORM（可同时给，不能与 STORE 混）"
+          },
+          {
+            "name": "payState",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "付款状态"
+          },
+          {
+            "name": "progress",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "进度"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "开始日期，yyyy-MM-dd，含当天"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "结束日期，yyyy-MM-dd，含当天"
+          },
+          {
+            "name": "caller",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "行业：RETAIL、FOOD、BEAUTY；不传不分"
+          },
+          {
+            "name": "orderKind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "订单类型"
+          },
+          {
+            "name": "entry",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "收款入口"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "搜索：订单号、支付单号、卡号末四码、应付金额"
+          },
+          {
+            "name": "allStores",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "看名下全部门店；默认只看当前门店"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "上一页的 nextCursor"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "每页条数，默认 10，最多 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "一页订单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "orderNo",
+                          "storeOrderNo",
+                          "storeNo",
+                          "orderChannel",
+                          "status",
+                          "payAmount",
+                          "refundedMinor",
+                          "currency",
+                          "itemCount",
+                          "createdAt",
+                          "paymentMethods"
+                        ],
+                        "properties": {
+                          "orderNo": {
+                            "type": "string",
+                            "description": "订单号"
+                          },
+                          "storeOrderNo": {
+                            "type": "string",
+                            "description": "门店订单号，与 orderNo 相同"
+                          },
+                          "payGroupNo": {
+                            "type": "string",
+                            "description": "合并支付单号",
+                            "nullable": true
+                          },
+                          "storeNo": {
+                            "type": "string"
+                          },
+                          "orderChannel": {
+                            "type": "string",
+                            "description": "渠道",
+                            "enum": [
+                              "STORE",
+                              "ONLINE",
+                              "PLATFORM"
+                            ]
+                          },
+                          "caller": {
+                            "type": "string",
+                            "description": "行业：RETAIL、FOOD、BEAUTY；存量单可能为空",
+                            "nullable": true
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "payState": {
+                            "type": "string",
+                            "description": "付款状态",
+                            "nullable": true
+                          },
+                          "progress": {
+                            "type": "string",
+                            "description": "备货与交付进度",
+                            "nullable": true
+                          },
+                          "paySummary": {
+                            "type": "string",
+                            "description": "旧字段，保持不变：已入账收款的方式，库里的词，去重后用 + 连接，例如 CASH+TRANSFER。外接刷卡机与终端刷卡都是 CARD，分不出来；新端请读 paymentMethods",
+                            "nullable": true
+                          },
+                          "fulfillment": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "payAmount": {
+                            "type": "integer",
+                            "description": "应付，分",
+                            "format": "int64"
+                          },
+                          "refundedMinor": {
+                            "type": "integer",
+                            "description": "已退，分",
+                            "format": "int64"
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "itemSummary": {
+                            "type": "string",
+                            "description": "第一件商品名",
+                            "nullable": true
+                          },
+                          "itemCount": {
+                            "type": "integer",
+                            "description": "件数合计"
+                          },
+                          "cardLast4": {
+                            "type": "string",
+                            "description": "刷卡收款的卡号末四码，取最近一笔",
+                            "nullable": true
+                          },
+                          "checkoutAt": {
+                            "type": "integer",
+                            "description": "结帐时间，毫秒",
+                            "format": "int64",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "type": "integer",
+                            "description": "下单时间，毫秒",
+                            "format": "int64"
+                          },
+                          "paidAt": {
+                            "type": "integer",
+                            "description": "付款时间，毫秒",
+                            "format": "int64",
+                            "nullable": true
+                          },
+                          "orderKind": {
+                            "type": "string",
+                            "description": "NORMAL、QUICK_PAY、DINE_BATCH",
+                            "nullable": true
+                          },
+                          "remark": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "operatorNo": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "entry": {
+                            "type": "string",
+                            "description": "付成的那次收款的入口，没付成取最近一次，现金为 CASH",
+                            "nullable": true
+                          },
+                          "payOrderNo": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "collectState": {
+                            "type": "string",
+                            "description": "COLLECTING 收款中；TO_CONFIRM 结果待确认；没有为空",
+                            "enum": [
+                              "COLLECTING",
+                              "TO_CONFIRM",
+                              null
+                            ],
+                            "nullable": true
+                          },
+                          "refundState": {
+                            "type": "string",
+                            "description": "在途或失败的退款；没有为空",
+                            "enum": [
+                              "TERMINAL_REQUIRED",
+                              "PROCESSING",
+                              "TO_CONFIRM",
+                              "FAILED",
+                              null
+                            ],
+                            "nullable": true
+                          },
+                          "paymentMethods": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "已入账收款的方式，去重；取值与订单详情的 paymentMethod 相同。线下收款是 CASH 现金、BANK_TRANSFER 银行转账、EXTERNAL_POS 店里自己的刷卡机、OTHER 其他；收款终端刷卡是 CARD，其余通道原样给，遇到不认识的词要能显示。没收款、没记方式的给空数组"
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "没有下一页为空",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

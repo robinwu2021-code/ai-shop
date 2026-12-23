@@ -100,6 +100,24 @@ const REASONS: Record<string, Copy> = {
     "en": "The booked time has passed. Please reschedule",
     "ar": "لقد مضى الوقت المحدد، يرجى إعادة تحديد الموعد",
   },
+  APPOINTMENT_CHANGED: {
+    "zh-CN": "预约刚有变动，请重新打开再试",
+    "zh-TW": "預約剛有變動，請重新打開再試",
+    "en": "Your booking was just updated. Please open it again and retry",
+    "ar": "تم تحديث حجزك للتو، يرجى فتحه من جديد والمحاولة مرة أخرى",
+  },
+  SEARCH_INCOMPLETE: {
+    "zh-CN": "可约时间没能查全，请换一天或稍后再试",
+    "zh-TW": "可約時間沒能查全，請換一天或稍後再試",
+    "en": "Not all available times could be checked. Please try another day or try again later",
+    "ar": "تعذر التحقق من جميع الأوقات المتاحة، يرجى اختيار يوم آخر أو المحاولة لاحقًا",
+  },
+  DEPENDENCY_UNAVAILABLE: {
+    "zh-CN": "系统暂时不可用，请稍后再试",
+    "zh-TW": "系統暫時無法使用，請稍後再試",
+    "en": "The system is temporarily unavailable. Please try again later",
+    "ar": "النظام غير متاح مؤقتًا، يرجى المحاولة لاحقًا",
+  },
   STOCK_SHORT_ITEMS: {
     "zh-CN": "商品库存不足，请联系门店",
     "zh-TW": "商品庫存不足，請聯絡門店",
