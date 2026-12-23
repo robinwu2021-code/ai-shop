@@ -6,6 +6,7 @@ import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnable
 import ai.neargo.shop.food.dto.DiningPickupContracts.PickupVerificationVO;
 import ai.neargo.shop.food.service.DiningPickupVerificationService;
 import ai.neargo.shop.food.spi.DiningPickupVerificationInternalApi;
+import ai.neargo.shop.svc.InternalServiceResponses;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.http.ResponseEntity;
@@ -38,10 +39,11 @@ public class InternalDiningPickupVerificationController {
             case BAD_REQUEST -> 400;
             case FORBIDDEN -> 403;
             case NOT_FOUND -> 404;
-            case CONFLICT -> 409;
+            case CONFLICT, FOOD_PICKUP_UNPAID -> 409;
             case PRICING_OWNER_UNSUPPORTED, PAY_MODE_NOT_SUPPORTED -> 503;
             default -> 500;
         };
-        return ResponseEntity.status(status).build();
+        return ResponseEntity.status(status)
+                .header(InternalServiceResponses.ERROR_CODE_HEADER,failure.errorCode().name()).build();
     }
 }

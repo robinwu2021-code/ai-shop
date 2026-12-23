@@ -59,6 +59,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -316,6 +317,8 @@ public class DiningPostpayCheckout {
         var facts = new ArrayList<String>();
         facts.add("B:" + batch.getVersion());
         all.forEach(r -> facts.add("R:" + r.getReturnNo() + ":" + r.getStatus()));
+        pickups.releases(batch.getEntityNo(), batch.getStoreNo(), List.of(batch.getBatchNo()))
+                .forEach(r -> facts.add("P:" + r.operationNo()));
         return PricingSnapshotHash.of(facts.stream().sorted().toList());
     }
 
@@ -346,31 +349,70 @@ public class DiningPostpayCheckout {
      *
      * @param dueMinor     没收的钱；收清、作废后为 0，正在收款时是那张结帐单的应收（已扣优惠）
      * @param settlementNo 正在收款的结帐单
+     * @param storeOrderNo 按批次结帐收钱的那张门店订单；没结过帐为空
      */
     public record PickupDue(boolean collected, boolean writtenOff, long dueMinor, String currency, boolean pickedUp,
-            String orderNo, String subOrderNo, String settlementNo) { }
+            String orderNo, String subOrderNo, String settlementNo, String storeOrderNo) {
+        /** 还有钱没收：不论餐取走没有、放行没有 */
+        public boolean unpaid() {
+            return dueMinor > 0;
+        }
+    }
 
     /** 要读零售的应收，只能在事务外调。只读，不替正在收款的收尾。 */
     public PickupDue pickupDue(FnbOrderBatch batch, String actor) {
+        return pickupDue(batch, pickupOrder(batch, actor));
+    }
+
+    /** 这批外带的零售订单。 */
+    public IndustryOrderPort.Result pickupOrder(FnbOrderBatch batch, String actor) {
         outside();
         var binding = sql(() -> binding(batch));
-        return pickupDue(batch, roots().getForStore(new Scope("MAIN", batch.getEntityNo(), batch.getStoreNo()), actor,
-                binding.getPaymentRootNo()));
+        return roots().getForStore(new Scope("MAIN", batch.getEntityNo(), batch.getStoreNo()), actor,
+                binding.getPaymentRootNo());
     }
 
     /** @param actual 这批的零售订单，刚读到的 */
     public PickupDue pickupDue(FnbOrderBatch batch, IndustryOrderPort.Result actual) {
         if (actual == null) throw conflict();
-        var checkout = sql(() -> checkoutOf(batch));
-        String status = checkout == null ? null : checkout.getStatus();
-        boolean collected = "SETTLED".equals(status) || "PAID".equals(actual.status());
-        boolean writtenOff = sql(() -> pickups.writtenOff(batch));
-        long due = collected || writtenOff || "CANCELLED".equals(actual.status()) ? 0
-                : checkout != null ? checkout.getDueAmount()
-                : collectable(receivable(actual), actual.currency());
-        return new PickupDue(collected, writtenOff, due, actual.currency(),
-                "COMPLETED".equals(actual.fulfillmentStatus()), actual.orderNo(), actual.subOrderNo(),
-                checkout == null || collected ? null : checkout.getSettlementNo());
+        return pickupDues(batch.getEntityNo(), batch.getStoreNo(), List.of(batch),
+                Map.of(batch.getBatchNo(), actual)).get(batch.getBatchNo());
+    }
+
+    /**
+     * 几批后付外带收款的现状，「没收」只在这里判断：待收清单、交餐、日结都用它。只读餐饮自己的表，批量查，不调零售。
+     *
+     * @param rows   只算其中的后付外带（{@link PickupReceipts#matches}），别的不在结果里
+     * @param orders 批次号 → 刚读到的零售订单；缺了就拒绝，不能当成没有欠款
+     */
+    public Map<String, PickupDue> pickupDues(String entity, String store, Collection<FnbOrderBatch> rows,
+            Map<String, IndustryOrderPort.Result> orders) {
+        var mine = rows.stream().filter(PickupReceipts::matches).toList();
+        if (mine.isEmpty()) return Map.of();
+        if (pickups == null) throw unsupported();
+        var numbers = mine.stream().map(FnbOrderBatch::getBatchNo).toList();
+        var bills = sql(() -> settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, entity)
+                .eq(FnbSettlement::getStoreNo, store)
+                .in(FnbSettlement::getQuoteRef, numbers.stream().map(BATCH_PREFIX::concat).toList())
+                .ne(FnbSettlement::getStatus, "CANCELLED"))).stream()
+                .collect(Collectors.toMap(FnbSettlement::getQuoteRef, Function.identity()));
+        var writtenOff = sql(() -> pickups.writtenOff(entity, store, numbers));
+        var out = new HashMap<String, PickupDue>();
+        for (String number : numbers) {
+            var actual = orders.get(number);
+            if (actual == null) throw conflict();
+            var bill = bills.get(BATCH_PREFIX + number);
+            boolean collected = bill != null && "SETTLED".equals(bill.getStatus()) || "PAID".equals(actual.status());
+            long due = collected || writtenOff.contains(number) || "CANCELLED".equals(actual.status()) ? 0
+                    : bill != null ? bill.getDueAmount() : collectable(receivable(actual), actual.currency());
+            out.put(number, new PickupDue(collected, writtenOff.contains(number), due, actual.currency(),
+                    "COMPLETED".equals(actual.fulfillmentStatus()), actual.orderNo(), actual.subOrderNo(),
+                    bill == null || collected ? null : bill.getSettlementNo(),
+                    bill == null ? null : bill.getCoreCashierRef()));
+        }
+        return out;
     }
 
     /** 交餐、作废前先把正在收款的收尾：钱可能刚付清，通知还没到。 */
@@ -381,7 +423,7 @@ public class DiningPostpayCheckout {
     }
 
     /**
-     * 作废一批没收到钱的外带：在批次行的锁里核对没有结帐单、没有没批完的退菜，写操作记录。
+     * 作废一批没收到钱的外带，写操作记录。
      *
      * @return 没收的金额；同一请求重送回第一次的结果
      */
@@ -391,14 +433,38 @@ public class DiningPostpayCheckout {
         if (prior != null) return prior;
         reconcilePickup(batch);
         if (batch.getVersion() != version) throw conflict();
+        return unpaidRecord(batch, PickupReceipts.CANCEL, request);
+    }
+
+    /**
+     * 没收款先交餐，交餐前写操作记录。正在收款的先取消那次结帐。
+     *
+     * @return 新写的记录；同一请求已经记过回空
+     */
+    public PickupReceipts.Entry release(FnbOrderBatch batch, PickupReceipts.Request request) {
+        outside();
+        if (sql(() -> pickups.replay(batch, PickupReceipts.RELEASE, request)) != null) return null;
+        return unpaidRecord(batch, PickupReceipts.RELEASE, request);
+    }
+
+    /** 零售没让交餐，撤掉刚写的放行记录 */
+    public void withdrawRelease(FnbOrderBatch batch, PickupReceipts.Entry entry) {
+        sql(() -> pickups.locked(batch, locked -> {
+            pickups.withdraw(entry);
+            return entry;
+        }));
+    }
+
+    /** 和收款、退菜排队：锁住批次行再核对一次，收款、作废、放行、退菜有哪一样变了就拒绝 */
+    private PickupReceipts.Entry unpaidRecord(FnbOrderBatch batch, String action, PickupReceipts.Request request) {
         String facts = sql(() -> settleable(batch));
         var due = pickupDue(batch, request.actor());
-        if (due.dueMinor() <= 0) throw conflict();
+        if (!due.unpaid()) throw conflict();
         return sql(() -> pickups.locked(batch, locked -> {
-            var same = pickups.replay(locked, PickupReceipts.CANCEL, request);
+            var same = pickups.replay(locked, action, request);
             if (same != null) return same;
             if (!facts.equals(settleable(locked))) throw conflict();
-            return pickups.record(locked, PickupReceipts.CANCEL, request, due.dueMinor(), due.currency());
+            return pickups.record(locked, action, request, due.dueMinor(), due.currency());
         }));
     }
 

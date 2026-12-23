@@ -1249,8 +1249,8 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             var release = new VerifyPickupReq(0L, "123456", null, true, "熟客，晚点付");
             assertThatThrownBy(() -> counter.verify("E", "A", "STAFF", "B1", plain, "p1", true))
                     .isInstanceOfSatisfying(BizDetailedException.class, refused -> {
-                        assertThat(refused.errorCode()).isEqualTo(ErrorCode.CONFLICT);
-                        assertThat(refused.details()).isEqualTo(Map.of("unpaid", true, "dueMinor", 3000L, "currency", "CNY"));
+                        assertThat(refused.errorCode()).isEqualTo(ErrorCode.FOOD_PICKUP_UNPAID);
+                        assertThat(refused.details()).isEqualTo(Map.of("dueMinor", 3000L, "currency", "CNY"));
                     });
             assertThat(code(() -> counter.verify("E", "A", "STAFF", "B1", release, "p1", false)))
                     .as("服务员不能放行").isEqualTo(ErrorCode.FORBIDDEN);
@@ -1274,13 +1274,116 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 读完应收、还没落库的那一刻，另一台机器做完了 {@code other} */
+    private static void meanwhile(Takeaway t, Runnable other) {
+        var done = new AtomicBoolean();
+        var roots = t.c().roots();
+        var actual = roots.getForStore(null, "", "O1");
+        when(roots.getForStore(any(), anyString(), eq("O1"))).thenAnswer(call -> {
+            if (done.compareAndSet(false, true)) other.run();
+            return actual;
+        });
+    }
+
+    private static long live(Takeaway t, String action) {
+        return t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE deleted=0 AND action=?",
+                Long.class, action);
+    }
+
+    private static final PickupReceipts.Request LATER = new PickupReceipts.Request("BOSS", "熟客，晚点付", "p1");
+
+    @Test void collectingAndReleasingAtTheSameTimeOnlyOneWins() {
+        takeaway(t -> {
+            meanwhile(t, () -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null));
+            assertThat(code(() -> t.service().release(t.batch(), LATER))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isZero();
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isEqualTo(1);
+        });
+        takeaway(t -> {
+            meanwhile(t, () -> t.service().release(t.batch(), LATER));
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isOne();
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isZero();
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null).dueMinor())
+                    .as("放行之后照样能收").isEqualTo(3000);
+        });
+    }
+
+    @Test void writingOffAndReleasingAtTheSameTimeOnlyOneWins() {
+        takeaway(t -> {
+            meanwhile(t, () -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1"));
+            assertThat(code(() -> t.service().release(t.batch(), LATER))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isZero();
+            assertThat(live(t, "CANCEL_UNPAID")).isOne();
+        });
+        takeaway(t -> {
+            meanwhile(t, () -> t.service().release(t.batch(), LATER));
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isOne();
+            assertThat(live(t, "CANCEL_UNPAID")).isZero();
+        });
+    }
+
+    /** 取餐码不对，餐没交出去：放行记录要撤掉，改对了同一个请求还能再来 */
+    @Test void aRefusedHandoverLeavesNoReleaseBehind() {
+        takeaway(t -> {
+            var owner = mock(IndustryFulfillmentPort.class);
+            var counter = counter(t, owner);
+            var release = new VerifyPickupReq(0L, "123456", null, true, "熟客，晚点付");
+            doThrow(BizException.of(ErrorCode.BAD_REQUEST)).when(owner).verifyPickup(any(), anyString());
+            when(owner.query(any(), anyString(), anyString())).thenReturn(new IndustryFulfillmentPort.Receipt(null, null,
+                    "NOT_STARTED", "WAIT_FULFILL", true, true, null, null, 3, 1));
+            for (int i = 0; i < 2; i++) {
+                assertThat(code(() -> counter.verify("E", "A", "BOSS", "B1", release, "p1", true)))
+                        .isEqualTo(ErrorCode.BAD_REQUEST);
+                assertThat(live(t, "RELEASE_UNPAID")).isZero();
+            }
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records().getFirst().release()).isNull();
+            // 问不到交了没有：宁可留着记录
+            when(owner.query(any(), anyString(), anyString())).thenThrow(new IllegalStateException("down"));
+            assertThat(code(() -> counter.verify("E", "A", "BOSS", "B1", release, "p1", true)))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            assertThat(live(t, "RELEASE_UNPAID")).isOne();
+        });
+    }
+
+    /** 日结用的批量判断：没收的不论放行没有都算，作废、收清后不算；堂食不在里面 */
+    @Test void oneJudgementTellsTheDayCloseWhichTakeawaysAreUnpaid() {
+        takeaway(t -> {
+            var rows = t.c().sql().getMapper(OrderBatchMapper.class).selectList(null);
+            var orders = Map.of("B1", t.c().roots().getForStore(null, "", "O1"));
+            java.util.function.Supplier<DiningPostpayCheckout.PickupDue> now =
+                    () -> t.service().pickupDues("E", "A", rows, orders).get("B1");
+            assertThat(t.service().pickupDues("E", "A", rows, orders)).containsOnlyKeys("B1");
+            assertThat(code(() -> t.service().pickupDues("E", "A", rows, Map.of()))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(now.get().unpaid()).isTrue();
+            t.service().release(t.batch(), LATER);
+            assertThat(now.get().unpaid()).as("放行后仍没收").isTrue();
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            assertThat(now.get().unpaid()).as("正在收也还没收到").isTrue();
+            t.pay(view.storeOrderNo());
+            t.service().recover(row(t.c(), view.settlementNo()));
+            assertThat(now.get().unpaid()).isFalse();
+            assertThat(now.get().collected()).isTrue();
+            assertThat(now.get().storeOrderNo()).as("钱收在这张单上").isEqualTo(view.storeOrderNo());
+        });
+        takeaway(t -> {
+            var orders = Map.of("B1", t.c().roots().getForStore(null, "", "O1"));
+            t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1");
+            assertThat(t.service().pickupDues("E", "A", List.of(t.batch()), orders).get("B1").unpaid()).isFalse();
+        });
+    }
+
     @Test void aJustPaidTakeawayIsHandedOverWithoutWaitingForThePaymentNotice() {
         takeaway(t -> {
             var owner = mock(IndustryFulfillmentPort.class);
             var counter = counter(t, owner);
             var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
             var plain = new VerifyPickupReq(0L, "123456");
-            assertThat(code(() -> counter.verify("E", "A", "STAFF", "B1", plain, "p1"))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> counter.verify("E", "A", "STAFF", "B1", plain, "p1")))
+                    .isEqualTo(ErrorCode.FOOD_PICKUP_UNPAID);
             t.pay(view.storeOrderNo());
             assertThat(counter.verify("E", "A", "STAFF", "B1", plain, "p1").batchNo()).isEqualTo("B1");
             assertThat(row(t.c(), view.settlementNo()).getStatus()).isEqualTo("SETTLED");

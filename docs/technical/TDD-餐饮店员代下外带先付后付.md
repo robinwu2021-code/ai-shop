@@ -52,7 +52,7 @@
 - 原来那张零售待付单怎么收尾，跟 B2 同一个答案，这里不另做。
 
 ### 取餐
-- `batch/verify-pickup`：后付外带没收清时回 10409，`data.unpaid=true`、`data.dueMinor`。
+- `batch/verify-pickup`：后付外带没收清时回 `FOOD_PICKUP_UNPAID`（80136），`data` 带 `dueMinor`、`currency`。
 - 要先交再收，另传 `allowUnpaid=true` 与 `reason`；单据仍算欠款，记谁放行的。只有 `biz:aftersale` 能放行（§4），记下操作人、时间、原因、未收金额。
 
 ### 没收到钱的单
@@ -101,7 +101,7 @@
 | `batch/place` | 外带的 `payMode` 由店员选；散客可带 `partyName` |
 | `batch/get`、列表 | 取餐码、称呼、是否收清、应收、是否已取走 |
 | `batch/checkout` | 见上 |
-| `batch/verify-pickup` | `allowUnpaid`、`reason`；没收清的 10409 带 `dueMinor` |
+| `batch/verify-pickup` | `allowUnpaid`、`reason`；没收清回 80136，带 `dueMinor`、`currency` |
 | 未收外带列表、作废 | 见上 |
 
 先付那一半做好就发给 Pocket；后付的字段等代码写完再发。
@@ -117,6 +117,11 @@
 
 **防重复**：没有预点单可以占，用批次行的锁排队。落结帐单与申请退菜都先锁批次行，锁里再核对：
 没有收款中或已付清的结帐单、没有作废过、退菜状态和冻结时一样。退菜、作废在有结帐单时拒绝。
+放行也先锁批次行，锁里核对收款、作废、放行、退菜都没变才写记录；同时来的后一个回 10409，刷新后再做。
+正在收款时不能放行，先取消那次收款。零售不让交餐（例如码不对）就撤掉刚写的放行记录；问不到交了没有时留着。
+
+**谁算「没收」只有一处判断**：`DiningPostpayCheckout#pickupDues(entity, store, 批次, 批次号→零售订单)`，批量、不调零售；
+待收清单、交餐、日结（`PICKUP_UNPAID`）都用它，看 `unpaid()`。没收的不论取没取走、放没放行都算；作废、收清后不算。
 
 ### 接口（都是 POST）
 
@@ -127,7 +132,7 @@
 | `/biz/x/food/batch/unpaid-pickup/list` | `biz:order:view` | 可空 `storeNo`、`page`、`size`（最多 50，默认 20） | 分页，见下 |
 | `/biz/x/food/batch/unpaid-pickup/cancel` | `biz:aftersale`，要 `Idempotency-Key` | `batchNo`、`version`、`reason`（必填，最多 255 字） | `batchNo`、`operationNo`、`unpaidMinor`、`currency` |
 
-- 没收清就核销：10409，`data` 为 `unpaid=true`、`dueMinor`、`currency`。带了 `allowUnpaid=true` 但没有 `biz:aftersale`：10403；没填原因：10400。
+- 没收清就核销：`FOOD_PICKUP_UNPAID`（80136，「还没收款，先收款再交餐。」），`data` 为 `dueMinor`、`currency`。带了 `allowUnpaid=true` 但没有 `biz:aftersale`：10403；没填原因：10400。
 - 列表每行：`batchNo`、`version`、`orderNo`、`subOrderNo`、`partyName`、`dueMinor`、`currency`、`createdAt`、`pickedUp`、
   `settlementNo`（正在收款时有）、`release`（没收款就交了餐的：`operatorNo`、`at`、`reason`、`unpaidMinor`）。
   应收为 0 的不列，所以一页可能少于 `size`。
@@ -135,7 +140,7 @@
 
 **与 §2 不同的一处**：列表不带取餐码。零售没有给餐饮读取餐码的接口，店员用 `subOrderNo` 调 `GET /biz/order/{subOrderNo}` 取 `verifyCode`。
 
-餐饮单独部署成一个服务时（现在不是），内部调用只传状态码，核销被拒的 10409 不带 `data`，端上改读 `batch/get` 的 `pickupPayment`。
+餐饮单独部署成一个服务时（现在不是），内部调用只传状态码，核销被拒只有错误码、不带 `data`，端上改读 `batch/get` 的 `pickupPayment`。
 
 ### 记录放哪里
 行业库的 `fnb_operation_receipt`，`object_type=ORDER_BATCH`，不改表：
@@ -166,9 +171,11 @@
 |---|---|
 | AC1、AC3（先付） | 已过：`DiningOrderServiceTest#takeawayMayBePrepaidInAPostpayStoreAndKeepsTheWalkInName`；`FoodPostpayFlowNativeIT#walkInTakeawayIsPrepaidInAPostpayStoreAndPickedUpWithItsCode`（取餐码是测试里手工补的） |
 | AC1、AC3（后付） | `DiningOrderServiceTest#postpayTakeawayIsPlacedOnlyWhenItsSwitchIsOn`、`DiningOrderAuthorityTest`；默认关：`FoodPostpayFlowNativeIT#postpayTakeawayStaysClosedByDefault`；开着走真零售、真 MySQL：`FoodTakeawayPostpayNativeIT` |
-| AC4 | `DiningPostpayCheckoutTest`：按批次只建一张、换机器接着收、两台同时结只有一张、收清后不能再收；`PaidReturnRefundTest#takeawayBilledByItsBatchRefundsFromThatBill`；`FoodPrintServiceTest#takeawayCheckoutReceiptSaysPickupInsteadOfATable` |
+| AC4 | `DiningPostpayCheckoutTest`：按批次只建一张、换机器接着收、两台同时结只有一张、收清后不能再收；`FoodPrintServiceTest#takeawayCheckoutReceiptSaysPickupInsteadOfATable` |
 | AC5 | `DiningPostpayCheckoutTest#unpaidFoodIsHandedOverOnlyWithAftersaleRightAndAReason`、`#aJustPaidTakeawayIsHandedOverWithoutWaitingForThePaymentNotice`；`FoodTakeawayPostpayNativeIT`（取餐码是测试里手工补的） |
-| AC6 | `DiningPostpayCheckoutTest#unpaidTakeawaysStayListedUntilCollected`、`#writingOffRecordsWhoWhenWhyAndHowMuch`；`BusinessCloseEvidenceTest#unpaidTakeawayIsReceivableUntilWrittenOffOrCollected`；`FoodTakeawayPostpayNativeIT` |
+| 同时操作 | `DiningPostpayCheckoutTest#collectingAndReleasingAtTheSameTimeOnlyOneWins`、`#writingOffAndReleasingAtTheSameTimeOnlyOneWins`、`#aRefusedHandoverLeavesNoReleaseBehind` |
+| 收清后退菜 | `PaidReturnRefundTest#collectedTakeawayRefundsOnePortionThenTheRest`、`#shortageOnACollectedTakeawayAsksForTheRefund`、`#refundMadeElsewhereOnACollectedTakeawayIsTiedToItsBatch` |
+| AC6 | `DiningPostpayCheckoutTest#oneJudgementTellsTheDayCloseWhichTakeawaysAreUnpaid`、`DiningPostpayCheckoutTest#unpaidTakeawaysStayListedUntilCollected`、`#writingOffRecordsWhoWhenWhyAndHowMuch`；`BusinessCloseEvidenceTest#unpaidTakeawayIsReceivableUntilWrittenOffOrCollected`；`FoodTakeawayPostpayNativeIT` |
 
 **还没验、要等零售**
 - 真零售收款：现在建自取的门店订单会被拒，结帐单停在 `FROZEN`（`FoodTakeawayPostpayNativeIT#checkoutWaitsForRetailToAcceptPickupOrders` 钉着这个现状，放行后改成收清）。

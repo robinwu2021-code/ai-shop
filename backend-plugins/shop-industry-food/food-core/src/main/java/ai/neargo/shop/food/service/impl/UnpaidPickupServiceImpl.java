@@ -14,12 +14,15 @@ import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.UnpaidPickupService;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -51,16 +54,21 @@ public class UnpaidPickupServiceImpl implements UnpaidPickupService {
                 .last("LIMIT " + size + " OFFSET " + (long) (page - 1) * size)));
         var releases = sql(() -> receipts.releases(entity, store, rows.stream().map(FnbOrderBatch::getBatchNo).toList()))
                 .stream().collect(Collectors.toMap(PickupReceipts.Entry::batchNo, e -> e, (first, later) -> later));
-        var out = new ArrayList<UnpaidPickupVO>();
+        var orders = new HashMap<String, IndustryOrderPort.Result>();
         for (var row : rows) {
-            DiningPostpayCheckout.PickupDue due = null;
             try {
-                due = checkout.pickupDue(row, actor);
+                orders.put(row.getBatchNo(), checkout.pickupOrder(row, actor));
             } catch (RuntimeException unreadable) {
                 // 一张读不到不挡整个清单，也不能当成没有欠款
                 LOG.warn("[food] 待收外带读不到应收：{}", row.getBatchNo(), unreadable);
             }
-            if (due != null && due.dueMinor() == 0) continue;
+        }
+        var dues = checkout.pickupDues(entity, store,
+                rows.stream().filter(row -> orders.get(row.getBatchNo()) != null).toList(), orders);
+        var out = new ArrayList<UnpaidPickupVO>();
+        for (var row : rows) {
+            var due = dues.get(row.getBatchNo());
+            if (due != null && !due.unpaid()) continue;
             var ordered = OrderedSummary.read(row.getFrozenRequest());
             var release = releases.get(row.getBatchNo());
             out.add(new UnpaidPickupVO(row.getBatchNo(), row.getVersion(), due == null ? null : due.orderNo(),
@@ -96,35 +104,67 @@ public class UnpaidPickupServiceImpl implements UnpaidPickupService {
         return new UnpaidPickupVO.Cancelled(batchNo, done.operationNo(), done.unpaidMinor(), done.currency());
     }
 
+    /** 过了收款这一关，真正交餐时用它包住对零售的调用 */
+    interface Gate {
+        /**
+         * @param retail  零售核销
+         * @param notDone 零售拒绝之后再问一次：确实没有交餐
+         */
+        <T> T pass(Supplier<T> retail, BooleanSupplier notDone);
+    }
+
+    private static final Gate OPEN = new Gate() {
+        @Override
+        public <T> T pass(Supplier<T> retail, BooleanSupplier notDone) {
+            return retail.get();
+        }
+    };
+
     /**
      * 交餐前核对收清了没有。没收清又没有放行就拒绝，带没收的金额。不是后付外带的不管。
+     * 收清是终态（不能再作废，退菜按已收款走），所以收清的不用再锁；放行的在 {@link Gate#pass} 里锁批次行核对并记录。
      *
      * @param mayRelease 操作人有没有售后权限
-     * @return 核对完别的条件、真正交餐前要做的一步：放行的写操作记录
      */
-    Runnable beforePickup(String entity, String store, String actor, String batchNo, VerifyPickupReq request,
-            boolean mayRelease, String key) {
+    Gate gate(String entity, String store, String actor, String batchNo, VerifyPickupReq request, boolean mayRelease,
+            String key) {
         var batch = sql(() -> batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
                 .eq(FnbOrderBatch::getEntityNo, entity)
                 .eq(FnbOrderBatch::getStoreNo, store)
                 .eq(FnbOrderBatch::getBatchNo, batchNo)));
         if (batch == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (!PickupReceipts.matches(batch)) return () -> { };
+        if (!PickupReceipts.matches(batch)) return OPEN;
         checkout.reconcilePickup(batch);
         var due = checkout.pickupDue(batch, actor);
         if (due.writtenOff()) throw BizException.of(ErrorCode.CONFLICT);
-        if (due.dueMinor() == 0) return () -> { };
+        if (!due.unpaid()) return OPEN;
         if (!Boolean.TRUE.equals(request.allowUnpaid()))
-            throw new BizDetailedException(ErrorCode.CONFLICT, Map.of("unpaid", true, "dueMinor", due.dueMinor(),
+            throw new BizDetailedException(ErrorCode.FOOD_PICKUP_UNPAID, Map.of("dueMinor", due.dueMinor(),
                     "currency", Objects.requireNonNullElse(due.currency(), "")));
         if (!mayRelease) throw BizException.of(ErrorCode.FORBIDDEN);
         var release = new PickupReceipts.Request(actor, request.reason(), key);
-        return () -> sql(() -> receipts.locked(batch, locked -> {
-            if (receipts.writtenOff(locked)) throw BizException.of(ErrorCode.CONFLICT);
-            var prior = receipts.replay(locked, PickupReceipts.RELEASE, release);
-            return prior != null ? prior
-                    : receipts.record(locked, PickupReceipts.RELEASE, release, due.dueMinor(), due.currency());
-        }));
+        return new Gate() {
+            @Override
+            public <T> T pass(Supplier<T> retail, BooleanSupplier notDone) {
+                var recorded = checkout.release(batch, release);
+                try {
+                    return retail.get();
+                } catch (BizException refused) {
+                    // 码不对之类：餐没有交出去，记录也不能留
+                    if (recorded != null && confirmed(notDone)) checkout.withdrawRelease(batch, recorded);
+                    throw refused;
+                }
+            }
+        };
+    }
+
+    private static boolean confirmed(BooleanSupplier notDone) {
+        try {
+            return notDone.getAsBoolean();
+        } catch (RuntimeException unknown) {
+            LOG.warn("[food] 放行后零售拒绝，问不到交餐了没有，记录先留着", unknown);
+            return false;
+        }
     }
 
     private static <T> T sql(Supplier<T> action) {

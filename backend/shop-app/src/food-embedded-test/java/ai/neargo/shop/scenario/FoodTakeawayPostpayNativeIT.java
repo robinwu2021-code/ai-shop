@@ -31,9 +31,15 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
                 "SELECT version FROM ord_store_order WHERE store_order_no=?", Long.class, storeOrder), "verifyCode", code);
 
         var stopped = host.request("POST", "/biz/x/food/batch/verify-pickup", pickup, staff, host.key());
-        assertThat(stopped.path("code").asInt()).as(stopped.toString()).isEqualTo(ErrorCode.CONFLICT.code());
-        assertThat(stopped.path("data").path("unpaid").asBoolean()).isTrue();
+        assertThat(stopped.path("code").asInt()).as(stopped.toString()).isEqualTo(ErrorCode.FOOD_PICKUP_UNPAID.code());
         assertThat(stopped.path("data").path("dueMinor").asLong()).isEqualTo(due);
+
+        // 码输错了：没交餐，也不留放行记录
+        var wrong = new java.util.HashMap<String, Object>(pickup);
+        wrong.putAll(Map.of("verifyCode", "000000", "allowUnpaid", true, "reason", "熟客晚点付"));
+        assertThat(host.request("POST", "/biz/x/food/batch/verify-pickup", wrong, staff, host.key()).path("code").asInt())
+                .isNotZero();
+        assertThat(owed(batch).path("release").isMissingNode()).isTrue();
 
         var release = new java.util.HashMap<String, Object>(pickup);
         release.put("allowUnpaid", true);

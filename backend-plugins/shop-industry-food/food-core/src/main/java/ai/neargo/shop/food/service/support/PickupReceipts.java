@@ -16,7 +16,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
@@ -87,12 +89,12 @@ public final class PickupReceipts {
     }
 
     public boolean writtenOff(FnbOrderBatch batch) {
-        return receipts.selectCount(Wrappers.<FnbOperationReceipt>lambdaQuery()
-                .eq(FnbOperationReceipt::getEntityNo, batch.getEntityNo())
-                .eq(FnbOperationReceipt::getStoreNo, batch.getStoreNo())
-                .eq(FnbOperationReceipt::getObjectType, BATCH)
-                .eq(FnbOperationReceipt::getObjectNo, batch.getBatchNo())
-                .eq(FnbOperationReceipt::getAction, CANCEL)) > 0;
+        return !writtenOff(batch.getEntityNo(), batch.getStoreNo(), List.of(batch.getBatchNo())).isEmpty();
+    }
+
+    /** 这几批里作废了的 */
+    public Set<String> writtenOff(String entity, String store, Collection<String> batchNos) {
+        return entries(entity, store, batchNos, CANCEL).stream().map(Entry::batchNo).collect(Collectors.toSet());
     }
 
     /** 同一请求做过就回那一次的；同一个键换了操作人或原因就拒绝 */
@@ -141,13 +143,26 @@ public final class PickupReceipts {
 
     /** 这几批没收款就交餐的记录，旧的在前 */
     public List<Entry> releases(String entity, String store, Collection<String> batchNos) {
+        return entries(entity, store, batchNos, RELEASE);
+    }
+
+    /** 放行记了、零售却没让交餐：撤掉这一条，同一个请求还能再来。在 {@link #locked} 里调 */
+    public void withdraw(Entry entry) {
+        receipts.update(null, Wrappers.<FnbOperationReceipt>lambdaUpdate()
+                .set(FnbOperationReceipt::getRequestNo, entry.operationNo())
+                .set(FnbOperationReceipt::getDeleted, 1)
+                .eq(FnbOperationReceipt::getOperationNo, entry.operationNo())
+                .eq(FnbOperationReceipt::getAction, RELEASE));
+    }
+
+    private List<Entry> entries(String entity, String store, Collection<String> batchNos, String action) {
         if (batchNos.isEmpty()) return List.of();
         return receipts.selectList(Wrappers.<FnbOperationReceipt>lambdaQuery()
                 .eq(FnbOperationReceipt::getEntityNo, entity)
                 .eq(FnbOperationReceipt::getStoreNo, store)
                 .eq(FnbOperationReceipt::getObjectType, BATCH)
                 .in(FnbOperationReceipt::getObjectNo, batchNos)
-                .eq(FnbOperationReceipt::getAction, RELEASE)
+                .eq(FnbOperationReceipt::getAction, action)
                 .orderByAsc(FnbOperationReceipt::getId)).stream().map(this::entry).toList();
     }
 

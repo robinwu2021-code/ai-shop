@@ -31,6 +31,8 @@ public class RemoteDiningPickupVerificationService implements DiningPickupVerifi
             }
             return result;
         } catch (ServiceCallException failure) {
+            if (ErrorCode.FOOD_PICKUP_UNPAID.name().equals(failure.remoteErrorCode()))
+                throw BizException.of(ErrorCode.FOOD_PICKUP_UNPAID);
             throw switch(failure.statusCode()) {
                 case 400 -> BizException.of(ErrorCode.BAD_REQUEST);
                 case 403 -> BizException.of(ErrorCode.FORBIDDEN);
