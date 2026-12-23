@@ -11,6 +11,7 @@ import ai.neargo.shop.merchant.dto.StaffVO;
 import ai.neargo.shop.merchant.service.RoleCatalog;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.merchant.entity.MchAccount;
+import ai.neargo.shop.merchant.entity.MchPersonnel;
 import ai.neargo.shop.merchant.entity.MchLogin;
 import ai.neargo.shop.merchant.entity.MchLoginCredential;
 import ai.neargo.shop.merchant.service.MerchantLoginService;
@@ -85,6 +86,14 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setDefaults(StaffDefaultPassword defaults) {
         this.defaults = defaults;
+    }
+
+    /** 账号绑给了哪位业务人员；setter 注入，手工构造本类的测试可以没有（那时不带） */
+    private ai.neargo.shop.merchant.mapper.MerchantMappers.PersonnelMapper personnelMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPersonnelMapper(ai.neargo.shop.merchant.mapper.MerchantMappers.PersonnelMapper personnelMapper) {
+        this.personnelMapper = personnelMapper;
     }
 
     private static final String PHONE = MchLoginCredential.PHONE;
@@ -295,7 +304,19 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                 .collect(Collectors.groupingBy(StoreRoleGrants.StoreRole::accountNo));
         var views = DataScopeContext.executeWithoutScope(() ->
                 logins.views(accounts.stream().map(MchAccount::getLoginNo).toList()));
-        return accounts.stream().map(a -> toVO(a, byAccount, storeNames, views.get(a.getLoginNo()))).toList();
+        Map<String, StaffVO.LinkedPersonnel> linked = linkedPersonnel(merchantNo);
+        return accounts.stream().map(a -> toVO(a, byAccount, storeNames, views.get(a.getLoginNo()))
+                .withLinkedPersonnel(linked.get(a.getMchAccountNo()))).toList();
+    }
+
+    /** 账号号 → 绑定的业务人员；停用、离职的也算占着，与绑定时的占用检查同一口径。 */
+    private Map<String, StaffVO.LinkedPersonnel> linkedPersonnel(String merchantNo) {
+        if (personnelMapper == null) return Map.of();
+        return DataScopeContext.executeWithoutScope(() -> personnelMapper.selectList(
+                        Wrappers.<MchPersonnel>lambdaQuery().eq(MchPersonnel::getEntityNo, merchantNo)
+                                .isNotNull(MchPersonnel::getMchAccountNo))).stream()
+                .collect(Collectors.toMap(MchPersonnel::getMchAccountNo, p -> new StaffVO.LinkedPersonnel(
+                        p.getPersonnelNo(), p.getName(), p.getStatus(), p.getVersion()), (first, other) -> first));
     }
 
     @Override
