@@ -90,7 +90,7 @@ public class PricingRuntimeConfigServiceImpl implements PricingRuntimeConfigServ
                     raw.evidence(), PricingSnapshotHash.of(List.of(raw.scope(), raw.industry(), raw.configNo(),
                             raw.revisionNo(), raw.revision(), raw.templateRevisionNo(), raw.engineSpecVersion(),
                             raw.ruleCatalogVersion(), raw.config(), List.of(evidence.scope(), evidence.capabilities(),
-                                    evidence.reference(), evidence.expiresAt(),
+                                    evidence.reference(),
                                     evidence.verifiedTaxProfiles().stream().sorted().toList(),
                                     evidence.sources().stream().sorted(Comparator.comparing(PricingSnapshotHash::of))
                                             .toList()))));
