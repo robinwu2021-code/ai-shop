@@ -33,14 +33,15 @@ class FoodMaintenanceJobWiringTest {
             "food-scheduled-dispatch", Task.SCHEDULED_DISPATCH,
             "food-queue-notice", Task.QUEUE_NOTICE,
             "food-production-recovery", Task.PRODUCTION_RECOVERY,
-            "food-return-amendment-recovery", Task.RETURN_AMENDMENT_RECOVERY);
+            "food-return-amendment-recovery", Task.RETURN_AMENDMENT_RECOVERY,
+            "food-batch-stock-recovery", Task.BATCH_STOCK_RECOVERY);
 
     private final WebApplicationContextRunner runner = new WebApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(FoodWebAutoConfiguration.class))
             .withUserConfiguration(Host.class);
 
     @Test
-    void embeddedApiOpsHostExposesAllFourFoodJobsWithDeclarations() {
+    void embeddedApiOpsHostExposesFoodJobsWithDeclarations() {
         runner.withPropertyValues("shop.food.enabled=true", "shop.food.deployment=embedded",
                         "shop.job.enabled=true", "spring.profiles.active=api,ops")
                 .run(context -> {

@@ -167,7 +167,7 @@ final class FoodChannelVerticalMenuFixture {
         String recipe =
                 "RECIPE_MATERIAL".equals(branchKind) ? f.recipe(token, sku.getSkuNo()) : null;
         var extras =
-                recipe == null
+                recipe == null && !"FINISHED_SKU".equals(branchKind)
                         ? extras(sku.getSkuNo(), "BUNDLE_MODIFIERS".equals(branchKind))
                         : null;
         var station =

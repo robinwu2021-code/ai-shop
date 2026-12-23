@@ -114,8 +114,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "42".equals(current.getVersion().getVersion()),
-                "food migration version must be 42");
+                current != null && "43".equals(current.getVersion().getVersion()),
+                "food migration version must be 43");
         var actual = columns(source);
         expected.keySet().removeIf(table -> FoodIndustryTables.OPTIONAL.contains(table) && !actual.containsKey(table));
         if (separateIndustry) actual.keySet().removeAll(FoodIndustryTables.NAMES);
@@ -502,7 +502,8 @@ public final class FoodSchemaValidator {
                             "external_store_ref",
                             "status"));
             expected.put("fnb_menu_channel_binding", channel);
-            expected.get("fnb_order_batch").add("next_recovery_at");
+            expected.get("fnb_order_batch")
+                    .addAll(List.of("next_recovery_at", "stock_status", "stock_change_no", "stock_next_at"));
             expected.get("fnb_settlement").add("next_recovery_at");
             expected.get("fnb_return").add("next_recovery_at");
             expected.get("fnb_core_line_allocation").add("source_component_ref");

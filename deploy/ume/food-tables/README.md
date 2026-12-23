@@ -13,6 +13,7 @@
 | `04-n_industry-drop-banquet-plan.sql` | `n_industry` | 删 `fnb_banquet_plan` | 见 §4，**现在不能执行** |
 | `05-n_industry-occupancy-history.sql` | `n_industry` | `fnb_table_occupancy` 加列：先付的桌也留占用历史 | 换包之前；旧代码照样能写 |
 | `07-n_industry-order-exception.sql` | `n_industry` | 建 1 张：要店员处理的点单异常 `fnb_order_exception`（12-23 新增） | 换包之前；启动校验要求有这张表 |
+| `08-n_industry-order-batch-stock.sql` | `n_industry` | `fnb_order_batch` 加 3 列：不建零售单的批次占库存走到哪一步（12-23 新增） | 换包之前；启动校验要求有这 3 列 |
 
 每份都有同名的 `-rollback.sql`。建表都不带 `IF NOT EXISTS`：表已经存在就停下，不会悄悄跳过。
 

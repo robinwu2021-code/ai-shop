@@ -18,7 +18,12 @@ import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.impl.BusinessReturnApprovalServiceImpl;
+import ai.neargo.shop.food.service.DiningOrderAuthorityService;
+import ai.neargo.shop.food.service.support.BatchStock;
+import ai.neargo.shop.food.service.support.KitchenStops;
 import ai.neargo.shop.food.service.support.PaidBatchRefunds;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
+import java.time.Clock;
 import ai.neargo.shop.food.service.support.PaidReturnApproval;
 import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords;
@@ -66,6 +71,15 @@ public class FoodBusinessAmendmentConfiguration {
     }
 
     @Bean
+    BatchStock batchStock(OrderBatchMapper batches, OrderLineMapper lines, ReturnMapper returns, ReturnItemMapper items,
+            ReturnRefundRecords records, ObjectProvider<KitchenTaskService> kitchen,
+            ObjectProvider<DiningOrderAuthorityService> plans, ObjectProvider<InventoryDemandPlanPort> inventory,
+            ObjectMapper json) {
+        return new BatchStock(batches, lines, returns, new KitchenStops(returns, items, records, json),
+                kitchen::getObject, plans::getObject, inventory::getIfUnique, json, Clock.systemUTC());
+    }
+
+    @Bean
     PaidBatchRefunds paidBatchRefunds(OrderLineMapper lines, CoreOrderBindingMapper bindings,
             CoreLineAllocationMapper allocations, SettlementMapper settlements, SettlementItemMapper settlementItems,
             ReturnMapper returns, ObjectProvider<IndustryOrderRefundPort> refunds, ObjectMapper json) {
@@ -77,12 +91,12 @@ public class FoodBusinessAmendmentConfiguration {
     PaidReturnApproval paidReturnApproval(FoodReturnAmendmentMapper intents, ReturnMapper returns,
             ReturnItemMapper items, OrderBatchMapper batches, ReturnActionMapper actions, KitchenTaskService kitchen,
             PaidBatchRefunds paid, ObjectProvider<IndustryOrderRefundPort> refunds, ObjectMapper json,
-            @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> outbox,
+            @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> outbox, BatchStock stock,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager) {
         return new PaidReturnApproval(intents, returns, items, batches,
                 new ReturnKitchenSettlement(returns, items, batches, actions, kitchen, manager, orderManager), paid,
-                refunds::getObject, json, manager, orderManager).withEvents(outbox.getIfAvailable());
+                refunds::getObject, json, manager, orderManager).withEvents(outbox.getIfAvailable()).withStock(stock);
     }
 
     @Bean
