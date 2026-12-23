@@ -152,6 +152,27 @@ class TableConfigurationApiTest {
                     .andExpect(jsonPath("$.data.records[0].hasTableCode").doesNotExist());
         });
     }
+    /** 顾客目录里查不到的店（待补证照）：桌台能先设好，清台、换桌这些营业动作仍不行 */
+    @Test void tablesCanBeSetUpBeforeTheLicenceButNotOperated() {
+        runner.run(c -> {
+            c.getBean(FoodPolicyApiTest.Calls.class).owner.set(null);
+            var mvc=mvc(c);String auth=token(c,"staff");
+            mvc.perform(post("/biz/x/food/table/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(jsonPath("$.data.total").value(1));
+            mvc.perform(post("/biz/x/food/table-area/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(jsonPath("$.code").value(0));
+            mvc.perform(post("/biz/x/food/table/create").header("Authorization",auth)
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"areaNo\":\"AREA1\",\"code\":\"T1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0}"))
+                    .andExpect(jsonPath("$.data.table.capacity").value(4));
+            mvc.perform(post("/biz/x/food/table/clean").header("Authorization",auth)
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tableNo\":\"T1\",\"version\":3}"))
+                    .andExpect(jsonPath("$.code").value(10404));
+        });
+    }
     @Test void rejectsPermissionHeaderForeignObjectAndForgedState() {
         runner.run(c -> {
             var mvc=mvc(c);String auth=token(c,"staff");

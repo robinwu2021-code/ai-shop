@@ -1,5 +1,10 @@
 package ai.neargo.shop.food.service.impl;
 
+import java.util.Objects;
+import java.util.Map;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations.CheckMove;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
+import ai.neargo.shop.food.entity.FnbCheck;
 import java.util.stream.Collectors;
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
 import ai.neargo.shop.food.entity.FnbTableToken;
@@ -456,21 +461,74 @@ public class TableServiceImpl implements TableService {
                 .orderByDesc(FnbTableOccupancy::getStartedAt).orderByDesc(FnbTableOccupancy::getId);
         var result = occupancies.selectPage(new Page<FnbTableOccupancy>(page, size), filter);
         var ops = occupancyOperations.get();
+        var rows = result.getRecords();
         var moves = ops == null ? List.<PrepayTransfer>of() : ops.transfersOf(entityNo,
-                result.getRecords().stream().map(FnbTableOccupancy::getOccupancyNo).toList());
-        return PageData.of(result.getRecords().stream().map(row -> new TableOccupancyVO(row.getTableNo(),
+                rows.stream().map(FnbTableOccupancy::getOccupancyNo).toList());
+        var checkNos = rows.stream().map(FnbTableOccupancy::getCheckNo).filter(Objects::nonNull).distinct().toList();
+        var checkMoves = ops == null ? List.<CheckMove>of() : ops.checkMoves(entityNo, checkNos);
+        var guests = guests(entityNo, storeNo, checkNos);
+        return PageData.of(rows.stream().map(row -> new TableOccupancyVO(row.getTableNo(),
                         row.getSourceKind(), row.getSourceNo() == null ? row.getCheckNo() : row.getSourceNo(),
-                        row.getSeats(), instant(row.getStartedAt()), instant(row.getEndedAt()), row.getEndReason(),
-                        moves.stream().filter(m -> row.getOccupancyNo().equals(m.toOccupancyNo())).findFirst()
-                                .map(m -> move(m, m.fromTableNo())).orElse(null),
-                        moves.stream().filter(m -> row.getOccupancyNo().equals(m.fromOccupancyNo())).findFirst()
-                                .map(m -> move(m, m.toTableNo())).orElse(null)))
+                        row.getCheckNo() == null ? null : guests.get(row.getCheckNo()), row.getSeats(),
+                        instant(row.getStartedAt()), instant(row.getEndedAt()), row.getEndReason(),
+                        movedFrom(row, moves, checkMoves), movedTo(row, moves, checkMoves)))
                 .toList(), result.getTotal(), page, size);
+    }
+
+    /** 预点单现在的用餐人数。先付没有问人数，不在里面。 */
+    private Map<String, Integer> guests(String entityNo, String storeNo, List<String> checkNos) {
+        var mapper = checks.get();
+        if (mapper == null || checkNos.isEmpty()) return Map.of();
+        return mapper.selectList(Wrappers.<FnbCheck>lambdaQuery().eq(FnbCheck::getEntityNo, entityNo)
+                        .eq(FnbCheck::getStoreNo, storeNo).in(FnbCheck::getCheckNo, checkNos)).stream()
+                .filter(check -> check.getPartySize() != null)
+                .collect(Collectors.toMap(FnbCheck::getCheckNo, FnbCheck::getPartySize));
+    }
+
+    private static TableOccupancyVO.Move movedFrom(FnbTableOccupancy row, List<PrepayTransfer> moves,
+            List<CheckMove> checkMoves) {
+        return Stream.concat(
+                moves.stream().filter(m -> row.getOccupancyNo().equals(m.toOccupancyNo()))
+                        .map(m -> move(m, m.fromTableNo())),
+                checkMoves.stream().filter(m -> holds(m.after(), row)).map(m -> move(m, m.before())))
+                .findFirst().orElse(null);
+    }
+
+    private static TableOccupancyVO.Move movedTo(FnbTableOccupancy row, List<PrepayTransfer> moves,
+            List<CheckMove> checkMoves) {
+        return Stream.concat(
+                moves.stream().filter(m -> row.getOccupancyNo().equals(m.fromOccupancyNo()))
+                        .map(m -> move(m, m.toTableNo())),
+                checkMoves.stream().filter(m -> "MOVED".equals(row.getEndReason()) && holds(m.before(), row))
+                        .map(m -> move(m, m.after())))
+                .findFirst().orElse(null);
+    }
+
+    private static boolean holds(List<FnbTableOccupancy> stays, FnbTableOccupancy row) {
+        return stays.stream().anyMatch(stay -> stay.getOccupancyNo().equals(row.getOccupancyNo()));
     }
 
     private static TableOccupancyVO.Move move(PrepayTransfer transfer, String otherTable) {
         return new TableOccupancyVO.Move(transfer.operationNo(), otherTable, instant(transfer.movedAt()),
-                transfer.operatorNo());
+                transfer.operatorNo(), null, TableOccupancyVO.TRANSFER, List.of(otherTable));
+    }
+
+    /** 新占用开始的那一刻就是换桌的时间；操作记录的建立时间是本机时区，不用它。 */
+    private static TableOccupancyVO.Move move(CheckMove move, List<FnbTableOccupancy> others) {
+        // 换桌前已经单独清掉的桌不算
+        var tableNos = others.stream().filter(stay -> others == move.after() || "MOVED".equals(stay.getEndReason()))
+                .map(FnbTableOccupancy::getTableNo).toList();
+        return new TableOccupancyVO.Move(move.operation().getOperationNo(),
+                tableNos.size() == 1 ? tableNos.getFirst() : null, instant(move.after().getFirst().getStartedAt()),
+                move.operation().getCreatedBy(), null, move.operation().getKind(), tableNos);
+    }
+
+    private Supplier<CheckMapper> checks = () -> null;
+
+    /** 占用历史里的用餐人数从预点单取；没装预点单时不给。 */
+    @Autowired(required = false)
+    public void setChecks(ObjectProvider<CheckMapper> checks) {
+        this.checks = checks::getIfAvailable;
     }
 
     private static LocalDateTime utc(Instant at) {

@@ -501,4 +501,31 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
                     .isEqualTo(refs);
         });
     }
+
+    /** 赠的菜在小票上单列、金额 0、写明赠送；整桌全赠没有门店订单也打得出来 */
+    @Test void giftedDishesArePrintedAtZero() {
+        run(c -> {
+            c.f().sql().execute("ALTER TABLE fnb_settlement ALTER COLUMN request_snapshot VARCHAR(4000)");
+            settlement(c.f(), "FS1", "SETTLED");
+            String food = c.f().sql().queryForObject("SELECT food_line_no FROM fnb_order_line WHERE batch_no='B1'"
+                    + " AND sku_no='S2'", String.class);
+            String gifts = "\"gifts\":[{\"batchNo\":\"B1\",\"foodLineNo\":\"" + food
+                    + "\",\"portionNo\":\"P1\",\"quantity\":1,\"amountMinor\":1000}]}";
+            c.f().sql().update("UPDATE fnb_settlement SET request_snapshot=REPLACE(request_snapshot,'2000}]}',?)",
+                    "2000}]," + gifts);
+            var lines = c.document(c.service().checkout("E", "A", "FS1").getFirst()).path("lines");
+            assertThat(lines).hasSize(3);
+            assertThat(lines.get(2).path("title").asString()).isEqualTo("拍黄瓜（赠送）");
+            assertThat(lines.get(2).path("quantity").asString()).isEqualTo("1");
+            assertThat(lines.get(2).path("lineAmount").path("minor").asString()).isEqualTo("0");
+
+            settlement(c.f(), "FS2", "SETTLED");
+            c.f().sql().update("UPDATE fnb_settlement SET core_cashier_ref=NULL,due_amount=0,request_snapshot=?"
+                    + " WHERE settlement_no='FS2'", "{\"checkNo\":\"C1\",\"lines\":[]," + gifts);
+            var free = c.document(c.service().checkout("E", "A", "FS2").getFirst());
+            assertThat(free.path("lines")).hasSize(1);
+            assertThat(free.path("fields").path("receivableAmount").path("minor").asString()).isEqualTo("0");
+            assertThat(free.path("payments").get(0).path("methodLabel").asString()).isEqualTo("赠送");
+        });
+    }
 }

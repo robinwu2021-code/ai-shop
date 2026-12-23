@@ -1657,6 +1657,18 @@ public enum ErrorCode {
     FOOD_QUOTE_EXPIRED(80135, "err.food.quote_expired"),
     /** 后付外带没收清不能交餐。不复用 CONFLICT：下一步是去收款，或由有售后权限的人放行 */
     FOOD_PICKUP_UNPAID(80136, "err.food.pickup_unpaid"),
+    /** 这道菜（这一份）已经赠送了，不能再赠；下一步是刷新，或先撤销 */
+    FOOD_LINE_GIFTED(80140, "err.food.line_gifted"),
+    /** 这道菜分到了几桌，整道的操作做不了；下一步是按份来，或到收过钱的那张帐单上退 */
+    FOOD_LINE_SPLIT(80141, "err.food.line_split"),
+    /** 份数不对：超过还剩的，或按重量卖的不能只拿一部分 */
+    FOOD_PORTION_QTY_INVALID(80142, "err.food.portion_qty_invalid"),
+    /** 有一桌正在结帐或收过钱，不能合并；下一步是先结完或取消结帐 */
+    FOOD_CHECK_NOT_MERGEABLE(80143, "err.food.check_not_mergeable"),
+    /** 点菜被拒：这道菜沽清、停售或下架了，参数是菜名。不复用 BAD_REQUEST：下一步是换一道菜 */
+    FOOD_DISH_SOLD_OUT(80137, "err.food.dish_sold_out"),
+    /** 点菜被拒：剩下的不够点这么多，参数是菜名、还剩几份 */
+    FOOD_DISH_LEFT_SHORT(80138, "err.food.dish_left_short"),
 
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**

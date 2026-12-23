@@ -7,6 +7,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
+import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbKitchenTask;
@@ -142,6 +143,18 @@ class KitchenCustodyServiceTest {
         assertThat(facts.stream().filter(e -> "HANDOVER".equals(e.getAction())).toList())
                 .singleElement().satisfies(e -> assertThat(e.getQty()).isEqualByComparingTo("3"));
         assertThatThrownBy(() -> handover("1","hand-4")).isInstanceOf(BizException.class);
+    }
+
+    /** 整单交接后厨房不能再动，只有客人退回来的菜还能记报损 */
+    @Test void wholeHandoverStillAllowsReturnDisposalButNothingElse() {
+        pack("3","pack-1"); handover("3","hand-1");
+        assertThat(facts).anyMatch(e -> "HANDOVER".equals(e.getAction()));
+        service.returnAct("E","S","A","TASK",new TaskActionReq(task.getVersion(),"RETURN_DISPOSE",BigDecimal.ONE,
+                "spoiled"),"return-1");
+        assertThat(facts).anyMatch(e -> "RETURN_LOSS".equals(e.getAction()) && BigDecimal.ONE.compareTo(e.getQty())==0);
+        for (String action : List.of("VOID","LOSS","SERVE"))
+            assertThatThrownBy(() -> service.act("E","S","A","TASK",new TaskActionReq(task.getVersion(),action,
+                    BigDecimal.ONE,"after handover"),"after-"+action)).isInstanceOf(BizException.class);
     }
 
     @Test void netCancelledCompleteCustodyNeverProducesOriginalWholePickupEvidence() {

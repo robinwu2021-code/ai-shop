@@ -11,6 +11,7 @@ import ai.neargo.shop.food.dto.QueueContracts.ChangeReq;
 import ai.neargo.shop.food.dto.QueueContracts.IssueReq;
 import ai.neargo.shop.food.dto.QueueContracts.Query;
 import ai.neargo.shop.food.dto.QueueContracts.QueueVO;
+import ai.neargo.shop.food.dto.QueueContracts.CallAgainReq;
 import ai.neargo.shop.food.dto.QueueContracts.SeatQueueReq;
 import ai.neargo.shop.food.service.QueueService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -76,6 +77,15 @@ public class BizQueueController {
             @Valid @RequestBody ChangeReq body,@RequestHeader("Idempotency-Key") String key,HttpServletRequest request) {
         var c=scope.current(request);
         return service.change(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),ticketNo,"CALL",body,key);
+    }
+    /** 已叫过的号再叫一次：只加次数，不改状态与次序，不通知顾客。 */
+    @PostMapping("/biz/x/food/queue-ticket/call/retry")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")
+    public QueueVO callAgain(@Valid @RequestBody CallAgainReq body,@RequestHeader("Idempotency-Key") String key,
+            HttpServletRequest request) {
+        var c=scope.current(request);
+        return service.change(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body.ticketNo(),"CALL_AGAIN",
+                new ChangeReq(body.version(),body.reason()),key);
     }
     @PostMapping("/biz/x/food/queue-tickets/{ticketNo}:cancel")
     @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")

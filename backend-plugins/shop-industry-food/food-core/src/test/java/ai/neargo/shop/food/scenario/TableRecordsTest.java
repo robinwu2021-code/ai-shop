@@ -150,6 +150,7 @@ class TableRecordsTest extends FoodWriteGuardFixture {
                     FnbCheckCart.class, FnbGuestSession.class, FnbKitchenTask.class, FnbKitchenEvent.class,
                     FnbReturn.class, FnbReturnItem.class, FnbReturnAction.class, FnbReturnAmendment.class,
                     FnbSettlement.class)) create(f, entity);
+            PortionTable.create(new org.springframework.jdbc.core.JdbcTemplate(f.source()));
             IndustrySchema.create(f.source(), "fnb_check_batch_membership", "fnb_check_line_membership");
             var json = new ObjectMapper();
             var ops = new TableOccupancyOperations(null, sql.getMapper(TableMapper.class),
@@ -293,6 +294,62 @@ class TableRecordsTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 并桌：两桌各看到一次，写明哪桌并到哪桌、有哪些菜；菜的来历跟到留下那桌，再移到第三桌也带得出来 */
+    @Test void aMergeIsSeenFromBothTables() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.check("C2", "T2", 0);
+            c.check("C3", "T3", 0);
+            c.order("B1", "C2", "POSTPAY", null, 1, "L1", "L2");
+            c.insert("fnb_check_batch_membership", "membership_no,check_no,batch_no,operation_no,attached_at,created_by",
+                    "M1", "C1", "B1", "OP1", utc(3), "U2");
+            c.receipt("OP1", "CHECK", "C2", "CHECK_MERGE", "U2", "拼桌", local(3));
+            c.receipt("OP1T", "CHECK", "C1", "CHECK_MERGE", "U2", "拼桌", local(3));
+            c.sql().update("UPDATE fnb_operation_receipt SET result_json=? WHERE action='CHECK_MERGE'",
+                    "{\"operationNo\":\"OP1\",\"sourceCheckNo\":\"C2\",\"targetCheckNo\":\"C1\",\"items\":["
+                            + "{\"batchNo\":\"B1\",\"foodLineNo\":\"L1\",\"qty\":1},"
+                            + "{\"batchNo\":\"B1\",\"foodLineNo\":\"L2\",\"qty\":1}]}");
+            c.movedLine("OP2", "B1", "L1", "C3", true, 5);
+            c.receipt("OP2", "CHECK", "C1", "CHECK_LINE_MOVE", "U2", "再移", local(5));
+
+            assertThat(c.check("C1")).extracting(TableRecordVO::recordNo, TableRecordVO::action, TableRecordVO::fromCheckNo,
+                    TableRecordVO::fromTable, TableRecordVO::toTable).containsExactly(
+                    tuple("MOVE:OP2", "CHECK_LINE_MOVE", null, "1", "3"),
+                    tuple("OP:OP1", "CHECK_MERGE", "C2", "2", "1"),
+                    tuple("BATCH:B1", "PLACE_ORDER", "C2", "2", null));
+            assertThat(c.check("C2")).singleElement().satisfies(r -> {
+                assertThat(r.action()).isEqualTo("CHECK_MERGE");
+                assertThat(r.fromCheckNo()).isNull();
+                assertThat(r.reason()).isEqualTo("拼桌");
+                assertThat(r.items()).extracting(TableRecordVO.Item::name).containsExactly("菜L1", "菜L2");
+            });
+            assertThat(c.check("C3")).extracting(TableRecordVO::action)
+                    .containsExactly("CHECK_LINE_MOVE", "CHECK_MERGE", "PLACE_ORDER");
+        });
+    }
+
+    /** 按份拆：两桌各看到一次，写明拆了几份、从哪桌到哪桌 */
+    @Test void aSplitIsSeenFromBothTables() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.check("C2", "T2", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1");
+            for (var held : java.util.List.of("C1", "C2"))
+                c.sql().update("INSERT INTO fnb_order_line_portion(entity_no,store_no,portion_no,batch_no,food_line_no,"
+                        + "check_no,qty,status) VALUES('E','A',?,'B1','L1',?,1,'ACTIVE')", "P" + held, held);
+            c.receipt("OP1", "CHECK", "C1", "CHECK_LINE_SPLIT", "U2", "各付各的", local(3));
+            c.receipt("OP1T", "CHECK", "C2", "CHECK_LINE_SPLIT", "U2", "各付各的", local(3));
+            c.sql().update("UPDATE fnb_operation_receipt SET result_json=? WHERE action='CHECK_LINE_SPLIT'",
+                    "{\"operationNo\":\"OP1\",\"sourceCheckNo\":\"C1\",\"targetCheckNo\":\"C2\",\"items\":["
+                            + "{\"batchNo\":\"B1\",\"foodLineNo\":\"L1\",\"qty\":1}]}");
+            for (var no : java.util.List.of("C1", "C2"))
+                assertThat(c.check(no)).as(no).extracting(TableRecordVO::recordNo, TableRecordVO::action,
+                        TableRecordVO::fromTable, TableRecordVO::toTable, r -> r.items().size()).contains(
+                        tuple("OP:OP1", "CHECK_LINE_SPLIT", "1", "2", 1));
+            assertThat(c.check("C2")).extracting(TableRecordVO::action).contains("PLACE_ORDER");
+        });
+    }
+
     /** 同一时刻的行次序固定，一页一页翻完不重不漏。 */
     @Test void pagesNeitherRepeatNorSkipRowsOfTheSameInstant() {
         run(c -> {
@@ -363,6 +420,21 @@ class TableRecordsTest extends FoodWriteGuardFixture {
             assertThat(c.batch("B1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
                     TableRecordVO::actorNo).containsExactly(tuple("PAID", at(3), null),
                     tuple("CHECKOUT_START", at(2), "U1"), tuple("PLACE_ORDER", at(1), "U1"));
+        });
+    }
+
+    /** 上一次菜后厨记三笔，这里只出一笔：堂食是上菜，外带是交餐。 */
+    @Test void handingADishOverIsOneRecord() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1");
+            c.order("B2", null, "POSTPAY", null, 1, "L2");
+            c.sql().update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no='B2'");
+            for (String dish : List.of("L1", "L2"))
+                for (String action : List.of("SERVE", "CUSTODY_HANDOVER", "HANDOVER")) c.cooked(dish, action, "U3", 5);
+            assertThat(c.check("C1")).extracting(TableRecordVO::action).containsExactly("SERVE", "PLACE_ORDER");
+            assertThat(c.batch("B2")).extracting(TableRecordVO::action)
+                    .containsExactly("CUSTODY_HANDOVER", "PLACE_ORDER");
         });
     }
 
@@ -456,5 +528,35 @@ class TableRecordsTest extends FoodWriteGuardFixture {
     private static void refused(ErrorCode code, Runnable call) {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(code));
+    }
+
+    /** 赠菜、撤销带菜名、份数、免掉的金额与原因；菜移走后，两桌都查得到 */
+    @Test void giftsNameTheDishesAndFollowThemToAnotherTable() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.check("C2", "T2", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1", "L2");
+            c.receipt("G1", "CHECK", "C1", "CHECK_LINE_GIFT", "U1", "等太久", local(2));
+            c.receipt("G2", "CHECK", "C1", "CHECK_LINE_GIFT_REVOKE", "BOSS", "点错了", local(3));
+            c.sql().update("UPDATE fnb_operation_receipt SET result_json='{\"giftMinor\":800,\"currency\":\"TWD\","
+                    + "\"items\":[{\"foodLineNo\":\"L1\",\"qty\":1}]}'");
+            var gift = named(c.check("C1"), "CHECK_LINE_GIFT");
+            assertThat(gift.amountMinor()).isEqualTo(800);
+            assertThat(gift.reason()).isEqualTo("等太久");
+            assertThat(gift.actorNo()).isEqualTo("U1");
+            assertThat(gift.items()).singleElement().satisfies(item -> {
+                assertThat(item.name()).isEqualTo("菜L1");
+                assertThat(item.quantity()).isEqualByComparingTo("1");
+            });
+            assertThat(named(c.check("C1"), "CHECK_LINE_GIFT_REVOKE").actorNo()).isEqualTo("BOSS");
+
+            c.movedLine("OP1", "B1", "L1", "C2", true, 5);
+            c.receipt("OP1", "CHECK", "C1", "CHECK_LINE_MOVE", "U2", "换座", local(5));
+            var here = named(c.check("C2"), "CHECK_LINE_GIFT");
+            assertThat(here.fromCheckNo()).isEqualTo("C1");
+            assertThat(here.fromTable()).isEqualTo("1");
+            assertThat(here.items()).hasSize(1);
+            assertThat(c.check("C1")).extracting(TableRecordVO::action).contains("CHECK_LINE_GIFT");
+        });
     }
 }

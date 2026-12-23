@@ -145,7 +145,10 @@ class FoodCrossDomainDatabaseTest {
                         new ClassPathResource("db/n_industry/V4__order_exception.sql"),
                         new ClassPathResource("db/n_industry/V5__order_batch_stock.sql"),
                         new ClassPathResource("db/n_industry/V6__day_close.sql"),
-                        new ClassPathResource("db/n_industry/V7__recipe.sql"))
+                        new ClassPathResource("db/n_industry/V7__recipe.sql"),
+                        new ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
+                        new ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
+                        new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"))
                 .execute(industrySource);
         ind = new JdbcTemplate(industrySource);
         // 主库不留同名表：有谁还从主库读写点餐表，这里就会报缺表。
@@ -625,7 +628,7 @@ class FoodCrossDomainDatabaseTest {
             cart("FCRTPREORDER", "OPEN");
             cart("FCRTORDERED", "CLOSED");
             acceptedBatch("BATCH-O", "FCRTORDERED");
-            trade.update("INSERT INTO fnb_reservation_preorder (entity_no,created_at,created_by,updated_at,updated_by,"
+            ind.update("INSERT INTO fnb_reservation_preorder (entity_no,created_at,created_by,updated_at,updated_by,"
                     + "store_no,preorder_no,reservation_no,status,cutoff_at,selection_snapshot,cart_no) VALUES ('E',"
                     + "UTC_TIMESTAMP(3),'actor',UTC_TIMESTAMP(3),'actor','A','FRPO1','RSV1','CANCELLED','2099-01-01',"
                     + "'[]','FCRTPREORDER')");

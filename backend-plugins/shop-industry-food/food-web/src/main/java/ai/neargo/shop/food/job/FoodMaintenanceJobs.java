@@ -52,7 +52,7 @@ public class FoodMaintenanceJobs {
     // 高频任务：logEveryRun=false，只在状态变化或失败时落日志
     @Bean JobDeclaration foodScheduledDispatchDeclaration() {
         return new JobDeclaration(SCHEDULED_DISPATCH, "餐饮预约出餐下厨",
-                "到点把预约的原批次推给后厨并补打单据；失败的批次留待下一轮重试，不新建订单",
+                "到点把预约取餐的原批次推给后厨；预约的客人到店开台后把预点的菜送厨房，每份只送一次；失败的留待下一轮重试",
                 OWNER, EVERY_15_SECONDS, true, 60, 120, true, false);
     }
     @Bean JobDeclaration foodQueueNoticeDeclaration() {

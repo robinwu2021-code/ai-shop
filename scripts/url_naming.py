@@ -87,7 +87,7 @@ VERBS = {
     'resume', 'pause', 'stop', 'start', 'retry', 'resolve', 'decide', 'revise', 'discard', 'archive',
     'rollback', 'reset', 'refresh', 'apply', 'adopt', 'activate', 'open', 'close', 'dissolve', 'release',
     'claim', 'reserve', 'reconcile', 'generate', 'upgrade', 'initialize', 'prepare', 'copy', 'fork',
-    'merge', 'assign', 'link', 'grant', 'bind', 'nudge', 'enroll', 'map', 'execute', 'sync', 'cutoff',
+    'merge', 'split', 'assign', 'link', 'grant', 'bind', 'nudge', 'enroll', 'map', 'execute', 'sync', 'cutoff',
     # 试算、预览、校验（不落库或只读）
     'preview', 'quote', 'check', 'precheck', 'verify', 'lookup', 'plan', 'parse', 'recognize',
     'describe', 'geocode', 'probe', 'test', 'dry-run',

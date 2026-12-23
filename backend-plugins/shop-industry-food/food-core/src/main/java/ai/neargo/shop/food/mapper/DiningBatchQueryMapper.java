@@ -32,7 +32,7 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
                 + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND"
                 + " lm.active_line_no=l.food_line_no LEFT JOIN fnb_check_batch_membership bm ON"
                 + " bm.tenant_no=l.tenant_no AND bm.entity_no=l.entity_no AND"
-                + " bm.batch_no=l.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL ";
+                + " bm.batch_no=l.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL " + DishOwnership.JOIN_PORTIONS;
     String FILTER =
             SOURCE
                     + "<if test='query.originalCheckNo != null'> AND"
@@ -42,12 +42,12 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
                     + " null'> AND b.source=#{query.orderSource}</if><if test='query.checkNo !="
                     + " null'> AND EXISTS (SELECT 1 "
                     + CURRENT_LINE_JOINS
-                    + " JOIN fnb_check c ON c.check_no=COALESCE(lm.check_no,bm.check_no,b.check_no)"
+                    + " JOIN fnb_check c ON c.check_no=" + DishOwnership.OWNER
                     + " AND "
                     + SAFE_CHECK
                     + " WHERE l.tenant_no=b.tenant_no AND l.entity_no=b.entity_no AND"
-                    + " l.batch_no=b.batch_no AND l.deleted=0 AND"
-                    + " COALESCE(lm.check_no,bm.check_no,b.check_no)=#{query.checkNo})</if>";
+                    + " l.batch_no=b.batch_no AND l.deleted=0 AND "
+                    + DishOwnership.OWNER + "=#{query.checkNo})</if>";
     String PAGE_NUMBERS =
             "<foreach collection='numbers' item='number' open='(' separator=',' close=')'>"
                     + "#{number}</foreach>";
@@ -67,7 +67,9 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
                     + ANY_MEMBERSHIP
                     + ") OR EXISTS (SELECT 1 FROM fnb_check_line_membership lm WHERE"
                     + " lm.tenant_no=b.tenant_no AND lm.entity_no=b.entity_no AND lm.deleted=0 AND"
-                    + " lm.batch_no=b.batch_no AND lm.active_line_no IS NOT NULL) THEN 1 ELSE 0 END"
+                    + " lm.batch_no=b.batch_no AND lm.active_line_no IS NOT NULL)"
+                    + " OR EXISTS (SELECT 1 FROM fnb_order_line_portion ap WHERE ap.entity_no=b.entity_no AND"
+                    + " ap.batch_no=b.batch_no AND ap.status='ACTIVE' AND ap.deleted=0) THEN 1 ELSE 0 END"
                     + " AS membership_authoritative"
                     + FILTER
                     + " ORDER BY b.created_at DESC,b.batch_no DESC LIMIT #{size} OFFSET"
@@ -80,15 +82,15 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
             @Param("size") int size);
 
     @Select(
-            "<script>SELECT DISTINCT b.batch_no,COALESCE(lm.check_no,bm.check_no,b.check_no) AS"
+            "<script>SELECT DISTINCT b.batch_no," + DishOwnership.OWNER + " AS"
                 + " check_no FROM fnb_order_batch b JOIN fnb_order_line l ON"
                 + " l.tenant_no=b.tenant_no AND l.entity_no=b.entity_no AND l.batch_no=b.batch_no"
                 + " AND l.deleted=0 LEFT JOIN fnb_check_line_membership lm ON"
                 + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND"
                 + " lm.active_line_no=l.food_line_no LEFT JOIN fnb_check_batch_membership bm ON"
                 + " bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND"
-                + " bm.batch_no=b.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL JOIN"
-                + " fnb_check c ON c.check_no=COALESCE(lm.check_no,bm.check_no,b.check_no) AND "
+                + " bm.batch_no=b.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL"
+                + DishOwnership.JOIN_PORTIONS + " JOIN fnb_check c ON c.check_no=" + DishOwnership.OWNER + " AND "
                     + SAFE_CHECK
                     + " WHERE b.tenant_no='MAIN' AND b.entity_no=#{entity} AND b.store_no=#{store}"
                     + " AND b.deleted=0 AND b.batch_no IN "

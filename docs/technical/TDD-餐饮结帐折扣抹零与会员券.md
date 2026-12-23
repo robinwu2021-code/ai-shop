@@ -136,6 +136,7 @@
 | 要证明的 | 测试 | 状态 |
 |---|---|---|
 | 会员 + 活动 + 券，与零售柜台对同样的菜逐项相同；取消收款券放回，能再用；退一道只退实付、券不退 | `FoodMenuPricePostpayNativeIT#memberActivityAndCouponMatchTheRetailCounterItemByItem` | 已写，真 MySQL 通过 |
+| 用券付清后分两次退完：第一次券不退，退完那次券回到顾客手上，两次合计等于实付 | `FoodMenuPricePostpayNativeIT#theCouponComesBackOnceEveryDishIsRefunded` | 已写，真 MySQL 通过 |
 | 折扣金额与比例、取整、不减服务费、活动之后算、至少收 1 元、与券二选一 | `DiningPostpayCheckoutTest` | 已写，通过 |
 | 没权限拒绝、授权单一次有效、应收对不上不核销、重送同一结果 | `DiningPostpayCheckoutTest`；`FoodRolePermissionTest` | 已写，通过 |
 | 中断后按快照补建，不再要授权，操作记录只有一条 | `DiningPostpayCheckoutTest#recoveryReplaysTheFrozenDiscount` | 已写，通过 |

@@ -36,7 +36,3 @@ GET	/biz/x/beauty/operation	/biz/x/beauty/operation/get
 GET	/biz/x/beauty/service	/biz/x/beauty/service/get
 GET	/biz/x/beauty/trace	/biz/x/beauty/trace/get
 GET	/biz/x/beauty/work-order	/biz/x/beauty/work-order/get
-
-# ── 餐饮：退菜的批准、撤回（2026-12-23 改名，TDD-餐饮退菜补全 §6.2）。Pocket RemoteDine 在调，它换成新地址后删
-POST	/biz/x/food/business-return/approve	/biz/x/food/return/approve
-POST	/biz/x/food/business-return/cancel	/biz/x/food/return/cancel

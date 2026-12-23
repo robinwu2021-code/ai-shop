@@ -186,7 +186,9 @@ public class RealtimeHub implements DisposableBean {
             List<RealtimeConnection> to = new ArrayList<>();
             for (var c : local) if (RealtimeRouter.matches(row, c.subscriber, c.bizCodes)) to.add(c);
             if (to.isEmpty()) continue;
-            if (RealtimeTargets.STORE_ANY.equals(row.getTargetKind()))
+            // 任一台：全店的，或订了这个工位的
+            if (RealtimeTargets.STORE_ANY.equals(row.getTargetKind())
+                    || RealtimeTargets.STATION.equals(row.getTargetKind()))
                 to = List.of(to.get(ThreadLocalRandom.current().nextInt(to.size())));
             if (!inbox.claim(row, RealtimeRouter.receiver(to.get(0).subscriber), properties.getMessageLeaseSeconds()))
                 continue;

@@ -33,7 +33,7 @@ awk '/^CREATE TABLE `prd_stock_lock`/{p=1} p&&!/`claim_qty`/{print} p&&/;$/{exit
 awk '/^CREATE TABLE IF NOT EXISTS `ord_create_intent`/{p=1} p{print} p&&/;$/{exit}' v2-166-release/41-trade-missing-order-tables.sql >> "$TMP/trade.sql"
 run "$TRD" "$TMP/trade.sql"
 
-IND_STEPS="01-n_industry-create 02-n_industry-later 05-n_industry-occupancy-history 07-n_industry-order-exception 08-n_industry-order-batch-stock 09-n_industry-recipe 10-n_industry-day-close 04-n_industry-drop-banquet-plan"
+IND_STEPS="01-n_industry-create 02-n_industry-later 05-n_industry-occupancy-history 07-n_industry-order-exception 08-n_industry-order-batch-stock 09-n_industry-recipe 10-n_industry-day-close 11-n_industry-queue-short-no 13-n_industry-line-portion 15-n_industry-reservation-preorder 04-n_industry-drop-banquet-plan"
 TRD_STEPS="food-tables/03-n_trade_full-create:food-tables/03-n_trade_full-rollback food-tables/06-n_trade_full-menu-columns:food-tables/06-n_trade_full-menu-columns-rollback v2-166-release/53-trade-food-party-intent:v2-166-release/53-trade-food-party-intent-rollback"
 steps=(); for s in $IND_STEPS; do
   case $s in 01-*|03-*) r="${s%-create}-rollback";; *) r="$s-rollback";; esac

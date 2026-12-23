@@ -101,6 +101,27 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(money.path("collectedMinor").asLong()).isEqualTo(amount + order.placed().path("amountMinor").asLong());
         assertThat(money.path("refundedMinor").asLong()).isEqualTo(refunded);
         assertThat(retailMoney().since(before)).isEqualTo(new Retail(money.path("collectedMinor").asLong(), refunded));
+
+        // 关了帐再退那天的另一道：那天不变，算在今天，看得出是退哪天的单
+        String returnNo = stopAndReturn(first, foodLines(first).getFirst()).path("returnNo").asString();
+        assertThat(reportOf(day).path("money")).isEqualTo(money);
+        long late = 0;
+        for (int offset = -1; offset <= 1; offset++) {
+            var report = reportOf(LocalDate.now(ZoneOffset.UTC).plusDays(offset));
+            for (var issue : report.path("lateRefunded")) {
+                if (!returnNo.equals(issue.path("sourceRef").asString())) continue;
+                assertThat(issue.path("businessDate").asString()).isEqualTo(day.toString());
+                assertThat(report.path("money").path("refundedMinor").asLong())
+                        .isGreaterThanOrEqualTo(report.path("money").path("lateRefundedMinor").asLong());
+                late += issue.path("amountMinor").asLong();
+            }
+        }
+        assertThat(late).as("只算在退的那一天").isEqualTo(retailMoney().since(before).refunded() - refunded);
+    }
+
+    private JsonNode reportOf(LocalDate day) throws Exception {
+        return host.post("/biz/x/food/business-day/report/get", Map.of("businessDate", day.toString(), "currency", "TWD"),
+                staff, host.key());
     }
 
     /** 没有会员号的客人：店员选桌代下、当面收，照样进厨房、退得了；线上付款不对这种单开放 */
@@ -417,7 +438,10 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .as("占的是配方原料，不是成品件数").isOne();
         assertThat(sql.queryForObject("SELECT status FROM fnb_settlement WHERE settlement_no=?", String.class,
                 settlement.path("settlementNo").asString())).isEqualTo("CANCELLED");
-        cookFirstLine(batch);
+        packAndHandOver(batch);
+
+        var refund = stopAndReturn(batch, foodLines(batch).getFirst()).path("refund");
+        assertThat(refund.path("status").asString()).as("整单取走之后还能退" + refund).isEqualTo("SUCCEEDED");
     }
 
     @Test

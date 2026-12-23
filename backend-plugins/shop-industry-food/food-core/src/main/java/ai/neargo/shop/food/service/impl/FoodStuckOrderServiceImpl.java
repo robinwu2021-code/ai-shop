@@ -165,7 +165,7 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
     private static List<String> supportActions(ExceptionVO row) {
         return switch (row.kind()) {
             case OrderExceptionContracts.KITCHEN_OVERDUE -> RETRY_ONLY;
-            case OrderExceptionContracts.SHORTAGE_UNREFUNDED -> BOTH;
+            case OrderExceptionContracts.SHORTAGE_UNREFUNDED, OrderExceptionContracts.PREORDER_NOT_SENT -> BOTH;
             default -> List.of("CLOSE");
         };
     }

@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -511,6 +512,13 @@ public class BusinessShareServiceImpl implements BusinessShareService {
         }
     }
 
+    private LinePortions portions;
+
+    @Autowired(required = false)
+    public void setPortions(LinePortions portions) {
+        this.portions = portions;
+    }
+
     private SourceSnapshot checkedSource(String entity, String store, FnbCheck check) {
         if (!"OPEN".equals(check.getStatus())) throw conflict();
         var numbers = checks.currentBatchNos(entity, store, check.getCheckNo());
@@ -521,6 +529,9 @@ public class BusinessShareServiceImpl implements BusinessShareService {
             throw conflict();
         }
         numbers = numbers.stream().sorted().toList();
+        // 分帐按整道菜的零售分摊额算，认不出赠掉、拆走的份：分过份的先不接
+        if (portions != null && !portions.load(entity, numbers).all().isEmpty())
+            throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
         var batchSources = new ArrayList<BatchSource>();
         var allocationSources = new ArrayList<AllocationSource>();
         var allocationIds = new HashSet<String>();

@@ -217,6 +217,7 @@ module,usage,database_cn,database,table,name_cn
 餐饮堂食,主用,门店交易库,n_trade,ord_queue_ticket,排队号
 餐饮堂食,主用,门店交易库,n_trade,ord_custody,顾客寄存
 餐饮堂食,主用,门店交易库,n_trade,ord_custody_movement,寄存流水
+餐饮堂食,主用,门店交易库,n_trade,fnb_return_action,退菜操作记录与防重
 餐饮堂食,主用,行业库,n_industry,fnb_table_area,区域
 餐饮堂食,主用,行业库,n_industry,fnb_table,桌台
 餐饮堂食,主用,行业库,n_industry,fnb_station,工位
@@ -228,6 +229,13 @@ module,usage,database_cn,database,table,name_cn
 餐饮堂食,主用,行业库,n_industry,fnb_course,上菜道次
 餐饮堂食,主用,行业库,n_industry,fnb_banquet_plan,宴会方案
 餐饮堂食,主用,行业库,n_industry,fnb_banquet_attendance_confirmation,宴会到场确认
+餐饮堂食,主用,行业库,n_industry,fnb_operation_receipt,餐饮操作的防重记录
+餐饮堂食,主用,行业库,n_industry,fnb_order_exception,要店员处理的点单异常
+餐饮堂食,主用,行业库,n_industry,fnb_order_line_portion,一道菜分出的几份：各自归一桌、各自能赠送
+餐饮堂食,主用,行业库,n_industry,fnb_line_gift,赠菜：赠了哪一份、谁赠谁授权、原因、撤销
+餐饮堂食,主用,行业库,n_industry,fnb_notice_rule,门店通知规则
+餐饮堂食,主用,行业库,n_industry,fnb_notice_delivery,门店待播通知
+餐饮堂食,主用,行业库,n_industry,fnb_print_fact,打印事实
 餐饮堂食,主用,行业库,n_industry,ind_store_policy,门店的行业经营策略
 餐饮堂食,主用,行业库,n_industry,ind_config_revision,行业配置的修订
 餐饮堂食,还用到,平台基础库,n_base,mch_store_code,门店码

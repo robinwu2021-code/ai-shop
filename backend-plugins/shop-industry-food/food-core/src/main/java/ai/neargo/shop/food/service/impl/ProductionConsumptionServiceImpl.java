@@ -683,6 +683,8 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                                                 InventoryDemandPlanFacts.sourceKind(
                                                                         branch, leaf)))
                         && makers.getFirst().stationNo().equals(task.getStationNo());
+        // 补料、报废各算各的，不和开做累计
+        var before = required && "START".equals(event.getAction()) ? startedBefore(event) : BigDecimal.ZERO;
         var sourceLeaves = new ArrayList<InventoryProductionPort.SourceLeaf>();
         var materialQty = new TreeMap<String, BigDecimal>();
         var materialDefinitions = new HashMap<String, InventoryDemandPlanPort.Leaf>();
@@ -690,16 +692,12 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
             for (var leaf : branch.leaves()) {
                 if (!"RECIPE_MATERIAL".equals(InventoryDemandPlanFacts.sourceKind(branch, leaf)))
                     continue;
-                final BigDecimal quantity;
-                try {
-                    quantity =
-                            leaf.quantity()
-                                    .multiply(event.getQty())
-                                    .divide(branch.quantity(), 6, RoundingMode.UNNECESSARY)
-                                    .stripTrailingZeros();
-                } catch (ArithmeticException unsupportedPrecision) {
-                    throw conflict();
-                }
+                // 整行用料是一次算出、向上取整的，分次开做按比例反算常常除不尽。
+                // 改按累计份数求应扣量，这次只扣与前面的差额：各次相加正好等于计划量。
+                var quantity = share(leaf.quantity(), before.add(event.getQty()), branch.quantity())
+                        .subtract(share(leaf.quantity(), before, branch.quantity()))
+                        .stripTrailingZeros();
+                if (quantity.signum() == 0) continue; // 前面进位时已经扣过
                 InventoryDemandPlanFacts.quantity(quantity, false);
                 sourceLeaves.add(new InventoryProductionPort.SourceLeaf(leaf.leafRef(), quantity));
                 materialQty.merge(leaf.itemRef(), quantity, BigDecimal::add);
@@ -725,8 +723,9 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                 "START".equals(event.getAction())
                         ? ("REMAKE".equals(ticket.getKind()) ? "REMAKE" : "PRODUCTION")
                         : event.getAction();
+        boolean consumes = !demand.isEmpty();
         var command =
-                required
+                consumes
                         ? new Command(
                                 entity,
                                 store,
@@ -744,9 +743,24 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         for (var material : demand)
             items.add(new ProductionUse.Item(items.size() + 1, sourceComponent, material.itemRef(),
                     material.quantity(), material.unit(), branch.recipeRevisionNo()));
-        return new ProductionUse(entity, store, eventNo, purpose, required ? "PREPARED" : "NOT_REQUIRED",
+        return new ProductionUse(entity, store, eventNo, purpose, consumes ? "PREPARED" : "NOT_REQUIRED",
                 command == null ? plan.planHash() : fingerprint(command), command, null,
                 batch.getBusinessDate(), event.getCreatedAt(), items);
+    }
+
+    /** 同一个任务在这次之前已经开做的份数；只看更早的事件，重放时结果不变。 */
+    private BigDecimal startedBefore(FnbKitchenEvent event) {
+        return events.selectList(Wrappers.<FnbKitchenEvent>lambdaQuery()
+                        .eq(FnbKitchenEvent::getEntityNo, event.getEntityNo())
+                        .eq(FnbKitchenEvent::getTaskNo, event.getTaskNo())
+                        .eq(FnbKitchenEvent::getAction, "START")
+                        .lt(FnbKitchenEvent::getId, event.getId()))
+                .stream().map(FnbKitchenEvent::getQty).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** 做这么多份该用多少料，向上取整到库存精度；份数等于计划份数时就是计划量。 */
+    private static BigDecimal share(BigDecimal planned, BigDecimal servings, BigDecimal planServings) {
+        return planned.multiply(servings).divide(planServings, 6, RoundingMode.UP);
     }
 
     /** 不记库存的菜：不在用料清单里，开工不扣料 */

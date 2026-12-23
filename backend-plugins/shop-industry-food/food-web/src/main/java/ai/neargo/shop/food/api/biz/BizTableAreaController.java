@@ -53,7 +53,7 @@ public class BizTableAreaController {
     @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
     public PageData<TableAreaVO> listTableAreas(@Valid @RequestBody TableCommands.AreaList req,
             HttpServletRequest request) {
-        var context = scope.body(req.storeNo(), request);
+        var context = scope.settings(req.storeNo(), request);
         return service.listTableAreas(context.merchantNo(), store(req.storeNo(), context.currentStoreNo()),
                 req.query());
     }
@@ -63,7 +63,7 @@ public class BizTableAreaController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
     public TableAreaResultVO createTableArea(@Valid @RequestBody TableCommands.AreaCreate req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
-        var context = scope.body(req.storeNo(), request);
+        var context = scope.settings(req.storeNo(), request);
         return service.createTableArea(context.merchantNo(), store(req.storeNo(), context.currentStoreNo()),
                 SecurityUtils.currentUserNo(), req.area(), key);
     }
@@ -73,7 +73,7 @@ public class BizTableAreaController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
     public TableAreaResultVO saveTableArea(@Valid @RequestBody TableCommands.AreaUpdate req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
-        var context = scope.current(request);
+        var context = scope.settings(null, request);
         return service.saveTableArea(context.merchantNo(), context.currentStoreNo(), req.areaNo(),
                 SecurityUtils.currentUserNo(), req.area(), key);
     }
@@ -83,7 +83,7 @@ public class BizTableAreaController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
     public TableAreaResultVO setStatusTableArea(@Valid @RequestBody TableCommands.AreaSetStatus req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
-        var context = scope.current(request);
+        var context = scope.settings(null, request);
         return service.setStatusTableArea(context.merchantNo(), context.currentStoreNo(), req.areaNo(),
                 SecurityUtils.currentUserNo(), req.change(), key);
     }
@@ -95,7 +95,7 @@ public class BizTableAreaController {
     public PageData<TableAreaVO> listTableAreasByPath(
             @PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
             @Valid @ModelAttribute ListTableAreasQuery query, HttpServletRequest request) {
-        var context = scope.path(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.listTableAreas(context.merchantNo(), storeNo, query);
     }
 
