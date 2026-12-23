@@ -7,6 +7,8 @@ public final class PriceQuoteAllocationCodes {
     /** {@code allocation_kind}：这一笔减在哪一步 */
     public static final class Kind {
         public static final String ACTIVITY = "ACTIVITY";
+        /** 会员价：按权益等级打折 */
+        public static final String MEMBER_PRICE = "MEMBER_PRICE";
         public static final String COUPON = "COUPON";
         /** 整单人工优惠 */
         public static final String MANUAL = "MANUAL";
@@ -14,7 +16,7 @@ public final class PriceQuoteAllocationCodes {
         private Kind() {}
     }
 
-    /** {@code status}：活动与券的占用状态；人工优惠没有可占用的东西，留空 */
+    /** {@code status}：活动与券的占用状态；会员价、人工优惠没有可占用的东西，留空 */
     public static final class Status {
         public static final String APPLIED = "APPLIED";
         public static final String COMMITTED = "COMMITTED";
@@ -42,6 +44,7 @@ public final class PriceQuoteAllocationCodes {
     public static final class Sql {
         public static final String ACTIVITY = "'" + Kind.ACTIVITY + "'";
         public static final String COUPON = "'" + Kind.COUPON + "'";
+        public static final String MEMBER_PRICE = "'" + Kind.MEMBER_PRICE + "'";
         public static final String APPLIED = "'" + Status.APPLIED + "'";
         public static final String COMMITTED = "'" + Status.COMMITTED + "'";
 

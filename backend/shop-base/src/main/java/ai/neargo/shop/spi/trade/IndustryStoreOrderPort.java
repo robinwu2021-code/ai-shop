@@ -115,12 +115,14 @@ public interface IndustryStoreOrderPort {
     /**
      * 一项优惠。
      *
-     * @param kind  {@link #ACTIVITY} / {@link #COUPON} / {@link #MANUAL}（店员改价，或 {@code discountMinor} 那一笔）
-     * @param refNo 活动号 / 券号；改价与整单优惠为空，{@code name} 是改价原因
+     * @param kind  {@link #ACTIVITY} / {@link #MEMBER_PRICE} / {@link #COUPON} / {@link #MANUAL}（店员改价，或 {@code discountMinor} 那一笔）
+     * @param refNo 活动号 / 等级编码 / 券号；改价与整单优惠为空，{@code name} 是改价原因
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Discount(String kind, String refNo, String name, long amountMinor) {
         public static final String ACTIVITY = "ACTIVITY";
+        /** 会员价，按权益等级打折 */
+        public static final String MEMBER_PRICE = "MEMBER_PRICE";
         public static final String COUPON = "COUPON";
         public static final String MANUAL = "MANUAL";
     }

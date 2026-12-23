@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.MemberPrice;
 import java.util.List;
 import java.util.Map;
 
@@ -123,22 +124,24 @@ public interface StoreOrderService {
     /** 离线补传：当时的下单时间与店员 */
     record Offline(java.time.Instant orderedAt, String staffNo) {}
 
-    /** 调整项种类。{@link #ADJUSTMENT_COUPON} 只来自服务端报价（{@link Quoted}），端上不能直接送 */
-    String ADJUSTMENT_DISCOUNT = "DISCOUNT", ADJUSTMENT_ACTIVITY = "ACTIVITY", ADJUSTMENT_COUPON = "COUPON";
+    /** 调整项种类。{@link #ADJUSTMENT_COUPON}、{@link #ADJUSTMENT_MEMBER_PRICE} 只来自服务端报价（{@link Quoted}），端上不能直接送 */
+    String ADJUSTMENT_DISCOUNT = "DISCOUNT", ADJUSTMENT_ACTIVITY = "ACTIVITY", ADJUSTMENT_COUPON = "COUPON",
+            ADJUSTMENT_MEMBER_PRICE = "MEMBER_PRICE";
 
     /**
      * 按柜台报价建的单（TDD-零售柜台服务端算价）：调整项取自报价，建单同一事务把报价标成已用、占用这张券。
      *
      * @param couponNo  报价里用的券（顾客持有的那张的号）；没用券为空
      * @param itemLines 报价里每个单品活动减在哪几行（活动号 → 从 0 数的行）：占名额时按同样的行重算
+     * @param memberPrice 报价里的会员价；没有为空
      */
-    record Quoted(String quoteNo, String couponNo, Map<String, List<Integer>> itemLines) {
+    record Quoted(String quoteNo, String couponNo, Map<String, List<Integer>> itemLines, MemberPrice memberPrice) {
         public Quoted {
             if (itemLines == null) itemLines = Map.of();
         }
 
         public Quoted(String quoteNo, String couponNo) {
-            this(quoteNo, couponNo, null);
+            this(quoteNo, couponNo, null, null);
         }
     }
 

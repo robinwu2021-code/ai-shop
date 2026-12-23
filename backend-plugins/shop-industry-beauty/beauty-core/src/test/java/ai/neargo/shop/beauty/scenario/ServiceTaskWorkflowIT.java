@@ -3,6 +3,9 @@ package ai.neargo.shop.beauty.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
@@ -18,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -132,6 +136,26 @@ class ServiceTaskWorkflowIT extends StoreSaleFixture {
             refused(() -> flow.pauseTask("E", "S", "A", order, task, taskRevision(task), "K1"), ErrorCode.CONFLICT);
             refused(() -> flow.pauseTask("E", "S", "A", order, task, before, "K2"), ErrorCode.CONFLICT);
             assertThat(taskStatus(task)).isEqualTo("IN_SERVICE");
+        });
+    }
+
+    /** 第三批 AC9：两项都是 P1 做，顾客只指定了第一项，业绩的「指定几项」只算那一项。 */
+    @Test
+    void onlyTheItemAskedForCountsAsDesignated() {
+        withTechnician().run(context -> {
+            login(LoginUser.consumer("USR1", "customer"));
+            var appointments = context.getBean(AppointmentService.class);
+            var preview = appointments.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S",
+                    List.of(new AppointmentItemReq("SKU", 1, "P1"), new AppointmentItemReq("SKU", 1)), start, null));
+            var booked = appointments.createMyAppointment("USR1", new CreateMyAppointmentReq(preview.previewNo(),
+                    List.of(), null, CreateMyAppointmentReq.ONLINE), "TWO");
+            paid(context, booked.payment().storeOrderNo(), 2000);
+            String order = arrive(context, booked.appointmentNo()).workOrderNo();
+            startAt(context, order, taskAt(1), 1);
+            finishAt(context, order, taskAt(1), 18);
+            startAt(context, order, taskAt(2), 30);
+            assertThat(sql.queryForList("SELECT designated FROM ind_assignment ORDER BY id", Integer.class))
+                    .containsExactly(1, 0);
         });
     }
 

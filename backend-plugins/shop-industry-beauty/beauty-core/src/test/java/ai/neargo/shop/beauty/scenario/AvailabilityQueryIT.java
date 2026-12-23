@@ -104,6 +104,39 @@ class AvailabilityQueryIT extends StoreSaleFixture {
         });
     }
 
+    /** 第三批 AC4、AC5：两项各指定一个人，时段与带同一份指派的试算能过的一样；改约时自己占的不算；不带时不限人。 */
+    @Test
+    void perItemAssignmentsListWhatThePreviewAccepts() {
+        business().run(context -> {
+            String own = bookWith(context, "P1", start, "OWN").appointmentNo();
+            off(context, "P1", "09:00", "11:00");
+            off(context, "P2", "14:00", "16:00");
+            var assignments = List.of(new AppointmentAssignmentReq(0, "REQ", null, "P1"),
+                    new AppointmentAssignmentReq(1, "REQ", null, "P2"));
+            var appointments = context.getBean(AppointmentService.class);
+            long revision = appointmentRevision(own);
+            login(LoginUser.merchant("A", "operator"));
+            var listed = context.getBean(AppointmentAvailabilityService.class).queryAvailability("E", "S", "A",
+                    new AvailabilityQuery("S", List.of(SKU, SKU), midnight(day), midnight(day.plusDays(1)), null, own,
+                            30, assignments));
+            assertThat(listed.candidates()).allSatisfy(found -> assertThat(found.assignments())
+                    .extracting(each -> each.personnelNo()).containsExactly("P1", "P2"));
+            List<LocalTime> accepted = new ArrayList<>();
+            for (var at = midnight(day); at.isBefore(midnight(day.plusDays(1))); at = at.plusMinutes(30)) {
+                try {
+                    appointments.previewAppointmentChange("E", "S", "A", own,
+                            new PreviewAppointmentChangeReq(revision, List.of(SKU, SKU), at, assignments));
+                    accepted.add(at.atZoneSameInstant(TAIPEI).toLocalTime());
+                } catch (BizException refused) {
+                    assertThat(refused.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+                }
+            }
+            assertThat(times(listed)).isEqualTo(accepted).contains(at("18:00", "13:00"))
+                    .doesNotContain(at("10:00", "14:00", "15:00"));
+            assertThat(times(query(context, day, null, own, SKU, SKU))).contains(at("10:00", "14:00"));
+        });
+    }
+
     /** AC1、AC3：列出来的时段与改约试算能过的一样，不多也不少。 */
     @Test
     void listedTimesAreExactlyWhatCanBeRescheduledTo() {
@@ -156,6 +189,20 @@ class AvailabilityQueryIT extends StoreSaleFixture {
             context.getBean(AppointmentService.class).cancelAppointment("E", "S", "A", own,
                     new CancelAppointmentReq(appointmentRevision(own), "改天"), "CANCEL");
             fails(ErrorCode.CONFLICT, () -> query(context, day, "P1", own, SKU));
+        });
+    }
+
+    /** 第三批 AC4：指派对不上项目、重复的，与试算一样拒绝。 */
+    @Test
+    void assignmentsMustFitTheItems() {
+        business().run(context -> {
+            login(LoginUser.merchant("A", "operator"));
+            var service = context.getBean(AppointmentAvailabilityService.class);
+            var one = new AppointmentAssignmentReq(0, "REQ", null, "P1");
+            for (var wrong : List.of(List.of(one, one), List.of(new AppointmentAssignmentReq(1, "REQ", null, "P1")))) {
+                fails(ErrorCode.BAD_REQUEST, () -> service.queryAvailability("E", "S", "A", new AvailabilityQuery("S",
+                        List.of(SKU), start, start.plusHours(1), null, null, null, wrong)));
+            }
         });
     }
 

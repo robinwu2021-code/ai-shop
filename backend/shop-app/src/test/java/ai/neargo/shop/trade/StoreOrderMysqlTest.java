@@ -5389,7 +5389,8 @@ class StoreOrderMysqlTest {
         @Bean
         ai.neargo.shop.spi.marketing.OrderBenefitPort orderBenefits(PosActivityPort activities, FakeCoupons coupons,
                 ai.neargo.shop.common.CashSteps cashSteps) {
-            return new ai.neargo.shop.promotion.port.OrderBenefitPortImpl(activities, coupons, cashSteps);
+            return new ai.neargo.shop.promotion.port.OrderBenefitPortImpl(activities, coupons, cashSteps,
+                    mock(ai.neargo.shop.spi.member.MemberQueryPort.class));
         }
 
         @Bean

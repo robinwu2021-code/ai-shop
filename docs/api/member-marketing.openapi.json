@@ -57,6 +57,16 @@
                           "type": "integer",
                           "format": "int64",
                           "minimum": 0
+                        },
+                        "payableRateBp": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "format": "int32",
+                          "minimum": 1,
+                          "maximum": 10000,
+                          "description": "这一级的会员价：付标价的几成（万分比），95 折 = 9500；不填或 10000 = 不打折。读接口里不打折的是空"
                         }
                       },
                       "required": [

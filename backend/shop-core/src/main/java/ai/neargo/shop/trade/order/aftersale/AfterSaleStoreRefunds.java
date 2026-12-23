@@ -110,9 +110,10 @@ public class AfterSaleStoreRefunds {
      * 售后已转退款中：定方案、建退款单，提交后执行。已经建过的只把没退成的再退一次，还有在途的就等结果。
      * 在同意退款的同一个事务里调用。
      *
+     * @param cashierNo 在店里点这一下的员工；买家、系统、平台决定的为空，那时当面收的现金不退，等店员来点
      * @return 假 = 开关没开，照旧执行
      */
-    public boolean accept(OrdAfterSale afterSale, String operatorNo) {
+    public boolean accept(OrdAfterSale afterSale, String operatorNo, String cashierNo) {
         String afterSaleNo = afterSale.getAfterSaleNo();
         if (!enabled && !owns(afterSaleNo)) {
             return false;
@@ -123,25 +124,25 @@ public class AfterSaleStoreRefunds {
         }
         var row = find(afterSaleNo);
         if (row == null) {
-            create(afterSale, order, operatorNo == null ? SYSTEM : operatorNo);
+            create(afterSale, order, operatorNo == null ? SYSTEM : operatorNo, cashierNo);
         } else {
-            payRest(row, order, operatorNo == null ? SYSTEM : operatorNo);
+            payRest(row, order, operatorNo == null ? SYSTEM : operatorNo, cashierNo);
         }
         return true;
     }
 
-    /** 没退成的由商家或运营点一下再退；有在途的什么也不做，已退成的不会再退 */
+    /** 没退成的由运营点一下再退；有在途的什么也不做，已退成的不会再退。运营不在店里，现金不从这里退 */
     public void retry(String afterSaleNo, String operatorNo) {
         writes.executeWithoutResult(tx -> {
             var afterSale = unscoped(() -> afterSales.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
                     .eq(OrdAfterSale::getAfterSaleNo, afterSaleNo)));
             if (afterSale != null && OrdAfterSale.REFUNDING.equals(afterSale.getStatus())) {
-                accept(afterSale, operatorNo);
+                accept(afterSale, operatorNo, null);
             }
         });
     }
 
-    private void create(OrdAfterSale afterSale, OrdSubOrder order, String operatorNo) {
+    private void create(OrdAfterSale afterSale, OrdSubOrder order, String operatorNo, String cashierNo) {
         String afterSaleNo = afterSale.getAfterSaleNo();
         if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             throw BizException.of(ErrorCode.CHECKOUT_PAYMENT_CONFLICT);
@@ -159,7 +160,7 @@ public class AfterSaleStoreRefunds {
         }
         unscoped(() -> plans.insert(AfterSaleRefundPlan.planNo(afterSaleNo), afterSaleNo, order.getStoreOrderNo(),
                 order.getCurrency(), plan.cashMinor(), json.writeValueAsString(plan), operatorNo));
-        payRest(find(afterSaleNo), order, operatorNo);
+        payRest(find(afterSaleNo), order, operatorNo, cashierNo);
     }
 
     private AfterSaleRefundPlan freeze(OrdAfterSale afterSale, OrdSubOrder order) {
@@ -189,7 +190,7 @@ public class AfterSaleStoreRefunds {
     }
 
     /** 已退成的不动，差多少再发起一次；一次一个新退款号 */
-    private void payRest(AfterSaleRefundMapper.Row row, OrdSubOrder order, String operatorNo) {
+    private void payRest(AfterSaleRefundMapper.Row row, OrdSubOrder order, String operatorNo, String cashierNo) {
         var legs = legs(row);
         if (!AfterSaleRefundMapper.WAITING_CASH.equals(row.state())
                 || legs.stream().anyMatch(leg -> OPEN.contains(leg.state()))) {
@@ -207,7 +208,7 @@ public class AfterSaleStoreRefunds {
         }
         String refundNo = AfterSaleRefundPlan.refundNo(row.afterSaleNo(), attempt);
         refunds.getObject().planAfterSale(order, new StoreOrderRefundService.AfterSaleRefund(refundNo,
-                row.afterSaleNo(), rest, operatorNo));
+                row.afterSaleNo(), rest, operatorNo, cashierNo));
         AfterCommit.runOutsideTransaction("售后退款 " + row.afterSaleNo(), manager,
                 () -> refunds.getObject().executePlanned(order.getStoreOrderNo(), refundNo));
     }

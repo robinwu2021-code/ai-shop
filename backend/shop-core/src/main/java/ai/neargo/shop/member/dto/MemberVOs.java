@@ -2,6 +2,8 @@ package ai.neargo.shop.member.dto;
 
 import ai.neargo.shop.member.entity.MbrLevelRule.Basis;
 import ai.neargo.shop.spi.trade.MemberPurchasePort;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -266,12 +268,20 @@ public final class MemberVOs {
      * 一级的门槛。按单数定级填 {@code minOrders}，按消费定级填 {@code minSpentMinor}，另一个为空。
      *
      * @param minSpentMinor 累计消费下限（分）
+     * @param payableRateBp 这一级的会员价：付标价的几成（万分比），95 折 = 9500；空或 10000 = 不打折
      */
     public record GradeThreshold(
             @NotBlank @Pattern(regexp = "[A-Z][A-Z0-9_]{0,31}") String code,
             @NotBlank @Size(max = 20) String name,
             @PositiveOrZero Integer minOrders,
-            @PositiveOrZero Long minSpentMinor) {
+            @PositiveOrZero Long minSpentMinor,
+            @Min(1) @Max(GradeThreshold.FULL_PRICE_BP) Integer payableRateBp) {
+
+        public static final int FULL_PRICE_BP = 10_000;
+
+        public GradeThreshold(String code, String name, Integer minOrders, Long minSpentMinor) {
+            this(code, name, minOrders, minSpentMinor, null);
+        }
     }
 
     /** 当前生效的等级规则。{@code tiers} 从低到高 */

@@ -43,19 +43,20 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     /**
      * @param kind       见 {@link PriceQuoteAllocationCodes.Kind}
      * @param status     占用状态；没有可占用的为空
-     * @param benefitRef 活动号、券号；人工优惠为空
+     * @param benefitRef 活动号、等级编码、券号；人工优惠为空
      * @param owner      谁出钱；门店订单都是商家
+     * @param name       给顾客看的名字，只有线上单的会员价要记：活动名、券名各有自己的使用记录可查
      */
     record Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                       String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                       String version, String originalVersion, long basis, long discount, String currency,
-                      String userNo, String owner) {
+                      String userNo, String owner, String name) {
         public Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                           String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                           String version, String originalVersion, long basis, long discount, String currency,
                           String userNo) {
             this(tenant, allocationNo, quoteNo, quoteLineNo, orderNo, subNo, kind, status, step, applyNo, benefitRef,
-                    version, originalVersion, basis, discount, currency, userNo, PriceQuoteAllocationCodes.Owner.MERCHANT);
+                    version, originalVersion, basis, discount, currency, userNo, PriceQuoteAllocationCodes.Owner.MERCHANT, null);
         }
     }
 
@@ -148,10 +149,21 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
           pay_group_no,store_order_no,currency,status,user_no)
         VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},#{kind},'DISCOUNT',#{step},#{benefitRef},#{owner},
           #{applyNo},#{version},#{basis},#{discount},
-          CASE WHEN #{originalVersion} IS NULL THEN NULL ELSE JSON_OBJECT('activityVersion',#{originalVersion}) END,
+          CASE WHEN #{originalVersion} IS NULL THEN NULL WHEN #{name} IS NOT NULL
+            THEN JSON_OBJECT('ruleVersion',#{originalVersion},'name',#{name}) ELSE JSON_OBJECT('activityVersion',#{originalVersion}) END,
           NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},#{status},#{userNo})
         """)
     int insertAllocation(Allocation allocation);
+
+    record MemberPriceShare(String name, long amountMinor) {}
+
+    /** 线上单的会员价，一行一笔；没有报价的单（旧算法建的）是空 */
+    @Select("""
+        SELECT JSON_VALUE(a.evidence_snapshot,'$.name') name,a.amount_minor
+        FROM ord_store_order s JOIN ord_price_quote_allocation a ON a.tenant_no=s.tenant_no AND a.quote_no=s.quote_no
+        WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND s.deleted=0 AND a.deleted=0
+        AND a.allocation_kind=""" + PriceQuoteAllocationCodes.Sql.MEMBER_PRICE)
+    List<MemberPriceShare> memberPrices(String tenant, String subNo);
 
     /** 只认订单自己指向的那张：两套报价的旧单里，另一张也记着这个订单号 */
     String POS_QUOTE_JOIN = """

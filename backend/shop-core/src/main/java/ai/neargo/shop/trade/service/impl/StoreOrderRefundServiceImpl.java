@@ -234,12 +234,16 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     public void planAfterSale(OrdSubOrder sub, AfterSaleRefund refund) {
         unscoped(() -> {
             try {
-                var returnable = sources(sub).stream().filter(StoreOrderRefundServiceImpl::returnsItself).toList();
+                var returnable = new ArrayList<>(sources(sub).stream()
+                        .filter(StoreOrderRefundServiceImpl::returnsItself).toList());
+                // 线上单当面收的现金：由点退款的店员退，没有店员在场就不动
+                if (refund.cashierNo() != null) returnable.addAll(remaining(payments.groupCashSource(sub.getStoreOrderNo())));
                 for (var take : allocate(sub, returnable, refund.amountMinor())) {
                     plans.insertLeg(refund.refundNo(), sub.getStoreOrderNo(), take.kind(),
                             (String) col(take.row(), "record_no"), sub.getCurrency(), take.amount(),
                             (String) col(take.row(), "pay_order_no"),
-                            hash(refund.afterSaleNo(), String.valueOf(refund.amountMinor())), refund.operatorNo(),
+                            hash(refund.afterSaleNo(), String.valueOf(refund.amountMinor())),
+                            CASH.equals(take.kind()) ? refund.cashierNo() : refund.operatorNo(),
                             clock.millis() + FIRST_CHECK_MILLIS);
                 }
             } catch (BizException refused) {
@@ -398,17 +402,22 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private List<Source> sources(OrdSubOrder sub) {
         long afterSale = plans.afterSaleRefunds(sub.getStoreOrderNo(), false);
         var result = new ArrayList<Source>();
-        for (var row : payments.refundSources(sub.getStoreOrderNo())) {
-            long left = Math.max(0, num(row, "amount_minor") - num(row, "refunded_minor")
-                    - plans.inFlight((String) col(row, "record_no")));
-            if (OrderPaymentCodes.Source.ONLINE.equals(col(row, "source"))) {
+        for (var source : remaining(payments.refundSources(sub.getStoreOrderNo()))) {
+            long left = source.left();
+            if (OrderPaymentCodes.Source.ONLINE.equals(col(source.row(), "source"))) {
                 long taken = Math.min(left, afterSale);
                 left -= taken;
                 afterSale -= taken;
             }
-            result.add(new Source(row, left));
+            result.add(new Source(source.row(), left));
         }
         return result;
+    }
+
+    /** 每笔收款还剩多少可退：实收 − 已退 − 别的退款在途 */
+    private List<Source> remaining(List<Map<String, Object>> rows) {
+        return rows.stream().map(row -> new Source(row, Math.max(0, num(row, "amount_minor")
+                - num(row, "refunded_minor") - plans.inFlight((String) col(row, "record_no"))))).toList();
     }
 
     /** 从最近的收款开始逐笔分，直到分满；{@code amountMinor} 为空 = 剩余可退全额 */

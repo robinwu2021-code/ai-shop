@@ -28,6 +28,7 @@ import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Kind;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -151,6 +152,7 @@ class StoreOrderOneQuoteTest {
     private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
     private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
+    private final MemberQueryPort grades = mock(MemberQueryPort.class);
     private final PosHoldMapper holds = mock(PosHoldMapper.class);
     private final TradeStatusWriter statusWriter = mock(TradeStatusWriter.class);
     private final StockPort stock = mock(StockPort.class);
@@ -163,7 +165,7 @@ class StoreOrderOneQuoteTest {
         var numbers = mock(DocumentNumberCoordinator.class);
         var ownership = mock(StoreOwnershipWritePort.class);
         var json = JsonMapper.builder().build();
-        var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS);
+        var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS, grades);
         orders = new StoreOrderServiceImpl(mock(OrderMapper.class), db.orders, db.items, mock(InvoiceDataFillMapper.class),
                 goods, mock(GoodsPricingPolicyPort.class), ownership, numbers, none(), db.tx,
                 mock(StoreOrderSettlementService.class));
@@ -459,6 +461,81 @@ class StoreOrderOneQuoteTest {
                     + kind.toLowerCase(java.util.Locale.ROOT) + "_discount_minor FROM ord_price_quote_line ORDER BY sort_order",
                     Long.class));
         }
+    }
+
+    // ------------------------------------------------------------------ 会员价（§6.10）
+
+    private void gold(int payableRateBp) {
+        when(grades.gradeDiscount("MAIN", "E1", "USER-1")).thenReturn(java.util.Optional.of(
+                new MemberQueryPort.GradeDiscount("GOLD", "金卡", payableRateBp, "LR-1")));
+    }
+
+    /** 上面钉住的单里，按标价卖给会员的多了会员价；散客的、餐饮的一分不变 */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            PLAIN  | CNY | "14200|0|14200;7500:7500:0,3300:3300:0,3400:3400:0"
+            FOOD   | CNY | "10300|2366|7934;7000:5392:906,3300:2542:427"
+            MEMBER | CNY | "14200|1420|12780;7500:6750:0,3300:2970:0,3400:3060:0"
+            MEMBER | TWD | "14200|1100|13100;7500:6900:0,3300:3000:0,3400:3200:0"
+            """)
+    void membersPayTheirGradePrice(Sale sale, String soldIn, String expected) {
+        currency = soldIn;
+        gold(9000);
+        assertThat(money(place(sale))).isEqualTo(expected);
+    }
+
+    /** 美业没有写怎么选活动，会员价照给，再减 7 元券 */
+    @Test
+    void beautyGivesTheMemberPriceToo() {
+        gold(9000);
+        var placed = place(Sale.BEAUTY);
+        assertThat(count("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", placed.orderNo()))
+                .isEqualTo(9100 - 910 - 700);
+    }
+
+    /** 会员价与人工优惠、券同单：报价三层对得上，每一笔说得清是什么 */
+    @Test
+    void theQuoteSaysWhichPartIsTheMemberPrice() {
+        gold(9000);
+        var placed = counter(List.of(line("SKU-A", 3), line("SKU-B", 1)), "M1", "CP-1",
+                new ManualCmd(CounterQuoteService.MANUAL_AMOUNT, 100L, null, "熟客"));
+        assertThat(money(placed)).startsWith("10800|1880|8920;");
+        assertThat(db.sql.queryForList("SELECT DISTINCT CONCAT_WS('|',step_order,allocation_kind,COALESCE(benefit_ref,'-'),"
+                + "COALESCE(application_ref,'-'),COALESCE(rule_version,'-'),COALESCE(status,'-')) k"
+                + " FROM ord_price_quote_allocation ORDER BY k", String.class)).containsExactly(
+                "0|MEMBER_PRICE|GOLD|-|LR-1|-", "1|COUPON|CP-1|CP-1|-|APPLIED", "2|MANUAL|-|-|-|-");
+        assertThat(text("SELECT CONCAT_WS('|',activity_discount_minor,coupon_discount_minor,manual_discount_minor)"
+                + " FROM ord_price_quote")).isEqualTo("1080|700|100");
+        assertThat(count("SELECT COUNT(*) FROM ord_price_quote_line WHERE goods_minor<>activity_discount_minor"
+                + "+coupon_discount_minor+manual_discount_minor+receivable_minor")).isZero();
+        var order = db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
+        assertThat(new StoreSaleDiscounts(db.quotes, JsonMapper.builder().build()).of(order))
+                .extracting(d -> d.kind() + " " + d.name() + " " + d.amountMinor())
+                .containsExactly("MEMBER_PRICE 金卡 1080", "COUPON 七元券 700", "MANUAL 熟客 100");
+    }
+
+    /** 试算之后等级没了，仍按报价卖 */
+    @Test
+    void theQuotedMemberPriceIsKeptWhenTheGradeChanges() {
+        gold(9000);
+        var quote = counter.create(MANAGER, new QuoteCmd("C-1", currency, List.of(line("SKU-B", 1)), "M1", null, null, null, null));
+        when(grades.gradeDiscount(any(), any(), any())).thenReturn(java.util.Optional.empty());
+        counter.createOrder(MANAGER, new OrderCmd("K-1", quote.quoteNo(), quote.confirmationDigest(), "C-1",
+                List.of(new OrderLine(OrdItem.LINE_SKU, "SKU-B", 1, 3300)), null, null, null, null));
+        assertThat(count("SELECT pay_amount FROM ord_store_order")).isEqualTo(2970);
+    }
+
+    /** 特价的行给特价，改过价的行不减，剩下按标价卖的给会员价 */
+    @Test
+    void theMemberPriceFillsTheLinesTheLimitedPriceLeaves() {
+        gold(9900);
+        activities.flashLeft = 5;
+        var placed = counter(List.of(line("SKU-A", 1), new LineCmd(OrdItem.LINE_SKU, "SKU-B", 1, 3000L, null, null, null),
+                line("SKU-C", 1)), "M1", null, null, "FLASH");
+        assertThat(money(placed)).isEqualTo("7200|517|6683;2500:2000:500,3000:3000:0,1700:1683:0");
+        assertThat(activities.flashLeft).isEqualTo(4);
+        assertThat(count("SELECT SUM(amount_minor) FROM ord_price_quote_allocation WHERE allocation_kind='MEMBER_PRICE'"))
+                .isEqualTo(17);
     }
 
     @Test

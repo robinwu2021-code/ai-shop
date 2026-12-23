@@ -3,7 +3,9 @@ package ai.neargo.shop.trade.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.trade.service.StoreOrderSplitService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreOrderSplitService.LineRef;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 /** 分账每份多少钱（TDD-餐饮分账收款 §2）：合计正好、台币整元、零头归属固定、有钱的行不许漏。 */
 class SplitDivisionTest {
+    private static final CashSteps STEPS = CashStepsFixture.taiwan();
 
     private static final List<SplitDivision.Line> DISHES = List.of(new SplitDivision.Line(1, 30000),
             new SplitDivision.Line(1, 20000), new SplitDivision.Line(1, 5000));
@@ -77,18 +80,18 @@ class SplitDivisionTest {
     @Test
     void byAmountOnlyAcceptsWhatTheCurrencyCanCollect() {
         var cmd = new CreateCmd("SO", "BY_AMOUNT", null, List.of(33350L, 66650L), "x");
-        assertThatThrownBy(() -> SplitDivision.divide(cmd, 100000, "TWD", List.of()))
+        assertThatThrownBy(() -> SplitDivision.divide(cmd, 100000, STEPS.of("TWD"), List.of()))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
-        assertThat(SplitDivision.divide(cmd, 100000, "CNY", List.of())).containsExactly(33350L, 66650L);
+        assertThat(SplitDivision.divide(cmd, 100000, STEPS.of("CNY"), List.of())).containsExactly(33350L, 66650L);
     }
 
     private static List<Long> even(long total, int persons, String currency) {
-        return SplitDivision.divide(new CreateCmd("SO", "BY_PERSON", persons, null, "x"), total, currency, List.of());
+        return SplitDivision.divide(new CreateCmd("SO", "BY_PERSON", persons, null, "x"), total, STEPS.of(currency), List.of());
     }
 
     private static List<Long> byLine(long total, String currency, List<SplitDivision.Line> lines,
             List<List<LineRef>> shares, List<Integer> prorated) {
-        return SplitDivision.divide(new CreateCmd("SO", "BY_LINE", null, null, shares, prorated, "x"), total, currency,
+        return SplitDivision.divide(new CreateCmd("SO", "BY_LINE", null, null, shares, prorated, "x"), total, STEPS.of(currency),
                 lines);
     }
 

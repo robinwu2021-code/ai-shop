@@ -12,14 +12,18 @@ import ai.neargo.shop.member.mapper.MemberGradeMapper;
 import ai.neargo.shop.member.mapper.MemberGradeMapper.Step;
 import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.service.MemberGradeService;
+import ai.neargo.shop.spi.member.MemberQueryPort.GradeDiscount;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -30,7 +34,13 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class MemberGradeServiceImpl implements MemberGradeService {
 
-    private static final String NO_BENEFITS = "{}";
+    /** {@code levels_json} 的一级 */
+    private record Level(String code, String name, Integer minOrders, Long minSpentMinor) {
+    }
+
+    /** {@code benefits_json}：等级编码 → 这一级的权益；不打折的不写，全都不打折就是 <code>{}</code> */
+    private record Benefit(Integer payableRateBp) {
+    }
 
     private final MemberGradeMapper rules;
     private final ObjectMapper json;
@@ -44,6 +54,16 @@ public class MemberGradeServiceImpl implements MemberGradeService {
     public Optional<GradeRuleVO> active(String tenantNo, String entityNo) {
         return DataScopeContext.executeWithoutScope(() ->
                 Optional.ofNullable(rules.active(tenantNo, entityNo, now())).map(this::view));
+    }
+
+    @Override
+    public Optional<GradeDiscount> discount(String tenantNo, String entityNo, String gradeCode) {
+        if (gradeCode == null) {
+            return Optional.empty();
+        }
+        return active(tenantNo, entityNo).flatMap(rule -> rule.tiers().stream()
+                .filter(t -> t.code().equals(gradeCode) && t.payableRateBp() != null).findFirst()
+                .map(t -> new GradeDiscount(t.code(), t.name(), t.payableRateBp(), rule.versionNo())));
     }
 
     @Override
@@ -119,8 +139,11 @@ public class MemberGradeServiceImpl implements MemberGradeService {
         rule.setStatus(MbrLevelRule.ACTIVE);
         rule.setEffectiveFrom(from);
         rule.setBasis(basis.name());
-        rule.setLevelsJson(json.writeValueAsString(tiers));
-        rule.setBenefitsJson(NO_BENEFITS);
+        rule.setLevelsJson(json.writeValueAsString(tiers.stream()
+                .map(t -> new Level(t.code(), t.name(), t.minOrders(), t.minSpentMinor())).toList()));
+        rule.setBenefitsJson(json.writeValueAsString(tiers.stream().filter(t -> t.payableRateBp() != null
+                && t.payableRateBp() < GradeThreshold.FULL_PRICE_BP).collect(Collectors.toMap(GradeThreshold::code,
+                        t -> new Benefit(t.payableRateBp()), (a, b) -> a, TreeMap::new))));
         rule.setDowngradePolicy(MbrLevelRule.DOWNGRADE_PERIODIC);
         rule.setPublishedBy(operatorNo);
         rule.setPublishedAt(from);
@@ -157,7 +180,10 @@ public class MemberGradeServiceImpl implements MemberGradeService {
     }
 
     private List<GradeThreshold> tiers(MbrLevelRule rule) {
-        return json.readValue(rule.getLevelsJson(), new TypeReference<>() { });
+        List<Level> levels = json.readValue(rule.getLevelsJson(), new TypeReference<>() { });
+        Map<String, Benefit> benefits = rule.getBenefitsJson() == null ? Map.of() : json.readValue(rule.getBenefitsJson(), new TypeReference<>() { });
+        return levels.stream().map(l -> new GradeThreshold(l.code(), l.name(), l.minOrders(), l.minSpentMinor(),
+                benefits.containsKey(l.code()) ? benefits.get(l.code()).payableRateBp() : null)).toList();
     }
 
     private GradeRuleVO view(MbrLevelRule rule) {
