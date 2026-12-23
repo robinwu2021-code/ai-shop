@@ -132,7 +132,7 @@
 
 | 表 | 归谁 | 去留 | 与哪个概念是同一件事 |
 |---|---|---|---|
-| `prd_stock_lock` | 库存域 | **留** | 进销存服务的 `inv_reservation`：一张单占了多少。以进销存为准时实物占用在服务上，这张表只记线上额度的占用 |
+| `prd_stock_lock` | 库存域 | **留** | 进销存服务的 `inv_reservation`：一张单占了多少。以进销存为准时实物占用在服务上，这张表只记线上额度与预售额度的占用 |
 | `prd_stock_restore` | 库存域 | **删** | 进销存服务的 `inv_refund_restore`；在平台这一侧，「还没还过」已由退款单的状态表达 |
 | `prd_stock_sync_log` | 库存域 | **并入** `prd_stock_sync_operation` 后删 | 与它记的是同一次写回 |
 | `prd_store_stock_sync` | 库存域 | **暂留**，进销存服务有落点后迁走再删 | 「这家店以哪本账为准、什么时候对齐的」，是进销存的门店开账 |
@@ -228,7 +228,7 @@ UPDATE prd_stock_lock l
 
 ### 5.2 看到了、没有改的
 
-1. 以进销存服务为准时，店主设的「线上放多少」只改本地那一列，锁货走服务，拦不住线上单。已另立一项修好：[TDD-进销存为准时线上额度拦单](TDD-进销存为准时线上额度拦单.md)。预售额度在那时是用不上（少卖），不是拦不住，见那一篇 §2.5。
+1. 以进销存服务为准时，店主设的「线上放多少」只改本地那一列，锁货走服务，拦不住线上单。已另立一项修好：[TDD-进销存为准时线上额度拦单](TDD-进销存为准时线上额度拦单.md)。预售额度在那时是用不上（少卖），不是拦不住，也已接上：[TDD-进销存为准时预售先入库再出库](TDD-进销存为准时预售先入库再出库.md)。
 2. `StockPortImpl#lock` 不写 `lock_type`、`entity_no`（§2.5）。
 3. `PlatformProductServiceImpl#setPresale`、`SpecLibraryServiceImpl#rewriteSnapshots` 不看更新影响了几行：同时有人买预售，版本撞上，改动就丢了，也不报错。
 4. `StockSyncServiceImpl` 同时管可售规则（商品域）与写回（库存域）；桥接包直接用 `product.legacy` 的 Mapper。

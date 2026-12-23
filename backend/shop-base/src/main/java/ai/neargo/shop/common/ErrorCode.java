@@ -405,6 +405,8 @@ public enum ErrorCode {
     GOODS_SALE_PAUSED(20038, "err.trade.goods_sale_paused"),
     /** 本店给这件商品设的限量不够这一单。回显商品名与剩余数。 */
     GOODS_SALE_LIMIT_SHORT(20039, "err.trade.goods_sale_limit_short"),
+    /** 订单里有预售的货还没入库：先入库，再发货或交给顾客 */
+    PRESALE_NOT_ARRIVED(20041, "err.trade.presale_not_arrived"),
     /** 门店零售单（TDD-统一订单与开票资料）：当前状态不允许这个动作（已付款 / 已取消的单不能取消）。 */
     STORE_ORDER_STATE_INVALID(20024, "err.trade.store_order_state_invalid"),
     /** 门店零售单的明细加整单调整后合计小于 0。 */
