@@ -1,12 +1,15 @@
 package ai.neargo.shop.trade.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,8 +22,11 @@ import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.Kind;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
@@ -81,11 +87,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -144,6 +152,7 @@ class StoreOrderOneQuoteTest {
     private final CouponPort coupons = mock(CouponPort.class);
     private final PosHoldMapper holds = mock(PosHoldMapper.class);
     private final TradeStatusWriter statusWriter = mock(TradeStatusWriter.class);
+    private final StockPort stock = mock(StockPort.class);
     private StoreOrderServiceImpl orders;
     private CounterQuoteService counter;
     private IndustryBenefitOrderServiceImpl industry;
@@ -152,19 +161,19 @@ class StoreOrderOneQuoteTest {
     void wire() {
         var numbers = mock(DocumentNumberCoordinator.class);
         var ownership = mock(StoreOwnershipWritePort.class);
-        var stock = mock(StockPort.class);
         var json = JsonMapper.builder().build();
+        var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS);
         orders = new StoreOrderServiceImpl(mock(OrderMapper.class), db.orders, db.items, mock(InvoiceDataFillMapper.class),
                 goods, mock(GoodsPricingPolicyPort.class), ownership, numbers, none(), db.tx,
                 mock(StoreOrderSettlementService.class));
         orders.setStatusWriter(statusWriter);
         orders.setEvents(mock(EventPublisher.class));
-        Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "posActivities",
-                activities, "posFacts", db.facts, "posCoupons", coupons, "counterQuotes", db.quotes,
+        Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "benefits",
+                benefits, "posFacts", db.facts, "counterQuotes", db.quotes,
                 "terminalPayments", none(), "cashSteps", STEPS).forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
         var held = new PosHoldServiceImpl(holds, goods, orders, null, json);
-        counter = new CounterQuoteServiceImpl(db.quotes, goods, activities, members, coupons, orders, held, json, STEPS, db.tx, 300);
-        industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, activities, members, coupons, orders, ownership,
+        counter = new CounterQuoteServiceImpl(db.quotes, goods, benefits, members, orders, held, json, STEPS, db.tx, 300);
+        industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, benefits, members, orders, ownership,
                 json, STEPS, 300);
 
         var sequence = new AtomicLong();
@@ -212,6 +221,8 @@ class StoreOrderOneQuoteTest {
     private static final class Activities implements PosActivityPort {
         final List<String> running = new ArrayList<>();
         final List<String> cancelled = new ArrayList<>();
+        /** 放回之前先跑，用来看那一刻交易事务提交了没有、或让放回失败 */
+        Runnable beforeCancel = () -> {};
 
         @Override
         public Offer evaluate(String tenant, String entity, String store, String userNo, String currency, String no,
@@ -239,6 +250,7 @@ class StoreOrderOneQuoteTest {
 
         @Override
         public void cancel(String orderNo) {
+            beforeCancel.run();
             cancelled.add(orderNo);
         }
 
@@ -347,6 +359,27 @@ class StoreOrderOneQuoteTest {
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE MOD(amount_minor,100)<>0")).isZero();
     }
 
+    /** 每行 券:人工优惠。值是换到 {@code OrderBenefitPort} 之前（70b6785474）取的：那时从实付倒推，现在由会员营销直接给 */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            COUPON | CNY | 370:0,163:0,167:0
+            COUPON | TWD | 400:0,100:0,200:0
+            MANUAL | CNY | 0:375,0:165,0:170
+            MANUAL | TWD | 0:400,0:100,0:200
+            EVERYTHING | CNY | 390:318,153:124,157:129
+            EVERYTHING | TWD | 400:300,100:100,200:100
+            FOOD | CNY | 476:226,224:107
+            FOOD | TWD | 500:200,200:100
+            BEAUTY | CNY | 192:0,508:0
+            BEAUTY | TWD | 200:0,500:0
+            """)
+    void eachLineSaysWhatTheCouponAndTheCashierTookOff(Sale sale, String soldIn, String expected) {
+        currency = soldIn;
+        place(sale);
+        assertThat(String.join(",", db.sql.queryForList("SELECT CONCAT_WS(':',coupon_discount_minor,manual_discount_minor)"
+                + " FROM ord_price_quote_line ORDER BY sort_order", String.class))).isEqualTo(expected);
+    }
+
     /** 台币按行退：退哪一行就退报价摊给它的整元，三行分三次退完等于实付 */
     @Test
     void taiwanLineRefundsAddUpToWhatWasPaid() {
@@ -444,9 +477,8 @@ class StoreOrderOneQuoteTest {
         db.sql.update("UPDATE ord_item SET line_no=NULL");
         var order = db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
         var lines = db.items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id"));
-        PosSaleQuote.record(db.facts, order, "M1", 1, lines, List.of(
-                new PosSaleQuote.Share(0, 0, "USE-ORDER-13", "ORDER-13", "V-1", 7500, 1087),
-                new PosSaleQuote.Share(1, 0, "USE-ORDER-13", "ORDER-13", "V-1", 1700, 246)), new long[] {1087, 246}, 0, null, 1);
+        PosSaleQuote.record(db.facts, order, "M1", 1, lines, List.of(new Occupied(Kind.ORDER_ACTIVITY, "ORDER-13",
+                "USE-ORDER-13", "V-1", List.of(7500L, 1700L), List.of(1087L, 246L))), null, 1);
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote WHERE retained_ref=?", placed.orderNo())).isEqualTo(2);
         return placed;
     }
@@ -491,14 +523,53 @@ class StoreOrderOneQuoteTest {
     @Test
     void cancellingGivesBackTheActivityAndTheCoupon() {
         var placed = place(Sale.EVERYTHING);
-        when(statusWriter.order(any(), eq(OrderEvent.CANCEL), any(), any(), any(), any())).thenReturn(
-                new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.CANCELLED, OrderEvent.CANCEL, Actor.MERCHANT, List.of()));
+        cancelFires();
         orders.cancel(MANAGER, placed.orderNo(), "不買了");
         assertThat(activities.cancelled).containsExactly(placed.orderNo());
         verify(coupons).release(placed.orderNo());
-        assertThat(db.sql.queryForList("SELECT DISTINCT CONCAT_WS('|',allocation_kind,COALESCE(status,'-')) k"
-                + " FROM ord_price_quote_allocation ORDER BY k", String.class))
-                .containsExactly("ACTIVITY|CANCELLED", "COUPON|CANCELLED", "MANUAL|-");
+        assertThat(allocationStates()).containsExactly("ACTIVITY|CANCELLED", "COUPON|CANCELLED", "MANUAL|-");
+    }
+
+    /** 会员营销是另一个库，放回自己提交：交易那边没提交成就不能先放 */
+    @Test
+    void aCancelThatRollsBackGivesNothingBack() {
+        var placed = place(Sale.EVERYTHING);
+        cancelFires();
+        doThrow(new IllegalStateException("库存放不回")).when(stock).release(placed.orderNo());
+        assertThatThrownBy(() -> orders.cancel(MANAGER, placed.orderNo(), "不買了")).hasMessage("库存放不回");
+        assertThat(activities.cancelled).isEmpty();
+        verify(coupons, never()).release(any());
+        assertThat(allocationStates()).containsExactly("ACTIVITY|APPLIED", "COUPON|APPLIED", "MANUAL|-");
+    }
+
+    /** 单取消了、名额没放成：再取消一次补上 */
+    @Test
+    void cancellingAgainMakesUpForAReleaseThatFailed() {
+        var placed = place(Sale.EVERYTHING);
+        cancelFires();
+        activities.beforeCancel = () -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            throw new IllegalStateException("营销库连不上");
+        };
+        assertThatThrownBy(() -> orders.cancel(MANAGER, placed.orderNo(), "不買了")).hasMessage("营销库连不上");
+        assertThat(allocationStates()).containsExactly("ACTIVITY|CANCELLED", "COUPON|CANCELLED", "MANUAL|-");
+
+        // 状态机是替身，状态这里补写
+        db.sql.update("UPDATE ord_store_order SET status=? WHERE store_order_no=?", OrdSubOrder.CANCELLED, placed.orderNo());
+        activities.beforeCancel = () -> {};
+        orders.cancel(MANAGER, placed.orderNo(), "不買了");
+        assertThat(activities.cancelled).containsExactly(placed.orderNo());
+        verify(coupons).release(placed.orderNo());
+    }
+
+    private void cancelFires() {
+        when(statusWriter.order(any(), eq(OrderEvent.CANCEL), any(), any(), any(), any())).thenReturn(
+                new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.CANCELLED, OrderEvent.CANCEL, Actor.MERCHANT, List.of()));
+    }
+
+    private List<String> allocationStates() {
+        return db.sql.queryForList("SELECT DISTINCT CONCAT_WS('|',allocation_kind,COALESCE(status,'-')) k"
+                + " FROM ord_price_quote_allocation ORDER BY k", String.class);
     }
 
     /** 没带报价号、却带活动的旧建单：没有确认过的报价可用，照旧自己补一张 */

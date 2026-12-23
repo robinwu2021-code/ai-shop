@@ -1,9 +1,8 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
-import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -130,13 +129,12 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     /** 自订行没填课税别，取门店默认课税别（P2） */
     static final String SOURCE_STORE_DEFAULT = "STORE_DEFAULT";
 
-    @Autowired private PosActivityPort posActivities;
+    /** 活动名额与券：建单事务里占，取消时放（TDD-试算与报价统一 §6.4） */
+    @Autowired private OrderBenefitPort benefits;
     @Autowired private PosSaleMemberPort posMembers;
     /** 建单前判门店能不能接单（70110）；缺装配时不拦 —— 与下单落店「查不到按营业」同一口径 */
     @Autowired(required = false) private ai.neargo.shop.spi.user.StoreDirectoryPort storeDirectory;
     @Autowired private PosActivitySaleMapper posFacts;
-    /** 按柜台报价建的单用的券（TDD-零售柜台服务端算价 §2.5）：建单占用，取消退回 */
-    @Autowired private CouponPort posCoupons;
     /** 次卡能不能卖；手工构造的测试里没有 */
     @Autowired(required = false) private TimesCardSalePort timesCards;
     /** 柜台报价：建单同一事务标成已用；取消时查这一单用没用券 */
@@ -607,38 +605,24 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (!selected.isEmpty() && cmd.activityFactsVersion() == null
                 || selected.stream().map(AdjustmentCmd::activityNo).distinct().count() != selected.size())
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        // 活动、券都认订单上的买家：柜台会员，或行业代 H5 顾客下单给的 userNo
-        String benefitUser = sub.getUserNo();
-        var cart = new BenefitCart(plan.lines().stream().map(l -> new BenefitCart.Item(l.getGoodsNo(),
-                l.getCategoryNo(), l.getQty(), l.getAmount())).toList());
-        long[] activityTotals = new long[plan.lines().size()];
+        long couponMinor = cmd.adjustments().stream().filter(a -> ADJUSTMENT_COUPON.equals(a.kind()))
+                .mapToLong(a -> Math.negateExact(a.amountMinor())).sum();
+        var quoted = cmd.quoted();
+        // 活动、券都认订单上的买家：柜台会员，或行业代 H5 顾客下单给的 userNo。
+        // 券只能随服务端报价来：有金额就得有券号、有买家，反过来也一样
+        if ((couponMinor != 0) != (quoted != null && quoted.couponNo() != null) || couponMinor != 0 && sub.getUserNo() == null)
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        var picks = new ArrayList<OrderBenefitPort.Pick>();
+        for (var activity : selected) picks.add(OrderBenefitPort.Pick.activity(activity.activityNo(),
+                Math.negateExact(activity.amountMinor())));
+        if (couponMinor != 0) picks.add(OrderBenefitPort.Pick.coupon(quoted.couponNo(), couponMinor));
         long cashStep = cashSteps.of(cmd.currency());
-        var itemOffers = selected.size()<2 ? java.util.Set.<String>of() :
-                posActivities.itemOffers(TENANT, selected.stream().map(AdjustmentCmd::activityNo).toList());
-        var executionOrder=selected.stream().sorted(java.util.Comparator.comparing(a -> !itemOffers.contains(a.activityNo()))).toList();
-        boolean hasOrderOffer = false;
-        var canonicalShares = new ArrayList<PosSaleQuote.Share>();
-        for (int step = 0; step < executionOrder.size(); step++) {
-            var adjustment = executionOrder.get(step);
-            long amount = Math.negateExact(adjustment.amountMinor());
-            var eligible = itemOffers.contains(adjustment.activityNo()) ? cart.lines() : cart.lines(activityTotals);
-            var use = posActivities.apply(TENANT, scope.entityNo(), scope.storeNo(), subNo.value(), subNo.value(),
-                    benefitUser, cmd.currency(), adjustment.activityNo(), amount, eligible);
-            if (use.orderOffer() && hasOrderOffer) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
-            hasOrderOffer |= use.orderOffer();
-            long[] weights = cart.weights(use.weights());
-            var shares = LineShares.allocate(amount, weights, cashStep);
-            for (int i=0; i<shares.length; i++) {
-                if (shares[i] == 0) continue;
-                var item = plan.lines().get(i);
-                if (activityTotals[i] != 0) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
-                activityTotals[i] = shares[i];
-                if (activityTotals[i] > item.getAmount()) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
-                canonicalShares.add(new PosSaleQuote.Share(i, step, use.applyNo(), adjustment.activityNo(),
-                        use.versionNo(), weights[i], shares[i]));
-            }
-        }
+        var used = picks.isEmpty() ? List.<OrderBenefitPort.Occupied>of() : benefits.occupy(subNo.value(),
+                new OrderBenefitPort.Cart(TENANT, scope.entityNo(), scope.storeNo(), sub.getUserNo(), cmd.currency(),
+                        plan.lines().stream().map(l -> new OrderBenefitPort.Line(l.getGoodsNo(), l.getCategoryNo(),
+                                l.getQty(), l.getAmount())).toList()), picks);
         if (!selected.isEmpty()) {
+            long[] activityTotals = PosSaleQuote.activityTotals(used, plan.lines().size());
             long[] remaining = new long[plan.lines().size()];
             for (int i=0;i<remaining.length;i++) remaining[i]=plan.lines().get(i).getAmount()-activityTotals[i];
             long[] paid = LineShares.allocate(plan.totalMinor(), remaining, cashStep);
@@ -648,18 +632,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 items.update(null, new UpdateWrapper<OrdItem>().eq("id", item.getId()).set("paid_share_minor", paid[i]));
             }
         }
-        long couponMinor = cmd.adjustments().stream().filter(a -> ADJUSTMENT_COUPON.equals(a.kind()))
-                .mapToLong(a -> Math.negateExact(a.amountMinor())).sum();
-        var quoted = cmd.quoted();
-        // 券只能随服务端报价来：有金额就得有券号、有买家，反过来也一样
-        if ((couponMinor != 0) != (quoted != null && quoted.couponNo() != null) || couponMinor != 0 && benefitUser == null)
-            throw BizException.of(ErrorCode.BAD_REQUEST);
         if (quoted != null) {
-            // 券的主人锁着券行再判一次可用：同一张券已被另一张未取消的单占着，这里回 COUPON_NOT_APPLICABLE，整单回滚
-            if (couponMinor != 0) posCoupons.markUsed(benefitUser, quoted.couponNo(), subNo.value(),
-                    new CouponPort.Allocation(couponMinor, true, List.of(
-                            new CouponPort.MerchantDiscount(scope.entityNo(), couponMinor,
-                                    scope.storeNo()))));
             // 报价与订单同一事务：试算后被新报价取代或刚好过期的，这里拦下
             if (counterQuotes.update(null, counterQuote(scope).eq("quote_no", quoted.quoteNo())
                     .eq("status", PriceQuoteStatus.ACTIVE)
@@ -668,8 +641,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     .setSql("version=version+1")) != 1) throw BizException.of(ErrorCode.CHECKOUT_QUOTE_STALE);
         }
         if (cmd.activityFactsVersion() != null) {
-            PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(),
-                    canonicalShares, activityTotals, couponMinor, quoted, cashStep);
+            PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(), used, quoted,
+                    cashStep);
         }
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
@@ -941,16 +914,16 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             events.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(), sub.getPayGroupNo(),
                     sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), "CANCEL", reason));
             var facts = posFacts.canonicalFacts(TENANT, sub.getStoreOrderNo(), saleNo);
-            if (facts != null) {
-                posActivities.cancel(saleNo);
-                posFacts.decideAllocations(TENANT, sub.getStoreOrderNo(), saleNo, "CANCELLED");
-            }
+            if (facts != null) posFacts.decideAllocations(TENANT, sub.getStoreOrderNo(), saleNo, "CANCELLED");
             stock.release(StoreOrderGate.stockRef(sub));   // 没锁过（无 SKU 行、或本增量前建的单）是空操作
             return null;
         }));
-        // 单取消成了才退券，放在交易事务之后：先退券而取消没成，就成了「单还能付、券已回到顾客手里」。
-        // 退回幂等；这一步没做成，再取消一次（已取消的单走到这里）会补上
-        CounterQuoteCoupons.release(counterQuotes, posCoupons, order);
+        // 单取消成了才放回活动名额与券，都在交易事务之后：它们在会员营销库自己提交，先放而取消没成，
+        // 就成了「单还能付、名额和券已经放掉」。放回幂等；这一步没做成，再取消一次（已取消的单走到这里）会补上
+        String cancelledNo = order.getStoreOrderNo();
+        if (unscoped(() -> posFacts.canonicalFacts(TENANT, cancelledNo, cancelledNo)) != null)
+            benefits.releaseActivities(cancelledNo);
+        CounterQuoteCoupons.release(counterQuotes, benefits, order);
         return view(scope, unscoped(() -> requireCancellable(scope, storeOrderNo)));
     }
 

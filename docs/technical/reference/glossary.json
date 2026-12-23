@@ -48244,6 +48244,16 @@
         "module": "shop-base"
       },
       {
+        "name": "ActivityMode",
+        "values": [
+          "AUTO",
+          "EXPLICIT",
+          "NONE"
+        ],
+        "zh": "活动怎么选：自动带出本店进行中的、只用点名的、不用",
+        "module": "shop-base"
+      },
+      {
         "name": "Actor",
         "values": [
           "BUYER",
@@ -49482,6 +49492,15 @@
         "module": "shop-base"
       },
       {
+        "name": "Funder",
+        "values": [
+          "MERCHANT",
+          "PLATFORM"
+        ],
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "name": "FundsPath",
         "values": [
           "DIRECT",
@@ -49677,6 +49696,16 @@
           "OUTCOME_UNKNOWN"
         ],
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "name": "Kind",
+        "values": [
+          "ITEM_ACTIVITY",
+          "ORDER_ACTIVITY",
+          "COUPON"
+        ],
+        "zh": "按算的先后排列",
         "module": "shop-base"
       },
       {

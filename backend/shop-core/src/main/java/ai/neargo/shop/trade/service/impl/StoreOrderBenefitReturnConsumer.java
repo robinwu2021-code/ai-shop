@@ -2,8 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.event.OutboxConsumer;
-import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderRefunded;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -23,16 +22,14 @@ public class StoreOrderBenefitReturnConsumer implements OutboxConsumer.PayloadCo
     private static final String EVENT_TYPE = "STORE_ORDER_REFUNDED";
 
     private final SubOrderMapper orders;
-    private final PosActivityPort activities;
-    private final CouponPort coupons;
+    private final OrderBenefitPort benefits;
     private final PlatformSwitchPort flags;
     private final ObjectMapper json;
 
-    public StoreOrderBenefitReturnConsumer(SubOrderMapper orders, PosActivityPort activities, CouponPort coupons,
-            PlatformSwitchPort flags, ObjectMapper json) {
+    public StoreOrderBenefitReturnConsumer(SubOrderMapper orders, OrderBenefitPort benefits, PlatformSwitchPort flags,
+            ObjectMapper json) {
         this.orders = orders;
-        this.activities = activities;
-        this.coupons = coupons;
+        this.benefits = benefits;
         this.flags = flags;
         this.json = json;
     }
@@ -57,8 +54,7 @@ public class StoreOrderBenefitReturnConsumer implements OutboxConsumer.PayloadCo
         boolean closed = DataScopeContext.executeWithoutScope(() -> orders.exists(Wrappers.<OrdSubOrder>lambdaQuery()
                 .eq(OrdSubOrder::getStoreOrderNo, storeOrderNo).eq(OrdSubOrder::getStatus, OrdSubOrder.REFUNDED)));
         if (closed) {
-            activities.cancel(storeOrderNo);
-            coupons.release(storeOrderNo);
+            benefits.release(storeOrderNo);
         }
     }
 }
