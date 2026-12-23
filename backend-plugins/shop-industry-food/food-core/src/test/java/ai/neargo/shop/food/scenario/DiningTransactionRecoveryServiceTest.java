@@ -2,6 +2,7 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -13,6 +14,12 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.dto.DiningReturnVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.FoodStuckContracts.StuckVO;
+import ai.neargo.shop.food.service.OrderExceptionService;
+import ai.neargo.shop.food.service.impl.FoodStuckOrderServiceImpl;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbReturn;
@@ -411,6 +418,64 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
             s.service.recoverDue(1);
             verify(kitchen).accepted("E", "A", "B2", "RECOVER:B2");
             verify(kitchen, never()).accepted(anyString(), anyString(), eq("B1"), anyString());
+        });
+    }
+
+    @Test
+    void oneFailedDispatchDoesNotBlockTheOthers() {
+        run(s -> {
+            var kitchen = mock(KitchenTaskService.class);
+            var exceptions = mock(OrderExceptionService.class);
+            s.service.withKitchenDispatch(kitchen).withOrderExceptions(exceptions);
+            var accepted = LocalDateTime.ofInstant(CLOCK.instant(), ZoneOffset.UTC).minusMinutes(10);
+            for (String batch : List.of("B1", "B2"))
+                s.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,deleted,accepted_at)"
+                        + " VALUES('E','A',?,'ACCEPTED',0,?)", batch, accepted);
+            when(kitchen.withoutMakeTicket("E", List.of("B1", "B2"))).thenReturn(List.of("B1", "B2"));
+            when(kitchen.accepted("E", "A", "B1", "RECOVER:B1")).thenThrow(new IllegalStateException("bad routes"));
+            s.service.recoverDue(1);
+            verify(kitchen).accepted("E", "A", "B2", "RECOVER:B2");
+            verify(exceptions).recordOverdue(50);
+        });
+    }
+
+    @Test
+    void orderRetailNeverHadIsFinishedNotRetried() {
+        run(s -> {
+            order(s, "GONE");
+            when(s.orders.recoverOriginal("E", "A", "GONE")).thenThrow(BizException.of(ErrorCode.NOT_FOUND));
+            assertThat(s.service.recoverDue(1).failed()).as("还不能确定时照旧重试").isOne();
+            s.f.sql().update("UPDATE fnb_order_batch SET next_recovery_at=NULL");
+            when(s.orders.settleRejected("E", "A", "GONE")).thenReturn(true);
+            assertThat(s.service.recoverDue(1).complete()).isOne();
+            assertThat(s.service.recoverDue(1).claimed()).isZero();
+        });
+    }
+
+    @Test
+    void platformRetriesStuckOrdersButNeverEndsUndecidedMoney() {
+        run(s -> {
+            var exceptions = mock(OrderExceptionService.class);
+            when(exceptions.list(anyString(), anyString(), any())).thenReturn(PageData.empty(1, 100));
+            var support = new FoodStuckOrderServiceImpl(s.sql.getMapper(OrderBatchMapper.class),
+                    s.sql.getMapper(SettlementMapper.class), s.sql.getMapper(ReturnMapper.class), s.orders,
+                    s.checkout, s.returns, exceptions, CLOCK);
+            order(s, "OLD");
+            order(s, "NEW");
+            s.f.sql().update("UPDATE fnb_order_batch SET created_at='2026-10-23 11:55:00' WHERE batch_no='NEW'");
+            s.f.sql().update("INSERT INTO fnb_return(entity_no,store_no,return_no,status,request_snapshot,created_at)"
+                    + " VALUES('E','A','R1','UNKNOWN','original','2026-10-23 10:00:00')");
+            assertThat(support.pending("E", "A")).extracting(StuckVO::sourceNo).containsExactly("OLD", "R1");
+            assertThat(support.pending("E", "OTHER")).isEmpty();
+
+            when(s.orders.recoverOriginal("E", "A", "OLD")).thenReturn(bound("OLD"));
+            assertThat(support.retry("E", "A", "OP", "ORDER_BATCH", "OLD").status()).isEqualTo("BOUND");
+            for (var row : List.of(List.of("ORDER_BATCH", "OLD"), List.of("CHECKOUT", "S1"), List.of("RETURN", "R1")))
+                assertThatThrownBy(() -> support.close("E", "A", "OP", row.get(0), row.get(1), "查过了"))
+                        .isInstanceOfSatisfying(BizException.class,
+                                refused -> assertThat(refused.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+            when(s.orders.settleRejected("E", "A", "OLD")).thenReturn(true);
+            assertThat(support.close("E", "A", "OP", "ORDER_BATCH", "OLD", "零售没有").status()).isEqualTo("FAILED");
         });
     }
 

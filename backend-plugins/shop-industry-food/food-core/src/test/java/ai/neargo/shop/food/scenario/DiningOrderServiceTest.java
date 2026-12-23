@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -1927,6 +1928,77 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
         });
+    }
+
+    /** 零售明确拒绝：批次只失败一次，限量放回、车能继续改；同键再来不会再送零售。 */
+    @Test
+    void retailRefusalFailsTheOrderOnce() {
+        run(false, true, c -> {
+            refuse(c, ErrorCode.CONFLICT);
+            doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core).queryForStore(any(), anyString());
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "REFUSED"))
+                    .isInstanceOfSatisfying(BizException.class,
+                            refused -> assertThat(refused.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+            assertFailedAndReleased(c);
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "REFUSED").status())
+                    .isEqualTo("FAILED");
+            verify(c.core, times(1)).queryForStore(any(), anyString());
+        });
+    }
+
+    /** 依赖不可用不等于拒绝；零售那边留了意向的也不算，都等补查。 */
+    @Test
+    void unavailableOrHalfDoneRetailNeverFailsTheOrder() {
+        run(false, true, c -> {
+            refuse(c, ErrorCode.PRICING_OWNER_UNSUPPORTED);
+            doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core).queryForStore(any(), anyString());
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "DOWN"))
+                    .isInstanceOf(BizException.class);
+            assertThat(status(c)).isEqualTo("UNKNOWN");
+        });
+        run(false, true, c -> {
+            refuse(c, ErrorCode.CONFLICT);
+            doReturn(null).when(c.core).queryForStore(any(), anyString());
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "HALF"))
+                    .isInstanceOf(BizException.class);
+            assertThat(status(c)).isEqualTo("UNKNOWN");
+        });
+    }
+
+    /** 回应丢了：请求可能还在途，五分钟内不下结论；之后零售仍说没有，才算失败。 */
+    @Test
+    void lostReplyIsFailedOnlyAfterRetailProvesItAbsent() {
+        run(false, true, c -> {
+            c.timeout.set(true);
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "LOST-2"))
+                    .isInstanceOf(IllegalStateException.class);
+            var db = c.fixture.sql();
+            var number = db.queryForObject("SELECT batch_no FROM fnb_order_batch", String.class);
+            db.update("UPDATE fnb_order_batch SET created_at='2026-10-23 11:00:00'");
+            doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core).queryForStore(any(), anyString());
+            assertThat(c.service.settleRejected("E", "A", number)).isFalse();
+            assertThat(status(c)).isEqualTo("UNKNOWN");
+            db.update("UPDATE fnb_order_batch SET next_recovery_at='2026-10-23 12:02:00'");
+            assertThat(c.service.settleRejected("E", "A", number)).isTrue();
+            assertFailedAndReleased(c);
+        });
+    }
+
+    private static void refuse(Context c, ErrorCode code) {
+        doThrow(BizException.of(code)).when(c.core).placeForStore(any(), anyString());
+        doThrow(BizException.of(code)).when(c.core).placeForService(any(), anyString(), anyString(), anyBoolean());
+    }
+
+    private static String status(Context c) {
+        return c.fixture.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class);
+    }
+
+    private static void assertFailedAndReleased(Context c) {
+        var db = c.fixture.sql();
+        assertThat(status(c)).isEqualTo("FAILED");
+        assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
+                .isEqualByComparingTo("0");
+        assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
     }
 
     @Test

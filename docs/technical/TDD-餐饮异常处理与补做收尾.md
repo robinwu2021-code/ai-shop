@@ -1,0 +1,231 @@
+# TDD · 餐饮异常处理与补做收尾
+
+> 任务：餐饮任务清单 A5.1（T37 餐饮侧）、A5.2（T22）。档位 1：新增接口、事件和一张行业库表（V42，表稿送审中），不动交易库、不加权限码。
+> 日期 2026-12-23，代码基线 `88584e7503`。
+
+## 0 断点核实
+
+| 断点 | 结论 | 代码 |
+|---|---|---|
+| 受理超过 1 小时没有出品单的批次没人知道 | 成立 | `dispatchMissingTickets` 只看受理后 5 分钟到 1 小时 |
+| 一批补建失败，同一轮后面的都不做 | 成立（新发现） | 同上，整段共用一个 `try` |
+| 缺货停做后退不出对应的钱，只写日志 | 成立 | `BusinessReturnServiceImpl.shortage` |
+| 零售明确拒绝的单反复重试 | 成立，限零售连意向都没建的情况：查询回 `NOT_FOUND`，每 2 分钟失败一次，没有尽头。建过意向的约 2 分钟后由零售释放，本来就会作废 | `DiningOrderServiceImpl` 两处下单、`recoverOriginal` |
+| 设备登记重试拿到空凭证 | 成立 | `DiningIdentityServiceImpl.registerDevice` |
+| 平台不能重试、结束异常单 | 成立，只有查询接口 | `OpsFoodSupportController` |
+| 零售恢复任务不处理店员单 | 成立，见 §4，本次不改 | `IndustryTransactionRecoveryServiceImpl.identity` |
+
+## 1 需求
+
+- 店员能查到三种异常：没进厨房、缺货没退钱、在订单中心直接退了款。处理后从待处理里消失；不会重复送厨，也不会重复退款。
+- 零售明确拒绝的单直接标失败，只失败一次；限量和购物车放回。
+- 设备登记用同一个请求键重试，能拿到可用凭证。
+- 平台能查卡住的单，能人工重试，能结束可以安全结束的单。
+
+验收：
+
+- AC1 受理超过 1 小时没有出品单的批次记一条异常、发一次事件；一批失败不挡后面的。
+- AC2 补送厨房只建一张出品单，之后异常消失；重复点不再送。
+- AC3 转退菜：剩余数量建一张待批准的退菜；之后迟到的受理事件不再送厨。已有出品单时拒绝。
+- AC4 没进厨房的不能直接结束：要么补送、要么退菜、要么店员确认已用别的方式送厨。确认之后，迟到的受理事件不再送厨。
+- AC5 缺货退不出钱时记一条异常；重试成功或已有退菜补上后消失；结束后同一事件重投不再生成退菜。
+- AC6 被拒的单标 `FAILED`，限量放回、车解锁；同键重试回同一张失败单，不再送零售。
+- AC7 结果不明（超时、依赖不可用）的不标失败；恢复任务查到零售确实没有才标。还在途的不动。
+- AC8 设备登记重试拿到新凭证；已经用凭证建过会话的不重发；已注销或换代的回 `CONFLICT`。
+- AC10 订单中心直接退款记一条异常，不自动停厨房；餐饮退菜自己发起的退款不记；同一笔只记一次。
+- AC9 平台只能操作数据范围内的门店；结帐、退款结果不明的单不能人工结束。
+
+## 2 设计
+
+### 2.1 异常记在哪
+
+行业库新表 `fnb_order_exception`，私有迁移 V42，建表语句就是那个文件。同一主体、门店、种类、来源只有一行，处理后留作历史。
+不放 `fnb_operation_receipt`：那是防重表，按保留期清理会把没处理的一起删掉，也没有状态列可查。
+
+| 种类 | 来源编号 | 处理 |
+|---|---|---|
+| `KITCHEN_OVERDUE` 没进厨房 | 批次号 | `SEND_KITCHEN`、`COOKED`、`RETURN` |
+| `SHORTAGE_UNREFUNDED` 缺货没退钱 | 厨房停做事件号 | `RETRY`、`CLOSE` |
+| `REFUNDED_ELSEWHERE` 在别处退了款 | 退款单号 | `CLOSE` |
+
+系统发现已经解决时记 `AUTO`。有批次的，记录和处理都先锁批次，和厨房受理排同一条队。
+
+### 2.2 没进厨房
+
+恢复任务每轮查一次：受理在 7 天前到 1 小时前之间、不是定时出品、没有出品单、没记过异常的批次，记异常并发事件。
+7 天前的不追，避免上线时把历史单全翻出来。定时出品的单由取餐时段那边负责，不在这里。
+
+- `SEND_KITCHEN`：调厨房的受理，按批次防重。
+- `COOKED`：店员确认已用别的方式送厨，例如口头通知。
+- `RETURN`：在批次锁里确认没有出品单，把每行剩余数量建成一张退菜，厨房状态直接是「已处理」，等人批准才退钱。
+  这种退菜不能撤回或驳回，所以不会变成没退钱又没做。只有先付、后付的单有这一项，外卖平台的没有。
+  同一批还有没处理的退菜，或退过加料、套餐里的一项时，回 `CONFLICT`，先把那张处理完。
+
+`RETURN`、`COOKED` 之后厨房的受理不再建出品单。读列表时，已有出品单或批次不再是已受理的，自动记为 `AUTO`。
+
+### 2.3 缺货没退钱
+
+原来只写日志的地方改成记异常。
+
+- `RETRY`：按原事件再算一次。仍退不出就回原来的错误码，异常留着。
+- `CLOSE`：必填原因。用于已在别处退款。结束后同一事件重投什么都不做。
+
+店员自己建的退菜已经补上停做数量时，读列表自动记为 `AUTO`。
+
+### 2.3b 在别处退了款
+
+收零售的 `STORE_ORDER_REFUNDED`，只认 `caller=FOOD`，必达、失败重投。
+
+- 退款单号在餐饮退菜记录里的，是自己发起的，跳过。
+- 有退款发出去还没记下单号时分不清，回 `CONFLICT` 等重投。
+- 批次已作废的跳过：没成的单把钱退回去是正常收场。
+- 其余记异常。先付的带批次；后付的是整张结账单，只带预点单号。
+- 不自动停厨房：事件里只有金额，菜也可能已经上了。`CLOSE` 必填原因，要停做先到厨房停。
+
+### 2.4 被拒的单
+
+送零售之前把批次从 `PREPARED` 改成 `PLACING`，并把 `next_recovery_at` 设为 5 分钟后，表示请求在途；
+同键的第二次请求把它改成 `UNKNOWN`。这样能分清是不是唯一的一次请求。
+
+- 零售回业务错误，且用原键查询也是 `NOT_FOUND`，且仍是唯一的一次请求：标 `FAILED`，放限量，解锁车，原错误照样抛出。
+- 依赖不可用、超时、其他异常：仍记 `UNKNOWN`。
+- 恢复任务遇到 `NOT_FOUND`：再查一次零售；没有在途请求、批次已建满 3 分钟、租约没变，才标 `FAILED`。
+
+代价：请求超时的单，自动补查从约 2 分钟推迟到 5–7 分钟。顾客查单或同键重试仍会立刻补上。
+
+### 2.5 设备凭证
+
+重放时库里只有摘要，还不出原文。改为：设备仍有效、代数与第一次登记相同、这一代还没建过会话，就换一个新凭证返回，
+代数和版本不变。建过会话说明凭证已送达，仍回空凭证；要换就用新请求键重新登记。
+
+### 2.6 接口
+
+全部 `POST` 加固定路径，编号放请求体，门店取自登录上下文（平台接口除外）。
+
+**商家端（给 Pocket）**
+
+`/biz/x/food/order-exception/list`，权限 `biz:order:view`
+
+| 请求字段 | 说明 |
+|---|---|
+| `status` | `OPEN`（默认）或 `HANDLED` |
+| `batchNo` | 可空 |
+| `page`、`size` | 默认 1、20，最多 100 |
+
+返回分页，每条：
+
+| 字段 | 说明 |
+|---|---|
+| `exceptionNo`、`version` | 处理时原样带回 |
+| `kind` | `KITCHEN_OVERDUE`、`SHORTAGE_UNREFUNDED`、`REFUNDED_ELSEWHERE` |
+| `status` | `OPEN`、`HANDLED` |
+| `batchNo`、`checkNo`、`tableNo` | 没有的为空；后付整单被退款时 `batchNo` 为空 |
+| `occurredAt` | 没进厨房的是受理时间，其余是记录时间 |
+| `items[]` | `foodLineNo`、`skuNo`、`title`、`qty` |
+| `refusal` | 缺货退不了钱的错误码名，其余为空 |
+| `refundNo`、`refundMinor`、`currency` | 在别处退的那笔款，其余为空 |
+| `actions[]` | 现在能做的处理；处理过的为空 |
+| `resolution`、`handledBy`、`handledAt`、`reason`、`returnNo` | 处理结果 |
+
+`/biz/x/food/order-exception/resolve`，权限 `biz:aftersale` 或 `biz:verify`（与建退菜相同）
+
+请求：`exceptionNo`、`version`、`action`、`reason`（`CLOSE` 必填，其余可空，最多 255 字）。返回同一条。
+同一处理重复提交回原结果；别人已用别的方式处理，回 `CONFLICT`。不需要 `Idempotency-Key`。
+
+**平台端**
+
+| 路径 | 权限 | 请求 |
+|---|---|---|
+| `/ops/x/food/support/list` | `merchant:merchant:read` | `entityNo`、`storeNo` |
+| `/ops/x/food/support/retry` | `order:order:modify` | 加 `kind`、`sourceNo` |
+| `/ops/x/food/support/close` | `order:order:modify` | 再加 `reason`（必填） |
+
+`kind`：`ORDER_BATCH`、`CHECKOUT`、`RETURN`、`ORDER_EXCEPTION`。返回 `kind`、`sourceNo`、`status`、`createdAt`、`actions[]`。
+`pending` 列建了超过 10 分钟还没定的，每种最多 100 条；`CHECKOUT` 里会有正常等顾客付款的，看 `status` 分辨。
+
+- 重试：调各模块原来的恢复，用原请求键，不会另建单、另收款。`ORDER_EXCEPTION` 重试等于补送厨房或再退一次，在别处退款的没有重试。
+- 结束：`ORDER_BATCH` 只在零售确认没有这张单时标失败；`CHECKOUT`、`RETURN` 涉及钱，回 `CONFLICT`；`ORDER_EXCEPTION` 等于 `CLOSE`，没进厨房的除外：菜做没做只有店员知道。
+- 重试和结束都写平台审计。
+
+两组接口只在嵌入部署有实现；独立部署回依赖不可用。
+
+### 2.7 事件
+
+`FOOD_ORDER_EXCEPTION`：`entityNo`、`storeNo`、`exceptionNo`、`kind`、`batchNo`、`checkNo`、`tableNo`、`action`（`OPENED`、`HANDLED`）。
+与异常同一事务发。「餐飲全功能」会话已转给「打印与推送」加进 `NoticeContracts.EVENT_TYPES`；加之前没有消费者，发件箱会把它记成 `FAILED / NO_CONSUMER`，两边要一起上。
+独立部署登记为只归档。
+
+### 2.8 改动文件
+
+| 位置 | 内容 |
+|---|---|
+| food-api | `OrderExceptionContracts`、`OrderExceptionService`、`FoodStuckOrderService`、`FoodStuckContracts`、`FoodOrderExceptionChanged`；`DiningOrderService`、`BusinessReturnService` 加默认方法；`FoodOutboxRouting` 加一行 |
+| food-core | 新 `OrderExceptionRecords`、`OrderExceptionServiceImpl`、`FoodStuckOrderServiceImpl`；`FnbOrderException`、`DirectRefundEventConsumer`、V42；启动校验版本改 42；改恢复、下单、退菜、设备登记；`KitchenTaskServiceImpl` 加一处判断；`OrderBatchMapper` 加一条查询；装配 |
+| food-web | `BizOrderExceptionController`、`OpsFoodStuckOrderController`；装配 |
+
+## 3 要上线才会生效的开关
+
+发现异常靠恢复任务，要开 `shop.job.enabled`。
+
+## 4 要零售做的（只写形状，不改代码）
+
+**订单中心直接退餐饮单**：退款前先问行业侧。端口 `IndustryRefundGuardPort` 的形状与餐饮的回答规则见共享笔记
+`餐饮-T37-订单中心直接退款接口形状.md`：
+
+```java
+public interface IndustryRefundGuardPort {
+    String caller();
+    Decision check(String entityNo, String storeNo, String storeOrderNo);
+    record Decision(boolean allowed, String messageKey) { }
+}
+```
+
+餐饮这一半（收 `STORE_ORDER_REFUNDED` 记异常）已做，见 §2.3b。这个端口是退款之前拦，两者不冲突。
+
+**零售恢复任务处理店员单**：`IndustryTransactionRecoveryServiceImpl`
+
+1. `identity()` 现在要求 `buyerNo == actorNo`，店员单和散客单必然失败。改为按绑定行原样组装，带上 `partyNo`，不再要求两者相同。
+2. 操作人不是顾客本人的，用 `queryForStore` 代替 `query`。
+3. `checkout.queryPayment` 目前按顾客身份核对，要有按门店身份查的入口。
+
+餐饮自己的恢复任务已用 `queryForStore` 补查店员单的下单结果，所以缺口主要在付款那一段。
+
+## 5 测试
+
+| AC | 测试 |
+|---|---|
+| AC1 | `PaidReturnRefundTest.overdueBatchIsRecordedOnceAndSentToTheKitchenOnce`、`DiningTransactionRecoveryServiceTest.oneFailedDispatchDoesNotBlockTheOthers` |
+| AC2 | 同上第一个；`PaidReturnRefundTest.overdueBatchThatReachesTheKitchenByItselfNeedsNobody` |
+| AC3 | `PaidReturnRefundTest.batchThatNeverReachedTheKitchenIsReturnedWhole`、`interruptedReturnIsPickedUpNotRepeated`、`undecidedReturnBlocksTurningTheRestIntoAReturn` |
+| AC4 | `PaidReturnRefundTest.batchCookedAnotherWayIsNeverSentAgainByALateEvent` |
+| AC5 | `PaidReturnRefundTest.shortageThatCannotBeRefundedWaitsForAPerson`、`closedShortageIsNotRefundedByAReplay`、`shortageAlreadyCoveredByAReturnNeedsNobody` |
+| AC6 | `DiningOrderServiceTest.retailRefusalFailsTheOrderOnce` |
+| AC7 | `DiningOrderServiceTest.unavailableOrHalfDoneRetailNeverFailsTheOrder`、`lostReplyIsFailedOnlyAfterRetailProvesItAbsent`、`DiningTransactionRecoveryServiceTest.orderRetailNeverHadIsFinishedNotRetried` |
+| AC8 | `DiningIdentityServiceTest.retriedRegistrationReturnsAUsableCredential` |
+| AC9 | `OpsFoodSupportScopeTest.stuckOrdersStayInsideTheOperatorScopeAndLeaveAnAuditTrail`、`DiningTransactionRecoveryServiceTest.platformRetriesStuckOrdersButNeverEndsUndecidedMoney` |
+| AC10 | `PaidReturnRefundTest.refundMadeInTheOrderCentreWaitsForAPersonAndNeverStopsTheKitchen`、`refundStartedByAReturnIsNotAnException`、`DirectRefundEventConsumerTest` |
+
+## 6 实现记录
+
+2026-12-23 完成，未部署。下单被拒与设备凭证在 `f1bbf8cf30`，其余在紧接着的提交。
+
+与最初设计不同：
+
+- 异常从防重表改到单独一张表；没进厨房的去掉 `CLOSE`，换成 `COOKED`。来自「餐飲全功能」会话的意见。
+- 加了 §2.3b，同一会话要求。
+
+测试：
+
+| 范围 | 结果 |
+|---|---|
+| H2：餐饮核心、网页、独立服务的相关类 | 全部通过；`FoodWebIsolationTest` 3 个、`FoodDeploymentContractTest` 7 个除外，见下 |
+| MySQL 9.7 本机：`PaidReturnRefundTest` | 28 个通过 |
+| MySQL 9.7 本机：`FoodPrimaryDatabaseTest`（V42 迁移与启动校验） | 24 个里 23 个通过 |
+
+没通过的都不是这次改动引起的：
+
+- `FoodWebIsolationTest`：多出 `/mp/x/food/service/call` 这条路由。
+- `FoodDeploymentContractTest`：启动要求显式绑定 `member-marketing` 数据源。
+- `FoodPrimaryDatabaseTest.nativeKitchenUsesOriginalFrozenRoutes…`：换库后批次在行业库，夹具没有建 `fnb_order_batch`。
+
+没有验证：整个应用启动后的流程；三个库分开时的流程；表稿的审查还没有结果。

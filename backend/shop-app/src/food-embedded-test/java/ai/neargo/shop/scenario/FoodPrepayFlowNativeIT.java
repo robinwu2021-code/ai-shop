@@ -198,6 +198,52 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
                 String.class, "CUSTOMER_CALL:" + event)).endsWith("桌呼叫服务员");
     }
 
+    /** 自己退菜的退款不算异常；在订单中心直接退的记异常、提醒店员，结束后提醒撤下 */
+    @Test
+    void refundMadeInTheOrderCenterIsShownToTheStaff() throws Exception {
+        var table = host.table(staff);
+        var placed = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
+                "tableNo", table.path("tableNo").asString()));
+        String batch = placed.path("batchNo").asString();
+        String storeOrder = placed.path("subOrderNo").asString();
+        long amount = placed.path("amountMinor").asLong();
+        collect(storeOrder, amount);
+        acceptPaid(batch, storeOrder);
+        cookFirstLine(batch);
+        refundOneDish(batch, storeOrder, amount);
+        host.deliver(event(storeOrder, "STORE_ORDER_REFUNDED"), "food-direct-refund");
+        assertThat(exceptions(batch, "OPEN")).as("退菜发起的退款不记").isEmpty();
+
+        String direct = host.post("/biz/store-orders/refunds", Map.of("storeOrderNo", storeOrder, "amountMinor", 100,
+                "reason", "native direct", "requestKey", host.key()), staff, host.key()).path("refundNo").asString();
+        host.deliver(sql.queryForObject("SELECT event_no FROM sys_outbox WHERE aggregate_id=? AND"
+                + " event_type='STORE_ORDER_REFUNDED' ORDER BY id DESC LIMIT 1", String.class, storeOrder),
+                "food-direct-refund");
+        var open = exceptions(batch, "OPEN");
+        assertThat(open).hasSize(1);
+        var row = open.getFirst();
+        assertThat(row.path("kind").asString()).isEqualTo("REFUNDED_ELSEWHERE");
+        assertThat(row.path("refundNo").asString()).isEqualTo(direct);
+        assertThat(row.path("refundMinor").asLong()).isEqualTo(100);
+        String number = row.path("exceptionNo").asString();
+        host.deliver(event(number, "FOOD_ORDER_EXCEPTION"), "food-notice-v1");
+        String notice = " FROM " + ind("fnb_notice_delivery") + " WHERE source_event_no=?";
+        String source = "FOOD_ORDER_EXCEPTION:" + number;
+        assertThat(sql.queryForObject("SELECT text" + notice, String.class, source)).contains("已在订单中心退款");
+
+        host.post("/biz/x/food/order-exception/resolve", Map.of("exceptionNo", number, "version",
+                row.path("version").asLong(), "action", "CLOSE", "reason", "native close"), staff, host.key());
+        host.deliver(sql.queryForObject("SELECT event_no FROM sys_outbox WHERE aggregate_id=? AND"
+                + " event_type='FOOD_ORDER_EXCEPTION' ORDER BY id DESC LIMIT 1", String.class, number), "food-notice-v1");
+        assertThat(sql.queryForObject("SELECT status" + notice, String.class, source)).isEqualTo("EXPIRED");
+        assertThat(exceptions(batch, "HANDLED")).hasSize(1);
+    }
+
+    private List<JsonNode> exceptions(String batch, String status) throws Exception {
+        return host.post("/biz/x/food/order-exception/list", Map.of("batchNo", batch, "status", status), staff,
+                host.key()).path("records").valueStream().toList();
+    }
+
     private String turnover(String tableNo) {
         return sql.queryForObject("SELECT turnover_state FROM " + ind("fnb_table") + " WHERE table_no=?",
                 String.class, tableNo);

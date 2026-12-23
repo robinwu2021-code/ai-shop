@@ -12,6 +12,7 @@ import ai.neargo.shop.food.api.biz.BizCatalogController;
 import ai.neargo.shop.food.api.biz.BizCheckActionController;
 import ai.neargo.shop.food.api.biz.BizCheckPrintController;
 import ai.neargo.shop.food.api.biz.BizFoodNoticeController;
+import ai.neargo.shop.food.api.biz.BizOrderExceptionController;
 import ai.neargo.shop.food.api.biz.BizCheckController;
 import ai.neargo.shop.food.api.biz.BizCheckSeatController;
 import ai.neargo.shop.food.api.biz.BizConfigRevisionController;
@@ -73,6 +74,7 @@ import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.FoodNoticeService;
+import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
@@ -762,6 +764,17 @@ public class FoodWebAutoConfiguration {
     BizFoodNoticeController bizFoodNoticeController(
             ObjectProvider<FoodNoticeService> notices, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
         return new BizFoodNoticeController(notices, stores, scope);
+    }
+
+    /** 点单异常：实现只在嵌入部署有，没有时端点回依赖不可用。 */
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean(StoreDirectoryPort.class)
+    @ConditionalOnMissingBean(BizOrderExceptionController.class)
+    BizOrderExceptionController bizOrderExceptionController(ObjectProvider<OrderExceptionService> exceptions,
+            StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
+        return new BizOrderExceptionController(exceptions, stores, scope);
     }
 
     @Bean
