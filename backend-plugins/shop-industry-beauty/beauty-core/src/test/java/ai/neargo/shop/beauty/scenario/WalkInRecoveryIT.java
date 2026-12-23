@@ -660,6 +660,15 @@ class WalkInRecoveryIT extends ReceptionFixture {
             c.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", walkIn(start.plusHours(2)), "PLAIN");
             assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item ORDER BY id",
                     String.class)).containsExactly("P2", "P1", null);
+            // 按项标明的，断了恢复也写到那一项
+            var each = new ReceiveWalkInReq("S", walkIn().customerRef(), null, List.of(
+                    new AppointmentItemReq("SKU", 1, "P2"), new AppointmentItemReq("SKU", 1)), List.of(),
+                    start.plusHours(4));
+            String perItem = receivedOnly(c, "PER-ITEM", each);
+            assertThat(c.getBean(ServiceOperationRecoveryService.class).recoverOperation("E", "S", "A", perItem)
+                    .state()).isEqualTo("SUCCEEDED");
+            assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item ORDER BY id",
+                    String.class)).hasSize(5).endsWith("P2", (String) null);
         });
     }
     @Test void expiredSelectedPlanRequiresRescheduleWithoutRematching() {

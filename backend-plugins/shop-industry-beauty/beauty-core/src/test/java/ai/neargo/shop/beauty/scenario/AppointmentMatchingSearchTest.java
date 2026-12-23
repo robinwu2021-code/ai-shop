@@ -70,6 +70,47 @@ class AppointmentMatchingSearchTest {
         assertThat(result.snapshot().assignments()).extracting(a -> a.resourceNo()).containsExactly("R2", "R1");
     }
 
+    /** 一项要两位一起做：指定的人做他能做的那个位置，另一位照常排；别的位置只有他会时不占错。 */
+    @Test
+    void personOfOneItemTakesOnlyOnePlace() {
+        for (String person : List.of("P1", "P2")) {
+            var result = asymmetric().match(scope, false, List.of(new AppointmentItemReq("SKU", 1, person)),
+                    List.of(), null, at);
+            assertThat(result.snapshot().assignments()).extracting(a -> a.personnelNo()).containsExactly("P2", "P1");
+            assertThat(result.snapshot().requestedFor(result.snapshot().items().getFirst().appointmentItemNo()))
+                    .isEqualTo(person);
+        }
+    }
+
+    /** 每一项各指定一位；没指定的看整单的。指定的人做不了就没有时段，也不换人。 */
+    @Test
+    void everyItemMayNameItsOwnPerson() {
+        var matching = fixture(List.of(staff("R1", "P1"), staff("R2", "P2")),
+                List.of(rule("A", "STAFF", 1, 60)), List.of(240, 240));
+        var each = List.of(new AppointmentItemReq("SKU", 1, "P2"), new AppointmentItemReq("SKU", 1));
+        var result = matching.match(scope, false, each, List.of(), "P1", at);
+        assertThat(result.snapshot().assignments()).extracting(a -> a.personnelNo()).containsExactly("P2", "P1");
+        assertThat(result.snapshot().items()).extracting(i -> result.snapshot().requestedFor(i.appointmentItemNo()))
+                .containsExactly("P2", "P1");
+
+        var nobody = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
+                new PublicAvailabilityQuery("S", List.of(new AppointmentItemReq("SKU", 1, "P9")), at,
+                        at.plusMinutes(5)));
+        assertThat(nobody.candidates()).isEmpty();
+        assertThat(nobody.complete()).isTrue();
+    }
+
+    /** 店里说了由谁做就按说的排，顾客指定的人只记下来。 */
+    @Test
+    void arrangementWinsOverThePersonOfTheItem() {
+        var matching = fixture(List.of(staff("R1", "P1"), staff("R2", "P2")),
+                List.of(rule("A", "STAFF", 1, 60)), List.of(60, 60));
+        var result = matching.match(scope, false, List.of(new AppointmentItemReq("SKU", 1, "P2")),
+                List.of(new AppointmentAssignmentReq(0, "A", null, "P1")), null, at);
+        assertThat(result.snapshot().assignments()).extracting(a -> a.personnelNo()).containsExactly("P1");
+        assertThat(result.snapshot().requestedByItem()).containsValue("P2");
+    }
+
     @Test
     void impossibleFixedShortRoleIsConflictAndNotSilentlyReassigned() {
         assertError(asymmetric(), List.of(new AppointmentAssignmentReq(0, "A", "R1", "P1")), ErrorCode.CONFLICT);

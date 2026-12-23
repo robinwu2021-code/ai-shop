@@ -24,14 +24,17 @@ import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.beauty.booking.BeautyBooking.Scope;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -297,6 +300,7 @@ public final class AppointmentMatching {
         var bucketBudget = new BucketBudget();
         var occupied = occupied(pool, capacity, bucketBudget);
         List<Slot> slots = new ArrayList<>();
+        Map<String, String> requestedByItem = new LinkedHashMap<>();
         Set<Integer> consumed = new HashSet<>();
         Instant cursor = startAt.toInstant();
         Instant lastServiceEnd = cursor;
@@ -305,6 +309,7 @@ public final class AppointmentMatching {
             var product = inputs.get(itemIndex);
             var item = product.request();
             var rules = product.rules();
+            String itemPerson = item.requestedPersonnelNo();
             for (int repetition = 0; repetition < item.qty(); repetition++) {
                 String line = BizKey.next("BTAI");
                 Instant serviceStart = items.isEmpty() ? cursor
@@ -315,6 +320,9 @@ public final class AppointmentMatching {
                         serviceStart.atOffset(ZoneOffset.UTC), lastServiceEnd.atOffset(ZoneOffset.UTC),
                         product.goodsRevision(), product.skuRevision()));
                 price = Math.addExact(price, product.priceMinor());
+                if (itemPerson != null) { requestedByItem.put(line, itemPerson); }
+                List<Integer> staffSlots = new ArrayList<>();
+                boolean arranged = false;
                 for (var rule : rules) {
                     Instant a = serviceStart.plus(rule.offsetMin(), ChronoUnit.MINUTES)
                             .minus(product.duration().bufferBeforeMin(), ChronoUnit.MINUTES);
@@ -333,7 +341,9 @@ public final class AppointmentMatching {
                         if (slots.size() >= SEARCH_BUDGET) { throw new IncompleteSearch(); }
                         var explicit = n < wanted.size() ? specified.get(wanted.get(n)) : null;
                         if (explicit != null) { consumed.add(wanted.get(n)); }
-                        String person = explicit == null ? requestedPerson : explicit.personnelNo();
+                        // 这一项自己指定了人的，整单的指定不管它；钉在哪个位置等这一项的位置都列出来再定
+                        String person = explicit != null ? explicit.personnelNo()
+                                : itemPerson == null ? requestedPerson : null;
                         List<Choice> choices = new ArrayList<>();
                         for (var resource : pool) {
                             boolean isStaff = resource.type() == BeautyBooking.Type.STAFF;
@@ -366,10 +376,15 @@ public final class AppointmentMatching {
                                 choices.add(new Choice(resource, buckets));
                             }
                         }
+                        if (BeautyBooking.Type.STAFF.name().equals(rule.resourceType())) {
+                            staffSlots.add(slots.size());
+                            arranged |= explicit != null;
+                        }
                         slots.add(new Slot(line, rule.requirementNo(), rule.skillGoodsNo(), item.skuNo(), n,
                                 a, b, choices));
                     }
                 }
+                if (itemPerson != null && !arranged) { pin(slots, staffSlots, itemPerson); }
                 cursor = ceil(lastServiceEnd.plus(product.duration().bufferAfterMin(), ChronoUnit.MINUTES));
             }
         }
@@ -390,9 +405,26 @@ public final class AppointmentMatching {
         String plan = ResourcePlanContract.encode(demands, qualifications);
         return new Matched(scope, policyVersion, startAt.withOffsetSameInstant(ZoneOffset.UTC),
                 lastServiceEnd.atOffset(ZoneOffset.UTC), plan,
-                new Snapshot(items, assignments, price, cancelRule, requestedPerson),
+                new Snapshot(items, assignments, price, cancelRule, requestedPerson, requestedByItem),
                 pool.size() < 50);
     }
+    /**
+     * 这一项指定的人钉在他能做的一个位置上，其余位置照常排；他能做几个位置时取可选人数最少的那个，不占掉只有他会的位置。
+     * 一个都做不了时清空第一个位置的人选，由 {@link #allocate} 按没空或没查全报。
+     */
+    private static void pin(List<Slot> slots, List<Integer> staffSlots, String person) {
+        if (staffSlots.isEmpty()) { return; }
+        int at = staffSlots.stream().filter(i -> !by(slots.get(i), person).isEmpty())
+                .min(Comparator.comparingInt(i -> slots.get(i).choices().size())).orElse(staffSlots.getFirst());
+        var slot = slots.get(at);
+        slots.set(at, new Slot(slot.line(), slot.requirement(), slot.goods(), slot.sku(), slot.unit(), slot.from(),
+                slot.to(), by(slot, person)));
+    }
+
+    private static List<Choice> by(Slot slot, String person) {
+        return slot.choices().stream().filter(c -> person.equals(c.resource().personnelNo())).toList();
+    }
+
     /** No IO here: undo every allocation on backtrack and distinguish exhausted work from proven infeasibility. */
     private Choice[] allocate(List<Slot> slots, boolean truncated) {
         Choice[] selected = new Choice[slots.size()];
@@ -498,10 +530,22 @@ public final class AppointmentMatching {
     public static final class IncompleteSearch extends RuntimeException { }
     /**
      * 一版安排。{@code requestedPersonnelNo} 是顾客指定的技师——自己在顾客端选的，或店里代他标明的；没指定为空。店里只说
-     * 「由谁做」的是安排，在 assignments 里。
+     * 「由谁做」的是安排，在 assignments 里。{@code requestedByItem} 是按项指定的（预约项目号 → 技师），没有的项目看整单的。
      */
     public record Snapshot(List<AppointmentPlanItemVO> items, List<AppointmentAssignmentVO> assignments,
-            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo) { }
+            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, String> requestedByItem) {
+        public Snapshot {
+            // 保持先后，写进快照的内容才固定
+            requestedByItem = requestedByItem == null ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(requestedByItem));
+        }
+
+        /** 顾客给这一项指定的技师；没指定为空。 */
+        public String requestedFor(String appointmentItemNo) {
+            return requestedByItem.getOrDefault(appointmentItemNo, requestedPersonnelNo);
+        }
+    }
     public record Matched(Scope scope, String policyVersionNo, OffsetDateTime startAt, OffsetDateTime endAt,
             String plan, Snapshot snapshot, boolean complete) { }
 }
