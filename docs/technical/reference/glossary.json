@@ -40662,6 +40662,20 @@
         "module": "shop-base"
       },
       {
+        "host": "TwInvoiceTax",
+        "name": "ALGORITHM",
+        "value": "TW_INVOICE_HALF_UP_V1",
+        "zh": "按整张单算到元。",
+        "module": "shop-base"
+      },
+      {
+        "host": "TwInvoiceTax",
+        "name": "MARKET",
+        "value": "TW",
+        "zh": "门店主体登记的市场是它，就按台湾规定算",
+        "module": "shop-base"
+      },
+      {
         "host": "NumberPrefixRegistry",
         "name": "SEQ6",
         "value": "SEQ6",
@@ -48626,9 +48640,10 @@
         "name": "Algorithm",
         "values": [
           "SHARED_COUPON_V1",
+          "SHARED_COUPON_STEP_V1",
           "OWNER_FROZEN_V1"
         ],
-        "zh": "",
+        "zh": "SHARED_COUPON_STEP_V1：减额向下取到步长，摊到行也按步长。",
         "module": "shop-base"
       },
       {
@@ -50187,6 +50202,16 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "ManualPriceLimit",
+        "values": [
+          "DIRECT",
+          "NEEDS_APPROVAL",
+          "REJECTED"
+        ],
+        "zh": "一笔整单改价过不过门店配置的限额（ord_manual_price_policy）。",
+        "module": "shop-core"
       },
       {
         "name": "Market",
@@ -57124,6 +57149,14 @@
       "type": "long",
       "value": "9_007_199_254_740_991L",
       "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "TwInvoiceTax",
+      "name": "RATE_BP",
+      "type": "int",
+      "value": "500",
+      "zh": "一般税额的税率 5%",
       "module": "shop-base"
     },
     {
