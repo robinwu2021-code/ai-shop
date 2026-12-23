@@ -59,6 +59,7 @@ import ai.neargo.shop.food.service.support.OrderChangeEvents;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords.Detail;
 import ai.neargo.shop.food.service.support.PaidBatchRefunds;
+import ai.neargo.shop.food.service.support.PaidBatchRefunds.ReturnFrom;
 import ai.neargo.shop.food.service.support.ReturnKitchenClaims;
 import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords;
@@ -285,8 +286,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         if (!normalized.batchVersion().equals(initial.getVersion())) throw conflict();
         var dishes = normalized.lines().stream().map(Line::foodLineNo).distinct().toList();
         var first = settled.get();
-        boolean ownTable = requestKey.startsWith(CUSTOMER_KEY);
-        var picked = picked(initial, first, ownTable);
+        var from = requestKey.startsWith(CUSTOMER_KEY) ? ReturnFrom.CUSTOMER
+                : requestKey.startsWith(STAFF_KEY) ? ReturnFrom.STAFF : ReturnFrom.SYSTEM;
+        var picked = picked(initial, first, from);
         var paid = paidRefunds == null ? null : paidRefunds.find(initial, dishes, picked);
         if (paid == null && !"POSTPAY".equals(initial.getPayMode())) throw unsupported();
         // 已经收了钱：退菜不再改应收，批准时按订单行退钱
@@ -339,7 +341,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                 var wanted = settled.get();
                                 if (wanted == null) return null;
                                 // 分过份的菜：锁外选好的那几份变了（又退了、又赠了、换桌了）就重来
-                                if (!picked.equals(picked(batch, wanted, ownTable))) throw conflict();
+                                if (!picked.equals(picked(batch, wanted, from))) throw conflict();
                                 var source = sourceItems(entity, batch, wanted, proof);
                                 for (var item : source) capacity(entity, store, batchNo, item);
                                 // 锁外试算之后别人又退了这道菜：行上剩的件数变了，重来
@@ -442,9 +444,10 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         return paidRefunds.priced(batch, actor, paidRefunds.target(batch, paid, source, picked));
     }
 
-    /** 要退的菜里分过份的，各退哪几份；顾客只能退自己这桌的 */
-    private List<PaidBatchRefunds.Chosen> picked(FnbOrderBatch batch, CreateReq wanted, boolean ownTable) {
-        return paidRefunds == null || wanted == null ? List.of() : paidRefunds.pick(batch, wanted.lines(), ownTable);
+    /** 要退的菜里分过份的，各退哪几份 */
+    private List<PaidBatchRefunds.Chosen> picked(FnbOrderBatch batch, CreateReq wanted, ReturnFrom from) {
+        return paidRefunds == null || wanted == null ? List.of()
+                : paidRefunds.pick(batch, wanted.lines(), from, wanted.checkNo());
     }
 
     @Override
@@ -1408,6 +1411,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         if (request == null) throw bad();
         version(request.batchVersion());
         reason(request.reason());
+        if (request.checkNo() != null) id(request.checkNo());
         if (request.lines() == null || request.lines().isEmpty() || request.lines().size() > 256)
             throw bad();
         var seen = new HashSet<String>();
@@ -1429,7 +1433,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         return new CreateReq(
                 request.batchVersion(),
                 lines.stream().sorted(Comparator.comparing(Line::foodLineNo)).toList(),
-                request.reason());
+                request.reason(),
+                request.checkNo());
     }
 
     /**

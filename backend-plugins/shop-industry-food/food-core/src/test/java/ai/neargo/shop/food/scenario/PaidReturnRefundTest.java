@@ -1678,7 +1678,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 指明退收过钱的那份：只退那份的钱；没指明先退没结帐的，不退钱 */
+    /** 指明退收过钱的那份：只退那份的钱；从没结帐的那桌发起，只退那桌的，不退钱 */
     @Test
     void aPortionIsRefundedOnTheTableThatPaidForIt() {
         onTwoTables(c -> {
@@ -1688,10 +1688,33 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.ledger().executed).hasSize(1);
         });
         onTwoTables(c -> {
-            c.request("k1", "1");
+            c.returns().create("E", "S", "CLERK", "B", dish("1", "C2"), "k1");
             assertThat(c.db().queryForObject("SELECT request_snapshot FROM fnb_return", String.class))
                     .contains("\"portionNo\":\"P2\"").doesNotContain("\"portionNo\":\"P1\"");
             assertThat(c.ledger().executed).isEmpty();
+        });
+    }
+
+    private static CreateReq dish(String qty, String checkNo) {
+        return new CreateReq(0L, List.of(new Line("L", new BigDecimal(qty), null)), "太咸", checkNo);
+    }
+
+    /** 两桌都有份：只退发起的那桌；没说是哪桌的拒绝，不替他挑；另一桌退完了就只剩一桌，不用说 */
+    @Test
+    void aStaffReturnTakesThePortionOfTheTableItStartedFrom() {
+        onTwoTables(c -> {
+            assertThat(code(() -> c.request("k1", "1"))).isEqualTo(ErrorCode.FOOD_LINE_SPLIT);
+            assertThat(code(() -> c.returns().create("E", "S", "CLERK", "B", dish("2", "C1"), "k2")))
+                    .as("这桌只有一份").isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            assertThat(code(() -> c.returns().create("E", "S", "CLERK", "B", dish("1", "C9"), "k3")))
+                    .as("这桌没有这道菜").isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            assertThat(c.db().queryForObject("SELECT COUNT(*) FROM fnb_return", Integer.class)).isZero();
+
+            var paid = c.returns().create("E", "S", "CLERK", "B", dish("1", "C1"), "k4");
+            assertThat(c.approve(paid, "a1").refund().amountMinor()).isEqualTo(1000);
+            c.request("k5", "1");
+            assertThat(c.db().queryForObject("SELECT request_snapshot FROM fnb_return ORDER BY id DESC LIMIT 1",
+                    String.class)).contains("\"portionNo\":\"P2\"");
         });
     }
 
