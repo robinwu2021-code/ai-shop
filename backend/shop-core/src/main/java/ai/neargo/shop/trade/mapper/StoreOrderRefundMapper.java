@@ -50,8 +50,8 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
     /** 以前付出的钱刚好够这次要退的份数，不用再付：留一行金额 0 的记录，退哪几行照样挂在它上面 */
     @Insert("""
             INSERT INTO ord_refund_obligation(tenant_no,execution_no,store_order_no,kind,source_no,currency,amount_minor,
-                state,input_hash,created_by,finished_at)
-            VALUES('MAIN',#{executionNo},#{storeOrderNo},#{kind},#{sourceNo},#{currency},0,'"""
+                payload_json,state,input_hash,created_by,finished_at)
+            VALUES('MAIN',#{executionNo},#{storeOrderNo},#{kind},#{sourceNo},#{currency},0,'','"""
             + RefundObligationMapper.SKIPPED + """
             ',#{inputHash},#{operator},#{now})
             """)

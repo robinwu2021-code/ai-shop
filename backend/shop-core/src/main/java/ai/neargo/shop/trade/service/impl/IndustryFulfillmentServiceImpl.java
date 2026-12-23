@@ -346,7 +346,8 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 || !(service ? Set.of(2) : Set.of(2, 3))
                         .contains(f.sub().getInventoryLifecycleVersion())) throw conflict();
         if (!Set.of(OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING).contains(f.sub().getStatus())
-                && !(completed && OrdSubOrder.COMPLETED.equals(f.sub().getStatus())))
+                && !(completed && OrdSubOrder.COMPLETED.equals(f.sub().getStatus()))
+                && !servedAfterReturn(f, c))
             throw conflict();
         if (f.sub().getInventoryLifecycleVersion() == 2) {
             if (!Set.of("BOUND", "ACCEPTED").contains(f.source().getStatus())
@@ -400,17 +401,16 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                     || !item.getSourceComponentRef().equals(target.sourceComponentRef())
                     || !Objects.equals(item.getQuantityUnit(), target.unit())) throw conflict();
             var qty = InventoryDemandPlanFacts.quantity(target.cumulativeQty(), true);
-            if (qty.compareTo(effectiveQuantity(f, item)) > 0
+            // 先付的菜退的可能正是上过的那份，剩下的还要上：上限按买的份数，不按还欠的份数
+            var most = prepaidGoods(f) ? item.getSaleQuantity() : effectiveQuantity(f, item);
+            if (qty.compareTo(most) > 0
                     || qty.compareTo(fulfilled(f, item)) < 0) throw conflict();
         }
     }
 
     private BigDecimal effectiveQuantity(Facts f, OrdItem item) {
-        // 服务单没有改单减量，退掉的份数就是不用再做的；已经做完的份数不因退款倒退
-        if (Fulfillments.STORE_VERIFY.equals(f.sub().getFulfillment()))
-            return item.getSaleQuantity()
-                    .subtract(BigDecimal.valueOf(item.getRefundedQty() == null ? 0 : item.getRefundedQty()))
-                    .max(fulfilled(f, item));
+        // 先付的单没有改单减量，退掉的份数就是不用再做的；已经做完的份数不因退款倒退
+        if (prepaid(f)) return ServiceLineRefunds.owed(item).max(fulfilled(f, item));
         var reduced =
                 partials.physicalReduction(
                         f.source().getTenantNo(),
@@ -420,6 +420,21 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         var result = item.getSaleQuantity().subtract(reduced == null ? BigDecimal.ZERO : reduced);
         if (result.signum() < 0) throw conflict();
         return result;
+    }
+
+    private static boolean prepaid(Facts f) {
+        return "PREPAY".equals(f.source().getOrderMode());
+    }
+
+    private static boolean prepaidGoods(Facts f) {
+        return prepaid(f) && !Fulfillments.STORE_VERIFY.equals(f.sub().getFulfillment());
+    }
+
+    /** 退的是上过的那份时，单已经按「还欠的都上了」完成，同一行剩下的照样能记 */
+    private static boolean servedAfterReturn(Facts f, IndustryFulfillmentPort.Fulfill c) {
+        return prepaidGoods(f) && OrdSubOrder.COMPLETED.equals(f.sub().getStatus())
+                && f.items().stream().anyMatch(i -> i.getRefundedQty() != null && i.getRefundedQty() > 0
+                        && c.lines().stream().anyMatch(t -> i.getId().equals(t.orderItemId())));
     }
 
     private BigDecimal fulfilled(Facts f, OrdItem item) {
@@ -629,7 +644,10 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                         row.setUpdatedAt(LocalDateTime.now());
                         if (journal.updateById(row) != 1) throw conflict();
                     }
-                    if (complete && !"DELIVERY_HANDOVER".equals(c.kind())) {
+                    if (OrdSubOrder.COMPLETED.equals(f.sub().getStatus())) {
+                        advanceVersion(f.sub());
+                        row.setStatus("VERIFIED");
+                    } else if (complete && !"DELIVERY_HANDOVER".equals(c.kind())) {
                         if ("CHANNEL".equals(f.source().getOrderMode())) {
                             writer.channelFulfillment(f.sub(), row.getFulfillmentNo(), c.kind(),
                                     c.actorNo(), "行业原行交付完成", buyerConfirm(f.sub()));
@@ -676,6 +694,10 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
             partials.advance(f.source().getTenantNo(), f.source().getEntityNo(), f.sub().getStoreOrderNo(),
                     target.orderItemId(), target.sourceComponentRef(), target.cumulativeQty(), target.unit(),
                     f.source().getSourceHash(), c.actorNo());
+        if (OrdSubOrder.COMPLETED.equals(f.sub().getStatus())) {
+            advanceVersion(f.sub());
+            return "VERIFIED";
+        }
         if (!complete(f)) {
             advanceVersion(f.sub());
             return "PARTIAL";

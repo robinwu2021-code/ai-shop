@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -173,6 +174,67 @@ class FoodPaidOrderRefundTest {
     }
 
     @Test
+    @DisplayName("先上一道、剩下的退掉：没有要上的了，单到已完成，完成事件只发一次")
+    void returningTheRestCompletesAPartlyServedOrder() {
+        var o = paid("CNY", new long[] {600, 400}, new int[] {1, 1}, "CASH");
+        served(o, 0, 1);
+        refunds.refund(byLine(o, "K1", new Line(o.items().get(1), 1)));
+        assertThat(sub(o)).isEqualTo("COMPLETED");
+        refunds.refund(byLine(o, "K1", new Line(o.items().get(1), 1)));
+        // 上过的那道之后再退：钱照退，不再完成一次
+        refunds.refund(byLine(o, "K2", new Line(o.items().getFirst(), 1)));
+        assertThat(sub(o)).isEqualTo("REFUNDED");
+        assertThat(completions(o)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("还有没上的、一道都没上的、按金额退的、外送的：退款不替它们收尾")
+    void refundsDoNotCloseOrdersWithWorkLeft() {
+        var pending = paid("CNY", new long[] {600, 400, 300}, new int[] {1, 1, 1}, "CASH");
+        served(pending, 0, 1);
+        refunds.refund(byLine(pending, "K1", new Line(pending.items().get(1), 1)));
+        var untouched = paid("CNY", new long[] {600, 400}, new int[] {1, 1}, "CASH");
+        refunds.refund(byLine(untouched, "K1", new Line(untouched.items().get(1), 1)));
+        var byAmount = paid("CNY", new long[] {600, 400}, new int[] {1, 1}, "CASH");
+        served(byAmount, 0, 1);
+        refunds.refund(new Command(E, S, "OP1", byAmount.so(), null, 400L, "补偿", "A1"));
+        var delivery = paid("CNY", new long[] {600, 400}, new int[] {1, 1}, "CASH");
+        served(delivery, 0, 1);
+        jdbc.update("UPDATE ord_store_order SET fulfillment='MERCHANT_DELIVERY' WHERE store_order_no=?", delivery.so());
+        refunds.refund(byLine(delivery, "K1", new Line(delivery.items().get(1), 1)));
+        assertThat(List.of(pending, untouched, byAmount, delivery)).extracting(this::sub).containsOnly("WAIT_FULFILL");
+    }
+
+    @Test
+    @DisplayName("白送的菜退掉：没有钱退，但这份不用再上；同一请求键重发只记一次")
+    void returningAFreeDishCountsThePortion() {
+        var o = paid("CNY", new long[] {600, 0}, new int[] {1, 2}, "CASH");
+        served(o, 0, 1);
+        for (int i = 0; i < 2; i++) {
+            var view = refunds.refund(byLine(o, "K1", new Line(o.items().get(1), 1)));
+            assertThat(view.status()).isEqualTo("SUCCEEDED");
+            assertThat(view.amountMinor()).isZero();
+        }
+        assertThat(item(o, 1)).isEqualTo("1|0");
+        assertThat(sub(o)).isEqualTo("WAIT_FULFILL");
+        refunds.refund(byLine(o, "K2", new Line(o.items().get(1), 1)));
+        assertThat(sub(o)).isEqualTo("COMPLETED");
+        assertThat(refunded(o)).isZero();
+    }
+
+    @Test
+    @DisplayName("每道都退了，只剩不足一元退不掉的零头：算全退，单到已退款")
+    void onlyCentsLeftCountsAsFullyRefunded() {
+        var o = paid("TWD", new long[] {4980, 4980}, new int[] {1, 1}, "CASH");
+        assertThat(refunds.refund(byLine(o, "K1", new Line(o.items().get(0), 1))).amountMinor()).isEqualTo(4900);
+        assertThat(sub(o)).isEqualTo("WAIT_FULFILL");
+        assertThat(refunds.refund(byLine(o, "K2", new Line(o.items().get(1), 1))).amountMinor()).isEqualTo(5000);
+        assertThat(sub(o)).isEqualTo("REFUNDED");
+        verify(events).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.SubOrderRefunded r
+                && r.subOrderNo().equals(o.so()) && r.full()));
+    }
+
+    @Test
     @DisplayName("没做的放回库存：按累计停做的数量放，只放下单时占了的")
     void releasesOnlyWhatWasNotMade() {
         var o = paid("CNY", new long[] {600, 400}, new int[] {1, 3}, "CASH");
@@ -223,6 +285,19 @@ class FoodPaidOrderRefundTest {
     private long refunded(Order o) {
         return jdbc.queryForObject("SELECT COALESCE(refunded_minor,0) FROM ord_store_order WHERE store_order_no=?",
                 Long.class, o.so());
+    }
+
+    /** 这一行已经上了几份 */
+    private void served(Order o, int index, int quantity) {
+        jdbc.update("INSERT INTO ord_industry_fulfillment_progress (tenant_no, entity_no, sub_order_no, order_item_id,"
+                + " source_component_ref, fulfilled_qty, unit, plan_hash, created_by)"
+                + " VALUES ('MAIN', ?, ?, ?, ?, ?, 'EA', ?, 'OP1')", E, o.so(), o.items().get(index), ref(o, index), quantity,
+                "0".repeat(64));
+    }
+
+    private int completions(Order o) {
+        return (int) mockingDetails(events).getInvocations().stream().flatMap(i -> Arrays.stream(i.getArguments()))
+                .filter(a -> a instanceof OrderEvents.SubOrderCompleted c && c.subOrderNo().equals(o.so())).count();
     }
 
     private String sub(Order o) {

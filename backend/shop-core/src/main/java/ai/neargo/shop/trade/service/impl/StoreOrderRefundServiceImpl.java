@@ -299,8 +299,10 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         var sources = sources(sub);
         if (claimed) {
             var refund = lineRefund(sub, lines);
-            // 白送的菜没有钱可退：不占行、不写计划，再送一次还是 0
-            if (refund.amountMinor() == 0) return true;
+            if (refund.amountMinor() == 0) {
+                returnFree(scope, sub, sources, executionNo, input, refund);
+                return true;
+            }
             claim(sub, refund);
             amountMinor = refund.amountMinor();
         }
@@ -319,6 +321,17 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         if (byLines != null) serviceLines.supersede(sub);
         if (byLines != null) plans.saveLines(executionNo, byLines.json());
         return true;
+    }
+
+    /** 白送的菜没有钱可退，但这几份不用再上：照样占住份数，留一行金额 0 的记录，同一个请求重发不会再占 */
+    private void returnFree(Scope scope, OrdSubOrder sub, List<Source> sources, String executionNo, String input,
+            LineRefund refund) {
+        var source = sources.stream().map(Source::row).filter(row -> scope.allows(kindOf(row))).findFirst();
+        // 一分钱没收过的单没有收款行可挂，只回 0
+        if (source.isEmpty()) return;
+        claim(sub, refund);
+        plans.insertNothingToPay(executionNo, sub.getStoreOrderNo(), kindOf(source.get()),
+                (String) col(source.get(), "record_no"), sub.getCurrency(), input, scope.operatorNo(), clock.millis());
     }
 
     private ServiceLineRefunds.Plan byLines(OrdSubOrder sub, List<Source> sources, Long amountMinor, List<LineQty> lines) {
@@ -579,7 +592,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     /** 有一次失败、释放了它用掉的余额，先前晚到的那次就可能够记份数了：没有流水会触发，在这里补 */
     private void closeLines(OrdSubOrder sub) {
-        if (StoreOrderGate.lineRefundable(sub)) settlements.closeRefund(sub.getStoreOrderNo());
+        if (StoreOrderGate.lineRefundable(sub) || StoreOrderGate.industryPrepay(sub))
+            settlements.closeRefund(sub.getStoreOrderNo());
     }
 
     private static String terminalState(String status) {

@@ -370,7 +370,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     private void closePlans(OrdSubOrder sub, boolean restoreLines) {
         unscoped(() -> refundPlans.closeRecorded(sub.getStoreOrderNo(), System.currentTimeMillis()));
         if (afterSales != null) afterSales.settle(sub);
-        if (!StoreOrderGate.lineRefundable(sub)) return;
+        if (!StoreOrderGate.lineRefundable(sub)) {
+            // 餐饮按菜退：份数定计划时就记了，这里只看是不是没有要上的了
+            if (StoreOrderGate.industryPrepay(sub)) unscoped(() -> serviceRefunds.completeIfNothingLeft(sub));
+            return;
+        }
         var applied = unscoped(() -> serviceRefunds.settle(sub));
         if (restoreLines) applied.forEach(a -> restoreLines(sub, a));
     }
@@ -551,7 +555,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         // 还没退回的异常款也不算这张订单的钱，否则正常那笔退完了订单仍显示部分退款
         long refunded = sums[0], returned = Math.max(sums[1], unscoped(() -> offlinePayments.abnormalDue(sub.getStoreOrderNo())));
         long paid = fundedMinor(sub) - returned;
-        boolean full = paid > 0 && refunded >= paid;
+        boolean full = paid > 0 && (refunded >= paid || StoreOrderGate.industryPrepay(sub)
+                && !StoreOrderGate.lineRefundable(sub)
+                && unscoped(() -> serviceRefunds.onlyCentsLeft(sub, paid - refunded)));
         var projection = new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
                 .in("status", OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED)
                 .le("refunded_minor", refunded)
