@@ -1,13 +1,10 @@
 package ai.neargo.shop.trade.order.service.query;
 
-import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.member.GuestRegistrationPort.GuestRef;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import java.util.ArrayList;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -90,71 +87,25 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         if (scope == null) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        var args = new ArrayList<Object>();
-        args.add(scope.userNo());
-        var sql =
-                new StringBuilder(
+        return Wrappers.<OrdSubOrder>lambdaQuery()
+                .eq(OrdSubOrder::getTenantNo, "MAIN")
+                .apply(
                         "EXISTS (SELECT 1 FROM ord_pay_group p WHERE p.tenant_no=ord_store_order.tenant_no"
                                 + " AND p.pay_group_no=ord_store_order.pay_group_no AND p.deleted=0"
                                 + " AND p.customer_kind=ord_store_order.customer_kind"
                                 + " AND (p.identity_revision=ord_store_order.identity_revision"
                                 + " OR (p.identity_revision IS NULL AND ord_store_order.identity_revision IS NULL))"
-                                + " AND ((p.customer_kind='USER' AND p.user_no={0} AND ord_store_order.user_no={0}"
-                                + " AND p.guest_no IS NULL AND ord_store_order.guest_no IS NULL)"
-                                + " OR (p.customer_kind='GUEST' AND p.user_no IS NULL AND ord_store_order.user_no IS NULL"
-                                + " AND p.guest_no=ord_store_order.guest_no AND p.identity_revision>0"
-                                + " AND p.admission_kind='MANUAL_OFFLINE'"
-                                + " AND ord_store_order.admission_kind='MANUAL_OFFLINE'"
-                                + " AND p.caller='BEAUTY' AND ord_store_order.caller='BEAUTY'"
-                                + " AND p.operation_no=ord_store_order.source_operation_no"
-                                + " AND p.entity_no=ord_store_order.entity_no"
-                                + " AND p.store_no=ord_store_order.store_no AND (");
-        if (scope.claimedGuests().isEmpty()) {
-            sql.append("1=0");
-        }
-        for (int index = 0; index < scope.claimedGuests().size(); index++) {
-            if (index > 0) {
-                sql.append(" OR ");
-            }
-            var claim = scope.claimedGuests().get(index);
-            int offset = args.size();
-            sql.append("(p.entity_no={")
-                    .append(offset)
-                    .append("} AND p.store_no={")
-                    .append(offset + 1)
-                    .append("} AND p.guest_no={")
-                    .append(offset + 2)
-                    .append("})");
-            args.add(claim.entityNo());
-            args.add(claim.storeNo());
-            args.add(claim.guestNo());
-        }
-        sql.append("))))");
-        return Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getTenantNo, "MAIN")
-                .apply(sql.toString(), args.toArray());
+                                + " AND p.customer_kind='USER' AND p.user_no={0} AND ord_store_order.user_no={0}"
+                                + " AND p.guest_no IS NULL AND ord_store_order.guest_no IS NULL)",
+                        scope.userNo());
     }
 
     private static boolean readableParent(OrdOrder row, CustomerReadScope scope) {
         return row != null
                 && "MAIN".equals(row.getTenantNo())
-                && ("USER".equals(row.getCustomerKind())
-                                && row.getGuestNo() == null
-                                && scope.userNo().equals(row.getUserNo())
-                        || "GUEST".equals(row.getCustomerKind())
-                                && row.getUserNo() == null
-                                && row.getGuestNo() != null
-                                && row.getEntityNo() != null
-                                && row.getStoreNo() != null
-                                && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(row.getAdmissionKind())
-                                && row.getIdentityRevision() != null
-                                && row.getIdentityRevision() > 0
-                                && scope.claimedGuests()
-                                        .contains(
-                                                new GuestRef(
-                                                        row.getEntityNo(),
-                                                        row.getStoreNo(),
-                                                        row.getGuestNo())));
+                && "USER".equals(row.getCustomerKind())
+                && row.getGuestNo() == null
+                && scope.userNo().equals(row.getUserNo());
     }
 
     private static boolean matchingParent(OrdOrder parent, OrdSubOrder child) {
@@ -163,15 +114,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
                 && Objects.equals(parent.getCustomerKind(), child.getCustomerKind())
                 && Objects.equals(parent.getUserNo(), child.getUserNo())
                 && Objects.equals(parent.getGuestNo(), child.getGuestNo())
-                && Objects.equals(parent.getIdentityRevision(), child.getIdentityRevision())
-                && (!"GUEST".equals(parent.getCustomerKind())
-                        || Objects.equals(parent.getEntityNo(), child.getEntityNo())
-                                && Objects.equals(parent.getStoreNo(), child.getStoreNo())
-                                && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(child.getAdmissionKind())
-                                && "BEAUTY".equals(parent.getCaller())
-                                && "BEAUTY".equals(child.getCaller())
-                                && Objects.equals(
-                                        parent.getOperationNo(), child.getSourceOperationNo()));
+                && Objects.equals(parent.getIdentityRevision(), child.getIdentityRevision());
     }
 
     @Override

@@ -1,14 +1,7 @@
 package ai.neargo.shop.trade.order.service.query;
 
-import ai.neargo.shop.spi.member.GuestRegistrationPort.GuestRef;
-
-import java.util.List;
-
-/**
- * Constructed from the actual consumer and complete current member proof, never public query
- * selectors.
- */
-public record CustomerReadScope(String userNo, List<GuestRef> claimedGuests) {
+/** 已核对登录会话的当前顾客；只由 {@link OrderCustomerAccess} 产生，不取自请求参数。 */
+public record CustomerReadScope(String userNo) {
     public CustomerReadScope {
         if (userNo == null
                 || userNo.isBlank()
@@ -16,6 +9,5 @@ public record CustomerReadScope(String userNo, List<GuestRef> claimedGuests) {
                 || !userNo.equals(userNo.strip())) {
             throw new IllegalArgumentException("current customer required");
         }
-        claimedGuests = List.copyOf(claimedGuests);
     }
 }
