@@ -35,7 +35,7 @@ import java.util.UUID;
 @TestPropertySource(
         properties = {
             "shop.seed.enabled=true", "shop.merchant.default-market=TW", "shop.food.business-close.enabled=true",
-            "shop.inventory.stock-authority=INVENTORY",
+            "shop.food.operation-cases.enabled=true", "shop.inventory.stock-authority=INVENTORY",
             "shop.services.internal-token=food-native-only",
             "shop.outbox.sources.platform.mode=UNIFIED"
         })
