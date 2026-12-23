@@ -1,6 +1,6 @@
 # TDD-收银读端补字段与小修
 
-状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认）
+状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10 同日补，未合入）
 关联需求：[零售-任务清单](./零售-任务清单.md)；Pocket 仓库的 `docs/NearShop-Pocket按码找商品-2026-12-23.md` §10、`NearShop-Pocket停售与限量-2026-12-23.md` §11、`NearShop-Pocket挂单按报价建单-2026-12-23.md` §10
 创建：2026-12-23 · 最后更新：2026-12-23
 
@@ -21,6 +21,9 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - AC11：Given 试算通过之后限量被别人卖完 When 按报价建单 Then 照旧被拒，`data` 与试算被拒时同一个结构。
 - AC12：Given 同一个 SKU 在一单里分成几行 When 试算 Then 按合计件数判，清单里只列一次。
 - AC13：Given 建单成功但收银机没收到回应，最后一件正是这张单占掉的 When 报价过期后用同一个 `clientOrderNo` 再试算 Then 照常出报价，确认时拿回原单。
+- AC14：Given 柜台单用了活动、券和人工优惠 When 读 `/biz/order/full` Then `order.discountLines` 逐条给出种类、名称、金额，合计等于优惠总额；每行带行优惠与行实付，实付合计等于应付。
+- AC15：When 查 `/biz/store-order` Then 带优惠总额，每行带行优惠与行实付。
+- AC16：Given 没走报价建的单，或没存过行实付的旧单 When 读这两个接口 Then 明细为空表、行上的两个数不给，其余照旧，不报错。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -34,6 +37,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC8 | §2.7 `PlatformProductServiceImpl`、`SpecLibraryServiceImpl` |
 | AC9 | §2.8 `BizRegisterController` |
 | AC10 到 AC13 | §2.9 `SaleRestrictionBook`、`CounterQuoteServiceImpl#create` |
+| AC14 到 AC16 | §2.10 `StoreSaleDiscounts`、`MerchantOrderServiceImpl`、`StoreOrderServiceImpl#view` |
 
 **孤立项**：没有。
 
@@ -49,6 +53,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 6 | 过长的那一列是 `ord_status_log.label varchar(64)`，在主库 V1，见 §2.6 |
 | 7 | 两处都用 `updateById`，带版本条件，但不看返回的行数 |
 | 8 | 柜台试算不看停售与限量，建单时才由 `SaleRestrictionBook#sell` 拒，而且只说第一件，见 §2.9 |
+| 9 | `/biz/order/full` 的柜台单有优惠总额，`discountLines` 恒为空（它按合并支付单号查，柜台单没有），行上只有原金额；`/biz/store-order` 连优惠总额也没有，见 §2.10 |
 
 不受影响的：挂单的状态机与租约长度、限量怎么扣、金额怎么算、b-app 与 H5 的请求。
 
@@ -205,11 +210,36 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 **已知的边界**：取消未付款的单，占用随取消事件归还。取消之后立刻试算，可能还看到旧的剩余数，再试一次即可；建单原来就有这个情况。
 
+### 2.10 柜台单带出优惠明细
+
+只读建单时记下的数，不新算金额。
+
+| 要什么 | 从哪里读 |
+|---|---|
+| 用了哪些优惠 | 收银员确认的那张报价 `ord_price_quote.result_snapshot` 里的 `discounts`。按 `source_no = clientOrderNo`、`retained_ref = 门店订单号`、已消费来找，走现有索引 |
+| 优惠总额 | `ord_store_order.discount_amount` |
+| 行实付 | `ord_item.paid_share_minor`；行优惠 = 行金额 − 行实付 |
+
+**为什么名称从报价里读**：分摊表 `ord_price_quote_allocation` 只记活动号（`benefit_ref`），不记名称；按活动号去营销现查，改过名的就对不上当时小票。以后要瘦掉报价正文里的这一段，得先把名称存进分摊表。
+
+**字段**
+
+| 接口 | 加的字段 |
+|---|---|
+| `/biz/order/full`、`/biz/order/detail` | `order.discountLines[]` 对柜台单也有值，结构与线上单相同：`kind`、`name`、`amountMinor`、`funder`；`kind` 多一个 `MANUAL`（人工优惠与取整） |
+| 同上，以及 `/biz/order` 列表 | `items[].discountMinor`、`items[].payableMinor`，只有门店销售单给 |
+| `/biz/store-order` 及返回同一结构的建单、收款接口 | `discountMinor`；`lines[].discountMinor`、`lines[].payableMinor` |
+
+- `MANUAL` 的 `name` 是店员填的原因，可能为空。
+- 线上单不给行上的两个数：线上单的行实付还扣了积分，与行金额的差不只是优惠。
+- 行实付合计对不上应付（旧单库里是 0）就整单不给，不现算一份来凑。
+- 行业门店单（美业、餐饮）用的不是柜台报价，`discountLines` 仍为空表，行上的两个数照给。
+
 ### 契约变更
 
-- **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；两个取消入口的 `reason` 上限变小。
+- **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；两个取消入口的 `reason` 上限变小。
 - **库表、迁移、权限码、词条、配置项**：没有。
-- **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改；`unsellable` 的结构登记在 `sale-restriction.openapi.json` 的 `SaleRefusal`，`counter-quote.openapi.json` 的试算与确认引用它。
+- **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改；`unsellable` 的结构登记在 `sale-restriction.openapi.json` 的 `SaleRefusal`，`counter-quote.openapi.json` 的试算与确认引用它；§2.10 的字段在 `online-order.openapi.json`（完整详情）与 `store-order.openapi.json`（`StoreSaleView`）。
 
 ### 模块设计
 
@@ -226,6 +256,8 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 修改 | `PlatformProductServiceImpl`、`SpecLibraryServiceImpl` | §2.7 |
 | 修改 | `shop-base/…/spi/product/SaleRestrictionPort.java`、`shop-core/…/product/port/SaleRestrictionBook.java` | §2.9 清单与判定 |
 | 修改 | `shop-core/…/trade/service/impl/CounterQuoteServiceImpl.java` | §2.9 试算时问 |
+| 新增 | `shop-core/…/trade/service/impl/StoreSaleDiscounts.java` | §2.10 读优惠明细与行实付，两个读端共用 |
+| 修改 | `OrderVO.java`、`StoreOrderService.java`、`MerchantOrderServiceImpl.java`、`StoreOrderServiceImpl.java` | §2.10 加字段 |
 
 ## §3 没做的，各自先要定什么
 
@@ -251,9 +283,14 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC11 | `SaleRestrictionBookTest#everyUnsellableItemIsListedTheSameWayForQuoteAndOrder`；试算与建单问同一处由 `SaleRestrictionCallSiteTest#counterQuote`、`#onlyTheBookRefuses` 守住 | ✅ |
 | AC12 | 同上，B 分两行各 3 件、限量 5 | ✅ |
 | AC13 | `CounterQuoteServiceTest#aClientOrderNoThatAlreadyBecameAnOrderIsNotRefusedByItsOwnSale` | ✅ |
+| AC14 | `StoreOrderOneQuoteTest#theFullDetailListsEveryDiscountAndWhatEachLinePaid`、`#anOrderWithoutDiscountsHasNoDiscountLines` | ✅ |
+| AC15 | `StoreOrderOneQuoteTest#theStoreOrderCarriesItsDiscountTotalAndLines` | ✅ |
+| AC16 | `StoreOrderOneQuoteTest#ordersFromBeforeLeaveTheNewFieldsEmpty` | ✅ |
 
 ## §6 对账二 · 设计 → 实现
 
 改到的文件与 §2 模块设计一致。另外：`SkuIdentityServiceImpl` 的条码转换并到 `SkuBarcodeBook#view`，两个接口的条码才是同一个写法；`counter-quote.openapi.json` 补了 `data.reason` 的说明；`docs/technical/reference/` 下三份对照表随新常量重出。
 
 §2.9（2026-12-23）改到的文件与模块设计一致。`StoreOrderOneQuoteTest`、`StoreSalePlacementTest` 只跟着改了构造参数，钉住的金额一个没变。没有验证：真 MySQL 上两台收银机同时抢最后一件时清单是否列全（`SaleRestrictionMysqlTest` 没跑）、经 HTTP 的真实响应、与 Pocket 联调。
+
+§2.10（2026-12-23）改到的文件与模块设计一致。没有验证：经 HTTP 的真实响应、真 MySQL、与 Pocket 联调。

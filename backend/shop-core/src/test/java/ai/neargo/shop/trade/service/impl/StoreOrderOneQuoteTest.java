@@ -691,4 +691,77 @@ class StoreOrderOneQuoteTest {
         assertThat(view.totalMinor()).isEqualTo(2000);
         assertThat(activities.flashLeft).isEqualTo(5);
     }
+
+    // ------------------------------------------------------------------ 读端带出优惠明细（TDD-收银读端补字段与小修 §2.10）
+
+    private OrdSubOrder stored(Placed placed) {
+        return db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
+    }
+
+    private ai.neargo.shop.trade.dto.MerchantOrderFullVO full(Placed placed) {
+        // 商家详情用的是另一组 Mapper（同两张表），这里让它读到同一份数据
+        var subs = mock(ai.neargo.shop.trade.order.mapper.StoreOrderMapper.class);
+        when(subs.selectOne(any())).thenReturn(stored(placed));
+        var items = mock(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class);
+        when(items.selectList(any())).thenReturn(db.items.selectList(
+                new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id")));
+        var detail = new MerchantOrderServiceImpl(subs, items, mock(ai.neargo.shop.trade.order.mapper.PaymentMapper.class),
+                mock(ai.neargo.shop.trade.service.OrderService.class),
+                mock(ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper.class),
+                mock(ai.neargo.shop.spi.user.UserQueryPort.class), null, null);
+        detail.setStoreSaleDetail(mock(StoreSaleDetail.class));
+        detail.setStoreSaleDiscounts(new StoreSaleDiscounts(db.quotes, JsonMapper.builder().build()));
+        detail.setLineDelivery(mock(OrderLineDelivery.class));
+        detail.setPaymentExceptions(mock(ai.neargo.shop.trade.service.PaymentExceptionNotices.class));
+        return detail.full("E1", "S1", placed.orderNo());
+    }
+
+    /** 商家完整详情：优惠的种类、名称、金额，加起来是优惠总额；每行的优惠与实付加起来是应付 */
+    @Test
+    void theFullDetailListsEveryDiscountAndWhatEachLinePaid() {
+        currency = "TWD";
+        var order = full(place(Sale.EVERYTHING)).order();
+        assertThat(order.discountLines()).extracting(d -> d.kind() + "|" + d.name() + "|" + d.amountMinor() + "|" + d.funder())
+                .containsExactly("ACTIVITY|活动 ITEM-10|700|MERCHANT", "ACTIVITY|活动 ORDER-13|1300|MERCHANT",
+                        "COUPON|七元券|700|MERCHANT", "MANUAL|熟客|500|MERCHANT");
+        assertThat(order.amount().discountMinor()).isEqualTo(3200);
+        assertThat(order.items()).extracting(i -> i.amount() + ":" + i.discountMinor() + ":" + i.payableMinor())
+                .containsExactly("7500:1400:6100", "3300:800:2500", "3400:1000:2400");
+    }
+
+    /** 门店订单查询：优惠总额与每行优惠；没有优惠的单是 0 */
+    @Test
+    void theStoreOrderCarriesItsDiscountTotalAndLines() {
+        currency = "TWD";
+        var view = orders.get(MANAGER, place(Sale.EVERYTHING).orderNo());
+        assertThat(view.discountMinor()).isEqualTo(3200);
+        assertThat(view.totalMinor()).isEqualTo(11000);
+        assertThat(view.lines()).extracting(l -> l.discountMinor() + ":" + l.payableMinor())
+                .containsExactly("1400:6100", "800:2500", "1000:2400");
+    }
+
+    /** 没有优惠：明细是空表，每行优惠 0 */
+    @Test
+    void anOrderWithoutDiscountsHasNoDiscountLines() {
+        var placed = place(Sale.PLAIN);
+        assertThat(full(placed).order().discountLines()).isEmpty();
+        assertThat(orders.get(MANAGER, placed.orderNo()).discountMinor()).isZero();
+        assertThat(full(placed).order().items()).allMatch(i -> i.discountMinor() == 0 && i.payableMinor() == i.amount());
+    }
+
+    /** 旧单：没有报价可读、没存过行实付，明细为空、每行不给，不报错；优惠总额照旧有 */
+    @Test
+    void ordersFromBeforeLeaveTheNewFieldsEmpty() {
+        var placed = place(Sale.EVERYTHING);
+        db.sql.update("DELETE FROM ord_price_quote");
+        db.sql.update("UPDATE ord_item SET paid_share_minor=0");
+        var order = full(placed).order();
+        assertThat(order.discountLines()).isEmpty();
+        assertThat(order.amount().discountMinor()).isEqualTo(stored(placed).getDiscountAmount()).isPositive();
+        assertThat(order.items()).allMatch(i -> i.discountMinor() == null && i.payableMinor() == null);
+        var view = orders.get(MANAGER, placed.orderNo());
+        assertThat(view.discountMinor()).isEqualTo(stored(placed).getDiscountAmount());
+        assertThat(view.lines()).allMatch(l -> l.discountMinor() == null && l.payableMinor() == null);
+        assertThat(JsonMapper.builder().build().writeValueAsString(order.items().getFirst())).doesNotContain("payableMinor");
+    }
 }

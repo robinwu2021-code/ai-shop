@@ -45240,6 +45240,13 @@
         "module": "shop-core"
       },
       {
+        "host": "DiscountLine",
+        "name": "MANUAL",
+        "value": "MANUAL",
+        "zh": "整单人工优惠，只有门店销售单有",
+        "module": "shop-core"
+      },
+      {
         "host": "ItemVO",
         "name": "LIMIT_STOCK",
         "value": "STOCK",

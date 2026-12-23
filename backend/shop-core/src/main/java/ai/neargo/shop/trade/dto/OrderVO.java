@@ -552,8 +552,8 @@ public record OrderVO(String orderNo,
     /**
      * 一条优惠的来历。
      *
-     * @param kind ACTIVITY（商家 / 平台活动）或 COUPON（券）
-     * @param name 给人看的名字：活动名、券名
+     * @param kind ACTIVITY（商家 / 平台活动）、COUPON（券）；门店销售单还有 MANUAL（人工优惠、取整）
+     * @param name 给人看的名字：活动名、券名；MANUAL 是店员填的原因，没填为空
      * @param amountMinor 这一条减了多少（正数）
      */
     public record DiscountLine(String kind, String name, long amountMinor,
@@ -564,6 +564,8 @@ public record OrderVO(String orderNo,
                                String funder) {
         public static final String ACTIVITY = "ACTIVITY";
         public static final String COUPON = "COUPON";
+        /** 整单人工优惠，只有门店销售单有 */
+        public static final String MANUAL = "MANUAL";
 
         /** 不带出资方（预览） */
         public DiscountLine(String kind, String name, long amountMinor) {
@@ -802,17 +804,29 @@ public record OrderVO(String orderNo,
                          @JsonInclude(JsonInclude.Include.NON_NULL) @JsonFormat(shape = JsonFormat.Shape.STRING)
                          BigDecimal saleQuantity,
                          @JsonInclude(JsonInclude.Include.NON_NULL) String quantityUnit,
-                         @JsonInclude(JsonInclude.Include.NON_NULL) String sourceComponentRef) {
+                         @JsonInclude(JsonInclude.Include.NON_NULL) String sourceComponentRef,
+                         /** 这一行分到的优惠合计，{@code amount − payableMinor}。只有商家端的门店销售单给；没存过的旧单不给 */
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long discountMinor,
+                         /** 这一行优惠后要付的，各行之和是订单应付。退款不减。与 {@code discountMinor} 同时出现 */
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long payableMinor) {
         public ItemVO(String goods, String merchant, String sku, String title, String cover, String spec,
                 long price, int qty, long amount, String type, boolean gift, Integer max,
                 String reason, Integer perUser, Integer bought) {
             this(goods, merchant, sku, title, cover, spec, price, qty, amount, type, gift, max,
-                    reason, perUser, bought, null, null, null);
+                    reason, perUser, bought, null, null, null, null, null);
         }
         /** Original exact industry quantity is independent from the legacy integer billing-unit counter. */
         public ItemVO withPhysicalQuantity(BigDecimal quantity, String unit, String component) {
             return new ItemVO(goodsNo, merchantNo, skuNo, title, cover, spec, price, qty, amount, type,
-                    isGift, maxQty, limitReason, limitPerUser, boughtQty, quantity, unit, component);
+                    isGift, maxQty, limitReason, limitPerUser, boughtQty, quantity, unit, component, discountMinor,
+                    payableMinor);
+        }
+
+        /** 门店销售单这一行的实付 */
+        public ItemVO withPayable(long payable) {
+            return new ItemVO(goodsNo, merchantNo, skuNo, title, cover, spec, price, qty, amount, type,
+                    isGift, maxQty, limitReason, limitPerUser, boughtQty, saleQuantity, quantityUnit,
+                    sourceComponentRef, amount - payable, payable);
         }
 
         public static final String LIMIT_STOCK = "STOCK";
