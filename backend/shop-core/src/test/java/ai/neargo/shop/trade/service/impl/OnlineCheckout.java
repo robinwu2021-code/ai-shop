@@ -385,11 +385,6 @@ final class OnlineCheckout {
             }
 
             @Override
-            public void release(String orderNo) {
-                marketing.release(orderNo);
-            }
-
-            @Override
             public void commit(String userNo, String orderNo, Discount discount) {
                 marketing.commit(userNo, orderNo, discount);
             }

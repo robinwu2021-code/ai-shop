@@ -134,10 +134,15 @@ public interface OrderBenefitPort {
      */
     List<Occupied> occupy(String storeOrderNo, Cart cart, List<Pick> picks);
 
-    /** 放回这一单占的活动名额与预算；重复调用只放一次。放回自己提交，单取消成了（交易事务提交之后）再调 */
+    /**
+     * 放回这一单占的活动名额与预算；重复调用只放一次。放回自己提交，单取消成了（交易事务提交之后）再调。
+     * 线上取消、关单沿用老做法，还在交易事务里调。
+     *
+     * @param storeOrderNo 占用时给的那个单号；线上单是支付单号
+     */
     void releaseActivities(String storeOrderNo);
 
-    /** 放回这一单占的券；重复调用只放一次。同样在交易事务提交之后调 */
+    /** 放回这一单占的券；重复调用只放一次。单号与什么时候调同 {@link #releaseActivities} */
     void releaseCoupon(String storeOrderNo);
 
     /** 整单退完：两样都放回 */

@@ -3484,7 +3484,7 @@ public class OrderServiceImpl implements OrderService {
         orderBenefits.releaseCoupon(order.getPayGroupNo());
         subOrders(order.getPayGroupNo()).forEach(sub -> saleQuotes.cancelled(sub));
         // All suborders are durably CANCELLED in this transaction before marketing returns its capacity.
-        campaignPort.release(order.getPayGroupNo());
+        orderBenefits.releaseActivities(order.getPayGroupNo());
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
             // 名额还回去。幂等标记在子单上 —— 与超时关闭那条路同时到达也只还一次
             releaseAppointmentSlot(sub);
@@ -3638,7 +3638,7 @@ public class OrderServiceImpl implements OrderService {
          * 限量 100 份的活动被没付款的单吃掉量，运营看到的「已用 N 份」里
          * 有几份从来没成交，而库存、券、积分三样都退了，唯独它不退。
          */
-        campaignPort.release(order.getPayGroupNo());
+        orderBenefits.releaseActivities(order.getPayGroupNo());
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
             releaseAppointmentSlot(sub);
         }

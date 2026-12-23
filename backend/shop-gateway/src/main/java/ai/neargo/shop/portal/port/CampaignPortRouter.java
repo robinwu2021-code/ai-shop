@@ -53,11 +53,6 @@ public class CampaignPortRouter implements CampaignPort {
     }
 
     @Override
-    public void release(String orderNo) {
-        promo.release(orderNo);
-    }
-
-    @Override
     public Discount autoDiscount(List<MerchantAmount> groups) {
         return autoDiscount(groups, Map.of());
     }

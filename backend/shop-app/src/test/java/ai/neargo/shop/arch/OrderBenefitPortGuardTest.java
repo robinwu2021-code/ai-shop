@@ -2,6 +2,8 @@ package ai.neargo.shop.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.promotion.service.ActivityPricingService;
+import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
@@ -13,6 +15,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -61,6 +64,32 @@ class OrderBenefitPortGuardTest {
         }
         assertThat(asks).as("一处都没扫到 OrderBenefitPort，包名改了就跟着改").isPositive();
         assertThat(found).as("取优惠、占用、放回请走 OrderBenefitPort").isEqualTo(new TreeMap<>(OWED));
+    }
+
+    /** 放回的每一步各由谁调。多出一个调用方，就是又开了一个放回的口子 */
+    private static final Set<String> GIVES_BACK = Set.of(
+            "OrderBenefitPortImpl CouponPort#release",
+            "OrderBenefitPortImpl PosActivityPort#cancel",
+            "CouponPortImpl CouponUseService#giveBack",
+            "PosActivityPortImpl ActivityPricingService#release");
+
+    @Test
+    @DisplayName("★★ 放回券与活动名额只有 OrderBenefitPort 一个入口，全仓都算")
+    void givingBackHasOneDoor() {
+        var steps = Map.<Class<?>, String>of(CouponPort.class, "release", PosActivityPort.class, "cancel",
+                CouponUseService.class, "giveBack", ActivityPricingService.class, "release");
+        var found = new TreeSet<String>();
+        for (var from : new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages("ai.neargo.shop")) {
+            for (JavaAccess<?> access : from.getAccessesFromSelf()) {
+                steps.forEach((owner, step) -> {
+                    if (access.getName().equals(step) && access.getTargetOwner().isAssignableTo(owner)) {
+                        found.add(outer(from.getName()) + " " + owner.getSimpleName() + "#" + step);
+                    }
+                });
+            }
+        }
+        assertThat(found).as("放回请走 OrderBenefitPort 的 releaseCoupon、releaseActivities").isEqualTo(GIVES_BACK);
     }
 
     private static String outer(String name) {
