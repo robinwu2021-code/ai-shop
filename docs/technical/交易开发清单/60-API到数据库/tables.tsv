@@ -85,13 +85,13 @@ fnb_modifier	门店交易库（旧表）		是		24	ModifierMapper
 fnb_modifier_component	门店交易库（旧表）		是	是	20	ModifierComponentMapper
 fnb_notice_delivery	其他		是		4	NoticeDeliveryMapper
 fnb_notice_rule	其他		是		3	NoticeRuleMapper
-fnb_operation_receipt	其他		是	是	191	OperationReceiptMapper
+fnb_operation_receipt	其他		是	是	192	OperationReceiptMapper
 fnb_order_batch	其他		是	是	198	CheckCartMapper, CheckMapper, OrderBatchMapper, OrderLineMapper
 fnb_order_component	其他		是		48	OrderComponentMapper
 fnb_order_exception	其他		是	是	15	OrderBatchMapper, OrderExceptionMapper
 fnb_order_line	其他		是	是	120	CheckMapper, OrderLineMapper
 fnb_print_fact	其他		是		6	PrintFactMapper
-fnb_queue_ticket	其他		是		18	QueueTicketMapper
+fnb_queue_ticket	其他		是		19	QueueTicketMapper
 fnb_recipe	其他		是		26	RecipeMapper
 fnb_recipe_adjustment	其他		是	是	22	RecipeAdjustmentMapper
 fnb_recipe_line	其他		是	是	22	RecipeLineMapper

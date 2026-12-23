@@ -160,8 +160,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "43".equals(current.getVersion().getVersion()),
-                "food migration version must be 43");
+                current != null && "44".equals(current.getVersion().getVersion()),
+                "food migration version must be 44");
         return current.getVersion().getVersion();
     }
 
@@ -181,7 +181,10 @@ public final class FoodSchemaValidator {
                                         "entity_no,store_no,request_key")),
                         Map.entry(
                                 "fnb_queue_ticket",
-                                List.of("ticket_no", "entity_no,store_no,request_key")),
+                                List.of(
+                                        "ticket_no",
+                                        "entity_no,store_no,request_key",
+                                        "entity_no,store_no,business_date,display_no")),
                         Map.entry("fnb_return", List.of("entity_no,store_no,request_key")),
                         Map.entry("fnb_settlement", List.of("entity_no,store_no,request_key")),
                         Map.entry(
@@ -521,6 +524,9 @@ public final class FoodSchemaValidator {
                             "contact_ref",
                             "status",
                             "called_at",
+                            "call_count",
+                            "last_called_at",
+                            "display_no",
                             "check_no",
                             "request_key",
                             "request_hash",

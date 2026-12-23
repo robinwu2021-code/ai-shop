@@ -17,6 +17,7 @@
 | `08-n_industry-order-batch-stock.sql` | `n_industry` | `fnb_order_batch` 加 3 列：不建零售单的批次占库存走到哪一步（12-23 新增） | 换包之前；启动校验要求有这 3 列 |
 | `09-n_industry-recipe.sql` | `n_industry` | 配方 3 张表（[审查单](09-审查单.md)，**草稿，没批准执行**） | 打开餐饮之前；启动校验要求它们 |
 | `10-n_industry-day-close.sql` | `n_industry` | 建 5 张：日结 `fnb_business_day`、`fnb_close_run`、`fnb_close_balance`、`fnb_close_exception`、`fnb_close_adjustment`（12-23 新增，本机建、回退、重建过） | 打开 `business-close` 或经营报表之前；都不开就不用建 |
+| `11-n_industry-queue-short-no.sql` | `n_industry` | `fnb_queue_ticket` 加 2 列（叫号次数、最近叫号时间）和短号的唯一键（12-23 新增，本机建、回退、重建过） | 换包之前；启动校验要求有这 2 列和唯一键 |
 
 每份都有同名的 `-rollback.sql`。建表都不带 `IF NOT EXISTS`：表已经存在就停下，不会悄悄跳过。
 
