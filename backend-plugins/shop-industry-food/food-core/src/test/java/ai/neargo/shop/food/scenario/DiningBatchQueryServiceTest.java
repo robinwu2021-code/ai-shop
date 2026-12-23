@@ -144,13 +144,14 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
         run(c -> {
             var f=fixture(c); batch(f,"B1",null); batch(f,"B2",null);
             f.sql().update("UPDATE fnb_order_batch SET frozen_request=? WHERE batch_no='B1'",
-                    "{\"tableNo\":\"T9\",\"quote\":{\"currency\":\"TWD\",\"totals\":{\"receivableMinor\":12000}},"
+                    "{\"tableNo\":\"T9\",\"partyName\":\"王小姐\",\"quote\":{\"currency\":\"TWD\",\"totals\":{\"receivableMinor\":12000}},"
                     +"\"facts\":{\"payload\":{\"cart\":{\"lines\":[{\"menuNo\":\"M\",\"menuItemNo\":\"I\",\"qty\":2}]},"
                     +"\"composition\":{\"items\":[{\"menuNo\":\"M\",\"menuItemNo\":\"I\",\"title\":\"牛肉麵\"}]}}}}");
             var rows=c.getBean(DiningBatchQueryService.class).list("E","A","staff",null).records();
             var row=rows.stream().filter(r -> "B1".equals(r.batchNo())).findFirst().orElseThrow();
             assertThat(row.tableNo()).isEqualTo("T9");
             assertThat(row.quotedAmountMinor()).isEqualTo(12000);
+            assertThat(row.partyName()).isEqualTo("王小姐");
             assertThat(row.currency()).isEqualTo("TWD");
             assertThat(row.items()).singleElement().satisfies(item -> {
                 assertThat(item.title()).isEqualTo("牛肉麵");
