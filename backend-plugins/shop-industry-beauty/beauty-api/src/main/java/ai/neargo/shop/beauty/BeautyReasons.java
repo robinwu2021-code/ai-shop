@@ -49,6 +49,10 @@ public final class BeautyReasons {
     public static final String REDO_ITEMS_FIXED = "REDO_ITEMS_FIXED";
     /** 免费补做，不用付款。 */
     public static final String REDO_FREE = "REDO_FREE";
+    /** 选的项目正在另一次结账里，还没付清：接着那一次做，见 {@code service-submission/list}。 */
+    public static final String CHECKOUT_IN_PROGRESS = "CHECKOUT_IN_PROGRESS";
+    /** 选的项目已经付过款。 */
+    public static final String TASK_BILLED = "TASK_BILLED";
     /** 还没到约定的开始时间，不能记爽约。 */
     public static final String APPOINTMENT_NOT_STARTED = "APPOINTMENT_NOT_STARTED";
     /** 可约的时间没能查全，不能说没有。 */

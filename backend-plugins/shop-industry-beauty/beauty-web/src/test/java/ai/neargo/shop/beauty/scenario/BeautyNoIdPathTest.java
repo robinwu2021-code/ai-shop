@@ -425,6 +425,18 @@ class BeautyNoIdPathTest {
         verifyNoMoreInteractions(receptions);
     }
 
+    /** 换机器接着结账：按服务单查，按送审号续。 */
+    @Test void active_checkouts_are_listed_and_resumed() throws Exception {
+        perform(get("/biz/x/beauty/service-submission/list").param("workOrderNo", "WO1")).andExpect(status().isOk());
+        verify(submissions).listActive("E", "S", "U", "WO1");
+        perform(json("/biz/x/beauty/service-submission/resume", "{\"submissionNo\":\"SUB\"}"))
+                .andExpect(status().isOk());
+        verify(submissions).resume("E", "S", "U", "SUB");
+        perform(get("/biz/x/beauty/service-submission/list")).andExpect(jsonPath("$.code").value(10400));
+        perform(json("/biz/x/beauty/service-submission/resume", "{}")).andExpect(jsonPath("$.code").value(10400));
+        verifyNoMoreInteractions(submissions);
+    }
+
     /** 补登记顾客：会员号与散客登记号恰好给一个。 */
     @Test void appointment_customer_takes_exactly_one_reference() throws Exception {
         perform(json("/biz/x/beauty/appointment/customer/update",

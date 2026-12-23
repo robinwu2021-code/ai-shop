@@ -1,5 +1,7 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.entity.BtyServiceSubmission.Action;
+import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
 import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.beauty.BeautyReasons;
@@ -18,6 +20,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 
+import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.math.BigDecimal;
@@ -152,21 +155,16 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                 if (concurrent != null) {
                                     return concurrent;
                                 }
-                                AppointmentPersistence.require(
-                                        locked != null && submittable(locked, req));
+                                AppointmentPersistence.require(locked != null);
+                                var current = query.root(entity, store, workOrder);
                                 var goods = WorkOrderGoods.unbilled(WorkOrderGoods.read(db, submissions, locked));
+                                // 先说正在结账：建单与付款会改版本，只回版本不对就看不出原因（R7，重叠一律拒绝）
+                                requireNotInCheckout(current, req, goods.isEmpty());
+                                AppointmentPersistence.require(submittable(locked, req));
                                 AppointmentPersistence.require(!req.tasks().isEmpty() || !goods.isEmpty());
                                 // 试算的来源只有服务任务，不能悄悄漏掉商品
                                 if (terms != null && !goods.isEmpty()) {
                                     throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                                }
-                                var current = query.root(entity, store, workOrder);
-                                for (var active :
-                                        submissions.selectActiveForWorkOrder(
-                                                entity, store, workOrder)) {
-                                    // 交易进度仍有效的零售门店订单送审行也占着它的任务（R7）：重叠一律拒绝
-                                    AppointmentPersistence.require(
-                                            !overlaps(storeSaleCheckout.frozen(active).taskNos(), req));
                                 }
                                 String number = BizKey.next("BTSU");
                                 var selected = new ArrayList<BtyServiceTask>();
@@ -303,9 +301,14 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         // 走试算引擎的门店由它自己出试算单，这里算出来的不会是它要收的
         if (req.source().quote() != null || pricedCheckout.enabled(entity, store))
             throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+        var unbilled = db.read(() -> {
+            var left = WorkOrderGoods.unbilled(WorkOrderGoods.read(db, submissions, root.order()));
+            requireNotInCheckout(root, req, left.isEmpty());
+            return left;
+        });
         AppointmentPersistence.require(submittable(root.order(), req));
         var quantities = new TreeMap<String, Integer>();
-        var goods = db.read(() -> {
+        db.read(() -> {
             for (var selection : req.tasks()) {
                 var task = root.tasks().stream().filter(row -> row.getTaskNo().equals(selection.taskNo()))
                         .findFirst().orElseThrow(() -> BizException.of(ErrorCode.CONFLICT));
@@ -314,10 +317,10 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                         && TaskBindingState.open(task, bindings));
                 quantities.merge(task.getSkuNo(), task.getQty().intValueExact(), Math::addExact);
             }
-            return WorkOrderGoods.unbilled(WorkOrderGoods.read(db, submissions, root.order()));
+            return null;
         });
-        AppointmentPersistence.require(!quantities.isEmpty() || !goods.isEmpty());
-        return storeSaleCheckout.quote(entity, store, actor, workOrder, quantities, goods, req.source(),
+        AppointmentPersistence.require(!quantities.isEmpty() || !unbilled.isEmpty());
+        return storeSaleCheckout.quote(entity, store, actor, workOrder, quantities, unbilled, req.source(),
                 buyer(customer(root.order(), req.source())),
                 benefits.enabled(entity, store));
     }
@@ -329,6 +332,35 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                 && overlaps(List.of(task.getTaskNo()), req))) {
             throw BeautyReasons.conflict(BeautyReasons.REDO_FREE);
         }
+    }
+
+    /** 选的项目（只结商品时是剩下的商品）已经在另一次结账里的，说清是正在结还是已付。 */
+    private void requireNotInCheckout(ServiceSubmissionQuery.Root root, SubmitServicesReq req, boolean noGoods) {
+        var wanted = req.tasks().stream().map(SubmitServicesReq.TaskSelection::taskNo).collect(Collectors.toSet());
+        for (var row : occupying(root.order())) {
+            boolean paid = TradeState.PAID.equals(row.getTradeState());
+            // 没建成的预约线上付还没有任务可对，它要收的就是开单时带进来的那些
+            boolean covered = wanted.isEmpty() ? noGoods && !paid
+                    : row.getWorkOrderNo() != null ? storeSaleCheckout.covers(row, wanted)
+                    : root.tasks().stream().anyMatch(task -> wanted.contains(task.getTaskNo())
+                            && task.getScopeRevision() == BtyWorkOrder.OPENING_SCOPE);
+            if (covered) {
+                throw BeautyReasons.conflict(paid ? BeautyReasons.TASK_BILLED : BeautyReasons.CHECKOUT_IN_PROGRESS);
+            }
+        }
+    }
+
+    /** 占着这张服务单的送审；预约线上付在建成之前没有挂到服务单上，按预约找。 */
+    private List<BtyServiceSubmission> occupying(BtyWorkOrder order) {
+        return db.read(() -> {
+            var rows = new ArrayList<>(submissions.selectActiveForWorkOrder(order.getEntityNo(), order.getStoreNo(),
+                    order.getWorkOrderNo()));
+            if (order.getAppointmentNo() != null) {
+                submissions.selectActivePrepay(order.getEntityNo(), order.getStoreNo(), order.getAppointmentNo())
+                        .stream().filter(row -> row.getWorkOrderNo() == null).forEach(rows::add);
+            }
+            return rows;
+        });
     }
 
     /** 工单还是端上看到的那一版，也还能出账。 */
@@ -401,6 +433,24 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             String entity, String store, String actor, String number) {
         access.authorize(entity, store, actor, false, false);
         return storeSaleCheckout.view(query.submission(entity, store, number));
+    }
+
+    @Override
+    public List<ServiceSubmissionVO> listActive(String entity, String store, String actor, String workOrder) {
+        access.authorize(entity, store, actor, false, false);
+        return occupying(query.root(entity, store, workOrder).order()).stream()
+                .filter(row -> !TradeState.PAID.equals(row.getTradeState())).map(storeSaleCheckout::view).toList();
+    }
+
+    @Override
+    public ServiceSubmissionVO resume(String entity, String store, String actor, String number) {
+        access.authorize(entity, store, actor, true, true);
+        var row = db.read(() -> submissions.selectScoped(entity, store, number));
+        if (row == null || !Action.APPOINTMENT_PREPAY.equals(row.getAction())) {
+            return storeSaleCheckout.place(query.submission(entity, store, number), actor);
+        }
+        storeSaleCheckout.recover(entity, number);
+        return storeSaleCheckout.view(db.read(() -> submissions.selectScoped(entity, store, number)));
     }
 
     private void firstBinding(BtyServiceTask task) {

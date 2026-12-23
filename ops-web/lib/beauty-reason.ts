@@ -54,6 +54,8 @@ const REASONS: Record<string, [zh: string, en: string]> = {
   REDO_SCHEDULED: ["这次补做已经排了预约", "This redo has already been scheduled"],
   REDO_ITEMS_FIXED: ["补做只能是原来那个项目，时间和技师可以改", "A redo must be the original service. Only the time and technician can change"],
   REDO_FREE: ["这是免费补做，不用付款", "This is a free redo. No payment is needed"],
+  CHECKOUT_IN_PROGRESS: ["这些项目正在另一次结账里，请接着那一次收款", "These items are already in another checkout. Continue that one"],
+  TASK_BILLED: ["这些项目已经付过款了", "These items have already been paid"],
   APPOINTMENT_NOT_STARTED: ["还没到约定的时间", "The booked time has not come yet"],
   SEARCH_INCOMPLETE: ["可约时间没能查全，请缩小范围再试", "Not all available times could be checked. Please narrow the search and try again"],
   DEPENDENCY_UNAVAILABLE: ["系统暂时不可用，请稍后再试", "The system is temporarily unavailable. Please try again later"],
