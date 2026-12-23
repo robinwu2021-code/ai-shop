@@ -2,6 +2,9 @@ package ai.neargo.shop.trade.policy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
+import ai.neargo.shop.common.pricing.PriceTaxMode;
+import ai.neargo.shop.common.pricing.TwInvoiceTax;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.MarketPort.MarketBrief;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -31,5 +34,20 @@ public class PricingMarketPolicy {
         return Optional.ofNullable(merchants.marketOf(entityNo)).flatMap(markets::find)
                 .filter(m -> m.enabled() && m.currencyScale() == SUPPORTED_SCALE)
                 .orElseThrow(() -> BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+    }
+
+    /** 台湾的门店只能设含税、税率 5% 或 0（TDD-试算与报价统一 §3.5）；其他市场不限 */
+    public boolean acceptsTax(String entityNo, int rateBp, PriceTaxMode mode) {
+        return !TwInvoiceTax.MARKET.equals(merchants.marketOf(entityNo)) || TwInvoiceTax.accepts(rateBp, mode);
+    }
+
+    /**
+     * 这个主体试算用的税设置：台湾的标上按整张单算的算法名，其他市场原样。平台默认税设置不分市场，
+     * 保存时挡不住台湾门店继承到未税或别的税率，所以这里再查一次，不合规定的报不了价。
+     */
+    public MerchantTaxSnapshot localTax(String entityNo, MerchantTaxSnapshot tax) {
+        if (!acceptsTax(entityNo, tax.rateBp(), tax.priceTaxMode()))
+            throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        return TwInvoiceTax.MARKET.equals(merchants.marketOf(entityNo)) ? tax.forTaiwan() : tax;
     }
 }

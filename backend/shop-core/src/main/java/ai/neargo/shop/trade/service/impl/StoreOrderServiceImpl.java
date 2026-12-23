@@ -749,12 +749,14 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 .map(InvoicePort.InvoiceReceipt::invoiceNo).orElse(null);
         boolean buyerSet = port != null
                 && port.rememberedBuyer(invoiceScope, SOURCE_TYPE, sub.getStoreOrderNo()).isPresent();
+        var payable = StoreSaleDiscounts.payable(sub, lines);
         var lineViews = new ArrayList<LineView>();
         for (int i = 0; i < lines.size(); i++) {
             var l = lines.get(i);
             String taxType = InvoiceReadinessPolicy.taxType(l.getTaxClass());
             lineViews.add(new LineView(i + 1, l.getLineKind(), blankToNull(l.getSkuNo()), l.getInvoiceName(), taxType,
-                    l.getQty(), l.getPrice(), l.getAmount(), l.getInvoiceName() != null && taxType != null));
+                    l.getQty(), l.getPrice(), l.getAmount(), l.getInvoiceName() != null && taxType != null,
+                    payable == null ? null : l.getAmount() - payable.get(i), payable == null ? null : payable.get(i)));
         }
         var readiness = new InvoiceReadinessView(InvoiceReadinessPolicy.state(sub, invoiceNo != null, missing),
                 missing.stream().map(m -> new MissingView(m.lineNo(), m.fields())).toList(), buyerSet, invoiceNo);
@@ -775,7 +777,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return new StoreSaleView(sub.getStoreOrderNo(), sub.getClientOrderNo(), status(sub),
                 sub.getCurrency(), sub.getPayAmount(), paidMinor,
                 sub.getRefundedMinor() == null ? 0 : sub.getRefundedMinor(), sub.getInvoiceTiming(), lineViews, readiness,
-                refunds, sub.getOrderKind(), sub.getRemark(), lineDelivery.progressOf(sub));
+                refunds, sub.getOrderKind(), sub.getRemark(), lineDelivery.progressOf(sub),
+                sub.getDiscountAmount() == null ? 0 : sub.getDiscountAmount());
     }
 
     private static String status(OrdSubOrder sub) {

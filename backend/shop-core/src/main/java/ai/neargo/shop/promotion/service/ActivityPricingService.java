@@ -1,10 +1,13 @@
 package ai.neargo.shop.promotion.service;
 
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 
 import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Offer;
+import ai.neargo.shop.spi.marketing.PosActivityPort.OnlineOffer;
+import ai.neargo.shop.spi.marketing.PosActivityPort.Shopper;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Use;
 import java.util.Set;
 import java.util.Collection;
@@ -27,12 +30,22 @@ public interface ActivityPricingService {
     Offer evaluate(String tenant, String entity, String store,
             String userNo, String currency, String activityNo,
             List<Line> lines);
+    /** 上面给空时为什么，见 {@link PosActivityPort#refusal} */
+    ActivityRefusal refusal(String tenant, String entity, String store, String userNo, String currency,
+            String activityNo, List<Line> lines);
     /** 本店进行中的活动号，见 {@link PosActivityPort#running} */
     List<String> running(String tenant, String entity, String store);
     /** 其中的限时特价，见 {@link PosActivityPort#limitedPrices} */
     List<String> limitedPrices(String tenant, String entity, String store);
     Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo,
             String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines);
+
+    /** 线上下单的只读求值，见 {@link PosActivityPort#onlineOffers} */
+    List<OnlineOffer> onlineOffers(Shopper shopper, List<Line> lines);
+
+    /** 线上下单占一个活动，见 {@link PosActivityPort#applyOnline} */
+    Use applyOnline(Shopper shopper, String payGroupNo, String storeOrderNo, String activityNo, long expectedMinor,
+            List<Line> lines);
 
     /**
      * 按商家算自动优惠。

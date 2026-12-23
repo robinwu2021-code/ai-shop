@@ -141,7 +141,7 @@ final class PosSaleQuote {
         if (affected != 1) throw BizException.of(ErrorCode.CONFLICT);
     }
 
-    private static String ruleVersion(String version) {
+    static String ruleVersion(String version) {
         // Legacy activities emit a SHA-256 hex digest; preserve the full value in allocation evidence.
         return version == null || version.length() <= 32 ? version : version.substring(0, 32);
     }

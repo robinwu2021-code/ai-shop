@@ -60,10 +60,11 @@ class PricingPreparationServiceTest {
         return GoodsPricingPolicyFacts.freeze(new GoodsPricingPolicyPort.Scope("MAIN", "E", "A"),
                 List.of(new GoodsPricingPolicyPort.Policy("P", "G", "S", version, true, TaxClass.STANDARD)));
     }
-    private MerchantTaxSnapshot tax(long managedVersion) {
-        var definition = new TaxSettingDefinition(true, 500, PriceTaxMode.EXCLUSIVE);
+    private MerchantTaxSnapshot tax(long managedVersion) { return tax(managedVersion, PriceTaxMode.EXCLUSIVE); }
+    private MerchantTaxSnapshot tax(long managedVersion, PriceTaxMode mode) {
+        var definition = new TaxSettingDefinition(true, 500, mode);
         return new MerchantTaxSnapshot("MAIN", "E", "A", managedVersion, MerchantTaxSnapshot.Source.PLATFORM_DEFAULT,
-                "PLATFORM", 1, 500, PriceTaxMode.EXCLUSIVE, definition.snapshotHash("PLATFORM_DEFAULT:PLATFORM", 1));
+                "PLATFORM", 1, 500, mode, definition.snapshotHash("PLATFORM_DEFAULT:PLATFORM", 1));
     }
     private RuntimeConfig config(String digest) throws Exception { return config("FOOD", digest); }
     private RuntimeConfig config(String industry, String digest) throws Exception {
@@ -153,9 +154,10 @@ class PricingPreparationServiceTest {
         var demo = IndustrySourceFixture.DEMO_SOURCE;
         when(sources.staff(scope, demo)).thenReturn(demoSource("TWD"));
         when(rules.resolve(scope, "DEMO_SERVICE")).thenReturn(config("DEMO_SERVICE", "b".repeat(64)));
-        when(taxes.resolve(any())).thenReturn(tax(0));
+        when(taxes.resolve(any())).thenReturn(tax(0, PriceTaxMode.INCLUSIVE));
         when(catalog.resolve(any(), any())).thenReturn(catalog(1));
         var prepared = demoService("TW", "TWD").staff(scope, demo);
+        assertThat(prepared.tax().algorithm()).isEqualTo("TW_INVOICE_HALF_UP_V1");
         assertThat(prepared.source().prices().currency()).isEqualTo("TWD");
         assertThat(prepared.source().source()).isEqualTo(demo);
     }

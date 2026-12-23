@@ -17,6 +17,7 @@ import ai.neargo.shop.beauty.dto.CreateAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.PreviewAppointmentReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
+import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.StaffBriefVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
@@ -264,6 +265,106 @@ class CoreFlowIT extends StoreSaleFixture {
         });
     }
 
+    // ---------------------------------------------------------------- 顾客与付款（第二批 5.32）
+
+    /** 店员没登记顾客就约了一笔。 */
+    private String anonymousBooking(ApplicationContext context, String key) {
+        login(LoginUser.merchant("A", "operator"));
+        var service = context.getBean(AppointmentService.class);
+        var preview = service.previewAppointment("E", "S", "A", new PreviewAppointmentReq("S", null,
+                List.of(new AppointmentItemReq("SKU", 1)), List.of(), start, null, null, null));
+        return service.createAppointment("E", "S", "A",
+                new CreateAppointmentReq(preview.previewNo(), null, List.of(), null, null, null), key).appointmentNo();
+    }
+
+    private AppointmentSummaryVO register(ApplicationContext context, String number, long revision, String member,
+            String guest) {
+        return context.getBean(AppointmentService.class).registerCustomer("E", "S", "A",
+                new RegisterAppointmentCustomerReq(number, revision, member, guest)).appointment();
+    }
+
+    /** 第二批 AC1、AC2：补登记会员，重复提交无害，留一条审计；登记了别人、开了单、版本旧了都不行。 */
+    @Test
+    void customerIsRegisteredAfterwards() {
+        business().withPropertyValues("shop.member.guest.credential-key=" + KEY).run(context -> {
+            var booked = anonymousBooking(context, "ANON");
+            assertThat(row(context, booked).customerState()).isEqualTo(AppointmentSummaryVO.UNREGISTERED);
+            long revision = appointmentRevision(booked);
+            assertReason(ErrorCode.CONFLICT, BeautyReasons.APPOINTMENT_CHANGED,
+                    () -> register(context, booked, revision + 1, "M1", null));
+            customerAllowed = false;
+            assertReason(ErrorCode.FORBIDDEN, null, () -> register(context, booked, revision, "M1", null));
+            customerAllowed = true;
+
+            var after = register(context, booked, revision, "M1", null);
+            assertThat(after.revision()).isEqualTo(revision + 1);
+            assertThat(after.customerState()).isEqualTo(AppointmentSummaryVO.REGISTERED);
+            assertThat(after.customer().name()).isEqualTo("王小明");
+            assertThat(register(context, booked, revision, "M1", null).revision()).isEqualTo(revision + 1);
+            assertThat(audits).filteredOn(line -> line.startsWith("BEAUTY_APPOINTMENT_CUSTOMER|")).hasSize(1);
+
+            login(LoginUser.merchant("A", "operator"));
+            var guest = context.getBean(GuestRegistrationService.class).registerGuest("E", "S", "A",
+                    new RegisterGuestReq("+886912345678", "林小姐", true), "GUEST").guestNo();
+            assertReason(ErrorCode.CONFLICT, BeautyReasons.APPOINTMENT_CUSTOMER_SET,
+                    () -> register(context, booked, revision + 1, null, guest));
+        });
+    }
+
+    /** 第二批 AC1：散客登记也能补；开了服务单就不能再补。 */
+    @Test
+    void guestIsRegisteredOnlyBeforeOpening() {
+        business().withPropertyValues("shop.member.guest.credential-key=" + KEY).run(context -> {
+            var booked = anonymousBooking(context, "ANON");
+            var guest = context.getBean(GuestRegistrationService.class).registerGuest("E", "S", "A",
+                    new RegisterGuestReq("+886912345678", "林小姐", true), "GUEST").guestNo();
+            sql.update("UPDATE bty_appointment SET work_order_no='WO-X'");
+            assertReason(ErrorCode.CONFLICT, BeautyReasons.WORK_ORDER_OPENED,
+                    () -> register(context, booked, appointmentRevision(booked), null, guest));
+            sql.update("UPDATE bty_appointment SET work_order_no=NULL");
+            var after = register(context, booked, appointmentRevision(booked), null, guest);
+            assertThat(after.customer().name()).isEqualTo("林小姐");
+            assertThat(after.customer().member()).isFalse();
+        });
+    }
+
+    /** 第二批 AC3、AC4：没权限说得出是没权限；详情与清单同一份，线上付到哪一步也带。 */
+    @Test
+    void detailSaysTheSameAsTheBoard() {
+        business().run(context -> {
+            var online = book(context, 1, CreateMyAppointmentReq.ONLINE, "ONLINE", start, "P1");
+            var number = online.appointmentNo();
+            var listed = row(context, number);
+            assertThat(listed.onlinePaymentState()).isEqualTo("AWAITING_PAYMENT");
+            assertThat(listed.paymentState()).isEqualTo(AppointmentSummaryVO.UNPAID);
+            assertThat(context.getBean(AppointmentService.class).getAppointment("E", "S", "A", number).appointment())
+                    .isEqualTo(listed);
+            paid(context, online.payment().storeOrderNo(), 1000);
+            assertThat(row(context, number).onlinePaymentState()).isEqualTo("PAID");
+            customerAllowed = false;
+            var hidden = context.getBean(AppointmentService.class).getAppointment("E", "S", "A", number).appointment();
+            assertThat(hidden.customer()).isNull();
+            assertThat(hidden.customerState()).isEqualTo(AppointmentSummaryVO.NO_PERMISSION);
+            assertThat(hidden.paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
+        });
+    }
+
+    /** 第二批 AC5：离了职的、没有排班资源的，只在要求连他们一起列时才有，并标出不能排。 */
+    @Test
+    void staffListCanIncludeThoseWhoCannotBeScheduled() {
+        business().run(context -> {
+            bookWith(context, "P2", start, "P2");
+            staff = List.of("P1");
+            login(LoginUser.merchant("A", "operator"));
+            var directory = context.getBean(StaffDirectoryService.class);
+            assertThat(directory.list("E", "S", "A", false)).extracting(StaffBriefVO::personnelNo)
+                    .containsExactly("P1");
+            assertThat(directory.list("E", "S", "A", true)).containsExactly(
+                    new StaffBriefVO("P1", "P1", List.of(new StaffBriefVO.Skill("G", null)), true, true),
+                    new StaffBriefVO("P2", null, List.of(), false, false));
+        });
+    }
+
     // ---------------------------------------------------------------- 技师简表（5.2）
 
     /** AC5、AC6：名字、会做什么、此刻在不在岗；今天请了假就不在岗。读不到任职要报错。 */
@@ -272,19 +373,19 @@ class CoreFlowIT extends StoreSaleFixture {
         business().run(context -> {
             login(LoginUser.merchant("A", "operator"));
             var directory = context.getBean(StaffDirectoryService.class);
-            assertThat(directory.list("E", "S", "A")).containsExactly(
+            assertThat(directory.list("E", "S", "A", false)).containsExactly(
                     new StaffBriefVO("P1", "P1", List.of(new StaffBriefVO.Skill("G", null)), true),
                     new StaffBriefVO("P2", "P2", List.of(new StaffBriefVO.Skill("G", null)), true));
             sql.update("UPDATE rsv_schedule_rule SET weekday_mask=0 WHERE resource_no='R2'");
             sql.update("UPDATE rsv_personnel_skill SET status='REVOKED' WHERE personnel_no='P1'");
-            assertThat(directory.list("E", "S", "A")).containsExactly(
+            assertThat(directory.list("E", "S", "A", false)).containsExactly(
                     new StaffBriefVO("P1", "P1", List.of(), true),
                     new StaffBriefVO("P2", "P2", List.of(new StaffBriefVO.Skill("G", null)), false));
             allowed = false;
-            assertReason(ErrorCode.FORBIDDEN, null, () -> directory.list("E", "S", "A"));
+            assertReason(ErrorCode.FORBIDDEN, null, () -> directory.list("E", "S", "A", false));
             allowed = true;
             personnelFailure = new IllegalStateException("platform down");
-            assertThatThrownBy(() -> directory.list("E", "S", "A")).isSameAs(personnelFailure);
+            assertThatThrownBy(() -> directory.list("E", "S", "A", false)).isSameAs(personnelFailure);
         });
     }
 

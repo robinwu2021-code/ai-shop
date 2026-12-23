@@ -222,7 +222,7 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
                 || !scope.tenantNo().equals(value.tenantNo())
                 || !scope.entityNo().equals(value.entityNo())
                 || !scope.storeNo().equals(value.storeNo())) throw blocked();
-        return value;
+        return markets.localTax(scope.entityNo(), value);
     }
 
     private static Prepared same(Prepared current, String expected) {

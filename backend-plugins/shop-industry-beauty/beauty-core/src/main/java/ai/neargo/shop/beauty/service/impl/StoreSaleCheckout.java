@@ -847,7 +847,7 @@ public final class StoreSaleCheckout {
     }
 
     /** 这次送审是不是盖着其中的任务：建单中的看冻结的选择，绑好的看当前绑定（到店绑上的预约单冻结时还没有任务号，只有绑定）。 */
-    private boolean covers(BtyServiceSubmission row, Set<String> taskNos) {
+    boolean covers(BtyServiceSubmission row, Set<String> taskNos) {
         return frozen(row).taskNos().stream().filter(Objects::nonNull).anyMatch(taskNos::contains)
                 || boundTasks(row).stream().map(BtyServiceTask::getTaskNo).anyMatch(taskNos::contains);
     }

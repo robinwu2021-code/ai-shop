@@ -65,6 +65,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
     private final ObjectProvider<IndustryStoreOrderPort> storeOrders;
     private final BeautyMappers.SourceAllocationGuardMapper guards;
     private final StoreSaleCheckout storeSales;
+    private final RedoAppointments redos;
     private final Clock clock;
 
     public WorkOrderBillServiceImpl(
@@ -79,7 +80,9 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
             Clock clock,
             ObjectProvider<IndustryStoreOrderPort> storeOrders,
             BeautyMappers.SourceAllocationGuardMapper guards,
-            StoreSaleCheckout storeSales) {
+            StoreSaleCheckout storeSales,
+            RedoAppointments redos) {
+        this.redos = redos;
         this.db = db;
         this.access = access;
         this.query = query;
@@ -129,7 +132,10 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
             if (!unchanged) {
                 blockers.add(BeautyReasons.LOCAL_SNAPSHOT_CHANGED);
             }
-            if (manifest.root().tasks().stream()
+            // 免费补做的那一项没有要收的，不算漏结
+            String redo = redos.aftersaleOf(manifest.root().order());
+            var owed = manifest.root().tasks().stream().filter(task -> !RedoAppointments.free(redo, task)).toList();
+            if (owed.stream()
                     .anyMatch(task -> TaskBindingState.unbound(task, manifest.bindings()))) {
                 blockers.add(BeautyReasons.UNBOUND_TASKS);
             }
@@ -137,7 +143,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                     .isEmpty()) {
                 blockers.add(UNBILLED_GOODS);
             }
-            if (sources.isEmpty()) {
+            if (sources.isEmpty() && (redo == null || !owed.isEmpty())) {
                 blockers.add(BeautyReasons.NO_SOURCE);
             }
             // 绑在旧准入上的任务没有对应来源，金额未知：账单不完整
