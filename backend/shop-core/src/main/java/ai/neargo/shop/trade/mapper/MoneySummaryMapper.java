@@ -9,7 +9,6 @@ import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.RETURN;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
 import static ai.neargo.shop.trade.payment.OrderPaymentTimes.RECEIVED_IN_DAYS;
-import static ai.neargo.shop.trade.payment.OrderPaymentTimes.STORED_UTC;
 
 import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.service.MoneySummaryService.Money;
@@ -76,17 +75,17 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
     List<Money> onlineRefunds(@Param("entity") String entity, @Param("stores") Collection<String> stores,
                               @Param("days") DayRange days);
 
-    /** @param storedUtc {@code refundedAt} 是 UTC 的值；否则是 JVM 时区的值，见 {@link ai.neargo.shop.trade.payment.OrderPaymentTimes} */
-    record StoreRefund(String entityNo, String storeNo, LocalDateTime refundedAt, long amountMinor, boolean storedUtc) {
+    /** @param refundedAt UTC，见 {@link ai.neargo.shop.trade.payment.OrderPaymentTimes} */
+    record StoreRefund(String entityNo, String storeNo, LocalDateTime refundedAt, long amountMinor) {
         /** 这笔退款算在哪一天 */
         public LocalDate day(BusinessCalendar calendar) {
-            return storedUtc ? calendar.dateOfUtc(refundedAt) : calendar.dateOfLocal(refundedAt);
+            return calendar.dateOfUtc(refundedAt);
         }
     }
 
     /** 门店单的退款逐笔（日报用）：与 {@link #payments} 的 refunded 同一条件，退回异常收款不算 */
-    @Select("SELECT p.entity_no, p.store_no, p.received_at AS refunded_at, -p.amount_minor AS amount_minor, "
-            + STORED_UTC + " AS stored_utc FROM ord_payment p"
+    @Select("SELECT p.entity_no, p.store_no, p.received_at AS refunded_at, -p.amount_minor AS amount_minor"
+            + " FROM ord_payment p"
             + " WHERE p.tenant_no='MAIN' AND p.deleted=0 AND p.status=" + CONFIRMED + " AND p.amount_minor < 0"
             + " AND p.purpose IN (" + PAY + "," + REFUND + ")"
             + " AND COALESCE(p.biz_type,'')<>'SV_RECHARGE'"

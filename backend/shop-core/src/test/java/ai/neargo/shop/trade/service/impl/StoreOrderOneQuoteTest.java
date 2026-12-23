@@ -389,7 +389,8 @@ class StoreOrderOneQuoteTest {
         var lines = db.items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id"));
         var rows = mock(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class);
         when(rows.selectList(any())).thenReturn(lines);
-        var refunds = new ServiceLineRefunds(rows, mock(StoreOrderRefundMapper.class), null, null, statusWriter, null);
+        var refunds = new ServiceLineRefunds(rows, mock(StoreOrderRefundMapper.class), null, null, statusWriter, null,
+                STEPS);
         assertThat(lines).extracting(l -> refunds.plan(order, List.of(new LineQty(l.getId(), l.getQty())),
                 order.getPayAmount()).amountMinor()).containsExactly(6100L, 2500L, 2400L);
         assertThat(order.getPayAmount()).isEqualTo(6100L + 2500 + 2400);

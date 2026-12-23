@@ -521,7 +521,7 @@ interface OrderBenefitPort {
 | 步长只在一处定义 | `CashStepsTest`、`CashStepGuardTest` | 过 |
 | 同样的单在 MySQL 上 | `StoreOrderMysqlTest`、`PosSaleCanonicalMysqlTest` | **没跑**，只确认能编译 |
 
-`CashStepGuardTest` 里列着收款与退款侧八处自己写死的 `TWD` 与 100，只减不增。
+`CashStepGuardTest` 里原来列着收款与退款侧八处自己写死的 `TWD` 与 100，12-23 已全部改问 `CashSteps`，基线清空，多一处就红。每处改之前先用测试钉住台币与人民币的结果（`CollectionCashStepTest`、`AfterSaleWholeDollarTest`、`StoreOrderCollectionServiceTest`、`AcquiringStoreTerminalPaymentPortTest`、`AcquiringPaymentInitiationPortTest`），改前改后都过，金额没有变。
 
 **回退**：还原提交。报价 5 分钟过期，已建的单不受影响。
 

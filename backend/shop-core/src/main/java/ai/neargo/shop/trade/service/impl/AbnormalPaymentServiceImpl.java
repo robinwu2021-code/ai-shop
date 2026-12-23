@@ -10,11 +10,11 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper.GroupOrders;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.payment.AbnormalReturns;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.AbnormalPaymentService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
-import java.time.Instant;
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -81,8 +81,7 @@ public class AbnormalPaymentServiceImpl implements AbnormalPaymentService {
     }
 
     private void record(String payOrderNo, AbnormalPayment p, CollectionRefundPort.Result r, String operatorNo) {
-        LocalDateTime at = r.succeededAt() == null ? LocalDateTime.now()
-                : LocalDateTime.ofInstant(Instant.ofEpochMilli(r.succeededAt()), ZoneId.systemDefault());
+        LocalDateTime at = OrderPaymentTimes.utc(r.succeededAt(), Clock.systemUTC());
         if (Source.ONLINE.equals(p.source())) {
             settlements.recordLateOnlineReturn(payOrderNo, r.refundNo(), p.returnMinor(), at, operatorNo);
         } else {
@@ -112,6 +111,6 @@ public class AbnormalPaymentServiceImpl implements AbnormalPaymentService {
     }
 
     private static Long millis(LocalDateTime t) {
-        return t == null ? null : t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        return t == null ? null : OrderPaymentTimes.instant(t).toEpochMilli();
     }
 }

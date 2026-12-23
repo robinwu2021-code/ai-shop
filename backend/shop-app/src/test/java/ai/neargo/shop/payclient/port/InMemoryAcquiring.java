@@ -1,5 +1,6 @@
 package ai.neargo.shop.payclient.port;
 
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
 import ai.neargo.shop.pay.client.PortResult;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
@@ -39,7 +40,8 @@ public final class InMemoryAcquiring implements AcquiringOrderApi {
         Mockito.when(links.status(Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(new PaySourceLinkApi.Status("APPROVED", "PM1", "VERIFIED", null, null));
         var credentials = Map.of("MALL", "cred");
-        initiation = new AcquiringPaymentInitiationPort(this, links, "MAIN", credentials, Clock.systemUTC(),
+        initiation = new AcquiringPaymentInitiationPort(this, links, "MAIN", credentials,
+                new CashSteps(new TaiwanMarketPort()), Clock.systemUTC(),
                 Duration.ofMinutes(30), industryBizType, no -> List.of());
         payments = new AcquiringPaymentPort(this, initiation, credentials, industryBizType);
         payOrders = new AcquiringPayOrderPort(this, refunds, credentials);

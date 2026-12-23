@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.order.aftersale;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.AfterCommit;
@@ -60,6 +61,7 @@ public class AfterSaleStoreRefunds {
     private final AfterSaleRefundSettlement settlement;
     private final ObjectProvider<StoreOrderRefundService> refunds;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
     private final PlatformTransactionManager manager;
     private final TransactionTemplate writes;
     private final boolean enabled;
@@ -67,7 +69,7 @@ public class AfterSaleStoreRefunds {
     public AfterSaleStoreRefunds(AfterSaleRefundMapper plans, AfterSaleMapper afterSales, StatusCasMapper orders,
             RefundableQuery items, AfterSaleLineStore lines, OriginalRefundEvidenceService evidence,
             CreateIntentMapper intents, AfterSaleRefundSettlement settlement,
-            ObjectProvider<StoreOrderRefundService> refunds, ObjectMapper json,
+            ObjectProvider<StoreOrderRefundService> refunds, ObjectMapper json, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Value("${shop.trade.after-sale.unified-refund:false}") boolean enabled) {
         this.plans = plans;
@@ -80,6 +82,7 @@ public class AfterSaleStoreRefunds {
         this.settlement = settlement;
         this.refunds = refunds;
         this.json = json;
+        this.cashSteps = cashSteps;
         this.manager = manager;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -88,7 +91,8 @@ public class AfterSaleStoreRefunds {
 
     /** 申请时给买家看的退款额：走统一退款单的台币只到元，否则就是方案的合计 */
     public long payable(OrdSubOrder order, List<OrdItem> orderItems, RefundPlan plan) {
-        return enabled ? BasicRefundPolicy.payable(order, orderItems, plan) : plan.totalMinor();
+        return enabled ? BasicRefundPolicy.payable(order, orderItems, plan, cashSteps.of(order.getCurrency()))
+                : plan.totalMinor();
     }
 
     /** 这张售后的退款是不是由统一退款单执行 */
@@ -162,8 +166,9 @@ public class AfterSaleStoreRefunds {
         return unscoped(() -> {
             var orderItems = items.lockItems(order);
             var saved = lines.lines(afterSale.getAfterSaleNo());
-            var plan = BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null);
-            long cash = BasicRefundPolicy.payable(order, orderItems, plan);
+            long step = cashSteps.of(order.getCurrency());
+            var plan = BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null, step);
+            long cash = BasicRefundPolicy.payable(order, orderItems, plan, step);
             long approved = afterSale.getApprovedMinor() == null ? afterSale.getRefundMinor()
                     : afterSale.getApprovedMinor();
             // 开关打开之前申请的，台币零头还没去掉；同意时按能退的整元退

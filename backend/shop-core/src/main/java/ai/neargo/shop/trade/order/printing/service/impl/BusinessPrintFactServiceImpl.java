@@ -167,7 +167,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         var owner=new LinkedHashMap<String,Object>();
         owner.put("event",e); owner.put("fields",fields); owner.put("currency",currency);
         Instant at=refund!=null && refund.receivedAt()!=null
-                ? OrderPaymentTimes.instant(refund.receivedAt(),refund.storedUtc()) : recordedAt;
+                ? OrderPaymentTimes.instant(refund.receivedAt()) : recordedAt;
         return save(sub.getTenantNo(),sub.getEntityNo(),sub.getStoreNo(),"REFUND",e.refundNo(),
                 sub.getPayGroupNo(),sub.getStoreOrderNo(),"REFUND_RECEIPT","REFUND_CONFIRMED",at,
                 currency,fields,lines,json.writeValueAsString(owner),diagnostics);

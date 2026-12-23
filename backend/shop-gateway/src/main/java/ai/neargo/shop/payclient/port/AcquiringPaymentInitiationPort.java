@@ -2,6 +2,7 @@ package ai.neargo.shop.payclient.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
@@ -60,6 +61,7 @@ public class AcquiringPaymentInitiationPort implements OrdinaryPaymentInitiation
     private final PaySourceLinkApi sourceLinks;
     private final String sourceScope;
     private final Map<String, String> credentials;
+    private final CashSteps cashSteps;
     private final Clock clock;
     private final Duration orderTtl;
     private final String industryBizType;
@@ -69,10 +71,11 @@ public class AcquiringPaymentInitiationPort implements OrdinaryPaymentInitiation
     @Autowired
     public AcquiringPaymentInitiationPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks,
                                           ObjectProvider<StoreSyncProperties> storeSync, Environment env,
-                                          OnlinePaymentService online, TradeMappers.SubOrderMapper subOrders) {
+                                          OnlinePaymentService online, TradeMappers.SubOrderMapper subOrders,
+                                          CashSteps cashSteps) {
         this(api, sourceLinks,
                 storeSync.getIfAvailable() == null ? "MAIN" : storeSync.getIfAvailable().sourceScope(),
-                NearPayClients.credentials(env), Clock.systemUTC(),
+                NearPayClients.credentials(env), cashSteps, Clock.systemUTC(),
                 env.getProperty("shop.pay.acquiring.order-ttl", Duration.class, Duration.ofMinutes(30)),
                 online.bizType(true),
                 orderNo -> DataScopeContext.executeWithoutScope(() -> subOrders.selectList(
@@ -80,12 +83,14 @@ public class AcquiringPaymentInitiationPort implements OrdinaryPaymentInitiation
     }
 
     AcquiringPaymentInitiationPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks, String sourceScope,
-                                   Map<String, String> credentials, Clock clock, Duration orderTtl,
+                                   Map<String, String> credentials, CashSteps cashSteps, Clock clock,
+                                   Duration orderTtl,
                                    String industryBizType, Function<String, List<OrdSubOrder>> subOrdersOf) {
         this.api = api;
         this.sourceLinks = sourceLinks;
         this.sourceScope = sourceScope;
         this.credentials = Map.copyOf(credentials);
+        this.cashSteps = cashSteps;
         this.clock = clock;
         this.orderTtl = orderTtl;
         this.industryBizType = industryBizType;
@@ -128,13 +133,13 @@ public class AcquiringPaymentInitiationPort implements OrdinaryPaymentInitiation
 
     /** 行业单登记：只建支付单，不发起 */
     PortResult<AcquiringOrderApi.OrderView> openIndustry(SettlePort.PaymentOpen request) {
-        requireWholeDollar(request);
+        requireCollectable(request);
         return create(request, industryBizType, owner(request));
     }
 
-    private static void requireWholeDollar(SettlePort.PaymentOpen request) {
+    private void requireCollectable(SettlePort.PaymentOpen request) {
         // near-pay 对 TWD 只收整数元（G4）：在这里拦，不让它进渠道组包
-        if ("TWD".equals(request.currency()) && request.amountMinor() % 100 != 0) {
+        if (!cashSteps.onStep(request.amountMinor(), request.currency())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
     }
@@ -150,7 +155,7 @@ public class AcquiringPaymentInitiationPort implements OrdinaryPaymentInitiation
     }
 
     private SettlePort.PayInitResult initiate(SettlePort.PaymentOpen request, String bizType) {
-        requireWholeDollar(request);
+        requireCollectable(request);
         Owner owner = owner(request);
         PortResult<AcquiringOrderApi.OrderView> created = create(request, bizType, owner);
         if (created.errorCode() != null) return rejected(request, null, created.errorCode());

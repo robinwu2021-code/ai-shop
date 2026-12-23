@@ -59,6 +59,7 @@ import ai.neargo.shop.trade.order.machine.payment.PaymentEvent;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 
 /**
  * {@link StoreOrderSettlementService} 的实现。
@@ -285,8 +286,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             row.setPayEntry(c.payEntry());
             String recordNo = BizKey.next(BizKey.OFFLINE_RECORD);
             try {
-                offlinePayments.insertCollection(row, recordNo, c.paidAt() == null ? null
-                        : java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(c.paidAt()), java.time.ZoneId.systemDefault()));
+                offlinePayments.insertCollection(row, recordNo, OrderPaymentTimes.utc(c.paidAt(), java.time.Clock.systemUTC()));
             } catch (DuplicateKeyException concurrent) {
                 // 同一笔收款两路同时到（回调与对帐）：唯一键 uk_ord_payment_pay_order_no 兜底，后到的不重复入帐
                 return false;
@@ -487,7 +487,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         try {
             int n = unscoped(() -> offlinePayments.insertLateOnline(first.getEntityNo(), first.getStoreNo(),
                     BizKey.next(BizKey.OFFLINE_RECORD), paidMinor, currency, payGroupNo, first.getStoreOrderNo(),
-                    payOrderNo, payChannel, bizType, java.time.LocalDateTime.now()));
+                    payOrderNo, payChannel, bizType, OrderPaymentTimes.utc(java.time.Instant.now())));
             log.warn("[store-order] 线上单 {} 已关，付款 {}（{}）晚到，记异常 LATE 待自动退回", payGroupNo, payOrderNo,
                     paidMinor);
             return n > 0;
@@ -728,9 +728,12 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public List<TerminalRefundLine> terminalRefunds(String entityNo, String subOrderNo) {
         return unscoped(() -> offlinePayments.terminalRefunds(entityNo, subOrderNo)).stream().map(r -> {
             Object at = col(r, "refunded_at");
+            var utc = at instanceof java.sql.Timestamp t ? t.toLocalDateTime() : (java.time.LocalDateTime) at;
+            // 详情里的时间不带时区，与同一响应的其他时间一样给服务端本地时间
             return new TerminalRefundLine((String) col(r, "refund_no"), ((Number) col(r, "amount_minor")).longValue(),
-                    (String) col(r, "kind"), at instanceof java.sql.Timestamp t ? t.toLocalDateTime()
-                            : (java.time.LocalDateTime) at);
+                    (String) col(r, "kind"), utc == null ? null
+                            : java.time.LocalDateTime.ofInstant(OrderPaymentTimes.instant(utc),
+                                    java.time.ZoneId.systemDefault()));
         }).toList();
     }
 

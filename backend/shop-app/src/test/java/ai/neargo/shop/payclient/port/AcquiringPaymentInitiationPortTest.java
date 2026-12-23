@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
@@ -42,7 +43,7 @@ class AcquiringPaymentInitiationPortTest {
     private final AcquiringOrderApi api = mock(AcquiringOrderApi.class);
     private final PaySourceLinkApi links = mock(PaySourceLinkApi.class);
     private final AcquiringPaymentInitiationPort port = new AcquiringPaymentInitiationPort(
-            api, links, "MAIN", Map.of("MALL", "cred"), CLOCK, Duration.ofMinutes(30), "PAY_GROUP",
+            api, links, "MAIN", Map.of("MALL", "cred"), new CashSteps(new TaiwanMarketPort()), CLOCK, Duration.ofMinutes(30), "PAY_GROUP",
             no -> this.subs);
     private List<OrdSubOrder> subs = List.of(sub("S1", "ST1"));
 
@@ -118,6 +119,17 @@ class AcquiringPaymentInitiationPortTest {
         assertThat(result.success()).isFalse();
         assertThat(result.message()).isEqualTo("PAY_ORDER_NOT_FOUND");
         verify(api, never()).start(any(), any(), any(), any());
+    }
+
+    /** 有角分的币种不受整元限制 */
+    @Test
+    void otherCurrenciesKeepTheirCents() {
+        when(links.status("MAIN", "E1")).thenReturn(new PaySourceLinkApi.Status("APPROVED", "PM1", "VERIFIED", null, null));
+        when(api.create(any(), any(), any(), any())).thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
+        port.initiate(open(10050, "CNY"));
+        var created = ArgumentCaptor.forClass(CreateOrder.class);
+        verify(api).create(any(), any(), any(), created.capture());
+        assertThat(created.getValue().amountMinor()).isEqualTo(10050);
     }
 
     @Test

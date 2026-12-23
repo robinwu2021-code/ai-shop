@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.payclient.BizPaymentAppService;
@@ -51,20 +52,24 @@ public class StoreOrderCollectionService {
     private final StoreOrderSettlementService settlements;
     private final ObjectProvider<CollectionAttempts> attempts;
     private final BizPaymentAppService pay;
+    private final CashSteps cashSteps;
     private final Clock clock;
 
     @Autowired
     public StoreOrderCollectionService(TradeMappers.SubOrderMapper subOrders, StoreOrderSettlementService settlements,
-                                       ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay) {
-        this(subOrders, settlements, attempts, pay, Clock.systemUTC());
+                                       ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay,
+                                       CashSteps cashSteps) {
+        this(subOrders, settlements, attempts, pay, cashSteps, Clock.systemUTC());
     }
 
     StoreOrderCollectionService(TradeMappers.SubOrderMapper subOrders, StoreOrderSettlementService settlements,
-                                ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay, Clock clock) {
+                                ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay,
+                                CashSteps cashSteps, Clock clock) {
         this.subOrders = subOrders;
         this.settlements = settlements;
         this.attempts = attempts;
         this.pay = pay;
+        this.cashSteps = cashSteps;
         this.clock = clock;
     }
 
@@ -152,7 +157,7 @@ public class StoreOrderCollectionService {
             String operatorNo, long amountMinor, String remark, String key) {
         String currency = stores.storeByNo(storeNo).flatMap(s -> markets.find(s.market()))
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)).currency();
-        if ("TWD".equals(currency) && amountMinor % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!cashSteps.onStep(amountMinor, currency)) throw BizException.of(ErrorCode.BAD_REQUEST);
         String subject = remark == null || remark.isBlank() ? null : remark.strip();
         String clientOrderNo = CollectionNumbers.of("QP", storeNo, key);
         return orders.create(
@@ -233,7 +238,7 @@ public class StoreOrderCollectionService {
         }
         if (c.amountMinor() != null && c.amountMinor() != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
         // near-pay 对 TWD 只收整数元（G4）
-        if ("TWD".equals(sub.getCurrency()) && due % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!cashSteps.onStep(due, sub.getCurrency())) throw BizException.of(ErrorCode.BAD_REQUEST);
         String entry = ai.neargo.shop.trade.service.CollectionEntry.ofPresentAs(c.presentAs());
         if (local == null) {
             return Collection.of(call.collect(due, outOrderNo), sub.getStoreOrderNo(), outOrderNo, entry);

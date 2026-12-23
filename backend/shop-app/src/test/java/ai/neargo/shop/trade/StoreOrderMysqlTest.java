@@ -191,6 +191,7 @@ class StoreOrderMysqlTest {
     static final BuyerCmd CARRIER = new BuyerCmd("CARRIER", null, null, "3J0002", "/ABC+123", null);
 
     @Autowired PosActivityPort activities;
+    @Autowired ai.neargo.shop.common.CashSteps cashSteps;
     @Autowired ai.neargo.shop.spi.marketing.OrderBenefitPort benefits;
     @Autowired PosSaleMemberPort members;
     @Autowired PosActivitySaleMapper saleFacts;
@@ -735,7 +736,7 @@ class StoreOrderMysqlTest {
         collectionRefunds.status = "FAILED";
         for (int i = 0; i < 3; i++) job.run(null);
         String first = refundNoOf(LTR("PYO-LR-PUSH", 0)), second = refundNoOf(LTR("PYO-LR-PUSH", 1));
-        assertTrue(settlements.recordCollectionRefund("PYO-LR-PUSH", first, 1000, java.time.LocalDateTime.now(), null));
+        assertTrue(settlements.recordCollectionRefund("PYO-LR-PUSH", first, 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         collectionRefunds.calls.clear();
         job.run(null);
         assertEquals(first, abnormalPayments.confirm("E1", "S1", "PYO-LR-PUSH", "U1").refundNo());
@@ -743,7 +744,7 @@ class StoreOrderMysqlTest {
         assertEquals(List.of(), abnormal("S1", false, view));
 
         for (int i = 0; i < 2; i++) {
-            assertTrue(settlements.recordCollectionRefund("PYO-LR-PUSH", second, 1000, java.time.LocalDateTime.now(), null));
+            assertTrue(settlements.recordCollectionRefund("PYO-LR-PUSH", second, 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         }
         assertEquals(List.of(first + "|RETURN"), refundRows(view));
         assertEquals(1, lateReviews("PYO-LR-PUSH"));
@@ -764,12 +765,12 @@ class StoreOrderMysqlTest {
         calls.forEach(c -> collectionRefunds.byOut.put(c.substring(c.lastIndexOf('/') + 1), "FAILED"));
 
         for (int i = 0; i < 2; i++) {
-            assertTrue(settlements.recordOnlineRefund("PYO-LR-ON1", "PRF-1", 1000, java.time.LocalDateTime.now(), null));
+            assertTrue(settlements.recordOnlineRefund("PYO-LR-ON1", "PRF-1", 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         }
         assertEquals(List.of("PRF-1|RETURN"), refundRows(pushed));
         assertEquals(0, lateReviews("PYO-LR-ON1"), "同一笔重推不算退两次");
         for (int i = 0; i < 2; i++) {
-            assertTrue(settlements.recordOnlineRefund("PYO-LR-ON1", "PRF-2", 1000, java.time.LocalDateTime.now(), null));
+            assertTrue(settlements.recordOnlineRefund("PYO-LR-ON1", "PRF-2", 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         }
         assertEquals(List.of("PRF-1|RETURN"), refundRows(pushed));
         assertEquals(1, lateReviews("PYO-LR-ON1"));
@@ -793,7 +794,7 @@ class StoreOrderMysqlTest {
         assertEquals("COLLECT|FAILED", legState(plan.refundNo()));
         String refundNo = refundNoOf(collectionRefunds.calls.getLast().split("/")[2]);
         for (int i = 0; i < 2; i++) {
-            assertTrue(settlements.recordCollectionRefund("PYO-LR-MIX", refundNo, 400, java.time.LocalDateTime.now(), null));
+            assertTrue(settlements.recordCollectionRefund("PYO-LR-MIX", refundNo, 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         }
         assertEquals("COLLECT|SUCCEEDED", legState(plan.refundNo()));
         assertEquals("COMPLETED|400", orderState(view));
@@ -813,10 +814,10 @@ class StoreOrderMysqlTest {
         assertEquals("COLLECT|FAILED", legState(plan.refundNo()));
         String refundNo = refundNoOf(collectionRefunds.calls.getLast().substring(
                 collectionRefunds.calls.getLast().lastIndexOf('/') + 1));
-        assertFalse(settlements.recordOnlineRefund("PYO-LR-ONORD", "PRF-OTHER", 400, java.time.LocalDateTime.now(), null),
+        assertFalse(settlements.recordOnlineRefund("PYO-LR-ONORD", "PRF-OTHER", 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null),
                 "不是统一退款发起的不碰");
         for (int i = 0; i < 2; i++) {
-            assertTrue(settlements.recordOnlineRefund("PYO-LR-ONORD", refundNo, 400, java.time.LocalDateTime.now(), null));
+            assertTrue(settlements.recordOnlineRefund("PYO-LR-ONORD", refundNo, 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         }
         assertEquals("COLLECT|SUCCEEDED", legState(plan.refundNo()));
         assertEquals("COMPLETED|400", orderState(view));
@@ -1148,7 +1149,7 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(view, 300L, "C8-MIX-0002"));
         // near-pay 退款成功事件到了
         String nearPayNo = r.legs().getFirst().refundNo();
-        assertTrue(settlements.recordCollectionRefund("PYO-C8-MIX", nearPayNo, 600, java.time.LocalDateTime.now(), "U1"));
+        assertTrue(settlements.recordCollectionRefund("PYO-C8-MIX", nearPayNo, 600, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1"));
         assertEquals("COMPLETED|800", orderState(view));
         // 回查：near-pay 回已退，同一个退款号不再记第二次
         collectionRefunds.status = "SUCCEEDED";
@@ -1195,7 +1196,7 @@ class StoreOrderMysqlTest {
         assertEquals(2, collectionRefunds.calls.size());
         assertEquals(1, java.util.Set.copyOf(collectionRefunds.calls).size(), "同一个退款号、同样的金额：near-pay 只退一次");
         // 事件晚到、再点一次：都不再记、不再退
-        assertTrue(settlements.recordCollectionRefund("PYO-OD6-D", done.refundNo(), 1000, java.time.LocalDateTime.now(), null));
+        assertTrue(settlements.recordCollectionRefund("PYO-OD6-D", done.refundNo(), 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         assertEquals(done.refundNo(), abnormalPayments.confirm("E1", "S1", "PYO-OD6-D", "U1").refundNo());
         assertEquals(2, collectionRefunds.calls.size());
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND store_order_no='"
@@ -1271,7 +1272,7 @@ class StoreOrderMysqlTest {
         assertNotEquals(failed.refundNo(), done.refundNo());
         for (int i = 0; i < 2; i++) {
             assertTrue(settlements.recordCollectionRefund("PYO-OD6-T2", failed.refundNo(), 1000,
-                    java.time.LocalDateTime.now(), null));
+                    java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         }
         assertEquals(List.of(done.refundNo() + "|RETURN"), jdbc.queryForList("SELECT CONCAT_WS('|',request_key,IFNULL(note,''))"
                 + " FROM ord_payment WHERE purpose='REFUND' AND store_order_no=?", String.class, view.storeOrderNo()));
@@ -1292,7 +1293,7 @@ class StoreOrderMysqlTest {
         var failed = abnormalPayments.confirm("E1", "S1", "PYO-OD6-OL", "U1");
         collectionRefunds.status = "SUCCEEDED";
         abnormalPayments.confirm("E1", "S1", "PYO-OD6-OL", "U1");
-        assertTrue(settlements.recordCollectionRefund("PYO-OD6-OL", failed.refundNo(), 400, java.time.LocalDateTime.now(), null));
+        assertTrue(settlements.recordCollectionRefund("PYO-OD6-OL", failed.refundNo(), 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         assertEquals("COMPLETED|0", orderState(view), "订单的已退不动");
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND store_order_no=?",
                 Long.class, view.storeOrderNo()));
@@ -1343,13 +1344,13 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("COLLECT|600"), r.legs().stream().map(l -> l.kind() + "|" + l.amountMinor()).toList());
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> abnormalPayments.confirm("E1", "S1", "PYO-OD6-E", "U1"));
         assertTrue(settlements.recordCollectionRefund("PYO-OD6-E", r.legs().getFirst().refundNo(), 600,
-                java.time.LocalDateTime.now(), "U1"));
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1"));
         assertEquals("COMPLETED|600", orderState(view));
         collectionRefunds.status = "SUCCEEDED";
         refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 view.storeOrderNo(), r.refundNo());
         // near-pay 的退款事件先到：金额正好是超出额，认成退回
-        assertTrue(settlements.recordCollectionRefund("PYO-OD6-E", "RF-OPS-1", 400, java.time.LocalDateTime.now(), null));
+        assertTrue(settlements.recordCollectionRefund("PYO-OD6-E", "RF-OPS-1", 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         assertEquals("COMPLETED|600", orderState(view));
         assertEquals(List.of(), abnormal("S1", false, view));
         refund(view, null, "OD6-OVER-0002");
@@ -1397,7 +1398,7 @@ class StoreOrderMysqlTest {
         collectionRefunds.status = "PROCESSING";
         var r = refund(view, 400L, "D1-EVENT-0001");
         assertTrue(settlements.recordCollectionRefund("PYO-D1-E", r.legs().getFirst().refundNo(), 400,
-                java.time.LocalDateTime.now(), "U1"));
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1"));
         assertEquals("COLLECT|SUCCEEDED", legState(r.refundNo()));
         assertEquals(600, refund(view, null, "D1-EVENT-0002").amountMinor(), "剩下 600 都能退");
     }
@@ -2696,7 +2697,7 @@ class StoreOrderMysqlTest {
         org.mockito.Mockito.when(markets.find("TW")).thenReturn(java.util.Optional.of(market));
         var beans = new StaticListableBeanFactory(Map.of("o", orders, "s", stores, "m", markets, "a", collectionAttempts));
         var service = new ai.neargo.shop.paybridge.StoreOrderCollectionService(subOrders, settlements,
-                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay);
+                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay, cashSteps);
         service.setQuickPay(beans.getBeanProvider(StoreOrderService.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.pay.MarketPort.class));
@@ -2742,7 +2743,7 @@ class StoreOrderMysqlTest {
         org.mockito.Mockito.when(markets.find("TW")).thenReturn(java.util.Optional.of(market));
         var beans = new StaticListableBeanFactory(Map.of("o", orders, "s", stores, "m", markets, "a", collectionAttempts));
         var collections = new ai.neargo.shop.paybridge.StoreOrderCollectionService(subOrders, settlements,
-                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay);
+                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay, cashSteps);
         collections.setQuickPay(beans.getBeanProvider(StoreOrderService.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.pay.MarketPort.class));
@@ -5335,8 +5336,10 @@ class StoreOrderMysqlTest {
                 ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
                 ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper progress,
                 ai.neargo.shop.trade.order.mapper.StatusCasMapper locks,
-                ai.neargo.shop.trade.order.transition.TradeStatusWriter writer, OutboxEventBus events) {
-            return new ai.neargo.shop.trade.service.impl.ServiceLineRefunds(items, plans, progress, locks, writer, events);
+                ai.neargo.shop.trade.order.transition.TradeStatusWriter writer, OutboxEventBus events,
+                ai.neargo.shop.common.CashSteps cashSteps) {
+            return new ai.neargo.shop.trade.service.impl.ServiceLineRefunds(items, plans, progress, locks, writer, events,
+                    cashSteps);
         }
 
         @Bean
@@ -5534,14 +5537,14 @@ class StoreOrderMysqlTest {
                 OrderItemMapper items, RefundLedgerMapper ledger,
                 StoreOrderSettlementService settlements, StoreTerminalRefundService terminalRefunds,
                 FakeCollectionRefunds collectionRefunds, ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLines,
-                PlatformTransactionManager tx) {
+                ai.neargo.shop.common.CashSteps cashSteps, PlatformTransactionManager tx) {
             return new ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl(subs, payments, plans, items,
                     ledger, settlements,
                     new StaticListableBeanFactory(Map.of("t", terminalRefunds))
                             .getBeanProvider(StoreTerminalRefundService.class),
                     new StaticListableBeanFactory(Map.of("c", collectionRefunds))
                             .getBeanProvider(ai.neargo.shop.spi.pay.CollectionRefundPort.class),
-                    serviceLines, tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
+                    serviceLines, cashSteps, tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
         }
 
         @Bean
@@ -5565,10 +5568,11 @@ class StoreOrderMysqlTest {
         @Bean
         StoreTerminalPaymentService terminal(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subs,
                 OfflinePaymentMapper payments, StoreOrderSettlementService settlements, FakeTerminal terminalPay,
-                ai.neargo.shop.trade.service.CollectionAttempts collections, PlatformTransactionManager tx) {
+                ai.neargo.shop.trade.service.CollectionAttempts collections, ai.neargo.shop.common.CashSteps cashSteps,
+                PlatformTransactionManager tx) {
             var service = new StoreTerminalPaymentServiceImpl(attempts, orders, subs, payments, settlements,
                     new StaticListableBeanFactory(Map.of("terminalPay", terminalPay))
-                            .getBeanProvider(StoreTerminalPaymentPort.class), tx, 10);
+                            .getBeanProvider(StoreTerminalPaymentPort.class), cashSteps, tx, 10);
             service.setSequenceNumbers(sequences(tx));
             service.setCollectionAttempts(collections);
             return service;
@@ -5593,13 +5597,13 @@ class StoreOrderMysqlTest {
         @Bean
         StoreTerminalRefundService terminalRefunds(TerminalRefundMapper refunds, TerminalPaymentMapper attempts,
                 OrderMapper orders, FakeRefunds refundPay, FakeGrants grants, StoreTerminalPaymentService terminal,
-                PlatformTransactionManager tx) {
+                ai.neargo.shop.common.CashSteps cashSteps, PlatformTransactionManager tx) {
             var service = new StoreTerminalRefundServiceImpl(refunds, attempts, orders,
                     new StaticListableBeanFactory(Map.of("refundPay", refundPay))
                             .getBeanProvider(StoreTerminalRefundPort.class),
                     new StaticListableBeanFactory(Map.of("grants", grants)).getBeanProvider(ManagerGrantPort.class),
                     new StaticListableBeanFactory(Map.of("terminal", terminal))
-                            .getBeanProvider(StoreTerminalPaymentService.class), tx);
+                            .getBeanProvider(StoreTerminalPaymentService.class), cashSteps, tx);
             service.setSequenceNumbers(sequences(tx));
             return service;
         }

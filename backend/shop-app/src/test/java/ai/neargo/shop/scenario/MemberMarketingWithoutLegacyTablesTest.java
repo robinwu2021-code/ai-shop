@@ -264,7 +264,7 @@ class MemberMarketingWithoutLegacyTablesTest {
 
     private void refund(String order, String payment, long amount) {
         settlements.recordOrderRefund(new OrderRefund(order, "STORE_COLLECT", null, payment, "WX_NATIVE", "RF-" + key(),
-                db.queryForObject("SELECT record_no FROM ord_payment WHERE pay_order_no=?", String.class, payment), amount, "REFUND", LocalDateTime.now(), "CLERK"));
+                db.queryForObject("SELECT record_no FROM ord_payment WHERE pay_order_no=?", String.class, payment), amount, "REFUND", LocalDateTime.now(java.time.ZoneOffset.UTC), "CLERK"));
         drain();
     }
 
