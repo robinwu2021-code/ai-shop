@@ -4198,7 +4198,7 @@ class StoreOrderMysqlTest {
         }
         @Override public void release(String lockNo) { settle("release", lockNo); }
         @Override public void confirm(String lockNo) { settle("confirm", lockNo); }
-        @Override public void restore(String restoreNo, List<SkuQty> items) {
+        @Override public void restoreSale(String restoreNo, String originalLockNo, List<SkuQty> items) {
             calls.add("restore:" + restoreNo + ":" + lines(items));
         }
         @Override public RestoreResult restore(String restoreNo, String originalOrderNo, List<SkuQty> items) {

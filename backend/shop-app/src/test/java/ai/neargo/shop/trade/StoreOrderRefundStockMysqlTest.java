@@ -136,7 +136,7 @@ class StoreOrderRefundStockMysqlTest {
     /** 现货不够、占了预售额度的单：按行退、退完都只退预售额度，不凭空多出现货 */
     @Test
     void presaleQuotaComesBackAsPresaleQuota() {
-        presaleColumns();
+        presaleColumns(jdbc);
         jdbc.update("UPDATE prd_sku SET presale_quota=5,sold_count=0 WHERE sku_no='SKU-A'");
         try {
             seed("", 1);
@@ -217,7 +217,7 @@ class StoreOrderRefundStockMysqlTest {
     }
 
     /** 装配里的 prd_sku 只有定价用到的列，这里补上预售的三列 */
-    private void presaleColumns() {
+    static void presaleColumns(JdbcTemplate jdbc) {
         if (jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
                 + " AND table_name='prd_sku' AND column_name='presale_quota'", Integer.class) == 0) {
             jdbc.execute("ALTER TABLE prd_sku ADD COLUMN presale_quota INT NOT NULL DEFAULT 0,"

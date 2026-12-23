@@ -159,16 +159,6 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
         return router.restore(restoreNo, originalOrderNo, items);
     }
 
-    /** 没有冻结来源的退货（普通订单）：售后单号 → 原订单号与商家，按原单回补 */
-    @Override
-    public void restore(String restoreNo, List<SkuQty> items) {
-        if (items == null || items.isEmpty()) {
-            return;
-        }
-        OrdAfterSale as = afterSale(restoreNo);
-        route.restore(as.getEntityNo(), restoreNo, as.getPayGroupNo(), items);
-    }
-
     /** 柜台门店订单退完：没有售后单可查，原单号由调用方给（建单预留用的门店订单号） */
     @Override
     public void restoreSale(String restoreNo, String originalLockNo, List<SkuQty> items) {
