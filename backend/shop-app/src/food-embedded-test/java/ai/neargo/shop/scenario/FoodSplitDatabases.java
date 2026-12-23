@@ -295,8 +295,9 @@ final class FoodSplitDatabases {
     static void verify(ApplicationContext context) {
         assertThat(context.getBean(ModuleDataSources.TRADE_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
         assertThat(context.getBean(ModuleDataSources.INDUSTRY_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
-        assertThat(food("")).isEqualTo(requested() && (!likeProduction() || !absent.isEmpty())
-                ? List.of("fnb_fee_contract_claim", "fnb_fee_source_binding") : List.of());
+        var fees = List.of("fnb_fee_contract_claim", "fnb_fee_source_binding");
+        if (likeProduction() && absent.isEmpty()) fees = fees.stream().filter(extra()::contains).toList();
+        assertThat(food("")).isEqualTo(requested() ? fees : List.of());
         assertThat(food("_trd")).containsExactlyInAnyOrderElementsOf(FOOD_ON_TRADE);
     }
 

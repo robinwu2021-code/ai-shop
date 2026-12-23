@@ -545,7 +545,7 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
                 "biz:print:config", "biz:print:resolve"));
     }
 
-    private String printer(String name) {
+    String printer(String name) {
         var devices = context.getBean(PrintDeviceService.class);
         String no = devices.createPrinter(new CreatePrinterReq(STORE,
                 name, 80, new Connection("CLOUD",
@@ -556,13 +556,22 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
         return no;
     }
 
+    /** 这种单一律到 {@code printer} */
+    void routeAll(String scene, String printer) {
+        route(scene, List.of(rule("default", 0, List.of(), printer)));
+    }
+
     private void routeByStation(String scene, String hotStation) {
-        var routes = context.getBean(PrintRouteService.class);
-        String route = routes.createRoute(new CreateRouteReq(STORE, scene), actor("route-" + scene)).targetNo();
-        routes.createRouteVersion(route, new CreateRouteVersionReq(0L, List.of(
+        route(scene, List.of(
                 rule("hot", 20, List.of(new RouteCondition("stationNo", "EQ", hotStation)), hotPrinter),
                 rule("cold", 10, List.of(new RouteCondition("stationNo", "EQ", cold)), coldPrinter),
-                rule("default", 0, List.of(), fallbackPrinter))), actor("version-" + scene));
+                rule("default", 0, List.of(), fallbackPrinter)));
+    }
+
+    private void route(String scene, List<RouteRule> rules) {
+        var routes = context.getBean(PrintRouteService.class);
+        String route = routes.createRoute(new CreateRouteReq(STORE, scene), actor("route-" + scene)).targetNo();
+        routes.createRouteVersion(route, new CreateRouteVersionReq(0L, rules), actor("version-" + scene));
         routes.publishRoute(route, 1, new PublishRouteReq(1L, 0L), actor("publish-" + scene));
         var triggers = new HashSet<String>();
         context.getBean(PrintSceneRegistry.class).require(scene).definition()

@@ -583,8 +583,15 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 批准退菜；要厨房先停做的，停了再批一次 */
     JsonNode approve(JsonNode applied) throws Exception {
+        return approveWith(applied, Map.of());
+    }
+
+    /** 同上，{@code extra} 是批准时另带的参数（换菜的那辆车） */
+    JsonNode approveWith(JsonNode applied, Map<String, Object> extra) throws Exception {
         String number = applied.path("returnNo").asString();
-        var approval = Map.of("returnNo", number, "version", applied.path("version").asLong(), "reason", "native approve");
+        var approval = new HashMap<>(extra);
+        approval.putAll(Map.of("returnNo", number, "version", applied.path("version").asLong(), "reason",
+                "native approve"));
         String path = "/biz/x/food/return/approve";
         String key = host.key();
         var result = host.post(path, approval, staff, key);
