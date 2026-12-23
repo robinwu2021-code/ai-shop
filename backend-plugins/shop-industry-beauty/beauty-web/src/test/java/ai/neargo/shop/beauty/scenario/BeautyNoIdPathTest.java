@@ -8,6 +8,11 @@ import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
 import ai.neargo.shop.beauty.api.biz.BizReceptionController;
 import ai.neargo.shop.beauty.api.biz.BizStaffController;
+import ai.neargo.shop.beauty.api.biz.BizServiceTaskTicketController;
+import ai.neargo.shop.beauty.dto.PrintServiceTaskTicketReq;
+import ai.neargo.shop.beauty.dto.ReprintServiceTaskTicketReq;
+import ai.neargo.shop.beauty.service.ServiceTaskTicketService;
+import ai.neargo.shop.print.api.dto.PrintTicketDtos.TicketVO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -111,6 +116,7 @@ class BeautyNoIdPathTest {
     private final ScheduleExceptionService scheduleExceptions = mock(ScheduleExceptionService.class);
     private final ScheduleBoardService scheduleBoards = mock(ScheduleBoardService.class);
     private final ServiceAftersaleService aftersales = mock(ServiceAftersaleService.class);
+    private final ServiceTaskTicketService tickets = mock(ServiceTaskTicketService.class);
     private final StaffDirectoryService staffDirectory = mock(StaffDirectoryService.class);
     private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
@@ -135,6 +141,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("scheduleExceptions", scheduleExceptions);
         beans.registerSingleton("scheduleBoards", scheduleBoards);
         beans.registerSingleton("aftersales", aftersales);
+        beans.registerSingleton("tickets", tickets);
         beans.registerSingleton("dayOverviews", dayOverviews);
         beans.registerSingleton("histories", histories);
         beans.registerSingleton("staffDirectory", staffDirectory);
@@ -158,6 +165,7 @@ class BeautyNoIdPathTest {
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
                         new BizServiceAftersaleController(beans.getBeanProvider(ServiceAftersaleService.class), stores),
+                        new BizServiceTaskTicketController(beans.getBeanProvider(ServiceTaskTicketService.class), stores),
                         new BizTradeExceptionController(beans.getBeanProvider(TradeExceptionService.class), stores),
                         new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
                         new BizServiceOperationController(beans.getBeanProvider(ServiceOperationQueryService.class),
@@ -525,6 +533,23 @@ class BeautyNoIdPathTest {
     }
 
     /** 服务售后（TDD-美业售后与按量退）：编号从查询串 / body 取；格式不对 400，别的店 403。权限在服务层判。 */
+    /** 第三批 AC12：看、印、补印自己的任务单；补印要请求键。 */
+    @Test void own_task_tickets_are_listed_printed_and_reprinted() throws Exception {
+        String base = "/biz/x/beauty/service-task-ticket/";
+        when(tickets.list("E", "S", "U", "W1")).thenReturn(List.of(new TicketVO("SERVICE_START", "SERVICE_TASK", "F1",
+                Instant.parse("2026-12-22T01:00:00Z"), null, null, null, List.of(), "T1")));
+        perform(get(base + "list").param("workOrderNo", "W1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].serviceTaskNo").value("T1"));
+        perform(json(base + "print", "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\"}")).andExpect(status().isOk());
+        verify(tickets).print("E", "S", "U", new PrintServiceTaskTicketReq("W1", "T1"));
+        perform(json(base + "reprint", "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"reason\":\"卡紙\"}"))
+                .andExpect(status().isOk());
+        verify(tickets).reprint("E", "S", "U", new ReprintServiceTaskTicketReq("W1", "T1", "卡紙"), "K1");
+        perform(json(base + "print", "{\"workOrderNo\":\"W1\"}")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(base + "list").param("workOrderNo", "W1").header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
+    }
+
     @Test void service_aftersales_go_through_flat_bodies() throws Exception {
         String base = "/biz/x/beauty/service-aftersale/";
         perform(get(base + "quote/get").param("workOrderNo", "W1").param("taskNo", "T1")).andExpect(status().isOk());

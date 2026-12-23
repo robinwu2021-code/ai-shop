@@ -111,7 +111,7 @@ record Attempt(String payOrderNo, String refundAttemptNo, String status) { }
 - 不给技师角色加打印中心的权限：那些权限管的是全店单据，会连服务单、别人的任务单一起放开。
 - 有打印权限又看得到全店订单的人（店长、前台）照旧看全部。
 - 打印中心没开、或美业单独部署时，回「依赖暂时不可用」。
-- `PrintEndpoint` 注解从 `print-web` 挪到 `print-api`（包名不变），美业的接口标上它就用同一种错误形状。
+- `PrintEndpoint` 注解从 `print-web` 挪到 `print-api`（包名改为 `ai.neargo.shop.print.api`），美业的接口标上它就用同一种错误形状。
 
 ### 计划
 

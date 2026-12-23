@@ -30,7 +30,7 @@ import java.util.List;
  * 路径固定不带参数；门店取 {@code X-Store-No}。
  */
 @Profile("api")
-@ai.neargo.shop.portal.PrintEndpoint
+@ai.neargo.shop.print.api.PrintEndpoint
 @RestController
 @Validated
 @ConditionalOnProperty(name = "shop.print.enabled", havingValue = "true")

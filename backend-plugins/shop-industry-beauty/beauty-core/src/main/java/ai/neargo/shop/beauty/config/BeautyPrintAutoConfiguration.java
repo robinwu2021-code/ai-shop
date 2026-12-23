@@ -1,9 +1,12 @@
 package ai.neargo.shop.beauty.config;
 
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.beauty.port.BeautyPrintSourceFactsPortImpl;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.ServiceTaskTicketServiceImpl;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.print.api.PrintTicketService;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
@@ -35,5 +38,12 @@ public class BeautyPrintAutoConfiguration {
         return new BeautyPrintSourceFactsPortImpl(db, orders, tasks, participations,
                 new BeautyPrintSourceFactsPortImpl.Lookups(stores, users, personnel, goods), json,
                 printing::getObject, clock);
+    }
+
+    /** 技师印自己的任务单（TDD-美业核心流程补齐-第三批）。 */
+    @Bean
+    ServiceTaskTicketServiceImpl beautyServiceTaskTicketService(AppointmentPersistence db,
+            ServiceExecutionAccess execution, BeautyMappers.ServiceTaskMapper tasks, PrintTicketService tickets) {
+        return new ServiceTaskTicketServiceImpl(db, execution, tasks, tickets);
     }
 }

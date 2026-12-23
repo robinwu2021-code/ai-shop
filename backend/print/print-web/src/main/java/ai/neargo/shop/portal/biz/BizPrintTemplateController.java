@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.*;
 
 @Profile("api")
-@ai.neargo.shop.portal.PrintEndpoint
+@ai.neargo.shop.print.api.PrintEndpoint
 @RestController
 @ConditionalOnProperty(name = "shop.print.enabled", havingValue = "true")
 public class BizPrintTemplateController {
