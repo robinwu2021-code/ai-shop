@@ -582,7 +582,7 @@ public final class WorkOrderCoordinator {
         root.setWorkOrderNo(op.getWorkOrderNo()); root.setAppointmentNo(op.getAppointmentNo());
         root.setCustomerRef(prepared.identity().kind() + ":" + prepared.identity().reference());
         root.setStatus(BtyWorkOrder.OPEN);
-        root.setScopeRevision(1L); root.setScopeFrozen(false); orders.insert(root);
+        root.setScopeRevision(BtyWorkOrder.OPENING_SCOPE); root.setScopeFrozen(false); orders.insert(root);
         List<TaskReference> refs = new ArrayList<>();
         List<BtyServiceTask> opened = new ArrayList<>();
         for (int i = 0; i < prepared.frozen().items().size(); i++) {

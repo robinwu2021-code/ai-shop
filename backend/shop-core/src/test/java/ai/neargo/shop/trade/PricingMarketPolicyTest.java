@@ -7,6 +7,9 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
+import ai.neargo.shop.common.pricing.PriceTaxMode;
+import ai.neargo.shop.common.pricing.TaxSettingDefinition;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.policy.PricingMarketPolicy;
@@ -37,6 +40,30 @@ class PricingMarketPolicyTest {
         assertRejected();
         market("JP", "JPY", 0, true);
         assertRejected();
+    }
+
+    @Test
+    void taiwanStoresGetTheWholeOrderTaxAlgorithm() {
+        market("TW", "TWD", 2, true);
+        assertThat(policy.localTax("E", tax(500, PriceTaxMode.INCLUSIVE)).algorithm())
+                .isEqualTo("TW_INVOICE_HALF_UP_V1");
+        assertThat(policy.localTax("E", tax(0, PriceTaxMode.INCLUSIVE)).algorithm()).isNotNull();
+        // 继承到的平台默认不合台湾规定：报不了价，不按别的口径猜一个
+        for (var illegal : java.util.List.of(tax(500, PriceTaxMode.EXCLUSIVE), tax(600, PriceTaxMode.INCLUSIVE)))
+            assertThatThrownBy(() -> policy.localTax("E", illegal)).isInstanceOfSatisfying(BizException.class,
+                    e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+    }
+
+    @Test
+    void otherMarketsKeepTheirTaxSettingUntouched() {
+        market("CN", "CNY", 2, true);
+        var tax = tax(600, PriceTaxMode.EXCLUSIVE);
+        assertThat(policy.localTax("E", tax)).isSameAs(tax);
+    }
+
+    private static MerchantTaxSnapshot tax(int rate, PriceTaxMode mode) {
+        return new MerchantTaxSnapshot("MAIN", "E", "A", 1, MerchantTaxSnapshot.Source.MERCHANT_CUSTOM, "E", 1, rate,
+                mode, new TaxSettingDefinition(true, rate, mode).snapshotHash("MERCHANT_CUSTOM:E", 1));
     }
 
     private void market(String code, String currency, int scale, boolean enabled) {

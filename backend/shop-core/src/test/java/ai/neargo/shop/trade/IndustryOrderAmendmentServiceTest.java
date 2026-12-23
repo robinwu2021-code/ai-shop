@@ -14,8 +14,15 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.MoneyMinor;
+import ai.neargo.shop.common.pricing.PriceTaxMode;
+import ai.neargo.shop.common.pricing.PricingFacts;
+import ai.neargo.shop.common.pricing.PricingFeeEngine;
+import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.PricingUnit;
+import ai.neargo.shop.common.pricing.TaxClass;
+import ai.neargo.shop.common.pricing.TaxSettingDefinition;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
@@ -24,6 +31,7 @@ import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Reduction;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
+import ai.neargo.shop.spi.trade.PricingFeeFacts;
 import ai.neargo.shop.spi.trade.PricingFeeScopePort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
@@ -82,6 +90,17 @@ class IndustryOrderAmendmentServiceTest {
         }
     }
 
+    /**
+     * 台湾的单整张只算一次税，行上的税是摊来的，可能是 0。商品 NT$1、服务费 NT$11，这一行没分到税；
+     * 费用单独再算一次税是 NT$1，商品的未税额会变成 NT$2，比商品本身还多，退菜就退不了。
+     */
+    @Test
+    void taiwanFeeTaxFollowsTheFrozenLineSoGoodsCanStillBeReturned() {
+        var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE, 1_200);
+        f.quoteWithFee(1_100);
+        assertThat(f.service.amend(f.command(), "KEY").receivableAdjustmentMinor()).isEqualTo(-50);
+    }
+
     @Test
     void undeclaredSourcesAndMissingEvidenceAreRejectedBeforeAnyWrite() {
         for (var source : List.of(new PricingSourceRef("OTHER", "WORK_ORDER", "W1", 1, null, null),
@@ -115,7 +134,14 @@ class IndustryOrderAmendmentServiceTest {
         List<IndustryAmendmentSourcePort> registered = List.of(food, demo);
         final IndustryOrderAmendmentServiceImpl service;
 
+        final long receivable;
+
         Fixture(PricingSourceRef source) {
+            this(source, 200);
+        }
+
+        Fixture(PricingSourceRef source, long receivable) {
+            this.receivable = receivable;
             ref = new Reference(new Scope("MAIN", "E", "S"), source, "O", "SUB");
             evidence();
             journal();
@@ -127,7 +153,7 @@ class IndustryOrderAmendmentServiceTest {
             when(sources.selectOne(any())).thenReturn(bound);
             var order = new OrdOrder();
             order.setPayGroupNo("O");
-            order.setPayAmount(200L);
+            order.setPayAmount(receivable);
             order.setCurrency("TWD");
             order.setStatus(OrdOrder.WAIT_PAY);
             when(orders.selectOne(any())).thenReturn(order);
@@ -200,7 +226,7 @@ class IndustryOrderAmendmentServiceTest {
             row.setDemandPlanHash(hash);
             row.setDemandPlanSnapshot(json.writeValueAsString(plan));
             row.setAllocationsJson(json.writeValueAsString(Map.of("allocations", List.of(new Allocation("LINE", REF,
-                    10, 2, 200, "TWD", "c".repeat(64), new BigDecimal("2"), "EA")), "evidence", List.of())));
+                    10, 2, receivable, "TWD", "c".repeat(64), new BigDecimal("2"), "EA")), "evidence", List.of())));
             return row;
         }
 
@@ -226,10 +252,34 @@ class IndustryOrderAmendmentServiceTest {
             }).when(persistence).insert(any());
             when(persistence.reduced(any(), anyLong(), any())).thenReturn(BigDecimal.ZERO);
             when(persistence.fulfilled(any(), anyLong(), anyString())).thenReturn(BigDecimal.ZERO);
-            var unit = new PricingUnit("LINE", REF, "G", "SKU", "V", "I", BigDecimal.ZERO, new BigDecimal("2"),
-                    new MoneyMinor("TWD", 100), new MoneyMinor("TWD", 200));
+            var unit = unit(100);
             when(persistence.quoteResult(any(), eq("PQ"))).thenReturn(json.writeValueAsString(Map.of("lines",
                     List.of(Map.of("source", unit, "amounts", Map.of("receivableMinor", 200, "netMinor", 200))))));
+        }
+
+        private static PricingUnit unit(long price) {
+            return new PricingUnit("LINE", REF, "G", "SKU", "V", "I", BigDecimal.ZERO, new BigDecimal("2"),
+                    new MoneyMinor("TWD", price), new MoneyMinor("TWD", price * 2));
+        }
+
+        /** 按整张单算税的试算单：一行里有商品也有费用，这一行没分到税 */
+        void quoteWithFee(long fee) {
+            var unit = unit((receivable - fee) / 2);
+            var resolved = new PricingFeeEngine().calculate(
+                    new PricingFacts("TWD", "a".repeat(64), 1, List.of(unit)),
+                    new PricingFeeFacts.Source("RULE", "REV", "CART", PricingFeeFacts.Kind.SERVICE, BigDecimal.ONE,
+                            "ORDER", List.of("LINE"), null),
+                    new PricingFeeFacts.Rule(ref.scope(), "RULE", "REV", 0, "ACTIVE", new PricingFeeFacts.Definition(
+                            PricingFeeFacts.Kind.SERVICE, PricingFeeFacts.Method.FIXED, "ORDER", "TWD", fee, null,
+                            TaxClass.STANDARD)),
+                    new PricingFeeFacts.ScopeBasis("CART", "RULE", "TWD", 0, 0, -1), List.of());
+            var definition = new TaxSettingDefinition(true, 500, PriceTaxMode.INCLUSIVE);
+            var tax = new MerchantTaxSnapshot("MAIN", "E", "S", 1, MerchantTaxSnapshot.Source.MERCHANT_CUSTOM, "E", 1,
+                    500, PriceTaxMode.INCLUSIVE, definition.snapshotHash("MERCHANT_CUSTOM:E", 1)).forTaiwan();
+            var plan = new PricingFeeFacts.Plan(List.of(resolved), PricingSnapshotHash.of(List.of(resolved)));
+            when(persistence.quoteResult(any(), eq("PQ"))).thenReturn(json.writeValueAsString(Map.of("tax", tax,
+                    "feePlan", plan, "lines", List.of(Map.of("source", unit, "amounts",
+                            Map.of("receivableMinor", receivable, "netMinor", receivable, "taxMinor", 0))))));
         }
 
         private static IndustryOrderAmendmentRows.Journal journal(IndustryOrderAmendmentRows.ReturnDraft d,

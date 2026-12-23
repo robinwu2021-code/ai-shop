@@ -189,6 +189,13 @@ public interface GoodsQueryPort {
             return Math.addExact(price, priceDiscountMinor);
         }
 
+        /** 按标价卖的同一件货：不带特价 */
+        public SkuSnapshot atListPrice() {
+            return priceDiscountMinor == 0 && priceActivityNo == null ? this : new SkuSnapshot(skuNo, goodsNo, merchantNo,
+                    title, cover, spec, categoryType, categoryNo, listPrice(), available, onSale, fulfillments,
+                    groupPriceMinor, groupMinCount, saleMode, limitPerUser, nominalGram, storeNo);
+        }
+
         /** Callers without a selected flash benefit, including group-price replacements. */
         public SkuSnapshot(String skuNo, String goodsNo, String merchantNo,
                            String title, String cover, String spec, String categoryType, String categoryNo,

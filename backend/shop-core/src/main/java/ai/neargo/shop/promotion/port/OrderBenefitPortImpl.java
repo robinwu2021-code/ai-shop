@@ -1,10 +1,13 @@
 package ai.neargo.shop.promotion.port;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.ProportionalShares;
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
+import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
@@ -12,18 +15,21 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import org.springframework.stereotype.Component;
 
 /**
  * 一张门店订单的优惠怎么排（TDD-试算与报价统一 §3.3、§6.5）：单品活动（限时特价、买赠）一行至多一个；整单活动至多一个，只在没被单品活动减过的行上算；
- * 券按活动之后的金额算，至多一张。
+ * 券按活动之后的金额算，至多一张。店员改过价的行不参加单品活动，按改后的价参加整单活动与券（§9 Q10）。
  *
  * <p>一个活动、一张券各减多少，还是 {@link PosActivityPort}、{@link CouponPort} 那两段算法；这里只管先后、取舍与摊到行。
  * 试算与占用走同一段摊法，建单后每行减多少就是试算时给的。
@@ -33,11 +39,13 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     private final PosActivityPort activities;
     private final CouponPort coupons;
     private final CashSteps cashSteps;
+    private final CheckoutBenefits online;
 
     public OrderBenefitPortImpl(PosActivityPort activities, CouponPort coupons, CashSteps cashSteps) {
         this.activities = activities;
         this.coupons = coupons;
         this.cashSteps = cashSteps;
+        this.online = new CheckoutBenefits(activities, coupons, cashSteps);
     }
 
     // ------------------------------------------------------------------ 试算
@@ -68,31 +76,71 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         long[] off = new long[left.length];
         var itemOffers = new ArrayList<PosActivityPort.Offer>();
         var orderOffers = new ArrayList<String>();
+        // 店员点名的活动用不上：整笔报错并说清每一个为什么，不悄悄算一个没有它的价
+        var refused = new LinkedHashMap<String, ActivityRefusal>();
         for (String no : candidates) {
-            var offer = evaluate(cart, no, goods.lines());
+            var offer = offered(cart, no, goods);
             if (offer == null) {
-                // 店员点名的活动用不上：整笔报错，不悄悄算一个没有它的价
-                if (explicit) throw unavailable();
+                if (explicit) refused.put(no, whyNotOffered(cart, no, goods));
             } else if (offer.orderOffer()) {
                 orderOffers.add(no);
             } else {
                 itemOffers.add(offer);
             }
         }
-        for (String no : items(cart, itemOffers, goods, step, off, left, applied)) skipped(explicit, no, unused);
+        // 能用但这一单没用上：点名的报错，自动带出的列给收银员看
+        for (String no : items(cart, itemOffers, goods, step, off, left, applied)) {
+            if (explicit) refused.put(no, taken(off));
+            else unused.add(no);
+        }
         if (choice.activityMode() != ActivityMode.AUTO) taggedPrices(cart, candidates, goods, step, off, left, applied);
         // 整单活动取减得最多的；一样多留先遇到的
         var yielded = goods.lines(off);
         PosActivityPort.Offer best = null;
+        var outOfReach = new HashSet<String>();
         for (String no : orderOffers) {
             var offer = evaluate(cart, no, yielded);
+            if (offer == null) outOfReach.add(no);
             if (offer != null && (best == null || offer.amountMinor() > best.amountMinor())) best = offer;
         }
         var used = best == null ? null : take(best, goods, step, off, left);
         if (used != null) applied.add(used);
         for (String no : orderOffers) {
-            if (used == null || !no.equals(used.benefitNo())) skipped(explicit, no, unused);
+            if (used != null && no.equals(used.benefitNo())) continue;
+            if (!explicit) unused.add(no);
+            else if (!outOfReach.contains(no)) refused.put(no, ActivityRefusal.of(used == null ? Reason.UNKNOWN : Reason.EXCLUSIVE));
+            // 整车够得上、让出单品优惠的行之后够不上；没到门槛的把差多少带上
+            else refused.put(no, known(refusal(cart, no, yielded)).because(taken(off).reason()));
         }
+        if (!refused.isEmpty()) throw unavailable(refused);
+    }
+
+    /** 单品优惠把行占走了；一行都没占，就不是这个原因 */
+    private static ActivityRefusal taken(long[] off) {
+        return ActivityRefusal.of(Arrays.stream(off).anyMatch(o -> o > 0) ? Reason.LINES_HAVE_ITEM_OFFER : Reason.UNKNOWN);
+    }
+
+    /** {@link #offered} 给空时为什么：没有改价这回事就用得上的，是被改价挡的 */
+    private ActivityRefusal whyNotOffered(Cart cart, String activityNo, BenefitCart goods) {
+        boolean onlyRepriced = cart.lines().stream().anyMatch(Line::repriced)
+                && evaluate(cart, activityNo, goods.lines()) != null;
+        return onlyRepriced ? ActivityRefusal.of(Reason.LINES_REPRICED) : known(refusal(cart, activityNo, goods.lines()));
+    }
+
+    private static ActivityRefusal known(ActivityRefusal why) {
+        return why == null ? ActivityRefusal.of(Reason.UNKNOWN) : why;
+    }
+
+    /**
+     * 一个活动在这一车上能减多少。店员改过价的行不给单品活动看，免得它在改后的价上再减、或凑进买赠的件数；
+     * 整单活动看整车。是哪一类要求过值才知道，所以先藏起改过价的行问一次。
+     */
+    private PosActivityPort.Offer offered(Cart cart, String activityNo, BenefitCart goods) {
+        if (cart.lines().stream().noneMatch(Line::repriced)) return evaluate(cart, activityNo, goods.lines());
+        var item = evaluate(cart, activityNo, goods.only(i -> !cart.lines().get(i).repriced()));
+        if (item != null && !item.orderOffer()) return item;
+        var whole = evaluate(cart, activityNo, goods.lines());
+        return whole != null && whole.orderOffer() ? whole : null;
     }
 
     /**
@@ -163,9 +211,18 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     }
 
     private PosActivityPort.Offer evaluate(Cart cart, String activityNo, List<PosActivityPort.Line> lines) {
+        return unlessUnavailable(() -> activities.evaluate(cart.tenantNo(), cart.entityNo(), cart.storeNo(), cart.userNo(),
+                cart.currency(), activityNo, lines));
+    }
+
+    private ActivityRefusal refusal(Cart cart, String activityNo, List<PosActivityPort.Line> lines) {
+        return unlessUnavailable(() -> activities.refusal(cart.tenantNo(), cart.entityNo(), cart.storeNo(), cart.userNo(),
+                cart.currency(), activityNo, lines));
+    }
+
+    private static <T> T unlessUnavailable(Supplier<T> asked) {
         try {
-            return activities.evaluate(cart.tenantNo(), cart.entityNo(), cart.storeNo(), cart.userNo(), cart.currency(),
-                    activityNo, lines);
+            return asked.get();
         } catch (BizException refused) {
             if (refused.errorCode() != ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE) throw refused;
             return null;
@@ -179,12 +236,6 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         subtract(shares, off, left);
         return new Applied(offer.orderOffer() ? Kind.ORDER_ACTIVITY : Kind.ITEM_ACTIVITY, offer.activityNo(),
                 offer.name(), Funder.MERCHANT, offer.versionNo(), offer.amountMinor(), boxed(shares));
-    }
-
-    /** 能用但这一单没用上（与已生效的活动不同用）：点名的报错，自动带出的列给收银员看 */
-    private static void skipped(boolean explicit, String activityNo, List<String> unused) {
-        if (explicit) throw unavailable();
-        unused.add(activityNo);
     }
 
     /**
@@ -205,7 +256,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
      * 券摊到行：先摊剩下要付的，行金额减它就是券的份额。只用券的单因此与零售摊的行实付一分不差；
      * 直接摊券的话，两次各自补余数，会差一个步长。
      */
-    private static long[] couponShares(long off, long base, long[] left, long step) {
+    static long[] couponShares(long off, long base, long[] left, long step) {
         long[] due = ProportionalShares.allocate(base - off, left, step);
         long[] shares = new long[left.length];
         for (int i = 0; i < shares.length; i++) shares[i] = left[i] - due[i];
@@ -243,20 +294,33 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         boolean orderOffer = false;
         var out = new ArrayList<Occupied>();
         for (var pick : sorted.stream().sorted(Comparator.comparing(p -> !itemOffers.contains(p.benefitNo()))).toList()) {
-            var use = activities.apply(cart.tenantNo(), cart.entityNo(), cart.storeNo(), storeOrderNo, storeOrderNo,
-                    cart.userNo(), cart.currency(), pick.benefitNo(), pick.amountMinor(),
-                    pick.lines() != null ? goods.only(pick.lines()::contains)
-                            : itemOffers.contains(pick.benefitNo()) ? goods.lines() : goods.lines(off));
-            if (use.orderOffer() && orderOffer) throw unavailable();
+            var use = apply(storeOrderNo, cart, pick, pick.lines() != null ? goods.only(pick.lines()::contains)
+                    : itemOffers.contains(pick.benefitNo()) ? goods.lines() : goods.lines(off));
+            if (use.orderOffer() && orderOffer) throw unavailable(pick, Reason.EXCLUSIVE);
             orderOffer |= use.orderOffer();
             long[] weights = goods.weights(use.weights());
             long[] shares = ProportionalShares.allocate(pick.amountMinor(), weights, step);
-            if (!fits(shares, off, left)) throw unavailable();
+            if (!fits(shares, off, left)) throw unavailable(pick, Reason.UNKNOWN);
             subtract(shares, off, left);
             out.add(new Occupied(use.orderOffer() ? Kind.ORDER_ACTIVITY : Kind.ITEM_ACTIVITY, pick.benefitNo(),
                     use.applyNo(), use.versionNo(), boxed(weights), boxed(shares)));
         }
         return out;
+    }
+
+    private PosActivityPort.Use apply(String storeOrderNo, Cart cart, Pick pick, List<PosActivityPort.Line> lines) {
+        try {
+            return activities.apply(cart.tenantNo(), cart.entityNo(), cart.storeNo(), storeOrderNo, storeOrderNo,
+                    cart.userNo(), cart.currency(), pick.benefitNo(), pick.amountMinor(), lines);
+        } catch (BizException refused) {
+            if (refused.errorCode() != ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE) throw refused;
+            var why = refusal(cart, pick.benefitNo(), lines);
+            if (why != null) throw unavailable(Map.of(pick.benefitNo(), why));
+            // 此刻还用得上：金额变了是规则改过；一样就是刚被别人抢走，这里看不出是名额还是预算
+            var now = evaluate(cart, pick.benefitNo(), lines);
+            throw unavailable(pick, now != null && now.amountMinor() != pick.amountMinor() ? Reason.AMOUNT_CHANGED
+                    : Reason.UNKNOWN);
+        }
     }
 
     @Override
@@ -269,28 +333,54 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         coupons.release(storeOrderNo);
     }
 
+    // ------------------------------------------------------------------ 线上下单
+
+    @Override
+    public CheckoutResult evaluateCheckout(Checkout checkout) {
+        return online.evaluate(checkout);
+    }
+
+    @Override
+    public List<List<Occupied>> occupyCheckout(String payGroupNo, List<String> storeOrderNos, Checkout checkout,
+            CheckoutResult result) {
+        return online.occupy(payGroupNo, storeOrderNos, checkout, result);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** 一行至多一个活动，减额不超过行金额 */
-    private static boolean fits(long[] shares, long[] off, long[] left) {
+    static boolean fits(long[] shares, long[] off, long[] left) {
         for (int i = 0; i < shares.length; i++) {
             if (shares[i] != 0 && (off[i] != 0 || shares[i] > left[i])) return false;
         }
         return true;
     }
 
-    private static void subtract(long[] shares, long[] off, long[] left) {
+    static void subtract(long[] shares, long[] off, long[] left) {
         for (int i = 0; i < shares.length; i++) {
             off[i] += shares[i];
             left[i] -= shares[i];
         }
     }
 
-    private static List<Long> boxed(long[] values) {
+    static List<Long> boxed(long[] values) {
         return LongStream.of(values).boxed().toList();
     }
 
-    private static BizException unavailable() {
+    /** 线上用：只有错误码，不带原因（TDD-试算与报价统一 §6.8） */
+    static BizException unavailable() {
         return BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
+    }
+
+    private static BizException unavailable(Pick pick, Reason reason) {
+        return unavailable(Map.of(pick.benefitNo(), ActivityRefusal.of(reason)));
+    }
+
+    /** 顶层是第一个，{@code unusable} 列全，与停售、限量被拒时同一个写法（TDD-收银读端补字段与小修 §2.9、§2.11） */
+    private static BizException unavailable(Map<String, ActivityRefusal> refused) {
+        var all = refused.entrySet().stream().map(e -> e.getValue().details(e.getKey())).toList();
+        var data = new LinkedHashMap<>(all.getFirst());
+        data.put("unusable", all);
+        return new BizDetailedException(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, data);
     }
 }

@@ -6,6 +6,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.api.biz.NoIdBodies.WorkOrderTarget;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.CheckoutQuoteVO;
+import ai.neargo.shop.beauty.dto.ResumeSubmissionReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
@@ -15,6 +16,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
@@ -65,5 +67,25 @@ public class BizServiceSubmissionController {
         BookingStoreScope.require(directories, requestedStore);
         return serviceSubmissionService.getObject().getSubmission(BizContext.requireMerchantNo(),
                 BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), submissionNo);
+    }
+
+    /** 服务单上还在进行的结账：{@code GET /service-submission/list?workOrderNo=}，换机器或重开后按它接着做。 */
+    @GetMapping("/service-submission/list")
+    public List<ServiceSubmissionVO> listActive(
+            @RequestParam @NotBlank @Size(max = 32) String workOrderNo,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return serviceSubmissionService.getObject().listActive(BizContext.requireMerchantNo(),
+                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), workOrderNo);
+    }
+
+    /** 接着做一次结账：重复点也只有一张单，不要幂等键。 */
+    @PostMapping("/service-submission/resume")
+    public ServiceSubmissionVO resume(
+            @Valid @RequestBody ResumeSubmissionReq req,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return serviceSubmissionService.getObject().resume(BizContext.requireMerchantNo(),
+                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), req.submissionNo());
     }
 }

@@ -294,6 +294,69 @@
                           }
                         }
                       }
+                    },
+                    "order": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "订单本身；这里只列优惠相关的字段",
+                      "properties": {
+                        "discountLines": {
+                          "type": "array",
+                          "description": "这张单用了哪些优惠，按算的先后。柜台单（2026-12-23 起）与线上单同一个结构；柜台单各条之和等于 order.amount.discountMinor。空数组而优惠总额不为 0 的，是没记下名称的柜台单：没走报价建的单、行业门店单",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "amountMinor"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "ACTIVITY",
+                                  "COUPON",
+                                  "MANUAL"
+                                ],
+                                "description": "活动、券、人工优惠（含取整）；MANUAL 只有柜台单有"
+                              },
+                              "name": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "活动名、券名；MANUAL 是店员填的原因，没填为空，端上自己显示「人工优惠」"
+                              },
+                              "amountMinor": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "减了多少，正数，最小货币单位"
+                              },
+                              "funder": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "谁出这笔钱；柜台单都是 MERCHANT"
+                              }
+                            }
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true,
+                            "properties": {
+                              "discountMinor": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "这一行分到的优惠合计，等于 amount − payableMinor。只有柜台单给；线上单与没存过行实付的旧单没有这个键"
+                              },
+                              "payableMinor": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "这一行优惠后要付的，各行之和等于订单应付，退款不减。与 discountMinor 同时出现"
+                              }
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 }

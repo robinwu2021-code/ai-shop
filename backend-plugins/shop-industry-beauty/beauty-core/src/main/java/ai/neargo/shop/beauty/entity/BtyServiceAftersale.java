@@ -63,6 +63,8 @@ public class BtyServiceAftersale extends BaseEntity {
     private LocalDateTime checkedAt;
     private LocalDateTime redoneAt;
     private String redoneBy;
+    /** 补做排的那笔预约；还占不占着由 {@code RedoAppointments} 判断。 */
+    private String redoAppointmentNo;
     private String requestKeyHash;
     private String payloadHash;
 

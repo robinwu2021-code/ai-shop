@@ -253,6 +253,13 @@ class StoreOrderOneQuoteTest {
         }
 
         @Override
+        public ai.neargo.shop.spi.marketing.ActivityRefusal refusal(String tenant, String entity, String store,
+                String userNo, String currency, String no, List<Line> lines) {
+            return !"FLASH".equals(no) || flashLeft != 0 ? null : ai.neargo.shop.spi.marketing.ActivityRefusal.of(
+                    ai.neargo.shop.spi.marketing.ActivityRefusal.Reason.QUOTA_USED_UP);
+        }
+
+        @Override
         public Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo, String userNo,
                 String currency, String no, long expectedMinor, List<Line> lines) {
             var offer = evaluate(tenant, entity, store, userNo, currency, no, lines);
@@ -639,6 +646,17 @@ class StoreOrderOneQuoteTest {
         assertThat(allocationStates()).containsExactly("ACTIVITY|CANCELLED");
     }
 
+    /** 改过价的行不给特价，也不占它的名额 */
+    @Test
+    void aRepricedLineLeavesTheFlashQuotaAlone() {
+        currency = "TWD";
+        flash(1);
+        var placed = counter(List.of(new LineCmd(OrdItem.LINE_SKU, "SKU-A", 1, 2300L, null, null, null)), null, null, null,
+                "FLASH");
+        assertThat(money(placed)).isEqualTo("2300|0|2300;2300:2300:0");
+        assertThat(activities.flashLeft).isEqualTo(1);
+    }
+
     /** 报价之后最后一份被别人占走：不按特价建单，也不悄悄换成标价 */
     @Test
     void theLastPieceGoneBetweenQuoteAndOrderIsRefused() {
@@ -649,9 +667,15 @@ class StoreOrderOneQuoteTest {
         activities.flashLeft = 0;
         assertThatThrownBy(() -> counter.createOrder(MANAGER, new OrderCmd("K-1", quote.quoteNo(), quote.confirmationDigest(),
                 "C-1", List.of(new OrderLine(OrdItem.LINE_SKU, "SKU-A", 1, 2500)), null, null, null, null)))
-                .isInstanceOfSatisfying(ai.neargo.shop.common.BizException.class, e -> assertThat(e.errorCode())
-                        .isEqualTo(ai.neargo.shop.common.ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE));
+                .isInstanceOfSatisfying(ai.neargo.shop.common.BizDetailedException.class, e -> {
+                    assertThat(e.errorCode()).isEqualTo(ai.neargo.shop.common.ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
+                    // 原因是会员营销给的，零售原样带出
+                    assertThat(e.details()).containsEntry("activityNo", "FLASH").containsEntry("reason", "QUOTA_USED_UP");
+                });
         assertThat(count("SELECT COUNT(*) FROM ord_store_order")).isZero();
+        assertThatThrownBy(() -> counter.create(MANAGER, new QuoteCmd("C-1", currency, List.of(line("SKU-A", 1)), null,
+                CounterQuoteService.ACTIVITY_EXPLICIT, List.of("FLASH"), null, null))).isInstanceOfSatisfying(ai.neargo.shop.common.BizDetailedException.class,
+                e -> assertThat(e.details()).containsEntry("reason", "QUOTA_USED_UP"));
         // 重新试算就是标价
         assertThat(counter.create(MANAGER, new QuoteCmd("C-1", currency, List.of(line("SKU-A", 1)), null, null, null, null,
                 null)).totals().receivableMinor()).isEqualTo(2500);
@@ -679,5 +703,78 @@ class StoreOrderOneQuoteTest {
                 List.of(), null, null, null, null, null, new Source(Caller.BEAUTY, Fulfillments.STORE_VERIFY, null, null, null), null));
         assertThat(view.totalMinor()).isEqualTo(2000);
         assertThat(activities.flashLeft).isEqualTo(5);
+    }
+
+    // ------------------------------------------------------------------ 读端带出优惠明细（TDD-收银读端补字段与小修 §2.10）
+
+    private OrdSubOrder stored(Placed placed) {
+        return db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
+    }
+
+    private ai.neargo.shop.trade.dto.MerchantOrderFullVO full(Placed placed) {
+        // 商家详情用的是另一组 Mapper（同两张表），这里让它读到同一份数据
+        var subs = mock(ai.neargo.shop.trade.order.mapper.StoreOrderMapper.class);
+        when(subs.selectOne(any())).thenReturn(stored(placed));
+        var items = mock(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class);
+        when(items.selectList(any())).thenReturn(db.items.selectList(
+                new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id")));
+        var detail = new MerchantOrderServiceImpl(subs, items, mock(ai.neargo.shop.trade.order.mapper.PaymentMapper.class),
+                mock(ai.neargo.shop.trade.service.OrderService.class),
+                mock(ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper.class),
+                mock(ai.neargo.shop.spi.user.UserQueryPort.class), null, null);
+        detail.setStoreSaleDetail(mock(StoreSaleDetail.class));
+        detail.setStoreSaleDiscounts(new StoreSaleDiscounts(db.quotes, JsonMapper.builder().build()));
+        detail.setLineDelivery(mock(OrderLineDelivery.class));
+        detail.setPaymentExceptions(mock(ai.neargo.shop.trade.service.PaymentExceptionNotices.class));
+        return detail.full("E1", "S1", placed.orderNo());
+    }
+
+    /** 商家完整详情：优惠的种类、名称、金额，加起来是优惠总额；每行的优惠与实付加起来是应付 */
+    @Test
+    void theFullDetailListsEveryDiscountAndWhatEachLinePaid() {
+        currency = "TWD";
+        var order = full(place(Sale.EVERYTHING)).order();
+        assertThat(order.discountLines()).extracting(d -> d.kind() + "|" + d.name() + "|" + d.amountMinor() + "|" + d.funder())
+                .containsExactly("ACTIVITY|活动 ITEM-10|700|MERCHANT", "ACTIVITY|活动 ORDER-13|1300|MERCHANT",
+                        "COUPON|七元券|700|MERCHANT", "MANUAL|熟客|500|MERCHANT");
+        assertThat(order.amount().discountMinor()).isEqualTo(3200);
+        assertThat(order.items()).extracting(i -> i.amount() + ":" + i.discountMinor() + ":" + i.payableMinor())
+                .containsExactly("7500:1400:6100", "3300:800:2500", "3400:1000:2400");
+    }
+
+    /** 门店订单查询：优惠总额与每行优惠；没有优惠的单是 0 */
+    @Test
+    void theStoreOrderCarriesItsDiscountTotalAndLines() {
+        currency = "TWD";
+        var view = orders.get(MANAGER, place(Sale.EVERYTHING).orderNo());
+        assertThat(view.discountMinor()).isEqualTo(3200);
+        assertThat(view.totalMinor()).isEqualTo(11000);
+        assertThat(view.lines()).extracting(l -> l.discountMinor() + ":" + l.payableMinor())
+                .containsExactly("1400:6100", "800:2500", "1000:2400");
+    }
+
+    /** 没有优惠：明细是空表，每行优惠 0 */
+    @Test
+    void anOrderWithoutDiscountsHasNoDiscountLines() {
+        var placed = place(Sale.PLAIN);
+        assertThat(full(placed).order().discountLines()).isEmpty();
+        assertThat(orders.get(MANAGER, placed.orderNo()).discountMinor()).isZero();
+        assertThat(full(placed).order().items()).allMatch(i -> i.discountMinor() == 0 && i.payableMinor() == i.amount());
+    }
+
+    /** 旧单：没有报价可读、没存过行实付，明细为空、每行不给，不报错；优惠总额照旧有 */
+    @Test
+    void ordersFromBeforeLeaveTheNewFieldsEmpty() {
+        var placed = place(Sale.EVERYTHING);
+        db.sql.update("DELETE FROM ord_price_quote");
+        db.sql.update("UPDATE ord_item SET paid_share_minor=0");
+        var order = full(placed).order();
+        assertThat(order.discountLines()).isEmpty();
+        assertThat(order.amount().discountMinor()).isEqualTo(stored(placed).getDiscountAmount()).isPositive();
+        assertThat(order.items()).allMatch(i -> i.discountMinor() == null && i.payableMinor() == null);
+        var view = orders.get(MANAGER, placed.orderNo());
+        assertThat(view.discountMinor()).isEqualTo(stored(placed).getDiscountAmount());
+        assertThat(view.lines()).allMatch(l -> l.discountMinor() == null && l.payableMinor() == null);
+        assertThat(JsonMapper.builder().build().writeValueAsString(order.items().getFirst())).doesNotContain("payableMinor");
     }
 }

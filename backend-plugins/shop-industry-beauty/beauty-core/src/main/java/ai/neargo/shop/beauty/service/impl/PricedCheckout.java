@@ -63,11 +63,14 @@ public final class PricedCheckout {
     private final ObjectProvider<PricingCheckoutPort> pricing;
     private final ObjectProvider<IndustryOrderPort> industryOrders;
     private final ObjectProvider<IndustryFulfillmentPort> fulfillments;
+    private final RedoAppointments redos;
 
     public PricedCheckout(AppointmentPersistence db, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.ServiceSubmissionMapper submissions,
             BeautyMappers.TradeBindingMapper bindings, StorePrices prices, ObjectProvider<PricingCheckoutPort> pricing,
-            ObjectProvider<IndustryOrderPort> industryOrders, ObjectProvider<IndustryFulfillmentPort> fulfillments) {
+            ObjectProvider<IndustryOrderPort> industryOrders, ObjectProvider<IndustryFulfillmentPort> fulfillments,
+            RedoAppointments redos) {
+        this.redos = redos;
         this.db = db;
         this.orders = orders;
         this.tasks = tasks;
@@ -211,13 +214,14 @@ public final class PricedCheckout {
         }
     }
 
-    /** 全部未结的服务项：待开工、没绑单，也没有被占用中的送审选走。 */
+    /** 全部未结的服务项：待开工、没绑单、不是免费补做，也没有被占用中的送审选走。 */
     private List<BtyServiceTask> open(String entity, String store, String workOrder) {
         var occupied = new HashSet<String>();
         submissions.selectActiveForWorkOrder(entity, store, workOrder)
                 .forEach(row -> occupied.addAll(frozen(row).taskNos()));
+        String redo = redos.aftersaleOf(orders.selectScoped(entity, store, workOrder));
         return tasks.selectForWorkOrder(entity, store, workOrder).stream()
-                .filter(task -> TaskBindingState.open(task, bindings) && !occupied.contains(task.getTaskNo()))
+                .filter(task -> !RedoAppointments.free(redo, task) && TaskBindingState.open(task, bindings) && !occupied.contains(task.getTaskNo()))
                 .toList();
     }
 

@@ -155,7 +155,7 @@ public final class ReceptionPreparation {
                                 ? "CHECK_IN"
                                 : payload instanceof WorkOrderCoordinator.OpenPayload
                                         ? "OPEN_WORK_ORDER"
-                                        : "RECEPTION_EXCEPTION");
+                                        : BtyReceptionOperation.RECEPTION_EXCEPTION);
         op.setKeyHash(IdempotencyScope.requestHash(IdempotencyScope.requireKey(key))); op.setRequestHash(hash);
         op.setAppointmentNo(payload instanceof WalkInPayload ? null : payload.appointmentNo());
         op.setPhase(

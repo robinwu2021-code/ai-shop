@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.spi.approval.LightApprovalPort;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,7 +49,7 @@ class PricingManualAuthorityTest {
         var preparations=mock(PricingPreparationService.class); var quotes=mock(PriceQuoteService.class);
         var service=new PricingManualAdjustmentServiceImpl(policies,adjustments,BizIdentityResolver.NONE,
                 preparations,quotes,new PricingQuoteAssembler(),mock(RequestIdempotencyPortImpl.class),
-                mock(LightApprovalPort.class),new TestTransactions(),
+                mock(LightApprovalPort.class),CashStepsFixture.taiwan(),new TestTransactions(),
                 Clock.fixed(PricingManualPlanCompilerTest.NOW,ZoneOffset.UTC));
         var request=new Request(PricingManualPlanCompilerTest.SOURCE,ManualKind.AMOUNT,10L,null,
                 "PRICE_CORRECTION","Actual concession reason");
@@ -188,8 +189,9 @@ class PricingManualAuthorityTest {
         f.service.approve(PricingManualPlanCompilerTest.SCOPE,"OWNER",proposed.adjustmentNo(),0,"A");
         var quote=f.service.quote(PricingManualPlanCompilerTest.SCOPE,"STAFF",proposed.adjustmentNo(),"Q");
         assertThat(quote.currency()).isEqualTo("TWD");
-        assertThat(quote.totals().discountMinor()).isEqualTo(101);
-        assertThat(quote.totals().receivableMinor()).isEqualTo(899);
+        // 台币收不到零头：要减 1.01 元，减 1 元（TDD-试算与报价统一 §6.3）；人民币那条仍减 1.01
+        assertThat(quote.totals().discountMinor()).isEqualTo(100);
+        assertThat(quote.totals().receivableMinor()).isEqualTo(900);
     }
     private static Request request(long amount) {
         return new Request(PricingManualPlanCompilerTest.SOURCE,ManualKind.AMOUNT,amount,null,
@@ -245,7 +247,7 @@ class PricingManualAuthorityTest {
                 when(quotes.get(any(),anyString())).thenReturn(stored); return stored;
             });
             service=new PricingManualAdjustmentServiceImpl(policies,adjustments,identities,preparations,quotes,
-                    assembler,idem,approvals,new TestTransactions(),
+                    assembler,idem,approvals,CashStepsFixture.taiwan(),new TestTransactions(),
                     Clock.fixed(PricingManualPlanCompilerTest.NOW,ZoneOffset.UTC));
         }
     }

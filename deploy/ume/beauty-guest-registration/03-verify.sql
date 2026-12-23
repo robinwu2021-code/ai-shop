@@ -1,5 +1,5 @@
 -- 第 4 步与退回后：核对两表，只读。两个数都为 0 才能往下走。
--- 时间按秒比：旧表只存到秒，新表到毫秒。
+-- 时间按秒比：旧表的创建、更新时间只存到秒；认领时间两边都到毫秒，也按秒比。
 
 SET NAMES utf8mb4;
 
@@ -18,7 +18,7 @@ SELECT COUNT(*) AS old_missing_or_different FROM n_member.mbr_guest_registration
     OR NOT (t.actor_no <=> g.actor_no COLLATE utf8mb4_bin)
     OR NOT (t.actor_kind <=> g.actor_kind COLLATE utf8mb4_bin)
     OR NOT (t.claimed_user_no <=> g.claimed_user_no COLLATE utf8mb4_bin)
-    OR NOT (CAST(t.claimed_at AS DATETIME) <=> g.claimed_at)
+    OR NOT (CAST(t.claimed_at AS DATETIME) <=> CAST(g.claimed_at AS DATETIME))
     OR NOT (t.claim_actor_no <=> g.claim_actor_no COLLATE utf8mb4_bin)
     OR NOT (t.claim_actor_kind <=> g.claim_actor_kind COLLATE utf8mb4_bin)
     OR NOT (CAST(t.created_at AS DATETIME) <=> g.created_at) OR NOT (CAST(t.updated_at AS DATETIME) <=> g.updated_at)

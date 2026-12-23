@@ -2,14 +2,17 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.ArrivalVO;
 import ai.neargo.shop.beauty.dto.CheckInReq;
 import ai.neargo.shop.beauty.dto.MyArrivalVO;
 import ai.neargo.shop.beauty.dto.MyCheckInReq;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
+import ai.neargo.shop.beauty.dto.ReceptionExceptionItemVO;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionVO;
+import ai.neargo.shop.beauty.dto.ResolveReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.WalkInVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
@@ -36,6 +39,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -45,6 +49,8 @@ public final class ReceptionCoordinator {
     private static final Logger LOG = LoggerFactory.getLogger(ReceptionCoordinator.class);
     /** 店员签到的接待操作。 */
     private static final String STAFF_CHECK_IN = "BAPI-047";
+    /** 接待异常一次最多列几条。 */
+    private static final int EXCEPTION_LIMIT = 100;
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final ReceptionAccess receptionAccess;
@@ -377,13 +383,55 @@ public final class ReceptionCoordinator {
             var root = db.lock(observed);
                         AppointmentPersistence.require(root.getVersion().equals(req.expectedRevision()));
             // 申请只核对、不改预约：申请号就是接待操作号，内容随结果记在接待操作行上（TDD §2.6 第 12 项）
-            publish(root, op, root.getVersion(), "PENDING_REVIEW");
-            return new ReceptionExceptionVO(op.getOperationNo(), root.getAppointmentNo(), "PENDING_REVIEW", affected,
+            publish(root, op, root.getVersion(), ReceptionExceptionVO.PENDING_REVIEW);
+            return new ReceptionExceptionVO(op.getOperationNo(), root.getAppointmentNo(), ReceptionExceptionVO.PENDING_REVIEW, affected,
                     op.getOperationNo());
         }, (row, result) -> { complete(row, result); return result; }, row -> {
             if (succeeded(row)) { return db.json.readValue(row.getResult(), ReceptionExceptionVO.class); }
             throw BizException.of(ErrorCode.CONFLICT);
         });
+    }
+    public List<ReceptionExceptionItemVO> exceptions(String entity, String store, String actor, boolean open,
+            String appointmentNo) {
+        access.merchant(entity, store, actor, false);
+        var rows = db.read(() -> operations.selectExceptions(entity, store, appointmentNo, open, EXCEPTION_LIMIT));
+        if (rows.isEmpty()) return List.of();
+        var statuses = db.read(() -> db.roots.selectList(Wrappers.<BtyAppointment>lambdaQuery()
+                .eq(BtyAppointment::getTenantNo, BeautyTenant.NO).eq(BtyAppointment::getEntityNo, entity)
+                .in(BtyAppointment::getAppointmentNo, rows.stream().map(BtyReceptionOperation::getAppointmentNo)
+                        .distinct().toList()))).stream()
+                .collect(Collectors.toMap(BtyAppointment::getAppointmentNo, BtyAppointment::getStatus));
+        return rows.stream().map(row -> {
+            var asked = db.json.readValue(row.getFrozenPayload(), ReceptionPreparation.ExceptionPayload.class);
+            return new ReceptionExceptionItemVO(exception(row), asked.kind(), asked.proposal(), asked.reason(),
+                    row.getActorNo(), row.getCreatedAt().atOffset(ZoneOffset.UTC), statuses.get(row.getAppointmentNo()));
+        }).toList();
+    }
+    /** 登记那一行就是异常本身：了结写回它的结果，不改预约。 */
+    public ReceptionExceptionVO resolveException(String entity, String store, String actor,
+            ResolveReceptionExceptionReq req) {
+        access.merchant(entity, store, actor, true);
+        var observed = db.read(() -> operations.selectScoped(entity, store, req.requestNo()));
+        if (observed == null || !BtyReceptionOperation.RECEPTION_EXCEPTION.equals(observed.getAction())
+                || !succeeded(observed)) { throw BizException.of(ErrorCode.NOT_FOUND); }
+        return steps.update(observed, row -> {
+            var before = exception(row);
+            if (ReceptionExceptionVO.RESOLVED.equals(before.state())) {
+                if (req.resolution().equals(before.resolution()) && Objects.equals(req.note(), before.note())) {
+                    return before;
+                }
+                throw BeautyReasons.conflict(BeautyReasons.EXCEPTION_RESOLVED);
+            }
+            var after = before.resolved(req.resolution(), req.note(), actor, now().atOffset(ZoneOffset.UTC));
+            row.setResult(db.json.writeValueAsString(after));
+            steps.save(row);
+            db.audit.record(BeautyAudit.Action.RECEPTION_EXCEPTION_RESOLVE, entity, store, row.getAppointmentNo(),
+                    null, BeautyAudit.facts("requestNo", row.getOperationNo(), "resolution", req.resolution()));
+            return after;
+        });
+    }
+    private ReceptionExceptionVO exception(BtyReceptionOperation row) {
+        return db.json.readValue(row.getResult(), ReceptionExceptionVO.class);
     }
     /** The shared helper keeps later walk-in orchestration independent from order opening. */
     public AppointmentChange reassign(String entity, String store, String actor, String appointment,

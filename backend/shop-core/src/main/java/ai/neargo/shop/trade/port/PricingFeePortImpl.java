@@ -16,6 +16,7 @@ public class PricingFeePortImpl implements PricingFeeRulePort, PricingFeeScopePo
     private final PricingFeeRuleService service;
     public PricingFeePortImpl(PricingFeeRuleService service) { this.service = service; }
     @Override public Plan resolve(Snapshot source) { return service.resolve(source); }
+    @Override public Plan ofQuote(Scope scope, String quoteNo) { return service.ofQuote(scope, quoteNo); }
     @Override public void applyPlan(Scope scope, String actor, String order, String sub, String quote, Plan plan) {
         service.applyPlan(scope, actor, order, sub, quote, plan);
     }

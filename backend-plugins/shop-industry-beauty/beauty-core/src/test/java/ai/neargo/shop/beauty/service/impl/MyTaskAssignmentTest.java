@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class MyTaskAssignmentTest {
     private static final Instant NOW = Instant.parse("2026-12-23T05:00:00Z");
     private static final ServiceTaskWorkflowServiceImpl.Shown SHOWN =
-            new ServiceTaskWorkflowServiceImpl.Shown(null, null, null, null);
+            new ServiceTaskWorkflowServiceImpl.Shown(null, null, null, null, null);
 
     @Test
     void overrunStartsOnlyAfterTheExpectedEnd() {
