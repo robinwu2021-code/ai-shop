@@ -12,7 +12,7 @@ import ai.neargo.shop.beauty.booking.BeautyBooking.Source;
 import ai.neargo.shop.beauty.booking.BeautyBooking.Target;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
-import ai.neargo.shop.beauty.booking.service.BeautyBookingService;
+import ai.neargo.shop.beauty.booking.service.impl.BeautyBookingServiceImpl;
 import ai.neargo.shop.beauty.scenario.BeautyIndustryDatabaseIT;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -79,8 +79,8 @@ class BeautyBookingIT {
         source.setUser("root");
         source.setPassword(admin.getPassword());
         sql = new JdbcTemplate(source);
-        for (String script : List.of("db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
-            for (String statement : BeautyIndustryDatabaseIT.statements(script)) sql.execute(statement);
+        for (String statement : BeautyIndustryDatabaseIT.statements("db/n_industry/V1__industry_design.sql"))
+            sql.execute(statement);
         seed();
 
         var configuration = new MybatisConfiguration();
@@ -92,7 +92,7 @@ class BeautyBookingIT {
         var template = new SqlSessionTemplate(factory.getObject());
         var manager = new DataSourceTransactionManager(source);
         tx = new TransactionTemplate(manager);
-        booking = new BeautyBookingService(new BeautyBookingService.BookingTables(
+        booking = new BeautyBookingServiceImpl(new BeautyBookingServiceImpl.BookingTables(
                 template.getMapper(BookingMappers.ResourceMapper.class),
                 template.getMapper(BookingMappers.ScheduleRuleMapper.class),
                 template.getMapper(BookingMappers.PersonnelSkillMapper.class),

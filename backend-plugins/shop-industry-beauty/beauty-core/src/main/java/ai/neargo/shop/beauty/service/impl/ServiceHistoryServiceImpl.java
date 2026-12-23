@@ -184,7 +184,7 @@ public final class ServiceHistoryServiceImpl implements ServiceHistoryService {
 
     private static ServiceHistoryVO.Order order(BtyServiceSubmission trade, IndustryStoreOrderPort.View order) {
         return order == null
-                ? new ServiceHistoryVO.Order(trade.getStoreOrderNo(), null, null, null, trade.getTradePaidMinor(), null)
+                ? new ServiceHistoryVO.Order(trade.getStoreOrderNo(), null, null, null, trade.getTradePaidAmount(), null)
                 : new ServiceHistoryVO.Order(order.storeOrderNo(), order.status(), order.currency(),
                         order.totalMinor(), order.paidMinor(), order.refundedMinor());
     }

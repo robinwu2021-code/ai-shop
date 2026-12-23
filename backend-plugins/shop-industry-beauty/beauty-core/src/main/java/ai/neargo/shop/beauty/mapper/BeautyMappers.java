@@ -1506,7 +1506,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
 
         /**
          * 交易进度只前进（{@code TradeState.canAdvance}）：不是允许的前进直接返回 0（重复或过期的事件即幂等）。
-         * 门店订单号一经写上不再改；{@code paidMinor} 为空时保留原值；已收金额改名期间新旧两列都写，读仍用旧列；{@code REJECTED} 必须带 {@code failureCode}。
+         * 门店订单号一经写上不再改；{@code paidMinor} 为空时保留原值；{@code REJECTED} 必须带 {@code failureCode}。
          */
         default int advanceTrade(String entityNo, String submissionNo, String expectedState, String targetState,
                 String storeOrderNo, Long paidMinor, String failureCode, LocalDateTime observedAt, String actorNo) {
@@ -1520,8 +1520,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 """
                 UPDATE bty_service_submission SET trade_state=#{targetState},
                 store_order_no=COALESCE(store_order_no,#{storeOrderNo}),
-                trade_paid_minor=COALESCE(#{paidMinor},trade_paid_minor),
-                trade_paid_amount=COALESCE(#{paidMinor},trade_paid_minor),
+                trade_paid_amount=COALESCE(#{paidMinor},trade_paid_amount),
                 trade_observed_at=#{observedAt}, failure_code=#{failureCode},
                 version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
                 WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
@@ -1547,8 +1546,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
         /** 进度不变时只记观察值（已收金额、观察时刻），如部分付款或恢复任务的一次查询；进度变了返回 0。 */
         @Update(
                 """
-                UPDATE bty_service_submission SET trade_paid_minor=COALESCE(#{paidMinor},trade_paid_minor),
-                trade_paid_amount=COALESCE(#{paidMinor},trade_paid_minor),
+                UPDATE bty_service_submission SET trade_paid_amount=COALESCE(#{paidMinor},trade_paid_amount),
                 trade_observed_at=#{observedAt}, version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
                 WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
                 AND deleted=0 AND trade_state=#{expectedState}
@@ -1745,8 +1743,8 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("bindingRevision") long bindingRevision);
 
         /**
-         * 零售门店订单送审的绑定行（R1、规则 3）：来源 = 门店订单的一行，准入 {@code STORE_SALE}，来源版本、摘要、
-         * 手工来源与顾客字段都为空。调用者先建或锁仲裁行并记分配，再插这一行，最后把任务推到 {@code bindingRevision}。
+         * 零售门店订单送审的绑定行（R1、规则 3）：来源 = 门店订单的一行，准入 {@code STORE_SALE}。
+         * 调用者先建或锁仲裁行并记分配，再插这一行，最后把任务推到 {@code bindingRevision}。
          */
         default int insertStoreSale(String entityNo, String bindingNo, String submissionNo, String taskNo,
                 long bindingRevision, String storeOrderNo, String sourceLineRef, BigDecimal qty, String uom,

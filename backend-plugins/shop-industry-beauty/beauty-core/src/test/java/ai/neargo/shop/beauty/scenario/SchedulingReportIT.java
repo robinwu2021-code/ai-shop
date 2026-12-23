@@ -105,8 +105,8 @@ class SchedulingReportIT {
     private String item(String appointment, String sku) {
         String no = "BAI" + (++seq);
         sql.update("INSERT INTO bty_appointment_item (tenant_no, entity_no, created_at, updated_at, appointment_item_no,"
-                + " appointment_no, sku_no, definition_version_no, qty, uom, sequence_no, execution_snapshot)"
-                + " VALUES ('MAIN','E',?,?,?,?,?,'DV',1,'COUNT',0,'{}')", IN, IN, no, appointment, sku);
+                + " appointment_no, sku_no, definition_version_no, qty, uom, sequence_no, status,"
+                + " execution_snapshot) VALUES ('MAIN','E',?,?,?,?,?,'DV',1,'COUNT',0,'CONFIRMED','{}')", IN, IN, no, appointment, sku);
         return no;
     }
 

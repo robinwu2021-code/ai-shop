@@ -956,13 +956,15 @@ class ArchitectureTest {
 
     private static ArchRule domainWebRuntimeRule() {
         return noClasses().that().resideInAnyPackage(domainPackages())
-                .and(DescribedPredicate.describe("domain logic, excluding food presentation/transport/assembly and the pay portal",
-                        type -> !isFoodWebAdapter(type) && !isPayPortal(type)))
+                .and(DescribedPredicate.describe("domain logic, excluding food presentation/transport/assembly,"
+                                + " beauty presentation/assembly and the pay portal",
+                        type -> !isFoodWebAdapter(type) && !isBeautyWebAdapter(type) && !isPayPortal(type)))
                 .should().dependOnClassesThat().resideInAnyPackage(
                         "jakarta.servlet..", "org.springframework.web.context..",
                         "org.springframework.web.servlet..")
                 .allowEmptyShould(true)
-                .because("领域 service/policy/entity 不得依赖 Web；独立 food-web 的 presentation、typed transport 与装配不属于领域逻辑；"
+                .because("领域 service/policy/entity 不得依赖 Web；独立 food-web 的 presentation、typed transport 与装配，"
+                        + "以及 beauty-web 的 presentation 与装配不属于领域逻辑；"
                         + "支付接入层 pay-portal（pay.api..）是支付的 controller 与鉴权过滤器，同理（ADR-044）");
     }
 
@@ -984,10 +986,18 @@ class ArchitectureTest {
     }
 
     private static boolean isFoodWebAdapter(JavaClass type) {
-        if (inPackageTree(type, "ai.neargo.shop.food.api") || isFoodRemoteServiceAdapter(type)) {
-            return true;
-        }
-        if (!inPackageTree(type, "ai.neargo.shop.food.config")) {
+        return inPackageTree(type, "ai.neargo.shop.food.api") || isFoodRemoteServiceAdapter(type)
+                || isAutoConfigurationIn(type, "ai.neargo.shop.food.config");
+    }
+
+    /** beauty-web 模块：接口层 {@code beauty.api} 与它的自动装配；beauty-core 的 service、policy、config 照样拦 */
+    private static boolean isBeautyWebAdapter(JavaClass type) {
+        return inPackageTree(type, "ai.neargo.shop.beauty.api")
+                || isAutoConfigurationIn(type, "ai.neargo.shop.beauty.config");
+    }
+
+    private static boolean isAutoConfigurationIn(JavaClass type, String root) {
+        if (!inPackageTree(type, root)) {
             return false;
         }
         // Anonymous WebMvcConfigurer implementations inherit the enclosing assembly's role.
@@ -1054,6 +1064,25 @@ class ArchitectureTest {
         }
         assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, null, arguments.toArray(String[]::new))).isZero();
         return new ClassFileImporter().importPath(temporary);
+    }
+
+    @Test
+    @DisplayName("★★ 美业只豁免 beauty.api 与自动装配碰 Web —— 领域服务、普通配置、相邻包名照样拦")
+    void beautyWebIsTheOnlyBeautyWebException(@TempDir Path temporary) throws IOException {
+        String webField = "public jakarta.servlet.http.HttpServletRequest request;";
+        var examples = Map.of(
+                "ai.neargo.shop.beauty.api.biz.ExampleAdmission", "public class ExampleAdmission {" + webField + "}",
+                "ai.neargo.shop.beauty.config.ExampleAssembly", "@org.springframework.boot.autoconfigure.AutoConfiguration "
+                        + "public class ExampleAssembly {" + webField + "}",
+                "ai.neargo.shop.beauty.config.PlainConfig", "public class PlainConfig {" + webField + "}",
+                "ai.neargo.shop.beauty.apiExtra.FalseEntry", "public class FalseEntry {" + webField + "}",
+                "ai.neargo.shop.beauty.service.impl.BadServiceImpl", "public class BadServiceImpl {" + webField + "}");
+        var failures = domainWebRuntimeRule().evaluate(compileArchitectureExamples(temporary, examples))
+                .getFailureReport().getDetails();
+        assertThat(failures).hasSize(3);
+        for (String invalid : List.of("config.PlainConfig", "apiExtra.FalseEntry", "service.impl.BadServiceImpl")) {
+            assertThat(failures).anyMatch(detail -> detail.contains("ai.neargo.shop.beauty." + invalid + ".request>"));
+        }
     }
 
     @Test

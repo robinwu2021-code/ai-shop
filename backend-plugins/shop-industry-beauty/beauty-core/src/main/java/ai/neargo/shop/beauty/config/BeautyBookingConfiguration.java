@@ -3,7 +3,7 @@ package ai.neargo.shop.beauty.config;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
-import ai.neargo.shop.beauty.booking.service.BeautyBookingService;
+import ai.neargo.shop.beauty.booking.service.impl.BeautyBookingServiceImpl;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import java.time.Clock;
@@ -30,7 +30,7 @@ public class BeautyBookingConfiguration {
             @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager transactions,
             ObjectMapper json, ObjectProvider<Clock> clocks) {
-        return new BeautyBookingService(new BeautyBookingService.BookingTables(resources, rules, skills, buckets,
+        return new BeautyBookingServiceImpl(new BeautyBookingServiceImpl.BookingTables(resources, rules, skills, buckets,
                 bookings, units, segments), new RsvPlatformJoin(platform::getObject), industry, transactions, json,
                 clocks.getIfAvailable(Clock::systemUTC));
     }

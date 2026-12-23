@@ -162,10 +162,9 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     .containsEntry("status", "CONFIRMED").containsEntry("action", "CREATE")
                     .containsEntry("change_no", result.operationNo());
             assertThat(count("SELECT COALESCE(SUM(held_qty),0) FROM rsv_resource_bucket")).isZero();
-            assertThat(sql.queryForMap("SELECT appointment_kind, party_size FROM bty_appointment"))
-                    .containsEntry("appointment_kind", "SERVICE").containsEntry("party_size", 1);
-            assertThat(sql.queryForList("SELECT CONCAT(item_kind,'/',status) FROM bty_appointment_item", String.class))
-                    .containsExactly("SERVICE/CONFIRMED", "SERVICE/CONFIRMED");
+            assertThat(sql.queryForObject("SELECT party_size FROM bty_appointment", Integer.class)).isEqualTo(1);
+            assertThat(sql.queryForList("SELECT status FROM bty_appointment_item", String.class))
+                    .containsExactly("CONFIRMED", "CONFIRMED");
             // 同一预览不能被另一个请求键再用一次
             assertThatThrownBy(() -> service.createMyAppointment("USR1",
                     new CreateMyAppointmentReq(p.previewNo(), List.of(), null), "REUSE"))
