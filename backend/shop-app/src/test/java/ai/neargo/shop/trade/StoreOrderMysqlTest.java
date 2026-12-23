@@ -5421,9 +5421,6 @@ class StoreOrderMysqlTest {
             return goods;
         }
         @Bean PosSaleMemberPort posSaleMemberPort() { return mock(PosSaleMemberPort.class); }
-        @Bean ai.neargo.shop.spi.product.SaleRestrictionPort saleRestrictions() {
-            return mock(ai.neargo.shop.spi.product.SaleRestrictionPort.class);
-        }
         @Bean
         DataSource dataSource() throws Exception {
             return Db.dataSource();
