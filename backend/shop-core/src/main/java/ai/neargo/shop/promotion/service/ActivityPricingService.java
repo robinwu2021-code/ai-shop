@@ -29,6 +29,8 @@ public interface ActivityPricingService {
             List<Line> lines);
     /** 本店进行中的活动号，见 {@link PosActivityPort#running} */
     List<String> running(String tenant, String entity, String store);
+    /** 其中的限时特价，见 {@link PosActivityPort#limitedPrices} */
+    List<String> limitedPrices(String tenant, String entity, String store);
     Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo,
             String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines);
 

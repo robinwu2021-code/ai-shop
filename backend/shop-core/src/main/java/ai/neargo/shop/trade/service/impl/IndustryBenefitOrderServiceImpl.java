@@ -50,8 +50,11 @@ import tools.jackson.databind.ObjectMapper;
 public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderService {
     private static final String TENANT = StoreOrderServiceImpl.TENANT;
 
-    /** @param userNo 买家：柜台会员，或行业代 H5 顾客下单给的；没有为空 */
-    private record Evaluated(String userNo, List<LineView> lines, Priced priced) {}
+    /**
+     * @param userNo 买家：柜台会员，或行业代 H5 顾客下单给的；没有为空
+     * @param order  建单要用的行：按门店现价的行业换成了标价，其余原样
+     */
+    private record Evaluated(String userNo, List<LineCmd> order, List<LineView> lines, Priced priced) {}
 
     private final PriceQuoteMapper quotes;
     private final GoodsQueryPort goods;
@@ -105,16 +108,16 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
         if (benefit.expectedTotalMinor() != null && benefit.expectedTotalMinor() != priced.receivableMinor())
             throw BizException.of(ErrorCode.PRICE_CHANGED);
         String snapshot = json.writeValueAsString(new Body(order.memberNo(), evaluated.lines(), priced.discounts(),
-                priced.unavailable()));
+                priced.unavailable(), null, priced.itemLines()));
         var row = StoreOrderBenefitPricing.row(scope, order.source().caller(), evaluated.userNo(),
                 order.clientOrderNo(), order.currency(), priced, snapshot, ttlSeconds);
         // 不像柜台那样作废同单号的上一张：并发的两次请求会互相作废，两边都建不成
         unscoped(() -> quotes.insert(row));
         return orders.create(scope, new CreateCmd(order.idempotencyKey(), order.clientOrderNo(), order.channel(),
-                order.currency(), order.lines(), StoreOrderBenefitPricing.adjustments(priced.discounts()),
+                order.currency(), evaluated.order(), StoreOrderBenefitPricing.adjustments(priced.discounts()),
                 order.buyer(), order.invoiceTiming(), StoreOrderBenefitPricing.FACTS_VERSION, order.memberNo(),
                 order.replacesStoreOrderNo(), order.source(), order.remark(),
-                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), priced.discounts())));
+                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), priced.discounts(), priced.itemLines())));
     }
 
     /** 这个单号已经建成的门店订单号；没有为空 */
@@ -134,13 +137,16 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
         Map<String, SkuSnapshot> snapshots = skuNos.isEmpty() ? Map.of()
                 : StoreOrderServiceImpl.snapshots(goods, scope, skuNos, policy.storePrice());
         var cart = new ArrayList<OrderBenefitPort.Line>();
-        for (var line : order.lines()) {
+        var sold = new ArrayList<LineCmd>();
+        for (var sent : order.lines()) {
+            var line = policy.storePrice() ? listed(sent, snapshots.get(sent.skuNo())) : sent;
+            sold.add(line);
             var sku = line.skuNo() == null ? null : snapshots.get(line.skuNo());
             // 与建单主干同一口径：行业报价的单查不到货号照收、不参与按商品的活动；查到了却不是本店的，拒绝
             if (line.skuNo() != null && (sku != null || policy.storePrice())
                     && !StoreOrderServiceImpl.sellsHere(scope, sku)) throw BizException.of(ErrorCode.NOT_FOUND);
             cart.add(new OrderBenefitPort.Line(sku == null ? "" : sku.goodsNo(), sku == null ? null : sku.categoryNo(),
-                    line.quantity(), line.amountMinor()));
+                    line.quantity(), line.amountMinor(), policy.storePrice() && atListPrice(line, sku)));
         }
         String userNo = order.memberNo() == null ? order.source().buyerUserNo()
                 : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), order.memberNo());
@@ -152,14 +158,29 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
             throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
         var lines = new ArrayList<LineView>();
         for (int i = 0; i < cart.size(); i++) {
-            var line = order.lines().get(i);
+            var line = sold.get(i);
             var sku = line.skuNo() == null ? null : snapshots.get(line.skuNo());
             long payable = priced.payable()[i];
             lines.add(new LineView(i + 1, line.kind(), line.skuNo(), sku == null ? line.name() : sku.title(),
-                    line.quantity(), sku == null ? null : sku.price(), line.unitPriceMinor(), line.amountMinor(),
+                    line.quantity(), sku == null ? null : sku.listPrice(), line.unitPriceMinor(), line.amountMinor(),
                     line.amountMinor() - payable, payable, line.taxType(), line.storeItemNo()));
         }
-        return new Evaluated(userNo, lines, priced);
+        return new Evaluated(userNo, sold, lines, priced);
+    }
+
+    /**
+     * 按门店现价的行业（美业）送来的行金额是现价 × 件数，有限时特价时就是特价：换回标价，特价由会员营销减，与柜台一样。
+     * 对不上现价的原样留着，建单时比价会拒绝。
+     */
+    private static LineCmd listed(LineCmd line, SkuSnapshot sku) {
+        if (sku == null || sku.listPrice() == sku.price()
+                || Math.multiplyExact(sku.price(), (long) line.quantity()) != line.amountMinor()) return line;
+        return new LineCmd(line.kind(), line.skuNo(), line.quantity(), sku.listPrice(), line.name(), line.taxType(),
+                line.storeItemNo(), line.sourceBatchNo(), Math.multiplyExact(sku.listPrice(), (long) line.quantity()));
+    }
+
+    private static boolean atListPrice(LineCmd line, SkuSnapshot sku) {
+        return sku != null && Math.multiplyExact(sku.listPrice(), (long) line.quantity()) == line.amountMinor();
     }
 
     /** 没写怎么选活动：点了名按点名，没点名就是不用 —— 行业单不替店员自动带出 */

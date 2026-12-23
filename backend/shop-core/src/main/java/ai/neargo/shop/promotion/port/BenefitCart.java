@@ -4,6 +4,7 @@ import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntPredicate;
 
 /**
  * 订单行翻成活动求值用的购物车（TDD-行业结账用活动和券 §2.2），试算与占名额共用，两边看到的商品额才一样。
@@ -25,12 +26,17 @@ record BenefitCart(List<OrderBenefitPort.Line> items) {
 
     /** 给活动看的行；{@code taken} 里已经减过的行整行让出（件数 0） */
     List<PosActivityPort.Line> lines(long[] taken) {
+        return only(i -> taken[i] <= 0);
+    }
+
+    /** 只给活动看这几行，其余整行让出 */
+    List<PosActivityPort.Line> only(IntPredicate shown) {
         var out = new ArrayList<PosActivityPort.Line>();
         for (int i = 0; i < items.size(); i++) {
             var item = items.get(i);
             int dearer = dearer(item);
             long floorPrice = item.amountMinor() / item.quantity();
-            boolean yielded = taken[i] > 0;
+            boolean yielded = !shown.test(i);
             out.add(yielded ? new PosActivityPort.Line("", null, 0, 0) : new PosActivityPort.Line(item.goodsNo(),
                     item.categoryNo(), item.quantity() - dearer, floorPrice));
             if (dearer > 0) {

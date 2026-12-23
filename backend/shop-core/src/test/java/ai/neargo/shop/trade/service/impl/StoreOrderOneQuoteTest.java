@@ -186,10 +186,10 @@ class StoreOrderOneQuoteTest {
         when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
         when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
             var out = new HashMap<String, SkuSnapshot>();
-            a.<List<String>>getArgument(0).forEach(no -> out.put(no, sku(no)));
+            a.<List<String>>getArgument(0).forEach(no -> out.put(no, onSale(no)));
             return out;
         });
-        when(goods.bookingSnapshot(any(), any(), any())).thenAnswer(a -> sku(a.getArgument(2)));
+        when(goods.bookingSnapshot(any(), any(), any())).thenAnswer(a -> onSale(a.getArgument(2)));
         when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(700, true,
                 List.of(new CouponPort.MerchantDiscount("E1", 700, "S1")), "七元券"));
         when(holds.lock(any(), eq(HOLD))).thenAnswer(a -> heldCart());
@@ -217,16 +217,31 @@ class StoreOrderOneQuoteTest {
                 true, List.of(), null, null, null, null, null, "S1");
     }
 
+    /** 限时特价进行中的 SKU-A：标价 25 元，现在卖 20 元 */
+    private SkuSnapshot onSale(String no) {
+        return activities.flashLeft < 0 || !"SKU-A".equals(no) ? sku(no) : new SkuSnapshot(no, "G-" + no, "E1", "品名 " + no, null, null,
+                GoodsTypes.NORMAL, "C1", 2000, 10, true, List.of(), null, null, null, null, null, "S1", "FLASH", 500);
+    }
+
     /** ITEM-10 只减 SKU-A 一成；ORDER-13 整单减 13.33 元；台币都取到整元，与营销那边一样。与建单同一段算法：占用时金额对不上就不给用 */
     private static final class Activities implements PosActivityPort {
         final List<String> running = new ArrayList<>();
         final List<String> cancelled = new ArrayList<>();
+        /** 限时特价还剩几份：一单占一份，取消加回；-1 = 没有这个活动 */
+        int flashLeft = -1;
+        final Set<String> flashUsedBy = new java.util.HashSet<>();
         /** 放回之前先跑，用来看那一刻交易事务提交了没有、或让放回失败 */
         Runnable beforeCancel = () -> {};
 
         @Override
         public Offer evaluate(String tenant, String entity, String store, String userNo, String currency, String no,
                 List<Line> lines) {
+            if ("FLASH".equals(no)) {
+                long[] off = lines.stream().mapToLong(l -> "G-SKU-A".equals(l.goodsNo())
+                        ? Math.max(0, l.unitPriceMinor() - 2000) * l.quantity() : 0).toArray();
+                long sum = java.util.Arrays.stream(off).sum();
+                return flashLeft <= 0 || sum == 0 ? null : new Offer(no, "限時特價", sum, off, false, "V-FLASH", true);
+            }
             boolean item = "ITEM-10".equals(no);
             long[] weights = lines.stream().mapToLong(l -> l.goodsNo().isEmpty() || item && !"G-SKU-A".equals(l.goodsNo())
                     ? 0 : l.quantity() * l.unitPriceMinor()).toArray();
@@ -239,24 +254,32 @@ class StoreOrderOneQuoteTest {
         public Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo, String userNo,
                 String currency, String no, long expectedMinor, List<Line> lines) {
             var offer = evaluate(tenant, entity, store, userNo, currency, no, lines);
+            if (offer == null) throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
             assertThat(offer.amountMinor()).isEqualTo(expectedMinor);
+            if ("FLASH".equals(no) && flashUsedBy.add(orderNo)) flashLeft--;
             return new Use("USE-" + no, "V-" + no, offer.weights(), offer.orderOffer());
         }
 
         @Override
         public Set<String> itemOffers(String tenant, List<String> nos) {
-            return nos.contains("ITEM-10") ? Set.of("ITEM-10") : Set.of();
+            return nos.stream().filter(List.of("ITEM-10", "FLASH")::contains).collect(java.util.stream.Collectors.toSet());
         }
 
         @Override
         public void cancel(String orderNo) {
             beforeCancel.run();
             cancelled.add(orderNo);
+            if (flashUsedBy.remove(orderNo)) flashLeft++;
         }
 
         @Override
         public List<String> running(String tenant, String entity, String store) {
             return running;
+        }
+
+        @Override
+        public List<String> limitedPrices(String tenant, String entity, String store) {
+            return flashLeft < 0 ? List.of() : List.of("FLASH");
         }
     }
 
@@ -586,5 +609,73 @@ class StoreOrderOneQuoteTest {
                 + " ON s.quote_no=q.quote_no")).isEqualTo("SUB_ORDER|" + view.storeOrderNo() + "|POS_SALE_FACTS|1333|67|3600");
         assertThat(db.facts.canonicalFacts("MAIN", view.storeOrderNo(), view.storeOrderNo()))
                 .isEqualTo(new PosActivitySaleMapper.Facts(1, "M1"));
+    }
+
+    // ------------------------------------------------------------------ 限时特价（§6.5）
+
+    private void flash(int left) {
+        activities.flashLeft = left;
+    }
+
+    /** 柜台卖特价：订单行是标价，分摊里有特价那一条，名额减一；取消后加回来 */
+    @Test
+    void aFlashSaleTakesOneOfTheQuotaAndCancellingGivesItBack() {
+        currency = "TWD";
+        flash(1);
+        // SKU-A 三件 75 元减 15；满减在另外两行 67 元上减 13
+        var placed = counter(List.of(line("SKU-A", 3), line("SKU-B", 1), line("SKU-C", 2)), null, null, null,
+                "FLASH", "ORDER-13");
+        assertThat(money(placed)).isEqualTo("14200|2800|11400;7500:6000:1500,3300:2700:600,3400:2700:700");
+        assertThat(db.sql.queryForList("SELECT CONCAT_WS('|',step_order,benefit_ref,application_ref,amount_minor)"
+                + " FROM ord_price_quote_allocation WHERE status='APPLIED' ORDER BY step_order,id", String.class))
+                .first().isEqualTo("0|FLASH|USE-FLASH|1500");
+        assertThat(activities.flashLeft).isZero();
+
+        cancelFires();
+        orders.cancel(MANAGER, placed.orderNo(), "不買了");
+        assertThat(activities.flashLeft).isEqualTo(1);
+        assertThat(allocationStates()).containsExactly("ACTIVITY|CANCELLED");
+    }
+
+    /** 报价之后最后一份被别人占走：不按特价建单，也不悄悄换成标价 */
+    @Test
+    void theLastPieceGoneBetweenQuoteAndOrderIsRefused() {
+        flash(1);
+        activities.running.add("FLASH");
+        var quote = counter.create(MANAGER, new QuoteCmd("C-1", currency, List.of(line("SKU-A", 1)), null, null, null, null, null));
+        assertThat(quote.totals().receivableMinor()).isEqualTo(2000);
+        activities.flashLeft = 0;
+        assertThatThrownBy(() -> counter.createOrder(MANAGER, new OrderCmd("K-1", quote.quoteNo(), quote.confirmationDigest(),
+                "C-1", List.of(new OrderLine(OrdItem.LINE_SKU, "SKU-A", 1, 2500)), null, null, null, null)))
+                .isInstanceOfSatisfying(ai.neargo.shop.common.BizException.class, e -> assertThat(e.errorCode())
+                        .isEqualTo(ai.neargo.shop.common.ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE));
+        assertThat(count("SELECT COUNT(*) FROM ord_store_order")).isZero();
+        // 重新试算就是标价
+        assertThat(counter.create(MANAGER, new QuoteCmd("C-1", currency, List.of(line("SKU-A", 1)), null, null, null, null,
+                null)).totals().receivableMinor()).isEqualTo(2500);
+    }
+
+    /** 美业送特价后的行金额：应收与以前一样，活动、名额与柜台一样记 */
+    @Test
+    void anIndustryOrderWithAFlashPriceRecordsItToo() {
+        currency = "TWD";
+        flash(5);
+        var placed = industry(Caller.BEAUTY, Fulfillments.STORE_VERIFY, List.of(dish("SKU-A", 1, 2_000),
+                dish("SKU-B", 2, 6_600)), List.of(), new Benefit(null, List.of(), "CP-1", 7900L));
+        assertThat(money(placed)).startsWith("9100|1200|7900;2500:").contains(":500,");
+        assertThat(activities.flashLeft).isEqualTo(4);
+        cancelFires();
+        orders.cancel(MANAGER, placed.orderNo(), "不做了");
+        assertThat(activities.flashLeft).isEqualTo(5);
+    }
+
+    /** 没有报价的行业单还没换过来：照旧按特价建，不记活动（等 G29） */
+    @Test
+    void anIndustryOrderWithoutAQuoteStillSellsAtTheCurrentPrice() {
+        flash(5);
+        var view = orders.create(MANAGER, new CreateCmd("K-1", "C-1", null, currency, List.of(dish("SKU-A", 1, 2_000)),
+                List.of(), null, null, null, null, null, new Source(Caller.BEAUTY, Fulfillments.STORE_VERIFY, null, null, null), null));
+        assertThat(view.totalMinor()).isEqualTo(2000);
+        assertThat(activities.flashLeft).isEqualTo(5);
     }
 }
