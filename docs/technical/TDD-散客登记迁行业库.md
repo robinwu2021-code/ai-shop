@@ -1,6 +1,6 @@
 # TDD-散客登记迁行业库
 
-状态：已确认，未实现（2026-12-23 用户按建议批准 D1–D7）
+状态：已确认，实现中（2026-12-23 用户按建议批准 D1–D7；第 1 步零售停读已写完，未合并、未上线）
 关联需求：[美业-任务清单](美业-任务清单.md) 3.17、[美业-功能接口库表对齐](美业-功能接口库表对齐.md) Q08（节点 N201、N307）
 档位：动库表和域间端口
 创建：2026-12-23 · 最后更新：2026-12-23
@@ -430,10 +430,11 @@ RENAME TABLE n_member.mbr_guest_registration TO n_member.zz_mbr_guest_registrati
 | 动作 | 路径 | 说明 |
 |---|---|---|
 | 修改 | `shop-core/.../trade/order/service/query/OrderCustomerAccess.java` | 去掉 `GuestRegistrationPort` 和散客分支，只核对当前账号 |
-| 修改 | 同目录 `CustomerReadScope.java` | 只剩账号；若只包一个字段，改为直接传账号号 |
-| 修改 | 同目录 `MybatisStoreOrderReadStore.java`、`StoreOrderReadStore.java` | 去掉散客匹配条件 |
-| 修改 | `StoreOrderQueryService.java`、`StoreOrderQueryServiceImpl.java`、`OrderServiceImpl.java` | 只在签名变化时跟着改 |
-| 修改 | `shop-app/src/test/.../scenario/RetailReceiptAuthorizationTest.java` 及引用散客范围的测试 | 改成「散客单对顾客端不可见」「没有散客登记表也能查订单」 |
+| 修改 | 同目录 `CustomerReadScope.java` | 只剩账号。保留这个类型不改成字符串：它表示「已核对登录会话的顾客」，查询接口的签名也就不用动 |
+| 修改 | 同目录 `MybatisStoreOrderReadStore.java` | 去掉散客匹配条件 |
+| 修改 | `OrderServiceImpl.java` 的 `resolveReadableOrder` | 去掉走不到的散客分支 |
+| 新增 | `shop-core/src/test/.../trade/order/service/query/OrderCustomerAccessTest.java`、`MybatisStoreOrderReadStoreTest.java` | AC5 |
+| 修改 | `shop-app/src/test/.../scenario/RetailReceiptAuthorizationTest.java` | 跟随构造参数变化 |
 
 **美业**（建议美业会话改）
 
@@ -544,7 +545,7 @@ RENAME TABLE n_member.mbr_guest_registration TO n_member.zz_mbr_guest_registrati
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-还没实现，下表是计划。开发期只跑基本单元测试，标「统一测试」的等功能都完成后一起跑。
+AC5 已实现，其余是计划。开发期只跑基本单元测试，标「统一测试」的等功能都完成后一起跑。
 
 | AC | 测试方法 | 时机 | 跑过 |
 |---|---|---|---|
@@ -553,7 +554,7 @@ RENAME TABLE n_member.mbr_guest_registration TO n_member.zz_mbr_guest_registrati
 | AC2 | `GuestClaimReceiptIT#claim_rolls_back_registration_receipt_and_operation_together` | 统一测试 | 未实现 |
 | AC3 | `GuestCredentialCryptoTest#decrypts_ciphertext_from_member_package`：用旧代码产生的固定密文和摘要 | 开发期 | 未实现 |
 | AC4 | `GuestRegistrationServiceTest#other_store_cannot_read_or_claim`、`#claim_requires_customer_permission` | 开发期 | 未实现 |
-| AC5 | `OrderCustomerAccessTest#read_scope_needs_no_guest_registration`；`RetailReceiptAuthorizationTest` 改写 | 开发期 / 统一测试 | 未实现 |
+| AC5 | `OrderCustomerAccessTest`（4 条）、`MybatisStoreOrderReadStoreTest`（2 条）、`RetailReceiptAuthorizationTest`（2 条）；真查订单列表的 `BuyerPaymentListResolutionFlowTest` 等 3 个场景类（5 条，H2） | 开发期 | 2026-12-23 全过；真 MySQL 没跑 |
 | AC6 | `GuestRegistrationServiceTest#operation_payload_and_result_hold_no_plain_contact_or_token` | 开发期 | 未实现 |
 | AC7 | 在本机 MySQL 按 .61 现场结构造数，跑 §2.6 第 2、4、5 步的脚本：正常、中断重跑、搬后再认领、退回四种 | 上线前 | 未实现 |
 | AC8 | `BizGuestRegistrationController` 接口测试，返回字段与迁移前一致 | 开发期 | 未实现 |
@@ -567,4 +568,5 @@ RENAME TABLE n_member.mbr_guest_registration TO n_member.zz_mbr_guest_registrati
 
 | 日期 | 事件 |
 |---|---|
-| 2026-12-23 | 用户按建议批准方案（D1–D7），未开始实现 |
+| 2026-12-23 | 用户按建议批准方案（D1–D7） |
+| 2026-12-23 | 第 1 步（零售停读）写完，未合并；上线前要先查 §2.2 的历史单数量 |
