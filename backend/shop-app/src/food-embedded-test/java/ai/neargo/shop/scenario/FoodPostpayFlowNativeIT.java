@@ -273,8 +273,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
             assertThat(recalculated(bill)).as("结帐单付清要重算这批原来的营业日").contains(sql.queryForObject(
                     "SELECT business_date FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", LocalDate.class, batch));
         }
-        // 零售接上 IndustryBatchCollectionPort 之后，这里改成等于 traded（TDD-餐饮后付批次零售订单收尾 §3）
-        assertThat(retailTraded(batch)).as("现在：先吃后付的桌付清了，零售给报表的成交仍是 0").isZero();
+        assertThat(retailTraded(batch)).as("零售给报表的成交是两桌收的合计").isEqualTo(traded);
     }
 
     /** 一批拆到两桌、一桌付清一桌没付，各退一道：付清的退款，没付的只减应收，之后那桌没有欠款、可以关掉 */
@@ -359,8 +358,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(money.path("uncollectedMinor").asLong()).isZero();
         assertThat(money.path("writtenOffMinor").asLong()).as("坏帐另列，不算实收").isEqualTo(dishPrice());
         assertThat(retailMoney().since(before)).isEqualTo(new Retail(2 * dishPrice(), refunded));
-        // 零售经营报表的成交对先吃后付恒为 0，是零售待改项（零售-先吃后付点菜单改查询.md 第 1 条），改好后这里要等于实收
-        assertThat(retailTraded(batch)).isZero();
+        assertThat(retailTraded(batch)).as("零售给报表的成交等于实收，退款另记").isEqualTo(2 * dishPrice());
     }
 
     /** 走了没收钱的桌：确认了才能关；隔天收到，那天的不变，隔天单独列补收，与零售当天收的相等 */

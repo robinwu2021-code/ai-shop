@@ -1085,7 +1085,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         int toStock = 0;
         if (storeNos == null || !storeNos.isEmpty()) {
             for (OrdSubOrder o : scan(merchantNo, storeNos,
-                    w -> w.eq(OrdSubOrder::getStatus, OrdSubOrder.WAIT_FULFILL))) {
+                    MerchantOrderServiceImpl::toFulfill)) {
                 // 已发货（FULFILLING）不再是待办 —— 剩下的是买家收货，商家没事可做
                 String f = o.getFulfillment();
                 if (PICKUP_FULFILLMENTS.contains(f)) {
@@ -1245,6 +1245,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         return out;
     }
 
+    /** 商家的待履约单，与商家订单列表同一条件：堂食点菜单看厨房，不在这里 */
+    private static void toFulfill(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<OrdSubOrder> w) {
+        w.eq(OrdSubOrder::getStatus, OrdSubOrder.WAIT_FULFILL).apply(OrderPageQueryService.WITHOUT_DINE_BATCHES);
+    }
+
     @Override
     public java.util.Map<String, TodoCounts> todoByStore(String merchantNo,
                                                          java.util.Collection<String> storeNos) {
@@ -1254,7 +1259,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // [toShip, toDeliver, toStock]。自提点维度的两项不在这里 —— 见接口注释
         java.util.Map<String, int[]> cells = new java.util.LinkedHashMap<>();
         for (OrdSubOrder o : scan(merchantNo, storeNos,
-                w -> w.eq(OrdSubOrder::getStatus, OrdSubOrder.WAIT_FULFILL))) {
+                MerchantOrderServiceImpl::toFulfill)) {
             if (o.getStoreNo() == null || o.getStoreNo().isBlank()) {
                 continue;
             }
@@ -1770,7 +1775,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         List<OrdSubOrder> live = subOrderMapper.selectList(
                 Wrappers.<OrdSubOrder>lambdaQuery()
                         .in(OrdSubOrder::getStatus, OrdSubOrder.WAIT_PAY,
-                                OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING));
+                                OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING)
+                        // 堂食点菜单一直停在待履约，不是卡住
+                        .apply(OrderPageQueryService.WITHOUT_DINE_BATCHES));
 
         List<OrderExceptionVO> out = new java.util.ArrayList<>();
         for (OrdSubOrder o : live) {

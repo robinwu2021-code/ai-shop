@@ -7,6 +7,7 @@ import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.mapper.DineBatchMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -16,6 +17,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.math.BigDecimal;
 
 /**
@@ -42,13 +44,15 @@ public class PurchaseLimitGuard {
 
     private final StoreOrderMapper subOrderMapper;
     private final OrderItemMapper itemMapper;
+    private final DineBatchMapper dineBatches;
     private final PlatformSwitchPort switchPort;
     private final UserQueryPort userPort;
 
     public PurchaseLimitGuard(StoreOrderMapper subOrderMapper, OrderItemMapper itemMapper,
-                              PlatformSwitchPort switchPort, UserQueryPort userPort) {
+                              DineBatchMapper dineBatches, PlatformSwitchPort switchPort, UserQueryPort userPort) {
         this.subOrderMapper = subOrderMapper;
         this.itemMapper = itemMapper;
+        this.dineBatches = dineBatches;
         this.switchPort = switchPort;
         this.userPort = userPort;
     }
@@ -73,13 +77,7 @@ public class PurchaseLimitGuard {
         if (userNo == null || goodsNos == null || goodsNos.isEmpty()) {
             return out;
         }
-        List<String> subNos = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
-                        Wrappers.<OrdSubOrder>lambdaQuery()
-                                .select(OrdSubOrder::getStoreOrderNo)
-                                .eq(OrdSubOrder::getUserNo, userNo)
-                                .notIn(OrdSubOrder::getStatus, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED)
-                                .last(currentRead, "FOR UPDATE")))
-                .stream().map(OrdSubOrder::getStoreOrderNo).toList();
+        List<String> subNos = countedOrders(userNo, currentRead);
         if (subNos.isEmpty()) {
             return out;
         }
@@ -98,6 +96,32 @@ public class PurchaseLimitGuard {
     }
 
     /**
+     * 算已买量的订单。先吃后付的菜在点菜单和结帐单上各有一份：结帐单记着这位顾客时只算结帐单（扣过付款前退的菜），否则算点菜单。
+     */
+    private List<String> countedOrders(String userNo, boolean currentRead) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            var orders = subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
+                    .select(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getStatus, OrdSubOrder::getOrderKind,
+                            OrdSubOrder::getPayGroupNo)
+                    .eq(OrdSubOrder::getUserNo, userNo)
+                    .ne(OrdSubOrder::getStatus, OrdSubOrder.CANCELLED)
+                    .last(currentRead, "FOR UPDATE"));
+            var batches = orders.stream().filter(PurchaseLimitGuard::dineBatch).map(OrdSubOrder::getPayGroupNo).toList();
+            // 已退款的结帐单自己不算，它收的点菜单也不该算回来
+            var bills = orders.stream().filter(o -> !dineBatch(o)).map(OrdSubOrder::getStoreOrderNo).toList();
+            Set<String> billed = batches.isEmpty() || bills.isEmpty() ? Set.of()
+                    : dineBatches.billedGroups(batches, bills, currentRead);
+            return orders.stream().filter(o -> !OrdSubOrder.REFUNDED.equals(o.getStatus()))
+                    .filter(o -> !dineBatch(o) || !billed.contains(o.getPayGroupNo()))
+                    .map(OrdSubOrder::getStoreOrderNo).toList();
+        });
+    }
+
+    private static boolean dineBatch(OrdSubOrder order) {
+        return OrdSubOrder.DINE_BATCH.equals(order.getOrderKind());
+    }
+
+    /**
      * 这一次要买的量（按商品汇总）加上已买量超过限购就拒。开关关着时什么都不做。
      *
      * @param wanted 商品号 → 这一次的件数
@@ -106,11 +130,7 @@ public class PurchaseLimitGuard {
     /** Exact physical-quantity variant includes old integral rows without truncating measured history. */
     public void requireMeasured(String userNo, Map<String, BigDecimal> wanted, Map<String, Integer> limits) {
         if (limits.isEmpty() || !enforced()) return;
-        var subNos = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
-                Wrappers.<OrdSubOrder>lambdaQuery().select(OrdSubOrder::getStoreOrderNo)
-                        .eq(OrdSubOrder::getUserNo, userNo)
-                        .notIn(OrdSubOrder::getStatus, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED)))
-                .stream().map(OrdSubOrder::getStoreOrderNo).toList();
+        var subNos = countedOrders(userNo, false);
         var bought = new HashMap<String, BigDecimal>();
         if (!subNos.isEmpty()) {
             var rows = DataScopeContext.executeWithoutScope(() -> itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
