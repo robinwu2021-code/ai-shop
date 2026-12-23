@@ -1970,12 +1970,9 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 || NOTHING_HELD.contains(refused.errorCode());
     }
 
-    /** 先付的店员单、顾客的堂食单，零售还没有取消入口，会被拒 */
     private boolean cancelledAtRetail(FnbOrderBatch batch, Command command) {
         try {
-            boolean staff = "MERCHANT".equals(batch.getActorRealm());
-            if (!staff && !"PICKUP".equals(batch.getFulfillment())) return false;
-            var result = staff
+            var result = "MERCHANT".equals(batch.getActorRealm())
                     ? orders().cancelForStore(command, batch.getBatchNo(), fulfillment(batch))
                     : orders().cancel(command, batch.getBatchNo());
             return result != null && "RELEASED".equals(result.status());

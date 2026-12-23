@@ -1632,7 +1632,7 @@ public enum ErrorCode {
     FOOD_RETURN_DIFFERENT_BILLS(80114, "err.food.return_different_bills"),
     /** 先付换桌：原桌没有先付的客人（空桌、已到时，或占着的是预点单）。不复用 CONFLICT：预点单要走另一个换台 */
     FOOD_TABLE_NOT_PREPAID(80115, "err.food.table_not_prepaid"),
-    /** 先付换桌：目标桌有人、待清、停用或有预订，要换一张 */
+    /** 先付换桌：目标桌有人、待清或停用，要换一张；有预约的是 FOOD_TABLE_RESERVED */
     FOOD_TABLE_TARGET_BUSY(80116, "err.food.table_target_busy"),
     /** 先付换桌：原桌还有没付款或正在下的单，先收款或取消 */
     FOOD_TABLE_PAYING(80117, "err.food.table_paying"),
@@ -1674,6 +1674,8 @@ public enum ErrorCode {
     FOOD_DISH_SOLD_OUT(80137, "err.food.dish_sold_out"),
     /** 点菜被拒：剩下的不够点这么多，参数是菜名、还剩几份 */
     FOOD_DISH_LEFT_SHORT(80138, "err.food.dish_left_short"),
+    /** 这张桌快到预约时间了，不能安排别的客人，参数是桌名、预约几点。不复用 CONFLICT：下一步是换一张桌，不是重试 */
+    FOOD_TABLE_RESERVED(80139, "err.food.table_reserved"),
 
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**

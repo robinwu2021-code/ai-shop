@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
 import ai.neargo.shop.food.service.support.ConfigReceipts;
+import ai.neargo.shop.food.service.support.OwnQuotaClaims;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.ArrayList;
 import ai.neargo.shop.event.outbox.PublishReceipt;
 import ai.neargo.shop.food.spi.FoodSalesRestrictionChanged;
+import ai.neargo.shop.food.dto.SalesQuotaClaimVO;
 import ai.neargo.shop.food.dto.SalesRestrictionReq;
 import ai.neargo.shop.food.dto.SalesRestrictionQuery;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
@@ -130,6 +132,23 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
             c.service.manage("E", "A", "U", req("QUOTA", null, null, null), "quota");
             assertThat(c.service.evaluate("E", "A", "S1", "POS", "DINE_IN").remainingQuota())
                     .isEqualByComparingTo("2");
+        });
+    }
+    /** 送单先占限量再重算价格：自己占的加回去，和占之前读到的一模一样；别人占的照算 */
+    @Test void ownClaimsAreGivenBackWhileTheSameOrderIsBeingPriced() {
+        run(c -> {
+            c.service.manage("E", "A", "U", req("QUOTA", null, null, null), "quota");
+            var before = c.service.evaluate("E", "A", "S1", "POS", "DINE_IN");
+            var rule = before.restrictions().getFirst().restrictionNo();
+            c.fixture.sql().update("UPDATE prd_sales_quota SET reserved_qty=2,version=version+1");
+            assertThat(c.service.evaluate("E", "A", "S1", "POS", "DINE_IN").blocked()).as("别人看是卖完了").isTrue();
+            var mine = List.of(new SalesQuotaClaimVO("C", rule, "B", new BigDecimal("2"), "RESERVED"));
+            var own = OwnQuotaClaims.during(mine, () -> c.service.evaluate("E", "A", "S1", "POS", "DINE_IN"));
+            assertThat(own.blocked()).isFalse();
+            assertThat(own.remainingQuota()).isEqualByComparingTo("2");
+            assertThat(own.restrictions().getFirst().version())
+                    .isEqualTo(before.restrictions().getFirst().version());
+            assertThat(c.service.evaluate("E", "A", "S1", "POS", "DINE_IN").blocked()).as("出了范围就不加").isTrue();
         });
     }
     @Test void dailyQuotaUsesOriginalStoreCutoffAndRestoresAtItsEnd() {

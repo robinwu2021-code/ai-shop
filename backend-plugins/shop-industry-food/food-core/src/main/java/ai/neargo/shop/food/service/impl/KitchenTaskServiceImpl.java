@@ -1116,17 +1116,20 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
             return local;
         }
         var node = json.readTree(batch.getFrozenRequest()).get("inventoryPlan");
-        if (node == null || node.isNull()) return local;
-        if (fulfillment == null) throw conflict();
-        var owner = fulfillment.getIfUnique();
-        if (owner == null) throw conflict();
+        boolean planned = node != null && !node.isNull();
+        if (!planned && !Set.of("PREPAY", "POSTPAY").contains(String.valueOf(batch.getPayMode()))) return local;
         var all = custodyReceipts(entity, store, batchNo);
         var selected =
                 all.stream()
                         .filter(r -> r.operationNo().equals(local.operationNo()))
                         .findFirst()
                         .orElseThrow(KitchenTaskServiceImpl::conflict);
-        var plan = json.treeToValue(node, InventoryDemandPlanPort.Plan.class);
+        // 没有清单：点的菜都不用原料、也没占库存。有零售单的仍要回报上了几份，不然那张单一直停在待履约
+        if (!planned && selected.orderNo() == null) return local;
+        if (fulfillment == null) throw conflict();
+        var owner = fulfillment.getIfUnique();
+        if (owner == null) throw conflict();
+        String planHash = planned ? json.treeToValue(node, InventoryDemandPlanPort.Plan.class).planHash() : null;
         PricingSourceRef sourceReference;
         if ("CHANNEL".equals(batch.getPayMode())) {
             var nativeSource =
@@ -1175,7 +1178,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                 known.subOrderVersion(),
                                 "DELIVERY".equals(req.kind()) ? "DELIVERY_HANDOVER" : "DINE_IN",
                                 selected.operationNo(),
-                                plan.planHash(),
+                                planHash,
                                 null,
                                 selected.recipientNo(),
                                 selected.recipientRef(),

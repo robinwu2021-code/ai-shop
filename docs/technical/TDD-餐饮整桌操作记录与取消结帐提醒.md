@@ -62,7 +62,7 @@
 | `occurredAt` | 时刻，已统一口径 |
 | `actorKind` | `STAFF`、`CUSTOMER`、`SYSTEM`；不知道是谁为空 |
 | `actorNo` | 员工号；顾客只给种类，不给编号 |
-| `actorName` | 员工姓名；查不到为空，客户端显示员工号 |
+| `actorName` | 员工姓名；老板没填姓名时是「店主」（跟着请求的语言）；员工查不到为空，客户端显示员工号 |
 | `reason` | 原因，没填为空 |
 | `items` | 涉及的菜 `[{name, quantity}]`，没有为空。一次下单、退菜、移菜可以有好几道，所以是清单 |
 | `amountMinor`、`currency` | 涉及的金额，没有为空。一批被拆到两桌时，下单那行不给金额 |

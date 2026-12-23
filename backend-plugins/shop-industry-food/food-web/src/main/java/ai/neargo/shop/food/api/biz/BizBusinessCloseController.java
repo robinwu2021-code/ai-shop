@@ -41,7 +41,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 
-/** Store-authorized non-cash reports and closing evidence. */
+/**
+ * Store-authorized non-cash reports and closing evidence.
+ *
+ * <p>开营业日、预览、签核店长也能做；关账后的更正与结转动的是账，只给财务（TDD-餐饮角色权限与待授权入桌 §2）。
+ */
 @RestController
 @Profile("api")
 @ConditionalOnFoodWebEnabled
@@ -59,7 +63,7 @@ public class BizBusinessCloseController {
         return close.withNames(names.of(entity,Arrays.asList(close.previewedBy(),close.signedBy())));
     }
     @PostMapping("/biz/x/food/business-day/open")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")
     public DayVO open(@Valid @RequestBody OpenReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
@@ -87,14 +91,14 @@ public class BizBusinessCloseController {
         return names.of(entity,closes.map(CurrencyClose::signedBy).toList());
     }
     @PostMapping("/biz/x/food/business-day/close/preview")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")
     public CloseVO preview(@Valid @RequestBody PreviewReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
         return named(c.merchantNo(),service.preview(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key));
     }
     @PostMapping("/biz/x/food/business-day/close/confirm")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")
     public CloseVO sign(@Valid @RequestBody SignReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);

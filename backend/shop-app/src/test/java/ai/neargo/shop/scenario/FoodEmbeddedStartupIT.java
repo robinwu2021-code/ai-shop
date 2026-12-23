@@ -62,7 +62,10 @@ class FoodEmbeddedStartupIT {
         registry.add("spring.datasource.password", () -> databasePassword());
         registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
         // 778f7bc4a 起会员营销句柄必须显式绑定（主应用不连支付库）：与主库同址同账号，同 application-h2db.yml 的做法
-        registry.add("shop.datasources.food-smoke-member.url", () -> root + "?allowPublicKeyRetrieval=true&useSSL=false");
+        // 整套放三库跑时换个主机名写法：地址相同会与主库合成同一组句柄，而正式环境的会员营销库是单独的库、自己提交
+        String member = "true".equals(System.getenv("FOOD_CHAIN_SPLIT")) ? root.replace("127.0.0.1", "localhost") : root;
+        registry.add("shop.datasources.food-smoke-member.url",
+                () -> member + "?allowPublicKeyRetrieval=true&useSSL=false");
         registry.add("shop.datasources.food-smoke-member.username", () -> databaseUser());
         registry.add("shop.datasources.food-smoke-member.password", () -> databasePassword());
         registry.add("shop.modules.member-marketing.datasource", () -> "food-smoke-member");

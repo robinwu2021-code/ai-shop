@@ -198,7 +198,7 @@ class DiningOrderAuthorityTest {
 
     /** 不记库存的菜：餐饮自己占的清单里没有它，全都不记就没有清单；给零售的那份照旧列全。 */
     @Test
-    void untrackedDishIsLeftOutOfTheOwnPlanOnly() {
+    void untrackedDishIsLeftOutOfEveryPlan() {
         source(List.of(unit("SKU", "a", "MAIN", "1"), unit("SKU2", "b", "BUNDLE_INCLUDED", "1"),
                         unit("SKU3", "c", "BUNDLE_INCLUDED", "1")),
                 new MeasurementPolicy("EA", "COUNT", 0, null), null);
@@ -210,9 +210,11 @@ class DiningOrderAuthorityTest {
 
         assertThat(service.ownPlan(command, "B").branches()).singleElement()
                 .satisfies(branch -> assertThat(branch.leaves().getFirst().itemRef()).isEqualTo("SKU2"));
-        assertThat(service.demandPlan(command, "O", "S").branches()).hasSize(2);
+        assertThat(service.demandPlan(command, "O", "S").branches()).singleElement()
+                .satisfies(branch -> assertThat(branch.leaves().getFirst().itemRef()).isEqualTo("SKU2"));
         tracked.clear();
         assertThat(service.ownPlan(command, "B")).isNull();
+        assertThat(service.demandPlan(command, "O", "S")).isNull();
     }
 
     @Test

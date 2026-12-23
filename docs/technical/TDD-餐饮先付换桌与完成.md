@@ -60,7 +60,8 @@
 | 码 | 什么时候 | 店员该做什么 |
 |---|---|---|
 | 80115 `FOOD_TABLE_NOT_PREPAID` | 原桌没有先付的客人（空桌、已到时、占着的是预点单） | 预点单走后付换台 |
-| 80116 `FOOD_TABLE_TARGET_BUSY` | 目标桌有人、待清、停用、有预订 | 换一张桌 |
+| 80116 `FOOD_TABLE_TARGET_BUSY` | 目标桌有人、待清、停用 | 换一张桌 |
+| 80139 `FOOD_TABLE_RESERVED` | 目标桌离下一笔预约不到 2 小时（见 [预约单自动送厨](TDD-餐饮预约单自动送厨.md)） | 换一张桌 |
 | 80117 `FOOD_TABLE_PAYING` | 原桌还有没付款或正在下的单 | 先收款或取消那张单 |
 | 80118 `FOOD_TABLE_TARGET_ORDERING` | 目标桌有人扫了码、车里已经有菜 | 换一张桌 |
 | 80119 `FOOD_TABLE_MOVING` | 两张桌里有一张上一次换桌还没做完 | 稍等再试 |
@@ -107,7 +108,7 @@
 
 - `kind`：`TRANSFER` 换桌、`COMBINE_TABLES` 拼桌（原桌还坐着，再加几张桌）。两种的 `endReason` 都是 `MOVED`，靠它分。
 - `tableNos`：对方全部的桌，拼桌时含原来那张。不止一张时 `tableNo` 为空。
-- `operatorName`：姓名，读的时候查，查不到就不返回。以前的先吃后付记录可能没有 `operatorNo`。
+- `operatorName`：姓名，读的时候查；老板没填姓名时是「店主」，员工查不到就不返回。以前的先吃后付记录可能没有 `operatorNo`。
 - 每段另有 `seats` 占座数；`partySize` 改成客人数，取预点单上现在的，先付没问人数，为空。
 - `COMPENSATED` 看 `sourceKind`：`CHECK` 是没开成，`PREPAY` 是没付款。
 

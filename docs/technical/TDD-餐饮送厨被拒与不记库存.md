@@ -1,6 +1,6 @@
 # TDD-餐饮送厨被拒与不记库存
 
-状态：餐饮侧已实现；建零售单时「不记库存」等零售改（§3）
+状态：已实现（零售侧 `2584fac1f3`）
 关联需求：共享笔记「餐饮设定走查/结论」（真后端从零开店，点不到菜的原因）；餐饮任务清单
 创建：2026-12-23
 
@@ -31,9 +31,9 @@
 
 ### 2.1 不记库存
 - 判据只用商品域的 `InvManagedPort`，不另写一份。独立部署、没有这个端口时一律当作记库存。
-- 不建零售单的批次：没配方又不记库存的菜不进用料清单；整单都不记时没有清单，也不占。开工时这种菜记「不扣料」。
-- 建零售单的批次：**要零售先改**（§3）。零售核对清单必须包含每一道菜，少一道就拒；没有清单时它自己按件数全部占。
-  所以给零售的清单先不变，零售改好后去掉一个判断即可。
+- 建不建零售单、先付后付都一样：没配方又不记库存的菜不进用料清单；整单都不记时没有清单，也不占。开工时这种菜记「不扣料」。
+- 没有清单、有零售单的，上菜照样回报零售（清单哈希为空），否则零售单一直停在待履约。没有零售单的不回报。
+- 外卖平台的单不变：它的清单要齐全，少一道就是错。
 
 ### 2.2 明确被拒
 零售已经回话，而且这个批次只送过这一次，才可能当场作废。再问一次零售：
@@ -52,7 +52,7 @@
 撤单、超时没付也一样，都换了版本。端上拿送单时的版本仍能归档这辆车（Pocket 被拒后就这么做），前提是中间没人改过车。
 
 按「没占到」作废、零售又取消不了时，有一处小风险：10403、10404 也可能出在占库存之后。
-那时占用会留到到期，不会立刻放回。先付的店员单、顾客堂食单才会遇到，等零售补上取消入口（§3）就没有了。
+那时占用会留到到期，不会立刻放回。零售已补上先付店员单、顾客堂食单的取消入口（§3），取消得了的不会遇到。
 
 ### 2.3 说清原因
 
@@ -81,15 +81,15 @@
 - 只覆盖桌单上的车。柜台先付每单各建一辆车，不会被别的机器锁住。
 - 餐饮独立部署时同样有效，补查在餐饮服务里做。
 
-## §3 零售要改的（交接）
+## §3 零售改的（已合入 `2584fac1f3`）
 见共享笔记「零售-餐饮不记库存与被拒后释放.md」。
 
 ## §5 验证
 
 | AC | 测试 |
 |---|---|
-| AC1 不建零售单 | 整链 `FoodUnbilledFinishedStockNativeIT#untrackedDishIsSoldAndServedWithoutAnyStock`；`DiningOrderAuthorityTest#untrackedDishIsLeftOutOfTheOwnPlanOnly`、`#untrackedDishWithARecipeStillTakesItsMaterials`；`DiningOrderServiceTest#unbilledBatchOfUntrackedDishesNeverAsksTheInventory`（限量仍占）；`ProductionConsumptionTest#untrackedDishOfAnUnbilledBatchNeedsNoMaterials` |
-| AC1 建零售单 | 没有测试，等零售改完 |
+| AC1 不建零售单 | 整链 `FoodUnbilledFinishedStockNativeIT#untrackedDishIsSoldAndServedWithoutAnyStock`；`DiningOrderAuthorityTest#untrackedDishIsLeftOutOfEveryPlan`、`#untrackedDishWithARecipeStillTakesItsMaterials`；`DiningOrderServiceTest#unbilledBatchOfUntrackedDishesNeverAsksTheInventory`（限量仍占）；`ProductionConsumptionTest#orderWithoutAPlanNeedsNoMaterials` |
+| AC1 建零售单 | 整链「库存 0 → 下单 → 付清 → 上菜 → 退菜」：后付 `FoodUnbilledFinishedStockNativeIT#untrackedDishWithARetailOrderIsServedPaidAndReturned`，先付 `FoodPrepayUntrackedStockNativeIT`；`KitchenCustodyServiceTest#orderWithoutAPlanIsStillReportedToRetail` |
 | AC2 | 整链 `#refusalWithARetailOrderAlsoGivesTheCartBack`、`#theLastBottlesGoToOneTableOnly`（被拒后补货，同一辆车送成）；`DiningOrderServiceTest#everyClearRefusalReopensTheCartEvenWhenRetailKeptItsIntent`、`#ambiguousRefusalIsVoidedOnlyAfterRetailCancelsItsIntent`；`CartServiceTest#refusedPlacementReopensUnderANewVersionThatTheSenderCanStillArchive` |
 | AC3 | 上面两条整链核对菜名；`DiningOrderAuthorityTest#stockProblemsNameTheDish`；`DiningOrderServiceTest#dishWithoutAStationIsNamedAndLeavesTheCartOpen`；`BackendI18nParityTest` |
 | AC4 | 整链 `FoodPostpayFlowNativeIT#expiredQuoteIsNamedAndTheSameCartIsSentWithANewQuote`；`DiningOrderServiceTest#expiredQuoteSaysSoAndTheSameCartIsSentWithANewQuote`（核对时、零售下单时各一次） |
