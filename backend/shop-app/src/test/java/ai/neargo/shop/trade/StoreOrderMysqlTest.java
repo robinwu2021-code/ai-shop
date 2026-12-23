@@ -1874,9 +1874,14 @@ class StoreOrderMysqlTest {
         assertEquals("PROCESSING", row.refundState());
     }
 
+    /**
+     * 前后各放宽一天，不取默认的「今天」：现金的 {@code received_at} 按 UTC 存，汇总的日界按进程时区算，两者只在进程时区是 UTC
+     * （生产如此）时一致。测试进程用开发机的时区，按「今天」取每天有几个小时取不到刚记的现金（2026-12-22 晚就这样红过）。
+     */
     private Map<String, long[]> money() {
+        var today = ai.neargo.shop.common.time.BusinessCalendar.current().today();
         var out = new java.util.HashMap<String, long[]>();
-        for (var m : moneySummary.summary("E1", List.of("S1"), null, null).money()) {
+        for (var m : moneySummary.summary("E1", List.of("S1"), today.minusDays(1), today.plusDays(1)).money()) {
             out.put(m.orderKind() + "|" + m.method(), new long[] {m.collectedMinor(), m.refundedMinor(), m.returnedMinor()});
         }
         return out;
