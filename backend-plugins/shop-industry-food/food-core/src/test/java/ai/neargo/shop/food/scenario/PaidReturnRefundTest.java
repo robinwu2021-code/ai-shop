@@ -633,7 +633,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 停住的单打得开：读的时候接着做又没做成，照样回停在哪，页面才能续做或撤回 */
+    /** 停住的单打得开，只看不做：厨房好了再打开也不停菜、不退钱，仍可撤回；由恢复作业接着做 */
     @Test
     void approvalStuckAtTheKitchenCanStillBeOpened() {
         prepaid(c -> {
@@ -647,7 +647,11 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             untouchedMoneyAndStock(c);
 
             c.fault().heal();
-            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).pending()).isTrue();
+            untouchedMoneyAndStock(c);
+            assertThat(c.task("T1", "void_qty")).as("打开不会停菜").isEqualByComparingTo("0");
+
+            c.approvals().recover(10);
             refundedOnce(c, asked);
         });
     }
@@ -740,6 +744,23 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.approvals().recover(10).processed()).isZero();
             c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
             assertThat(c.approvals().recover(10).processed()).isEqualTo(1);
+            assertThat(c.text("SELECT status FROM fnb_return")).isEqualTo("APPROVED");
+            assertThat(c.ledger().executed).hasSize(1);
+        });
+    }
+
+    /** 打开时只问已经发出去的那笔：问到了就记下来，问不到照上次的显示，都不会再退一次 */
+    @Test
+    void openingAReturnOnlyAsksAboutTheRefundAlreadySent() {
+        prepaid(c -> {
+            c.ledger().outcome = IndustryOrderRefundPort.PROCESSING;
+            var asked = c.request("k1", "1");
+            c.approve(asked, "a1");
+            c.ledger().down = true;
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("PROCESSING");
+            c.ledger().down = false;
+            c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
             assertThat(c.text("SELECT status FROM fnb_return")).isEqualTo("APPROVED");
             assertThat(c.ledger().executed).hasSize(1);
         });
