@@ -119,7 +119,7 @@ public class CheckGiftServiceImpl implements CheckGiftService {
         var read = checkout.remaining(entity, store, actor, req.checkNo());
         var names = names(entity, store, read.dishes().values().stream()
                 .collect(HashMap::new, (m, d) -> m.put(d.line().getFoodLineNo(), d.line().getGoodsNo()), Map::putAll));
-        var approval = approve(entity, store, req.grantNo(), requesterNo, key);
+        var approval = approve(entity, store, req.grantNo(), requesterNo, GIFT, req.checkNo(), hash, key);
         return sql(() -> tx.execute(t -> journal.execute(key, "GIFT_CHECK_LINES", entity, store, actor, hash,
                 GiftResultVO.class, () -> {
                     lock(entity, store, req.checkNo(), req.version());
@@ -194,7 +194,7 @@ public class CheckGiftServiceImpl implements CheckGiftService {
         var asked = sql(() -> gifts.selectList(scoped(entity, store).in(FnbLineGift::getGiftNo, req.giftNos())));
         if (asked.size() != req.giftNos().size()) throw BizException.of(ErrorCode.NOT_FOUND);
         var names = names(asked);
-        var approval = approve(entity, store, req.grantNo(), requesterNo, key);
+        var approval = approve(entity, store, req.grantNo(), requesterNo, REVOKE, req.checkNo(), hash, key);
         return sql(() -> tx.execute(t -> journal.execute(key, "REVOKE_CHECK_GIFTS", entity, store, actor, hash,
                 GiftResultVO.class, () -> {
                     lock(entity, store, req.checkNo(), req.version());
@@ -252,14 +252,15 @@ public class CheckGiftServiceImpl implements CheckGiftService {
                 rows.stream().map(r -> view(r, names.get(r.getFoodLineNo()), null)).toList());
     }
 
-    /** 核销授权单；操作人自己有权限的回空。同一次请求重送还认同一张 */
-    private Approval approve(String entity, String store, String grantNo, String requesterNo, String key) {
+    /** 核销授权单；操作人自己有权限的回空。动作、帐单、内容、键都相同的重送还认同一张，换了哪样都不认 */
+    private Approval approve(String entity, String store, String grantNo, String requesterNo, String action,
+            String checkNo, String content, String key) {
         if (requesterNo == null) return null;
         var port = grants.get();
         if (port == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         if (grantNo == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         return port.consume(entity, store, grantNo, CheckOperationRules.GIFT_PERM, requesterNo,
-                FoodCommandFingerprint.hash("check-gift-grant:v1", entity, store, key));
+                FoodCommandFingerprint.hash("check-gift-grant:v2", entity, store, action, checkNo, content, key));
     }
 
     @Override

@@ -1235,7 +1235,7 @@ public class DiningPostpayCheckout {
             long whole = root.owns(first(root.batch())) && gifts.isEmpty() ? diff : 0;
             return new Share(whole, whole, List.of(), gifts);
         }
-        long seen = 0, given = 0, mine = 0, own = 0, step = cashStep.applyAsLong(actual.currency());
+        long seen = 0, given = 0, mine = 0, own = 0, free = 0, step = cashStep.applyAsLong(actual.currency());
         for (var dish : dishes) {
             seen = Math.addExact(seen, dish.amountMinor());
             // 先乘后除，累计取整：每行分到累计数的差，最后一行正好分完
@@ -1246,28 +1246,37 @@ public class DiningPostpayCheckout {
             if (dish.charged()) {
                 mine = Math.addExact(mine, upTo - given);
                 own = Math.addExact(own, dish.amountMinor());
-            }
+            } else if (dish.gifted()) free = Math.addExact(free, dish.amountMinor() + upTo - given);
             given = upTo;
         }
-        // 另一桌已经付清：剩下多少收多少。这之后本桌又退过菜，按比例重新分会差几分钱
-        var collected = root.portions().isEmpty() ? collectedElsewhere(root) : null;
-        if (collected != null) mine = Math.max(0, receivable - collected) - own;
+        // 另一桌已经付清：扣掉它付的、各桌赠掉的，剩下多少收多少。这之后本桌又退过菜，按比例重新分会差几分钱。
+        // 分过份的，本桌的份都赠了、退了又没有批次级费用时不收：剩的只会是取整差
+        long goods = all.stream().mapToLong(d -> d.line().amountMinor()).reduce(0, Math::addExact);
+        boolean nothingLeft = own == 0 && !root.portions().isEmpty() && (!gifts.isEmpty() || receivable == goods);
+        var collected = nothingLeft ? null : collectedElsewhere(root);
+        if (collected != null) mine = Math.max(0, receivable - collected - free) - own;
         return new Share(Math.addExact(own, mine), mine,
                 dishes.stream().filter(Piece::charged).map(Piece::dish).toList(), gifts);
     }
 
-    /** 把一批的各道菜展开成份：没分过份的整道一件；分过的按份，全退掉的份不列 */
+    /**
+     * 把一批的各道菜展开成份：没分过份的整道一件；分过的按份，全退掉的份不列。有零售订单的批次，付款后退掉的份还在原单的
+     * 应收里（钱从结帐的门店订单退），要照样列着占住它那部分，不然会被当成批次级费用摊给别桌。
+     */
     private static List<Piece> pieces(Root root, List<Dish> dishes) {
         var result = new ArrayList<Piece>();
         for (var dish : dishes) {
             var split = root.portions().stream().filter(p -> p.foodLineNo().equals(dish.foodLineNo())).toList();
             if (split.isEmpty()) result.add(new Piece(dish, root.owns(dish.foodLineNo()), false));
             for (var part : split) {
-                if (part.kept().signum() <= 0) continue;
+                boolean ordered = root.binding() != null;
+                var qty = ordered ? part.ordered() : part.kept();
+                if (qty.signum() <= 0) continue;
                 var line = dish.line();
                 result.add(new Piece(new Dish(dish.foodLineNo(), part.portionNo(), new IndustryStoreOrderPort.Line(
                         line.sourceBatchNo(), line.skuNo(), line.name(),
-                        part.kept().setScale(0, RoundingMode.CEILING).intValueExact(), part.keptMinor())),
+                        qty.setScale(0, RoundingMode.CEILING).intValueExact(),
+                        ordered ? part.orderedMinor() : part.keptMinor())),
                         part.checkNo().equals(root.checkNo()), part.gifted()));
             }
         }
@@ -1279,7 +1288,7 @@ public class DiningPostpayCheckout {
         var batch = root.batch();
         return sql(() -> {
             var others = lines.owners(batch.getEntityNo(), batch.getBatchNo()).stream()
-                    .filter(o -> !root.owns(o.foodLineNo())).map(o -> o.checkNo()).collect(Collectors.toSet());
+                    .map(o -> o.checkNo()).filter(no -> !no.equals(root.checkNo())).collect(Collectors.toSet());
             long sum = 0;
             for (var check : others) {
                 var scopes = items.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()

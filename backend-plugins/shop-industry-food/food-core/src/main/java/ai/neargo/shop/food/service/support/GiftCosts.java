@@ -75,7 +75,8 @@ public final class GiftCosts {
                 cost = cost.add(BigDecimal.valueOf(used.minor()));
                 qty = qty.add(event.getQty());
             }
-            if (qty.signum() <= 0) return null;
+            // 还有要做没开工的：只扣了一部分，不按比例推
+            if (qty.signum() <= 0 || qty.compareTo(task.getQty().subtract(task.getVoidQty())) < 0) return null;
             total = total.add(cost.multiply(task.getQty()).divide(qty, 8, RoundingMode.HALF_UP));
         }
         return new Cost(total.multiply(gift.getQty()).divide(line.getQty(), 0, RoundingMode.HALF_UP).longValueExact(),

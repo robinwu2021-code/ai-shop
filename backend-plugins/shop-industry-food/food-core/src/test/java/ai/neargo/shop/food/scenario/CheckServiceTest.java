@@ -989,7 +989,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
         });
     }
     private static LinePortions.Portion portion(String no,String check,String gift) {
-        return new LinePortions.Portion(1,no,"B1","L1",check,BigDecimal.ONE,1000,"CNY",BigDecimal.ZERO,BigDecimal.ZERO,gift);
+        return new LinePortions.Portion(1,no,"B1","L1",check,BigDecimal.ONE,1000,"CNY",BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,gift);
     }
     /** AC-2：按当前归属——转走的行不在原帐单，整批转入的批次算在新帐单。 */
     @Test void linesFollowCurrentMembership() {

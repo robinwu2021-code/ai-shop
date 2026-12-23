@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -53,11 +54,13 @@ public final class LinePortions {
      *
      * @param amountMinor 建份时的应收
      * @param returned    之后已核准退掉的件数
+     * @param refunded    {@code returned} 里付款后才退的：钱从结帐的门店订单退，批次原单里还含着
      * @param pending     还没定案的退菜占住的件数
      * @param giftNo      赠送中的赠菜编号；没赠为空
      */
     public record Portion(long id, String portionNo, String batchNo, String foodLineNo, String checkNo, BigDecimal qty,
-            long amountMinor, String currency, BigDecimal returned, BigDecimal pending, String giftNo) {
+            long amountMinor, String currency, BigDecimal returned, BigDecimal refunded, BigDecimal pending,
+            String giftNo) {
         public boolean gifted() {
             return giftNo != null;
         }
@@ -73,7 +76,20 @@ public final class LinePortions {
 
         /** 退掉的扣掉以后还值多少 */
         public long keptMinor() {
-            return BigDecimal.valueOf(amountMinor).multiply(kept()).divide(qty, 0, RoundingMode.HALF_UP)
+            return worth(kept());
+        }
+
+        /** 批次原单里还含着的件数：付款后退的没有从原单减掉 */
+        public BigDecimal ordered() {
+            return kept().add(refunded);
+        }
+
+        public long orderedMinor() {
+            return worth(ordered());
+        }
+
+        private long worth(BigDecimal count) {
+            return BigDecimal.valueOf(amountMinor).multiply(count).divide(qty, 0, RoundingMode.HALF_UP)
                     .longValueExact();
         }
     }
@@ -95,13 +111,18 @@ public final class LinePortions {
         }
     }
 
-    private record Snapshot(List<PortionReturn> portions) { }
+    /** @param refund 付款后的退菜才有 */
+    private record Snapshot(List<PortionReturn> portions, Map<String, Object> refund) { }
 
     /** 这张退菜单退的是哪几份；分份之前的退菜回空列表 */
     public List<PortionReturn> returned(FnbReturn row) {
-        if (row.getRequestSnapshot() == null) return List.of();
-        var found = json.readValue(row.getRequestSnapshot(), Snapshot.class).portions();
-        return found == null ? List.of() : found;
+        return snapshot(row).portions();
+    }
+
+    private Snapshot snapshot(FnbReturn row) {
+        if (row.getRequestSnapshot() == null) return new Snapshot(List.of(), null);
+        var found = json.readValue(row.getRequestSnapshot(), Snapshot.class);
+        return found.portions() == null ? new Snapshot(List.of(), found.refund()) : found;
     }
 
     public Loaded load(String entity, Collection<String> batchNos) {
@@ -121,18 +142,24 @@ public final class LinePortions {
                 .in(FnbLineGift::getActivePortionNo, rows.stream().map(FnbOrderLinePortion::getPortionNo).toList()))
                 .stream().collect(Collectors.toMap(FnbLineGift::getActivePortionNo, FnbLineGift::getGiftNo));
         var done = new HashMap<String, BigDecimal>();
+        var refunded = new HashMap<String, BigDecimal>();
         var pending = new HashMap<String, BigDecimal>();
         for (var head : returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
                 .eq(FnbReturn::getTenantNo, "MAIN")
                 .eq(FnbReturn::getEntityNo, entity)
                 .in(FnbReturn::getBatchNo, rows.stream().map(FnbOrderLinePortion::getBatchNo).distinct().toList())
-                .notIn(FnbReturn::getStatus, "CANCELLED", "REJECTED")))
-            for (var one : returned(head))
-                ("APPROVED".equals(head.getStatus()) ? done : pending)
-                        .merge(one.portionNo(), one.qty(), BigDecimal::add);
+                .notIn(FnbReturn::getStatus, "CANCELLED", "REJECTED"))) {
+            boolean approved = "APPROVED".equals(head.getStatus());
+            var snapshot = snapshot(head);
+            for (var one : snapshot.portions()) {
+                (approved ? done : pending).merge(one.portionNo(), one.qty(), BigDecimal::add);
+                if (approved && snapshot.refund() != null) refunded.merge(one.portionNo(), one.qty(), BigDecimal::add);
+            }
+        }
         return new Loaded(rows.stream().map(p -> new Portion(p.getId(), p.getPortionNo(), p.getBatchNo(),
                 p.getFoodLineNo(), p.getCheckNo(), p.getQty(), p.getLineAmount(), p.getCurrency(),
                 done.getOrDefault(p.getPortionNo(), BigDecimal.ZERO),
+                refunded.getOrDefault(p.getPortionNo(), BigDecimal.ZERO),
                 pending.getOrDefault(p.getPortionNo(), BigDecimal.ZERO), given.get(p.getPortionNo()))).toList());
     }
 
@@ -148,7 +175,8 @@ public final class LinePortions {
         if (wanted.compareTo(source.kept()) == 0) {
             if (!checkNo.equals(source.checkNo())) move(entity, List.of(source), checkNo, actor);
             return new Portion(source.id(), source.portionNo(), source.batchNo(), source.foodLineNo(), checkNo,
-                    source.qty(), source.amountMinor(), source.currency(), source.returned(), source.pending(),
+                    source.qty(), source.amountMinor(), source.currency(), source.returned(), source.refunded(),
+                    source.pending(),
                     source.giftNo());
         }
         if (portions.update(null, Wrappers.<FnbOrderLinePortion>lambdaUpdate()
@@ -241,7 +269,7 @@ public final class LinePortions {
         row.setOperationNo(operationNo);
         if (portions.insert(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
         return new Portion(row.getId(), row.getPortionNo(), batchNo, foodLineNo, checkNo, qty, amount, currency,
-                BigDecimal.ZERO, BigDecimal.ZERO, null);
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null);
     }
 
     /** 这几份改归 {@code checkNo}；赠送跟着走 */

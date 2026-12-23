@@ -1970,11 +1970,28 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             var made = g.gifts().gift("E", "A", "CLERK", req, "N1", "k1");
             assertThat(made.gifts().getFirst().approverNo()).isEqualTo("BOSS");
             g.gifts().gift("E", "A", "CLERK", req, "N1", "k1");
-            verify(g.grants(), times(1)).consume("E", "A", "G1", "biz:order:reprice", "N1", FoodCommandFingerprint.hash(
-                    "check-gift-grant:v1", "E", "A", "k1"));
+            verify(g.grants(), times(1)).consume(eq("E"), eq("A"), eq("G1"), eq("biz:order:reprice"), eq("N1"), any());
+            // 键相同也不行：不能拿它再撤，也不能换一桌、换一批菜
+            assertThat(code(() -> g.gifts().revoke("E", "A", "CLERK", new RevokeReq("C1", 1L,
+                    List.of(made.gifts().getFirst().giftNo()), "点错了", "G1"), "N1", "k1")))
+                    .isEqualTo(ErrorCode.MANAGER_GRANT_INVALID);
             assertThat(code(() -> g.gifts().gift("E", "A", "CLERK", new GiftReq("C1", 1L,
                     List.of(new CheckGiftContracts.Item("FL3", null, null)), "熟客", "G1"), "N1", "k2")))
                     .as("同一张授权单不能赠第二次").isEqualTo(ErrorCode.MANAGER_GRANT_INVALID);
+        });
+    }
+
+    /** 核销了授权单但没赠成（桌已经变了）：同一请求重送还认，换一批菜就不认 */
+    @Test void aGrantOnlyCoversTheRequestItWasUsedFor() {
+        gifting(g -> {
+            g.c().f().sql().update("UPDATE fnb_check SET version=1 WHERE check_no='C1'");
+            var req = new GiftReq("C1", 0L, List.of(new CheckGiftContracts.Item("FL2", null, null)), "熟客", "G1");
+            assertThat(code(() -> g.gifts().gift("E", "A", "CLERK", req, "N1", "k1"))).isEqualTo(ErrorCode.CONFLICT);
+            var other = new GiftReq("C1", 0L, List.of(new CheckGiftContracts.Item("FL3", null, null)), "熟客", "G1");
+            assertThat(code(() -> g.gifts().gift("E", "A", "CLERK", other, "N1", "k1")))
+                    .isEqualTo(ErrorCode.MANAGER_GRANT_INVALID);
+            g.c().f().sql().update("UPDATE fnb_check SET version=0 WHERE check_no='C1'");
+            assertThat(g.gifts().gift("E", "A", "CLERK", req, "N1", "k1").gifts()).hasSize(1);
         });
     }
 
@@ -2204,6 +2221,132 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(g.due("C1") + g.due("C2")).isEqualTo(4500);
             g.regroup().merge("E", "A", "STAFF", new CheckRegroupContracts.MergeReq(g.at("C2"), g.at("C1"), "拼桌"), "m");
             assertThat(g.due("C1")).isEqualTo(4500);
+        });
+    }
+
+    /** 两份 2000 的 FL1 各一份在 C1、C2；{@code fee} 是批次级费用，{@code others} 为真时这批还有 C1 的 FL2 1000 */
+    private void shared(long fee, boolean others, Consumer<Gifting> test) {
+        gifting(g -> {
+            var c = g.c();
+            var db = c.f().sql();
+            secondCheck(c);
+            db.update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no IN ('B2','B3')");
+            db.update("UPDATE fnb_check SET service_state='OPEN'");
+            if (!others) db.update("DELETE FROM fnb_order_line WHERE food_line_no='FL2'");
+            retail(c, fee, 2, 2000, others);
+            g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "s1");
+            test.accept(g);
+        });
+    }
+
+    /** 批次原单现在的样子：FL1 还剩几份、多少钱 */
+    private static void retail(Context c, long fee, int qty, long amount, boolean others) {
+        var ordered = new ArrayList<>(List.of(allocation("L1", 2, 2000)));
+        var left = new ArrayList<>(List.of(allocation("L1", qty, amount)));
+        if (others) for (var list : List.of(ordered, left)) list.add(allocation("L2", 1, 1000));
+        long rest = others ? 1000 : 0;
+        doReturn(result("O1", "S1", "WAIT_PAY", 2000 + rest + fee, amount + rest + fee, ordered, left))
+                .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+    }
+
+    private static String portionOn(Gifting g, String check) {
+        return g.c().f().sql().queryForObject("SELECT portion_no FROM fnb_order_line_portion WHERE status='ACTIVE'"
+                + " AND food_line_no='FL1' AND check_no=?", String.class, check);
+    }
+
+    /** 核准退掉那桌的一份；{@code paid} 是付款后退的：钱从门店订单退，批次原单不变 */
+    private static void approvedReturn(Gifting g, String check, boolean paid) {
+        var db = g.c().f().sql();
+        String no = "R-" + check;
+        db.update("INSERT INTO fnb_return(entity_no,store_no,return_no,batch_no,status,request_snapshot)"
+                + " VALUES('E','A',?,'B1','APPROVED',?)", no, "{\"portions\":[{\"foodLineNo\":\"FL1\",\"portionNo\":\""
+                + portionOn(g, check) + "\",\"qty\":1}],\"refund\":" + (paid ? "{\"storeOrderNo\":\"SO\"}" : "null") + "}");
+        db.update("INSERT INTO fnb_return_item(entity_no,return_no,food_line_no,qty) VALUES('E',?,'FL1',1)", no);
+    }
+
+    private static long pay(Gifting g, String check) {
+        var view = g.c().service().checkout("E", "A", "STAFF", check, "pay-" + check);
+        g.c().f().sql().update("UPDATE fnb_settlement SET status='SETTLED' WHERE settlement_no=?", view.settlementNo());
+        g.c().f().sql().update("UPDATE fnb_check SET status='SETTLED' WHERE check_no=?", check);
+        return view.dueMinor();
+    }
+
+    /** 试算、帐单、待收、合并用的欠款都是这个数 */
+    private static void owes(Gifting g, String check, long amount) {
+        var service = g.c().service();
+        assertThat(g.due(check)).as("试算").isEqualTo(amount);
+        assertThat(service.bill("E", "A", check, goods -> Map.of()).payableMinor()).as("帐单").isEqualTo(amount);
+        assertThat(service.ownedBatches("E", "A", "STAFF", check).stream()
+                .mapToLong(DiningPostpayCheckout.OwnedBatch::dueMinor).sum()).as("待收").isEqualTo(amount);
+        assertThat(service.outstanding("E", "A", "STAFF", check).owedMinor()).as("欠款").isEqualTo(amount);
+    }
+
+    /** 一桌付清后退掉自己那份：那份的钱从它的门店订单退，不能算到另一桌头上 */
+    @Test void aPaidReturnOnOneTableDoesNotChargeTheOther() {
+        for (boolean others : List.of(false, true)) shared(0, others, g -> {
+            long rest = others ? 1000 : 0;
+            assertThat(pay(g, "C1")).isEqualTo(1000 + rest);
+            approvedReturn(g, "C1", true);
+            owes(g, "C2", 1000);
+            assertThat(pay(g, "C2")).isEqualTo(1000);
+        });
+    }
+
+    /** 付清后退的是赠送的那份：本来就没收钱，另一桌也不多收 */
+    @Test void returningAGiftAfterPayingDoesNotChargeTheOther() {
+        for (long fee : List.of(0L, 200L)) shared(fee, true, g -> {
+            g.give("g1", "FL1", "1");
+            // 3000 里 C1 的 FL2 1000、赠掉的 1000、C2 的 1000；费用 200 按累计取整分成 66、67、67
+            long first = pay(g, "C1");
+            long second = g.due("C2");
+            assertThat(first).isEqualTo(fee == 0 ? 1000 : 1067);
+            assertThat(second).isEqualTo(fee == 0 ? 1000 : 1067);
+            approvedReturn(g, "C1", true);
+            owes(g, "C2", second);
+            assertThat(pay(g, "C2")).isEqualTo(second);
+        });
+    }
+
+    /** 真有批次级费用：两桌各担一半，一桌付清再退也不变；没退之前两桌合计等于应收 */
+    @Test void aRealBatchFeeIsStillSharedAfterAPaidReturn() {
+        shared(200, false, g -> {
+            owes(g, "C1", 1100);
+            owes(g, "C2", 1100);
+            assertThat(pay(g, "C1")).isEqualTo(1100);
+            approvedReturn(g, "C1", true);
+            owes(g, "C2", 1100);
+            assertThat(pay(g, "C2")).isEqualTo(1100);
+        });
+    }
+
+    /** 先退后结：原单已经减掉那份，退的那桌不用付，另一桌照旧，合计等于退后的应收 */
+    @Test void aReturnBeforePayingLowersOnlyItsOwnTable() {
+        shared(0, true, g -> {
+            approvedReturn(g, "C1", false);
+            retail(g.c(), 0, 1, 1000, true);
+            owes(g, "C1", 1000);
+            owes(g, "C2", 1000);
+            assertThat(pay(g, "C1") + pay(g, "C2")).isEqualTo(2000);
+        });
+    }
+
+    /** 一桌付清、退过自己那份，另一桌再退自己那份：只剩没分完的费用，两桌合计仍等于退后的应收 */
+    @Test void theLastTablePaysExactlyWhatIsLeft() {
+        shared(200, true, g -> {
+            long first = pay(g, "C1");
+            assertThat(first).isEqualTo(1000 + 66 + 1000 + 67);
+            approvedReturn(g, "C1", true);
+            approvedReturn(g, "C2", false);
+            retail(g.c(), 200, 1, 1000, true);
+            owes(g, "C2", 2200 - first);
+        });
+        // 没有费用时，零售退菜取整差的一分钱不能向退光的那桌收
+        shared(0, false, g -> {
+            assertThat(pay(g, "C1")).isEqualTo(1000);
+            approvedReturn(g, "C2", false);
+            retail(g.c(), 0, 1, 1001, false);
+            assertThat(g.c().service().bill("E", "A", "C2", goods -> Map.of()).payableMinor()).isZero();
+            assertThat(g.c().service().outstanding("E", "A", "STAFF", "C2").owedMinor()).isZero();
         });
     }
 
