@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
@@ -14,7 +15,6 @@ import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
@@ -36,9 +36,9 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 public final class TaskReassignment {
     /** 10409 明细：接手的人不在职、不会做、请了假、不在班或没空。 */
-    public static final String STAFF_UNAVAILABLE = "STAFF_UNAVAILABLE";
+    public static final String STAFF_UNAVAILABLE = BeautyReasons.STAFF_UNAVAILABLE;
     /** 10409 明细：当前技师已经不是要换下的那位。 */
-    public static final String STAFF_CHANGED = "STAFF_CHANGED";
+    public static final String STAFF_CHANGED = BeautyReasons.STAFF_CHANGED;
     /** 查任职一次最多问这么多人。 */
     private static final int PERSONNEL_BATCH = 200;
 
@@ -133,7 +133,7 @@ public final class TaskReassignment {
         var assigned = assignments(task);
         var from = assigned.stream().filter(a -> fromPersonnel.equals(a.personnelNo()))
                 .map(AppointmentAssignmentVO::resourceNo).collect(Collectors.toSet());
-        if (appointment == null || from.size() != 1) throw BizException.of(ErrorCode.CONFLICT, STAFF_CHANGED);
+        if (appointment == null || from.size() != 1) throw BeautyReasons.conflict(STAFF_CHANGED);
         if (assigned.stream().anyMatch(a -> to.personnelNo().equals(a.personnelNo()))) throw staffUnavailable();
         String replaced = from.iterator().next();
         var handover = new WorkOrderCoordinator.Handover(fromPersonnel, to.personnelNo(), reason,
@@ -220,7 +220,7 @@ public final class TaskReassignment {
     }
 
     private static BizException staffUnavailable() {
-        return BizException.of(ErrorCode.CONFLICT, STAFF_UNAVAILABLE);
+        return BeautyReasons.conflict(STAFF_UNAVAILABLE);
     }
 
     private static OffsetDateTime utc(Instant at) {

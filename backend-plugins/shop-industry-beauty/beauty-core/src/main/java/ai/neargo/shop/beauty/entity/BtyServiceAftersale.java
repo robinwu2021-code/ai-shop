@@ -18,13 +18,14 @@ import java.util.Set;
 @Setter
 @TableName("bty_service_aftersale")
 public class BtyServiceAftersale extends BaseEntity {
-    /** 进度：APPLIED → REFUNDING → REFUNDED / REFUND_FAILED；APPLIED → REDO_PENDING → REDO_DONE；没批 CLOSED。 */
+    /** 进度：APPLIED → REFUNDING → REFUNDED / REFUND_FAILED；APPLIED → REDO_PENDING → REDO_DONE；没批、不再处理 CLOSED。 */
     public static final String APPLIED = "APPLIED";
     public static final String REFUNDING = "REFUNDING";
     public static final String REFUND_FAILED = "REFUND_FAILED";
     public static final String REFUNDED = "REFUNDED";
     public static final String REDO_PENDING = "REDO_PENDING";
     public static final String REDO_DONE = "REDO_DONE";
+    /** 没批，或没退成之后不再处理（{@link #getCloseReason()} 有值）。 */
     public static final String CLOSED = "CLOSED";
     /** 还要有人处理的。 */
     public static final Set<String> OPEN = Set.of(APPLIED, REFUNDING, REFUND_FAILED, REDO_PENDING);
@@ -57,6 +58,8 @@ public class BtyServiceAftersale extends BaseEntity {
     private Integer refundAttempt;
     private String refundNo;
     private String failureCode;
+    /** 不再处理的原因；没批的原因在审批单上。 */
+    private String closeReason;
     private LocalDateTime checkedAt;
     private LocalDateTime redoneAt;
     private String redoneBy;

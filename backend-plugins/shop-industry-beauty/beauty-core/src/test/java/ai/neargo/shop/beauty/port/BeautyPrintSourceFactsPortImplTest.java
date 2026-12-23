@@ -98,7 +98,7 @@ class BeautyPrintSourceFactsPortImplTest {
                 new GoodsSummary("G1", "E", "S", "剪髮", null, true, null, 1),
                 new GoodsSummary("G2", "E", "S", "染髮", null, true, null, 1)));
         var db = new AppointmentPersistence(roots, mock(BeautyMappers.AppointmentArrangementMapper.class),
-                mock(BeautyMappers.AppointmentItemMapper.class), mock(BeautyBooking.class), json, tx);
+                mock(BeautyMappers.AppointmentItemMapper.class), mock(BeautyBooking.class), json, null, tx);
         port = new BeautyPrintSourceFactsPortImpl(db, orders, tasks, participations,
                 new BeautyPrintSourceFactsPortImpl.Lookups(provider(stores), provider(users), provider(people),
                         provider(goods)), json, () -> tx,

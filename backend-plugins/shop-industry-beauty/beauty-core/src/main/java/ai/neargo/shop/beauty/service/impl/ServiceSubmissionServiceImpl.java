@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
@@ -13,7 +14,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
-
 
 import org.springframework.dao.DuplicateKeyException;
 
@@ -30,7 +30,7 @@ import java.util.TreeSet;
 /** 工单送审：在一个行业库事务里选定并锁住任务、写下送审行，再由 {@link StoreSaleCheckout} 在事务外建零售门店订单并绑定。 */
 public final class ServiceSubmissionServiceImpl implements ServiceSubmissionService {
     /** 10409 明细：送审不接受现加的项目。 */
-    public static final String ADD_ITEM_FIRST = "ADD_ITEM_FIRST";
+    public static final String ADD_ITEM_FIRST = BeautyReasons.ADD_ITEM_FIRST;
 
     private final AppointmentPersistence db;
     private final ServiceSubmissionAccess access;
@@ -123,7 +123,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             return storeSaleCheckout.place(previous, actor);
         }
         // 现加的项目没有技师和时段，收了钱也开不了工：先用加项接口排好（TDD-美业加项撤单与排班维护 AC4）
-        if (!req.additions().isEmpty()) throw BizException.of(ErrorCode.CONFLICT, ADD_ITEM_FIRST);
+        if (!req.additions().isEmpty()) throw BeautyReasons.conflict(ADD_ITEM_FIRST);
         var terms = terms(entity, store, actor, root, req);
         BtyServiceSubmission accepted;
         try {

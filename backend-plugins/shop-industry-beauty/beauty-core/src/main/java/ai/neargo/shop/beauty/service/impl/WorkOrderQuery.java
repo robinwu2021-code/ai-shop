@@ -112,7 +112,8 @@ public final class WorkOrderQuery {
                                                                             p.getPersonnelNo(),
                                                                             p.getRoleCode(),
                                                                             utc(p.getStartedAt()),
-                                                                            utc(p.getEndedAt())))
+                                                                            utc(p.getEndedAt()),
+                                                                            Integer.valueOf(1).equals(p.getDesignated())))
                                                     .toList();
                                     return new WorkOrderTaskVO(
                                             task.getTaskNo(),

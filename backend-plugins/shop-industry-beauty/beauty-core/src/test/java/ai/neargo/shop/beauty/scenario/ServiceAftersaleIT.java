@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
+import ai.neargo.shop.beauty.dto.CloseServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
@@ -372,6 +373,105 @@ class ServiceAftersaleIT extends StoreSaleFixture {
             // 会员价等优惠摊到这一项之后付了多少，就按多少算
             assertThat(quote(context, order, taskAt(1)).paidMinor()).isEqualTo(800);
             assertThat(quote(context, order, taskAt(1)).suggestedMinor()).isEqualTo(600);
+        });
+    }
+
+    // ------------------------------------------------------------------ 不再处理、金额权限、审计（TDD-美业业绩归属与售后不再处理）
+
+    private ServiceAftersaleVO close(ApplicationContext context, String actor, ServiceAftersaleVO row) {
+        return service(context).close("E", "S", actor,
+                new CloseServiceAftersaleReq(row.aftersaleNo(), row.revision(), "已在櫃台退現金"));
+    }
+
+    /** 没退成的可以不再处理，原因看得到；之后能再申请，额度只扣真退掉的；按份退失败过的不再按份退。 */
+    @Test
+    void failedRefundIsClosedAndTheServiceCanBeAppliedAgain() {
+        aftersale().run(context -> {
+            var order = served(context, "0");
+            aftersaleHandlers = Set.of("A");
+            refunds.failedMinor = 400;
+            var failed = apply(context, "A", order, 1000L, "K");
+            assertThat(quote(context, order, taskAt(1)).refundableMinor()).isEqualTo(400);
+            var closed = close(context, "A", failed);
+            assertThat(closed.status()).isEqualTo("CLOSED");
+            assertThat(closed.closeReason()).isEqualTo("已在櫃台退現金");
+            assertThat(closed.refundedMinor()).isEqualTo(600);
+            assertThat(service(context).list("E", "S", "A", true, null)).isEmpty();
+            refused(() -> close(context, "A", closed), ErrorCode.CONFLICT);
+
+            refunds.failedMinor = 0;
+            assertThat(quote(context, order, taskAt(1)).refundableMinor()).isEqualTo(400);
+            conflict(() -> apply(context, "A", order, 500L, "K2"), ServiceAftersaleService.REFUND_EXCEEDS);
+            assertThat(apply(context, "A", order, 400L, "K3").status()).isEqualTo("REFUNDED");
+            assertThat(refunds.calls.getLast().lines()).isNull();
+        });
+    }
+
+    /** 零售后来退成了、还在退的，照实记下来，不标成不再处理。 */
+    @Test
+    void refundThatMovedOnIsNotClosed() {
+        aftersale().run(context -> {
+            var order = served(context, "0.25");
+            aftersaleHandlers = Set.of("A");
+            refunds.failedMinor = 700;
+            var failed = apply(context, "A", order, 700L, "K");
+            refunds.settle();
+            var row = close(context, "A", failed);
+            assertThat(row.status()).isEqualTo("REFUNDED");
+            assertThat(row.refundedMinor()).isEqualTo(700);
+            assertThat(row.closeReason()).isNull();
+            assertThat(audits).noneMatch(entry -> entry.startsWith("BEAUTY_AFTERSALE_CLOSE"));
+        });
+    }
+
+    /** 只有能处理售后的能标，只能标没退成的。 */
+    @Test
+    void onlyHandlersCloseAndOnlyFailedRefunds() {
+        aftersale().run(context -> {
+            var order = served(context, "0.25");
+            var applied = apply(context, "A", order, 700L, "K");
+            refused(() -> close(context, "A", applied), ErrorCode.FORBIDDEN);
+            aftersaleHandlers = Set.of("A");
+            refused(() -> close(context, "A", applied), ErrorCode.CONFLICT);
+        });
+    }
+
+    /** 看不了订单又不处理售后的，只看得到自己提的金额。 */
+    @Test
+    void amountsAreHiddenFromThoseWhoCannotSeeOrders() {
+        aftersale().run(context -> {
+            var order = served(context, "0.25");
+            var done = approve(context, apply(context, "A", order, 700L, "K"), 700L);
+            sourceAllowed = false;
+            login(LoginUser.merchant("C", "receptionist"));
+            var seen = service(context).get("E", "S", "C", done.aftersaleNo());
+            assertThat(seen.status()).isEqualTo("REFUNDED");
+            assertThat(List.of(Optional.ofNullable(seen.appliedMinor()), Optional.ofNullable(seen.refundMinor()),
+                    Optional.ofNullable(seen.refundedMinor()))).containsOnly(Optional.empty());
+            assertThat(seen.refundLegs()).isEmpty();
+            assertThat(service(context).list("E", "S", "C", false, null).getFirst().refundMinor()).isNull();
+            login(LoginUser.merchant("A", "operator"));
+            assertThat(service(context).get("E", "S", "A", done.aftersaleNo()).refundMinor()).isEqualTo(700);
+        });
+    }
+
+    /** 谁做的动作各记一条，同键重发不多记；零售问回来的结果不记。 */
+    @Test
+    void everyDecisionIsAuditedOnce() {
+        aftersale().run(context -> {
+            var order = served(context, "0.25");
+            audits.clear();
+            refunds.failedMinor = 700;
+            var applied = apply(context, "A", order, 700L, "K");
+            apply(context, "A", order, 700L, "K");
+            var failed = approve(context, applied, 700L);
+            var again = service(context).retry("E", "S", "B",
+                    new ServiceAftersaleActionReq(failed.aftersaleNo(), failed.revision()));
+            close(context, "B", again);
+            String no = order.workOrderNo();
+            assertThat(audits).containsExactly("BEAUTY_AFTERSALE_APPLY|" + no + "|申請售後：" + REASON,
+                    "BEAUTY_AFTERSALE_APPROVE|" + no + "|批准售後|!", "BEAUTY_AFTERSALE_RETRY|" + no + "|售後再退一次|!",
+                    "BEAUTY_AFTERSALE_CLOSE|" + no + "|售後不再處理：已在櫃台退現金|!");
         });
     }
 

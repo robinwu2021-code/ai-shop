@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 随单买的商品：付没付由送审推出，改件数只动没出账的那一行。 */
 class WorkOrderGoodsTest {
     private final AppointmentPersistence db =
-            new AppointmentPersistence(null, null, null, null, JsonMapper.builder().build(), null);
+            new AppointmentPersistence(null, null, null, null, JsonMapper.builder().build(), null, null);
 
     @Test
     void stateFollowsTheSubmissionThatCarriesTheLine() {

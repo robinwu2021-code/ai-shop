@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.booking.service;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.entity.RsvBooking;
 import ai.neargo.shop.beauty.booking.entity.RsvBookingSegment;
@@ -122,7 +123,7 @@ public class BeautyBookingService implements BeautyBooking {
             var held = lockTarget(scope, source, target.holdNo());
             if (!RsvBooking.HELD.equals(held.getStatus()) || !current(held) || held.getExecutionStartedAt() != null
                     || held.getExpiresAt() == null || !held.getExpiresAt().isAfter(utc(now))) {
-                throw new Rejected("HOLD_NOT_LIVE");
+                throw new Rejected(BeautyReasons.HOLD_NOT_LIVE);
             }
             requireVersion(held, target);
             var facts = lockRoots(scope, Set.of(), resourcesOf(frozen), true);
@@ -227,7 +228,7 @@ public class BeautyBookingService implements BeautyBooking {
             var hold = lockTarget(scope, source, target.holdNo());
             if (!RsvBooking.HELD.equals(hold.getStatus()) || !current(hold) || hold.getExecutionStartedAt() != null
                     || hold.getExpiresAt() == null || hold.getExpiresAt().isAfter(utc(now))) {
-                throw new Rejected("HOLD_NOT_EXPIRED");
+                throw new Rejected(BeautyReasons.HOLD_NOT_EXPIRED);
             }
             requireVersion(hold, target);
             var units = liveUnits(scope, hold.getHoldNo(), RsvBookingUnit.HELD);
@@ -254,7 +255,7 @@ public class BeautyBookingService implements BeautyBooking {
             var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
             // 只拦提前：客人按时到了，被前一位拖过整段时段，也还能开工
             if (first && frozen.demands().stream().map(BeautyBookingService::startOf).allMatch(now::isBefore)) {
-                throw new Rejected("ACTUAL_OUTSIDE_BOOKING");
+                throw new Rejected(BeautyReasons.ACTUAL_OUTSIDE_BOOKING);
             }
             var plan = ResourceDemandNormalizer.normalize(item.demands(), List.copyOf(facts.values()));
             // 准入看这个项目完整的保留安排，即使服务从中途开始
@@ -268,7 +269,7 @@ public class BeautyBookingService implements BeautyBooking {
             requireFree(scope, hold.getHoldNo(), item, plan, facts, now);
             for (var demand : plan.buckets()) {
                 if (!isOpen(scope, demand.resourceNo(), demand.startAt())) {
-                    throw new Rejected("CAPACITY_UNAVAILABLE");
+                    throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
                 }
             }
             var at = utc(now);
@@ -607,11 +608,11 @@ public class BeautyBookingService implements BeautyBooking {
                 throw unavailable();
             }
             if ((long) proof.used() + (newHold ? demand.quantity() : 0) > proof.capacity()) {
-                throw new Rejected("CAPACITY_UNAVAILABLE");
+                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
             }
             if (!newHold && proof.used() == proof.capacity() && !isOpen(scope, demand.resourceNo(),
                     demand.startAt())) {
-                throw new Rejected("CAPACITY_UNAVAILABLE");
+                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
             }
         }
         return plan;
@@ -639,7 +640,7 @@ public class BeautyBookingService implements BeautyBooking {
             var slot = new Slot(demand.resourceNo(), demand.startAt());
             var capacity = used.get(slot);
             if ((long) capacity.used() - credit.getOrDefault(slot, 0) + demand.quantity() > capacity.capacity()) {
-                throw new Rejected("CAPACITY_UNAVAILABLE");
+                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
             }
         }
         return plan;
@@ -712,7 +713,7 @@ public class BeautyBookingService implements BeautyBooking {
                     && scope.storeNo().equals(window.storeNo())
                     && (fact.type() != Type.STAFF || window.assignmentNo() != null)
                     && !window.startAt().isAfter(unit.startAt()) && !window.endAt().isBefore(unit.endAt()))) {
-                throw new Rejected("RESOURCE_UNAVAILABLE");
+                throw new Rejected(BeautyReasons.RESOURCE_UNAVAILABLE);
             }
             var qualifiers = requirements.getOrDefault(new Group(unit.resourceNo(), unit.sourceLineRef()), List.of());
             // 非人员资源（房间等）只能带豁免（required=false，平台计划契约里的显式证据），不能带项目资质
@@ -727,7 +728,7 @@ public class BeautyBookingService implements BeautyBooking {
                 if (tables.skills().countVerified(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
                         fact.personnelNo(), qualifier.goodsNo(), qualifier.skuNo(), utc(unit.startAt()),
                         utc(unit.endAt())) == 0) {
-                    throw new Rejected("RESOURCE_UNAVAILABLE");
+                    throw new Rejected(BeautyReasons.RESOURCE_UNAVAILABLE);
                 }
             }
         }
@@ -736,7 +737,7 @@ public class BeautyBookingService implements BeautyBooking {
     private static void rejectPast(FrozenPlan frozen, Instant now) {
         if (frozen.demands().stream().flatMap(d -> d.intervals().stream())
                 .anyMatch(interval -> interval.startAt().isBefore(now))) {
-            throw new Rejected("PLAN_START_IN_PAST");
+            throw new Rejected(BeautyReasons.PLAN_START_IN_PAST);
         }
     }
 
@@ -762,7 +763,7 @@ public class BeautyBookingService implements BeautyBooking {
                 utc(now));
         for (var fact : needed) {
             if (using.getOrDefault(fact.resourceNo(), 0L) + quantity.get(fact.resourceNo()) > fact.capacity()) {
-                throw new Rejected("CAPACITY_UNAVAILABLE");
+                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
             }
         }
         if (!now.isBefore(planned)) {
@@ -775,7 +776,7 @@ public class BeautyBookingService implements BeautyBooking {
                 tables.units().selectUsage(scope.tenantNo(), scope.entityNo(), numbers, window.start(), window.end()),
                 List.of(), holdNo, utc(now));
         if (reserved.stream().anyMatch(c -> (long) c.used() + quantity.get(c.resourceNo()) > c.capacity())) {
-            throw new Rejected("CAPACITY_UNAVAILABLE");
+            throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
         }
     }
 
@@ -812,7 +813,7 @@ public class BeautyBookingService implements BeautyBooking {
             }
             if (!exact || active && (!RsvResource.ACTIVE.equals(rows.getFirst().getStatus())
                     || rows.getFirst().getOpenOccupationNo() != null)) {
-                throw new Rejected("RESOURCE_UNAVAILABLE");
+                throw new Rejected(BeautyReasons.RESOURCE_UNAVAILABLE);
             }
             facts.put(resource, lockedFact(rows.getFirst()));
         }
@@ -855,7 +856,7 @@ public class BeautyBookingService implements BeautyBooking {
             var current = tables.bookings().selectCurrentHoldNos(scope.tenantNo(), scope.entityNo(),
                     scope.storeNo(), source.type(), source.no());
             if (current.size() == 1 && !holdNo.equals(current.getFirst())) {
-                throw new Rejected("CURRENT_HOLD_EXISTS");
+                throw new Rejected(BeautyReasons.CURRENT_HOLD_EXISTS);
             }
             throw duplicate;
         }

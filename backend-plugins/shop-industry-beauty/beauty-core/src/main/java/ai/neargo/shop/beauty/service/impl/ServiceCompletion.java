@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
@@ -63,7 +64,7 @@ final class ServiceCompletion {
         var target = new BeautyBooking.Target(hold.holdNo(), hold.version());
         var outcome = step.apply(scope, source, target, arrangement.getFrozenPlan());
         if (!outcome.succeeded()) {
-            throw BizException.of(ErrorCode.CONFLICT, outcome.rejection());
+            throw BeautyReasons.conflict(outcome.rejection());
         }
     }
 }

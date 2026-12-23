@@ -27,6 +27,7 @@ import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.product.StoreGoodsQuotePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
@@ -90,6 +91,8 @@ abstract class StoreSaleFixture extends SourceFixture {
     /** 零售付款链接：同一 requestKey 回同一条。 */
     final List<StoreOrderCollectionPort.LinkCommand> linkCalls = new CopyOnWriteArrayList<>();
     final Map<String, StoreOrderCollectionPort.Link> links = new ConcurrentHashMap<>();
+    /** 写进平台审计的：动作码|对象|说明，高危的末尾带 |!。 */
+    final List<String> audits = new CopyOnWriteArrayList<>();
     /** 按门店现价建的单各行已退几份：门店订单号|行标识 → 份数。 */
     final Map<String, Integer> refundedPieces = new ConcurrentHashMap<>();
     /** 向零售查各行已退份数时抛它（零售暂时查不到）。 */
@@ -102,6 +105,13 @@ abstract class StoreSaleFixture extends SourceFixture {
                 () -> context.get().getBean(PricingSourceFactsPort.class), receptionClock, this::outside);
         return super.business()
                 .withInitializer(context::set)
+                .withBean(AuditLogPort.class, () -> (AuditLogPort) Proxy.newProxyInstance(
+                        AuditLogPort.class.getClassLoader(), new Class<?>[] {AuditLogPort.class},
+                        (proxy, method, args) -> {
+                            if (args.length != 6) throw new AssertionError(method.getName());
+                            audits.add(args[0] + "|" + args[1] + "|" + args[2] + ((boolean) args[3] ? "|!" : ""));
+                            return null;
+                        }))
                 .withBean(PricingCheckoutPort.class, () -> only(PricingCheckoutPort.class, pricedRetail))
                 .withBean(IndustryOrderPort.class, () -> only(IndustryOrderPort.class, pricedRetail))
                 .withBean(IndustryFulfillmentPort.class, () -> only(IndustryFulfillmentPort.class, pricedRetail))

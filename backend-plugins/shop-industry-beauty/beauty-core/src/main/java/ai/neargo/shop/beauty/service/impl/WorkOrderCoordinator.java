@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
@@ -518,7 +519,7 @@ public final class WorkOrderCoordinator {
         return steps.update(op, locked -> {
             AppointmentPersistence.require(sameOperation(op, locked));
             if (succeeded(locked)) { return result(locked); }
-            locked.setFailureCode("ARRIVAL_REQUIRES_RESCHEDULE");
+            locked.setFailureCode(BeautyReasons.ARRIVAL_REQUIRES_RESCHEDULE);
             steps.save(locked); steps.clearRetry(locked);
             return pending(locked);
         });
@@ -763,7 +764,7 @@ public final class WorkOrderCoordinator {
     private void reject(BtyReceptionOperation op) {
         steps.update(op, row -> {
             row.setPhase(BtyReceptionOperation.REJECTED);
-            row.setFailureCode("CONFLICT");
+            row.setFailureCode(BeautyReasons.CONFLICT);
             steps.save(row);
             return null;
         });

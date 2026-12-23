@@ -1,6 +1,8 @@
 package ai.neargo.shop.beauty.service;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
+import ai.neargo.shop.beauty.dto.CloseServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleActionReq;
@@ -12,13 +14,13 @@ import java.util.List;
 /** 做过的服务项目退款或补做（TDD-美业售后与按量退）。都在事务外调用：退款要调零售。 */
 public interface ServiceAftersaleService {
     /** 10409 明细：这一项还没做完也没提前结束。 */
-    String TASK_UNFINISHED = "TASK_UNFINISHED";
+    String TASK_UNFINISHED = BeautyReasons.TASK_UNFINISHED;
     /** 10409 明细：这一项已有没了结的售后。 */
-    String AFTERSALE_OPEN = "AFTERSALE_OPEN";
+    String AFTERSALE_OPEN = BeautyReasons.AFTERSALE_OPEN;
     /** 10409 明细：超过这一项还能退的。 */
-    String REFUND_EXCEEDS = "REFUND_EXCEEDS";
+    String REFUND_EXCEEDS = BeautyReasons.REFUND_EXCEEDS;
     /** 10409 明细：自己提的不能自己批。 */
-    String OWN_APPLICATION = "OWN_APPLICATION";
+    String OWN_APPLICATION = BeautyReasons.OWN_APPLICATION;
 
     ServiceAftersaleQuoteVO quote(String entityNo, String storeNo, String actorNo, String workOrderNo, String taskNo);
 
@@ -38,6 +40,12 @@ public interface ServiceAftersaleService {
 
     /** 没退成的再退一次剩下的。 */
     ServiceAftersaleVO retry(String entityNo, String storeNo, String actorNo, ServiceAftersaleActionReq request);
+
+    /**
+     * 没退成的不再处理，要写原因。先问零售：其实已经退成或还在退的不标，照真实进度返回。标了以后同一项可以再申请，只扣真正
+     * 退掉的。
+     */
+    ServiceAftersaleVO close(String entityNo, String storeNo, String actorNo, CloseServiceAftersaleReq request);
 
     /** 已补做。 */
     ServiceAftersaleVO complete(String entityNo, String storeNo, String actorNo, ServiceAftersaleActionReq request);

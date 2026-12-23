@@ -5,8 +5,10 @@ import static ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl.
 
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
+import ai.neargo.shop.beauty.dto.CloseServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleActionReq;
@@ -160,8 +162,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             var replay = byKey(entity, store, keyHash, payloadHash);
             if (replay != null) return replay;
             var rows = ofTask(task);
-            if (rows.stream().anyMatch(ServiceAftersaleServiceImpl::blocking)) throw conflict(AFTERSALE_OPEN);
-            if (refund && request.amountMinor() > sale.left(rows)) throw conflict(REFUND_EXCEEDS);
+            if (rows.stream().anyMatch(ServiceAftersaleServiceImpl::blocking)) throw BeautyReasons.conflict(AFTERSALE_OPEN);
+            if (refund && request.amountMinor() > sale.left(rows)) throw BeautyReasons.conflict(REFUND_EXCEEDS);
             var row = new BtyServiceAftersale();
             row.setTenantNo(BeautyTenant.NO);
             row.setEntityNo(entity);
@@ -188,6 +190,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             row.setUpdatedBy(actor);
             row.setUpdatedAt(now);
             require(aftersales.insert(row) == 1);
+            audit(BeautyAudit.Action.AFTERSALE_APPLY, row, row.getReason());
             return row;
         });
     }
@@ -205,7 +208,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         if (refund) {
             var sale = sale(row);
             requireAmount(sale, amount);
-            if (amount > db.read(() -> sale.left(others(row)))) throw conflict(REFUND_EXCEEDS);
+            if (amount > db.read(() -> sale.left(others(row)))) throw BeautyReasons.conflict(REFUND_EXCEEDS);
         }
         var approval = submit(row, false);
         // 上一次批完就断了的：已批准，直接往下走
@@ -222,7 +225,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             decide(row, approval, actor, false, request.comment());
         }
         row.setStatus(BtyServiceAftersale.CLOSED);
-        return detail(save(row, BtyServiceAftersale.APPLIED, actor), actor);
+        return detail(save(row, BtyServiceAftersale.APPLIED, actor, BeautyAudit.Action.AFTERSALE_REJECT,
+                request.comment()), actor);
     }
 
     /** 送审；已送过的回原来那张。申请人始终是提售后的人。 */
@@ -234,7 +238,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
 
     private void decide(BtyServiceAftersale row, Approval approval, String actor, boolean approve, String comment) {
         if (LightApprovalPort.PENDING.equals(approval.status()) && actor.equals(row.getCreatedBy())) {
-            throw conflict(OWN_APPLICATION);
+            throw BeautyReasons.conflict(OWN_APPLICATION);
         }
         approvalPort().decide(approval.approvalNo(),
                 new LightApprovalPort.Decision(actor, approve, comment, LightApprovalPort.VIA_APP));
@@ -244,7 +248,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     private BtyServiceAftersale proceed(BtyServiceAftersale row, long amount, String actor) {
         if (ServiceAftersaleVO.REDO.equals(row.getHandling())) {
             row.setStatus(BtyServiceAftersale.REDO_PENDING);
-            return save(row, BtyServiceAftersale.APPLIED, actor);
+            return save(row, BtyServiceAftersale.APPLIED, actor, BeautyAudit.Action.AFTERSALE_APPROVE, null);
         }
         row.setRefundAmount(amount);
         return refund(begin(row, BtyServiceAftersale.APPLIED, actor), actor);
@@ -256,14 +260,30 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     public ServiceAftersaleVO retry(String entity, String store, String actor, ServiceAftersaleActionReq request) {
         requireHandler(entity, store, actor);
         var row = expected(entity, store, request, BtyServiceAftersale.REFUND_FAILED);
-        if (row.getRefundNo() != null) {
-            // 没退成的那笔可能后来又退成了，先问清楚，免得退两次
-            var view = refunds.getObject().get(entity, store, row.getStoreOrderNo(), row.getRefundNo());
-            if (!IndustryOrderRefundPort.FAILED.equals(view.status())) {
-                return detail(observe(row, view, actor, true), actor);
-            }
-        }
+        if (movedOn(row, actor)) return detail(row, actor);
         return detail(refund(begin(row, BtyServiceAftersale.REFUND_FAILED, actor), actor), actor);
+    }
+
+    @Override
+    public ServiceAftersaleVO close(String entity, String store, String actor, CloseServiceAftersaleReq request) {
+        requireHandler(entity, store, actor);
+        var row = expected(entity, store, new ServiceAftersaleActionReq(request.aftersaleNo(),
+                request.expectedRevision()), BtyServiceAftersale.REFUND_FAILED);
+        if (movedOn(row, actor)) return detail(row, actor);
+        row.setStatus(BtyServiceAftersale.CLOSED);
+        row.setCloseReason(request.reason());
+        return detail(save(row, BtyServiceAftersale.REFUND_FAILED, actor, BeautyAudit.Action.AFTERSALE_CLOSE,
+                request.reason()), actor);
+    }
+
+    /** 没退成的那笔可能后来又退成了，先问零售：不是没退成的，记下真实进度，回真。没有退款号的是当场拒绝，一分没动。 */
+    private boolean movedOn(BtyServiceAftersale row, String actor) {
+        if (row.getRefundNo() == null) return false;
+        var view = refunds.getObject().get(row.getEntityNo(), row.getStoreNo(), row.getStoreOrderNo(),
+                row.getRefundNo());
+        if (IndustryOrderRefundPort.FAILED.equals(view.status())) return false;
+        observe(row, view, actor, true);
+        return true;
     }
 
     /** 锁住工单重核额度，记下这一次退款要用的键与退法；提交之后才调零售。 */
@@ -274,11 +294,13 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             requireFound(orders.selectScopedForUpdate(row.getEntityNo(), row.getStoreNo(), row.getWorkOrderNo()));
             boolean again = row.getRefundAttempt() > 0;
             // 重试时不看行上剩多少：按份退的没退成，零售也已经把那一份记成退了
-            long left = sale == null ? 0 : again ? sale.leftAgain(others(row), row.getRefundedAmount())
-                    : sale.left(others(row));
-            if (row.getRefundAmount() - row.getRefundedAmount() > left) throw conflict(REFUND_EXCEEDS);
+            var others = others(row);
+            long left = sale == null ? 0 : again ? sale.leftAgain(others, row.getRefundedAmount())
+                    : sale.left(others);
+            if (row.getRefundAmount() - row.getRefundedAmount() > left) throw BeautyReasons.conflict(REFUND_EXCEEDS);
             row.setStatus(BtyServiceAftersale.REFUNDING);
-            if (!again && task.getDoneQty().signum() == 0) {
+            if (!again && task.getDoneQty().signum() == 0
+                    && others.stream().noneMatch(ServiceAftersaleServiceImpl::refundFailed)) {
                 row.setRefundBasis(BtyServiceAftersale.BASIS_LINE);
             } else if (!again || row.getRefundNo() != null) {
                 row.setRefundBasis(BtyServiceAftersale.BASIS_AMOUNT);
@@ -288,6 +310,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             row.setFailureCode(null);
             row.setCheckedAt(now());
             write(row, from, actor);
+            audit(again ? BeautyAudit.Action.AFTERSALE_RETRY : BeautyAudit.Action.AFTERSALE_APPROVE, row, null);
             return null;
         });
         return row;
@@ -397,13 +420,15 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         row.setStatus(BtyServiceAftersale.REDO_DONE);
         row.setRedoneAt(now());
         row.setRedoneBy(actor);
-        return detail(save(row, BtyServiceAftersale.REDO_PENDING, actor), actor);
+        return detail(save(row, BtyServiceAftersale.REDO_PENDING, actor, BeautyAudit.Action.AFTERSALE_REDO_DONE, null),
+                actor);
     }
 
     @Override
     public List<ServiceAftersaleVO> list(String entity, String store, String actor, boolean open, String workOrder) {
         boolean all = seesAll(entity, store, actor);
         boolean handler = access.can(entity, store, actor, BizPerms.AFTERSALE);
+        boolean money = handler || access.canViewOrders(entity, store, actor);
         var rows = db.read(() -> aftersales.selectList(Wrappers.<BtyServiceAftersale>lambdaQuery()
                 .eq(BtyServiceAftersale::getTenantNo, BeautyTenant.NO)
                 .eq(BtyServiceAftersale::getEntityNo, entity).eq(BtyServiceAftersale::getStoreNo, store)
@@ -416,8 +441,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
                         .eq(BtyServiceTask::getTenantNo, BeautyTenant.NO).eq(BtyServiceTask::getEntityNo, entity)
                         .in(BtyServiceTask::getTaskNo, rows.stream().map(BtyServiceAftersale::getTaskNo).toList())))
                 .stream().collect(Collectors.toMap(BtyServiceTask::getTaskNo, task -> task));
-        return rows.stream().map(row -> view(row, served.get(row.getTaskNo()), actor, handler, images(row, false),
-                null, List.of())).toList();
+        return rows.stream().map(row -> view(row, served.get(row.getTaskNo()), actor, handler, money,
+                images(row, false), null, List.of())).toList();
     }
 
     @Override
@@ -447,19 +472,24 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         var approval = approvalPort().latest(BeautyTenant.NO, SUBJECT, row.getAftersaleNo())
                 .map(a -> new ServiceAftersaleVO.Approval(a.status(), a.decidedAt(), a.comment()))
                 .orElse(new ServiceAftersaleVO.Approval(LightApprovalPort.PENDING, null, null));
+        boolean handler = access.can(row.getEntityNo(), row.getStoreNo(), actor, BizPerms.AFTERSALE);
         return view(row, task(row.getEntityNo(), row.getStoreNo(), row.getWorkOrderNo(), row.getTaskNo()), actor,
-                access.can(row.getEntityNo(), row.getStoreNo(), actor, BizPerms.AFTERSALE), images(row, true),
-                approval, legs);
+                handler, handler || access.canViewOrders(row.getEntityNo(), row.getStoreNo(), actor),
+                images(row, true), approval, legs);
     }
 
-    private static ServiceAftersaleVO view(BtyServiceAftersale row, BtyServiceTask task, String actor,
-            boolean handler, List<ServiceAftersaleVO.Image> images, ServiceAftersaleVO.Approval approval,
+    /** @param money 能看全店售后的金额；自己提的总看得到 */
+    static ServiceAftersaleVO view(BtyServiceAftersale row, BtyServiceTask task, String actor, boolean handler,
+            boolean money, List<ServiceAftersaleVO.Image> images, ServiceAftersaleVO.Approval approval,
             List<ServiceAftersaleVO.RefundLeg> legs) {
+        boolean mine = actor.equals(row.getCreatedBy());
+        boolean priced = money || mine;
         return new ServiceAftersaleVO(row.getAftersaleNo(), row.getVersion(), row.getWorkOrderNo(), row.getTaskNo(),
                 task.getSkuNo(), task.getQty(), task.getDoneQty(), row.getStoreOrderNo(), row.getHandling(),
-                row.getStatus(), row.getReason(), images, row.getCurrency(), row.getAppliedAmount(),
-                row.getRefundAmount(), row.getRefundedAmount(), row.getFailureCode(), instant(row.getCreatedAt()),
-                actor.equals(row.getCreatedBy()), handler, approval, legs, instant(row.getRedoneAt()));
+                row.getStatus(), row.getReason(), images, row.getCurrency(), priced ? row.getAppliedAmount() : null,
+                priced ? row.getRefundAmount() : null, priced ? row.getRefundedAmount() : null, row.getFailureCode(),
+                row.getCloseReason(), instant(row.getCreatedAt()), mine, handler, approval,
+                priced ? legs : List.of(), instant(row.getRedoneAt()));
     }
 
     private List<ServiceAftersaleVO.Image> images(BtyServiceAftersale row, boolean signed) {
@@ -478,10 +508,13 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
      * @param lineLeft 这一行实付减去按份已退的
      * @param left     整张单还能退的
      */
-    private record Sale(String storeOrderNo, long orderItemId, String currency, long paid, long lineLeft, long left) {
+    record Sale(String storeOrderNo, long orderItemId, String currency, long paid, long lineLeft, long left) {
         /** @param rows 占着这一项额度的售后 */
         long left(List<BtyServiceAftersale> rows) {
-            return Math.min(leftAgain(rows, 0), lineLeft);
+            long unheld = leftAgain(rows, 0);
+            // 按份退的没退成，零售也已经把那一份记成退了：这一行剩多少不能信
+            return rows.stream().anyMatch(ServiceAftersaleServiceImpl::refundFailed) ? unheld
+                    : Math.min(unheld, lineLeft);
         }
 
         /** @param own 自己这张售后已经退掉的 */
@@ -524,7 +557,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     }
 
     private static void requireAmount(Sale sale, long amount) {
-        if (sale == null) throw conflict(REFUND_EXCEEDS);
+        if (sale == null) throw BeautyReasons.conflict(REFUND_EXCEEDS);
         if (amount % unit(sale.currency()) != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
     }
 
@@ -533,7 +566,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     /** 开过工、已经了结的才能提：还在做的先完工或提前结束，没开工的走撤项或只退一项。 */
     private static void requireServed(BtyServiceTask task) {
         if (task.getStartedAt() == null || BtyServiceTask.UNFINISHED.contains(task.getStatus())) {
-            throw conflict(TASK_UNFINISHED);
+            throw BeautyReasons.conflict(TASK_UNFINISHED);
         }
     }
 
@@ -617,12 +650,33 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         return BtyServiceAftersale.BLOCKING.contains(row.getStatus());
     }
 
+    /** 向零售退过、没退成的：等着处理，或已经不再处理。 */
+    static boolean refundFailed(BtyServiceAftersale row) {
+        return row.getRefundAttempt() > 0 && (BtyServiceAftersale.REFUND_FAILED.equals(row.getStatus())
+                || BtyServiceAftersale.CLOSED.equals(row.getStatus()));
+    }
+
+    /** 问出来的结果，不是谁做的动作，不记审计。 */
     private BtyServiceAftersale save(BtyServiceAftersale row, String from, String actor) {
+        return save(row, from, actor, null, null);
+    }
+
+    private BtyServiceAftersale save(BtyServiceAftersale row, String from, String actor, BeautyAudit.Action action,
+            String reason) {
         db.industryTx(() -> {
             write(row, from, actor);
+            if (action != null) audit(action, row, reason);
             return null;
         });
         return row;
+    }
+
+    private void audit(BeautyAudit.Action action, BtyServiceAftersale row, String reason) {
+        db.audit.record(action, row.getEntityNo(), row.getStoreNo(), row.getWorkOrderNo(), reason,
+                BeautyAudit.facts("workOrderNo", row.getWorkOrderNo(), "taskNo", row.getTaskNo(),
+                        "aftersaleNo", row.getAftersaleNo(), "handling", row.getHandling(),
+                        "currency", row.getCurrency(), "appliedMinor", row.getAppliedAmount(),
+                        "refundMinor", row.getRefundAmount(), "refundedMinor", row.getRefundedAmount()));
     }
 
     private void write(BtyServiceAftersale row, String from, String actor) {
@@ -636,9 +690,5 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
 
     private static Instant instant(LocalDateTime utc) {
         return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
-    }
-
-    private static BizException conflict(String detail) {
-        return BizException.of(ErrorCode.CONFLICT, detail);
     }
 }

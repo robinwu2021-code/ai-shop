@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO;
@@ -112,21 +113,21 @@ public final class StoreSaleCheckout {
     private static final Set<ErrorCode> COLLECTING = Set.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING,
             ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
     /** 10409 明细：预约单已付（H5 去付款）。 */
-    public static final String ALREADY_PAID = "ALREADY_PAID";
+    public static final String ALREADY_PAID = BeautyReasons.ALREADY_PAID;
     /** 10409 明细：预约单已线上付，H5 不能取消或改项目，请联系门店（门店退款）。 */
-    public static final String APPOINTMENT_PAID_CONTACT_STORE = "APPOINTMENT_PAID_CONTACT_STORE";
+    public static final String APPOINTMENT_PAID_CONTACT_STORE = BeautyReasons.APPOINTMENT_PAID_CONTACT_STORE;
     /** 10409 明细：零售正在收这张单（或单还没建好），稍后再试（R10）。 */
-    public static final String PAYMENT_IN_PROGRESS = "PAYMENT_IN_PROGRESS";
+    public static final String PAYMENT_IN_PROGRESS = BeautyReasons.PAYMENT_IN_PROGRESS;
     /** 零售以业务码拒绝、但属于「稍后再试」的：仍记结果不明，不算确定性拒绝。 */
     private static final Set<ErrorCode> TRANSIENT = Set.of(ErrorCode.REQUEST_IN_PROGRESS,
             ErrorCode.TOO_MANY_REQUESTS, ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE,
             ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
     /** 失败码：零售算不出价（配置、商品、税或来源不满足）。 */
-    public static final String PRICING_QUOTE_FAILED = "PRICING_QUOTE_FAILED";
+    public static final String PRICING_QUOTE_FAILED = BeautyReasons.PRICING_QUOTE_FAILED;
     /** 失败码：零售暂时没有应答，没算出价。 */
-    public static final String PRICING_QUOTE_UNAVAILABLE = "PRICING_QUOTE_UNAVAILABLE";
+    public static final String PRICING_QUOTE_UNAVAILABLE = BeautyReasons.PRICING_QUOTE_UNAVAILABLE;
     /** 试算单过期了才送到零售建单；重新送审（改过价的要重新试算）。 */
-    public static final String PRICING_QUOTE_EXPIRED = "PRICING_QUOTE_EXPIRED";
+    public static final String PRICING_QUOTE_EXPIRED = BeautyReasons.PRICING_QUOTE_EXPIRED;
     /** 试算单过期后再等这么久，才认定在途的那次建单不会再成功。 */
     static final Duration QUOTE_SLACK = Duration.ofMinutes(1);
     /** 零售门店订单对外状态 → 送审行交易进度。 */
@@ -762,9 +763,9 @@ public final class StoreSaleCheckout {
         var row = ensurePrepay(entityNo, storeNo, appointmentNo, buyerUserNo);
         String state = row.getTradeState();
         if (TradeState.AWAITING_PAYMENT.equals(state)) state = refresh(entityNo, storeNo, row.getStoreOrderNo());
-        if (TradeState.PAID.equals(state)) throw BizException.of(ErrorCode.CONFLICT, ALREADY_PAID);
-        if (TradeState.REJECTED.equals(state)) throw BizException.of(ErrorCode.CONFLICT, row.getFailureCode());
-        if (!TradeState.AWAITING_PAYMENT.equals(state)) throw BizException.of(ErrorCode.CONFLICT, PAYMENT_IN_PROGRESS);
+        if (TradeState.PAID.equals(state)) throw BeautyReasons.conflict(ALREADY_PAID);
+        if (TradeState.REJECTED.equals(state)) throw BeautyReasons.conflict(row.getFailureCode());
+        if (!TradeState.AWAITING_PAYMENT.equals(state)) throw BeautyReasons.conflict(PAYMENT_IN_PROGRESS);
         var link = collections.getObject().link(new StoreOrderCollectionPort.LinkCommand(entityNo, storeNo,
                 row.getStoreOrderNo(), requestKey, LINK_EXPIRE_MINUTES));
         return new AppointmentPaymentLinkVO(link.storeOrderNo(), link.payUrl(), link.expireAt());
@@ -818,7 +819,7 @@ public final class StoreSaleCheckout {
         var active = db.read(() -> submissions.selectActiveForWorkOrder(entityNo, storeNo, workOrderNo).stream()
                 .filter(row -> taskNos == null || covers(row, taskNos)).toList());
         var unpaid = active.stream().filter(row -> !TradeState.PAID.equals(row.getTradeState())).toList();
-        if (taskNos != null && unpaid.size() < active.size()) throw BizException.of(ErrorCode.CONFLICT, ALREADY_PAID);
+        if (taskNos != null && unpaid.size() < active.size()) throw BeautyReasons.conflict(ALREADY_PAID);
         for (var row : unpaid) reverse(row, reason, false, ALREADY_PAID);
     }
 
@@ -839,7 +840,7 @@ public final class StoreSaleCheckout {
         if (placing(state)) {
             // 建单结果仍不明：没法取消。爽约留给恢复任务（建好后见预约已不在就取消）；H5 稍后再试
             if (deferWhileCollecting) return false;
-            throw BizException.of(ErrorCode.CONFLICT, PAYMENT_IN_PROGRESS);
+            throw BeautyReasons.conflict(PAYMENT_IN_PROGRESS);
         }
         if (!TradeState.AWAITING_PAYMENT.equals(state) && !TradeState.CANCELLING.equals(state)) return false;
         try {
@@ -848,14 +849,14 @@ public final class StoreSaleCheckout {
             return true;
         } catch (BizException refused) {
             if (COLLECTING.contains(refused.errorCode())) {
-                if (!deferWhileCollecting) throw BizException.of(ErrorCode.CONFLICT, PAYMENT_IN_PROGRESS);
+                if (!deferWhileCollecting) throw BeautyReasons.conflict(PAYMENT_IN_PROGRESS);
                 advance(row, TradeState.CANCELLING, null, null, null, SYSTEM);
                 return true;
             }
             // 已付或部分付款：照零售的进度记下，由门店退款
             refresh(entityNo, storeNo, row.getStoreOrderNo());
             if (deferWhileCollecting) return false;
-            throw BizException.of(ErrorCode.CONFLICT, paidDetail);
+            throw BeautyReasons.conflict(paidDetail);
         } catch (RuntimeException unknown) {
             if (!deferWhileCollecting) throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
             log.warn("[beauty-store-sale] 送审 {} 的门店订单 {} 取消结果不明，记取消中等恢复：{}", row.getSubmissionNo(),

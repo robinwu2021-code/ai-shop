@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.dto.SchedulingReportQuery;
 import ai.neargo.shop.beauty.dto.SchedulingReportVO;
+import ai.neargo.shop.beauty.entity.BtyServiceParticipation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.service.impl.SchedulingReportServiceImpl;
@@ -33,7 +34,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * 服务业报表首期（TDD-服务业报表，BAPI-119 子集）：按 {@code start_at} 落在窗口内的预约计数。
+ * 服务业报表首期（TDD-服务业报表，BAPI-119 子集）：预约按 {@code start_at}、各人做的按完工时刻落在窗口内计。
  *
  * <p>只需要预约四张表（V1–V7），库迁到 V9 即可（{@link BeautySchemaMigrationIT#baseNine()}）。
  */
@@ -65,10 +66,11 @@ class SchedulingReportIT {
     }
 
     /** 只注册本测试用到的映射器：持久化配置会拒绝停在 V9 的库，这里不需要它的就绪检查 */
-    private BeautyMappers.AppointmentMapper mapper() throws Exception {
+    private SqlSessionTemplate session() throws Exception {
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addMapper(BeautyMappers.AppointmentMapper.class);
+        configuration.addMapper(BeautyMappers.ServiceParticipationMapper.class);
         var interceptor = new MybatisPlusInterceptor();
         MultiDataPermissionHandler handler = (table, where, statement) -> null;
         interceptor.addInnerInterceptor(new DataPermissionInterceptor(handler));
@@ -76,14 +78,16 @@ class SchedulingReportIT {
         factory.setDataSource(database.industryHandle());
         factory.setConfiguration(configuration);
         factory.setPlugins(interceptor);
-        return new SqlSessionTemplate(factory.getObject()).getMapper(BeautyMappers.AppointmentMapper.class);
+        return new SqlSessionTemplate(factory.getObject());
     }
 
     private SchedulingReportVO report(OffsetDateTime from, OffsetDateTime to) throws Exception {
         var factory = new StaticListableBeanFactory(Map.of("access",
                 (MerchantOperatorAccessPort) q -> allowed.get() && "E".equals(q.entityNo())
                         && "S".equals(q.storeNo())));
-        var service = new SchedulingReportServiceImpl(mapper(),
+        var session = session();
+        var service = new SchedulingReportServiceImpl(session.getMapper(BeautyMappers.AppointmentMapper.class),
+                session.getMapper(BeautyMappers.ServiceParticipationMapper.class),
                 new AppointmentAccess(factory.getBeanProvider(MerchantOperatorAccessPort.class), null));
         return service.scheduling("E", "S", "ACTOR", new SchedulingReportQuery(from, to));
     }
@@ -106,38 +110,42 @@ class SchedulingReportIT {
         return no;
     }
 
-    /** 人员安排记在那一版预约修订的快照里（TDD §2.6 第 7 项）：往快照的 assignments 追加一条。 */
-    private void assign(String item, int revision, String personnel) {
-        String appointment = sql.queryForObject("SELECT appointment_no FROM bty_appointment_item "
-                + "WHERE appointment_item_no=?", String.class, item);
-        sql.update("INSERT INTO bty_appointment_revision (tenant_no, entity_no, appointment_no, arrangement_revision,"
-                + " snapshot) VALUES ('MAIN','E',?,?,'{\"assignments\":[]}') ON DUPLICATE KEY UPDATE id=id",
-                appointment, revision);
-        sql.update("UPDATE bty_appointment_revision SET snapshot=JSON_ARRAY_APPEND(snapshot, '$.assignments',"
-                + " JSON_OBJECT('appointmentItemNo', ?, 'requirementNo', 'REQ', 'personnelNo', ?, 'resourceNo', ?))"
-                + " WHERE appointment_no=? AND arrangement_revision=?", item, personnel, "R" + (++seq), appointment,
-                revision);
+    /** 一项服务任务；{@code finished} 为空＝还没做完。 */
+    private String task(String store, LocalDateTime finished) {
+        String order = "BWO" + (++seq);
+        sql.update("INSERT INTO bty_work_order (entity_no, work_order_no, store_no, customer_ref, status,"
+                + " scope_revision, scope_frozen) VALUES ('E',?,?,'USR1','OPEN',0,0)", order, store);
+        String no = "BTK" + (++seq);
+        sql.update("INSERT INTO bty_service_task (entity_no, task_no, work_order_no, scope_revision, sku_no,"
+                + " definition_version_no, qty, done_qty, voided_qty, uom, status, binding_revision, started_at,"
+                + " finished_at, execution_snapshot) VALUES ('E',?,?,0,'FACIAL','DV',1,?,0,'COUNT',?,0,?,?,'{}')",
+                no, order, finished == null ? 0 : 1, finished == null ? "IN_SERVICE" : "DONE", IN.minusDays(1),
+                finished);
+        return no;
+    }
+
+    /** 某人做这一项的一段：{@code minutes} 为空＝还在做。 */
+    private void worked(String task, String personnel, boolean designated, Integer minutes) {
+        sql.update("INSERT INTO ind_assignment (entity_no, store_no, assignment_no, target_type, target_no,"
+                + " assignment_kind, personnel_no, started_at, ended_at, status, designated)"
+                + " VALUES ('E','S',?,?,?,?,?,?,?,?,?)", "BSP" + (++seq), BtyServiceParticipation.TARGET_TYPE, task,
+                BtyServiceParticipation.KIND, personnel, IN, minutes == null ? null : IN.plusMinutes(minutes),
+                minutes == null ? "ACTIVE" : "ENDED", designated ? 1 : 0);
     }
 
     @Test
-    @DisplayName("★★★ AC1–AC3 计数口径：占位不算、到店率分母扣掉取消、技师按当前安排计不重复项目、热门项目取前 5")
+    @DisplayName("★★★ AC1–AC3 计数口径：占位不算、到店率分母扣掉取消、热门项目取前 5")
     void countsFollowTheAgreedDefinitions() throws Exception {
         String a1 = appointment("S", "ARRIVED", IN, 1);
-        String i1 = item(a1, "FACIAL");
-        assign(i1, 1, "P1");
-        assign(i1, 1, "P1");
-        assign(item(a1, "MASSAGE"), 1, "P2");
-        String a2 = appointment("S", "ARRIVED", IN.plusHours(1), 2);
-        String i3 = item(a2, "FACIAL");
-        assign(i3, 1, "P2");
-        assign(i3, 2, "P1");
-        String a3 = appointment("S", "CONFIRMED", IN, 1);
-        assign(item(a3, "FACIAL"), 1, "P1");
+        item(a1, "FACIAL");
+        item(a1, "MASSAGE");
+        item(appointment("S", "ARRIVED", IN.plusHours(1), 2), "FACIAL");
+        item(appointment("S", "CONFIRMED", IN, 1), "FACIAL");
         appointment("S", "NO_SHOW", IN, 1);
         appointment("S", "CANCELLED", IN, 1);
         appointment("S", "HELD", IN, 1);
         item(appointment("S", "ARRIVED", IN.plusDays(1), 1), "OUTSIDE");
-        assign(item(appointment("OTHER", "ARRIVED", IN, 1), "OTHER_STORE"), 1, "OTHER_PERSON");
+        item(appointment("OTHER", "ARRIVED", IN, 1), "OTHER_STORE");
         String a9 = appointment("S", "ARRIVED", IN, 1);
         for (String sku : List.of("S5", "S4", "S3", "S2", "S1")) item(a9, sku);
 
@@ -147,12 +155,29 @@ class SchedulingReportIT {
         assertThat(r.noShows()).isEqualTo(1);
         assertThat(r.cancellations()).isEqualTo(1);
         assertThat(r.arrivalRateBp()).isEqualTo(6000);
-        assertThat(r.byPersonnel()).containsExactly(
-                new SchedulingReportVO.PersonnelCount("P1", 2), new SchedulingReportVO.PersonnelCount("P2", 1));
+        assertThat(r.byPersonnel()).isEmpty();
         assertThat(r.topServices()).containsExactly(
                 new SchedulingReportVO.ServiceCount("FACIAL", 2), new SchedulingReportVO.ServiceCount("MASSAGE", 1),
                 new SchedulingReportVO.ServiceCount("S1", 1), new SchedulingReportVO.ServiceCount("S2", 1),
                 new SchedulingReportVO.ServiceCount("S3", 1));
+    }
+
+    @Test
+    @DisplayName("★★★ TDD-美业业绩归属 AC1、AC2：谁做的算谁的，换过人的都算、同一人几段算一项，按做完的时刻入账")
+    void personnelWorkFollowsWhoActuallyServed() throws Exception {
+        String alone = task("S", IN);
+        worked(alone, "P1", true, 10);
+        worked(alone, "P1", true, 5);
+        String handedOver = task("S", IN);
+        worked(handedOver, "P1", false, 20);
+        worked(handedOver, "P2", true, 30);
+        worked(task("S", null), "P2", true, null);
+        worked(task("S", TO.toLocalDateTime().minusHours(8)), "P2", false, 60);
+        worked(task("OTHER", IN), "P2", false, 60);
+
+        assertThat(report(FROM, TO).byPersonnel()).containsExactly(
+                new SchedulingReportVO.PersonnelCount("P1", 2, 1, 35 * 60),
+                new SchedulingReportVO.PersonnelCount("P2", 1, 1, 30 * 60));
     }
 
     @Test

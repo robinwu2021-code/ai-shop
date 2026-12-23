@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.ArrivalVO;
@@ -117,11 +118,11 @@ public final class ReceptionCoordinator {
                     && !appointmentPreparation.linkedReception(op).succeeded()) {
                 return rejectWalkIn(op);
             }
-            if (!future(payload)) { return walkInFailure(op, "ARRIVAL_REQUIRES_RESCHEDULE"); }
+            if (!future(payload)) { return walkInFailure(op, BeautyReasons.ARRIVAL_REQUIRES_RESCHEDULE); }
             if (BtyReceptionOperation.RECEIVED.equals(op.getPhase())) {
                 try { appointmentPreparation.prepareReception(entity, store, actor, op.getOperationNo()); }
                 catch (AppointmentPreparation.ReceptionPlanExpired expired) {
-                    return walkInFailure(op, "ARRIVAL_REQUIRES_RESCHEDULE");
+                    return walkInFailure(op, BeautyReasons.ARRIVAL_REQUIRES_RESCHEDULE);
                 }
                 op = walkInOperation(entity, store, op.getOperationNo());
             }
@@ -206,7 +207,7 @@ public final class ReceptionCoordinator {
             return null;
         }, (op, ignored) -> {
             AppointmentPersistence.require(sameWalkIn(observed, op));
-            op.setPhase(BtyReceptionOperation.REJECTED); op.setFailureCode("RESOURCE_REJECTED");
+            op.setPhase(BtyReceptionOperation.REJECTED); op.setFailureCode(BeautyReasons.RESOURCE_REJECTED);
             op.setResult(db.json.writeValueAsString(walkInView(op)));
             steps.save(op); steps.clearRetry(op);
             return walkInView(op);
@@ -248,8 +249,8 @@ public final class ReceptionCoordinator {
     private WalkInVO walkInView(BtyReceptionOperation op) {
         if (succeeded(op)) { return db.json.readValue(op.getResult(), WalkInVO.class); }
         String recovery = BtyReceptionOperation.REJECTED.equals(op.getPhase()) ? null
-                : "RESOURCE_RELEASE_REQUIRED".equals(op.getFailureCode()) ? "AUTHENTICATED_CANCEL"
-                : "ARRIVAL_REQUIRES_RESCHEDULE".equals(op.getFailureCode()) ? "REQUEST_RESCHEDULE"
+                : BeautyReasons.RESOURCE_RELEASE_REQUIRED.equals(op.getFailureCode()) ? "AUTHENTICATED_CANCEL"
+                : BeautyReasons.ARRIVAL_REQUIRES_RESCHEDULE.equals(op.getFailureCode()) ? "REQUEST_RESCHEDULE"
                 : "AUTHENTICATED_OPERATION_RECOVERY";
         return new WalkInVO(op.getOperationNo(), BtyReceptionOperation.REJECTED.equals(op.getPhase()) ? BtyReceptionOperation.REJECTED : "PENDING",
                 op.getAppointmentNo(), null, walkInPayload(op).selectedStartAt(), recovery);

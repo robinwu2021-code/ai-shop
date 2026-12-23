@@ -36,8 +36,8 @@ class BeautyNoticeScanTest {
     private final BeautyNotices notices = mock(BeautyNotices.class);
     private final BeautyNoticeScan scan = new BeautyNoticeScan(new AppointmentPersistence(roots,
             mock(BeautyMappers.AppointmentArrangementMapper.class), mock(BeautyMappers.AppointmentItemMapper.class),
-            mock(BeautyBooking.class), new ObjectMapper(), mock(PlatformTransactionManager.class)), segments, overruns,
-            exceptions, notices, Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
+            mock(BeautyBooking.class), new ObjectMapper(), null, mock(PlatformTransactionManager.class)), segments,
+            overruns, exceptions, notices, Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
 
     private static OverdueSpanRow span(String person, LocalDateTime expectedEndAt) {
         return new OverdueSpanRow("E", "S", "BTAP1", "I1", "G1", person, expectedEndAt);

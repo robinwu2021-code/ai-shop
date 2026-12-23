@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.BizContextFilter;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
+import ai.neargo.shop.beauty.dto.CloseServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleActionReq;
@@ -28,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 做过的服务项目退款或补做（TDD-美业售后与按量退）。门店与身份只取当前认证上下文；判权在服务层：批准、不批、重试要「处理售后」，
+ * 做过的服务项目退款或补做（TDD-美业售后与按量退）。门店与身份只取当前认证上下文；判权在服务层：批准、不批、重试、不再处理要「处理售后」，
  * 提申请本人做的也行。
  */
 @RestController("beautyBizServiceAftersaleController")
@@ -105,6 +106,15 @@ public class BizServiceAftersaleController {
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore,
             @Valid @RequestBody ServiceAftersaleActionReq request) {
         return service(requestedStore).retry(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), request);
+    }
+
+    /** 没退成的不再处理。 */
+    @PostMapping("/close")
+    public ServiceAftersaleVO close(
+            @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore,
+            @Valid @RequestBody CloseServiceAftersaleReq request) {
+        return service(requestedStore).close(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
                 SecurityUtils.currentUserNo(), request);
     }
 
