@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.policy.OnlinePricing;
 import java.util.List;
 import java.util.Map;
@@ -88,6 +89,26 @@ class OnlineSaleQuoteTest {
                 + " ORDER BY step_order").stream().map(Map::toString)).containsExactly(
                 "{owner=PLATFORM, amount_minor=399, basis_minor=5980, benefit_ref=PLATFORM}",
                 "{owner=MERCHANT, amount_minor=600, basis_minor=5980, benefit_ref=PLATFORM}");
+    }
+
+    /** 会员价单独记一种；订单详情从分摊里取得回名称与金额，付清时它没有状态要改 */
+    @Test
+    void theMemberPriceIsReadBackFromTheAllocations() {
+        var c = new OnlineCheckout("CNY");
+        c.gold("E1", 9000);
+        var quotes = quoted(c, OnlineSale.SINGLE_STORE);
+        var sub = c.subs.getFirst();
+        assertThat(quotes.memberPrice(sub)).isEqualTo(new OrderVO.DiscountLine("MEMBER_PRICE", "金卡", 1053, "MERCHANT"));
+        assertThat(sub.getDiscountAmount()).isEqualTo(1053);
+        quotes.paid(sub);
+        assertThat(statuses(sub.getStoreOrderNo())).containsOnlyNulls();
+        assertThat(tables.sql.queryForObject("SELECT activity_discount_minor FROM ord_price_quote", Long.class)).isEqualTo(1053);
+    }
+
+    @Test
+    void ordersWithoutAMemberPriceSayNothing() {
+        var c = new OnlineCheckout("CNY");
+        assertThat(quoted(c, OnlineSale.CUT).memberPrice(c.subs.getFirst())).isNull();
     }
 
     /** 付清核销、取消作废，定了就不再变；别的单不动 */

@@ -76,7 +76,8 @@ class CounterQuoteServiceTest {
     @BeforeEach
     void wire() {
         service = new CounterQuoteServiceImpl(quotes, goods, restrictions,
-                new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan()), members, orders, holds,
+                new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan(),
+                        mock(ai.neargo.shop.spi.member.MemberQueryPort.class)), members, orders, holds,
                 JsonMapper.builder().build(), CashStepsFixture.taiwan(), tx, 300);
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
@@ -568,7 +569,7 @@ class CounterQuoteServiceTest {
         var sent = ArgumentCaptor.forClass(CreateCmd.class);
         verify(orders).create(eq(CASHIER), sent.capture());
         assertThat(sent.getValue().adjustments()).containsExactly(new AdjustmentCmd("ACTIVITY", "限時特價", -1000, "FLASH-1"));
-        assertThat(sent.getValue().quoted()).isEqualTo(new Quoted(quote.quoteNo(), null, Map.of("FLASH-1", List.of(1))));
+        assertThat(sent.getValue().quoted()).isEqualTo(new Quoted(quote.quoteNo(), null, Map.of("FLASH-1", List.of(1)), null));
 
         prices.put("SKU-A", 2600L);
         assertCode(ErrorCode.PRICE_CHANGED, () -> service.createOrder(CASHIER,

@@ -11,6 +11,7 @@ import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.member.MemberQueryPort;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Component;
 /**
  * 一张门店订单的优惠怎么排（TDD-试算与报价统一 §3.3、§6.5）：单品活动（限时特价、买赠）一行至多一个；整单活动至多一个，只在没被单品活动减过的行上算；
  * 券按活动之后的金额算，至多一张。店员改过价的行不参加单品活动，按改后的价参加整单活动与券（§9 Q10）。
+ * 会员价是单品优惠里的一项（{@link MemberPriceOffer}）；会员带、不带它各算一遍，取应收低的，一样就不带（§6.10）。
  *
  * <p>一个活动、一张券各减多少，还是 {@link PosActivityPort}、{@link CouponPort} 那两段算法；这里只管先后、取舍与摊到行。
  * 试算与占用走同一段摊法，建单后每行减多少就是试算时给的。
@@ -39,13 +41,16 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     private final PosActivityPort activities;
     private final CouponPort coupons;
     private final CashSteps cashSteps;
+    private final MemberQueryPort members;
     private final CheckoutBenefits online;
 
-    public OrderBenefitPortImpl(PosActivityPort activities, CouponPort coupons, CashSteps cashSteps) {
+    public OrderBenefitPortImpl(PosActivityPort activities, CouponPort coupons, CashSteps cashSteps,
+            MemberQueryPort members) {
         this.activities = activities;
         this.coupons = coupons;
         this.cashSteps = cashSteps;
-        this.online = new CheckoutBenefits(activities, coupons, cashSteps);
+        this.members = members;
+        this.online = new CheckoutBenefits(activities, coupons, cashSteps, members);
     }
 
     // ------------------------------------------------------------------ 试算
@@ -54,18 +59,42 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     public Result evaluate(Cart cart, Choice choice) {
         if (choice.couponNo() != null && cart.userNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         long step = cashSteps.of(cart.currency());
+        var plain = price(cart, choice, null, step);
+        var member = MemberPriceOffer.of(members, cart, i -> true, step);
+        if (member == null) return plain;
+        var discounted = unlessUnusable(() -> price(cart, choice, member, step));
+        return discounted != null && off(discounted) > off(plain) ? discounted : plain;
+    }
+
+    private static long off(Result result) {
+        return result.applied().stream().mapToLong(Applied::amountMinor).sum();
+    }
+
+    /** 带上会员价以后点名的活动、券用不上了：这一种算法不成立，不算整笔报错 */
+    static <T> T unlessUnusable(Supplier<T> priced) {
+        try {
+            return priced.get();
+        } catch (BizException refused) {
+            if (refused.errorCode() != ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE
+                    && refused.errorCode() != ErrorCode.COUPON_NOT_APPLICABLE) throw refused;
+            return null;
+        }
+    }
+
+    /** @param member 不带会员价为空 */
+    private Result price(Cart cart, Choice choice, MemberPriceOffer member, long step) {
         var goods = new BenefitCart(cart.lines());
         long[] left = goods.amounts();
         var applied = new ArrayList<Applied>();
         var unused = new ArrayList<String>();
-        activities(cart, choice, goods, step, left, applied, unused);
+        activities(cart, choice, member, goods, step, left, applied, unused);
         if (choice.couponNo() != null) applied.add(coupon(cart, choice.couponNo(), step, left));
         return new Result(applied, unused);
     }
 
     /** @param left 每行还剩多少，用上一个就减掉 */
-    private void activities(Cart cart, Choice choice, BenefitCart goods, long step, long[] left, List<Applied> applied,
-            List<String> unused) {
+    private void activities(Cart cart, Choice choice, MemberPriceOffer member, BenefitCart goods, long step, long[] left,
+            List<Applied> applied, List<String> unused) {
         boolean explicit = choice.activityMode() == ActivityMode.EXPLICIT;
         List<String> candidates = switch (choice.activityMode()) {
             case AUTO -> activities.running(cart.tenantNo(), cart.entityNo(), cart.storeNo());
@@ -89,11 +118,12 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
             }
         }
         // 能用但这一单没用上：点名的报错，自动带出的列给收银员看
-        for (String no : items(cart, itemOffers, goods, step, off, left, applied)) {
+        boolean auto = choice.activityMode() == ActivityMode.AUTO;
+        for (String no : items(cart, itemOffers, auto ? member : null, goods, step, off, left, applied)) {
             if (explicit) refused.put(no, taken(off));
             else unused.add(no);
         }
-        if (choice.activityMode() != ActivityMode.AUTO) taggedPrices(cart, candidates, goods, step, off, left, applied);
+        if (!auto) taggedPrices(cart, candidates, member, goods, step, off, left, applied);
         // 整单活动取减得最多的；一样多留先遇到的
         var yielded = goods.lines(off);
         PosActivityPort.Offer best = null;
@@ -145,12 +175,14 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
 
     /**
      * 单品优惠分到行，一行至多一项：同一行有几个限时特价取减得最多的（一样多留先遇到的）；特价碰上买赠，这一行也取减得多的
-     * （一样多给特价）；买赠之间先到先得，后面的整个不用。
+     * （一样多给特价）；买赠之间先到先得，后面的整个不用。会员价也取减得多的，一样多时排在特价、买赠之后。
      *
+     * @param member 不给会员价为空
      * @return 能减、但没有分到行的活动号
      */
-    private List<String> items(Cart cart, List<PosActivityPort.Offer> offers, BenefitCart goods, long step, long[] off,
-            long[] left, List<Applied> applied) {
+    private List<String> items(Cart cart, List<PosActivityPort.Offer> offers, MemberPriceOffer member, BenefitCart goods,
+            long step, long[] off, long[] left, List<Applied> applied) {
+        long[] mine = member == null ? new long[left.length] : member.off();
         var priced = new PosActivityPort.Offer[left.length];
         long[] cut = new long[left.length];
         for (var offer : offers) {
@@ -166,11 +198,12 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         for (var offer : offers) {
             if (offer.limitedPrice()) continue;
             long[] weights = goods.weights(offer.weights());
-            assign(cart, offer, i -> weights[i] > cut[i], goods, step, off, left, used);
+            assign(cart, offer, i -> weights[i] > cut[i] && weights[i] >= mine[i], goods, step, off, left, used);
         }
         for (var offer : offers) {
             if (offer.limitedPrice()) {
-                assign(cart, offer, i -> priced[i] == offer && off[i] == 0, goods, step, off, left, used);
+                assign(cart, offer, i -> priced[i] == offer && off[i] == 0 && cut[i] >= mine[i], goods, step,
+                        off, left, used);
             }
         }
         var skipped = new ArrayList<String>();
@@ -178,6 +211,11 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
             var item = used.get(offer.activityNo());
             if (item == null) skipped.add(offer.activityNo());
             else applied.add(item);
+        }
+        var discounted = member == null ? null : member.applied(i -> off[i] == 0);
+        if (discounted != null) {
+            subtract(unboxed(discounted.lineMinor()), off, left);
+            applied.add(discounted);
         }
         return skipped;
     }
@@ -196,18 +234,18 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     }
 
     /**
-     * 限时特价是价签上的价：店员点名活动、不用活动时，按标价卖的行照样给（TDD-试算与报价统一 §6.5）。
+     * 限时特价是价签上的价、会员价是对这个人的价：店员点名活动、不用活动时，按标价卖的行照样给（TDD-试算与报价统一 §6.5、§6.10）。
      * 点名的先给，已经减过的行不再给；{@code asked} 里的已经算过，一单一个活动只占一次。
      */
-    private void taggedPrices(Cart cart, List<String> asked, BenefitCart goods, long step, long[] off, long[] left,
-            List<Applied> applied) {
+    private void taggedPrices(Cart cart, List<String> asked, MemberPriceOffer member, BenefitCart goods, long step,
+            long[] off, long[] left, List<Applied> applied) {
         var lines = IntStream.range(0, off.length).filter(i -> cart.lines().get(i).listPriced() && off[i] == 0).boxed()
                 .toList();
         if (lines.isEmpty()) return;
         var offers = activities.limitedPrices(cart.tenantNo(), cart.entityNo(), cart.storeNo()).stream()
                 .filter(no -> !asked.contains(no)).map(no -> evaluate(cart, no, goods.only(lines::contains)))
                 .filter(Objects::nonNull).toList();
-        items(cart, offers, goods, step, off, left, applied);
+        items(cart, offers, member, goods, step, off, left, applied);
     }
 
     private PosActivityPort.Offer evaluate(Cart cart, String activityNo, List<PosActivityPort.Line> lines) {
@@ -286,11 +324,20 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
 
     private List<Occupied> occupyActivities(String storeOrderNo, Cart cart, BenefitCart goods, List<Pick> picks,
             long step, long[] left) {
+        long[] off = new long[left.length];
+        var prices = new ArrayList<Occupied>();
+        // 会员价没有东西可占，照试算的记；先让出它减过的行，整单活动才与试算时看到同样的行
+        for (var pick : picks) {
+            if (pick.memberPrice() == null) continue;
+            long[] shares = unboxed(pick.memberPrice().lineMinor());
+            prices.add(new Occupied(Kind.MEMBER_PRICE, pick.benefitNo(), null, pick.memberPrice().versionNo(),
+                    boxed(goods.amounts()), pick.memberPrice().lineMinor()));
+            subtract(shares, off, left);
+        }
         // 按活动号排：几张单同时占时加锁次序一致。单品类先占，与试算的先后相同
-        var sorted = picks.stream().sorted(Comparator.comparing(Pick::benefitNo)).toList();
+        var sorted = picks.stream().filter(p -> p.memberPrice() == null).sorted(Comparator.comparing(Pick::benefitNo)).toList();
         Set<String> itemOffers = sorted.size() < 2 ? Set.of()
                 : activities.itemOffers(cart.tenantNo(), sorted.stream().map(Pick::benefitNo).toList());
-        long[] off = new long[left.length];
         boolean orderOffer = false;
         var out = new ArrayList<Occupied>();
         for (var pick : sorted.stream().sorted(Comparator.comparing(p -> !itemOffers.contains(p.benefitNo()))).toList()) {
@@ -305,6 +352,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
             out.add(new Occupied(use.orderOffer() ? Kind.ORDER_ACTIVITY : Kind.ITEM_ACTIVITY, pick.benefitNo(),
                     use.applyNo(), use.versionNo(), boxed(weights), boxed(shares)));
         }
+        out.addAll((int) out.stream().filter(o -> o.kind() == Kind.ITEM_ACTIVITY).count(), prices);
         return out;
     }
 
@@ -365,6 +413,10 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
 
     static List<Long> boxed(long[] values) {
         return LongStream.of(values).boxed().toList();
+    }
+
+    static long[] unboxed(List<Long> values) {
+        return values.stream().mapToLong(Long::longValue).toArray();
     }
 
     /** 线上用：只有错误码，不带原因（TDD-试算与报价统一 §6.8） */

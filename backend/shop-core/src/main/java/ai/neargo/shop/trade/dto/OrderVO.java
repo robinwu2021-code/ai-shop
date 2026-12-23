@@ -466,7 +466,7 @@ public record OrderVO(String orderNo,
                          String suggestedCouponNo, long suggestedDiscountMinor) {
     }
 
-    /** @param chosen 这一次预览实际用上的活动号；NONE = 顾客选了不参加；null = 这家店这次没有活动 */
+    /** @param chosen 这一次预览实际用上的活动号；NONE = 顾客选了不参加，或用会员价更省；null = 这家店这次没有活动 */
     /** @param storeNo 这一组的门店（ADR-031）。选活动按它回传；空 = 老数据，按主体 */
     public record MerchantOffers(String merchantNo, String merchantName, List<Option> options, String chosen,
                                  String storeNo) {
@@ -567,7 +567,7 @@ public record OrderVO(String orderNo,
     /**
      * 一条优惠的来历。
      *
-     * @param kind ACTIVITY（商家 / 平台活动）、COUPON（券）；门店销售单还有 MANUAL（人工优惠、取整）
+     * @param kind ACTIVITY（商家 / 平台活动）、MEMBER_PRICE（会员价，名字是等级名）、COUPON（券）；门店销售单还有 MANUAL（人工优惠、取整）
      * @param name 给人看的名字：活动名、券名；MANUAL 是店员填的原因，没填为空
      * @param amountMinor 这一条减了多少（正数）
      */
@@ -578,6 +578,8 @@ public record OrderVO(String orderNo,
                                 */
                                String funder) {
         public static final String ACTIVITY = "ACTIVITY";
+        /** 会员价：按权益等级打折 */
+        public static final String MEMBER_PRICE = "MEMBER_PRICE";
         public static final String COUPON = "COUPON";
         /** 整单人工优惠，只有门店销售单有 */
         public static final String MANUAL = "MANUAL";

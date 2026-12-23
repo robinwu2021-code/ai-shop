@@ -142,7 +142,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                         held == null ? null : heldPrice(held.lines().get(i).unitPriceMinor(), skus[i])));
             }
             var body = new Body(cmd.memberNo(), lines, priced.discounts(), priced.unavailable(),
-                    held == null ? null : held.claim(), priced.itemLines());
+                    held == null ? null : held.claim(), priced.itemLines(), priced.memberPrice());
             String snapshot = json.writeValueAsString(body);
 
             var row = StoreOrderBenefitPricing.row(scope, StoreOrderValues.Caller.RETAIL, userNo, cmd.clientOrderNo(),
@@ -241,7 +241,8 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                 StoreOrderBenefitPricing.adjustments(body.discounts()), cmd.buyer(), cmd.invoiceTiming(),
                 StoreOrderBenefitPricing.FACTS_VERSION, body.memberNo(),
                 cmd.replacesStoreOrderNo(), StoreOrderService.Source.RETAIL, cmd.remark(),
-                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), body.discounts(), body.itemLines()));
+                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), body.discounts(), body.itemLines(),
+                        body.memberPrice()));
         return body.hold() == null ? orders.create(scope, order) : holds.order(scope, body.hold(), order);
     }
 
