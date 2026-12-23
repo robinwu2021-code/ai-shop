@@ -50,6 +50,7 @@ import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
+import ai.neargo.shop.trade.policy.InterventionLabel;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
@@ -1821,7 +1822,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         statusWriter.order(sub, OrderEvent.INTERVENE, Actor.PLATFORM, operatorNo,
-                "人工干预（" + from + " → " + to + "）：" + remark.trim(),
+                InterventionLabel.of(from, to, remark),
                 OrderContext.authorizedOnly().withIntervene(toStatus, true));
         return toOpsVO(sub);
     }
