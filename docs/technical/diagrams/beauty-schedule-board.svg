@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 440" font-family="-apple-system,PingFang SC,Noto Sans CJK SC,sans-serif" role="img" aria-labelledby="t d">
+<title id="t">美业门店排程与延长示意</title>
+<desc id="d">上半是 13:20 的门店排程：小安和一号房从 12:00 做到现在，超过了预计的 13:00，压到 13:00 的下一位；小美 14:00 到 17:00 请假。下半是把小安的服务延长到 13:40，下一位被压 40 分钟。</desc>
+<rect width="1020" height="440" fill="#ffffff"/>
+<text x="16" y="28" font-size="17" fill="#1f2933" font-weight="600">门店排程：一天里每位技师、每间房在做什么</text>
+<rect x="16" y="42" width="14" height="14" rx="4" fill="#d8efe0" stroke="#2e7d4f"/>
+<text x="36" y="54" font-size="12" fill="#3e4c59">正在做</text>
+<rect x="93.5" y="42" width="14" height="14" rx="4" fill="#fdf0cf" stroke="#a87400"/>
+<text x="113.5" y="54" font-size="12" fill="#3e4c59">已约</text>
+<rect x="158.5" y="42" width="14" height="14" rx="4" fill="#fbdcd8" stroke="#b3392c"/>
+<text x="178.5" y="54" font-size="12" fill="#3e4c59">超时，或被前一位压到</text>
+<rect x="323.5" y="42" width="14" height="14" rx="4" fill="#eceef1" stroke="#7a828c"/>
+<text x="343.5" y="54" font-size="12" fill="#3e4c59">请假、停约、班次外</text>
+<rect x="476" y="42" width="14" height="14" rx="4" fill="#ffffff" stroke="#9aa5b1" stroke-dasharray="4 3"/>
+<text x="496" y="54" font-size="12" fill="#3e4c59">空闲，可约</text>
+<line x1="130" y1="92" x2="130" y2="268" stroke="#e4e7eb"/>
+<text x="130" y="86" font-size="11" fill="#7a828c" text-anchor="middle">10:00</text>
+<line x1="226" y1="92" x2="226" y2="268" stroke="#e4e7eb"/>
+<text x="226" y="86" font-size="11" fill="#7a828c" text-anchor="middle">11:00</text>
+<line x1="322" y1="92" x2="322" y2="268" stroke="#e4e7eb"/>
+<text x="322" y="86" font-size="11" fill="#7a828c" text-anchor="middle">12:00</text>
+<line x1="418" y1="92" x2="418" y2="268" stroke="#e4e7eb"/>
+<text x="418" y="86" font-size="11" fill="#7a828c" text-anchor="middle">13:00</text>
+<line x1="514" y1="92" x2="514" y2="268" stroke="#e4e7eb"/>
+<text x="514" y="86" font-size="11" fill="#7a828c" text-anchor="middle">14:00</text>
+<line x1="610" y1="92" x2="610" y2="268" stroke="#e4e7eb"/>
+<text x="610" y="86" font-size="11" fill="#7a828c" text-anchor="middle">15:00</text>
+<line x1="706" y1="92" x2="706" y2="268" stroke="#e4e7eb"/>
+<text x="706" y="86" font-size="11" fill="#7a828c" text-anchor="middle">16:00</text>
+<line x1="802" y1="92" x2="802" y2="268" stroke="#e4e7eb"/>
+<text x="802" y="86" font-size="11" fill="#7a828c" text-anchor="middle">17:00</text>
+<line x1="898" y1="92" x2="898" y2="268" stroke="#e4e7eb"/>
+<text x="898" y="86" font-size="11" fill="#7a828c" text-anchor="middle">18:00</text>
+<line x1="994" y1="92" x2="994" y2="268" stroke="#e4e7eb"/>
+<text x="994" y="86" font-size="11" fill="#7a828c" text-anchor="middle">19:00</text>
+<text x="16" y="121" font-size="13" fill="#1f2933" font-weight="600">技师 小安</text>
+<text x="16" y="179" font-size="13" fill="#1f2933" font-weight="600">技师 小美</text>
+<text x="16" y="237" font-size="13" fill="#1f2933" font-weight="600">房间 一号房</text>
+<rect x="322" y="98" width="96" height="17" rx="4" fill="#d8efe0" stroke="#2e7d4f"/>
+<text x="370" y="110.5" font-size="11" fill="#2e7d4f" text-anchor="middle">正在做</text>
+<rect x="418" y="98" width="32" height="17" rx="4" fill="#fbdcd8" stroke="#b3392c"/>
+<rect x="418" y="117" width="32" height="17" rx="4" fill="#fbdcd8" stroke="#b3392c"/>
+<rect x="450" y="117" width="64" height="17" rx="4" fill="#fdf0cf" stroke="#a87400"/>
+<text x="482" y="129.5" font-size="11" fill="#a87400" text-anchor="middle">下一位</text>
+<rect x="514" y="98" width="480" height="36" rx="4" fill="#ffffff" stroke="#9aa5b1" stroke-dasharray="4 3"/>
+<text x="754" y="120" font-size="11" fill="#52606d" text-anchor="middle">空闲</text>
+<rect x="322" y="214" width="96" height="17" rx="4" fill="#d8efe0" stroke="#2e7d4f"/>
+<text x="370" y="226.5" font-size="11" fill="#2e7d4f" text-anchor="middle">正在做</text>
+<rect x="418" y="214" width="32" height="17" rx="4" fill="#fbdcd8" stroke="#b3392c"/>
+<rect x="418" y="233" width="32" height="17" rx="4" fill="#fbdcd8" stroke="#b3392c"/>
+<rect x="450" y="233" width="64" height="17" rx="4" fill="#fdf0cf" stroke="#a87400"/>
+<text x="482" y="245.5" font-size="11" fill="#a87400" text-anchor="middle">下一位</text>
+<rect x="514" y="214" width="480" height="36" rx="4" fill="#ffffff" stroke="#9aa5b1" stroke-dasharray="4 3"/>
+<text x="754" y="236" font-size="11" fill="#52606d" text-anchor="middle">空闲</text>
+<rect x="130" y="98" width="96" height="36" rx="4" fill="#eceef1" stroke="#7a828c"/>
+<text x="178" y="120" font-size="11" fill="#7a828c" text-anchor="middle">班次外</text>
+<rect x="450" y="156" width="64" height="36" rx="4" fill="#ffffff" stroke="#9aa5b1" stroke-dasharray="4 3"/>
+<text x="482" y="178" font-size="11" fill="#52606d" text-anchor="middle">空闲</text>
+<rect x="514" y="156" width="288" height="36" rx="4" fill="#eceef1" stroke="#7a828c"/>
+<text x="658" y="178" font-size="11" fill="#7a828c" text-anchor="middle">请假</text>
+<rect x="802" y="156" width="96" height="36" rx="4" fill="#fdf0cf" stroke="#a87400"/>
+<text x="850" y="178" font-size="11" fill="#a87400" text-anchor="middle">已约</text>
+<rect x="898" y="156" width="96" height="36" rx="4" fill="#ffffff" stroke="#9aa5b1" stroke-dasharray="4 3"/>
+<text x="946" y="178" font-size="11" fill="#52606d" text-anchor="middle">空闲</text>
+<line x1="450" y1="92" x2="450" y2="268" stroke="#1f2933" stroke-width="1.5"/>
+<text x="454" y="280" font-size="11" fill="#1f2933" font-weight="600">此刻 13:20</text>
+<text x="16" y="324" font-size="15" fill="#1f2933" font-weight="600">点「延长」到 13:40，并确认会压到下一位</text>
+<line x1="130" y1="352" x2="130" y2="396" stroke="#e4e7eb"/>
+<text x="130" y="346" font-size="11" fill="#7a828c" text-anchor="middle">10:00</text>
+<line x1="226" y1="352" x2="226" y2="396" stroke="#e4e7eb"/>
+<text x="226" y="346" font-size="11" fill="#7a828c" text-anchor="middle">11:00</text>
+<line x1="322" y1="352" x2="322" y2="396" stroke="#e4e7eb"/>
+<text x="322" y="346" font-size="11" fill="#7a828c" text-anchor="middle">12:00</text>
+<line x1="418" y1="352" x2="418" y2="396" stroke="#e4e7eb"/>
+<text x="418" y="346" font-size="11" fill="#7a828c" text-anchor="middle">13:00</text>
+<line x1="514" y1="352" x2="514" y2="396" stroke="#e4e7eb"/>
+<text x="514" y="346" font-size="11" fill="#7a828c" text-anchor="middle">14:00</text>
+<line x1="610" y1="352" x2="610" y2="396" stroke="#e4e7eb"/>
+<text x="610" y="346" font-size="11" fill="#7a828c" text-anchor="middle">15:00</text>
+<line x1="706" y1="352" x2="706" y2="396" stroke="#e4e7eb"/>
+<text x="706" y="346" font-size="11" fill="#7a828c" text-anchor="middle">16:00</text>
+<line x1="802" y1="352" x2="802" y2="396" stroke="#e4e7eb"/>
+<text x="802" y="346" font-size="11" fill="#7a828c" text-anchor="middle">17:00</text>
+<line x1="898" y1="352" x2="898" y2="396" stroke="#e4e7eb"/>
+<text x="898" y="346" font-size="11" fill="#7a828c" text-anchor="middle">18:00</text>
+<line x1="994" y1="352" x2="994" y2="396" stroke="#e4e7eb"/>
+<text x="994" y="346" font-size="11" fill="#7a828c" text-anchor="middle">19:00</text>
+<text x="16" y="381" font-size="13" fill="#1f2933" font-weight="600">技师 小安</text>
+<rect x="322" y="358" width="160" height="17" rx="4" fill="#d8efe0" stroke="#2e7d4f"/>
+<text x="402" y="370.5" font-size="11" fill="#2e7d4f" text-anchor="middle">正在做，预计 13:40</text>
+<rect x="418" y="377" width="64" height="17" rx="4" fill="#fbdcd8" stroke="#b3392c"/>
+<text x="450" y="389.5" font-size="11" fill="#b3392c" text-anchor="middle">被压 40 分</text>
+<rect x="482" y="377" width="32" height="17" rx="4" fill="#fdf0cf" stroke="#a87400"/>
+<rect x="514" y="358" width="480" height="36" rx="4" fill="#ffffff" stroke="#9aa5b1" stroke-dasharray="4 3"/>
+<text x="754" y="380" font-size="11" fill="#52606d" text-anchor="middle">空闲</text>
+<text x="16" y="424" font-size="12" fill="#3e4c59">延长只改预计结束，不改下一位的时间。下一位仍是 13:00，进「待處理」，由店里决定改约、换技师，或请客人等。</text>
+</svg>
