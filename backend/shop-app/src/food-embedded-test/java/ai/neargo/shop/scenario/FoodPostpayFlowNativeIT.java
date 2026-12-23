@@ -37,7 +37,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         String sessionNo = session.path("sessionNo").asString();
         String access = session.path("accessToken").asString();
         host.post("/biz/x/food/session/authorize", Map.of("checkNo", check, "sessionNo", sessionNo,
-                "version", sql.queryForObject("SELECT version FROM fnb_guest_session WHERE session_no=?", Long.class,
+                "version", sql.queryForObject("SELECT version FROM " + ind("fnb_guest_session") + " WHERE session_no=?", Long.class,
                         sessionNo)), staff, host.key());
         assertThat(guestMenus(sessionNo, access, buyer)).containsExactly(menu.number());
 
@@ -57,7 +57,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
 
         assertThat(await("SETTLED", "SELECT status FROM fnb_settlement WHERE settlement_no=?", settlementNo))
                 .isEqualTo("SETTLED");
-        assertThat(await("CLOSED", "SELECT status FROM fnb_check WHERE check_no=?", check)).isEqualTo("CLOSED");
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check)).isEqualTo("CLOSED");
         // 同一张桌单的事件按发生顺序投：开台、结帐中都不动会话，关单才收回
         var events = sql.queryForList("SELECT event_no FROM sys_outbox WHERE aggregate_id=?"
                 + " AND event_type='FOOD_CHECK_CHANGED' ORDER BY id", String.class, check);
@@ -73,11 +73,11 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
     }
 
     private boolean revoked(String sessionNo) {
-        return sql.queryForObject("SELECT COUNT(*) FROM fnb_guest_session WHERE session_no=? AND revoked_at IS NOT NULL",
+        return sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_guest_session") + " WHERE session_no=? AND revoked_at IS NOT NULL",
                 Long.class, sessionNo) == 1;
     }
 
     private String checkStatus(String check) {
-        return sql.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class, check);
+        return sql.queryForObject("SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", String.class, check);
     }
 }

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeSpec;
+import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
@@ -2121,6 +2122,34 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                     eq("ORDER"), eq("FOOD_STAFF_CANCEL"));
             verify(c.core, never()).cancelUnpaid(any(), anyString(), anyString());
             verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
+        });
+    }
+
+    @Test
+    void cancelStillFreesTheTableWhenTheRetailEventVoidsTheBatchFirst() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(false, true, c -> {
+            var db = c.fixture.sql();
+            db.update("UPDATE fnb_check_cart SET fulfillment='DINE_IN'");
+            var tables = mock(PrepayTableOccupancy.class);
+            when(c.carts.activeTable("E", "A", "T9")).thenReturn(true);
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffPrepay("T9"), "SR-1");
+            ((DiningOrderServiceImpl) c.service).withPrepayTables(() -> tables);
+            var receipt = c.receipt().get();
+            when(c.core.cancelUnpaidForStore(any(), anyString(), anyString(), anyString())).thenAnswer(call -> {
+                // 取消事件在另一条线程先处理完批次，桌还没放
+                db.update("UPDATE fnb_order_batch SET status='CANCELLED',version=version+1");
+                return new IndustryOrderPort.Result(receipt.orderNo(), receipt.subOrderNo(), receipt.quoteNo(),
+                        "CANCELLED", receipt.currency(), receipt.payAmountMinor(), receipt.sourceVersion(),
+                        receipt.inventoryLifecycleVersion(), receipt.allocations());
+            });
+            long version = db.queryForObject("SELECT version FROM fnb_order_batch", Long.class);
+
+            var cancelled = c.service.staffCancel("E", "A", "STAFF", placed.batchNo(),
+                    new CancelDiningOrderReq(version, "guest left"), "SR-CANCEL");
+
+            assertThat(cancelled.status()).isEqualTo("CANCELLED");
+            verify(tables).afterBatchChanged(eq("E"), eq("A"), anyString());
         });
     }
 

@@ -1600,7 +1600,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         var checkout = settlements.get();
         if (checkout != null)
             checkout.cancelClosedUnpaid(batch.getEntityNo(), batch.getStoreNo(), bound.getPaymentRootNo());
-        expirePrepaid(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "CANCELLED");
+        // 零售的取消事件可能先一步把批次作废：这时那边还没放好桌，这里也核对一次，返回时桌已空出来
+        if (!expirePrepaid(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "CANCELLED")) {
+            prepayTableChanged(batch);
+        }
         return view(reload(batch), result);
     }
 

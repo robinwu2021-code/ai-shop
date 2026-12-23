@@ -54,7 +54,8 @@ public interface SalesQuotaPort {
     boolean count(Restriction restriction, BigDecimal reservedQty, BigDecimal consumedQty, LocalDateTime at,
             String actor);
 
-    List<Claim> lockClaims(String entityNo, String batchNo);
+    /** 这一批在这些规则上的占用，按规则号排序。restrictionNos 传刚锁住的规则：只锁这几行，不碰别人的库存锁定。 */
+    List<Claim> lockClaims(String entityNo, Collection<String> restrictionNos, String batchNo);
 
     void insertClaim(Claim claim);
 

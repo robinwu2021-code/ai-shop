@@ -141,6 +141,7 @@ import tools.jackson.databind.ObjectMapper;
     ai.neargo.shop.food.foodclient.FoodScopeSigningConfiguration.class,
     DiningTransactionRecoveryJob.class,
     FoodMaintenanceJobs.class,
+    FoodSwitchCheck.class,
     FoodBusinessOperationsWebConfiguration.class
 })
 @ConditionalOnFoodWebEnabled

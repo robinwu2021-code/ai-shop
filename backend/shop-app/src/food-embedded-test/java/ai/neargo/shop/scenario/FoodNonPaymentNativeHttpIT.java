@@ -243,7 +243,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isEqualTo("POSTPAY");
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_check WHERE check_no=?",
+                                "SELECT COUNT(*) FROM " + ind("fnb_check") + " WHERE check_no=?",
                                 Integer.class,
                                 check))
                 .isEqualTo(1);
@@ -282,7 +282,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isZero();
         assertThat(
                         sql.queryForObject(
-                                "SELECT status FROM fnb_check WHERE check_no=?",
+                                "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?",
                                 String.class,
                                 check))
                 .isEqualTo("VOIDED");
@@ -335,7 +335,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     @Test
     void crossMerchantRouteRejectsBeforeNativeDatabaseWrite() throws Exception {
         String token = token();
-        int before = sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area") + "", Integer.class);
+        int before = sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area"), Integer.class);
         var response =
                 request(
                         "POST",
@@ -344,7 +344,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         token,
                         key());
         assertThat(response.path("code").asInt()).isEqualTo(10403);
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area") + "", Integer.class))
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area"), Integer.class))
                 .isEqualTo(before);
     }
 
@@ -759,7 +759,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             String batchNo = batch.path("batchNo").asString();
             assertThat(
                             sql.queryForObject(
-                                    "SELECT COUNT(*) FROM fnb_core_order_binding WHERE batch_no=?"
+                                    "SELECT COUNT(*) FROM " + ind("fnb_core_order_binding") + " WHERE batch_no=?"
                                             + " AND status='BOUND'",
                                     Integer.class,
                                     batchNo))
@@ -1094,7 +1094,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
 
     long checkVersion(String check) {
         return sql.queryForObject(
-                "SELECT version FROM fnb_check WHERE check_no=?", Long.class, check);
+                "SELECT version FROM " + ind("fnb_check") + " WHERE check_no=?", Long.class, check);
     }
 
     List<JsonNode> race(Callable<JsonNode> first, Callable<JsonNode> second) throws Exception {
@@ -1185,27 +1185,27 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 () -> request("POST", move, body.apply(b, bv), token, key()));
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_check_batch_membership WHERE batch_no=?"
+                                "SELECT COUNT(*) FROM " + ind("fnb_check_batch_membership") + " WHERE batch_no=?"
                                         + " AND detached_at IS NULL",
                                 Integer.class,
                                 batch))
                 .isEqualTo(1);
         assertThat(
                         sql.queryForObject(
-                                "SELECT check_no FROM fnb_order_batch WHERE batch_no=?",
+                                "SELECT check_no FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                 String.class,
                                 batch))
                 .isEqualTo(check);
         String current =
                 sql.queryForObject(
-                        "SELECT check_no FROM fnb_check_batch_membership WHERE batch_no=? AND"
+                        "SELECT check_no FROM " + ind("fnb_check_batch_membership") + " WHERE batch_no=? AND"
                                 + " detached_at IS NULL",
                         String.class,
                         batch);
         assertThat(current).isIn(a, b);
         String line =
                 sql.queryForObject(
-                        "SELECT food_line_no FROM fnb_order_line WHERE batch_no=? LIMIT 1",
+                        "SELECT food_line_no FROM " + ind("fnb_order_line") + " WHERE batch_no=? LIMIT 1",
                         String.class,
                         batch);
         String target = current.equals(a) ? b : a;
@@ -1227,14 +1227,14 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(post(linePath, lineBody, token, lineKey)).isEqualTo(moved);
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_check_line_membership WHERE"
+                                "SELECT COUNT(*) FROM " + ind("fnb_check_line_membership") + " WHERE"
                                         + " food_line_no=? AND detached_at IS NULL",
                                 Integer.class,
                                 line))
                 .isEqualTo(1);
         assertThat(
                         sql.queryForObject(
-                                "SELECT check_no FROM fnb_check_line_membership WHERE"
+                                "SELECT check_no FROM " + ind("fnb_check_line_membership") + " WHERE"
                                         + " food_line_no=? AND detached_at IS NULL",
                                 String.class,
                                 line))
@@ -1377,7 +1377,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 key());
         String line =
                 sql.queryForObject(
-                        "SELECT food_line_no FROM fnb_order_line WHERE batch_no=? LIMIT 1",
+                        "SELECT food_line_no FROM " + ind("fnb_order_line") + " WHERE batch_no=? LIMIT 1",
                         String.class,
                         batch);
         String handoverPath = "/biz/x/food/batches/" + batch + ":handover", handoverKey = key();
@@ -1400,7 +1400,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         Map.of(
                                 "batchVersion",
                                 sql.queryForObject(
-                                        "SELECT version FROM fnb_order_batch WHERE batch_no=?",
+                                        "SELECT version FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                         Long.class,
                                         batch),
                                 "lines",
@@ -1415,7 +1415,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         String approvalPath = "/biz/x/food/business-returns/" + number + ":approve";
         String originalCheck =
                 sql.queryForObject(
-                        "SELECT check_no FROM fnb_order_batch WHERE batch_no=?",
+                        "SELECT check_no FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                         String.class,
                         batch);
         var replacementCart = cart(token, originalCheck);
@@ -1741,12 +1741,12 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(placed.path("status").asString()).isEqualTo("ACCEPTED");
         assertThat(
                         sql.queryForObject(
-                                "SELECT check_no FROM fnb_order_batch WHERE batch_no=?",
+                                "SELECT check_no FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                 String.class,
                                 placed.path("batchNo").asString()))
                 .isEqualTo(
                         sql.queryForObject(
-                                "SELECT check_no FROM fnb_order_batch WHERE batch_no=?",
+                                "SELECT check_no FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                 String.class,
                                 original.path("batchNo").asString()));
         assertThat(placed.path("orderNo").asString()).isNotEqualTo(originalOrder);
@@ -2136,7 +2136,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     sql.queryForList(
                             "SELECT t.task_no,t.station_no,t.qty,l.sku_no,l.qty AS line_qty FROM"
                                 + " " + ind("fnb_kitchen_task") + " t JOIN " + ind("fnb_kitchen_ticket") + " k ON"
-                                + " k.ticket_no=t.ticket_no JOIN fnb_order_line l ON"
+                                + " k.ticket_no=t.ticket_no JOIN " + ind("fnb_order_line") + " l ON"
                                 + " l.food_line_no=t.food_line_no AND l.batch_no=k.batch_no WHERE"
                                 + " k.batch_no=? AND k.kind='MAKE' ORDER BY t.qty",
                             batchNo);
@@ -2250,7 +2250,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                             inventoryLocation);
             var lines =
                     sql.queryForList(
-                            "SELECT food_line_no,qty FROM fnb_order_line WHERE batch_no=? ORDER BY"
+                            "SELECT food_line_no,qty FROM " + ind("fnb_order_line") + " WHERE batch_no=? ORDER BY"
                                     + " sku_no",
                             batchNo);
             var quantities =
@@ -2283,7 +2283,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                             Map.of(
                                     "batchVersion",
                                     sql.queryForObject(
-                                            "SELECT version FROM fnb_order_batch WHERE batch_no=?",
+                                            "SELECT version FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                             Long.class,
                                             batchNo),
                                     "lines",

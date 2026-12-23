@@ -71,7 +71,7 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
             List<SalesQuotaPort.Restriction> locked = quotas.lockStore(entity, store);
             Map<String, SalesQuotaPort.Restriction> byNo = locked.stream().collect(Collectors.toMap(
                     SalesQuotaPort.Restriction::restrictionNo, Function.identity()));
-            List<SalesQuotaPort.Claim> old = quotas.lockClaims(entity, batch);
+            List<SalesQuotaPort.Claim> old = quotas.lockClaims(entity, byNo.keySet(), batch);
             if (!old.isEmpty()) {
                 for (SalesQuotaPort.Claim claim : old) {
                     SalesQuotaPort.Restriction original = byNo.get(claim.restrictionNo());
@@ -156,7 +156,7 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
             storePolicy(entity, store);
             Map<String, SalesQuotaPort.Restriction> original = quotas.lockStore(entity, store).stream()
                     .collect(Collectors.toMap(SalesQuotaPort.Restriction::restrictionNo, Function.identity()));
-            List<SalesQuotaPort.Claim> rows = quotas.lockClaims(entity, batch);
+            List<SalesQuotaPort.Claim> rows = quotas.lockClaims(entity, original.keySet(), batch);
             for (SalesQuotaPort.Claim claim : rows) {
                 if (!original.containsKey(claim.restrictionNo()) || claim.quantity() == null
                         || claim.quantity().signum() <= 0 || !(target.equals(claim.status())
