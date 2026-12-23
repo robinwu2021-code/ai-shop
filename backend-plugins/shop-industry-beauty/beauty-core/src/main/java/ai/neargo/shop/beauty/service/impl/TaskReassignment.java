@@ -165,7 +165,8 @@ public final class TaskReassignment {
         var end = items.stream().map(i -> i.serviceEndAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime())
                 .max(Comparator.naturalOrder()).orElseThrow();
         db.advance(appointment, current, BtyAppointmentArrangement.CHANGE_STAFF, access.actor(),
-                new AppointmentMatching.Snapshot(items, arranged, before.priceMinor(), before.cancelRule()),
+                new AppointmentMatching.Snapshot(items, arranged, before.priceMinor(), before.cancelRule(),
+                        before.requestedPersonnelNo()),
                 next.plan(), end.isAfter(appointment.getEndAt()) ? end : appointment.getEndAt(), null, null);
         save(task, swap(assignments(task), from, to, next), next, actor, now);
     }

@@ -56,8 +56,7 @@ class ServiceTaskWorkflowIT extends StoreSaleFixture {
             String order = opened.workOrderNo();
             String task = opened.taskNos().getFirst();
             var flow = context.getBean(ServiceTaskWorkflowService.class);
-            // 顾客在预约项目上指定了 P1，开工的正是 P1：参与段记为指定（提成依据）
-            sql.update("UPDATE bty_appointment_item SET requested_personnel_no='P1'");
+            // 顾客预约时指定了 P1，开工的正是 P1：参与段记为指定（提成依据）
 
             var started = flow.startTask("E", "S", "A", order, task, taskRevision(task), "K-START");
             assertThat(started.workOrder().status()).isEqualTo("IN_SERVICE");
@@ -129,12 +128,24 @@ class ServiceTaskWorkflowIT extends StoreSaleFixture {
             var again = flow.startTask("E", "S", "A", order, task, before, "K1");
             assertThat(again.tasks().getFirst().taskRevision()).isEqualTo(first.tasks().getFirst().taskRevision());
             assertThat(count("SELECT COUNT(*) FROM bty_service_step")).isOne();
-            // 没有顾客指定：轮排
-            assertThat(sql.queryForList("SELECT designated FROM ind_assignment", Integer.class)).containsExactly(0);
 
             refused(() -> flow.pauseTask("E", "S", "A", order, task, taskRevision(task), "K1"), ErrorCode.CONFLICT);
             refused(() -> flow.pauseTask("E", "S", "A", order, task, before, "K2"), ErrorCode.CONFLICT);
             assertThat(taskStatus(task)).isEqualTo("IN_SERVICE");
+        });
+    }
+
+    /** 顾客没指定、由系统排到 P1：P1 来做也不算指定。 */
+    @Test
+    void technicianPickedBySystemIsNotDesignated() {
+        withTechnician().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "ANY", start, null);
+            paid(context, booked.payment().storeOrderNo(), 1000);
+            var opened = arrive(context, booked.appointmentNo());
+            String task = opened.taskNos().getFirst();
+            startAt(context, opened.workOrderNo(), task, 1);
+            assertThat(sql.queryForMap("SELECT personnel_no, designated FROM ind_assignment"))
+                    .containsEntry("personnel_no", "P1").containsEntry("designated", 0);
         });
     }
 

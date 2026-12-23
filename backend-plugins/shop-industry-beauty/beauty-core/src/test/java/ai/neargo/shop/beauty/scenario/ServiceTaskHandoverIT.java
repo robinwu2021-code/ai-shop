@@ -253,7 +253,6 @@ class ServiceTaskHandoverIT extends StoreSaleFixture {
     void designationBelongsToEachPart() {
         withTechnician().run(context -> {
             var opened = paidWorkOrder(context, 1);
-            sql.update("UPDATE bty_appointment_item SET requested_personnel_no='P1'");
             startAt(context, opened.workOrderNo(), taskAt(1), 1);
             at(6);
             assign(context, opened, taskAt(1), "P1", "P2", "K-ASSIGN");

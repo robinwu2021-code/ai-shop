@@ -112,7 +112,7 @@
 7. 换人时，服务中的：前一位的段结束，后一位新开一段，写上一段编号。暂停中的：前一位的段在暂停时已经结束，后一位等点恢复时才开始。
 8. 换人原因写在前一位最后一段的 `handover_reason`。提前结束的原因也写在这里。正常完工仍写 `TASK_DONE`，暂停写 `TASK_PAUSED`，这两个改为常量。
 9. 接手后没动手又交出去的，没有参与段，只在占用分段里看得到。他没有做，业绩不该算他。
-10. 指定标记按段算，沿用开工时的公式：这一段的人就是顾客在预约里指定的人，记 1，否则记 0。前一位已经记的 1 不改。预约项目上的 `requested_personnel_no` 保留顾客原来的选择。
+10. 指定标记按段算，沿用开工时的公式：这一段的人就是顾客在预约里指定的人，记 1，否则记 0。前一位已经记的 1 不改。预约项目上的 `requested_personnel_no` 保留顾客原来的选择，什么时候写、写什么见 §9。
 
 ### 规则：请假、停约、停用
 
@@ -253,7 +253,7 @@ ai-shop `9c8c6abd4`，31 个文件，1926 增、174 删；Pocket `dcc6cb70`，23
 | Pocket 入口 | B03 | B02、B03 都有。B02 是服务中的单，多数时候在那里操作。新页面编号 B27、B28 |
 | Pocket 从「我的」进 | M14、B23 | 都有。技师角色没有看预约的权限，看不到 B23，实际走 M14 |
 
-**发现、没有改的**：`bty_appointment_item.requested_personnel_no` 只有测试写过，生产代码从没写。所以指定标记（AC6）算法是对的，但线上目前都是 0。业绩（2.28）要用指定标记之前，得先在预约和开单时写上顾客指定的人。
+**发现、没有改的**：`bty_appointment_item.requested_personnel_no` 只有测试写过，生产代码从没写。所以指定标记（AC6）算法是对的，但线上目前都是 0。业绩（2.28）要用指定标记之前，得先在预约和开单时写上顾客指定的人。12-23 已补顾客端，店里那几处还缺一个区分，见 §9。
 
 ## §7 用户确认（2026-12-23，都按建议）
 
@@ -272,3 +272,53 @@ ai-shop `9c8c6abd4`，31 个文件，1926 增、174 删；Pocket `dcc6cb70`，23
 | 2026-12-22 | 建档，待评审 | 任务 2.14、2.15 |
 | 2026-12-23 | Q1–Q5 都按建议定，设计不变 | 用户确认 |
 | 2026-12-23 | 实现；「我的任务」加 `personnelNo`，其余差别见 §6 | 技师不知道自己的编号，换不了人 |
+| 2026-12-23 | 补 §9：顾客指定的技师写进预约项目（任务 2.39） | 指定标记的源头字段没人写 |
+
+## §9 顾客指定的技师从哪里来（任务 2.39）
+
+端点、请求、库表都没变。已实现，在分支上，未合入 v2。
+
+### 各处写什么
+
+| 入口 | 请求里有什么 | `requested_personnel_no` 写什么 |
+|---|---|---|
+| 顾客端预约 `PreviewMyAppointmentReq` | `requestedPersonnelNo`，就是顾客指定的人 | 每一项都写他；没填就留空 |
+| 顾客端改约 `PreviewMyAppointmentChangeReq` | 同上；改约要把项目、时间、技师重新说一遍 | 按这一次说的写：换了人写新的，没填就清空 |
+| 店里预约 `PreviewAppointmentReq` | `requestedAssignments`，只说由谁做 | 留空 |
+| 店里改约、换技师 `PreviewAppointmentChangeReq`；到店开单时换人 `OpenAppointmentWorkOrderReq` | `assignments`，只说由谁做 | 同一项目沿用顾客原来的指定，添的项目留空 |
+| 现场开单 `ReceiveWalkInReq` | `assignments`，只说由谁做 | 留空 |
+| 加项 `AddWorkOrderItemReq` | `personnelNo`，只说由谁做 | 留空；原有各项不动 |
+| 服务中换技师 `service-task/assign` | 换成谁 | 不碰这一列 |
+
+- 同一项目约了几份的，按先后一一对应沿用。
+- 顾客端指定的人记在那一版安排的快照里（`requestedPersonnelNo`），确认时写到各项。快照是内部存储，不对外返回。旧快照没有这一格，读出来为空。
+- 已有的预约不补写：当时没记，事后分不出是指定还是系统排的。
+
+### 缺口：店里分不出「顾客指定」和「店里安排」
+
+现在只找到 Pocket 在调预约接口。下面几处补上之前，店里建的单指定标记仍然都是 0。
+
+| 处 | 现状 | 为什么不能直接当成指定 |
+|---|---|---|
+| B12 代客预约 | 有「不指定」和技师名两种选法，后端收到的只有人 | 从时间线某位技师的空格点进来，会自动选中这位，不是顾客说的 |
+| B12 改约 | 自动选中原来排到的技师 | 原来是「不指定」、系统排的，改个时间就会变成指定 |
+| B04 换技师 | 与改约走同一个接口 | 这是店里换人，不能算顾客指定 |
+| 现场开单 | 必须选一位有空的技师，没有「不指定」 | 店员选谁都得选一位 |
+| B02 加服务 | 有「不指定」和技师名 | 选了人可能是顾客要的，也可能是店员派的 |
+| 顾客端 H5 | 接口有，仓库里没找到调用它的页面；`MyAppointmentDetailVO` 不返回原来指定的人 | 做改约页时要先能读到原来的指定，否则只改时间也会把指定清掉 |
+
+待定：店里选了技师算不算顾客指定。建议加一个明确的开关「顧客指定」，请求里单独带，默认不算；改约、换技师不带就沿用原来的。这要改接口和 Pocket，另立设计。
+
+### 对账
+
+| 要求 | 测试 |
+|---|---|
+| 顾客指定的写上，不指定的留空 | `AppointmentBusinessIT#consumerChoiceOfTechnicianIsKeptOnEveryItem` |
+| 顾客改约按新的算 | `AppointmentBusinessIT#consumerChangeReplacesTheChoiceOfTechnician` |
+| 店里改约换人不改顾客的选择 | `AppointmentBusinessIT#storeChangeKeepsTheCustomersChoice`、`ReceptionBusinessIT#reassignsCheckedInWithFrozenRules` |
+| 店里建的不冒充指定 | `AppointmentBusinessIT#storeBookingDoesNotClaimTheCustomerChose` |
+| 加项留空，原来那项不动 | `WorkOrderItemIT#addedItemIsScheduledPaidServedAndClosed` |
+| 从预约到开工，指定记 1；系统排到同一个人记 0 | `ServiceTaskWorkflowIT#startPauseStepCompleteAndClose`、`#technicianPickedBySystemIsNotDesignated` |
+| 服务中换人，前一位记 1、后一位记 0，原选择不变 | `ServiceTaskHandoverIT#designationBelongsToEachPart` |
+
+2026-12-23 beauty-core 全部测试 491 条，488 条通过。剩下 3 条是 `ServiceTaskStartGateIT` 数向零售查询的次数，多了一次；没改之前的代码上同样失败，与本节无关。
