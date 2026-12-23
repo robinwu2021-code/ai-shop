@@ -3,6 +3,8 @@ package ai.neargo.shop.member.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.member.dto.MemberVOs;
+import ai.neargo.shop.member.dto.MemberVOs.GradeRuleVO;
+import ai.neargo.shop.member.dto.MemberVOs.GradeThreshold;
 import ai.neargo.shop.member.dto.MemberVOs.MemberDetailVO;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.dto.MemberVOs.MemberVO;
@@ -16,6 +18,7 @@ import ai.neargo.shop.member.mapper.MemberMappers.MemberStoreMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberTagMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper;
 import ai.neargo.shop.member.mapper.MemberRows;
+import ai.neargo.shop.member.service.MemberGradeService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.member.service.MemberTagService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -48,6 +51,7 @@ class MemberQueries {
     private final MemberTagService tagService;
     private final MemberSources sources;
     private final MemberTotals totals;
+    private final MemberGradeService grades;
 
     MemberQueries(MemberMapper memberMapper,
                   MemberStoreMapper storeMapper,
@@ -57,7 +61,8 @@ class MemberQueries {
                   MerchantQueryPort merchantPort,
                   MemberTagService tagService,
                   MemberSources sources,
-                  MemberTotals totals) {
+                  MemberTotals totals,
+                  MemberGradeService grades) {
         this.memberMapper = memberMapper;
         this.storeMapper = storeMapper;
         this.memberTagMapper = memberTagMapper;
@@ -67,6 +72,7 @@ class MemberQueries {
         this.tagService = tagService;
         this.sources = sources;
         this.totals = totals;
+        this.grades = grades;
     }
 
     List<MemberService.Suggestion> suggest(String entityNo, String keyword) {
@@ -108,8 +114,9 @@ class MemberQueries {
         long pageNo = Math.max(q.page(), 1);
         long size = q.size() <= 0 ? 20 : Math.min(q.size(), 100);
         Page<MbrMember> page = memberMapper.selectPage(Page.of(pageNo, size), w);
+        List<GradeThreshold> tiers = tiersFor(page.getRecords());
         List<MemberVO> rows = withTagNames(entityNo,
-                page.getRecords().stream().map(m -> vo(m, q.storeNo())).toList());
+                page.getRecords().stream().map(m -> vo(m, q.storeNo(), tiers)).toList());
         return PageData.of(rows, page.getTotal(), pageNo, size);
     }
 
@@ -288,7 +295,8 @@ class MemberQueries {
                 .isNotNull(MbrReachLog::getSentAt)
                 .orderByDesc(MbrReachLog::getSentAt)
                 .last("limit 1"));
-        return Optional.of(new MemberDetailVO(vo(m, null), totals.stores(memberNo), sources.list(memberNo),
+        return Optional.of(new MemberDetailVO(vo(m, null, tiersFor(List.of(m))), totals.stores(memberNo),
+                sources.list(memberNo),
                 tagService.tagsOf(entityNo, memberNo),
                 last == null ? null : new MemberVOs.LastReach(last.getTaskNo(),
                         last.getScene(), nz(last.getSentAt()), last.getOpenedAt(), last.getOrderedAt()),
@@ -299,8 +307,9 @@ class MemberQueries {
      * @param storeNo 非空时，<b>数字与分层都取这家店的</b> ——
      *                按门店经营的商家看的是「他在我这家店买过几次」，
      *                而不是「他在这个主体买过几次」。这两个数在多店主体上差得很远
+     * @param tiers   当前生效的等级规则，见 {@link #tiersFor}
      */
-    private MemberVO vo(MbrMember m, String storeNo) {
+    private MemberVO vo(MbrMember m, String storeNo, List<GradeThreshold> tiers) {
         Optional<PersonPort.PersonView> person = personPort.find(m.getPersonNo());
         String tail = person.map(PersonPort.PersonView::phoneTail).orElse(null);
         String masked = person.map(PersonPort.PersonView::phoneMasked).orElse(null);
@@ -322,9 +331,19 @@ class MemberQueries {
             }
         }
         Integer days = last == null ? null : (int) ((System.currentTimeMillis() - last) / DAY);
+        GradeThreshold grade = tiers.stream().filter(t -> t.code().equals(m.getGradeCode())).findFirst().orElse(null);
         return new MemberVO(m.getMemberNo(), m.getPersonNo(), tail, masked, m.getStatus(), m.getSource(),
                 level, m.getFirstStoreNo(), orders, spent, d90, last, days,
-                nz(m.getReachOptOut()) == 1, m.getRemark(), nz(m.getJoinedAt()), List.of());
+                nz(m.getReachOptOut()) == 1, m.getRemark(), nz(m.getJoinedAt()), List.of(),
+                m.getGradeCode(), grade == null ? null : grade.name(),
+                // 报价只给正式会员打折（MemberQueryPort#gradeDiscount），这里不能说得比它多
+                grade == null || !MbrMember.ACTIVE.equals(m.getStatus()) ? null : grade.payableRateBp());
+    }
+
+    /** 这几位会员要用的等级规则，一页只查一次；都没定级就不查 */
+    private List<GradeThreshold> tiersFor(List<MbrMember> members) {
+        return members.stream().filter(m -> m.getGradeCode() != null).findFirst()
+                .flatMap(m -> grades.active(m.getTenantNo(), m.getEntityNo())).map(GradeRuleVO::tiers).orElse(List.of());
     }
 
     private static int nz(Integer v) {
