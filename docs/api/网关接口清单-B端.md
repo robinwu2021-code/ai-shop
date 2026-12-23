@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1305** 个入口：支付 128、零售 758、餐饮 259、服务业 68、库存 46、平台与通用 46。
+共 **1311** 个入口：支付 134、零售 758、餐饮 259、服务业 68、库存 46、平台与通用 46。
 
-## 支付（128）
+## 支付（134）
 
-网关判权：能提前判 85、只要求登录 24、留给入口判 19。构建：默认构建 128。生产：已入网关 69、未部署 59。
+网关判权：能提前判 91、只要求登录 24、留给入口判 19。构建：默认构建 134。生产：已入网关 69、未部署 65。
 
 ### deposit（2）
 
@@ -15,6 +15,17 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/deposit` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizDepositController |
 | GET | `/biz/deposit/txns` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizDepositController |
+
+### funds（6）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/funds/accounts` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/funds/daily` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/funds/overview` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/funds/payouts` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/funds/rates` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/funds/reconcile` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
 
 ### invoices（20）
 

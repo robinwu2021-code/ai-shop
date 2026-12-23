@@ -9824,6 +9824,12 @@
           "ar": "المدفوعات"
         },
         {
+          "key": "bizPay.flow.truncated",
+          "zh-CN": "只显示最近 {n} 笔，合计按全天计算",
+          "en": "Showing the latest {n} entries. Totals cover the whole day",
+          "ar": "يتم عرض آخر {n} عملية فقط، والإجمالي يشمل اليوم كله"
+        },
+        {
           "key": "bizPay.grant.action_COLLECT",
           "zh-CN": "代收款",
           "en": "Collect",
@@ -34059,6 +34065,66 @@
           "ar": "ستنتهي صلاحية قسيمتك أو بطاقتك قريبًا"
         },
         {
+          "key": "deregister.blocker.open_orders",
+          "zh-CN": "名下门店还有 {0} 个订单或售后没处理完",
+          "en": "Your stores still have {0} unfinished orders or after-sales cases",
+          "ar": "لا يزال لدى متاجرك {0} من الطلبات أو حالات ما بعد البيع غير المكتملة"
+        },
+        {
+          "key": "deregister.blocker.paid_plan_active",
+          "zh-CN": "有 {0} 家门店的付费方案还没到期",
+          "en": "{0} of your stores still have a paid plan running",
+          "ar": "{0} من متاجرك لديها خطة مدفوعة لم تنتهِ بعد"
+        },
+        {
+          "key": "deregister.blocker.pay_account_unverified",
+          "zh-CN": "您开通过收款，但支付系统里查不到对应商家，请联系客服核实",
+          "en": "You have used payments before, but the payment system cannot find your merchant account. Please contact support",
+          "ar": "سبق أن استخدمت خدمة الدفع، لكن نظام الدفع لا يجد حساب التاجر الخاص بك. يرجى التواصل مع الدعم"
+        },
+        {
+          "key": "deregister.blocker.pay_check_unavailable",
+          "zh-CN": "暂时查不到收款和结算情况，请稍后再试",
+          "en": "We cannot check your payments and settlements right now. Please try again later",
+          "ar": "يتعذر التحقق من المدفوعات والتسويات حالياً. حاول مرة أخرى لاحقاً"
+        },
+        {
+          "key": "deregister.blocker.pay_unsettled",
+          "zh-CN": "收款账户还有事项没有了结，请联系客服",
+          "en": "Your payment account still has unsettled items. Please contact support",
+          "ar": "لا يزال حساب الدفع يحتوي على بنود غير مسوّاة. يرجى التواصل مع الدعم"
+        },
+        {
+          "key": "deregister.blocker.payment_in_progress",
+          "zh-CN": "有 {0} 笔收款还没有结果，请稍后再试",
+          "en": "{0} payments are still waiting for a result. Please try again later",
+          "ar": "{0} من المدفوعات لا تزال بانتظار النتيجة. حاول مرة أخرى لاحقاً"
+        },
+        {
+          "key": "deregister.blocker.pending_payout",
+          "zh-CN": "还有收款没有结算给您，请等到账后再注销",
+          "en": "Some of your money has not been paid out yet. Please wait until it arrives",
+          "ar": "لم يتم تحويل بعض مستحقاتك بعد. يرجى الانتظار حتى وصولها"
+        },
+        {
+          "key": "deregister.blocker.platform_fee_due",
+          "zh-CN": "还有平台服务费没有结清，请联系客服",
+          "en": "Platform fees are still unpaid. Please contact support",
+          "ar": "لا تزال هناك رسوم منصة غير مسددة. يرجى التواصل مع الدعم"
+        },
+        {
+          "key": "deregister.blocker.refund_in_progress",
+          "zh-CN": "还有 {0} 笔退款没有完成",
+          "en": "{0} refunds have not finished yet",
+          "ar": "{0} من عمليات الاسترداد لم تكتمل بعد"
+        },
+        {
+          "key": "deregister.blocker.settle_difference",
+          "zh-CN": "有对账差异还在处理，请联系客服",
+          "en": "A reconciliation difference is still being handled. Please contact support",
+          "ar": "هناك فرق في التسوية قيد المعالجة. يرجى التواصل مع الدعم"
+        },
+        {
           "key": "err.address.phone_format",
           "zh-CN": "收货人手机号格式不对：中国大陆应为 11 位手机号，其他国家/地区填当地号码（3–20 位数字）",
           "en": "Recipient phone number looks wrong: 11 digits for the Chinese mainland, 3-20 digits elsewhere",
@@ -35443,6 +35509,12 @@
           "zh-CN": "无权执行该支付操作",
           "en": "Not allowed to perform this payment operation",
           "ar": "غير مسموح بتنفيذ عملية الدفع هذه"
+        },
+        {
+          "key": "err.pay.funds_entity_too_many_stores",
+          "zh-CN": "门店太多，不能一次看全部门店，请改看单家门店",
+          "en": "You have too many stores to view together. Please view one store at a time",
+          "ar": "عدد المتاجر كبير جداً لعرضها معاً. يرجى عرض كل متجر على حدة"
         },
         {
           "key": "err.pay.key_service_unavailable",
@@ -46890,23 +46962,65 @@
       },
       {
         "host": "MerchantDeregisterChecks",
-        "name": "PENDING_PAYOUT",
-        "value": "PENDING_PAYOUT",
-        "zh": "",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "MerchantDeregisterChecks",
         "name": "PAID_PLAN_ACTIVE",
         "value": "PAID_PLAN_ACTIVE",
         "zh": "",
         "module": "shop-gateway"
       },
       {
-        "host": "MerchantDeregisterChecks",
-        "name": "BUYER_OPEN_ORDERS",
-        "value": "BUYER_OPEN_ORDERS",
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PAYMENT_IN_PROGRESS",
+        "value": "PAYMENT_IN_PROGRESS",
         "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "REFUND_IN_PROGRESS",
+        "value": "REFUND_IN_PROGRESS",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PLATFORM_FEE_DUE",
+        "value": "PLATFORM_FEE_DUE",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PENDING_PAYOUT",
+        "value": "PENDING_PAYOUT",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "SETTLE_DIFFERENCE",
+        "value": "SETTLE_DIFFERENCE",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PAY_UNSETTLED",
+        "value": "PAY_UNSETTLED",
+        "zh": "near-pay 说不能销户，但原因是本系统还不认识的",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PAY_CHECK_UNAVAILABLE",
+        "value": "PAY_CHECK_UNAVAILABLE",
+        "zh": "这次没查到结果",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantPayUnsettledChecks",
+        "name": "PAY_ACCOUNT_UNVERIFIED",
+        "value": "PAY_ACCOUNT_UNVERIFIED",
+        "zh": "本系统有开通或收款记录，near-pay 却没有这个商家",
         "module": "shop-gateway"
       },
       {
@@ -49252,6 +49366,7 @@
           "PAY_REFUND_WINDOW_PASSED",
           "PAY_REFUND_COUNT_EXHAUSTED",
           "PAY_REFUND_TOO_SOON",
+          "FUNDS_ENTITY_TOO_MANY_STORES",
           "PAY_OPERATOR_REQUIRED",
           "PAY_APPROVAL_SAME_PERSON",
           "PAY_BINDING_INVALID",
@@ -58837,6 +58952,30 @@
       "name": "PAY_DISPUTE_MANAGE",
       "type": "String",
       "value": "\"pay:dispute:manage\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_FUNDS_VIEW",
+      "type": "String",
+      "value": "\"pay:funds:view\"",
+      "zh": "near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785，不默认授予任何角色。",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_SETTLE_RULE_VIEW",
+      "type": "String",
+      "value": "\"pay:settle-rule:view\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_SETTLEMENT_MANAGE",
+      "type": "String",
+      "value": "\"pay:settlement:manage\"",
       "zh": "",
       "module": "shop-base-auth"
     },
