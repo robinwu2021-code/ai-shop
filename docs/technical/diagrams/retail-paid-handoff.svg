@@ -31,7 +31,7 @@
   <rect class="core" x="20" y="162" width="1040" height="86" rx="10"/>
   <text class="h" x="540" y="190">订单域：付清，并登记还没做的服务</text>
   <text class="s" x="540" y="212">服务一份一条，写 ord_fulfillment_unit；柜台实物当场拿走，直接记已交付；卡不登记</text>
-  <text class="s" x="540" y="233">有没做的服务：订单停在「履约中」；只有卡，或柜台没有服务：订单直接「已完成」</text>
+  <text class="s" x="540" y="233">有没做的服务：订单是「待使用」；只有卡，或柜台没有服务：订单直接「已完成」</text>
 
   <text class="c" x="20" y="288">三、零售自己做完</text>
   <text class="c" x="615" y="288">四、交给营销，零售到此结束</text>
@@ -52,7 +52,7 @@
   <path class="r" d="M152 444V500"/><path class="r" d="M414 444V500"/>
   <rect class="core" x="20" y="502" width="530" height="62" rx="10"/>
   <text class="h" x="285" y="528">单元改为已交付</text>
-  <text class="s" x="285" y="549">全部做完后，订单转「已完成」</text>
+  <text class="s" x="285" y="549">开始后「服务中」，全部做完「已完成」</text>
 
   <rect class="band" x="20" y="590" width="530" height="90" rx="8"/><text class="h" x="285" y="617">退款</text><text class="s" x="285" y="640">没做的服务作废；做过的、卡用过的，不能按件退</text><text class="s" x="285" y="661">退成后发退款事件，卡由营销收回</text>
   <rect class="band" x="615" y="590" width="445" height="90" rx="8"/><text class="h" x="837" y="617">虚拟商品</text><text class="s" x="837" y="640">现在没有发放方，建单时就拒绝</text><text class="s" x="837" y="661">不属于营销，也不预留接口</text>
