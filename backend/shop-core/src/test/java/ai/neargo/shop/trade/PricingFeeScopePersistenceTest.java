@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.CashStepsFixture;
@@ -317,5 +318,22 @@ public class PricingFeeScopePersistenceTest {
                 });
         assertThat(db.queryForObject("SELECT fee_minor FROM ord_pricing_fee_scope", Long.class))
                 .isEqualTo(1000);
+    }
+
+    /** 正式交易库没有费用累计那几张表：这张单没收过费用，退菜确认就不该去读它们 */
+    @Test
+    void returnOnAnOrderWithoutFeesNeverTouchesTheFeeTables() {
+        db.update("INSERT INTO ord_industry_order_source(entity_no,store_no,order_no,sub_order_no,quote_no,status,"
+                + "source_system,source_type,source_no,source_version,allocations_json)"
+                + " VALUES('E','S','O1','S1','Q1','BOUND','FOOD','CART','C1',0,'{}')");
+        db.update("INSERT INTO ord_price_quote VALUES('MAIN','E','S','Q1','{\"lines\":[]}')");
+        db.update("INSERT INTO ord_industry_amendment VALUES('MAIN','E','S','O1','S1','AM1','HASH','CONFIRMED')");
+        for (String table : List.of("ord_pricing_fee_reconciliation", "ord_pricing_fee_advice",
+                "ord_pricing_fee_application", "ord_pricing_fee_scope")) {
+            db.execute("DROP TABLE " + table);
+        }
+        var ref = new Reference(scope, new PricingSourceRef("FOOD", "CART", "C1", 0, null, null), "O1", "S1");
+        assertThatCode(() -> tx.executeWithoutResult(t -> service.reconcileOnAmendment(ref, "AM1", "HASH")))
+                .doesNotThrowAnyException();
     }
 }
