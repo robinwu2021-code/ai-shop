@@ -76,8 +76,8 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
     String failAt;
     long quotePrice = 1000;
     Long goodsRevision = 7L;
-    final OffsetDateTime start = OffsetDateTime.now(ZoneOffset.UTC).plusDays(1)
-            .truncatedTo(ChronoUnit.DAYS).plusHours(10);
+    final OffsetDateTime start = OffsetDateTime.now(ZoneId.of("Asia/Taipei")).plusDays(1)
+            .truncatedTo(ChronoUnit.DAYS).plusHours(18).withOffsetSameInstant(ZoneOffset.UTC);
 
     @BeforeEach
     void database() throws Exception {
