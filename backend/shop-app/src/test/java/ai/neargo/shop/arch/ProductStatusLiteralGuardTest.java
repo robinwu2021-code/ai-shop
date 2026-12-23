@@ -57,8 +57,6 @@ class ProductStatusLiteralGuardTest {
 
     /** 同一个词在这些文件里是别的意思，不是商品域的状态列。只准变短：那一处收走了就删行。 */
     private static final Map<String, Set<String>> OTHER_MEANING = Map.of(
-            // 专题 prd_topic.status：专题不在这次收拢的范围
-            "TopicServiceImpl.java", Set.of("ACTIVE", "ARCHIVED"),
             // 库存处置的结果词，不是状态列
             "StockDispositionServiceImpl.java", Set.of("REJECTED"));
 
