@@ -23,6 +23,9 @@ public final class OrderExceptionContracts {
     /** 在订单中心直接退了款，不是退菜发起的：做不做由店员定。 */
     public static final String REFUNDED_ELSEWHERE = "REFUNDED_ELSEWHERE";
 
+    /** 预约的客人到店了，预点的菜没能自动送到厨房。 */
+    public static final String PREORDER_NOT_SENT = "PREORDER_NOT_SENT";
+
     /** 有一笔退款还分不清是不是退菜发起的，系统自己再认；店员看不到。 */
     public static final String CHECKING = "CHECKING";
     public static final String OPEN = "OPEN";
@@ -56,7 +59,7 @@ public final class OrderExceptionContracts {
     /**
      * @param occurredAt 没进厨房的是受理时间，缺货的是记下来的时间
      * @param batchNo 后付整张结账单在别处被退款时为空，看 {@code checkNo}
-     * @param refusal 退不了钱的错误码名；没进厨房的为空
+     * @param refusal 退不了钱、预点菜送不出去的错误码名；没进厨房的为空
      * @param actions 现在能做的处理；处理过的为空
      * @param resolution 怎么处理的；待处理的为空
      */

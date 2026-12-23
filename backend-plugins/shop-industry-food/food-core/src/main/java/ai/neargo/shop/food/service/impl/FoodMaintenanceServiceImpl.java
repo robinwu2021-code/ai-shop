@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.service.support.BatchStock;
+import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
 import ai.neargo.shop.food.service.KitchenReturnService;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.FoodMaintenanceService;
@@ -59,6 +60,11 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
         stock = source;
         return this;
     }
+    private Supplier<ReservationPreorderDispatch> preorders = () -> null;
+    public FoodMaintenanceServiceImpl withPreorders(Supplier<ReservationPreorderDispatch> source) {
+        preorders = source;
+        return this;
+    }
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
     /** 先付换桌几步之间正常不到一秒；做完之前两张桌都动不了，早点接着做。 */
@@ -79,7 +85,9 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                         ? local.recoverBindings(limit) + local.recoverReservations(OPENING_GRACE, limit)
                                 + local.recoverCancelledConsumptions(OPENING_GRACE, limit) : 0;
                 var report = require(dispatch, task).runDue(limit);
-                yield new Report(bound + report.completed(), report.pending());
+                // 预约的客人到店开台后，把预点的菜送厨房；预点菜没打开时没有这一步
+                var sent = preorders.get() == null ? new Report(0, 0) : preorders.get().runDue(limit);
+                yield new Report(bound + report.completed() + sent.processed(), report.pending() + sent.pending());
             }
             case QUEUE_NOTICE -> new Report(require(notices, task).runDue(limit), 0);
             case PRODUCTION_RECOVERY -> {

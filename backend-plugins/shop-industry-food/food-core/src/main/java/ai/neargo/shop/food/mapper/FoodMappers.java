@@ -23,6 +23,7 @@ import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.entity.FnbChargeIntent;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderException;
+import ai.neargo.shop.food.entity.FnbReservationPreorder;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
@@ -448,6 +449,23 @@ public final class FoodMappers {
     }
 
     public interface ReservationMapper extends IndustryTableMapper<FnbReservation> { }
+
+    public interface ReservationPreorderMapper extends IndustryTableMapper<FnbReservationPreorder> {
+        String SEATED = "SELECT p.* FROM fnb_reservation_preorder p "
+                + "JOIN fnb_reservation r ON r.entity_no=p.entity_no AND r.reservation_no=p.reservation_no "
+                + "JOIN fnb_check c ON c.entity_no=p.entity_no AND c.check_no=r.check_no "
+                + "WHERE p.status IN ('DRAFT','PREPARING','READY','CONVERTING') AND p.deleted=0 "
+                + "AND r.status='ARRIVED' AND r.deleted=0 AND c.status='OPEN' AND c.pay_mode='POSTPAY' AND c.deleted=0 ";
+
+        /** 客人已到店开台、菜还没送厨房、到了该试的时候。没到、取消、未到、先付的桌都不在里面。 */
+        @Select(SEATED + "AND (p.send_next_at IS NULL OR p.send_next_at<=#{now}) ORDER BY p.id LIMIT #{limit}")
+        List<FnbReservationPreorder> due(@Param("now") LocalDateTime now, @Param("limit") int limit);
+
+        /** 店员点「重试」：同样的条件，不看时间。 */
+        @Select(SEATED + "AND p.entity_no=#{entity} AND p.store_no=#{store} AND p.preorder_no=#{number}")
+        FnbReservationPreorder seated(@Param("entity") String entity, @Param("store") String store,
+                @Param("number") String number);
+    }
 
     /** 操作防重与留痕：和业务写在同一个行业事务。 */
     public interface OperationReceiptMapper extends IndustryTableMapper<FnbOperationReceipt> {

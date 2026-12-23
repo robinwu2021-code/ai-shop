@@ -11,7 +11,7 @@ import java.util.Set;
 import org.springframework.core.env.Environment;
 
 /**
- * 还没有建表稿的餐饮功能，默认都不打开（TDD-餐饮点餐表换行业库 §6）：表留在主库，打开开关前要先建表。
+ * 还没有建表稿的餐饮功能，默认都不打开（TDD-餐饮点餐表换行业库 §6）：表留在主库（日结、预点菜在行业库），打开开关前要先建表。
  * 没打开时不查那些表，接口照常存在、调用回「本形态不可用」，不影响启动与下单。
  */
 public record FoodFeatures(

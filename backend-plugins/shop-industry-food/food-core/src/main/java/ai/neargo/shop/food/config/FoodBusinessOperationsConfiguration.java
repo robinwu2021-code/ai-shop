@@ -28,6 +28,11 @@ import ai.neargo.shop.food.service.impl.CheckBusinessGuardServiceImpl;
 import ai.neargo.shop.food.service.impl.CheckCollaborationServiceImpl;
 import ai.neargo.shop.food.service.impl.FoodFeeSourceServiceImpl;
 import ai.neargo.shop.food.service.impl.QueueNotificationServiceImpl;
+import ai.neargo.shop.food.mapper.FoodMappers.ReservationMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReservationPreorderMapper;
+import ai.neargo.shop.food.service.DiningPricingService;
+import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
 import ai.neargo.shop.food.service.support.ReservationPreorderLifecycle;
 import ai.neargo.shop.food.service.impl.ReservationPreorderServiceImpl;
 import ai.neargo.shop.food.service.impl.ScheduledDiningDispatchServiceImpl;
@@ -40,6 +45,7 @@ import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
@@ -107,6 +113,22 @@ public class FoodBusinessOperationsConfiguration {
         }
         return new ReservationPreorderServiceImpl(
                 mapper, industry, manager, ReleasingIdempotency.wrap(idem), carts, orders, json, Clock.systemUTC());
+    }
+
+    /** 客人到店开台后自动送厨；预点菜没打开时没有这个 bean，任务跳过这一步。 */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(name = "shop.food.reservation-preorders.enabled", havingValue = "true")
+    ReservationPreorderDispatch reservationPreorderDispatch(
+            ReservationPreorderMapper rows,
+            ReservationMapper reservations,
+            FoodBusinessOperationsMapper batches,
+            ReservationPreorderService preorders,
+            DiningPricingService pricing,
+            OrderExceptionRecords exceptions,
+            ObjectMapper json) {
+        return new ReservationPreorderDispatch(
+                rows, reservations, batches, preorders, pricing, exceptions, json, Clock.systemUTC());
     }
 
     @Bean

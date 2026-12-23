@@ -160,8 +160,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "43".equals(current.getVersion().getVersion()),
-                "food migration version must be 43");
+                current != null && "48".equals(current.getVersion().getVersion()),
+                "food migration version must be 48");
         return current.getVersion().getVersion();
     }
 
@@ -914,6 +914,9 @@ public final class FoodSchemaValidator {
                                     "prepare_actor",
                                     "reservation_no",
                                     "selection_snapshot",
+                                    "send_attempts",
+                                    "send_error",
+                                    "send_next_at",
                                     "status",
                                     "store_no",
                                     "tenant_no",

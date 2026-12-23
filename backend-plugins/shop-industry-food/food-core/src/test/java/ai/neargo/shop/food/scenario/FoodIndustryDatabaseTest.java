@@ -94,7 +94,8 @@ class FoodIndustryDatabaseTest {
                             new ClassPathResource("db/n_industry/V4__order_exception.sql"),
                             new ClassPathResource("db/n_industry/V5__order_batch_stock.sql"),
                             new ClassPathResource("db/n_industry/V6__day_close.sql"),
-                        new ClassPathResource("db/n_industry/V7__recipe.sql"))
+                        new ClassPathResource("db/n_industry/V7__recipe.sql"),
+                        new ClassPathResource("db/n_industry/V15__reservation_preorder.sql"))
                     .execute(industrySource);
 
             new ApplicationContextRunner()

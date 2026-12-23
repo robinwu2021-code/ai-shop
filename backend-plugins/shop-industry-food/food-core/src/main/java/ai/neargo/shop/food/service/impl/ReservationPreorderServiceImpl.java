@@ -42,7 +42,7 @@ import java.util.Set;
 public class ReservationPreorderServiceImpl implements ReservationPreorderService {
     private final BusinessCommandJournal journal;
     private final FoodBusinessOperationsMapper mapper;
-    /** 订位在行业库（ADR-068 修订二）；预点菜在交易库。 */
+    /** 订位与预点菜都在行业库。 */
     private final FoodIndustryOperationsMapper industry;
     private final TransactionTemplate tx;
     private final RequestIdempotencyPort idem;
@@ -217,6 +217,9 @@ public class ReservationPreorderServiceImpl implements ReservationPreorderServic
         valid(e, s, a, reservation, key);
         if (req == null || req.order() == null) bad();
         String hash = FoodCommandFingerprint.hash(json.writeValueAsString(req.order()));
+        // 购物车自己开事务，不能在下面的事务里读；读完又被改了的，下单时按版本拒绝
+        var cart = "READY".equals(get(e, s, reservation, no).status())
+                ? carts.getCart(e, s, req.order().cartNo()).cart() : null;
         var frozen =
                 tx.execute(
                         t -> {
@@ -232,7 +235,7 @@ public class ReservationPreorderServiceImpl implements ReservationPreorderServic
                                     || number(row, "version") != req.version()
                                     || !req.order().cartNo().equals(row.text("cart_no")))
                                 conflict();
-                            var cart = carts.getCart(e, s, req.order().cartNo()).cart();
+                            if (cart == null) conflict();
                             if (!ap.text("check_no").equals(cart.checkNo())
                                     || cart.version() != req.order().version()) conflict();
                             if (!json.readTree(json.writeValueAsString(cart.lines()))
