@@ -138,6 +138,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         boolean refuse;
         boolean stockDown;
         boolean down;
+        int asked;
 
         @Override public List<Item> items(String entity, String store, String order) {
             outsideTransaction();
@@ -167,6 +168,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
 
         @Override public synchronized View get(String entity, String store, String order, String refundNo) {
             outsideTransaction();
+            asked++;
             if (down) throw new IllegalStateException("retail down");
             return byKey.values().stream().filter(v -> refundNo.equals(v.refundNo())).findFirst().orElseThrow();
         }
@@ -240,8 +242,21 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             wait3h();
         }
 
+        /** 跑一轮核对，看有没有问零售 */
+        boolean asksRetail() {
+            int before = ledger.asked;
+            exceptions.recheckRefunds(10);
+            return ledger.asked > before;
+        }
+
         void wait3h() {
-            db.update("UPDATE fnb_order_exception SET created_at=TIMESTAMPADD(HOUR,-3,created_at)");
+            passed(180);
+        }
+
+        /** 时钟是固定的，把记录往前挪 */
+        void passed(int minutes) {
+            db.update("UPDATE fnb_order_exception SET created_at=TIMESTAMPADD(MINUTE,?,created_at),"
+                    + "updated_at=TIMESTAMPADD(MINUTE,?,updated_at)", -minutes, -minutes);
         }
 
         int count(String table) {
@@ -981,6 +996,12 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.exceptions().recheckRefunds(10)).isEqualTo(1);
             c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY");
             assertThat(c.open()).isEmpty();
+            // 删掉的那行还占着来源编号：重投时就算又分不清，也不再存一行
+            c.ledger().down = true;
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY");
+            c.ledger().down = false;
+            assertThat(c.count("fnb_order_exception WHERE source_no='PR-1' AND deleted=1")).isEqualTo(1);
+            assertThat(c.count("fnb_order_exception")).isEqualTo(1);
             // 同一张单后来又在订单中心退了 300：只记那 300，再重投也不多记
             for (int i = 0; i < 2; i++) c.exceptions().recordRefund("E", "S", "SO1", "PR-2", 300, 1500, "CNY");
             assertThat(c.open()).singleElement().satisfies(row -> assertThat(row.refundMinor()).isEqualTo(300));
@@ -1046,6 +1067,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             c.stuckAtTheTerminal();
             assertThat(c.exceptions().recheckRefunds(10)).as("过了重投的时限还在处理，照样等").isZero();
             assertThat(c.open()).isEmpty();
+            c.passed(30);
             c.ledger().settle(IndustryOrderRefundPort.FAILED);
             assertThat(c.exceptions().recheckRefunds(10)).isEqualTo(1);
             for (int i = 0; i < 2; i++) {
@@ -1057,6 +1079,44 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                 });
             }
             assertThat(c.events()).filteredOn("OPENED"::equals).hasSize(1);
+        });
+    }
+
+    /** 每次核对都会问到支付渠道：越久隔得越开。满 24 小时还没结论的只给平台看，店员看不到也不提醒。 */
+    @Test
+    void longCheckingAsksLessOftenAndShowsUpForThePlatform() {
+        prepaid(c -> {
+            c.stuckAtTheTerminal();
+            c.passed(-180);
+            assertThat(c.asksRetail()).as("前两小时每轮都问").isTrue();
+            assertThat(c.asksRetail()).isTrue();
+            c.passed(121);
+            assertThat(c.asksRetail()).isTrue();
+            c.passed(29);
+            assertThat(c.asksRetail()).as("两小时后隔 30 分钟").isFalse();
+            c.passed(1);
+            assertThat(c.asksRetail()).isTrue();
+            assertThat(c.exceptions().undecidedRefunds("E", "S")).isEmpty();
+            c.passed(24 * 60);
+            assertThat(c.asksRetail()).isTrue();
+            c.passed(239);
+            assertThat(c.asksRetail()).as("满一天后隔 4 小时").isFalse();
+            c.passed(1);
+            assertThat(c.asksRetail()).isTrue();
+
+            assertThat(c.exceptions().undecidedRefunds("E", "S")).singleElement().satisfies(row -> {
+                assertThat(row.storeOrderNo()).isEqualTo("SO1");
+                assertThat(row.refundMinor()).isEqualTo(1200);
+                assertThat(row.currency()).isEqualTo("CNY");
+            });
+            assertThat(c.exceptions().undecidedRefunds("E", "OTHER")).isEmpty();
+            assertThat(c.open()).isEmpty();
+            assertThat(c.events()).doesNotContain("OPENED");
+            c.ledger().settle(IndustryOrderRefundPort.FAILED);
+            c.passed(240);
+            assertThat(c.exceptions().recheckRefunds(10)).isEqualTo(1);
+            assertThat(c.exceptions().undecidedRefunds("E", "S")).isEmpty();
+            assertThat(c.open()).hasSize(1);
         });
     }
 

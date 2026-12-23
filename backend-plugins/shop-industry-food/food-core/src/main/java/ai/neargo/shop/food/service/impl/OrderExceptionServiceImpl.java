@@ -167,6 +167,15 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         return concluded;
     }
 
+    @Override
+    public List<CheckingRefund> undecidedRefunds(String entity, String store) {
+        return records.undecided(entity, store).stream().map(row -> {
+            var refund = records.detail(row);
+            return new CheckingRefund(row.getExceptionNo(), refund.storeOrderNo(), refund.refundMinor(),
+                    refund.currency(), at(row.getCreatedAt()));
+        }).toList();
+    }
+
     private boolean recheck(FnbOrderException row) {
         String entity = row.getEntityNo(), store = row.getStoreNo();
         var refund = records.detail(row);

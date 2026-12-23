@@ -102,6 +102,10 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
         exceptions.list(entity, store, new ListReq(null, null, 1, 100)).records()
                 .forEach(row -> result.add(new StuckVO(ORDER_EXCEPTION, row.exceptionNo(), row.kind(),
                         row.occurredAt(), supportActions(row))));
+        // 钱是谁退的还没分清，不能由人结束
+        exceptions.undecidedRefunds(entity, store).forEach(row -> result.add(new StuckVO(ORDER_EXCEPTION,
+                row.exceptionNo(), OrderExceptionContracts.CHECKING, row.createdAt(), List.of(), row.storeOrderNo(),
+                row.refundMinor(), row.currency())));
         return result;
     }
 

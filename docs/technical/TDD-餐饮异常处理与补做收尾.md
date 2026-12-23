@@ -94,8 +94,16 @@
 
 没退成的不算退菜的；要去终端刷卡退、还没去的也不算，不会是它。
 
-**`CHECKING` 怎么收口。** 店员看不到，也不提醒。恢复任务每 2 分钟再认一次，不限时间，一次最多 50 条，最久没看的在前。
-每次都直接问零售，所以退菜退款一有最终结果，下一轮就有结论，不必等餐饮自己刷新。
+**`CHECKING` 怎么收口。** 店员看不到，也不提醒。恢复任务每轮（2 分钟）再认，不限时间，一次最多 50 条，最久没看的在前。
+每次都直接问零售，不必等餐饮自己刷新。问零售会问到支付渠道，所以越久隔得越开，按 `created_at`、`updated_at` 判断：
+
+| 存了多久 | 多久认一次 |
+|---|---|
+| 不到 2 小时 | 每轮 |
+| 2 到 24 小时 | 至少隔 30 分钟 |
+| 满 24 小时 | 至少隔 4 小时 |
+
+退菜退款有了最终结果，最多再等一个间隔就有结论。满 24 小时还没结论的列进平台端 `/ops/x/food/support/list`，仍不给店员看、不提醒。
 有结论后变成 `OPEN` 并提醒；不是直接退款的逻辑删除。不能只靠发件箱重投：它约 72 分钟后停。
 
 **只记一条。** 同一退款单号一行，靠唯一键。不写单号的那条记下「累计退到多少为止都有着落」，之后补投的旧事件不再记。
@@ -166,6 +174,7 @@
 | `/ops/x/food/support/close` | `order:order:modify` | 再加 `reason`（必填） |
 
 `kind`：`ORDER_BATCH`、`CHECKOUT`、`RETURN`、`ORDER_EXCEPTION`。返回 `kind`、`sourceNo`、`status`、`createdAt`、`actions[]`。
+核对满 24 小时的直接退款也在里面：`kind=ORDER_EXCEPTION`、`status=CHECKING`、`actions` 为空，另带 `storeOrderNo`、`refundMinor`、`currency`（其他行这三项为空）。只能看：钱是谁退的还没分清，不能由人结束。
 `pending` 列建了超过 10 分钟还没定的，每种最多 100 条；`CHECKOUT` 里会有正常等顾客付款的，看 `status` 分辨。
 
 - 重试：调各模块原来的恢复，用原请求键，不会另建单、另收款。`ORDER_EXCEPTION` 重试等于补送厨房或再退一次，在别处退款的没有重试。
@@ -227,7 +236,7 @@ public interface IndustryRefundGuardPort {
 | AC7 | `DiningOrderServiceTest.unavailableOrHalfDoneRetailNeverFailsTheOrder`、`lostReplyIsFailedOnlyAfterRetailProvesItAbsent`、`DiningTransactionRecoveryServiceTest.orderRetailNeverHadIsFinishedNotRetried` |
 | AC8 | `DiningIdentityServiceTest.retriedRegistrationReturnsAUsableCredential` |
 | AC9 | `OpsFoodSupportScopeTest.stuckOrdersStayInsideTheOperatorScopeAndLeaveAnAuditTrail`、`DiningTransactionRecoveryServiceTest.platformRetriesStuckOrdersButNeverEndsUndecidedMoney` |
-| AC10 | `PaidReturnRefundTest.refundMadeInTheOrderCentreWaitsForAPersonAndNeverStopsTheKitchen`、`refundStartedByAReturnIsNotAnException`、`directRefundIsNotHiddenByAReturnStillBeingRefunded`、`sameAmountWaitsForTheTerminalAndIsRecordedWhenItFails`、`sameAmountIsRecordedWithoutANumberWhenTheTerminalSucceeds`、`directRefundKeepsItsOwnNumberWhateverArrivesFirst`、`moneyWithoutItsEventIsStillRecordedOnce`、`onlyTheRefundedPartOfAFailedReturnIsItsOwn`、`DirectRefundEventConsumerTest` |
+| AC10 | `PaidReturnRefundTest.refundMadeInTheOrderCentreWaitsForAPersonAndNeverStopsTheKitchen`、`refundStartedByAReturnIsNotAnException`、`directRefundIsNotHiddenByAReturnStillBeingRefunded`、`sameAmountWaitsForTheTerminalAndIsRecordedWhenItFails`、`sameAmountIsRecordedWithoutANumberWhenTheTerminalSucceeds`、`directRefundKeepsItsOwnNumberWhateverArrivesFirst`、`moneyWithoutItsEventIsStillRecordedOnce`、`longCheckingAsksLessOftenAndShowsUpForThePlatform`、`onlyTheRefundedPartOfAFailedReturnIsItsOwn`、`DirectRefundEventConsumerTest` |
 
 ## 6 实现记录
 
@@ -251,7 +260,7 @@ public interface IndustryRefundGuardPort {
 
 | 范围 | 结果 |
 |---|---|
-| H2：`PaidReturnRefundTest` 34、`DirectRefundEventConsumerTest` 2、恢复任务、退菜、装配、写边界、平台范围、独立服务发件箱 | 全部通过，恢复任务跳过 1 个 |
+| H2：`PaidReturnRefundTest`、`DirectRefundEventConsumerTest` 2、恢复任务、退菜、装配、写边界、平台范围、独立服务发件箱 | 全部通过，恢复任务跳过 1 个 |
 | MySQL 9.7 本机：`PaidReturnRefundTest` 里和直接退款有关的 | 8 个通过 |
 | MySQL 9.7 本机：V42 迁移与启动校验（`explicitPublishMigratesOnlyFood`） | 通过 |
 | 整个应用：`FoodPrepayFlowNativeIT.refundMadeInTheOrderCenterIsShownToTheStaff` | 通过 |
@@ -263,6 +272,6 @@ public interface IndustryRefundGuardPort {
 - `FoodDeploymentContractTest`：启动要求显式绑定 `member-marketing` 数据源。
 - `FoodPrimaryDatabaseTest.nativeKitchenUsesOriginalFrozenRoutes…`：换库后批次在行业库，夹具没有建 `fnb_order_batch`。
 
-表结构第一版已由「餐饮流程节点清单」会话审查通过，补了一处约束；之后加的 `CHECKING` 与索引还没审。
+表结构第一版已由「餐饮流程节点清单」会话审查通过，补了一处约束；之后加的 `CHECKING` 与索引也已审过。
 
 没有验证：真实终端刷卡退款；三个库分开时的流程；`CHECKING` 在整个应用里由定时任务收口（只在场景测试里直接调用过）。

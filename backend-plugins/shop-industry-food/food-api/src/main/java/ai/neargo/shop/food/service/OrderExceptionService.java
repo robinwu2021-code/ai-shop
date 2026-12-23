@@ -4,6 +4,8 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.HandleReq;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.ListReq;
+import java.time.Instant;
+import java.util.List;
 
 /** 要店员处理的点单异常：没进厨房的批次、缺货停做却没退成钱的菜。 */
 public interface OrderExceptionService {
@@ -26,6 +28,15 @@ public interface OrderExceptionService {
     void recordRefund(String entity, String store, String storeOrderNo, String refundNo, long refundMinor,
             long refundedTotal, String currency);
 
-    /** 恢复任务每轮调用：把还分不清的直接退款再认一次，返回有了结论的条数。不限时间，直到分清。 */
+    /**
+     * 恢复任务每轮调用：把还分不清的直接退款再认一次，返回有了结论的条数。不限时间，直到分清。
+     * 每次都会问到支付渠道，所以越久隔得越开：前 2 小时每轮，之后隔 30 分钟，满 24 小时后隔 4 小时。
+     */
     int recheckRefunds(int limit);
+
+    /** 满 24 小时还没分清的直接退款，只给平台看。 */
+    List<CheckingRefund> undecidedRefunds(String entity, String store);
+
+    record CheckingRefund(String exceptionNo, String storeOrderNo, long refundMinor, String currency,
+            Instant createdAt) {}
 }

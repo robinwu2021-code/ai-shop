@@ -16,6 +16,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Set;
@@ -36,6 +37,9 @@ public class OrderExceptionRecords {
     /** 这两种处理之后不再送厨房：菜退掉了，或者已经用别的方式送进厨房。 */
     private static final Set<String> NOT_COOKING =
             Set.of(OrderExceptionContracts.RETURN, OrderExceptionContracts.COOKED);
+
+    /** 核对这么久还没结论，就让平台看到。 */
+    private static final Duration UNDECIDED = Duration.ofHours(24);
 
     private final OrderExceptionMapper exceptions;
     private final OutboxPublisher publisher;
@@ -137,11 +141,26 @@ public class OrderExceptionRecords {
                 .eq(FnbOrderException::getStatus, OrderExceptionContracts.CHECKING);
     }
 
-    /** 核对中的直接退款，最久没看的在前。 */
+    /** 到时候该再认的直接退款，最久没看的在前。越久隔得越开：问零售会问到支付渠道。 */
     public List<FnbOrderException> checking(int limit) {
+        var now = now();
         return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
                 .eq(FnbOrderException::getStatus, OrderExceptionContracts.CHECKING)
+                .and(due -> due.gt(FnbOrderException::getCreatedAt, now.minusHours(2))
+                        .or(day -> day.gt(FnbOrderException::getCreatedAt, now.minus(UNDECIDED))
+                                .le(FnbOrderException::getUpdatedAt, now.minusMinutes(30)))
+                        .or().le(FnbOrderException::getUpdatedAt, now.minusHours(4)))
                 .orderByAsc(FnbOrderException::getUpdatedAt).last("LIMIT " + limit)));
+    }
+
+    /** 这家店满 24 小时还没分清的直接退款。 */
+    public List<FnbOrderException> undecided(String entity, String store) {
+        return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
+                .eq(FnbOrderException::getEntityNo, entity)
+                .eq(FnbOrderException::getStoreNo, store)
+                .eq(FnbOrderException::getStatus, OrderExceptionContracts.CHECKING)
+                .le(FnbOrderException::getCreatedAt, now().minus(UNDECIDED))
+                .orderByAsc(FnbOrderException::getId).last("LIMIT 100")));
     }
 
     private boolean insert(FnbOrderException row, String kind, String source, Detail detail, boolean checking,
