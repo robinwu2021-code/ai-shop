@@ -2572,6 +2572,7 @@ class StoreOrderMysqlTest {
                 group, paid ? "PAID" : "WAIT_PAY", paid ? "MANUAL_DECLARATION" : null);
         jdbc.update("UPDATE ord_store_order SET pay_group_no=?,user_no='U-OLD',customer_kind='USER',"
                 + "admission_kind='MANUAL_OFFLINE',caller='BEAUTY',pay_stage='NONE' WHERE store_order_no=?", group, no);
+        if (!paid) stock.locked.add(group); // 旧单建单时按合并支付单号锁过库存，还没结
         if (paid) {
             jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", no);
             var needs = List.of(new StockDispositionPort.Need("SKU-OLD", "S1", no, 2));
@@ -5024,6 +5025,11 @@ class StoreOrderMysqlTest {
             return tools.jackson.databind.json.JsonMapper.builder().build();
         }
 
+        /** 停售与限量有自己的连库测试（SaleRestrictionMysqlTest），这里一律当没设 */
+        @Bean
+        ai.neargo.shop.spi.product.SaleRestrictionPort saleRestrictions() {
+            return mock(ai.neargo.shop.spi.product.SaleRestrictionPort.class);
+        }
         @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
 
