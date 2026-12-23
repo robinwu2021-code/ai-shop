@@ -297,7 +297,12 @@ public class MpTradeController {
                                   * 逐商家收货地址覆盖（TDD-多地址下单）：每家店送到哪个地址。
                                   * 不传 = 全部用 addressId（存量端上没有这个字段）
                                   */
-                                 List<AddressChoice> addressChoices) {
+                                 List<AddressChoice> addressChoices,
+                                 /*
+                                  * 预览返回的 priceDigest 原样带回（TDD-试算与报价统一 §6.7）：价变了回 PRICE_CHANGED，端上重新预览。
+                                  * 不传 = 不核对（存量端上没有这个字段）。预览忽略它
+                                  */
+                                 String priceDigest) {
 
         public record Item(String goodsNo, String skuNo, int qty) {
         }
@@ -346,7 +351,8 @@ public class MpTradeController {
                     addressChoices == null ? null : addressChoices.stream()
                             .filter(c -> c.key() != null && c.addressId() != null && !c.addressId().isBlank())
                             .collect(java.util.stream.Collectors.toMap(AddressChoice::key,
-                                    AddressChoice::addressId, (a, b) -> b)));
+                                    AddressChoice::addressId, (a, b) -> b)),
+                    priceDigest);
         }
     }
 }

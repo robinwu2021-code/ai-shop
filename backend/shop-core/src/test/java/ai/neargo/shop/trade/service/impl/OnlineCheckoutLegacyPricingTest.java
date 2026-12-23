@@ -17,7 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * 开关是 {@code LEGACY} 时一分都不许变。格式见 {@link OnlineCheckout#written}。
  */
 class OnlineCheckoutLegacyPricingTest {
-    private static final Map<OnlineSale, List<String>> PINNED = new EnumMap<>(OnlineSale.class);
+    static final Map<OnlineSale, List<String>> PINNED = new EnumMap<>(OnlineSale.class);
 
     /** @param offers 预览给的活动选项与最省组合 */
     private static void pin(OnlineSale sale, String offers, String cny, String twd) {

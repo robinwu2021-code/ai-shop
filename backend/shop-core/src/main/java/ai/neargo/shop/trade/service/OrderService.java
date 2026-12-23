@@ -295,7 +295,27 @@ public interface OrderService {
                                * 没出现的商家用全局 {@code addressId}；
                                * null / 空 = 全部用全局地址，与加这个字段之前逐字相同
                                */
-                              java.util.Map<String, String> addressChoices) {
+                              java.util.Map<String, String> addressChoices,
+                              /**
+                               * 预览给的金额摘要（TDD-试算与报价统一 §6.7）。带了就核对，价变了回 {@code PRICE_CHANGED}；
+                               * 不带不核。空值不写进序列化：不带它的请求，指纹与加字段之前相同，换包前后重试认得出是同一单
+                               */
+                              @com.fasterxml.jackson.annotation.JsonInclude(
+                                      com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                              String priceDigest) {
+
+        /** 不带金额摘要的签名：存量调用方 */
+        public CreateOrderCommand(List<Item> items, String fulfillment, String pickupNo,
+                                  String addressId, String couponNo, Long usePoints, String remark,
+                                  Long appointmentAt, String payMode, String payScene,
+                                  String appointmentSlotNo, String groupNo, boolean openGroup,
+                                  java.util.Map<String, String> activityChoices,
+                                  java.util.Map<String, String> storeChoices,
+                                  java.util.Map<String, String> addressChoices) {
+            this(items, fulfillment, pickupNo, addressId, couponNo, usePoints, remark,
+                    appointmentAt, payMode, payScene, appointmentSlotNo, groupNo, openGroup,
+                    activityChoices, storeChoices, addressChoices, null);
+        }
 
         /** 不带地址覆盖的签名：存量调用方 */
         public CreateOrderCommand(List<Item> items, String fulfillment, String pickupNo,
@@ -332,7 +352,7 @@ public interface OrderService {
         public CreateOrderCommand withChoices(java.util.Map<String, String> choices, String coupon) {
             return new CreateOrderCommand(items, fulfillment, pickupNo, addressId, coupon, usePoints, remark,
                     appointmentAt, payMode, payScene, appointmentSlotNo, groupNo, openGroup, choices, storeChoices,
-                    addressChoices);
+                    addressChoices, priceDigest);
         }
 
         /** 不参团的下单（代客下单、测试与存量调用方）。行为与加团字段之前逐字相同 */

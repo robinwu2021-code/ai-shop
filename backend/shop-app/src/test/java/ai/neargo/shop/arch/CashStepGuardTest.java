@@ -42,6 +42,8 @@ class CashStepGuardTest {
             CORE + "trade/order/refund/policy/LineShares.java",
             SHARES,
             CORE + "promotion/port/OrderBenefitPortImpl.java",
+            CORE + "promotion/port/CheckoutBenefits.java",
+            CORE + "trade/service/impl/OnlineSaleQuote.java",
             CORE + "promotion/service/impl/ActivityPricingServiceImpl.java",
             CORE + "promotion/service/impl/UnifiedOrderActivityPricingServiceImpl.java",
             CORE + "promotion/service/impl/CouponUseServiceImpl.java",

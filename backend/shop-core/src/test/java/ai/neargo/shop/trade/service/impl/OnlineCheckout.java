@@ -62,7 +62,13 @@ import ai.neargo.shop.spi.user.MerchantQueryPort.PaymentRoute;
 import ai.neargo.shop.spi.user.PickupQueryPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.spi.user.UserQueryPort;
+import ai.neargo.shop.common.CashSteps;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
+import ai.neargo.shop.promotion.port.PosActivityPortImpl;
 import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.policy.OnlinePricing;
+import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.CartItemMapper;
@@ -144,6 +150,8 @@ final class OnlineCheckout {
     final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
     final ActivityOrderQuota quota = mock(ActivityOrderQuota.class);
     final CouponPort couponPort = mock(CouponPort.class);
+    final CashSteps steps = mock(CashSteps.class);
+    final PosActivitySaleMapper saleFacts = mock(PosActivitySaleMapper.class);
     final ActivityPricingServiceImpl marketing;
     final OrderServiceImpl orders;
 
@@ -466,7 +474,22 @@ final class OnlineCheckout {
                 stock, "saleRestrictions", mock(SaleRestrictionPort.class), "paymentResolutions",
                 mock(PaymentResolutionService.class), "storeQueries", mock(StoreOrderQueryService.class), "freightPort", freight())
                 .forEach((field, value) -> ReflectionTestUtils.setField(service, field, value));
+        when(steps.of(any())).thenReturn("TWD".equals(currency) ? 100L : 1L);
+        ReflectionTestUtils.setField(service, "orderBenefits",
+                new OrderBenefitPortImpl(new PosActivityPortImpl(marketing), couponPort, steps));
+        ReflectionTestUtils.setField(service, "saleQuotes", new OnlineSaleQuote(saleFacts, steps));
+        var market = mock(PricingMarketPolicy.class);
+        when(market.require(any())).thenReturn(new MarketPort.MarketBrief("M", "市场", currency, 2, "Asia/Taipei", 1, true));
+        ReflectionTestUtils.setField(service, "marketPolicy", market);
+        when(saleFacts.linkLine(any(), any(), org.mockito.ArgumentMatchers.anyLong(), any())).thenReturn(1);
+        when(saleFacts.linkOnlineQuote(any(), any(), any(), any())).thenReturn(1);
         return service;
+    }
+
+    /** 换算法；默认 LEGACY */
+    OnlineCheckout pricing(OnlinePricing mode) {
+        ReflectionTestUtils.setField(orders, "onlinePricing", mode);
+        return this;
     }
 
     private Map<String, SkuSnapshot> snapshots(List<String> nos) {
