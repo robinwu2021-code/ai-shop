@@ -233,3 +233,32 @@ UPDATE prd_stock_lock l
 3. `PlatformProductServiceImpl#setPresale`、`SpecLibraryServiceImpl#rewriteSnapshots` 不看更新影响了几行：同时有人买预售，版本撞上，改动就丢了，也不报错。
 4. `StockSyncServiceImpl` 同时管可售规则（商品域）与写回（库存域）；桥接包直接用 `product.legacy` 的 Mapper。
 5. 后三张表在主库，库存在门店交易库，登记与改库存不在一个事务里。§2.5 做完后这个问题随表一起消失。
+
+## §6 实现记录
+
+提交 `109b650b6f`：
+
+```
+ backend/known-fully-qualified-refs.txt                                                   |   1 -
+ backend/scripts/gen-trade-entities.py                                                    |   3 +
+ backend/shop-app/src/test/java/ai/neargo/shop/arch/StockQuantitySingleWriterTest.java    | 131 ++++++++++++++++++++++++
+ .../src/test/java/ai/neargo/shop/invbridge/port/RemoteInventoryStockPortTest.java        |  13 ++-
+ .../src/test/java/ai/neargo/shop/trade/StoreOrderRefundRemoteStockMysqlTest.java         |   4 +-
+ backend/shop-base/src/main/java/ai/neargo/shop/spi/product/StockPort.java                |  12 +++
+ backend/shop-core/src/main/java/ai/neargo/shop/product/mapper/StoreSkuSqlMapper.java     |  12 ++-
+ backend/shop-core/src/main/java/ai/neargo/shop/product/port/StockPortImpl.java           |  23 ++++-
+ .../src/main/java/ai/neargo/shop/product/service/impl/MerchantGoodsStoreServiceImpl.java |   5 +-
+ backend/shop-core/src/main/java/ai/neargo/shop/product/service/impl/SkuStockSeeding.java |  14 +--
+ .../src/main/java/ai/neargo/shop/product/service/impl/StockSyncServiceImpl.java          |  18 ++--
+ backend/shop-core/src/main/java/ai/neargo/shop/product/service/impl/StoreSkuWrites.java  |  24 +----
+ backend/shop-core/src/test/java/ai/neargo/shop/product/DishOfferQueryPortTest.java       |   6 +-
+ backend/shop-core/src/test/java/ai/neargo/shop/product/port/StartStoreStockTest.java     | 140 ++++++++++++++++++++++++++
+ .../src/test/java/ai/neargo/shop/product/service/impl/MerchantStockWritesTest.java       | 127 +++++++++++++++++++++++
+ .../src/main/java/ai/neargo/shop/invbridge/port/RemoteInventoryStockPort.java            |  16 ++-
+ backend/shop-store-mybatis/src/main/java/ai/neargo/shop/store/entity/PrdSku.java         |   3 +-
+ backend/shop-store-mybatis/src/main/java/ai/neargo/shop/store/entity/PrdStoreSku.java    |   8 +-
+ docs/technical/README.md                                                                 |   3 +-
+ docs/technical/TDD-商品域对数量只读.md                                                   | 235 +++++++++++++++++++++++++++++++++++++++++++
+ docs/technical/diagrams/stock-quantity-writers.svg                                       |  31 ++++++
+ 21 files changed, 767 insertions(+), 62 deletions(-)
+```
