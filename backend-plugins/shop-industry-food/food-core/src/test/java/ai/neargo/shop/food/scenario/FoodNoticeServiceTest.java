@@ -325,6 +325,23 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 一桌的结帐取消了，默认提醒帐单又打开了；开始收款、付清不提醒，先付与外带的结帐单没有帐单可开，也不提醒。 */
+    @Test void cancelledCheckoutTellsTheFloorTheBillIsOpenAgain() {
+        run(c -> {
+            var s = c.service();
+            String type = "DINING_SETTLEMENT_CHANGED";
+            String table = settled().replace("SETTLED", "CANCELLED");
+            assertThat(s.ingest(event("C1", type, table, T0))).isOne();
+            assertThat(s.ingest(event("C1", type, table, T0))).isZero();
+            assertThat(s.ingest(event("C2", type, table.replace("CANCELLED", "STARTED"), T0))).isZero();
+            assertThat(s.ingest(event("C3", type, settled(), T0))).isZero();
+            assertThat(s.ingest(event("C4", type, "{\"entityNo\":\"E\",\"storeNo\":\"S\",\"checkNo\":null,"
+                    + "\"batchNo\":\"B1\",\"action\":\"CANCELLED\"}", T0))).isZero();
+            assertThat(c.f().sql().queryForList("SELECT text FROM fnb_notice_delivery WHERE target_kind='WAITER'",
+                    String.class)).singleElement().asString().endsWith("结帐已取消，帐单重新打开");
+        });
+    }
+
     /** 退菜申请、菜做好也有默认提醒；先付桌按批次记的桌报桌号；门店设过规则就照门店的。 */
     @Test void returnRequestsAndReadyDishesHaveDefaultsAndPrepayTablesAreNamed() {
         run(c -> {
