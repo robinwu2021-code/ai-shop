@@ -285,7 +285,7 @@
                           "paymentMethod": {
                             "type": "string",
                             "nullable": true,
-                            "description": "线上单当面收款时为 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER；旧端点确认的单没记方式，为空"
+                            "description": "kind 为 OFFLINE 时是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，柜台单与线上单当面收款相同；线上单用旧端点确认的没记方式，为空"
                           },
                           "confirmedBy": {
                             "type": "string",

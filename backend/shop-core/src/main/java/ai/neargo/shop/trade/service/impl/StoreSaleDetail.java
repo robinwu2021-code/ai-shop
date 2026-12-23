@@ -4,6 +4,7 @@ import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Purpose;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import java.time.LocalDateTime;
@@ -76,7 +77,7 @@ public class StoreSaleDetail {
         return List.copyOf(result);
     }
 
-    /** 付款明细：每笔已入账的收款一行；线上的给渠道与实际付款方式，现金记 OFFLINE。异常收款不算（见 {@link #operations}） */
+    /** 付款明细：每笔已入账的收款一行；线上的给渠道与实际付款方式，线下的渠道记 OFFLINE、方式用对外的词。异常收款不算（见 {@link #operations}） */
     public List<MerchantOrderFullVO.Payment> payments(OrdSubOrder sub) {
         return journal.storeSalePayments(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo())
                 .stream().map(p -> {
@@ -84,7 +85,7 @@ public class StoreSaleDetail {
                     return new MerchantOrderFullVO.Payment(offline ? "OFFLINE" : "ONLINE",
                             offline ? ai.neargo.shop.common.PayChannels.OFFLINE : p.payChannel(), p.amountMinor(),
                             millis(p.atTime()), p.channelTradeNo(), sub.getStoreOrderNo(), offline ? p.actor() : null,
-                            offline ? null : p.paymentMethod(), p.payEntry(), p.refundRoute());
+                            offline ? OfflineReceiptCodes.shownMethod(p.paymentMethod()) : p.paymentMethod(), p.payEntry(), p.refundRoute());
                 }).toList();
     }
 
