@@ -5,6 +5,8 @@ import ai.neargo.shop.beauty.job.ReceptionRecoveryJob;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.CustomerOwnership;
+import ai.neargo.shop.beauty.policy.GuestCredentialCrypto;
+import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
@@ -27,12 +29,12 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderServiceImpl;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -79,14 +81,18 @@ public class BeautyReceptionConfiguration {
     @Bean ReceptionAccess receptionAccess(AppointmentAccess access, ObjectProvider<MerchantOperatorAccessPort> owner) {
         return new ReceptionAccess(access, owner);
     }
-    @Bean ReceptionIdentity receptionIdentity(ReceptionAccess access, ObjectProvider<GuestRegistrationPort> guests,
+    @Bean GuestRegistrationStore guestRegistrationStore(BeautyMappers.GuestRegistrationMapper rows,
+            @Value("${shop.member.guest.credential-key:}") String credentialKey) {
+        return new GuestRegistrationStore(rows, new GuestCredentialCrypto(credentialKey));
+    }
+    @Bean ReceptionIdentity receptionIdentity(ReceptionAccess access, GuestRegistrationStore guests,
             ObjectProvider<CustomerIdentityPort> customers) { return new ReceptionIdentity(access, guests, customers); }
     @Bean ReceptionPreparation receptionPreparation(AppointmentPersistence db,
             BeautyMappers.ReceptionOperationMapper operations) { return new ReceptionPreparation(db, operations); }
     @Bean GuestRegistrationServiceImpl guestRegistrationServiceImpl(AppointmentPersistence db, ReceptionAccess access,
-            ReceptionIdentity identity, ReceptionPreparation preparations, ObjectProvider<GuestRegistrationPort> owner,
+            ReceptionIdentity identity, ReceptionPreparation preparations, GuestRegistrationStore guests,
             BeautyMappers.ReceptionOperationMapper operations, BeautyMappers.GuestClaimReceiptMapper receipts) {
-        return new GuestRegistrationServiceImpl(db, access, identity, preparations, owner, operations,
+        return new GuestRegistrationServiceImpl(db, access, identity, preparations, guests, operations,
                 receipts);
     }
     @Bean Clock beautyReceptionClock() { return Clock.systemUTC(); }
@@ -150,7 +156,7 @@ public class BeautyReceptionConfiguration {
             ServiceSubmissionService submissions,
             WorkOrderBillService bills,
             BeautyMappers.WorkOrderMapper contexts,
-            ObjectProvider<GuestRegistrationPort> guests) {
+            GuestRegistrationStore guests) {
         return new WorkOrderServiceImpl(
                 query, db, access, orders, submissions, bills, contexts, guests);
     }

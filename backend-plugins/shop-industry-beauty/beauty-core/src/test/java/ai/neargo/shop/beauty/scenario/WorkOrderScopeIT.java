@@ -35,7 +35,6 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 
 import org.junit.jupiter.api.Test;
@@ -52,7 +51,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -362,20 +360,8 @@ class WorkOrderScopeIT extends ReceptionFixture {
         });
     }
     @Test void legacyContextIsReadOnlyUnknownAndReceiptOwnershipIsScoped() {
-        // 临客认领：本店的认领回执之外，还要会员域给出的当前认领（门店、临客号、认领版本都对上）
-        var claim = new AtomicReference<GuestRegistrationPort.CurrentClaim>();
-        business().withBean(GuestRegistrationPort.class, () -> new GuestRegistrationPort() {
-            @Override public CurrentClaim currentClaim(ConsumerScope scope, GuestRef guest) {
-                outside();
-                assertThat(scope.identity().actorNo()).isEqualTo("USR1");
-                assertThat(guest.guestNo()).isEqualTo("BTG123");
-                return claim.get();
-            }
-            @Override public Registration register(Scope s, RegisterCommand c) { throw new AssertionError(); }
-            @Override public GuestFact get(Scope s, String g) { throw new AssertionError(); }
-            @Override public GuestFact verify(Scope s, String g, String t) { throw new AssertionError(); }
-            @Override public Claim claim(Scope s, String g, ClaimCommand c) { throw new AssertionError(); }
-        }).run(c -> {
+        // 临客认领：认领回执与登记的当前认领都要在，而且是同一家店
+        business().run(c -> {
             var opened = open(c); var service = c.getBean(WorkOrderService.class);
             sql.update("UPDATE bty_work_order SET identity_kind='GUEST',identity_ref='BTG123',customer_ref='GUEST:BTG123'");
             sql.update("UPDATE bty_reception_operation SET identity_kind='GUEST',identity_ref='BTG123' "
@@ -383,18 +369,22 @@ class WorkOrderScopeIT extends ReceptionFixture {
             login(LoginUser.consumer("USR1", "customer"));
             assertThatThrownBy(() -> service.getMyWorkOrder("USR1", opened.workOrderNo()))
                     .isInstanceOf(BizException.class);
-            // 会员域的当前认领与本店的认领回执都要有：别店的回执不算
-            claim.set(new GuestRegistrationPort.CurrentClaim("E", "S", "BTG123", "USR1", 2));
+            // 别店的回执不算
+            guest("BTG123");
+            claimed("BTG123", "USR1");
             seed("bty_guest_claim_receipt", "store_no", "OTHER", "guest_no", "BTG123", "claim_revision", 2,
                     "user_no", "USR1", "owner_receipt_hash", "f".repeat(64), "recorded_at", T0);
             assertThatThrownBy(() -> service.getMyWorkOrder("USR1", opened.workOrderNo()))
                     .isInstanceOf(BizException.class);
-            claim.set(new GuestRegistrationPort.CurrentClaim("E", "OTHER", "BTG123", "USR1", 2));
+            sql.update("UPDATE ind_guest_registration SET store_no='OTHER'");
             seed("bty_guest_claim_receipt", "store_no", "S", "guest_no", "BTG123", "claim_revision", 2,
                     "user_no", "USR1", "owner_receipt_hash", "f".repeat(64), "recorded_at", T0);
             assertThatThrownBy(() -> service.getMyWorkOrder("USR1", opened.workOrderNo()))
                     .isInstanceOf(BizException.class);
-            claim.set(new GuestRegistrationPort.CurrentClaim("E", "S", "BTG123", "USR1", 2));
+            sql.update("UPDATE ind_guest_registration SET store_no='S',claimed_user_no='USR2'");
+            assertThatThrownBy(() -> service.getMyWorkOrder("USR1", opened.workOrderNo()))
+                    .isInstanceOf(BizException.class);
+            sql.update("UPDATE ind_guest_registration SET claimed_user_no='USR1'");
             assertThat(service.getMyWorkOrder("USR1", opened.workOrderNo()).tasks()).hasSize(1);
             assertThat(json.writeValueAsString(service.getMyWorkOrder("USR1", opened.workOrderNo())))
                     .doesNotContain("identityKind", "identityRef", "BTG123", "USR1");
@@ -724,20 +714,8 @@ class WorkOrderScopeIT extends ReceptionFixture {
                 });
     }
     @Test void pendingGuestIntentRetainsCanonicalIdentityAfterClaim() {
-        var state = new AtomicReference<>("REGISTERED");
-        var reads = new AtomicInteger();
-        business().withBean(GuestRegistrationPort.class,
-                () -> new GuestRegistrationPort() {
-                    @Override public GuestFact get(Scope scope, String guest) {
-                        outside(); reads.incrementAndGet();
-                        assertThat(scope.entityNo()).isEqualTo("E"); assertThat(scope.storeNo()).isEqualTo("S");
-                        return new GuestFact(guest, state.get(), "CLAIMED".equals(state.get()) ? "USR1" : null,
-                                "CLAIMED".equals(state.get()) ? 2 : 1);
-                    }
-                    @Override public Registration register(Scope s, RegisterCommand c) { throw new AssertionError(); }
-                    @Override public GuestFact verify(Scope s, String g, String t) { throw new AssertionError(); }
-                    @Override public Claim claim(Scope s, String g, ClaimCommand c) { throw new AssertionError(); }
-                }).run(c -> {
+        business().run(c -> {
+                    guest("GUE_REAL");
                     var root = create(c); login(LoginUser.merchant("A", "operator"));
                     var arrived = c.getBean(ReceptionService.class).checkIn("E", "S", "A",
                             request(root.appointmentNo(), root.revision()), "ARRIVE");
@@ -748,13 +726,11 @@ class WorkOrderScopeIT extends ReceptionFixture {
                     failAt = "OPEN";
                     assertThatThrownBy(() -> c.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S",
                             "A", root.appointmentNo(), req, "OPEN")).hasMessage("reception-step-rollback");
-                    assertThat(reads.get()).isEqualTo(1);
                     String payload = sql.queryForObject("SELECT frozen_payload FROM bty_reception_operation "
                             + "WHERE action='OPEN_WORK_ORDER'", String.class);
-                    state.set("CLAIMED"); failAt = null;
+                    claimed("GUE_REAL", "USR1"); failAt = null;
                     var opened = c.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A",
                             root.appointmentNo(), req, "OPEN");
-                    assertThat(reads.get()).isEqualTo(1);
                     assertThat(sql.queryForObject("SELECT customer_ref FROM bty_work_order", String.class))
                             .isEqualTo("GUEST:GUE_REAL");
                     assertThat(sql.queryForObject(

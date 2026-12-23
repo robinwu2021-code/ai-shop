@@ -38,7 +38,7 @@ class BookingServerWiringTest {
                 BeautyMappers.AppointmentItemMapper.class,
                 BeautyMappers.StorePolicyMapper.class,
                 BeautyMappers.StorePolicyVersionMapper.class, BeautyMappers.ReceptionOperationMapper.class,
-                BeautyMappers.GuestClaimReceiptMapper.class, BeautyMappers.ArrivalChallengeMapper.class,
+                BeautyMappers.GuestClaimReceiptMapper.class, BeautyMappers.GuestRegistrationMapper.class, BeautyMappers.ArrivalChallengeMapper.class,
                 BeautyMappers.WorkOrderMapper.class,
                 BeautyMappers.ServiceTaskMapper.class, BeautyMappers.ServiceStepMapper.class,
                 BeautyMappers.ServiceParticipationMapper.class, BeautyMappers.ServiceSubmissionMapper.class,

@@ -33,8 +33,7 @@ import javax.sql.DataSource;
         properties = {
             "spring.datasource.url=${CHECKOUT_NATIVE_MYSQL_URL:jdbc:h2:mem:checkout-pricing;"
                     + "MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1}",
-            "shop.member-code.enabled=true",
-            "shop.member.guest.credential-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+            "shop.member-code.enabled=true"
         })
 @ActiveProfiles("test")
 abstract class CheckoutFlowFixture {

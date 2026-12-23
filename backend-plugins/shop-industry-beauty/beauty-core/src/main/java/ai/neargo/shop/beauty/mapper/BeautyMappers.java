@@ -17,6 +17,7 @@ import ai.neargo.shop.beauty.entity.BtyStorePolicy;
 import ai.neargo.shop.beauty.entity.BtyStorePolicyVersion;
 import ai.neargo.shop.beauty.entity.BtyTradeBinding;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
+import ai.neargo.shop.beauty.entity.IndGuestRegistration;
 import ai.neargo.shop.beauty.entity.BtyWorkOrderContext;
 
 import ai.neargo.shop.common.config.IndustryTableMapper;
@@ -2075,6 +2076,19 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
 
     /** Scoped reception persistence; authorization remains in services. */
     public interface GuestClaimReceiptMapper extends IndustryTableMapper<BtyGuestClaimReceipt> {
+    }
+
+    /** 散客登记；只由 {@code GuestRegistrationStore} 使用。 */
+    public interface GuestRegistrationMapper extends IndustryTableMapper<IndGuestRegistration> {
+        @Select(
+                """
+                SELECT * FROM ind_guest_registration WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
+                AND store_no=#{storeNo} AND guest_no=#{guestNo} AND deleted=0 FOR UPDATE
+                """)
+        IndGuestRegistration selectScopedForUpdate(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("guestNo") String guestNo);
     }
 
     /** Scoped reception persistence; authorization remains in services. */

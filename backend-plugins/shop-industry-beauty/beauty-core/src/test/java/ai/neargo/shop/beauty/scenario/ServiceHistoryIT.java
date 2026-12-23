@@ -13,14 +13,12 @@ import ai.neargo.shop.beauty.service.ServiceHistoryService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 
-import java.lang.reflect.Proxy;
 import java.util.List;
 
 /** 会员与顾客本人的服务历史（TDD-美业当日概览与服务历史 AC6–AC8、AC11；真实 MySQL）。会员 M1 的账号是 USR1。 */
@@ -147,28 +145,18 @@ class ServiceHistoryIT extends StoreSaleFixture {
         });
     }
 
-    private List<GuestRegistrationPort.CurrentClaim> claims = List.of();
-
-    private ApplicationContextRunner withClaims() {
-        return business().withBean(GuestRegistrationPort.class, () -> (GuestRegistrationPort) Proxy.newProxyInstance(
-                GuestRegistrationPort.class.getClassLoader(), new Class<?>[] {GuestRegistrationPort.class},
-                (proxy, method, args) -> {
-                    if (!"currentClaims".equals(method.getName())) throw new AssertionError(method.getName());
-                    outside();
-                    return claims;
-                }));
-    }
-
     /** AC11：顾客看到本人的与此刻认领着的，跨门店；结账时被店员选中的不算；没有技师编号；别人与店员看不到。 */
     @Test
     void customerSeesOnlyHisOwn() {
-        withClaims().run(context -> {
+        business().run(context -> {
             String own = sold(context, "OWN");
             String elsewhere = walkIn(context, "ELSEWHERE");
             sql.update("UPDATE bty_work_order SET store_no='S2' WHERE work_order_no=?", elsewhere);
             String claimed = guest(walkIn(context, "CLAIMED"), "G1");
             guest(sold(context, "PICKED"), "G2");
-            claims = List.of(new GuestRegistrationPort.CurrentClaim("E", "S", "G1", "USR1", 1));
+            guest("G1");
+            claimed("G1", "USR1");
+            guest("G2");
             var service = context.getBean(ServiceHistoryService.class);
 
             login(LoginUser.consumer("USR1", "customer"));
@@ -179,7 +167,7 @@ class ServiceHistoryIT extends StoreSaleFixture {
             assertThat(mine.records().getLast().orders()).singleElement()
                     .satisfies(order -> assertThat(order.totalMinor()).isEqualTo(1000));
 
-            claims = List.of();
+            sql.update("DELETE FROM ind_guest_registration WHERE guest_no='G1'");
             assertThat(numbers(service.mine("USR1", 1, 20))).containsExactly(elsewhere, own);
             forbidden(() -> service.mine("USR2", 1, 20));
             login(LoginUser.consumer("USR2", "other"));

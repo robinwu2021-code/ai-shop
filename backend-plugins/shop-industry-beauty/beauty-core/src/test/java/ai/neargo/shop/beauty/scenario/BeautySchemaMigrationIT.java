@@ -236,11 +236,12 @@ class BeautySchemaMigrationIT {
                 + " AND table_name IN ('bty_flyway_history','flyway_schema_history','ord_appointment')"));
     }
 
-    /** 行业库里不归美业序列的表（餐饮、行业共用 ind_*），按设计脚本建；美业表留给美业 Flyway。 */
+    /** 行业库里不归美业序列的表（餐饮、行业共用 ind_*），按设计脚本建；美业表与散客登记（V11）留给美业 Flyway。 */
     void industryTablesWithoutBeauty() {
         try (var connection = industrySource.getConnection(); var statement = connection.createStatement()) {
             for (String sql : BeautyIndustryDatabaseIT.statements("db/n_industry/V1__industry_design.sql"))
-                if (!sql.startsWith("CREATE TABLE `bty_") && !sql.startsWith("CREATE TABLE `rsv_")) statement.execute(sql);
+                if (!sql.startsWith("CREATE TABLE `bty_") && !sql.startsWith("CREATE TABLE `rsv_")
+                        && !sql.startsWith("CREATE TABLE `ind_guest_registration`")) statement.execute(sql);
         } catch (java.io.IOException | SQLException ex) {
             throw new AssertionError(ex);
         }
@@ -258,10 +259,10 @@ class BeautySchemaMigrationIT {
                 + BeautySchemaCheck.HISTORY + " WHERE version IS NOT NULL ORDER BY installed_rank", String.class);
     }
 
-    /** 美业表（bty_*、rsv_*）的列、索引、约束、触发器，用来比对两个库是不是同一个形态。 */
+    /** 美业序列建的表（bty_*、rsv_*、散客登记）的列、索引、约束、触发器，用来比对两个库是不是同一个形态。 */
     static java.util.Map<String, java.util.List<String>> beautyShape(DataSource source) {
         var sql = new JdbcTemplate(source);
-        String beauty = " AND (table_name LIKE 'bty\\_%' OR table_name LIKE 'rsv\\_%') AND table_name<>'"
+        String beauty = " AND (table_name LIKE 'bty\\_%' OR table_name LIKE 'rsv\\_%' OR table_name='ind_guest_registration') AND table_name<>'"
                 + BeautySchemaCheck.HISTORY + "'";
         var shape = new java.util.LinkedHashMap<String, java.util.List<String>>();
         shape.put("columns", sql.queryForList("SELECT CONCAT_WS('|',table_name,ordinal_position,column_name,column_type,"
@@ -288,11 +289,11 @@ class BeautySchemaMigrationIT {
         var ready = BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
         assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
-                "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1"), history());
+                "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1"), history());
         // 再跑一次是空操作；只核对也通过
         BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, BeautySchemaCheck.verify(industrySource).version());
-        assertEquals(11, history().size());
+        assertEquals(12, history().size());
         // 与按设计 DDL（测试夹具）建的库同一形态：设计 DDL 只是目标文档，形态以迁移为准、两者不许漂移
         var flywayShape = beautyShape(industrySource);
         isolatedDatabase();
@@ -315,7 +316,7 @@ class BeautySchemaMigrationIT {
         var ready = BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
         assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
-                "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1"), history());
+                "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1"), history());
         assertEquals(1, count(industrySource, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
                 + " AND table_name='bty_service_submission' AND column_name='trade_state'"));
     }
@@ -354,9 +355,20 @@ class BeautySchemaMigrationIT {
         assertTrue(failure.getMessage().contains("bty_work_order"), failure.getMessage());
     }
 
+    /** 手工执行 V11，不经 Flyway，正式库就是这样做的。 */
+    private static void guestRegistrationByHand(JdbcTemplate sql) {
+        try {
+            for (String statement : BeautyIndustryDatabaseIT.statements("db/industry/beauty/V11__guest_registration.sql"))
+                sql.execute(statement);
+        } catch (java.io.IOException ex) {
+            throw new AssertionError(ex);
+        }
+    }
+
     /**
      * 新包在第二批脚本执行前后都能启动（没有历史表时只按实体列核对）：.61 是 root 手工执行、先换包后删列，
      * 停在 V7、V8、V9 的库都要过得去。旧列删掉之前新列已补齐，之后仍在。
+     * 散客登记的 V11 先于 V10（甚至先于 V8）手工执行也成立；没执行 V11 的库新包拒绝启动。
      */
     @Test
     void untrackedDatabasePassesTheStartupCheckAtEveryStepOfTheSecondBatch() {
@@ -367,6 +379,12 @@ class BeautySchemaMigrationIT {
         sql.update("INSERT INTO bty_service_submission (entity_no,submission_no,store_no,work_order_no,action,"
                 + "request_key_hash,payload_hash,status,frozen_command,next_retry_at,trade_state,trade_paid_minor)"
                 + " VALUES ('E','OLD','S','W','STORE_SALE',REPEAT('a',64),REPEAT('b',64),'BOUND','{}',NOW(3),'PAID',70)");
+        sql.execute("RENAME TABLE " + BeautySchemaCheck.HISTORY + " TO kept_history");
+        var refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
+        assertTrue(refused.getMessage().contains("ind_guest_registration"), refused.getMessage());
+        sql.execute("RENAME TABLE kept_history TO " + BeautySchemaCheck.HISTORY);
+        guestRegistrationByHand(sql);
+        guestRegistrationByHand(sql); // 可以重跑
         for (String version : java.util.List.of("7", "8", "9", "10")) {
             beautyFlyway(version).migrate();
             sql.execute("RENAME TABLE " + BeautySchemaCheck.HISTORY + " TO kept_history");
