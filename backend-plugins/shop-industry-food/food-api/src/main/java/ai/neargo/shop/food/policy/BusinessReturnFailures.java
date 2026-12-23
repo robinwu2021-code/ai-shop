@@ -13,6 +13,7 @@ public final class BusinessReturnFailures {
             404, ErrorCode.NOT_FOUND,
             409, ErrorCode.CONFLICT,
             422, ErrorCode.PRICING_OWNER_UNSUPPORTED,
+            423, ErrorCode.FOOD_RETURN_DIFFERENT_BILLS,
             424, ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE,
             425, ErrorCode.FOOD_RETURN_COMPONENT_SETTLED);
 

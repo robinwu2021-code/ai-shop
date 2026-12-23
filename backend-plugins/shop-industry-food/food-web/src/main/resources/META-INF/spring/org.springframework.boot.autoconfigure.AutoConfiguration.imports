@@ -5,6 +5,7 @@ ai.neargo.shop.food.config.DiningIdentityWebAutoConfiguration
 ai.neargo.shop.food.config.DiningDeliveryWebAutoConfiguration
 ai.neargo.shop.food.config.FoodSupportWebAutoConfiguration
 ai.neargo.shop.food.config.FoodReportFactsAutoConfiguration
+ai.neargo.shop.food.config.FoodBatchCollectionAutoConfiguration
 
 ai.neargo.shop.food.config.BottleCustodyWebAutoConfiguration
 

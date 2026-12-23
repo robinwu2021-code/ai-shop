@@ -1605,6 +1605,8 @@ public enum ErrorCode {
     FOOD_RETURN_REFUND_EXCEEDS(80112, "err.food.return_refund_exceeds"),
     /** 桌上贴的是旧桌码，或这张桌已停用：重扫同一张也没用，要请店员换码。不复用 NOT_FOUND：那是「不是我们的码」 */
     FOOD_TABLE_CODE_INVALID(80113, "err.food.table_code_invalid"),
+    /** 一张退菜单里的几道菜不在同一张结帐单上（同批菜拆到两桌，各自结帐或一桌还没结）：要按桌分开退 */
+    FOOD_RETURN_DIFFERENT_BILLS(80114, "err.food.return_different_bills"),
 
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**

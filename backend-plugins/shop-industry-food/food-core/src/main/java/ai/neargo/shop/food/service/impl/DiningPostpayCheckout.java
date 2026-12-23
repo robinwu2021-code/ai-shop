@@ -675,8 +675,39 @@ public class DiningPostpayCheckout {
             }
             given = upTo;
         }
+        // 另一桌已经付清：剩下多少收多少。这之后本桌又退过菜，按比例重新分会差几分钱
+        var collected = collectedElsewhere(root);
+        if (collected != null) mine = Math.max(0, receivable - collected) - own;
         return new Share(Math.addExact(own, mine), mine,
                 all.stream().filter(d -> root.owns(d.foodLineNo())).toList());
+    }
+
+    /** 这批别桌的菜都已付清时，它们一共收了多少；还有没付的回空。 */
+    private Long collectedElsewhere(Root root) {
+        var batch = root.batch();
+        return sql(() -> {
+            var others = lines.owners(batch.getEntityNo(), batch.getBatchNo()).stream()
+                    .filter(o -> !root.owns(o.foodLineNo())).map(o -> o.checkNo()).collect(Collectors.toSet());
+            long sum = 0;
+            for (var check : others) {
+                var scopes = items.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()
+                        .eq(FnbSettlementItem::getTenantNo, "MAIN")
+                        .eq(FnbSettlementItem::getEntityNo, batch.getEntityNo())
+                        .eq(FnbSettlementItem::getScopeKey, QUOTE_PREFIX + check + ":" + batch.getBatchNo()));
+                var paid = scopes.isEmpty() ? List.<String>of() : settlements.selectList(
+                        Wrappers.<FnbSettlement>lambdaQuery()
+                                .eq(FnbSettlement::getTenantNo, "MAIN")
+                                .eq(FnbSettlement::getEntityNo, batch.getEntityNo())
+                                .eq(FnbSettlement::getStatus, "SETTLED")
+                                .in(FnbSettlement::getSettlementNo, scopes.stream()
+                                        .map(FnbSettlementItem::getSettlementNo).toList())).stream()
+                        .map(FnbSettlement::getSettlementNo).toList();
+                if (paid.isEmpty()) return null;
+                for (var scope : scopes)
+                    if (paid.contains(scope.getSettlementNo())) sum = Math.addExact(sum, scope.getDueAmount());
+            }
+            return sum;
+        });
     }
 
     private String first(FnbOrderBatch batch) {

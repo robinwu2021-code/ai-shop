@@ -156,7 +156,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
             return execute(previous);
         }
         Runnable checksFirst =
-                checkGuard == null ? null : () -> checkGuard.lockBatchChecks(e, s, source.getBatchNo());
+                checkGuard == null ? null : () -> checkGuard.lockDishChecks(e, s, source.getBatchNo(), dishes(source));
         var row =
                 read(() -> batchLock.hold(e, s, source.getBatchNo(), checksFirst, batch -> tx.execute(
                         status -> {
@@ -232,6 +232,10 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                 FoodCommandFingerprint.hash("return-refund-retry-key:v1", e, s, number, key));
     }
 
+    private List<String> dishes(FnbReturn row) {
+        return BusinessReturnDocuments.read(row, json).items().stream().map(i -> i.foodLineNo()).distinct().toList();
+    }
+
     /** 这张退菜要退钱时回它的冻结内容；没收过钱的、以及旧的顾客售后回空 */
     private Frozen paidReturn(FnbReturn row) {
         if (!FnbReturn.NOT_REQUESTED.equals(row.getFinancialStatus())) return null;
@@ -252,7 +256,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
             if (checkGuard != null)
                 guarded(
                         () -> {
-                            checkGuard.lockBatchChecks(e, s, row.getBatchNo());
+                            checkGuard.lockDishChecks(e, s, row.getBatchNo(), dishes(row));
                             checkGuard.invalidateBatchShares(
                                     e,
                                     s,

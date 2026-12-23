@@ -279,7 +279,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         var initial = read(() -> batch(entity, store, batchNo));
         accepted(initial);
         if (!normalized.batchVersion().equals(initial.getVersion())) throw conflict();
-        var paid = paidRefunds == null ? null : paidRefunds.find(initial);
+        var dishes = normalized.lines().stream().map(Line::foodLineNo).distinct().toList();
+        var paid = paidRefunds == null ? null : paidRefunds.find(initial, dishes);
         if (paid == null && !"POSTPAY".equals(initial.getPayMode())) throw unsupported();
         // 已经收了钱：退菜不再改应收，批准时按订单行退钱
         var target = paid == null ? null : priced(entity, actor, initial, paid, settled.get());
@@ -317,7 +318,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                                 initial.getFrozenRequest(),
                                                 batch.getFrozenRequest())) throw conflict();
                                 if (paid == null && (unbilled != unbilled(entity, batch)
-                                        || paidRefunds != null && paidRefunds.settledNow(batch))) throw conflict();
+                                        || paidRefunds != null && paidRefunds.settledNow(batch, dishes))) throw conflict();
                                 var currentBinding = unbilled ? null : binding(entity, batchNo);
                                 if (!unbilled
                                         && (!Objects.equals(
@@ -411,7 +412,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                                 .toList());
                                 return row;
                             },
-                            paid == null);
+                            paid == null ? dishes : null);
         } catch (DuplicateKeyException concurrent) {
             created = read(() -> byKey(entity, store, requestKey));
             if (created == null) throw conflict();
@@ -832,7 +833,10 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         number,
                         json.writeValueAsString(request));
         var initial = read(() -> head(entity, store, number, false));
-        boolean paid = BusinessReturnDocuments.read(initial, json).refund() != null;
+        var frozen = BusinessReturnDocuments.read(initial, json);
+        // 退钱的不改应收，不看帐单
+        var checkedDishes = frozen.refund() != null ? null
+                : frozen.items().stream().map(SourceItem::foodLineNo).distinct().toList();
         // 厨房处理到一半断掉的先收尾：真停做了就不能再撤
         kitchenClaims.resolve(initial);
         return underBatchLock(
@@ -909,7 +913,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                     .toList());
                     return view(head(entity, store, number, false));
                 },
-                !paid);
+                checkedDishes);
     }
 
     private List<SourceItem> sourceItems(
@@ -1336,9 +1340,11 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
      * 不再动应收，桌也可能已经结帐关掉了。
      */
     private <T> T underBatchLock(
-            String entity, String store, String batchNo, Function<FnbOrderBatch, T> body, boolean checks) {
+            String entity, String store, String batchNo, Function<FnbOrderBatch, T> body,
+            List<String> checkedDishes) {
         Runnable checksFirst =
-                checkGuard == null || !checks ? null : () -> checkGuard.lockBatchChecks(entity, store, batchNo);
+                checkGuard == null || checkedDishes == null ? null
+                        : () -> checkGuard.lockDishChecks(entity, store, batchNo, checkedDishes);
         try {
             return read(
                     () ->

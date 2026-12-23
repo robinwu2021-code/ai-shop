@@ -153,6 +153,15 @@ public class FoodBusinessOperationsMapper {
                         batch2));
     }
 
+    /** 这几道菜现在所在的帐单，按编号排序（锁的顺序）。 */
+    public List<String> checkBusinessGuardDishChecks(String e, String store, String batch, Collection<String> dishes) {
+        if (dishes.isEmpty()) return List.of();
+        return db.queryForList("SELECT DISTINCT COALESCE(lm.check_no,bm.check_no,b.check_no) AS check_no" + OWNED_BY_CHECK
+                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=? AND b.store_no=? AND b.batch_no=?"
+                + " AND COALESCE(lm.check_no,bm.check_no,b.check_no) IS NOT NULL AND l.food_line_no IN " + marks(dishes)
+                + " ORDER BY check_no", String.class, args(dishes, e, store, batch));
+    }
+
     public long checkBusinessGuardPendingReturns(String entity, String store, String check) {
         var batches = db.queryForList("SELECT DISTINCT b.batch_no" + OWNED_BY_CHECK + OWNED_WHERE,
                 String.class, entity, store, check);

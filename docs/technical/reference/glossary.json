@@ -34377,6 +34377,12 @@
           "ar": "تم دفع حساب هذه الطاولة. لا يمكن إرجاع الإضافات أو عنصر واحد من الوجبة وحده، أرجع الطبق كاملًا."
         },
         {
+          "key": "err.food.return_different_bills",
+          "zh-CN": "这几道菜分在两桌结账，请按桌分开退。",
+          "en": "These dishes are billed at different tables. Return them separately for each table.",
+          "ar": "هذه الأطباق محسوبة على طاولتين مختلفتين. أرجعها لكل طاولة على حدة."
+        },
+        {
           "key": "err.food.return_pending",
           "zh-CN": "这桌还有退菜没审完，请先批准或驳回，再结账。",
           "en": "This table still has returns waiting for review. Approve or reject them before checking out.",
@@ -49079,6 +49085,7 @@
           "FOOD_RETURN_COMPONENT_SETTLED",
           "FOOD_RETURN_REFUND_EXCEEDS",
           "FOOD_TABLE_CODE_INVALID",
+          "FOOD_RETURN_DIFFERENT_BILLS",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
           "DAY_CLOSE_SHIFT_OPEN",
@@ -51078,6 +51085,18 @@
           "SUCCEEDED",
           "FAILED",
           "EXPIRED"
+        ],
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "name": "Status",
+        "values": [
+          "OPEN",
+          "COLLECTING",
+          "SETTLED",
+          "NOTHING_DUE",
+          "WRITTEN_OFF"
         ],
         "zh": "",
         "module": "shop-base"
