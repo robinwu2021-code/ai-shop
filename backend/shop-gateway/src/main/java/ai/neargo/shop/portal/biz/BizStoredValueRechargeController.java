@@ -8,6 +8,7 @@ import ai.neargo.shop.storedvalue.service.StoredValueRechargeService;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.CloseCmd;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.CreateCmd;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.ReceiveCmd;
+import ai.neargo.shop.trade.support.CounterOperator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -30,9 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class BizStoredValueRechargeController {
 
     private final StoredValueRechargeService recharges;
+    private final CounterOperator operator;
 
-    public BizStoredValueRechargeController(StoredValueRechargeService recharges) {
+    public BizStoredValueRechargeController(StoredValueRechargeService recharges, CounterOperator operator) {
         this.recharges = recharges;
+        this.operator = operator;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.SV_RECHARGE_CREATE + "')")
@@ -47,7 +50,7 @@ public class BizStoredValueRechargeController {
     @PostMapping("/biz/stored-value/recharge/receive")
     public RechargeVO receive(@RequestBody @Valid ReceiveReq req) {
         return recharges.receive(new ReceiveCmd(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
-                SecurityUtils.currentUserNo(), req.rechargeNo(), req.method(), req.amountMinor(), req.note(),
+                operator.currentNo(), req.rechargeNo(), req.method(), req.amountMinor(), req.note(),
                 req.deviceNo()));
     }
 
@@ -70,9 +73,9 @@ public class BizStoredValueRechargeController {
         return recharges.get(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), rechargeNo);
     }
 
-    private static CloseCmd close(CloseReq req) {
+    private CloseCmd close(CloseReq req) {
         return new CloseCmd(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
-                SecurityUtils.currentUserNo(), req.rechargeNo(), req.reason());
+                operator.currentNo(), req.rechargeNo(), req.reason());
     }
 
     /** {@code customerRef}（扫会员码得到）与 {@code memberNo} 二选一 */

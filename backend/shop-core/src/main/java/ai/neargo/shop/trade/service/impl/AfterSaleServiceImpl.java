@@ -14,6 +14,7 @@ import ai.neargo.shop.trade.order.refund.service.PointsRefundResourceService;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
 import ai.neargo.shop.trade.order.refund.service.RefundableQuery;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
+import ai.neargo.shop.trade.support.CounterOperator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Isolation;
 import ai.neargo.shop.trade.order.refund.service.RefundExecutionService;
@@ -243,11 +244,13 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     }
 
     private AfterSaleStoreRefunds storeRefunds;
+    private CounterOperator operators;
 
-    /** 切片测试里没有它，退款照旧执行 */
+    /** 切片测试里没有它，退款照旧执行；{@code operators} 给出当面退现金的店员，与收款、班次取的是同一个号 */
     @Autowired(required = false)
-    public void setStoreRefunds(AfterSaleStoreRefunds storeRefunds) {
+    public void setStoreRefunds(AfterSaleStoreRefunds storeRefunds, CounterOperator operators) {
         this.storeRefunds = storeRefunds;
+        this.operators = operators;
     }
 
     private boolean byStoreRefund(String afterSaleNo) {
@@ -1023,7 +1026,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         }
         // 时间线上商家的操作人记商家号，不是员工；现金由谁退要另取登录的人。买家、系统触发的没有店员在场
         prepareOrdinaryAfterDecision(as, operatorNo,
-                actor == Actor.MERCHANT ? SecurityUtils.currentUserNoOrNull() : null);
+                actor == Actor.MERCHANT && operators != null ? operators.currentNoOrNull(as.getEntityNo()) : null);
     }
 
     private ai.neargo.shop.trade.order.printing.BusinessPrintFactService printReceiptFacts;

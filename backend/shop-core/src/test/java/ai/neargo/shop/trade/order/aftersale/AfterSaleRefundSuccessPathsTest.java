@@ -54,6 +54,7 @@ import ai.neargo.shop.trade.order.refund.service.impl.RefundResultServiceImpl;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.service.impl.AfterSaleServiceImpl;
+import ai.neargo.shop.trade.support.CounterOperator;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -217,7 +218,7 @@ class AfterSaleRefundSuccessPathsTest {
                 ? call.getArgument(3) : null));
         ReflectionTestUtils.setField(service, "basicRefunds", basic);
         when(part(OrderPointsBindingMapper.class).binding("SO1")).thenReturn(null);
-        service.setStoreRefunds(unified);
+        service.setStoreRefunds(unified, null);
 
         service.resumeRefund("AS1", "OP1");
         verify(basic).prepare(eq("AS1"), any());
@@ -237,13 +238,20 @@ class AfterSaleRefundSuccessPathsTest {
                 ? call.getArgument(3) : null));
         ReflectionTestUtils.setField(service, "basicRefunds", mock(BasicRefundExecutionService.class));
         when(part(OrderPointsBindingMapper.class).binding("SO1")).thenReturn(null);
-        service.setStoreRefunds(unified);
+        service.setStoreRefunds(unified, new CounterOperator((entity, principal, staff) ->
+                staff ? principal : "SF-OWNER"));
         var user = new LoginUser(Realm.MERCHANT, SubjectKind.MCH, "STAFF1", "店员", List.of(), List.of(), "MAIN", null);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
         try {
             ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, "商家同意退款",
                     AfterSaleEvent.APPROVE, Actor.MERCHANT, "M1");
             verify(unified).accept(afterSale, "M1", "STAFF1");
+            // 店主的会话是登录号，记的仍是他的员工号，与他开的班对得上
+            var owner = new LoginUser(Realm.MERCHANT, SubjectKind.USR, "MLG1", "店主", List.of(), List.of(), "MAIN", null);
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(owner, null, List.of()));
+            ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, "商家同意退款",
+                    AfterSaleEvent.APPROVE, Actor.MERCHANT, "M1");
+            verify(unified).accept(afterSale, "M1", "SF-OWNER");
             ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, "买家申请",
                     AfterSaleEvent.PREPARATION_NOT_STARTED_REFUND, Actor.BUYER, "U1");
             verify(unified).accept(afterSale, "U1", null);

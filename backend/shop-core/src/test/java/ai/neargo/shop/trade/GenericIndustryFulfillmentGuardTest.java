@@ -53,7 +53,8 @@ class GenericIndustryFulfillmentGuardTest {
     @Test void bizDeliveredCannotCompleteUnpaidSourceOwnedPickupEvenWhenBuyerConfirmationRequired() {
         when(subs.selectOne(any())).thenReturn(child());
         when(subs.countIndustrySources("MAIN","E","S","O","SUB")).thenReturn(1L);
-        var controller=new BizOrderController(merchant(),mock(LogisticsPort.class),mock(FulfillmentChangeService.class));
+        var controller=new BizOrderController(merchant(),mock(LogisticsPort.class),mock(FulfillmentChangeService.class),
+                mock(ai.neargo.shop.trade.support.CounterOperator.class));
         BizContext.set(new BizContext("E",Set.of(),Set.of()).withStore("S"));
         try {
             assertThatThrownBy(() -> controller.delivered("SUB")).isInstanceOf(BizException.class);
