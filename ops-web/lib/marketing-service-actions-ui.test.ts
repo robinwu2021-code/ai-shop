@@ -188,6 +188,15 @@ it("券：发券、改预算、暂停各一个弹窗，内部券号不变", asyn
   await click(top(), "confirm.ok");
   expect(api.setCouponStatus).toHaveBeenCalledExactlyOnceWith("CP1", "PAUSED", "面额有误");
 });
+it("券：已归档的不能启用、发券、改预算，只剩恢复", async () => {
+  for (const status of ["DRAFT", "ACTIVE", "PAUSED"]) {
+    api.listCoupons.mockResolvedValue(paged({ ...coupon, status, archivedAt: 1 }));
+    await render(h(CouponsTab, { key: status, c: mk, canEdit: true, canIssue: true }));
+    const labels = [...host.querySelectorAll("tbody button")].map((b) => b.textContent);
+    for (const label of [mk.btnActivate, mk.btnIssue, mk.btnResume]) expect(labels).not.toContain(label);
+    expect(host.querySelector<HTMLButtonElement>(`tbody button[title="${mk.budgetTitle}"]`)!.disabled).toBe(true);
+  }
+});
 it("商家活动读新模型：只有进行中与暂停的能强制停止，原因不足四个字不提交", async () => {
   api.listOpsPromoActivities.mockResolvedValue([
     { activityNo: "A1", documentNo: "PT1", name: "满减", entityNo: "M1", entityName: "店", triggerType: "AMOUNT", benefitType: "CUT", scheduleType: "ONE_OFF", quota: null, quotaUsed: 0, audienceCount: 0, flags: [], status: "RUNNING", startAt: 0, endAt: 0, goodsCount: 0, categoryCount: 0 },

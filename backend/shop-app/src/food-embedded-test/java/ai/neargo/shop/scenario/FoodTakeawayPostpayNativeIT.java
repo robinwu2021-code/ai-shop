@@ -67,12 +67,23 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
         dropLegacyPartyChecks();
         allowWalkInOrders();
         String batch = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "李先生")).path("batchNo").asString();
-        var refused = host.request("POST", "/biz/x/food/batch-settlement/create", Map.of("batchNo", batch, "version",
+        var refused = host.request("POST", "/biz/x/food/batch/settlement/create", Map.of("batchNo", batch, "version",
                 owed(batch).path("version").asLong()), staff, host.key());
         assertThat(refused.path("code").asInt()).as(refused.toString()).isNotZero();
         assertThat(sql.queryForObject("SELECT status FROM fnb_settlement WHERE quote_ref=?", String.class,
                 "BATCH:" + batch)).isEqualTo("FROZEN");
-        assertThat(owed(batch).path("dueMinor").asLong()).isPositive();
+        long due = owed(batch).path("dueMinor").asLong();
+        assertThat(due).isPositive();
+
+        // 门店订单还没建成，没人付得了：日结列为未收，确认后能关，不会卡死
+        var day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(11);
+        moveToEndedDay(day, java.util.List.of(batch), java.util.List.of());
+        var preview = previewDay(day);
+        assertThat(unresolved(preview, "issues")).isEmpty();
+        assertThat(unresolved(preview, "uncollected")).containsExactly(Map.entry(batch, "PICKUP_UNPAID"));
+        assertThat(preview.path("report").path("money").path("uncollectedMinor").asLong()).isEqualTo(due);
+        assertThat(signDay(preview, false).path("code").asInt()).isEqualTo(ErrorCode.FOOD_DAY_UNCOLLECTED.code());
+        assertThat(signDay(preview, true).path("code").asInt()).isZero();
     }
 
     private tools.jackson.databind.JsonNode owed(String batch) throws Exception {

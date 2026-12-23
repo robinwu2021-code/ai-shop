@@ -6,6 +6,7 @@ import ai.neargo.shop.food.api.biz.BizUnpaidPickupController;
 import ai.neargo.shop.food.service.UnpaidPickupService;
 import ai.neargo.shop.food.api.FoodBizDataScopeInterceptor;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
+import ai.neargo.shop.food.api.FoodStaffNames;
 import ai.neargo.shop.food.api.biz.BizBundleController;
 import ai.neargo.shop.food.api.biz.BizBusinessCloseController;
 import ai.neargo.shop.food.api.biz.BizBusinessReturnApprovalController;
@@ -109,6 +110,7 @@ import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -339,8 +341,9 @@ public class FoodWebAutoConfiguration {
     BizBusinessCloseController bizBusinessCloseController(
             BusinessCloseService service,
             StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope) {
-        return new BizBusinessCloseController(service, stores, scope);
+            FoodRequestScopeValidator scope,
+            FoodStaffNames names) {
+        return new BizBusinessCloseController(service, stores, scope, names);
     }
 
     @Bean
@@ -830,5 +833,10 @@ public class FoodWebAutoConfiguration {
     @Bean
     FoodRequestScopeValidator foodRequestScopeValidator() {
         return new FoodRequestScopeValidator();
+    }
+
+    @Bean
+    FoodStaffNames foodStaffNames(ObjectProvider<MerchantQueryPort> merchants) {
+        return new FoodStaffNames(merchants);
     }
 }

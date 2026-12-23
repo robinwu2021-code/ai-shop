@@ -586,18 +586,19 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
             sql.update("UPDATE " + ind("fnb_order_batch") + " SET business_date=? WHERE batch_no=?", day, batch);
         for (String check : checks)
             sql.update("UPDATE " + ind("fnb_check") + " SET business_date=? WHERE check_no=?", day, check);
-        assertThat(host.post("/biz/x/food/business-days/" + day + ":open", Map.of(), staff, host.key())
+        assertThat(host.post("/biz/x/food/business-day/open", Map.of("businessDate", day.toString()), staff, host.key())
                 .path("status").asString()).isEqualTo("OPEN");
     }
 
     JsonNode previewDay(LocalDate day) throws Exception {
-        return host.post("/biz/x/food/closes:preview", Map.of("businessDate", day.toString(), "currency", "TWD"), staff,
+        return host.post("/biz/x/food/business-day/close/preview", Map.of("businessDate", day.toString(), "currency", "TWD"), staff,
                 host.key());
     }
 
-    JsonNode signDay(JsonNode preview, String signer) throws Exception {
-        return host.request("POST", "/biz/x/food/closes:sign", Map.of("closeNo", preview.path("closeNo").asString(),
-                "snapshotHash", preview.path("snapshotHash").asString()), signer, host.key());
+    JsonNode signDay(JsonNode preview, boolean acceptUncollected) throws Exception {
+        return host.request("POST", "/biz/x/food/business-day/close/confirm", Map.of("closeNo", preview.path("closeNo").asString(),
+                "snapshotHash", preview.path("snapshotHash").asString(), "acceptUncollected", acceptUncollected), staff,
+                host.key());
     }
 
     /** 还没处理的：哪一单 → 为什么 */
@@ -608,31 +609,18 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         return result;
     }
 
-    /** 预览、换一个人签：没有没处理的，签完这天就关了；再预览、再签都是同一份 */
+    /** 预览、同一个人签：没有没处理的，签完这天就关了；再预览、再签都是同一份 */
     JsonNode closeDay(LocalDate day) throws Exception {
         var preview = previewDay(day);
         assertThat(unresolved(preview, "issues")).as(preview.toString()).isEmpty();
         assertThat(unresolved(preview, "uncollected")).as(preview.toString()).isEmpty();
-        String signer = financeColleague();
-        var signed = signDay(preview, signer);
+        var signed = signDay(preview, false);
         assertThat(signed.path("code").asInt()).as(signed.toString()).isZero();
         assertThat(sql.queryForObject("SELECT status FROM " + ind("fnb_business_day") + " WHERE business_date=?",
                 String.class, day)).isEqualTo("CLOSED");
-        assertThat(signDay(preview, signer).path("data")).as("再签一次").isEqualTo(signed.path("data"));
+        assertThat(signDay(preview, false).path("data")).as("再签一次").isEqualTo(signed.path("data"));
         assertThat(previewDay(day)).as("关了再预览").isEqualTo(signed.path("data"));
         return signed.path("data").path("report");
-    }
-
-    /** 另一位能管帐的店员 */
-    private String financeColleague() throws Exception {
-        String tag = host.key().replaceAll("[^0-9]", "0").substring(0, 8);
-        String account = host.post("/biz/staff", Map.of("loginPhone", "139" + tag, "displayName", "native finance"),
-                staff, host.key()).path("mchAccountNo").asString();
-        String role = host.post("/biz/roles", Map.of("name", "NF_" + host.key().substring(0, 6),
-                "perms", List.of("biz:finance", "biz:order:view")), staff, host.key()).path("roleCode").asString();
-        host.post("/biz/staff/store", Map.of("mchAccountNo", account, "storeNo", STORE, "role", role, "granted", true),
-                staff, host.key());
-        return tokens.issue(TokenStore.SessionData.of(LoginUser.merchant(account, "native finance")));
     }
 
     record Seated(String check, String sessionNo, String access, Buyer buyer) { }

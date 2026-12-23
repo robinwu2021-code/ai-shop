@@ -1633,6 +1633,14 @@ public enum ErrorCode {
     FOOD_TABLE_TARGET_ORDERING(80118, "err.food.table_target_ordering"),
     /** 两张桌里有一张上一次换桌还没做完，过一会儿再试 */
     FOOD_TABLE_MOVING(80119, "err.food.table_moving"),
+    /** 餐饮日结：还没过切日时间，不能签。不复用 CONFLICT：等到点再来，不是重试 */
+    FOOD_DAY_NOT_ENDED(80120, "err.food.day_not_ended"),
+    /** 餐饮日结：还有没处理完的事，data.issues 逐条说明哪一单、为什么、去哪处理 */
+    FOOD_DAY_UNRESOLVED(80121, "err.food.day_unresolved"),
+    /** 餐饮日结：这天有没收的单，签的人还没确认，data.uncollected 逐条列出 */
+    FOOD_DAY_UNCOLLECTED(80122, "err.food.day_uncollected"),
+    /** 餐饮日结：预览之后数据变了，重新预览再签 */
+    FOOD_DAY_CHANGED(80123, "err.food.day_changed"),
     /** 送厨被拒：这几道菜（或它们用的原料）库存不够。不复用 STOCK_SHORT_ITEMS：那个带的是内部物料号 */
     FOOD_DISH_STOCK_SHORT(80130, "err.food.dish_stock_short"),
     /** 送厨被拒：这几道菜（或加料）没分配出品站。不复用 CONFLICT：下一步是去分站，不是重试 */

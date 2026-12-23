@@ -39,6 +39,7 @@ import { CarrierTab } from "@/app/fulfillment/carrier-tab";
 import { FULFILLMENT_COPY } from "@/app/fulfillment/copy";
 import { GoodsAuditTab } from "@/app/products/goods-audit-tab";
 import { GoodsTab } from "@/app/products/goods-tab";
+import { PresaleTab } from "@/app/products/presale-tab";
 import { PRODUCTS_COPY } from "@/app/products/copy";
 
 const cc = COMMUNITIES_COPY.zh;
@@ -153,6 +154,49 @@ it("提审队列：通过与驳回是两个弹窗，通过的备注可以不填"
   await click(pc.gaReject);
   await confirmWith(pc.gaRejectConfirm, "类目不符");
   expect(s.calls).toEqual([["auditGoods", "G2", false, "类目不符"]]);
+});
+
+it("提审队列：草稿差异没读完或读失败，都不能通过，失败要说出来", async () => {
+  s.rows.listGoodsAuditQueue = paged({ goodsNo: "G2", title: "黄瓜", type: "NORMAL", status: "PENDING", skus: [], images: [] });
+  s.rows.goodsDraftPreview = new Promise(() => {});
+  await render(h(GoodsAuditTab, { key: "loading", c: pc, canAudit: true }));
+  await click(pc.gaAction);
+  expect(button(pc.gaApprove).disabled).toBe(true);
+
+  client.clear();
+  s.rows.goodsDraftPreview = { then: (_: unknown, reject: (e: Error) => void) => reject(new Error("差异读不到")) };
+  await render(h(GoodsAuditTab, { key: "failed", c: pc, canAudit: true }));
+  await click(pc.gaAction);
+  expect(topDialog().textContent).toContain("差异读不到");
+  expect(button(pc.gaApprove).disabled).toBe(true);
+  expect(button(pc.gaReject).disabled).toBe(false);
+});
+
+it("预售：额度清空或没填截单时间都不能存；填 0 是明确关掉", async () => {
+  s.rows.listOversellSkus = [];
+  s.rows.listSkus = paged({ skuNo: "K1", title: { zh: "番茄" }, merchantName: "甲", presaleQuota: 5, soldCount: 0 });
+  await render(h(PresaleTab, { c: pc, canEdit: true }));
+  await click(pc.actionEditPresale);
+  const save = () => button(pc.save, topDialog());
+  const set = async (id: string, value: string) => {
+    const el = topDialog().querySelector<HTMLInputElement>(id)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  expect(save().disabled).toBe(true); // 有额度、没有截单时间
+  await set("#ps-cutoff", "2027-01-02T10:00");
+  expect(save().disabled).toBe(false);
+  await set("#ps-quota", "");
+  expect(save().disabled).toBe(true);
+  await set("#ps-quota", "8");
+  await click(pc.save, topDialog());
+  expect(s.calls).toEqual([["setSkuPresale", "K1", 8, new Date("2027-01-02T10:00").toISOString(), undefined]]);
+
+  await click(pc.actionEditPresale);
+  await set("#ps-quota", "0");
+  expect(save().disabled).toBe(false);
 });
 
 it("停用快递公司要先确认", async () => {

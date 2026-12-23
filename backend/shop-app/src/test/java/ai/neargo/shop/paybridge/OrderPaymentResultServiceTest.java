@@ -252,6 +252,25 @@ class OrderPaymentResultServiceTest {
         verifyNoInteractions(terminal, orders, settle, repair);
     }
 
+    /** 线上付款的退款成功也落到门店订单（含先判失败、后来才成功的）；对不上的仍是送达即可 */
+    @Test
+    void refundEventsOfOnlinePaymentsAreHandedToTheOrder() {
+        for (String type : List.of("PAY_GROUP", "MALL_ORDER", "FOOD_CHECK")) {
+            var settlements = mock(ai.neargo.shop.trade.service.StoreOrderSettlementService.class);
+            var service = new OrderPaymentResultServiceImpl(orders, settle, repair);
+            service.useStoreOrderCollections(null, settlements);
+            when(settlements.recordOnlineRefund(any(), any(), org.mockito.ArgumentMatchers.anyLong(), any(), any()))
+                    .thenReturn(true, false);
+            String raw = REFUND.replace("STORE_ORDER", type).replace("TPA2612100000000001", "O1");
+            assertThat(service.receive(raw).status()).as(type).isEqualTo("APPLIED");
+            assertThat(service.receive(raw).status()).as(type).isEqualTo("IGNORED");
+            verify(settlements, times(2)).recordOnlineRefund(org.mockito.ArgumentMatchers.eq("PO1"),
+                    org.mockito.ArgumentMatchers.eq("RF1"), org.mockito.ArgumentMatchers.eq(3000L), any(),
+                    org.mockito.ArgumentMatchers.eq("U9"));
+            org.mockito.Mockito.verifyNoMoreInteractions(settlements);
+        }
+    }
+
     // ------------------------------------------------------------ 订单改造 C2：STORE_ORDER 目的地
 
     private static final String STORE_COLLECTION = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"PYX1\"")

@@ -173,8 +173,8 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     }
 
     /**
-     * {@code REFUND_SUCCEEDED}：一期只有 P3 终端发起的撤销 / 退款（契约 §4.3）。商城单退款走自己的退款单回执，
-     * 这里送达即可。
+     * {@code REFUND_SUCCEEDED}：终端发起的撤销 / 退款（契约 §4.3）交终端服务；收款码、付款链接、线上付款的退款落到门店订单，
+     * 判过失败、后来才成功的也从这里补记。都对不上的（售后自己的退款单等）送达即可。
      */
     private Ack refunded(JsonNode fact, String sha) {
         String eventId = fact.path("eventId").asString(), payOrderNo = fact.path("payOrderNo").asString(),
@@ -189,13 +189,16 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             // 订单改造 C8：收款码、付款链接的原路退（统一退款发起）；挂在门店订单上的才落帐，其余送达即可。
             // 「＋收款」（BIZ_COLLECT）带订单号挂进子单的同样落帐（TDD-扫码付款与退款统一 AS-2）；没挂单的找不到收款行
             String bizType = fact.path("bizType").asString();
-            if (settlements != null && (STORE_ORDER.equals(bizType) || BIZ_COLLECT.equals(bizType))) {
+            if (settlements != null) {
                 java.time.LocalDateTime at = fact.path("refundedAt").isNumber()
                         ? java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(fact.path("refundedAt").asLong()),
                                 java.time.ZoneId.systemDefault())
                         : java.time.LocalDateTime.now();
-                if (settlements.recordCollectionRefund(payOrderNo, refundNo, refund, at,
-                        text(fact, "operator"))) {
+                String operator = text(fact, "operator");
+                boolean recorded = STORE_ORDER.equals(bizType) || BIZ_COLLECT.equals(bizType)
+                        ? settlements.recordCollectionRefund(payOrderNo, refundNo, refund, at, operator)
+                        : settlements.recordOnlineRefund(payOrderNo, refundNo, refund, at, operator);
+                if (recorded) {
                     return new Ack(eventId, sha, "APPLIED", null);
                 }
             }

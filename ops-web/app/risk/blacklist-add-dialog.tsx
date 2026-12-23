@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { toDatetimeLocal } from "@/lib/utils";
 import type { SubjectType } from "@/lib/types";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Input, Select } from "@/components/ui/input";
@@ -13,16 +14,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { subjectOptions } from "./subject";
 import type { RiskCopy } from "./copy";
 
+/** 默认拉黑 90 天。从打开弹窗那一刻起算 —— 写死日期的话，过了那天默认值就提交不了 */
+const DEFAULT_DAYS = 90;
+
 export function BlacklistAddDialog({ c, onClose, onDone }: { c: RiskCopy; onClose: () => void; onDone: () => void }) {
-  const [form, setForm] = useState({ subjectType: "USER" as SubjectType, subject: "", reason: "", until: "2026-12-31T00:00:00Z" });
+  const [form, setForm] = useState(() => ({
+    subjectType: "USER" as SubjectType, subject: "", reason: "", until: toDatetimeLocal(Date.now() + DEFAULT_DAYS * 86_400_000),
+  }));
   const add = useMutation({
-    mutationFn: () => api.addBlacklist(form),
+    mutationFn: () => api.addBlacklist({ ...form, until: new Date(form.until).toISOString() }),
     onSuccess: () => { notify.success(c.toastBlacklisted); onDone(); },
   });
   return (
     <FormDialog open title={c.addTitle} onClose={onClose} danger
       submitText={c.btnConfirmBlack} submitting={add.isPending}
-      disabled={!form.subject.trim() || !form.reason.trim() || !form.until.trim()} onSubmit={() => add.mutate()}>
+      disabled={!form.subject.trim() || !form.reason.trim() || !(Date.parse(form.until) > Date.now())} onSubmit={() => add.mutate()}>
       <div className="space-y-1">
         <Label htmlFor="bl-type">{c.fieldSubjectType}</Label>
         <Select id="bl-type" className="w-full" value={form.subjectType}
@@ -42,7 +48,7 @@ export function BlacklistAddDialog({ c, onClose, onDone }: { c: RiskCopy; onClos
       </div>
       <div className="space-y-1">
         <Label htmlFor="bl-until" required>{c.fieldUntil}</Label>
-        <Input id="bl-until" className="w-full" value={form.until}
+        <Input id="bl-until" type="datetime-local" className="w-full" value={form.until}
           onChange={(e) => setForm((p) => ({ ...p, until: e.target.value }))} />
         <p className="txt-caption text-muted-foreground">{c.untilHint}</p>
       </div>

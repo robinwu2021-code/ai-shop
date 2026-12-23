@@ -85,8 +85,8 @@ const zh = {
   subjectPlaceholder: "用户昵称 / 商家名 / 设备号",
   fieldBlackReason: "拉黑原因",
   blackReasonPlaceholder: "被拉黑者申诉时会看到自己因为什么被拉黑",
-  fieldUntil: "到期时间（ISO）",
-  untilHint: "不允许无期限拉黑 —— 没有申诉出口的封禁是产品事故。",
+  fieldUntil: "到期时间",
+  untilHint: "必须晚于现在。不允许无期限拉黑 —— 没有申诉出口的封禁是产品事故。",
 
   btnRejectAppeal: "驳回申诉",
   btnAcceptAppeal: "申诉成立（解除拉黑）",
@@ -184,8 +184,8 @@ const en: typeof zh = {
   subjectPlaceholder: "Customer nickname / merchant name / device ID",
   fieldBlackReason: "Reason for blocking",
   blackReasonPlaceholder: "The blocked party sees this when they appeal",
-  fieldUntil: "Expires at (ISO)",
-  untilHint: "Open-ended blocks are not allowed — a ban with no route to appeal is a product failure.",
+  fieldUntil: "Expires at",
+  untilHint: "Must be in the future. Open-ended blocks are not allowed — a ban with no route to appeal is a product failure.",
 
   btnRejectAppeal: "Reject appeal",
   btnAcceptAppeal: "Uphold appeal (lift the block)",

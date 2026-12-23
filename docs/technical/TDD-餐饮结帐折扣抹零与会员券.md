@@ -83,7 +83,7 @@
 | 接口 | 变化 |
 |---|---|
 | `POST /biz/x/food/check/quote`（新增，已写） | 结帐前试算：只读，不锁桌、不占券。入参同结帐（没有 `expectedDueMinor`），权限同结帐。返回 `goodsMinor` 菜钱、`feeMinor` 服务费等费用、`discountMinor` 一共减了多少、`dueMinor` 应收、`discounts` 各项优惠；菜钱 + 费用 − 减的 = 应收。结帐会拒绝的它一样拒绝，这桌已在收款回 `CONFLICT` |
-| `POST /biz/x/food/checks/checkout`、`/biz/x/food/batch-settlement/create` | 加可空 `expectedDueMinor`（已写）、`manual`（等 §1） |
+| `POST /biz/x/food/checks/checkout`、`/biz/x/food/batch/settlement/create` | 加可空 `expectedDueMinor`（已写）、`manual`（等 §1） |
 
 - `manual`：`kind`（`AMOUNT` / `PERCENT`）、`amountMinor` 或 `payableRateBp`，与零售同名同义；`reason` 必填；`grantNo` 可空，店长授权单号。
 - `expectedDueMinor`：店员在试算页看到的应收。对不上回 `PRICE_CHANGED`，不落结帐单、桌台退回用餐中，店员重新确认（B5.2 的「价格变了要重新确认」），同一个请求键可以再用。这桌已经在收款、或同一请求重送时不核对，直接回原来那张，以它的 `dueMinor` 为准。它不进请求摘要。
