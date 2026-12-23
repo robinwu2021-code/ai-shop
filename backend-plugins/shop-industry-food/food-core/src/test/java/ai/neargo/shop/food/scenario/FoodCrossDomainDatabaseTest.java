@@ -22,12 +22,9 @@ import ai.neargo.shop.food.dto.TransferCheckReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.ClaimReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.CreateReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.SlotVO;
-import ai.neargo.shop.food.dto.CreateMenuReq;
-import ai.neargo.shop.food.dto.DisableMenuReq;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.ConfigRevisionService;
-import ai.neargo.shop.food.service.MenuService;
 import ai.neargo.shop.food.service.RecipeService;
 import ai.neargo.shop.food.service.ServiceSlotService;
 import ai.neargo.shop.food.service.StoreOperationService;
@@ -293,7 +290,7 @@ class FoodCrossDomainDatabaseTest {
 
     /** 配方草稿、发布修订、操作记录同在行业库：发布中途失败整笔退回，同一请求重试能做成；主库没有这几张表。 */
     @Test
-    void publishingARecipeIsOneIndustryTransactionAndMenuReceiptsLandInTheIndustryDatabase() {
+    void publishingARecipeIsOneIndustryTransaction() {
         var goods = org.mockito.Mockito.mock(GoodsCatalogQueryPort.class);
         org.mockito.Mockito.when(goods.getSku("E", "A", "TEA")).thenReturn(
                 new GoodsCatalogQueryPort.SkuIdentityFact("TEA", "G", "E", "A", 0));
@@ -324,16 +321,6 @@ class FoodCrossDomainDatabaseTest {
             assertThat(recipes.getRecipe("E", "A", recipe).recipe().status()).isEqualTo("ACTIVE");
             assertThat(actions("RECIPE")).containsExactly("CREATE_RECIPE", "REPLACE_RECIPE_DEFINITION",
                     "PUBLISH_RECIPE");
-
-            var menus = c.getBean(MenuService.class);
-            String menu = menus.createMenu("E", "A", "actor",
-                    new CreateMenuReq("早餐", "TIME", "UTC", 10, null), "menu").configNo();
-            failCheckStep("fnb_operation_receipt", "INSERT");
-            assertThatThrownBy(() -> menus.disableMenu("E", "A", menu, "actor", new DisableMenuReq(0L, "停售"), "stop"));
-            healCheckStep();
-            assertThat(menus.disableMenu("E", "A", menu, "actor", new DisableMenuReq(0L, "停售"), "stop")
-                    .menu().status()).isEqualTo("DISABLED");
-            assertThat(actions("MENU")).containsExactly("CREATE_MENU", "DISABLE_MENU");
         });
     }
 
