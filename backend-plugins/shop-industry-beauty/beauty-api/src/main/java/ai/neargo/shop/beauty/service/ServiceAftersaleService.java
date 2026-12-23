@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.service;
 
 import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
+import ai.neargo.shop.beauty.dto.CloseServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleActionReq;
@@ -39,6 +40,12 @@ public interface ServiceAftersaleService {
 
     /** 没退成的再退一次剩下的。 */
     ServiceAftersaleVO retry(String entityNo, String storeNo, String actorNo, ServiceAftersaleActionReq request);
+
+    /**
+     * 没退成的不再处理，要写原因。先问零售：其实已经退成或还在退的不标，照真实进度返回。标了以后同一项可以再申请，只扣真正
+     * 退掉的。
+     */
+    ServiceAftersaleVO close(String entityNo, String storeNo, String actorNo, CloseServiceAftersaleReq request);
 
     /** 已补做。 */
     ServiceAftersaleVO complete(String entityNo, String storeNo, String actorNo, ServiceAftersaleActionReq request);

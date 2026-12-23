@@ -291,7 +291,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
     @Override
     public AppointmentDetailVO getAppointment(String entity, String store, String actor, String number) {
         var root = merchantRoot(entity, store, actor, number, false);
-        return detail(root, workOrders.committedWorkOrderNo(root));
+        var detail = detail(root, workOrders.committedWorkOrderNo(root));
+        return detail.payment() == null || access.canViewOrders(entity, store, actor) ? detail
+                : new AppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
+                        detail.availableActions(), detail.workOrderNo(), detail.payment().withoutAmounts());
     }
     @Override
     public MyAppointmentDetailVO getMyAppointment(String user, String number) {

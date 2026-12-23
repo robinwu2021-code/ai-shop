@@ -661,6 +661,7 @@ CREATE TABLE `bty_service_aftersale` (
   `refund_attempt` int NOT NULL DEFAULT '0' COMMENT '第几次向零售退款；与售后号一起组成退款请求键',
   `refund_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '最近一次的零售退款号；还没得到答复为空',
   `failure_code` varchar(64) DEFAULT NULL COMMENT '最近一次没退成的原因码',
+  `close_reason` varchar(200) DEFAULT NULL COMMENT '没退成之后不再处理的原因，给申请人看；没批的原因看审批单',
   `checked_at` datetime(3) DEFAULT NULL COMMENT '最近一次查看退款结果的时刻（UTC），恢复任务按它挑',
   `redone_at` datetime(3) DEFAULT NULL COMMENT '补做完成的时刻（UTC）',
   `redone_by` varchar(64) DEFAULT NULL COMMENT '点「已补做」的人',

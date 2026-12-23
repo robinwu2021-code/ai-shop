@@ -67,7 +67,7 @@ class BeautyNoticesTest {
                 new GoodsSummary("G1", "E", "S", "剪髮", null, true, null, 1),
                 new GoodsSummary("G2", "E", "S", "染髮", null, true, null, 1)));
         var db = new AppointmentPersistence(roots, revisions, mock(BeautyMappers.AppointmentItemMapper.class),
-                mock(BeautyBooking.class), json, industry);
+                mock(BeautyBooking.class), json, null, industry);
         notices = new BeautyNotices(provider(() -> bus), provider(() -> goods), db, industry);
     }
 

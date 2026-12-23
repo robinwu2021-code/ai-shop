@@ -70,6 +70,8 @@ class WorkOrderGoodsIT extends StoreSaleFixture {
             conflict(() -> goods(context, opened, "CREAM", 0, "G3"), StoreSaleCheckout.PAYMENT_IN_PROGRESS);
             refuseCancel = false;
             assertThat(goods(context, opened, "CREAM", 0, "G4").goods()).isEmpty();
+            // 改成的三次各记一条，重放与被拒的不记
+            assertThat(audits).filteredOn(entry -> entry.startsWith("BEAUTY_WORK_ORDER_GOODS")).hasSize(3);
         });
     }
 

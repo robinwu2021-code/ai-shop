@@ -232,7 +232,7 @@ N702	退款回写	状态	工单 VOIDED	常量	一致
 N702	退款回写	状态	工单 FINISHED	常量	一致	
 N702	退款回写	状态	预约 CANCELLED	常量	一致	
 N702	退款回写	状态	占用 RELEASED	常量	一致	
-N703	做过之后的退款与补做	接口	GET /biz/x/beauty/service-aftersale/quote/get；POST /biz/x/beauty/service-aftersale/create；GET /biz/x/beauty/service-aftersale/list；GET /biz/x/beauty/service-aftersale/get；POST /biz/x/beauty/service-aftersale/approve；POST /biz/x/beauty/service-aftersale/reject；POST /biz/x/beauty/service-aftersale/retry；POST /biz/x/beauty/service-aftersale/complete	有	一致	
+N703	做过之后的退款与补做	接口	GET /biz/x/beauty/service-aftersale/quote/get；POST /biz/x/beauty/service-aftersale/create；GET /biz/x/beauty/service-aftersale/list；GET /biz/x/beauty/service-aftersale/get；POST /biz/x/beauty/service-aftersale/approve；POST /biz/x/beauty/service-aftersale/reject；POST /biz/x/beauty/service-aftersale/retry；POST /biz/x/beauty/service-aftersale/close；POST /biz/x/beauty/service-aftersale/complete	有	一致	
 N703	做过之后的退款与补做	写表	bty_service_aftersale	bty_service_aftersale	一致	
 N703	做过之后的退款与补做	读表	bty_service_task bty_work_order	bty_service_task bty_work_order	一致	
 N703	做过之后的退款与补做	零售或平台接口	IndustryOrderRefundPort.refund	IndustryOrderRefundPort.refund	一致	

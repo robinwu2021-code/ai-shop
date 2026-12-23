@@ -38,6 +38,7 @@ import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
 import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
+import ai.neargo.shop.beauty.dto.CloseServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
 import ai.neargo.shop.beauty.dto.DayOverviewVO;
@@ -463,6 +464,10 @@ class BeautyNoIdPathTest {
         verify(aftersales).retry("E", "S", "U", new ServiceAftersaleActionReq("R1", 2));
         perform(json(base + "complete", target + "}")).andExpect(status().isOk());
         verify(aftersales).complete("E", "S", "U", new ServiceAftersaleActionReq("R1", 2));
+
+        perform(json(base + "close", target + ",\"reason\":\"已退現金\"}")).andExpect(status().isOk());
+        verify(aftersales).close("E", "S", "U", new CloseServiceAftersaleReq("R1", 2, "已退現金"));
+        perform(json(base + "close", target + "}")).andExpect(jsonPath("$.code").value(10400));
 
         // 处理方式不认识、金额不是正数、没写原因、照片传了空的；没批不写原因
         for (String bad : List.of(create.formatted("SWAP", 700, "r", "[]"), create.formatted("REFUND", 0, "r", "[]"),

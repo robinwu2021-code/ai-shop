@@ -20,7 +20,6 @@ import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.entity.BtyWorkOrderContext;
 
 import ai.neargo.shop.common.config.IndustryTableMapper;
-import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -121,33 +120,6 @@ public final class BeautyMappers {
                 GROUP BY 1
                 """)
         java.util.List<java.util.Map<String, Object>> reportStatusCounts(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("from") LocalDateTime from,
-                @Param("to") LocalDateTime to);
-
-        /**
-         * 报表：到店预约中各人员在当前安排里被指派的项目数（同一项目多条安排只算一次）。
-         * 安排取当前那一版预约修订的快照（TDD §2.6 第 7 项：不再另存安排行，同一事实只在快照一处）。
-         * 服务先核验门店读权限，SQL 显式限定租户、主体和门店；JSQLParser 无法解析 JSON_TABLE。
-         */
-        @InterceptorIgnore(dataPermission = "true")
-        @Select(
-                """
-                SELECT j.personnel_no AS personnel_no, COUNT(DISTINCT j.appointment_item_no) AS n
-                FROM bty_appointment ap
-                JOIN bty_appointment_revision r ON r.tenant_no=ap.tenant_no AND r.entity_no=ap.entity_no
-                  AND r.appointment_no=ap.appointment_no AND r.arrangement_revision=ap.current_revision
-                  AND r.deleted=0,
-                JSON_TABLE(r.snapshot, '$.assignments[*]' COLUMNS (
-                  appointment_item_no VARCHAR(32) PATH '$.appointmentItemNo',
-                  personnel_no VARCHAR(32) PATH '$.personnelNo')) j
-                WHERE ap.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo} AND ap.deleted=0
-                AND ap.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}','${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}','${@ai.neargo.shop.beauty.entity.BtyAppointment@COMPLETED}') AND ap.start_at>=#{from} AND ap.start_at<#{to}
-                AND j.personnel_no IS NOT NULL
-                GROUP BY j.personnel_no ORDER BY n DESC, j.personnel_no LIMIT 200
-                """)
-        java.util.List<java.util.Map<String, Object>> reportPersonnelCounts(
                 @Param("entityNo") String entityNo,
                 @Param("storeNo") String storeNo,
                 @Param("from") LocalDateTime from,
@@ -1013,6 +985,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 UPDATE bty_service_aftersale SET status=#{row.status}, refund_amount=#{row.refundAmount},
                 refunded_amount=#{row.refundedAmount}, refund_basis=#{row.refundBasis},
                 refund_attempt=#{row.refundAttempt}, refund_no=#{row.refundNo}, failure_code=#{row.failureCode},
+                close_reason=#{row.closeReason},
                 checked_at=#{row.checkedAt}, redone_at=#{row.redoneAt}, redone_by=#{row.redoneBy},
                 version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
                 WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo}
@@ -1069,6 +1042,32 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("reason") String reason,
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
+
+        /**
+         * 报表：窗口内做完的项目，各人实际做了几项、其中几项是顾客指定、一共做了多少秒（TDD-美业业绩归属与售后不再处理）。
+         * 一项里换过人的，每个人都算；同一人几段算一项。做完的任务没有还开着的参与段。
+         */
+        @Select(
+                """
+                SELECT p.personnel_no AS personnel_no, COUNT(DISTINCT p.target_no) AS n,
+                  COUNT(DISTINCT CASE WHEN p.designated=1 THEN p.target_no END) AS designated,
+                  SUM(TIMESTAMPDIFF(SECOND, p.started_at, p.ended_at)) AS seconds
+                FROM bty_service_task t
+                JOIN bty_work_order w ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no
+                  AND w.work_order_no=t.work_order_no AND w.store_no=#{storeNo} AND w.deleted=0
+                JOIN ind_assignment p ON p.tenant_no=t.tenant_no AND p.entity_no=t.entity_no AND p.target_no=t.task_no
+                  AND p.target_type='${@ai.neargo.shop.beauty.entity.BtyServiceParticipation@TARGET_TYPE}'
+                  AND p.assignment_kind='${@ai.neargo.shop.beauty.entity.BtyServiceParticipation@KIND}' AND p.deleted=0
+                WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo} AND t.deleted=0
+                  AND t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@DONE}'
+                  AND t.finished_at>=#{from} AND t.finished_at<#{to}
+                GROUP BY p.personnel_no ORDER BY n DESC, p.personnel_no LIMIT 200
+                """)
+        java.util.List<java.util.Map<String, Object>> reportPersonnelWork(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("from") LocalDateTime from,
+                @Param("to") LocalDateTime to);
 
         /** 已经结束的参与段补记原因（暂停中换人或提前结束时，那一段在暂停时就结束了）。 */
         @Update(
