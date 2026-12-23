@@ -344,6 +344,8 @@ public class PricingFeeRuleServiceImpl
     public void reconcileOnAmendment(
             IndustryFulfillmentPort.Reference ref, String amendment, String sourceHash) {
         var evidence = one(mapper.amendmentSource(ref, amendment, sourceHash));
+        // 建单时没有费用计划就没有累计可退；正式交易库还没有费用累计那几张表
+        if (ofQuote(ref.scope(), (String) evidence.get("quote_no")) == null) return;
         List<Allocation> allocations =
                 ai.neargo.shop.trade.policy.IndustryOrderAllocationPolicy.read(json, (String) evidence.get("allocations_json"));
         var reductions = mapper.confirmedReductions(ref);
