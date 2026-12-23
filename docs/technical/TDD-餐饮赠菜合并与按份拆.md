@@ -182,7 +182,7 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 ### 3.6 并发与失败补偿
 
 - 赠、撤、拆都只写行业库，一个事务：先占防重回执，再按编号顺序锁预点单、核对版本、改、写操作记录、发「预点单变了」。
-- 授权单在事务外核销，用这次请求的键认同一张：核销后写库失败，同一个键重送还能用；换一个键就要重新授权。
+- 授权单在事务外核销，绑定动作、帐单、请求内容与键：核销后写库失败，同一个请求重送还能用；换动作、换桌、换菜或换键都要重新授权。
 - 和结帐抢：结帐先把预点单改成结帐中，之后赠、拆、合并都会被拒；反过来版本变了，结帐按新应收算，店员确认过的应收对不上就回 `PRICE_CHANGED`。
 - 合并分两段：帐单一侧一个行业事务（归属、人数、旧帐单转 `MERGED`、回执）；提交后撤旧桌会话、关购物车、结束占台。后一段每步可重复，失败了同键重送会补做；没人重送时，清台补做扫描认 `MERGED`，会结束占台。
 
@@ -193,7 +193,7 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | 结帐折扣、活动、券 | 都在赠菜之后算，只减没赠的菜钱；合并后重选 |
 | 退菜 | 没结帐：退赠送的份应收不变；退没赠的份按份扣。结完帐：赠送的份不在门店订单上，只停厨房、放库存，不发起退款 |
 | 移批、移菜 | 整道移：这桌有的份一起走，赠送跟着。整批移：有份在别桌就拒绝 |
-| 日结 | 实收取自门店订单，赠菜天然不在里面；全赠的桌算「没有应收」；另列赠送份数与金额 |
+| 日结 | 实收取自门店订单，赠菜天然不在里面；全赠的桌算「没有应收」；另列赠送份数与金额。`effectiveReceivableMinor` 是各批零售原单的应收（只减没付款就退的菜），不扣赠菜、折扣、抹零，也不含没建零售单的批次，不能拿来和实收比；还欠多少看 `money` |
 | 成本报表 | 扣料与售价无关，成本照计；`gift/list` 能逐条看 |
 | 厨房 | 不重出单、不改任务。后厨单在受理时已经出了，赠送发生在之后，所以标记出现在看板用的菜品行里，不补打后厨单 |
 | 打印 | 预结单、结帐单上列出赠送的菜，金额 0，标「赠送」 |
@@ -223,7 +223,10 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 
 不用。原先担心的两点：零元行（赠菜不送零售）、按份分摊（餐饮自己分，零售只收到分好的行）。
 
-一个已知差别：仍有零售订单的旧后付批次，批次级服务费按份的金额分摊；一桌先付清后另一桌又退菜，服务费的分摊会差几分钱。新的后付批次没有批次级费用，不受影响。
+有零售原单的后付批次，一批拆在几桌时这样分：
+
+- 批次级差额 = 原单应收 − 各份金额，按份的金额分摊。付款后退掉的份，钱从结帐的门店订单退，原单里还含着，所以照样占着它那部分，不会摊给别桌（`LinePortions.Portion#ordered`）。
+- 别桌都已付清时，剩下的这桌付「原单应收 − 别桌付过的 − 赠掉的」，合计一分不差。这桌的份都赠了或退光、又没有批次级费用时不收。
 
 ## §5 对账三 · 实现 → 需求（测试）
 
@@ -232,8 +235,8 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | AC | 测试方法 | 结果 |
 |---|---|---|
 | G1 | `DiningPostpayCheckoutTest#aGiftedPortionIsServedButNotCharged`、`#aDiscountIgnoresGiftedDishes` | 过 |
-| G2 | `DiningPostpayCheckoutTest#aRevokedGiftIsChargedAgain`（查询）；成本换算没有单独的用例 | 过 |
-| G3 | `DiningPostpayCheckoutTest#aClerkNeedsTheManagersGrantForAGift`、`CheckGiftApiTest` | 过 |
+| G2 | `DiningPostpayCheckoutTest#aRevokedGiftIsChargedAgain`（查询）；成本：`GiftCostsTest#theCostIsKnownOnlyWhenTheWholeDishWasDeducted` | 过 |
+| G3 | `DiningPostpayCheckoutTest#aClerkNeedsTheManagersGrantForAGift`、`#aGrantOnlyCoversTheRequestItWasUsedFor`、`CheckGiftApiTest` | 过 |
 | G4 | `DiningPostpayCheckoutTest#aRevokedGiftIsChargedAgain` | 过 |
 | G5 | `PaidReturnRefundTest#aGiftedPortionIsReturnedWithoutARefund` | 过 |
 | G6 | `DiningPostpayCheckoutTest#aFullyGiftedTableClosesWithoutAStoreOrder` | 过 |
@@ -249,6 +252,7 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | C2（合并） | `TableRecordsTest#aMergeIsSeenFromBothTables` | 过 |
 | S1 | `DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`、`#portionsCanBeSplitAgainAndMergedBack` | 过 |
 | S2 | 各结各的：`DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`；退款：`PaidReturnRefundTest#aPortionIsRefundedOnTheTableThatPaidForIt`、`#aCustomerReturnsOnlyThePortionOnTheirTable`；关掉的桌只挡自己的份：`CheckAmendmentGuardTest#aClosedTableDoesNotBlockAPortionOnAnotherTable` | 过 |
+| S2（有零售原单） | `DiningPostpayCheckoutTest#aPaidReturnOnOneTableDoesNotChargeTheOther`、`#returningAGiftAfterPayingDoesNotChargeTheOther`、`#aRealBatchFeeIsStillSharedAfterAPaidReturn`、`#aReturnBeforePayingLowersOnlyItsOwnTable`、`#theLastTablePaysExactlyWhatIsLeft` | 过 |
 | S3 | 拆份不写出品任务（`FoodModuleWriteBoundaryTest` 限定只写帐单模块的表）；没有单独的出单用例 | 过 |
 | 退菜批准了但厨房没做成 | `PaidReturnRefundTest#aPortionStuckAtTheKitchenContinuesOrIsWithdrawn`：赠送的份、收过钱的份各走一次续做与撤回 | 过 |
 | C1（按份拆） | `DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`（重送）、`#portionsThatCannotBeSplitAreLeftAlone` | 过 |
