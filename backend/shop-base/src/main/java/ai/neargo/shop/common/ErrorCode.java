@@ -432,6 +432,8 @@ public enum ErrorCode {
      * 订单改造 C6）；买家、平台取消时是行业先付单有收款没了结，或已收了部分款（TDD-取消未付单关支付单 §7）。
      */
     STORE_ORDER_COLLECTION_PENDING(20034, "err.trade.store_order_collection_pending"),
+    /** 商家取消未付款的线上单，而这笔付款还包含别的门店的订单：取消是整笔的，不能替别家店取消 */
+    PAYMENT_COVERS_OTHER_STORES(20040, "err.trade.payment_covers_other_stores"),
     /** 这笔付款属于门店订单：要在订单里退款，订单、付款记录和发票才一致（订单领域 N7） */
     STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),
 

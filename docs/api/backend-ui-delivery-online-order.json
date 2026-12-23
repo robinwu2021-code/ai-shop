@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "线上单当面收款、店内备注、商家取消：后端先行，由 Pocket 接入，本仓库的旧 b-app 不接。",
+  "plan": "docs/technical/TDD-线上单当面收款与备注取消.md",
+  "contract": "docs/api/online-order.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/TDD-线上单当面收款与备注取消.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/order/offline-pay/confirm",
+      "task": "RTL-F12"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/order/remark/update",
+      "task": "RTL-F12"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/order/cancel",
+      "task": "RTL-F12"
+    }
+  ]
+}

@@ -122,4 +122,15 @@ public interface StockSyncService {
      */
     Result applyQuota(String entityNo, String storeNo, String skuNo, int qty, int available, String sourceRef,
                       String operator);
+
+    // ------------------------------------------------------------------ 线上单占用（TDD-进销存为准时线上额度拦单）
+
+    /** 这家店线上还能卖几件；空 = 写回不维护它（没有这个 SKU，或主体级库存且主体不止一家店），不能拿来拦单 */
+    Integer onlineLeft(String entityNo, String storeNo, String skuNo);
+
+    /**
+     * 线上单占住这几件：有一件不够就抛 {@code StockPort.ShortageException}，一件都不占。
+     * 释放与确认用 {@code StockPort} 本地实现的同一个单号。
+     */
+    void holdOnline(String entityNo, String storeNo, String lockNo, java.util.SortedMap<String, Integer> qty);
 }

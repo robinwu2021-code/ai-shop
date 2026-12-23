@@ -509,6 +509,10 @@ class BizEndpointPermTest {
                     put("/biz/order/{subOrderNo}/express/quotes", BizPerms.SHIP);
                     put("/biz/order/{subOrderNo}/express/cancel", BizPerms.SHIP);
                     put("/biz/order/{subOrderNo}/confirm-offline-pay", BizPerms.RECEIVE);
+                    // 线上单当面收款带方式、店内备注、取消未付款（TDD-线上单当面收款与备注取消）
+                    put("/biz/order/offline-pay/confirm", BizPerms.RECEIVE);
+                    put("/biz/order/remark/update", BizPerms.ORDER_CREATE);
+                    put("/biz/order/cancel", BizPerms.ORDER_CREATE);
 
                     // ---- 订单与经营数据 ----
                     put("/biz/order", BizPerms.ORDER_VIEW);

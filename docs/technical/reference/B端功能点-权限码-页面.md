@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 603 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 606 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -35,11 +35,11 @@
 | `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 15 | ✅ | — | — | — | — | — |
 | `biz:ship` | `SHIP` | 发货、标记自送送达 | 14 | ✅ | — | — | — | — | — |
 | `biz:print:config` | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
+| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 12 | ✅ | — | ✅ | — | — | — |
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | — | — | — | — | — |
-| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 10 | ✅ | — | ✅ | — | — | — |
+| `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 8 | ✅ | — | — | ✅ | — | — |
 | `biz:print:resolve` | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 8 | ✅ | — | — | — | — | — |
 | `biz:invoice:issue` | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 8 | ✅ | — | — | — | — | — |
-| `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 7 | ✅ | — | — | ✅ | — | — |
 | `biz:review` | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
 | `biz:print:device` | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
 | `biz:pricing:tax:update` | `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 4 | ✅ | — | — | — | — | — |
@@ -657,6 +657,25 @@
 | —（b-app 未接） | — | `/biz/print/templates` | — | — |
 | —（b-app 未接） | — | `/biz/print/templates/{}/versions` | — | — |
 
+### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
+
+**可用角色**：老板、店员
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/store-orders` | — | — |
+| —（b-app 未接） | — | `/biz/store-orders/offline-import` | — | — |
+| —（b-app 未接） | — | `/biz/store-order/quote/create` | — | — |
+| —（b-app 未接） | — | `/biz/store-order/quote/get` | — | — |
+| —（b-app 未接） | — | `/biz/store-order/quote/confirm` | — | — |
+| —（b-app 未接） | — | `/biz/store-orders/{}/cancel` | — | — |
+| —（b-app 未接） | — | `/biz/order/remark/update` | — | — |
+| —（b-app 未接） | — | `/biz/order/cancel` | — | — |
+| —（b-app 未接） | — | `/biz/register/products` | — | — |
+| —（b-app 未接） | — | `/biz/sku-identity/lookup` | — | — |
+| —（b-app 未接） | — | `/biz/member/coupon/list` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
+
 ### `biz:aftersale`　售后同意/驳回/收货
 
 **可用角色**：老板
@@ -676,22 +695,20 @@
 | —（b-app 未接） | — | `/biz/x/commerce/after-sales/{}{}-decision` | — | — |
 | —（b-app 未接） | — | `/biz/stores/{}/channel-after-sale-decisions` | — | — |
 
-### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
+### `biz:receive`　到货登记、分拣单、短少上报
 
-**可用角色**：老板、店员
+**可用角色**：老板、理货员
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/store-orders` | — | — |
-| —（b-app 未接） | — | `/biz/store-orders/offline-import` | — | — |
-| —（b-app 未接） | — | `/biz/store-order/quote/create` | — | — |
-| —（b-app 未接） | — | `/biz/store-order/quote/get` | — | — |
-| —（b-app 未接） | — | `/biz/store-order/quote/confirm` | — | — |
-| —（b-app 未接） | — | `/biz/store-orders/{}/cancel` | — | — |
-| —（b-app 未接） | — | `/biz/register/products` | — | — |
-| —（b-app 未接） | — | `/biz/sku-identity/lookup` | — | — |
-| —（b-app 未接） | — | `/biz/member/coupon/list` | — | — |
-| —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
+| 确认线下收款 | POST | `/biz/order/:orderNo/confirm-offline-pay` | `mConfirmOfflinePay` | order |
+| 破损短少上报 | POST | `/biz/pickup/:orderNo/report` | `mReportShortage` | picking |
+| 标记到货 | POST | `/biz/pickup/arrived` | `mMarkArrived` | picking |
+| 分拣单 | GET | `/biz/pickup/picking` | `mPickingList` | picking |
+| —（b-app 未接） | — | `/biz/order/offline-pay/confirm` | — | — |
+| —（b-app 未接） | — | `/biz/stores/{}/pos/access` | — | — |
+| —（b-app 未接） | — | `/biz/realtime/stream` | — | — |
+| —（b-app 未接） | — | `/biz/realtime/ack` | — | — |
 
 ### `biz:print:resolve`　外部收款更正与作废，不含退款
 
@@ -722,20 +739,6 @@
 | —（b-app 未接） | — | `/biz/invoice-applications/{}/issuances` | — | — |
 | —（b-app 未接） | — | `/biz/invoices/{}/deliveries/{}/resends` | — | — |
 | —（b-app 未接） | — | `/biz/invoices/buyer-preferences/update` | — | — |
-
-### `biz:receive`　到货登记、分拣单、短少上报
-
-**可用角色**：老板、理货员
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 确认线下收款 | POST | `/biz/order/:orderNo/confirm-offline-pay` | `mConfirmOfflinePay` | order |
-| 破损短少上报 | POST | `/biz/pickup/:orderNo/report` | `mReportShortage` | picking |
-| 标记到货 | POST | `/biz/pickup/arrived` | `mMarkArrived` | picking |
-| 分拣单 | GET | `/biz/pickup/picking` | `mPickingList` | picking |
-| —（b-app 未接） | — | `/biz/stores/{}/pos/access` | — | — |
-| —（b-app 未接） | — | `/biz/realtime/stream` | — | — |
-| —（b-app 未接） | — | `/biz/realtime/ack` | — | — |
 
 ### `biz:review`　评价回复、差评申诉
 
@@ -1128,6 +1131,7 @@
 | `/biz/member/order/list` | `biz:customer` | 老板 |
 | `/biz/merchant/onboarding` | `biz:finance` | 老板 |
 | `/biz/merchant/pay-service/apply` | `biz:finance` | 老板 |
+| `/biz/order/cancel` | `biz:order:create` | 老板、店员 |
 | `/biz/order/delivery-completions` | `biz:delivery:self` | 老板、配送员 |
 | `/biz/order/delivery-task/assign` | `biz:ship` | 老板 |
 | `/biz/order/delivery-task/cancel` | `biz:ship` | 老板 |
@@ -1135,6 +1139,8 @@
 | `/biz/order/delivery-task/start` | `biz:delivery:self` | 老板、配送员 |
 | `/biz/order/delivery-tasks` | `biz:delivery:self` | 老板、配送员 |
 | `/biz/order/money-summary` | `undefined` | 老板 |
+| `/biz/order/offline-pay/confirm` | `biz:receive` | 老板、理货员 |
+| `/biz/order/remark/update` | `biz:order:create` | 老板、店员 |
 | `/biz/order/store-delivery-task/list` | `biz:ship` | 老板 |
 | `/biz/order/summary` | `biz:order:view` | 老板、店长 |
 | `/biz/order/{}/full` | `biz:order:view` | 老板、店长 |

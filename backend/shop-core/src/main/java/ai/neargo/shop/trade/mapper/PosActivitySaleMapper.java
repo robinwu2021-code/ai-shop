@@ -5,6 +5,8 @@ import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.OFFLINE;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
+import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes;
+import ai.neargo.shop.trade.service.CounterQuoteService;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
@@ -22,10 +24,26 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
                  long activity, long coupon, long manual, long receivable) {}
     record QuoteLine(String tenant, String quoteNo, String quoteLineNo, String sourceLineNo, String pricingUnitRef,
                      int sort, String goodsNo, String skuNo, String title, String taxClass, int qty, long unitPrice,
-                     long goods, long activity, long paid) {}
+                     long goods, long activity, long coupon, long manual, long paid) {}
+
+    /**
+     * @param kind       见 {@link PriceQuoteAllocationCodes.Kind}
+     * @param status     占用状态；没有可占用的为空
+     * @param benefitRef 活动号、券号；人工优惠为空
+     */
     record Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
-                      String subNo, int step, String applyNo, String activityNo, String version, String originalVersion,
-                      long basis, long discount, String currency, String userNo) {}
+                      String subNo, String kind, String status, int step, String applyNo, String benefitRef,
+                      String version, String originalVersion, long basis, long discount, String currency,
+                      String userNo) {}
+
+    /** 没带报价号、却带活动事实的旧建单自己补写的那种报价 */
+    String FACTS_ENGINE = "POS_SALE_FACTS";
+
+    /** 门店订单会指向的报价：旧建单（以及合成一套之前建的所有单）补写的那种，或收银员确认的那张 */
+    String SALE_ENGINES = "('" + FACTS_ENGINE + "','" + CounterQuoteService.ENGINE + "')";
+
+    /** 付清时 {@code JSON_SET} 往里加会员身份：原值为空时加不进去，结果还是空，也不报错 */
+    String FACTS_SNAPSHOT = "JSON_OBJECT('memberNo',#{memberNo},'taxCalculated',FALSE)";
 
     @Insert("""
         INSERT INTO ord_price_quote(tenant_no,quote_no,entity_no,store_no,subject_no,industry_code,source_system,
@@ -33,10 +51,15 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
           goods_minor,activity_discount_minor,coupon_discount_minor,manual_discount_minor,receivable_minor,
           remaining_due_minor,status,retained_ref)
         VALUES (#{tenant},#{quoteNo},#{entity},#{store},#{userNo},#{industry},'SELF','SUB_ORDER',#{subNo},'POS',
-          'CHECKOUT',#{currency},'POS_SALE_FACTS',JSON_OBJECT('memberNo',#{memberNo},'taxCalculated',FALSE),
-          #{schemaVersion},#{goods},#{activity},#{coupon},#{manual},#{receivable},#{receivable},'CONSUMED',#{orderNo})
+          'CHECKOUT',#{currency},'""" + FACTS_ENGINE + "'," + FACTS_SNAPSHOT + """
+          ,#{schemaVersion},#{goods},#{activity},#{coupon},#{manual},#{receivable},#{receivable},'CONSUMED',#{orderNo})
         """)
     int insertQuote(Quote quote);
+
+    /** 收银员确认的那张报价成了订单的报价：补上付清、活动效果要读的会员号 */
+    @Update("UPDATE ord_price_quote SET facts_snapshot=" + FACTS_SNAPSHOT + ",version=version+1"
+        + " WHERE tenant_no=#{tenant} AND quote_no=#{quoteNo} AND deleted=0")
+    int recordFacts(String tenant, String quoteNo, String memberNo);
 
     @Update("""
         UPDATE ord_store_order SET quote_no=#{quoteNo}
@@ -58,7 +81,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
           points_discount_minor,waiver_minor,fee_minor,net_minor,tax_minor,receivable_minor,consideration_offset_minor,
           invoice_base_minor,tax_class,eligibility_snapshot,source_snapshot,sort_order)
         VALUES (#{tenant},#{quoteNo},#{quoteLineNo},#{sourceLineNo},#{pricingUnitRef},#{sourceLineNo},
-          #{goodsNo},#{skuNo},'GOODS',0,#{qty},#{qty},#{unitPrice},#{goods},0,#{activity},0,#{goods}-#{activity}-#{paid},
+          #{goodsNo},#{skuNo},'GOODS',0,#{qty},#{qty},#{unitPrice},#{goods},0,#{activity},#{coupon},#{manual},
           0,0,0,0,0,#{paid},0,0,COALESCE(#{taxClass},'UNKNOWN'),
           JSON_OBJECT('activityDiscountMinor',#{activity}),JSON_OBJECT('title',#{title},'taxCalculated',FALSE),#{sort})
         """)
@@ -68,17 +91,18 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         INSERT INTO ord_price_quote_allocation(tenant_no,allocation_no,quote_no,quote_line_no,allocation_kind,stage,
           step_order,benefit_ref,owner,application_ref,rule_version,basis_minor,amount_minor,evidence_snapshot,
           pay_group_no,store_order_no,currency,status,user_no)
-        VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},'ACTIVITY','DISCOUNT',#{step},#{activityNo},'MERCHANT',
-          #{applyNo},#{version},#{basis},#{discount},JSON_OBJECT('activityVersion',#{originalVersion}),
-          NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},'APPLIED',#{userNo})
+        VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},#{kind},'DISCOUNT',#{step},#{benefitRef},'MERCHANT',
+          #{applyNo},#{version},#{basis},#{discount},
+          CASE WHEN #{originalVersion} IS NULL THEN NULL ELSE JSON_OBJECT('activityVersion',#{originalVersion}) END,
+          NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},#{status},#{userNo})
         """)
     int insertAllocation(Allocation allocation);
 
+    /** 只认订单自己指向的那张：两套报价的旧单里，另一张也记着这个订单号 */
     String POS_QUOTE_JOIN = """
         q.tenant_no=s.tenant_no AND q.quote_no=s.quote_no AND q.entity_no=s.entity_no AND q.store_no=s.store_no
-        AND q.source_type='SUB_ORDER' AND q.source_no=s.store_order_no AND q.retained_ref=COALESCE(s.pay_group_no,s.store_order_no)
-        AND q.engine_spec_version='POS_SALE_FACTS' AND q.deleted=0
-        """;
+        AND q.retained_ref=COALESCE(s.pay_group_no,s.store_order_no) AND q.deleted=0
+        AND q.engine_spec_version IN """ + SALE_ENGINES + "\n";
 
     @Select("""
         SELECT q.schema_version,JSON_VALUE(q.facts_snapshot,'$.memberNo') member_no
@@ -92,16 +116,18 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     @Update("""
         UPDATE ord_price_quote SET facts_snapshot=JSON_SET(facts_snapshot,'$.memberAtPayment',CASE WHEN #{active} THEN 1 ELSE 0 END),
           version=version+1
-        WHERE tenant_no=#{tenant} AND source_type='SUB_ORDER' AND source_no=#{subNo} AND retained_ref=#{orderNo}
-        AND engine_spec_version='POS_SALE_FACTS' AND deleted=0
-        """)
+        WHERE tenant_no=#{tenant} AND retained_ref=#{orderNo} AND deleted=0
+        AND quote_no=(SELECT s.quote_no FROM ord_store_order s
+          WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND s.deleted=0)
+        AND engine_spec_version IN """ + SALE_ENGINES)
     int recordCanonicalMembership(String tenant, String subNo, String orderNo, boolean active);
 
     @Update("""
         UPDATE ord_price_quote_allocation SET status=#{status},decided_at=CURRENT_TIMESTAMP(3),version=version+1
         WHERE tenant_no=#{tenant} AND store_order_no=#{subNo} AND COALESCE(pay_group_no,store_order_no)=#{orderNo}
-        AND allocation_kind='ACTIVITY' AND status='APPLIED' AND deleted=0
-        """)
+        AND deleted=0 AND allocation_kind IN ("""
+        + PriceQuoteAllocationCodes.Sql.ACTIVITY + "," + PriceQuoteAllocationCodes.Sql.COUPON + ") AND status="
+        + PriceQuoteAllocationCodes.Sql.APPLIED)
     int decideAllocations(String tenant, String subNo, String orderNo, String status);
 
     record Coverage(String currency, Long firstPaid) {}
@@ -128,9 +154,9 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
 
     String SELECTED_ACTIVITY = """
         a.tenant_no=q.tenant_no AND a.quote_no=q.quote_no AND a.store_order_no=s.store_order_no
-        AND a.allocation_kind='ACTIVITY' AND a.status='COMMITTED' AND a.benefit_ref=#{activity}
-        AND a.deleted=0
-        """;
+        AND a.benefit_ref=#{activity} AND a.deleted=0
+        AND a.allocation_kind=""" + PriceQuoteAllocationCodes.Sql.ACTIVITY + " AND a.status="
+        + PriceQuoteAllocationCodes.Sql.COMMITTED + "\n";
 
     String CASH_RETURN = "FROM ord_payment r JOIN ord_payment p ON p.tenant_no=r.tenant_no"
             + " AND p.record_no=r.corrects_record_no"
