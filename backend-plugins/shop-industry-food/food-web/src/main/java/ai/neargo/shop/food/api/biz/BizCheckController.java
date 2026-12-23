@@ -55,8 +55,9 @@ public class BizCheckController {
             @Valid @ModelAttribute ListChecksQuery query,HttpServletRequest request) {
         var context=scope.path(store,request);
         // 旧路径（Pocket 在用）不认识「结帐中」：查开着的连结帐中的一起给，状态仍显示为开着，免得结帐中的桌变成空桌。
-        var asked=query!=null&&"OPEN".equals(query.status())
-                ?new ListChecksQuery(query.page(),query.size(),"LIVE",query.businessDate()):query;
+        // 服务状态的筛选只有新接口支持，这里不接。
+        var asked=query==null?null:new ListChecksQuery(query.page(),query.size(),
+                "OPEN".equals(query.status())?"LIVE":query.status(),query.businessDate(),null);
         var page=service.listChecks(context.merchantNo(),store,asked);
         return PageData.of(page.records().stream().map(BizCheckController::legacy).toList(),
                 page.total(),page.page(),page.size());
@@ -72,7 +73,7 @@ public class BizCheckController {
     private static CheckVO legacy(CheckVO check) {
         return check==null||!"SETTLING".equals(check.status())?check
                 :new CheckVO(check.checkNo(),check.storeNo(),check.businessDate(),"OPEN",check.payMode(),
-                        check.partySize(),check.tableNos(),check.version());
+                        check.partySize(),check.tableNos(),check.version(),check.serviceState());
     }
     /** 帐单菜品行（G-1）：当前归属的每一行，带菜名与出品状态。 */
     @GetMapping("/biz/x/food/checks/{checkNo}/lines")

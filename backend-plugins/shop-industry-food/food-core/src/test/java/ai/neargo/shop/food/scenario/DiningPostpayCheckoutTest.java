@@ -854,6 +854,25 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 一桌付清后另一桌又退了菜：剩下多少收多少，两桌合计仍等于这批的应收 */
+    @Test void theSecondTablePaysWhatIsLeftAfterTheFirstPaid() {
+        run(c -> {
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            var ordered = List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000));
+            doReturn(result("O1", "S1", "WAIT_PAY", 3100, null, ordered, null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            var first = c.service().checkout("E", "A", "STAFF", "C1", "a");
+            assertThat(first.dueMinor()).isEqualTo(1500 + 2066);
+            c.f().sql().update("UPDATE fnb_settlement SET status='SETTLED' WHERE settlement_no=?", first.settlementNo());
+            doReturn(result("O1", "S1", "WAIT_PAY", 3100, 2600L, ordered,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 500))))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            assertThat(c.service().bill("E", "A", "C2", goods -> Map.of()).payableMinor()).isEqualTo(2600 - 2066);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C2", "b").dueMinor()).isEqualTo(2600 - 2066);
+        });
+    }
+
     /** 退菜没批完只挡那道菜所在的桌；说不清退哪道的两桌都挡。 */
     @Test void aPendingReturnBlocksOnlyTheTableHoldingThatDish() {
         run(c -> {

@@ -271,6 +271,11 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                 if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
             }
             for (var type : TABLES) create(db, type);
+            for (var owner : List.of("fnb_check_line_membership(active_line_no VARCHAR(64)",
+                    "fnb_check_batch_membership(detached_at DATETIME(3)")) {
+                db.execute("CREATE TABLE " + owner + ",tenant_no VARCHAR(32),entity_no VARCHAR(32),batch_no VARCHAR(32),"
+                        + "check_no VARCHAR(32),version BIGINT,deleted INT)");
+            }
             var manager = context.getBean(PlatformTransactionManager.class);
             var json = new ObjectMapper();
             var ledger = new Ledger();
@@ -527,6 +532,63 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.request("k1", "1").refund().amountMinor()).isEqualTo(1000);
             line(c, "L2", "SRC2", "SKU", "1");
             assertThat(code(() -> c.request("k2", "1"))).isEqualTo(ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE);
+        });
+    }
+
+    /** 一批拆到两桌：C1 付清（菜 L），L2 移到还没结的 C2 */
+    private void split(Consumer<Context> test) {
+        settled(false, c -> {
+            line(c, "L2", "SRC2", "SKU2", "1");
+            var second = unit("SRC2", "e".repeat(64), "MAIN", "SKU2", "1");
+            component(c, "CM2", "L2", second);
+            c.db().update("UPDATE fnb_order_batch SET frozen_request=?", c.json().writeValueAsString(Map.of("facts",
+                    Map.of("payload", Map.of("units", List.of(unit("SRC", MAIN, "MAIN", "SKU", "2"),
+                            unit("SRC", ADDON, "ADDON", "SKU_A", "2"), second))))));
+            c.db().update("INSERT INTO fnb_check(tenant_no,entity_no,store_no,check_no,status,version,deleted) "
+                    + "VALUES('MAIN','E','S','C2','OPEN',0,0)");
+            c.db().update("INSERT INTO fnb_check_line_membership(tenant_no,entity_no,batch_no,active_line_no,check_no,"
+                    + "version,deleted) VALUES('MAIN','E','B','L2','C2',0,0)");
+            test.accept(c);
+        });
+    }
+
+    @Test
+    void splitBatchRefundsThePaidTableAndOnlyReducesTheUnpaidOne() {
+        split(c -> {
+            var mixed = new CreateReq(0L, List.of(new Line("L", BigDecimal.ONE, null),
+                    new Line("L2", BigDecimal.ONE, null)), "太咸");
+            assertThat(code(() -> c.returns().create("E", "S", "CLERK", "B", mixed, "k0")))
+                    .isEqualTo(ErrorCode.FOOD_RETURN_DIFFERENT_BILLS);
+            assertThat(c.db().queryForObject("SELECT COUNT(*) FROM fnb_return", Long.class)).isZero();
+
+            var unpaid = c.request("k1", "L2", "1", null);
+            assertThat(unpaid.refundRequested()).isFalse();
+            assertThat(unpaid.refund()).isNull();
+
+            var paid = c.request("k2", "L", "1", null);
+            assertThat(paid.refundRequested()).isTrue();
+            assertThat(c.approve(paid, "a2").refund().amountMinor()).isEqualTo(1000);
+            assertThat(c.ledger().executed).hasSize(1);
+        });
+    }
+
+    /** 移走的那道在自己那桌付清：退的是那桌的单，不是下单那桌的 */
+    @Test
+    void movedDishIsRefundedOnTheBillThatCollectedIt() {
+        split(c -> {
+            c.db().update("INSERT INTO fnb_settlement(tenant_no,entity_no,store_no,settlement_no,status,core_cashier_ref,"
+                    + "request_snapshot,version,deleted) VALUES('MAIN','E','S','SET2','SETTLED','SO2',?,0,0)",
+                    c.json().writeValueAsString(Map.of("lines", List.of(snapshotLine("B", "SKU2")),
+                            "foodLineNos", List.of("L2"))));
+            c.db().update("INSERT INTO fnb_settlement_item(tenant_no,entity_no,scope_no,settlement_no,check_no,"
+                    + "scope_key,version,deleted) VALUES('MAIN','E','SC2','SET2','C2','CHECK:C2:B',0,0)");
+            c.ledger().items.clear();
+            item(c, 31, "B", null, "SKU2", 1, 700);
+            c.approve(c.request("k1", "L2", "1", null), "a1");
+            assertThat(c.ledger().executed).singleElement().satisfies(command -> {
+                assertThat(command.storeOrderNo()).isEqualTo("SO2");
+                assertThat(command.lines()).containsExactly(new IndustryOrderRefundPort.Line(31L, 1));
+            });
         });
     }
 

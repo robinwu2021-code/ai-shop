@@ -17,6 +17,7 @@ import ai.neargo.shop.food.dto.ClearCheckReq;
 import ai.neargo.shop.food.dto.CombineTablesReq;
 import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.CreateTableReq;
+import ai.neargo.shop.food.dto.ListChecksQuery;
 import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.OpenSharedCheckReq;
 import ai.neargo.shop.food.dto.OperationResultVO;
@@ -396,6 +397,17 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var seat=before.seats().stream().filter(x -> x.label().equals("1")).findFirst().orElseThrow();
             assertThat(s.listChecks("E","A",null).records()).containsExactly(check);
             assertThat(s.listChecks("E","B",null).total()).isZero();
+            // 放了台还没结的帐单：状态仍开着、服务状态已放台
+            assertThat(check.serviceState()).isEqualTo("OPEN");
+            var released=new ListChecksQuery(null,null,"LIVE",null,"RELEASED");
+            assertThat(s.listChecks("E","A",released).total()).isZero();
+            f.sql().update("UPDATE fnb_check SET service_state='RELEASED' WHERE check_no=?",check.checkNo());
+            assertThat(s.listChecks("E","A",released).records()).singleElement().satisfies(row -> {
+                assertThat(row.status()).isEqualTo("OPEN");assertThat(row.serviceState()).isEqualTo("RELEASED");
+            });
+            assertThat(s.listChecks("E","A",new ListChecksQuery(null,null,"LIVE",null,"OPEN")).total()).isZero();
+            DiningSessionTest.code(() -> s.listChecks("E","A",new ListChecksQuery(null,null,null,null,"X")),ErrorCode.BAD_REQUEST);
+            f.sql().update("UPDATE fnb_check SET service_state='OPEN' WHERE check_no=?",check.checkNo());
             DiningSessionTest.code(() -> s.getCheck("E","B",check.checkNo()),ErrorCode.NOT_FOUND);
             var changed=s.saveSeats("E","A",check.checkNo(),"actor",new SaveCheckSeatsReq(0L,1,List.of(seat),"离席"),"seats");
             assertThat(changed.check().version()).isEqualTo(1);

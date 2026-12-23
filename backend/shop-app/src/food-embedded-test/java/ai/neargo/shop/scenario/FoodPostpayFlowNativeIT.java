@@ -2,11 +2,15 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import tools.jackson.databind.JsonNode;
+
+import java.util.List;
 import java.util.Map;
 
 /** 先吃后付整条链：开台 → 顾客入桌 → 下单进厨房 → 开工扣料 → 退一道菜 → 结帐 → 收款 → 关单 → 收回顾客会话。 */
@@ -27,6 +31,221 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
     void walkInTableEatsFirstThenPaysOnceTheTradeConstraintAllowsIt() throws Exception {
         allowWalkInOrders();
         eatThenPay(buyer(), Map.of());
+    }
+
+    /** 菜全退光：没有欠款，取消开台收掉这桌，桌台待清 */
+    @Test
+    void tableWithEveryDishReturnedCanBeCleared() throws Exception {
+        var seated = seat();
+        String batch = staffPlace(Map.of("checkNo", seated.check()), Map.of("buyerNo", seated.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        cookFirstLine(batch);
+        returnOneDish(batch);
+        refused("/biz/x/food/check/clear", clearBody(seated.check()));
+        assertThat(checkStatus(seated.check())).as("还有一道没退").isEqualTo("OPEN");
+
+        returnDish(batch, foodLines(batch).getFirst());
+        assertThat(bill(seated).path("payableMinor").asLong()).isZero();
+        host.post("/biz/x/food/check/clear", clearBody(seated.check()), staff, host.key());
+        assertThat(checkStatus(seated.check())).isEqualTo("VOIDED");
+        assertThat(endReason(seated.check())).isEqualTo("CLEARED");
+        assertThat(settlements(seated.check())).isZero();
+    }
+
+    /** 客人走了没付：放台后要写明按坏帐作废，欠款留在操作记录里 */
+    @Test
+    void releasedTableWithMoneyOwedIsWrittenOffWithTheAmount() throws Exception {
+        var seated = seat();
+        String batch = staffPlace(Map.of("checkNo", seated.check()), Map.of("buyerNo", seated.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        cookFirstLine(batch);
+        returnOneDish(batch);
+        finishKitchen(batch);
+        host.post("/biz/x/food/business-operations/checkCollaboration/releaseService", Map.of("check", seated.check(),
+                "version", checkVersion(seated.check()), "reason", "native left"), staff, host.key());
+        assertThat(endReason(seated.check())).isEqualTo("RELEASED");
+
+        refused("/biz/x/food/check/cancel", cancelBody(seated.check(), false));
+        assertThat(checkStatus(seated.check())).as("没写明坏帐就不能作废").isEqualTo("OPEN");
+        var cancelled = host.post("/biz/x/food/check/cancel", cancelBody(seated.check(), true), staff, host.key());
+        assertThat(cancelled.path("unpaidMinor").asLong()).isEqualTo(dishPrice());
+        assertThat(checkStatus(seated.check())).isEqualTo("VOIDED");
+        var actions = host.post("/biz/x/food/check/action/list", Map.of("checkNo", seated.check()), staff, host.key());
+        assertThat(actions.path("records").valueStream().map(row -> row.path("unpaidMinor").asLong()).toList())
+                .as(actions.toString()).contains(dishPrice());
+    }
+
+    /** 一批两道菜拆到两桌：每桌的顾客帐单与结帐相同，合计等于这批应收，两桌各自收清、关单 */
+    @Test
+    void splitTablesSeeAndPayExactlyTheirOwnDishes() throws Exception {
+        var first = seat();
+        var second = seat();
+        String batch = staffPlace(Map.of("checkNo", first.check()), Map.of("buyerNo", first.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        assertThat(bill(first).path("payableMinor").asLong()).isEqualTo(2 * dishPrice());
+
+        // 先整批移过去再整批移回来，然后拆走一道
+        move("moveBatches", first, second, Map.of("batchNos", List.of(batch)));
+        assertThat(billed(first)).isEmpty();
+        assertThat(billed(second)).isEqualTo(foodLines(batch));
+        move("moveBatches", second, first, Map.of("batchNos", List.of(batch)));
+        assertThat(billed(second)).isEmpty();
+
+        String moved = foodLines(batch).getLast();
+        move("moveLines", first, second, Map.of("foodLineNos", List.of(moved)));
+        assertThat(billed(first)).containsExactly(foodLines(batch).getFirst());
+        assertThat(billed(second)).containsExactly(moved);
+
+        for (var table : List.of(first, second)) {
+            long shown = bill(table).path("payableMinor").asLong();
+            var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", table.check()), staff, host.key());
+            assertThat(settlement.path("dueMinor").asLong()).isEqualTo(shown).isEqualTo(dishPrice());
+            var collecting = bill(table);
+            assertThat(collecting.path("status").asString()).isEqualTo("COLLECTING");
+            assertThat(collecting.path("dueMinor").asLong()).isEqualTo(shown);
+            // 第一桌付清不影响第二桌还欠的那份
+            collect(settlement.path("storeOrderNo").asString(), shown);
+            assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", table.check()))
+                    .isEqualTo("CLOSED");
+        }
+    }
+
+    /** 一批拆到两桌、一桌付清一桌没付，各退一道：付清的退款，没付的只减应收，之后那桌没有欠款、可以关掉 */
+    @Test
+    void splitTablesReturnDishesEachTheirOwnWay() throws Exception {
+        var paid = seat();
+        var unpaid = seat();
+        String batch = staffPlace(Map.of("checkNo", paid.check()), Map.of("buyerNo", paid.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        cookFirstLine(batch);
+        var dishes = foodLines(batch);
+        move("moveLines", paid, unpaid, Map.of("foodLineNos", List.of(dishes.getLast())));
+        var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", paid.check()), staff, host.key());
+        String storeOrder = settlement.path("storeOrderNo").asString();
+        collect(storeOrder, dishPrice());
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", paid.check()))
+                .isEqualTo("CLOSED");
+
+        var mixed = host.request("POST", "/biz/x/food/batches/" + batch + "/business-returns", Map.of("batchVersion",
+                batchVersion(batch), "lines", dishes.stream().map(d -> Map.of("foodLineNo", d, "qty", 1)).toList(),
+                "reason", "native mixed"), staff, host.key());
+        assertThat(mixed.path("code").asInt()).as(mixed.toString())
+                .isEqualTo(ErrorCode.FOOD_RETURN_DIFFERENT_BILLS.code());
+
+        assertThat(returnDish(batch, dishes.getLast()).path("refund").path("amountMinor").asLong()).isZero();
+        assertThat(bill(unpaid).path("payableMinor").asLong()).isZero();
+        host.post("/biz/x/food/check/clear", clearBody(unpaid.check()), staff, host.key());
+        assertThat(checkStatus(unpaid.check())).isEqualTo("VOIDED");
+
+        var refund = returnDish(batch, dishes.getFirst()).path("refund");
+        assertThat(refund.path("status").asString()).as(refund.toString()).isEqualTo("SUCCEEDED");
+        assertThat(refund.path("storeOrderNo").asString()).isEqualTo(storeOrder);
+        assertThat(refund.path("amountMinor").asLong()).as("台币只退整元").isEqualTo(dishPrice() / 100 * 100);
+    }
+
+    /** 整批移到另一桌：只在目标桌结帐，原桌没有欠款、可以关掉 */
+    @Test
+    void movedBatchIsPaidOnlyAtItsNewTable() throws Exception {
+        var from = seat();
+        var to = seat();
+        String batch = staffPlace(Map.of("checkNo", from.check()), Map.of("buyerNo", from.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        move("moveBatches", from, to, Map.of("batchNos", List.of(batch)));
+        assertThat(bill(from).path("payableMinor").asLong()).isZero();
+
+        var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", to.check()), staff, host.key());
+        assertThat(settlement.path("dueMinor").asLong()).isEqualTo(2 * dishPrice());
+        collect(settlement.path("storeOrderNo").asString(), 2 * dishPrice());
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", to.check()))
+                .isEqualTo("CLOSED");
+        host.post("/biz/x/food/check/clear", clearBody(from.check()), staff, host.key());
+        assertThat(checkStatus(from.check())).isEqualTo("VOIDED");
+    }
+
+    private void move(String action, Seated from, Seated to, Map<String, Object> what) throws Exception {
+        var request = new java.util.HashMap<String, Object>(what);
+        request.put("source", Map.of("checkNo", from.check(), "version", checkVersion(from.check())));
+        request.put("target", Map.of("checkNo", to.check(), "version", checkVersion(to.check())));
+        request.put("reason", "native " + action);
+        host.post("/biz/x/food/business-operations/checkCollaboration/" + action, Map.of("request", request), staff,
+                host.key());
+    }
+
+    private record Seated(String check, String sessionNo, String access, Buyer buyer) { }
+
+    /** 开台、顾客扫码、店员放行 */
+    private Seated seat() throws Exception {
+        var buyer = buyer();
+        var table = host.table(staff);
+        String check = host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(table), staff, host.key())
+                .path("check").path("checkNo").asString();
+        var session = scan(table, buyer);
+        String sessionNo = session.path("sessionNo").asString();
+        host.post("/biz/x/food/session/authorize", Map.of("checkNo", check, "sessionNo", sessionNo,
+                "version", sql.queryForObject("SELECT version FROM " + ind("fnb_guest_session") + " WHERE session_no=?",
+                        Long.class, sessionNo)), staff, host.key());
+        return new Seated(check, sessionNo, session.path("accessToken").asString(), buyer);
+    }
+
+    private JsonNode bill(Seated table) throws Exception {
+        return mp("/mp/x/food/table/bill/get", Map.of("sessionNo", table.sessionNo()), table.buyer(), table.access());
+    }
+
+    private List<String> billed(Seated table) throws Exception {
+        return bill(table).path("batches").valueStream().flatMap(b -> b.path("lines").valueStream())
+                .map(l -> l.path("lineNo").asString()).toList();
+    }
+
+    private void refused(String path, Object body) throws Exception {
+        var result = host.request("POST", path, body, staff, host.key());
+        assertThat(result.path("code").asInt()).as(result.toString()).isEqualTo(ErrorCode.CONFLICT.code());
+    }
+
+    private Map<String, Object> clearBody(String check) {
+        return Map.of("checkNo", check, "version", checkVersion(check), "reason", "native clear",
+                "occupancyNos", sql.queryForList("SELECT occupancy_no FROM " + ind("fnb_table_occupancy")
+                        + " WHERE check_no=? AND ended_at IS NULL", String.class, check));
+    }
+
+    private Map<String, Object> cancelBody(String check, boolean writeOff) {
+        return Map.of("checkNo", check, "version", checkVersion(check), "reason", "native walkout",
+                "writeOff", writeOff);
+    }
+
+    /** 厨房把这批剩下的活做完、上桌：放台前不能还有没做完的（退菜时选了继续做的也算） */
+    private void finishKitchen(String batch) throws Exception {
+        for (String role : List.of("MAKE", "PACK"))
+            for (String task : sql.queryForList("SELECT t.task_no FROM " + ind("fnb_kitchen_task") + " t JOIN "
+                    + ind("fnb_order_line") + " l ON l.food_line_no=t.food_line_no WHERE l.batch_no=? AND t.task_role=?"
+                    + " AND t.status NOT IN ('SERVED','VOIDED')", String.class, batch, role)) {
+                String status = sql.queryForObject("SELECT status FROM " + ind("fnb_kitchen_task") + " WHERE task_no=?",
+                        String.class, task);
+                for (String step : "READY".equals(status) ? List.of("serve") : List.of("start", "ready", "serve"))
+                    host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task),
+                            "qty", 1, "reason", "native " + step), staff, host.key());
+            }
+    }
+
+    private long dishPrice() {
+        return sql.queryForObject("SELECT price FROM prd_sku WHERE sku_no=? AND market='TW'", Long.class, menu.skuNo());
+    }
+
+    private long checkVersion(String check) {
+        return sql.queryForObject("SELECT version FROM " + ind("fnb_check") + " WHERE check_no=?", Long.class, check);
+    }
+
+    private String endReason(String check) {
+        return sql.queryForObject("SELECT end_reason FROM " + ind("fnb_table_occupancy")
+                + " WHERE check_no=? AND ended_at IS NOT NULL", String.class, check);
+    }
+
+    private long settlements(String check) {
+        return sql.queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE quote_ref=?", Long.class, "CHECK:" + check);
     }
 
     private void eatThenPay(Buyer buyer, Map<String, Object> place) throws Exception {

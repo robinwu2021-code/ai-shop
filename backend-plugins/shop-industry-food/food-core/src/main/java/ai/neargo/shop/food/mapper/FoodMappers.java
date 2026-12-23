@@ -162,6 +162,17 @@ public final class FoodMappers {
                 + "AND l.sku_no=#{sku} AND l.deleted=0")
         List<String> lineNosBySku(@Param("entity") String entity, @Param("store") String store,
                 @Param("sku") String sku);
+
+        /** 一批里每道菜现在归哪张帐单，规则同 {@link CheckMapper#owned}。 */
+        @Select("SELECT l.food_line_no,COALESCE(lm.check_no,bm.check_no,b.check_no) AS check_no FROM fnb_order_batch b"
+                + " JOIN fnb_order_line l ON l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
+                + " LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=b.entity_no AND lm.deleted=0"
+                + " AND lm.active_line_no=l.food_line_no"
+                + " LEFT JOIN fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no"
+                + " AND bm.deleted=0 AND bm.detached_at IS NULL"
+                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.batch_no=#{batch} ORDER BY l.id")
+        List<DishOwner> owners(@Param("entity") String entity, @Param("batch") String batch);
+        record DishOwner(String foodLineNo, String checkNo) { }
     }
     public interface CoreLineAllocationMapper extends IndustryTableMapper<FnbCoreLineAllocation> { }
     public interface OrderComponentMapper extends IndustryTableMapper<FnbOrderComponent> { }

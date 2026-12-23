@@ -3,6 +3,7 @@ package ai.neargo.shop.food.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
@@ -263,7 +264,7 @@ class BusinessReturnServiceTest {
     void frozenCurrentOwnerBlocksReturnBeforeAnyPersistentChange() {
         var guard = mock(CheckBusinessGuardService.class);
         ReflectionTestUtils.setField(service, "checkGuard", guard);
-        doThrow(BizException.of(ErrorCode.CONFLICT)).when(guard).lockBatchChecks("E", "S", "B");
+        doThrow(BizException.of(ErrorCode.CONFLICT)).when(guard).lockDishChecks(eq("E"), eq("S"), eq("B"), any());
         assertThatThrownBy(() -> create("1", "frozen")).isInstanceOf(BizException.class);
         assertThat(headers).isEmpty();
         assertThat(details).isEmpty();
@@ -279,7 +280,7 @@ class BusinessReturnServiceTest {
             return null;
         });
         create("1", "changed");
-        verify(guard).lockBatchChecks("E", "S", "B");
+        verify(guard).lockDishChecks("E", "S", "B", List.of("L"));
         verify(guard).invalidateBatchShares("E", "S", "B", "A", "RETURN_REQUEST");
         // 员工申请退菜在同一个事务里发「批次变了」
         assertThat(events).singleElement().satisfies(event -> {

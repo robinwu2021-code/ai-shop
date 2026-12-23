@@ -26,9 +26,12 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.food.entity.FnbCloseAdjustment;
 import ai.neargo.shop.food.entity.FnbCloseException;
 import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbReturn;
+import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbCloseRun;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
@@ -41,6 +44,8 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BusinessDayMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CloseRunMapper;
@@ -141,7 +146,7 @@ class BusinessCloseEvidenceTest {
             var f=new Fixture(); var batch=f.batch(); batch.setStatus("ACCEPTED");
             var binding=new FnbCoreOrderBinding(); binding.setStatus("BOUND"); binding.setPaymentRootNo("ROOT"); binding.setBatchNo("B");
             when(f.bindings.selectList(any())).thenReturn(List.of(binding));
-            var item=new FnbSettlementItem(); item.setSettlementNo("SET"); item.setPaymentRootNo("ROOT"); item.setStoreOrderNo("OS1");
+            var item=new FnbSettlementItem(); item.setSettlementNo("SET"); item.setPaymentRootNo("ROOT"); item.setStoreOrderNo("OS1"); item.setDueAmount(1200L);
             when(f.items.selectList(any())).thenReturn(List.of(item));
             var settlement=new FnbSettlement(); settlement.setSettlementNo("SET"); settlement.setCurrency("CNY");
             settlement.setDueAmount(1200L); settlement.setStatus("SETTLED"); settlement.setQuoteRef("CHECK:CHECK"); settlement.setCoreCashierRef("OS1");
@@ -162,6 +167,63 @@ class BusinessCloseEvidenceTest {
                 assertThat(report.sourceHash()).isEqualTo(before.sourceHash());
             }
         }
+    }
+
+    /** 一批拆到两桌：只付清一桌仍有 AR，两桌都付清才没有；退菜后应收变少，收够剩下的就算齐 */
+    @Test void splitBatchIsCollectedOnlyWhenEveryTableHasPaid() {
+        record Case(long effective,long first,Long second,boolean collected) { }
+        for (var x : List.of(new Case(1200,800,null,false),new Case(1200,800,400L,true),new Case(800,800,null,true),
+                new Case(900,800,null,false))) {
+            var f=new Fixture(); var batch=f.batch(); batch.setStatus("ACCEPTED");
+            var binding=new FnbCoreOrderBinding(); binding.setStatus("BOUND"); binding.setPaymentRootNo("ROOT"); binding.setStoreOrderNo("SUB"); binding.setBatchNo("B");
+            when(f.bindings.selectList(any())).thenReturn(List.of(binding));
+            f.paidTables("ROOT",x.first(),x.second());
+            var core=mock(IndustryOrderPort.class);
+            when(core.getForStore(any(),anyString(),anyString())).thenReturn(new IndustryOrderPort.Result("ROOT","SUB","Q",
+                    "WAIT_PAY","CNY",1200L,1,3,List.of(),"POSTPAY","COMPLETED",true,null,x.effective(),x.effective()-1200L));
+            @SuppressWarnings("unchecked") ObjectProvider<IndustryOrderPort> cores=mock(ObjectProvider.class);
+            when(cores.getIfUnique()).thenReturn(core);
+            f.service.effectiveSourceProvider(cores);
+            assertThat(f.service.report("E","S","A",f.query).issues().contains(new Issue("AR","B"))).as(x.toString())
+                    .isEqualTo(!x.collected());
+        }
+    }
+
+    /** 没有零售订单的批次，应收按批次行减去已批的退菜 */
+    @Test void unbilledSplitBatchComparesWithItsOwnLines() {
+        record Case(boolean returned,long first,Long second,boolean collected) { }
+        for (var x : List.of(new Case(false,800,null,false),new Case(false,800,400L,true),new Case(true,800,null,true))) {
+            var f=new Fixture(); var batch=f.batch(); batch.setStatus("ACCEPTED"); batch.setPayMode("POSTPAY");
+            batch.setFrozenRequest(frozen());
+            when(f.bindings.selectList(any())).thenReturn(List.of());
+            when(f.lines.selectList(any())).thenReturn(List.of(line("L1","1"),line("L2","2")));
+            var returnItems=mock(ReturnItemMapper.class);
+            if (x.returned()) {
+                var head=new FnbReturn(); head.setReturnNo("R"); head.setBatchNo("B"); head.setStatus("APPROVED");
+                when(f.returns.selectList(any())).thenReturn(List.of(head));
+                var gone=new FnbReturnItem(); gone.setFoodLineNo("L2"); gone.setQty(BigDecimal.ONE);
+                when(returnItems.selectList(any())).thenReturn(List.of(gone));
+            }
+            f.service.unbilledReceivables(mock(OrderComponentMapper.class),returnItems);
+            f.paidTables("OS",x.first(),x.second());
+            assertThat(f.service.report("E","S","A",f.query).issues().contains(new Issue("AR","B"))).as(x.toString())
+                    .isEqualTo(!x.collected());
+            batch.setFrozenRequest("{}");
+            assertThat(f.service.report("E","S","A",f.query).issues()).as("算不清就报").contains(new Issue("AR","B"));
+        }
+    }
+
+    /** 两道菜 800、400 */
+    private static String frozen() {
+        return new ObjectMapper().writeValueAsString(Map.of("quote",new PricingCheckoutPort.QuoteVO("Q","ISSUED",null,1,"h",
+                "CNY",List.of(new PricingCheckoutPort.LineVO("1","c1",null,"MAIN","G1","SKU1",null,null,800,800,0,800,null),
+                        new PricingCheckoutPort.LineVO("2","c2",null,"MAIN","G2","SKU2",null,null,400,400,0,400,null)),
+                new PricingCheckoutPort.TotalsVO(1200,0,1200,0,1200,1200),"d".repeat(64))));
+    }
+
+    private static FnbOrderLine line(String no,String ref) {
+        var line=new FnbOrderLine(); line.setFoodLineNo(no); line.setSourceLineRef(ref); line.setQty(BigDecimal.ONE);
+        line.setUnit("EA"); line.setEntityNo("E"); return line;
     }
 
     @Test void originalCoreCorrectionsInvalidateCloseEvidenceWithoutHoldingFoodLocksDuringRpc() {
@@ -393,6 +455,7 @@ class BusinessCloseEvidenceTest {
         final SettlementMapper settlements=mock(SettlementMapper.class);
         final SettlementItemMapper items=mock(SettlementItemMapper.class);
         final CoreOrderBindingMapper bindings=mock(CoreOrderBindingMapper.class);
+        final ReturnMapper returns=mock(ReturnMapper.class);
         final StoreCardQueryPort stores=mock(StoreCardQueryPort.class);
         final ObjectMapper json=new ObjectMapper();
         final PreviewReq query=new PreviewReq(LocalDate.of(2026,10,1),"CNY");
@@ -410,7 +473,7 @@ class BusinessCloseEvidenceTest {
             doAnswer(call -> ((Supplier<?>)call.getArgument(5)).get()).when(idem)
                     .execute(anyString(),anyString(),anyString(),anyString(),any(),any());
             service=new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,mock(StorePolicyMapper.class),
-                    batches,lines,settlements,items,bindings,mock(ReturnMapper.class),mock(KitchenTicketMapper.class),
+                    batches,lines,settlements,items,bindings,returns,mock(KitchenTicketMapper.class),
                     mock(KitchenTaskMapper.class),mock(KitchenEventMapper.class),stores,idem,json,new TestTransactions());
             day.setDayNo("D"); day.setBusinessDate(query.businessDate());
             day.setEndsAt(LocalDateTime.of(2026,10,2,0,0)); day.setCurrentCloseRefs("{}"); day.setVersion(0L);
@@ -430,6 +493,26 @@ class BusinessCloseEvidenceTest {
             when(exceptions.updateById(any(FnbCloseException.class))).thenAnswer(call -> {
                 FnbCloseException row=call.getArgument(0); row.setVersion(row.getVersion()+1); return 1;
             });
+        }
+        /** 一批的两张结帐单：第二个金额为空表示那桌还没付 */
+        void paidTables(String root,long first,Long second) {
+            var rows=new java.util.ArrayList<FnbSettlementItem>(); var heads=new java.util.ArrayList<FnbSettlement>();
+            var port=mock(IndustryStoreOrderPort.class);
+            for (var due : second==null ? List.of(first) : List.of(first,second)) {
+                String no="SET"+rows.size(),order="OS"+rows.size();
+                var item=new FnbSettlementItem(); item.setSettlementNo(no); item.setScopeNo("SC"+rows.size());
+                item.setPaymentRootNo(root); item.setStoreOrderNo(order); item.setDueAmount(due);
+                item.setScopeKey("CHECK:C"+rows.size()+":B"); rows.add(item);
+                var head=new FnbSettlement(); head.setSettlementNo(no); head.setCurrency("CNY"); head.setDueAmount(due);
+                head.setStatus("SETTLED"); head.setQuoteRef("CHECK:C"+heads.size()); head.setCoreCashierRef(order); heads.add(head);
+                when(port.get("E","S",order)).thenReturn(new IndustryStoreOrderPort.View(order,no,"PAID","CNY",due,due));
+            }
+            when(items.selectList(any())).thenReturn(rows);
+            // 单张查询也回全部：报表按单号去重
+            when(settlements.selectList(any())).thenReturn(heads);
+            @SuppressWarnings("unchecked") ObjectProvider<IndustryStoreOrderPort> providers=mock(ObjectProvider.class);
+            when(providers.getIfUnique()).thenReturn(port);
+            service.checkoutOrderProvider(providers);
         }
         FnbCloseException exception(String kind) {
             var row=new FnbCloseException(); row.setExceptionNo("X"); row.setCloseNo("C");
