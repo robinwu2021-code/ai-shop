@@ -107,7 +107,8 @@ public final class BeautyReasons {
     public static final String CONFLICT = "CONFLICT";
 
     /** 零售拒绝时原样带回的错误码名里，端上要专门说明的那几个；其余由端上的通用提示兜底。 */
-    public static final Set<String> RETAIL = Set.of(ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.SV_PARTIAL_REFUND.name(),
+    public static final Set<String> RETAIL = Set.of(ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.GOODS_SALE_PAUSED.name(),
+            ErrorCode.GOODS_SALE_LIMIT_SHORT.name(), ErrorCode.SV_PARTIAL_REFUND.name(),
             ErrorCode.PAY_REFUND_EXCEEDS.name(), ErrorCode.STORE_ORDER_STATE_INVALID.name(),
             ErrorCode.AFTERSALE_AMOUNT_INVALID.name());
 

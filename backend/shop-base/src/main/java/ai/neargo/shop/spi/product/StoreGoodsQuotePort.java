@@ -8,6 +8,9 @@ public interface StoreGoodsQuotePort {
      */
     Quote get(String entityNo, String storeNo, String skuNo);
 
-    /** @param priceMinor 门店现价，最小货币单位 */
-    record Quote(String skuNo, String goodsNo, long priceMinor) {}
+    /**
+     * @param priceMinor 门店现价，最小货币单位
+     * @param salePaused 本店此刻临时停售（TDD-限量与临时停售）。只是告知，不在这里拒：真正拦在门店订单建单时
+     */
+    record Quote(String skuNo, String goodsNo, String title, long priceMinor, boolean salePaused) {}
 }

@@ -83,6 +83,8 @@ abstract class StoreSaleFixture extends SourceFixture {
     volatile long storePrice = 1000;
     /** 本店在售的实物：SKU → 门店价。 */
     final Map<String, Long> goodsPrices = new ConcurrentHashMap<>(Map.of("CREAM", 300L, "MASK", 50L));
+    /** 零售那边临时停售的商品 */
+    final java.util.Set<String> pausedGoods = ConcurrentHashMap.newKeySet();
     /** 零售试算、按试算建单与记履约；默认没启用，走门店现价。 */
     PricedRetail pricedRetail;
     boolean loseResponse;
@@ -131,7 +133,8 @@ abstract class StoreSaleFixture extends SourceFixture {
                 .withBean(StoreGoodsQuotePort.class, () -> (entity, store, sku) -> {
                     outside();
                     if (!goodsPrices.containsKey(sku)) throw BizException.of(ErrorCode.NOT_FOUND);
-                    return new StoreGoodsQuotePort.Quote(sku, "G-" + sku, goodsPrices.get(sku));
+                    return new StoreGoodsQuotePort.Quote(sku, "G-" + sku, "名-" + sku, goodsPrices.get(sku),
+                            pausedGoods.contains(sku));
                 })
                 .withBean(MerchantQueryPort.class, () -> (MerchantQueryPort) Proxy.newProxyInstance(
                         MerchantQueryPort.class.getClassLoader(), new Class<?>[] {MerchantQueryPort.class},
