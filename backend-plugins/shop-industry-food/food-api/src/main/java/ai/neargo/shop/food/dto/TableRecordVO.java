@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 一桌从开台到收款的一条操作记录（TDD-餐饮整桌操作记录与取消结帐提醒 §2）。
@@ -26,6 +27,12 @@ public record TableRecordVO(String recordNo, String action, Instant occurredAt, 
     public static final String STAFF = "STAFF";
     public static final String CUSTOMER = "CUSTOMER";
     public static final String SYSTEM = "SYSTEM";
+
+    /** 补上员工姓名；查不到的留空。 */
+    public TableRecordVO withNames(Map<String, String> names) {
+        return actorNo == null ? this : new TableRecordVO(recordNo, action, occurredAt, actorKind, actorNo,
+                names.get(actorNo), reason, items, amountMinor, currency, fromCheckNo, fromTable, toTable);
+    }
 
     /** @param name 菜名；早先的单没冻结菜名时为空 */
     public record Item(String name, BigDecimal quantity) {

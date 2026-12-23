@@ -346,6 +346,20 @@ class TableRecordsTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 后付外带：只有这一批，收款用收清那一刻，不用结帐单后来又改过的时间。 */
+    @Test void postpaidPickupIsReadAloneWithItsCollectionTime() {
+        run(c -> {
+            c.order("B1", null, "POSTPAY", null, 1, "L1");
+            c.sql().update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no='B1'");
+            c.insert("fnb_settlement", "settlement_no,store_no,quote_ref,status,due_amount,currency,created_by,"
+                    + "created_at,updated_at", "FS", "S", "BATCH:B1", "SETTLED", 5000, "TWD", "U1", utc(2), local(30));
+            c.receipt("R1", "ORDER_BATCH", "B1", "COLLECTED", "U1", null, utc(3));
+            assertThat(c.batch("B1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
+                    TableRecordVO::actorNo).containsExactly(tuple("PAID", at(3), null),
+                    tuple("CHECKOUT_START", at(2), "U1"), tuple("PLACE_ORDER", at(1), "U1"));
+        });
+    }
+
     private static TableRecordVO named(List<TableRecordVO> rows, String action) {
         return rows.stream().filter(r -> action.equals(r.action())).findFirst().orElseThrow();
     }

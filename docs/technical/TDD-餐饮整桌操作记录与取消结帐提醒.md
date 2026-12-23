@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| 状态 | §3 提醒已写；§2 操作记录等批准接口后再写 |
+| 状态 | §2 操作记录、§3 提醒都已写；取消与收款的操作人等零售只读接口（交接清单 X19） |
 | 分支 | `claude/food-prepay-table-0adaf1` |
 | 库表 | 不改，不新建 |
 
@@ -22,6 +22,7 @@
 | 后付外带未收款交餐、作废 | `fnb_operation_receipt`（ORDER_BATCH） | 有 | 有 | 不返回 |
 | 做菜、出菜、上菜、重做、报损、交接 | `fnb_kitchen_event` | `created_by` | 有填就有 | 不返回 |
 | 申请、撤回、驳回、处理退菜 | `fnb_return_action` | 有 | 有 | 不返回 |
+| 批准退菜 | `fnb_return_amendment` | `actor_no` | 在请求快照里 | 不返回 |
 | 顾客入桌、驳回入桌 | `fnb_operation_receipt`（GUEST_SESSION） | 有 | 没有 | 不返回 |
 | 发起结帐 | `fnb_settlement` 的 `created_by`、`created_at` | 有 | 不需要 | 不返回 |
 | **取消结帐** | **行业库只有状态变成 CANCELLED** | **没有** | **没有** | 不返回 |
@@ -37,31 +38,51 @@
 
 | 口径 | 行 |
 |---|---|
-| 本机时区 | CHECK、CHECK_CART、GUEST_SESSION、`fnb_return_action` 的「已处理」 |
-| UTC | ORDER_BATCH、`fnb_kitchen_event`、`fnb_settlement`、`fnb_order_batch`、`fnb_return_action` 其余动作 |
+| 本机时区 | CHECK、CHECK_CART、GUEST_SESSION、`fnb_return_action` 的「已处理」、`fnb_return_amendment`、`fnb_settlement.updated_at` |
+| UTC | ORDER_BATCH、`fnb_kitchen_event`、`fnb_settlement.created_at`、归属表的 `attached_at`、`fnb_table_occupancy`、`fnb_order_batch`、`fnb_return_action` 其余动作 |
 
-## 2. 操作记录（待批准）
+## 2. 操作记录（2026-12-23 主会话批准，已写）
 
 ### 2.1 新接口
 
 `POST /biz/x/food/table/record/list`，权限 `ORDER_VIEW`，与现有动作日志相同。旧接口不动。
 
-请求：`{"checkNo": "…"}` 或 `{"batchNo": "…"}`（先付桌），二选一，加 `page`、`size`。
+| 请求字段 | 说明 |
+|---|---|
+| `checkNo`、`batchNo` | 必须给且只给一个，否则 10400。先付桌、外带用 `batchNo`；给先付桌的任一批，返回同一桌客人的全部批次 |
+| `includeCart` | 可空；`true` 才带购物车加改删 |
+| `page`、`size` | 默认 1、20；`size` 最大 100 |
+
+别的主体或门店的编号回 10404；挂了预点单的批次用 `batchNo` 查也回 10404，要用它的 `checkNo` 查。
 
 | 返回字段 | 说明 |
 |---|---|
 | `recordNo` | 来源加原编号，去重用 |
 | `action` | 动作码；不认识的码客户端显示原文，不能丢行 |
 | `occurredAt` | 时刻，已统一口径 |
-| `actorKind` | `STAFF`、`CUSTOMER`、`SYSTEM` |
+| `actorKind` | `STAFF`、`CUSTOMER`、`SYSTEM`；不知道是谁为空 |
 | `actorNo` | 员工号；顾客只给种类，不给编号 |
 | `actorName` | 员工姓名；查不到为空，客户端显示员工号 |
 | `reason` | 原因，没填为空 |
-| `itemName`、`quantity` | 涉及的菜与数量，没有为空 |
-| `amountMinor`、`currency` | 涉及的金额，没有为空 |
+| `items` | 涉及的菜 `[{name, quantity}]`，没有为空。一次下单、退菜、移菜可以有好几道，所以是清单 |
+| `amountMinor`、`currency` | 涉及的金额，没有为空。一批被拆到两桌时，下单那行不给金额 |
+| `fromCheckNo` | 移来的菜原来的预点单；本来就在这张上的为空 |
+| `fromTable`、`toTable` | 桌号，并桌写成「5+6」。换桌、并桌、移菜时是前后两边；移来的菜早先的记录只有 `fromTable`，是当时那张桌 |
 
-服务端按上表逐张读，换算时间后合并，按时间倒序分页。一桌的记录量小，在内存里合并。
-员工姓名用日结会话的那一处查询，类名待它给出，本分支不另写。
+主要动作码：`OPEN_CHECK`、`SEATED`（先付入座）、`TRANSFER`、`COMBINE_TABLES`、`CHECK_LINE_MOVE`、`CHECK_BATCH_MOVE`、
+`PLACE_ORDER`、后厨事件原码（`START`、`READY`、`SERVE` 等）、`RETURN_REQUEST`、`RETURN_APPROVE` 与其他 `RETURN_*`、
+`CHECKOUT_START`、`CHECKOUT_CANCEL`、`PAID`、`CLEAR`、`CANCEL`。
+
+**次序**：时间倒序，同一时刻按 `recordNo` 倒序，次序固定。翻页途中有新记录插到最前时，后一页可能重出看过的行，客户端按 `recordNo` 去重。
+
+**移菜**：记录跟着菜现在所在的桌。移动记录写操作日志时改用归属表同一个操作号，才看得出移到哪张单；
+改之前移的菜，移动那行没有原因与原桌，下单、出品照样跟得到。
+
+**时间不够准的两处**：取消结帐用结帐单的更新时间，补做收尾会再改一次，只是大约；X19 做好后换成零售的时间。
+付清用预点单关闭、批次受理或外带收清的时间，都没有时才用结帐单更新时间。
+
+服务端按上表逐张读，换算时间后合并分页。一桌的记录量小，在内存里合并。只读，不加表。
+员工姓名在 Web 层用 `FoodStaffNames` 查，餐饮独立部署时也一样。
 
 ### 2.2 补写缺的记录
 
@@ -70,7 +91,7 @@
 > 按 `entityNo`、`storeNo` 与一批门店订单号，返回每张单的付清、取消记录：事件、操作人种类与编号、时间、原因、收款方式与金额。
 > 数据取自 `ord_status_log` 与收款记录，不改交易库结构。
 
-零售没做好之前，这两行照样显示动作，`actorNo`、`actorName` 为空，不拿发起结帐的人顶替。
+已列入交接清单 X19。零售没做好之前，这两行照样显示动作，`actorNo`、`actorName` 为空，不拿发起结帐的人顶替。
 
 ## 3. 取消结帐的提醒（已写）
 
@@ -87,6 +108,16 @@
 后端不用改，每台连着的手持机都会收到这个刷新。
 
 ## 4. 验证
+
+操作记录：
+
+- `TableRecordsTest`（H2，固定台北时区）：每种来源至少一条并逐条核对时刻；移菜两次后跟到第三桌；整批移、并桌的前后桌；
+  同一时刻翻页不重不漏；二选一与主体、门店隔离；先付换桌；后付外带。
+- `TableConfigurationApiTest`、`InternalTableConfigurationApiTest`：权限、参数上限、姓名、独立部署的内部接口。
+- 真 MySQL 单库整链：`FoodPostpayFlowNativeIT` 拆桌一条、`FoodPrepayTableTransferNativeIT` 换桌一条。
+- 没验：三库分开、餐饮独立部署整链、Pocket 页面。
+
+提醒：
 
 `FoodNoticeServiceTest`：取消只播一次、重投不多播；开始收款、付清、没有帐单的结帐单不播。
 真机播报没有验。

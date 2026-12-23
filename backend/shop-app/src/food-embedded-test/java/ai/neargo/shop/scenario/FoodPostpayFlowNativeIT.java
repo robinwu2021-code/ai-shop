@@ -381,6 +381,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
 
     /** 操作记录跟着菜走：在第二桌看得到它在第一桌下的单、移来的那一次，时间都落在刚才（两种时区口径都换对了） */
     private void movedDishShowsWhereItCameFrom(Seated first, Seated second) throws Exception {
+        sql.update("UPDATE mch_account SET display_name='小王' WHERE mch_account_no='SF-M0001'");
         var page = host.post("/biz/x/food/table/record/list", Map.of("checkNo", second.check(), "size", 100), staff,
                 host.key());
         var records = page.path("records").valueStream().toList();
@@ -389,6 +390,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(latest.path("fromCheckNo").asString()).isEqualTo(first.check());
         assertThat(latest.path("reason").asString()).isEqualTo("native moveLines");
         assertThat(latest.path("items")).hasSize(1);
+        assertThat(latest.path("actorName").asString()).as(latest.toString()).isEqualTo("小王");
         assertThat(latest.path("fromTable").asString()).isNotEqualTo(latest.path("toTable").asString());
         assertThat(records).anySatisfy(row -> {
             assertThat(row.path("action").asString()).isEqualTo("PLACE_ORDER");

@@ -91,13 +91,15 @@ class TableConfigurationApiTest {
     }
     /** 整桌操作记录：看订单的权限，门店取自登录身份，编号与分页原样交给服务；空栏位也写出来 */
     @Test void tableRecordsNeedTheOrderViewPermission() {
-        runner.run(c -> {
+        var merchants=mock(ai.neargo.shop.spi.user.MerchantQueryPort.class);
+        when(merchants.staffDisplayNames("E",Set.of("U1"))).thenReturn(java.util.Map.of("U1","小王"));
+        runner.withBean(ai.neargo.shop.spi.user.MerchantQueryPort.class,() -> merchants).run(c -> {
             var mvc=mvc(c);String path="/biz/x/food/table/record/list";
             mvc.perform(post(path).header("Authorization",token(c,"staff"))
                             .contentType(MediaType.APPLICATION_JSON).content("{\"checkNo\":\"C1\",\"includeCart\":true}"))
                     .andExpect(jsonPath("$.data.total").value(1))
-                    .andExpect(jsonPath("$.data.records[0].action").value("PAID"))
-                    .andExpect(content().string(org.hamcrest.Matchers.containsString("\"actorName\":null")));
+                    .andExpect(jsonPath("$.data.records[0].actorName").value("小王"))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("\"reason\":null")));
             mvc.perform(post(path).header("Authorization",token(c,"staff"))
                             .contentType(MediaType.APPLICATION_JSON).content("{\"checkNo\":\"C1\",\"size\":101}"))
                     .andExpect(jsonPath("$.code").value(10400));
@@ -205,7 +207,7 @@ class TableConfigurationApiTest {
                     assertThat(e).isEqualTo("E");assertThat(s).isEqualTo("A");
                     assertThat(q.checkNo()).isEqualTo("C1");assertThat(q.includeCart()).isTrue();
                     return PageData.of(List.of(new ai.neargo.shop.food.dto.TableRecordVO("PAY:1","PAID",
-                            java.time.Instant.EPOCH,null,null,null,null,null,5000L,"TWD",null,null,null)),1,1,20);
+                            java.time.Instant.EPOCH,"STAFF","U1",null,null,null,5000L,"TWD",null,null,null)),1,1,20);
                 }
                 public TableResultVO getTable(String e,String s,String n) { return table(e,s,n); }
                 public TableResultVO createTable(String e,String s,String a,CreateTableReq r,String k) {

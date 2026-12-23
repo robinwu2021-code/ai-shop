@@ -139,6 +139,8 @@ public final class TableRecords {
         private final Map<String, String> codes = new HashMap<>();
         /** 现在归这一桌的菜：批次 → 菜。 */
         private final Map<String, Set<String>> mine = new LinkedHashMap<>();
+        /** 后付外带收清的时刻。 */
+        private final Map<String, Instant> collected = new HashMap<>();
         private String checkNo;
 
         private Reading(String entity, String store, boolean includeCart) {
@@ -378,7 +380,10 @@ public final class TableRecords {
             }
             for (var row : receipts("ORDER_BATCH", mine.keySet())) {
                 // 收清那条记的是发起结帐的人，不是收款的人；收款另从结帐单出
-                if (PickupReceipts.COLLECTED.equals(row.getAction())) continue;
+                if (PickupReceipts.COLLECTED.equals(row.getAction())) {
+                    collected.put(row.getObjectNo(), utc(row.getCreatedAt()));
+                    continue;
+                }
                 receipt(row, true, batches.get(row.getObjectNo()), null, null);
             }
             kitchen();
@@ -475,12 +480,15 @@ public final class TableRecords {
                         customer ? CUSTOMER : kind(row.getCreatedBy()), row.getCreatedBy(), null, null,
                         row.getDueAmount(), row.getCurrency(), null, null, null);
                 if (prepaid) continue;
+                // 结帐单的更新时间只是大约：补做收尾会再改一次。付清有更准的就用更准的
                 var ended = local(row.getUpdatedAt());
+                var paidAt = closedAt != null ? closedAt : collected.getOrDefault(
+                        row.getQuoteRef().replaceFirst("^" + DiningPostpayCheckout.BATCH_PREFIX, ""), ended);
                 if ("CANCELLED".equals(row.getStatus()))
                     add("CHECKOUT_CANCEL:" + row.getSettlementNo(), "CHECKOUT_CANCEL", ended, null, null, null, null,
                             row.getDueAmount(), row.getCurrency(), null, null, null);
                 else if ("SETTLED".equals(row.getStatus()))
-                    add("PAY:" + row.getSettlementNo(), "PAID", closedAt == null ? ended : closedAt, null, null, null,
+                    add("PAY:" + row.getSettlementNo(), "PAID", paidAt, null, null, null,
                             null, row.getDueAmount(), row.getCurrency(), null, null, null);
             }
         }
