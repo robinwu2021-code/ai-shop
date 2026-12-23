@@ -37,6 +37,7 @@ class StoreSaleFullDetailTest {
         var beans = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
         service.setStoreSaleDetail(new ai.neargo.shop.trade.service.impl.StoreSaleDetail(journal,
                 beans.getBeanProvider(ai.neargo.shop.spi.invoice.InvoicePort.class)));
+        service.setStoreSaleDiscounts(mock(ai.neargo.shop.trade.service.impl.StoreSaleDiscounts.class));
         var detail = service.full("E1", "S1", "OS1");
         assertEquals("OS1", detail.order().orderNo());
         assertEquals("REFUND_SUCCEEDED", detail.operations().getFirst().event());

@@ -32,6 +32,7 @@ import ai.neargo.shop.trade.service.impl.MerchantOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreSaleDetail;
+import ai.neargo.shop.trade.service.impl.StoreSaleDiscounts;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -123,6 +124,7 @@ class OrderDetailProgressTest {
                 mock(OrderService.class), mock(OrderStatusLogMapper.class), mock(UserQueryPort.class), null, null);
         service.setStoreSaleDetail(new StoreSaleDetail(mock(OfflinePaymentMapper.class),
                 new StaticListableBeanFactory().getBeanProvider(InvoicePort.class)));
+        service.setStoreSaleDiscounts(mock(StoreSaleDiscounts.class));
         service.setLineDelivery(delivery);
         service.setPaymentExceptions(exceptions);
         return service;

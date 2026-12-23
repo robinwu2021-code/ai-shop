@@ -579,4 +579,62 @@ class CounterQuoteServiceTest {
         line = service.create(CASHIER, asked).lines().getFirst();
         assertThat(List.of(line.heldUnitPriceMinor(), line.listPriceMinor())).containsExactly(2000L, 2500L);
     }
+
+    // ------------------------------------------------------------------ 店员改过价的行（TDD-试算与报价统一 §9 Q10）
+
+    /** 标价 100 元、特价 90 元的 SKU-A；满 90 元减 10 元的 CUT-1 */
+    private void flashTo90AndCut10() {
+        prices.put("SKU-A", 10_000L);
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("CUT-1", "FLASH-1"));
+        when(activities.limitedPrices("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("FLASH-1"), anyList())).thenAnswer(a -> {
+            long[] off = a.<List<PosActivityPort.Line>>getArgument(6).stream().mapToLong(l -> "G-SKU-A".equals(l.goodsNo())
+                    ? Math.max(0, l.unitPriceMinor() - 9_000) * l.quantity() : 0).toArray();
+            long sum = java.util.Arrays.stream(off).sum();
+            return sum == 0 ? null : new PosActivityPort.Offer("FLASH-1", "限時特價", sum, off, false, "V", true);
+        });
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("CUT-1"), anyList())).thenAnswer(a -> {
+            long[] base = a.<List<PosActivityPort.Line>>getArgument(6).stream()
+                    .mapToLong(l -> l.quantity() * l.unitPriceMinor()).toArray();
+            return java.util.Arrays.stream(base).sum() < 9_000 ? null
+                    : new PosActivityPort.Offer("CUT-1", "滿額折", 1_000, base, true);
+        });
+    }
+
+    private static LineCmd at(String skuNo, long unitPrice) {
+        return new LineCmd("SKU", skuNo, 1, unitPrice, null, null, null);
+    }
+
+    /** 改成 95 元就按 95 元卖，不在 95 元上再减特价；满减照算，这一行按 95 元进门槛 */
+    @Test
+    void aRepricedLineIsSoldAtThePriceTheClerkSet() {
+        flashTo90AndCut10();
+        var only = List.of("FLASH-1");
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(only);
+        for (String mode : new String[] {null, "NONE"}) {
+            var quote = service.create(MANAGER, cart(null, mode, null, null, null, at("SKU-A", 9_500)));
+            assertThat(quote.totals()).as("活动选 " + mode).isEqualTo(new CounterQuoteService.Totals(9_500, 0, 9_500));
+            assertThat(quote.unavailable()).isEmpty();
+        }
+        // 点名特价：它给不了改过价的行，与别的用不上一样整笔拒绝
+        assertCode(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, () -> service.create(MANAGER,
+                cart(null, "EXPLICIT", only, null, null, at("SKU-A", 9_500))));
+
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("CUT-1", "FLASH-1"));
+        var cut = service.create(MANAGER, cart(null, null, null, null, null, at("SKU-A", 9_500)));
+        assertThat(discounts(cut)).containsExactly("CUT-1:1000");
+        assertThat(cut.totals().receivableMinor()).isEqualTo(8_500);
+        // 改到门槛以下就不减
+        assertThat(service.create(MANAGER, cart(null, null, null, null, null, at("SKU-A", 8_900))).totals()
+                .receivableMinor()).isEqualTo(8_900);
+    }
+
+    /** 同一件货两行，只改了一行的价：没改的照样有特价，满减只看改过价的那一行 */
+    @Test
+    void onlyTheRepricedLineLosesTheFlashPrice() {
+        flashTo90AndCut10();
+        var quote = service.create(MANAGER, cart(null, null, null, null, null, at("SKU-A", 9_500), sku("SKU-A", 1)));
+        assertThat(discounts(quote)).containsExactly("FLASH-1:1000", "CUT-1:1000");
+        assertThat(quote.lines()).extracting(l -> l.payableMinor()).containsExactly(8_500L, 9_000L);
+    }
 }

@@ -38,9 +38,16 @@ public interface OrderBenefitPort {
      * @param goodsNo     自订行、查不到的货号为空串：不参与按商品的活动
      * @param amountMinor 这一行的成交金额；不必除得尽件数
      * @param listPriced  金额是标价 × 件数，没有人改过价。限时特价是价签上的价，这样的行不论活动怎么选都给；
-     *                    其余的行（改过价的、手输的、行业自己定价的）只在自动带出或点名时算
+     *                    其余的行（手输的、行业自己定价的）只在自动带出或点名时算
+     * @param repriced    店员改过这一行的价：改后的价就是成交价，不再给单品优惠；整单活动与券照算（§9 Q10）。
+     *                    行业自己定的价不是店员改价，不要标。与 {@code listPriced} 不会同时为真
      */
-    record Line(String goodsNo, String categoryNo, int quantity, long amountMinor, boolean listPriced) {
+    record Line(String goodsNo, String categoryNo, int quantity, long amountMinor, boolean listPriced,
+            boolean repriced) {
+        public Line(String goodsNo, String categoryNo, int quantity, long amountMinor, boolean listPriced) {
+            this(goodsNo, categoryNo, quantity, amountMinor, listPriced, false);
+        }
+
         public Line(String goodsNo, String categoryNo, int quantity, long amountMinor) {
             this(goodsNo, categoryNo, quantity, amountMinor, false);
         }
@@ -96,13 +103,14 @@ public interface OrderBenefitPort {
      * 能减多少。只读：不加锁、不占名额、不占券。
      *
      * @return 按算的先后排列
-     * @throws ai.neargo.shop.common.BizException 点名的活动或券用不上；带了券却没有顾客
+     * @throws ai.neargo.shop.common.BizException 点名的活动或券用不上；带了券却没有顾客。
+     *         活动用不上时 {@code data} 带每一个的原因，取值见 {@link ActivityRefusal.Reason}
      */
     Result evaluate(Cart cart, Choice choice);
 
     /**
      * 占用。在建单的事务里调，订单要已经写进去：事务没提交成，占用会放开。
-     * 活动按现在的规则重算一遍，与 {@code amountMinor} 差一分就拒绝。
+     * 活动按现在的规则重算一遍，与 {@code amountMinor} 差一分就拒绝，{@code data} 同 {@link #evaluate}。
      *
      * @param picks 次序不限，至多一张券
      * @return 按执行的先后：单品活动、整单活动、券

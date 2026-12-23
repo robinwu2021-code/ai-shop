@@ -61,7 +61,7 @@ class PosHoldOrderTest {
 
     private static StoreSaleView sale(String orderNo, String clientNo) {
         return new StoreSaleView(orderNo, clientNo, "AWAITING_PAYMENT", "TWD", 5000, 0, 0, null, List.of(), null,
-                List.of(), "NORMAL", null, List.of());
+                List.of(), "NORMAL", null, List.of(), 0);
     }
 
     private static CreateCmd cmd(String clientNo) {

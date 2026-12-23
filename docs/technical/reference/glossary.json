@@ -45240,6 +45240,13 @@
         "module": "shop-core"
       },
       {
+        "host": "DiscountLine",
+        "name": "MANUAL",
+        "value": "MANUAL",
+        "zh": "整单人工优惠，只有门店销售单有",
+        "module": "shop-core"
+      },
+      {
         "host": "ItemVO",
         "name": "LIMIT_STOCK",
         "value": "STOCK",
@@ -51058,6 +51065,30 @@
         ],
         "zh": "",
         "module": "secret"
+      },
+      {
+        "name": "Reason",
+        "values": [
+          "ENDED",
+          "NOT_RUNNING",
+          "NOT_IN_PERIOD",
+          "QUOTA_USED_UP",
+          "BUDGET_SHORT",
+          "MEMBER_REQUIRED",
+          "CUSTOMER_NOT_ELIGIBLE",
+          "CUSTOMER_LIMIT_REACHED",
+          "STORE_NOT_INCLUDED",
+          "GOODS_NOT_ELIGIBLE",
+          "THRESHOLD_NOT_MET",
+          "NO_REDUCTION",
+          "LINES_REPRICED",
+          "LINES_HAVE_ITEM_OFFER",
+          "EXCLUSIVE",
+          "AMOUNT_CHANGED",
+          "UNKNOWN"
+        ],
+        "zh": "",
+        "module": "shop-base"
       },
       {
         "name": "RecipeStatus",

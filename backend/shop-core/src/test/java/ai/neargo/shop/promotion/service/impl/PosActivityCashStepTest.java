@@ -154,7 +154,7 @@ class PosActivityCashStepTest {
         when(orders.find(eq("MAIN"), any(), eq("M1"), eq("S1")))
                 .thenReturn(new ActivityOrderFactsPort.Fact("SO1", "U1", "WAIT_PAY", 9900L, 1));
 
-        long off = unified.quotePos("U1", "A1", new CampaignPort.MerchantAmount("M1", 9900, 1, "S1"), "TWD");
+        long off = unified.quotePos("U1", "A1", new CampaignPort.MerchantAmount("M1", 9900, 1, "S1"), "TWD").off();
         assertThat(off).isEqualTo(1000);
         assertThat(unified.commitPos("U1", "SO1", applied(off), "TWD")).isEqualTo("USE1");
         assertThat(unified.commit("U1", "O1", applied(1050))).isTrue();
