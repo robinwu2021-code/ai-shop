@@ -317,7 +317,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 496,
+        "b-app": 497,
         "c-app": 327
       }
     },
@@ -469,7 +469,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 103,
+        "b-app": 104,
         "c-app": 36
       }
     },
@@ -4770,7 +4770,7 @@
         "sh-kv",
         "sh-scaffold"
       ],
-      "libClassHits": 42,
+      "libClassHits": 44,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []

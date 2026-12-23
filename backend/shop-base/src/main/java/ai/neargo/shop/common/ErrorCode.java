@@ -1132,6 +1132,8 @@ public enum ErrorCode {
     PAY_REFUND_COUNT_EXHAUSTED(70206, "err.pay.refund_count_exhausted"),
     /** 离上次退款太近，渠道要求间隔一段时间再退 */
     PAY_REFUND_TOO_SOON(70207, "err.pay.refund_too_soon"),
+    /** 资金页看整个主体时门店超过 50 家，要改看单店 */
+    FUNDS_ENTITY_TOO_MANY_STORES(70208, "err.pay.funds_entity_too_many_stores"),
     /** 刷卡收款建单找不到发起人的在职员工号（mch_account_no）：near-pay 支付单必须有操作人，不建无人单（AS-A3） */
     PAY_OPERATOR_REQUIRED(70136, "err.pay.operator_required"),
     /** 两人复核：申请人、第一复核人、第二复核人不能是同一个人 */

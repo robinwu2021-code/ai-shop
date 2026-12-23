@@ -8,10 +8,10 @@
       </view>
       <view class="sh-mt-md">
         <sh-kv between :label="String(t('bizPay.flow.paid'))">
-          <text class="txt-sub sh-num">{{ money(data?.paidMinor ?? 0, cur) }} · {{ t("bizPay.flow.count", { n: data?.paidCount ?? 0 }) }}</text>
+          <text class="txt-sub sh-num">{{ data ? `${money(data.paidMinor, cur)} · ${t("bizPay.flow.count", { n: data.paidCount })}` : "—" }}</text>
         </sh-kv>
         <sh-kv between :label="String(t('bizPay.flow.refunded'))">
-          <text class="txt-sub sh-num is-danger">-{{ money(data?.refundMinor ?? 0, cur) }} · {{ t("bizPay.flow.count", { n: data?.refundCount ?? 0 }) }}</text>
+          <text class="txt-sub sh-num is-danger">{{ data ? `-${money(data.refundMinor, cur)} · ${t("bizPay.flow.count", { n: data.refundCount })}` : "—" }}</text>
         </sh-kv>
       </view>
     </view>
@@ -30,6 +30,7 @@
           <text v-if="i.kind === 'PAYMENT' && canRefund" class="sh-link" @tap="refund(i)">{{ t("bizPay.flow.refund") }}</text>
         </view>
       </view>
+      <text v-if="truncated" class="txt-caption txt-quiet">{{ t("bizPay.flow.truncated", { n: items.length }) }}</text>
     </view>
 
     <view v-if="canRefund" class="sh-card">
@@ -77,6 +78,8 @@ const isToday = computed(() => day.value >= todayStr());
 const data = ref<PayDailyStatement | null>(null);
 const refunds = ref<PayRefundItem[]>([]);
 const items = computed<PayStatementItem[]>(() => data.value?.items ?? []);
+/** 合计按全天算、明细最多给 1000 条；笔数对不上就是没列全 */
+const truncated = computed(() => !!data.value && data.value.paidCount + data.value.refundCount > items.value.length);
 const cur = computed(() => asCurrency(data.value?.currency));
 const loaded = ref(false);
 const failed = ref(false);
@@ -89,6 +92,8 @@ function shift(n: number) {
   const d = new Date(day.value + "T00:00:00");
   d.setDate(d.getDate() + n);
   day.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  data.value = null;
+  loaded.value = false;
   load();
 }
 
@@ -187,10 +192,16 @@ async function loadRefunds() {
 }
 
 async function load() {
+  const asked = day.value;
   try {
-    data.value = await api.mPayStatement(day.value);
+    const got = await api.mPayStatement(asked);
+    if (asked !== day.value) return;
+    data.value = got;
     failed.value = false;
   } catch {
+    if (asked !== day.value) return;
+    // 没取到就清掉，页面显示「—」：不留着旧数，也不显示成 0
+    data.value = null;
     failed.value = true;
   }
   loaded.value = true;

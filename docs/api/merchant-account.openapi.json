@@ -287,13 +287,23 @@
                                 "type": "string",
                                 "enum": [
                                   "OPEN_ORDERS",
-                                  "PENDING_PAYOUT",
                                   "PAID_PLAN_ACTIVE",
-                                  "BUYER_OPEN_ORDERS"
+                                  "PAYMENT_IN_PROGRESS",
+                                  "REFUND_IN_PROGRESS",
+                                  "PLATFORM_FEE_DUE",
+                                  "PENDING_PAYOUT",
+                                  "SETTLE_DIFFERENCE",
+                                  "PAY_UNSETTLED",
+                                  "PAY_ACCOUNT_UNVERIFIED",
+                                  "PAY_CHECK_UNAVAILABLE"
                                 ]
                               },
                               "count": {
                                 "type": "integer"
+                              },
+                              "message": {
+                                "type": "string",
+                                "description": "Localized reason for the merchant. Show it when the code is unknown to the App."
                               },
                               "storeNos": {
                                 "type": "array",

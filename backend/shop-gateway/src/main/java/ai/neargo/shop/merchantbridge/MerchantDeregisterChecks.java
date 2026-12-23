@@ -7,40 +7,35 @@ import ai.neargo.shop.spi.trade.OpenOrderPort;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
  * What stops an owner from deleting their account (TDD-商户App统一登录与账号 endpoint 7, D14 option B).
  *
  * <p>Stores themselves are not a blocker: deletion freezes them read-only. What must be settled first is
- * money and goods in flight — open store orders, bills not yet paid out, paid plan periods still running —
+ * money and goods in flight — open store orders, collected money not yet settled (near-pay answers, see
+ * {@link MerchantPayUnsettledChecks}), paid plan periods still running —
  * plus the buyer-side check the mini-program always had.
  */
 @Component
 public class MerchantDeregisterChecks {
 
     public static final String OPEN_ORDERS = "OPEN_ORDERS";
-    public static final String PENDING_PAYOUT = "PENDING_PAYOUT";
     public static final String PAID_PLAN_ACTIVE = "PAID_PLAN_ACTIVE";
-    public static final String BUYER_OPEN_ORDERS = "BUYER_OPEN_ORDERS";
 
     private final MerchantStaffService staff;
     private final OpenOrderPort openOrders;
     private final ObjectProvider<PlatstoreStores> mall;
-    private final ObjectProvider<DataSource> payDataSource;
+    private final MerchantPayUnsettledChecks pay;
 
     public MerchantDeregisterChecks(MerchantStaffService staff, OpenOrderPort openOrders,
                                     ObjectProvider<PlatstoreStores> mall,
-                                    @Qualifier("payDataSource") ObjectProvider<DataSource> payDataSource) {
+                                    MerchantPayUnsettledChecks pay) {
         this.staff = staff;
         this.openOrders = openOrders;
         this.mall = mall;
-        this.payDataSource = payDataSource;
+        this.pay = pay;
     }
 
     /** 老板注销商家帐号前的拦截项；{@code loginNo} 是商家登录人号。买家订单属于会员帐号，不在这里拦 */
@@ -60,26 +55,12 @@ public class MerchantDeregisterChecks {
         }
         if (open > 0) out.add(new Blocker(OPEN_ORDERS, (int) open, busy));
 
-        long pending = pendingPayouts(entities);
-        if (pending > 0) out.add(new Blocker(PENDING_PAYOUT, (int) pending, List.of()));
+        out.addAll(pay.blockers(entities));
 
         List<String> paid = paidPlanStores(stores);
         if (!paid.isEmpty()) out.add(new Blocker(PAID_PLAN_ACTIVE, paid.size(), paid));
 
         return Collections.unmodifiableList(out);
-    }
-
-    /** Bills of the owned entities that have not been split to the merchant yet. */
-    private long pendingPayouts(List<String> entities) {
-        DataSource ds = payDataSource.getIfAvailable();
-        if (entities.isEmpty() || ds == null) return 0;
-        Long n = new NamedParameterJdbcTemplate(ds).queryForObject(
-                "SELECT COUNT(*) FROM stl_bill WHERE deleted = 0 AND entity_no IN (:e)"
-                        // Everything but the settled end states: self-operated bills awaiting payment
-                        // (PENDING_RECON / CONFIRMED), splits not yet confirmed, retries and manual cases.
-                        + " AND status NOT IN ('PAID','SPLIT_CONFIRMED','REVERSED','OFFLINE_SETTLED')",
-                new MapSqlParameterSource("e", entities), Long.class);
-        return n == null ? 0 : n;
     }
 
     /** Owned stores with a cash-paid plan period that has not ended. A mall that cannot answer fails the check. */
