@@ -52,6 +52,6 @@ class CouponExpiryReminderJobTest {
         var declaration = job.couponExpiryReminderDeclaration();
         assertThat(declaration.handlerName()).isEqualTo(job.name()).isEqualTo("coupon-expiry-reminder");
         assertThat(declaration.enabled()).isFalse();
-        assertThat(declaration.defaultCron()).isEqualTo("0 0 2 * * *");
+        assertThat(declaration.defaultCron()).isEqualTo("0 0 10 * * *");
     }
 }

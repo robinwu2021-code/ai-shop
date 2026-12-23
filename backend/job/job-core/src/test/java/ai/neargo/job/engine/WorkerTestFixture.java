@@ -5,6 +5,7 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.store.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** 各用例共用的装配：一个新 H2 库 + 三个 DAO + 一个可编程的假业务系统。 */
 class WorkerTestFixture {
+
+    /** 业务时区（台湾时间），与生产同值 */
+    static final ZoneId ZONE = ZoneId.of("+08:00");
 
     final JdbcClient jdbc = JobStoreTestSupport.freshDatabase();
     final JobDefinitionDao definitions = new JobDefinitionDao(jdbc);
@@ -64,6 +68,7 @@ class WorkerTestFixture {
     /** 直接跑的调度器替身：schedule 只记下 Runnable，由用例决定什么时候触发。 */
     static final class ManualScheduler implements org.springframework.scheduling.TaskScheduler {
         final Map<Object, Runnable> tasks = new java.util.LinkedHashMap<>();
+        org.springframework.scheduling.Trigger lastTrigger;
         final AtomicReference<Runnable> lastImmediate = new AtomicReference<>();
 
         @Override
@@ -71,6 +76,7 @@ class WorkerTestFixture {
                 Runnable task, org.springframework.scheduling.Trigger trigger) {
             Object handle = new Object();
             tasks.put(handle, task);
+            lastTrigger = trigger;
             return new FakeFuture(() -> tasks.remove(handle));
         }
 

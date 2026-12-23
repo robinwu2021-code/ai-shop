@@ -4,29 +4,27 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
-import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.trade.dto.EntitlementRecoveryWork.Kind;
 import java.util.EnumMap;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Cursor rotation prevents a poison operation from monopolizing a batch; durable outcomes survive restarts. */
+/**
+ * 按原号恢复没走完的权益操作，由任务系统触发。
+ *
+ * <p>扫到哪只记在内存里，重启后从头扫，不会漏也不会重复处理：做完的不再是在途状态，没做完的按原号重试结果一样，
+ * 扫到底自动回到开头。记它只为了让一批卡住的单不挡住后面的。
+ */
 @Component
 @ConditionalOnProperty(name="shop.job.enabled",havingValue="true")
 public class EntitlementRecoveryJob implements JobHandler {
     private final EntitlementRecoveryService recovery;
-    private final JobSupport jobs;
     private final EnumMap<Kind,Long> cursors=new EnumMap<>(Kind.class);
-    public EntitlementRecoveryJob(EntitlementRecoveryService recovery,JobSupport jobs) {
-        this.recovery=recovery; this.jobs=jobs;
+    public EntitlementRecoveryJob(EntitlementRecoveryService recovery) {
+        this.recovery=recovery;
     }
     @Override public String name() { return "entitlement-recovery"; }
-    @Scheduled(cron="${shop.job.entitlement-recovery.cron:30 */2 * * * *}")
-    @SchedulerLock(name="entitlement-recovery",lockAtMostFor="PT90S")
-    public void tick() { jobs.run(name(),() -> run(null).detail()); }
     @Bean public JobDeclaration entitlementRecoveryDeclaration() {
         return new JobDeclaration(name(),"权益及储值在途恢复","按原号恢复，未知保留；不自动实收或超时释放",
                 "shop-app","30 */2 * * * *",true,90,120,true,true);

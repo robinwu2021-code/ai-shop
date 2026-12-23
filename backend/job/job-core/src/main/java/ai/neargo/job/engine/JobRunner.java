@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 
@@ -26,12 +27,16 @@ public class JobRunner {
     private final JobRunDao runs;
     private final JobLogDao logs;
     private final JobWorkerProperties props;
+    /** 业务日期按哪个时区算，与 {@link JobRegistry} 的排期同一个 */
+    private final ZoneId zone;
 
-    public JobRunner(JobInvoker invoker, JobRunDao runs, JobLogDao logs, JobWorkerProperties props) {
+    public JobRunner(JobInvoker invoker, JobRunDao runs, JobLogDao logs, JobWorkerProperties props,
+                     ZoneId zone) {
         this.invoker = invoker;
         this.runs = runs;
         this.logs = logs;
         this.props = props;
+        this.zone = zone;
     }
 
     public void run(JobDefinitionRow def, TriggerType trigger) {
@@ -156,7 +161,7 @@ public class JobRunner {
      * <b>现在为一个还不存在的需求留参数，留下的只是一个说谎的签名。</b>
      * 当前 11 个任务没有一个真的读 bizDate。
      */
-    private static LocalDate yesterdayAsBizDate() {
-        return LocalDate.now().minusDays(1);
+    private LocalDate yesterdayAsBizDate() {
+        return LocalDate.now(zone).minusDays(1);
     }
 }

@@ -5,30 +5,18 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
-import ai.neargo.shop.job.JobSupport;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Worker uses the existing job switch, declaration, lock and audit facilities. */
+/** 只有任务体：排期、启停、锁和运行记录由任务系统管。 */
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
 @Component
 public class StoredValueNotificationJob implements JobHandler {
 
     private final StoredValueNotificationService service;
-    private final JobSupport jobs;
 
-    public StoredValueNotificationJob(StoredValueNotificationService service, JobSupport jobs) {
+    public StoredValueNotificationJob(StoredValueNotificationService service) {
         this.service = service;
-        this.jobs = jobs;
-    }
-
-    @Scheduled(cron = "${shop.job.stored-value-notification.cron:0 * * * * *}")
-    @SchedulerLock(name = "stored-value-notification", lockAtLeastFor = "PT10S", lockAtMostFor = "PT10M")
-    public void dispatch() {
-        // 触发器只负责「到点了」；任务体在 run() 里。J1 只搬不改
-        jobs.run("stored-value-notification", () -> run(null).detail());
     }
 
     @Override
@@ -51,7 +39,7 @@ public class StoredValueNotificationJob implements JobHandler {
     @Override
     public JobResult run(JobInvocation invocation) {
         int tasks = service.dispatchDue();
-        // 没有到点任务是常态；**detail 保持 null**，JobSupport 用它区分「跑了但没事」
+        // 没有到点任务是常态，detail 保持 null
         return JobResult.ok(tasks == 0 ? null : "下发 " + tasks + " 个储值通知任务");
     }
 }
