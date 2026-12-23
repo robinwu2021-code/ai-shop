@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.mapper;
 
+import static ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper.REFUND_IN_PAYMENTS;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CONFIRMED;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.DEPOSIT;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.ONLINE;
@@ -62,12 +63,13 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
     List<Money> payments(@Param("entity") String entity, @Param("stores") Collection<String> stores,
                          @Param("days") DayRange days);
 
-    /** 线上单的退款记在售后单上，不在收款记录里 */
+    /** 线上单走售后旧执行的退款只记在售后单上；由统一退款单退的在 {@link #payments} 里，这里排除 */
     @Select("<script>SELECT o.order_channel, o.order_kind, 'ONLINE' AS method, o.currency, 0 AS collected_count,"
-            + " 0 AS collected_minor, SUM(a.refund_minor) AS refunded_minor, 0 AS returned_minor"
-            + " FROM ord_after_sale a JOIN ord_store_order o ON o.store_order_no=a.store_order_no"
-            + " WHERE o.tenant_no='MAIN' AND o.entity_no=#{entity} AND o.order_channel &lt;&gt; 'STORE' AND a.deleted=0"
-            + " AND a.refunded_at &gt;= #{days.startMillis} AND a.refunded_at &lt; #{days.endMillis}"
+            + " 0 AS collected_minor, SUM(ord_after_sale.refund_minor) AS refunded_minor, 0 AS returned_minor"
+            + " FROM ord_after_sale JOIN ord_store_order o ON o.store_order_no=ord_after_sale.store_order_no"
+            + " WHERE o.tenant_no='MAIN' AND o.entity_no=#{entity} AND o.order_channel &lt;&gt; 'STORE'"
+            + " AND ord_after_sale.deleted=0 AND ord_after_sale.refunded_at &gt;= #{days.startMillis}"
+            + " AND ord_after_sale.refunded_at &lt; #{days.endMillis} AND NOT " + REFUND_IN_PAYMENTS
             + " <if test='stores != null'> AND o.store_no IN"
             + " <foreach collection='stores' item='s' open='(' separator=',' close=')'>#{s}</foreach></if>"
             + " GROUP BY o.order_channel, o.order_kind, o.currency ORDER BY o.order_channel, o.order_kind, o.currency</script>")

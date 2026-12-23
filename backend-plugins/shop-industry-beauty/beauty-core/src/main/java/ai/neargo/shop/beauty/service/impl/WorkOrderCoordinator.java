@@ -36,6 +36,7 @@ import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.math.BigDecimal;
@@ -83,7 +84,8 @@ public final class WorkOrderCoordinator {
             ReceptionReassignment reassignment, AppointmentCoordinator appointments,
             BeautyMappers.ReceptionOperationMapper receptionRows, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.WorkOrderMapper contexts, BeautyMappers.ServiceTaskMapper tasks,
-            BeautyMappers.ServiceSubmissionMapper submissions, Clock clock) {
+            BeautyMappers.ServiceSubmissionMapper submissions, BeautyNotices notices, Clock clock) {
+        this.notices = notices;
         this.db = db; this.access = access; this.receptionAccess = receptionAccess; this.identities = identities;
         this.ownership = ownership; this.operations = operations; this.preparation = preparation;
         this.reassignment = reassignment;
@@ -92,6 +94,7 @@ public final class WorkOrderCoordinator {
         this.contexts = contexts; this.tasks = tasks; this.submissions = submissions;
         this.clock = clock;
     }
+    private final BeautyNotices notices;
     /** 到店绑定预约线上付的门店订单（TDD-美业结账改走零售门店订单 规则 11、R12）；零售门店订单不可用时没有。 */
     private StoreSaleCheckout storeSales;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -568,7 +571,7 @@ public final class WorkOrderCoordinator {
         task.setStatus(BtyServiceTask.PENDING);
         task.setBindingRevision(0L);
         task.setExecutionSnapshot(json.writeValueAsString(new TaskExecutionSnapshot(1, assignmentState, definition,
-                assignments, item.serviceStartAt(), item.serviceEndAt())));
+                assignments, item.serviceStartAt(), item.serviceEndAt(), null)));
         return task;
     }
 
@@ -581,6 +584,7 @@ public final class WorkOrderCoordinator {
         root.setStatus(BtyWorkOrder.OPEN);
         root.setScopeRevision(1L); root.setScopeFrozen(false); orders.insert(root);
         List<TaskReference> refs = new ArrayList<>();
+        List<BtyServiceTask> opened = new ArrayList<>();
         for (int i = 0; i < prepared.frozen().items().size(); i++) {
             var item = prepared.frozen().items().get(i);
             var assignments = prepared.assignments().stream().filter(a ->
@@ -588,7 +592,7 @@ public final class WorkOrderCoordinator {
             var task = pendingTask(db.json, scope.entityNo(), root.getWorkOrderNo(), 1L, item,
                     "ASSIGNED", prepared.frozen().definitions().get(i),
                     assignments);
-            tasks.insert(task); refs.add(new TaskReference(task.getTaskNo(), task.getSkuNo(),
+            tasks.insert(task); opened.add(task); refs.add(new TaskReference(task.getTaskNo(), task.getSkuNo(),
                     task.getDefinitionVersionNo(), task.getQty(), task.getUom()));
         }
         String hash = scopeHash(prepared);
@@ -623,6 +627,7 @@ public final class WorkOrderCoordinator {
                         db.json.readValue(op.getFrozenPayload(), WalkInPayload.class).selectedStartAt(), null)
                 : result));
         steps.save(op);
+        notices.tasksOpened(scope.storeNo(), op.getAppointmentNo(), opened);
         String requestId = MDC.get("requestId");
         AfterCommit.run("beauty.work_order.opened", () -> LOG.info(
                 "beauty.work_order.opened requestId={} operationNo={} appointmentNo={} workOrderNo={}",
@@ -822,7 +827,10 @@ public final class WorkOrderCoordinator {
             String canonicalRequestHash) {}
 
     public record TaskExecutionSnapshot(int schemaVersion, String assignmentState, WorkOrderTaskSnapshotVO taskSnapshot,
-            List<AppointmentAssignmentVO> assignments, OffsetDateTime plannedStartAt, OffsetDateTime plannedEndAt) { }
+            List<AppointmentAssignmentVO> assignments, OffsetDateTime plannedStartAt, OffsetDateTime plannedEndAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Handover handover) { }
+    /** 最近一次换技师：谁转给谁、原因、什么时候；没换过为空。 */
+    public record Handover(String fromPersonnelNo, String toPersonnelNo, String reason, OffsetDateTime at) { }
     public record TaskReference(String taskNo, String skuNo, String definitionVersionNo, BigDecimal qty, String uom) { }
     public record WorkOrderScopeSnapshot(int schemaVersion, long originalScopeRevision, String scopeHash,
             String policyVersionNo, PublishStorePolicyVersionReq.CancellationRule cancelRule,

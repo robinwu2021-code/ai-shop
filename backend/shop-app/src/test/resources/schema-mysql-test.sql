@@ -26527,6 +26527,25 @@ WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-ta
 $$
 UPDATE sys_function SET name='订单配送',sort=60,updated_at=NOW() WHERE function_code='OPS_ORDER' AND end_code='OPS'
 $$
+INSERT IGNORE INTO notify_scene_channel (scene_code, audience, channel, enabled, push_level, created_at, updated_at)
+SELECT t.scene_code, t.audience, t.channel, 1, 'NORMAL', NOW(), NOW()
+FROM (
+    SELECT 'SERVICE_APPOINTMENT_NOTICE' AS scene_code, 'C_USER' AS audience, 'INAPP' AS channel UNION ALL
+    SELECT 'SERVICE_APPOINTMENT_NOTICE', 'C_USER', 'PUSH' UNION ALL
+    SELECT 'SERVICE_PAYMENT_NOTICE', 'C_USER', 'INAPP' UNION ALL
+    SELECT 'SERVICE_PAYMENT_NOTICE', 'C_USER', 'PUSH' UNION ALL
+    SELECT 'SERVICE_TASK_NOTICE', 'B_STAFF', 'INAPP' UNION ALL
+    SELECT 'SERVICE_TASK_NOTICE', 'B_STAFF', 'PUSH' UNION ALL
+    SELECT 'SERVICE_SCHEDULE_NOTICE', 'B_STAFF', 'INAPP' UNION ALL
+    SELECT 'SERVICE_SCHEDULE_NOTICE', 'B_STAFF', 'PUSH' UNION ALL
+    SELECT 'SERVICE_TRADE_EXCEPTION', 'B_STAFF', 'INAPP' UNION ALL
+    SELECT 'SERVICE_TRADE_EXCEPTION', 'B_STAFF', 'PUSH'
+) t
+WHERE NOT EXISTS (
+    SELECT 1 FROM notify_scene_channel m
+    WHERE m.scene_code = t.scene_code AND m.audience = t.audience AND m.channel = t.channel
+)
+$$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0

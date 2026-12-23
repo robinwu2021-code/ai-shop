@@ -36,6 +36,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -150,6 +151,12 @@ public final class StoreSaleCheckout {
     private final ObjectProvider<IndustryOrderRefundPort> refunds;
     private final Clock clock;
     private final ServiceCompletion completion;
+
+    /** 预约取消、任务作废后告诉顾客与技师。 */
+    private BeautyNotices notices;
+
+    @Autowired
+    public void setNotices(BeautyNotices notices) { this.notices = notices; }
 
     public StoreSaleCheckout(
             AppointmentPersistence db,
@@ -477,6 +484,7 @@ public final class StoreSaleCheckout {
     boolean settleVoided(BtyWorkOrder root, BtyAppointment appointment, List<BtyServiceTask> voided, String reason,
             String actor) {
         if (SETTLED.contains(root.getStatus())) return true;
+        if (notices != null) notices.tasksVoided(root, voided);
         if (!BtyWorkOrder.IN_SERVICE.equals(root.getStatus()) && tasks.selectForWorkOrder(root.getEntityNo(),
                 root.getStoreNo(), root.getWorkOrderNo()).stream()
                 .allMatch(task -> BtyServiceTask.VOIDED.equals(task.getStatus()))) {
@@ -1507,6 +1515,7 @@ public final class StoreSaleCheckout {
             return false;
         }
         db.items.cancelConfirmed(root.getEntityNo(), root.getAppointmentNo());
+        if (notices != null && BtyAppointment.CONFIRMED.equals(root.getStatus())) notices.appointmentReleased(root);
         root.setStatus(BtyAppointment.CANCELLED);
         AppointmentPersistence.require(db.roots.updateById(root) == 1);
         return true;

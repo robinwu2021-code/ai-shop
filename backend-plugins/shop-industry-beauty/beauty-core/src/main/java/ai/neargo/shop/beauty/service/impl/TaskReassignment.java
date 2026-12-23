@@ -136,18 +136,20 @@ public final class TaskReassignment {
         if (appointment == null || from.size() != 1) throw BeautyReasons.conflict(STAFF_CHANGED);
         if (assigned.stream().anyMatch(a -> to.personnelNo().equals(a.personnelNo()))) throw staffUnavailable();
         String replaced = from.iterator().next();
+        var handover = new WorkOrderCoordinator.Handover(fromPersonnel, to.personnelNo(), reason,
+                now.atOffset(ZoneOffset.UTC));
         if (BtyServiceTask.PENDING.equals(task.getStatus())) {
-            reassignUnstarted(appointment, task, replaced, to, actor, now);
+            reassignUnstarted(appointment, task, replaced, to, handover, actor, now);
         } else {
             completion.booking(appointment, (scope, source, target, plan) -> staffOutcome(db.booking.handOver(scope,
                     source, target, plan, task.getAppointmentItemNo(),
                     new BeautyBooking.HandOver(replaced, to.resourceNo(), reason))));
-            save(task, swap(assigned, replaced, to, null), null, actor, now);
+            save(task, swap(assigned, replaced, to, null), null, handover, actor, now);
         }
     }
 
     private void reassignUnstarted(BtyAppointment appointment, BtyServiceTask task, String from, Assignee to,
-            String actor, LocalDateTime now) {
+            WorkOrderCoordinator.Handover handover, String actor, LocalDateTime now) {
         String item = task.getAppointmentItemNo();
         var current = db.currentArrangement(appointment);
         AppointmentPersistence.require(current != null);
@@ -168,7 +170,7 @@ public final class TaskReassignment {
                 new AppointmentMatching.Snapshot(items, arranged, before.priceMinor(), before.cancelRule(),
                         before.requestedPersonnelNo()),
                 next.plan(), end.isAfter(appointment.getEndAt()) ? end : appointment.getEndAt(), null, null);
-        save(task, swap(assignments(task), from, to, next), next, actor, now);
+        save(task, swap(assignments(task), from, to, next), next, handover, actor, now);
     }
 
     private static List<AppointmentAssignmentVO> swap(List<AppointmentAssignmentVO> assignments, String from,
@@ -193,12 +195,12 @@ public final class TaskReassignment {
     }
 
     private void save(BtyServiceTask task, List<AppointmentAssignmentVO> assignments, ItemReplacement next,
-            String actor, LocalDateTime now) {
+            WorkOrderCoordinator.Handover handover, String actor, LocalDateTime now) {
         var old = snapshot(task);
         var value = new WorkOrderCoordinator.TaskExecutionSnapshot(old.schemaVersion(), old.assignmentState(),
                 old.taskSnapshot(), assignments,
                 next == null ? old.plannedStartAt() : old.plannedStartAt().plus(next.shift()),
-                next == null ? old.plannedEndAt() : old.plannedEndAt().plus(next.shift()));
+                next == null ? old.plannedEndAt() : old.plannedEndAt().plus(next.shift()), handover);
         AppointmentPersistence.require(tasks.changeAssignments(task.getEntityNo(), task.getTaskNo(),
                 task.getVersion(), db.json.writeValueAsString(value), actor, now) == 1);
     }

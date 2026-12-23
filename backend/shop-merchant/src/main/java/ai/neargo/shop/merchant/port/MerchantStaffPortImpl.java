@@ -2,13 +2,16 @@ package ai.neargo.shop.merchant.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.entity.MchAccount;
+import ai.neargo.shop.merchant.entity.MchPersonnel;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper;
+import ai.neargo.shop.merchant.mapper.MerchantMappers.PersonnelMapper;
 import ai.neargo.shop.spi.user.MerchantStaffPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -23,6 +26,7 @@ public class MerchantStaffPortImpl implements MerchantStaffPort {
 
     private final MchAccountMapper accountMapper;
     private final ai.neargo.shop.merchant.service.impl.StoreRoleGrants storeRoleMapper;
+    private final PersonnelMapper personnelMapper;
     /** 老板的手机在商家登录人上（mch_account.login_phone 已冻结）；setter 注入，不动构造器 */
     private ai.neargo.shop.merchant.service.MerchantLoginService logins;
 
@@ -31,9 +35,11 @@ public class MerchantStaffPortImpl implements MerchantStaffPort {
         this.logins = logins;
     }
 
-    public MerchantStaffPortImpl(MchAccountMapper accountMapper, ai.neargo.shop.merchant.service.impl.StoreRoleGrants storeRoleMapper) {
+    public MerchantStaffPortImpl(MchAccountMapper accountMapper, ai.neargo.shop.merchant.service.impl.StoreRoleGrants storeRoleMapper,
+                                 PersonnelMapper personnelMapper) {
         this.accountMapper = accountMapper;
         this.storeRoleMapper = storeRoleMapper;
+        this.personnelMapper = personnelMapper;
     }
 
     @Override
@@ -72,6 +78,29 @@ public class MerchantStaffPortImpl implements MerchantStaffPort {
             }
             userNos.remove(null);
             return List.copyOf(userNos);
+        });
+    }
+
+    @Override
+    public List<String> personnelUserNos(String entityNo, Set<String> personnelNos) {
+        if (entityNo == null || entityNo.isBlank() || personnelNos.isEmpty()) {
+            return List.of();
+        }
+        return DataScopeContext.executeWithoutScope(() -> {
+            List<String> accountNos = personnelMapper.selectList(Wrappers.<MchPersonnel>lambdaQuery()
+                            .eq(MchPersonnel::getEntityNo, entityNo)
+                            .in(MchPersonnel::getPersonnelNo, personnelNos)
+                            .isNotNull(MchPersonnel::getMchAccountNo)).stream()
+                    .map(MchPersonnel::getMchAccountNo).toList();
+            if (accountNos.isEmpty()) {
+                return List.of();
+            }
+            return accountMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
+                            .eq(MchAccount::getEntityNo, entityNo)
+                            .in(MchAccount::getMchAccountNo, accountNos)
+                            .eq(MchAccount::getStatus, MchAccount.ACTIVE)).stream()
+                    .map(a -> Boolean.TRUE.equals(a.getIsOwner()) ? a.getLoginNo() : a.getMchAccountNo())
+                    .filter(Objects::nonNull).distinct().toList();
         });
     }
 
