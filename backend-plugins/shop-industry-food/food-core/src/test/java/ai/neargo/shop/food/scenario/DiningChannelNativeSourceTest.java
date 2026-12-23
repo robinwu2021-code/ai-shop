@@ -541,7 +541,7 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                     c.fixture()
                                             .sql()
                                             .queryForObject(
-                                                    "SELECT core_amount_minor FROM"
+                                                    "SELECT core_amount FROM"
                                                             + " fnb_core_line_allocation",
                                                     Long.class))
                             .isEqualTo(189);

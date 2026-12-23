@@ -923,8 +923,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     && "PAID".equals(order.status())
                     && order.paidMinor() >= order.totalMinor()
                     && req.currency().equals(order.currency())
-                    && row.getDueMinor() != null
-                    && order.totalMinor() == row.getDueMinor()) paid.add(row.getSettlementNo());
+                    && row.getDueAmount() != null
+                    && order.totalMinor() == row.getDueAmount()) paid.add(row.getSettlementNo());
         }
         return Set.copyOf(paid);
     }
@@ -1120,7 +1120,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         }
         long requested = 0;
         for (var row : settlementRows.values()) {
-            if (row.getDueMinor() != null) requested = Math.addExact(requested, row.getDueMinor());
+            if (row.getDueAmount() != null) requested = Math.addExact(requested, row.getDueAmount());
             if (!"CANCELLED".equals(row.getStatus())
                     && !paidCheckouts.contains(row.getSettlementNo()))
                 issues.add(new Issue("PAY_UNKNOWN", row.getSettlementNo()));

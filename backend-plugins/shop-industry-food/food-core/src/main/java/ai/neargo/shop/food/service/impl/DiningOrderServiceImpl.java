@@ -1384,7 +1384,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                             coreLine.setOrderItemId(part.orderItemId());
                                             coreLine.setQty(unit.quantity());
                                             coreLine.setCoreSnapshotHash(part.hash());
-                                            coreLine.setCoreAmountMinor(part.amountMinor());
+                                            coreLine.setCoreAmount(part.amountMinor());
                                             coreLine.setCurrency(part.currency());
                                             coreLine.setUnit(part.quantityUnit());
                                             allocations.insert(coreLine);

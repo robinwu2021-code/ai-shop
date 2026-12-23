@@ -24,4 +24,9 @@ public class FnbOrderLine extends BaseEntity {
     private String sourceLineRef;
     private String configRevisionNos;
     private String unit;
+    /** 单价、这一行应收，最小货币单位；不知道价钱时两个都空 */
+    private Long unitAmount;
+    private Long receivableAmount;
+    /** 币种；有金额时必填 */
+    private String currency;
 }

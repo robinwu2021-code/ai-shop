@@ -19,6 +19,8 @@ public class FnbCheckCart extends BaseEntity {
     private String tableNo;
     private String sessionNo;
     private String status;
+    /** 锁住这辆车的下单请求；没在下单时为空 */
+    private String submitRequestKey;
     private String buyerNo;
     private String orderSource;
     private String fulfillment;

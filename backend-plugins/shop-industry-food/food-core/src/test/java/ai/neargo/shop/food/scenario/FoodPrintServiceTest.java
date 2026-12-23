@@ -164,7 +164,7 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
 
     private static void settlement(Fixture f, String no, String status) {
         f.sql().update("INSERT INTO fnb_settlement(entity_no,settlement_no,store_no,currency,status,quote_ref,"
-                + "due_minor,core_cashier_ref,request_snapshot) VALUES('E',?,'A','CNY',?,'CHECK:C1',3000,'SO1',?)",
+                + "due_amount,core_cashier_ref,request_snapshot) VALUES('E',?,'A','CNY',?,'CHECK:C1',3000,'SO1',?)",
                 no, status, "{\"checkNo\":\"C1\",\"lines\":[{\"sourceBatchNo\":\"B1\",\"skuNo\":\"S1\",\"name\":null,"
                         + "\"quantity\":1,\"amountMinor\":1000},{\"sourceBatchNo\":\"B1\",\"skuNo\":\"S2\","
                         + "\"name\":null,\"quantity\":2,\"amountMinor\":2000}]}");

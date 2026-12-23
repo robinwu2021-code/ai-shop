@@ -85,12 +85,12 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "policy_no VARCHAR(32),party_size INT,pay_mode VARCHAR(16),status VARCHAR(24),opened_at DATETIME(3),"
                     + "closed_at DATETIME(3),service_employee_no VARCHAR(32),service_state VARCHAR(24))");
             f.sql().execute("CREATE TABLE fnb_settlement (" + common + "settlement_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),currency CHAR(3),"
-                    + "status VARCHAR(24),scope_hash CHAR(64) NOT NULL,quote_ref VARCHAR(64) NOT NULL,due_minor BIGINT NOT NULL,"
+                    + "status VARCHAR(24),scope_hash CHAR(64) NOT NULL,quote_ref VARCHAR(64) NOT NULL,due_amount BIGINT NOT NULL,"
                     + "core_cashier_ref VARCHAR(64),expires_at DATETIME(3) NOT NULL,request_key VARCHAR(64),request_hash CHAR(64),"
                     + "request_snapshot TEXT,buyer_no VARCHAR(32),next_recovery_at DATETIME(3),UNIQUE(entity_no,store_no,request_key))");
             f.sql().execute("CREATE TABLE fnb_settlement_item (" + common + "scope_no VARCHAR(32) UNIQUE,settlement_no VARCHAR(32),"
                     + "check_no VARCHAR(32),payment_root_no VARCHAR(32) NOT NULL,store_order_no VARCHAR(32) NOT NULL,"
-                    + "allocation_ref VARCHAR(64),due_minor BIGINT NOT NULL,core_version VARCHAR(64) NOT NULL,scope_key VARCHAR(128) NOT NULL,"
+                    + "allocation_ref VARCHAR(64),due_amount BIGINT NOT NULL,core_version VARCHAR(64) NOT NULL,scope_key VARCHAR(128) NOT NULL,"
                     + "UNIQUE(settlement_no,scope_key))");
             f.sql().execute("CREATE TABLE fnb_table (" + common + "table_no VARCHAR(32),store_no VARCHAR(32),area_no VARCHAR(32),"
                     + "code VARCHAR(32),name VARCHAR(64),capacity INT,sort_no INT,resource_no VARCHAR(32),status VARCHAR(16),"
@@ -225,7 +225,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     .containsExactly("B1:SKU1:2:2000", "B1:SKU2:1:1000", "B2:SKU3:1:1800");
             assertThat(sent.discountMinor()).isEqualTo(300);
 
-            var items = c.f().sql().queryForList("SELECT payment_root_no,store_order_no,due_minor,scope_key FROM fnb_settlement_item "
+            var items = c.f().sql().queryForList("SELECT payment_root_no,store_order_no,due_amount,scope_key FROM fnb_settlement_item "
                     + "WHERE settlement_no=? ORDER BY id", view.settlementNo());
             assertThat(items).extracting(r -> r.get("PAYMENT_ROOT_NO") + ":" + r.get("STORE_ORDER_NO") + ":" + r.get("DUE_MINOR") + ":" + r.get("SCOPE_KEY"))
                     .containsExactly("O1:" + view.storeOrderNo() + ":3000:CHECK:C1:B1", "O2:" + view.storeOrderNo() + ":1500:CHECK:C1:B2");

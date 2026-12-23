@@ -114,8 +114,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "39".equals(current.getVersion().getVersion()),
-                "food migration version must be 39");
+                current != null && "40".equals(current.getVersion().getVersion()),
+                "food migration version must be 40");
         try (var connection = source.getConnection();
                 var column =
                         connection
@@ -258,6 +258,12 @@ public final class FoodSchemaValidator {
         contracts.put("fnb_service_form", List.of("entity_no,store_no,active_check_no", "form_no"));
         contracts.put("fnb_service_form_batch", List.of("entity_no,store_no,batch_no"));
         contracts.put("ind_assignment", List.of("assignment_no"));
+        contracts.put(
+                "fnb_operation_receipt",
+                List.of("operation_no", "entity_no,store_no,object_type,object_no,action,request_no"));
+        contracts.put(
+                "fnb_return_action", List.of("operation_no", "entity_no,store_no,return_no,action,request_no"));
+        contracts.put("fnb_check_cart", List.of("entity_no,store_no,open_check_no"));
         contracts.put("fnb_kitchen_event", List.of("event_no", "operation_key"));
         contracts.put("fnb_service_slot", List.of("slot_no"));
         contracts.put(
@@ -410,6 +416,12 @@ public final class FoodSchemaValidator {
             throw new IllegalStateException(
                     "Cannot inspect food schema (SQLState=" + ex.getSQLState() + ")");
         }
+    }
+
+    private static void rename(
+            Map<String, Set<String>> expected, String table, String from, String to) {
+        require(expected.get(table).remove(from), "food V1 column missing: " + table + "." + from);
+        expected.get(table).add(to);
     }
 
     private static Map<String, Set<String>> expectedColumns() {
@@ -594,7 +606,7 @@ public final class FoodSchemaValidator {
                             "status",
                             "mode",
                             "currency",
-                            "original_amount_minor",
+                            "original_amount",
                             "source_hash",
                             "plan_hash",
                             "source_snapshot",
@@ -614,7 +626,29 @@ public final class FoodSchemaValidator {
                                     "proposed_by",
                                     "approved_by",
                                     "approved_at"));
-            // BEGIN BIZ-01..12 reviewed incremental schema manifest (V16+).
+            // V40：金额列改名，补桌号、提交键与代客授权字段（TDD-餐饮点餐表换行业库 §3）
+        rename(expected, "fnb_settlement", "due_minor", "due_amount");
+        rename(expected, "fnb_settlement_item", "due_minor", "due_amount");
+        rename(expected, "fnb_core_line_allocation", "core_amount_minor", "core_amount");
+        expected.get("fnb_order_batch").add("table_no");
+        expected.get("fnb_order_line").addAll(List.of("unit_amount", "receivable_amount", "currency"));
+        expected.get("fnb_check").add("current_settlement_no");
+        expected.get("fnb_check_cart").addAll(List.of("submit_request_key", "open_check_no"));
+        expected.get("fnb_guest_session")
+                .addAll(List.of("party_kind", "display_name", "issued_by", "device_generation"));
+        var receipt = new TreeSet<>(common);
+        receipt.addAll(
+                List.of(
+                        "store_no", "operation_no", "object_type", "object_no", "action", "request_no",
+                        "request_hash", "result_hash", "result_json", "operator_no", "reason"));
+        expected.put("fnb_operation_receipt", receipt);
+        var returnAction = new TreeSet<>(common);
+        returnAction.addAll(
+                List.of(
+                        "store_no", "operation_no", "return_no", "action", "request_no", "request_hash",
+                        "result_hash", "operator_no", "reason"));
+        expected.put("fnb_return_action", returnAction);
+        // BEGIN BIZ-01..12 reviewed incremental schema manifest (V16+).
             expected.computeIfAbsent("fnb_business_command", key -> new TreeSet<>())
                     .addAll(
                             List.of(
@@ -644,7 +678,7 @@ public final class FoodSchemaValidator {
                                     "updated_by",
                                     "version"));
             expected.computeIfAbsent("fnb_business_share_plan", key -> new TreeSet<>())
-                    .addAll(List.of("effective_amount_minor"));
+                    .addAll(List.of("effective_amount"));
             expected.computeIfAbsent("fnb_capacity_claim", key -> new TreeSet<>())
                     .addAll(
                             List.of(

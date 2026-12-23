@@ -232,7 +232,7 @@ public class DiningPostpayCheckout {
             settlement.setEntityNo(entity);
             settlement.setStoreNo(store);
             settlement.setCurrency(frozen.currency());
-            settlement.setDueMinor(frozen.dueMinor());
+            settlement.setDueAmount(frozen.dueMinor());
             settlement.setStatus("FROZEN");
             settlement.setScopeHash(PricingSnapshotHash.of(frozen));
             settlement.setQuoteRef(QUOTE_PREFIX + checkNo);
@@ -408,7 +408,7 @@ public class DiningPostpayCheckout {
                 item.setPaymentRootNo(part.rootNo() == null ? created.storeOrderNo() : part.rootNo());
                 item.setStoreOrderNo(created.storeOrderNo());
                 item.setAllocationRef(part.subOrderNo());
-                item.setDueMinor(part.dueMinor());
+                item.setDueAmount(part.dueMinor());
                 item.setCoreVersion(String.valueOf(part.sourceVersion()));
                 item.setScopeKey(QUOTE_PREFIX + frozen.checkNo() + ":" + part.batchNo());
                 items.insert(item);
@@ -531,7 +531,7 @@ public class DiningPostpayCheckout {
     private DiningSettlementVO view(FnbSettlement source, Postpay frozen) {
         String order = source.getCoreCashierRef();
         return new DiningSettlementVO(source.getSettlementNo(), source.getStoreNo(), null, frozen.checkNo(), order,
-                order, source.getStatus(), source.getCurrency(), source.getDueMinor(), source.getScopeHash(),
+                order, source.getStatus(), source.getCurrency(), source.getDueAmount(), source.getScopeHash(),
                 source.getScopeHash(), source.getVersion(), null, null, null, false, order);
     }
 

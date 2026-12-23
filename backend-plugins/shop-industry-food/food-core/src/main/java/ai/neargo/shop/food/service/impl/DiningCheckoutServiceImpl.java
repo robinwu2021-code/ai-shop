@@ -260,7 +260,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                             settlement.setEntityNo(batch.getEntityNo());
                             settlement.setStoreNo(batch.getStoreNo());
                             settlement.setCurrency(frozen.currency());
-                            settlement.setDueMinor(frozen.amountMinor());
+                            settlement.setDueAmount(frozen.amountMinor());
                             settlement.setStatus("FROZEN");
                             settlement.setScopeHash(PricingSnapshotHash.of(frozen));
                             settlement.setQuoteRef(frozen.quote());
@@ -283,7 +283,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                             item.setPaymentRootNo(actual.orderNo());
                             item.setStoreOrderNo(actual.subOrderNo());
                             item.setAllocationRef(actual.economicsHash());
-                            item.setDueMinor(actual.amountMinor());
+                            item.setDueAmount(actual.amountMinor());
                             item.setCoreVersion(actual.economicsHash());
                             item.setScopeKey(scope);
                             items.insert(item);
@@ -867,7 +867,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                 frozen.sub(),
                 source.getStatus(),
                 source.getCurrency(),
-                source.getDueMinor(),
+                source.getDueAmount(),
                 source.getScopeHash(),
                 frozen.confirmationDigest(),
                 source.getVersion(),

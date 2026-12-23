@@ -205,8 +205,8 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                             row.setRequestHash(requestHash);
                             row.setMode(request.mode());
                             row.setCurrency(source.currency());
-                            row.setOriginalAmountMinor(source.originalAmountMinor());
-                            row.setEffectiveAmountMinor(source.effectiveAmountMinor());
+                            row.setOriginalAmount(source.originalAmountMinor());
+                            row.setEffectiveAmount(source.effectiveAmountMinor());
                             row.setSourceSnapshot(json.writeValueAsString(source));
                             row.setSourceHash(sourceHash(source));
                             row.setDivisionSnapshot(json.writeValueAsString(division));
@@ -651,8 +651,8 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                             || row.getOrderItemId() == null
                             || row.getOrderItemId() <= 0
                             || !originalItems.add(row.getOrderItemId())
-                            || row.getCoreAmountMinor() == null
-                            || row.getCoreAmountMinor() < 0
+                            || row.getCoreAmount() == null
+                            || row.getCoreAmount() < 0
                             || !currency.equals(row.getCurrency())
                             || row.getQty() == null
                             || row.getQty().compareTo(unit.quantity()) != 0
@@ -662,7 +662,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                             || row.getVersion() == null
                             || !entity.equals(row.getEntityNo())
                             || !line.getFoodLineNo().equals(row.getFoodLineNo())) throw conflict();
-                    batchTotal = Math.addExact(batchTotal, row.getCoreAmountMinor());
+                    batchTotal = Math.addExact(batchTotal, row.getCoreAmount());
                     count++;
                     var effective =
                             authoritative == null
@@ -677,12 +677,12 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                                     || effective.saleQuantity().signum() < 0
                                     || effective.amountMinor() < 0)) throw conflict();
                     if (selected) {
-                        selectedTotal = Math.addExact(selectedTotal, row.getCoreAmountMinor());
+                        selectedTotal = Math.addExact(selectedTotal, row.getCoreAmount());
                         selectedEffective =
                                 Math.addExact(
                                         selectedEffective,
                                         effective == null
-                                                ? row.getCoreAmountMinor()
+                                                ? row.getCoreAmount()
                                                 : effective.amountMinor());
                         allocationSources.add(
                                 new AllocationSource(
@@ -702,7 +702,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                                                 "business-share-line:v1",
                                                 json.writeValueAsString(line)),
                                         row.getCurrency(),
-                                        row.getCoreAmountMinor(),
+                                        row.getCoreAmount(),
                                         authoritative == null
                                                         || authoritative.amendmentSourceHash()
                                                                 == null
@@ -796,7 +796,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                 row.getStatus(),
                 row.getMode(),
                 row.getCurrency(),
-                row.getOriginalAmountMinor(),
+                row.getOriginalAmount(),
                 row.getSourceHash(),
                 row.getPlanHash(),
                 current,
@@ -809,7 +809,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                 row.getCreatedBy(),
                 row.getConfirmedBy(),
                 row.getCancelledBy(),
-                row.getEffectiveAmountMinor());
+                row.getEffectiveAmount());
     }
 
     private static CreateReq canonical(CreateReq request) {

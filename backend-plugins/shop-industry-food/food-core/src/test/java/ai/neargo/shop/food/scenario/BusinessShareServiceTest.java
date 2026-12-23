@@ -101,7 +101,7 @@ class BusinessShareServiceTest {
         allocation.setEntityNo("E");allocation.setFoodLineNo("L");allocation.setAllocationNo("ALLOC");
         allocation.setSourceComponentRef("a".repeat(64));allocation.setOrderItemId(11L);allocation.setVersion(0L);
         allocation.setQty(BigDecimal.ONE);allocation.setCoreSnapshotHash("b".repeat(64));
-        allocation.setCoreAmountMinor(100L);allocation.setCurrency("CNY");allocation.setUnit("EA");
+        allocation.setCoreAmount(100L);allocation.setCurrency("CNY");allocation.setUnit("EA");
         when(allocations.selectList(any())).thenReturn(List.of(allocation));
         when(plans.selectOne(any())).thenAnswer(i -> {
             LambdaQueryWrapper<FnbBusinessSharePlan> query=i.getArgument(0);
@@ -141,11 +141,11 @@ class BusinessShareServiceTest {
         assertThat(stored).isNull();
     }
     @Test void changedAllocationOrReturnMakesStoredPlanStaleAndConfirmationRejects() {
-        var plan=create("key");allocation.setCoreAmountMinor(101L);
+        var plan=create("key");allocation.setCoreAmount(101L);
         assertThat(service.get("E","S","C",plan.planNo()).status()).isEqualTo("STALE");
         assertThatThrownBy(() -> service.confirm("E","S","A","C",plan.planNo(),
                 new ConfirmReq(0L,plan.sourceHash(),plan.planHash()),"confirm-key")).isInstanceOf(BizException.class);
-        allocation.setCoreAmountMinor(100L);when(plans.blockingReturns("E","S","B")).thenReturn(1L);
+        allocation.setCoreAmount(100L);when(plans.blockingReturns("E","S","B")).thenReturn(1L);
         assertThat(service.get("E","S","C",plan.planNo()).localSourcesCurrent()).isFalse();
     }
     @Test void originalKeyReplayRechecksEligibilityInsteadOfReplayingOldTrueFlag() {
