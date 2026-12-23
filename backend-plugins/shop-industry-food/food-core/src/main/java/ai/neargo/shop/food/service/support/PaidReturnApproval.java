@@ -216,7 +216,7 @@ public final class PaidReturnApproval {
             var attempts = new ArrayList<Attempt>();
             for (var attempt : progress.attempts()) {
                 if (!attempt.key().equals(attemptKey)) attempts.add(attempt);
-                else if (!refused) attempts.add(new Attempt(attempt.key(), attempt.amountMinor(), result));
+                else if (!refused) attempts.add(attempt.answered(result));
             }
             boolean stock = released || progress.stockReleased();
             // 退款发出去的同时别人又补退了一次：以最后那次为准

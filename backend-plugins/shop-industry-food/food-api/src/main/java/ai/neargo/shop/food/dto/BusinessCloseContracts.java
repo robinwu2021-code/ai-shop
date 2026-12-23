@@ -53,13 +53,16 @@ public final class BusinessCloseContracts {
             Long amountMinor) {}
 
     /**
-     * 这个营业日的单收了多少（最小货币单位），逐单取自零售。按下单的营业日算：跨日收的、跨日退的都算回原来那天。
+     * 这个营业日的单收了多少（最小货币单位），逐单取自零售。按下单的营业日算：跨日收的、跨日退的都算回原来那天；
+     * 原来那天已经关帐的不再改，之后退的算在退款当天。
      *
+     * @param refundedMinor    退款，含 {@code lateRefundedMinor}
      * @param netMinor         实收 − 退款
      * @param uncollectedMinor 客人走了还没收的；有哪张说不出金额时不含那张
      * @param writtenOffMinor  作废成坏帐的，不算在实收里
      * @param lateCollectedMinor 上次日结列为未收、这次收回来的。它属于前几天的单，不含在 {@code collectedMinor} 里；
      *                         零售把它算在收款当天，对帐时要加上这一项
+     * @param lateRefundedMinor 其中有多少是退已关帐那几天的单
      */
     public record Money(
             long collectedMinor,
@@ -67,7 +70,8 @@ public final class BusinessCloseContracts {
             long netMinor,
             long uncollectedMinor,
             long writtenOffMinor,
-            long lateCollectedMinor) {}
+            long lateCollectedMinor,
+            long lateRefundedMinor) {}
 
     public record ReportVO(
             LocalDate businessDate,
@@ -96,6 +100,8 @@ public final class BusinessCloseContracts {
             List<Issue> uncollected,
             /** 上次日结列为未收、这次收回来的，逐单列出 */
             List<Issue> lateCollected,
+            /** 这天退的、原来那天已经关了帐的，逐笔列出；{@code businessDate} 是原来那天 */
+            List<Issue> lateRefunded,
             /** 这天出现过的币种；都签完才算关闭 */
             List<String> currencies,
             /** 现在关到哪了；只有查报表时带，签核快照里没有 */
@@ -110,7 +116,7 @@ public final class BusinessCloseContracts {
                     originalOrderServiceQuantitiesByActionUnit, returnAndServiceScope, settlementAttemptCount,
                     requestedDueMinor, returnCount, salesCompleteness, settlementCompleteness, refundCompleteness,
                     issues, sourceHash, originalOrderReceivables, effectiveReceivableMinor,
-                    receivableAdjustmentMinor, money, uncollected, lateCollected, currencies, value);
+                    receivableAdjustmentMinor, money, uncollected, lateCollected, lateRefunded, currencies, value);
         }
     }
 
