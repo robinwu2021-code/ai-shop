@@ -11,12 +11,16 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.ActivityService;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.spi.pay.OpenCollectionPort;
+import ai.neargo.shop.spi.trade.PricingFeeFacts;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.user.PersonPort;
+import ai.neargo.shop.trade.service.PricingFeeRuleService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +31,9 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.StreamSupport;
@@ -34,7 +41,9 @@ import java.util.stream.StreamSupport;
 import javax.sql.DataSource;
 
 /** 后付整桌结帐用会员、活动、券：以餐牌价为底，与零售柜台对同样的菜算出来的逐项相同；取消收款就放回。 */
-@TestPropertySource(properties = "shop.promotion.activity.enabled=true")
+@TestPropertySource(properties = {"shop.promotion.activity.enabled=true", "shop.food.fees.enabled=true",
+        // 测试用的 PIN 密钥（32 个零字节），不是任何环境的值
+        "shop.pos-pin.pepper=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
 class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
     @Autowired ActivityService activities;
     @Autowired CouponTemplateService coupons;
@@ -170,33 +179,22 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
                 "activity", Map.of("mode", "AUTO"),
                 "manual", manual), staff, host.key());
 
-        String account = host.post("/biz/staff", Map.of("loginPhone", "138" + String.format("%08d",
-                System.nanoTime() % 100_000_000), "displayName", "native clerk"), staff, host.key())
-                .path("mchAccountNo").asString();
-        String role = host.post("/biz/roles", Map.of("name", "NC_" + host.key().substring(0, 6),
-                "perms", List.of("biz:order:create", "biz:order:view")), staff, host.key()).path("roleCode").asString();
-        host.post("/biz/staff/store", Map.of("mchAccountNo", account, "storeNo", STORE, "role", role, "granted", true),
-                staff, host.key());
-        String clerk = tokens.issue(TokenStore.SessionData.of(new LoginUser(Realm.MERCHANT, SubjectKind.MCH, account,
-                "native clerk", List.of(), List.of(), null, null)));
-        String grant = "MGA" + System.nanoTime();
-        platform.update("INSERT INTO mch_manager_grant(tenant_no,grant_no,entity_no,store_no,perm,requester_no,"
-                + "approver_no,method,approved_at_ms,expires_at_ms) VALUES('MAIN',?,'M0001',?,'biz:order:reprice',?,"
-                + "'BOSS','PASSWORD',?,?)", grant, STORE, account, System.currentTimeMillis(),
-                System.currentTimeMillis() + 300_000);
+        var clerk = colleague(clerkRole(), STORE);
+        var boss = manager(STORE);
+        String grant = grant(STORE, clerk, boss);
 
         var choice = new java.util.HashMap<String, Object>(Map.of("checkNo", check, "activityMode", "AUTO",
                 "manual", manual));
-        var trial = host.post("/biz/x/food/check/quote", choice, clerk, host.key());
+        var trial = host.post("/biz/x/food/check/quote", choice, clerk.token(), host.key());
         assertThat(trial.path("dueMinor").asLong()).isEqualTo(6400)
                 .isEqualTo(counter.path("totals").path("receivableMinor").asLong());
         assertThat(items(trial)).isEqualTo(items(counter));
-        assertThat(host.request("POST", "/biz/x/food/checks/checkout", choice, clerk, host.key()).path("code").asInt())
+        assertThat(host.request("POST", "/biz/x/food/checks/checkout", choice, clerk.token(), host.key()).path("code").asInt())
                 .as("没有授权单").isEqualTo(70006);
 
         choice.put("grantNo", grant);
         choice.put("expectedDueMinor", 6400);
-        var settlement = host.post("/biz/x/food/checks/checkout", choice, clerk, host.key());
+        var settlement = host.post("/biz/x/food/checks/checkout", choice, clerk.token(), host.key());
         String order = settlement.path("storeOrderNo").asString();
         assertThat(sql.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", Long.class,
                 order)).isEqualTo(6400);
@@ -209,6 +207,226 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
                 settlement.path("settlementNo").asString())).isEqualTo("SETTLED");
         var refund = returnLine(batch, foodLines(batch).getLast(), "CANCEL").path("refund");
         assertThat(refund.path("amountMinor").asLong()).as("退一道只退它实付的").isEqualTo(3200);
+    }
+
+    private record FeeTable(String check, String batch) { }
+
+    private static final long TABLE_FEE = 3000;
+
+    /**
+     * 一桌两道菜各 40.00，另有单列的服务费 30.00，应收 110.00。整桌附加费改成结帐时算以后就是这个样子（等零售的只读接口），
+     * 现在没有功能会产生它，所以直接把这批的应收加上去；后面的试算、结帐、建单、收款、退菜都是真的。
+     */
+    private FeeTable tableWithFee() throws Exception {
+        String check = openCheck();
+        String batch = staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString();
+        toKitchen(batch);
+        assertThat(sql.update("UPDATE ord_pay_group SET pay_amount=pay_amount+? WHERE pay_group_no=(SELECT payment_root_no"
+                + " FROM " + ind("fnb_core_order_binding") + " WHERE batch_no=?)", TABLE_FEE, batch)).isOne();
+        return new FeeTable(check, batch);
+    }
+
+    /**
+     * 已知的错：现在的附加费（功能缺省关着）由零售摊进每道菜的金额里，餐饮认不出来，人工折扣会连服务费一起打，
+     * 退菜也会把服务费退掉一份。改成整桌结帐时算、单列一行以后（C 方案 §3.5）这里要变成 8000、3000、9400。
+     */
+    @Test
+    void theOldPerBatchFeeIsHiddenInsideTheDishes() throws Exception {
+        String check = openCheck();
+        String rule = "FEE" + host.key().replace("-", "").substring(0, 16);
+        var saved = context.getBean(PricingFeeRuleService.class).save(
+                new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE), "NATIVE", rule,
+                new PricingFeeRuleService.SaveReq(-1, new PricingFeeFacts.Definition(PricingFeeFacts.Kind.SERVICE,
+                        PricingFeeFacts.Method.FIXED, "TABLE", "TWD", TABLE_FEE, null, TaxClass.STANDARD),
+                        "ACTIVE", "native fee"), host.key());
+        host.post("/biz/x/food/business-operations/foodFeeSource/bind", Map.of("request", Map.of(
+                "expectedVersion", -1, "checkNo", check, "ruleNo", rule, "revisionNo", saved.revisionNo(),
+                "kind", "SERVICE", "unit", "TABLE", "reason", "native fee", "enabled", true)), staff, host.key());
+        staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo()));
+        var trial = host.post("/biz/x/food/check/quote", Map.of("checkNo", check, "manual",
+                Map.of("kind", "PERCENT", "payableRateBp", 8000, "reason", "等太久")), staff, host.key());
+        assertThat(List.of(trial.path("goodsMinor").asLong(), trial.path("feeMinor").asLong(),
+                trial.path("dueMinor").asLong())).containsExactly(11000L, 0L, 8800L);
+    }
+
+    /** 试算、结帐、收款；结帐单快照记着服务费与折后应收，订单行的实付合计等于应收 */
+    private String settleWithFee(FeeTable table, Map<String, Object> benefit, long due) throws Exception {
+        var choice = new java.util.HashMap<String, Object>(benefit);
+        choice.put("checkNo", table.check());
+        var trial = host.post("/biz/x/food/check/quote", choice, staff, host.key());
+        assertThat(List.of(trial.path("goodsMinor").asLong(), trial.path("feeMinor").asLong(),
+                trial.path("discountMinor").asLong(), trial.path("dueMinor").asLong()))
+                .containsExactly(8000L, TABLE_FEE, 8000 + TABLE_FEE - due, due);
+        choice.put("expectedDueMinor", due);
+        var settlement = host.post("/biz/x/food/checks/checkout", choice, staff, host.key());
+        String number = settlement.path("settlementNo").asString(), order = settlement.path("storeOrderNo").asString();
+        var frozen = snapshot(number);
+        assertThat(frozen.path("feeMinor").asLong()).isEqualTo(TABLE_FEE);
+        assertThat(frozen.path("dueMinor").asLong()).isEqualTo(due);
+        assertThat(paidShares(order).stream().mapToLong(Long::longValue).sum()).isEqualTo(due);
+        collect(order, due);
+        assertThat(await("SETTLED", "SELECT status FROM fnb_settlement WHERE settlement_no=?", number)).isEqualTo("SETTLED");
+        return number;
+    }
+
+    /** 退最后一道，回退了多少；结帐单快照不因退菜改动，订单记下的已退等于这次退的 */
+    private long refundLastDish(FeeTable table, String settlement) throws Exception {
+        var before = snapshot(settlement);
+        var refund = returnLine(table.batch(), foodLines(table.batch()).getLast(), "CANCEL").path("refund");
+        assertThat(refund.path("status").asString()).as(refund.toString()).isEqualTo("SUCCEEDED");
+        String order = refund.path("storeOrderNo").asString();
+        assertThat(sql.queryForObject("SELECT SUM(refunded_minor) FROM ord_item WHERE store_order_no=?", Long.class,
+                order)).isEqualTo(refund.path("amountMinor").asLong());
+        assertThat(sql.queryForObject("SELECT refunded_minor FROM ord_item WHERE store_order_no=? AND title='其他费用'",
+                Long.class, order)).as("服务费没退").isZero();
+        assertThat(snapshot(settlement)).isEqualTo(before);
+        return refund.path("amountMinor").asLong();
+    }
+
+    private JsonNode snapshot(String settlement) {
+        return json.readTree(sql.queryForObject("SELECT request_snapshot FROM fnb_settlement"
+                + " WHERE settlement_no=?", String.class, settlement));
+    }
+
+    private String orderOf(String settlement) {
+        return sql.queryForObject("SELECT core_cashier_ref FROM fnb_settlement WHERE settlement_no=?",
+                String.class, settlement);
+    }
+
+    private List<Long> paidShares(String order) {
+        return sql.queryForList("SELECT paid_share_minor FROM ord_item WHERE store_order_no=? ORDER BY id", Long.class,
+                order);
+    }
+
+    /** 活动只减菜钱：服务费 30.00 原样，退一道就是它分到活动后的实付 */
+    @Test
+    void anActivityLeavesTheTableFeeWholeWhenADishIsReturned() throws Exception {
+        String activity = cut500();
+        var table = tableWithFee();
+        String settlement = settleWithFee(table, Map.of("activityNos", List.of(activity)), 10500);
+        var shares = paidShares(orderOf(settlement));
+        assertThat(shares).as("两道菜共 75.00，服务费 30.00").hasSize(3).endsWith(TABLE_FEE);
+        assertThat(refundLastDish(table, settlement)).isEqualTo(shares.get(1)).isIn(3700L, 3800L);
+    }
+
+    /**
+     * 人工打八折：应收 (80.00 × 0.8) + 30.00 = 94.00，快照里服务费 30.00 都对。
+     * 已知的错：零售把折扣也摊到服务费那行（清单 X20），所以一道菜实付记成 34.00、退 34.00，应该是 32.00。
+     * 零售让服务费行不参加摊分以后，这里要改成 3200、3200、3000。
+     */
+    @Test
+    void aManualDiscountRefundsSlightlyTooMuchUntilRetailKeepsTheFeeOut() throws Exception {
+        var table = tableWithFee();
+        String settlement = settleWithFee(table, Map.of("manual",
+                Map.of("kind", "PERCENT", "payableRateBp", 8000, "reason", "等太久")), 9400);
+        assertThat(snapshot(settlement).toString()).contains("等太久", "1600");
+        assertThat(paidShares(orderOf(settlement))).containsExactly(3400L, 3400L, 2600L);
+        assertThat(refundLastDish(table, settlement)).isEqualTo(3400);
+    }
+
+    /** 真的签授权单（店长 PIN）再打折：过期的、别家门店签的、用过的都不认；拒绝后这桌还能接着结 */
+    @Test
+    void onlyAFreshGrantFromThisStoreCanDiscount() throws Exception {
+        when(collections.voidOpen(any(), any(), any())).thenReturn(true);
+        String other = otherStore();
+        var clerk = colleague(clerkRole(), STORE, other);
+        var boss = manager(STORE, other);
+        String check = openCheck();
+        toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
+
+        String expired = grant(STORE, clerk, boss);
+        platform.update("UPDATE mch_manager_grant SET expires_at_ms=1 WHERE grant_no=?", expired);
+        refused(discount(check, clerk, expired), "EXPIRED");
+        refused(discount(check, clerk, grant(other, clerk, boss)), "MISMATCH");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE quote_ref=?", Long.class,
+                "CHECK:" + check)).as("被拒的不留结帐单").isZero();
+        assertThat(sql.queryForObject("SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", String.class,
+                check)).isEqualTo("OPEN");
+
+        String good = grant(STORE, clerk, boss);
+        var settled = discount(check, clerk, good);
+        assertThat(settled.path("code").asInt()).as(settled.toString()).isZero();
+        assertThat(settled.path("data").path("dueMinor").asLong()).isEqualTo(6400);
+        assertThat(snapshot(settled.path("data").path("settlementNo").asString()).toString())
+                .contains(good, boss.no());
+
+        host.post("/biz/store-orders/" + settled.path("data").path("storeOrderNo").asString() + "/cancel",
+                Map.of("reason", "重结"), staff, host.key());
+        refused(discount(check, clerk, good), "USED");
+        assertThat(discount(check, clerk, grant(STORE, clerk, boss)).path("code").asInt()).as("重新授权就行").isZero();
+    }
+
+    private static void refused(JsonNode result, String reason) {
+        assertThat(result.path("code").asInt()).as(result.toString()).isEqualTo(70103);
+        assertThat(result.path("data").path("reason").asString()).isEqualTo(reason);
+    }
+
+    private JsonNode discount(String check, Colleague clerk, String grant) throws Exception {
+        return host.request("POST", "/biz/x/food/checks/checkout", Map.of("checkNo", check, "manual",
+                Map.of("kind", "PERCENT", "payableRateBp", 8000, "reason", "等太久"), "grantNo", grant), clerk.token(),
+                host.key());
+    }
+
+    private String openCheck() throws Exception {
+        return host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(host.table(staff)), staff, host.key())
+                .path("check").path("checkNo").asString();
+    }
+
+    /** @param no 商家员工号 */
+    private record Colleague(String no, String token) { }
+
+    private Colleague colleague(String role, String... stores) throws Exception {
+        String no = host.post("/biz/staff", Map.of("loginPhone", "138" + String.format("%08d",
+                System.nanoTime() % 100_000_000), "displayName", "native " + role), staff, host.key())
+                .path("mchAccountNo").asString();
+        for (String store : stores)
+            host.post("/biz/staff/store", Map.of("mchAccountNo", no, "storeNo", store, "role", role, "granted", true),
+                    staff, host.key());
+        return new Colleague(no, tokens.issue(TokenStore.SessionData.of(new LoginUser(Realm.MERCHANT, SubjectKind.MCH,
+                no, "native colleague", List.of(), List.of(), "MAIN", null))));
+    }
+
+    /** 能点单结帐、不能改价 */
+    private String clerkRole() throws Exception {
+        return host.post("/biz/roles", Map.of("name", "NC_" + host.key().substring(0, 6),
+                "perms", List.of("biz:order:create", "biz:order:view")), staff, host.key()).path("roleCode").asString();
+    }
+
+    private static final String PIN = "2580";
+
+    /** 店长：主体开了 PIN，在每家店自己设好 */
+    private Colleague manager(String... stores) throws Exception {
+        var boss = colleague("MANAGER", stores);
+        at(STORE, "PUT", "/biz/auth/pos-pin/policy", Map.of("enabled", true), staff);
+        for (String store : stores)
+            assertThat(at(store, "PUT", "/biz/auth/pos-pin", Map.of("newPin", PIN), boss.token()).path("outcome")
+                    .asString()).isEqualTo("SAVED");
+        return boss;
+    }
+
+    /** 店员在这家店的机子上请店长输 PIN */
+    private String grant(String store, Colleague clerk, Colleague boss) throws Exception {
+        var issued = at(store, "POST", "/biz/auth/manager-grants", Map.of("storeNo", store, "perm", "biz:order:reprice",
+                "requesterNo", clerk.no(), "method", "PIN", "principal", boss.no(), "credential", PIN), clerk.token());
+        assertThat(issued.path("approverNo").asString()).isEqualTo(boss.no());
+        return issued.path("grantNo").asString();
+    }
+
+    /** 同一主体的另一家店 */
+    private String otherStore() throws Exception {
+        return at(STORE, "POST", "/biz/store/create", Map.of("name", "NATIVE-" + host.key().substring(0, 6),
+                "address", "native", "entityNo", "M0001"), staff).path("storeNo").asString();
+    }
+
+    private JsonNode at(String store, String method, String path, Object body, String token) throws Exception {
+        var response = HTTP.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("X-Store-No", store).header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", host.key()).header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
+                HttpResponse.BodyHandlers.ofString());
+        var result = json.readTree(response.body());
+        assertThat(result.path("code").asInt()).as("%s %s", path, result).isZero();
+        return result.path("data");
     }
 
     private String cut500() {
