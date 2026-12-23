@@ -145,6 +145,17 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/store-order/quote/create"),
             HostRoute.of("GET", "/biz/store-order/quote/get"),
             HostRoute.of("POST", "/biz/store-order/quote/confirm"),
+            // 定价配置、税设置、费用规则与费用调整（店主设服务费）：权限码 biz:pricing:config:* / biz:pricing:tax:* 由控制器判。
+            // 12-23 餐饮验收时新模型门店 70006，即漏登记；Pocket 的不带编号写法由别名过滤器先改写成这里的路径
+            HostRoute.of("POST", "/biz/pricing-configs/initialize"),
+            HostRoute.of("GET,PUT", "/biz/pricing-configs/" + ID + "/draft"),
+            HostRoute.of("GET", "/biz/pricing-configs/" + ID + "/revisions/" + ID),
+            HostRoute.of("POST", "/biz/pricing-configs/" + ID + "/(?:preview|publish|rollback|reset|upgrade)"),
+            HostRoute.of("GET,PUT", "/biz/pricing-tax-settings"),
+            HostRoute.of("POST", "/biz/pricing-tax-settings/(?:update|reset)"),
+            HostRoute.of("GET,POST", "/biz/pricing/fee-rules/" + ID),
+            HostRoute.of("GET", "/biz/pricing/fee-scopes/" + ID + "/adjustments"),
+            HostRoute.of("POST", "/biz/pricing/fee-scopes/" + ID + "/adjustments/" + ID + ":apply"),
             // 门店订单出码 / 付款链接（订单改造 C4）：权限码 mch:pay:collect 由控制器判，本店的单由服务层核
             HostRoute.of("POST", "/biz/payment/terminal-profile"),
             HostRoute.of("POST", "/biz/store-orders/collections"),
