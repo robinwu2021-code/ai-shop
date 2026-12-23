@@ -86,6 +86,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -1865,7 +1866,8 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         row.setVersion(0L);
         row.setDeleted(0);
         row.setCreatedBy(actor);
-        row.setCreatedAt(LocalDateTime.now());
+        // 出品事件的发生时间：报表与扣料都按 UTC 读
+        row.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
         stampUpdate(row, actor);
     }
 

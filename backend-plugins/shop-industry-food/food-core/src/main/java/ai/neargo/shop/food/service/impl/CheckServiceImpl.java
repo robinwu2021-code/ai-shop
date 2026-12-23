@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.RowTimes;
+import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -43,6 +45,7 @@ import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
@@ -86,7 +89,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -99,6 +101,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -122,6 +125,14 @@ public class CheckServiceImpl implements CheckService {
     @Autowired(required = false)
     public void setSettlements(SettlementMapper settlements) {
         this.settlements = settlements;
+    }
+
+    /** 退菜单在交易库：还没进厨房就退掉的菜没有制作任务，靠它知道已经不做了。 */
+    private ReturnItemMapper returnItems;
+
+    @Autowired(required = false)
+    public void setReturnItems(ReturnItemMapper returnItems) {
+        this.returnItems = returnItems;
     }
 
     /** 到店单在主库，且是可关掉的功能；关掉时没有到店单。 */
@@ -572,6 +583,9 @@ public class CheckServiceImpl implements CheckService {
                                     task.text("task_role"),
                                     task.text("status"),
                                     task.number("version")));
+        var cancelled = UncookedReturns.fully(returnItems, entity, rows.stream()
+                .filter(row -> !tasks.containsKey(row.foodLineNo()))
+                .collect(Collectors.toMap(CheckMapper.LineRow::foodLineNo, CheckMapper.LineRow::qty)));
         var names = new java.util.HashMap<String, String>();
         var goodsNos = rows.stream().map(CheckMapper.LineRow::goodsNo).filter(java.util.Objects::nonNull).distinct().toList();
         if (goods != null && !goodsNos.isEmpty())
@@ -594,7 +608,7 @@ public class CheckServiceImpl implements CheckService {
                                                 row.unit(),
                                                 row.seatNo(),
                                                 row.courseNo(),
-                                                kitchenStatus(
+                                                cancelled.contains(row.foodLineNo()) ? "VOIDED" : kitchenStatus(
                                                         lineTasks(tasks, row.foodLineNo()).stream()
                                                                 .map(ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO::status)
                                                                 .toList()),
@@ -615,7 +629,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     /**
-     * 一行的出品状态：没有任务 NOT_SENT；全部作废 VOIDED；未作废的都已上 SERVED；都已出或已上 READY；
+     * 一行的出品状态（没进厨房就退光的另判为 VOIDED）：没有任务 NOT_SENT；全部作废 VOIDED；未作废的都已上 SERVED；都已出或已上 READY；
      * 有在做、已出或已上 MAKING；有排队 QUEUED；其余 HELD。
      */
     static String kitchenStatus(List<String> statuses) {
@@ -1201,9 +1215,7 @@ public class CheckServiceImpl implements CheckService {
                                             a.getOperationNo(),
                                             a.getAction(),
                                             a.getOperatorNo(),
-                                            a.getCreatedAt()
-                                                    .atZone(ZoneId.systemDefault())
-                                                    .toInstant(),
+                                            RowTimes.instant(a.getCreatedAt()),
                                             a.getReason(),
                                             unpaid == null ? null : unpaid.unpaidMinor(),
                                             unpaid == null ? null : unpaid.currency());
@@ -1442,7 +1454,7 @@ public class CheckServiceImpl implements CheckService {
      * 不改账单，占台交给清台扫描。返回处理的操作数。
      */
     public int recoverTableOperations(java.time.Duration olderThan, int limit) {
-        var cutoff = LocalDateTime.ofInstant(Instant.now().minus(olderThan), ZoneOffset.UTC);
+        var cutoff = RowTimes.local(Instant.now().minus(olderThan));
         var pending = tableOps.stalled(cutoff, limit);
         int done = 0;
         for (var row : pending) {

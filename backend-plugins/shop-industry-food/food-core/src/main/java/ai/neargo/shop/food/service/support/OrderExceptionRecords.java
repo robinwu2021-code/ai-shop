@@ -8,9 +8,10 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
 import ai.neargo.shop.food.dto.OrderExceptionContracts;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderException;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
-import ai.neargo.shop.food.policy.OrderedSummary;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.spi.FoodOrderExceptionChanged;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -19,6 +20,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.Set;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -47,6 +49,7 @@ public class OrderExceptionRecords {
     private final Clock clock;
     private final OrderBatchLock lock;
     private final TransactionTemplate tx;
+    private TableOccupancyMapper occupancies;
 
     /** @param manager 行业库的事务管理器 */
     public OrderExceptionRecords(OrderExceptionMapper exceptions, OrderBatchMapper batches, OutboxPublisher publisher,
@@ -83,6 +86,11 @@ public class OrderExceptionRecords {
         }
     }
 
+    public OrderExceptionRecords withOccupancies(TableOccupancyMapper occupancies) {
+        this.occupancies = occupancies;
+        return this;
+    }
+
     public Detail detail(FnbOrderException row) {
         return json.readValue(row.getDetailJson(), Detail.class);
     }
@@ -100,8 +108,8 @@ public class OrderExceptionRecords {
         row.setStoreNo(batch.getStoreNo());
         row.setBatchNo(batch.getBatchNo());
         row.setCheckNo(batch.getCheckNo());
-        row.setTableNo(batch.getTableNo() != null ? batch.getTableNo()
-                : OrderedSummary.read(batch.getFrozenRequest()).tableNo());
+        String prepaidTable = PrepayDiningBatches.tableOf(batch);
+        row.setTableNo(prepaidTable != null ? prepaidTable : seatedAt(batch.getEntityNo(), batch.getCheckNo()));
         return insert(row, kind, source, detail, checking, still);
     }
 
@@ -112,7 +120,20 @@ public class OrderExceptionRecords {
         row.setEntityNo(entity);
         row.setStoreNo(store);
         row.setCheckNo(checkNo);
+        row.setTableNo(seatedAt(entity, checkNo));
         return insert(row, kind, source, detail, checking, still);
+    }
+
+    /** 后付单的桌记在占台上：还坐着的取最早那张，都离桌了取最后离开的那张。 */
+    private String seatedAt(String entity, String checkNo) {
+        if (occupancies == null || checkNo == null) return null;
+        var seats = scoped(() -> occupancies.selectList(Wrappers.<FnbTableOccupancy>lambdaQuery()
+                .eq(FnbTableOccupancy::getEntityNo, entity)
+                .eq(FnbTableOccupancy::getCheckNo, checkNo)
+                .orderByAsc(FnbTableOccupancy::getStartedAt, FnbTableOccupancy::getId)));
+        return seats.stream().filter(seat -> seat.getEndedAt() == null).findFirst()
+                .or(() -> seats.stream().max(Comparator.comparing(FnbTableOccupancy::getEndedAt)))
+                .map(FnbTableOccupancy::getTableNo).orElse(null);
     }
 
     /** 核对中的有了结论：给店员看，或（{@code detail} 为空）不是直接退款，不留。已经有人改过就不动。 */

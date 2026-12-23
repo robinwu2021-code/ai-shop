@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -76,7 +77,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
@@ -273,7 +273,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                         .setSql("version=version+1")
                                         .set(FnbCheckCart::getStatus, "CLOSED")
                                         .set(FnbCheckCart::getUpdatedBy, actor)
-                                        .set(FnbCheckCart::getUpdatedAt, now())));
+                                        .set(FnbCheckCart::getUpdatedAt, touched())));
     }
 
     @Override
@@ -304,7 +304,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getVersion, version)
                 .eq(FnbCheckCart::getStatus, "OPEN")
                 .set(FnbCheckCart::getStatus, "SUBMITTING").set(FnbCheckCart::getSubmitRequestKey, key)
-                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now()));
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, touched()));
     }
 
     @Override
@@ -317,7 +317,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 .eq(FnbCheckCart::getCartNo, number).in(FnbCheckCart::getStatus, "SUBMITTING", "OPEN")
                 .setSql("version=version+1").set(FnbCheckCart::getStatus, "CLOSED")
                 .set(FnbCheckCart::getSubmitRequestKey, null)
-                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, touched())));
     }
 
     @Override
@@ -329,7 +329,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
                 .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getStatus, "SUBMITTING")
                 .set(FnbCheckCart::getStatus, "OPEN").set(FnbCheckCart::getSubmitRequestKey, null)
-                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, touched())));
     }
 
     @Override
@@ -338,7 +338,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
             int settled = 0;
             var stale = carts.selectList(Wrappers.<FnbCheckCart>lambdaQuery()
                     .eq(FnbCheckCart::getStatus, "SUBMITTING")
-                    .lt(FnbCheckCart::getUpdatedAt, LocalDateTime.ofInstant(before, ZoneOffset.UTC))
+                    .lt(FnbCheckCart::getUpdatedAt, RowTimes.local(before))
                     .orderByAsc(FnbCheckCart::getId).last("LIMIT " + Math.max(1, Math.min(limit, 500))));
             for (var cart : stale) {
                 // 只读批次表：这辆车名下的批次走到哪了，决定车怎么收尾。
@@ -536,7 +536,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                             && !"DINE_IN".equals(req.fulfillment())) bad();
                     boolean tableCart = check == null && "DINE_IN".equals(req.fulfillment())
                             && req.scheduledAt() == null && usesTableCart(snapshot);
-                    var idleBefore = tableCart ? now().minusMinutes(diningMinutes(entity, store)) : null;
+                    var idleBefore = tableCart ? touched().minusMinutes(diningMinutes(entity, store)) : null;
                     var created = command(
                             "C_CREATE_CART",
                             entity,
@@ -912,9 +912,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         row.setFulfillment(fulfillment);
         row.setTableNo(tableNo);
         row.setVersion(0L);
-        // 公共填充用本机时区，这张表后面的更新都是 UTC；这里先填好，闲置多久才算得对
-        row.setCreatedAt(now());
-        row.setUpdatedAt(now());
+        row.setCreatedAt(touched());
+        row.setUpdatedAt(touched());
         carts.insert(row);
         record(row, actor, key, "CREATE_CART");
         return row;
@@ -1062,8 +1061,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         var arrived = guest.getCreatedAt();
         var seating = sessionService.get();
         if (arrived == null || seating == null || guest.getSessionNo().equals(row.getSessionNo())) return false;
-        // 会话的创建时间由公共填充按本机时区写，车的时间是 UTC
-        if (!arrived.atZone(ZoneId.systemDefault()).toInstant().isAfter(last.toInstant(ZoneOffset.UTC))) return false;
+        // 两个都是公共填充的口径，直接比
+        if (!arrived.isAfter(last)) return false;
         return seating.tableCartSessions(guest.getEntityNo(), guest.getStoreNo(), guest.getTableNo()).stream()
                 .allMatch(guest.getSessionNo()::equals);
     }
@@ -1088,7 +1087,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 .setSql("version=version+1")
                 .set(FnbCheckCart::getStatus, "CLOSED")
                 .set(FnbCheckCart::getUpdatedBy, actor)
-                .set(FnbCheckCart::getUpdatedAt, now())) == 1;
+                .set(FnbCheckCart::getUpdatedAt, touched())) == 1;
     }
 
     @Override
@@ -1256,7 +1255,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                 .set(FnbCheckCart::getVersion, row.getVersion() + 1)
                                 .set(FnbCheckCart::getStatus, status)
                                 .set(FnbCheckCart::getUpdatedBy, actor)
-                                .set(FnbCheckCart::getUpdatedAt, now()));
+                                .set(FnbCheckCart::getUpdatedAt, touched()));
         if (affected != 1) conflict();
         row.setVersion(row.getVersion() + 1);
         row.setStatus(status);
@@ -1424,6 +1423,11 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
 
     private static <T> T scoped(Supplier<T> body) {
         return DataScopeContext.executeWithoutScope(body);
+    }
+
+    /** 车的改动时间：加菜走 updateById，由公共填充写，其余几处跟它同一口径。 */
+    private LocalDateTime touched() {
+        return RowTimes.local(clock.instant());
     }
 
     private LocalDateTime now() {
