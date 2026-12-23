@@ -11,7 +11,6 @@ import ai.neargo.shop.beauty.dto.MyArrivalVO;
 import ai.neargo.shop.beauty.dto.MyCheckInReq;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.OperationVO;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
@@ -236,34 +235,6 @@ public interface BeautyReceptionInternalApi {
         @Override
         public String toString() {
             return "OpenAppointment[REDACTED]";
-        }
-    }
-
-    /** Uses the existing WorkOrderService owner; binding never grants business permission. */
-    @PostExchange("/internal/beauty/reception/openWorkOrder")
-    InternalReply<WorkOrderVO> openWorkOrder(@RequestBody InternalCall<OpenWorkOrder> request);
-
-    /** Private request fields stay on the transient wire and are redacted from diagnostics. */
-    record OpenWorkOrder(
-            @JsonProperty(required = true) OpenWorkOrderReq req,
-            @JsonProperty(required = true) String idempotencyKey) {
-        /** Reject malformed keys and references before any owner operation can run. */
-        public OpenWorkOrder {
-            if (req == null) {
-                throw invalid();
-            }
-            bounded(idempotencyKey, 128);
-        }
-
-        /** Unknown identity or payment assertions must never be silently discarded. */
-        @JsonAnySetter
-        public void unknown(String field, Object value) {
-            throw invalid();
-        }
-
-        @Override
-        public String toString() {
-            return "OpenWorkOrder[REDACTED]";
         }
     }
 

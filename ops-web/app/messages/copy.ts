@@ -351,6 +351,11 @@ const zh = {
   scene_REVIEW_CREATED: "收到新评价",
   scene_WAYBILL_PROGRESSED: "快递揽收 / 派件（线下付款单）",
   scene_WAYBILL_SIGNED: "快递已签收（线下付款单）",
+  scene_SERVICE_APPOINTMENT_NOTICE: "服务预约确认、改约、取消与到店提醒",
+  scene_SERVICE_PAYMENT_NOTICE: "服务收款与退款结果",
+  scene_SERVICE_TASK_NOTICE: "派工、换人与超时（技师本人）",
+  scene_SERVICE_SCHEDULE_NOTICE: "顾客改约、时段冲突（前台与店长）",
+  scene_SERVICE_TRADE_EXCEPTION: "服务收退款异常（店长）",
 
 };
 
@@ -692,6 +697,11 @@ const en: typeof zh = {
   scene_REVIEW_CREATED: "New review",
   scene_WAYBILL_PROGRESSED: "Parcel picked up / out for delivery (offline-paid)",
   scene_WAYBILL_SIGNED: "Parcel signed for (offline-paid)",
+  scene_SERVICE_APPOINTMENT_NOTICE: "Service booking confirmed, changed, cancelled or due",
+  scene_SERVICE_PAYMENT_NOTICE: "Service payment and refund result",
+  scene_SERVICE_TASK_NOTICE: "Assignment, handover and overrun (the assignee)",
+  scene_SERVICE_SCHEDULE_NOTICE: "Customer rescheduling and slot conflicts (front desk)",
+  scene_SERVICE_TRADE_EXCEPTION: "Service payment exceptions (store manager)",
 
 };
 

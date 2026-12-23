@@ -277,9 +277,8 @@ public final class CatalogPriceSourceFacts {
                                 && version(price.versions().sku())
                                 && optionalVersion(price.versions().storePrice())
                                 && optionalVersion(price.versions().storeGoods())
-                                && ("ENTITY_SKU".equals(price.sourceKind())
-                                        || "STORE_PRICE".equals(price.sourceKind()))
-                                && (!"STORE_PRICE".equals(price.sourceKind())
+                                && SkuPriceSource.known(price.sourceKind())
+                                && (!SkuPriceSource.STORE_PRICE.is(price.sourceKind())
                                         || price.versions().storePrice() != null));
                 if ("KNOWN".equals(price.status())) {
                     require(price.amountMinor() != null);
@@ -290,7 +289,7 @@ public final class CatalogPriceSourceFacts {
                     require(
                             "UNAVAILABLE".equals(price.status())
                                     && price.amountMinor() == null
-                                    && "ENTITY_SKU".equals(price.sourceKind()));
+                                    && SkuPriceSource.ENTITY_SKU.is(price.sourceKind()));
                 require(revision(request, facts.market(), price).equals(price.sourceRevision()));
             }
             require(receipt(facts).equals(facts.receiptNo()));

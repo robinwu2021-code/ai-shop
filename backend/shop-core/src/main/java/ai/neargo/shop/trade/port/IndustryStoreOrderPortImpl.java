@@ -6,7 +6,9 @@ import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.service.IndustryBenefitOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -57,6 +59,16 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
     @Override
     public View get(String entityNo, String storeNo, String storeOrderNo) {
         return view(orders.get(scope(entityNo, storeNo, "SYSTEM"), storeOrderNo));
+    }
+
+    @Override
+    public List<View> list(Collection<Ref> refs) {
+        var wanted = Set.copyOf(refs);
+        return orders.amounts(wanted.stream().map(Ref::storeOrderNo).toList()).stream()
+                .filter(v -> wanted.contains(new Ref(v.entityNo(), v.storeNo(), v.storeOrderNo())))
+                .map(v -> new View(v.storeOrderNo(), v.clientOrderNo(), v.status(), v.currency(), v.totalMinor(),
+                        v.paidMinor(), v.refundedMinor(), v.lineMinor() == null ? null
+                                : v.lineMinor() - v.totalMinor())).toList();
     }
 
     @Override

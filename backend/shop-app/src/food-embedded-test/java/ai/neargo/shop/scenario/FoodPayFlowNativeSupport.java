@@ -23,6 +23,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -164,20 +165,25 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         assertThat(after.path("postpayDeferRetailOrder").asBoolean()).isEqualTo(on);
     }
 
+    /** 直接改交易库结构用的；三库分开跑时是交易库自己的连接 */
+    JdbcTemplate tradeSql() {
+        return sql;
+    }
+
     /** 本机库由旧迁移链建，多两条正式交易库没有的顾客约束，会拒绝桌单的门店订单；去掉，与正式库一致 */
     void dropLegacyPartyChecks() {
         for (var extra : Map.of("ord_pay_group", "ck_counter_order_party",
                 "ord_store_order", "ck_counter_sub_party").entrySet())
-            if (sql.queryForObject("SELECT COUNT(*) FROM information_schema.check_constraints"
+            if (tradeSql().queryForObject("SELECT COUNT(*) FROM information_schema.check_constraints"
                     + " WHERE constraint_schema=DATABASE() AND constraint_name=?", Long.class, extra.getValue()) == 1)
-                sql.execute("ALTER TABLE " + extra.getKey() + " DROP CHECK " + extra.getValue());
+                tradeSql().execute("ALTER TABLE " + extra.getKey() + " DROP CHECK " + extra.getValue());
     }
 
     /** 没有会员号的单：交易库的约束要先放行，用的就是上线要执行的那份脚本 */
     void allowWalkInOrders() {
         var script = new FileSystemResource("../../deploy/ume/v2-166-release/53-trade-food-party-intent.sql");
         assertThat(script.exists()).isTrue();
-        sql.execute((ConnectionCallback<Void>) connection -> {
+        tradeSql().execute((ConnectionCallback<Void>) connection -> {
             ScriptUtils.executeSqlScript(connection, script);
             return null;
         });

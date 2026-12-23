@@ -8,6 +8,7 @@ import type { Result } from "../types";
 import { ApiError } from "./error";
 import { useLocaleStore } from "../stores/locale";
 import { translate, LOCALE_TAG } from "../i18n";
+import { beautyReason } from "../beauty-reason";
 
 function curLocale() {
   return useLocaleStore.getState().locale;
@@ -117,8 +118,8 @@ async function req<T>(base: string, path: string, init?: RequestInit): Promise<T
   if (r.status === 401 && belongsToCurrentSession && !isLoginCall) onUnauthorized();
   if (r.status === 403 && belongsToCurrentSession) onForbidden();
   if (!r.ok || (body.code !== undefined && body.code !== 0)) {
-    // 后端已本地化 msg 优先；否则用状态码映射的 i18n 文案
-    const msg = body.msg || translate(curLocale(), statusKey(r.status));
+    // 有登记的明细码先用它的说明；再是后端已本地化的 msg；最后用状态码映射的 i18n 文案
+    const msg = beautyReason(body.data, curLocale()) || body.msg || translate(curLocale(), statusKey(r.status));
     throw new ApiError(body.code ?? r.status, msg, body.data ?? undefined);
   }
   return body.data as T;

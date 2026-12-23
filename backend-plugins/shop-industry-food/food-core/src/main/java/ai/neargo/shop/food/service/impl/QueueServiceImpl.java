@@ -41,7 +41,6 @@ import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -557,7 +556,8 @@ public class QueueServiceImpl implements QueueService {
                         row.getTicketNo(), row.getStatus(), row.getVersion().toString()));
         audit.setCreatedBy(actor);
         audit.setUpdatedBy(actor);
-        afterCommit(() -> actions.insert(audit));
+        // 这行兼作重放回执（actionReceipt），与排队同一个事务，一起成败
+        actions.insert(audit);
         // 叫号屏与 App 排队页收到刷新后拉当前排号（TDD §2.8 D-3）；提交后才发
         if (refresh != null)
             refresh.signal(new FoodDeviceRefresh.Signal(
@@ -570,29 +570,6 @@ public class QueueServiceImpl implements QueueService {
                     row.getVersion(),
                     row.getContactRef(),
                     actor);
-    }
-
-    /**
-     * 审计行在主库、排队在行业库，且审计行兼作重放回执（{@link #actionReceipt}）：行业事务提交后才写，
-     * 否则行业回滚了回执却已在，重放会报「已叫号」（M4）。写失败只记日志：此时排队已提交，回执端口的结果仍会写上；
-     * 若抛出去，回执端口会释放占位、同键重试再叫一个号。
-     */
-    private void afterCommit(Runnable write) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            write.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        try {
-                            write.run();
-                        } catch (RuntimeException failed) {
-                            log.warn("queue audit after commit failed", failed);
-                        }
-                    }
-                });
     }
 
     private QueueVO view(FnbQueueTicket row) {

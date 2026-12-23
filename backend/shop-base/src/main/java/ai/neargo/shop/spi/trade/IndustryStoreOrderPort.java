@@ -3,6 +3,9 @@ package ai.neargo.shop.spi.trade;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -147,6 +150,25 @@ public interface IndustryStoreOrderPort {
     }
 
     View get(String entityNo, String storeNo, String storeOrderNo);
+
+    /** 一张门店订单的位置 */
+    record Ref(String entityNo, String storeNo, String storeOrderNo) { }
+
+    /**
+     * 一次读一批（列表页用）：每张与 {@link #get} 相同，顺序不保证，查不到的不在结果里。零售自己的实现查询次数不随张数增长；
+     * 没有另写的（独立部署的远程实现）逐张读。
+     */
+    default List<View> list(Collection<Ref> refs) {
+        var found = new ArrayList<View>();
+        for (var ref : new LinkedHashSet<>(refs)) {
+            try {
+                found.add(get(ref.entityNo(), ref.storeNo(), ref.storeOrderNo()));
+            } catch (BizException failure) {
+                if (failure.errorCode() != ErrorCode.NOT_FOUND) throw failure;
+            }
+        }
+        return found;
+    }
 
     /**
      * 取消没付款的单（美业预约改项目、取消、爽约）：同门店订单的取消 —— 已取消的原样返回；已付、部分付款、收款进行中的拒绝

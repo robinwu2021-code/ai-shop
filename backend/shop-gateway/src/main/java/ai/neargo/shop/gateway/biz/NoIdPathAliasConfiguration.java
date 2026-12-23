@@ -1,6 +1,7 @@
 package ai.neargo.shop.gateway.biz;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,12 +12,16 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration(proxyBeanMethods = false)
 public class NoIdPathAliasConfiguration {
     static final String TABLE = "gateway/biz-noid-aliases.tsv";
+    static final String LEGACY_TABLE = "gateway/biz-legacy-paths.tsv";
     static final int ORDER = -110;
 
     @Bean
     NoIdPathAliasFilter noIdPathAliasFilter(JsonMapper json) throws IOException {
-        try (var in = new ClassPathResource(TABLE).getInputStream()) {
-            return new NoIdPathAliasFilter(NoIdPathAliasFilter.load(in), json);
+        try (var in = new ClassPathResource(TABLE).getInputStream();
+                var legacy = new ClassPathResource(LEGACY_TABLE).getInputStream()) {
+            var rows = new ArrayList<>(NoIdPathAliasFilter.load(in));
+            rows.addAll(NoIdPathAliasFilter.loadLegacy(legacy));
+            return new NoIdPathAliasFilter(rows, json);
         }
     }
 

@@ -3,7 +3,6 @@ package ai.neargo.shop.food.service.support;
 import ai.neargo.shop.food.dto.ProductionContracts.PendingVO;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ProductionConsumptionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
 
 import java.util.ArrayList;
@@ -14,10 +13,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * 出品耗料的来源查询。原是一条跨行业库（服务事件、制作任务、出品单）、交易库（批次）、耗料表的联表 SQL
- * （TDD-餐饮域迁移新库 §1.2），拆成三次查询在这里合并：
- * 行业库按事件顺序取候选事件与批次号 → 交易库按批次号取门店与接单状态 → 耗料表按事件号取处理状态。
- * 耗料记录按主体、批次所在门店、事件号对上才算数。
+ * 出品扣料的来源查询：按顺序取厨房事件 → 按批次号取门店与接单状态 → 按事件号取处理标记（{@link ProductionMarks}）。
+ * 标记按主体、批次所在门店、事件号对上才算数。
  */
 public final class ProductionSourceQuery {
     public record Source(String entityNo, String storeNo, String eventNo) {}
@@ -29,17 +26,17 @@ public final class ProductionSourceQuery {
     private final KitchenEventMapper events;
     private final OrderBatchMapper batches;
     private final OrderLineMapper lines;
-    private final ProductionConsumptionMapper heads;
+    private final ProductionMarks marks;
 
     public ProductionSourceQuery(
             KitchenEventMapper events,
             OrderBatchMapper batches,
             OrderLineMapper lines,
-            ProductionConsumptionMapper heads) {
+            ProductionMarks marks) {
         this.events = events;
         this.batches = batches;
         this.lines = lines;
-        this.heads = heads;
+        this.marks = marks;
     }
 
     /** 已接单批次上、还没有耗料记录的服务事件（提交到首次准备之间崩溃留下的缺口）。 */
@@ -55,7 +52,7 @@ public final class ProductionSourceQuery {
                 var batch = facts.batch(candidate);
                 if (batch == null
                         || !"ACCEPTED".equals(batch.status())
-                        || facts.consumption(candidate, batch.storeNo()) != null) continue;
+                        || facts.status(candidate, batch.storeNo()) != null) continue;
                 found.add(new Source(candidate.entityNo(), batch.storeNo(), candidate.sourceEventNo()));
                 if (found.size() == limit) break;
             }
@@ -76,8 +73,8 @@ public final class ProductionSourceQuery {
             for (var candidate : page) {
                 var batch = facts.batch(candidate);
                 if (batch == null || !store.equals(batch.storeNo())) continue;
-                var head = facts.consumption(candidate, store);
-                if (head == null ? !"ACCEPTED".equals(batch.status()) : !OPEN.contains(head.status()))
+                String status = facts.status(candidate, store);
+                if (status == null ? !"ACCEPTED".equals(batch.status()) : !OPEN.contains(status))
                     continue;
                 found.add(
                         new PendingVO(
@@ -85,7 +82,7 @@ public final class ProductionSourceQuery {
                                 candidate.sourceEventNo(),
                                 candidate.taskNo(),
                                 candidate.action(),
-                                head == null ? "NOT_STARTED" : head.status()));
+                                status == null ? "NOT_STARTED" : status));
                 if (found.size() == limit) break;
             }
             if (page.size() < SCAN) break;
@@ -106,16 +103,17 @@ public final class ProductionSourceQuery {
 
     private record PageFacts(
             Map<BatchKey, OrderBatchMapper.BatchState> batches,
-            Map<EventKey, ProductionConsumptionMapper.EventState> consumptions) {
+            Map<EventKey, String> marks) {
         OrderBatchMapper.BatchState batch(KitchenEventMapper.ProductionCandidate candidate) {
             return batches.get(new BatchKey(candidate.entityNo(), candidate.batchNo()));
         }
 
-        ProductionConsumptionMapper.EventState consumption(
-                KitchenEventMapper.ProductionCandidate candidate, String store) {
-            return consumptions.get(new EventKey(candidate.entityNo(), store, candidate.sourceEventNo()));
+        String status(KitchenEventMapper.ProductionCandidate candidate, String store) {
+            return marks.get(new EventKey(candidate.entityNo(), store, candidate.sourceEventNo()));
         }
     }
+
+    private record Store(String entityNo, String storeNo) {}
 
     private PageFacts facts(List<KitchenEventMapper.ProductionCandidate> page) {
         var byEntity = new HashMap<String, Set<String>>();
@@ -127,11 +125,17 @@ public final class ProductionSourceQuery {
                     for (var state : batches.states(entity, numbers))
                         batchStates.put(new BatchKey(entity, state.batchNo()), state);
                 });
-        var consumptions = new HashMap<EventKey, ProductionConsumptionMapper.EventState>();
-        for (var state :
-                heads.eventStates(
-                        page.stream().map(KitchenEventMapper.ProductionCandidate::sourceEventNo).toList()))
-            consumptions.put(new EventKey(state.entityNo(), state.storeNo(), state.sourceEventNo()), state);
-        return new PageFacts(batchStates, consumptions);
+        var byStore = new HashMap<Store, List<String>>();
+        for (var candidate : page) {
+            var batch = batchStates.get(new BatchKey(candidate.entityNo(), candidate.batchNo()));
+            if (batch != null)
+                byStore.computeIfAbsent(new Store(candidate.entityNo(), batch.storeNo()), k -> new ArrayList<>())
+                        .add(candidate.sourceEventNo());
+        }
+        var states = new HashMap<EventKey, String>();
+        byStore.forEach((store, numbers) -> marks.states(store.entityNo(), store.storeNo(), numbers)
+                .forEach((event, status) ->
+                        states.put(new EventKey(store.entityNo(), store.storeNo(), event), status)));
+        return new PageFacts(batchStates, states);
     }
 }

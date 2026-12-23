@@ -48,7 +48,7 @@ public class BizGuestRegistrationController {
     }
 
     /** Delegates REGISTER_GUEST without creating alternative business state or authority. */
-    @PostMapping("/guest-registrations")
+    @PostMapping("/guest-registration/create")
     public GuestRegistrationVO registerGuest(
             @Valid @RequestBody RegisterGuestReq req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -60,7 +60,7 @@ public class BizGuestRegistrationController {
     }
 
     /** 认领临时顾客：body {@code {guestNo, verifiedIdentity, claimToken}}。 */
-    @PostMapping("/guest-registration/claims")
+    @PostMapping("/guest-registration/claim")
     public GuestClaimVO claimGuest(
             @Valid @RequestBody GuestTarget<ClaimGuestReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)

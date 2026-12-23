@@ -8,6 +8,7 @@ import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
+import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.TradeExceptionService;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
@@ -178,6 +179,20 @@ class TradeExceptionIT extends StoreSaleFixture {
             sourceAllowed = false;
             assertThatThrownBy(() -> list(context)).isInstanceOfSatisfying(BizException.class,
                     failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        });
+    }
+
+    /** TDD-美业通知提醒与单据打印 AC10：全店扫描与待办清单同一口径；刚核对过的先不算。 */
+    @Test
+    void sweepAcrossStoresSkipsRowsJustChecked() {
+        business().run(context -> {
+            paidButUnowned(context);
+            var submissions = context.getBean(BeautyMappers.ServiceSubmissionMapper.class);
+            var now = LocalDateTime.now(ZoneOffset.UTC);
+            assertThat(submissions.selectPaidUnused(null, null, now.plusDays(1), 10)).hasSize(1);
+            assertThat(submissions.selectPaidUnused(null, null, now.minusDays(1), 10)).isEmpty();
+            assertThat(submissions.selectPaidUnused("E", "S", null, 10)).hasSize(1);
+            assertThat(submissions.selectRefundUnsettled(null, null, now.plusDays(1), now, 10)).isEmpty();
         });
     }
 

@@ -1,10 +1,10 @@
 名称	顺序	方法	路径模板	时序	N+1	条件	来源
 board	1	GET	/biz/personnel	并行			feature/beauty/Staffing.kt:156
 board	2	GET	/biz/resources	并行			feature/beauty/Staffing.kt:178
-board	3	GET	/biz/x/beauty/service-definitions	并行			feature/beauty/RemoteBeauty.kt:129
-board	4	GET	/biz/x/beauty/appointments	并行			feature/beauty/RemoteBeauty.kt:131
-board	5	GET	/biz/x/beauty/appointments/{}	串行（等 3、4）	3 天内预约数（上限 60）		feature/beauty/RemoteBeauty.kt:135
-board	6	GET	/biz/x/beauty/services/{}	串行	缺名称或价格的服务数	商品资料缺名称或价格时	feature/beauty/RemoteBeauty.kt:145
+board	3	GET	/biz/x/beauty/service-definition/list	并行			feature/beauty/RemoteBeauty.kt:129
+board	4	GET	/biz/x/beauty/appointment/list	并行			feature/beauty/RemoteBeauty.kt:131
+board	5	GET	/biz/x/beauty/appointment/get	串行（等 3、4）	3 天内预约数（上限 60）		feature/beauty/RemoteBeauty.kt:135
+board	6	GET	/biz/x/beauty/service/get	串行	缺名称或价格的服务数	商品资料缺名称或价格时	feature/beauty/RemoteBeauty.kt:145
 board	7	CATALOG	catalog	串行		冷启动、商品资料未加载时	core/catalog/Catalog.kt:224
 dine-board	1	—	（无远程实现）	—			feature/dine/DineData.kt:73
 catalog	1	GET	/biz/goods	串行	商品页数（每页 50，上限 40 页）		core/catalog/RemoteCatalog.kt:35

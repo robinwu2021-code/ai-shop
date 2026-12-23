@@ -22,9 +22,11 @@
 | 门店营业策略、资源、班表、技能、预约、资源占用 | 美业 | 自己的服务，`n_industry` | 符合 |
 | 到店、接待、工单、任务、步骤、参与人员、关单 | 美业 | 同上 | 符合 |
 | 服务项目建档、门店价、上下架、销售目录 | 零售 | `StoreSalesCatalogPort`、`ServiceCatalogFactsPort`、`ServiceProductFactsPort` | 符合 |
+| 商品名称（通知、单据上显示） | 零售 | `GoodsCatalogQueryPort`，只读名称 | 符合，12-23 加（[TDD-美业通知提醒与单据打印](TDD-美业通知提醒与单据打印.md)） |
+| 实物商品的门店价与库存（随单买商品） | 零售 | `StoreGoodsQuotePort` 取价；库存由零售随门店订单锁、扣、还，美业不碰（[随单买商品](TDD-美业随单买商品.md)） | 符合 |
 | 服务定义的发布与事实 | 零售存，美业编 | `ServiceDefinitionPort` | 符合 |
 | 门店订单：建单、取消、读取 | 零售 | `IndustryStoreOrderPort` | 新路符合；旧路还在（§1.2） |
-| 收款：现金、刷卡、出码、付款链接；退款 | 零售 | 端上直接调门店订单接口；付款链接 `StoreOrderCollectionPort`；各行已退几份只读 `IndustryOrderRefundPort#items`（[只退一项](TDD-美业只退一项作废对应任务.md)） | 新路符合；旧路还在 |
+| 收款：现金、刷卡、出码、付款链接；退款 | 零售 | 端上直接调门店订单接口；付款链接 `StoreOrderCollectionPort`；`IndustryOrderRefundPort`：查各行实付与已退（[只退一项](TDD-美业只退一项作废对应任务.md)），批准了的服务售后从这里退（[售后与按量退](TDD-美业售后与按量退.md)） | 新路符合；旧路还在 |
 | 试算、会员价、券、改价、免单 | 零售 | `PricingCheckoutPort` 试算、`IndustryOrderPort` 按试算单建单；美业登记 `PricingSourceFactsPort`（带 `PricingSourceRef`、`PricingSourceFacts`、`IndustrySourceDeclaration`） | 美业侧已接（[TDD](TDD-美业接零售试算与记履约.md)）；零售侧收款、退款放开在 E1；会员价零售还没有 |
 | 记履约（服务已完成） | 零售 | `IndustryFulfillmentPort` | 美业侧已接，只对走试算建的单记 |
 | 库存、耗料 | 零售 / 进销存 | 与餐饮共用 `InventoryReservationPort` | 旧接口 `ExecutionStockRetentionPort` 随旧路停用；新接法待用户定 |
@@ -100,7 +102,7 @@
 
 ## 4. 风险
 
-- **旧单**：退役后，还没结清的 V4 柜台单在美业账单里读不到收款状态。代码可以先合并；**换包之前要在 .61 只读核一次有没有未结旧单**，有就先处理。
+- **旧单**：退役后，还没结清的 V4 柜台单在美业账单里读不到收款状态。代码可以先合并；**换包之前要在 .61 只读核一次有没有未结旧单**，有就先处理。（12-23 起未付的旧单可以在订单页收款或取消，见 [TDD-美业旧柜台单收尾与明细码词条](TDD-美业旧柜台单收尾与明细码词条.md)。）
 - **回退**：换包后回退到旧包可行，表没有删，新单数据两边都认。
 - **台币零头**：试算按两位小数，收单只收整数元，打折可能算出收不了的零头。口径待用户定；定之前美业门店不启用带折扣的定价配置。
 - **券与储值能力查询**：near-pay 对来源 `BEAUTY` 会返回什么没核实，启用美业定价配置前要先联调。
@@ -113,9 +115,9 @@
 决定、旧单影响、停用的表、上线与回退见 [ADR-072](ADR/ADR-072-宿主退役旧美业交易链.md)。
 
 - 旧结账与准入、线下收据、执行授权、耗料留存的实现、端点、恢复任务、schema 校验已从宿主删除；路径映射、门店准入、权限登记、接口清单里的行一并去掉。
-- 门店订单通用收款不再认旧柜台单；旧单仍在订单列表与详情里，已付的能退款，退完按原单占用归还库存。
+- 门店订单通用收款不再认旧柜台单（12-23 用户改定：重新能收款、取消，直到结清）；旧单仍在订单列表与详情里，已付的能退款，退完按原单占用归还库存。
 - 库存侧原来借留存守卫做的「锁记录未删除」检查改成 `StockLockRoots`，四处共用。
-- 守卫：`LegacyBeautyTradeRetiredTest`；旧单行为：`StoreOrderMysqlTest` 的两条 `historical…` 用例。
+- 守卫：`LegacyBeautyTradeRetiredTest`；旧单行为：`StoreOrderMysqlTest` 的 `historical…` 用例。
 - 端口定义仍在 `shop-base`，等任务 A 合入后再删。
 
 ### 任务 E1：零售放开服务单的当面收款与退款（2026-12-22）

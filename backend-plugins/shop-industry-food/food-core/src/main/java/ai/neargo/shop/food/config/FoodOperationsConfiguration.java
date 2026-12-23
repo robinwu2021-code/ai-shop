@@ -70,13 +70,13 @@ public class FoodOperationsConfiguration {
                 settlements,settlementItems,bindings,returns,tickets,tasks,events,numbers -> stores.getObject().cards(numbers),idem,json,manager);
     }
     @Bean @ConditionalOnMissingBean(ProductionConsumptionService.class)
-    ProductionConsumptionService productionConsumptionService(FoodMappers.ProductionConsumptionMapper heads,
-            FoodMappers.ProductionConsumptionLineMapper lines,FoodMappers.OrderBatchMapper batches,
+    ProductionConsumptionService productionConsumptionService(FoodMappers.OperationReceiptMapper receipts,
+            FoodMappers.OrderBatchMapper batches,
             FoodMappers.OrderLineMapper orderLines,FoodMappers.KitchenTicketMapper tickets,
             FoodMappers.KitchenTaskMapper tasks,FoodMappers.KitchenEventMapper events,
             FoodMappers.ConfigRevisionMapper revisions,ObjectProvider<StoreCardQueryPort> stores,ObjectProvider<InventoryProductionPort> inventory,
             ObjectMapper json,@Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
-        return new ProductionConsumptionServiceImpl(heads,lines,batches,orderLines,tickets,tasks,events,
+        return new ProductionConsumptionServiceImpl(receipts,batches,orderLines,tickets,tasks,events,
                 revisions,numbers -> stores.getObject().cards(numbers),
                 new ai.neargo.shop.food.port.FoodProductionInventoryRouter(inventory::getIfUnique),json,manager);
     }

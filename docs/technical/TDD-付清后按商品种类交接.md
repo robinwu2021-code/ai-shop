@@ -1,6 +1,6 @@
 # TDD-付清后按商品种类交接
 
-状态：设计已定（用户 2026-12-23）；只实现了步骤 9 中不依赖新进度的文案，其余没有实现
+状态：设计已定（用户 2026-12-23）；步骤 1、2、6、7 已实现（未部署），步骤 9 中不依赖新进度的文案已实现，其余没有实现。步骤 6 只有零售这一侧的端口，还没有行业接入；步骤 7 只有接口字段，页面还没有显示。步骤 3、5、8 开工前先看 §5.4
 关联：[零售-任务清单](零售-任务清单.md) 任务 G19；[泛零售-领域对象-订单域](泛零售-领域对象-订单域.md) 差距 D23、D25；[泛零售-场景清单](../requirements/泛零售-场景清单.md) GS-07、GS-08、GS-16、GS-24；[TDD-服务单核销权限](TDD-服务单核销权限.md)；TDD-次卡定义售卖扣次退次（在会员营销分支上，见下）
 创建：2026-12-23 · 最后更新：2026-12-23
 
@@ -18,7 +18,8 @@
 
 **核实的范围**
 
-- 代码基线是本地 v2 `48afd97bd`。标「次卡分支」的，读的是 `claude/member-marketing-capability`（`2a3fe5777`），它还没合入 v2，它的文档写明测试没跑。
+- 代码基线是本地 v2 `48afd97bd`。标「次卡分支」的，读的是 `claude/member-marketing-capability`（`2a3fe5777`）；写稿时它还没合入 v2，**现在已经合入**（2026-12-23 按 `876ada0d6` 核对），所以文中「v2 上」「合入后」的对比，按「次卡分支」那一栏看。
+- 步骤 1、2 实现时按 `876ada0d6` 逐处重核过它们引用的代码，不准的已在原处改掉。文中其余行号是写稿时的，会有几十行出入，以类名和方法名为准。
 - 有代码位置的都是读代码得到的，没有运行。没读到代码、靠推理的，写明「推断」。没有连任何数据库。
 - 路径简写：`core/` 指 `backend/shop-core/src/main/java/ai/neargo/shop/`，`gw/` 指 `backend/shop-gateway/src/main/java/ai/neargo/shop/`，`spi/` 指 `backend/shop-base/src/main/java/ai/neargo/shop/spi/`。只写类名的，类名在仓库里唯一。
 
@@ -119,11 +120,11 @@
 | 种类 | 线上下单 | 柜台 | 行业来源的单 | 渠道来单 |
 |---|---|---|---|---|
 | 实物 | 自提码、配送、快递 | 当场拿走 | 行业履约回执 | 没有交付入口（D25） |
-| 服务 · 到店核销 | 6 位码，店员核销后完成。只能整张单一次核完 | **没有凭据。订单已完成，码也没写** | 行业执行后回报；`IndustryOrderServiceImpl:1114` 规定服务单里只装服务 | 没看到拦截，也没有交付入口 |
+| 服务 · 到店核销 | 6 位码，店员核销后完成。只能整张单一次核完 | **没有凭据。订单已完成，码也没写** | 行业执行后回报；`IndustryOrderServiceImpl` 规定服务单里只装服务 | 不接。只收实物（见 §2.5） |
 | 服务 · 上门预约 | 占时段；商家点送达（推断） | 柜台没有这个选项 | 没有这种 | 同上 |
-| 卡 · v2 | 绑了权益的：开关 `shop.trade.paid-card-sale.enabled` 默认关，拒绝下单。**没绑的照卖，不发卡**（`core/product/port/CardProductSalePortImpl.java:51-70`） | 照卖，不发卡，不校验 | 不允许 | 没看到拦截 |
-| 卡 · 次卡分支 | 绑了次卡的：停售就拒绝，付清后发到会员名下。没绑的照卖，不发卡 | 同左；没识别会员就拒绝 | 不允许 | 没有买家，发不了 |
-| 虚拟商品 | 当实物卖，停在待备货，没人发 | 收完钱就完成，没人发 | 不允许 | 没看到拦截 |
+| 卡 · v2 | 绑了权益的：开关 `shop.trade.paid-card-sale.enabled` 默认关，拒绝下单。**没绑的照卖，不发卡**（`core/product/port/CardProductSalePortImpl.java:51-70`） | 照卖，不发卡，不校验 | 不允许 | 不接 |
+| 卡 · 次卡分支 | 绑了次卡的：停售就拒绝，付清后发到会员名下。没绑的照卖，不发卡 | 同左；没识别会员就拒绝 | 不允许 | 不接 |
+| 虚拟商品（步骤 1 之前） | 当实物卖，停在待备货，没人发 | 收完钱就完成，没人发 | 不允许 | 不接 |
 
 写的表：
 
@@ -163,7 +164,7 @@
 
 ### 2.2 「待交付」记在哪：用已有的 `ord_fulfillment_unit`
 
-目标形态里这张表就是干这个的，注释写的是「一个订单行里可以单独交付的一份，记是否已交付；进度由它汇总」（`V1__trade_baseline.sql:1748`）。需要的列都有：订单号、行号、第几份、数量、状态、已完成数量、已作废数量、所属工单号、受阻原因。
+目标形态里这张表就是干这个的，注释写的是「一个订单行里可以单独交付的一份，记是否已交付；进度由它汇总」（`V1__trade_baseline.sql:1748`）。需要的列都有：订单号、行号、第几份、数量、状态、已完成数量、已作废数量、所属工单号、受阻原因。它**没有按订单号的索引**，所以查一张单的单元按行号查，走唯一键 `uk_seu_source_unit`。
 
 现在读写它的只有主干挂接端口的 `OrderPlacementPortImpl` 与 `PaymentPortImpl`。它们默认不装配，仓库里也没有找到调用 `OrderPlacementPort` 的生产代码。
 
@@ -180,16 +181,18 @@
 | 实物 · 线上与渠道 | 步骤 8 之前不建 | — |
 
 - 服务一份一条，才能让两份服务分别被两张工单认领，或者一次核销一份。
-- **行号**：付清时给没有 `line_no` 的行补上，用 `OrderPlacementPortImpl:451` 的形式，即 `LN` 加摘要，来源是门店订单号加行 id。旧实体 `OrdItem` 现在没有这个字段，要补。
-- **单元号**：`FU` 加摘要（行号、第几份），也沿用现有算法。重复调用算出同一个号，由唯一键 `uk_seu_unit` 与 `uk_seu_source_unit` 兜底。这就是幂等键，不需要防重表。
-- **自行录入的行**（没有 SKU，种类为空）按实物处理。
+- **行号**：付清时给没有 `line_no` 的行补上，用主干挂接已有的形式，即 `LN` 加摘要，来源是门店订单号加行 id。算法收在 `core/trade/support/DerivedNumbers`，两边共用。只给要登记的行补，卡和虚拟商品的行不补。
+- **单元号**：`FU` 加摘要（行号、第几份），也沿用现有算法。重复调用算出同一个号，由唯一键 `uk_seu_unit` 与 `uk_seu_source_unit` 兜底。作废过又要补建的，编号接着往后排，不复用。这就是幂等键，不需要防重表。
+- **自行录入的行**（没有 SKU，种类为空）按实物处理。老订单里不认得的种类也按实物。
+- **完成时间**：柜台实物的单元记登记那一刻。离线补传的单记的是补传时间，不是收款时间；要看什么时候卖的，看订单。
+- **一份一条的上限**：一行最多 9999 份，付清时就要写 9999 条。正常的服务单只有几条，没有做合并。
 
 **状态**沿用表上的五个取值，收成枚举 `DeliveryUnitState`：
 
 | 状态 | 意思 | 算不算了结 |
 |---|---|---|
 | `PENDING` | 没人动 | 否 |
-| `DOING` | 行业已认领，正在做 | 否 |
+| `DOING` | 行业已认领。`started_at` 为空是还没开始，不为空是正在做 | 否 |
 | `DONE` | 已交付 | 是 |
 | `VOIDED` | 退款或取消，不用交了 | 是 |
 | `BLOCKED` | 表上有这个取值，本设计不用 | 否 |
@@ -199,21 +202,25 @@
 新组件 `core/trade/delivery/OrderLineDelivery`，在交易库事务里调用：
 
 ```java
-/** 按订单现状对齐交付单元：该做多少 = 已付清且没关闭 ? 数量 − 已退数量 : 0。多了作废没做的，少了补建。卡跳过。 */
+/** 按订单现状对齐交付单元：该做多少 = 订单没关闭 ? 数量 − 已退数量 : 0。多了作废没做的，少了补建。卡跳过。 */
 Result sync(OrdSubOrder order);          // Result：有没有没做完的服务
 ```
 
-单元改成 `DONE` 只有两处：核销（§2.4）和行业完工（§3.4），都在交易库里，和订单转完成同一个事务。
+**钱收没收齐由调用方保证**：付清那两处是在转状态之前调的，这时订单还是待付款，`sync` 从状态上看不出已经付清。它只认已取消、已退款这两种关闭状态。
+
+**登记失败，付清就失败**（步骤 2 的结论）：不吞异常，和收款行、订单状态、事件在同一个事务里一起回滚，订单还是待付款。补好原因以后，收银员再按一次、支付通道重推一次，就收得进来。反过来「收了钱、没有登记、只记一条日志」没有别的地方能补，所以不选。测试：`StoreOrderMysqlTest#failingToRegisterDeliveryRollsTheWholePaymentBack`。
+
+单元改成 `DONE` 除了柜台实物登记时就是，只有两处：核销（§2.4，步骤 3）和行业完工（§3.4，步骤 6 已实现），都在交易库里。步骤 3 起和订单转完成同一个事务。
 
 | 谁调 `sync` | 时机 |
 |---|---|
-| `OrderServiceImpl#markPaidSource` | 每张子单确认付清时，决定去向状态之前 |
-| `StoreOrderSettlementServiceImpl#settle` | 同上。行业先付单在柜台收款也走这里 |
-| `IndustryChannelOrderCommitter` | 接单写完订单行之后。渠道单没有付清这一步，接单就可以交付，这时「已付清」按已接单算 |
+| `OrderServiceImpl#markPaidSource`（步骤 2 已接） | 每张子单确认付清时，转状态之前 |
+| `StoreOrderSettlementServiceImpl#settle`（步骤 2 已接） | 同上。行业先付单在柜台收款也走这里 |
+| `IndustryChannelOrderCommitter`（步骤 2 已接） | 接单写完订单行之后。渠道单没有付清这一步，接单就可以交付，渠道只收实物，步骤 8 之前这一处不会写出东西 |
 | `StoreOrderSettlementServiceImpl#applyRefund`、`#refundCash` | 退款记到行上之后 |
 | `AfterSaleServiceImpl` 退款成功处 | 同上 |
 
-**行业自己的单**（`StoreOrderIndustryPolicy.industry(caller)` 为真，或有行业来源且不是渠道单）`sync` 直接返回。它们的交付由行业库管，两边都记会对不上。判断用已有的策略表，不新增行业名。
+**行业自己的单**（`StoreOrderIndustryPolicy.industry(caller)` 为真）`sync` 直接返回；到店服务单等有行业来源的单，`caller` 也是行业，不用另判。退役前的服务执行单（`SERVICE_EXECUTION`）另有自己的执行记录，也直接返回。它们的交付由行业库管，两边都记会对不上。判断用已有的策略表，不新增行业名。
 
 **为什么不发一个新的「请发卡」事件，而用付清事件**
 
@@ -261,17 +268,46 @@ Result sync(OrdSubOrder order);          // Result：有没有没做完的服务
 
 新组件 `core/trade/delivery/SellableKinds`，建单时调用。规则写在一张表里：
 
-| 种类 | 线上 | 柜台 | 离线补传 | 渠道接单 |
-|---|---|---|---|---|
-| 实物 | 可以 | 可以 | 可以 | 可以 |
-| 服务 | 可以 | 可以 | 可以，补传成功后出码 | 不可以 |
-| 卡 | 交给 `TimesCardSalePort#requireSellable` | 同左，并且要有会员 | 不可以，现在就是这样 | 不可以 |
-| 虚拟商品 | 不可以 | 不可以 | 不可以 | 不可以 |
+| 种类 | 线上 | 柜台（含行业的门店销售单） | 离线补传 | 行业带来源建单 | 渠道接单 |
+|---|---|---|---|---|---|
+| 实物 | 可以 | 可以 | 可以 | 可以，到店服务单除外 | 可以 |
+| 服务 | 可以 | 可以 | 可以，补传成功后出码 | 只能进到店服务单 | 不可以 |
+| 卡 | 可以，再问 `TimesCardSalePort#requireSellable` | 同左，并且要有会员 | 不可以 | 不可以 | 不可以 |
+| 虚拟商品 | 不可以 | 不可以 | 不可以 | 不可以 | 不可以 |
+| 没有种类（自行录入的行） | 可以 | 可以 | 可以 | 不可以 | 不可以 |
+| 表里没有的取值 | 不可以 | 不可以 | 不可以 | 不可以 | 不可以 |
 
 - 虚拟商品直接写成不可以，不做登记发放方的机制。
-- 现在散在三处的判断并到这里：`OrderServiceImpl:3559` 的 `"CARD"`、`StoreOrderServiceImpl:260` 起的 `"CARD"`、`IndustryOrderServiceImpl:1114` 的 `"NORMAL"`、`"FRESH"`，都改用 `GoodsKinds` 的常量。
+- 四处判断都查这一张表：`OrderServiceImpl#split`（预览、下单、代客下单共用）、`StoreOrderServiceImpl#plan` 与 `#requireOfflineSellable`、`IndustryOrderServiceImpl`、`IndustryChannelOrderServiceImpl#eligibility`。
+- **拒绝的方式**：线上和柜台报 `GOODS_KIND_NOT_SELLABLE`，带商品名。离线、行业、渠道沿用各自原来的拒绝，对接方已经认得。
+- **常量放在 `spi/product/GoodsTypes`**，不是直接用 `GoodsKinds`：那是商品域的类，交易域引用它违反架构测试的跨域规则（存量清单 `known-domain-imports.txt` 只许变短）。`GoodsKinds.TYPE_*` 与 `TimesCardSalePort.GOODS_TYPE` 改为引用它，清单里交易域的两条随之删掉。
 - 离线补传拒绝虚拟商品，会让已经收了钱的单传不上来，与现在拒绝卡是同一个问题。离线补传要不要先收下，是任务 G25 在等的决定，这里跟着它走。
-- 渠道单已经在外部平台成交，拒绝等于拒单。拒绝要尽早，不能落在接单提交那一刻。接单前有没有预检，实现时先核。
+- **渠道本来就只收实物，而且拦得够早**（写稿时没看到，实现时核到）：`#eligibility` 在准备和接单两步都会先跑，接单那次在读平台受理结果之前。步骤 1 只是把它的字面量换成查表。
+- 行业按报价结账的门店单（餐饮）里如果有虚拟商品，也会在结账建单时被拒。正常的菜不会是这个种类，上线前用下面的语句核一遍。
+
+**上线前先查存量**（只读，在门店交易库上跑；这里只在按 V1 建的空库上验证过语法，没有连现场）。`on_sale` 是主体级的上架，门店单独下架的也会列出来。第一条有结果，就先请商家下架或改类目，再上线步骤 1；否则顾客看得到却买不了。
+
+```sql
+-- 1. 在架、步骤 1 上线后卖不出去的商品
+SELECT entity_no, store_no, goods_no, title, type, category_no
+FROM prd_goods
+WHERE deleted = 0 AND on_sale = 1
+  AND type IS NOT NULL AND type <> '' AND type NOT IN ('NORMAL', 'FRESH', 'SERVICE', 'CARD')
+ORDER BY entity_no, store_no, goods_no;
+
+-- 2. 种类为空的在架商品：线上、柜台照卖，行业与渠道单会拒绝（与现在一样），顺手补上种类
+SELECT entity_no, store_no, goods_no, title, category_no
+FROM prd_goods
+WHERE deleted = 0 AND on_sale = 1 AND (type IS NULL OR type = '')
+ORDER BY entity_no, store_no, goods_no;
+
+-- 3. 已经卖出去的虚拟商品：等付款的付了没人发，已付的要人工交付或退款。步骤 1 只拦新单，不动它们
+SELECT o.entity_no, o.store_no, o.store_order_no, o.status, i.title, i.qty, i.amount
+FROM ord_item i
+JOIN ord_store_order o ON o.store_order_no = i.store_order_no
+WHERE i.deleted = 0 AND i.category_type = 'VIRTUAL' AND o.status NOT IN ('CANCELLED', 'REFUNDED')
+ORDER BY o.id;
+```
 
 ### 2.6 失败怎么补
 
@@ -407,24 +443,38 @@ M2 要读「哪些已付清的单里有卡」。现有的 `TimesCardOrderPort` �
 
 ### 3.4 行业认领端口
 
-`spi/trade/SoldServicePort`，零售提供，行业调用。不出现行业名：
+`spi/trade/SoldServicePort`，零售提供，行业调用，不出现行业名。实现是 `core/trade/port/SoldServicePortImpl`（步骤 6 已实现）：
 
 ```java
-/** 按码看这张单里还有哪些服务可以做。没有、不在这家店，都返回空。 */
-Optional<SoldService> find(String entityNo, String storeNo, String verifyCode);
-/** 认领一份：PENDING → DOING，记工单号。同一个任务重复认领返回同一份；没有可认领的就拒绝。 */
-Claimed claim(ClaimCommand command);   // 第一份被认领时，订单转履约中
-/** 做完：DOING → DONE。重复调用不变。 */
-void complete(String entityNo, String sourceNo);
-/** 工单撤了：DOING → PENDING，又能核销或重新认领。 */
-void release(String entityNo, String sourceNo);
+/** 本店还有服务可以认领的订单，新卖的在前，按订单翻页。 */
+Page list(String entityNo, String storeNo, String cursor, int size);
+/** 按核销码看这张单里还有哪些服务可以认领。没有、不在这家店，都返回空。 */
+Optional<SoldOrder> find(String entityNo, String storeNo, String verifyCode);
+/** 认领一份：PENDING → DOING，记任务号和工单号。同一个任务重复认领返回同一份；没有可认领的就拒绝。 */
+Claimed claim(ClaimCommand command);
+/** 开始做：记开始时间，状态仍是 DOING。重复报以第一次为准。 */
+void start(String entityNo, String taskNo);
+/** 做完：DOING → DONE。没报过开始也可以直接报完成；重复调用不变。 */
+void complete(String entityNo, String taskNo);
+/** 不做了：DOING → PENDING，清掉任务号、工单号、开始时间，又能核销或重新认领。做完的不能放回。 */
+void release(String entityNo, String taskNo);
 ```
 
-- `sourceNo` 是行业的任务号，写进单元已有的 `task_no`，由唯一键 `uk_seu_task` 保证一个任务只占一份；工单号写进 `work_order_no`。
-- `uk_seu_task` 含 `caller`，零售单上的值是 `RETAIL`。两个行业同时认领同一家店的服务时任务号理论上会撞，实现时任务号要带上行业自己的前缀。
-- 被认领的份数，核销台不能再核，提示「已在服务中」。
+**步骤 6 只改单元自己的状态，不改订单。** 「第一份被认领时订单转履约中」「最后一份做完订单转完成」随步骤 3、8 做。
+
+- **幂等**：`taskNo` 是行业的任务号，写进单元已有的 `task_no`，由唯一键 `uk_seu_task` 保证一个任务只占一份；工单号写进 `work_order_no`。两个号都最长 32 位。不建防重表。
+- **同一份不会给两次**：认领先锁门店订单行，再用「状态还是 `PENDING`」作条件更新。
+- `uk_seu_task` 含 `caller`，零售单上的值是 `RETAIL`。两个行业同时认领同一家店的服务时任务号理论上会撞，任务号要带上行业自己的前缀。老订单没写 `caller` 的，登记单元时补成 `RETAIL`，否则唯一键对空值不起作用。
+- **放回后再认领要换新任务号**。放回会清掉任务号，同一个号迟到的重复请求会被当成新的认领。
+- **认领哪一行用订单行号 `line_no`**，不用行 id：id 不对外（`BaseEntity` 的约定），登记过的行一定有行号。给哪一份由零售定，从第一份往后给。
+- **可不可以认领按订单现状算，不只看单元**。退款（步骤 5 之前）和线上单的整单核销、确认送达（步骤 3、8 之前）都不写单元，单元还是 `PENDING`。`OrderLineDelivery#services` 读的时候折算：退掉的份数、已关闭的订单算作废；线上单已完成就算做完。柜台单付清即已完成，不能这样推，所以步骤 2、3 之间卖出的柜台服务仍可以认领。
+- 订单有售后在处理（`open_after_sale_no` 不为空）时拒绝认领。柜台退款进行中的份数还没有减，归步骤 5。
+- 拒绝用已有的错误码：没有可认领的、有售后、做完了还要放回，报 `ORDER_STATE_ILLEGAL`；任务号已用在别的行，报 `CONFLICT`；查不到报 `NOT_FOUND`。
 - 能不能开工、谁来做，由行业库判，零售不管。这符合「执行授权在行业库」。
-- 放回只能在订单完成之前。最后一份完工后订单就完成了，之后要撤按退款处理。
+- 端口不给价格。行业的收款依据和提成按哪个金额算，等美业的设计定了再加（§3.5）。
+- 行业如果独立部署，要像 `IndustryFulfillmentInternalApi` 那样另加内部接口；同一个进程里直接注入，不需要。
+
+**行业接入之前必须先有步骤 3。** 现在的核销台不看单元：行业认领了一份线上服务，店员照样能凭码把整单核销掉。「认领了的核销台不能再核，提示已在服务中」在步骤 3 做；没有行业调用之前不会出现这种情况。
 
 ### 3.5 和已有约定怎么接
 
@@ -462,19 +512,45 @@ void release(String entityNo, String sourceNo);
 |---|---|---|---|
 | GET | `/biz/pickup/verify/get?verifyCode=` | `biz:verify` | 新增。核销前看是哪张单、每行剩几份、有没有被认领 |
 | POST | `/biz/pickup/verify` | `biz:verify` | 加可选 `lines:[{orderItemId, qty}]`。带 `lines` 时要带 `Idempotency-Key`，用现有的 `RequestIdempotencyPort` |
-| GET | 门店订单详情、线上订单详情 | 不变 | 返回多 `deliveries`：每行服务该做几份、已做几份；柜台单多 `verifyCode` |
+| GET／POST | 四个订单详情，见下表 | 不变 | 返回多 `deliveries`：每行服务该做几份、已做几份、各份到哪一步（步骤 7 已实现）。柜台单的 `verifyCode` 随步骤 3 加 |
+
+**`deliveries` 在哪几个详情里**（步骤 7）。四个详情各有各的组装，没有共用处；进度本身只在 `OrderLineDelivery#progressOf` 组装一次，各处放进去。`OrderDetailProgressTest` 逐个守住。
+
+| 谁看 | 接口（括号里是现有的旧写法） | 返回类型 |
+|---|---|---|
+| 商家端 · 门店单 | `/biz/store-order/get`（`GET /biz/store-orders/{storeOrderNo}`）。建单、取消、补开票资料、报价确认、挂单转单返回同一个形状，也带 | `StoreSaleView` |
+| 商家端 · 所有单 | `GET /biz/order/full`（`GET /biz/order/{subOrderNo}/full`） | `MerchantOrderFullVO` |
+| 运营端 · 所有单 | `GET /ops/order/detail`（`GET /ops/orders/{orderNo}`） | `OpsOrderVO`。列表、兄弟单、异常队列用同一个类型，那里是 `null`，表示没有查 |
+| 运营端 · 门店单 | `POST /ops/store-order/detail` | `OpsDetail` |
+
+`GET /biz/order/{subOrderNo}`（`OrderVO`）不加：它和顾客端共用，商家端独有的东西放在 `MerchantOrderFullVO` 这一层。顾客端看自己的服务用了几份，等 H5 有这个页面再加。
+
+一行服务的形状（`ServiceDeliveryVO`）：
+
+| 字段 | 意思 |
+|---|---|
+| `orderLineNo` | 订单行号 `LN…`。不是 `StoreSaleView.lines[].lineNo` 那个从 1 数起的行序 |
+| `skuNo`、`title`、`spec` | 下单时的商品 |
+| `dueQty` | 一共要做几份，退掉的不算 |
+| `doneQty` | 已经做了几份 |
+| `units[]` | 每一份：`unitNo`、`ordinal`（第几份）、`state`、`workOrderNo`、`startedAt`、`finishedAt`（毫秒）。退掉的也列出来，`state` 是 `VOIDED` |
+
+- **没有登记过的单给空数组 `[]`，不给 `null`**：步骤 2 上线前付清的老单、行业的单、含实物的线上单、还没付清的单、没有服务的单。端上看到空数组就不显示这一块，不能当成「一份都没做」。
+- **状态按订单现状折算**，和认领用同一个方法（§3.4）。整单核销、确认送达过的线上单，各份显示 `DONE`，但没有逐份的完成时间，`finishedAt` 为空。
+- 步骤 5 之前，已经做完的份数还能按件退。退了以后 `doneQty` 可能大于 `dueQty`，端上不要拿它们相减当「剩余」，剩余数 `state` 为 `PENDING` 的份数。
 
 **端口**：新增 `SoldServicePort`，放 `spi/trade/`；`TimesCardOrderPort`（次卡分支）加一个按付清时间分批列出含卡单号的方法，给营销补发用。
 
 **事件**：不新增。`STORE_ORDER_PAID`、`STORE_ORDER_REFUNDED`、`AFTER_SALE_REFUNDED` 照旧。
 
-**库表**：交易库一个迁移，取当时的下一个空号（v2 到 V10，会员营销分支占了 V11，储值分支占了 V12）：
+**库表**：
 
-- 改 `ord_item.category_type` 的注释，与代码的五种取值一致；
-- 改 `progress` 的注释，加三个取值，去掉「履约状态」的说法；
+- 步骤 2：`V14__ord_item_goods_kind_comment.sql`，改 `ord_item.category_type` 的注释，与代码的五种取值一致（V9 等号已被别的分支占用）；
+- 步骤 3：另起一个迁移改 `progress` 的注释，加三个取值，去掉「履约状态」的说法。取值还没有就先改说明，会让人以为已经能用，所以没有放进 V14；
+- 步骤 6：`V17__fulfillment_unit_open_index.sql`，给 `ord_fulfillment_unit` 加索引 `idx_seu_open`（租户、主体、门店、状态），按门店列「还没做的」要用。V15、V16 归同一拨的别的会话；
 - 不建表，不加列。按付清时间列单要不要加索引，实现步骤 4 时看执行计划再定。
 
-测试库 `schema-test.sql` 要补这张表。映射器现在被 `shop.store.mappers.trade.enabled` 挡着，按 `StoreMapperScanConfig.PrintFact` 的做法单独装上。
+测试库已补这张表（`schema-test-extra.sql`，由 `gen-trade-design-test-overlay.py` 生成）。映射器原来被 `shop.store.mappers.trade.enabled` 挡着，已在 `StoreMapperScanConfig.PrintFact` 里单独装上。
 
 **状态机**：`OrderMachine` 加 `SERVICE_STARTED`、`SERVICE_RELEASED` 两条边（§2.9），`PAY_CONFIRMED` 加去向 `COMPLETED`（§2.4 卡）。
 
@@ -482,25 +558,36 @@ void release(String entityNo, String sourceNo);
 
 **权限码**：不新增。
 
-**错误码**（三语）：`GOODS_KIND_NOT_SELLABLE`（这种商品现在不能卖）、`SERVICE_ALREADY_USED`（已核销或已认领，不能按件退）。编号实现时取，会员营销分支已用到 40046。
+**错误码**（三语）：`GOODS_KIND_NOT_SELLABLE` 20037（这种商品没人能交付，不能卖；带商品名；步骤 1 已加）、`SERVICE_ALREADY_USED`（已核销或已认领，不能按件退）。后一个的编号实现步骤 5 时取。
 
 **配置**：`shop.trade.counter-service-voucher.enabled`，默认关，管步骤 3。
 
 ### 5.2 步骤
 
-前置：次卡分支合入 v2。步骤 1 到 3 不依赖它的功能，但会改到相同的文件，它先合能省一次冲突。
+前置：次卡分支合入 v2。**已满足**，步骤 1、2 就是在合入后的代码上做的。
 
 | 步 | 做什么 | 主要改哪里 | 风险 | 怎么退 |
 |---|---|---|---|---|
-| **1** 拦住卖了交不出的 | `SellableKinds`；字面量改常量；渠道只收实物 | `OrderServiceImpl` 拆单处、`StoreOrderServiceImpl#plan` 与 `#requireOfflineSellable`、`IndustryOrderServiceImpl`、渠道接单 | 低。会让存量的虚拟商品卖不出去，上线前先查有没有在架的 | 回退代码 |
-| **2** 只登记，不改行为 | `OrderLineDelivery`、`DeliveryUnitState`、迁移、`line_no` 补写；柜台单全部登记，线上只登记不含实物的单 | 新包 `core/trade/delivery/`；`#settle`、`#markPaidSource`、渠道接单各加一次调用 | 中。付清事务里多几次写入，写失败会让付清失败。先核现场有没有这张表 | 回退代码。多出的单元没人读 |
+| **1** 拦住卖了交不出的（已实现，2026-12-23，提交 `d5f59e7c0a`） | `SellableKinds`；字面量改常量；渠道只收实物（本来就是，改为查同一张表） | `spi/product/GoodsTypes`、`OrderServiceImpl#split`、`StoreOrderServiceImpl#plan` 与 `#requireOfflineSellable`、`IndustryOrderServiceImpl`、`IndustryChannelOrderServiceImpl` | 低。会让存量的虚拟商品卖不出去，上线前先跑 §2.5 的三条只读语句 | 回退代码 |
+| **2** 只登记，不改行为（已实现，2026-12-23，提交 `79445754b0`） | `OrderLineDelivery`、`DeliveryUnitState`、迁移、`line_no` 补写；柜台单全部登记，线上只登记不含实物的单 | 新包 `core/trade/delivery/`；`#settle`、`#markPaidSource`、渠道接单各加一次调用 | 中。付清事务里多几次写入，写失败会让付清失败。**上线前先跑下面的只读语句**，缺表或缺列就不能发 | 回退代码。多出的单元没人读 |
 | **3** 柜台卖服务出凭据 | 出码；付清到待履约，开始才到履约中；三个新进度；按份核销；小票印码 | `OrderMachine`、`StoreOrderProjectionSql`、`VerifyCodes`、`#settle`、`FulfillmentQueryPortImpl`、`PickupServiceImpl`、`SubOrderCompletion`、小票字段 | 高。订单状态的含义变了，见 §6 | 关配置开关：新单恢复付清即完成，已出的码仍能核销。**开过以后不能回退到步骤 3 之前的版本**，否则已出的码核不掉 |
 | **4** 只有卡的单付清即完成 | 状态机 `PAY_CONFIRMED` 加去向 `COMPLETED`；`#markPaidSource` 按「整单都是卡」判；列单号的读方法 | `OrderMachine`、`#markPaidSource`、`TimesCardOrderPort` 的实现 | 中。线上单第一次出现付清即完成，要核结算起算、自动确认收货、完成后能不能申请售后 | 回退代码。已完成的单不用动 |
 | **5** 退款收回服务 | `requireRefundable` 收口；退款成功后 `sync` | `StoreOrderRefundServiceImpl`、`#applyRefund`、`#refundCash`、`AfterSaleServiceImpl` | 中 | 与步骤 3 一起用同一个开关 |
-| **6** 行业认领端口 | `SoldServicePort` 及实现 | `spi/trade/`、`core/trade/delivery/` | 低。没人调就不起作用 | 回退代码 |
-| **7** 查看 | 订单详情带服务的交付进度 | 订单详情 | 低 | 回退代码 |
+| **6** 行业认领端口（已实现，2026-12-23，提交 `479e2259e1`） | `SoldServicePort` 及实现；只改单元，不改订单 | `spi/trade/SoldServicePort`、`core/trade/port/SoldServicePortImpl`、`OrderLineDelivery#services`、迁移 V17 | 低。没人调就不起作用。V17 要求 `ord_fulfillment_unit` 表已在，与步骤 2 上线前的核对是同一件 | 回退代码，索引留着无害 |
+| **7** 查看（接口已实现，2026-12-23，提交 `9f50165499`；页面未做） | 四个订单详情带服务的交付进度，见 §5.1 | `OrderLineDelivery#progressOf`、`ServiceDeliveryVO`、四个详情的组装处 | 低。只加字段，每次看详情多一到两次按索引的查询。读 `ord_fulfillment_unit`，与步骤 2 上线前的核对是同一件 | 回退代码 |
 | **8** 线上服务单与混合单 | 线上服务单付清也先到待履约；工作台计数、备货发货按钮排除服务。混合单：实物行也建单元，送达、核销、确认收货只了结实物行，还有没交付的就不完成 | `#markPaidSource`、`MerchantOrderServiceImpl`、`TradeStatusWriter#order`（订单状态迁移的统一入口，在这一处加判断） | 高，碰到自动确认收货和结算起算 | 单独发布，单独回退 |
 | **9** 文案去掉「履约」 | §2.9 的替换表，三语一起改 | 运营端词条与菜单、两处操作记录 | 低。只改字 | 回退代码 |
+
+**步骤 2 上线前的核对**（只读，在门店交易库上跑）。两个数都要是 1，否则付清会全部失败：
+
+```sql
+SELECT (SELECT COUNT(*) FROM information_schema.tables
+         WHERE table_schema = DATABASE() AND table_name = 'ord_fulfillment_unit') AS unit_table,
+       (SELECT COUNT(*) FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'ord_item' AND column_name = 'line_no') AS line_no_column;
+```
+
+**步骤 2 与步骤 3 之间的单**：柜台卖出的服务照旧付清即完成，但留下了 `PENDING` 的单元，也没有核销码。步骤 3 要定这批单怎么办（补码，或按已完成把单元收掉）；在那之前，§9 的对账「有未了结单元的订单不应是已完成」会报出它们。退款也要到步骤 5 才调 `sync`，这期间退掉的服务，单元还是 `PENDING`。
 
 **先后与并行**
 
@@ -509,23 +596,50 @@ void release(String entityNo, String sourceNo);
 - 步骤 2 合入后，3、6 可以并行：分别改柜台与核销、新端口。
 - **3 和 5 要一起开**。只开 3，用过的服务还能全额退。可以分别合入，开关等 5 合入后再开。
 - 步骤 4 等次卡分支合入 v2 后做。营销的 M2 等步骤 4 的读方法，M3、M4 随时可做。
-- 7 在 3 之后。8 最后做，Pocket 要先发能认新进度的版本，再打开 8，否则旧版会把服务单显示成「準備中」、给出货按钮。
+- 7 的接口不依赖 3，已先做；页面显示「待使用／服务中」和核销码随 3。8 最后做，Pocket 要先发能认新进度的版本，再打开 8，否则旧版会把服务单显示成「準備中」、给出货按钮。
 - 步骤 9 里的运营端筛选、「交付方式」、菜单和操作记录现在就能改；徽标等步骤 3 给出新进度。**前半部分 2026-12-23 已改。**
-- 收款第 1 到 3 步的会话（`retail-c5-pay-steps`）也在改 `StoreOrderSettlementServiceImpl`，步骤 2 等它合入再动。
+- 收款第 1 到 3 步的会话（`retail-c5-pay-steps`）也在改 `StoreOrderSettlementServiceImpl`，已合入，步骤 2 就是在它之后做的。
 
 ### 5.3 约束测试
 
 | 测试 | 守什么 |
 |---|---|
-| 单元表只有一个写入方 | 扫源码，只有 `OrderLineDelivery` 能写 `ord_fulfillment_unit`。`OrderPlacementPortImpl`、`PaymentPortImpl` 现在也写，先列为已知例外。参照 `StoreOrderWriteGateTest` |
-| 四条路径都登记 | 把订单推到已付清或接单的每个类，都要调用 `OrderLineDelivery#sync` |
-| 零售不管卡发没发 | `core/trade/delivery/` 不引用营销的发放、实例 |
-| 每种商品种类都有去处 | `GoodsKinds` 的每个取值，在 `SellableKinds` 里都有一行。新增种类而没登记就红 |
+| 单元表的写入方有名单（已写，`OrderDeliveryGateTest`） | 扫源码，只有 `OrderLineDelivery`（登记、作废）和 `SoldServicePortImpl`（行业认领、开始、完成、放回）能写 `ord_fulfillment_unit`。步骤 3 的核销要写单元时，加进名单。`OrderPlacementPortImpl`、`PaymentPortImpl` 现在也写，先列为已知例外。参照 `StoreOrderWriteGateTest` |
+| 每条路径都登记（已写，同上） | 把订单推到已付清或接单的每个类，都要调用 `OrderLineDelivery#sync`。已知例外：行业到店服务单（`IndustryOrderServiceImpl`，行业库记交付）、主干挂接（`PaymentPortImpl`，建单时就建了单元） |
+| 零售不管卡发没发（已写，同上） | `core/trade/delivery/` 不引用营销的发放、实例 |
+| 每种商品种类都有去处（已写，`SellableKindsTest`） | `GoodsTypes` 的每个取值，在 `SellableKinds` 里都有一行。新增种类而没登记就红 |
 | 页面不出现「履约」 | 扫三端订单相关词条，出现「履约」「履約」「fulfilment」就红 |
 | 每个进度都有文案 | `progress` 的每个取值，三语都有词条 |
-| 种类不写字面量 | 交易包里不出现 `"CARD"`、`"SERVICE"`、`"VIRTUAL"`、`"NORMAL"`、`"FRESH"` 作商品种类用 |
-| 零售代码不写业态 | `core/trade/delivery/` 里不出现 `FOOD`、`BEAUTY` |
-| 只卖实物的柜台单不变 | 状态、完成时间、三条事件、库存确认次数与改动前逐项相同 |
+| 种类不写字面量（已写，`OrderDeliveryGateTest`） | 交易包里不出现 `"CARD"`、`"SERVICE"`、`"VIRTUAL"`、`"NORMAL"`、`"FRESH"` 作商品种类用 |
+| 零售代码不写业态（已写，同上） | `core/trade/delivery/` 里不出现 `FOOD`、`BEAUTY` |
+| 只卖实物的柜台单不变（已写，`StoreOrderMysqlTest`） | 状态、完成时间、三条事件、库存确认次数与改动前逐项相同 |
+
+### 5.4 步骤 3、5、8 开工前要知道的
+
+步骤 6、7 做的时候核到的，都还没有处理。
+
+**步骤 3（柜台卖服务出凭据）**
+
+- 核销台要先看单元：行业认领了的（`DOING`）不能核，提示已在服务中。这一条要先于任何行业接入。
+- 核销要写单元。写单元的类加进 `OrderDeliveryGateTest` 的名单。
+- `SoldServicePortImpl` 的 `start`、`complete`、`release` 现在只条件更新单元，不锁订单行。要在这里推订单状态时，先锁门店订单行（和 `claim` 同一把锁），再改单元、改订单，否则最后两份同时做完时，两边都以为还剩一份。
+- 步骤 2 和 3 之间卖出的柜台服务单，订单已是 `COMPLETED`，单元还是 `PENDING`，没有码。它们现在**可以被行业认领**。补码还是收掉，要在这一步定；定成收掉的话，认领也要跟着拒绝。
+- `OrderLineDelivery#services` 里「线上单已完成就算做完」这条折算不能删：步骤 3 之前整单核销的单，单元永远停在 `PENDING`。新的核销逐份写单元以后，两种单并存。
+- 柜台单详情的 `verifyCode` 在这一步加，要加的地方就是 §5.1 的四个详情。
+- `progress` 的列注释另起迁移。
+
+**步骤 5（退款收回服务）**
+
+- 退款成功后还没有任何地方调 `sync`，所以单元没有真的作废，只是读的时候折算成 `VOIDED`。接上 `sync` 以后，作废的正好是折算出来的那几份：两边用同一个 `surplus` 规则，改规则只改那一处。
+- `sync` 只作废 `PENDING` 的。`DOING`、`DONE` 的份数收不回来，所以按件退之前必须先拒绝（`SERVICE_ALREADY_USED`）。
+- 柜台退款正在处理、还没成功的份数，认领时没有减。线上售后有 `open_after_sale_no` 挡着，柜台没有对应的标记。
+- `AfterSaleServiceImpl` 有不止一条退款成功的路径，要列全再接。同一拨有会话在改这个类，先看它合入后的样子。
+
+**步骤 8（线上服务单与混合单）**
+
+- 含实物的线上单现在**整单不登记**，里面的服务在详情里是空数组，行业也认领不到。开始登记以后，存量的混合单仍然是空的，要不要补登记得在这一步定。
+- 开始给实物行建单元以后，`services` 不受影响，它只看服务行；`SoldServicePortImpl#list` 按「有没做完的单元」找订单，会翻到只剩实物没交付的单。这些单不会返回给行业，但占掉一页的名额，一页可能是空的。要在那条查询里排除实物。
+- 确认送达、确认收货只能了结实物行。上门预约的服务例外，它的送达就是交付（§6 第 4 条）。
 
 ## §6 风险
 
@@ -559,38 +673,38 @@ void release(String entityNo, String sourceNo);
 
 **不依赖别的会话、现在就能做的**
 
-- 步骤 1 里的字面量改常量，加「每种种类都有去处」的约束测试；
-- 步骤 2 全部：只登记，对外没有变化（要等收款会话合入）；
 - `VerifyCodes` 搬成独立组件；
-- 步骤 6 行业认领端口：归属已定，等步骤 2 合入就能做；
+- 步骤 6 行业认领端口：已做；
+- 步骤 7 的接口：已做；页面显示现在就能接；
 - 步骤 9 里不依赖新进度的文案：已做。
 
 ## §8 对端影响
 
 | 端 | 要改什么 | 什么时候 |
 |---|---|---|
-| **Pocket** 收银与订单 | ① 核销页先查再核，能选份数，文案从「取货」扩到「服务」；② 柜台单详情显示核销码和「待使用／服务中／部分已用」，柜台单现在不管什么状态都只显示「已付款」（`RemoteOrders.kt:714`）；③ 小票印码；④ 卖卡时没选会员，提示先选；⑤ 退款页按「还能退几份」限制 | ①②③⑤ 随步骤 3、5；④ 随次卡。旧版不改也能核销，一次全核 |
+| **Pocket** 收银与订单 | ① 核销页先查再核，能选份数，文案从「取货」扩到「服务」；② 柜台单详情显示核销码和「待使用／服务中／部分已用」，柜台单现在不管什么状态都只显示「已付款」（`RemoteOrders.kt:714`），每行服务做了几份接口已经给了（`deliveries`，步骤 7），可以先显示；③ 小票印码；④ 卖卡时没选会员，提示先选；⑤ 退款页按「还能退几份」限制 | ①②③⑤ 随步骤 3、5；④ 随次卡。旧版不改也能核销，一次全核 |
 | **Pocket** 商品页 | 类目只认 `STANDARD`、`FRESH`、`SERVICE`（`RemoteGoods.kt:241`），建不了卡商品。重新打开卡类目后要加 `VOUCHER` | 随 §7 第 8 项 |
 | **H5**（`checkout-h5`） | 只有付款相关的页面。顾客扫码付完，结果页可以直接显示核销码，散客不用等小票 | 可选，步骤 3 之后 |
-| **运营端** | 状态徽标改用进度文案，去掉「履约」（§2.9）；订单详情加服务已用、剩余次数。发卡失败的查看放营销的页面，归 M3 | 随步骤 7、9、M3 |
+| **运营端** | 状态徽标改用进度文案，去掉「履约」（§2.9）；两个订单详情页用 `deliveries` 显示每行服务「共几份、已做几份」和各份的状态、工单号，空数组就不显示这一块。状态给人看的字：`PENDING` 待使用；`DOING` 没有开始时间是已安排、有开始时间是服务中；`DONE` 已完成；`VOIDED` 已作废。发卡失败的查看放营销的页面，归 M3 | 随步骤 7、9、M3 |
 
 Pocket 有三处在调 `/biz/pickup/verify`：`RemoteOnlineOrders.kt:118`、`WorkInbox.kt:252`、`RemoteGroupPickup.kt:51`。改核销页时三处一起看。
 
 ## §9 对账三 · 实现 → 需求（测试）
 
-都还没写，实现时按这张表补。
+标「已写」的已经通过，其余实现到那一步时按这张表补。
 
 | AC | 测试 |
 |---|---|
-| AC1、AC9 | 四条路径各走一次，查单元；只卖实物的柜台单前后对比 |
+| AC1、AC9 | **已写**。柜台与行业单：`StoreOrderMysqlTest`（`delivery…`、`goodsOnly…`、`failingToRegister…`、`industryAndRetired…`）；线上：`GoodsKindDeliveryFlowTest` |
 | AC2 | 柜台卖服务：会员、散客各一；小票事实里有码；店员核销后完成 |
 | AC3 | 买 3 份分 3 次核；同一个键重复提交；两台同时核最后一份 |
-| AC4 | 认领后核销被拒；放回后又能核；同一任务重复认领；完工后订单完成 |
+| AC4 | **认领一侧已写**：`SoldServicePortImplTest`（列出、按码查、重复认领、两个任务抢最后一份、开始与完成、放回、退掉或核销过的不给、行业的单看不见、订单不变）。随步骤 3 补：认领后核销被拒，放回后又能核，完工后订单完成 |
 | AC5 | 线上只有卡的单付清即完成、没有核销码；卡和实物混合的单按实物走；营销处理失败时订单状态不变。发卡、补发的测试归营销 |
-| AC6 | 虚拟商品线上、柜台、离线、渠道都拒绝 |
+| AC6 | **已写**。整张表：`SellableKindsTest`；线上预览与下单：`GoodsKindDeliveryFlowTest`；柜台、行业门店单、离线：`StoreOrderServiceImplIndustryCallerTest`；渠道：`IndustryChannelGoodsKindTest`；行业到店服务单：`IndustryOrderServiceTest` |
 | AC7 | 退没核销的、退已核销的、按金额退、整单退；退掉剩余后订单完成 |
-| AC8 | 重复付清、先退后付，单元数量都对。事件丢失后的补发测试归营销 M2 |
+| AC8 | **已写**：重复付清、先退后付、退了又补，单元数量都对（`StoreOrderMysqlTest#deliveryFollowsWhatTheOrderSaysNow`）。事件丢失后的补发测试归营销 M2 |
 | AC10 | §5.3 的约束测试 |
+| 步骤 7（查看） | **已写**。折算与形状、没登记的给空数组：`ServiceProgressTest`；四个详情都带出来、列表不带：`OrderDetailProgressTest` |
 | AC11 | 付清是待履约；认领一份、核销一部分后是履约中；撤单后退回待履约；做过一份再撤单不退回；三语词条齐全、没有「履约」；老服务单显示待使用 |
 
 跨库对账（上线后每天看，只报不改）：
@@ -603,7 +717,6 @@ Pocket 有三处在调 `/biz/pickup/verify`：`RemoteOnlineOrders.kt:118`、`Wor
 
 - 现场数据库：有没有 `ord_fulfillment_unit`，类目现在开没开，有没有在架的卡或虚拟商品，有没有收了钱没交付的老单。都要连库查，这次没有连。
 - 次卡分支只读了代码；它自己的清单写着正在对照原有功能，合入前可能还会变。
-- 渠道接单前有没有预检、能不能在那里拒绝服务和卡。
 - 繁体、英文文案没有请人审过；Pocket 有没有英文界面没查。
 - 上门预约的服务由谁点完成，除了商家点送达还有没有别的路。
 - 美业完工后怎么调零售履约，只看了节点清单，没有逐行读。

@@ -6,6 +6,7 @@ import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
 import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
 import ai.neargo.job.api.JobDeclaration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
@@ -15,13 +16,20 @@ import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
 import ai.neargo.shop.beauty.port.BeautyPricingSourceFactsPort;
+import ai.neargo.shop.beauty.service.DayOverviewService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
+import ai.neargo.shop.beauty.service.ServiceHistoryService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.BeautyNoticeScan;
+import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.OverrunReader;
+import ai.neargo.shop.beauty.service.impl.DayOverviewServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleBoardServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleExceptionServiceImpl;
+import ai.neargo.shop.beauty.service.impl.ServiceAftersaleServiceImpl;
+import ai.neargo.shop.beauty.service.impl.ServiceHistoryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.PricedCheckout;
@@ -33,8 +41,11 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderBillServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
+import ai.neargo.shop.spi.product.StoreGoodsQuotePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.media.MediaStore;
+import ai.neargo.shop.spi.approval.LightApprovalPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
@@ -56,7 +67,8 @@ import java.time.Clock;
 
 /** 美业的结账、开工与账单：交易只走零售门店订单（TDD-美业结账改走零售门店订单）。 */
 @Configuration(proxyBeanMethods = false)
-@org.springframework.context.annotation.Import(BeautyServiceDefinitionsConfiguration.class)
+@org.springframework.context.annotation.Import({BeautyServiceDefinitionsConfiguration.class,
+        BeautyNoticeJobConfiguration.class})
 @ConditionalOnBeautyEnabled
 public class BeautySourceConfiguration {
     @Bean
@@ -86,11 +98,12 @@ public class BeautySourceConfiguration {
             StoreSaleCheckout checkout,
             BookingMappers.ResourceMapper resources,
             ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel, OverrunReader overruns,
+            BeautyNotices notices,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
                 tasks, steps, participations, query, admission, checkout,
                 new ai.neargo.shop.beauty.service.impl.TaskReassignment(db, access, orders, tasks, resources, personnel,
-                        clock), overruns, clock);
+                        clock), overruns, notices, personnel, clock);
     }
 
     /** 房间、每周班表、技师技能的维护（TDD-美业加项撤单与排班维护）。 */
@@ -114,10 +127,29 @@ public class BeautySourceConfiguration {
     /** 全店排程（TDD-美业全店排程与超时）。 */
     @Bean
     ScheduleBoardService scheduleBoardService(AppointmentPersistence db, AppointmentAccess access,
+            ServiceExecutionAccess execution,
             BookingMappers.ResourceMapper resources, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.UnitMapper units, BookingMappers.SegmentMapper segments, StorePrices prices,
             @Qualifier("beautyReceptionClock") Clock clock) {
-        return new ScheduleBoardServiceImpl(db, access, resources, rules, units, segments, prices, clock);
+        return new ScheduleBoardServiceImpl(db, access, execution, resources, rules, units, segments, prices, clock);
+    }
+
+    /** 当日概览（TDD-美业当日概览与服务历史）。 */
+    @Bean
+    DayOverviewService dayOverviewService(AppointmentPersistence db, AppointmentAccess access, StorePrices prices,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new DayOverviewServiceImpl(db, access, prices, clock);
+    }
+
+    /** 会员与顾客本人的服务历史（TDD-美业当日概览与服务历史）。 */
+    @Bean
+    ServiceHistoryService serviceHistoryService(AppointmentPersistence db, AppointmentAccess access,
+            ReceptionIdentity identities, ObjectProvider<GuestRegistrationPort> guests,
+            BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.ServiceParticipationMapper participations,
+            BeautyMappers.ServiceSubmissionMapper submissions, StoreSaleCheckout checkout) {
+        return new ServiceHistoryServiceImpl(db, access, identities, guests, orders, tasks, participations,
+                submissions, checkout);
     }
 
     /** 请假、停约与受影响的预约（TDD-美业请假与停用技师）。 */
@@ -126,9 +158,9 @@ public class BeautySourceConfiguration {
             StoreResourceService schedules, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units,
             OverrunReader overruns, ObjectProvider<StaffEmploymentFactsPort> platform,
-            StorePrices prices, @Qualifier("beautyReceptionClock") Clock clock) {
+            StorePrices prices, BeautyNotices notices, @Qualifier("beautyReceptionClock") Clock clock) {
         return new ScheduleExceptionServiceImpl(db, access, schedules, rules, resources, units, overruns,
-                new RsvPlatformJoin(platform::getObject), prices, clock);
+                new RsvPlatformJoin(platform::getObject), prices, notices, clock);
     }
 
     /** 到店后加项、撤单撤项（TDD-美业加项撤单与排班维护）。 */
@@ -144,9 +176,11 @@ public class BeautySourceConfiguration {
             BeautyMappers.TradeBindingMapper bindings,
             StoreSaleCheckout checkout,
             ai.neargo.shop.beauty.service.impl.WorkOrderQuery query,
+            StorePrices prices,
+            BeautyNotices notices,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.WorkOrderItemServiceImpl(db, access, matching, coordinator,
-                preparation, orders, tasks, bindings, checkout, query, clock);
+                preparation, orders, tasks, bindings, checkout, query, prices, notices, clock);
     }
 
     /** 任务当前绑定的零售门店订单送审：开工闸门按它们付清没有放行（TDD-美业结账改走零售门店订单 规则 5）。 */
@@ -181,9 +215,10 @@ public class BeautySourceConfiguration {
     @Bean
     StorePrices storePrices(
             ObjectProvider<ServiceProductFactsPort> products,
+            ObjectProvider<StoreGoodsQuotePort> goods,
             ObjectProvider<MerchantQueryPort> merchants,
             ObjectProvider<MarketPort> markets) {
-        return new StorePrices(products, merchants, markets);
+        return new StorePrices(products, goods, merchants, markets);
     }
 
     /** 启用了定价配置的门店：试算、按试算建单、记履约（TDD-美业接零售试算与记履约）。 */
@@ -234,15 +269,17 @@ public class BeautySourceConfiguration {
     /** 零售门店订单已付、取消、退款 → 送审行与任务（S4）；提交后通知型，恢复任务兜底。 */
     @Bean
     @ConditionalOnMissingBean(BeautyStoreOrderEventConsumer.class)
-    BeautyStoreOrderEventConsumer beautyStoreOrderEventConsumer(StoreSaleCheckout storeSaleCheckout, ObjectMapper json) {
-        return new BeautyStoreOrderEventConsumer(storeSaleCheckout, json);
+    BeautyStoreOrderEventConsumer beautyStoreOrderEventConsumer(StoreSaleCheckout storeSaleCheckout,
+            BeautyNotices notices, ObjectMapper json) {
+        return new BeautyStoreOrderEventConsumer(storeSaleCheckout, notices, json);
     }
 
     @Bean(name = "beautyStoreSaleRecoveryJob")
     @Profile("api")
     @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
-    BeautyStoreSaleRecoveryJob beautyStoreSaleRecoveryJob(StoreSaleCheckout storeSaleCheckout) {
-        return new BeautyStoreSaleRecoveryJob(storeSaleCheckout);
+    BeautyStoreSaleRecoveryJob beautyStoreSaleRecoveryJob(StoreSaleCheckout storeSaleCheckout,
+            ServiceAftersaleServiceImpl serviceAftersaleServiceImpl) {
+        return new BeautyStoreSaleRecoveryJob(storeSaleCheckout, serviceAftersaleServiceImpl);
     }
 
     @Bean(name = "beautyStoreSaleRecoveryDeclaration")
@@ -250,8 +287,15 @@ public class BeautySourceConfiguration {
     @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
     JobDeclaration beautyStoreSaleRecoveryDeclaration() {
         return new JobDeclaration("beauty-store-sale-recovery", "美业门店订单送审恢复",
-                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新、补记没记完的履约、补上漏掉的退款并收尾", "beauty-core",
+                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新、补记没记完的履约、补上漏掉的退款并收尾、查售后退款的结果", "beauty-core",
                 "*/30 * * * * *", true, 120, 120, true, false);
+    }
+
+    @Bean
+    BeautyNoticeScan beautyNoticeScan(AppointmentPersistence db, BookingMappers.SegmentMapper segments,
+            OverrunReader overruns, TradeExceptionServiceImpl exceptions, BeautyNotices notices,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new BeautyNoticeScan(db, segments, overruns, exceptions, notices, clock);
     }
 
     @Bean
@@ -277,6 +321,26 @@ public class BeautySourceConfiguration {
                 clock,
                 storeSaleCheckout,
                 pricedCheckout);
+    }
+
+    /** 做过的服务项目退款或补做（TDD-美业售后与按量退）。轻量审批、素材存储只有嵌入部署有。 */
+    @Bean
+    ServiceAftersaleServiceImpl serviceAftersaleServiceImpl(
+            AppointmentPersistence db,
+            AppointmentAccess access,
+            ServiceExecutionAccess execution,
+            BeautyMappers.WorkOrderMapper orders,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.TradeBindingMapper bindings,
+            BeautyMappers.ServiceSubmissionMapper submissions,
+            BeautyMappers.ServiceAftersaleMapper aftersales,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            ObjectProvider<IndustryOrderRefundPort> refunds,
+            ObjectProvider<LightApprovalPort> approvals,
+            ObjectProvider<MediaStore> media,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new ServiceAftersaleServiceImpl(db, access, execution, orders, tasks, bindings, submissions, aftersales,
+                storeOrders, refunds, approvals, media, clock);
     }
 
     /** 收退款异常待办（TDD-美业收退款异常待办）。 */

@@ -13,6 +13,7 @@ const zh = {
   cancelImpactRetry: "重新检查",
   cancelImpactForbidden: "当前账号没有整笔付款的完整取消权限。",
   cancelImpactState: "这笔付款已不能取消，请刷新订单并按当前状态处理。",
+  cancelImpactCollecting: "门店正在为这张订单收款，或已经收到了款，现在不能取消。请等收款出结果后重新检查；已收的款先由门店处理。",
 
   exceptionReadOnlyWhat: "异常单队列",
   proxyReadOnlyWhat: "代客下单与取消",
@@ -228,6 +229,7 @@ const en: typeof zh = {
   cancelImpactRetry: "Check again",
   cancelImpactForbidden: "This account cannot cancel the whole payment.",
   cancelImpactState: "This payment can no longer be cancelled. Refresh the order to see its current status.",
+  cancelImpactCollecting: "The store is collecting payment for this order or has already received money, so it can't be cancelled now. Wait for the payment result and check again; money already received must be handled by the store first.",
 
   exceptionReadOnlyWhat: "the exception queue",
   proxyReadOnlyWhat: "proxy ordering and cancellation",

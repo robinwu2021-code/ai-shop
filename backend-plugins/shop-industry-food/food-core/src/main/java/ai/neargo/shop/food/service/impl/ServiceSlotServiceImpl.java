@@ -32,11 +32,12 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 时段与容量在业务域（行业库，ADR-068 修订二），订单、购物车、到店单在订单域。容量按「预占—确认」处理：
+ * 时段与容量在行业库，容量按「预占—确认」处理。调用方本来就在行业事务里（批次、购物车）时并进去，一起成败；
+ * 在别的库的事务里时：
  *
  * <ul>
- *   <li>预占、改数量：先在行业库提交；调用方的订单事务随后回滚时撤回（{@link IndustryFollowUp#compensateOnRollback}）。
- *   <li>确认（接单消耗、绑批次）与释放：订单事务里只做校验读取，写入在订单提交后执行，按目标状态可重复。
+ *   <li>预占、改数量：先在行业库提交；调用方随后回滚时撤回（{@link IndustryFollowUp#compensateOnRollback}）。
+ *   <li>确认（接单消耗、绑批次）与释放：调用方事务里只做校验读取，写入在它提交后执行，按目标状态可重复。
  *   <li>不用永久命令回执：预占按来源号、确认与释放按目标状态、建时段按请求键派生的时段号查回首次结果。
  * </ul>
  */
@@ -46,6 +47,7 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
     private final FoodIndustryOperationsMapper industry;
     private final RequestIdempotencyPort idem;
     private final TransactionTemplate industryTx;
+    private final IndustryFollowUp followUp;
     private final Clock clock;
     private final ObjectMapper json;
 
@@ -59,6 +61,7 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         this.mapper = mapper;
         this.industry = industry;
         this.industryTx = new TransactionTemplate(industryManager);
+        this.followUp = new IndustryFollowUp(industryManager);
         this.idem = idem;
         this.clock = clock;
         this.json = json;
@@ -80,7 +83,7 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
             conflict();
         resize(e, store, actor, source, row.text("slot_no"), delta, quantity, row.number("version"));
         // 订单事务回滚：把数量改回原值（按当前版本，可重复；已不是预占的不动）。
-        IndustryFollowUp.compensateOnRollback(
+        followUp.compensateOnRollback(
                 () -> {
                     var current = industry.capacityBySource(e, store, source);
                     if (current.size() == 1
@@ -162,11 +165,11 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
                 || !"ACCEPTED".equals(original.text("status"))
                 || "RELEASED".equals(row.text("status"))
                 || row.text("batch_no") != null && !batch.equals(row.text("batch_no"))) conflict();
-        // 接单在订单域先提交；随后在业务域确认消耗、绑批次、建定时出品单（都按目标状态或批次号可重复）。
+        // 在行业库确认消耗、绑批次、建定时出品单（都按目标状态或批次号可重复）。
         String claimNo = row.text("claim_no");
         LocalDateTime dispatchAt =
                 local(slot(e, store, row.text("slot_no"), false).instant("dispatch_at"));
-        IndustryFollowUp.afterTradeCommit(() -> consumeAndBind(e, store, actor, claimNo, cart, batch, dispatchAt));
+        followUp.afterCallerCommit(() -> consumeAndBind(e, store, actor, claimNo, cart, batch, dispatchAt));
     }
 
     /**
@@ -210,10 +213,10 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         // Capacity already dispatched remains consumed; cancellation cannot undo the production
         // window.
         if (!clock.instant().isBefore(serviceSlot.instant("dispatch_at"))) return;
-        // 取消在订单域先提交；随后在业务域释放已消耗的容量（已释放的不再释放）。
+        // 在行业库释放已消耗的容量（已释放的不再释放）。
         String claimNo = row.text("claim_no"), slotNo = row.text("slot_no");
         BigDecimal qty = row.decimal("quantity");
-        IndustryFollowUp.afterTradeCommit(
+        followUp.afterCallerCommit(
                 () -> industryTx.executeWithoutResult(
                         status -> {
                             var current = one(industry.serviceSlotSelectCapacityClaim3(e, store, claimNo));
@@ -298,7 +301,7 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         if (req == null) bad();
         valid(req.slotNo(), req.sourceNo());
         quantity(req.quantity());
-        // 预占先在业务域提交（来源号是业务键，重放按来源查回）；调用方的订单事务回滚时撤回本次预占。
+        // 来源号是业务键，重放按来源查回；调用方在别的库且回滚时，撤回本次预占。
         var created = new java.util.concurrent.atomic.AtomicBoolean();
         ClaimVO result = industryTx.execute(
                 status -> {
@@ -326,7 +329,7 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
                     return claim(one(industry.serviceSlotSelectCapacityClaim2(e, no)));
                 });
         if (created.get())
-            IndustryFollowUp.compensateOnRollback(
+            followUp.compensateOnRollback(
                     () -> {
                         var current = industry.serviceSlotSelectCapacityClaim3(e, s, result.claimNo());
                         if (!current.isEmpty() && "RESERVED".equals(current.getFirst().text("status")))
@@ -340,13 +343,13 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
             String e, String s, String a, String no, long expected, String action, String key) {
         valid(e, s, a, no, key);
         if (!Set.of("CONSUME", "RELEASE").contains(action)) bad();
-        if (!IndustryFollowUp.inTradeTransaction()) return transitionNow(e, s, a, no, expected, action);
-        // 在订单事务里：现在只校验，写入等订单提交后执行（按目标状态可重复），返回将达到的结果。
+        if (!followUp.inForeignTransaction()) return transitionNow(e, s, a, no, expected, action);
+        // 在别的库的事务里：现在只校验，写入等它提交后执行（按目标状态可重复），返回将达到的结果。
         var row = one(industry.serviceSlotSelectCapacityClaim3(e, s, no));
         String target = "CONSUME".equals(action) ? "CONSUMED" : "RELEASED";
         if (target.equals(row.text("status"))) return claim(row);
         if (number(row, "version") != expected || !"RESERVED".equals(row.text("status"))) conflict();
-        IndustryFollowUp.afterTradeCommit(() -> transitionNow(e, s, a, no, expected, action));
+        followUp.afterCallerCommit(() -> transitionNow(e, s, a, no, expected, action));
         return new ClaimVO(
                 no,
                 (String) row.text("slot_no"),

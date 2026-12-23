@@ -41,8 +41,8 @@ public class BizBusinessTraceController {
         this.directories = directories;
     }
 
-    /** 业务追溯：{@code GET /trace?businessNo=}。 */
-    @GetMapping("/trace")
+    /** 业务追溯：{@code GET /trace/get?businessNo=}。 */
+    @GetMapping("/trace/get")
     public BusinessTraceVO getTrace(
             @RequestParam @NotBlank @Size(max = 32) String businessNo,
             @RequestHeader(value = STORE, required = false) String requestedStore) {

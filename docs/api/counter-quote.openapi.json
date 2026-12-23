@@ -3,7 +3,7 @@
   "info": {
     "title": "零售柜台服务端算价",
     "version": "1.0.0",
-    "description": "真源：docs/technical/TDD-零售柜台服务端算价.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。"
+    "description": "真源：docs/technical/TDD-零售柜台服务端算价.md；挂单认领后试算见 docs/technical/TDD-挂单认领按报价建单.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。"
   },
   "paths": {
     "/biz/store-order/quote/create": {
@@ -89,7 +89,8 @@
                       ]
                     },
                     "maxItems": 200,
-                    "minItems": 1
+                    "minItems": 1,
+                    "description": "与 hold 二选一"
                   },
                   "member": {
                     "type": "object",
@@ -158,12 +159,43 @@
                     "required": [
                       "kind"
                     ]
+                  },
+                  "hold": {
+                    "type": "object",
+                    "description": "认领到的挂单，与 lines 二选一",
+                    "properties": {
+                      "holdNo": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "token": {
+                        "type": "string",
+                        "minLength": 16,
+                        "maxLength": 100,
+                        "description": "POST /biz/register/hold-claims 时用的令牌"
+                      }
+                    },
+                    "required": [
+                      "holdNo",
+                      "token"
+                    ]
                   }
                 },
                 "required": [
                   "clientOrderNo",
-                  "currency",
-                  "lines"
+                  "currency"
+                ],
+                "oneOf": [
+                  {
+                    "required": [
+                      "lines"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "hold"
+                    ]
+                  }
                 ]
               }
             }
@@ -171,9 +203,10 @@
         },
         "responses": {
           "200": {
-            "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo}"
+            "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo,holdNo}；来自挂单时 lines[].heldUnitPriceMinor 是挂单时的单价"
           }
-        }
+        },
+        "description": "行从哪来二选一：lines（端上送），或 hold（认领到的挂单，行由服务端取，按门店现价算）。认领对不上回 10409，用同一个 token 重新认领后再试。"
       }
     },
     "/biz/store-order/quote/get": {
@@ -204,7 +237,7 @@
         ],
         "responses": {
           "200": {
-            "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo}"
+            "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo,holdNo}；来自挂单时 lines[].heldUnitPriceMinor 是挂单时的单价"
           }
         }
       }
@@ -318,9 +351,10 @@
         },
         "responses": {
           "200": {
-            "description": "StoreSaleView{storeOrderNo,clientOrderNo,status,currency,totalMinor,paidMinor,refundedMinor,invoiceTiming,lines[],invoiceReadiness,refunds[],orderKind,remark}"
+            "description": "StoreSaleView{storeOrderNo,clientOrderNo,status,currency,totalMinor,paidMinor,refundedMinor,invoiceTiming,lines[],invoiceReadiness,refunds[],orderKind,remark,deliveries[]}"
           }
-        }
+        },
+        "description": "来自挂单的报价：同一事务把挂单标成已建单，一张挂单只成一张单；认领已失效回 10409，不收 replacesStoreOrderNo。"
       }
     }
   }

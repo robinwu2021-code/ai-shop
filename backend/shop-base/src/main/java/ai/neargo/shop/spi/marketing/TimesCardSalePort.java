@@ -1,5 +1,6 @@
 package ai.neargo.shop.spi.marketing;
 
+import ai.neargo.shop.spi.product.GoodsTypes;
 import java.util.Collection;
 import java.util.Map;
 
@@ -7,7 +8,7 @@ import java.util.Map;
 public interface TimesCardSalePort {
 
     /** 次卡当商品卖时的商品类型 */
-    String GOODS_TYPE = "CARD";
+    String GOODS_TYPE = GoodsTypes.CARD;
 
     /**
      * 停售或已结束的次卡、没有买家的单都拒绝。没绑次卡定义的规格放行，只卖货不发卡。

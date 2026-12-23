@@ -71,7 +71,7 @@ JAR smoke明确关闭美业、清空数据源 URL并监听本机随机端口，�
 
 ## 首个业务切片与三行业共用边界
 
-`POST /biz/x/beauty/store-policies/versions`（BAPI-002）按既有 Controller/Service 方法设计实现；
+`POST /biz/x/beauty/store-policy/publish`（BAPI-002）按既有 Controller/Service 方法设计实现；
 新增可选原始 `X-Store-No` 参数用于拒绝过滤器默认店回落掩盖的非法请求，Service 参数保持原设计。
 登录员工、主体和当前门店来自可信上下文，权限沿用 `biz:store`，不接受请求体伪造 actor。
 请求包含 `expectedRevision`、`validFrom` 和 typed `policy`；P1 仅允许 `PREPAID_SINGLE`。
@@ -84,8 +84,8 @@ JAR smoke明确关闭美业、清空数据源 URL并监听本机随机端口，�
 收尾已追平餐饮最新已提交 c634de551（本分支74fdaf218），包括实际政策读取入口。
 元数据前置检查复用事务连接，单连接池也能发布；不执行公共表 DDL。
 
-本批新增 `GET /biz/x/beauty/store-policies`、`GET /biz/x/beauty/service-definitions`、
-`POST /biz/x/beauty/service-definitions/versions`。两种 Service 同时提供 embedded 与 standalone 实现。
+本批新增 `GET /biz/x/beauty/store-policy`、`GET /biz/x/beauty/service-definition/list`、
+`POST /biz/x/beauty/service-definition/publish`。两种 Service 同时提供 embedded 与 standalone 实现。
 政策按 `effective_at` 选有效版本，不把未来版本提前生效；响应分别给出根revision和有效版本revision。
 定义使用现有审计 `created_at` 作历史查询时点，沿平台JVM本地审计约定换算；部署各实例须使用同一稳定时区，
 返回publishedAt转换为UTC。定义查询page默认1、size默认20且最大100；子要求只能通过当前范围内父版本读取。
@@ -152,8 +152,8 @@ DST缺失/重复端点影响请求时拒绝，不猜测偏移；数据库规范�
 
 ## BM-01门店政策、项目定义与共用销售目录
 
-公共入口为GET `/mp/x/beauty/stores/{storeNo}`、GET `/mp/x/beauty/services/{skuNo}?storeNo=...`；
-受权商家详情为GET `/biz/x/beauty/service?skuNo=...&storeNo=...`。
+公共入口为GET `/mp/x/beauty/store/get?storeNo=...`、GET `/mp/x/beauty/service/get?skuNo=...&storeNo=...`；
+受权商家详情为GET `/biz/x/beauty/service/get?skuNo=...&storeNo=...`。
 目录维护由商品域拥有：GET `/biz/store-sales-catalog`及POST `/biz/store-sales-catalog/versions`，
 使用当前授权门店与`biz:goods`，发布要求`Idempotency-Key`和`expectedRevision`。
 新表来自平台V536；美业私有V1不变。共用目录只冻结分组/陈列/时段，不维护价格、货架、库存或人员容量。

@@ -1,6 +1,8 @@
 package ai.neargo.shop.trade.order;
 
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.spi.product.GoodsTypes;
+import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import java.util.Map;
 import java.util.Optional;
@@ -15,8 +17,11 @@ import java.util.Set;
  * @param fulfillments        允许的履约方式
  * @param pricing             行价来源
  * @param deliveredAtCheckout 付清即交付（订单直接落 {@code COMPLETED}）
+ * @param retailGoods         单里的实物是本店的零售商品，库存由核心锁、扣、还；否则整张单的库存都归行业
+ * @param prepayRefundable    先付单不论什么履约方式都能走门店统一退款；否则只有到店服务的能，其余走行业售后
  */
-public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing, boolean deliveredAtCheckout) {
+public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing, boolean deliveredAtCheckout,
+        boolean retailGoods, boolean prepayRefundable) {
 
     /** 行价来源 */
     public enum Pricing {
@@ -27,12 +32,19 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
     }
 
     private static final Map<String, StoreOrderIndustryPolicy> BY_CALLER = Map.of(
-            Caller.FOOD, new StoreOrderIndustryPolicy(Set.of(Fulfillments.DINE_IN), Pricing.INDUSTRY_QUOTE, true),
-            Caller.BEAUTY, new StoreOrderIndustryPolicy(Set.of(Fulfillments.STORE_VERIFY), Pricing.STORE_PRICE, true));
+            Caller.FOOD, new StoreOrderIndustryPolicy(Set.of(Fulfillments.DINE_IN), Pricing.INDUSTRY_QUOTE, true, false,
+                    true),
+            Caller.BEAUTY, new StoreOrderIndustryPolicy(Set.of(Fulfillments.STORE_VERIFY), Pricing.STORE_PRICE, true, true,
+                    false));
 
     /** 表里的行业，顺序固定（拼进 SQL 条件用） */
     public static java.util.List<String> callers() {
         return BY_CALLER.keySet().stream().sorted().toList();
+    }
+
+    /** 先付单一律能走门店统一退款的行业，顺序固定（拼进 SQL 条件用） */
+    public static java.util.List<String> prepayRefundableCallers() {
+        return callers().stream().filter(caller -> BY_CALLER.get(caller).prepayRefundable()).toList();
     }
 
     /** 行业的策略；零售（及表外的 caller）为空 */
@@ -40,9 +52,20 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
         return Optional.ofNullable(caller == null ? null : BY_CALLER.get(caller));
     }
 
-    /** 行业单：菜、服务的库存归行业自己的生命周期，核心建单不锁、退完不还 */
+    /** 行业单：菜、服务的库存归行业自己的生命周期；随单卖的零售商品除外，见 {@link #coreStock(String, OrdItem)} */
     public static boolean industry(String caller) {
         return of(caller).isPresent();
+    }
+
+    /** 这种来源的单里可能有核心管库存的行：零售单，或随单卖零售商品的行业单 */
+    public static boolean coreStock(String caller) {
+        return of(caller).map(StoreOrderIndustryPolicy::retailGoods).orElse(true);
+    }
+
+    /** 这一行的库存归核心：建单锁、付清扣、取消与退款归还、停售与限量拦不拦都按它。零售单是全部货号行，行业单只有实物行 */
+    public static boolean coreStock(String caller, OrdItem line) {
+        return OrdItem.LINE_SKU.equals(line.getLineKind())
+                && of(caller).map(p -> p.retailGoods() && GoodsTypes.physical(line.getCategoryType())).orElse(true);
     }
 
     /** 付清即交付：没有履约方式（零售柜台当面交货），或表里该行业该履约方式标了即交付（订单状态机 §10 第 2 条） */

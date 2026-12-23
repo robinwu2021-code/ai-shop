@@ -12,7 +12,9 @@ import ai.neargo.shop.beauty.config.BeautyWriteGuardConfiguration;
 import ai.neargo.shop.beauty.dto.PreviewAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
+import ai.neargo.shop.beauty.dto.AppointmentPreviewVO;
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
+import ai.neargo.shop.beauty.dto.AppointmentVO;
 import ai.neargo.shop.beauty.dto.MyAppointmentVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.ChangeAppointmentReq;
@@ -455,7 +457,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
         });
     }
 
-    /** 店里建的预约只说由谁做，分不出是不是顾客指定的：留空，不当成指定。 */
+    /** 店里只说由谁做：是店员的安排，留空，不当成顾客指定。 */
     @Test
     void storeBookingDoesNotClaimTheCustomerChose() {
         business().run(context -> {
@@ -468,6 +470,49 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), "STORE");
             assertThat(requestedPersonnel(root.appointmentNo())).containsOnlyNulls().hasSize(1);
         });
+    }
+
+    /** 店里标明的顾客指定写到每一项；由谁做另说，两者可以不同。店里再改约换人，指定不变。 */
+    @Test
+    void storeBookingRecordsWhomTheCustomerAskedFor() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var asked = storeBooking(service, List.of(), "P2", start, "ASKED");
+            assertThat(asked.preview().assignments().getFirst().personnelNo()).isEqualTo("P2");
+            assertThat(requestedPersonnel(asked.root().appointmentNo())).containsExactly("P2");
+            var instead = storeBooking(service, List.of(new AppointmentAssignmentReq(0, "REQ", null, "P1")), "P2",
+                    start.plusDays(1), "INSTEAD");
+            assertThat(instead.preview().assignments().getFirst().personnelNo()).isEqualTo("P1");
+            assertThat(requestedPersonnel(instead.root().appointmentNo())).containsExactly("P2");
+            assertThatThrownBy(() -> new PreviewAppointmentReq("S", null, List.of(new AppointmentItemReq("SKU", 1)),
+                    List.of(), start, null, " ")).isInstanceOf(BizException.class);
+        });
+    }
+
+    @Test
+    void storeChangeKeepsWhatTheStoreRecorded() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var root = storeBooking(service, List.of(), "P2", start, "ASKED").root();
+            var preview = service.previewAppointmentChange("E", "S", "M1", root.appointmentNo(),
+                    new PreviewAppointmentChangeReq(root.revision(), List.of(new AppointmentItemReq("SKU", 1)), start,
+                            List.of(new AppointmentAssignmentReq(0, "REQ", null, "P1"))));
+            service.changeAppointment("E", "S", "M1", root.appointmentNo(),
+                    new ChangeAppointmentReq(preview.previewNo(), root.revision(), "swap", null), "SWAP");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly("P2");
+        });
+    }
+
+    private record StoreBooking(AppointmentPreviewVO preview, AppointmentVO root) { }
+
+    private StoreBooking storeBooking(AppointmentService service, List<AppointmentAssignmentReq> assignments,
+            String asked, OffsetDateTime at, String key) {
+        var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
+                List.of(new AppointmentItemReq("SKU", 1)), assignments, at, null, asked));
+        return new StoreBooking(preview, service.createAppointment("E", "S", "M1",
+                new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), key));
     }
 
     private MyAppointmentVO consumerChange(AppointmentService service, String appointment, long revision,

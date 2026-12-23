@@ -921,37 +921,73 @@
       ]
     },
     {
+      "scene": "SERVICE_ORDER",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例美髮",
+        "timezone": "Asia/Taipei"
+      },
+      "source": {
+        "type": "SERVICE_WORK_ORDER",
+        "no": "BTWO2612240001",
+        "factNo": "FACT-SERVICE_ORDER",
+        "revision": "1",
+        "occurredAt": "2026-12-24T05:55:00Z"
+      },
+      "fields": {
+        "customerDisplay": "林小姐（尾號 5678）",
+        "personnelDisplay": "小安",
+        "appointmentAt": "2026-12-24T06:00:00Z",
+        "safetyNotice": "染劑過敏，請先試敏"
+      },
+      "system": {
+        "ticketNo": "PJ-SERVICE_ORDER",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-12-24T05:55:00Z",
+        "warnings": []
+      },
+      "lines": [
+        {
+          "lineRef": "BTST2612240001",
+          "title": "剪髮",
+          "quantity": "1",
+          "unit": "次"
+        }
+      ]
+    },
+    {
       "scene": "SERVICE_START",
       "payloadSchemaVersion": 1,
       "store": {
-        "name": "示例门店",
-        "timezone": "Asia/Shanghai"
+        "name": "示例美髮",
+        "timezone": "Asia/Taipei"
       },
       "source": {
         "type": "SERVICE_TASK",
-        "no": "SRC-SERVICE_START",
+        "no": "BTWO2612240001",
         "factNo": "FACT-SERVICE_START",
         "revision": "1",
-        "occurredAt": "2026-10-23T02:00:00Z"
+        "occurredAt": "2026-12-24T05:55:00Z"
       },
       "fields": {
-        "workOrderNo": "WO001",
-        "serviceTaskNo": "ST001",
-        "customerDisplay": "王**",
-        "personnelDisplay": "李技师",
-        "safetyNotice": "使用产品前核对已授权的安全提示"
+        "serviceTaskNo": "BTST2612240001",
+        "customerDisplay": "林小姐（尾號 5678）",
+        "personnelDisplay": "小安",
+        "plannedStartAt": "2026-12-24T06:00:00Z",
+        "safetyNotice": "染劑過敏，請先試敏"
       },
       "system": {
         "ticketNo": "PJ-SERVICE_START",
         "jobKind": "INITIAL",
         "copyIndex": 1,
-        "generatedAt": "2026-10-23T02:00:00Z",
+        "generatedAt": "2026-12-24T05:55:00Z",
         "warnings": []
       },
       "lines": [
         {
-          "lineRef": "LINE001",
-          "title": "护理项目",
+          "lineRef": "BTST2612240001",
+          "title": "剪髮",
           "quantity": "1",
           "unit": "次"
         }
@@ -961,33 +997,31 @@
       "scene": "SERVICE_COMPLETE",
       "payloadSchemaVersion": 1,
       "store": {
-        "name": "示例门店",
-        "timezone": "Asia/Shanghai"
+        "name": "示例美髮",
+        "timezone": "Asia/Taipei"
       },
       "source": {
         "type": "SERVICE_COMPLETION",
-        "no": "SRC-SERVICE_COMPLETE",
+        "no": "BTWO2612240001",
         "factNo": "FACT-SERVICE_COMPLETE",
         "revision": "1",
-        "occurredAt": "2026-10-23T03:00:00Z"
+        "occurredAt": "2026-12-24T07:30:00Z"
       },
       "fields": {
-        "workOrderNo": "WO001",
-        "completionNo": "SC001",
-        "completedAt": "2026-10-23T03:00:00Z",
-        "personnelDisplay": "李技师"
+        "customerDisplay": "林小姐（尾號 5678）",
+        "personnelDisplay": "小安"
       },
       "system": {
         "ticketNo": "PJ-SERVICE_COMPLETE",
         "jobKind": "INITIAL",
         "copyIndex": 1,
-        "generatedAt": "2026-10-23T03:01:00Z",
+        "generatedAt": "2026-12-24T07:30:00Z",
         "warnings": []
       },
       "lines": [
         {
-          "lineRef": "LINE001",
-          "title": "护理项目",
+          "lineRef": "BTST2612240001",
+          "title": "剪髮",
           "quantity": "1",
           "unit": "次"
         }

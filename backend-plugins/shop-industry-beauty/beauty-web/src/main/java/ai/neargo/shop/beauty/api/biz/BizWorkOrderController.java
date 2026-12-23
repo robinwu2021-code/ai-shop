@@ -8,7 +8,6 @@ import ai.neargo.shop.beauty.api.biz.NoIdBodies.WorkOrderTaskTarget;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
@@ -22,8 +21,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
+import ai.neargo.shop.beauty.dto.UpdateWorkOrderGoodsReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
-import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -80,21 +79,8 @@ public class BizWorkOrderController {
         this.directories = directories;
     }
 
-    /** Delegates OPEN_WORK_ORDER without creating alternative business state or authority. */
-    @PostMapping("/work-orders")
-    public WorkOrderVO openWorkOrder(
-            @Valid @RequestBody OpenWorkOrderReq req,
-            @RequestHeader("Idempotency-Key") @Size(max = 128)
-                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireBodyStore(req.storeNo());
-        return workOrderService.getObject().openWorkOrder(BizContext.requireMerchantNo(),
-                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), req, idempotencyKey);
-    }
-
-    /** 工单详情：{@code GET /work-order?workOrderNo=}。 */
-    @GetMapping("/work-order")
+    /** 工单详情：{@code GET /work-order/get?workOrderNo=}。 */
+    @GetMapping("/work-order/get")
     public WorkOrderDetailVO getWorkOrder(
             @RequestParam @NotBlank @Size(max = 32) String workOrderNo,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
@@ -104,7 +90,7 @@ public class BizWorkOrderController {
     }
 
     /** 提交服务：body {@code {workOrderNo, expectedRevision, expectedScopeRevision, …}}。 */
-    @PostMapping("/work-order/service-submissions")
+    @PostMapping("/service-submission/create")
     public ServiceSubmissionVO submitServices(
             @Valid @RequestBody WorkOrderTarget<SubmitServicesReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -113,7 +99,7 @@ public class BizWorkOrderController {
         return submit(req.getWorkOrderNo(), req.getBody(), idempotencyKey, requestedStore);
     }
 
-    @GetMapping("/work-order/my-tasks")
+    @GetMapping("/service-task/mine")
     public List<ServiceTaskWorkflowService.MyTask> myTasks(
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
@@ -122,7 +108,7 @@ public class BizWorkOrderController {
     }
 
     /** 开工或恢复（本人任务）：body {@code {workOrderNo, taskNo, expectedVersion}}。 */
-    @PostMapping("/work-order/task-starts")
+    @PostMapping("/service-task/start")
     public WorkOrderDetailVO startTask(
             @Valid @RequestBody WorkOrderTaskTarget<ServiceTaskActionReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -134,7 +120,7 @@ public class BizWorkOrderController {
     }
 
     /** 暂停（本人任务，不释放资源占用）：body {@code {workOrderNo, taskNo, expectedVersion}}。 */
-    @PostMapping("/work-order/task-pauses")
+    @PostMapping("/service-task/pause")
     public WorkOrderDetailVO pauseTask(
             @Valid @RequestBody WorkOrderTaskTarget<ServiceTaskActionReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -146,7 +132,7 @@ public class BizWorkOrderController {
     }
 
     /** 完成一步（本人任务）：body {@code {workOrderNo, taskNo, stepNo, expectedVersion, result}}。 */
-    @PostMapping("/work-order/step-completions")
+    @PostMapping("/service-task/step/complete")
     public WorkOrderDetailVO completeStep(
             @Valid @RequestBody WorkOrderTaskTarget<CompleteServiceStepReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -158,7 +144,7 @@ public class BizWorkOrderController {
     }
 
     /** 完工（本人任务，全部步骤完成后）：body {@code {workOrderNo, taskNo, expectedVersion}}。 */
-    @PostMapping("/work-order/task-completions")
+    @PostMapping("/service-task/complete")
     public WorkOrderDetailVO completeTask(
             @Valid @RequestBody WorkOrderTaskTarget<ServiceTaskActionReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -231,7 +217,7 @@ public class BizWorkOrderController {
     }
 
     /** 关单（与建单同一权限）：body {@code {workOrderNo, expectedVersion}}。 */
-    @PostMapping("/work-order/closures")
+    @PostMapping("/work-order/close")
     public WorkOrderDetailVO closeWorkOrder(
             @Valid @RequestBody WorkOrderTarget<CloseWorkOrderReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -251,6 +237,18 @@ public class BizWorkOrderController {
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
         return items.getObject().addItem(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getBody(), idempotencyKey);
+    }
+
+    /** 随单买商品：body {@code {workOrderNo, expectedRevision, skuNo, quantity}}，把没付的设定成几件，0 = 撤掉。 */
+    @PostMapping("/work-order-goods/update")
+    public WorkOrderDetailVO updateGoods(
+            @Valid @RequestBody WorkOrderTarget<UpdateWorkOrderGoodsReq> req,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return items.getObject().updateGoods(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
                 SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getBody(), idempotencyKey);
     }
 

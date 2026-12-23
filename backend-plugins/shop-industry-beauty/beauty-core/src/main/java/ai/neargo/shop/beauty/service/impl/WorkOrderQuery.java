@@ -51,6 +51,11 @@ public final class WorkOrderQuery {
         return db.read(() -> scopedDetail(root));
     }
 
+    /** 随单买的商品与各自付没付；在调用者的行业库读或事务内。 */
+    List<WorkOrderGoods.Stated> goods(BtyWorkOrder order) {
+        return WorkOrderGoods.read(db, submissions, order);
+    }
+
     private WorkOrderDetailVO scopedDetail(BtyWorkOrder root) {
         var context = contexts.selectContext(root.getEntityNo(), root.getStoreNo(), root.getWorkOrderNo());
         boolean legacy = context == null;
@@ -107,7 +112,8 @@ public final class WorkOrderQuery {
                                                                             p.getPersonnelNo(),
                                                                             p.getRoleCode(),
                                                                             utc(p.getStartedAt()),
-                                                                            utc(p.getEndedAt())))
+                                                                            utc(p.getEndedAt()),
+                                                                            Integer.valueOf(1).equals(p.getDesignated())))
                                                     .toList();
                                     return new WorkOrderTaskVO(
                                             task.getTaskNo(),
@@ -186,7 +192,8 @@ public final class WorkOrderQuery {
                         legacy ? null : context.getIdentityRef()),
                 original,
                 projected,
-                legacy ? List.of() : List.of("READ"));
+                legacy ? List.of() : List.of("READ"),
+                goods(root).stream().map(WorkOrderGoods.Stated::view).toList());
     }
 
     /** 绑到零售门店订单即已结（付没付由开工闸门与账单向零售看，工单详情只读本地）；旧准入的绑定不再认，记不明。 */

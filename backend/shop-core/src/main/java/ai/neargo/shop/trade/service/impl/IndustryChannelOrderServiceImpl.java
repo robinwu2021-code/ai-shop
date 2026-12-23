@@ -8,6 +8,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Target;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderFacts;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Acceptance;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Cancellation;
@@ -24,6 +25,8 @@ import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import ai.neargo.shop.trade.delivery.SellableKinds;
+import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.entity.OrdChannelImport;
 import ai.neargo.shop.trade.entity.OrdChannelPolicy;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -35,6 +38,7 @@ import ai.neargo.shop.trade.service.IndustryChannelOrderService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -54,6 +58,14 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
     private ai.neargo.shop.trade.stock.IndustryStockOwnerRouter stockOwners;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     public void stockOwnerRouter(ai.neargo.shop.trade.stock.IndustryStockOwnerRouter router){this.stockOwners=router;}
+    /** 临时停售与限量（TDD-限量与临时停售 §2.4）；手工构造的测试里没有 */
+    private SaleRestrictionPort saleRestrictions;
+
+    @Autowired
+    public void setSaleRestrictions(SaleRestrictionPort saleRestrictions) {
+        this.saleRestrictions = saleRestrictions;
+    }
+
     private final IndustryChannelStockPreparation stock;
     private final IndustryChannelOrderCommitter committer;
     private final ObjectProvider<InventoryDemandPlanPort> inventories;
@@ -105,6 +117,10 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
         var facts = source.capture(ref);
         IndustryChannelOrderFacts.validate(ref, facts, store.clock);
         eligibility(facts.data());
+        // 停售、限量不够的只在第一次准备时拒：之后平台可能已经成交，确认时只计数
+        if (original == null && saleRestrictions != null)
+            saleRestrictions.requireSellable(
+                    ref.scope().storeNo(), IndustryChannelOrderCommitter.saleLines(facts.data()));
         OrdChannelImport row;
         try {
             row = original == null ? store.create(facts) : original;
@@ -509,7 +525,7 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
                             && scope.storeNo().equals(sku.storeNo())
                             && sku.onSale()
                             && !sku.limited()
-                            && Set.of("NORMAL", "FRESH").contains(sku.categoryType())
+                            && SellableKinds.sellable(Route.CHANNEL, sku.categoryType())
                             && (sku.saleMode() == null
                                     || "NORMAL".equals(sku.saleMode())
                                     || sku.activityOnly()

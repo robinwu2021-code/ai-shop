@@ -85,7 +85,7 @@ class BeautyPolicyEndToEndIT {
                             .addFilters(context.getBean(FilterChainProxy.class)).build();
                     String token = context.getBean(MemoryTokenStore.class).issue(
                             TokenStore.SessionData.of(LoginUser.merchant("staff", "staff")));
-                    String path = "/biz/x/beauty/store-policies/versions";
+                    String path = "/biz/x/beauty/store-policy/publish";
                     String body = "{\"expectedRevision\":0,\"validFrom\":\"2026-10-20T18:00:00+08:00\","
                             + "\"policy\":{\"bookingAheadDays\":7,\"cancelRule\":{\"freeCancelBeforeMinutes\":60,"
                             + "\"allowCustomerCancel\":true},\"allowedModes\":[\"PREPAID_SINGLE\"]}}";
@@ -98,12 +98,12 @@ class BeautyPolicyEndToEndIT {
                             .content(body.replace("18:00:00+08:00", "10:00:00Z")))
                             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                     assertThat(replay).isEqualTo(first);
-                    String effective = mvc.perform(get("/biz/x/beauty/store-policies")
+                    String effective = mvc.perform(get("/biz/x/beauty/store-policy")
                             .header("Authorization", "Bearer " + token).param("storeNo", "S")
                             .param("at", "2026-10-20T18:00:00+08:00"))
                             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                     assertThat(new ObjectMapper().readTree(effective).get("effectiveRevision").asLong()).isOne();
-                    mvc.perform(get("/biz/x/beauty/store-policies")
+                    mvc.perform(get("/biz/x/beauty/store-policy")
                             .header("Authorization", "Bearer " + token).param("storeNo", "OTHER"))
                             .andExpect(status().isForbidden());
 

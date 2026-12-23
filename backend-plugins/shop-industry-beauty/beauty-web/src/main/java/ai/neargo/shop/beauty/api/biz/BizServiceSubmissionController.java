@@ -41,8 +41,8 @@ public class BizServiceSubmissionController {
         this.directories = directories;
     }
 
-    /** 服务提交详情：{@code GET /service-submission?submissionNo=}。 */
-    @GetMapping("/service-submission")
+    /** 服务提交详情：{@code GET /service-submission/get?submissionNo=}。 */
+    @GetMapping("/service-submission/get")
     public ServiceSubmissionVO getSubmission(
             @RequestParam @NotBlank @Size(max = 32) String submissionNo,
             @RequestHeader(value = STORE, required = false) String requestedStore) {

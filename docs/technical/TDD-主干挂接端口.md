@@ -261,3 +261,8 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 | 餐饮 + 美业 | 通用化：行业打印场景由插件登记，目录只留零售 | `print-scene-catalog.json`、`print-scene-examples.json`、`print-template-definitions.json` |
 
 只在注释里出现行业词的文件（`OrdIndustryOrderSource`、`IndustryStockOwnerPolicy`、`IndustryReportFactsService`、`PricingTaxCalculationPortImpl`、`PricingConfigEvidencePortImpl`、`SpuStdVO` 等）不计入。
+
+2026-12-23 收敛一轮（美业任务 3.1）：上表是当时的归类，现状以清单文件为准。
+
+- 改成中性写法并从清单删掉：`OrderServiceImpl`、`IndustryCheckoutServiceImpl`。旧的支付业务类型统一问 `PaymentPort.legacyBizType(industry)`；「先付单能不能走门店统一退款」收进 `StoreOrderIndustryPolicy.prepayRefundable`；`StatusCasMapper` 的旧人工收款单只看受理方式，`StoreOrderProjectionMapper` 的堂食结帐单只看履约方式。
+- 登记三个例外：`StoreOrderValues`（`caller` 列的取值域，等行业改由来源声明登记后一起搬走）、交易库 `V1`、`V4` 两份脚本（已执行，不能改）。

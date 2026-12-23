@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
-@RequestMapping("/mp/x/beauty/arrivals")
+@RequestMapping("/mp/x/beauty/arrival")
 public class MpReceptionController {
     private final ObjectProvider<ReceptionService> receptionService;
 
@@ -42,7 +42,7 @@ public class MpReceptionController {
     /**
      * Delegates CHECK_IN_MY_APPOINTMENT without creating alternative business state or authority.
      */
-    @PostMapping
+    @PostMapping("/create")
     public MyArrivalVO checkInMyAppointment(
             @Valid @RequestBody MyCheckInReq req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)

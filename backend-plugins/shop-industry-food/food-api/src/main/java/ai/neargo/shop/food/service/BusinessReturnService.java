@@ -42,10 +42,15 @@ public interface BusinessReturnService {
         throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
     }
     /**
-     * 餐饮退菜在这张门店订单上一共发起了多少退款（没退成的不算）。退菜按 {@code batchNos} 和预点单（可空）找。
-     * 有退款发出去还没拿到结果时说不清，回冲突，稍后再问。
+     * 餐饮退菜在这张门店订单上发起的每一笔退款，按零售的最新结果；没退成的、要去终端退还没去的不在里面。
+     *
+     * @param unknown 有退款发出去了还不知道结果，金额也说不准
+     * @param done 已经退成的各笔金额
+     * @param processing 通道还在处理的各笔金额
      */
-    default long refundsStarted(String entity,String store,String storeOrderNo,List<String> batchNos,String checkNo) {
+    record OwnRefunds(boolean unknown,List<Long> done,List<Long> processing) {}
+    /** 退菜按 {@code batchNos} 和预点单（可空）找；会向零售查询，不能在事务里调。 */
+    default OwnRefunds ownRefunds(String entity,String store,String storeOrderNo,List<String> batchNos,String checkNo) {
         throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
     }
     /** 顾客凭扫码会话（或登录）申请退自己桌的菜，等店员批准；不需要登录。 */

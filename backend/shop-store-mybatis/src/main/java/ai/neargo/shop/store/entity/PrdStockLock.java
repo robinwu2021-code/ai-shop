@@ -19,7 +19,7 @@ public class PrdStockLock extends BaseEntity {
     /** 所属经营主体 */
     private String entityNo;
 
-    /** 锁单号，等于订单号 */
+    /** 锁单号，等于订单号；QUOTA 行必须为空，库存按它找自己的行 */
     private String lockNo;
 
     /** 锁的对象：SELLABLE 门店可售量 / QUOTA 限量额度 */
@@ -37,7 +37,7 @@ public class PrdStockLock extends BaseEntity {
     /** QUOTA 时占用的限量规则编号 */
     private String restrictionNo;
 
-    /** 提交批次号（餐饮加菜按批提交） */
+    /** QUOTA 时占用的是哪一单：零售为门店订单号 */
     private String batchNo;
 
     /** 锁定数量 */
@@ -46,7 +46,7 @@ public class PrdStockLock extends BaseEntity {
     /** 是否占用预售额度：1 是，释放时回退已售 */
     private Integer presale;
 
-    /** 所属的商家子订单号 */
+    /** 所属的门店订单号；QUOTA 行必须为空 */
     private String fulfillmentRef;
 
     /** 状态：LOCKED 已锁 / CONFIRMED 支付后已扣减 / RELEASED 已释放 */

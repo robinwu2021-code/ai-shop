@@ -2,6 +2,8 @@ package ai.neargo.shop.food.config;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -31,6 +33,12 @@ public class FoodSwitchCheck {
             new Switch("shop.food.h5.return-origins", null, "", "顾客付完款不能自动回到订单页"),
             new Switch("shop.auth.otp.login-send-enabled", "true", "false", "顾客在手机浏览器里登录不了，不能先付"));
 
+    /** 默认关的功能（FoodFeatures）：没有建表稿，打开前要先建表。 */
+    private static final Map<String, String> FEATURES = new TreeMap<>(Map.of(
+            "business-close", "日结", "service-forms", "服务单", "fees", "服务费", "delivery", "外送",
+            "reservation-preorders", "订位预点", "operation-cases", "运营个案", "queue-notices", "排队通知",
+            "offline-drafts", "离线点单", "service-entitlements", "服务权益", "channel", "外卖平台"));
+
     private final Environment environment;
 
     public FoodSwitchCheck(Environment environment) {
@@ -42,6 +50,11 @@ public class FoodSwitchCheck {
         var missing = missing();
         if (!missing.isEmpty()) {
             LOG.warn("[餐饮] 有 {} 个开关没开：\n  {}", missing.size(), String.join("\n  ", missing));
+        }
+        var closed = closedFeatures();
+        if (!closed.isEmpty()) {
+            LOG.info("[餐饮] 没打开的功能 {} 项，接口回「本形态不可用」；打开前要先建表，键是 shop.food.<名>.enabled：{}",
+                    closed.size(), String.join("、", closed));
         }
     }
 
@@ -55,5 +68,14 @@ public class FoodSwitchCheck {
             }
         }
         return result;
+    }
+
+    List<String> closedFeatures() {
+        var closed = new ArrayList<String>();
+        FEATURES.forEach((name, label) -> {
+            if (!environment.getProperty("shop.food." + name + ".enabled", Boolean.class, false))
+                closed.add(name + " " + label);
+        });
+        return closed;
     }
 }

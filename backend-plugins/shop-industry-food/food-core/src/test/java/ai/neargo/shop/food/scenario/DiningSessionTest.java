@@ -154,25 +154,33 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             assertThat(token.toString()).doesNotContain(token.token());
         });
     }
-    /**
-     * 令牌与会话在平台库、桌台在行业库：桌台版本在平台事务提交后才加。这一步失败（行业库不可用）时新码已生效、旧码已撤，
-     * 不能把错误抛给店员 —— 新码的明文只在这次返回里，抛错就再也拿不到，同键重试也只得到冲突。
-     */
-    @Test void tableVersionBumpFailureAfterCommitStillReturnsTheNewCode() {
+    /** 换码与桌台加版本同一个事务：加版本失败时旧码照用、没有半张新码，同键重试能换成。 */
+    @Test void tableVersionFailureKeepsTheOldCodeAndTheSameKeyCanRetry() {
         run(c -> {
-            fixture(c);var t=table(c);
+            var f=fixture(c);var t=table(c);
+            var down=new java.util.concurrent.atomic.AtomicBoolean();
             TableMapper real=c.getBean(TableMapper.class);
             TableMapper failing=(TableMapper)java.lang.reflect.Proxy.newProxyInstance(TableMapper.class.getClassLoader(),
                     new Class<?>[]{TableMapper.class},(proxy,method,args) -> {
-                        if("update".equals(method.getName())) throw new IllegalStateException("industry down");
+                        if(down.get() && "update".equals(method.getName())) throw new IllegalStateException("industry down");
                         try { return method.invoke(real,args); }
                         catch(java.lang.reflect.InvocationTargetException ex) { throw ex.getCause(); }
                     });
             var service=new DiningSessionServiceImpl(c.getBean(TableAreaMapper.class),failing,c.getBean(TableTokenMapper.class),
                     c.getBean(GuestSessionMapper.class),c.getBean(OperationReceiptMapper.class),c.getBean(RequestIdempotencyPort.class),
                     c.getBean(PlatformTransactionManager.class));
-            var token=service.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
-            assertThat(service.resolveTableToken(token.token()).tableNo()).isEqualTo(t.tableNo());
+            var old=service.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"first");
+            down.set(true);
+            assertThatThrownBy(() -> service.rotateTableToken("E","A",t.tableNo(),"actor",
+                    new RotateTableTokenReq(EXPIRY,1L),"rotate")).hasMessage("industry down");
+            assertThat(service.resolveTableToken(old.token()).tableNo()).isEqualTo(t.tableNo());
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_token",Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT version FROM fnb_table",Long.class)).isEqualTo(1);
+            down.set(false);
+            var next=service.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,1L),"rotate");
+            assertThat(service.resolveTableToken(next.token()).tableNo()).isEqualTo(t.tableNo());
+            code(() -> service.resolveTableToken(old.token()),ErrorCode.FOOD_TABLE_CODE_INVALID);
+            assertThat(f.sql().queryForObject("SELECT version FROM fnb_table",Long.class)).isEqualTo(2);
         });
     }
     @Test void bootstrapsLimitedSessionAndEndsOnlyTheBearer() {

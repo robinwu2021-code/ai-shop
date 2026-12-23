@@ -15,7 +15,7 @@
 | 房间 | `GET /biz/x/beauty/resource/list` 找 ACTIVE ROOM | 脚本自动补（`POST /biz/x/beauty/resource/create`，全周全天可用） |
 | 会做的技师 | `GET /biz/personnel` 本店第一位在职技师（`TECH` 可指定）；`GET /biz/x/beauty/skill/list` 有该商品 | 人员要先建好，没有就报错退出；技能脚本自动补（`POST /biz/x/beauty/skill/update`） |
 | 班表 | `GET /biz/x/beauty/schedule/get` 有规则 | 脚本自动补周一至周五 10:00–21:00（`POST /biz/x/beauty/schedule/update`） |
-| 已发布服务 | `GET /biz/x/beauty/service?skuNo&storeNo` 返回 0 | 商品要在商品端建好、上架、审核通过；脚本报错退出 |
+| 已发布服务 | `GET /biz/x/beauty/service/get?skuNo&storeNo` 返回 0 | 商品要在商品端建好、上架、审核通过；脚本报错退出 |
 
 `ST2611247EB2YDAA8E`（Oscar Beauty QA 1124）在 .61 副本里五项都已齐，脚本跑两遍都只读不写。
 

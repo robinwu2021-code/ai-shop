@@ -14,7 +14,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -189,7 +188,7 @@ public class AiMetricsServiceImpl implements AiMetricsService {
         return Math.round((v - prev) * 10000.0 / prev) / 100.0;
     }
 
-    /** 扫区间 → 日桶。时区 = JVM 默认，与工作台 {@code MerchantOrderServiceImpl#stats} 同一条时间轴 */
+    /** 扫区间 → 日桶。按平台的业务时区切日，与工作台 {@code MerchantOrderServiceImpl#stats} 同一条时间轴 */
     private Map<LocalDate, Day> days(String merchantNo, Collection<String> storeNos, LocalDate from, LocalDate to) {
         Map<LocalDate, Day> out = new HashMap<>();
         if (storeNos != null && storeNos.isEmpty()) {
@@ -226,14 +225,12 @@ public class AiMetricsServiceImpl implements AiMetricsService {
     /** 退款：按退款成功时刻（refunded_at·毫秒）归日；门店经子单归属（售后单上没有门店号） */
     private void refunds(String merchantNo, Collection<String> storeNos, LocalDate from, LocalDate to,
                          Map<LocalDate, Day> out) {
-        ZoneId zone = BusinessCalendar.current().zone();
-        long start = from.atStartOfDay(zone).toInstant().toEpochMilli();
-        long end = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
+        var days = BusinessCalendar.current().range(from, to);
         List<OrdAfterSale> rows = DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectList(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getEntityNo, merchantNo)
                         .eq(OrdAfterSale::getStatus, OrdAfterSale.REFUNDED)
-                        .ge(OrdAfterSale::getRefundedAt, start)
-                        .lt(OrdAfterSale::getRefundedAt, end)));
+                        .ge(OrdAfterSale::getRefundedAt, days.startMillis())
+                        .lt(OrdAfterSale::getRefundedAt, days.endMillis())));
         if (rows.isEmpty()) {
             return;
         }
@@ -248,7 +245,7 @@ public class AiMetricsServiceImpl implements AiMetricsService {
             if (allowed != null && !allowed.contains(a.getStoreOrderNo())) {
                 continue;
             }
-            LocalDate day = java.time.Instant.ofEpochMilli(a.getRefundedAt()).atZone(zone).toLocalDate();
+            LocalDate day = BusinessCalendar.current().dateOfMillis(a.getRefundedAt());
             Day d = out.computeIfAbsent(day, k -> new Day());
             d.refundCount += 1;
             d.refundAmount += nz(a.getRefundMinor());

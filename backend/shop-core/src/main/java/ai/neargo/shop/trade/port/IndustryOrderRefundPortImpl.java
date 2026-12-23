@@ -77,7 +77,9 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
                 .forEach(i -> batches.put(i.getId(), i.getSourceBatchNo()));
         return rows(storeOrderNo).stream().map(i -> new Item(i.getId(), batches.get(i.getId()),
                 i.getSourceComponentRef(), i.getSkuNo(), i.getQty(),
-                i.getRefundedQty() == null ? 0 : i.getRefundedQty())).toList();
+                i.getRefundedQty() == null ? 0 : i.getRefundedQty(),
+                i.getPaidShareMinor() == null ? 0 : i.getPaidShareMinor(),
+                i.getRefundedMinor() == null ? 0 : i.getRefundedMinor())).toList();
     }
 
     @Override

@@ -1,0 +1,145 @@
+package ai.neargo.shop.beauty;
+
+import ai.neargo.shop.common.BizDetailedException;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 美业返回给端上的全部明细码。文案由各端按码查自己的词条，这里不拼（TDD-美业旧柜台单收尾与明细码词条 §2.3）。
+ *
+ * <p>新增一个码：在这里加常量（顾客会遇到的再放进 {@link #CUSTOMER}），然后补 {@code beauty-reasons.txt}、ops-web、H5 与 Pocket 的词条；
+ * 缺哪一处由 {@code BeautyReasonsTest} 报出来。
+ */
+public final class BeautyReasons {
+    /** 当前门店不是服务业门店，用不了美业。 */
+    public static final String STORE_NOT_BEAUTY = "STORE_NOT_BEAUTY";
+
+    // 预约与资源
+    /** 预留已经不在了（过期或已放掉）。 */
+    public static final String HOLD_NOT_LIVE = "HOLD_NOT_LIVE";
+    /** 预留还没到期，不能按过期释放。 */
+    public static final String HOLD_NOT_EXPIRED = "HOLD_NOT_EXPIRED";
+    /** 早于预约的开始时间。 */
+    public static final String ACTUAL_OUTSIDE_BOOKING = "ACTUAL_OUTSIDE_BOOKING";
+    /** 这个时段的技师或房间已经占满。 */
+    public static final String CAPACITY_UNAVAILABLE = "CAPACITY_UNAVAILABLE";
+    /** 技师、房间不可用（没排班、停用、不在这家店）。 */
+    public static final String RESOURCE_UNAVAILABLE = "RESOURCE_UNAVAILABLE";
+    /** 选的时间已经过去。 */
+    public static final String PLAN_START_IN_PAST = "PLAN_START_IN_PAST";
+    /** 同一来源已经占着一段时间。 */
+    public static final String CURRENT_HOLD_EXISTS = "CURRENT_HOLD_EXISTS";
+    /** 延长会压到后面的预约。 */
+    public static final String NEXT_BOOKING_OVERLAP = "NEXT_BOOKING_OVERLAP";
+
+    // 班表与人员
+    /** 还有未完成的预约会受影响。 */
+    public static final String BOOKINGS_AFFECTED = "BOOKINGS_AFFECTED";
+    /** 和其他班次或别家门店的班重叠。 */
+    public static final String SCHEDULE_OVERLAP = "SCHEDULE_OVERLAP";
+    /** 这位技师在本店没有班表，本来就约不到，不用请假。 */
+    public static final String NO_SCHEDULE = "NO_SCHEDULE";
+    /** 换不到这位技师。 */
+    public static final String STAFF_UNAVAILABLE = "STAFF_UNAVAILABLE";
+    /** 当前技师已经被别人改过。 */
+    public static final String STAFF_CHANGED = "STAFF_CHANGED";
+
+    // 工单与服务
+    /** 单还没付清，不能开工。 */
+    public static final String TRADE_ORDER_UNPAID = "TRADE_ORDER_UNPAID";
+    /** 步骤没做完，不能完工。 */
+    public static final String STEPS_UNFINISHED = "STEPS_UNFINISHED";
+    /** 还有没付的商品，不能关单。 */
+    public static final String GOODS_UNPAID = "GOODS_UNPAID";
+    /** 还没安排技师或房间。 */
+    public static final String RESOURCE_PLAN_REQUIRED = "RESOURCE_PLAN_REQUIRED";
+    /** 已经开工，不能改。 */
+    public static final String TASK_STARTED = "TASK_STARTED";
+    /** 项目数超过一张单的上限。 */
+    public static final String TOO_MANY_ITEMS = "TOO_MANY_ITEMS";
+    /** 结账时临时加项目：要先加到服务单上。 */
+    public static final String ADD_ITEM_FIRST = "ADD_ITEM_FIRST";
+
+    // 结账与付款
+    public static final String ALREADY_PAID = "ALREADY_PAID";
+    /** 顾客正在付款。 */
+    public static final String PAYMENT_IN_PROGRESS = "PAYMENT_IN_PROGRESS";
+    /** 预约已付款，要改要取消得找门店。 */
+    public static final String APPOINTMENT_PAID_CONTACT_STORE = "APPOINTMENT_PAID_CONTACT_STORE";
+    public static final String PRICING_QUOTE_FAILED = "PRICING_QUOTE_FAILED";
+    public static final String PRICING_QUOTE_UNAVAILABLE = "PRICING_QUOTE_UNAVAILABLE";
+    public static final String PRICING_QUOTE_EXPIRED = "PRICING_QUOTE_EXPIRED";
+
+    // 售后
+    /** 服务还没结束。 */
+    public static final String TASK_UNFINISHED = "TASK_UNFINISHED";
+    /** 已经有售后在处理。 */
+    public static final String AFTERSALE_OPEN = "AFTERSALE_OPEN";
+    /** 超过还能退的金额。 */
+    public static final String REFUND_EXCEEDS = "REFUND_EXCEEDS";
+    /** 自己提的不能自己批。 */
+    public static final String OWN_APPLICATION = "OWN_APPLICATION";
+
+    // 账单不完整的原因（返回体 blockingReasons）
+    /** 有随单买的商品还没出账。 */
+    public static final String UNBILLED_GOODS = "UNBILLED_GOODS";
+    /** 有服务还没结账。 */
+    public static final String UNBOUND_TASKS = "UNBOUND_TASKS";
+    /** 一张订单都没有。 */
+    public static final String NO_SOURCE = "NO_SOURCE";
+    /** 零售门店订单来源还没付清（含还在建单）。 */
+    public static final String SOURCE_UNPAID = "SOURCE_UNPAID";
+    /** 零售读不到这张订单，金额未知。 */
+    public static final String SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE";
+    public static final String SOURCE_INCOMPLETE = "SOURCE_INCOMPLETE";
+    public static final String CURRENCY_AGGREGATE_INCOMPLETE = "CURRENCY_AGGREGATE_INCOMPLETE";
+    /** 读账单时服务单被改过。 */
+    public static final String LOCAL_SNAPSHOT_CHANGED = "LOCAL_SNAPSHOT_CHANGED";
+
+    // 到店开单没成的原因（返回体 failureCode）
+    public static final String RESOURCE_REJECTED = "RESOURCE_REJECTED";
+    /** 开单时已经过了约定的开始时间。 */
+    public static final String ARRIVAL_REQUIRES_RESCHEDULE = "ARRIVAL_REQUIRES_RESCHEDULE";
+    public static final String RESOURCE_RELEASE_REQUIRED = "RESOURCE_RELEASE_REQUIRED";
+    public static final String CONFLICT = "CONFLICT";
+
+    /** 零售拒绝时原样带回的错误码名里，端上要专门说明的那几个；其余由端上的通用提示兜底。 */
+    public static final Set<String> RETAIL = Set.of(ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.GOODS_SALE_PAUSED.name(),
+            ErrorCode.GOODS_SALE_LIMIT_SHORT.name(), ErrorCode.SV_PARTIAL_REFUND.name(),
+            ErrorCode.PAY_REFUND_EXCEEDS.name(), ErrorCode.STORE_ORDER_STATE_INVALID.name(),
+            ErrorCode.AFTERSALE_AMOUNT_INVALID.name());
+
+    /** 顾客自己的接口（{@code /mp/x/beauty}）会返回的，H5 要有词条。 */
+    public static final Set<String> CUSTOMER = Set.of(HOLD_NOT_LIVE, CAPACITY_UNAVAILABLE, RESOURCE_UNAVAILABLE,
+            PLAN_START_IN_PAST, CURRENT_HOLD_EXISTS, RESOURCE_PLAN_REQUIRED, ALREADY_PAID, PAYMENT_IN_PROGRESS,
+            APPOINTMENT_PAID_CONTACT_STORE, PRICING_QUOTE_FAILED, PRICING_QUOTE_UNAVAILABLE, PRICING_QUOTE_EXPIRED,
+            RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, ErrorCode.STOCK_SHORT_ITEMS.name());
+
+    private BeautyReasons() {}
+
+    /** 10409，原因放在信封的 {@code data.reason}；没有原因时就是一般的冲突。 */
+    public static BizException conflict(String reason) {
+        return reason == null ? BizException.of(ErrorCode.CONFLICT) : of(ErrorCode.CONFLICT, reason);
+    }
+
+    public static BizException of(ErrorCode code, String reason) {
+        return new BizDetailedException(code, Map.of("reason", reason), reason);
+    }
+
+    /** 全部明细码：每个常量加上 {@link #RETAIL}，按字母排。 */
+    public static List<String> all() {
+        return java.util.stream.Stream.concat(RETAIL.stream(), java.util.Arrays.stream(BeautyReasons.class.getFields())
+                .filter(field -> field.getType() == String.class).map(BeautyReasons::value)).sorted().toList();
+    }
+
+    private static String value(java.lang.reflect.Field field) {
+        try {
+            return (String) field.get(null);
+        } catch (IllegalAccessException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+}

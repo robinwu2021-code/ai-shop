@@ -12,6 +12,7 @@ import javax.sql.DataSource;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.core.env.Environment;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
@@ -62,9 +63,10 @@ public class FoodPersistenceConfiguration {
     FoodSchemaReady foodSchemaReady(@Qualifier("dataSource") DataSource dataSource,
             @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource trade,
             @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry, FoodProperties properties,
-            ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
+            ObjectProvider<PlatformWritePrerequisites> writePrerequisites, Environment environment) {
         var validator = new FoodSchemaValidator(writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new));
-        FoodSchemaReady schema = validator.initialize(dataSource, trade, industry, properties.migration().mode());
+        FoodSchemaReady schema = validator.initialize(dataSource, trade, industry,
+                properties.migration().mode(), FoodFeatures.of(environment));
         if (!schema.ready()) throw new IllegalStateException("Food prerequisites missing: " + schema.missingCapabilities());
         return schema;
     }

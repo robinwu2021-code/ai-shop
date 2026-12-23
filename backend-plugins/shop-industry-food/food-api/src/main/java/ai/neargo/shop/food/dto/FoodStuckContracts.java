@@ -32,6 +32,15 @@ public final class FoodStuckContracts {
             @NotBlank @Size(max = 64) String sourceNo,
             @NotBlank @Size(max = 255) String reason) {}
 
-    /** {@code actions} 是还能做的：RETRY、CLOSE；操作之后回的那一条里为空。 */
-    public record StuckVO(String kind, String sourceNo, String status, Instant createdAt, List<String> actions) {}
+    /**
+     * @param status {@code CHECKING} 是满 24 小时还没分清的直接退款：只能看，系统会继续核对
+     * @param actions 还能做的：RETRY、CLOSE；操作之后回的那一条里为空
+     * @param storeOrderNo 门店订单号；和后两项一样，只有核对中的退款才有
+     */
+    public record StuckVO(String kind, String sourceNo, String status, Instant createdAt, List<String> actions,
+            String storeOrderNo, Long refundMinor, String currency) {
+        public StuckVO(String kind, String sourceNo, String status, Instant createdAt, List<String> actions) {
+            this(kind, sourceNo, status, createdAt, actions, null, null, null);
+        }
+    }
 }

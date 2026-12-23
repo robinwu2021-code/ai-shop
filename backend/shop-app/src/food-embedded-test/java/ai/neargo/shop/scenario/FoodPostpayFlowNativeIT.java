@@ -203,9 +203,9 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         long returned = refund.path("amountMinor").asLong();
         assertThat(returned).isPositive();
         var exceptions = context.getBean(OrderExceptionService.class);
-        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-OURS", returned, "TWD");
+        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-OURS", returned, returned, "TWD");
         assertThat(refundExceptions(to.check())).isZero();
-        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-DIRECT", returned + 100, "TWD");
+        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-DIRECT", 100, returned + 100, "TWD");
         assertThat(refundExceptions(to.check())).as("多退的那笔才要人核对").isEqualTo(1);
     }
 

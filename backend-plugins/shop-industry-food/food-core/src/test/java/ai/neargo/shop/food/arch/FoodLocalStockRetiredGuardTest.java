@@ -2,35 +2,26 @@ package ai.neargo.shop.food.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Set;
+import ai.neargo.shop.food.config.FoodIndustryTables;
+import com.baomidou.mybatisplus.annotation.TableName;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
 
 /**
- * TDD-餐饮自带库存账退役：餐饮自带的第二套库存账按步删除，库存一律走独立库存服务。
- * 名单只减不增：每删一块就从这里删掉对应的 Mapper，清空即退役完成。
+ * TDD-餐饮自带库存账退役：餐饮自带的库存账与出品扣料账都已删，库存一律走独立库存服务。
+ * 退役的表不再有实体，谁再映射回来这里就红。
  */
 class FoodLocalStockRetiredGuardTest {
-    private static final Set<String> REMAINING = Set.of(
-            "ProductionConsumptionMapper", "ProductionConsumptionLineMapper");
-
-    private static final Pattern MAPPER_DECL = Pattern.compile("interface\\s+(\\w+Mapper)\\s+extends");
-
     @Test
-    void localStockMappersOnlyShrink() throws IOException {
-        Path foodMappers = Path.of("src/main/java/ai/neargo/shop/food/mapper/FoodMappers.java");
-        Set<String> declared = new TreeSet<>();
-        Matcher m = MAPPER_DECL.matcher(Files.readString(foodMappers));
-        while (m.find()) {
-            if (REMAINING.contains(m.group(1))) {
-                declared.add(m.group(1));
-            }
-        }
-        assertThat(declared).containsExactlyInAnyOrderElementsOf(REMAINING);
+    void noEntityMapsARetiredTable() throws ClassNotFoundException {
+        var scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AnnotationTypeFilter(TableName.class));
+        var tables = new TreeSet<String>();
+        for (var found : scanner.findCandidateComponents("ai.neargo.shop.food.entity"))
+            tables.add(Class.forName(found.getBeanClassName()).getAnnotation(TableName.class).value());
+        assertThat(tables).contains("fnb_check");
+        assertThat(tables).doesNotContainAnyElementsOf(FoodIndustryTables.retired());
     }
 }

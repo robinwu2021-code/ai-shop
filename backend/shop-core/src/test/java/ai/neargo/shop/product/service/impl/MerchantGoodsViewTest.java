@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.product.assembler.GoodsDetailAssembler;
 import ai.neargo.shop.product.dto.GoodsVO;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
 import ai.neargo.shop.store.entity.PrdGoods;
@@ -36,7 +37,9 @@ class MerchantGoodsViewTest {
     private final ServiceDefinitionMapper definitions = mock(ServiceDefinitionMapper.class);
     private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
     private final GoodsDetailAssembler assembler = new GoodsDetailAssembler(JsonMapper.builder().build(), merchants);
-    private final MerchantGoodsView view = new MerchantGoodsView(stock, assembler, catalogItems, revisions, definitions);
+    private final SaleRestrictionPort restrictions = mock(SaleRestrictionPort.class);
+    private final MerchantGoodsView view = new MerchantGoodsView(stock, assembler, catalogItems, revisions, definitions,
+            restrictions);
 
     private static PrdGoods goods(String no) {
         PrdGoods g = new PrdGoods();
@@ -76,6 +79,8 @@ class MerchantGoodsViewTest {
         when(stock.allMarketSkus(anyCollection())).thenReturn(List.of(sku("G1", "G1-S"), sku("G2", "G2-S"), sku("G3", "G3-S")));
         when(stock.storePrices(eq("S1"), anyList())).thenReturn(Map.of("G3-S", 90L));
         when(stock.perStoreRows(anyList())).thenReturn(Map.of());
+        when(restrictions.states(eq("S1"), anyList())).thenReturn(Map.of(
+                "G1-S", new SaleRestrictionPort.State(true, null, null), "G2-S", new SaleRestrictionPort.State(false, null, 3)));
 
         List<GoodsVO> out = view.ofAll(rows, bases, "S1", true, null);
 
@@ -84,6 +89,9 @@ class MerchantGoodsViewTest {
         assertThat(out).extracting(GoodsVO::hasDraft).containsExactly(false, true, false);
         assertThat(out.get(2).skus().get(0).storePrice()).isEqualTo(90L);
         assertThat(out).extracting(GoodsVO::storeOnSale).containsExactly(false, null, null);
+        assertThat(out).extracting(g -> g.skus().getFirst().salePaused()).containsExactly(true, false, false);
+        assertThat(out).extracting(g -> g.skus().getFirst().saleLimitLeft()).containsExactly(null, 3, null);
+        verify(restrictions, times(1)).states(eq("S1"), anyList());
         verify(catalogItems, times(1)).selectList(any());
         verify(revisions, times(1)).selectList(any());
         verify(definitions, times(1)).selectList(any());

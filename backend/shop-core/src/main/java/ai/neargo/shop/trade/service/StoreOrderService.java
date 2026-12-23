@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
 import java.util.List;
 
 /**
@@ -44,6 +45,16 @@ public interface StoreOrderService {
             java.util.function.Function<java.util.function.Supplier<StoreSaleView>, T> checkout);
 
     StoreSaleView get(Scope scope, String storeOrderNo);
+
+    /**
+     * 一次读一批单的状态与金额，与 {@link #get} 同一口径，不带行、发票与退款明细；查询次数不随张数增长。查不到的不在结果里。
+     * 不按门店过滤，归属由调用方核对。
+     */
+    List<SaleAmounts> amounts(java.util.Collection<String> storeOrderNos);
+
+    /** @param lineMinor 各行金额合计；没有行为空 */
+    record SaleAmounts(String entityNo, String storeNo, String storeOrderNo, String clientOrderNo, String status,
+            String currency, long totalMinor, long paidMinor, long refundedMinor, Long lineMinor) {}
 
     /**
      * 没付款的快捷支付单自动取消（订单领域 N3）：一分没收、没有进行中的收款、{@code idle} 以来也没再发起收款的。收款码、链接只有
@@ -192,11 +203,13 @@ public interface StoreOrderService {
     /**
      * 对外视图（POS 契约，TDD §2「关键数据结构」）。{@code status}：AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED。
      * {@code paidMinor}：已挂收款合计（未作废的现金记录 + 已成功的收款码 / 付款链接，同币别），付清后可大于
-     * {@code totalMinor}（多收，POS 找零），退款不减；{@code refundedMinor}：退成的累计；{@code invoiceTiming}：本单开票时机，null = 跟门店设定。
+     * {@code totalMinor}（多收，POS 找零），退款不减；{@code refundedMinor}：退成的累计；{@code invoiceTiming}：本单开票时机，null = 跟门店设定；
+     * {@code deliveries}：每行服务做了几份，没有登记过的给空数组。
      */
     record StoreSaleView(String storeOrderNo, String clientOrderNo, String status, String currency,
             long totalMinor, long paidMinor, long refundedMinor, String invoiceTiming, List<LineView> lines,
-            InvoiceReadinessView invoiceReadiness, List<RefundView> refunds, String orderKind, String remark) {}
+            InvoiceReadinessView invoiceReadiness, List<RefundView> refunds, String orderKind, String remark,
+            List<ServiceDeliveryVO> deliveries) {}
 
     /**
      * 终端退款与它的发票处理（P3 刷卡 T-10）。

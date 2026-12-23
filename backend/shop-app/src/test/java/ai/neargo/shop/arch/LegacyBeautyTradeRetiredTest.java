@@ -32,6 +32,9 @@ class LegacyBeautyTradeRetiredTest {
             + "|ServiceExecution|ExecutionStock|ExecutionRetention|InventoryExecutionStock|CheckoutPort|CheckoutInternalApi"
             + "|ExecutionReference|ExecutionOriginal|ExecutionEvidence|ExecutionPreparation|ExecutionRemote"
             + "|PlatformExecutionStock|CounterCampaign(?:Rules|Contract))|BeautyStoreOrderPaid)\\w*\\.java");
+    /** 名字与旧链重合、但是零售自己后来加的：线下记账的传值类，收银台报价建单 */
+    private static final Set<String> RETAIL_TYPES = Set.of("OfflineReceipt.java", "OfflineReceiptEvent.java",
+            "OfflineReceiptCodes.java", "CounterQuoteService.java", "CounterQuoteServiceImpl.java", "CounterQuoteCoupons.java");
     private static final Pattern ENDPOINT = Pattern.compile(
             "/biz/service-orders|/offline-receipts|/mp/checkout|/internal/trade/(?:checkout|manual-service-admission|service-execution)");
     private static final Pattern PORT_IMPL = Pattern.compile("implements[^{]*\\b(?:CheckoutPort|ManualServiceAdmissionPort"
@@ -39,15 +42,18 @@ class LegacyBeautyTradeRetiredTest {
     private static final Pattern TABLE = Pattern.compile(
             "\\b(?:ord_checkout_\\w+|ord_service_execution\\w*|ord_manual_service_admission\\w*|prd_execution_retention\\w*)\\b");
 
-    /** 仍可出现旧表名的文件：历史收款记录只读（退款归还库存要用），门店换主体前的历史交易核对只查有没有 */
+    private static final Pattern WRITES_MANUAL = Pattern.compile("setAdmissionKind\\([^;]*MANUAL_OFFLINE"
+            + "|(?:SET|,)\\s*admission_kind\\s*=\\s*'MANUAL_OFFLINE'|INSERT INTO ord_\\w+[^;]*'MANUAL_OFFLINE'");
+
+    /** 仍可出现旧表名的文件：历史收款记录只读（订单详情的收据摘要、退款归还库存要用） */
     private static final Map<String, Set<String>> READ_ONLY = Map.of(
             "OrdManualServiceAdmission.java", Set.of("ord_manual_service_admission"),
-            "HistoricalManualReceiptMapper.java", Set.of("ord_manual_service_admission"),
-            "StoreRelinkHostFactsPortImpl.java", Set.of("ord_checkout_operation", "ord_checkout_confirmation"));
+            "HistoricalManualReceiptMapper.java", Set.of("ord_manual_service_admission"));
 
     @Test
     void hostHasNoRetiredTradeTypes() {
-        assertThat(violations((file, text) -> TYPE.matcher(file.getFileName().toString()).matches())).isEmpty();
+        assertThat(violations((file, text) -> !RETAIL_TYPES.contains(file.getFileName().toString())
+                && TYPE.matcher(file.getFileName().toString()).matches())).isEmpty();
     }
 
     @Test
@@ -67,6 +73,15 @@ class LegacyBeautyTradeRetiredTest {
         assertThat(violations((file, text) -> text.contains("HistoricalManualReceiptMapper")
                 && Pattern.compile("@(?:Insert|Update|Delete)\\(|manual\\w*\\.(?:insert|update|delete)").matcher(text).find()))
                 .isEmpty();
+    }
+
+    /** 不再产生旧柜台单：受理方式只许拿来判断，不许写成 MANUAL_OFFLINE（TDD-美业旧柜台单收尾与明细码词条 AC1） */
+    @Test
+    void hostNeverCreatesAnotherManualOfflineOrder() {
+        assertThat(violations((file, text) -> WRITES_MANUAL.matcher(text).find())).isEmpty();
+        assertThat(WRITES_MANUAL.matcher("sub.setAdmissionKind(\n    StoreOrderValues.Admission.MANUAL_OFFLINE);").find()).isTrue();
+        assertThat(WRITES_MANUAL.matcher("UPDATE ord_store_order SET status=1, admission_kind = 'MANUAL_OFFLINE'").find()).isTrue();
+        assertThat(WRITES_MANUAL.matcher("WHERE status=1 AND admission_kind='MANUAL_OFFLINE'").find()).isFalse();
     }
 
     private static List<String> violations(BiPredicate<Path, String> hit) {

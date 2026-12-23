@@ -27,6 +27,7 @@ class StoreSaleFullDetailTest {
         var service = new MerchantOrderServiceImpl(subs, mock(OrderItemMapper.class),
                 mock(PaymentMapper.class), orders, logs, mock(UserQueryPort.class), null, null);
         service.setInvoiceRequests(requests);
+        service.setLineDelivery(mock(ai.neargo.shop.trade.delivery.OrderLineDelivery.class));
         var journal = mock(ai.neargo.shop.trade.mapper.OfflinePaymentMapper.class);
         sub.setTenantNo("MAIN");
         when(journal.storeSaleEvents("MAIN", "E1", "S1", "OS1")).thenReturn(java.util.List.of(

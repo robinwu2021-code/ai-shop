@@ -31,6 +31,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import tools.jackson.databind.ObjectMapper;
 
@@ -41,6 +42,9 @@ import tools.jackson.databind.ObjectMapper;
  * 每道菜一行，结帐单的快照按同样的顺序记着是哪道菜。没收过钱的批次不归这里管。
  */
 public final class PaidBatchRefunds {
+    /** 这一笔钱已经退出去了；现金由店员交还，记账就算 */
+    public static final Set<String> DONE = Set.of(IndustryOrderRefundPort.SUCCEEDED, "CASH_TO_RETURN");
+
     private final OrderLineMapper lines;
     private final CoreOrderBindingMapper bindings;
     private final CoreLineAllocationMapper allocations;
@@ -151,6 +155,12 @@ public final class PaidBatchRefunds {
         if (IndustryOrderRefundPort.REFUSED.equals(view.status())) throw refused();
         return new RefundTarget(target.storeOrderNo(), target.stockOrderNo(), target.lines(), view.amountMinor(),
                 view.currency());
+    }
+
+    /** 这次退款现在的结果；全退成的不会再变，不用问。不能在事务里 */
+    public IndustryOrderRefundPort.View latest(String entity, String store, IndustryOrderRefundPort.View known) {
+        return IndustryOrderRefundPort.SUCCEEDED.equals(known.status()) ? known
+                : refunds.get().get(entity, store, known.storeOrderNo(), known.refundNo());
     }
 
     static BizException refused() {

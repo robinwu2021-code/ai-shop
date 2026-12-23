@@ -108,6 +108,10 @@ class ServiceTaskHandoverIT extends StoreSaleFixture {
             at(6);
             var after = assign(context, opened, task, "P1", "P2", "K-ASSIGN").tasks().getFirst();
             assertThat(after.status()).isEqualTo("IN_SERVICE");
+            // 顾客指定的是前一位
+            assertThat(after.participations()).extracting(p -> p.personnelNo() + ":" + p.designated())
+                    .containsExactlyInAnyOrder("P1:true", "P2:false");
+            assertThat(audits).contains("BEAUTY_TASK_ASSIGN|" + opened.workOrderNo() + "|換技師：" + REASON);
             assertThat(after.assignments()).singleElement().satisfies(a -> {
                 assertThat(a.personnelNo()).isEqualTo("P2");
                 assertThat(a.resourceNo()).isEqualTo("R2");
@@ -125,6 +129,12 @@ class ServiceTaskHandoverIT extends StoreSaleFixture {
             linkedPersonnel = "P1";
             refused(() -> pause(context, opened, task, "K-OLD"), ErrorCode.FORBIDDEN);
             linkedPersonnel = "P2";
+            assertThat(flow(context).myTasks("E", "S", "A")).singleElement().satisfies(mine -> {
+                assertThat(mine.handover().fromName()).isEqualTo("P1");
+                assertThat(mine.handover().reason()).isEqualTo(REASON);
+                assertThat(mine.expectedEndAt()).isNotNull();
+                assertThat(mine.overrun()).isFalse();
+            });
             finishAt(context, opened.workOrderNo(), task, 16);
             allowed = true;
             close(context, opened);

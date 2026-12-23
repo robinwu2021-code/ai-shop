@@ -13,6 +13,7 @@ import ai.neargo.shop.trade.service.CounterQuoteService;
 import ai.neargo.shop.trade.service.CounterQuoteService.DiscountView;
 import ai.neargo.shop.trade.service.CounterQuoteService.LineView;
 import ai.neargo.shop.trade.service.CounterQuoteService.UnavailableView;
+import ai.neargo.shop.trade.service.PosHoldService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Quoted;
@@ -35,9 +36,17 @@ final class StoreOrderBenefitPricing {
     /** 建单时记的活动事实版本：按报价建的单一律留事实，付清、取消时才认得出活动 */
     static final int FACTS_VERSION = 1;
 
-    /** 存在 {@code result_snapshot} 里的报价正文 */
+    /**
+     * 存在 {@code result_snapshot} 里的报价正文
+     *
+     * @param hold 来自哪张挂单的哪次认领；不是挂单来的为空
+     */
     record Body(String memberNo, List<LineView> lines, List<DiscountView> discounts,
-            List<UnavailableView> unavailable) {}
+            List<UnavailableView> unavailable, PosHoldService.Claim hold) {
+        Body(String memberNo, List<LineView> lines, List<DiscountView> discounts, List<UnavailableView> unavailable) {
+            this(memberNo, lines, discounts, unavailable, null);
+        }
+    }
 
     /** @param activityMode 空 = 自动带出 */
     record Choice(String activityMode, List<String> activityNos, String couponNo) {}

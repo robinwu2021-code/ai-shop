@@ -1,0 +1,38 @@
+# 改过名的旧地址 → 现在的地址，给还没升级的 App 用。TDD-美业接口改名 §2.3；NoIdPathAliasFilter 读，方法、请求体、查询串原样往下传。
+# 列：方法 旧地址 新地址。只收真有端在调的；用到这些旧地址的 App 都升级后，删掉对应行。
+# 对外的正式地址不写在这里：带编号的旧模板另见 biz-noid-aliases.tsv。
+
+# ── 美业：Pocket 在调的 33 个（2026-12-23 改名）
+GET	/biz/x/beauty/appointments	/biz/x/beauty/appointment/list
+POST	/biz/x/beauty/appointments	/biz/x/beauty/appointment/create
+POST	/biz/x/beauty/appointments/previews	/biz/x/beauty/appointment/preview
+POST	/biz/x/beauty/appointment/changes	/biz/x/beauty/appointment/change/create
+POST	/biz/x/beauty/appointment/changes/previews	/biz/x/beauty/appointment/change/preview
+POST	/biz/x/beauty/appointment/cancellations	/biz/x/beauty/appointment/cancel
+POST	/biz/x/beauty/appointment/no-shows	/biz/x/beauty/appointment/no-show/create
+POST	/biz/x/beauty/appointment/work-orders	/biz/x/beauty/work-order/create
+POST	/biz/x/beauty/availability/queries	/biz/x/beauty/availability/list
+POST	/biz/x/beauty/arrival-challenges	/biz/x/beauty/arrival-challenge/issue
+POST	/biz/x/beauty/arrivals	/biz/x/beauty/arrival/create
+POST	/biz/x/beauty/walk-ins	/biz/x/beauty/walk-in/create
+POST	/biz/x/beauty/reception-exceptions	/biz/x/beauty/reception-exception/create
+POST	/biz/x/beauty/guest-registrations	/biz/x/beauty/guest-registration/create
+POST	/biz/x/beauty/guest-registration/claims	/biz/x/beauty/guest-registration/claim
+POST	/biz/x/beauty/operation/recoveries	/biz/x/beauty/operation/resume
+GET	/biz/x/beauty/work-order/my-tasks	/biz/x/beauty/service-task/mine
+POST	/biz/x/beauty/work-order/task-starts	/biz/x/beauty/service-task/start
+POST	/biz/x/beauty/work-order/task-pauses	/biz/x/beauty/service-task/pause
+POST	/biz/x/beauty/work-order/step-completions	/biz/x/beauty/service-task/step/complete
+POST	/biz/x/beauty/work-order/task-completions	/biz/x/beauty/service-task/complete
+POST	/biz/x/beauty/work-order/service-submissions	/biz/x/beauty/service-submission/create
+POST	/biz/x/beauty/work-order/closures	/biz/x/beauty/work-order/close
+GET	/biz/x/beauty/service-definitions	/biz/x/beauty/service-definition/list
+POST	/biz/x/beauty/service-definitions/versions	/biz/x/beauty/service-definition/publish
+GET	/biz/x/beauty/store-policies	/biz/x/beauty/store-policy
+POST	/biz/x/beauty/store-policies/versions	/biz/x/beauty/store-policy/publish
+GET	/biz/x/beauty/reports/scheduling	/biz/x/beauty/report/scheduling
+GET	/biz/x/beauty/appointment	/biz/x/beauty/appointment/get
+GET	/biz/x/beauty/operation	/biz/x/beauty/operation/get
+GET	/biz/x/beauty/service	/biz/x/beauty/service/get
+GET	/biz/x/beauty/trace	/biz/x/beauty/trace/get
+GET	/biz/x/beauty/work-order	/biz/x/beauty/work-order/get
