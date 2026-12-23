@@ -1,6 +1,6 @@
 # TDD-汇总切日不随时区变
 
-状态：已实现（后端；分支 `claude/retail-c7-day-boundary-0053b6`，未合入 v2、未部署）；§7 待用户定
+状态：已实现（后端；分支 `claude/retail-c7-day-boundary-0053b6`，已合入 v2、未部署）；§2.5 已合入 v2、未部署；§7 待用户定
 档位：0（端点、库表、权限码、词条、配置项、对外 JSON 都没动）。按任务要求写本文，因为它改了钱按哪天算
 关联：[零售-任务清单](./零售-任务清单.md) §33；[TDD-统一业务时区](./TDD-统一业务时区.md)；[TDD-班次钱箱日结上服务端](./TDD-班次钱箱日结上服务端.md) 第 8 项
 创建：2026-12-23 · 最后更新：2026-12-23
@@ -13,6 +13,7 @@
 | AC2 | 指定日期的汇总、线上退款、日报里的退款归日也一样 | §2.1 `DayRange` |
 | AC3 | 「某一天从几点到几点」只有一处算法，交易代码不许自己换算 | §2.1 + 约束测试 `BusinessDayGateTest` |
 | AC4 | 时区先取门店的，没有再取配置项，不用 JVM 默认 | §2.1 `StoreCalendars` |
+| AC5 | 柜台现金退款归到退款那一刻的班次，与 JVM 时区无关 | §2.5 |
 
 ## §1 现状重核
 
@@ -30,7 +31,7 @@
 |---|---|---|
 | `OfflineRecordServiceImpl` 线下记账、更正、整笔退现金的冲正 | OFFLINE / PAY | UTC |
 | `StoredValueTenderPortImpl` 储值充值、充值冲正 | OFFLINE / PAY / SV_RECHARGE | UTC |
-| `StoreOrderRefundServiceImpl` 现金退款 | OFFLINE / REFUND | JVM |
+| `StoreOrderRefundServiceImpl` 现金退款 | OFFLINE / REFUND | UTC（原来存 JVM，2026-12-23 改，见 §2.5） |
 | 储值退回、收款原路退、终端撤销与退款、异常退回、晚到款退回 | STORE_COLLECT 或 ONLINE / REFUND | JVM |
 | `insertCollection` 刷卡、扫码、储值付款 | STORE_COLLECT / PAY | JVM；没给付款时间时是 `NOW(3)`，即数据库会话时区 |
 | `insertPayGroupShare`、`insertLateOnline` 线上分摊、晚到款 | ONLINE / PAY | JVM |
@@ -45,7 +46,7 @@
 | 金额汇总 `/biz/order/money-summary` | 平台业务时区 | **会**（线下记账、冲正、储值充值） | 按行分开比；时区改取门店的 |
 | 日报、商品榜的退款 `storeRefunds` | 平台业务时区 | **会**（整笔退现金的冲正行） | 取数与归日都按行分开；时区仍用平台的，见 §7 |
 | 订单列表与计数的日期筛选 | 平台业务时区 | 不会 | 改取门店时区，与汇总同一个「天」；运营端不限门店时用平台的 |
-| 班次、日结、营业日 | 门店时区 | 日期不会；**班次里的现金退款会**，见 §7 | 算法换成同一处 |
+| 班次、日结、营业日 | 门店时区 | 日期不会；**班次里的现金退款会**，已改，见 §2.5 | 算法换成同一处 |
 | 线下记账列表与汇总 | 门店时区 | 不会 | 算法换成同一处 |
 | 活动效果 | 调用方传入 | 不会 | 算法换成同一处 |
 | 经营指标 `AiMetricsServiceImpl`、工作台 | 平台业务时区 | 不会 | 算法换成同一处，改掉「时区 = JVM 默认」的过期注释 |
@@ -63,7 +64,7 @@
 - `StoreCalendars.of(entityNo)`：主体的市场 → `sys_market.time_zone`；没有市场 → `shop.business-zone`。与门店资料回给端上的 `timeZone` 同源。
 
 ### 2.2 `received_at` 怎么比，只写一处
-`OrderPaymentTimes` 说明哪些行存 UTC（`STORED_UTC`），并给出「实收时间落在这几天」的 SQL 条件（`RECEIVED_IN_DAYS`），按 §1.2 每一行用对应的边界。写入时存什么没有改；写入点统一成 UTC 之后，这个类可以整个删掉。
+`OrderPaymentTimes` 说明哪些行存 UTC（`STORED_UTC`），并给出「实收时间落在这几天」的 SQL 条件（`RECEIVED_IN_DAYS`），按 §1.2 每一行用对应的边界。写入时存什么没有改；写入点全部统一成 UTC 之后，`STORED_UTC` 这层区分可以删掉。
 
 ### 2.3 给 G36 留的位置
 切日时刻现在都是当地 0 点，只出现在 `BusinessCalendar.startOf / dateOf` 两个方法里。G36 要做的是给 `BusinessCalendar` 加一个「切日分钟」参数（默认 0），由 `StoreCalendars` 按门店取值；汇总、列表、班次、日结都不用再改。餐饮 `ServiceCalendarPolicy.businessDate(at, timezone, cutoverMinute)` 是同一个算法，可以并过来。`BusinessDays.lock` 只在当天第一次用到时写起止时刻，已经开出来的营业日不会因为改了切日时刻而变。
@@ -76,7 +77,46 @@
 | 新增 | `shop-core/.../trade/support/StoreCalendars.java`、`trade/payment/OrderPaymentTimes.java` |
 | 修改 | `shop-core/.../trade/mapper/MoneySummaryMapper.java`、`service/impl/` 下 `MoneySummaryServiceImpl`、`MerchantOrderServiceImpl`、`OrderPageQueryServiceImpl`、`OfflineRecordServiceImpl`、`BusinessDays`、`CashShiftServiceImpl`、`DayCloseServiceImpl`、`PosActivityEffectServiceImpl`、`AiMetricsServiceImpl` |
 | 新增 | `shop-core` 测试 `MoneySummaryDayBoundaryTest`、`StoreCalendarsTest`、`shop-app` 测试 `arch/BusinessDayGateTest` |
+| 修改（§2.5） | `StoreOrderRefundServiceImpl`、`OrderPaymentTimes`、`StoreRefundReceiptMapper`、`BusinessPrintFactServiceImpl`、`OpsStoreOrderMapper`、`OrderPageQueryServiceImpl`；新增测试 `CashRefundShiftTest` |
 | 修改 | `shop-app` 测试 `StoreOrderMysqlTest`（补构造参数；`money()` 还原成查今天，见 §5） |
+
+### 2.5 现金退款改存 UTC（2026-12-23 补）
+
+**原来错在哪。** 班次表的时刻是 UTC，`CashShiftMapper` 拿它直接比 `received_at`；现金收款存 UTC，现金退款存的却是 JVM 时区。JVM 不是 UTC 时，这笔退款会落到别的班次，或者哪个班都不算。金额汇总与日报已按行分开比（§2.2），不受影响。
+
+**改法。** 写入点只有一处：`StoreOrderRefundServiceImpl` 执行现金那一笔时，改用 `OrderPaymentTimes.utc`。其余退款行（原路退、终端退、储值退回）没有动，仍存 JVM 时区，它们不进钱箱。
+
+| 读取点 | 处理 |
+|---|---|
+| 班次合计、交班盖班次号、没归班的现金（`CashShiftMapper`），日结 | 不改，写对了就对 |
+| 金额汇总、日报 | `OrderPaymentTimes.STORED_UTC` 把线下退款也算作存 UTC |
+| 退款小票的退款时间 | 原来一律按 JVM 时区换算，改为按这一行怎么存换算（`OrderPaymentTimes.instant`） |
+| 运营端订单详情的收款记录 | 同上；线下收款那几行原来在非 UTC 的 JVM 上就显示错，一并对了 |
+| 商家端订单动态（`StoreSaleDetail`） | 不改。它一律按 UTC 换算，现金退款因此对了；原路退那些行在非 UTC 的 JVM 上仍不对，见 §7 |
+
+**已经写进库的旧行：只有方案，没有执行。** 写入时 JVM 是 UTC 的不用动，部署脚本固定了 UTC，预计查出来是 0 行。先查（只读，门店交易库）。退款义务上的完成时间是毫秒，不带时区，拿它当准：
+
+```sql
+SELECT p.id, p.store_no, p.store_order_no, p.received_at, p.cash_shift_no,
+       ROUND(TIMESTAMPDIFF(SECOND, TIMESTAMPADD(MICROSECOND, o.finished_at * 1000, '1970-01-01'), p.received_at) / 900) * 15
+           AS off_minutes
+FROM ord_payment p
+JOIN ord_refund_obligation o ON o.tenant_no = 'MAIN' AND o.kind = 'CASH' AND o.execution_no LIKE 'SRX%'
+     AND o.store_order_no = p.store_order_no AND o.authority_proof = p.request_key AND o.deleted = 0
+WHERE p.tenant_no = 'MAIN' AND p.source = 'OFFLINE' AND p.purpose = 'REFUND' AND p.deleted = 0
+  AND ABS(TIMESTAMPDIFF(SECOND, TIMESTAMPADD(MICROSECOND, o.finished_at * 1000, '1970-01-01'), p.received_at)) >= 900;
+```
+
+`off_minutes` 应该都等于那台机器当时的时区偏移（例如 +08:00 是 480）。不等于的是补记晚了，不要改。核对过之后，按查出来的 `id` 改，每次带上偏移：
+
+```sql
+UPDATE ord_payment SET received_at = TIMESTAMPADD(MINUTE, -480, received_at)
+WHERE id IN (/* 上面查出、偏移为 480 的 id */)
+  AND tenant_no = 'MAIN' AND source = 'OFFLINE' AND purpose = 'REFUND' AND cash_shift_no IS NULL;
+```
+
+- **先改数据再上新代码，或停写时一起做。** 新代码把线下退款都当 UTC 读，旧行没改之前会算到别的日子。同一行不能改两次，改完重跑上面的查询应为 0。
+- **已经盖了班次号的不改。** 那个班交班时金额已经定格，改了时间也不会重算；列出来由店里对账。
 
 ## §3 `shop-app/pom.xml` 的 `argLine`：查清了，没有改
 
@@ -93,6 +133,7 @@
 | AC3 | `BusinessDayGateTest`（3 条） | 绿；同一规则在改动前的代码上能查出 12 处 |
 | AC4 | `BusinessCalendarTest#rangeOfAStoreDayInEveryStorageForm`、`#aDaylightSavingDayEndsAtTheNextLocalMidnight` | 绿 |
 | AC4 | `StoreCalendarsTest`（取市场时区；没有市场或不限门店时用平台时区） | 绿 |
+| AC5 | `CashRefundShiftTest`：真的退款服务写一笔，再按班次合计；另查日报归日、退款小票、运营端详情的时间 | 改前 5 个时区里 UTC 绿、其余 4 个红；改后全绿 |
 
 ```
 Tests run: 15, Failures: 0 -- BusinessCalendarTest
@@ -105,7 +146,7 @@ Tests run: 3,  Failures: 0 -- BusinessDayGateTest
 Tests run: 3,  Failures: 2 -- OrderPaymentCodesGateTest（原有，见下）
 ```
 
-- `OrderPaymentCodesGateTest` 的 2 条红在起点提交上就有：`OfflinePaymentMapper`、`StoredValueTenderMapper`、`StoreOrderRefundServiceImpl` 里写了取值字面量。这三个文件本次没有动。
+- `OrderPaymentCodesGateTest` 的 2 条红已在结算小修里改绿。当时在起点提交上就有：`OfflinePaymentMapper`、`StoredValueTenderMapper`、`StoreOrderRefundServiceImpl` 里写了取值字面量。这三个文件本次没有动。
 - 单元测试用 H2 跑真实的 Mapper SQL，JVM 时区显式传入，不改进程默认时区。**没有在真 MySQL 上跑过新 SQL。**
 - `StoreOrderMysqlTest#money()` 之前为了躲开本缺陷把范围放宽成前后各一天，现在还原成查今天，可作整体回归。它要连 MySQL，只编译过，留到统一完整测试。
 
@@ -125,5 +166,5 @@ Tests run: 3,  Failures: 2 -- OrderPaymentCodesGateTest（原有，见下）
 - `insertCollection` 没有付款时间时用数据库的 `NOW(3)`，随数据库会话时区。
 
 **另立任务**
-- 班次的现金统计（`CashShiftMapper`）把所有现金行的 `received_at` 当 UTC，但现金退款行存的是 JVM 时区。JVM 不是 UTC 时，现金退款会归错班次。根治办法是写入点统一存 UTC，本次约定不改写入；统一后 `OrderPaymentTimes` 可删。
+- 现金退款归错班次已改（§2.5）。刷卡、扫码、线上与各种原路退的行仍存 JVM 时区；商家端订单动态与付款明细（`StoreSaleDetail`）一律按 UTC 换算，这些行在非 UTC 的 JVM 上时间不对。根治是把剩下的写入点也统一成 UTC。
 - 会员「本月」按 UTC 切（`MemberTotals`、`MemberAudienceServiceImpl`），消息发送记录的日期筛选没有带时区（`NotifyLogServiceImpl`），都不在交易模块，没有动。

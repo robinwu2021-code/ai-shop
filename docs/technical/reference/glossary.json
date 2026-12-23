@@ -60381,7 +60381,7 @@
       "host": "OrderPaymentTimes",
       "name": "STORED_UTC",
       "type": "String",
-      "value": "\"(COALESCE(p.source,'')=\" + OFFLINE + \" AND COALESCE(p.purpose,'')=\" + PAY + \" AND NOT COALESCE(p.biz_type,'')='ORDER')\"",
+      "value": "\"(COALESCE(p.source,'')=\" + OFFLINE + \" AND COALESCE(p.purpose,'') IN (\" + PAY + \",\" + REFUND + \") AND NOT COALESCE(p.biz_type,'')='ORDER')\"",
       "zh": "这一行的 received_at 按 UTC 存。",
       "module": "shop-core"
     },

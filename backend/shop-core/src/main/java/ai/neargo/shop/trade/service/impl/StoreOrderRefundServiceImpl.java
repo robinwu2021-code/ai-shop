@@ -23,6 +23,7 @@ import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
@@ -460,7 +461,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                     mark(id, PROCESSING, legKey, null);
                     settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
                             OrderPaymentCodes.Source.OFFLINE, CASH, null, null, legKey, source, amount,
-                            RefundKind.CASH, now(), scope.operatorNo()));
+                            RefundKind.CASH, OrderPaymentTimes.utc(clock.instant()), scope.operatorNo()));
                     mark(id, SUCCEEDED, legKey, null);
                 }
                 case STORED_VALUE -> returnStoredValue(sub, leg, legKey, scope.operatorNo());
@@ -512,8 +513,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         try {
             storedValue.returnPayment(paymentNo, operator);
             settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
-                    "STORE_COLLECT", STORED_VALUE, paymentNo, STORED_VALUE, legKey, (String) col(leg, "source_no"),
-                    num(leg, "amount_minor"), "REFUND", now(), operator));
+                    OrderPaymentCodes.Source.STORE_COLLECT, STORED_VALUE, paymentNo, STORED_VALUE, legKey,
+                    (String) col(leg, "source_no"), num(leg, "amount_minor"), RefundKind.REFUND, now(), operator));
             mark(id, SUCCEEDED, legKey, null);
         } catch (RuntimeException e) {
             log.warn("[store-order-refund] {} 储值付款 {} 还没退完，对账任务会接着做", sub.getStoreOrderNo(), paymentNo, e);

@@ -36,8 +36,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 /**
  * 同一批收款，写入与汇总的 JVM 不管在哪个时区，「门店今天」的汇总都一样（TDD-汇总切日不随时区变 AC1、AC2）。
  *
- * <p>JVM 时区显式传给日历，不改进程的默认时区。每一行按它真实的写入点决定存哪个时区的值：线下记账、冲正、储值充值存 UTC，
- * 其余（刷卡、扫码、线上、退款行、结帐时间、建行时间）存 JVM 时区。每种都放一笔当天的、一笔前一天 23 点多的，后者金额大得多，
+ * <p>JVM 时区显式传给日历，不改进程的默认时区。每一行按它真实的写入点决定存哪个时区的值：线下记账、冲正、储值充值、
+ * 现金退款存 UTC，其余（刷卡、扫码、线上、原路退、结帐时间、建行时间）存 JVM 时区。每种都放一笔当天的、一笔前一天 23 点多的，后者金额大得多，
  * 算进来一眼看得出。
  */
 class MoneySummaryDayBoundaryTest {
@@ -72,8 +72,8 @@ class MoneySummaryDayBoundaryTest {
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, 100_000, utc(YESTERDAY));
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -40, utc(EARLY));
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -40_000, utc(YESTERDAY));
-        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30, local(EARLY));
-        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30_000, local(YESTERDAY));
+        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30, utc(EARLY));
+        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30_000, utc(YESTERDAY));
         payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 500, local(EARLY));
         payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 700, local(LATE));
         payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 500_000, local(YESTERDAY));
@@ -105,8 +105,8 @@ class MoneySummaryDayBoundaryTest {
         order("SO1", "STORE", 1000, local(EARLY));
         order("SO2", "STORE", 1_000_000, local(YESTERDAY));
         order("SO3", "ONLINE", 2000, local(LATE));
-        db.update("INSERT INTO ord_after_sale VALUES('SO3',150,?,0)", EARLY.toEpochMilli());
-        db.update("INSERT INTO ord_after_sale VALUES('SO3',150000,?,0)", YESTERDAY.toEpochMilli());
+        db.update("INSERT INTO ord_after_sale VALUES('AS1','SO3',150,?,0)", EARLY.toEpochMilli());
+        db.update("INSERT INTO ord_after_sale VALUES('AS2','SO3',150000,?,0)", YESTERDAY.toEpochMilli());
 
         var day = LocalDate.of(2026, 12, 4);
         var today = summary(day, day);
@@ -130,8 +130,8 @@ class MoneySummaryDayBoundaryTest {
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -1, utc(YESTERDAY));
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -2, utc(EARLY));
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -4, utc(LATE));
-        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -10, local(YESTERDAY));
-        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -20, local(EARLY));
+        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -10, utc(YESTERDAY));
+        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -20, utc(EARLY));
         payment(Source.STORE_COLLECT, Purpose.REFUND, "CARD", null, -40, local(LATE));
         var day = LocalDate.of(2026, 12, 4);
 
@@ -159,8 +159,10 @@ class MoneySummaryDayBoundaryTest {
         db.execute("CREATE TABLE ord_store_order(tenant_no VARCHAR(32),entity_no VARCHAR(32),store_no VARCHAR(32),"
                 + "store_order_no VARCHAR(32),order_channel VARCHAR(16),order_kind VARCHAR(16),currency CHAR(3),"
                 + "pay_amount BIGINT,status VARCHAR(16),checkout_at DATETIME(3),deleted INT)");
-        db.execute("CREATE TABLE ord_after_sale(store_order_no VARCHAR(32),refund_minor BIGINT,refunded_at BIGINT,"
-                + "deleted INT)");
+        db.execute("CREATE TABLE ord_after_sale(after_sale_no VARCHAR(32),store_order_no VARCHAR(32),"
+                + "refund_minor BIGINT,refunded_at BIGINT,deleted INT)");
+        db.execute("CREATE TABLE ord_refund_obligation(tenant_no VARCHAR(32),after_sale_no VARCHAR(32),"
+                + "store_order_no VARCHAR(32),kind VARCHAR(24),amount_minor BIGINT,deleted INT)");
         var config = new Configuration(new Environment("t", new JdbcTransactionFactory(), ds));
         config.setMapUnderscoreToCamelCase(true);
         config.addMapper(MoneySummaryMapper.class);
