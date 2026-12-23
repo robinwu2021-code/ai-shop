@@ -4005,6 +4005,77 @@ components:
         - "name"
         - "status"
       additionalProperties: false
+    FoodStoreCapability:
+      type: "object"
+      properties:
+        entityNo:
+          type: "string"
+          description: "所属商家主体"
+        storeNo:
+          type: "string"
+          description: "门店号"
+        payPolicy:
+          type: "string"
+          enum:
+            - "PREPAY"
+            - "POSTPAY"
+          description: "商家自己设的收款方案，平台只读：PREPAY 先付后吃，POSTPAY 先吃后付"
+        prepayDineIn:
+          type: "boolean"
+          description: "先付堂食是否打开；收款方案是 PREPAY 才用得上"
+        prepayDiningMinutes:
+          type: "number"
+          description: "先付桌受理后多少分钟内算用餐中，1–1440"
+        postpayDeferRetailOrder:
+          type: "boolean"
+          description: "先吃后付送厨时不建零售订单；目前不开放，保存时原样带回"
+        version:
+          type: "number"
+          description: "营业设定的版本，保存时带回；商家或别人先改过就 10409"
+      required:
+        - "entityNo"
+        - "storeNo"
+        - "payPolicy"
+        - "prepayDineIn"
+        - "prepayDiningMinutes"
+        - "postpayDeferRetailOrder"
+        - "version"
+      additionalProperties: false
+      description: "一家店的餐饮点餐能力（`POST /ops/x/food/store-capability/get`）。平台逐店打开，存在餐饮的营业设定里。"
+    FoodStoreCapabilitySave:
+      "$ref": "#/components/schemas/Omit%3CFoodStoreCapability%2C%22payPolicy%22%3E"
+      description: "保存餐饮点餐能力的入参：不含只读的收款方案"
+    "Omit<FoodStoreCapability,\"payPolicy\">":
+      "$ref": "#/components/schemas/Pick%3CFoodStoreCapability%2CExclude%3C(%22entityNo%22%7C%22storeNo%22%7C%22payPolicy%22%7C%22prepayDineIn%22%7C%22prepayDiningMinutes%22%7C%22postpayDeferRetailOrder%22%7C%22version%22)%2C%22payPolicy%22%3E%3E"
+    "Pick<FoodStoreCapability,Exclude<(\"entityNo\"|\"storeNo\"|\"payPolicy\"|\"prepayDineIn\"|\"prepayDiningMinutes\"|\"postpayDeferRetailOrder\"|\"version\"),\"payPolicy\">>":
+      type: "object"
+      properties:
+        entityNo:
+          type: "string"
+          description: "所属商家主体"
+        storeNo:
+          type: "string"
+          description: "门店号"
+        prepayDineIn:
+          type: "boolean"
+          description: "先付堂食是否打开；收款方案是 PREPAY 才用得上"
+        prepayDiningMinutes:
+          type: "number"
+          description: "先付桌受理后多少分钟内算用餐中，1–1440"
+        postpayDeferRetailOrder:
+          type: "boolean"
+          description: "先吃后付送厨时不建零售订单；目前不开放，保存时原样带回"
+        version:
+          type: "number"
+          description: "营业设定的版本，保存时带回；商家或别人先改过就 10409"
+      required:
+        - "entityNo"
+        - "storeNo"
+        - "prepayDineIn"
+        - "prepayDiningMinutes"
+        - "postpayDeferRetailOrder"
+        - "version"
+      additionalProperties: false
     StoreStats:
       type: "object"
       properties:
@@ -36648,6 +36719,70 @@ paths:
               required:
                 - "storeNo"
         description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/x/food/store-capability/get":
+    post:
+      operationId: "getFoodStoreCapability"
+      summary: "读一家店的餐饮点餐能力"
+      tags:
+        - "store"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/FoodStoreCapability"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/x/food/store-capability/save":
+    post:
+      operationId: "saveFoodStoreCapability"
+      summary: "保存餐饮点餐能力，返回保存后的值"
+      tags:
+        - "store"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/FoodStoreCapability"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
   "/ops/stores":
     get:
       operationId: "listStores"

@@ -13,4 +13,5 @@ public interface IndustryCheckoutInternalApi {
     @PostExchange(ROOT + "/pay") View pay(@RequestBody PayCommand command);
     @PostExchange(ROOT + "/query-payment") View queryPayment(@RequestBody Reference request);
     @PostExchange(ROOT + "/finalize") View finalizeCheckout(@RequestBody Reference request);
+    @PostExchange(ROOT + "/counter-paid-ready") Boolean counterPaidReady(@RequestBody Reference request);
 }

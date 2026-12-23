@@ -727,6 +727,22 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     }
 
     @Override
+    public Map<String, String> statuses(String tenantNo, String buyerNo, List<String> orderNos) {
+        PricingSourceFacts.key(tenantNo);
+        PricingSourceFacts.key(buyerNo);
+        if (orderNos == null || orderNos.size() > 100) throw bad();
+        if (orderNos.isEmpty()) return Map.of();
+        return DataScopeContext.executeWithoutScope(() -> payments.selectList(
+                        Wrappers.<OrdOrder>lambdaQuery()
+                                .select(OrdOrder::getPayGroupNo, OrdOrder::getStatus)
+                                .eq(OrdOrder::getTenantNo, tenantNo)
+                                .eq(OrdOrder::getUserNo, buyerNo)
+                                .in(OrdOrder::getPayGroupNo, orderNos)
+                                .eq(OrdOrder::getDeleted, 0)))
+                .stream().collect(Collectors.toMap(OrdOrder::getPayGroupNo, OrdOrder::getStatus));
+    }
+
+    @Override
     public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
         return closeUnpaid(() -> get(identity, orderNo), orderNo, reason);
     }

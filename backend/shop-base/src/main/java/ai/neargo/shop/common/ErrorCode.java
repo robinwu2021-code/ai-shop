@@ -1578,7 +1578,9 @@ public enum ErrorCode {
     /** 已结帐的桌，订单上一道菜只有一行，加料、套餐里的一项没有单独的钱可退 */
     FOOD_RETURN_COMPONENT_SETTLED(80111, "err.food.return_component_settled"),
     /** 订单剩下能退的钱不够退这几道菜（在订单上直接退过一部分），或订单现在退不了 */
-    FOOD_RETURN_REFUND_EXCEEDS(80112, "err.food.return_refund_exceeds");
+    FOOD_RETURN_REFUND_EXCEEDS(80112, "err.food.return_refund_exceeds"),
+    /** 桌上贴的是旧桌码，或这张桌已停用：重扫同一张也没用，要请店员换码。不复用 NOT_FOUND：那是「不是我们的码」 */
+    FOOD_TABLE_CODE_INVALID(80113, "err.food.table_code_invalid");
 
     // ---- 9xxxx 保留给电子元器件，**本仓库不要再用** ----
     // 2026-09-30 元器件独立成项目 ai-hxkey，9xxxx 整段搬到 ai-hxkey 的 ElecErrorCode（码值不变，端上按码分流）。

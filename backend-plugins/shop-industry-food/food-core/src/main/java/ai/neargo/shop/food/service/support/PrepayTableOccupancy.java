@@ -1,7 +1,7 @@
 package ai.neargo.shop.food.service.support;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.food.service.PrepayTableCarts;
+import ai.neargo.shop.food.port.PrepayTableCarts;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;

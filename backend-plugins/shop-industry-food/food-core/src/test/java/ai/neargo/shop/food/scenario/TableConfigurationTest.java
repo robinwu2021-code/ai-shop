@@ -18,7 +18,7 @@ import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.policy.TableOccupancyPolicy;
-import ai.neargo.shop.food.service.PrepayTableCarts;
+import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.impl.TableServiceImpl;
 import java.util.ArrayList;
@@ -117,7 +117,7 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
             var f=fixture(c);var s=c.getBean(TableService.class);var created=create(s,"T1");
             var closed=new ArrayList<String>();
             ObjectProvider<PrepayTableCarts> carts=mock(ObjectProvider.class);
-            when(carts.getIfAvailable()).thenReturn((entity,store,table,actor) -> closed.add(table));
+            when(carts.getIfAvailable()).thenReturn((entity,store,table,actor) -> { closed.add(table);return 1; });
             TableServiceImpl impl=AopTestUtils.getUltimateTargetObject(s);impl.setPrepayCarts(carts);
             assertThatThrownBy(() -> s.cleanTable("E","A",created.tableNo(),"actor",created.version(),"idle"))
                     .isInstanceOf(BizException.class);

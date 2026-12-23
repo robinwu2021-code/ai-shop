@@ -422,6 +422,18 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     }
 
     @Override
+    public List<String> returnNos(String entity, String store, String batchNo) {
+        return read(() -> returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                .select(FnbReturn::getReturnNo)
+                .eq(FnbReturn::getTenantNo, "MAIN")
+                .eq(FnbReturn::getEntityNo, entity)
+                .eq(FnbReturn::getStoreNo, store)
+                .eq(FnbReturn::getBatchNo, batchNo)
+                .eq(FnbReturn::getFinancialStatus, FnbReturn.NOT_REQUESTED)
+                .orderByDesc(FnbReturn::getId))).stream().map(FnbReturn::getReturnNo).toList();
+    }
+
+    @Override
     public CustomerReturnVO customerCancel(CartAccess access, String returnNo, String key) {
         outside();
         var row = ownReturn(access, returnNo);
@@ -432,13 +444,14 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         return customerGet(access, returnNo);
     }
 
-    /** 批次是不是这个会话（或登录顾客）桌上的：与顾客查自己这批点单同一个校验，别桌、别店、失效的会话都进不来。 */
+    /** 登录的下单人本人，或会话在这一桌：与顾客查自己这批点单同一个校验，别人、别桌、别店、失效的会话都进不来。 */
     private FnbOrderBatch own(CartAccess access, String batchNo) {
         var batch = read(() -> batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
                 .eq(FnbOrderBatch::getTenantNo, "MAIN")
                 .eq(FnbOrderBatch::getBatchNo, batchNo)));
         if (batch == null || batch.getCartNo() == null) throw missing();
-        carts.getObject().customerGetCart(batch.getCartNo(), access);
+        if (DiningOrderServiceImpl.placedBy(batch, access)) carts.getObject().keepSession(access);
+        else carts.getObject().customerGetCart(batch.getCartNo(), access);
         return batch;
     }
 

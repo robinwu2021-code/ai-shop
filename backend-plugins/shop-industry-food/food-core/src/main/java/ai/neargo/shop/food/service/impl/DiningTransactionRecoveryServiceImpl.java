@@ -199,7 +199,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     /**
      * 先付待付批次收尾，堂食与自提（TDD-餐饮先付堂食 第 3a、5 步）：绑定后超过五分钟还待付的批次，逐个读零售一次——
      * 已关单的先取消结帐单（结帐模块），再作废批次、放限量、解锁车（下单模块）；已付的（店员当面收、顾客扫店员出的码，
-     * 没有结帐单走受理）由结帐模块受理、关车；自提付清的仍走结帐单，这里不管。一个没做成不挡后面的，下一轮重来。
+     * 没有结帐单走受理）由结帐模块受理、关车；顾客自提线上付清的仍走结帐单，由结帐模块分辨。一个没做成不挡后面的，下一轮重来。
      */
     private void reconcilePrepaid(LocalDateTime now) {
         try {
@@ -242,8 +242,8 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             var retail = orders.unpaidPrepay(entity, store, batchNo);
             if (retail == null) return false;
             if (retail.paid()) {
-                checkout.acceptPaidPrepay(entity, store, batchNo, retail.paymentRootNo(), retail.storeOrderNo());
-                return true;
+                return checkout.acceptPaidPrepay(entity, store, batchNo, retail.paymentRootNo(),
+                        retail.storeOrderNo());
             }
             if (!retail.closed()) return false;
             checkout.cancelClosedUnpaid(entity, store, retail.paymentRootNo());

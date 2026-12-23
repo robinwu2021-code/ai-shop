@@ -9,4 +9,5 @@ public interface IndustryCheckoutService {
     View pay(PayCommand command);
     View queryPayment(Identity identity, String orderNo);
     View finalizeCheckout(Identity identity, String orderNo);
+    boolean counterPaidReady(Identity identity, String orderNo);
 }

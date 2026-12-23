@@ -34,7 +34,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
-import ai.neargo.shop.food.service.PrepayTableCarts;
+import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import java.util.List;

@@ -37,7 +37,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOperationMapper;
 import ai.neargo.shop.food.service.CheckService;
-import ai.neargo.shop.food.service.PrepayTableCarts;
+import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.impl.CheckServiceImpl;
@@ -236,7 +236,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 template.getConfiguration().addMapper(OrderBatchMapper.class);
             f.sql().execute("DROP TABLE fnb_order_batch");CartServiceTest.create(f.sql(),FnbOrderBatch.class);
             var vacated=new ArrayList<String>();var closed=new ArrayList<String>();
-            PrepayTableCarts carts=(entity,store,table,operator) -> closed.add(table);
+            PrepayTableCarts carts=(entity,store,table,operator) -> { closed.add(table);return 1; };
             var occupancy=new PrepayTableOccupancy(new PrepayDiningBatches(template.getMapper(OrderBatchMapper.class),
                     null,java.time.Clock.systemUTC()),tableOps(c,(entity,store,table,actor) -> vacated.add(table)),() -> carts);
             String frozen="{\"tableNo\":\""+t.tableNo()+"\"}";

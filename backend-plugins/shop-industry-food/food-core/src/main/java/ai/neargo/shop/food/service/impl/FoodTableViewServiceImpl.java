@@ -80,6 +80,8 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
     @Override
     public TableViewVO customerView(CartAccess access) {
         var guest = carts.authenticatedSession(access);
+        // 只在顾客自己来看桌面时续；推送连接定时核对会话走 customerAccess，不能靠它一直续下去
+        carts.renew(guest);
         return DataScopeContext.executeWithoutScope(() -> view(guest));
     }
 

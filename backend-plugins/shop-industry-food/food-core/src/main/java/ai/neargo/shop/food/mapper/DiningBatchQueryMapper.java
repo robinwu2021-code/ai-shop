@@ -112,6 +112,33 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
             @Param("store") String store,
             @Param("numbers") List<String> numbers);
 
+    /** 顾客本人下的先付单；店员代下的（actor_realm=MERCHANT）不算本人下单。 */
+    String MINE =
+            " FROM fnb_order_batch b WHERE b.tenant_no='MAIN' AND b.buyer_no=#{buyer}"
+                    + " AND b.pay_mode='PREPAY' AND b.deleted=0"
+                    + " AND (b.actor_realm IS NULL OR b.actor_realm<>'MERCHANT')";
+
+    @Select("SELECT COUNT(*)" + MINE)
+    long countMine(@Param("buyer") String buyer);
+
+    @Select(
+            "SELECT b.batch_no,b.store_no,b.fulfillment,b.status,b.created_at,b.frozen_request,"
+                    + "(SELECT MAX(k.payment_root_no) FROM fnb_core_order_binding k WHERE"
+                    + " k.tenant_no=b.tenant_no AND k.entity_no=b.entity_no AND k.batch_no=b.batch_no"
+                    + " AND k.deleted=0) AS order_no"
+                    + MINE
+                    + " ORDER BY b.created_at DESC,b.id DESC LIMIT #{size} OFFSET #{offset}")
+    List<MineRow> pageMine(@Param("buyer") String buyer, @Param("offset") long offset, @Param("size") int size);
+
+    record MineRow(
+            String batchNo,
+            String storeNo,
+            String fulfillment,
+            String status,
+            LocalDateTime createdAt,
+            String frozenRequest,
+            String orderNo) {}
+
     record SourceRow(
             String batchNo,
             String storeNo,

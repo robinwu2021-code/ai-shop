@@ -3,7 +3,6 @@ package ai.neargo.shop.food.config;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
-import ai.neargo.shop.food.service.PrepayTableCarts;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
@@ -22,6 +21,8 @@ import ai.neargo.shop.food.port.LazyMaterialCatalogQueryPortImpl;
 import ai.neargo.shop.food.port.LazyGoodsMetadataQueryPortImpl;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
+import ai.neargo.shop.food.port.PrepayTableCarts;
+import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
@@ -50,6 +51,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOperationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
 import ai.neargo.shop.food.policy.BundlePublicationSource;
 import ai.neargo.shop.food.policy.RecipePublicationSource;
+import ai.neargo.shop.food.policy.ReturnOrigins;
 import ai.neargo.shop.food.service.BundleService;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.service.DiningIdentityService;
@@ -442,6 +444,19 @@ public class FoodAutoConfiguration {
 
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    GuestSessionRenewal guestSessionRenewal(GuestSessionMapper sessions, TableTokenMapper tokens) {
+        return new GuestSessionRenewal(sessions, tokens, Clock.systemUTC());
+    }
+
+    /** 清台、放台、先付到时后关桌车。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    PrepayTableCarts prepayTableCarts(CheckCartService carts) {
+        return carts::closeTableCarts;
+    }
+
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(DiningSessionService.class)
     DiningSessionService diningSessionService(TableAreaMapper areas, TableMapper tables,
             TableTokenMapper tokens,
@@ -483,10 +498,12 @@ public class FoodAutoConfiguration {
             CoreOrderBindingMapper bindings, SettlementMapper settlements, SettlementItemMapper items,
             ChargeIntentMapper intents, SalesQuotaClaimService quotas, ObjectProvider<IndustryCheckoutPort> core,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager, DiningPostpayCheckout postpay) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager, DiningPostpayCheckout postpay,
+            @Value("${shop.food.h5.return-origins:}") String returnOrigins) {
         var service = new DiningCheckoutServiceImpl(carts, batches, bindings, settlements, items, intents, quotas,
                 core::getIfUnique, publisher, json, Clock.systemUTC(), manager);
         service.setPostpay(postpay);
+        service.setReturnOrigins(ReturnOrigins.of(List.of(returnOrigins.split(","))));
         return service;
     }
 
@@ -552,12 +569,13 @@ public class FoodAutoConfiguration {
             ObjectProvider<PricingCheckoutPort> pricing, ObjectMapper json, @Qualifier("transactionManager") PlatformTransactionManager manager,
             KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectProvider<DiningCheckoutService> checkout, ObjectProvider<DiningIdentityService> identities,
-            ObjectProvider<TableOccupancyOperations> tableOps, ObjectProvider<PrepayTableOccupancy> prepayTables) {
+            ObjectProvider<TableOccupancyOperations> tableOps, ObjectProvider<PrepayTableOccupancy> prepayTables,
+            ObjectProvider<BusinessReturnService> returns) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
                 bindings, lines, allocations, orders::getIfUnique, pricing::getIfUnique, json, Clock.systemUTC(), manager,
                 kitchen, publisher, components, modifiers, actions).withSettlements(checkout::getIfAvailable)
                 .withIdentities(identities::getIfAvailable).withTables(tableOps::getIfAvailable)
-                .withPrepayTables(prepayTables::getIfAvailable);
+                .withPrepayTables(prepayTables::getIfAvailable).withReturns(returns::getIfAvailable);
     }
 
     @Bean
@@ -661,9 +679,10 @@ public class FoodAutoConfiguration {
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(DiningBatchQueryService.class)
     DiningBatchQueryService diningBatchQueryService(DiningBatchQueryMapper mapper,
-            ObjectProvider<StoreCardQueryPort> stores,
+            ObjectProvider<StoreCardQueryPort> stores, ObjectProvider<IndustryOrderPort> orders,
             @Qualifier("transactionManager") PlatformTransactionManager manager) {
-        return new DiningBatchQueryServiceImpl(mapper, numbers -> stores.getObject().cards(numbers), manager);
+        return new DiningBatchQueryServiceImpl(mapper, numbers -> stores.getObject().cards(numbers), manager)
+                .withOrders(orders::getIfUnique);
     }
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)

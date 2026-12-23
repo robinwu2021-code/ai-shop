@@ -18,15 +18,21 @@ public class CoreIndustryCheckoutPortImpl implements IndustryCheckoutPort {
     @Override public View pay(PayCommand command) { return invoke(() -> api.get().pay(command), command.orderNo()); }
     @Override public View queryPayment(Identity identity, String no) { return invoke(() -> api.get().queryPayment(new IndustryCheckoutInternalApi.Reference(identity, no)), no); }
     @Override public View finalizeCheckout(Identity identity, String no) { return invoke(() -> api.get().finalizeCheckout(new IndustryCheckoutInternalApi.Reference(identity, no)), no); }
+    @Override public boolean counterPaidReady(Identity identity, String no) {
+        return Boolean.TRUE.equals(call(() -> api.get().counterPaidReady(new IndustryCheckoutInternalApi.Reference(identity, no))));
+    }
     private static View invoke(Supplier<View> operation, String no) {
+        var value = call(operation);
+        if (value == null || !no.equals(value.orderNo()) || value.subOrderNo() == null || value.quoteNo() == null
+                || value.sourceVersion() < 0 || value.sourceHash() == null || value.economicsHash() == null
+                || value.orderStatus() == null || value.currency() == null || value.amountMinor() < 0 || value.payment() == null
+                || value.readyToAccept() && (!"PAID".equals(value.orderStatus()) || !"SUCCESS".equals(value.payment().status())
+                        || value.payment().outTradeNo() == null)) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        return value;
+    }
+    private static <T> T call(Supplier<T> operation) {
         try {
-            var value = ServiceCalls.call(ServiceName.PLATFORM, operation::get);
-            if (value == null || !no.equals(value.orderNo()) || value.subOrderNo() == null || value.quoteNo() == null
-                    || value.sourceVersion() < 0 || value.sourceHash() == null || value.economicsHash() == null
-                    || value.orderStatus() == null || value.currency() == null || value.amountMinor() < 0 || value.payment() == null
-                    || value.readyToAccept() && (!"PAID".equals(value.orderStatus()) || !"SUCCESS".equals(value.payment().status())
-                            || value.payment().outTradeNo() == null)) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
-            return value;
+            return ServiceCalls.call(ServiceName.PLATFORM, operation::get);
         } catch (ServiceCallException failure) {
             ErrorCode code = switch (failure.statusCode()) {
                 case 400 -> ErrorCode.BAD_REQUEST; case 403 -> ErrorCode.FORBIDDEN; case 404 -> ErrorCode.NOT_FOUND;

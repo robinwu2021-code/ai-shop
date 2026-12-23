@@ -37,4 +37,10 @@ public class InternalIndustryCheckoutEndpoint {
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return InternalServiceResponses.invoke(token, given, () -> checkout.finalizeCheckout(request.identity(), request.orderNo()));
     }
+    @PostMapping(IndustryCheckoutInternalApi.ROOT + "/counter-paid-ready")
+    public ResponseEntity<?> counterPaidReady(@RequestBody IndustryCheckoutInternalApi.Reference request,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given,
+                () -> checkout.counterPaidReady(request.identity(), request.orderNo()));
+    }
 }

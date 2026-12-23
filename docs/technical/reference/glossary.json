@@ -34257,6 +34257,12 @@
           "ar": "المبلغ المتبقي القابل للرد في الطلب لا يكفي لهذه الأطباق. راجع سجل المبالغ المردودة للطلب."
         },
         {
+          "key": "err.food.table_code_invalid",
+          "zh-CN": "这张桌码已失效，请联系店员更换后再扫。",
+          "en": "This table code is no longer valid. Please ask the staff for a new one.",
+          "ar": "رمز هذه الطاولة لم يعد صالحًا. يُرجى طلب رمز جديد من الموظفين."
+        },
+        {
           "key": "err.forbidden",
           "zh-CN": "没有操作权限",
           "en": "Permission denied",
@@ -47999,7 +48005,8 @@
           "FOOD_RETURN_PENDING",
           "FOOD_RETURN_QTY_NOT_REFUNDABLE",
           "FOOD_RETURN_COMPONENT_SETTLED",
-          "FOOD_RETURN_REFUND_EXCEEDS"
+          "FOOD_RETURN_REFUND_EXCEEDS",
+          "FOOD_TABLE_CODE_INVALID"
         ],
         "zh": "错误码（分段见 docs/api/响应格式规范.md §3，与本枚举的同步有守卫测试锁住）。",
         "module": "shop-base"

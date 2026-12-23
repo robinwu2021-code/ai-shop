@@ -74,6 +74,16 @@ function backendRoutes() {
       if (existsSync(sd)) walk(sd);
     }
   }
+  // 行业插件（backend-plugins/<插件>/<模块>）：运营端也调它们的 /ops/x/**，不扫就全报成「后端没有」
+  const plugins = join(ROOT, "backend-plugins");
+  for (const plugin of existsSync(plugins) ? readdirSync(plugins) : []) {
+    const pd = join(plugins, plugin);
+    if (!statSync(pd).isDirectory()) continue;
+    for (const m of readdirSync(pd)) {
+      const d = join(pd, m, "src/main/java/ai/neargo");
+      if (existsSync(d)) walk(d);
+    }
+  }
   return out;
 }
 

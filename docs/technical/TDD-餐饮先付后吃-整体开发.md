@@ -41,9 +41,10 @@ A–F 同时做，G 在 A、C 合并后做，H 最后。Pocket（T29、T30）由
 
 | 端点 | 变化 |
 |---|---|
-| `POST /mp/x/food/session/start` | 应答加 `storeNo`、`storeName`、`tableNo`、`tableLabel` |
+| `POST /mp/x/food/session/start` | 应答加 `storeNo`、`storeName`、`tableNo`、`tableLabel`。旧桌码、到期桌码、已停用的桌回 80113；认不出的码仍回 10404 |
 | 所有带扫码会话的接口 | 会话剩余不足 20 分钟时有操作就顺延到 30 分钟后；从入桌起最长 4 小时，且不超过桌码到期时间。应答不变 |
 | `POST /mp/x/food/batch/get` | 会话过期或没有时，登录顾客就是下单人即可看。`items[]` 每道菜加 `foodLineNo`、`kitchenStatus`（值同店员端） |
+| 同上，本人的先付单 | 另加（没有就不带）：`items[].sourceLineRef`（申请退菜用）、`settlementNo`（最近一张没取消的结帐单）、`confirmationDigest`（下单时确认的那份，建结帐单用）、`payExpiresAt`（付款截止）、`returnNos[]`（这张单的退菜申请，新的在前）。只有凭登录身份看自己的单才有，桌码会话看不到 |
 | `POST /mp/x/food/return/apply`、`/get`、`/cancel` | 同上，登录的下单人可用 |
 | `POST /mp/x/food/batch/list-mine`（新） | 要登录。入参 `page`（从 1 起）、`size`（最大 50）。返回 `PageData`，每行 `batchNo, storeNo, storeName, tableNo, fulfillment, status, coreStatus, amountMinor, currency, createdAt, items[{title, quantity}]`，新的在前，只有本人的先付单 |
 | `POST /mp/x/food/service/call`（新） | 凭扫码会话。入参 `sessionNo`、`kind`（`SERVICE` 呼叫服务员、`URGE` 催菜、`BILL` 请求结账）、`batchNo`（催菜时必填）、`note`（最长 60 字，可空）。返回 `callNo, acceptedAt`。同一桌同一种 60 秒内重复呼叫返回同一条 |
@@ -56,11 +57,12 @@ A–F 同时做，G 在 A、C 合并后做，H 最后。Pocket（T29、T30）由
 | 端点 | 权限 | 变化 |
 |---|---|---|
 | `POST /biz/x/food/table-token/rotate` | 不变 | 应答加 `url`：`shop.food.h5.table-url` 加 `#桌码`；没配置就不带 |
-| `POST /biz/x/food/table/list` | 不变 | `turnoverState` 会出现 `CLEANING`（待清） |
+| `POST /biz/x/food/table/list` | 不变 | `turnoverState` 会出现 `TO_CLEAN`（待清，沿用已有取值） |
 | `POST /biz/x/food/table/clean`（新） | `biz:verify` | 入参 `tableNo`、`version`。待清 → 空闲；不是待清回冲突 |
 | `POST /biz/x/food/table/occupancy/list`（新） | `biz:order:view` | 入参 `tableNo`、`from`、`to`、`page`、`size`。每行 `tableNo, sourceKind, sourceNo, partySize, startedAt, endedAt, endReason` |
 | `POST /biz/x/food/batch/place` | 不变 | 先付代客单可以没有会员号（要先在交易库执行 T25 的 53 号脚本） |
-| 顾客呼叫 | — | 走现有门店通知，事件 `CUSTOMER_CALL`；Pocket 用原来的领取与确认 |
+| 顾客呼叫 | — | 走现有门店通知，事件 `CUSTOMER_CALL`，`action` 与 `kind` 相同（`SERVICE`、`URGE`、`BILL`），文案可用 `{tableLabel}`；Pocket 用原来的领取与确认 |
+| `POST /biz/x/food/notice/claim` | 不变 | 每条加 `eventType` |
 
 服务员角色模板加 `mch:pay:collect`，不加 `pay:cash:receive`。
 
@@ -76,4 +78,9 @@ A–F 同时做，G 在 A、C 合并后做，H 最后。Pocket（T29、T30）由
 
 ## §4 结果
 
-（各包合并后填）
+| 包 | 提交 | 结果 |
+|---|---|---|
+| E 平台页 | `0c454aa72a` | 门店档案 → 更多 → 餐饮点餐能力。单测 10 条与 ops-web 相关闸门通过；只连过模拟数据 |
+| B 登录与付款 | `b5ff93e7e3` | 合入后重跑：整条先付流程 5/5，付款发起与发码测试通过。付完跳回还缺 near-pay 收这个地址（见 [接收单 v2](TDD-餐饮先付接收单v2.md) §7） |
+| A 顾客接口 | `fec8c429ba` | 七项完成；换手机续付与退菜要的字段在补 |
+| D 顾客 H5 | 独立仓库 `6971c4d` | 先付全流程，81 个测试通过；只连过模拟数据 |
