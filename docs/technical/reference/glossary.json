@@ -46092,6 +46092,41 @@
         "module": "shop-core"
       },
       {
+        "host": "Kind",
+        "name": "ACTIVITY",
+        "value": "ACTIVITY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Kind",
+        "name": "COUPON",
+        "value": "COUPON",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Kind",
+        "name": "MANUAL",
+        "value": "MANUAL",
+        "zh": "整单人工优惠",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "APPLIED",
+        "value": "APPLIED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "COMMITTED",
+        "value": "COMMITTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "PriceQuoteStatus",
         "name": "ACTIVE",
         "value": "ACTIVE",
@@ -60430,6 +60465,38 @@
       "name": "FIELD_TAX_TYPE",
       "type": "String",
       "value": "\"taxType\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "ACTIVITY",
+      "type": "String",
+      "value": "\"'\" + Kind.ACTIVITY + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "COUPON",
+      "type": "String",
+      "value": "\"'\" + Kind.COUPON + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "APPLIED",
+      "type": "String",
+      "value": "\"'\" + Status.APPLIED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "COMMITTED",
+      "type": "String",
+      "value": "\"'\" + Status.COMMITTED + \"'\"",
       "zh": "",
       "module": "shop-core"
     },

@@ -672,7 +672,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         }
         if (cmd.activityFactsVersion() != null) {
             PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(),
-                    canonicalShares, activityTotals, couponMinor);
+                    canonicalShares, activityTotals, couponMinor, quoted);
         }
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
