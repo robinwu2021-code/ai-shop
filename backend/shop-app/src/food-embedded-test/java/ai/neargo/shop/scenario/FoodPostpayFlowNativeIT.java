@@ -3,13 +3,27 @@ package ai.neargo.shop.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.food.mapper.FoodMappers;
+import ai.neargo.shop.food.port.DiningReportFactsPortAdapter;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
+import ai.neargo.shop.spi.report.ReportAffectedDaysPort;
+import ai.neargo.shop.spi.report.ReportContracts.DayEvidence;
+import ai.neargo.shop.spi.report.ReportContracts.Partition;
+import ai.neargo.shop.spi.report.ReportContracts.Scope;
+import ai.neargo.shop.spi.report.ReportContracts.SourceQuery;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
+import ai.neargo.shop.spi.user.StoreCardQueryPort;
+import ai.neargo.shop.trade.port.IndustryReportFactsPortAdapter;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import tools.jackson.databind.JsonNode;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -51,6 +65,8 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(checkStatus(seated.check())).isEqualTo("VOIDED");
         assertThat(endReason(seated.check())).isEqualTo("CLEARED");
         assertThat(settlements(seated.check())).isZero();
+        assertThat(collected(batch).shares()).extracting(IndustryBatchCollectionPort.Share::status)
+                .containsExactly(IndustryBatchCollectionPort.Status.NOTHING_DUE);
     }
 
     /** 客人走了没付：放台后要写明按坏帐作废，欠款留在操作记录里 */
@@ -75,6 +91,9 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         var actions = host.post("/biz/x/food/check/action/list", Map.of("checkNo", seated.check()), staff, host.key());
         assertThat(actions.path("records").valueStream().map(row -> row.path("unpaidMinor").asLong()).toList())
                 .as(actions.toString()).contains(dishPrice());
+        assertThat(collected(batch).shares()).extracting(IndustryBatchCollectionPort.Share::status)
+                .containsExactly(IndustryBatchCollectionPort.Status.WRITTEN_OFF);
+        assertThat(collected(batch).collectedMinor(order -> true)).as("坏帐不是成交").isZero();
     }
 
     /** 一批两道菜拆到两桌：每桌的顾客帐单与结帐相同，合计等于这批应收，两桌各自收清、关单 */
@@ -99,6 +118,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(billed(first)).containsExactly(foodLines(batch).getFirst());
         assertThat(billed(second)).containsExactly(moved);
 
+        long traded = 0;
         for (var table : List.of(first, second)) {
             long shown = bill(table).path("payableMinor").asLong();
             var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", table.check()), staff, host.key());
@@ -107,10 +127,18 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
             assertThat(collecting.path("status").asString()).isEqualTo("COLLECTING");
             assertThat(collecting.path("dueMinor").asLong()).isEqualTo(shown);
             // 第一桌付清不影响第二桌还欠的那份
-            collect(settlement.path("storeOrderNo").asString(), shown);
+            String bill = settlement.path("storeOrderNo").asString();
+            collect(bill, shown);
             assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", table.check()))
                     .isEqualTo("CLOSED");
+            traded += shown;
+            assertThat(collected(batch).collectedMinor(order -> false)).as("只算已收清的那份").isEqualTo(traded);
+            assertThat(collected(batch).concluded(order -> false)).isEqualTo(table == second);
+            assertThat(recalculated(bill)).as("结帐单付清要重算这批原来的营业日").contains(sql.queryForObject(
+                    "SELECT business_date FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", LocalDate.class, batch));
         }
+        // 零售接上 IndustryBatchCollectionPort 之后，这里改成等于 traded（TDD-餐饮后付批次零售订单收尾 §3）
+        assertThat(retailTraded(batch)).as("现在：先吃后付的桌付清了，零售给报表的成交仍是 0").isZero();
     }
 
     /** 一批拆到两桌、一桌付清一桌没付，各退一道：付清的退款，没付的只减应收，之后那桌没有欠款、可以关掉 */
@@ -165,6 +193,37 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .isEqualTo("CLOSED");
         host.post("/biz/x/food/check/clear", clearBody(from.check()), staff, host.key());
         assertThat(checkStatus(from.check())).isEqualTo("VOIDED");
+    }
+
+    private IndustryBatchCollectionPort.Batch collected(String batch) {
+        return context.getBean(IndustryBatchCollectionPort.class).collections("M0001", STORE, List.of(batch)).getFirst();
+    }
+
+    /**
+     * 结帐单付清要重算哪几天：参数照 {@code SUB_ORDER_PAID} 的载荷（柜台单的 orderNo 就是门店订单号）。
+     * 这套环境没开报表，那条事件没有必达消费者就不落库，所以直接问重算那一步。
+     */
+    private List<LocalDate> recalculated(String bill) {
+        var days = new DiningReportFactsPortAdapter(context.getBean(FoodMappers.BusinessDayMapper.class),
+                context.getBean(FoodMappers.StorePolicyMapper.class), context.getBean(FoodMappers.OrderBatchMapper.class),
+                context.getBean(FoodMappers.CoreOrderBindingMapper.class), context.getBean(FoodMappers.OrderLineMapper.class),
+                context.getBean(FoodMappers.SettlementItemMapper.class), context.getBean(StoreCardQueryPort.class),
+                context.getBean(ModuleDataSources.INDUSTRY_TX_MANAGER, PlatformTransactionManager.class));
+        return days.affectedDays(new ReportAffectedDaysPort.Change("MAIN", bill, bill, Instant.now())).stream()
+                .map(ReportAffectedDaysPort.AffectedDay::businessDate).toList();
+    }
+
+    /** 零售给经营报表的成交额；报表没开时这个来源没有装配，这里单独建一个 */
+    private long retailTraded(String batch) {
+        String root = sql.queryForObject("SELECT payment_root_no FROM " + ind("fnb_core_order_binding")
+                + " WHERE batch_no=?", String.class, batch);
+        var start = Instant.parse("2026-01-01T00:00:00Z");
+        var facts = context.getAutowireCapableBeanFactory().createBean(IndustryReportFactsPortAdapter.class)
+                .readSnapshot(new SourceQuery(new Partition(new Scope("MAIN", "M0001", STORE),
+                        LocalDate.of(2026, 1, 1), 1), new DayEvidence("D1", "P1", 0, "UTC", 0, start,
+                        start.plusSeconds(86400)), "ACTOR", List.of(root), 100)).facts();
+        return facts.stream().filter(f -> "ORDER_TRANSACTED_AMOUNT".equals(f.metricCode()))
+                .mapToLong(f -> f.value().amountMinor()).sum();
     }
 
     private void move(String action, Seated from, Seated to, Map<String, Object> what) throws Exception {

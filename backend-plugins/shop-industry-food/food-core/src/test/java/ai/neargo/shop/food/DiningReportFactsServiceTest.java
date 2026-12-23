@@ -12,6 +12,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.BusinessDayMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.port.DiningReportFactsPortAdapter;
 import ai.neargo.shop.spi.report.ReportContracts.Coverage;
@@ -42,7 +43,7 @@ class DiningReportFactsServiceTest {
         var policy=new FnbStorePolicy();policy.setPolicyNo("P1");policy.setTimezone("America/New_York");policy.setCutoverMinute(0);
         when(policies.current(any(),any())).thenReturn(policy); // 不保留策略历史（TDD §2.5）：取门店当前策略
         when(stores.cards(any())).thenReturn(Map.of("S1",new StoreCard("S1","Store","E1","","ACTIVE",true,"","",null,null,0,0)));
-        var service=new DiningReportFactsPortAdapter(days,policies,batches,bindings,lines,stores,manager);
+        var service=new DiningReportFactsPortAdapter(days,policies,batches,bindings,lines,mock(SettlementItemMapper.class),stores,manager);
         var scope=new Scope("MAIN","E1","S1");var date=LocalDate.of(2026,11,1);var day=service.day(scope,date);
         assertThat(day.kind()).isEqualTo(DayKind.POLICY_INTERVAL);
         assertThat(Duration.between(day.startsAt(),day.endsAt()).toHours()).isEqualTo(25);
@@ -61,7 +62,7 @@ class DiningReportFactsServiceTest {
         var policy=new FnbStorePolicy();policy.setPolicyNo("P1");policy.setTimezone("UTC");policy.setCutoverMinute(0);
         when(policies.current(any(),any())).thenReturn(policy); // 不保留策略历史（TDD §2.5）：取门店当前策略
         when(stores.cards(any())).thenReturn(Map.of("S1",new StoreCard("S1","Store","E1","","ACTIVE",true,"","",null,null,0,0)));
-        var service=new DiningReportFactsPortAdapter(days,policies,batches,bindings,lines,stores,manager);
+        var service=new DiningReportFactsPortAdapter(days,policies,batches,bindings,lines,mock(SettlementItemMapper.class),stores,manager);
         var scope=new Scope("MAIN","E1","S1");var date=LocalDate.of(2020,1,1);var day=service.day(scope,date);
         var pending=new FnbOrderBatch();pending.setBatchNo("B1");pending.setStatus("PREPARED");
         var cancelled=new FnbOrderBatch();cancelled.setBatchNo("B1");cancelled.setStatus("CANCELLED");
@@ -81,10 +82,26 @@ class DiningReportFactsServiceTest {
         var policy=new FnbStorePolicy();policy.setPolicyNo("P1");policy.setTimezone("Asia/Shanghai");policy.setCutoverMinute(240);
         when(policies.current(any(),any())).thenReturn(policy); // 不保留策略历史（TDD §2.5）：取门店当前策略
         when(stores.cards(any())).thenReturn(Map.of("S1",new StoreCard("S1","Store","E1","","ACTIVE",true,"","",null,null,0,0)));
-        var service=new DiningReportFactsPortAdapter(days,policies,batches,bindings,lines,stores,manager);
+        var service=new DiningReportFactsPortAdapter(days,policies,batches,bindings,lines,mock(SettlementItemMapper.class),stores,manager);
         var result=service.affectedDays(new ai.neargo.shop.spi.report.ReportAffectedDaysPort.Change("MAIN",null,"SO1",java.time.Instant.parse("2020-01-20T18:00:00Z")));
         assertThat(result.stream().map(ai.neargo.shop.spi.report.ReportAffectedDaysPort.AffectedDay::businessDate)).containsExactly(LocalDate.of(2020,1,1),LocalDate.of(2020,1,20));
         verify(days,never()).insert(any(FnbBusinessDay.class));verify(batches,never()).updateById(any(FnbOrderBatch.class));
     }
-
+    /** 整桌结帐的门店订单没有批次对应：按它收的那几批找营业日，隔天付清时原来那天也要重算 */
+    @Test void aPaidTableBillCorrectsTheDaysOfItsBatches() {
+        var days=mock(BusinessDayMapper.class);var policies=mock(StorePolicyMapper.class);var batches=mock(OrderBatchMapper.class);
+        var bindings=mock(CoreOrderBindingMapper.class);var items=mock(SettlementItemMapper.class);var stores=mock(StoreCardQueryPort.class);
+        var manager=mock(PlatformTransactionManager.class);when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(bindings.selectList(any())).thenReturn(List.of());when(days.selectList(any())).thenReturn(List.of());
+        var scope=new ai.neargo.shop.food.entity.FnbSettlementItem();scope.setEntityNo("E1");scope.setScopeKey("CHECK:C1:B1");
+        when(items.selectList(any())).thenReturn(List.of(scope));
+        var batch=new FnbOrderBatch();batch.setEntityNo("E1");batch.setStoreNo("S1");batch.setBusinessDate(LocalDate.of(2020,1,1));
+        when(batches.selectList(any())).thenReturn(List.of(batch));
+        var policy=new FnbStorePolicy();policy.setPolicyNo("P1");policy.setTimezone("Asia/Shanghai");policy.setCutoverMinute(240);
+        when(policies.current(any(),any())).thenReturn(policy);
+        when(stores.cards(any())).thenReturn(Map.of("S1",new StoreCard("S1","Store","E1","","ACTIVE",true,"","",null,null,0,0)));
+        var service=new DiningReportFactsPortAdapter(days,policies,batches,bindings,mock(OrderLineMapper.class),items,stores,manager);
+        var result=service.affectedDays(new ai.neargo.shop.spi.report.ReportAffectedDaysPort.Change("MAIN","P1","SO1",java.time.Instant.parse("2020-01-02T01:00:00Z")));
+        assertThat(result.stream().map(ai.neargo.shop.spi.report.ReportAffectedDaysPort.AffectedDay::businessDate)).containsExactly(LocalDate.of(2020,1,1),LocalDate.of(2020,1,2));
+    }
 }
