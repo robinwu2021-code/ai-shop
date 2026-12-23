@@ -17,7 +17,9 @@ import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.support.FakeNearPayCatalog;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -87,6 +89,24 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     static void inventoryService(DynamicPropertyRegistry registry) {
         menu = null;
         FoodInventoryService.bind(registry);
+        if (FoodSplitDatabases.requested()) FoodSplitDatabases.bind(registry);
+    }
+
+    @Override JdbcTemplate fixtureTemplate(JdbcTemplate main) {
+        return FoodSplitDatabases.requested() ? FoodSplitDatabases.fixture(main) : super.fixtureTemplate(main);
+    }
+
+    @Test
+    @Override
+    void nativeMigrationsAndRealHostStartTogether() throws ReflectiveOperationException {
+        if (FoodSplitDatabases.requested()) FoodSplitDatabases.verify(context);
+        else super.nativeMigrationsAndRealHostStartTogether();
+    }
+
+    /** 三库下，每条走完都带着留下的数据把必启任务跑一遍 */
+    @AfterEach
+    void requiredJobsSucceedWhenSplit() {
+        if (FoodSplitDatabases.requested()) assertThat(FoodSplitDatabases.runRequiredJobs(context)).isEmpty();
     }
 
     /** 门店的收款方案：PREPAY 或 POSTPAY */
@@ -158,7 +178,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 直接改交易库结构用的；三库分开跑时是交易库自己的连接 */
     JdbcTemplate tradeSql() {
-        return sql;
+        return FoodSplitDatabases.requested() ? new JdbcTemplate(FoodSplitDatabases.source("_trd")) : sql;
     }
 
     /** 平台开关「后付不建零售订单」；只在测试库里打开 */
@@ -268,13 +288,15 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         return customerPlace(scan(host.table(staff), buyer), buyer);
     }
 
-    /** 同上，用已经扫开的会话 */
+    /** 同上，用已经扫开的会话；店员放进帐单的会话要带 {@code checkNo} */
     CustomerOrder customerPlace(JsonNode session, Buyer buyer) throws Exception {
         String sessionNo = session.path("sessionNo").asString();
         String access = session.path("accessToken").asString();
         assertThat(guestMenus(sessionNo, access, buyer)).as("登录了的顾客也看得到菜单").containsExactly(menu.number());
-        var cart = mp("/mp/x/food/cart/create", Map.of("storeNo", STORE, "sessionNo", sessionNo,
-                "fulfillment", "DINE_IN"), buyer, access).path("cart");
+        var opened = new HashMap<String, Object>(Map.of("storeNo", STORE, "sessionNo", sessionNo,
+                "fulfillment", "DINE_IN"));
+        if (session.hasNonNull("checkNo")) opened.put("checkNo", session.path("checkNo").asString());
+        var cart = mp("/mp/x/food/cart/create", opened, buyer, access).path("cart");
         String cartNo = cart.path("cartNo").asString();
         long version = cart.path("version").asLong();
         for (String ref : List.of("A", "B"))
@@ -286,7 +308,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 Map.of("cartNo", cartNo, "version", version), buyer, access);
         var placed = mp("/mp/x/food/batch/place", Map.of("storeNo", STORE, "sessionNo", sessionNo,
                 "cartNo", cartNo, "version", version, "quoteNo", quote.path("quoteNo").asString(),
-                "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", "PREPAY"),
+                "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()),
                 buyer, access);
         return new CustomerOrder(placed, quote.path("confirmationDigest").asString(), buyer);
     }

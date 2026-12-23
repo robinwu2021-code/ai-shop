@@ -9,6 +9,7 @@ import ai.neargo.job.api.TriggerType;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.AbstractDataSource;
@@ -39,6 +40,9 @@ import javax.sql.DataSource;
  *
  * <p>行业库照 n_industry 建表脚本建（{@code FoodEmbeddedStartupIT}）；交易库的餐饮表照
  * {@code deploy/ume/food-tables/03} 建；主库不留餐饮迁移历史，与正式环境按脚本建表一样。
+ *
+ * <p>别的整链类也能照三库跑，不用另写子类：环境变量 {@code FOOD_CHAIN_SPLIT=true}，再加
+ * {@code SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true}（原因见 {@link #ALLOW_JOB_STORE}）。
  */
 final class FoodSplitDatabases {
     /**
@@ -61,9 +65,15 @@ final class FoodSplitDatabases {
     private static final List<String> REQUIRED_JOBS = List.of("food-transaction-recovery", "food-table-recovery",
             "food-production-recovery", "food-return-amendment-recovery", "industry-non-payment-recovery",
             "industry-transaction-recovery", "order-auto-close", "print-lifecycle");
+    private static final String FEE_SCRIPT = "db/industry/food/V21__food_fee_source_bindings.sql";
     private static final String OPTIONS = "?allowPublicKeyRetrieval=true&useSSL=false";
 
     private FoodSplitDatabases() { }
+
+    /** 这次把所有整链都放到三库下跑 */
+    static boolean requested() {
+        return "true".equals(System.getenv("FOOD_CHAIN_SPLIT"));
+    }
 
     static String root() {
         return System.getenv("FOOD_HOST_SMOKE_JDBC_URL");
@@ -112,6 +122,8 @@ final class FoodSplitDatabases {
         new ResourceDatabasePopulator(script()).execute(source("_trd"));
 
         keep(source(""), table -> !RETAIL_ON_TRADE.test(table) && !table.startsWith("fnb_"));
+        // 收费功能正式环境关着，建表脚本不含它的两张表（代码经主库句柄读写）；整套放三库跑时有打开收费的类，这里补建
+        if (requested()) new ResourceDatabasePopulator(new ClassPathResource(FEE_SCRIPT)).execute(source(""));
     }
 
     private static FileSystemResource script() {
@@ -183,7 +195,8 @@ final class FoodSplitDatabases {
     static void verify(ApplicationContext context) {
         assertThat(context.getBean(ModuleDataSources.TRADE_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
         assertThat(context.getBean(ModuleDataSources.INDUSTRY_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
-        assertThat(food("")).isEmpty();
+        assertThat(food("")).isEqualTo(requested()
+                ? List.of("fnb_fee_contract_claim", "fnb_fee_source_binding") : List.of());
         assertThat(food("_trd")).containsExactlyInAnyOrderElementsOf(FOOD_ON_TRADE);
     }
 

@@ -75,14 +75,15 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
                 + " WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'trg_ccf_pmt_%'", String.class))
             sql.execute("DROP TRIGGER " + trigger);
         // 报价表的这些列可空、没有检查约束
+        var trade = tradeSql();
         for (String table : List.of("ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation")) {
-            for (String check : sql.queryForList("SELECT constraint_name FROM information_schema.table_constraints"
+            for (String check : trade.queryForList("SELECT constraint_name FROM information_schema.table_constraints"
                     + " WHERE table_schema=DATABASE() AND table_name=? AND constraint_type='CHECK'", String.class, table))
-                sql.execute("ALTER TABLE " + table + " DROP CHECK " + check);
-            for (var column : sql.queryForList("SELECT column_name AS name, column_type AS type"
+                trade.execute("ALTER TABLE " + table + " DROP CHECK " + check);
+            for (var column : trade.queryForList("SELECT column_name AS name, column_type AS type"
                     + " FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=?"
                     + " AND is_nullable='NO' AND column_default IS NULL AND extra=''", table))
-                sql.execute("ALTER TABLE " + table + " MODIFY " + column.get("name") + " " + column.get("type"));
+                trade.execute("ALTER TABLE " + table + " MODIFY " + column.get("name") + " " + column.get("type"));
         }
     }
 
