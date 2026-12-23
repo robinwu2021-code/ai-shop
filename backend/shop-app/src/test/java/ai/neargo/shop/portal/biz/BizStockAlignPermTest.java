@@ -1,6 +1,7 @@
 package ai.neargo.shop.portal.biz;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -85,6 +86,15 @@ class BizStockAlignPermTest {
                 () -> api.confirm(storeNo, new BizStockSyncController.AlignReq("COUNT")));
     }
 
+    /** 对齐页要用的四个读接口 */
+    private List<ThrowingCallable> readCalls() {
+        return List.of(
+                () -> api.state(STORE),
+                () -> api.alignment(STORE),
+                () -> api.overviewBatch(STORE, new BizStockSyncController.OverviewBatchReq(List.of("SKU"))),
+                () -> api.alignmentResult(STORE, "AL1"));
+    }
+
     private static void assertRejected(ThrowingCallable call, ErrorCode code) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(code));
@@ -101,6 +111,23 @@ class BizStockAlignPermTest {
         verify(alignment).preview(ENTITY, STORE, "COUNT", "ACT");
         verify(alignment).confirm(ENTITY, STORE, "AL1", "OP1", "V1", "ACT");
         verify(sync).confirmAlignment(ENTITY, STORE, "COUNT", "ACT");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {BizPerms.MANAGER, BizPerms.PICKER})
+    @DisplayName("AC6 有 biz:stock 的店长、理货员看得到同步状态、对齐清单、总览和批次结果")
+    void managerAndPickerCanRead(String role) {
+        loginAs(role);
+        readCalls().forEach(call -> assertThatCode(call).doesNotThrowAnyException());
+    }
+
+    @Test
+    @DisplayName("AC6 只有 biz:stock:align 时看不到，店员也看不到")
+    void readsNeedStock() {
+        login(false, Set.of(BizPerms.STOCK_ALIGN));
+        readCalls().forEach(call -> assertRejected(call, ErrorCode.BIZ_ROLE_FORBIDDEN));
+        loginAs(BizPerms.CLERK);
+        readCalls().forEach(call -> assertRejected(call, ErrorCode.BIZ_ROLE_FORBIDDEN));
     }
 
     @ParameterizedTest

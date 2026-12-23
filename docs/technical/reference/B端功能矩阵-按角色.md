@@ -17,7 +17,7 @@
 | 权限点 | 含义 | 端点数 | OWNER | MANAGER | CLERK | PICKER | COURIER | CS |
 |---|---|---|---|---|---|---|---|---|
 | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 121 | ✅ | — | — | — | — | — |
-| `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
+| `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | — | ✅ | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 51 | ✅ | — | — | — | — | — |
 | `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
@@ -205,7 +205,7 @@
 - `/biz/x/commerce/sync-runs/{runNo}/items`
 - `/biz/x/commerce/sync-runs/{runNo}:cancel-queued`
 
-### `STOCK`　（OWNER、PICKER）
+### `STOCK`　（OWNER、MANAGER、PICKER）
 
 - `/biz/fulfillment/carriers`
 - `/biz/goods`

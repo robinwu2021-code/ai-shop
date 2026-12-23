@@ -1,4 +1,4 @@
--- 店长模板加 biz:stock:align（TDD-店长门店可售量对齐）。库：n_base，MySQL 9。
+-- 店长模板加 biz:stock、biz:stock:align（TDD-店长门店可售量对齐）。库：n_base，MySQL 9。
 --
 -- 顺序：认识这个码的新包上线、28-stock-align-perm.sql 登记功能点之后，再跑这份。
 --   角色分配会核对「模板里的码都可用」，提前发布会让店长从可分配角色里消失。
@@ -11,8 +11,8 @@ START TRANSACTION;
 SET @base_rev = NULL, @next_rev = NULL;
 SELECT t.published_rev INTO @base_rev FROM mch_role_template t
 WHERE t.tenant_no='MAIN' AND t.template_code='MANAGER' AND t.published_rev IS NOT NULL AND t.draft_rev IS NULL
-  AND NOT EXISTS (SELECT 1 FROM mch_role_template_point p WHERE p.tenant_no='MAIN' AND p.template_code='MANAGER'
-                  AND p.rev=t.published_rev AND p.perm_code='biz:stock:align')
+  AND (SELECT COUNT(*) FROM mch_role_template_point p WHERE p.tenant_no='MAIN' AND p.template_code='MANAGER'
+       AND p.rev=t.published_rev AND p.perm_code IN ('biz:stock','biz:stock:align')) < 2
 FOR UPDATE;
 SELECT MAX(rev)+1 INTO @next_rev FROM mch_role_template_rev WHERE tenant_no='MAIN' AND template_code='MANAGER';
 
@@ -23,7 +23,8 @@ FROM mch_role_template_rev WHERE tenant_no='MAIN' AND template_code='MANAGER' AN
 INSERT INTO mch_role_template_point(tenant_no,template_code,rev,perm_code)
 SELECT tenant_no,template_code,@next_rev,perm_code
 FROM mch_role_template_point WHERE tenant_no='MAIN' AND template_code='MANAGER' AND rev=@base_rev
-UNION ALL SELECT 'MAIN','MANAGER',@next_rev,'biz:stock:align' FROM DUAL WHERE @base_rev IS NOT NULL;
+UNION SELECT 'MAIN','MANAGER',@next_rev,'biz:stock' FROM DUAL WHERE @base_rev IS NOT NULL
+UNION SELECT 'MAIN','MANAGER',@next_rev,'biz:stock:align' FROM DUAL WHERE @base_rev IS NOT NULL;
 
 UPDATE mch_role_template SET published_rev=@next_rev,lock_version=lock_version+1,updated_by='SYS:V10'
 WHERE tenant_no='MAIN' AND template_code='MANAGER' AND @base_rev IS NOT NULL;

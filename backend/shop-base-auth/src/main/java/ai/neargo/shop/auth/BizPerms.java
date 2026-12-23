@@ -243,7 +243,7 @@ public final class BizPerms {
      */
     private static final Map<String, List<String>> ROLE_PERMS = Map.of(
             OWNER, List.of("*"),
-            MANAGER, List.of(ORDER_VIEW, POS_SHIFT_OTHERS, STOCK_ALIGN),
+            MANAGER, List.of(ORDER_VIEW, POS_SHIFT_OTHERS, STOCK, STOCK_ALIGN),
             ORDER_TAKER, List.of(ORDER_CREATE),
             CLERK, List.of(ORDER_CREATE, CASH_RECEIVE, POS_SHIFT_OWN),
             PICKER, List.of(RECEIVE, STOCK),

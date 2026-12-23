@@ -15,6 +15,7 @@ INSERT INTO p0_role(role_code,name) VALUES
 INSERT INTO p0_point VALUES
 ('MANAGER','biz:order:view'),
 ('MANAGER','pos:shift:others'),
+('MANAGER','biz:stock'),
 ('MANAGER','biz:stock:align'),
 ('CLERK','biz:order:create'),
 ('CLERK','pay:cash:receive'),

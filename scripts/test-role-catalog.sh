@@ -131,11 +131,11 @@ assert_sql "SELECT published_rev FROM mch_role_template WHERE template_code='MAN
 sql -e "UPDATE mch_role_template SET draft_rev=NULL WHERE template_code='MANAGER'"
 for round in 1 2; do sql < "$align" >/dev/null; done
 assert_sql "SELECT published_rev FROM mch_role_template WHERE template_code='MANAGER'" 2
-assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER'" biz:order:view,biz:stock:align,pos:shift:others
+assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER'" biz:order:view,biz:stock,biz:stock:align,pos:shift:others
 assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code='MANAGER' AND rev=1" 2
-assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='D' AND perm_code='biz:stock:align'" 0
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='D' AND perm_code IN ('biz:stock','biz:stock:align')" 0
 for round in 1 2; do sql < "$dir/28-stock-align-perm.sql"; done
-assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='*' AND role_code='MANAGER' AND perm_code='biz:stock:align'" 1
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='*' AND role_code='MANAGER' AND perm_code IN ('biz:stock','biz:stock:align')" 2
 assert_sql "SELECT version FROM mch_role WHERE entity_no='*' AND role_code='MANAGER'" 1
 assert_sql "SELECT COUNT(*) FROM sys_function_point WHERE point_code='biz:stock:align' AND backend_status='IMPLEMENTED'" 1
 echo 'PASS: manager stock alignment'
