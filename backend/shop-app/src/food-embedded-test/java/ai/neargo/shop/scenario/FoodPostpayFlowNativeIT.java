@@ -597,9 +597,6 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
 
         packAndHandOver(batch);
 
-        // 临时：零售当面收款还不发取餐码，这里手工补一个，只为验后半段；零售补上后删掉这一行
-        sql.update("UPDATE ord_store_order SET verify_code='731904' WHERE store_order_no=? AND verify_code IS NULL",
-                storeOrder);
         // 散客没有会员端可看，取餐码由店员从订单详情告诉他
         String code = host.ok("GET", "/biz/order/" + storeOrder, null, staff).path("verifyCode").asString();
         assertThat(code).matches("[0-9]{6}");

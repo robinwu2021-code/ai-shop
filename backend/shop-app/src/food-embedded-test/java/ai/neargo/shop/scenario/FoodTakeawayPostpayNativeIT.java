@@ -4,6 +4,12 @@ import ai.neargo.shop.common.ErrorCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
+import tools.jackson.databind.JsonNode;
+
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,25 +29,20 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
         long due = placed.path("amountMinor").asLong();
         toKitchen(batch);
         packAndHandOver(batch);
-        // 临时：零售还不给后付单发取餐码，手工补一个，只为验后半段
-        sql.update("UPDATE ord_store_order SET verify_code='731905' WHERE store_order_no=? AND verify_code IS NULL",
-                storeOrder);
-        String code = host.ok("GET", "/biz/order/" + storeOrder, null, staff).path("verifyCode").asString();
-        var pickup = Map.of("batchNo", batch, "expectedVersion", sql.queryForObject(
-                "SELECT version FROM ord_store_order WHERE store_order_no=?", Long.class, storeOrder), "verifyCode", code);
+        var pickup = pickup(batch, storeOrder);
 
         var stopped = host.request("POST", "/biz/x/food/batch/verify-pickup", pickup, staff, host.key());
         assertThat(stopped.path("code").asInt()).as(stopped.toString()).isEqualTo(ErrorCode.FOOD_PICKUP_UNPAID.code());
         assertThat(stopped.path("data").path("dueMinor").asLong()).isEqualTo(due);
 
         // 码输错了：没交餐，也不留放行记录
-        var wrong = new java.util.HashMap<String, Object>(pickup);
+        var wrong = new HashMap<String, Object>(pickup);
         wrong.putAll(Map.of("verifyCode", "000000", "allowUnpaid", true, "reason", "熟客晚点付"));
         assertThat(host.request("POST", "/biz/x/food/batch/verify-pickup", wrong, staff, host.key()).path("code").asInt())
                 .isNotZero();
         assertThat(owed(batch).path("release").isMissingNode()).isTrue();
 
-        var release = new java.util.HashMap<String, Object>(pickup);
+        var release = new HashMap<String, Object>(pickup);
         release.put("allowUnpaid", true);
         release.put("reason", "熟客晚点付");
         host.post("/biz/x/food/batch/verify-pickup", release, staff, host.key());
@@ -61,12 +62,13 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(owed(batch)).isNull();
     }
 
-    /** 零售现在不收餐饮的自取单：结帐单当场取消，钱仍记着没收，再收一次、作废都不受影响。零售放行后改成收清 */
+    /** 建收款单、收清：点菜单记为已付，待收清单里没有了，凭取餐码取走 */
     @Test
-    void checkoutWaitsForRetailToAcceptPickupOrders() throws Exception {
+    void checkoutCollectsThePickupAndTheCodeHandsItOver() throws Exception {
         dropLegacyPartyChecks();
         allowWalkInOrders();
-        String batch = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "李先生")).path("batchNo").asString();
+        var placed = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "李先生"));
+        String batch = placed.path("batchNo").asString(), storeOrder = placed.path("subOrderNo").asString();
         long before = owed(batch).path("dueMinor").asLong();
         var trial = host.post("/biz/x/food/batch/settlement/quote", Map.of("batchNo", batch, "version",
                 owed(batch).path("version").asLong(), "activityMode", "AUTO", "manual",
@@ -76,17 +78,62 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(owed(batch).path("dueMinor").asLong()).as("试算不改应收").isEqualTo(before);
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE quote_ref=?", Long.class,
                 "BATCH:" + batch)).isZero();
-        var refused = host.request("POST", "/biz/x/food/batch/settlement/create", Map.of("batchNo", batch, "version",
+
+        var settlement = host.post("/biz/x/food/batch/settlement/create", Map.of("batchNo", batch, "version",
                 owed(batch).path("version").asLong()), staff, host.key());
+        long due = settlement.path("dueMinor").asLong();
+        assertThat(due).isEqualTo(before);
+        String bill = settlement.path("storeOrderNo").asString();
+        assertThat(bill).as("收款单是另一张门店订单").isNotBlank().isNotEqualTo(storeOrder);
+        collect(bill, due);
+        assertThat(await("SETTLED", "SELECT status FROM fnb_settlement WHERE settlement_no=?",
+                settlement.path("settlementNo").asString())).isEqualTo("SETTLED");
+        assertThat(sql.queryForObject("SELECT pay_state FROM ord_store_order WHERE store_order_no=?", String.class,
+                storeOrder)).as("点菜单跟着记为已付").isEqualTo("PAID");
+        assertThat(storeOrderStatus(bill)).isEqualTo("COMPLETED");
+        assertThat(owed(batch)).as("收清就不在待收清单里").isNull();
+
+        toKitchen(batch);
+        packAndHandOver(batch);
+        var picked = host.post("/biz/x/food/batch/verify-pickup", pickup(batch, storeOrder), staff, host.key());
+        assertThat(picked.path("batchNo").asString()).isEqualTo(batch);
+        assertThat(storeOrderStatus(storeOrder)).isEqualTo("COMPLETED");
+        var payment = host.post("/biz/x/food/batch/get", Map.of("batchNo", batch), staff, host.key())
+                .path("pickupPayment");
+        assertThat(payment.path("collected").asBoolean()).as(payment.toString()).isTrue();
+        assertThat(payment.path("pickedUp").asBoolean()).isTrue();
+    }
+
+    /** 没收款的作废：不能再收，也不再列为待收 */
+    @Test
+    void aWrittenOffPickupCanNoLongerBeCollected() throws Exception {
+        dropLegacyPartyChecks();
+        allowWalkInOrders();
+        String batch = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "陈小姐"))
+                .path("batchNo").asString();
+        var owed = owed(batch);
+        var cancelled = host.post("/biz/x/food/batch/unpaid-pickup/cancel", Map.of("batchNo", batch, "version",
+                owed.path("version").asLong(), "reason", "客人没来"), staff, host.key());
+        assertThat(cancelled.path("unpaidMinor").asLong()).isEqualTo(owed.path("dueMinor").asLong()).isPositive();
+        assertThat(owed(batch)).isNull();
+        var refused = host.request("POST", "/biz/x/food/batch/settlement/create", Map.of("batchNo", batch, "version",
+                owed.path("version").asLong()), staff, host.key());
         assertThat(refused.path("code").asInt()).as(refused.toString()).isNotZero();
-        assertThat(sql.queryForObject("SELECT status FROM fnb_settlement WHERE quote_ref=?", String.class,
-                "BATCH:" + batch)).isEqualTo("CANCELLED");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE quote_ref=?", Long.class,
+                "BATCH:" + batch)).isZero();
+    }
+
+    /** 隔天还没收的：日结列为未收，确认后能关 */
+    @Test
+    void anUncollectedPickupIsConfirmedAtDayClose() throws Exception {
+        dropLegacyPartyChecks();
+        allowWalkInOrders();
+        String batch = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "林先生"))
+                .path("batchNo").asString();
         long due = owed(batch).path("dueMinor").asLong();
         assertThat(due).isPositive();
-
-        // 门店订单还没建成，没人付得了：日结列为未收，确认后能关，不会卡死
-        var day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(11);
-        moveToEndedDay(day, java.util.List.of(batch), java.util.List.of());
+        var day = LocalDate.now(ZoneOffset.UTC).minusDays(11);
+        moveToEndedDay(day, List.of(batch), List.of());
         var preview = previewDay(day);
         assertThat(unresolved(preview, "issues")).isEmpty();
         assertThat(unresolved(preview, "uncollected")).containsExactly(Map.entry(batch, "PICKUP_UNPAID"));
@@ -95,7 +142,16 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(signDay(preview, true).path("code").asInt()).isZero();
     }
 
-    private tools.jackson.databind.JsonNode owed(String batch) throws Exception {
+    /** 散客没有会员端可看，取餐码由店员从订单详情告诉他 */
+    private Map<String, Object> pickup(String batch, String storeOrder) throws Exception {
+        String code = host.ok("GET", "/biz/order/" + storeOrder, null, staff).path("verifyCode").asString();
+        assertThat(code).matches("[0-9]{6}");
+        return Map.of("batchNo", batch, "expectedVersion", sql.queryForObject(
+                "SELECT version FROM ord_store_order WHERE store_order_no=?", Long.class, storeOrder),
+                "verifyCode", code);
+    }
+
+    private JsonNode owed(String batch) throws Exception {
         for (var row : host.post("/biz/x/food/batch/unpaid-pickup/list", Map.of("storeNo", STORE), staff, host.key())
                 .path("records"))
             if (batch.equals(row.path("batchNo").asString())) return row;
