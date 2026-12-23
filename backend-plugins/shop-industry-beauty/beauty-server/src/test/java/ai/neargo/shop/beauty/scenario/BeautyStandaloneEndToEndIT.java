@@ -87,10 +87,9 @@ class BeautyStandaloneEndToEndIT {
     private void verifyStandaloneHttp(String adminUrl, String database) throws Exception {
         var source = new DriverManagerDataSource(adminUrl.replace("/mysql?", "/" + database + "?"), "root", "");
         // 美业只连行业库（TDD-美业预约收口行业库 B3，清单 M1）：预约、资源预约与服务执行都按行业库设计脚本建
-        for (String script : java.util.List.of(
-                "db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
-            for (String ddl : statements(java.nio.file.Path.of("../beauty-core/src/test/resources/" + script)))
-                new JdbcTemplate(source).execute(ddl);
+        for (String ddl : statements(java.nio.file.Path.of(
+                "../beauty-core/src/test/resources/db/n_industry/V1__industry_design.sql")))
+            new JdbcTemplate(source).execute(ddl);
         new ResourceDatabasePopulator(new FileSystemResource("../beauty-core/src/test/resources/"
                 + "platform-write-fixture.sql")).execute(source);
         String token = "disposable-standalone-token";

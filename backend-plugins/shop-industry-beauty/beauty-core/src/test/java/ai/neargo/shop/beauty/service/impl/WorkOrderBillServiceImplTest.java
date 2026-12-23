@@ -152,13 +152,14 @@ class WorkOrderBillServiceImplTest {
     @Test
     void partialRefundReducesNetReceived() throws Exception {
         when(retail.get("E", "S", "SO1")).thenReturn(new IndustryStoreOrderPort.View(
-                "SO1", "BTSU1", IndustryStoreOrderPort.View.PAID, "TWD", 2000, 2000, 700));
+                "SO1", "BTSU1", IndustryStoreOrderPort.View.PAID, "TWD", 2000, 2000, 700, 300L));
         var bill = storeSaleBill();
         var row = sale(BtyServiceSubmission.Action.STORE_SALE, "SO1", TradeState.PAID);
         var source = bill.storeSaleSource("E", "S", manifest(row, List.of(binding("T1", "BTSL1")), List.of()), row);
         assertThat(source.complete()).isTrue();
         assertThat(List.of(source.paidMinor(), source.receivedMinor(), source.refundedMinor(),
                 source.netReceivedMinor(), source.outstandingMinor())).containsExactly(2000L, 2000L, 700L, 1300L, 0L);
+        assertThat(source.discountMinor()).isEqualTo(300L);
         var total = totals(bill, List.of(source)).getFirst();
         assertThat(List.of(total.refundedMinor(), total.netReceivedMinor())).containsExactly(700L, 1300L);
     }

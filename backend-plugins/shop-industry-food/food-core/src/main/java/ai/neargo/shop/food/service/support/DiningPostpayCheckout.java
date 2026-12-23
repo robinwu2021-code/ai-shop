@@ -97,7 +97,7 @@ public class DiningPostpayCheckout {
     public static final String BATCH_PREFIX = "BATCH:";
     /** 还在下单、受理中的批次：结帐前要等它落定，否则这桌的帐不全 */
     private static final Set<String> BATCH_PENDING =
-            Set.of("PREPARED", "PLACING", "UNKNOWN", "BOUND", "CANCEL_PENDING");
+            Set.of("PREPARED", "PLACING", "UNKNOWN", "BOUND", FnbReturn.CANCEL_PENDING);
 
     /**
      * 冻结快照：建门店订单要的全部内容，轮询据此补建。{@code foodLineNos} 与 {@code lines} 一一对应，记每行是哪道菜

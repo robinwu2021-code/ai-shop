@@ -5,8 +5,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.ActivityMode;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
@@ -25,17 +25,17 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 
 /**
- * 门店订单的优惠怎么算（TDD-零售柜台服务端算价 §2、TDD-行业结账用活动和券 §2.2）：活动 → 券 → 整单优惠，再摊到行。
- * 零售柜台与行业结账（餐饮、美业）共用这一份，不在行业里另写算价。
+ * 门店订单的报价怎么拼（TDD-零售柜台服务端算价 §2、TDD-试算与报价统一 §6.4）：活动与券由会员营销经 {@link OrderBenefitPort}
+ * 一次算完，这里接着减整单优惠、取整、摊行实付，再拼成报价。零售柜台与行业结账（餐饮、美业）共用这一份。
  *
- * <p>只读：活动走 {@link PosActivityPort#evaluate}（与建单扣量同一段算法），券走 {@link CouponPort#allocate}；
- * 占用都在建单那一个事务里。
- *
- * <p>进位（TDD-试算与报价统一 §3.1）：每一项减额向下取到币种收得到的步长（台币整元），应收也落在步长上。活动由营销取好，
- * 因为建单扣量要与它的数一分不差；券与商城下单共用一个求值，柜台这一侧在这里取。
+ * <p>只读；占用都在建单那一个事务里。进位（TDD-试算与报价统一 §3.1）：每一项减额向下取到币种收得到的步长（台币整元），
+ * 活动与券由营销取好，整单优惠与应收在这里取。
  */
 final class StoreOrderBenefitPricing {
     /** 建单时记的活动事实版本：按报价建的单一律留事实，付清、取消时才认得出活动 */
@@ -44,14 +44,11 @@ final class StoreOrderBenefitPricing {
     /**
      * 存在 {@code result_snapshot} 里的报价正文
      *
-     * @param hold 来自哪张挂单的哪次认领；不是挂单来的为空
+     * @param hold      来自哪张挂单的哪次认领；不是挂单来的为空
+     * @param itemLines 见 {@link Quoted#itemLines}；这一项之前存下的报价没有，读出来为空
      */
     record Body(String memberNo, List<LineView> lines, List<DiscountView> discounts,
-            List<UnavailableView> unavailable, PosHoldService.Claim hold) {
-        Body(String memberNo, List<LineView> lines, List<DiscountView> discounts, List<UnavailableView> unavailable) {
-            this(memberNo, lines, discounts, unavailable, null);
-        }
-    }
+            List<UnavailableView> unavailable, PosHoldService.Claim hold, Map<String, List<Integer>> itemLines) {}
 
     /** @param activityMode 空 = 自动带出 */
     record Choice(String activityMode, List<String> activityNos, String couponNo) {}
@@ -64,37 +61,72 @@ final class StoreOrderBenefitPricing {
         List<DiscountView> off(long base, long step);
     }
 
-    /** @param payable 每行应付：先扣这一行的活动优惠，剩下的按比例摊券与整单优惠 —— 建单主干同一摊法 */
+    /**
+     * @param payable   每行应付：先扣这一行的活动优惠，剩下的按比例摊券与整单优惠 —— 建单主干同一摊法
+     * @param itemLines 见 {@link Quoted#itemLines}
+     */
     record Priced(long goodsMinor, long activityMinor, long couponMinor, long manualMinor, long receivableMinor,
-            long[] payable, List<DiscountView> discounts, List<UnavailableView> unavailable) {}
+            long[] payable, List<DiscountView> discounts, List<UnavailableView> unavailable,
+            Map<String, List<Integer>> itemLines) {}
 
-    private final PosActivityPort activities;
-    private final CouponPort coupons;
+    private final OrderBenefitPort benefits;
     private final CashSteps cashSteps;
 
-    StoreOrderBenefitPricing(PosActivityPort activities, CouponPort coupons, CashSteps cashSteps) {
-        this.activities = activities;
-        this.coupons = coupons;
+    StoreOrderBenefitPricing(OrderBenefitPort benefits, CashSteps cashSteps) {
+        this.benefits = benefits;
         this.cashSteps = cashSteps;
     }
 
-    Priced price(Scope scope, String userNo, String currency, BenefitCart cart, Choice choice, Manual manual) {
-        if (choice.couponNo() != null && userNo == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+    Priced price(Scope scope, String userNo, String currency, List<OrderBenefitPort.Line> cart, Choice choice,
+            Manual manual) {
         long step = cashSteps.of(currency);
-        long[] amounts = cart.items().stream().mapToLong(BenefitCart.Item::amountMinor).toArray();
-        var discounts = new ArrayList<DiscountView>();
-        var unavailable = new ArrayList<UnavailableView>();
-        long[] activityOff = activities(scope, userNo, currency, step, choice, cart, amounts, discounts, unavailable);
+        var used = benefits.evaluate(new OrderBenefitPort.Cart(StoreOrderServiceImpl.TENANT, scope.entityNo(),
+                scope.storeNo(), userNo, currency, cart), new OrderBenefitPort.Choice(mode(choice.activityMode()),
+                choice.activityNos(), choice.couponNo()));
+        long[] amounts = cart.stream().mapToLong(OrderBenefitPort.Line::amountMinor).toArray();
         long goodsMinor = Arrays.stream(amounts).reduce(0, Math::addExact);
-        long activityMinor = Arrays.stream(activityOff).sum();
-        long couponMinor = coupon(scope, choice.couponNo(), userNo, goodsMinor - activityMinor, step, discounts);
+        long[] remaining = amounts.clone();
+        long activityMinor = 0;
+        long couponMinor = 0;
+        var discounts = new ArrayList<DiscountView>();
+        var itemLines = new LinkedHashMap<String, List<Integer>>();
+        for (var item : used.applied()) {
+            if (item.kind() == OrderBenefitPort.Kind.ITEM_ACTIVITY) {
+                itemLines.put(item.benefitNo(), IntStream.range(0, remaining.length)
+                        .filter(i -> item.lineMinor().get(i) > 0).boxed().toList());
+            }
+            boolean activity = item.kind().activity();
+            if (activity) {
+                activityMinor += item.amountMinor();
+                for (int i = 0; i < remaining.length; i++) remaining[i] -= item.lineMinor().get(i);
+            } else {
+                couponMinor += item.amountMinor();
+            }
+            discounts.add(new DiscountView(activity ? CounterQuoteService.DISCOUNT_ACTIVITY
+                    : CounterQuoteService.DISCOUNT_COUPON, item.benefitNo(), item.name(), item.amountMinor()));
+        }
         long base = goodsMinor - activityMinor - couponMinor;
         long manualMinor = manual(manual, base, step, discounts);
         long receivable = base - manualMinor;
-        long[] remaining = new long[amounts.length];
-        for (int i = 0; i < remaining.length; i++) remaining[i] = amounts[i] - activityOff[i];
         return new Priced(goodsMinor, activityMinor, couponMinor, manualMinor, receivable,
-                LineShares.allocate(receivable, remaining, step), discounts, unavailable);
+                LineShares.allocate(receivable, remaining, step), discounts, used.unused().stream()
+                        .map(no -> new UnavailableView(CounterQuoteService.DISCOUNT_ACTIVITY, no,
+                                CounterQuoteService.REASON_EXCLUSIVE)).toList(), itemLines);
+    }
+
+    /** 没写或不认识的按自动带出 */
+    private static ActivityMode mode(String asked) {
+        if (CounterQuoteService.ACTIVITY_NONE.equals(asked)) return ActivityMode.NONE;
+        return CounterQuoteService.ACTIVITY_EXPLICIT.equals(asked) ? ActivityMode.EXPLICIT : ActivityMode.AUTO;
+    }
+
+    /** 店员的整单改价减多少（柜台与行业共用）：按比例时零头不减（台币再取到整元）；有角分的币种仍是应付四舍五入到分。 */
+    static DiscountView reprice(String kind, Long amountMinor, Integer payableRateBp, String reason, long base,
+            long step) {
+        long off = !CounterQuoteService.MANUAL_PERCENT.equals(kind) ? amountMinor
+                : step == 1 ? base - (Math.multiplyExact(base, (long) payableRateBp) + 5_000) / 10_000
+                : Math.multiplyExact(base, 10_000L - payableRateBp) / 10_000;
+        return new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, reason, off);
     }
 
     /** 整单优惠逐项取到步长；标价带零头时，剩下的应收再取一次整，去掉的那一点也记成一项 */
@@ -111,99 +143,6 @@ final class StoreOrderBenefitPricing {
         long tail = base - total - CashStepPolicy.floor(base - total, step);
         if (tail > 0) discounts.add(new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, ROUNDING, tail));
         return total + tail;
-    }
-
-    /**
-     * 活动：单品类先（一行至多一个），整单类只在没被单品活动减过的行上算、至多一个（取减得最多的）。
-     * 与建单主干执行活动的顺序和「让出已减的行」同一规矩，所以这里给的金额建单时原样重算得出来。
-     *
-     * @return 每行的活动优惠
-     */
-    private long[] activities(Scope scope, String userNo, String currency, long step, Choice choice,
-            BenefitCart cart, long[] amounts, List<DiscountView> discounts, List<UnavailableView> unavailable) {
-        long[] off = new long[amounts.length];
-        String mode = choice.activityMode() == null ? CounterQuoteService.ACTIVITY_AUTO : choice.activityMode();
-        if (CounterQuoteService.ACTIVITY_NONE.equals(mode)) return off;
-        boolean explicit = CounterQuoteService.ACTIVITY_EXPLICIT.equals(mode);
-        List<String> candidates = explicit
-                ? (choice.activityNos() == null ? List.<String>of()
-                        : choice.activityNos().stream().distinct().sorted().toList())
-                : activities.running(StoreOrderServiceImpl.TENANT, scope.entityNo(), scope.storeNo());
-        var orderOffers = new ArrayList<String>();
-        for (String no : candidates) {
-            var offer = evaluate(scope, userNo, currency, no, cart, new long[off.length]);
-            if (offer == null) {
-                // 店员点名的活动用不上：整笔报错，不悄悄算一个没有它的价
-                if (explicit) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
-            } else if (offer.orderOffer()) {
-                orderOffers.add(no);
-            } else if (!take(offer, step, off, amounts, discounts)) {
-                skipped(explicit, no, unavailable);
-            }
-        }
-        long[] taken = off.clone();
-        PosActivityPort.Offer best = null;
-        for (String no : orderOffers) {
-            var offer = evaluate(scope, userNo, currency, no, cart, taken);
-            if (offer != null && (best == null || offer.amountMinor() > best.amountMinor())) best = offer;
-        }
-        if (best != null && !take(best, step, off, amounts, discounts)) best = null;
-        for (String no : orderOffers) {
-            if (best == null || !no.equals(best.activityNo())) skipped(explicit, no, unavailable);
-        }
-        return off;
-    }
-
-    /** 能用但这一单没用上（与已生效的活动不同用）：点名的报错，自动带出的列给收银员看 */
-    private static void skipped(boolean explicit, String activityNo, List<UnavailableView> unavailable) {
-        if (explicit) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
-        unavailable.add(new UnavailableView(CounterQuoteService.DISCOUNT_ACTIVITY, activityNo,
-                CounterQuoteService.REASON_EXCLUSIVE));
-    }
-
-    /** 求值结果的权重已合回订单行 */
-    private PosActivityPort.Offer evaluate(Scope scope, String userNo, String currency, String activityNo,
-            BenefitCart cart, long[] taken) {
-        try {
-            var offer = activities.evaluate(StoreOrderServiceImpl.TENANT, scope.entityNo(), scope.storeNo(), userNo,
-                    currency, activityNo, cart.lines(taken));
-            return offer == null ? null : new PosActivityPort.Offer(offer.activityNo(), offer.name(),
-                    offer.amountMinor(), cart.weights(offer.weights()), offer.orderOffer());
-        } catch (BizException unavailable) {
-            if (unavailable.errorCode() != ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE) throw unavailable;
-            return null;
-        }
-    }
-
-    /** 把一个活动的优惠摊到行上；碰到已经被别的活动减过的行、或减得比行金额还多，就不用它 */
-    private static boolean take(PosActivityPort.Offer offer, long step, long[] off, long[] amounts,
-            List<DiscountView> discounts) {
-        long[] shares = LineShares.allocate(offer.amountMinor(), offer.weights(), step);
-        for (int i = 0; i < shares.length; i++) {
-            if (shares[i] != 0 && (off[i] != 0 || shares[i] > amounts[i])) return false;
-        }
-        if (Arrays.stream(shares).sum() != offer.amountMinor()) return false;
-        for (int i = 0; i < shares.length; i++) off[i] += shares[i];
-        discounts.add(new DiscountView(CounterQuoteService.DISCOUNT_ACTIVITY, offer.activityNo(), offer.name(),
-                offer.amountMinor()));
-        return true;
-    }
-
-    /**
-     * 券：按活动之后的金额算；只收商家自己出资的券（平台出资的要平台补差，门店订单没有这条结算）。
-     * 券是店员点名的，用不上就整笔报错（券的主人回的也是 {@code COUPON_NOT_APPLICABLE}）。
-     * 求值走 {@link CouponPort#allocate}，与商城下单是同一个只读求值：只算不占，占用在建单时的 {@code markUsed}。
-     */
-    private long coupon(Scope scope, String couponNo, String userNo, long base, long step,
-            List<DiscountView> discounts) {
-        if (couponNo == null) return 0;
-        var allocation = coupons.allocate(userNo, couponNo,
-                List.of(new CouponPort.MerchantAmount(scope.entityNo(), base, scope.storeNo())));
-        long off = CashStepPolicy.floor(allocation.totalDiscount(), step);
-        if (!allocation.byMerchant() || off <= 0 || off > base)
-            throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
-        discounts.add(new DiscountView(CounterQuoteService.DISCOUNT_COUPON, couponNo, allocation.title(), off));
-        return off;
     }
 
     // ------------------------------------------------------------------ 报价 → 库里那一行、建单命令
@@ -250,10 +189,10 @@ final class StoreOrderBenefitPricing {
         }).toList();
     }
 
-    static Quoted quoted(String quoteNo, List<DiscountView> discounts) {
+    static Quoted quoted(String quoteNo, List<DiscountView> discounts, Map<String, List<Integer>> itemLines) {
         return new Quoted(quoteNo, discounts.stream()
                 .filter(d -> CounterQuoteService.DISCOUNT_COUPON.equals(d.kind()))
-                .map(DiscountView::refNo).findFirst().orElse(null));
+                .map(DiscountView::refNo).findFirst().orElse(null), itemLines);
     }
 
     static LocalDateTime now() {

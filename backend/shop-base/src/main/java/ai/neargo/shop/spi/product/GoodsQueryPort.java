@@ -181,6 +181,14 @@ public interface GoodsQueryPort {
                        /** Actual new-model flash benefit per paid unit; absent when no flash price took effect. */
                        String priceActivityNo, long priceDiscountMinor) {
 
+        /**
+         * 标价：没有减过限时特价的价（取价顺序见 SkuListPrices）。柜台与行业的报价从它开始，特价由会员营销作为单品优惠给
+         * （TDD-试算与报价统一 §6.5）；{@link #price} 仍是此刻的成交价，其余调用方照旧读它。
+         */
+        public long listPrice() {
+            return Math.addExact(price, priceDiscountMinor);
+        }
+
         /** Callers without a selected flash benefit, including group-price replacements. */
         public SkuSnapshot(String skuNo, String goodsNo, String merchantNo,
                            String title, String cover, String spec, String categoryType, String categoryNo,

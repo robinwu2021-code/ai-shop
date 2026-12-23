@@ -34,9 +34,11 @@ public class BizRegisterController {
      * @param saleLimitLeft 本店今天的限量还剩几件，没设限量为空
      * @param saleUnit      计价单位，如 件、斤
      * @param barcodes      全部在用的条码与包装数量，主码在前；{@code barcode} 仍是主码
+     * @param merchantSkuCode 商家自有货号，没填过为空
      */
     public record RegisterSku(String skuNo, List<String> optionValues, String barcode, long price, int stock,
-                              boolean salePaused, Integer saleLimitLeft, String saleUnit, List<BarcodeVO> barcodes) {}
+                              boolean salePaused, Integer saleLimitLeft, String saleUnit, List<BarcodeVO> barcodes,
+                              String merchantSkuCode) {}
 
     /**
      * @param type    商品类型：实物、服务等，收银端据此分开实物与服务项目
@@ -49,7 +51,8 @@ public class BizRegisterController {
             List<RegisterSku> skus = item.skus() == null ? List.of() : item.skus().stream()
                     .map(s -> new RegisterSku(s.skuNo(), s.optionValues(), s.barcode(),
                             SkuListPrices.pick(catalogPrices.get(s.skuNo()), s.storePrice(), s.price()).orZero(), s.stock(),
-                            Boolean.TRUE.equals(s.salePaused()), s.saleLimitLeft(), s.saleUnit(), s.barcodes()))
+                            Boolean.TRUE.equals(s.salePaused()), s.saleLimitLeft(), s.saleUnit(), s.barcodes(),
+                            s.merchantSkuCode()))
                     .toList();
             return new RegisterProduct(item.goodsNo(), item.title(), item.cover(), skus, item.type(),
                     item.weighed());

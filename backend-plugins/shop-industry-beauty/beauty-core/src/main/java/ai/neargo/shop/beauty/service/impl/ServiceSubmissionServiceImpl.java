@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
+import ai.neargo.shop.beauty.dto.CheckoutQuoteVO;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
@@ -42,6 +43,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
     private final Clock clock;
     private final StoreSaleCheckout storeSaleCheckout;
     private final PricedCheckout pricedCheckout;
+    private final CheckoutBenefits benefits;
 
     public ServiceSubmissionServiceImpl(
             AppointmentPersistence db,
@@ -53,7 +55,9 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             BeautyMappers.TradeBindingMapper bindings,
             Clock clock,
             StoreSaleCheckout storeSaleCheckout,
-            PricedCheckout pricedCheckout) {
+            PricedCheckout pricedCheckout,
+            CheckoutBenefits benefits) {
+        this.benefits = benefits;
         this.storeSaleCheckout = storeSaleCheckout;
         this.pricedCheckout = pricedCheckout;
         this.db = db;
@@ -124,6 +128,10 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         }
         // 现加的项目没有技师和时段，收了钱也开不了工：先用加项接口排好（TDD-美业加项撤单与排班维护 AC4）
         if (!req.additions().isEmpty()) throw BeautyReasons.conflict(ADD_ITEM_FIRST);
+        benefits.require(entity, store, actor, req.source());
+        // 用了优惠或改价就要带上顾客看过的应收：零售重算对不上就不建单
+        if (req.source().discounted() && req.source().expectedTotalMinor() == null)
+            throw BizException.of(ErrorCode.BAD_REQUEST);
         var terms = terms(entity, store, actor, root, req);
         BtyServiceSubmission accepted;
         try {
@@ -138,16 +146,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                     return concurrent;
                                 }
                                 AppointmentPersistence.require(
-                                        locked != null
-                                                && locked.getVersion() == req.expectedRevision()
-                                                && locked.getScopeRevision()
-                                                        == req.expectedScopeRevision()
-                                                // 只有商品的不看服务范围：服务都做完了也能出账
-                                                && (req.tasks().isEmpty()
-                                                        ? locked.billable()
-                                                        : !locked.getScopeFrozen()
-                                                                && BtyWorkOrder.WORKING.contains(
-                                                                        locked.getStatus())));
+                                        locked != null && submittable(locked, req));
                                 var goods = WorkOrderGoods.unbilled(WorkOrderGoods.read(db, submissions, locked));
                                 AppointmentPersistence.require(!req.tasks().isEmpty() || !goods.isEmpty());
                                 // 试算的来源只有服务任务，不能悄悄漏掉商品
@@ -246,6 +245,15 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                                 null));
                                             }
                                         });
+                                var manual = req.source().manual();
+                                if (manual != null) {
+                                    db.audit.record(BeautyAudit.Action.CHECKOUT_REPRICE, entity, store, workOrder,
+                                            manual.reason(), BeautyAudit.facts("workOrderNo", workOrder,
+                                                    "submissionNo", number, "kind", manual.kind(),
+                                                    "amountMinor", manual.amountMinor(),
+                                                    "payableRateBp", manual.payableRateBp(),
+                                                    "totalMinor", req.source().expectedTotalMinor()));
+                                }
                                 return storeSaleCheckout.accept(
                                         new StoreSaleCheckout.SubmissionContext(
                                                 entity,
@@ -262,8 +270,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                 locked.getScopeRevision()),
                                         frozen,
                                         goods,
-                                        req.source().counterCustomer(),
-                                        req.source().benefit(),
+                                        req.source(),
                                         pricing,
                                         terms == null ? null : terms.quote());
                             });
@@ -277,6 +284,43 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         return storeSaleCheckout.place(accepted, actor);
     }
 
+    @Override
+    public CheckoutQuoteVO quoteForWorkOrder(String entity, String store, String actor, String workOrder,
+            SubmitServicesReq req) {
+        access.authorize(entity, store, actor, true, true);
+        var root = query.root(entity, store, workOrder);
+        if (!req.additions().isEmpty()) throw BeautyReasons.conflict(ADD_ITEM_FIRST);
+        benefits.require(entity, store, actor, req.source());
+        // 走试算引擎的门店由它自己出试算单，这里算出来的不会是它要收的
+        if (req.source().quote() != null || pricedCheckout.enabled(entity, store))
+            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+        AppointmentPersistence.require(submittable(root.order(), req));
+        var quantities = new TreeMap<String, Integer>();
+        var goods = db.read(() -> {
+            for (var selection : req.tasks()) {
+                var task = root.tasks().stream().filter(row -> row.getTaskNo().equals(selection.taskNo()))
+                        .findFirst().orElseThrow(() -> BizException.of(ErrorCode.CONFLICT));
+                AppointmentPersistence.require(task.getVersion() == selection.expectedRevision()
+                        && task.getBindingRevision() == selection.expectedBindingRevision()
+                        && TaskBindingState.open(task, bindings));
+                quantities.merge(task.getSkuNo(), task.getQty().intValueExact(), Math::addExact);
+            }
+            return WorkOrderGoods.unbilled(WorkOrderGoods.read(db, submissions, root.order()));
+        });
+        AppointmentPersistence.require(!quantities.isEmpty() || !goods.isEmpty());
+        return storeSaleCheckout.quote(entity, store, actor, workOrder, quantities, goods, req.source(),
+                benefits.enabled(entity, store));
+    }
+
+    /** 工单还是端上看到的那一版，也还能出账。 */
+    private static boolean submittable(BtyWorkOrder order, SubmitServicesReq req) {
+        return order.getVersion() == req.expectedRevision()
+                && order.getScopeRevision() == req.expectedScopeRevision()
+                // 只有商品的不看服务范围：服务都做完了也能出账
+                && (req.tasks().isEmpty() ? order.billable()
+                        : !order.getScopeFrozen() && BtyWorkOrder.WORKING.contains(order.getStatus()));
+    }
+
     /** 门店启用了试算就备好买家、价格与带来的试算单；没启用返回 null，此时不能带试算单。必须在事务外调用。 */
     private PricedCheckout.Terms terms(
             String entity, String store, String actor, ServiceSubmissionQuery.Root root, SubmitServicesReq req) {
@@ -285,8 +329,8 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         // 试算单是照当时的工单算的：没启用试算的用不了它
         AppointmentPersistence.require(quote == null || enabled);
         if (!enabled) return null;
-        // 试算引擎还不算活动和券，也不算商品：不能收下选择却按没有优惠结
-        if (req.source().benefit() != null || req.tasks().isEmpty()) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+        // 试算引擎还不算活动和券，也不算商品，也不核对端上的应收：不能收下选择却按没有优惠结
+        if (req.source().discounted() || req.source().expectedTotalMinor() != null || req.tasks().isEmpty()) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
         var skus = new TreeSet<String>();
         root.tasks().stream().filter(task -> overlaps(List.of(task.getTaskNo()), req))
                 .forEach(task -> skus.add(task.getSkuNo()));

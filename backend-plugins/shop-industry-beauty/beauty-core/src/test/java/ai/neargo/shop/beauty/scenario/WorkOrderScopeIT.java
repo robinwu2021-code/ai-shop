@@ -345,7 +345,7 @@ class WorkOrderScopeIT extends ReceptionFixture {
             appointment("OTHER-APT", "S");
             seed("bty_appointment_item", "appointment_item_no", "OTHER-LINE", "appointment_no", "OTHER-APT",
                     "sku_no", "SKU", "definition_version_no", "DV", "qty", 1, "uom", "COUNT", "sequence_no", 0,
-                    "execution_snapshot", "{}");
+                    "status", "CONFIRMED", "execution_snapshot", "{}");
             String originalItem = detail.tasks().getFirst().appointmentItemNo();
             sql.update("UPDATE bty_service_task SET appointment_item_no='OTHER-LINE'");
             assertThat(service.getWorkOrder("E", "S", "A", opened.workOrderNo()).tasks()).isEmpty();

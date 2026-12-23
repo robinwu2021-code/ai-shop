@@ -1,12 +1,15 @@
 package ai.neargo.shop.trade.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,8 +22,11 @@ import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.Kind;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
@@ -81,11 +87,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -144,6 +152,7 @@ class StoreOrderOneQuoteTest {
     private final CouponPort coupons = mock(CouponPort.class);
     private final PosHoldMapper holds = mock(PosHoldMapper.class);
     private final TradeStatusWriter statusWriter = mock(TradeStatusWriter.class);
+    private final StockPort stock = mock(StockPort.class);
     private StoreOrderServiceImpl orders;
     private CounterQuoteService counter;
     private IndustryBenefitOrderServiceImpl industry;
@@ -152,19 +161,19 @@ class StoreOrderOneQuoteTest {
     void wire() {
         var numbers = mock(DocumentNumberCoordinator.class);
         var ownership = mock(StoreOwnershipWritePort.class);
-        var stock = mock(StockPort.class);
         var json = JsonMapper.builder().build();
+        var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS);
         orders = new StoreOrderServiceImpl(mock(OrderMapper.class), db.orders, db.items, mock(InvoiceDataFillMapper.class),
                 goods, mock(GoodsPricingPolicyPort.class), ownership, numbers, none(), db.tx,
                 mock(StoreOrderSettlementService.class));
         orders.setStatusWriter(statusWriter);
         orders.setEvents(mock(EventPublisher.class));
-        Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "posActivities",
-                activities, "posFacts", db.facts, "posCoupons", coupons, "counterQuotes", db.quotes,
+        Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "benefits",
+                benefits, "posFacts", db.facts, "counterQuotes", db.quotes,
                 "terminalPayments", none(), "cashSteps", STEPS).forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
         var held = new PosHoldServiceImpl(holds, goods, orders, null, json);
-        counter = new CounterQuoteServiceImpl(db.quotes, goods, activities, members, coupons, orders, held, json, STEPS, db.tx, 300);
-        industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, activities, members, coupons, orders, ownership,
+        counter = new CounterQuoteServiceImpl(db.quotes, goods, benefits, members, orders, held, json, STEPS, db.tx, 300);
+        industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, benefits, members, orders, ownership,
                 json, STEPS, 300);
 
         var sequence = new AtomicLong();
@@ -177,10 +186,10 @@ class StoreOrderOneQuoteTest {
         when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
         when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
             var out = new HashMap<String, SkuSnapshot>();
-            a.<List<String>>getArgument(0).forEach(no -> out.put(no, sku(no)));
+            a.<List<String>>getArgument(0).forEach(no -> out.put(no, onSale(no)));
             return out;
         });
-        when(goods.bookingSnapshot(any(), any(), any())).thenAnswer(a -> sku(a.getArgument(2)));
+        when(goods.bookingSnapshot(any(), any(), any())).thenAnswer(a -> onSale(a.getArgument(2)));
         when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(700, true,
                 List.of(new CouponPort.MerchantDiscount("E1", 700, "S1")), "七元券"));
         when(holds.lock(any(), eq(HOLD))).thenAnswer(a -> heldCart());
@@ -208,14 +217,31 @@ class StoreOrderOneQuoteTest {
                 true, List.of(), null, null, null, null, null, "S1");
     }
 
+    /** 限时特价进行中的 SKU-A：标价 25 元，现在卖 20 元 */
+    private SkuSnapshot onSale(String no) {
+        return activities.flashLeft < 0 || !"SKU-A".equals(no) ? sku(no) : new SkuSnapshot(no, "G-" + no, "E1", "品名 " + no, null, null,
+                GoodsTypes.NORMAL, "C1", 2000, 10, true, List.of(), null, null, null, null, null, "S1", "FLASH", 500);
+    }
+
     /** ITEM-10 只减 SKU-A 一成；ORDER-13 整单减 13.33 元；台币都取到整元，与营销那边一样。与建单同一段算法：占用时金额对不上就不给用 */
     private static final class Activities implements PosActivityPort {
         final List<String> running = new ArrayList<>();
         final List<String> cancelled = new ArrayList<>();
+        /** 限时特价还剩几份：一单占一份，取消加回；-1 = 没有这个活动 */
+        int flashLeft = -1;
+        final Set<String> flashUsedBy = new java.util.HashSet<>();
+        /** 放回之前先跑，用来看那一刻交易事务提交了没有、或让放回失败 */
+        Runnable beforeCancel = () -> {};
 
         @Override
         public Offer evaluate(String tenant, String entity, String store, String userNo, String currency, String no,
                 List<Line> lines) {
+            if ("FLASH".equals(no)) {
+                long[] off = lines.stream().mapToLong(l -> "G-SKU-A".equals(l.goodsNo())
+                        ? Math.max(0, l.unitPriceMinor() - 2000) * l.quantity() : 0).toArray();
+                long sum = java.util.Arrays.stream(off).sum();
+                return flashLeft <= 0 || sum == 0 ? null : new Offer(no, "限時特價", sum, off, false, "V-FLASH", true);
+            }
             boolean item = "ITEM-10".equals(no);
             long[] weights = lines.stream().mapToLong(l -> l.goodsNo().isEmpty() || item && !"G-SKU-A".equals(l.goodsNo())
                     ? 0 : l.quantity() * l.unitPriceMinor()).toArray();
@@ -228,23 +254,32 @@ class StoreOrderOneQuoteTest {
         public Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo, String userNo,
                 String currency, String no, long expectedMinor, List<Line> lines) {
             var offer = evaluate(tenant, entity, store, userNo, currency, no, lines);
+            if (offer == null) throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
             assertThat(offer.amountMinor()).isEqualTo(expectedMinor);
+            if ("FLASH".equals(no) && flashUsedBy.add(orderNo)) flashLeft--;
             return new Use("USE-" + no, "V-" + no, offer.weights(), offer.orderOffer());
         }
 
         @Override
         public Set<String> itemOffers(String tenant, List<String> nos) {
-            return nos.contains("ITEM-10") ? Set.of("ITEM-10") : Set.of();
+            return nos.stream().filter(List.of("ITEM-10", "FLASH")::contains).collect(java.util.stream.Collectors.toSet());
         }
 
         @Override
         public void cancel(String orderNo) {
+            beforeCancel.run();
             cancelled.add(orderNo);
+            if (flashUsedBy.remove(orderNo)) flashLeft++;
         }
 
         @Override
         public List<String> running(String tenant, String entity, String store) {
             return running;
+        }
+
+        @Override
+        public List<String> limitedPrices(String tenant, String entity, String store) {
+            return flashLeft < 0 ? List.of() : List.of("FLASH");
         }
     }
 
@@ -347,6 +382,27 @@ class StoreOrderOneQuoteTest {
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE MOD(amount_minor,100)<>0")).isZero();
     }
 
+    /** 每行 券:人工优惠。值是换到 {@code OrderBenefitPort} 之前（70b6785474）取的：那时从实付倒推，现在由会员营销直接给 */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            COUPON | CNY | 370:0,163:0,167:0
+            COUPON | TWD | 400:0,100:0,200:0
+            MANUAL | CNY | 0:375,0:165,0:170
+            MANUAL | TWD | 0:400,0:100,0:200
+            EVERYTHING | CNY | 390:318,153:124,157:129
+            EVERYTHING | TWD | 400:300,100:100,200:100
+            FOOD | CNY | 476:226,224:107
+            FOOD | TWD | 500:200,200:100
+            BEAUTY | CNY | 192:0,508:0
+            BEAUTY | TWD | 200:0,500:0
+            """)
+    void eachLineSaysWhatTheCouponAndTheCashierTookOff(Sale sale, String soldIn, String expected) {
+        currency = soldIn;
+        place(sale);
+        assertThat(String.join(",", db.sql.queryForList("SELECT CONCAT_WS(':',coupon_discount_minor,manual_discount_minor)"
+                + " FROM ord_price_quote_line ORDER BY sort_order", String.class))).isEqualTo(expected);
+    }
+
     /** 台币按行退：退哪一行就退报价摊给它的整元，三行分三次退完等于实付 */
     @Test
     void taiwanLineRefundsAddUpToWhatWasPaid() {
@@ -356,7 +412,8 @@ class StoreOrderOneQuoteTest {
         var lines = db.items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id"));
         var rows = mock(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class);
         when(rows.selectList(any())).thenReturn(lines);
-        var refunds = new ServiceLineRefunds(rows, mock(StoreOrderRefundMapper.class), null, null, statusWriter, null);
+        var refunds = new ServiceLineRefunds(rows, mock(StoreOrderRefundMapper.class), null, null, statusWriter, null,
+                STEPS);
         assertThat(lines).extracting(l -> refunds.plan(order, List.of(new LineQty(l.getId(), l.getQty())),
                 order.getPayAmount()).amountMinor()).containsExactly(6100L, 2500L, 2400L);
         assertThat(order.getPayAmount()).isEqualTo(6100L + 2500 + 2400);
@@ -444,9 +501,8 @@ class StoreOrderOneQuoteTest {
         db.sql.update("UPDATE ord_item SET line_no=NULL");
         var order = db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
         var lines = db.items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id"));
-        PosSaleQuote.record(db.facts, order, "M1", 1, lines, List.of(
-                new PosSaleQuote.Share(0, 0, "USE-ORDER-13", "ORDER-13", "V-1", 7500, 1087),
-                new PosSaleQuote.Share(1, 0, "USE-ORDER-13", "ORDER-13", "V-1", 1700, 246)), new long[] {1087, 246}, 0, null, 1);
+        PosSaleQuote.record(db.facts, order, "M1", 1, lines, List.of(new Occupied(Kind.ORDER_ACTIVITY, "ORDER-13",
+                "USE-ORDER-13", "V-1", List.of(7500L, 1700L), List.of(1087L, 246L))), null, 1);
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote WHERE retained_ref=?", placed.orderNo())).isEqualTo(2);
         return placed;
     }
@@ -491,14 +547,53 @@ class StoreOrderOneQuoteTest {
     @Test
     void cancellingGivesBackTheActivityAndTheCoupon() {
         var placed = place(Sale.EVERYTHING);
-        when(statusWriter.order(any(), eq(OrderEvent.CANCEL), any(), any(), any(), any())).thenReturn(
-                new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.CANCELLED, OrderEvent.CANCEL, Actor.MERCHANT, List.of()));
+        cancelFires();
         orders.cancel(MANAGER, placed.orderNo(), "不買了");
         assertThat(activities.cancelled).containsExactly(placed.orderNo());
         verify(coupons).release(placed.orderNo());
-        assertThat(db.sql.queryForList("SELECT DISTINCT CONCAT_WS('|',allocation_kind,COALESCE(status,'-')) k"
-                + " FROM ord_price_quote_allocation ORDER BY k", String.class))
-                .containsExactly("ACTIVITY|CANCELLED", "COUPON|CANCELLED", "MANUAL|-");
+        assertThat(allocationStates()).containsExactly("ACTIVITY|CANCELLED", "COUPON|CANCELLED", "MANUAL|-");
+    }
+
+    /** 会员营销是另一个库，放回自己提交：交易那边没提交成就不能先放 */
+    @Test
+    void aCancelThatRollsBackGivesNothingBack() {
+        var placed = place(Sale.EVERYTHING);
+        cancelFires();
+        doThrow(new IllegalStateException("库存放不回")).when(stock).release(placed.orderNo());
+        assertThatThrownBy(() -> orders.cancel(MANAGER, placed.orderNo(), "不買了")).hasMessage("库存放不回");
+        assertThat(activities.cancelled).isEmpty();
+        verify(coupons, never()).release(any());
+        assertThat(allocationStates()).containsExactly("ACTIVITY|APPLIED", "COUPON|APPLIED", "MANUAL|-");
+    }
+
+    /** 单取消了、名额没放成：再取消一次补上 */
+    @Test
+    void cancellingAgainMakesUpForAReleaseThatFailed() {
+        var placed = place(Sale.EVERYTHING);
+        cancelFires();
+        activities.beforeCancel = () -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            throw new IllegalStateException("营销库连不上");
+        };
+        assertThatThrownBy(() -> orders.cancel(MANAGER, placed.orderNo(), "不買了")).hasMessage("营销库连不上");
+        assertThat(allocationStates()).containsExactly("ACTIVITY|CANCELLED", "COUPON|CANCELLED", "MANUAL|-");
+
+        // 状态机是替身，状态这里补写
+        db.sql.update("UPDATE ord_store_order SET status=? WHERE store_order_no=?", OrdSubOrder.CANCELLED, placed.orderNo());
+        activities.beforeCancel = () -> {};
+        orders.cancel(MANAGER, placed.orderNo(), "不買了");
+        assertThat(activities.cancelled).containsExactly(placed.orderNo());
+        verify(coupons).release(placed.orderNo());
+    }
+
+    private void cancelFires() {
+        when(statusWriter.order(any(), eq(OrderEvent.CANCEL), any(), any(), any(), any())).thenReturn(
+                new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.CANCELLED, OrderEvent.CANCEL, Actor.MERCHANT, List.of()));
+    }
+
+    private List<String> allocationStates() {
+        return db.sql.queryForList("SELECT DISTINCT CONCAT_WS('|',allocation_kind,COALESCE(status,'-')) k"
+                + " FROM ord_price_quote_allocation ORDER BY k", String.class);
     }
 
     /** 没带报价号、却带活动的旧建单：没有确认过的报价可用，照旧自己补一张 */
@@ -514,5 +609,73 @@ class StoreOrderOneQuoteTest {
                 + " ON s.quote_no=q.quote_no")).isEqualTo("SUB_ORDER|" + view.storeOrderNo() + "|POS_SALE_FACTS|1333|67|3600");
         assertThat(db.facts.canonicalFacts("MAIN", view.storeOrderNo(), view.storeOrderNo()))
                 .isEqualTo(new PosActivitySaleMapper.Facts(1, "M1"));
+    }
+
+    // ------------------------------------------------------------------ 限时特价（§6.5）
+
+    private void flash(int left) {
+        activities.flashLeft = left;
+    }
+
+    /** 柜台卖特价：订单行是标价，分摊里有特价那一条，名额减一；取消后加回来 */
+    @Test
+    void aFlashSaleTakesOneOfTheQuotaAndCancellingGivesItBack() {
+        currency = "TWD";
+        flash(1);
+        // SKU-A 三件 75 元减 15；满减在另外两行 67 元上减 13
+        var placed = counter(List.of(line("SKU-A", 3), line("SKU-B", 1), line("SKU-C", 2)), null, null, null,
+                "FLASH", "ORDER-13");
+        assertThat(money(placed)).isEqualTo("14200|2800|11400;7500:6000:1500,3300:2700:600,3400:2700:700");
+        assertThat(db.sql.queryForList("SELECT CONCAT_WS('|',step_order,benefit_ref,application_ref,amount_minor)"
+                + " FROM ord_price_quote_allocation WHERE status='APPLIED' ORDER BY step_order,id", String.class))
+                .first().isEqualTo("0|FLASH|USE-FLASH|1500");
+        assertThat(activities.flashLeft).isZero();
+
+        cancelFires();
+        orders.cancel(MANAGER, placed.orderNo(), "不買了");
+        assertThat(activities.flashLeft).isEqualTo(1);
+        assertThat(allocationStates()).containsExactly("ACTIVITY|CANCELLED");
+    }
+
+    /** 报价之后最后一份被别人占走：不按特价建单，也不悄悄换成标价 */
+    @Test
+    void theLastPieceGoneBetweenQuoteAndOrderIsRefused() {
+        flash(1);
+        activities.running.add("FLASH");
+        var quote = counter.create(MANAGER, new QuoteCmd("C-1", currency, List.of(line("SKU-A", 1)), null, null, null, null, null));
+        assertThat(quote.totals().receivableMinor()).isEqualTo(2000);
+        activities.flashLeft = 0;
+        assertThatThrownBy(() -> counter.createOrder(MANAGER, new OrderCmd("K-1", quote.quoteNo(), quote.confirmationDigest(),
+                "C-1", List.of(new OrderLine(OrdItem.LINE_SKU, "SKU-A", 1, 2500)), null, null, null, null)))
+                .isInstanceOfSatisfying(ai.neargo.shop.common.BizException.class, e -> assertThat(e.errorCode())
+                        .isEqualTo(ai.neargo.shop.common.ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE));
+        assertThat(count("SELECT COUNT(*) FROM ord_store_order")).isZero();
+        // 重新试算就是标价
+        assertThat(counter.create(MANAGER, new QuoteCmd("C-1", currency, List.of(line("SKU-A", 1)), null, null, null, null,
+                null)).totals().receivableMinor()).isEqualTo(2500);
+    }
+
+    /** 美业送特价后的行金额：应收与以前一样，活动、名额与柜台一样记 */
+    @Test
+    void anIndustryOrderWithAFlashPriceRecordsItToo() {
+        currency = "TWD";
+        flash(5);
+        var placed = industry(Caller.BEAUTY, Fulfillments.STORE_VERIFY, List.of(dish("SKU-A", 1, 2_000),
+                dish("SKU-B", 2, 6_600)), List.of(), new Benefit(null, List.of(), "CP-1", 7900L));
+        assertThat(money(placed)).startsWith("9100|1200|7900;2500:").contains(":500,");
+        assertThat(activities.flashLeft).isEqualTo(4);
+        cancelFires();
+        orders.cancel(MANAGER, placed.orderNo(), "不做了");
+        assertThat(activities.flashLeft).isEqualTo(5);
+    }
+
+    /** 没有报价的行业单还没换过来：照旧按特价建，不记活动（等 G29） */
+    @Test
+    void anIndustryOrderWithoutAQuoteStillSellsAtTheCurrentPrice() {
+        flash(5);
+        var view = orders.create(MANAGER, new CreateCmd("K-1", "C-1", null, currency, List.of(dish("SKU-A", 1, 2_000)),
+                List.of(), null, null, null, null, null, new Source(Caller.BEAUTY, Fulfillments.STORE_VERIFY, null, null, null), null));
+        assertThat(view.totalMinor()).isEqualTo(2000);
+        assertThat(activities.flashLeft).isEqualTo(5);
     }
 }

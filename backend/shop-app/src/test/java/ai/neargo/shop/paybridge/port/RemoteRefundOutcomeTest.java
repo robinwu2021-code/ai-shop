@@ -1,4 +1,4 @@
-package ai.neargo.shop.paybridge;
+package ai.neargo.shop.paybridge.port;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

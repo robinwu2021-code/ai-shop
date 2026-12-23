@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.CashSteps;
+import ai.neargo.shop.payclient.port.TaiwanMarketPort;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.paybridge.port.StoreOrderCollectionPortImpl;
@@ -41,7 +43,8 @@ class StoreOrderCollectionPortImplTest {
     private final BizPaymentAppService pay = mock(BizPaymentAppService.class);
     private final StoreOrderCollectionPortImpl port = new StoreOrderCollectionPortImpl(new StoreOrderCollectionService(
             subOrders, settlements,
-            new StaticListableBeanFactory(Map.of("a", attempts)).getBeanProvider(CollectionAttempts.class), pay));
+            new StaticListableBeanFactory(Map.of("a", attempts)).getBeanProvider(CollectionAttempts.class), pay,
+            new CashSteps(new TaiwanMarketPort())));
     private final long expireAt = Instant.parse("2026-12-21T10:30:00Z").toEpochMilli();
 
     @BeforeEach

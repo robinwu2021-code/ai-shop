@@ -475,13 +475,18 @@ def build():
         outputs[lib.file] = '\n'.join(head + keep + ['', '']) + '\n'.join(t.text() for t in lib.tables) \
             + '\n' + '\n'.join(lib.trailer)
         changes += lib.changes
-    for section in ('exclude', 'include', 'rename'):
+    for section in ('exclude', 'include'):
         for item in RULES['time'][section]:
             if item not in pre_names:
                 raise SystemExit(f'rules.json time.{section}: 找不到 {item}')
-    for item in RULES['money']['rename']:
-        if item not in pre_names:
-            raise SystemExit(f'rules.json money.rename: 找不到 {item}')
+    for task in ('time', 'money'):
+        for item, new in RULES[task]['rename'].items():
+            if item in pre_names:
+                continue
+            # 旧列没了、新列在：改名已随迁移进了 ddl/，规则用不上了。两个都没有才是规则写错
+            if f"{item.split('.')[0]}.{new}" not in pre_names:
+                raise SystemExit(f'rules.json {task}.rename: 找不到 {item}')
+            print(f'提示：{item} 改名为 {new} 已经落地，rules.json {task}.rename 里这条可以删掉', file=sys.stderr)
     rows = ['\t'.join(('库', '表', '对象', '任务', '改动', '原', '新'))] + ['\t'.join(c) for c in changes]
     outputs['changes.tsv'] = '\n'.join(rows) + '\n'
     for lib in libs:

@@ -65,7 +65,7 @@ class SkuListPricesTest {
 
     /** 四个口 */
     private record Ports(SkuListPrices prices, GoodsQueryPortImpl goods, DishOfferQueryPortImpl dishes,
-            ServiceProductFactsPortImpl services, CatalogPriceSourcePort catalog) {
+            ServiceProductFactsPortImpl services, CatalogPriceSourcePort catalog, CampaignPort campaigns) {
     }
 
     @Test
@@ -182,6 +182,33 @@ class SkuListPricesTest {
         });
     }
 
+    /** 报价读标价，其余调用方照旧读成交价：特价来了、去了，标价都不动（TDD-试算与报价统一 §6.5） */
+    @Test
+    void theListPriceStaysWhatItWasBeforeTheFlashOffer() {
+        run((ports, sql) -> {
+            storePrice(sql, "S", 400L);
+            var before = ports.goods().snapshot(List.of("SKU"), Map.of("E", "S")).get("SKU");
+            assertThat(List.of(before.price(), before.listPrice(), before.priceDiscountMinor())).containsExactly(400L, 400L, 0L);
+
+            var offer = Map.of("G", new CampaignPort.PriceOffer("FLASH", 350));
+            when(ports.campaigns().flashOffers(anyList())).thenReturn(offer);
+            when(ports.campaigns().bookingFlashOffers(any(), any(), anyList())).thenReturn(offer);
+            for (var sold : List.of(ports.goods().snapshot(List.of("SKU"), Map.of("E", "S")).get("SKU"),
+                    ports.goods().bookingSnapshot("E", "S", "SKU"))) {
+                assertThat(sold.price()).isEqualTo(350);
+                assertThat(sold.priceActivityNo()).isEqualTo("FLASH");
+                assertThat(sold.priceDiscountMinor()).isEqualTo(50);
+                assertThat(sold.listPrice()).isEqualTo(400);
+            }
+
+            // 特价不比标价低，就没有特价
+            catalog(sql, 1, 1, "2026-12-01 00:00:00", 300L);
+            var cheaper = ports.goods().snapshot(List.of("SKU"), Map.of("E", "S")).get("SKU");
+            assertThat(cheaper.priceActivityNo()).isNull();
+            assertThat(List.of(cheaper.price(), cheaper.listPrice())).containsExactly(300L, 300L);
+        });
+    }
+
     private static void everyPortGives(Ports ports, long amount, SkuPriceSource source) {
         assertThat(ports.goods().snapshot(List.of("SKU"), Map.of("E", "S")).get("SKU").price()).isEqualTo(amount);
         assertThat(ports.dishes().getOffers("E", "S", List.of("SKU")).getFirst().priceMinor()).isEqualTo(amount);
@@ -253,13 +280,14 @@ class SkuListPricesTest {
             var items = s.getMapper(CatalogItemMapper.class);
             var stock = mock(StoreStockReader.class);
             var prices = new SkuListPrices(storeSkus, s.getMapper(CatalogPriceSqlMapper.class), clock);
-            var quotes = new GoodsQueryPortImpl(skus, goods, new ObjectMapper(), prices, items, mock(CampaignPort.class), stock);
+            var campaigns = mock(CampaignPort.class);
+            var quotes = new GoodsQueryPortImpl(skus, goods, new ObjectMapper(), prices, items, campaigns, stock);
             quotes.setSkuSql(mock(SkuSqlMapper.class));
             return new Ports(prices, quotes,
                     new DishOfferQueryPortImpl(skus, goods, quotes, prices, stock, "PLATFORM"),
                     new ServiceProductFactsPortImpl(new ServiceGoods(skus, goods), definitions(), quotes),
                     new CatalogPriceSourcePortImpl(skus, goods, storeSkus, prices, items, stores(), merchants(), markets(),
-                            taxes(), manager, clock));
+                            taxes(), manager, clock), campaigns);
         }
 
         /** 时长不是这里要测的：给一个固定值 */

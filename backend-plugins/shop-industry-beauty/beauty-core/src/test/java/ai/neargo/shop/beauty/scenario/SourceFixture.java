@@ -31,6 +31,9 @@ abstract class SourceFixture extends ReceptionFixture {
     /** 有「处理售后」权限的人。 */
     Set<String> aftersaleHandlers = Set.of();
 
+    /** 有没有改价权。 */
+    boolean repriceAllowed;
+
     @Override
     ApplicationContextRunner business() {
         return super.business().withInitializer(
@@ -66,6 +69,9 @@ abstract class SourceFixture extends ReceptionFixture {
                                                                                         revokedActor)
                                                                         && "E".equals(q.entityNo())
                                                                         && "S".equals(q.storeNo());
+                                                            }
+                                                            if (BizPerms.ORDER_REPRICE.equals(q.permission())) {
+                                                                return repriceAllowed;
                                                             }
                                                             if (BizPerms.AFTERSALE.equals(q.permission())) {
                                                                 return aftersaleHandlers.contains(q.operatorNo())

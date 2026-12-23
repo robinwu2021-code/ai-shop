@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
-import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -15,16 +14,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 一个币种的金额要落在多大的步长上，只有 {@code CashStepPolicy} 知道；算价的代码经 {@code CashSteps} 去问，
+ * 一个币种的金额要落在多大的步长上，只有 {@code CashStepPolicy} 知道；算价、收款、退款的代码经 {@code CashSteps} 去问，
  * 不自己写 100、不自己判币种（docs/technical/TDD-试算与报价统一.md §3.1）。
  */
 @DisplayName("架构 · 收款步长只在一处定义")
 class CashStepGuardTest {
     private static final Path BACKEND = Paths.get(System.getProperty("user.dir")).getParent();
     private static final String CORE = "shop-core/src/main/java/ai/neargo/shop/";
-    private static final String GATEWAY = "shop-gateway/src/main/java/ai/neargo/shop/";
 
     private static final String COUPON = "shop-base/src/main/java/ai/neargo/shop/common/promotion/CouponCalculation.java";
+
+    private static final String SHARES = "shop-base/src/main/java/ai/neargo/shop/common/ProportionalShares.java";
+    private static final Pattern ALLOCATE = Pattern.compile("\\b(?:LineShares|ProportionalShares)\\.allocate\\(");
 
     /** 算价的类：一处都不许有 */
     private static final List<String> PRICING = List.of(
@@ -34,6 +35,8 @@ class CashStepGuardTest {
             CORE + "trade/service/impl/PosSaleQuote.java",
             CORE + "trade/service/impl/StoreOrderServiceImpl.java",
             CORE + "trade/order/refund/policy/LineShares.java",
+            SHARES,
+            CORE + "promotion/port/OrderBenefitPortImpl.java",
             CORE + "promotion/service/impl/ActivityPricingServiceImpl.java",
             CORE + "promotion/service/impl/UnifiedOrderActivityPricingServiceImpl.java",
             CORE + "promotion/service/impl/CouponUseServiceImpl.java",
@@ -42,15 +45,6 @@ class CashStepGuardTest {
     /** 写死的进位：对 100 取余、除以 100，或按币种挑 100 */
     private static final Pattern HUNDRED = Pattern.compile("[%/]\\s*100L?\\b|floor(Mod|Div)\\([^;]*\\b100L?\\)|\\?\\s*100L?\\s*:");
     private static final Pattern CURRENCY = Pattern.compile("\"(TWD|CNY|JPY|USD)\"");
-    /** 收款、退款那几处在统一之前就各写了一份，只减不增：改掉一处就从这里删一行 */
-    private static final Map<String, Integer> OWED = Map.of(
-            CORE + "trade/order/refund/service/BasicRefundPolicy.java", 1,
-            CORE + "trade/service/impl/ServiceLineRefunds.java", 1,
-            CORE + "trade/service/impl/StoreTerminalRefundServiceImpl.java", 1,
-            CORE + "trade/service/impl/StoreTerminalPaymentServiceImpl.java", 1,
-            GATEWAY + "paybridge/StoreOrderCollectionService.java", 2,
-            GATEWAY + "payclient/port/AcquiringStoreTerminalPaymentPort.java", 1,
-            GATEWAY + "payclient/port/AcquiringPaymentInitiationPort.java", 1);
 
     @Test
     void pricingAsksForTheStep() throws IOException {
@@ -68,9 +62,9 @@ class CashStepGuardTest {
         for (String path : PRICING) {
             if (path.endsWith("LineShares.java")) continue;
             String code = code(BACKEND.resolve(path));
-            for (int at = code.indexOf("LineShares.allocate("); at >= 0; at = code.indexOf("LineShares.allocate(", at + 1)) {
+            for (var call : ALLOCATE.matcher(code).results().toList()) {
                 calls++;
-                assertThat(arguments(code, code.indexOf('(', at))).as(path + " 的分摊没带步长").isEqualTo(3);
+                assertThat(arguments(code, call.end() - 1)).as(path + " 的分摊没带步长").isEqualTo(3);
             }
         }
         assertThat(calls).as("一处分摊都没扫到，类搬走了就跟着改").isPositive();
@@ -88,7 +82,7 @@ class CashStepGuardTest {
                 }
             }
         }
-        assertThat(found).as("按币种取整请用 CashSteps（见类注释）").isEqualTo(new TreeMap<>(OWED));
+        assertThat(found).as("按币种取整请用 CashSteps（见类注释）").isEmpty();
     }
 
     /** 去掉注释：注释里提到币种不算 */

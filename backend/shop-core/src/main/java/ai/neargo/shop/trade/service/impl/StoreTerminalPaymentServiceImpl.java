@@ -17,6 +17,7 @@ import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
@@ -32,6 +33,7 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
@@ -94,6 +96,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private final OfflinePaymentMapper offlinePayments;
     private final StoreOrderSettlementService settlements;
     private final ObjectProvider<StoreTerminalPaymentPort> pay;
+    private final CashSteps cashSteps;
     private final TransactionTemplate writes;
     private final Clock clock;
     private final Duration expireAfter;
@@ -101,23 +104,25 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Autowired
     public StoreTerminalPaymentServiceImpl(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subOrders,
             OfflinePaymentMapper offlinePayments, StoreOrderSettlementService settlements,
-            ObjectProvider<StoreTerminalPaymentPort> pay,
+            ObjectProvider<StoreTerminalPaymentPort> pay, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Value("${shop.store-terminal-payment.expire-minutes:10}") long expireMinutes) {
-        this(attempts, orders, subOrders, offlinePayments, settlements, pay, manager, Clock.systemDefaultZone(),
+        this(attempts, orders, subOrders, offlinePayments, settlements, pay, cashSteps, manager,
+                Clock.systemDefaultZone(),
                 Duration.ofMinutes(expireMinutes));
     }
 
     StoreTerminalPaymentServiceImpl(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subOrders,
             OfflinePaymentMapper offlinePayments, StoreOrderSettlementService settlements,
-            ObjectProvider<StoreTerminalPaymentPort> pay, PlatformTransactionManager manager, Clock clock,
-            Duration expireAfter) {
+            ObjectProvider<StoreTerminalPaymentPort> pay, CashSteps cashSteps, PlatformTransactionManager manager,
+            Clock clock, Duration expireAfter) {
         this.attempts = attempts;
         this.orders = orders;
         this.subOrders = subOrders;
         this.offlinePayments = offlinePayments;
         this.settlements = settlements;
         this.pay = pay;
+        this.cashSteps = cashSteps;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.clock = clock;
@@ -185,7 +190,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         long amount = cmd.amountMinor() == null ? due : cmd.amountMinor();
         if (amount != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
         // near-pay 对 TWD 只收整数元（G4）：建单前就拦，不留一行注定失败的占位
-        if ("TWD".equals(cmd.currency()) && amount % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!cashSteps.onStep(amount, cmd.currency())) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (hasActive(sub.getStoreOrderNo())) throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
 
         var row = new OrdTerminalPayment();
@@ -609,9 +614,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     .setSql("version=version+1"));
             settlements.recordTerminalRefund(new StoreOrderSettlementService.TerminalRefund(locked.getStoreOrderNo(),
                     locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), f.refundMinor(), next, next == paid,
-                    f.kind(), f.refundedAt() == null ? now()
-                            : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
-                    f.operator()));
+                    f.kind(), OrderPaymentTimes.utc(f.refundedAt(), clock), f.operator()));
             return Outcome.APPLIED;
         }));
     }
@@ -652,9 +655,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     && offlinePayments.countRefund(locked.getEntityNo(), f.refundNo()) == 0) {
                 settlements.recordTerminalReturn(new StoreOrderSettlementService.TerminalRefund(locked.getStoreOrderNo(),
                         locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), paid, paid, true, f.kind(),
-                        f.refundedAt() == null ? now()
-                                : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
-                        f.operator()));
+                        OrderPaymentTimes.utc(f.refundedAt(), clock), f.operator()));
             }
             // fail_code 保留原异常原因，运营端已退回列表据此对账
             attempts.update(null, CollectionAttemptStatus.move(TENANT, locked.getAttemptNo(), Set.of(EXCEPTION),

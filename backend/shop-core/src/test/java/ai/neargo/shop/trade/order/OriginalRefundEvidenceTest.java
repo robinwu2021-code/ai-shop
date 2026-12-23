@@ -36,7 +36,7 @@ class OriginalRefundEvidenceTest {
         when(mapper.selectOne(any())).thenReturn(source);
         long tax=0,net=0,cash=0;
         for (int through=1;through<=3;through++) {
-            var selected=BasicRefundPolicy.select(child,List.of(item),List.of(new RefundLine(1,1,0)),null);
+            var selected=BasicRefundPolicy.select(child,List.of(item),List.of(new RefundLine(1,1,0)),null,1);
             var frozen=service.freeze(child,List.of(item),selected);
             service.verify(child,List.of(item),frozen);
             var portion=frozen.originalPortions().getFirst();

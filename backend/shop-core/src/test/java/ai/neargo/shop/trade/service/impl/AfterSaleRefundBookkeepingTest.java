@@ -75,7 +75,7 @@ class AfterSaleRefundBookkeepingTest {
     private void refund(boolean byAfterSale) {
         when(afterSales.owns(order, "PR1")).thenReturn(byAfterSale);
         settlement().recordOrderRefund(new OrderRefund("SO1", OrderPaymentCodes.Source.ONLINE, null, "PAY1", "WX", "PR1",
-                "R1", 2000, OrderPaymentCodes.RefundKind.REFUND, LocalDateTime.now(), "M1"));
+                "R1", 2000, OrderPaymentCodes.RefundKind.REFUND, LocalDateTime.now(java.time.ZoneOffset.UTC), "M1"));
     }
 
     private List<Class<?>> published() {

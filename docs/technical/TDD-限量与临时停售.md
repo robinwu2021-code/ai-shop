@@ -250,7 +250,7 @@ WHERE status = 'ACTIVE' AND deleted = 0 GROUP BY 1, 2, 3, 4 HAVING COUNT(*) > 1;
 |---|---|
 | §2.1 | `backend/shop-core/src/main/resources/db/n_trade/V16__sale_restriction_keys.sql` |
 | §2.2 | `product/policy/SaleRestrictions`、`product/service/impl/SaleRestrictionServiceImpl` |
-| §2.3 | `spi/product/SaleRestrictionPort`、`product/service/impl/SaleRestrictionBook` |
+| §2.3 | `spi/product/SaleRestrictionPort`、`product/port/SaleRestrictionBook` |
 | §2.4 | 上表列出的五个方法 |
 | §2.5 K4 | `product/event/SaleRestrictionOrderConsumer` |
 | §2.6 | `product/api/biz/BizSaleRestrictionController`、`ErrorCode` |
