@@ -19,8 +19,10 @@ import ai.neargo.shop.product.legacy.LegacyStockMappers.StockSyncLogMapper;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
 import ai.neargo.shop.product.service.StockSyncService;
+import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,21 +45,15 @@ public class StockSyncServiceImpl implements StockSyncService {
     private final SkuMapper skuMapper;
     private final MerchantQueryPort merchants;
     private final GoodsMapper goodsMapper;
-    private final StoreSkuWrites storeSkuWrites;
-    /** 本市场：新建店级库存行写在这个市场上（按部署配置，正式环境 TW；没配回落 CN，与 StoreMarkets 一致）。 */
-    private String homeMarket = "CN";
-
-    @org.springframework.beans.factory.annotation.Value("${shop.merchant.default-market:CN}")
-    void setHomeMarket(String market) {
-        this.homeMarket = market.trim().toUpperCase(java.util.Locale.ROOT);
-    }
+    /** 门店库存的本地实现：写回时本店还没有库存行就经它开 */
+    private final StockPort storeStock;
 
     public StockSyncServiceImpl(SellableRuleMapper ruleMapper, StoreStockSyncMapper syncMapper,
                                 StockSyncLogMapper logMapper, StoreSkuSqlMapper storeStockMapper,
                                 SkuMapper skuMapper, MerchantQueryPort merchants, GoodsMapper goodsMapper,
-                                StoreSkuWrites storeSkuWrites) {
+                                @Qualifier("stockPortImpl") StockPort storeStock) {
         this.goodsMapper = goodsMapper;
-        this.storeSkuWrites = storeSkuWrites;
+        this.storeStock = storeStock;
         this.ruleMapper = ruleMapper;
         this.syncMapper = syncMapper;
         this.logMapper = logMapper;
@@ -334,7 +330,7 @@ public class StockSyncServiceImpl implements StockSyncService {
     private void insertStoreRow(String entityNo, String storeNo, String skuNo, int stock, String operator) {
         // 一店一 SKU 一行：只设过门店价的店补上库存列，再设成目标数
         DataScopeContext.executeWithoutScope(() -> {
-            storeSkuWrites.startStoreStock(entityNo, storeNo, skuNo, homeMarket);
+            storeStock.startStoreStock(entityNo, storeNo, skuNo);
             storeStockMapper.setStock(storeNo, skuNo, stock);
             return null;
         });

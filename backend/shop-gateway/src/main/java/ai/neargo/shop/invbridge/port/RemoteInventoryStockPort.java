@@ -23,6 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
@@ -60,18 +61,21 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
     private final ReservationHoldTtl holdTtl;
     private final OutboxEventBus events;
     private final ObjectProvider<OriginalStockReturnPort> originalReturns;
+    /** 门店交易库里的门店库存：实物数在服务上，商品页按店看的那一行仍由它开 */
+    private final StockPort storeStock;
 
     @Autowired
     public RemoteInventoryStockPort(InventoryClient client, InventoryProductPort products, AfterSaleMapper afterSales,
                                     ReservationHoldTtl holdTtl, OutboxEventBus events,
-                                    ObjectProvider<OriginalStockReturnPort> originalReturns) {
+                                    ObjectProvider<OriginalStockReturnPort> originalReturns,
+                                    @Qualifier("stockPortImpl") StockPort storeStock) {
         this(new ServiceStockRoute(client.reservations()), client, products, afterSales, holdTtl, events,
-                originalReturns);
+                originalReturns, storeStock);
     }
 
     RemoteInventoryStockPort(ServiceStockRoute route, InventoryClient client, InventoryProductPort products,
                              AfterSaleMapper afterSales, ReservationHoldTtl holdTtl, OutboxEventBus events,
-                             ObjectProvider<OriginalStockReturnPort> originalReturns) {
+                             ObjectProvider<OriginalStockReturnPort> originalReturns, StockPort storeStock) {
         this.route = route;
         this.client = client;
         this.products = products;
@@ -79,6 +83,7 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
         this.holdTtl = holdTtl;
         this.events = events;
         this.originalReturns = originalReturns;
+        this.storeStock = storeStock;
     }
 
     @Override
@@ -217,6 +222,11 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
             if (e.errorCode() != ErrorCode.NOT_FOUND) throw e;
             log.info("商品页改库存：服务上还没有这件物料，跳过 sku={}", skuNo);
         }
+    }
+
+    @Override
+    public void startStoreStock(String entityNo, String storeNo, String skuNo) {
+        storeStock.startStoreStock(entityNo, storeNo, skuNo);
     }
 
     @Override

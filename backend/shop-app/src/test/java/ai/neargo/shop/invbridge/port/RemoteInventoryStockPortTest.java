@@ -42,6 +42,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** TDD-进销存独立服务与多业态 §2.30：远程形态 + INVENTORY 的 {@code StockPort}、付款分配命令、原单处置（客户端 mock）。 */
@@ -52,6 +53,7 @@ class RemoteInventoryStockPortTest {
     private InventoryProductPort products;
     private AfterSaleMapper afterSales;
     private OutboxEventBus events;
+    private StockPort storeStock;
     private RemoteInventoryStockPort port;
 
     @BeforeEach
@@ -69,8 +71,17 @@ class RemoteInventoryStockPortTest {
         as.setEntityNo("M1");
         when(afterSales.selectList(any())).thenReturn(List.of(as));
         events = mock(OutboxEventBus.class);
+        storeStock = mock(StockPort.class);
         port = new RemoteInventoryStockPort(client, products, afterSales, null, events,
-                mock(ObjectProvider.class));
+                mock(ObjectProvider.class), storeStock);
+    }
+
+    @Test
+    @DisplayName("★★ 开门店库存：照旧在门店交易库开那一行，不发给服务")
+    void startingStoreStockStaysInTheTradeDatabase() {
+        port.startStoreStock("M1", "S1", "SKU-A");
+        verify(storeStock).startStoreStock("M1", "S1", "SKU-A");
+        verifyNoMoreInteractions(storeStock, reservations);
     }
 
     @Test
