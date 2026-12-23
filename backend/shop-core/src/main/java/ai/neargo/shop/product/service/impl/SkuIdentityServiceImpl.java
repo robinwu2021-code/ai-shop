@@ -334,8 +334,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
     @Override
     public List<BarcodeVO> barcodes(String merchantNo, String skuNo) {
         homeSku(merchantNo, skuNo);
-        return barcodes.active(skuNo).stream().map(b -> new BarcodeVO(b.getBarcode(), b.getBarcodeType(),
-                b.getPackLevel(), b.getPackQty(), SkuBarcodeBook.on(b.getIsPrimary()))).toList();
+        return barcodes.active(skuNo).stream().map(SkuBarcodeBook::view).toList();
     }
 
     /** 条码簿已经写好，把 SKU 上的主条码跟上，并告诉进销存 */

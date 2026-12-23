@@ -269,7 +269,15 @@ public class OrdSubOrder extends BaseEntity {
     /** 核销码：自提码/核销码/兑换码三态共用，支付成功后生成，**全局唯一**（C4）。 */
     private String verifyCode;
 
+    /** 顾客下单时的留言；柜台建单的备注也在这里 */
     private String remark;
+
+    /**
+     * 店内备注，顾客看不到（n_trade V18）。整行保存时不写：别的流程先读出订单、后保存，会把旧备注盖回去；
+     * 只由 {@code MerchantOrderService#updateRemark} 单独改这一列。
+     */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String storeRemark;
 
     /** 称重差价（分）：**正=补款 负=退款**。 生鲜按标称重量收钱，实际称重后才知道差多少 —— 不留这一列，差价既算不出来也无处记账。 */
     private Long weighAdjustMinor;

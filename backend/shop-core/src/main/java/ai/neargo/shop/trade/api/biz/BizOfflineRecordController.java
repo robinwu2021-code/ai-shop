@@ -4,6 +4,7 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.OfflineRecordService.CorrectCmd;
 import ai.neargo.shop.trade.service.OfflineRecordService.ListQuery;
@@ -57,7 +58,6 @@ import java.util.List;
 @RestController
 @Validated
 public class BizOfflineRecordController {
-    private static final String METHODS = "CASH|BANK_TRANSFER|EXTERNAL_POS|OTHER";
 
     private final OfflineRecordService records;
 
@@ -83,7 +83,7 @@ public class BizOfflineRecordController {
     public RecordPage list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(name = "method", required = false) List<@Pattern(regexp = METHODS) String> methods,
+            @RequestParam(name = "method", required = false) List<@Pattern(regexp = OfflineReceiptCodes.METHODS) String> methods,
             @RequestParam(name = "status", required = false) List<@Pattern(regexp = "RECORDED|VOIDED|REFUNDED") String> statuses,
             @RequestParam(required = false) @Size(min = 1, max = 32) String q,
             @RequestParam(required = false) @Size(min = 1, max = 64) String orderNo,
@@ -150,7 +150,7 @@ public class BizOfflineRecordController {
             @JsonProperty(required = true) @JsonDeserialize(using = MinorAmountDeserializer.class)
                     @Positive @Max(99_999_999_999L) long amountMinor,
             @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
-            @NotNull @Pattern(regexp = METHODS) String method,
+            @NotNull @Pattern(regexp = OfflineReceiptCodes.METHODS) String method,
             @Size(min = 1, max = 64) String orderNo,
             @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String bizNo,
             @Size(max = 100) String note,
@@ -168,7 +168,7 @@ public class BizOfflineRecordController {
             @JsonProperty(required = true) @JsonDeserialize(using = MinorAmountDeserializer.class)
                     @Positive @Max(99_999_999_999L) long amountMinor,
             @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
-            @NotNull @Pattern(regexp = METHODS) String method,
+            @NotNull @Pattern(regexp = OfflineReceiptCodes.METHODS) String method,
             OffsetDateTime receivedAt,
             @NotBlank @Size(max = 100) String reason,
             @NotNull @Positive Long expectedVersion) {

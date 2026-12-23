@@ -74,7 +74,6 @@ public class MerchantGoodsStoreServiceImpl implements MerchantGoodsStoreService 
             row.setSkuNo(skuNo);
             row.setEntityNo(merchantNo);
             row.setMarket(stock.homeMarket());
-            row.setLockedQty(0);
             row.setPrice(price);
             row.setOriginPrice(originPrice);
             storeSkus.insertReviving(row);
@@ -119,8 +118,8 @@ public class MerchantGoodsStoreServiceImpl implements MerchantGoodsStoreService 
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         requireSku(goodsNo, skuNo);
-        // StockPort 的 setOnHand 只改不建：这家店还没有店级库存先建出来
-        storeSkus.startStoreStock(merchantNo, storeNo, skuNo, stock.homeMarket());
+        // setOnHand 只改不建：这家店还没有店级库存先开出来
+        stockPort.startStoreStock(merchantNo, storeNo, skuNo);
         // 接入进销存且本店开了同步：改的是线上放多少，实物只由单据改，直写会被下一次写回盖掉
         OnlineQuotaPort q = quota.getIfAvailable();
         if (q == null || !q.setOnlineQuota(merchantNo, storeNo, goodsNo, skuNo, qty)) {

@@ -3088,6 +3088,19 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
+    public void cancelByMerchant(String payGroupNo, String reason, String operatorNo) {
+        // 合并支付单归买家，商家的数据域读不到它；归属已由调用方按门店核过
+        DataScopeContext.executeWithoutScope(() -> {
+            OrdOrder order = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
+                    .eq(OrdOrder::getPayGroupNo, payGroupNo));
+            if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
+            cancelPayment(order, reason, Actor.MERCHANT, operatorNo, "商家取消：" + reason);
+            return null;
+        });
+    }
+
+    @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
     public CancellationImpact cancellationImpact(String orderNo) {
         return paymentImpact.preview(orderNo);

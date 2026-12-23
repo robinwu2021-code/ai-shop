@@ -31,6 +31,11 @@ public final class CashStepPolicy {
         return step;
     }
 
+    /** 向下取到步长：优惠的减额、应收都这样取（用户 2026-12-23 定，TDD-试算与报价统一 §3.1）。 */
+    public static long floor(long amountMinor, long step) {
+        return amountMinor - Math.floorMod(amountMinor, step);
+    }
+
     /** 金额是否落在现金步长上。 */
     public static boolean onStep(long amountMinor, String currency, int currencyScale) {
         return amountMinor % step(currency, currencyScale) == 0;

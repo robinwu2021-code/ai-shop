@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.trade.policy.CancelReasons;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.BuyerCmd;
@@ -262,5 +263,5 @@ public class BizStoreOrderController {
         }
     }
 
-    public record CancelBody(@Size(max = 100) String reason) {}
+    public record CancelBody(@Size(max = CancelReasons.MAX) String reason) {}
 }

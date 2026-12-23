@@ -89,8 +89,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     /** 门店的收款方案：PREPAY 或 POSTPAY */
     abstract String payPolicy();
 
-    /** 菜价（分）；台币两位小数，缺省沿用种子里的 49.80 */
-    long dishPriceMinor() { return 4980; }
+    /** 台币只收整元，菜价也用整元 */
+    long dishPriceMinor() { return 5000; }
 
     /** 餐牌另设的价（分）；空 = 餐牌没设，用商品价 */
     Long menuPriceMinor() { return null; }

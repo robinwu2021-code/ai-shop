@@ -11,6 +11,9 @@ public final class StockLockStates {
     /** 主体池（不分店的那一档库存）在 {@code prd_store_sku.store_no} 上存空串：MySQL 上唯一键也不为空 */
     public static final String ENTITY_POOL = "";
 
+    /** {@code prd_stock_lock.lock_type}：占的是门店可售量（限量额度见 {@link SaleRestrictions#LOCK_TYPE}） */
+    public static final String SELLABLE = "SELLABLE";
+
     private StockLockStates() {
     }
 }

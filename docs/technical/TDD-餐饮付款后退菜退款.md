@@ -156,5 +156,8 @@ refund { storeOrderNo, status, amountMinor, failedMinor, currency, failCode, leg
 
 1. 批准退菜（`biz:aftersale`）同时授权退现金和原路退款，不再另要收银的退款权限。
 2. 顾客用新的固定路径，没有改旧的 `/returns` 三个接口。
+   旧接口是会员售后，与扫码退菜不是同一种单。它的撤销原来在网关别名表里也占 `POST /mp/x/food/return/cancel`，会把扫码退菜的撤销改写过去；
+   2026-12-23 起它的固定 URL 改为 `POST /mp/x/food/after-sale/cancel?returnNo=`（不带请求体），原地址 `/mp/x/food/returns/{returnNo}:cancel` 不变。
+   `GET /mp/x/food/return` 仍指向会员售后的查看，与 `POST /mp/x/food/return/get` 方法和地址都不同，互不影响。
 3. 退款失败不自动重试，要店员点补退。
 4. 已结账的桌不能单独退加料。

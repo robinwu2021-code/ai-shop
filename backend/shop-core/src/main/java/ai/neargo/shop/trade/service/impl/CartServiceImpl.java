@@ -52,7 +52,7 @@ public class CartServiceImpl implements CartService {
 
     /** @param storeNo 买家正在逛的那家店；空 = 没有门店上下文，取「最能卖的那家」（旧口径） */
     private void requireInStock(String skuNo, int newQty, String storeNo) {
-        int sellable = stockPort.sellable(skuNo, storeNo);
+        int sellable = stockPort.sellableOnline(skuNo, storeNo);
         if (newQty > sellable) {
             throw ai.neargo.shop.common.BizException.of(
                     ai.neargo.shop.common.ErrorCode.STOCK_NOT_ENOUGH);
@@ -183,7 +183,7 @@ public class CartServiceImpl implements CartService {
      */
     private int displaySellable(GoodsQueryPort.SkuSnapshot s) {
         // 按所属门店的库存显示（ADR-031）；没有归属（测试种子）按主体
-        int n = s.storeNo() == null ? stockPort.sellable(s.skuNo()) : stockPort.sellable(s.skuNo(), s.storeNo());
+        int n = stockPort.sellableOnline(s.skuNo(), s.storeNo());
         return n == Integer.MAX_VALUE ? s.available() : n;
     }
 

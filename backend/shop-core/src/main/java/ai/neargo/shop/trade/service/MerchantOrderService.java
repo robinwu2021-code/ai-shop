@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.dto.PaymentExceptionVO;
 import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
 import ai.neargo.shop.trade.order.policy.FulfillStage;
@@ -30,10 +31,25 @@ public interface MerchantOrderService {
      * <p><b>操作人要留痕</b>：平台不碰这笔钱，出纠纷时平台能提供的只有
      * 「谁在什么时候点的确认」。缺了它，争议就变成两边各执一词。
      *
-     * @param operator 操作方。**当前传主体号** —— 与本域既有的 log(…, operatorNo) 同一口径；
-     *                 要精确到人得等 BizContext 带上操作员标识，那是另一件事
+     * @param operator 操作方。新入口传员工号；旧的带路径参数的入口仍传主体号，旧版 App 在用，不改
+     * @param method   收款方式，取值见 {@code OfflineReceiptCodes#METHODS}。给了就把整笔钱记成一行收款，
+     *                 现金由此进班次；空 = 旧入口，不记（TDD-线上单当面收款与备注取消 §2.2）
      */
-    OrderVO confirmOfflinePay(String merchantNo, String storeNo, String subOrderNo, String operator);
+    OrderVO confirmOfflinePay(String merchantNo, String storeNo, String subOrderNo, String operator, String method);
+
+    /**
+     * 改店内备注，空白 = 清掉。顾客下单时的留言是另一栏，不受影响；任何状态的单都能改。
+     *
+     * @return 保存后的备注，清掉了为空
+     */
+    String updateRemark(String merchantNo, String storeNo, String subOrderNo, String remark);
+
+    /**
+     * 取消还没付款的线上单。取消的是整笔付款，占用的库存、券、名额一起还，与顾客自己取消走同一段。
+     *
+     * <p>柜台单不走这里；这笔付款里有别的门店的单、或支付侧已经收到钱时拒绝。
+     */
+    OrderVO cancel(String merchantNo, String storeNo, String subOrderNo, String reason, String operatorNo);
 
     /**
      * 商家订单列表。
@@ -401,13 +417,14 @@ public interface MerchantOrderService {
      *                    运营按社区做数据域隔离，所以要 join 出来
      * @param statusAt    进入当前状态的时刻。异常单「卡了多久」从这里算，不是从下单时间算
      * @param deliveries  每行服务做了几份。只有详情给，没有登记过的给空数组；列表、兄弟单、异常队列里是 null
+     * @param paymentExceptions 多收的付款，只供显示，不算进 payAmount。与 deliveries 一样只有详情给
      */
     record OpsOrderVO(String orderNo, String parentNo, String status, String merchantNo,
                       String merchantName, String communityNo, String pickupNo,
                       String fulfillType, String trafficSource, String buyerNickname,
                       java.util.List<ItemVO> items, long payAmount,
                       long createdAt, Long paidAt, long statusAt, PaymentResolutionView paymentResolution,
-                      List<ServiceDeliveryVO> deliveries) {
+                      List<ServiceDeliveryVO> deliveries, List<PaymentExceptionVO> paymentExceptions) {
 
         /** Preserve legacy callers while detail alone adds the safe financial-conflict projection. */
         public OpsOrderVO(String orderNo, String parentNo, String status, String merchantNo,
@@ -416,20 +433,26 @@ public interface MerchantOrderService {
                           List<ItemVO> items, long payAmount,
                           long createdAt, Long paidAt, long statusAt) {
             this(orderNo, parentNo, status, merchantNo, merchantName, communityNo, pickupNo, fulfillType,
-                    trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt, null, null);
+                    trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt, null, null, null);
         }
 
         /** Authorized detail adds conflict facts without changing existing list projections. */
         public OpsOrderVO withPaymentResolution(PaymentResolutionView resolution) {
             return new OpsOrderVO(orderNo, parentNo, status, merchantNo, merchantName, communityNo, pickupNo,
                     fulfillType, trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt,
-                    resolution, deliveries);
+                    resolution, deliveries, paymentExceptions);
         }
 
         public OpsOrderVO withDeliveries(List<ServiceDeliveryVO> progress) {
             return new OpsOrderVO(orderNo, parentNo, status, merchantNo, merchantName, communityNo, pickupNo,
                     fulfillType, trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt,
-                    paymentResolution, progress);
+                    paymentResolution, progress, paymentExceptions);
+        }
+
+        public OpsOrderVO withPaymentExceptions(List<PaymentExceptionVO> exceptions) {
+            return new OpsOrderVO(orderNo, parentNo, status, merchantNo, merchantName, communityNo, pickupNo,
+                    fulfillType, trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt,
+                    paymentResolution, deliveries, exceptions);
         }
 
         public record ItemVO(String skuNo, String title, int qty, long price) {
