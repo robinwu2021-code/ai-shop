@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 
@@ -9,11 +10,11 @@ import java.time.OffsetDateTime;
 
 /**
  * 店里代客预约的试算。{@code requestedAssignments} 说由谁做；{@code requestedPersonnelNo} 是顾客指定的技师，
- * 店员安排的不算，没指定为空（TDD-美业店里标明顾客指定）。
+ * 店员安排的不算，没指定为空（TDD-美业店里标明顾客指定）。{@code customerRef}、{@code guestNo}、{@code memberNo} 至多一个。
  */
 public record PreviewAppointmentReq(String storeNo, String customerRef, List<AppointmentItemReq> items,
         List<AppointmentAssignmentReq> requestedAssignments, OffsetDateTime startAt, String guestNo,
-        String requestedPersonnelNo) {
+        String requestedPersonnelNo, @JsonInclude(JsonInclude.Include.NON_NULL) String memberNo) {
     public PreviewAppointmentReq(String storeNo, String customerRef, List<AppointmentItemReq> items,
             List<AppointmentAssignmentReq> requestedAssignments, OffsetDateTime startAt) {
         this(storeNo, customerRef, items, requestedAssignments, startAt, null);
@@ -24,8 +25,17 @@ public record PreviewAppointmentReq(String storeNo, String customerRef, List<App
         this(storeNo, customerRef, items, requestedAssignments, startAt, guestNo, null);
     }
 
+    public PreviewAppointmentReq(String storeNo, String customerRef, List<AppointmentItemReq> items,
+            List<AppointmentAssignmentReq> requestedAssignments, OffsetDateTime startAt, String guestNo,
+            String requestedPersonnelNo) {
+        this(storeNo, customerRef, items, requestedAssignments, startAt, guestNo, requestedPersonnelNo, null);
+    }
+
     public PreviewAppointmentReq {
         if (guestNo != null && (guestNo.isBlank() || guestNo.length() > 32 || customerRef != null)) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        if (memberNo != null && (memberNo.isBlank() || memberNo.length() > 64 || customerRef != null || guestNo != null)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if ((storeNo == null || storeNo.isBlank() || storeNo.length() > 32)

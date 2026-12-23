@@ -1,5 +1,9 @@
 package ai.neargo.shop.trade.port;
 
+import java.util.Objects;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -20,10 +24,13 @@ import org.springframework.stereotype.Component;
 public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
     private final StoreOrderService orders;
     private final IndustryBenefitOrderService benefits;
+    private final OfflinePaymentMapper payments;
 
-    public IndustryStoreOrderPortImpl(StoreOrderService orders, IndustryBenefitOrderService benefits) {
+    public IndustryStoreOrderPortImpl(StoreOrderService orders, IndustryBenefitOrderService benefits,
+            OfflinePaymentMapper payments) {
         this.orders = orders;
         this.benefits = benefits;
+        this.payments = payments;
     }
 
     @Override
@@ -58,7 +65,17 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
 
     @Override
     public View get(String entityNo, String storeNo, String storeOrderNo) {
-        return view(orders.get(scope(entityNo, storeNo, "SYSTEM"), storeOrderNo));
+        var view = view(orders.get(scope(entityNo, storeNo, "SYSTEM"), storeOrderNo));
+        return new View(view.storeOrderNo(), view.clientOrderNo(), view.status(), view.currency(), view.totalMinor(),
+                view.paidMinor(), view.refundedMinor(), view.discountMinor(), methods(storeOrderNo));
+    }
+
+    /** 收款用过哪几种方式，先收的在前；线下补录的换成订单页那套词（刷卡机、转账各有自己的名字）。 */
+    private List<String> methods(String storeOrderNo) {
+        return payments.paidMethods(storeOrderNo).stream()
+                .map(row -> OrderPaymentCodes.Source.OFFLINE.equals(row.get("source"))
+                        ? OfflineReceiptCodes.shownMethod((String) row.get("method")) : (String) row.get("method"))
+                .filter(Objects::nonNull).distinct().toList();
     }
 
     @Override

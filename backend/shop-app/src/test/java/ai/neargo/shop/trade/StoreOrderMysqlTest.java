@@ -1614,7 +1614,7 @@ class StoreOrderMysqlTest {
     /** 行业批量读（TDD-美业当日概览与服务历史 AC1、AC3）：每张与单张读相同，别店的读不到，查询次数不随张数增长。 */
     @Test
     void industryReadsManyOrdersInAFixedNumberOfQueries() {
-        var port = new IndustryStoreOrderPortImpl(orders, null);
+        var port = new IndustryStoreOrderPortImpl(orders, null, collectionRows);
         var split = create(CLERK, "POS-LIST-1", "K-LIST-1", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
         pay(split, 400);
         assertTrue(settlements.attachCollection(collection("PYO-LIST-1", "S1", split.storeOrderNo(), "TWD", 600)));
@@ -1632,8 +1632,15 @@ class StoreOrderMysqlTest {
         var many = new java.util.concurrent.atomic.AtomicInteger();
         var all = counting(many, () -> port.list(refs));
 
-        assertEquals(java.util.Set.copyOf(refs.stream().map(r -> port.get("E1", "S1", r.storeOrderNo())).toList()),
+        // 收款方式只有单张读才给（TDD-美业核心流程补齐 AC14）
+        assertEquals(java.util.Set.copyOf(refs.stream().map(r -> port.get("E1", "S1", r.storeOrderNo()))
+                .map(v -> new IndustryStoreOrderPort.View(v.storeOrderNo(), v.clientOrderNo(), v.status(), v.currency(),
+                        v.totalMinor(), v.paidMinor(), v.refundedMinor(), v.discountMinor())).toList()),
                 java.util.Set.copyOf(all));
+        var methods = port.get("E1", "S1", split.storeOrderNo()).paymentMethods();
+        assertEquals("CASH", methods.getFirst());
+        assertEquals(2, methods.size());
+        assertEquals(List.of(), port.get("E1", "S1", discounted.storeOrderNo()).paymentMethods());
         assertEquals(1, single.size());
         assertEquals(3, one.get());
         assertEquals(one.get(), many.get());

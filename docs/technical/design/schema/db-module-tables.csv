@@ -301,6 +301,7 @@ module,usage,database_cn,database,table,name_cn
 会员,主用,会员营销库,n_member,mbr_level_rule,会员等级规则
 会员,主用,会员营销库,n_member,mbr_organization,单位客户
 美业,主用,行业库,n_industry,ind_guest_registration,散客登记
+美业,主用,行业库,n_industry,bty_service_aftersale,服务售后
 会员,主用,会员营销库,n_member,mbr_tag,标签
 会员,主用,会员营销库,n_member,mbr_member_tag,会员标签
 会员,主用,会员营销库,n_member,mbr_segment,分群

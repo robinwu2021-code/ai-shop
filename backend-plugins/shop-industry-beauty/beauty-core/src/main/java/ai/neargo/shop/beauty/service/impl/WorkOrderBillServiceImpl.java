@@ -345,7 +345,8 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                 order == null ? null : order.paidMinor(),
                 row.getTradeState(),
                 paid ? unused(manifest, storeOrderNo) : List.of(),
-                order == null ? null : StoreSaleCheckout.discount(order));
+                order == null ? null : StoreSaleCheckout.discount(order),
+                order == null ? null : order.paymentMethods());
     }
 
     /** 「已付未用」：这张单各行的仲裁行上，行数量多于当前已绑数量的部分（AC17）。 */

@@ -144,8 +144,22 @@ public class UserQueryPortImpl implements UserQueryPort {
         if (u == null) {
             return Optional.empty();
         }
-        return Optional.of(new UserBrief(u.getUserNo(), u.getNickname(),
-                phoneTail(u.getPhone()), u.getAvatar()));
+        return Optional.of(brief(u));
+    }
+
+    /** 绕数据域：调用方是商家会话，账号表按本人收窄 */
+    @Override
+    public java.util.Map<String, UserBrief> findAll(java.util.Set<String> userNos) {
+        if (userNos.isEmpty()) {
+            return java.util.Map.of();
+        }
+        return DataScopeContext.executeWithoutScope(() -> userMapper.selectList(
+                        Wrappers.<UsrAccount>lambdaQuery().in(UsrAccount::getUserNo, userNos))).stream()
+                .collect(java.util.stream.Collectors.toMap(UsrAccount::getUserNo, UserQueryPortImpl::brief));
+    }
+
+    private static UserBrief brief(UsrAccount u) {
+        return new UserBrief(u.getUserNo(), u.getNickname(), phoneTail(u.getPhone()), u.getAvatar());
     }
 
     private static String phoneTail(String phone) {

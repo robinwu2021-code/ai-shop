@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.port;
 
+import java.util.Map;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,8 +26,9 @@ import org.mockito.ArgumentCaptor;
 class IndustryStoreOrderPortImplTest {
 
     private final StoreOrderService orders = mock(StoreOrderService.class);
+    private final OfflinePaymentMapper payments = mock(OfflinePaymentMapper.class);
     private final IndustryBenefitOrderService benefits = mock(IndustryBenefitOrderService.class);
-    private final IndustryStoreOrderPortImpl port = new IndustryStoreOrderPortImpl(orders, benefits);
+    private final IndustryStoreOrderPortImpl port = new IndustryStoreOrderPortImpl(orders, benefits, payments);
 
     private static StoreSaleView view(String status) {
         return new StoreSaleView("OS1", "BTSU-1", status, "TWD", 80000, 80000, 30000, null, List.of(), null, List.of(), "NORMAL", null, List.of());
@@ -48,6 +51,17 @@ class IndustryStoreOrderPortImplTest {
         var counter = cmd.getAllValues().get(1);
         assertThat(counter.memberNo()).isEqualTo("M-9");
         assertThat(counter.source().buyerUserNo()).isNull();
+    }
+
+    /** 按单号读带上付款方式：线下补录的刷卡、转账换成订单页那套词，终端刷卡不换。 */
+    @Test
+    void singleReadNamesThePaymentMethods() {
+        when(orders.get(any(), any())).thenReturn(view("PAID"));
+        when(payments.paidMethods("OS1")).thenReturn(List.of(Map.of("source", "OFFLINE", "method", "CASH"),
+                Map.of("source", "OFFLINE", "method", "TRANSFER"), Map.of("source", "OFFLINE", "method", "CARD"),
+                Map.of("source", "STORE_COLLECT", "method", "CARD")));
+        assertThat(port.get("E1", "S1", "OS1").paymentMethods())
+                .containsExactly("CASH", "BANK_TRANSFER", "EXTERNAL_POS", "CARD");
     }
 
     /** 餐饮还用 10 参构造、独立部署还发 10 个字段：两者都等于没有买家 */

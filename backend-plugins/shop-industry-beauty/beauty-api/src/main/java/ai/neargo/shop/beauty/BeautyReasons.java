@@ -35,6 +35,15 @@ public final class BeautyReasons {
     /** 延长会压到后面的预约。 */
     public static final String NEXT_BOOKING_OVERLAP = "NEXT_BOOKING_OVERLAP";
 
+    /** 预约被别人改过，重新读一次再试。 */
+    public static final String APPOINTMENT_CHANGED = "APPOINTMENT_CHANGED";
+    /** 还没到约定的开始时间，不能记爽约。 */
+    public static final String APPOINTMENT_NOT_STARTED = "APPOINTMENT_NOT_STARTED";
+    /** 可约的时间没能查全，不能说没有。 */
+    public static final String SEARCH_INCOMPLETE = "SEARCH_INCOMPLETE";
+    /** 系统暂时不可用，可以重试。 */
+    public static final String DEPENDENCY_UNAVAILABLE = "DEPENDENCY_UNAVAILABLE";
+
     // 班表与人员
     /** 还有未完成的预约会受影响。 */
     public static final String BOOKINGS_AFFECTED = "BOOKINGS_AFFECTED";
@@ -101,7 +110,7 @@ public final class BeautyReasons {
 
     // 到店开单没成的原因（返回体 failureCode）
     public static final String RESOURCE_REJECTED = "RESOURCE_REJECTED";
-    /** 开单时已经过了约定的开始时间。 */
+    /** 过了约定的时间：开单时已过开始，或签到时已过结束。 */
     public static final String ARRIVAL_REQUIRES_RESCHEDULE = "ARRIVAL_REQUIRES_RESCHEDULE";
     public static final String RESOURCE_RELEASE_REQUIRED = "RESOURCE_RELEASE_REQUIRED";
     public static final String CONFLICT = "CONFLICT";
@@ -116,9 +125,22 @@ public final class BeautyReasons {
     public static final Set<String> CUSTOMER = Set.of(HOLD_NOT_LIVE, CAPACITY_UNAVAILABLE, RESOURCE_UNAVAILABLE,
             PLAN_START_IN_PAST, CURRENT_HOLD_EXISTS, RESOURCE_PLAN_REQUIRED, ALREADY_PAID, PAYMENT_IN_PROGRESS,
             APPOINTMENT_PAID_CONTACT_STORE, PRICING_QUOTE_FAILED, PRICING_QUOTE_UNAVAILABLE, PRICING_QUOTE_EXPIRED,
-            RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, ErrorCode.STOCK_SHORT_ITEMS.name());
+            RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, APPOINTMENT_CHANGED, SEARCH_INCOMPLETE,
+            DEPENDENCY_UNAVAILABLE, ErrorCode.STOCK_SHORT_ITEMS.name());
+
+    /** 错误码自己就说明了原因的，明细码照样给，端上只认一处。 */
+    private static final Map<ErrorCode, String> OF_CODE = Map.of(
+            ErrorCode.BEAUTY_SEARCH_INCOMPLETE, SEARCH_INCOMPLETE,
+            ErrorCode.BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE, ARRIVAL_REQUIRES_RESCHEDULE,
+            ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE, DEPENDENCY_UNAVAILABLE);
 
     private BeautyReasons() {}
+
+    /** 按错误码补上它的明细码；没有对应的就是一般的错误。 */
+    public static BizException of(ErrorCode code) {
+        String reason = OF_CODE.get(code);
+        return reason == null ? BizException.of(code) : of(code, reason);
+    }
 
     /** 10409，原因放在信封的 {@code data.reason}；没有原因时就是一般的冲突。 */
     public static BizException conflict(String reason) {

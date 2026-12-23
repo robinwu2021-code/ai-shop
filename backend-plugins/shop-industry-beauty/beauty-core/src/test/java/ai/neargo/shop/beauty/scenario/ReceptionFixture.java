@@ -99,6 +99,8 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
     }
     /** 平台认的本店在职人员。 */
     List<String> staff = List.of("P1", "P2");
+    /** 查任职时抛它（平台暂时读不到）。 */
+    RuntimeException personnelFailure;
     /** 本店两间共享房（容量 2），全天可约；有房间需求的服务用。 */
     void rooms() {
         for (String room : List.of("ROOM1", "ROOM2")) {
@@ -153,7 +155,9 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                     }
                 })
                 .withBean(PersonnelFactsPort.class, () -> q -> {
-                    outside(); return staff.stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
+                    outside();
+                    if (personnelFailure != null) throw personnelFailure;
+                    return staff.stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
                             "A" + p, "S", p, "L", true, Instant.EPOCH, null, List.of("TECH"))).toList();
                 }).withInitializer(application -> application.getBeanFactory().addBeanPostProcessor(
                         new BeanPostProcessor() {

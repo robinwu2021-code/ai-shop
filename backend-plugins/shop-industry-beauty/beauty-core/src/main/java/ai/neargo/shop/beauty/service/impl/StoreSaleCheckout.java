@@ -194,6 +194,7 @@ public final class StoreSaleCheckout {
      * （价格归零售，每次建单按门店现价，零售再比一次），走试算的冻结在 {@code pricing}。
      *
      * @param customerKind 柜台顾客：{@code USER} 会员（{@code memberNo} 记为订单买家）或临客（没有买家）
+     * @param buyerUserNo 请求没带顾客、由服务单认出来的买家账号；与 {@code memberNo} 至多一个
      * @param pricing 有值 = 这次送审走试算（TDD-美业接零售试算与记履约）；之后的重放、恢复都只看它
      * @param benefit 送审时选的活动与券（TDD-行业结账用活动和券 §2.4）；没选为空。金额不冻结，零售按单号只算一次
      * @param goods 这次一起出账的商品（TDD-美业随单买商品）：不绑任务，也不建仲裁行
@@ -214,7 +215,8 @@ public final class StoreSaleCheckout {
             @JsonInclude(JsonInclude.Include.NON_NULL) SubmitServicesReq.BenefitChoice benefit,
             @JsonInclude(JsonInclude.Include.NON_EMPTY) List<WorkOrderGoods.Line> goods,
             @JsonInclude(JsonInclude.Include.NON_NULL) SubmitServicesReq.Reprice manual,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Long expectedTotalMinor) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long expectedTotalMinor,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String buyerUserNo) {
         public Frozen {
             tasks = List.copyOf(tasks);
             goods = goods == null ? List.of() : List.copyOf(goods);
@@ -226,7 +228,7 @@ public final class StoreSaleCheckout {
                 String memberNo, List<FrozenTask> tasks, PricedCheckout.Pricing pricing,
                 SubmitServicesReq.BenefitChoice benefit, List<WorkOrderGoods.Line> goods) {
             this(schemaVersion, namespaceHash, keyHash, realm, subjectKind, actorNo, originalScopeRevision,
-                    targetScopeRevision, customerKind, memberNo, tasks, pricing, benefit, goods, null, null);
+                    targetScopeRevision, customerKind, memberNo, tasks, pricing, benefit, goods, null, null, null);
         }
 
         public List<String> taskNos() {
@@ -256,17 +258,19 @@ public final class StoreSaleCheckout {
      *
      * @param goods 一起出账的商品；没有为空表
      * @param source 顾客、选的活动与券、改价和顾客看过的应收
+     * @param buyerUserNo 请求没带顾客时，服务单上的顾客账号；没有账号或带了顾客为空
      * @param pricing 走试算的来源；按门店现价建单的为 null
      * @param quote 改价后带来的试算单；没带为 null，建单前自己试算
      */
     BtyServiceSubmission accept(SubmissionContext ctx, List<FrozenTask> selected, List<WorkOrderGoods.Line> goods,
-            SubmitServicesReq.SourceSelection source, PricedCheckout.Pricing pricing,
+            SubmitServicesReq.SourceSelection source, String buyerUserNo, PricedCheckout.Pricing pricing,
             PricingCheckoutPort.QuoteVO quote) {
         var customer = source.counterCustomer();
         var frozen = new Frozen(SCHEMA_VERSION, ctx.namespaceHash(), ctx.keyHash(), ctx.realm(), ctx.subjectKind(),
-                ctx.actorNo(), ctx.originalScopeRevision(), ctx.targetScopeRevision(), customer.kind(),
-                customer.memberNo(), selected, pricing, source.benefit(), goods, source.manual(),
-                source.expectedTotalMinor());
+                ctx.actorNo(), ctx.originalScopeRevision(), ctx.targetScopeRevision(),
+                customer != null ? customer.kind() : buyerUserNo == null ? CounterCustomerRef.GUEST : CUSTOMER_USER,
+                customer == null ? null : customer.memberNo(), selected, pricing, source.benefit(), goods, source.manual(),
+                source.expectedTotalMinor(), buyerUserNo);
         var row = new BtyServiceSubmission();
         row.setEntityNo(ctx.entityNo());
         row.setStoreNo(ctx.storeNo());
@@ -877,7 +881,7 @@ public final class StoreSaleCheckout {
             if (deferWhileCollecting) return false;
             throw BeautyReasons.conflict(paidDetail);
         } catch (RuntimeException unknown) {
-            if (!deferWhileCollecting) throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+            if (!deferWhileCollecting) throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
             log.warn("[beauty-store-sale] 送审 {} 的门店订单 {} 取消结果不明，记取消中等恢复：{}", row.getSubmissionNo(),
                     row.getStoreOrderNo(), unknown.toString());
             advance(row, TradeState.CANCELLING, null, null, null, SYSTEM);
@@ -1262,7 +1266,7 @@ public final class StoreSaleCheckout {
         lines(frozen).forEach((ref, selected) -> services.add(new ServiceLine(ref, selected.getFirst().skuNo(),
                 quantity(selected).intValueExact())));
         return command(row.getEntityNo(), row.getStoreNo(), actor, row.getSubmissionNo(), services, frozen.goods(),
-                frozen.memberNo(), benefit(frozen.benefit(), frozen.manual(), frozen.expectedTotalMinor()));
+                frozen.memberNo(), frozen.buyerUserNo(), benefit(frozen.benefit(), frozen.manual(), frozen.expectedTotalMinor()));
     }
 
     /** 订单里的一行服务：同一个 SKU 的任务合并。 */
@@ -1275,10 +1279,11 @@ public final class StoreSaleCheckout {
      */
     public CheckoutQuoteVO quote(String entity, String store, String actor, String workOrderNo,
             Map<String, Integer> quantities, List<WorkOrderGoods.Line> goods, SubmitServicesReq.SourceSelection source,
-            boolean benefitEnabled) {
+            String buyerUserNo, boolean benefitEnabled) {
         var services = quantities.entrySet().stream().map(e -> new ServiceLine(e.getKey(), e.getKey(), e.getValue()))
                 .toList();
-        var command = command(entity, store, actor, workOrderNo, services, goods, source.counterCustomer().memberNo(),
+        var command = command(entity, store, actor, workOrderNo, services, goods,
+                source.counterCustomer() == null ? null : source.counterCustomer().memberNo(), buyerUserNo,
                 benefit(source.benefit(), source.manual(), null));
         var priced = storeOrders.getObject().quote(command);
         return new CheckoutQuoteVO(command.currency(), priced.goodsMinor(), priced.totalMinor(), priced.discounts(),
@@ -1296,7 +1301,7 @@ public final class StoreSaleCheckout {
     }
 
     private IndustryStoreOrderPort.CreateCommand command(String entity, String store, String actor, String orderRef,
-            List<ServiceLine> services, List<WorkOrderGoods.Line> goods, String memberNo,
+            List<ServiceLine> services, List<WorkOrderGoods.Line> goods, String memberNo, String buyerUserNo,
             IndustryStoreOrderPort.Benefit benefit) {
         var lines = new ArrayList<IndustryStoreOrderPort.Line>();
         for (var service : services) {
@@ -1310,7 +1315,7 @@ public final class StoreSaleCheckout {
                     Math.multiplyExact(price, (long) item.quantity())));
         }
         return new IndustryStoreOrderPort.CreateCommand(entity, store, actor, CALLER, FULFILLMENT, orderRef, orderRef,
-                prices.currency(entity), lines, 0, memberNo, null, benefit);
+                prices.currency(entity), lines, 0, memberNo, buyerUserNo, benefit);
     }
 
     /**

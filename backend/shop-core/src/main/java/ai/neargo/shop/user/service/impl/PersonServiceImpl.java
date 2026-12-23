@@ -128,6 +128,12 @@ public class PersonServiceImpl implements PersonService {
     }
 
     @Override
+    public java.util.List<UsrPerson> findByUsers(Collection<String> userNos) {
+        return userNos.isEmpty() ? java.util.List.of() : personMapper.selectList(Wrappers.<UsrPerson>lambdaQuery()
+                .in(UsrPerson::getUserNo, userNos).eq(UsrPerson::getStatus, UsrPerson.ACTIVE));
+    }
+
+    @Override
     public java.util.List<String> findByPhoneTail(String phoneTail) {
         if (phoneTail == null || phoneTail.length() != 4) {
             return java.util.List.of();

@@ -21,6 +21,7 @@ public final class BeautyAudit {
         APPOINTMENT_CREATE("代客預約", false),
         APPOINTMENT_CHANGE("代客改約", false),
         APPOINTMENT_CANCEL("代客取消預約", false),
+        APPOINTMENT_CHECK_IN("代客簽到", false),
         APPOINTMENT_NO_SHOW("記爽約", false),
         GUEST_CLAIM("散客認成會員", true),
         TASK_ASSIGN("換技師", false),

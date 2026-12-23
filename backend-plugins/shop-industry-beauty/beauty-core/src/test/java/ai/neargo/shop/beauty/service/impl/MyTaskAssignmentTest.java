@@ -16,15 +16,17 @@ import org.junit.jupiter.api.Test;
 
 class MyTaskAssignmentTest {
     private static final Instant NOW = Instant.parse("2026-12-23T05:00:00Z");
+    private static final ServiceTaskWorkflowServiceImpl.Shown SHOWN =
+            new ServiceTaskWorkflowServiceImpl.Shown(null, null, null, null);
 
     @Test
     void overrunStartsOnlyAfterTheExpectedEnd() {
         var task = new BtyServiceTask();
         task.setStatus(BtyServiceTask.IN_SERVICE);
         task.setVersion(1L);
-        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(), "P1", null, NOW, null).overrun());
-        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(), "P1", NOW, NOW, null).overrun());
-        var late = ServiceTaskWorkflowServiceImpl.project(task, List.of(), "P1", NOW.minusSeconds(60), NOW, null);
+        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(), "P1", null, NOW, null, SHOWN).overrun());
+        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(), "P1", NOW, NOW, null, SHOWN).overrun());
+        var late = ServiceTaskWorkflowServiceImpl.project(task, List.of(), "P1", NOW.minusSeconds(60), NOW, null, SHOWN);
         assertTrue(late.overrun());
         assertTrue(late.expectedEndAt().toInstant().equals(NOW.minusSeconds(60)));
     }
@@ -54,14 +56,14 @@ class MyTaskAssignmentTest {
         var step = new BtyServiceStep();
         step.setStepNo("S1");
         step.setStatus(BtyServiceStep.IN_PROGRESS);
-        var active = ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1", null, NOW, null);
+        var active = ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1", null, NOW, null, SHOWN);
         assertTrue("S1".equals(active.activeStepNo()));
         assertFalse(active.canComplete());
         step.setStatus(BtyServiceStep.PENDING);
-        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1", null, NOW, null).canComplete());
+        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1", null, NOW, null, SHOWN).canComplete());
         step.setStatus(BtyServiceStep.DONE);
-        assertTrue(ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1", null, NOW, null).canComplete());
+        assertTrue(ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1", null, NOW, null, SHOWN).canComplete());
         task.setStatus(BtyServiceTask.PAUSED);
-        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1", null, NOW, null).canComplete());
+        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step), "P1", null, NOW, null, SHOWN).canComplete());
     }
 }

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 
 /**
  * Reception evidence is transient and never authorizes a resource or payment effect by itself.
+ * identityProof 可以不带：有预约管理权限的店员凭权限签到本店预约。带了的
  * identityProof is checked against the appointment by the service: an appointment without any
  * registered customer answers BEAUTY_IDENTITY_REQUIRED instead of a generic bad request.
  */

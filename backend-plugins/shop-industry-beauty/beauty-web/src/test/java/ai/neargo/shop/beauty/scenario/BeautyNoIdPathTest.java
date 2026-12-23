@@ -1,5 +1,9 @@
 package ai.neargo.shop.beauty.scenario;
 
+import ai.neargo.shop.beauty.dto.AppointmentQuery;
+import ai.neargo.shop.beauty.dto.StaffBriefVO;
+import ai.neargo.shop.beauty.service.StaffDirectoryService;
+import ai.neargo.shop.beauty.api.biz.BizStaffController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -103,6 +107,7 @@ class BeautyNoIdPathTest {
     private final ScheduleExceptionService scheduleExceptions = mock(ScheduleExceptionService.class);
     private final ScheduleBoardService scheduleBoards = mock(ScheduleBoardService.class);
     private final ServiceAftersaleService aftersales = mock(ServiceAftersaleService.class);
+    private final StaffDirectoryService staffDirectory = mock(StaffDirectoryService.class);
     private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
     private MockMvc mvc;
@@ -127,6 +132,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("aftersales", aftersales);
         beans.registerSingleton("dayOverviews", dayOverviews);
         beans.registerSingleton("histories", histories);
+        beans.registerSingleton("staffDirectory", staffDirectory);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -141,6 +147,7 @@ class BeautyNoIdPathTest {
                                 stores),
                         new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class),
                                 beans.getBeanProvider(DayOverviewService.class), stores),
+                        new BizStaffController(beans.getBeanProvider(StaffDirectoryService.class), stores),
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
                         new BizServiceAftersaleController(beans.getBeanProvider(ServiceAftersaleService.class), stores),
@@ -374,6 +381,33 @@ class BeautyNoIdPathTest {
         perform(get("/biz/x/beauty/schedule-board/get").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
         verifyNoMoreInteractions(scheduleBoards);
+    }
+
+    /** 技师简表：只看当前门店；没有电话之类的字段。 */
+    @Test void staff_list_is_scoped_to_the_current_store() throws Exception {
+        when(staffDirectory.list("E", "S", "U")).thenReturn(List.of(new StaffBriefVO("P1", "Amy",
+                List.of(new StaffBriefVO.Skill("G1", null)), true)));
+        perform(get("/biz/x/beauty/staff/list")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].personnelNo").value("P1")).andExpect(jsonPath("$[0].name").value("Amy"))
+                .andExpect(jsonPath("$[0].services[0].goodsNo").value("G1"))
+                .andExpect(jsonPath("$[0].onDuty").value(true)).andExpect(jsonPath("$[0].length()").value(4));
+        perform(get("/biz/x/beauty/staff/list").header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
+        verify(staffDirectory).list("E", "S", "U");
+        verifyNoMoreInteractions(staffDirectory);
+    }
+
+    /** 预约清单：不给排序照旧，给了才正序，写错的 400。 */
+    @Test void appointment_list_takes_an_optional_sort() throws Exception {
+        perform(get("/biz/x/beauty/appointment/list").param("page", "1").param("size", "20"))
+                .andExpect(status().isOk());
+        verify(appointments).listAppointments("E", "S", "U",
+                new AppointmentQuery(null, null, null, null, null, 1, 20, null, null));
+        perform(get("/biz/x/beauty/appointment/list").param("sort", "START_ASC")).andExpect(status().isOk());
+        verify(appointments).listAppointments("E", "S", "U",
+                new AppointmentQuery(null, null, null, null, null, null, null, null, "START_ASC"));
+        perform(get("/biz/x/beauty/appointment/list").param("sort", "NAME"))
+                .andExpect(jsonPath("$.code").value(10400));
     }
 
     /** 当日概览：日期可以不给，别的店 403。 */

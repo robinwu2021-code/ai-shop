@@ -1,5 +1,7 @@
 package ai.neargo.shop.beauty.scenario;
 
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -46,9 +48,12 @@ class TradeExceptionIT extends StoreSaleFixture {
         });
     }
 
-    /** 退过一部分的算门店处理过；零售查不到时照样列出，只是没有金额。 */
+    /**
+     * 只退了一部分钱、这项服务没退的仍要列，退掉才算处理过；零售查不到时照样列出，只是没有金额。
+     * （TDD-美业核心流程补齐 AC10）
+     */
     @Test
-    void partlyRefundedIsNotListedAndUnreachableRetailStillLists() {
+    void listedUntilTheUnusedServiceItselfIsRefunded() {
         business().run(context -> {
             paidButUnowned(context);
             onRetailRead = () -> { throw new IllegalStateException("retail down"); };
@@ -60,6 +65,36 @@ class TradeExceptionIT extends StoreSaleFixture {
             onRetailRead = () -> {};
             retail.replaceAll((client, v) -> new View(v.storeOrderNo(), client, View.PAID, v.currency(),
                     v.totalMinor(), 1000, 300));
+            assertThat(list(context)).singleElement()
+                    .satisfies(item -> assertThat(item.refundedMinor()).isEqualTo(300));
+            refundLookupFailure = new IllegalStateException("retail down");
+            assertThat(list(context)).hasSize(1);
+            refundLookupFailure = null;
+            refundedPieces.put("SO1|" + creates.getFirst().lines().getFirst().sourceBatchNo(), 1);
+            assertThat(list(context)).isEmpty();
+        });
+    }
+
+    /** 两项都没用上，退了一项还剩一项：仍然列出，都退了才消失（TDD-美业核心流程补齐 AC10）。 */
+    @Test
+    void refundingOneOfTwoUnusedServicesKeepsItListed() {
+        business().run(context -> {
+            paidButUnowned(context, 2);
+            // 同一个项目两份，零售是一行两份
+            String line = "SO1|" + creates.getFirst().lines().getFirst().sourceBatchNo();
+            refundedPieces.put(line, 1);
+            retail.replaceAll((client, v) -> new View(v.storeOrderNo(), client, View.PAID, v.currency(),
+                    v.totalMinor(), 2000, 1000));
+            assertThat(list(context)).singleElement().satisfies(item -> {
+                assertThat(item.kind()).isEqualTo(TradeExceptionVO.PAID_UNUSED);
+                assertThat(item.refundedMinor()).isEqualTo(1000);
+            });
+            // 给店长的提醒走同一口径
+            List<?> reminded = ReflectionTestUtils.invokeMethod((Object) AopTestUtils.getTargetObject(
+                    context.getBean(TradeExceptionService.class)), "unhandled",
+                    LocalDateTime.now(ZoneOffset.UTC).plusDays(1));
+            assertThat(reminded).hasSize(1);
+            refundedPieces.put(line, 2);
             assertThat(list(context)).isEmpty();
         });
     }
@@ -205,13 +240,17 @@ class TradeExceptionIT extends StoreSaleFixture {
 
     /** 建单结果不明期间任务没了，那张单又被付掉：返回工单号。 */
     private String paidButUnowned(ApplicationContext context) {
-        var root = open(context, 1, "OPEN");
+        return paidButUnowned(context, 1);
+    }
+
+    private String paidButUnowned(ApplicationContext context, int services) {
+        var root = open(context, services, "OPEN");
         loseResponse = true;
-        var pending = submit(context, root, "SALE", root.taskNos().getFirst());
+        var pending = submit(context, root, "SALE", root.taskNos().toArray(String[]::new));
         loseResponse = false;
         sql.update("UPDATE bty_service_task SET voided_qty=qty, status='VOIDED'");
         refuseCancel = true;
-        retailMoves("SO1", View.PAID, 1000);
+        retailMoves("SO1", View.PAID, 1000L * services);
         context.getBean(StoreSaleCheckout.class).recover("E", pending.submissionNo());
         return root.workOrderNo();
     }

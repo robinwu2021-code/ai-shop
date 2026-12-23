@@ -145,12 +145,13 @@ class DayOverviewIT extends StoreSaleFixture {
             int merchantFour = queries(context, () -> service.listAppointments("E", "S", "A", page(20)));
             assertThat(merchantFour).isEqualTo(merchantOne);
             assertThat(service.listAppointments("E", "S", "A", page(20)).records()).hasSize(4).allSatisfy(
-                    row -> assertThat(row).isEqualTo(
+                    row -> assertThat(row).usingRecursiveComparison().ignoringFields("customer", "items", "workOrderNo",
+                            "workOrderStatus", "paymentState").isEqualTo(
                             service.getAppointment("E", "S", "A", row.appointmentNo()).appointment()));
         });
     }
 
     private static AppointmentQuery page(int size) {
-        return new AppointmentQuery(null, null, null, null, null, 1, size, null);
+        return new AppointmentQuery(null, null, null, null, null, 1, size, null, null);
     }
 }

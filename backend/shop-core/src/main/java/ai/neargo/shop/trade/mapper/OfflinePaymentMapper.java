@@ -327,6 +327,16 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " ORDER BY p.id DESC ")
     List<java.util.Map<String, Object>> refundSources(String sub);
 
+    /** 一张门店订单收进来的钱用过哪几种方式，先收的在前；算哪几笔同 {@link #refundSources}。{@code method} 是库里的写法。 */
+    @Select("SELECT p.source,COALESCE(NULLIF(p.method,''),p.pay_channel) AS method FROM ord_payment p"
+            + " WHERE p.tenant_no='MAIN' AND p.store_order_no=#{storeOrderNo} AND p.purpose=" + PAY
+            + " AND p.status=" + CONFIRMED
+            + " AND p.deleted=0 AND COALESCE(p.exception_reason,'') NOT IN (" + DUPLICATE + "," + LATE + ")"
+            + " AND (p.source IN (" + STORE_COLLECT + "," + ONLINE + ")"
+            + " OR (p.source=" + OFFLINE + " AND p.offline_request_hash IS NOT NULL))"
+            + " GROUP BY p.source,COALESCE(NULLIF(p.method,''),p.pay_channel) ORDER BY MIN(p.id)")
+    List<java.util.Map<String, Object>> paidMethods(String storeOrderNo);
+
     /**
      * 订单改造 C8：门店订单上所有退款行（现金 + 收款单 + 终端 + 线上），金额为正；{@code kind} 是 note（退回异常收款为 RETURN）。
      * 线上晚到付款的退回不在内：那笔钱从没算进这张订单的实收。
