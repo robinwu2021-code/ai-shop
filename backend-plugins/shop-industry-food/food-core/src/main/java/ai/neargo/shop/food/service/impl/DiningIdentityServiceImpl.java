@@ -152,7 +152,29 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                             raw.set(credential);
                             return view(row);
                         });
-        return new DeviceCredentialVO(result, raw.get());
+        return new DeviceCredentialVO(result, raw.get() != null ? raw.get() : reissue(e, s, actor, result));
+    }
+
+    /**
+     * 重送登记请求：第一次的凭证只留了摘要，还不出来。这一代还没人用它建过会话，就当没送到，换一个新的，代数与版本不变。
+     * 已经用过的回空；设备后来被注销或重新登记过的，这次登记作废，要用新请求键登记。
+     */
+    private String reissue(String e, String s, String actor, DeviceVO original) {
+        return scoped(() -> tx.execute(t -> {
+            var row = deviceRow(e, s, original.deviceNo(), true);
+            if (!"ACTIVE".equals(row.getStatus()) || original.generation() != row.getGeneration()) conflict();
+            if (sessions.selectCount(Wrappers.<FnbGuestSession>lambdaQuery()
+                    .eq(FnbGuestSession::getEntityNo, e)
+                    .eq(FnbGuestSession::getStoreNo, s)
+                    .eq(FnbGuestSession::getDeviceNo, row.getDeviceNo())
+                    .eq(FnbGuestSession::getDeviceGeneration, row.getGeneration())) > 0) return null;
+            String credential = random("fd_");
+            devices.update(null, Wrappers.<IndOrderDevice>lambdaUpdate()
+                    .eq(IndOrderDevice::getId, row.getId())
+                    .set(IndOrderDevice::getCredentialHash, hash(credential))
+                    .set(IndOrderDevice::getUpdatedBy, actor));
+            return credential;
+        }));
     }
 
     @Override
