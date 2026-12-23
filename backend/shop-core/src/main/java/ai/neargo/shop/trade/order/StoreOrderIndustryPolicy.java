@@ -14,7 +14,7 @@ import java.util.Set;
  * （{@code StoreOrderSettlementServiceImpl}）都只读这一张表，加行业只改这里。行业先付单能不能当面收款也看它在不在表里
  * （{@code StoreOrderGate}）：不看当时装没装那个行业的插件，插件停用后在途到账的钱还要能挂上单。
  *
- * @param fulfillments        允许的履约方式
+ * @param fulfillments        允许的履约方式。餐饮自取是后付外带的收款单：只收钱，取餐、库存仍看原来那张点菜单
  * @param pricing             行价来源
  * @param deliveredAtCheckout 付清即交付（订单直接落 {@code COMPLETED}）
  * @param retailGoods         单里的实物是本店的零售商品，库存由核心锁、扣、还；否则整张单的库存都归行业
@@ -32,8 +32,8 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
     }
 
     private static final Map<String, StoreOrderIndustryPolicy> BY_CALLER = Map.of(
-            Caller.FOOD, new StoreOrderIndustryPolicy(Set.of(Fulfillments.DINE_IN), Pricing.INDUSTRY_QUOTE, true, false,
-                    true),
+            Caller.FOOD, new StoreOrderIndustryPolicy(Set.of(Fulfillments.DINE_IN, Fulfillments.STORE_PICKUP),
+                    Pricing.INDUSTRY_QUOTE, true, false, true),
             Caller.BEAUTY, new StoreOrderIndustryPolicy(Set.of(Fulfillments.STORE_VERIFY), Pricing.STORE_PRICE, true, true,
                     false));
 

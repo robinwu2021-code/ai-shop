@@ -2280,7 +2280,7 @@ class StoreOrderMysqlTest {
                 null, null)));
         assertCode(ErrorCode.BAD_REQUEST, () -> orders.create(CLERK, new CreateCmd("K-V2-R2", "FSET-V2-R2", null,
                 "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null,
-                new Source("FOOD", "STORE_PICKUP", null), null)));
+                new Source("FOOD", "MERCHANT_DELIVERY", null), null)));
         assertCode(ErrorCode.BAD_REQUEST, () -> orders.create(CLERK, new CreateCmd("K-V2-R3", "FSET-V2-R3", null,
                 "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null,
                 new Source("BEAUTY", "DINE_IN", null), null)));

@@ -257,6 +257,19 @@ class StoreOrderServiceImplIndustryCallerTest {
     }
 
     /** 停售与限量（TDD-限量与临时停售 §2.4）：柜台单拦；离线只计；按门店现价的行业单实物拦、服务只计；行业自己报价的不再计 */
+    /** 后付外带另建一张收款单：自取的收，外送的不收 */
+    @Test
+    void foodTakesPickupBillsButNoDeliveries() {
+        when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of());
+        assertCode(() -> service.create(SCOPE, industry("FSET-D", FOOD, Fulfillments.MERCHANT_DELIVERY, null, null,
+                new LineCmd(OrdItem.LINE_SKU, "SKU-GONE", 1, 500, "牛肉麵", null, null, "B1", 500L))),
+                ErrorCode.BAD_REQUEST);
+        var view = service.create(SCOPE, industry("FSET-P", FOOD, Fulfillments.STORE_PICKUP, null, null,
+                new LineCmd(OrdItem.LINE_SKU, "SKU-GONE", 1, 500, "牛肉麵", null, null, "B1", 500L)));
+        assertThat(view.totalMinor()).isEqualTo(500);
+        assertThat(inserted.getFulfillment()).isEqualTo(Fulfillments.STORE_PICKUP);
+    }
+
     @Test
     void saleRestrictionsFollowWhoStillCanRefuse() {
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-A", tissue()));
@@ -330,6 +343,8 @@ class StoreOrderServiceImplIndustryCallerTest {
     void policyTableDecidesDeliveryAtCheckout() {
         assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(StoreOrderValues.Caller.RETAIL, null)).isTrue();
         assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(FOOD, Fulfillments.DINE_IN)).isTrue();
+        // 后付外带的收款单：付清只代表钱收了，取餐看原单
+        assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(FOOD, Fulfillments.STORE_PICKUP)).isTrue();
         assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(BEAUTY, Fulfillments.STORE_VERIFY)).isTrue();
         assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(StoreOrderValues.Caller.RETAIL, Fulfillments.STORE_VERIFY))
                 .isFalse();
