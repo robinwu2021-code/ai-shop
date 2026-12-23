@@ -129,7 +129,7 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
             assertThat(cleaned.table().turnoverState()).isEqualTo("IDLE");
             assertThat(cleaned.table().version()).isEqualTo(created.version()+1);
             assertThat(s.cleanTable("E","A",created.tableNo(),"actor",created.version(),"clean")).isEqualTo(cleaned);
-            assertThat(closed).containsOnly(created.tableNo());
+            assertThat(closed).as("重放不再关车").containsExactly(created.tableNo());
         });
     }
 

@@ -127,7 +127,7 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
     public Set<String> prepayDiningTables(String entity, String store) {
         if (entity == null || store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        var dining = new PrepayDiningBatches(batches, policies, clock);
+        var dining = new PrepayDiningBatches(batches, policies, clock).withOccupancies(occupancies);
         var tables = occupancies.get();
         return DataScopeContext.executeWithoutScope(() -> {
             Set<String> result = new HashSet<>();

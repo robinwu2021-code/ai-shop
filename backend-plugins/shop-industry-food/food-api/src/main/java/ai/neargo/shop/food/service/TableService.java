@@ -40,7 +40,10 @@ public interface TableService {
             TableCommands.OccupancyList query) {
         throw new UnsupportedOperationException("Table occupancy history is not installed");
     }
-    /** 店员确认已清台：待清 → 空闲；不是待清、版本不对或还有人占着都回冲突。 */
+    /**
+     * 店员确认已清台：待清 → 空闲；只有先付客人占着的桌也收（客人提早离开），结束占用后直接空闲。
+     * 有预点单占着、本来就空闲、版本不对都回冲突。
+     */
     default TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             long version, String idempotencyKey) {
         throw new UnsupportedOperationException("Table cleaning is not installed");

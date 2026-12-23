@@ -36,6 +36,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
@@ -48,6 +49,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -445,21 +447,37 @@ public class TableServiceImpl implements TableService {
         identifier(tableNo);
         version(version);
         String hash = FoodCommandFingerprint.hash("clean-table:v1", tableNo, Long.toString(version));
+        var cleaned = new AtomicBoolean();
         var result = tableWrite("CLEAN_TABLE", entityNo, currentStoreNo, actorNo, key, hash, TableResultVO.class,
                 () -> {
             var row = lockedTable(entityNo, currentStoreNo, tableNo, null, false, version);
-            if (!FnbTable.TO_CLEAN.equals(row.getTurnoverState()) || tables.liveOccupancies(entityNo, tableNo) > 0) {
+            var before = tableView(row);
+            if (tables.liveOccupancies(entityNo, tableNo) > 0) {
+                // 先付客人提早离开：占用在这里结束；有预点单占着的回冲突
+                var ops = FnbTable.TO_CLEAN.equals(row.getTurnoverState()) ? null : occupancyOperations.get();
+                if (ops == null) throw BizException.of(ErrorCode.CONFLICT);
+                ops.endPrepayEarly(row, actorNo);
+            } else if (!FnbTable.TO_CLEAN.equals(row.getTurnoverState())) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
-            var before = tableView(row);
             row.setTurnoverState("IDLE");
             updateTable(row);
             tableChanged(row, actorNo, "CLEAN_TABLE", null, before, key);
+            cleaned.set(true);
             return new TableResultVO(tableView(row));
         });
-        var carts = prepayCarts.get();
+        // 重放只回原结果：这时桌上可能已经是下一桌客人的车
+        var carts = cleaned.get() ? prepayCarts.get() : null;
         if (carts != null) carts.closeOpen(entityNo, currentStoreNo, tableNo, actorNo);
         return result;
+    }
+
+    private Supplier<TableOccupancyOperations> occupancyOperations = () -> null;
+
+    /** 清台时结束先付占用用；没装时有人占着的桌都清不了。 */
+    @Autowired(required = false)
+    public void setOccupancyOperations(ObjectProvider<TableOccupancyOperations> operations) {
+        this.occupancyOperations = operations::getIfAvailable;
     }
 
     private Supplier<PrepayTableCarts> prepayCarts = () -> null;

@@ -117,7 +117,7 @@ public class BizTableController {
         return service.listOccupancies(context.merchantNo(), context.currentStoreNo(), req);
     }
 
-    /** 店员确认已清台：待清 → 空闲。服务员就能点，不需要桌台配置权限。 */
+    /** 店员确认已清台：待清、或只有先付客人占着（提早离开）→ 空闲。服务员就能点，不需要桌台配置权限。 */
     @PostMapping("/biz/x/food/table/clean")
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
     public TableResultVO cleanTable(@Valid @RequestBody TableCommands.TableClean req,

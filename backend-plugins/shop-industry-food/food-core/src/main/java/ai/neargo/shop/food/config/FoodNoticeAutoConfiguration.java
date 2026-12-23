@@ -8,6 +8,7 @@ import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.FoodServiceCallServiceImpl;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.realtime.RealtimeNotifier;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.mapper.FoodKdsMapper;
@@ -57,10 +58,12 @@ public class FoodNoticeAutoConfiguration {
     @Bean
     FoodServiceCallService foodServiceCallService(FoodTableViewService tables, GuestSessionMapper sessions,
             OrderBatchMapper batches, ObjectProvider<StoreOperationService> policies, ActionLogMapper actions,
+            ObjectProvider<TableOccupancyOperations> occupancies,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             @Qualifier("transactionManager") PlatformTransactionManager manager) {
         return new FoodServiceCallServiceImpl(tables, sessions, batches,
-                new PrepayDiningBatches(batches, policies.getIfAvailable(), Clock.systemUTC()), actions, publisher,
+                new PrepayDiningBatches(batches, policies.getIfAvailable(), Clock.systemUTC())
+                        .withOccupancies(occupancies::getIfAvailable), actions, publisher,
                 manager, Clock.systemUTC());
     }
 
