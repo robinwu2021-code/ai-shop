@@ -357,8 +357,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(money.path("uncollectedMinor").asLong()).isZero();
         assertThat(money.path("writtenOffMinor").asLong()).as("坏帐另列，不算实收").isEqualTo(dishPrice());
         assertThat(retailMoney().since(before)).isEqualTo(new Retail(2 * dishPrice(), refunded));
-        // 零售经营报表的成交对先吃后付恒为 0，是零售待改项（零售-先吃后付点菜单改查询.md 第 1 条），改好后这里要等于实收
-        assertThat(retailTraded(batch)).isZero();
+        assertThat(retailTraded(batch)).as("零售给报表的成交等于实收，退款另记").isEqualTo(2 * dishPrice());
     }
 
     /** 走了没收钱的桌：确认了才能关；隔天收到，那天的不变，隔天单独列补收，与零售当天收的相等 */
