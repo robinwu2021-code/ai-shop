@@ -6,7 +6,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 import java.io.File;
 import java.io.IOException;
@@ -142,8 +141,6 @@ final class FoodInventoryService {
                 .path("ownerId").asString();
         var profile = JSON.readTree(Files.readString(
                 Path.of("../../deploy/ume/inventory-svc-shop/profile-shop.json")));
-        // 线上那份只开了 RESERVATION；餐饮按配方预留、扣料走精确库存接口，没有 PRODUCTION 一律 403
-        ((ObjectNode) profile).set("capabilities", JSON.valueToTree(CAPABILITIES));
         send("PUT", admin + "/owners/" + owner + "/profile",
                 Map.of("profile", profile, "reason", "native fixture"), true);
     }

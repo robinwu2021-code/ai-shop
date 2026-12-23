@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.product.policy.GoodsKinds;
@@ -49,6 +50,7 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.trade.assembler.PricingQuoteAssembler;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
 import ai.neargo.shop.trade.dto.PricingPreparation.RuntimeConfig;
+import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.order.policy.PaymentImpactPolicy;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
@@ -1006,8 +1008,9 @@ class IndustryServiceOrderMysqlTest {
         var merchants = mock(MerchantQueryPort.class);
         when(merchants.find("E1")).thenReturn(Optional.of(new MerchantQueryPort.MerchantBrief("E1", "Merchant", true, true,
                 null, 0, 0, true, 0, false)));
+        // 只收现金的店：没有支付方式，也没有收款通道
         when(merchants.payCapabilityOf("E1", "S1"))
-                .thenReturn(new MerchantQueryPort.PayCapability(Set.of("CASH"), false, 100_000_000, 0));
+                .thenReturn(new MerchantQueryPort.PayCapability(Set.of(), false, 100_000_000, 0));
         when(merchants.marketOf("E1")).thenReturn("TW");
         var markets = mock(MarketPort.class);
         when(markets.find("TW")).thenReturn(Optional.of(
@@ -1089,11 +1092,20 @@ class IndustryServiceOrderMysqlTest {
                 .map(type -> real.containsKey(type) ? real.get(type) : mock(type)).toArray());
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));
         ReflectionTestUtils.setField(service, "storeSettlements", context.getBeanProvider(StoreOrderSettlementService.class));
+        ReflectionTestUtils.setField(service, "saleQuotes", saleQuotes());
         service.setPaymentImpact(new PaymentImpactPolicy(mapper(ai.neargo.shop.trade.order.mapper.PaymentMapper.class),
                 mapper(ai.neargo.shop.trade.order.mapper.StoreOrderMapper.class), mock(MerchantQueryPort.class),
                 context.getBeanProvider(StoreTerminalPaymentService.class),
                 context.getBeanProvider(StoreOrderSettlementService.class)));
         return service;
+    }
+
+    /** 关单要把线上报价作废；这个类只在它自己的包里可见 */
+    private Object saleQuotes() throws Exception {
+        var constructor = Class.forName("ai.neargo.shop.trade.service.impl.OnlineSaleQuote")
+                .getDeclaredConstructor(PosActivitySaleMapper.class, CashSteps.class);
+        constructor.setAccessible(true);
+        return constructor.newInstance(mapper(PosActivitySaleMapper.class), mock(CashSteps.class));
     }
 
     /** 请求防重放在平台库，不属于这条链路：内存里照同样的语义 */

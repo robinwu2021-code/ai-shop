@@ -34659,6 +34659,12 @@
           "ar": "لا يزال على هذه الطاولة طلب غير مدفوع. حصّل المبلغ أو ألغِ الطلب أولًا."
         },
         {
+          "key": "err.food.table_reserved",
+          "zh-CN": "{0} 在 {1} 有预约，现在不能安排别的客人，请换一张桌。",
+          "en": "{0} is reserved for {1}. Seat this party at another table.",
+          "ar": "الطاولة {0} محجوزة للساعة {1}. اختر طاولة أخرى لهؤلاء الضيوف."
+        },
+        {
           "key": "err.food.table_target_busy",
           "zh-CN": "目标桌不是空桌，请换一张。",
           "en": "The target table is not free. Choose another one.",
@@ -36559,6 +36565,12 @@
           "zh-CN": "这些货库存不足：{0}",
           "en": "Not enough stock for: {0}",
           "ar": "المخزون غير كافٍ لهذه الأصناف: {0}"
+        },
+        {
+          "key": "err.trade.store_online_pay_not_open",
+          "zh-CN": "这家店还没开通线上收款，请到柜台点餐",
+          "en": "This store hasn't enabled online payment yet. Please order at the counter.",
+          "ar": "لم يفعّل هذا المتجر الدفع عبر الإنترنت بعد. يُرجى الطلب من الكاونتر."
         },
         {
           "key": "err.trade.store_order_amount_exceeds_due",
@@ -49592,6 +49604,7 @@
           "STORE_ORDER_TERMINAL_UNAVAILABLE",
           "STORE_ORDER_COLLECTION_PENDING",
           "PAYMENT_COVERS_OTHER_STORES",
+          "STORE_ONLINE_PAY_NOT_OPEN",
           "STORE_ORDER_REFUND_REQUIRED",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
@@ -49892,6 +49905,7 @@
           "FOOD_CHECK_NOT_MERGEABLE",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
+          "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
           "DAY_CLOSE_SHIFT_OPEN",

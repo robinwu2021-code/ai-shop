@@ -56,7 +56,7 @@ public class InternalDiningOrderController {
             case BAD_REQUEST -> 400;
             case FORBIDDEN -> 403;
             case NOT_FOUND -> 404;
-            case CONFLICT -> 409;
+            case CONFLICT, FOOD_TABLE_RESERVED -> 409;
             case PRICING_OWNER_UNSUPPORTED -> 503;
             default -> 500;
         };

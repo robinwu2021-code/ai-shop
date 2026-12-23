@@ -69,6 +69,33 @@ class FoodPrepayCounterCollectionTest {
     }
 
     @Test
+    @DisplayName("自取单当面收齐才发取餐码：6 位数字；收了一部分没有码，已有的码不换，堂食单不发")
+    void counterCollectedPickupGetsItsCode() {
+        var o = foodPrepay(1000);
+        jdbc.update("UPDATE ord_store_order SET fulfillment='STORE_PICKUP' WHERE store_order_no=?", o.so());
+        pay(o.so(), 400);
+        assertThat(code(o)).isNull();
+        pay(o.so(), 600);
+        assertThat(code(o)).matches("[0-9]{6}");
+
+        var coded = foodPrepay(1000);
+        String own = "9" + coded.so().replaceAll("[^0-9]", "0").substring(0, 5);
+        jdbc.update("UPDATE ord_store_order SET fulfillment='STORE_PICKUP', verify_code=? WHERE store_order_no=?", own,
+                coded.so());
+        pay(coded.so(), 1000);
+        assertThat(code(coded)).isEqualTo(own);
+
+        var dineIn = foodPrepay(1000);
+        pay(dineIn.so(), 1000);
+        assertThat(code(dineIn)).isNull();
+    }
+
+    private String code(Order o) {
+        return jdbc.queryForObject("SELECT verify_code FROM ord_store_order WHERE store_order_no = ?", String.class,
+                o.so());
+    }
+
+    @Test
     @DisplayName("关单先赢：门店订单已取消，随后当面到的钱记晚到 LATE，合并支付单仍是已关")
     void closeFirstMakesTheCollectionLate() {
         var o = foodPrepay(1000);

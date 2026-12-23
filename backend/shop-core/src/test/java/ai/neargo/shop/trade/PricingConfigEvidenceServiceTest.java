@@ -78,11 +78,12 @@ class PricingConfigEvidenceServiceTest {
                 invocation.getArgument(0), invocation.getArgument(1), Status.SOURCE_UNSUPPORTED));
         when(taxes.resolve(any())).thenReturn(tax(1));
     }
-    @Test void exactOwnerNegativeReceiptsProveZeroWithStableExpiryAndRealTaxVersions() throws Exception {
+    @Test void exactOwnerNegativeReceiptsProveZeroWithStableReferenceAndRealTaxVersions() throws Exception {
         ready(); var first = service(NOW).load(scope); var second = service(NOW.plusSeconds(30)).load(scope);
-        assertThat(first).isEqualTo(second);
+        assertThat(first.reference()).isEqualTo(second.reference());
+        assertThat(first.sources()).isEqualTo(second.sources());
         assertThat(first.capabilities()).isEqualTo(new PricingCapabilities(0, 0, false, false, false));
-        assertThat(first.expiresAt()).isEqualTo(Instant.parse("2026-10-23T08:05:00Z"));
+        assertThat(first.expiresAt()).isEqualTo(NOW.plusSeconds(300));
         assertThat(first.reference()).hasSize(32);
         assertThat(first.sources()).anySatisfy(source -> {
             assertThat(source.sourceType()).isEqualTo("PRICING_TAX");
@@ -146,12 +147,14 @@ class PricingConfigEvidenceServiceTest {
         assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
     }
-    @Test void fiveMinuteBoundaryCreatesNewBoundedSnapshotInsteadOfExtendingAnExistingOne() throws Exception {
-        ready(); var original = service(NOW).load(scope);
-        var later = service(Instant.parse("2026-10-23T08:05:00Z")).load(scope);
-        assertThat(later.reference()).isNotEqualTo(original.reference());
-        assertThat(original.expiresAt()).isEqualTo(Instant.parse("2026-10-23T08:05:00Z"));
-        assertThat(later.expiresAt()).isEqualTo(Instant.parse("2026-10-23T08:10:00Z"));
+    /** 餐饮验收 X8：整 5 分钟前 2 秒报价，跨过去下单，内容没变就是同一份凭证；每次都从取的那一刻起算 300 秒 */
+    @Test void sameContentKeepsItsReferenceAcrossTheFiveMinuteBoundary() throws Exception {
+        ready(); var before = Instant.parse("2026-10-23T08:04:58Z"); var after = Instant.parse("2026-10-23T08:05:01Z");
+        var quoted = service(before).load(scope);
+        var confirmed = service(after).load(scope);
+        assertThat(confirmed.reference()).isEqualTo(quoted.reference());
+        assertThat(quoted.expiresAt()).isEqualTo(before.plusSeconds(300));
+        assertThat(confirmed.expiresAt()).isEqualTo(after.plusSeconds(300));
     }
 
     /** 非餐饮行业、台湾门店也能取到能力证据；来源按声明的主类型核对 */

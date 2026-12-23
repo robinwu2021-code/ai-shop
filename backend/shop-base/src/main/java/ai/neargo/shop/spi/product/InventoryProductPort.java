@@ -53,6 +53,9 @@ public interface InventoryProductPort {
     /** 这个主体记库存的商品 */
     List<GoodsFact> managedGoods(String entityNo);
 
+    /** 有商品（未删除）的主体（补开库存账用） */
+    List<String> entitiesWithGoods();
+
     /** 改这个类目的开关会影响到的商品（跟随类目、且生效值与 {@code managed} 不同） */
     List<GoodsFact> goodsAffectedByCategory(String entityNo, String categoryNo, boolean managed);
 

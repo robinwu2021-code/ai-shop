@@ -373,6 +373,15 @@ class PricingConfigServiceTest {
                 .isEqualTo(templates.preview(b, draft.no(), 0, null).previewHash());
     }
 
+    /** 餐饮验收 X8：凭证有效期从取的那一刻起算，预览与发布取到的到期时间必然不同，内容没变就要发布得了 */
+    @Test
+    void previewStillPublishesWhenOnlyTheEvidenceExpiryMoved() {
+        var draft = create();
+        var later = new Context("MAIN", "OPS", true, null, null, capabilities(), "CAP1", CAP_EXPIRY.plusSeconds(2),
+                Set.of("AE_VAT_CONSUMER_V1"));
+        assertThat(templates.publish(later, draft.no(), request(draft), "LATER_PUB").revisionNo()).isNotBlank();
+    }
+
     @Test
     void concurrentSameKeyReplaysWhenFirstCommitOccursAfterReceiptMissBeforeHeadRead() {
         var draft = create();

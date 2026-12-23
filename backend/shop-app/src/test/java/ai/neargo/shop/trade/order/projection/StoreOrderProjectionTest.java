@@ -102,6 +102,20 @@ class StoreOrderProjectionTest {
     }
 
     @Test
+    @DisplayName("★★ 后付外带：原单是线上渠道的自取单，收款单付清后也跟着变 PAID")
+    void takeawayBatchFollowsItsBill() {
+        String batch = batch("B9-" + UUID.randomUUID().toString().substring(0, 8));
+        jdbc.update("UPDATE ord_store_order SET fulfillment='STORE_PICKUP', order_channel='ONLINE'"
+                + " WHERE store_order_no=?", batch);
+        String bill = bill(batch, "COMPLETED");
+        jdbc.update("UPDATE ord_store_order SET fulfillment='STORE_PICKUP' WHERE store_order_no=?", bill);
+        projection.storeOrder(batch);
+        assertThat(row(batch).get("PAY_STATE")).isEqualTo("UNPAID");
+        projection.storeOrder(bill);
+        assertThat(row(batch).get("PAY_STATE")).isEqualTo("PAID");
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "SHOP_TEST_DB", matches = "mysql")
     @DisplayName("★★ V771 与脚本 52 是同一条回填：没付的改回 UNPAID，单独收过的、结帐单已付清的不动")
     void backfill() throws Exception {

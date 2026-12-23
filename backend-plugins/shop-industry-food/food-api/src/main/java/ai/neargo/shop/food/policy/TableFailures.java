@@ -19,7 +19,9 @@ public final class TableFailures {
 
     private TableFailures() { }
 
+    /** 目标桌有预约：状态码带不了桌名和时间，按目标桌不能用回 */
     public static int status(ErrorCode code) {
+        if (code == ErrorCode.FOOD_TABLE_RESERVED) return status(ErrorCode.FOOD_TABLE_TARGET_BUSY);
         return CODES.entrySet().stream().filter(e -> e.getValue() == code).map(Map.Entry::getKey).findFirst()
                 .orElse(500);
     }

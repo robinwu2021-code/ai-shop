@@ -2,7 +2,7 @@
 
 状态：已实现（分支 `claude/iso-retail-ports-1ad555`，未合并；near-pay 与美业真实来源的联调在任务 E）
 关联需求：[TDD-美业与零售隔离](./TDD-美业与零售隔离.md) 任务 C、AC6
-创建：2026-12-22 · 最后更新：2026-12-22
+创建：2026-12-22 · 最后更新：2026-12-23
 档位：1（`shop-base` 的 spi 端口新增 default 方法；不动库表、权限码、i18n、配置项）
 
 ## §0 对账一 · 需求 → 设计
@@ -96,6 +96,21 @@ public record IndustrySourceDeclaration(
 - 商户对这种履约要求买家确认时，建单就拒绝：确认与自动收货都认库存回执，服务单没有。
 - 后付服务单拒绝：是否开放后付由用户定，且要改库存出库消费者（`shop-gateway`，不在本任务范围）。
 
+### 先付单要不要收款通道（2026-12-23，交接清单 X25，用户已批准）
+
+门店「没有支付方式，也没有已生效的收款通道」时：
+
+| 谁下的单 | 原来 | 现在 |
+|---|---|---|
+| 店员代下 | 拒，`PRICING_OWNER_UNSUPPORTED`（40190） | **收**。店员当面收，现金不需要通道 |
+| 顾客自己下 | 拒，40190，看不出原因 | 仍拒，改回 `STORE_ONLINE_PAY_NOT_OPEN`（20042）「这家店还没开通线上收款，请到柜台点餐」 |
+
+- 有通道的店、后付单都不变；收款额度照旧检查。
+- 新增一个错误码和三种语言的文案。不动端点、库表、权限、配置。
+- 不复用 `PAY_CHANNEL_UNAVAILABLE`（70045）：那句是说给商家的「请联系平台开通后再提交」，顾客看了没法做。
+- 内部接口的状态码照旧回 503。行业独立部署时顾客看到的仍是「服务暂不可用」，要带上这个码得改行业那边的客户端；宿主内嵌的部署不受影响。
+- 各行业共用：美业也能由店员代下先付单、当面收现金。餐饮的送单失败处理按「零售有没有留下订单」判断，不认具体的码，不用改。
+
 ### 市场与币种
 
 `PricingMarketPolicy`：取主体所属市场，要求已启用；没有市场、未启用、小数位不是 2，都拒绝。
@@ -143,6 +158,8 @@ shop-app 相关    367 run / 17F 6E 3 skipped    →   367 run / 17F 6E 3 skippe
 
 没有跑：定价落库用例（`PricingQuotePersistenceTest`、`PricingConfigServiceTest` 等，只认一次性 MariaDB，本机没有，改动前同样跳过）；
 `scripts/tests/test-pricing-config-contract.py`（本机没有 `jsonschema`）；真实库上的并发与崩溃恢复。
+
+- X25：`IndustryOrderServiceTest#prepayWithoutAnyChannelIsTakenByStaffAndRefusedToCustomers`；`IndustryServiceOrderMysqlTest` 整类改用没有任何支付方式的店，建单到收现金都在真库上跑。
 
 ## §6 对账二 · 设计 → 实现
 

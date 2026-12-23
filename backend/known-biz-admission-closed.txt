@@ -10,29 +10,12 @@ GET	/biz/card-product-presets	待定：卡券商品预设（只读），没有�
 POST	/biz/geo/geocode	待定：地址转坐标，会用掉地图配额；同组的 tips、reverse 已开放
 PUT	/biz/invoices/buyer-preferences	旧写法，不再开放；新写法是 POST /biz/invoices/buyer-preferences/update
 GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	旧写法，只对 GRANT_ISSUE、GRANT_REVOKE 两个动作开放
-POST	/biz/pricing-configs/initialize	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-GET	/biz/pricing-configs/{no}/draft	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-PUT	/biz/pricing-configs/{no}/draft	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-POST	/biz/pricing-configs/{no}/preview	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-POST	/biz/pricing-configs/{no}/publish	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-POST	/biz/pricing-configs/{no}/reset	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-GET	/biz/pricing-configs/{no}/revisions/{revisionNo}	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-POST	/biz/pricing-configs/{no}/rollback	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-POST	/biz/pricing-configs/{no}/upgrade	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
 POST	/biz/pricing-manual-adjustments	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
 GET	/biz/pricing-manual-adjustments/{no}	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
 POST	/biz/pricing-manual-adjustments/{no}:approve	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
 POST	/biz/pricing-manual-adjustments/{no}:quote	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
 GET	/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
 PUT	/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-GET	/biz/pricing-tax-settings	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-PUT	/biz/pricing-tax-settings	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-POST	/biz/pricing-tax-settings/reset	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-POST	/biz/pricing-tax-settings/update	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
-GET	/biz/pricing/fee-rules/{ruleNo}	待定：附加费规则与多次点单的调整，归餐饮、服务费的口径（X9、X20）
-POST	/biz/pricing/fee-rules/{ruleNo}	待定：附加费规则与多次点单的调整，归餐饮、服务费的口径（X9、X20）
-GET	/biz/pricing/fee-scopes/{scopeNo}/adjustments	待定：附加费规则与多次点单的调整，归餐饮、服务费的口径（X9、X20）
-POST	/biz/pricing/fee-scopes/{scopeNo}/adjustments/{applicationNo}:apply	待定：附加费规则与多次点单的调整，归餐饮、服务费的口径（X9、X20）
 POST	/biz/store-sales-catalog/versions	待定：发布门店销售目录版本，没有端在调用
 POST	/biz/stores/{storeNo}/channel-after-sale-decisions	待定：外卖平台售后的授权；路径带门店号，按规范要先改成固定路径
 POST	/biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued	待定：外卖平台售后的授权；路径带门店号，按规范要先改成固定路径

@@ -1640,19 +1640,33 @@ class IndustryOrderServiceTest {
         verifyNoInteractions(inventoryProviders, payments, items);
     }
 
-    /** near-pay 只说收款号开没开通、不回支付方式：有已生效的通道就收先付单，一个都没有才拒绝 */
+    /** 没有支付方式也没有收款通道：店员当面收现金，照收；顾客自己付不了，拒绝并说清原因。有一个通道就都收 */
     @Test
-    void prepayNeedsAnActiveChannelWhenPaymentMethodsAreUnknown() {
+    void prepayWithoutAnyChannelIsTakenByStaffAndRefusedToCustomers() {
         markets("TWD");
         var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
         when(merchants.payCapabilityOf("E", "S"))
                 .thenReturn(new MerchantQueryPort.PayCapability(Set.of(), false, 0, 0));
         when(merchants.activeChannelsOf("E", "S")).thenReturn(Set.of());
-        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        var own = f.byCustomer();
+        assertThatThrownBy(() -> service.placeForService(own, "OWN", Fulfillments.STORE_VERIFY, false))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.STORE_ONLINE_PAY_NOT_OPEN));
         verifyNoInteractions(inventoryProviders, payments, items);
 
-        when(merchants.activeChannelsOf("E", "S")).thenReturn(Set.of("LINEPAY"));
         assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+    }
+
+    /** near-pay 只说收款号开没开通、不回支付方式：有已生效的通道，顾客就能自己下先付单 */
+    @Test
+    void customerPrepayIsTakenOnceAnyChannelIsActive() {
+        markets("TWD");
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        when(merchants.payCapabilityOf("E", "S"))
+                .thenReturn(new MerchantQueryPort.PayCapability(Set.of(), false, 0, 0));
+        when(merchants.activeChannelsOf("E", "S")).thenReturn(Set.of("LINEPAY"));
+        assertThat(service.placeForService(f.byCustomer(), "OWN", Fulfillments.STORE_VERIFY, false).status())
                 .isEqualTo("WAIT_PAY");
     }
 
@@ -1746,6 +1760,23 @@ class IndustryOrderServiceTest {
             lenient().when(attribution.resolveTrafficSource("U", "E")).thenReturn(AttributionPort.MERCHANT_OWNED);
             lenient().when(userDetails.communityOf("U")).thenReturn(Optional.of("COMM"));
             documents();
+        }
+
+        /** 同一张单由登录顾客自己下 */
+        Command byCustomer() {
+            var demo = IndustrySourceFixture.DEMO_SOURCE;
+            var own = new Command(identity, demo, new Credentials(null, null, "U"), "PQ", "a".repeat(64), Mode.PREPAY,
+                    "H5");
+            var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
+            var staff = preparations.staff(scope, demo);
+            var mine = PricingSourceFacts.freeze(scope, "U", demo, "H5", "b".repeat(64), staff.source().composition());
+            var prepared = new Prepared(mine, null, null, null, staff.expiresAt(), staff.preparationHash());
+            var quote = checkout.revalidateStaff(scope, "STAFF", demo, "PQ", "a".repeat(64));
+            when(preparations.customer(demo, own.credentials())).thenReturn(prepared);
+            lenient().when(preparations.confirmCustomer(demo, own.credentials(), prepared.preparationHash()))
+                    .thenReturn(prepared);
+            when(checkout.revalidateCustomer(demo, own.credentials(), "PQ", "a".repeat(64))).thenReturn(quote);
+            return own;
         }
 
         private void documents() {

@@ -49,6 +49,7 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -309,6 +310,37 @@ class IndustryFulfillmentServiceTest {
         assertThat(service.fulfill(serviceDone(0,"1"),"k1").status()).isEqualTo("PARTIAL");
         fixtureItem.setRefundedQty(1);
         assertThat(service.fulfill(serviceDone(1,"1"),"k2").status()).isEqualTo("VERIFIED");
+    }
+    /** 先付的菜退掉就不用再上：剩下的上完即完成；没付款的后付单退份数不影响该上几份 */
+    @ParameterizedTest @CsvSource({"PREPAY,VERIFIED","POSTPAY,PARTIAL"})
+    void refundedDishIsNoLongerOwedOncePaid(String mode,String status) {
+        var service=service(); untracked(mode); progress(service); wireJournal(false); fixtureItem.setRefundedQty(1);
+        assertThat(service.fulfill(served(0,"1"),"k").status()).isEqualTo(status);
+    }
+    /** 按重量卖的一份退掉，整份的重量都不用再上 */
+    @Test void refundingAWeighedPortionDropsItsWholeWeight() {
+        var service=service(); untracked("PREPAY"); wireJournal(false);
+        fixtureItem.setQty(1); fixtureItem.setSaleQuantity(new BigDecimal("2.5")); fixtureItem.setRefundedQty(1);
+        var fish=new OrdItem(); fish.setId(11L); fish.setQty(1); fish.setRefundedQty(0); fish.setQuantityUnit("EA");
+        fish.setSaleQuantity(BigDecimal.ONE); fish.setSourceComponentRef("e".repeat(64));
+        when(items.selectList(any())).thenReturn(List.of(fixtureItem,fish));
+        var partials=mock(IndustryPartialFulfillmentMapper.class);
+        when(partials.quantity(any(),any(),any(),eq(11L),any())).thenReturn(BigDecimal.ONE);
+        service.configurePartial(partials,mock(ObjectProvider.class));
+        var receipt=service.fulfill(new Fulfill(reference,"actor",0,"DINE_IN","OP",null,null,null,null,
+                List.of(new ItemTarget(11L,"e".repeat(64),BigDecimal.ONE,"EA"))),"k");
+        assertThat(receipt.status()).isEqualTo("VERIFIED");
+    }
+    /** 退的是已经上过的那份：分不出来，订单会提前完成，但后面几份照样能上，也不会再完成一次 */
+    @Test void portionsLeftAfterReturningAServedOneCanStillBeServed() {
+        var service=service(); untracked("PREPAY"); var done=progress(service); wireJournal(false);
+        fixtureItem.setQty(3); fixtureItem.setSaleQuantity(new BigDecimal("3"));
+        assertThat(service.fulfill(served(0,"1"),"k1").status()).isEqualTo("PARTIAL");
+        fixtureItem.setRefundedQty(1);
+        assertThat(service.fulfill(served(1,"2"),"k2").subOrderStatus()).isEqualTo("COMPLETED");
+        assertThat(service.fulfill(served(1,"3"),"k3").status()).isEqualTo("VERIFIED");
+        assertThat(done.get()).isEqualByComparingTo("3");
+        verify(writer).order(any(),eq(OrderEvent.VERIFIED),any(),anyString(),anyString(),any());
     }
     /** 服务单没有外部调用：做不成就整笔不留痕，不能留下未决记录把这一单以后的履约都挡住 */
     @Test void aFailedServiceRecordLeavesNothingPendingBehind() {

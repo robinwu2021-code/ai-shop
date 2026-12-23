@@ -2,7 +2,7 @@
 # 第 3 步（在 .81 上执行）：签 SHOP 系统凭证、给商家开业主。口令与凭证只在本机文件里流转，不打印。
 #   bash 03-onboard-81.sh credential               # 签系统凭证 → $B/shop-client.env（600），交给商品订单域配 shop-app
 #   bash 03-onboard-81.sh owner <商家号> <名称>     # 开一个业主（写入方即 SVC）并装 SHOP 档案
-# 新商家开账 runbook：商家在平台建好后，运营执行一次 owner 子命令。服务不会在首次调用时自动开账（返回 404 owner）。
+# 新商家开账 runbook：商家在平台建好后，运营执行一次 owner 子命令。商城建第一个商品时也会自己开（TDD-新商家库存开账与商品补投），已有的账本不动。
 set -euo pipefail
 B=/data0/app/inventory-shop; U=http://127.0.0.1:8086/api/inventory/admin/v1
 TOKEN=$(grep '^INVENTORY_ADMIN_TOKEN=' $B/inventory.env | cut -d= -f2-)

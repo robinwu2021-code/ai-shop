@@ -30,6 +30,7 @@ import ai.neargo.shop.trade.service.PricingFundingCapabilityService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -87,10 +88,10 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
         var second = facts(scope);
         if (!first.equals(second)) throw BizException.of(ErrorCode.CONFLICT);
         var current = second.facts();
-        long bucket = Math.floorDiv(clock.instant().getEpochSecond(), 300);
-        Instant expiry = Instant.ofEpochSecond(Math.multiplyExact(bucket + 1, 300));
+        // 参考号只由内容算：内容没变就是同一份凭证，跨过任何时间点都不会让报过的价失效；时效只看 expiry
+        Instant expiry = clock.instant().truncatedTo(ChronoUnit.SECONDS).plusSeconds(300);
         String reference = PricingSnapshotHash.of(List.of(second.source().sourceSystem() + "_"
-                + second.source().primaryPricingType() + "_NEGATIVE_CAPABILITY_V1", scope, current, bucket))
+                + second.source().primaryPricingType() + "_NEGATIVE_CAPABILITY_V2", scope, current))
                 .substring(0, 32);
         var sources = new ArrayList<PricingSourceRef>();
         // Source versions here are real descriptor schema versions; the owner receipt hash identifies its contents.
