@@ -245,15 +245,13 @@ standalone HOST只含web/channel，无core；SERVER独立私有schema只有23项
 
 ## BM04 Task54：共用临客与本人身份核验
 
-共享guest归shop-core/member，契约唯一位于shop-base/spi/member，平台追加V537；行业不建bty_guest或伪买家。独立SERVER在BeautyMerchantClientConfiguration装配RemoteGuestRegistrationPort，embedded/default复用本地唯一owner。完整委托身份、原请求和作用域回显核验；新增4个guest机器入口和1个consumer-proof入口另记，160项设计基线不变，当前机器合同30+5=35。
+散客登记归行业库 `ind_guest_registration`，由 beauty-core 的 `GuestRegistrationStore` 直接读写（2026-12-23，[TDD-散客登记迁行业库](../../docs/technical/TDD-散客登记迁行业库.md)）。宿主不再有登记的端口和内部接口；独立部署只经 `CustomerIdentityPort` 向宿主核验账号。
 
-显式配置`shop.member.guest.credential-key`（32字节base64，无默认密钥），未配置只禁用guest能力；零售默认启动及会员码原流程保持。AES-GCM独立随机IV和tenant/entity/store/guest/purpose AAD保护contact和原凭证；原键可在进程重启后解密重放。原登记actor命名空间仅限定登记幂等键，当前同店有biz:customer的员工可交接，认领必须其本人actor/store绑定cr1和原guest随机凭证。消费本人proof只接受当前CONSUMER-USR对应的真实活动账号和原mc1短票据；所有识别均不授予支付授权。
+登记要配置 `shop.member.guest.credential-key`（32 字节 base64，无默认值），没配时只有登记不可用。换了值，旧的联系方式解不开，换之前的登记请求也重发不了；已发出的认领令牌不受影响，它按摘要比对。联系方式和令牌密文用 AES-GCM，附加校验内容是租户、主体、门店、散客号和用途。
 
-复现：`JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home node scripts/verify-member-guest-registration.mjs`。脚本只使用已缓存MySQL8.4、--pull never、tmpfs和localhost随机端口，finally清理自有容器；当前平台DDL fixture+正式V537/V538，明确不是全历史平台迁移重放。原生owner、JVM重启重放、真实TCP边界及H2原会员码回归证据见task-54-report.md；Task54不是BM04全模块准出。
+登记和认领都用接待操作 `bty_reception_operation` 防重：同一请求重发，返回同一散客号和令牌。同店任何有顾客权限的员工都能接着认领，但会员码要由经办认领的员工自己核验。核验账号不等于授权支付。
 
-
-Task54增量安全规则：独立V538扩展原member ticket的actor realm/kind，保留V537冻结字节；guest只接受当前完整namespace绑定的cr1，旧无namespace票据仅保持旧解析接口兼容。登记contact请求指纹改用显式owner key和独立用途域的HmacSHA256。已提交claim的精确原请求可在cr1过期后读回持久结果，仍须当前CUSTOMER权限、原claim完整身份、原secret及活动用户；不将重放当新授权或改绑入口。
-
+测试：`GuestClaimReceiptIT`、`GuestCredentialCryptoTest`；宿主装上插件、用真实会员码票据的是 `BeautyReceptionIdentityIT`，跑法写在类注释里。
 
 ## BM04 Task59：公开接待与双向协议（代码阶段验收，2026-10-24）
 

@@ -6,13 +6,13 @@ import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
 import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
 import ai.neargo.job.api.JobDeclaration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
 import ai.neargo.shop.beauty.port.BeautyPricingSourceFactsPort;
@@ -145,7 +145,7 @@ public class BeautySourceConfiguration {
     /** 会员与顾客本人的服务历史（TDD-美业当日概览与服务历史）。 */
     @Bean
     ServiceHistoryService serviceHistoryService(AppointmentPersistence db, AppointmentAccess access,
-            ReceptionIdentity identities, ObjectProvider<GuestRegistrationPort> guests,
+            ReceptionIdentity identities, GuestRegistrationStore guests,
             BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
             BeautyMappers.ServiceParticipationMapper participations,
             BeautyMappers.ServiceSubmissionMapper submissions, StoreSaleCheckout checkout) {

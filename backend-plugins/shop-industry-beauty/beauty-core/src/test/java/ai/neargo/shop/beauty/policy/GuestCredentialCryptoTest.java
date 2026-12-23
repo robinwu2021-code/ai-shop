@@ -1,17 +1,16 @@
-package ai.neargo.shop.member;
+package ai.neargo.shop.beauty.policy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.member.config.MemberGuestCrypto;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ciphertext copied across tenant/owner/store/guest/purpose boundaries must never decrypt. */
-class MemberGuestCryptoTest {
+/** 密文绑定租户、主体、门店、散客与用途；算法必须与原会员包一致。 */
+class GuestCredentialCryptoTest {
     @Test void randomizedAuthenticatedEncryptionSupportsUtf8AndBindsEveryOwnerField() {
-        var cipher = new MemberGuestCrypto("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        var cipher = new GuestCredentialCrypto("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
         String contact = "\u987e".repeat(128);
         String encrypted = cipher.encrypt("MAIN", "E", "S", "G", "contact", contact);
         assertThat(encrypted).doesNotContain(contact);
@@ -30,9 +29,22 @@ class MemberGuestCryptoTest {
     }
     @Test void absentMalformedOrWrongSizedKeysDisableCapabilityInsteadOfInventingDefault() {
         for (String key : new String[]{"", "not-base64", "AAAA"}) {
-            var cipher = new MemberGuestCrypto(key);
-            assertThatThrownBy(cipher::requireAvailable).isInstanceOfSatisfying(BizException.class,
+            var cipher = new GuestCredentialCrypto(key);
+            assertThatThrownBy(() -> cipher.requestFingerprint("x")).isInstanceOfSatisfying(BizException.class,
                     ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.MEMBER_GUEST_UNAVAILABLE));
         }
+    }
+    /** 下面的值由原会员包的 {@code MemberGuestCrypto} 产生：搬过来的旧数据要能解、旧令牌要对得上。 */
+    @Test void readsWhatTheMemberPackageWrote() {
+        var cipher = new GuestCredentialCrypto("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=");
+        assertThat(cipher.decrypt("MAIN", "E", "S", "GUE1", "contact",
+                "v1.4Dztv5mOB4/vc4FUt3m9P/YALN5dJiQKpYTpxgCjacO6bd48kvF21UyY1uw=")).isEqualTo("0912-345-678 王");
+        assertThat(cipher.decrypt("MAIN", "E", "S", "GUE1", "claim-token",
+                "v1.MrkOqBN1azlZnF0mAxEW/7rd8/I7l7oO1UeF1iSI5UjzcVoXDHX7UF26jitJl/36wBl88cCM/FFxGab8o4RQEgpsxDFENIE="))
+                .isEqualTo("t".repeat(43));
+        assertThat(GuestCredentialCrypto.hash("t".repeat(43)))
+                .isEqualTo("f71df4e37b351fbe96279402e2e3eb5f916636e3e2043a5ab0ed9c677c0f2b1a");
+        assertThat(cipher.requestFingerprint("MAIN", "E", "S", "MERCHANT", "USR", "A", "contact", "name", "true"))
+                .isEqualTo("b949b3484281020c5f0e8f6b46a775a3da16e9d4981c0b3e3a08503b8bffe51a");
     }
 }

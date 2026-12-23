@@ -1,4 +1,4 @@
-package ai.neargo.shop.member.config;
+package ai.neargo.shop.beauty.policy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -14,21 +14,23 @@ import javax.crypto.Cipher;
 import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
-/** Frozen v1 AAD is length-framed tenant/entity/store/guest/purpose; rotation needs an explicit migration. */
-@Component
-public final class MemberGuestCrypto {
+/**
+ * 散客登记的联系方式与认领令牌的加密和摘要（原会员包 {@code MemberGuestCrypto}）。
+ *
+ * <p>附加校验内容是固定串加租户、主体、门店、散客号、用途，两个固定串与密钥都不能改：从会员库搬来的旧密文和旧令牌要照样能用。
+ * 没配密钥时只有登记不可用。
+ */
+public final class GuestCredentialCrypto {
     private static final SecureRandom RANDOM = new SecureRandom();
     private final byte[] key;
-    public MemberGuestCrypto(@Value("${shop.member.guest.credential-key:}") String configured) {
+    public GuestCredentialCrypto(String configured) {
         byte[] decoded;
         try { decoded = Base64.getDecoder().decode(configured); }
         catch (IllegalArgumentException malformed) { decoded = null; }
         key = decoded != null && decoded.length == 32 ? decoded : null;
     }
-    public void requireAvailable() {
+    private void requireAvailable() {
         if (key == null) { throw BizException.of(ErrorCode.MEMBER_GUEST_UNAVAILABLE); }
     }
     public String encrypt(String tenant, String entity, String store, String guest, String purpose, String value) {

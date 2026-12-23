@@ -409,6 +409,38 @@ CREATE TABLE `ind_assignment` (
   KEY `idx_ind_assignment_entity_no_store_no_planned_star` (`entity_no`, `store_no`, `planned_start_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人员指派与交接：谁在负责这张到店单、这个服务任务；美业服务参与、餐饮服务交接与责任都记在这里，交接就是换一条';
 
+CREATE TABLE `ind_guest_registration` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '登记所属主体',
+  `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '登记所属门店',
+  `guest_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '散客号，对外标识',
+  `display_name` varchar(80) DEFAULT NULL COMMENT '散客自报的称呼',
+  `contact_cipher` text CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '联系方式密文（AES-GCM），不存明文',
+  `claim_token_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '认领令牌的摘要，认领时比对',
+  `status` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '状态：REGISTERED 已登记、CLAIMED 已认领',
+  `actor_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '登记人编号',
+  `actor_kind` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '登记人账号类型：MCH 商户账号、USR 平台账号',
+  `claimed_user_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '认领到的账号；未认领为空',
+  `claimed_at` datetime(3) DEFAULT NULL COMMENT '认领时间；未认领为空',
+  `claim_actor_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '经办认领的店员编号；未认领为空',
+  `claim_actor_kind` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '经办认领的店员账号类型；未认领为空',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '登记时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `version` bigint NOT NULL DEFAULT '0' COMMENT '登记版本：已登记为 1，已认领为 2',
+  `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除：0 正常、1 已删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ind_guest_registration_no` (`tenant_no`,`guest_no`),
+  KEY `idx_ind_guest_registration_claim` (`tenant_no`,`claimed_user_no`,`status`,`entity_no`,`store_no`,`guest_no`),
+  CONSTRAINT `ck_ind_guest_registration_status` CHECK (
+    (`status` = 'REGISTERED' AND `version` = 1 AND `claimed_user_no` IS NULL AND `claimed_at` IS NULL
+      AND `claim_actor_no` IS NULL AND `claim_actor_kind` IS NULL)
+    OR (`status` = 'CLAIMED' AND `version` = 2 AND `claimed_user_no` IS NOT NULL AND `claimed_at` IS NOT NULL
+      AND `claim_actor_no` IS NOT NULL AND `claim_actor_kind` IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='散客登记与一次性认领';
+
 CREATE TABLE `fnb_queue_ticket` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文',
@@ -546,7 +578,7 @@ CREATE TABLE `bty_reception_operation` (
   `actor_realm` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '操作人所在的登录端',
   `actor_kind` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '操作人账号类型',
   `endpoint` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '受理的接口编号，如 BAPI-032',
-  `action` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '动作：CHECK_IN 到店签到、RECEIVE_WALK_IN 直客接待、OPEN_WORK_ORDER 开工单、RECEPTION_EXCEPTION 接待异常处理、CLAIM_GUEST 临客认领',
+  `action` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '动作：CHECK_IN 到店签到、RECEIVE_WALK_IN 直客接待、OPEN_WORK_ORDER 开工单、RECEPTION_EXCEPTION 接待异常处理、REGISTER_GUEST 散客登记、CLAIM_GUEST 临客认领',
   `key_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '请求键摘要，同一操作人同一接口同一键只受理一次',
   `request_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '请求内容摘要，同键重放时比对',
   `appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '预约单号；没有预约的为空',

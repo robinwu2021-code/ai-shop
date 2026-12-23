@@ -67,7 +67,7 @@ const SHARED_CONST = "packages/shared/src/utils/constants/index.ts";
  * 不当作缺陷报。**同物异名与「后端未实现」危害完全不同**，混在一起就没法自动判定。
  */
 export const FIELDS = [
-  // Current DTOs (PersonnelVO/ResourceVO, GuestRegistrationPort, OperatingEntityModels.View and
+  // Current DTOs (PersonnelVO/ResourceVO, OperatingEntityModels.View and
   // PairedTransferService.View) expose strings; no finite TypeScript declaration exists in any client.
   // Booking/command/schedule domains are server-owned protocols. Register the backend domains without
   // inventing a client type or equating paired transfers to the four-state ordinary TransferStatus.

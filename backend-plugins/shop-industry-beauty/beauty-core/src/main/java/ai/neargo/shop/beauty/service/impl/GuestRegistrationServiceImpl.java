@@ -1,42 +1,41 @@
 package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyTenant;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.ClaimGuestReq;
 import ai.neargo.shop.beauty.dto.GuestClaimVO;
 import ai.neargo.shop.beauty.dto.GuestRegistrationVO;
 import ai.neargo.shop.beauty.dto.RegisterGuestReq;
 import ai.neargo.shop.beauty.entity.BtyGuestClaimReceipt;
 import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
+import ai.neargo.shop.beauty.entity.IndGuestRegistration;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.beauty.policy.GuestFact;
+import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.service.GuestRegistrationService;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.dao.DuplicateKeyException;
+import java.util.function.Supplier;
 
-/** Registration idempotency stays with the owner; verified claims gain a local immutable authorization receipt. */
+/** 散客登记与认领（TDD-散客登记迁行业库 §2.5）：登记、认领回执、接待操作同在行业库，各在一个事务里落成。 */
 public final class GuestRegistrationServiceImpl implements GuestRegistrationService {
     private final AppointmentPersistence db;
     private final ReceptionAccess access;
     private final ReceptionIdentity identities;
     private final ReceptionPreparation preparations;
-    private final ObjectProvider<GuestRegistrationPort> owner;
+    private final GuestRegistrationStore guests;
     private final BeautyMappers.ReceptionOperationMapper operations;
     /** 接待操作的唯一写入口（TDD §2.2.1）。 */
     private final ReceptionSteps steps;
     private final BeautyMappers.GuestClaimReceiptMapper receipts;
     public GuestRegistrationServiceImpl(AppointmentPersistence db, ReceptionAccess access, ReceptionIdentity identities,
-            ReceptionPreparation preparations, ObjectProvider<GuestRegistrationPort> owner,
+            ReceptionPreparation preparations, GuestRegistrationStore guests,
             BeautyMappers.ReceptionOperationMapper operations, BeautyMappers.GuestClaimReceiptMapper receipts) {
         this.db = db; this.access = access; this.identities = identities; this.preparations = preparations;
-        this.owner = owner; this.operations = operations; this.receipts = receipts;
+        this.guests = guests; this.operations = operations; this.receipts = receipts;
         this.steps = new ReceptionSteps(db, operations);
     }
     @Override
@@ -44,20 +43,19 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
             String key) {
         var scope = access.customer(entity, store, actor);
         if (req == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-        String derived = ReceptionPreparation.derived(entity, store, "BAPI-031", key);
-        try {
-            var result = owner.getObject().register(scope, new GuestRegistrationPort.RegisterCommand(req.contact(),
-                    req.displayName(), req.consent(), derived));
-            if (result == null || result.guestNo() == null || result.guestNo().isBlank()
-                    || !"REGISTERED".equals(result.state()) || result.revision() != 1 || result.claimToken() == null
-                    || !result.claimToken().matches("[A-Za-z0-9_-]{43}")) {
-                throw new IllegalStateException("Invalid guest registration result");
-            }
-            return new GuestRegistrationVO(null, result.guestNo(), result.claimToken(), result.state(),
-                    result.revision(), BtyReceptionOperation.SUCCEEDED, null);
-        } catch (GuestRegistrationPort.ResultUnknown unknown) {
-            return new GuestRegistrationVO(null, null, null, null, null, "PENDING", "REQUIRES_ORIGINAL_ACTOR");
+        String hash = guests.fingerprint(scope, req.contact(), req.displayName());
+        var op = preparations.find(entity, store, actor, ReceptionPreparation.REGISTER_ENDPOINT, key, hash);
+        if (op == null) {
+            var draft = guests.draft(scope, req.contact(), req.displayName());
+            op = preparations.completeRegistration(entity, store, actor, key, hash,
+                    new ReceptionPreparation.RegistrationResult(draft.row().getGuestNo(), draft.tokenCipher()),
+                    () -> guests.insert(draft));
         }
+        var result = db.json.readValue(op.getResult(), ReceptionPreparation.RegistrationResult.class);
+        // 重发时返回登记当时的结果，之后有没有认领都一样
+        return new GuestRegistrationVO(null, result.guestNo(),
+                guests.token(scope, result.guestNo(), result.tokenCipher()), IndGuestRegistration.REGISTERED, 1L,
+                BtyReceptionOperation.SUCCEEDED, null);
     }
     @Override
     public GuestClaimVO claimGuest(String entity, String store, String actor, String guest, ClaimGuestReq req,
@@ -70,26 +68,15 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
         var prior = preparations.findClaim(entity, store, key, hash);
         if (prior != null) {
             if (BtyReceptionOperation.SUCCEEDED.equals(prior.getPhase())) { return result(prior); }
-            var fact = owner.getObject().get(scope, guest); ReceptionIdentity.validFact(fact, guest);
-            if ("CLAIMED".equals(fact.state())) { return finish(prior, fact); }
+            // 登记已认领而接待操作还没落结果：迁到行业库之前两边不在一个事务里留下的，直接补结果
+            if (guests.get(scope, guest).claimed()) { return finish(prior, () -> guests.locked(scope, guest)); }
         }
         String user = identities.customer(entity, store, req.verifiedIdentity());
-        var verified = owner.getObject().verify(scope, guest, req.claimToken());
-        ReceptionIdentity.validFact(verified, guest);
-        if ("CLAIMED".equals(verified.state())) { AppointmentPersistence.require(user.equals(verified.userNo())); }
+        var verified = guests.verify(scope, guest, req.claimToken());
+        AppointmentPersistence.require(!verified.claimed() || user.equals(verified.userNo()));
         var op = preparations.beginClaim(entity, store, guest, user, key, hash);
         AppointmentPersistence.require(user.equals(op.getIdentityRef()));
-        if (BtyReceptionOperation.SUCCEEDED.equals(op.getPhase())) { return result(op); }
-        if ("CLAIMED".equals(verified.state())) { return finish(op, verified); }
-        try {
-            var claimed = owner.getObject().claim(scope, guest, new GuestRegistrationPort.ClaimCommand(
-                    req.verifiedIdentity(), req.claimToken(), op.getDerivedKeyHash()));
-            if (claimed == null) { throw new IllegalStateException("Missing claim result"); }
-            return finish(op, new GuestRegistrationPort.GuestFact(claimed.guestNo(), "CLAIMED", claimed.userNo(),
-                    claimed.revision()));
-        } catch (GuestRegistrationPort.ResultUnknown unknown) {
-            return pending(op, "AUTHENTICATED_CLAIM_RECOVERY");
-        }
+        return finish(op, () -> guests.claim(scope, guest, req.claimToken(), user));
     }
     /** Internal recovery consumes an original verified intent under the current authorized employee's identity. */
     public GuestClaimVO recoverClaim(String entity, String store, String actor, String operationNo) {
@@ -100,23 +87,18 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
                 .eq(BtyReceptionOperation::getEndpoint, "BAPI-032")));
         if (op == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         if (BtyReceptionOperation.SUCCEEDED.equals(op.getPhase())) { return result(op); }
-        var payload = payload(op);
-        var fact = owner.getObject().get(scope, payload.guestNo());
-        ReceptionIdentity.validFact(fact, payload.guestNo());
-        return "CLAIMED".equals(fact.state()) ? finish(op, fact) : pending(op, "REQUIRES_FRESH_IDENTITY_PROOF");
+        String guest = payload(op).guestNo();
+        return guests.get(scope, guest).claimed() ? finish(op, () -> guests.locked(scope, guest))
+                : pending(op, "REQUIRES_FRESH_IDENTITY_PROOF");
     }
-    private GuestClaimVO finish(BtyReceptionOperation observed, GuestRegistrationPort.GuestFact fact) {
-        var original = payload(observed);
-        ReceptionIdentity.validFact(fact, original.guestNo());
-        AppointmentPersistence.require("CLAIMED".equals(fact.state())
-                && original.targetUserNo().equals(fact.userNo()) && observed.getIdentityRef().equals(fact.userNo()));
-        try { return finishTransaction(observed, fact); }
-        catch (DuplicateKeyException race) { return finishTransaction(observed, fact); }
-    }
-    private GuestClaimVO finishTransaction(BtyReceptionOperation observed, GuestRegistrationPort.GuestFact fact) {
+    /** 一个行业事务：锁接待操作 → 认领（{@code claim} 锁登记行）→ 写回执 → 落结果。登记行锁着，同一散客不会并发写回执。 */
+    private GuestClaimVO finish(BtyReceptionOperation observed, Supplier<GuestFact> claim) {
         return steps.update(observed, op -> {
             AppointmentPersistence.require(op.getRequestHash().equals(observed.getRequestHash()));
             if (BtyReceptionOperation.SUCCEEDED.equals(op.getPhase())) { return result(op); }
+            var fact = claim.get();
+            AppointmentPersistence.require(fact.claimed() && fact.revision() == GuestFact.CLAIMED_REVISION
+                    && payload(op).targetUserNo().equals(fact.userNo()) && op.getIdentityRef().equals(fact.userNo()));
             String hash = IdempotencyScope.requestHash("GUEST_CLAIM_RECEIPT_V1", op.getTenantNo(), op.getEntityNo(),
                     op.getStoreNo(), fact.guestNo(), "CLAIMED", fact.userNo(), Long.toString(fact.revision()));
             var receipt = receipts.selectOne(Wrappers.<BtyGuestClaimReceipt>lambdaQuery()

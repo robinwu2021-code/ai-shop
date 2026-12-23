@@ -14,7 +14,6 @@ import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
@@ -25,7 +24,6 @@ import ai.neargo.shop.spi.trade.PricingSourceRef;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
 
-import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -113,12 +111,8 @@ class PricedCheckoutIT extends StoreSaleFixture {
 
     @Test
     void guestBuysAsPartyWithoutAccount() {
-        business().withBean(GuestRegistrationPort.class, () -> (GuestRegistrationPort) Proxy.newProxyInstance(
-                GuestRegistrationPort.class.getClassLoader(), new Class<?>[] {GuestRegistrationPort.class},
-                (proxy, method, args) -> {
-                    if (!"verify".equals(method.getName())) throw new AssertionError(method.getName());
-                    return new GuestRegistrationPort.GuestFact((String) args[1], "REGISTERED", null, 1);
-                })).run(context -> {
+        business().run(context -> {
+            guest("GUE1");
             pricedRetail.enabled = true;
             var root = open(context, 1, "OPEN");
             String token = "t".repeat(43);

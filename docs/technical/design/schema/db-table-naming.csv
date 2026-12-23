@@ -190,7 +190,7 @@ database_cn,database,group,table,name_during_cleanup,source_table,name_cn
 会员营销库,n_member,会员,mbr_customer_profile,mbr_customer_profile,,顾客档案
 会员营销库,n_member,会员,mbr_level_rule,mbr_level_rule,,会员等级规则
 会员营销库,n_member,会员,mbr_organization,mbr_organization,fnb_business_organization,单位客户
-会员营销库,n_member,会员,mbr_guest_registration,mbr_guest_registration,mbr_guest_registration,访客登记
+行业库,n_industry,会员与到店,ind_guest_registration,ind_guest_registration,mbr_guest_registration,散客登记
 会员营销库,n_member,会员,mbr_tag,mbr_tag,mbr_tag,标签
 会员营销库,n_member,会员,mbr_member_tag,mbr_member_tag,mbr_member_tag,会员标签
 会员营销库,n_member,会员,mbr_segment,mbr_segment,mbr_segment,分群
