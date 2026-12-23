@@ -7,7 +7,6 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.job.api.TriggerType;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.trade.service.impl.OrderServiceImpl;
 
 import org.flywaydb.core.Flyway;
 import org.springframework.context.ApplicationContext;
@@ -18,7 +17,6 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.transaction.PlatformTransactionManager;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -27,6 +25,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,8 +62,6 @@ final class FoodSplitDatabases {
     private static final Predicate<String> RETAIL_ON_TRADE = Pattern.compile(
             "(?:ord|prd|ful|rfq|chn)_.+|cmt_(?:arrival_batch|period|pickup_point)|biz_print_fact").asMatchPredicate()
             .and(table -> !RETAIL_STILL_ON_MAIN.contains(table));
-    private static final List<String> PARTIAL_FULFILLMENT = List.of("ord_industry_amendment",
-            "ord_industry_amendment_line", "ord_industry_fulfillment", "ord_industry_fulfillment_progress");
     private static final List<String> REQUIRED_JOBS = List.of("food-transaction-recovery", "food-table-recovery",
             "food-production-recovery", "food-return-amendment-recovery", "industry-non-payment-recovery",
             "industry-transaction-recovery", "order-auto-close", "print-lifecycle");
@@ -175,33 +172,18 @@ final class FoodSplitDatabases {
         }));
     }
 
-    /**
-     * 零售侧还没改到交易库的两处，这里先绕开，好查清后面餐饮自己有没有问题。<b>绕开期间的通过不等于三库能上线。</b>
-     * 零售改好后整段删掉：
-     * <ol>
-     *   <li>{@code OrderServiceImpl.markPaid} 开的是主库事务，里面记支付小票要的是交易库事务，付款确认整笔回滚；
-     *   <li>{@code IndustryPartialFulfillmentMapper} 绑在主库，查的却是交易库的表——在主库放同名视图指过去。
-     * </ol>
-     */
-    static void bridgeRetailGaps(ApplicationContext context) {
-        context.getBean(OrderServiceImpl.class).setSourceTransactionManager(
-                context.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
-        var main = new JdbcTemplate(source(""));
-        for (String table : PARTIAL_FULFILLMENT)
-            main.execute("CREATE OR REPLACE VIEW `" + table + "` AS SELECT * FROM `" + schema("_trd") + "`.`" + table
-                    + "`");
-    }
-
     /** 上线必须启用的任务，照 {@code docs/technical/餐饮-上线开关清单.md} 第 3 节；每个都要当场跑成。 */
-    static void runRequiredJobs(ApplicationContext context) {
+    static List<String> runRequiredJobs(ApplicationContext context) {
+        var failed = new ArrayList<String>();
         var handlers = context.getBeansOfType(JobHandler.class).values().stream()
                 .collect(Collectors.toMap(JobHandler::name, handler -> handler));
         assertThat(handlers).containsKeys(REQUIRED_JOBS.toArray(String[]::new));
         for (String job : REQUIRED_JOBS) {
             var result = handlers.get(job).run(new JobInvocation("split-" + job, TriggerType.MANUAL,
                     LocalDate.now(ZoneOffset.UTC), Map.of()));
-            assertThat(result.status()).as(job + "：" + result.detail()).isEqualTo(JobStatus.SUCCESS);
+            if (result.status() != JobStatus.SUCCESS) failed.add(job + "：" + result.detail());
         }
+        return failed;
     }
 
     /** 三个库里各有什么：餐饮表只在该在的库，主库不留迁移历史。 */

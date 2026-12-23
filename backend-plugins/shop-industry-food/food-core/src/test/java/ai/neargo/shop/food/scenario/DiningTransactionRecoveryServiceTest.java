@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.dto.DiningReturnVO;
@@ -582,7 +583,9 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
     private static void prepaid(State s, String number, String check, String updatedAt) {
         s.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,check_no,status,pay_mode,fulfillment,"
                 + "frozen_request,created_at,updated_at) VALUES('E','A',?,?,'BOUND','PREPAY','DINE_IN','original',"
-                + "'2026-10-23 09:00:00',?)", number, check, updatedAt);
+                + "'2026-10-23 09:00:00',?)", number, check,
+                // 绑定零售订单走 updateById，改动时间由公共填充按本机时区写
+                RowTimes.local(LocalDateTime.parse(updatedAt.replace(' ', 'T')).toInstant(ZoneOffset.UTC)));
     }
 
     private static UnpaidPrepay retail(String status) {

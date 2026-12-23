@@ -173,7 +173,7 @@
 | `exceptionNo`、`version` | 处理时原样带回 |
 | `kind` | `KITCHEN_OVERDUE`、`SHORTAGE_UNREFUNDED`、`REFUNDED_ELSEWHERE` |
 | `status` | `OPEN`、`HANDLED` |
-| `batchNo`、`checkNo`、`tableNo` | 没有的为空；后付整单被退款时 `batchNo` 为空 |
+| `batchNo`、`checkNo`、`tableNo` | 没有的为空；后付整单被退款时 `batchNo` 为空。后付的 `tableNo` 取预点单还坐着的最早那张桌，都离桌了取最后离开的那张 |
 | `occurredAt` | 没进厨房的是受理时间，其余是记录时间 |
 | `items[]` | `foodLineNo`、`skuNo`、`title`、`qty` |
 | `refusal` | 缺货退不了钱的错误码名，其余为空 |

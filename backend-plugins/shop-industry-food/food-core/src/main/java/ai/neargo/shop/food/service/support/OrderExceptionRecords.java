@@ -8,10 +8,13 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
 import ai.neargo.shop.food.dto.OrderExceptionContracts;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderException;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
 import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.BusinessReturnService.Withdrawal;
+
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.spi.FoodOrderExceptionChanged;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -21,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.Set;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,6 +54,7 @@ public class OrderExceptionRecords {
     private final Clock clock;
     private final OrderBatchLock lock;
     private final TransactionTemplate tx;
+    private TableOccupancyMapper occupancies;
 
     /** @param manager 行业库的事务管理器 */
     public OrderExceptionRecords(OrderExceptionMapper exceptions, OrderBatchMapper batches, OutboxPublisher publisher,
@@ -109,6 +114,11 @@ public class OrderExceptionRecords {
     public record Undone(String returnNo, String turnedBy, LocalDateTime turnedAt, String turnedReason,
             boolean rejected, String undoneBy, Instant undoneAt, String undoneReason) { }
 
+    public OrderExceptionRecords withOccupancies(TableOccupancyMapper occupancies) {
+        this.occupancies = occupancies;
+        return this;
+    }
+
     public Detail detail(FnbOrderException row) {
         return json.readValue(row.getDetailJson(), Detail.class);
     }
@@ -126,8 +136,8 @@ public class OrderExceptionRecords {
         row.setStoreNo(batch.getStoreNo());
         row.setBatchNo(batch.getBatchNo());
         row.setCheckNo(batch.getCheckNo());
-        row.setTableNo(batch.getTableNo() != null ? batch.getTableNo()
-                : OrderedSummary.read(batch.getFrozenRequest()).tableNo());
+        String prepaidTable = PrepayDiningBatches.tableOf(batch);
+        row.setTableNo(prepaidTable != null ? prepaidTable : seatedAt(batch.getEntityNo(), batch.getCheckNo()));
         return insert(row, kind, source, detail, checking, still);
     }
 
@@ -138,7 +148,20 @@ public class OrderExceptionRecords {
         row.setEntityNo(entity);
         row.setStoreNo(store);
         row.setCheckNo(checkNo);
+        row.setTableNo(seatedAt(entity, checkNo));
         return insert(row, kind, source, detail, checking, still);
+    }
+
+    /** 后付单的桌记在占台上：还坐着的取最早那张，都离桌了取最后离开的那张。 */
+    private String seatedAt(String entity, String checkNo) {
+        if (occupancies == null || checkNo == null) return null;
+        var seats = scoped(() -> occupancies.selectList(Wrappers.<FnbTableOccupancy>lambdaQuery()
+                .eq(FnbTableOccupancy::getEntityNo, entity)
+                .eq(FnbTableOccupancy::getCheckNo, checkNo)
+                .orderByAsc(FnbTableOccupancy::getStartedAt, FnbTableOccupancy::getId)));
+        return seats.stream().filter(seat -> seat.getEndedAt() == null).findFirst()
+                .or(() -> seats.stream().max(Comparator.comparing(FnbTableOccupancy::getEndedAt)))
+                .map(FnbTableOccupancy::getTableNo).orElse(null);
     }
 
     /** 核对中的有了结论：给店员看，或（{@code detail} 为空）不是直接退款，不留。已经有人改过就不动。 */
@@ -157,7 +180,7 @@ public class OrderExceptionRecords {
 
     /** 还分不清：排到后面，别挡住别的。 */
     public void postpone(FnbOrderException row) {
-        scoped(() -> exceptions.update(null, checking(row).set(FnbOrderException::getUpdatedAt, now())));
+        scoped(() -> exceptions.update(null, checking(row).set(FnbOrderException::getUpdatedAt, touchedAt())));
     }
 
     private static LambdaUpdateWrapper<FnbOrderException> checking(FnbOrderException row) {
@@ -170,12 +193,13 @@ public class OrderExceptionRecords {
     /** 到时候该再认的直接退款，最久没看的在前。越久隔得越开：问零售会问到支付渠道。 */
     public List<FnbOrderException> checking(int limit) {
         var now = now();
+        var touched = touchedAt();
         return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
                 .eq(FnbOrderException::getStatus, OrderExceptionContracts.CHECKING)
                 .and(due -> due.gt(FnbOrderException::getCreatedAt, now.minusHours(2))
                         .or(day -> day.gt(FnbOrderException::getCreatedAt, now.minus(UNDECIDED))
-                                .le(FnbOrderException::getUpdatedAt, now.minusMinutes(30)))
-                        .or().le(FnbOrderException::getUpdatedAt, now.minusHours(4)))
+                                .le(FnbOrderException::getUpdatedAt, touched.minusMinutes(30)))
+                        .or().le(FnbOrderException::getUpdatedAt, touched.minusHours(4)))
                 .orderByAsc(FnbOrderException::getUpdatedAt).last("LIMIT " + limit)));
     }
 
@@ -199,7 +223,7 @@ public class OrderExceptionRecords {
                 row.setVersion(0L);
                 row.setDeleted(0);
                 row.setCreatedAt(now());
-                row.setUpdatedAt(now());
+                row.setUpdatedAt(touchedAt());
                 row.setCreatedBy("SYSTEM");
                 row.setUpdatedBy("SYSTEM");
                 row.setExceptionNo(BizKey.next("FEXC"));
@@ -286,14 +310,14 @@ public class OrderExceptionRecords {
     public void touch(FnbOrderException row) {
         scoped(() -> exceptions.update(null, Wrappers.<FnbOrderException>lambdaUpdate()
                 .eq(FnbOrderException::getId, row.getId())
-                .set(FnbOrderException::getUpdatedAt, now())));
+                .set(FnbOrderException::getUpdatedAt, touchedAt())));
     }
 
     /** 最近 7 天动过、已经转成退菜的，刚动过的在前。 */
     public List<FnbOrderException> turnedToReturn(int limit) {
         return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
                 .eq(FnbOrderException::getStatus, OrderExceptionContracts.HANDLED)
-                .ge(FnbOrderException::getUpdatedAt, now().minusDays(7))
+                .ge(FnbOrderException::getUpdatedAt, touchedAt().minusDays(7))
                 .eq(FnbOrderException::getResolution, OrderExceptionContracts.RETURN)
                 .isNotNull(FnbOrderException::getReturnNo)
                 .orderByDesc(FnbOrderException::getUpdatedAt).last("LIMIT " + limit)));
@@ -367,6 +391,11 @@ public class OrderExceptionRecords {
                         row.getKind(), row.getBatchNo(), row.getCheckNo(), row.getTableNo(), action,
                         detail.undone() == null ? 0 : detail.undone().size()),
                 new PublishOptions("FOOD:EXCEPTION:" + row.getExceptionNo(), 1));
+    }
+
+    /** {@code updated_at} 和公共填充一样用本机时区；其余时间是 UTC。 */
+    private LocalDateTime touchedAt() {
+        return RowTimes.local(clock.instant());
     }
 
     private LocalDateTime now() {

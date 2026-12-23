@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.policy.OrderedSummary;
@@ -45,6 +46,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.policy.DiningPricingSourcePolicy;
@@ -141,6 +143,13 @@ public class DiningOrderServiceImpl implements DiningOrderService {
 
     /** 制作任务在行业库，读出品状态用 */
     private FoodIndustryOperationsMapper industry;
+    private ReturnItemMapper returnItems;
+
+    /** 没进厨房就退掉的菜要显示成已退，不再是待制作。 */
+    @Autowired(required = false)
+    public void setReturnItems(ReturnItemMapper returnItems) {
+        this.returnItems = returnItems;
+    }
 
     @Autowired(required = false)
     public void setKitchenView(FoodIndustryOperationsMapper industry) {
@@ -1813,11 +1822,15 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             for (var task : industry.kitchenTasks(batch.getEntityNo(),
                     rows.stream().map(FnbOrderLine::getFoodLineNo).toList()))
                 statuses.computeIfAbsent(task.text("food_line_no"), k -> new ArrayList<>()).add(task.text("status"));
+        var cancelled = UncookedReturns.fully(returnItems, batch.getEntityNo(), rows.stream()
+                .filter(row -> !statuses.containsKey(row.getFoodLineNo()))
+                .collect(Collectors.toMap(FnbOrderLine::getFoodLineNo, FnbOrderLine::getQty)));
         var titles = OrderedSummary.titles(batch.getFrozenRequest());
         return rows.stream().map(row -> new DiningBatchItemVO(titles.get(row.getSourceLineRef()), row.getQty(),
                 row.getFoodLineNo(), row.getGoodsNo(), row.getSkuNo(),
                 OrderLineDisplay.read(json, row.getDisplaySnapshot()).options(),
-                industry == null ? null : CheckServiceImpl.kitchenStatus(
+                industry == null ? null : cancelled.contains(row.getFoodLineNo()) ? "VOIDED"
+                        : CheckServiceImpl.kitchenStatus(
                         statuses.getOrDefault(row.getFoodLineNo(), List.of())))).toList();
     }
 

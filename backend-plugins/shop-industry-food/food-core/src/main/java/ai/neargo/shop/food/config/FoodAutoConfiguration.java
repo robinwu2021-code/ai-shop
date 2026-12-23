@@ -484,9 +484,11 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     OrderExceptionRecords orderExceptionRecords(OrderExceptionMapper exceptions, OrderBatchMapper batches,
+            TableOccupancyMapper occupancies,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
-        return new OrderExceptionRecords(exceptions, batches, publisher, json, Clock.systemUTC(), manager);
+        return new OrderExceptionRecords(exceptions, batches, publisher, json, Clock.systemUTC(), manager)
+                .withOccupancies(occupancies);
     }
 
     @Bean

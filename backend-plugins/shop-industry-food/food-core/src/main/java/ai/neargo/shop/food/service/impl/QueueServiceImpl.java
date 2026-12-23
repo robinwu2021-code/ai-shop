@@ -362,7 +362,7 @@ public class QueueServiceImpl implements QueueService {
      * 结果不明的保持入座中，下一轮再来。按排号游标逐页扫，返回处理的排号数。
      */
     public int recoverSeatings(java.time.Duration grace, int limit) {
-        var cutoff = now().minus(grace);
+        var cutoff = LocalDateTime.now().minus(grace);
         var page =
                 transaction(
                         () ->
