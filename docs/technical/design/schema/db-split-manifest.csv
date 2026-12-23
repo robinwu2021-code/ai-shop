@@ -15,7 +15,7 @@ bty_appointment_resource_fence,shop 库,10,美业,并入,抽象,,,,,平台基础
 bty_appointment_resource_intent,shop 库,24,美业,并入,抽象,,,,,平台基础库 mch_booking,预约对资源的占用协议三张
 bty_arrival_challenge,shop 库,0,美业,并入,抽象,,,,,账号认证库 auth_ticket（用途 = 到店核验）,按电商、餐饮、美业的业务抽象复核后采纳
 bty_flyway_history,shop 库,12,平台基础,不迁入,去冗余,,,,,新库用新的基线与迁移历史,
-bty_guest_claim_receipt,shop 库,0,美业,并入,抽象,,,,,行业库 ind_guest_registration,访客认领
+bty_guest_claim_receipt,shop 库,0,美业,保留,抽象,美业,行业库,会员与到店,bty_guest_claim_receipt,,认领回执：先保留独立表；与 ind_guest_registration 内容重复，要并另做
 bty_reception_operation,shop 库,12,美业,并入,抽象,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,操作幂等
 bty_service_definition,shop 库,0,美业,并入,抽象,,,,,prd_goods,公用商品：菜品、服务项目都是商品的行业档案
 bty_service_definition_version,shop 库,0,美业,并入,抽象,,,,,prd_goods_revision（服务项目的版本就是商品修订）,公用商品：菜品、服务项目都是商品的行业档案
@@ -377,7 +377,7 @@ mall_sku_component,shop 库,17,平台商城,保留,,平台商城,平台商城库
 mall_sku_version,shop 库,14,平台商城,保留,,平台商城,平台商城库,商品,mall_sku_version,,
 mbr_brand_audience_snapshot,shop 库,0,会员营销,保留,,会员营销,会员营销库,会员,mbr_brand_audience_snapshot,,
 mbr_customer_profile,新建,0,,新建,抽象,会员营销,会员营销库,会员,mbr_customer_profile,顾客档案：肤质、发质、过敏史、忌口、偏好、每次服务的记录，按门店、按条目,第二轮业务复核后采纳
-mbr_guest_registration,shop 库,12,会员营销,改归属,抽象,美业,行业库,会员与到店,ind_guest_registration,临客登记：美业与柜台开单共用,用户 2026-11-29 定归行业库（TDD-美业域迁移新库）；原写留会员营销库，2026-12-22 对齐
+mbr_guest_registration,shop 库,12,会员营销,改归属,抽象,美业,行业库,会员与到店,ind_guest_registration,散客登记：只有美业用,用户 2026-11-29 定归行业库（TDD-美业域迁移新库）；原写留会员营销库，2026-12-22 对齐
 mbr_identity_ticket,shop 库,0,会员营销,并入,抽象,,,,,平台基础库 auth_ticket,身份票据统一
 mbr_level_rule,新建,0,,新建,抽象,会员营销,会员营销库,会员,mbr_level_rule,会员等级规则：按消费或成长值分级，各级的权益；当前等级记在会员上；每行一版，带版本号、状态、生效起止，已发生的业务记下用的是哪一版,规则与定义一张表、每行一版
 mbr_member,shop 库,5,会员营销,保留,,会员营销,会员营销库,会员,mbr_member,,

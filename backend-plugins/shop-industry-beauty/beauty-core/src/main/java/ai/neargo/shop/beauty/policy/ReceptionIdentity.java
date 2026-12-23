@@ -7,38 +7,27 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 
 import org.springframework.beans.factory.ObjectProvider;
 
 /** Only real owner facts can turn explicit guest numbers or short references into canonical scoped identities. */
 public final class ReceptionIdentity {
     private final ReceptionAccess access;
-    private final ObjectProvider<GuestRegistrationPort> guests;
+    private final GuestRegistrationStore guests;
     private final ObjectProvider<CustomerIdentityPort> customers;
-    public ReceptionIdentity(ReceptionAccess access, ObjectProvider<GuestRegistrationPort> guests,
+    public ReceptionIdentity(ReceptionAccess access, GuestRegistrationStore guests,
             ObjectProvider<CustomerIdentityPort> customers) {
         this.access = access; this.guests = guests; this.customers = customers;
     }
     /** Keeps internal continuation on the current real employee's customer permission. */
     public void authorize(String entity, String store, String actor) { access.customer(entity, store, actor); }
     public VerifiedIdentity guest(String entity, String store, String guestNo) {
-        var scope = access.customer(entity, store, SecurityUtils.requireUser().userNo());
-        var fact = guestFact(entity, store, guestNo);
-        return "CLAIMED".equals(fact.state()) ? new VerifiedIdentity("USER", fact.userNo())
-                : new VerifiedIdentity("GUEST", fact.guestNo());
+        return identity(guestFact(entity, store, guestNo));
     }
 
-    /** Current owner state is read without inventing a revision or consumer credential. */
-    public GuestRegistrationPort.GuestFact guestFact(String entity, String store, String guestNo) {
-        var actor = SecurityUtils.requireUser().userNo();
-        var original = access.customer(entity, store, actor);
-        var fact = guests.getObject().get(original, guestNo);
-        if (!original.equals(access.customer(entity, store, actor))) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        validFact(fact, guestNo);
-        return fact;
+    /** 本店散客的当前登记。 */
+    public GuestFact guestFact(String entity, String store, String guestNo) {
+        return guests.get(access.customer(entity, store, SecurityUtils.requireUser().userNo()), guestNo);
     }
 
     public String customer(String entity, String store, String reference) {
@@ -86,13 +75,10 @@ public final class ReceptionIdentity {
         return result.userNo();
     }
 
-    /** A formal guest token must be verified by the owner; get() alone proves no possession. */
+    /** 凭散客手里的令牌认身份；只有散客号证明不了是本人。 */
     public VerifiedIdentity verifyGuest(String entity, String store, String guestNo, String token) {
-        var scope = access.customer(entity, store, SecurityUtils.requireUser().userNo());
-        var fact = guests.getObject().verify(scope, guestNo, token);
-        validFact(fact, guestNo);
-        return "CLAIMED".equals(fact.state()) ? new VerifiedIdentity("USER", fact.userNo())
-                : new VerifiedIdentity("GUEST", guestNo);
+        return identity(guests.verify(access.customer(entity, store, SecurityUtils.requireUser().userNo()), guestNo,
+                token));
     }
     /** Real consumer proof is checked by its owner under the current consumer namespace. */
     public String consumer(String memberCode) {
@@ -102,13 +88,9 @@ public final class ReceptionIdentity {
         if (result == null || !user.userNo().equals(result.userNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
         return result.userNo();
     }
-    public static void validFact(GuestRegistrationPort.GuestFact fact, String expected) {
-        if (fact == null || !expected.equals(fact.guestNo())
-                || !("REGISTERED".equals(fact.state()) && fact.userNo() == null && fact.revision() == 1
-                || "CLAIMED".equals(fact.state()) && fact.userNo() != null && !fact.userNo().isBlank()
-                    && fact.revision() == 2)) {
-            throw new IllegalStateException("Invalid guest owner fact");
-        }
+    private static VerifiedIdentity identity(GuestFact fact) {
+        return fact.claimed() ? new VerifiedIdentity("USER", fact.userNo())
+                : new VerifiedIdentity("GUEST", fact.guestNo());
     }
     public record VerifiedIdentity(String kind, String reference) { }
 }

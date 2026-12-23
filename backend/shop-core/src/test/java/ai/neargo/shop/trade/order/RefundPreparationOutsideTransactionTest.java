@@ -33,7 +33,7 @@ class RefundPreparationOutsideTransactionTest {
             @Override protected void doRollback(DefaultTransactionStatus status) { }
         };
         var service=new RefundPreparationServiceImpl(cases,locks,payments,intents,query,executions,lines,owner,evidence,
-                legacy,new ObjectMapper(),children,manager,mock(RefundObligationService.class),mock(PlatformSwitchPort.class),false);
+                legacy,new ObjectMapper(),ai.neargo.shop.CashStepsFixture.taiwan(),children,manager,mock(RefundObligationService.class),mock(PlatformSwitchPort.class),false);
         var as=new OrdAfterSale(); as.setAfterSaleNo("AS1"); as.setStoreOrderNo("S1"); as.setPayGroupNo("O1");
         as.setStatus("REFUNDING"); as.setType("REFUND_ONLY"); as.setRefundMinor(100L);
         var child=new OrdSubOrder(); child.setStoreOrderNo("S1"); child.setPayGroupNo("O1"); child.setUserNo("U1");

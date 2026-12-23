@@ -193,10 +193,10 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         return millis(time(m, key));
     }
 
-    /** 收款记录的实收时间：各种行存的时区不一样，见 {@link OrderPaymentTimes} */
+    /** 收款记录的实收时间存 UTC，与本页其他时间不同，见 {@link OrderPaymentTimes} */
     private static Long receivedAt(Map<String, Object> m) {
         LocalDateTime t = time(m, "received_at");
-        return t == null ? null : OrderPaymentTimes.instant(t, nz(lng(m, "stored_utc")) == 1).toEpochMilli();
+        return t == null ? null : OrderPaymentTimes.instant(t).toEpochMilli();
     }
 
     private static LocalDateTime time(Map<String, Object> m, String key) {

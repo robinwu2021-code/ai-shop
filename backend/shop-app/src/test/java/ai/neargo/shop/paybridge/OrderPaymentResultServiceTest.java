@@ -190,6 +190,9 @@ class OrderPaymentResultServiceTest {
             "bizNo":"SO1","outOrderNo":"TPA2612100000000001","payOrderNo":"PO1","amountMinor":10000,"currency":"TWD",\
             "closedAt":1765400000000,"reason":"CANCELLED"}""";
     /** 三端契约 §3.2 的退款事件载荷 */
+    /** 退款推送里的到账时刻，记进流水存 UTC */
+    private static final java.time.LocalDateTime REFUNDED_AT_UTC =
+            java.time.LocalDateTime.ofEpochSecond(1765400000L, 0, java.time.ZoneOffset.UTC);
     private static final String REFUND = """
             {"schemaVersion":1,"eventId":"REFUND_SUCCEEDED|RF1|1","eventType":"REFUND_SUCCEEDED","bizType":"STORE_ORDER",\
             "bizNo":"SO1","outOrderNo":"TPA2612100000000001","payOrderNo":"PO1","refundNo":"RF1","refundMinor":3000,\
@@ -265,7 +268,7 @@ class OrderPaymentResultServiceTest {
             assertThat(service.receive(raw).status()).as(type).isEqualTo("APPLIED");
             assertThat(service.receive(raw).status()).as(type).isEqualTo("IGNORED");
             verify(settlements, times(2)).recordOnlineRefund(org.mockito.ArgumentMatchers.eq("PO1"),
-                    org.mockito.ArgumentMatchers.eq("RF1"), org.mockito.ArgumentMatchers.eq(3000L), any(),
+                    org.mockito.ArgumentMatchers.eq("RF1"), org.mockito.ArgumentMatchers.eq(3000L), eq(REFUNDED_AT_UTC),
                     org.mockito.ArgumentMatchers.eq("U9"));
             org.mockito.Mockito.verifyNoMoreInteractions(settlements);
         }
@@ -381,7 +384,8 @@ class OrderPaymentResultServiceTest {
 
         assertThat(routed.receive(refund).status()).isEqualTo("APPLIED");
         assertThat(routed.receive(refund).status()).as("没挂单").isEqualTo("IGNORED");
-        verify(settlements, times(2)).recordCollectionRefund(eq("PO1"), eq("RF1"), eq(3000L), any(), eq("U9"));
+        verify(settlements, times(2)).recordCollectionRefund(eq("PO1"), eq("RF1"), eq(3000L), eq(REFUNDED_AT_UTC),
+                eq("U9"));
         verifyNoInteractions(lookup, orders, settle, repair);
     }
 

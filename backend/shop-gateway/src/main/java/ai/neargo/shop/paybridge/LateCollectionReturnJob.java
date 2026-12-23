@@ -9,9 +9,9 @@ import ai.neargo.shop.paybridge.port.StoreOrderCollectionRefunds;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.payment.AbnormalReturns;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.function.Function;
@@ -124,9 +124,8 @@ public class LateCollectionReturnJob implements JobHandler {
                 var r = send(row, payOrderNo, a -> refunds.refund((String) col(row, "store_no"),
                         AbnormalReturns.AUTO_OPERATOR, payOrderNo, amount, a.reason(), a.outRefundNo()));
                 if ("SUCCEEDED".equals(r.status())) {
-                    LocalDateTime at = r.succeededAt() == null ? LocalDateTime.now(clock)
-                            : LocalDateTime.ofInstant(Instant.ofEpochMilli(r.succeededAt()), clock.getZone());
-                    settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount, at, null);
+                    settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount,
+                            OrderPaymentTimes.utc(r.succeededAt(), clock), null);
                     returned++;
                 } else if ("FAILED".equals(r.status())) {
                     failed++;
@@ -150,8 +149,8 @@ public class LateCollectionReturnJob implements JobHandler {
                         (String) col(row, "biz_type"), payOrderNo, amount, a.outRefundNo(),
                         AbnormalReturns.AUTO_OPERATOR, a.reason())));
                 if ("SUCCEEDED".equals(r.status())) {
-                    settlements.recordLateOnlineReturn(payOrderNo, r.refundNo(), amount, LocalDateTime.now(clock),
-                            null);
+                    settlements.recordLateOnlineReturn(payOrderNo, r.refundNo(), amount,
+                            OrderPaymentTimes.utc(clock.instant()), null);
                     returned++;
                 } else if ("FAILED".equals(r.status())) {
                     failed++;

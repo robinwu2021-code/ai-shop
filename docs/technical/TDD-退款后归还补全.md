@@ -30,7 +30,7 @@
 | | 取消 | 整单退完 |
 |---|---|---|
 | 入口 | `StoreOrderServiceImpl#cancel` | `StoreOrderSettlementServiceImpl#applyRefund`、`#refundCash` 发 `STORE_ORDER_REFUNDED`（`full=true`） |
-| 归还 | 取消事务里 `PosActivityPort#cancel` | `StoreOrderBenefitReturnConsumer` 收到事件后 `PosActivityPort#cancel` |
+| 归还 | 取消的交易事务提交之后 `OrderBenefitPort#releaseActivities`（12-23 起） | `StoreOrderBenefitReturnConsumer` 收到事件后 `OrderBenefitPort#release` |
 | 条件 | 这张单用了活动 | 全额退完、订单已是已退款、平台开关 `refund.return-coupon` 开着 |
 | 部分退 | — | 不还 |
 

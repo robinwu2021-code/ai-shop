@@ -40,6 +40,8 @@ public final class ServiceOperationQueryServiceImpl implements ServiceOperationQ
                     case "OPEN_WORK_ORDER" ->
                             "BAPI-052".equals(op.getEndpoint())
                                     || "BAPI-054".equals(op.getEndpoint());
+                    case BtyReceptionOperation.REGISTER_GUEST ->
+                            ReceptionPreparation.REGISTER_ENDPOINT.equals(op.getEndpoint());
                     case "CLAIM_GUEST" -> "BAPI-032".equals(op.getEndpoint());
                     case "CHECK_IN" ->
                             "BAPI-047".equals(op.getEndpoint())

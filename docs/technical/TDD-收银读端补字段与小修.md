@@ -1,6 +1,6 @@
 # TDD-收银读端补字段与小修
 
-状态：已实现（2026-12-23 已合入 v2，未部署）
+状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，待合入）
 关联需求：[零售-任务清单](./零售-任务清单.md)；Pocket 仓库的 `docs/NearShop-Pocket按码找商品-2026-12-23.md` §10、`NearShop-Pocket停售与限量-2026-12-23.md` §11、`NearShop-Pocket挂单按报价建单-2026-12-23.md` §10
 创建：2026-12-23 · 最后更新：2026-12-23
 
@@ -16,6 +16,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - AC6：When 挂单、认领、列表 Then 返回带挂单失效时间；本人正领着的还带租约到期时间。
 - AC7：Given 取消原因超过流水列放得下的长度 When 从柜台、运营端代客、顾客端取消 Then 回 10400，不会走到写库才失败。
 - AC8：Given 运营读出 SKU 之后有人买了预售 When 保存预售设置，或合并规格值 Then 回 10409，不再静默丢掉改动。
+- AC9：Given 一个 SKU 填过商家货号 When 没有商品权限的收银员读 `/biz/register/products` Then SKU 带 `merchantSkuCode`，与 `/biz/goods` 的同名字段相同；没填过为空。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -27,6 +28,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC5、AC6 | §2.5 `PosHoldRefusal`、`PosHoldServiceImpl`、`PosHoldMapper` |
 | AC7 | §2.6 三个控制器的入参 |
 | AC8 | §2.7 `PlatformProductServiceImpl`、`SpecLibraryServiceImpl` |
+| AC9 | §2.8 `BizRegisterController` |
 
 **孤立项**：没有。
 
@@ -135,6 +137,14 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 同一次合并里的 `rewriteGoodsSnapshots` 是同一个毛病，一起改。只改一半的话，SKU 指向新编号、商品仍指向旧编号。
 
+### 2.8 收银商品清单带商家货号
+
+`RegisterSku` 加 `merchantSkuCode`，直接取 `GoodsVO.SkuVO` 上的同名值，名字与含义跟商家商品列表、详情一致；没填过为空。
+
+在线查码依次认条码、货号、SKU 编号（[TDD-按码找商品](./TDD-按码找商品.md) §2.3），Pocket 离线也按这个次序认。有商品权限的帐号用 `/biz/goods` 的快照，本来就带货号；没有商品权限的收银员用的是这份清单，之前没有货号，断网时扫货号认不出来。
+
+货号不是经营秘密一类的字段（成本价才是），本店成员可见；买家端仍然不下发。
+
 ### 契约变更
 
 - **端点**：没有新增。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；两个取消入口的 `reason` 上限变小。
@@ -145,7 +155,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 | 动作 | 路径 | 说明 |
 |---|---|---|
-| 修改 | `shop-core/…/product/api/biz/BizRegisterController.java` | §2.1 到 §2.3 的投影 |
+| 修改 | `shop-core/…/product/api/biz/BizRegisterController.java` | §2.1 到 §2.3、§2.8 的投影 |
 | 修改 | `shop-core/…/product/dto/GoodsVO.java`、`service/impl/MerchantGoodsView.java`、`service/impl/SkuBarcodeBook.java` | 整页带条码 |
 | 新增 | `shop-core/…/trade/service/PosHoldRefusal.java` | 拒绝原因 |
 | 修改 | `shop-core/…/trade/service/PosHoldService.java`、`service/impl/PosHoldServiceImpl.java`、`mapper/PosHoldMapper.java` | §2.5 |
@@ -173,6 +183,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC6 | `PosHoldOrderTest#ticketsCarryWhenTheHoldAndTheClaimEnd` | ✅ |
 | AC6 的 SQL | `PosHoldSchemaMysqlTest`（要真 MySQL；H2 没有 `DATE_ADD`，跑不了挂单的 SQL） | 只编译，没跑 |
 | AC7 | `CancelReasonLimitTest` 四条 | ✅ |
+| AC9 | `RegisterProductTest#registerCarriesTheSameSaleFactsAsTheMerchantList`、`#registerProjectionUsesStorePriceAndExcludesManagementFields`（字段名单） | ✅ |
 | AC8 | `StaleUpdateConflictTest#presale_settings_saved_over_a_concurrent_sale_are_a_conflict`、`#merging_spec_values_over_a_concurrent_change_is_a_conflict`，修之前这两条是红的 | ✅ |
 
 ## §6 对账二 · 设计 → 实现

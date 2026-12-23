@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
@@ -122,10 +123,10 @@ class CashRefundShiftTest {
 
         String refundNo = db.queryForObject("SELECT request_key FROM ord_payment", String.class);
         var row = session.getMapper(StoreRefundReceiptMapper.class).refundRow("MAIN", "E1", "SO1", refundNo);
-        assertThat(OrderPaymentTimes.instant(row.receivedAt(), row.storedUtc())).isEqualTo(REFUNDED);
+        assertThat(OrderPaymentTimes.instant(row.receivedAt())).isEqualTo(REFUNDED);
     }
 
-    /** 运营端订单详情的收款记录：按这一行怎么存换算，两种存法都对 */
+    /** 运营端订单详情的收款记录 */
     @Test
     void theOpsDetailShowsTheSameMoment() {
         var order = new OrdSubOrder();
@@ -135,16 +136,14 @@ class CashRefundShiftTest {
         when(orders.selectOne(any())).thenReturn(order);
         var details = mock(OpsStoreOrderMapper.class);
         when(details.payments("SO1")).thenReturn(List.of(
-                Map.of("record_no", "R2", "received_at", utc(REFUNDED), "stored_utc", 1L),
-                Map.of("record_no", "R3", "stored_utc", 0L,
-                        "received_at", LocalDateTime.ofInstant(REFUNDED, ZoneId.systemDefault()))));
+                Map.of("record_no", "R2", "received_at", utc(REFUNDED))));
         var service = new OrderPageQueryServiceImpl(orders, mock(TradeMappers.OrderItemMapper.class),
                 mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class), details,
                 mock(StoreCalendars.class), mock(OrderLineDelivery.class),
                 mock(ai.neargo.shop.trade.service.PaymentExceptionNotices.class));
 
         assertThat(service.opsDetail("SO1").payments()).extracting(OrderPageQueryService.OpsPayment::receivedAt)
-                .containsExactly(REFUNDED.toEpochMilli(), REFUNDED.toEpochMilli());
+                .containsExactly(REFUNDED.toEpochMilli());
     }
 
     // ------------------------------------------------------------------ 夹具
@@ -171,7 +170,7 @@ class CashRefundShiftTest {
         var service = new StoreOrderRefundServiceImpl(orders, payments, session.getMapper(StoreOrderRefundMapper.class),
                 mock(TradeMappers.OrderItemMapper.class), mock(RefundLedgerMapper.class), booked,
                 provider((StoreTerminalRefundService) null), provider((CollectionRefundPort) null),
-                mock(ServiceLineRefunds.class), manager, provider(clock));
+                mock(ServiceLineRefunds.class), CashStepsFixture.taiwan(), manager, provider(clock));
         service.refund(new Scope("E1", "S1", "U1", true, true, true), new RefundCmd("SO1", 300L, "退", "K1"));
         assertThat(db.queryForObject("SELECT COUNT(*) FROM ord_payment", Integer.class)).isEqualTo(1);
     }

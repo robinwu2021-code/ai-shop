@@ -20,10 +20,16 @@ public interface PosActivityPort {
     /**
      * 试算时一个活动能减多少（TDD-零售柜台服务端算价 §2.6）。{@code orderOffer} 为真是整单类，一单至多一个
      *
-     * @param versionNo 按哪一版规则算的；规则没变时与 {@link Use#versionNo} 相同
+     * @param versionNo    按哪一版规则算的；规则没变时与 {@link Use#versionNo} 相同
+     * @param limitedPrice 是限时特价：逐行独立，同一行有几个时取减得最多的
      */
     record Offer(String activityNo, String name, long amountMinor, long[] weights, boolean orderOffer,
-            String versionNo) {
+            String versionNo, boolean limitedPrice) {
+        public Offer(String activityNo, String name, long amountMinor, long[] weights, boolean orderOffer,
+                String versionNo) {
+            this(activityNo, name, amountMinor, weights, orderOffer, versionNo, false);
+        }
+
         public Offer(String activityNo, String name, long amountMinor, long[] weights, boolean orderOffer) {
             this(activityNo, name, amountMinor, weights, orderOffer, null);
         }
@@ -39,4 +45,9 @@ public interface PosActivityPort {
 
     /** 本店此刻进行中的活动号，柜台试算自动带出时逐个 {@link #evaluate} */
     List<String> running(String tenant, String entity, String store);
+
+    /** {@link #running} 里的限时特价：店员没选活动时，按标价卖的行也要问它们 */
+    default List<String> limitedPrices(String tenant, String entity, String store) {
+        return List.of();
+    }
 }

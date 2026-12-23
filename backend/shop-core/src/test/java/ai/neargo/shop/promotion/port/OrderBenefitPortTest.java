@@ -275,4 +275,94 @@ class OrderBenefitPortTest {
         verify(coupons).release("SO-3");
         verifyNoMoreInteractions(activities, coupons);
     }
+
+    // ------------------------------------------------------------------ 限时特价（§6.5）
+
+    /** 一个单品活动：给出它在每件货上每件减多少；看不到的行（让出的）不减 */
+    private void item(String no, boolean limitedPrice, java.util.Map<String, Long> perPiece) {
+        java.util.function.Function<List<PosActivityPort.Line>, long[]> off = lines -> lines.stream()
+                .mapToLong(l -> perPiece.getOrDefault(l.goodsNo(), 0L) * l.quantity()).toArray();
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq(no), anyList())).thenAnswer(a -> {
+            long[] weights = off.apply(a.getArgument(6));
+            long sum = java.util.Arrays.stream(weights).sum();
+            return sum == 0 ? null : new PosActivityPort.Offer(no, no, sum, weights, false, "V", limitedPrice);
+        });
+        when(activities.apply(any(), any(), any(), any(), any(), any(), any(), eq(no), anyLong(), anyList()))
+                .thenAnswer(a -> {
+                    long[] weights = off.apply(a.getArgument(9));
+                    assertThat(java.util.Arrays.stream(weights).sum()).as(no).isEqualTo(a.<Long>getArgument(8));
+                    return new PosActivityPort.Use("USE-" + no, "V", weights, false);
+                });
+    }
+
+    private static Cart shelf(Line... lines) {
+        return cart("USER-1", "TWD", List.of(lines));
+    }
+
+    private static List<String> takenOff(OrderBenefitPort.Result result) {
+        return result.applied().stream().map(a -> a.benefitNo() + a.lineMinor()).toList();
+    }
+
+    /** 试算给的每一项都占得到，每行减额一样 */
+    private void occupiesTheSame(Cart cart, OrderBenefitPort.Result quoted) {
+        when(activities.itemOffers(any(), anyList())).thenReturn(Set.copyOf(quoted.applied().stream()
+                .filter(a -> a.kind() == Kind.ITEM_ACTIVITY).map(Applied::benefitNo).toList()));
+        var picks = quoted.applied().stream().map(a -> Pick.activity(a.benefitNo(), a.amountMinor(),
+                a.kind() != Kind.ITEM_ACTIVITY ? null : java.util.stream.IntStream.range(0, a.lineMinor().size())
+                        .filter(i -> a.lineMinor().get(i) > 0).boxed().toList())).toList();
+        assertThat(port.occupy("SO-1", cart, picks)).extracting(o -> o.benefitNo() + o.lineMinor())
+                .containsExactlyInAnyOrderElementsOf(takenOff(quoted));
+    }
+
+    @Test
+    @DisplayName("★★★ 按标价卖的行，不用活动、只点名别的活动时照样有特价；改过价的行没有")
+    void theLimitedPriceIsOnTheTagWhateverTheCashierChose() {
+        item("FLASH", true, java.util.Map.of("G1", 500L));
+        running("A-ORDER", 1000);
+        when(activities.limitedPrices("MAIN", "E1", "S1")).thenReturn(List.of("FLASH"));
+        var tagged = shelf(new Line("G1", "C1", 2, 5000, true), new Line("G2", "C1", 1, 3300, true));
+        var none = port.evaluate(tagged, new Choice(ActivityMode.NONE, null, null));
+        assertThat(takenOff(none)).containsExactly("FLASH[1000, 0]");
+        assertThat(none.unused()).isEmpty();
+        occupiesTheSame(tagged, none);
+        // 点名整单活动：特价减过的行让出
+        assertThat(takenOff(port.evaluate(tagged, new Choice(ActivityMode.EXPLICIT, List.of("A-ORDER"), null))))
+                .containsExactly("FLASH[1000, 0]", "A-ORDER[0, 1000]");
+        // 点了特价自己：只占一次
+        assertThat(takenOff(port.evaluate(tagged, new Choice(ActivityMode.EXPLICIT, List.of("FLASH"), null))))
+                .containsExactly("FLASH[1000, 0]");
+
+        var repriced = shelf(new Line("G1", "C1", 2, 4800), new Line("G1", "C1", 1, 2500, true));
+        var mixed = port.evaluate(repriced, new Choice(ActivityMode.NONE, null, null));
+        assertThat(takenOff(mixed)).containsExactly("FLASH[0, 500]");
+        occupiesTheSame(repriced, mixed);
+    }
+
+    @Test
+    @DisplayName("★★★ 一行至多一项：特价之间取减得最多的；特价碰上买赠逐行取减得多的，一样多给特价")
+    void eachLineTakesTheBetterItemOffer() {
+        item("F1", true, java.util.Map.of("G1", 300L, "G2", 200L));
+        item("F2", true, java.util.Map.of("G1", 500L, "G2", 100L));
+        item("GIFT", false, java.util.Map.of("G1", 400L, "G2", 900L, "G3", 100L));
+        var cart = shelf(new Line("G1", "C1", 1, 5000, true), new Line("G2", "C1", 1, 5000, true),
+                new Line("G3", "C1", 1, 5000, true));
+        when(activities.running(any(), any(), any())).thenReturn(List.of("F1", "F2"));
+        var prices = port.evaluate(cart, AUTO);
+        assertThat(takenOff(prices)).containsExactly("F1[0, 200, 0]", "F2[500, 0, 0]");
+        occupiesTheSame(cart, prices);
+
+        when(activities.running(any(), any(), any())).thenReturn(List.of("F1", "F2", "GIFT"));
+        var all = port.evaluate(cart, AUTO);
+        assertThat(takenOff(all)).containsExactly("F2[500, 0, 0]", "GIFT[0, 900, 100]");
+        assertThat(all.unused()).containsExactly("F1");
+        occupiesTheSame(cart, all);
+
+        item("GIFT", false, java.util.Map.of("G1", 500L));
+        assertThat(takenOff(port.evaluate(cart, AUTO))).containsExactly("F1[0, 200, 0]", "F2[500, 0, 0]");
+        // 店员点了名的先给，自动的特价只在剩下的行上
+        item("GIFT", false, java.util.Map.of("G1", 400L));
+        when(activities.limitedPrices(any(), any(), any())).thenReturn(List.of("F1", "F2"));
+        assertThat(takenOff(port.evaluate(cart, new Choice(ActivityMode.EXPLICIT, List.of("GIFT"), null))))
+                .containsExactly("GIFT[400, 0, 0]", "F1[0, 200, 0]");
+    }
 }

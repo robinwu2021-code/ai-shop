@@ -111,7 +111,7 @@ public interface StoreOrderSettlementService {
      * @param source           OFFLINE（现金退款）或 STORE_COLLECT（收款单原路退）
      * @param requestKey       去重键：现金退款是退款计划给的键，收款单是 near-pay 退款单号
      * @param correctsRecordNo 退的是哪一行收款
-     * @param refundedAt       原样写进流水；现金退款给 UTC，其余给 JVM 时区，见 {@code OrderPaymentTimes}
+     * @param refundedAt       原样写进流水，一律 UTC，见 {@code OrderPaymentTimes#utc}
      */
     record OrderRefund(String subOrderNo, String source, String method, String payOrderNo, String payChannel,
                        String requestKey, String correctsRecordNo, long refundMinor, String kind,
