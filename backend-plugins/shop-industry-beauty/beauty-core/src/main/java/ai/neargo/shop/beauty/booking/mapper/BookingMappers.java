@@ -57,6 +57,17 @@ public final class BookingMappers {
         List<RsvResource> selectCandidateRows(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store);
 
+        /** 本店约得到的资源：主体的技师，加上本店的房间、座位、设备；停用的也算，它们身上可能还有预约。 */
+        @Select("""
+                SELECT * FROM rsv_resource
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0
+                  AND (resource_type='${@ai.neargo.shop.beauty.booking.BeautyBooking$Type@STAFF}' OR store_no=#{store})
+                ORDER BY resource_no
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvResource> selectAllOfStore(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store);
+
         /** 资源根锁：调用方按编号排序逐个调用；在用与否由引擎判断（新占用要 ACTIVE 且无未结束占用）。 */
         @Select("""
                 SELECT * FROM rsv_resource
@@ -389,7 +400,8 @@ public final class BookingMappers {
                 @Param("since") LocalDateTime since);
 
         /**
-         * 还没开工的预约（已确认、已到店）在本店占着的各段：一项服务要的一个资源一行，已用掉、已放掉的不算。
+         * 还没开工的各项服务在本店占着的各段：一项服务要的一个资源一行，已用掉、已放掉的不算。
+         * 服务中的预约也看：前一项开了工，后一项可能还没开。
          *
          * <p>从占用单元出发、按资源与时段走索引，只读到这一段里的单元。预约单没有占用号索引，经占用行拿到预约号再取。
          * 单元都是五分钟一格，所以开始时刻早于 {@code from} 五分钟以上的不用看。
@@ -398,7 +410,7 @@ public final class BookingMappers {
                 <script>
                 SELECT a.appointment_no, a.work_order_no, a.status, a.start_at AS appointment_start_at,
                        a.end_at AS appointment_end_at, r.resource_no, r.personnel_no,
-                       MIN(u.start_at) AS start_at, MAX(u.end_at) AS end_at
+                       MIN(u.start_at) AS start_at, MAX(u.end_at) AS end_at, i.sku_no, MAX(u.qty) AS qty
                 FROM rsv_booking_unit u
                 JOIN rsv_resource r ON r.tenant_no=u.tenant_no AND r.entity_no=u.entity_no
                   AND r.resource_no=u.resource_no
@@ -407,13 +419,16 @@ public final class BookingMappers {
                 JOIN bty_appointment a ON a.tenant_no=b.tenant_no AND a.entity_no=b.entity_no
                   AND a.appointment_no=b.source_no AND a.hold_no=u.hold_no AND a.store_no=u.store_no AND a.deleted=0
                   AND a.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}',
-                    '${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}')
+                    '${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}',
+                    '${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}')
+                LEFT JOIN bty_appointment_item i ON i.tenant_no=a.tenant_no AND i.entity_no=a.entity_no
+                  AND i.appointment_item_no=SUBSTRING_INDEX(u.source_line_ref,':',1) AND i.deleted=0
                 WHERE u.tenant_no=#{tenant} AND u.entity_no=#{entity} AND u.store_no=#{store} AND u.deleted=0
                   AND u.resource_no IN
                   <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
                   AND u.start_at &gt; #{from} - INTERVAL 5 MINUTE AND u.start_at &lt; #{to} AND u.end_at &gt; #{from}
                   AND u.released_at IS NULL AND u.consumed_at IS NULL
-                GROUP BY a.id, u.source_line_ref, r.id
+                GROUP BY a.id, u.source_line_ref, r.id, i.id
                 </script>
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
@@ -486,6 +501,30 @@ public final class BookingMappers {
                 @Param("resources") Collection<String> resources, @Param("start") LocalDateTime start,
                 @Param("end") LocalDateTime end);
 
+        /** 本店开了工的各段，与 {@code [from, to)} 相交的；还没做完的不看预计结束，由调用方算占到哪里。 */
+        @Select("""
+                <script>
+                SELECT a.appointment_no, a.work_order_no, s.resource_no, i.sku_no, s.qty, s.actual_start_at,
+                       s.expected_end_at, s.actual_end_at
+                FROM rsv_booking_segment s
+                JOIN rsv_booking b ON b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.hold_no=s.occupation_no
+                  AND b.store_no=#{store} AND b.deleted=0
+                  AND b.source_type='${@ai.neargo.shop.beauty.booking.BeautyBooking@SOURCE_APPOINTMENT}'
+                JOIN bty_appointment a ON a.tenant_no=b.tenant_no AND a.entity_no=b.entity_no
+                  AND a.appointment_no=b.source_no AND a.deleted=0
+                LEFT JOIN bty_appointment_item i ON i.tenant_no=a.tenant_no AND i.entity_no=a.entity_no
+                  AND i.appointment_item_no=SUBSTRING_INDEX(s.source_group_ref,':',1) AND i.deleted=0
+                WHERE s.tenant_no=#{tenant} AND s.entity_no=#{entity} AND s.deleted=0
+                  AND s.resource_no IN
+                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                  AND s.actual_start_at &lt; #{to} AND (s.actual_end_at IS NULL OR s.actual_end_at &gt; #{from})
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<UsedSpanRow> selectUsedSpans(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("resources") Collection<String> resources,
+                @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
         @Select("""
                 SELECT * FROM rsv_booking_segment
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND occupation_no=#{hold} AND deleted=0
@@ -536,5 +575,14 @@ public final class BookingMappers {
                 """)
         int finish(@Param("tenant") String tenant, @Param("entity") String entity, @Param("hold") String hold,
                 @Param("segments") Collection<String> segments, @Param("at") LocalDateTime at);
+
+        /** 还没结束的一段改预计结束。 */
+        @Update("""
+                UPDATE rsv_booking_segment SET expected_end_at=#{endAt},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND occupation_no=#{hold} AND segment_no=#{segment}
+                  AND deleted=0 AND actual_end_at IS NULL
+                """)
+        int changeExpectedEnd(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("hold") String hold, @Param("segment") String segment, @Param("endAt") LocalDateTime endAt);
     }
 }

@@ -76,6 +76,11 @@ final class ReadOnlyBooking implements BeautyBooking {
             String itemNo) {
         throw write();
     }
+    @Override public Outcome prolong(Scope scope, Source source, Target target, String frozenPlan, String itemNo,
+            java.time.Instant endAt, boolean allowOverlap) {
+        throw write();
+    }
+    @Override public java.util.List<InUse> inUse(Scope scope, String holdNo) { throw write(); }
     @Override public Outcome finish(Scope scope, Source source, Target target) { throw write(); }
     @Override public Optional<Hold> hold(Scope scope, String holdNo) { throw write(); }
 

@@ -2,13 +2,16 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
+import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
 import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
+import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
+import ai.neargo.shop.beauty.dto.UpdateServiceTaskExtensionReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderStepTemplateVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
@@ -30,6 +33,7 @@ import ai.neargo.shop.spi.security.DelegatedIdentity;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -53,6 +57,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private static final String COMPLETE = "COMPLETE";
     private static final String STOP = "STOP";
     private static final String ASSIGN = "ASSIGN";
+    private static final String EXTEND = "EXTEND";
     private static final String ASSIGNED = "ASSIGNED";
     /** 已开工、还没了结的任务。 */
     private static final Set<String> RUNNING = Set.of(BtyServiceTask.IN_SERVICE, BtyServiceTask.PAUSED);
@@ -71,13 +76,14 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private final StoreSaleCheckout checkout;
     private final Clock clock;
     private final TaskReassignment reassignment;
+    private final OverrunReader overruns;
     private final ServiceCompletion completion;
 
     public ServiceTaskWorkflowServiceImpl(AppointmentPersistence db, ServiceExecutionAccess execution,
             AppointmentAccess access, BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
             BeautyMappers.ServiceStepMapper steps, BeautyMappers.ServiceParticipationMapper participations,
             WorkOrderQuery query, TaskTradeAdmission admission,
-            StoreSaleCheckout checkout, TaskReassignment reassignment, Clock clock) {
+            StoreSaleCheckout checkout, TaskReassignment reassignment, OverrunReader overruns, Clock clock) {
         this.db = db;
         this.execution = execution;
         this.access = access;
@@ -89,6 +95,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         this.admission = admission;
         this.checkout = checkout;
         this.reassignment = reassignment;
+        this.overruns = overruns;
         this.clock = clock;
         this.completion = new ServiceCompletion(db, orders, tasks);
     }
@@ -181,6 +188,34 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 () -> c -> stop(c, request.doneQty(), request.reason()));
     }
 
+    @Override
+    public ServiceTaskExtensionVO getExtension(String entity, String store, String actor, String workOrder,
+            String taskNo) {
+        merchant(actor);
+        var order = requireFound(db.read(() -> orders.selectScoped(entity, store, workOrder)));
+        var task = task(entity, store, workOrder, taskNo);
+        requireOperator(entity, store, actor, task);
+        require(RUNNING.contains(task.getStatus()) && order.getAppointmentNo() != null);
+        var appointment = db.root(entity, store, order.getAppointmentNo());
+        var mine = db.booking.inUse(AppointmentPersistence.scope(appointment), appointment.getHoldNo()).stream()
+                .filter(use -> use.itemNo().equals(task.getAppointmentItemNo())).toList();
+        var expected = mine.stream().map(BeautyBooking.InUse::expectedEndAt).max(Comparator.naturalOrder())
+                .orElseThrow(() -> BizException.of(ErrorCode.CONFLICT));
+        var now = clock.instant();
+        return new ServiceTaskExtensionVO(expected.atOffset(ZoneOffset.UTC), expected.isBefore(now),
+                overruns.nextBooked(entity, store, appointment.getAppointmentNo(), mine, now)
+                        .map(at -> at.atOffset(ZoneOffset.UTC)).orElse(null));
+    }
+
+    @Override
+    public WorkOrderDetailVO updateExtension(String entity, String store, String actor, String workOrder, String task,
+            UpdateServiceTaskExtensionReq request, String requestKey) {
+        var endAt = request.endAt().toInstant();
+        boolean allowOverlap = Boolean.TRUE.equals(request.allowOverlap());
+        return staffAction(entity, store, actor, workOrder, task, EXTEND, request.expectedTaskRevision(),
+                endAt + "\n" + allowOverlap, requestKey, null, () -> c -> prolong(c, endAt, allowOverlap));
+    }
+
     /** 关单与建单同一权限（§7 Q3）；关单条件全在 {@code closeFrozenScope} 的 SQL 里核对。 */
     @Override
     public WorkOrderDetailVO closeWorkOrder(String entity, String store, String actor, String workOrder,
@@ -214,7 +249,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
 
     // ---------------------------------------------------------------- 任务动作
 
-    /** 一次任务动作锁住的行与动作人；{@code current} 是本人关联的技师，提前结束、换技师时为空。 */
+    /** 一次任务动作锁住的行与动作人；{@code current} 是本人关联的技师，提前结束、换技师、延长时为空。 */
     private record Locked(String entity, String store, String actor, BtyAppointment appointment, BtyWorkOrder order,
             BtyServiceTask task, ServiceExecutionAccess.Current current, LocalDateTime now) {}
 
@@ -240,7 +275,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     }
 
     /**
-     * 提前结束、换技师：技师动自己的，能管预约的人可以动本店任何一项。先认重放再核是不是本人：换人成功之后前一位重试，
+     * 提前结束、换技师、延长：技师动自己的，能管预约的人可以动本店任何一项。先认重放再核是不是本人：换人成功之后前一位重试，
      * 已经不是他的任务了。{@code from} 是要换下的人，技师只能换下自己。{@code body} 在核过权限之后、事务之外准备。
      */
     private WorkOrderDetailVO staffAction(String entity, String store, String actor, String workOrder, String taskNo,
@@ -497,6 +532,18 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         require(tasks.stop(c.entity, c.store, task.getTaskNo(), task.getVersion(), doneQty, c.now, c.actor) == 1);
         leave(c, participations(c), reason, true);
         settle(c);
+    }
+
+    /** 延长或改早：只改这一项占用的预计结束，压到的下一位不动。 */
+    private void prolong(Locked c, Instant endAt, boolean allowOverlap) {
+        require(RUNNING.contains(c.task.getStatus()) && c.appointment != null);
+        var now = c.now.toInstant(ZoneOffset.UTC);
+        if (!endAt.equals(endAt.truncatedTo(ChronoUnit.MINUTES)) || !endAt.isAfter(now)
+                || endAt.isAfter(now.plus(OverrunReader.MAX_EXTENSION))) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        completion.booking(c.appointment, (scope, source, target, plan) -> db.booking.prolong(scope, source, target,
+                plan, c.task.getAppointmentItemNo(), endAt, allowOverlap));
     }
 
     /** 任务了结之后：结束这个项目的占用，剩下的时段立即可约；工单能收尾就收掉整张占用。 */
