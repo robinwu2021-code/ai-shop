@@ -943,6 +943,7 @@ CREATE TABLE `bty_work_order` (
   `frozen_scope` json NULL COMMENT '开单时冻结的服务范围',
   `action_key_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '最近一次关单的幂等键摘要：同键重放按它核对，不另建防重表',
   `action_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '最近一次关单的参数摘要',
+  `goods` json DEFAULT NULL COMMENT '随单买的商品：[{lineRef 订单行标识, skuNo, quantity}]；没有为空。名称、价格、库存都看零售',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_bty_work_order_1` (`tenant_no`,`entity_no`,`work_order_no`),
   UNIQUE KEY `uk_bty_work_order_2` (`tenant_no`,`entity_no`,`appointment_no`),

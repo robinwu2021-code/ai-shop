@@ -16,4 +16,9 @@ public final class GoodsTypes {
 
     private GoodsTypes() {
     }
+
+    /** 实物：有库存、当面或寄送交付 */
+    public static boolean physical(String type) {
+        return NORMAL.equals(type) || FRESH.equals(type);
+    }
 }

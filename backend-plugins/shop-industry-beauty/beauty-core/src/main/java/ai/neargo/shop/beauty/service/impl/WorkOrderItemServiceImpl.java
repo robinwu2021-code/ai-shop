@@ -5,7 +5,9 @@ import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
+import ai.neargo.shop.beauty.dto.UpdateWorkOrderGoodsReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
+import ai.neargo.shop.beauty.dto.WorkOrderGoodsVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
@@ -15,6 +17,7 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 
@@ -36,7 +39,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * 到店后加项与撤单（TDD-美业加项撤单与排班维护）。两件事都先在事务外把未付的零售门店订单取消，再在一个行业库事务里改
+ * 到店后加项、撤单（TDD-美业加项撤单与排班维护）与改随单买的商品（TDD-美业随单买商品）。前两件都先在事务外把未付的零售门店订单取消，再在一个行业库事务里改
  * 预约、工单、任务与占用，锁序 预约 → 工单 → 任务。
  *
  * <p>加项写成预约的新一版安排：开工、完工都从当前那一版的计划里取自己那一项，所以新项目必须并进同一版。
@@ -53,7 +56,10 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
     /** 到店撤单释放占用、取消零售订单时记的原因。 */
     static final String STORE_CANCELLED = "BEAUTY_WORK_ORDER_CANCELLED";
     static final String ITEM_ADDED = "BEAUTY_WORK_ORDER_ITEM_ADDED";
+    static final String GOODS_CHANGED = "BEAUTY_WORK_ORDER_GOODS_CHANGED";
     private static final int MAX_ITEMS = 10;
+    /** 一张工单最多这么多行商品。 */
+    private static final int MAX_GOODS = 50;
     private static final String ASSIGNED = "ASSIGNED";
     private static final Set<String> UNSETTLED =
             Set.of(BtyServiceTask.PENDING, BtyServiceTask.IN_SERVICE, BtyServiceTask.PAUSED);
@@ -68,12 +74,13 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
     private final BeautyMappers.TradeBindingMapper bindings;
     private final StoreSaleCheckout checkout;
     private final WorkOrderQuery query;
+    private final StorePrices prices;
     private final Clock clock;
 
     public WorkOrderItemServiceImpl(AppointmentPersistence db, AppointmentAccess access, AppointmentMatching matching,
             AppointmentCoordinator coordinator, WorkOrderPreparation preparation, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.TradeBindingMapper bindings,
-            StoreSaleCheckout checkout, WorkOrderQuery query, Clock clock) {
+            StoreSaleCheckout checkout, WorkOrderQuery query, StorePrices prices, Clock clock) {
         this.db = db;
         this.access = access;
         this.matching = matching;
@@ -84,6 +91,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         this.bindings = bindings;
         this.checkout = checkout;
         this.query = query;
+        this.prices = prices;
         this.clock = clock;
     }
 
@@ -172,8 +180,13 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         if (replayed(order, keyHash, requestHash)) return query.detail(order);
         AppointmentPersistence.require(order.getVersion() == request.expectedRevision());
         requireWorking(order);
-        var targets = targets(db.read(() -> tasks.selectForWorkOrder(entity, store, workOrder)), wanted);
+        var all = db.read(() -> tasks.selectForWorkOrder(entity, store, workOrder));
+        var targets = targets(all, wanted);
         checkout.reverseWorkOrder(entity, store, workOrder, targets, STORE_CANCELLED);
+        // 全撤：只有商品、没付的单也没人要了
+        if (all.stream().filter(task -> !voided(task)).count() == targets.size()) {
+            checkout.reverseWorkOrder(entity, store, workOrder, null, STORE_CANCELLED);
+        }
         db.industryTx(() -> {
             var appointment = order.getAppointmentNo() == null ? null : lockAppointment(order);
             var locked = orders.selectScopedForUpdate(entity, store, workOrder);
@@ -199,6 +212,55 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
             return null;
         });
         return query.detail(find(entity, store, workOrder));
+    }
+
+    @Override
+    public WorkOrderDetailVO updateGoods(String entity, String store, String actor, String workOrder,
+            UpdateWorkOrderGoodsReq request, String requestKey) {
+        access.merchant(entity, store, actor, true);
+        String keyHash = IdempotencyScope.requestHash("BEAUTY_WORK_ORDER_GOODS_KEY_V1", entity, store, actor,
+                requestKey);
+        String requestHash = IdempotencyScope.requestHash("BEAUTY_WORK_ORDER_GOODS_V1", workOrder,
+                String.valueOf(request.expectedRevision()), request.skuNo(), String.valueOf(request.quantity()));
+        var order = find(entity, store, workOrder);
+        if (replayed(order, keyHash, requestHash)) return query.detail(order);
+        AppointmentPersistence.require(order.getVersion() == request.expectedRevision() && order.billable());
+        // 卖不了的（下架、不是实物）现在就说，不等到结账；库存结账时才锁
+        if (request.quantity() > 0) prices.goods(entity, store, request.skuNo());
+        checkout.reverseWorkOrder(entity, store, workOrder, null, GOODS_CHANGED);
+        db.industryTx(() -> {
+            var locked = orders.selectScopedForUpdate(entity, store, workOrder);
+            if (replayed(locked, keyHash, requestHash)) return null;
+            var goods = query.goods(locked);
+            // 取消之后又被送审的：那张单按现在的件数建好了，不能改
+            if (goods.stream().anyMatch(row -> WorkOrderGoodsVO.UNPAID.equals(row.state()))) {
+                throw conflict(StoreSaleCheckout.PAYMENT_IN_PROGRESS);
+            }
+            var lines = changed(goods, request.skuNo(), request.quantity());
+            if (lines.size() > MAX_GOODS) throw conflict(TOO_MANY_ITEMS);
+            AppointmentPersistence.require(orders.updateGoods(entity, store, workOrder, locked.getVersion(),
+                    lines.isEmpty() ? null : db.json.writeValueAsString(lines), keyHash, requestHash, actor,
+                    now()) == 1);
+            return null;
+        });
+        return query.detail(find(entity, store, workOrder));
+    }
+
+    /** 这样商品没出账的那一行设成 {@code quantity} 件（0 = 去掉），没有就加在最后；付过、退过的行原样留着。 */
+    static List<WorkOrderGoods.Line> changed(List<WorkOrderGoods.Stated> goods, String skuNo, int quantity) {
+        var lines = new ArrayList<WorkOrderGoods.Line>();
+        boolean found = false;
+        for (var row : goods) {
+            var line = row.line();
+            if (!WorkOrderGoodsVO.UNBILLED.equals(row.state()) || !skuNo.equals(line.skuNo())) {
+                lines.add(line);
+                continue;
+            }
+            found = true;
+            if (quantity > 0) lines.add(new WorkOrderGoods.Line(line.lineRef(), skuNo, quantity));
+        }
+        if (!found && quantity > 0) lines.add(new WorkOrderGoods.Line(BizKey.next("BTGL"), skuNo, quantity));
+        return lines;
     }
 
     /** 要撤的任务：没指定就是整单还没作废的；有一项开工了就一项都不撤。 */

@@ -28,6 +28,7 @@ import ai.neargo.shop.beauty.api.biz.BizStoreResourceController;
 import ai.neargo.shop.beauty.api.biz.BizTradeExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderController;
 import ai.neargo.shop.beauty.api.mp.MpServiceHistoryController;
+import ai.neargo.shop.beauty.dto.UpdateWorkOrderGoodsReq;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentQuery;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentVO;
@@ -226,6 +227,21 @@ class BeautyNoIdPathTest {
         for (String body : List.of("{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"taskNos\":[]}",
                 "{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"reason\":\"r\"}"))
             perform(json("/biz/x/beauty/work-order/cancel", body)).andExpect(jsonPath("$.code").value(10400));
+        verifyNoMoreInteractions(items);
+    }
+
+    /** 随单买商品（TDD-美业随单买商品）：设定件数，0 是撤掉；件数必须明说。 */
+    @Test void work_order_goods_are_set_through_a_flat_body() throws Exception {
+        String path = "/biz/x/beauty/work-order-goods/update";
+        String body = "{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"skuNo\":\"SKU\"%s}";
+        for (int quantity : List.of(2, 0)) {
+            perform(json(path, body.formatted(",\"quantity\":" + quantity))).andExpect(status().isOk());
+            verify(items).updateGoods("E", "S", "U", "W1", new UpdateWorkOrderGoodsReq(2, "SKU", quantity), "K1");
+        }
+        for (String bad : List.of("", ",\"quantity\":-1", ",\"quantity\":100"))
+            perform(json(path, body.formatted(bad))).andExpect(jsonPath("$.code").value(10400));
+        perform(json(path, body.formatted(",\"quantity\":1")).header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
         verifyNoMoreInteractions(items);
     }
 

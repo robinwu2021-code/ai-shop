@@ -43,6 +43,8 @@ import java.util.TreeMap;
 public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
     /** 零售门店订单来源还没付清（含还在建单）：账单不完整（TDD-美业结账改走零售门店订单 AC8）。 */
     static final String SOURCE_UNPAID = "SOURCE_UNPAID";
+    /** 有随单买的商品还没出账。 */
+    static final String UNBILLED_GOODS = "UNBILLED_GOODS";
     /** 来源的所有者读不到（零售不可用、查无此单）：金额未知，不当作零。 */
     static final String SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE";
     /** 零售门店订单来源的金额口径：钱的真相在零售那张门店订单。 */
@@ -130,6 +132,10 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                     .anyMatch(task -> TaskBindingState.unbound(task, manifest.bindings()))) {
                 blockers.add("UNBOUND_TASKS");
             }
+            if (!WorkOrderGoods.unbilled(WorkOrderGoods.stated(db, manifest.root().order(), manifest.submissions()))
+                    .isEmpty()) {
+                blockers.add(UNBILLED_GOODS);
+            }
             if (sources.isEmpty()) {
                 blockers.add("NO_SOURCE");
             }
@@ -152,7 +158,8 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                     .anyMatch(source -> source.blockingReasons().contains(SOURCE_UNPAID))) {
                 blockers.add(SOURCE_UNPAID);
             }
-            var totals = currencies(sources, unchanged && !unknownBinding && !blockers.contains("UNBOUND_TASKS"));
+            var totals = currencies(sources, unchanged && !unknownBinding && !blockers.contains("UNBOUND_TASKS")
+                    && !blockers.contains(UNBILLED_GOODS));
             if (totals.stream().anyMatch(total -> !total.complete())) {
                 complete = false;
                 blockers.add("CURRENCY_AGGREGATE_INCOMPLETE");

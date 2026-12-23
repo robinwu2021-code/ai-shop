@@ -774,7 +774,8 @@ class StoreScopedDailyRoutesFlowTest {
             assertNotEquals(70006, r.path("code").asInt(), path + " → " + r);
         }
         for (String path : new String[] {"/biz/x/beauty/appointments", "/biz/x/beauty/arrivals",
-                "/biz/x/beauty/work-order-item/create", "/biz/x/beauty/work-order/cancel",
+                "/biz/x/beauty/work-order-item/create", "/biz/x/beauty/work-order-goods/update",
+                "/biz/x/beauty/work-order/cancel",
                 "/biz/x/beauty/resource/create", "/biz/x/beauty/resource/update",
                 "/biz/x/beauty/schedule/update", "/biz/x/beauty/skill/update",
                 "/biz/personnel/P1/assignments", "/biz/appointment-slots/SL1/close"}) {

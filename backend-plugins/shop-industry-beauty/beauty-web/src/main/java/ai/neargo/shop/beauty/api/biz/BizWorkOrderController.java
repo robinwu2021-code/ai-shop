@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
+import ai.neargo.shop.beauty.dto.UpdateWorkOrderGoodsReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
@@ -236,6 +237,18 @@ public class BizWorkOrderController {
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
         return items.getObject().addItem(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getBody(), idempotencyKey);
+    }
+
+    /** 随单买商品：body {@code {workOrderNo, expectedRevision, skuNo, quantity}}，把没付的设定成几件，0 = 撤掉。 */
+    @PostMapping("/work-order-goods/update")
+    public WorkOrderDetailVO updateGoods(
+            @Valid @RequestBody WorkOrderTarget<UpdateWorkOrderGoodsReq> req,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return items.getObject().updateGoods(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
                 SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getBody(), idempotencyKey);
     }
 

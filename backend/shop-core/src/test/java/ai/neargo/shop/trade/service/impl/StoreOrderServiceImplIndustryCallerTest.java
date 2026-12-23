@@ -261,13 +261,51 @@ class StoreOrderServiceImplIndustryCallerTest {
         assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(StoreOrderValues.Caller.RETAIL, Fulfillments.STORE_VERIFY))
                 .isFalse();
         assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(BEAUTY, Fulfillments.DINE_IN)).isFalse();
-        // 退完还核心库存的只有零售：行业单建单时没锁
+        // 退完还核心库存：零售，与会随单卖零售商品的行业；还哪几行再按行判
         var sub = new OrdSubOrder();
         sub.setAdmissionKind(StoreOrderValues.Admission.STORE_SALE);
         for (var caller : List.of(StoreOrderValues.Caller.RETAIL, FOOD, BEAUTY)) {
             sub.setCaller(caller);
-            assertThat(StoreOrderGate.restoresCoreStock(sub)).as(caller).isEqualTo(StoreOrderValues.Caller.RETAIL.equals(caller));
+            assertThat(StoreOrderGate.restoresCoreStock(sub)).as(caller).isEqualTo(!FOOD.equals(caller));
         }
+        for (var type : List.of(GoodsTypes.NORMAL, GoodsTypes.FRESH, GoodsTypes.SERVICE)) {
+            var line = new OrdItem();
+            line.setLineKind(OrdItem.LINE_SKU);
+            line.setCategoryType(type);
+            assertThat(StoreOrderIndustryPolicy.coreStock(StoreOrderValues.Caller.RETAIL, line)).as(type).isTrue();
+            assertThat(StoreOrderIndustryPolicy.coreStock(FOOD, line)).as(type).isFalse();
+            assertThat(StoreOrderIndustryPolicy.coreStock(BEAUTY, line)).as(type).isEqualTo(!GoodsTypes.SERVICE.equals(type));
+        }
+    }
+
+    /** 服务单里随单卖的实物：建单只锁实物行，服务行不碰库存；缺货整张不建（TDD-美业随单买商品） */
+    @Test
+    void goodsSoldWithServicesLockCoreStock() {
+        when(goods.bookingSnapshot("E1", "S1", "SKU-CUT")).thenReturn(service("SKU-CUT", 80000));
+        when(goods.bookingSnapshot("E1", "S1", "SKU-CREAM")).thenReturn(new SkuSnapshot("SKU-CREAM", "G-CREAM", "E1",
+                "修護霜", null, null, GoodsTypes.NORMAL, null, 30000, 10, true, List.of(), null, null, null, null, null, "S1"));
+        when(stock.lock(anyString(), anyList())).thenReturn(List.of());
+        var view = service.create(SCOPE, industry("BTSU-G1", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                line("BTSL-1", "SKU-CUT", 1, 80000), line("BTGL-1", "SKU-CREAM", 2, 60000)));
+        assertThat(view.totalMinor()).isEqualTo(140000);
+        verify(stock).lock(anyString(), org.mockito.ArgumentMatchers.argThat(items -> items.size() == 1
+                && items.getFirst().skuNo().equals("SKU-CREAM") && items.getFirst().qty() == 2));
+
+        // 只有服务的单照旧不碰库存
+        org.mockito.Mockito.clearInvocations(stock);
+        inserted = null;
+        insertedItems.clear();
+        service.create(SCOPE, industry("BTSU-G2", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                line("BTSL-2", "SKU-CUT", 1, 80000)));
+        verify(stock, never()).lock(anyString(), anyList());
+
+        inserted = null;
+        insertedItems.clear();
+        when(stock.lock(anyString(), anyList()))
+                .thenThrow(new ai.neargo.shop.product.port.StockPortImpl.PartialLockException(List.of("SKU-CREAM")));
+        assertCode(() -> service.create(SCOPE, industry("BTSU-G3", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                line("BTSL-3", "SKU-CUT", 1, 80000), line("BTGL-3", "SKU-CREAM", 2, 60000))),
+                ErrorCode.STOCK_SHORT_ITEMS);
     }
 
     /** R14：新美业单是 STORE_SALE（不是旧的柜台 MANUAL_OFFLINE），付清落 COMPLETED，ORDER_PAID / SUB_ORDER_PAID 照发 */

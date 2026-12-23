@@ -28,6 +28,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
+import ai.neargo.shop.spi.product.StoreGoodsQuotePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
@@ -79,6 +80,8 @@ abstract class StoreSaleFixture extends SourceFixture {
     final AtomicInteger retailLists = new AtomicInteger();
     /** 门店价（最小货币单位）。 */
     volatile long storePrice = 1000;
+    /** 本店在售的实物：SKU → 门店价。 */
+    final Map<String, Long> goodsPrices = new ConcurrentHashMap<>(Map.of("CREAM", 300L, "MASK", 50L));
     /** 零售试算、按试算建单与记履约；默认没启用，走门店现价。 */
     PricedRetail pricedRetail;
     boolean loseResponse;
@@ -114,6 +117,11 @@ abstract class StoreSaleFixture extends SourceFixture {
                 .withBean(ServiceProductFactsPort.class, () -> (entity, store, sku) -> {
                     outside();
                     return new ServiceProductFactsPort.Fact(entity, store, sku, "G", storePrice, 17, 7L, 0L);
+                })
+                .withBean(StoreGoodsQuotePort.class, () -> (entity, store, sku) -> {
+                    outside();
+                    if (!goodsPrices.containsKey(sku)) throw BizException.of(ErrorCode.NOT_FOUND);
+                    return new StoreGoodsQuotePort.Quote(sku, "G-" + sku, goodsPrices.get(sku));
                 })
                 .withBean(MerchantQueryPort.class, () -> (MerchantQueryPort) Proxy.newProxyInstance(
                         MerchantQueryPort.class.getClassLoader(), new Class<?>[] {MerchantQueryPort.class},

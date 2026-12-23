@@ -76,9 +76,9 @@ public final class StoreOrderGate {
     }
 
     /**
-     * 退完由结算服务归还库存的只有零售：行业单建单时没锁核心库存；旧人工收款单按原单归还，见结算服务
+     * 退完由结算服务归还库存的：零售单，以及随单卖零售商品的行业单（归还哪几行看策略表）；旧人工收款单按原单归还，见结算服务
      */
     static boolean restoresCoreStock(OrdSubOrder sub) {
-        return !StoreOrderIndustryPolicy.industry(sub.getCaller());
+        return StoreOrderIndustryPolicy.coreStock(sub.getCaller());
     }
 }

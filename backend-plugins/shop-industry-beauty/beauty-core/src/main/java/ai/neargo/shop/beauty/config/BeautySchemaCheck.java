@@ -29,7 +29,7 @@ public final class BeautySchemaCheck {
     /** 美业迁移位置。 */
     public static final String LOCATION = "classpath:db/industry/beauty";
     /** 当前最新的美业迁移版本；加迁移时改这里。 */
-    public static final String LATEST = "5";
+    public static final String LATEST = "6";
     /** 已有库接管时的基线：V1 是建库时的设计 DDL 原样。 */
     static final String ADOPTED_BASELINE = "1";
 

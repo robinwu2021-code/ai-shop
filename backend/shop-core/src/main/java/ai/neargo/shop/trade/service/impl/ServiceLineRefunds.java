@@ -82,7 +82,7 @@ public class ServiceLineRefunds {
     List<RefundableLine> refundable(OrdSubOrder sub) {
         var held = held(executions(sub));
         return itemsOf(sub).stream().map(i -> new RefundableLine(i.getId(), i.getTitle(), i.getSpec(), i.getQty(),
-                left(i, held))).toList();
+                left(i, held), i.getCategoryType())).toList();
     }
 
     /**
