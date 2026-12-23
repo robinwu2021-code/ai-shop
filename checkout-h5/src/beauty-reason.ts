@@ -58,6 +58,12 @@ const REASONS: Record<string, Copy> = {
     "en": "This booking is already paid",
     "ar": "تم دفع هذا الحجز بالفعل",
   },
+  CHECKOUT_FAILED: {
+    "zh-CN": "这次结账建不成订单，请重新结账",
+    "zh-TW": "這次結帳建不成訂單，請重新結帳",
+    "en": "This checkout could not create an order. Please check out again",
+    "ar": "تعذّر إنشاء طلب لهذا الدفع، يرجى إعادة المحاولة من جديد",
+  },
   PAYMENT_IN_PROGRESS: {
     "zh-CN": "付款正在处理，请稍后再试",
     "zh-TW": "付款正在處理，請稍後再試",
