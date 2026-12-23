@@ -6,12 +6,20 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.spi.settle.SettlePort;
-import ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
+import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
+import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
+import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentLifecycleService;
+import ai.neargo.shop.trade.service.IndustryFulfillmentService;
 import ai.neargo.shop.trade.service.OrderService;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
@@ -51,11 +59,15 @@ class OrderPaidSplitDatabaseMysqlTest {
     private static final String TRADE = "shopt_paid_"
             + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     private static final List<String> TRADE_ONLY = List.of("ord_pay_group", "ord_store_order", "ord_item",
-            "ord_status_log", "ord_payment", "biz_print_fact", "ord_industry_order_source", "ord_industry_fulfillment",
-            "ord_industry_fulfillment_progress", "ord_industry_amendment", "ord_industry_amendment_line");
+            "ord_status_log", "ord_payment", "biz_print_fact", "ord_industry_order_source", "ord_fulfillment",
+            "ord_fulfillment_unit", "ord_after_sale", "ord_after_sale_item");
 
     @Autowired OrderService orders;
-    @Autowired IndustryPartialFulfillmentMapper partials;
+    @Autowired IndustryLineProgress progress;
+    @Autowired OrderItemMapper items;
+    @Autowired StoreOrderMapper storeOrders;
+    @Autowired IndustryOrderAmendmentMapper amendments;
+    @Autowired IndustryFulfillmentService fulfillments;
     @Autowired JdbcTemplate main;
     @Autowired @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource tradeSource;
     @Autowired @Qualifier(ModuleDataSources.TRADE_TX_MANAGER)
@@ -159,13 +171,21 @@ class OrderPaidSplitDatabaseMysqlTest {
 
     @Test
     void fulfillmentProgressIsKeptInTheTradeDatabase() {
-        partials.advance("MAIN", entity, storeOrder, 1L, "SKU:K1", BigDecimal.ONE, "PCS", "h", "U1");
-        partials.advance("MAIN", entity, storeOrder, 1L, "SKU:K1", BigDecimal.TWO, "PCS", "h", "U1");
-
-        assertThat(partials.quantity("MAIN", entity, storeOrder, 1L, "SKU:K1")).isEqualByComparingTo("2");
-        assertThat(count(trade, "ord_industry_fulfillment_progress WHERE sub_order_no=?", storeOrder)).isEqualTo(1);
-        assertThat(partials.pendingAmendments("MAIN", entity, storeOrder)).isZero();
-        assertThat(partials.pending(1)).isEmpty();
+        DataScopeContext.executeWithoutScope(() -> {
+            trade.update("UPDATE ord_item SET qty=2,sale_quantity=2 WHERE store_order_no=?", storeOrder);
+            var line = items.selectOne(Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getStoreOrderNo, storeOrder));
+            var sub = storeOrders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
+                    .eq(OrdSubOrder::getStoreOrderNo, storeOrder));
+            progress.deliver(sub, line, BigDecimal.ONE, "U1");
+            progress.deliver(sub, line, BigDecimal.TWO, "U1");
+            assertThat(progress.of(line).done()).isEqualByComparingTo("2");
+            return null;
+        });
+        assertThat(count(trade, "ord_fulfillment_unit WHERE store_order_no=? AND state='DONE'", storeOrder))
+                .isEqualTo(1);
+        assertThat(amendments.pendingAmendments("MAIN", storeOrder)).isZero();
+        assertThat(amendments.pending(1)).isEmpty();
+        assertThat(fulfillments.recover(1)).isZero();
     }
 
     /** 与商家端确认收款同样的次序：先划延后动作的边界，再开交易库事务。 */

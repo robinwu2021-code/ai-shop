@@ -307,7 +307,7 @@
 | R2e | 计价定义 | 模板、门店配置、费用规则、运费模板、改价权限各版本并入 `ord_pricing_definition`（`definition_kind` + `version_no`）。**DDL 疑点**：`uk_ord_pricing_template_no (tenant_no, template_no)` 与「同一定义各版共用 `template_no`、每行一版」矛盾，动手前先改 DDL 为 `(tenant_no, template_no, version_no)`（需批准 .61 DDL） | R2a | 待做 |
 | R2f | 退役与卡券 | 两套库存同步/对齐/占用 8 张表的代码删除；`ord_legacy_coupon_checkout`、`pmt_user_coupon` 改走卡券 `ent_instance`；`prd_spec_value_usage` 并入 `prd_spec_usage`；`prd_topic(_goods)` 设计有、新库未建，需用户定 | R2c | 待做 |
 | R3 | S4 其余旧表 | 收款记录、线下记录、到店单来源、售后与退款执行、渠道售后等并入 `ord_payment`、`ord_sub_order`、`ord_after_sale(_item)`、`ord_refund_obligation`（11-27 建议稿 A4：「先留原表」一律并入） | R1、R2 | 待做 |
-| R4 | S5 履约与执行 | `ord_industry_fulfillment(_progress)`、`ful_group_pickup`、`ful_verify_log` → `ord_fulfillment(_unit)`；`ord_service_execution(_unit)`、`ord_manual_service_admission` → `ord_execution`、`ord_fulfillment_unit` | R3 | 待做 |
+| R4 | S5 履约与执行 | `ord_industry_fulfillment(_progress)`、`ful_group_pickup`、`ful_verify_log` → `ord_fulfillment(_unit)`；`ord_service_execution(_unit)`、`ord_manual_service_admission` → `ord_execution`、`ord_fulfillment_unit` | R3 | `ord_industry_fulfillment(_progress)` 已切（2026-12-23，[对照方案](零售-行业履约改用现有表-对照方案.md)），其余待做 |
 | R5 | S7 预约与资源 | 14 张 `mch_*` → 7 张 `rsv_*`：资源、班表、技能改名；占用、预留、命令并入 `rsv_booking(_unit/_segment)`，归属用 `rsv_booking.current_key`；容量 `rsv_resource_bucket`（读取已由 `BookingReadTables` 接上，写入与恢复待对齐） | R1 | 待做 |
 | R6 | S6 渠道、S8 社区团购与询价 | `ord_channel_*` → `chn_*`；`ful_batch`、`mkt_quote`、`mkt_request(_interest)`、`pmt_period` → `cmt_*`、`rfq_*` | R1 | 待做 |
 | R7 | 零售阶段收口 | 状态短值全部收口（§2.9、换值表 §6 守卫）；对账脚本交易相关全部 OK；打包部署 .81，设备重测零售下单、收款、售后、履约 | R1–R6 | 待做 |

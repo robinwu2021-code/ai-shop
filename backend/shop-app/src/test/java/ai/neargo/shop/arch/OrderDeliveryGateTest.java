@@ -22,9 +22,10 @@ class OrderDeliveryGateTest {
     private static final Path TRADE = BACKEND.resolve("shop-core/src/main/java/ai/neargo/shop/trade");
     private static final Path DELIVERY = TRADE.resolve("delivery");
     private static final Pattern KIND_LITERAL = Pattern.compile("\"(CARD|SERVICE|VIRTUAL|NORMAL|FRESH)\"");
-    /** 同样的字面量在这些类里是付款手段（刷卡）或订单类型，不是商品种类 */
+    /** 同样的字面量在这些类里是付款手段（刷卡）、订单类型或履约类型，不是商品种类 */
     private static final Set<String> OTHER_MEANING = Set.of("StoreOrderValues.java", "OfflineReceiptCodes.java",
-            "StoreOrderRefundService.java", "StoreOrderRefundServiceImpl.java", "StoreOrderSettlementServiceImpl.java");
+            "StoreOrderRefundService.java", "StoreOrderRefundServiceImpl.java", "StoreOrderSettlementServiceImpl.java",
+            "IndustryFulfillmentCodes.java");
 
     @Test
     @DisplayName("★★ 交易域不写商品种类的字面量，一律用 GoodsTypes")
@@ -57,13 +58,15 @@ class OrderDeliveryGateTest {
     }
 
     @Test
-    @DisplayName("★★ 待交付单元由 OrderLineDelivery 登记和作废、SoldServicePortImpl 记行业做到哪一步；主干挂接（正式环境不装配）那两处是仅有的例外")
+    @DisplayName("★★ 待交付单元由 OrderLineDelivery 登记和作废、SoldServicePortImpl 记行业做到哪一步，"
+            + "行业单的交付进度归 IndustryLineProgress；主干挂接（正式环境不装配）那两处是仅有的例外")
     void unitsAreWrittenInOnePlace() {
         assertThat(sources(BACKEND.resolve("shop-core/src/main/java")).stream()
                 .filter(f -> String.join("\n", code(f)).contains("FulfillmentUnitMapper"))
                 .map(f -> f.getFileName().toString()))
-                .containsExactlyInAnyOrder("OrderLineDelivery.java", "SoldServicePortImpl.java", "OrderPlacementPortImpl.java",
-                        "PaymentPortImpl.java");
+                .containsExactlyInAnyOrder("OrderLineDelivery.java", "IndustryLineProgress.java",
+                        "SoldServicePortImpl.java",
+                        "OrderPlacementPortImpl.java", "PaymentPortImpl.java");
     }
 
     @Test

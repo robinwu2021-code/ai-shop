@@ -14,6 +14,7 @@ import ai.neargo.shop.store.mapper.FulfillmentMappers;
 import ai.neargo.shop.store.mapper.OrderMappers;
 import ai.neargo.shop.store.mapper.PaymentMappers;
 import ai.neargo.shop.store.mapper.QuoteMappers;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.payment.PaymentContext;
@@ -309,9 +310,12 @@ public class PaymentPortImpl implements PaymentPort {
         }
         if (orders.update(null, update) != 1) throw TradeStates.lost();
         for (OrdStoreOrder sub : subs) {
+            // 行业单上过菜也有一行交付进度，那不是待做的服务
             boolean service = units.selectCount(Wrappers.<OrdFulfillmentUnit>lambdaQuery()
                     .eq(OrdFulfillmentUnit::getTenantNo, sub.getTenantNo())
-                    .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())) > 0;
+                    .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())
+                    .and(w -> w.isNull(OrdFulfillmentUnit::getSourceKind)
+                            .or().ne(OrdFulfillmentUnit::getSourceKind, IndustryLineProgress.SOURCE_KIND))) > 0;
             String next = TradeStates.order(sub.getStatus(), OrderEvent.PAY_CONFIRMED, Actor.SYSTEM,
                     OrderContext.authorizedOnly().withServiceClass(service));
             if (subOrders.update(null, Wrappers.<OrdStoreOrder>lambdaUpdate()

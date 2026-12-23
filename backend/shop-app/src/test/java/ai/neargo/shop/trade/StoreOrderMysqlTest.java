@@ -111,6 +111,7 @@ import ai.neargo.shop.trade.service.impl.PosHoldServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderSettlementServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreSaleDetail;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
@@ -5353,10 +5354,16 @@ class StoreOrderMysqlTest {
         }
 
         @Bean
+        IndustryLineProgress industryLineProgress(ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
+                FulfillmentUnitMapper units) {
+            return new IndustryLineProgress(items, units);
+        }
+
+        @Bean
         ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLineRefunds(
                 ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
                 ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
-                ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper progress,
+                IndustryLineProgress progress,
                 ai.neargo.shop.trade.order.mapper.StatusCasMapper locks,
                 ai.neargo.shop.trade.order.transition.TradeStatusWriter writer, OutboxEventBus events,
                 ai.neargo.shop.common.CashSteps cashSteps) {

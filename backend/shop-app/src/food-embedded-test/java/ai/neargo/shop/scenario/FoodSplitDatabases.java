@@ -62,6 +62,10 @@ final class FoodSplitDatabases {
     private static final Predicate<String> RETAIL_ON_TRADE = Pattern.compile(
             "(?:ord|prd|ful|rfq|chn)_.+|cmt_(?:arrival_batch|period|pickup_point)|biz_print_fact").asMatchPredicate()
             .and(table -> !RETAIL_STILL_ON_MAIN.contains(table));
+    /** 旧迁移链建得出、正式库从来没有的表：两个库都不留，谁还在用当场报缺表 */
+    private static final Set<String> NOT_IN_PRODUCTION = Set.of("ord_industry_amendment", "ord_industry_amendment_line",
+            "ord_industry_fee_line_adjustment", "ord_industry_fulfillment", "ord_industry_fulfillment_progress",
+            "ord_industry_receivable_adjustment");
     private static final List<String> REQUIRED_JOBS = List.of("food-transaction-recovery", "food-table-recovery",
             "food-production-recovery", "food-return-amendment-recovery", "industry-non-payment-recovery",
             "industry-transaction-recovery", "order-auto-close", "print-lifecycle");
@@ -136,7 +140,8 @@ final class FoodSplitDatabases {
         try (var connection = source.getConnection()) {
             var sql = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             sql.execute("SET FOREIGN_KEY_CHECKS=0");
-            for (String table : tables(sql)) if (!kept.test(table)) sql.execute("DROP TABLE `" + table + "`");
+            var wanted = kept.and(table -> !NOT_IN_PRODUCTION.contains(table));
+            for (String table : tables(sql)) if (!wanted.test(table)) sql.execute("DROP TABLE `" + table + "`");
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }

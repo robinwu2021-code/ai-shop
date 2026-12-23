@@ -141,7 +141,7 @@ E1 已回复（2026-12-22，代码在 `claude/iso-host-retire-442684`，当时�
 
 **部分退款的账单金额**：E1、E2 合并后已补。零售 `IndustryStoreOrderPort.View` 加 `refundedMinor`，账单 `refundedMinor` 取它、`netReceivedMinor` = 已收 − 已退。用例 `partialRefundReducesNetReceived`、`getTellsHowMuchWasRefunded`。
 
-**门店启用前要具备**：正式交易库`n_trade_full` 要先补齐五张表：`ord_industry_fulfillment`、`ord_industry_fulfillment_progress`、`ord_store_pricing_config`、`ord_industry_amendment`、`ord_points_refund_execution`（E1 按 2026-12-22 的全库表清单核的），`ord_industry_order_source` 与 `ord_create_intent` 现场有、列够不够用还没核；见 [零售行业端口放开](TDD-零售行业端口放开.md) 的门店条件；另加本篇 V3 已执行、E1 已合入。
+**门店启用前要具备**：正式交易库`n_trade_full` 要先补齐 `ord_store_pricing_config`、`ord_points_refund_execution`（E1 按 2026-12-22 的全库表清单核的；原列的 `ord_industry_fulfillment`、`_progress`、`ord_industry_amendment` 已改用现有表，不用补，见 [对照方案](零售-行业履约改用现有表-对照方案.md)），`ord_industry_order_source` 与 `ord_create_intent` 现场有、列够不够用还没核；见 [零售行业端口放开](TDD-零售行业端口放开.md) 的门店条件；另加本篇 V3 已执行、E1 已合入。
 
 **应付为 0 的单（免单）**：建单后仍是待付，柜台记现金不收 0 元，员工代下的单也走不到顾客侧的 0 元出口，任务因此开不了工，到时超时关单。要 E1 在建单时直接结清，或给一个确认 0 元的入口。定之前不要在美业门店做全额免单。
 

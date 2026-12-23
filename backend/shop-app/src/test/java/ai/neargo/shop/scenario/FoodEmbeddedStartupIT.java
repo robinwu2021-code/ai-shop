@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ai.neargo.shop.ShopApplication;
 import ai.neargo.shop.idem.SysIdempotentMapper;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
-import ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper;
+import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -216,7 +216,7 @@ class FoodEmbeddedStartupIT {
                                         "ai.neargo.shop.food.service.DiningOrderAuthorityService")))
                 .hasSize(1);
         context.getBean(ai.neargo.shop.marketing.campaign.CounterCampaignFence.class).validateSchema();
-        assertThat(context.getBean(IndustryPartialFulfillmentMapper.class).pending(1)).hasSizeLessThanOrEqualTo(1);
+        assertThat(context.getBean(IndustryOrderAmendmentMapper.class).pending(1)).hasSizeLessThanOrEqualTo(1);
         assertThat(
                         sql.queryForObject(
                                 "SELECT MAX(CAST(version AS UNSIGNED)) FROM fnb_flyway_history"

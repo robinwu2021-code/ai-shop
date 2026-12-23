@@ -2,7 +2,6 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -17,19 +16,20 @@ import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Receipt;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.VerifyPickup;
+import ai.neargo.shop.store.entity.OrdFulfillment;
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentMapper;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.event.SubOrderCompletion;
 import ai.neargo.shop.spi.trade.PricingSourceFacts;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.trade.entity.OrdChannelImport;
-import ai.neargo.shop.trade.entity.OrdIndustryFulfillment;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.mapper.IndustryFulfillmentMapper;
-import ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper;
+import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.ChannelImportMapper;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
@@ -43,9 +43,13 @@ import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
+import ai.neargo.shop.trade.service.DeliveryTaskCodes;
 import ai.neargo.shop.trade.service.IndustryFulfillmentService;
 import ai.neargo.shop.trade.stock.IndustryStockHolds;
+import ai.neargo.shop.trade.support.DerivedNumbers;
+import ai.neargo.shop.trade.support.IndustryFulfillmentCodes;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import org.slf4j.LoggerFactory;
@@ -78,7 +82,7 @@ import java.util.function.Supplier;
  */
 @Service
 public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentService {
-    private final IndustryFulfillmentMapper journal;
+    private final FulfillmentMapper journal;
     private final IndustryOrderSourceMapper sources;
     private final PaymentMapper orders;
     private final StoreOrderMapper subs;
@@ -92,14 +96,17 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
     private final OutboxEventBus events;
     private final ObjectMapper json;
     private final TransactionTemplate write;
-    private IndustryPartialFulfillmentMapper partials;
+    private IndustryLineProgress progress;
+    private IndustryOrderAmendmentMapper amendments;
     private ObjectProvider<InventoryDemandPlanPort> exactInventory;
 
     @Autowired
     public void configurePartial(
-            IndustryPartialFulfillmentMapper partials,
+            IndustryLineProgress progress,
+            IndustryOrderAmendmentMapper amendments,
             ObjectProvider<InventoryDemandPlanPort> exactInventory) {
-        this.partials = partials;
+        this.progress = progress;
+        this.amendments = amendments;
         this.exactInventory = exactInventory;
     }
 
@@ -141,7 +148,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
             boolean openAfterSale) {}
 
     public IndustryFulfillmentServiceImpl(
-            IndustryFulfillmentMapper journal,
+            FulfillmentMapper journal,
             IndustryOrderSourceMapper sources,
             PaymentMapper orders,
             StoreOrderMapper subs,
@@ -187,65 +194,35 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 || c.sourceOperationRef().length() > 64) throw bad();
         authorize(c.reference(), c.actorNo(), key);
         var ref = c.reference();
-        String operation = operation(ref, key), hash = PricingSnapshotHash.of(c);
+        String number = number(ref, key), hash = PricingSnapshotHash.of(c);
         var prepared =
                 tx(
                         () -> {
                             var f = facts(ref, true);
-                            var prior = byKey(ref, operation, true);
+                            var prior = find(ref, number, true);
                             if (prior != null) {
                                 same(prior, ref, c.actorNo(), hash);
                                 return prior;
                             }
                             exactEligible(f, c, false);
                             if (c.expectedVersion() != f.sub().getVersion()) throw conflict();
-                            if (!journal.selectList(
-                                            Wrappers.<OrdIndustryFulfillment>lambdaQuery()
-                                                    .eq(
-                                                            OrdIndustryFulfillment::getTenantNo,
-                                                            ref.scope().tenantNo())
-                                                    .eq(
-                                                            OrdIndustryFulfillment::getSubOrderNo,
-                                                            ref.subOrderNo())
-                                                    .in(
-                                                            OrdIndustryFulfillment::getStatus,
-                                                            List.of("PREPARED", "UNKNOWN")))
-                                    .isEmpty()) throw conflict();
-                            var row = new OrdIndustryFulfillment();
-                            stamp(row, c.actorNo());
-                            row.setFulfillmentNo(BizKey.next("IFUL"));
-                            row.setEntityNo(ref.scope().entityNo());
-                            row.setStoreNo(ref.scope().storeNo());
-                            row.setOrderNo(ref.orderNo());
-                            row.setSubOrderNo(ref.subOrderNo());
-                            row.setSourceSystem(ref.source().sourceSystem());
-                            row.setSourceType(ref.source().sourceType());
-                            row.setSourceNo(ref.source().sourceNo());
-                            row.setSourceVersion(ref.source().sourceVersion());
-                            row.setSourceHash(f.source().getSourceHash());
-                            row.setActorNo(c.actorNo());
-                            row.setOperationKey(operation);
-                            row.setRequestHash(hash);
-                            row.setExpectedSubVersion(c.expectedVersion());
-                            row.setVerifyCodeHash(
-                                    c.verifyCode() == null
-                                            ? codeHash("NO_CODE")
-                                            : codeHash(c.verifyCode()));
-                            row.setFulfillmentKind(c.kind());
-                            row.setPlanHash(c.planHash());
-                            row.setCommandSnapshot(json.writeValueAsString(c));
+                            if (journal.selectCount(ofOrder(ref).in(OrdFulfillment::getStatus,
+                                    IndustryFulfillmentCodes.PENDING, IndustryFulfillmentCodes.DOING)) > 0)
+                                throw conflict();
+                            var row = row(ref, number, c,
+                                    codeHash(c.verifyCode() == null ? "NO_CODE" : c.verifyCode()));
                             // 没有需求计划的不在这里动库存：记命令与推进度在同一个事务里做完，失败整笔回滚，不留未决记录。
                             // 占了整件的，订单完成后由出库那一步按冻结的数量出
-                            row.setStatus(f.source().getDemandPlanHash() == null ? unplanned(f, c) : "PREPARED");
+                            if (f.source().getDemandPlanHash() == null) deliver(row, unplanned(f, c));
                             journal.insert(row);
                             return row;
                         });
-        if (terminal(prepared)) return exactProject(prepared, sql(() -> facts(ref, false)));
+        if (IndustryFulfillmentCodes.delivered(prepared)) return exactProject(prepared, sql(() -> facts(ref, false)));
         return executeExact(prepared, ref, c);
     }
 
     private Receipt executeExact(
-            OrdIndustryFulfillment prepared, Reference ref, IndustryFulfillmentPort.Fulfill c) {
+            OrdFulfillment prepared, Reference ref, IndustryFulfillmentPort.Fulfill c) {
         try {
             var f = sql(() -> facts(ref, false));
             exactEligible(f, c, false);
@@ -263,7 +240,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                 targets);
             return exactFinish(prepared, ref, proof);
         } catch (RuntimeException uncertain) {
-            markUnknown(prepared, "PARTIAL_FULFILLMENT_RECONCILIATION_REQUIRED");
+            markUnknown(prepared, "FULFILLMENT_RECONCILE_REQUIRED");
             throw uncertain;
         }
     }
@@ -272,14 +249,17 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
     public int recover(int limit) {
         outside();
         if (limit < 1 || limit > 200) throw bad();
-        if (partials == null) return 0;
-        var pending = sql(() -> partials.pending(limit));
+        // 整单取餐（命令里没有逐行数量）不在这里补做，由收银员再查一次时接着办
+        var pending = sql(() -> journal.selectList(Wrappers.<OrdFulfillment>lambdaQuery()
+                .eq(OrdFulfillment::getTenantNo, "MAIN")
+                .ne(OrdFulfillment::getSourceSystem, DeliveryTaskCodes.SOURCE_SYSTEM)
+                .in(OrdFulfillment::getStatus, IndustryFulfillmentCodes.PENDING, IndustryFulfillmentCodes.DOING)
+                .apply("JSON_LENGTH(command_snapshot, '$.lines') > 0")
+                .orderByAsc(OrdFulfillment::getId).last("LIMIT " + limit)));
         int complete = 0;
         for (var row : pending)
             try {
-                var command =
-                        json.readValue(
-                                row.getCommandSnapshot(), IndustryFulfillmentPort.Fulfill.class);
+                var command = command(row);
                 var receipt = executeExact(row, command.reference(), command);
                 if (!receipt.pending()) complete++;
             } catch (RuntimeException unresolved) {
@@ -332,12 +312,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         boolean service = Fulfillments.STORE_VERIFY.equals(c.kind());
         boolean channel = "CHANNEL".equals(f.source().getOrderMode());
         if (channel || f.source().getDemandPlanHash() != null) exactPlan(f);
-        if (partials == null
-                || partials.pendingAmendments(
-                                f.source().getTenantNo(),
-                                f.source().getEntityNo(),
-                                f.sub().getStoreOrderNo())
-                        > 0) throw conflict();
+        if (amendments.pendingAmendments(f.source().getTenantNo(), f.sub().getStoreOrderNo()) > 0) throw conflict();
         if (!channel
                         && (f.intent() == null
                                 || !OrdCreateIntent.COMMITTED.equals(f.intent().getStatus()))
@@ -404,20 +379,14 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
             // 先付的菜退的可能正是上过的那份，剩下的还要上：上限按买的份数，不按还欠的份数
             var most = prepaidGoods(f) ? item.getSaleQuantity() : effectiveQuantity(f, item);
             if (qty.compareTo(most) > 0
-                    || qty.compareTo(fulfilled(f, item)) < 0) throw conflict();
+                    || qty.compareTo(fulfilled(item)) < 0) throw conflict();
         }
     }
 
     private BigDecimal effectiveQuantity(Facts f, OrdItem item) {
         // 先付的单没有改单减量，退掉的份数就是不用再做的；已经做完的份数不因退款倒退
-        if (prepaid(f)) return ServiceLineRefunds.owed(item).max(fulfilled(f, item));
-        var reduced =
-                partials.physicalReduction(
-                        f.source().getTenantNo(),
-                        f.source().getEntityNo(),
-                        f.sub().getStoreOrderNo(),
-                        item.getId());
-        var result = item.getSaleQuantity().subtract(reduced == null ? BigDecimal.ZERO : reduced);
+        if (prepaid(f)) return ServiceLineRefunds.owed(item).max(fulfilled(item));
+        var result = item.getSaleQuantity().subtract(progress.of(item).voided());
         if (result.signum() < 0) throw conflict();
         return result;
     }
@@ -437,16 +406,15 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                         && c.lines().stream().anyMatch(t -> i.getId().equals(t.orderItemId())));
     }
 
-    private BigDecimal fulfilled(Facts f, OrdItem item) {
-        if (partials == null) throw unsupported();
-        var qty =
-                partials.quantity(
-                        f.source().getTenantNo(),
-                        f.source().getEntityNo(),
-                        f.sub().getStoreOrderNo(),
-                        item.getId(),
-                        item.getSourceComponentRef());
-        return qty == null ? BigDecimal.ZERO : qty;
+    private BigDecimal fulfilled(OrdItem item) {
+        return progress.of(item).done();
+    }
+
+    /** 命令里的每一行都记到累计数 */
+    private void advance(Facts f, IndustryFulfillmentPort.ItemTarget target, String actorNo) {
+        var item = f.items().stream().filter(i -> i.getId().equals(target.orderItemId())).findFirst()
+                .orElseThrow(IndustryFulfillmentServiceImpl::conflict);
+        progress.deliver(f.sub(), item, target.cumulativeQty(), actorNo);
     }
 
     private List<InventoryDemandPlanPort.Target> exactTargets(
@@ -538,24 +506,20 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
     }
 
     private Receipt exactFinish(
-            OrdIndustryFulfillment original, Reference ref, InventoryDemandPlanPort.Receipt proof) {
+            OrdFulfillment original, Reference ref, InventoryDemandPlanPort.Receipt proof) {
         return tx(
                 () -> {
                     var f = facts(ref, true);
-                    var row = byKey(ref, original.getOperationKey(), true);
-                    if (terminal(row)) return exactProject(row, f);
-                    var c =
-                            json.readValue(
-                                    row.getCommandSnapshot(),
-                                    IndustryFulfillmentPort.Fulfill.class);
+                    var row = find(ref, original.getFulfillmentNo(), true);
+                    if (IndustryFulfillmentCodes.delivered(row)) return exactProject(row, f);
+                    var c = command(row);
                     exactEligible(f, c, false);
                     var p = exactPlan(f);
-                    if (!row.getSourceHash().equals(f.source().getSourceHash())) throw conflict();
                     if (!p.scope().equals(proof.scope())
                             || !p.planHash().equals(proof.planHash())
                             || proof.lifecycleVersion() != f.sub().getInventoryLifecycleVersion()
                             || !Set.of("ACCEPTED_UNPAID", "ALLOCATED").contains(proof.status())
-                            || !row.getExpectedSubVersion().equals(f.sub().getVersion()))
+                            || c.expectedVersion() != f.sub().getVersion())
                         throw conflict();
                     boolean retail =
                             "CHANNEL".equals(f.source().getOrderMode())
@@ -572,7 +536,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                                                     .equals(target.orderItemId()))
                                             .findFirst()
                                             .orElseThrow(IndustryFulfillmentServiceImpl::conflict);
-                            before.put(originalItem.getId(), fulfilled(f, originalItem));
+                            before.put(originalItem.getId(), fulfilled(originalItem));
                         }
                     }
                     for (var target : c.lines()) {
@@ -588,16 +552,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                         .orElse(null);
                         if (branch == null) {
                             container(f, c, target, p);
-                            partials.advance(
-                                    ref.scope().tenantNo(),
-                                    ref.scope().entityNo(),
-                                    ref.subOrderNo(),
-                                    target.orderItemId(),
-                                    target.sourceComponentRef(),
-                                    target.cumulativeQty(),
-                                    target.unit(),
-                                    c.planHash(),
-                                    c.actorNo());
+                            advance(f, target, c.actorNo());
                             continue;
                         }
                         if ("BUNDLE_MODIFIERS".equals(branch.kind())) container(f, c, target, p);
@@ -621,16 +576,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                                                             target.cumulativeQty()))
                                             < 0) throw conflict();
                         }
-                        partials.advance(
-                                ref.scope().tenantNo(),
-                                ref.scope().entityNo(),
-                                ref.subOrderNo(),
-                                target.orderItemId(),
-                                target.sourceComponentRef(),
-                                target.cumulativeQty(),
-                                target.unit(),
-                                c.planHash(),
-                                c.actorNo());
+                        advance(f, target, c.actorNo());
                     }
                     boolean complete = complete(f);
                     // Seal the validated receipt and line progress in this transaction before
@@ -640,13 +586,14 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                             && (!"DELIVERY_HANDOVER".equals(c.kind())
                                     || OrdSubOrder.WAIT_FULFILL.equals(f.sub().getStatus()))) {
                         row.setInventoryReceiptJson(json.writeValueAsString(proof));
-                        row.setStatus(OrdIndustryFulfillment.PROOF_VALIDATED);
+                        row.setStatus(IndustryFulfillmentCodes.DOING);
+                        row.setStage(IndustryFulfillmentCodes.PROOF_VALIDATED);
                         row.setUpdatedAt(LocalDateTime.now());
                         if (journal.updateById(row) != 1) throw conflict();
                     }
                     if (OrdSubOrder.COMPLETED.equals(f.sub().getStatus())) {
                         advanceVersion(f.sub());
-                        row.setStatus("VERIFIED");
+                        deliver(row, IndustryFulfillmentCodes.VERIFIED);
                     } else if (complete && !"DELIVERY_HANDOVER".equals(c.kind())) {
                         if ("CHANNEL".equals(f.source().getOrderMode())) {
                             writer.channelFulfillment(f.sub(), row.getFulfillmentNo(), c.kind(),
@@ -658,7 +605,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                             .withRequireBuyerConfirm(buyerConfirm(f.sub())));
                         }
                         SubOrderCompletion.publishIfCompleted(events, f.sub());
-                        row.setStatus(verifiedStatus(f.sub()));
+                        deliver(row, verifiedStatus(f.sub()));
                     } else {
                         if (complete
                                 && "DELIVERY_HANDOVER".equals(c.kind())
@@ -674,7 +621,8 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                         } else {
                             advanceVersion(f.sub());
                         }
-                        row.setStatus(complete ? OrdIndustryFulfillment.HANDOVER_COMPLETE : "PARTIAL");
+                        deliver(row, complete ? IndustryFulfillmentCodes.HANDOVER_COMPLETE
+                                : IndustryFulfillmentCodes.PARTIAL);
                     }
                     row.setInventoryReceiptJson(json.writeValueAsString(proof));
                     row.setUpdatedAt(LocalDateTime.now());
@@ -689,25 +637,21 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
 
     /** 没有需求计划的单（到店服务、不记库存、整件占用）：记每行累计交了几份，全部交完才推订单状态；返回履约记录的状态 */
     private String unplanned(Facts f, IndustryFulfillmentPort.Fulfill c) {
-        // 进度行必须有计划哈希；没有计划的用同样不可变的来源快照哈希占位
-        for (var target : c.lines())
-            partials.advance(f.source().getTenantNo(), f.source().getEntityNo(), f.sub().getStoreOrderNo(),
-                    target.orderItemId(), target.sourceComponentRef(), target.cumulativeQty(), target.unit(),
-                    f.source().getSourceHash(), c.actorNo());
+        for (var target : c.lines()) advance(f, target, c.actorNo());
         if (OrdSubOrder.COMPLETED.equals(f.sub().getStatus())) {
             advanceVersion(f.sub());
-            return "VERIFIED";
+            return IndustryFulfillmentCodes.VERIFIED;
         }
         if (!complete(f)) {
             advanceVersion(f.sub());
-            return "PARTIAL";
+            return IndustryFulfillmentCodes.PARTIAL;
         }
         if ("DELIVERY_HANDOVER".equals(c.kind())) {
             if (OrdSubOrder.WAIT_FULFILL.equals(f.sub().getStatus()))
                 writer.order(f.sub(), OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, c.actorNo(), "骑手已领取",
                         OrderContext.authorizedOnly());
             else advanceVersion(f.sub());
-            return OrdIndustryFulfillment.HANDOVER_COMPLETE;
+            return IndustryFulfillmentCodes.HANDOVER_COMPLETE;
         }
         writer.order(f.sub(), OrderEvent.VERIFIED, Actor.MERCHANT, c.actorNo(),
                 Fulfillments.STORE_VERIFY.equals(c.kind()) ? "到店服务完成" : "行业原行交付完成",
@@ -719,7 +663,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
     private boolean complete(Facts f) {
         return f.items().stream()
                 .allMatch(i -> i.getSaleQuantity() != null
-                        && fulfilled(f, i).compareTo(effectiveQuantity(f, i)) == 0);
+                        && fulfilled(i).compareTo(effectiveQuantity(f, i)) == 0);
     }
 
     /** 只记了部分进度、订单状态没变时也推进版本号，让拿着旧版本的并发请求失败 */
@@ -736,25 +680,25 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
 
     private static String verifiedStatus(OrdSubOrder sub) {
         return buyerConfirm(sub) && !OrdSubOrder.COMPLETED.equals(sub.getStatus())
-                ? OrdIndustryFulfillment.BUYER_CONFIRM_PENDING
-                : "VERIFIED";
+                ? IndustryFulfillmentCodes.BUYER_CONFIRM_PENDING
+                : IndustryFulfillmentCodes.VERIFIED;
     }
 
     private List<IndustryFulfillmentPort.FulfilledLine> progress(Facts f) {
         return f.items().stream()
                 .map(i -> new IndustryFulfillmentPort.FulfilledLine(
-                        i.getId(), i.getSourceComponentRef(), fulfilled(f, i), i.getQuantityUnit()))
+                        i.getId(), i.getSourceComponentRef(), fulfilled(i), i.getQuantityUnit()))
                 .toList();
     }
 
-    private Receipt exactProject(OrdIndustryFulfillment row, Facts f) {
+    private Receipt exactProject(OrdFulfillment row, Facts f) {
         return new Receipt(
                 row.getFulfillmentNo(),
                 reference(row),
-                row.getStatus(),
+                IndustryFulfillmentCodes.receiptStatus(row),
                 f.sub().getStatus(),
                 buyerConfirm(f.sub()),
-                !terminal(row),
+                !IndustryFulfillmentCodes.delivered(row),
                 f.source().getDemandPlanNo(),
                 row.getInventoryReceiptJson() == null ? null : "PLAN_CONFIRMED",
                 f.sub().getInventoryLifecycleVersion(),
@@ -798,72 +742,48 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                             full),
                     key);
         }
-        String operation = operation(ref, key);
-        String request =
-                PricingSnapshotHash.of(
-                        List.of(
-                                "INDUSTRY_PICKUP_V1",
-                                ref,
-                                command.actorNo(),
-                                command.expectedVersion(),
-                                codeHash(command.verifyCode())));
-        OrdIndustryFulfillment prepared;
+        String number = number(ref, key);
+        String code = codeHash(command.verifyCode());
+        // 命令照样冻结，但不写逐行数量、不留明文码：没有逐行数量就是整单取餐
+        var whole = new IndustryFulfillmentPort.Fulfill(ref, command.actorNo(), command.expectedVersion(),
+                "PICKUP", key, null, null, null, null, List.of());
+        String request = PricingSnapshotHash.of(whole);
+        OrdFulfillment prepared;
         try {
             prepared =
                     tx(
                             () -> {
                                 var facts = facts(ref, true);
-                                var prior = byKey(ref, operation, true);
+                                var prior = find(ref, number, true);
                                 if (prior != null) {
                                     same(prior, ref, command.actorNo(), request);
+                                    if (!code.equals(prior.getVerifyCodeHash())) throw conflict();
                                     return prior;
                                 }
                                 eligible(facts, false);
                                 // Legacy pickup is whole-order only; its old unique index
                                 // rejected every second operation, including buyer confirmation.
                                 // Preserve that behavior under the original order/sub-order lock.
-                                if (!journal.selectList(
-                                                Wrappers.<OrdIndustryFulfillment>lambdaQuery()
-                                                        .eq(OrdIndustryFulfillment::getTenantNo,
-                                                                ref.scope().tenantNo())
-                                                        .eq(OrdIndustryFulfillment::getSubOrderNo,
-                                                                ref.subOrderNo()))
-                                        .isEmpty()) throw conflict();
+                                if (journal.selectCount(ofOrder(ref)) > 0) throw conflict();
                                 if (!command.verifyCode().equals(facts.sub().getVerifyCode())
                                         || command.expectedVersion() != facts.sub().getVersion())
                                     throw conflict();
-                                var row = new OrdIndustryFulfillment();
-                                stamp(row, command.actorNo());
-                                row.setFulfillmentNo(BizKey.next("IFUL"));
-                                row.setEntityNo(ref.scope().entityNo());
-                                row.setStoreNo(ref.scope().storeNo());
-                                row.setOrderNo(ref.orderNo());
-                                row.setSubOrderNo(ref.subOrderNo());
-                                row.setSourceSystem(ref.source().sourceSystem());
-                                row.setSourceType(ref.source().sourceType());
-                                row.setSourceNo(ref.source().sourceNo());
-                                row.setSourceVersion(ref.source().sourceVersion());
-                                row.setSourceHash(facts.source().getSourceHash());
-                                row.setActorNo(command.actorNo());
-                                row.setOperationKey(operation);
-                                row.setRequestHash(request);
-                                row.setVerifyCodeHash(codeHash(command.verifyCode()));
-                                row.setExpectedSubVersion(command.expectedVersion());
-                                row.setStatus("PREPARED");
+                                var row = row(ref, number, whole, code);
                                 journal.insert(row);
                                 return row;
                             });
         } catch (DuplicateKeyException concurrent) {
-            prepared = sql(() -> byKey(ref, operation, false));
+            prepared = sql(() -> find(ref, number, false));
             if (prepared == null) throw conflict();
             same(prepared, ref, command.actorNo(), request);
+            if (!code.equals(prepared.getVerifyCodeHash())) throw conflict();
         }
-        if (terminal(prepared)) return project(prepared, sql(() -> facts(ref, false)));
+        if (IndustryFulfillmentCodes.delivered(prepared)) return project(prepared, sql(() -> facts(ref, false)));
         try {
             var before = sql(() -> facts(ref, false));
             eligible(before, false);
             original(prepared, before);
-            if (!prepared.getExpectedSubVersion().equals(before.sub().getVersion()))
+            if (command.expectedVersion() != before.sub().getVersion())
                 throw conflict();
             if (holdsNothing(before)) return finish(prepared, ref, null);
             var scope = inventoryScope(ref);
@@ -877,7 +797,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         } catch (RuntimeException uncertain) {
             markUnknown(prepared, "PICKUP_RECONCILIATION_REQUIRED");
             if (uncertain instanceof BizException rejected) throw rejected;
-            return project(sql(() -> byKey(ref, operation, false)), sql(() -> facts(ref, false)));
+            return project(sql(() -> find(ref, number, false)), sql(() -> facts(ref, false)));
         }
     }
 
@@ -886,7 +806,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         outside();
         authorize(ref, actor, key);
         var facts = sql(() -> facts(ref, false));
-        var row = sql(() -> byKey(ref, operation(ref, key), false));
+        var row = sql(() -> find(ref, number(ref, key), false));
         if (row == null) {
             boolean planned = facts.source().getDemandPlanHash() != null;
             if (planned || !Fulfillments.STORE_PICKUP.equals(facts.sub().getFulfillment())) {
@@ -918,22 +838,19 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         }
         sameReference(row, ref);
         if (!actor.equals(row.getActorNo())) throw forbidden();
-        if (row.getCommandSnapshot() != null) {
-            if (terminal(row)) return exactProject(row, facts);
+        var command = command(row);
+        if (!command.lines().isEmpty()) {
+            if (IndustryFulfillmentCodes.delivered(row)) return exactProject(row, facts);
             try {
-                return executeExact(
-                        row,
-                        ref,
-                        json.readValue(
-                                row.getCommandSnapshot(), IndustryFulfillmentPort.Fulfill.class));
+                return executeExact(row, ref, command);
             } catch (RuntimeException uncertain) {
-                markUnknown(row, "PARTIAL_FULFILLMENT_QUERY_UNCERTAIN");
+                markUnknown(row, "FULFILLMENT_QUERY_UNCERTAIN");
                 return exactProject(
-                        sql(() -> byKey(ref, operation(ref, key), false)),
+                        sql(() -> find(ref, number(ref, key), false)),
                         sql(() -> facts(ref, false)));
             }
         }
-        if (terminal(row)) return project(row, facts);
+        if (IndustryFulfillmentCodes.delivered(row)) return project(row, facts);
         try {
             original(row, facts);
             if (holdsNothing(facts)) return finish(row, ref, null);
@@ -944,21 +861,21 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
             markUnknown(row, "PICKUP_QUERY_UNCERTAIN");
         }
         return project(
-                sql(() -> byKey(ref, operation(ref, key), false)), sql(() -> facts(ref, false)));
+                sql(() -> find(ref, number(ref, key), false)), sql(() -> facts(ref, false)));
     }
 
-    private Receipt finish(OrdIndustryFulfillment original, Reference ref, Snapshot proof) {
+    private Receipt finish(OrdFulfillment original, Reference ref, Snapshot proof) {
         return tx(
                 () -> {
                     var facts = facts(ref, true);
-                    var row = byKey(ref, original.getOperationKey(), true);
+                    var row = find(ref, original.getFulfillmentNo(), true);
                     if (row == null) throw conflict();
-                    if (terminal(row)) return project(row, facts);
+                    if (IndustryFulfillmentCodes.delivered(row)) return project(row, facts);
                     eligible(facts, true);
                     original(row, facts);
                     if (!holdsNothing(facts)) inventoryProof(facts, proof, true);
                     if (!OrdSubOrder.COMPLETED.equals(facts.sub().getStatus())) {
-                        if (!row.getExpectedSubVersion().equals(facts.sub().getVersion()))
+                        if (command(row).expectedVersion() != facts.sub().getVersion())
                             throw conflict();
                         writer.order(
                                 facts.sub(),
@@ -971,7 +888,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                         SubOrderCompletion.publishIfCompleted(events, facts.sub());
                     }
                     if (proof != null) row.setInventoryReceiptJson(json.writeValueAsString(proof));
-                    row.setStatus(verifiedStatus(facts.sub()));
+                    deliver(row, verifiedStatus(facts.sub()));
                     row.setUpdatedAt(LocalDateTime.now());
                     if (journal.updateById(row) != 1) throw conflict();
                     return project(row, facts);
@@ -1096,10 +1013,8 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
             if (item.getRefundedQty() != null && item.getRefundedQty() > 0) throw conflict();
     }
 
-    private void original(OrdIndustryFulfillment row, Facts facts) {
-        if (!row.getSourceHash().equals(facts.source().getSourceHash())
-                || !row.getVerifyCodeHash().equals(codeHash(facts.sub().getVerifyCode())))
-            throw conflict();
+    private void original(OrdFulfillment row, Facts facts) {
+        if (!row.getVerifyCodeHash().equals(codeHash(facts.sub().getVerifyCode()))) throw conflict();
     }
 
     private void inventoryProof(Facts facts, Snapshot proof, boolean requireIssued) {
@@ -1155,43 +1070,62 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         return IndustryStockHolds.nothing(json, facts.source(), facts.intent());
     }
 
-    private Receipt project(OrdIndustryFulfillment row, Facts facts) {
+    private Receipt project(OrdFulfillment row, Facts facts) {
         Snapshot snapshot =
                 row.getInventoryReceiptJson() == null
                         ? null
                         : json.readValue(row.getInventoryReceiptJson(), Snapshot.class);
-        String status = row.getStatus();
-        if (OrdIndustryFulfillment.BUYER_CONFIRM_PENDING.equals(status)
-                && OrdSubOrder.COMPLETED.equals(facts.sub().getStatus())) status = "VERIFIED";
+        String status = IndustryFulfillmentCodes.receiptStatus(row);
+        if (IndustryFulfillmentCodes.BUYER_CONFIRM_PENDING.equals(status)
+                && OrdSubOrder.COMPLETED.equals(facts.sub().getStatus()))
+            status = IndustryFulfillmentCodes.VERIFIED;
         return new Receipt(
                 row.getFulfillmentNo(),
                 reference(row),
                 status,
                 facts.sub().getStatus(),
                 buyerConfirm(facts.sub()),
-                !terminal(row),
+                !IndustryFulfillmentCodes.delivered(row),
                 snapshot == null ? null : snapshot.reservationId(),
                 snapshot == null ? null : snapshot.state().name(),
                 facts.sub().getInventoryLifecycleVersion(),
                 facts.sub().getVersion());
     }
 
-    private OrdIndustryFulfillment byKey(Reference ref, String operation, boolean lock) {
-        return journal.selectOne(
-                Wrappers.<OrdIndustryFulfillment>lambdaQuery()
-                        .eq(OrdIndustryFulfillment::getTenantNo, ref.scope().tenantNo())
-                        .eq(OrdIndustryFulfillment::getEntityNo, ref.scope().entityNo())
-                        .eq(OrdIndustryFulfillment::getStoreNo, ref.scope().storeNo())
-                        .eq(OrdIndustryFulfillment::getOperationKey, operation)
-                        .last(lock ? "FOR UPDATE" : ""));
+    /** 这张订单的行业交付，不含自送任务 */
+    private static LambdaQueryWrapper<OrdFulfillment> ofOrder(Reference ref) {
+        return Wrappers.<OrdFulfillment>lambdaQuery()
+                .eq(OrdFulfillment::getTenantNo, ref.scope().tenantNo())
+                .eq(OrdFulfillment::getStoreOrderNo, ref.subOrderNo())
+                .ne(OrdFulfillment::getSourceSystem, DeliveryTaskCodes.SOURCE_SYSTEM);
     }
 
-    private void markUnknown(OrdIndustryFulfillment row, String code) {
+    private OrdFulfillment find(Reference ref, String number, boolean lock) {
+        return journal.selectOne(Wrappers.<OrdFulfillment>lambdaQuery()
+                .eq(OrdFulfillment::getTenantNo, ref.scope().tenantNo())
+                .eq(OrdFulfillment::getEntityNo, ref.scope().entityNo())
+                .eq(OrdFulfillment::getStoreNo, ref.scope().storeNo())
+                .eq(OrdFulfillment::getFulfillmentNo, number)
+                .ne(OrdFulfillment::getSourceSystem, DeliveryTaskCodes.SOURCE_SYSTEM)
+                .last(lock ? "FOR UPDATE" : ""));
+    }
+
+    private IndustryFulfillmentPort.Fulfill command(OrdFulfillment row) {
+        return json.readValue(row.getCommandSnapshot(), IndustryFulfillmentPort.Fulfill.class);
+    }
+
+    private static void deliver(OrdFulfillment row, String stage) {
+        row.setStatus(IndustryFulfillmentCodes.DELIVERED);
+        row.setStage(stage);
+        row.setDeliveredAt(LocalDateTime.now());
+    }
+
+    private void markUnknown(OrdFulfillment row, String code) {
         tx(
                 () -> {
-                    var current = byKey(reference(row), row.getOperationKey(), true);
-                    if (current != null && !terminal(current)) {
-                        current.setStatus("UNKNOWN");
+                    var current = find(reference(row), row.getFulfillmentNo(), true);
+                    if (current != null && !IndustryFulfillmentCodes.delivered(current)) {
+                        current.setStatus(IndustryFulfillmentCodes.DOING);
                         current.setErrorCode(code);
                         current.setUpdatedAt(LocalDateTime.now());
                         if (journal.updateById(current) != 1) throw conflict();
@@ -1239,18 +1173,19 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         return DataScopeContext.executeWithoutScope(action);
     }
 
-    private static void same(
-            OrdIndustryFulfillment row, Reference ref, String actor, String request) {
+    /** 库里不存请求摘要，拿冻结的命令重算 */
+    private void same(
+            OrdFulfillment row, Reference ref, String actor, String request) {
         sameReference(row, ref);
-        if (!actor.equals(row.getActorNo()) || !request.equals(row.getRequestHash()))
+        if (!actor.equals(row.getActorNo()) || !request.equals(PricingSnapshotHash.of(command(row))))
             throw conflict();
     }
 
-    private static void sameReference(OrdIndustryFulfillment row, Reference ref) {
+    private static void sameReference(OrdFulfillment row, Reference ref) {
         if (!reference(row).equals(ref)) throw conflict();
     }
 
-    private static Reference reference(OrdIndustryFulfillment row) {
+    private static Reference reference(OrdFulfillment row) {
         return new Reference(
                 new Scope(row.getTenantNo(), row.getEntityNo(), row.getStoreNo()),
                 new PricingSourceRef(
@@ -1260,8 +1195,8 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                         row.getSourceVersion(),
                         null,
                         null),
-                row.getOrderNo(),
-                row.getSubOrderNo());
+                row.getPayGroupNo(),
+                row.getStoreOrderNo());
     }
 
     private static InventoryReservationPort.Scope inventoryScope(Reference ref) {
@@ -1269,8 +1204,10 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 ref.scope().tenantNo(), ref.scope().entityNo(), ref.orderNo());
     }
 
-    private static String operation(Reference ref, String key) {
-        return PricingSnapshotHash.of(List.of("INDUSTRY_FULFILLMENT_KEY_V1", ref.scope(), key));
+    /** 由请求键算出来：同一个键永远是同一个号，重复提交靠单号的唯一键挡住 */
+    private static String number(Reference ref, String key) {
+        return DerivedNumbers.of("IF",
+                PricingSnapshotHash.of(List.of("INDUSTRY_FULFILLMENT_KEY_V1", ref.scope(), key)));
     }
 
     private static String codeHash(String code) {
@@ -1283,23 +1220,34 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 && (proof.state() == State.COMMITTED || proof.state() == State.ISSUED_UNPAID);
     }
 
-    private static boolean terminal(OrdIndustryFulfillment row) {
-        return Set.of("VERIFIED", OrdIndustryFulfillment.BUYER_CONFIRM_PENDING, "PARTIAL", OrdIndustryFulfillment.HANDOVER_COMPLETE)
-                .contains(row.getStatus());
-    }
-
     private static boolean buyerConfirm(OrdSubOrder sub) {
         return Integer.valueOf(1).equals(sub.getRequireBuyerConfirm());
     }
 
-    private static void stamp(OrdIndustryFulfillment row, String actor) {
+    private OrdFulfillment row(Reference ref, String number, IndustryFulfillmentPort.Fulfill c, String verifyCodeHash) {
+        var row = new OrdFulfillment();
         row.setTenantNo("MAIN");
-        row.setCreatedBy(actor);
-        row.setUpdatedBy(actor);
+        row.setFulfillmentNo(number);
+        row.setEntityNo(ref.scope().entityNo());
+        row.setStoreNo(ref.scope().storeNo());
+        row.setPayGroupNo(ref.orderNo());
+        row.setStoreOrderNo(ref.subOrderNo());
+        row.setSourceSystem(ref.source().sourceSystem());
+        row.setSourceType(ref.source().sourceType());
+        row.setSourceNo(ref.source().sourceNo());
+        row.setSourceVersion(ref.source().sourceVersion());
+        row.setActorNo(c.actorNo());
+        row.setVerifyCodeHash(verifyCodeHash);
+        row.setFulfillmentKind(IndustryFulfillmentCodes.kind(c.kind()));
+        row.setCommandSnapshot(json.writeValueAsString(c));
+        row.setStatus(IndustryFulfillmentCodes.PENDING);
+        row.setCreatedBy(c.actorNo());
+        row.setUpdatedBy(c.actorNo());
         row.setVersion(0L);
         row.setDeleted(0);
         row.setCreatedAt(LocalDateTime.now());
         row.setUpdatedAt(LocalDateTime.now());
+        return row;
     }
 
     private static void outside() {
