@@ -13,13 +13,9 @@ import java.util.Map;
 
 /**
  * 先付堂食的菜上完，零售门店订单走不走得到完成（TDD-餐饮先付换桌与完成 §1）。
- *
- * <p>先付单退过一部分的几条，断言写的是<b>现状</b>：零售算「该交多少」时不扣已退份数，单停在待履约。
- * 零售补上后这几条会红，把 {@link #STUCK} 改成 {@code COMPLETED} 即可。
+ * 退过一部分的，退掉的份数不用再交，剩下的上完就完成。
  */
 class FoodPrepayCompletionNativeIT extends FoodPayFlowNativeSupport {
-    private static final String STUCK = "WAIT_FULFILL";
-
     @Override String payPolicy() { return "PREPAY"; }
 
     @Test
@@ -64,17 +60,17 @@ class FoodPrepayCompletionNativeIT extends FoodPayFlowNativeSupport {
         cook(order.first(), order.batch());
         refunded(stopAndReturn(order.batch(), order.last()));
         serve(order.batch(), order.first());
-        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo(STUCK);
+        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo("COMPLETED");
     }
 
-    /** 先上一道，剩下的退掉：退款之后没有人再来收尾 */
+    /** 先上一道，剩下的退掉：退款成功就收尾，不用再上菜 */
     @Test
     void servedThenTheRestReturned() throws Exception {
         var order = paid();
         cook(order.first(), order.batch());
         serve(order.batch(), order.first());
         refunded(stopAndReturn(order.batch(), order.last()));
-        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo(STUCK);
+        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo("COMPLETED");
     }
 
     /** 缺货停做：厨房停做生成退菜，批准退款后把剩下的上完 */
@@ -90,10 +86,10 @@ class FoodPrepayCompletionNativeIT extends FoodPayFlowNativeSupport {
                 String.class, order.batch());
         refunded(approve(host.ok("GET", "/biz/x/food/business-returns/" + returnNo, null, staff)));
         serve(order.batch(), order.first());
-        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo(STUCK);
+        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo("COMPLETED");
     }
 
-    /** 换菜 = 退旧的 + 另下一张新单：新单照常完成，旧单同部分退菜 */
+    /** 换菜 = 退旧的 + 另下一张新单：两张单各自完成 */
     @Test
     void exchangedDishCompletesOnItsOwnNewOrder() throws Exception {
         var old = paid();
@@ -104,7 +100,7 @@ class FoodPrepayCompletionNativeIT extends FoodPayFlowNativeSupport {
         for (String dish : List.of(fresh.first(), fresh.last())) cook(dish, fresh.batch());
         serve(fresh.batch(), fresh.first(), fresh.last());
         assertThat(storeOrderStatus(fresh.storeOrder())).isEqualTo("COMPLETED");
-        assertThat(storeOrderStatus(old.storeOrder())).isEqualTo(STUCK);
+        assertThat(storeOrderStatus(old.storeOrder())).isEqualTo("COMPLETED");
     }
 
     @Test
