@@ -36135,6 +36135,12 @@
           "ar": "نوع كيان هذا التاجر لا يسمح بطريقة التوصيل هذه. يرجى اختيار الاستلام أو الشحن."
         },
         {
+          "key": "err.trade.goods_kind_not_sellable",
+          "zh-CN": "「{0}」这类商品暂时没有交付方式，不能卖",
+          "en": "\"{0}\" cannot be sold yet: this type of item has no way to be delivered",
+          "ar": "لا يمكن بيع «{0}» حاليًا: لا توجد طريقة لتسليم هذا النوع من المنتجات"
+        },
+        {
           "key": "err.trade.invoice_data_frozen",
           "zh-CN": "这项开票资料已确定，不能修改；只能补填空着的项目",
           "en": "This invoice field is already fixed and cannot be changed; only empty fields can be filled",
@@ -40845,6 +40851,41 @@
         "module": "shop-base"
       },
       {
+        "host": "GoodsTypes",
+        "name": "NORMAL",
+        "value": "NORMAL",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "GoodsTypes",
+        "name": "FRESH",
+        "value": "FRESH",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "GoodsTypes",
+        "name": "SERVICE",
+        "value": "SERVICE",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "GoodsTypes",
+        "name": "VIRTUAL",
+        "value": "VIRTUAL",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "GoodsTypes",
+        "name": "CARD",
+        "value": "CARD",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "host": "Payment",
         "name": "NOT_FOUND",
         "value": "NOT_FOUND",
@@ -42899,41 +42940,6 @@
         "host": "CategoryTemplates",
         "name": "TEMPLATE_VOUCHER",
         "value": "VOUCHER",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
-        "name": "TYPE_NORMAL",
-        "value": "NORMAL",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
-        "name": "TYPE_FRESH",
-        "value": "FRESH",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
-        "name": "TYPE_SERVICE",
-        "value": "SERVICE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
-        "name": "TYPE_VIRTUAL",
-        "value": "VIRTUAL",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
-        "name": "TYPE_CARD",
-        "value": "CARD",
         "zh": "",
         "module": "shop-core"
       },
@@ -48502,6 +48508,18 @@
         "module": "notify-realtime"
       },
       {
+        "name": "DeliveryUnitState",
+        "values": [
+          "PENDING",
+          "DOING",
+          "DONE",
+          "VOIDED",
+          "BLOCKED"
+        ],
+        "zh": "待交付单元 ord_fulfillment_unit.state 的取值，库里存枚举名。",
+        "module": "shop-core"
+      },
+      {
         "name": "Deployment",
         "values": [
           "EMBEDDED",
@@ -48766,6 +48784,7 @@
           "CHECKOUT_RECEIPT_EVIDENCE_INVALID",
           "CHECKOUT_PAYMENT_PARAMS_UNAVAILABLE",
           "MANAGED_SERVICE_COMPLETION_BLOCKED",
+          "GOODS_KIND_NOT_SELLABLE",
           "STORE_ORDER_STATE_INVALID",
           "STORE_ORDER_TOTAL_INVALID",
           "STORE_ORDER_STORE_ITEM_UNAVAILABLE",
@@ -50619,6 +50638,19 @@
         ],
         "zh": "汎宇 Z11 STATUSCODE：1 完成 / 2 尚未完成 / 3 失败。",
         "module": "invoice"
+      },
+      {
+        "name": "Route",
+        "values": [
+          "ONLINE",
+          "COUNTER",
+          "OFFLINE",
+          "INDUSTRY_GOODS",
+          "INDUSTRY_SERVICE",
+          "CHANNEL"
+        ],
+        "zh": "订单从哪里来",
+        "module": "shop-core"
       },
       {
         "name": "Route",
@@ -59684,6 +59716,46 @@
       "type": "String",
       "value": "\"\"",
       "zh": "主体级行的门店号与目录号",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_NORMAL",
+      "type": "String",
+      "value": "GoodsTypes.NORMAL",
+      "zh": "商品种类，取值以 GoodsTypes 为准（交易域也要用，放在 spi）",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_FRESH",
+      "type": "String",
+      "value": "GoodsTypes.FRESH",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_SERVICE",
+      "type": "String",
+      "value": "GoodsTypes.SERVICE",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_VIRTUAL",
+      "type": "String",
+      "value": "GoodsTypes.VIRTUAL",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_CARD",
+      "type": "String",
+      "value": "GoodsTypes.CARD",
+      "zh": "",
       "module": "shop-core"
     },
     {

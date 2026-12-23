@@ -1,6 +1,5 @@
 package ai.neargo.shop.trade.service.impl;
 
-import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
@@ -45,6 +44,7 @@ import ai.neargo.shop.trade.dto.AfterSaleVO;
 import ai.neargo.shop.trade.dto.OpsAfterSaleVO;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
+import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
@@ -301,7 +301,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 orderItemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
                         .eq(OrdItem::getStoreOrderNo, subOrderNo)));
         return items.stream().anyMatch(
-                it -> GoodsKinds.TYPE_FRESH.equals(it.getCategoryType()));
+                it -> GoodsTypes.FRESH.equals(it.getCategoryType()));
     }
 
     // ---------------------------------------------------------------- C 端

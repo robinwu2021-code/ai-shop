@@ -40,6 +40,7 @@ import ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentNumberGenerator;
 import ai.neargo.shop.numbering.DocumentOwner;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import java.time.ZoneId;
 import ai.neargo.shop.numbering.DocumentType;
@@ -50,6 +51,7 @@ import ai.neargo.shop.numbering.store.PrefixSequences;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
 import ai.neargo.shop.product.service.impl.GoodsPricingPolicyServiceImpl;
+import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.Line;
 import ai.neargo.shop.spi.pay.MarketPort;
@@ -57,12 +59,14 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitReturnConsumer;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
@@ -107,6 +111,7 @@ import ai.neargo.shop.trade.service.impl.PosHoldServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderSettlementServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreSaleDetail;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
@@ -212,6 +217,7 @@ class StoreOrderMysqlTest {
     @Autowired SubOrderMapper subOrders;
     @Autowired ai.neargo.shop.trade.service.CounterQuoteService counter;
     @Autowired PosHoldService holds;
+    @Autowired OrderLineDelivery delivery;
     @Autowired FakeCoupons coupons;
     @Autowired tools.jackson.databind.ObjectMapper objectMapper;
 
@@ -2567,6 +2573,134 @@ class StoreOrderMysqlTest {
         assertFalse(events(view).stream().anyMatch(e -> e.endsWith(":SUB_ORDER_PAID")));
     }
 
+    // ------------------------------------------------------------------ 付清后按商品种类交接 步骤 2：待交付登记
+
+    /** 柜台单付清时逐行登记：货一行一条、当场拿走；服务一份一条、等人做；卡归营销不登记。订单状态与原来一样 */
+    @Test
+    void deliveryIsRegisteredLineByLineWhenACounterSaleIsPaid() {
+        var view = create(CLERK, "POS-DLV-1", "K-DLV-1", List.of(sku("SKU-A", 2, 2500), custom(1, 1000, "袋子", "TAXABLE"),
+                sku("SKU-S", 3, 300), sku("SKU-C", 2, 5000)), List.of(), null);
+        String no = view.storeOrderNo();
+        assertEquals(List.of(), units(no), "没付清不登记");
+        pay(view, 16900);
+
+        var expected = List.of("SKU-A|1|1|2|DONE|2|done", "|1|1|1|DONE|1|done", "SKU-S|1|3|1|PENDING|0|open",
+                "SKU-S|2|3|1|PENDING|0|open", "SKU-S|3|3|1|PENDING|0|open");
+        assertEquals(expected, units(no));
+        assertEquals("COMPLETED", state(no), "这一步只登记，卖了服务的单照旧付清即完成");
+        assertNull(jdbc.queryForObject("SELECT verify_code FROM ord_store_order WHERE store_order_no=?", String.class, no));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_fulfillment_unit u JOIN ord_item i ON i.id=u.order_item_id"
+                + " WHERE u.store_order_no='" + no + "' AND NOT (u.source_line_no=i.line_no AND u.tenant_no='MAIN'"
+                + " AND u.entity_no='E1' AND u.store_no='S1' AND u.caller='RETAIL')"));
+        assertEquals(List.of("SKU-C"), jdbc.queryForList("SELECT sku_no FROM ord_item WHERE store_order_no=? AND line_no IS NULL",
+                String.class, no), "只给登记了的行补行号");
+
+        assertTrue(delivery.sync(paidOrder(no)).servicePending());
+        assertEquals(expected, units(no), "重复调用不多出来");
+    }
+
+    /** AC9：只卖实物的单，除了多登记几条，状态、完成时间、事件、库存和改动前逐项相同 */
+    @Test
+    void goodsOnlyCounterSaleBehavesExactlyAsBefore() {
+        var view = create(CLERK, "POS-DLV-2", "K-DLV-2", List.of(sku("SKU-A", 2, 2500), custom(1, 1000, "袋子", "TAXABLE")),
+                List.of(), null);
+        String no = view.storeOrderNo();
+        pay(view, 6000);
+        assertEquals("COMPLETED|1|1|1", jdbc.queryForObject("SELECT CONCAT_WS('|',status,completed_at IS NOT NULL,"
+                + "completed_at=paid_at,verify_code IS NULL) FROM ord_store_order WHERE store_order_no=?", String.class, no));
+        assertEquals(List.of("ORDER_PAID", "SUB_ORDER_PAID", "STORE_ORDER_PAID"), jdbc.queryForList(
+                "SELECT event_type FROM sys_outbox WHERE aggregate_id=? ORDER BY id", String.class, no));
+        assertEquals(List.of("lock:" + no + ":SKU-A*2@S1", "confirm:" + no), stock.callsOf(no));
+        assertEquals(List.of("SKU-A|1|1|2|DONE|2|done", "|1|1|1|DONE|1|done"), units(no));
+        assertFalse(delivery.sync(paidOrder(no)).servicePending());
+    }
+
+    /**
+     * 登记失败 = 付清失败：整笔回滚，订单还是待付款、没有收款行、没有事件、没有行号；补好以后同一笔照样收得进来。
+     * 用「库里没有这张表」来造失败，这正是漏建表就上线会遇到的样子。
+     */
+    @Test
+    void failingToRegisterDeliveryRollsTheWholePaymentBack() {
+        var view = create(CLERK, "POS-DLV-3", "K-DLV-3", List.of(sku("SKU-S", 2, 300)), List.of(), null);
+        String no = view.storeOrderNo();
+        jdbc.execute("RENAME TABLE ord_fulfillment_unit TO ord_fulfillment_unit_away");
+        try {
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> pay(view, 600));
+        } finally {
+            jdbc.execute("RENAME TABLE ord_fulfillment_unit_away TO ord_fulfillment_unit");
+        }
+        assertEquals("WAIT_PAY", state(no));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE store_order_no='" + no + "'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_outbox WHERE aggregate_id='" + no + "'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_item WHERE store_order_no='" + no + "' AND line_no IS NULL"));
+
+        pay(view, 600);
+        assertEquals("COMPLETED", state(no));
+        assertEquals(List.of("SKU-S|1|2|1|PENDING|0|open", "SKU-S|2|2|1|PENDING|0|open"), units(no));
+    }
+
+    /** 按订单现状多退少补：退了几份作废几份没做的，做过的不动；订单退完全部作废；先退后付也对 */
+    @Test
+    void deliveryFollowsWhatTheOrderSaysNow() {
+        var view = create(CLERK, "POS-DLV-4", "K-DLV-4", List.of(sku("SKU-S", 3, 300)), List.of(), null);
+        String no = view.storeOrderNo();
+        jdbc.update("UPDATE ord_item SET refunded_qty=1 WHERE store_order_no=?", no);
+        pay(view, 900);
+        assertEquals(List.of("SKU-S|1|3|1|PENDING|0|open", "SKU-S|2|3|1|PENDING|0|open"), units(no), "已退的不登记");
+
+        jdbc.update("UPDATE ord_item SET refunded_qty=0 WHERE store_order_no=?", no);
+        delivery.sync(paidOrder(no));
+        assertEquals(3, units(no).size(), "少了补建，编号接着排");
+
+        jdbc.update("UPDATE ord_fulfillment_unit SET state='DONE',done_qty=1 WHERE store_order_no=? AND unit_ordinal=1", no);
+        jdbc.update("UPDATE ord_item SET refunded_qty=1 WHERE store_order_no=?", no);
+        assertTrue(delivery.sync(paidOrder(no)).servicePending());
+        assertEquals(List.of("1|DONE|0", "2|PENDING|0", "3|VOIDED|1"), unitStates(no));
+
+        jdbc.update("UPDATE ord_store_order SET status='REFUNDED' WHERE store_order_no=?", no);
+        assertFalse(delivery.sync(paidOrder(no)).servicePending());
+        assertEquals(List.of("1|DONE|0", "2|VOIDED|1", "3|VOIDED|1"), unitStates(no), "做过的不改");
+    }
+
+    /** 行业的单由行业库记交付，退役前的服务执行单另有执行记录：都不登记 */
+    @Test
+    void industryAndRetiredServiceOrdersAreNotRegistered() {
+        var bill = orders.create(CLERK, new CreateCmd("K-DLV-5", "FSET-DLV-5", null, "TWD",
+                List.of(new LineCmd("SKU", "SKU-A", 2, 900, null, null, null, "B1", 1800L)), List.of(), null, null, null,
+                null, null, new Source("FOOD", "DINE_IN", null), null));
+        pay(bill, 1800);
+        assertEquals("COMPLETED", state(bill.storeOrderNo()));
+        assertEquals(List.of(), units(bill.storeOrderNo()));
+
+        var view = create(CLERK, "POS-DLV-6", "K-DLV-6", List.of(sku("SKU-S", 1, 300)), List.of(), null);
+        var retired = paidOrder(view.storeOrderNo());
+        retired.setFulfillmentAuthority(OrdSubOrder.SERVICE_EXECUTION);
+        assertFalse(delivery.sync(retired).servicePending());
+        assertEquals(List.of(), units(view.storeOrderNo()));
+    }
+
+    /** 每个单元：货号|第几份|共几份|数量|状态|已完成数量|有没有完成时间 */
+    private List<String> units(String orderNo) {
+        return jdbc.queryForList("SELECT CONCAT_WS('|',sku_no,unit_ordinal,ordered_units,quantity,state,"
+                + "CAST(done_qty AS SIGNED),IF(finished_at IS NULL,'open','done')) FROM ord_fulfillment_unit"
+                + " WHERE store_order_no=? ORDER BY order_item_id,unit_ordinal", String.class, orderNo);
+    }
+
+    private List<String> unitStates(String orderNo) {
+        return jdbc.queryForList("SELECT CONCAT_WS('|',unit_ordinal,state,CAST(voided_qty AS SIGNED))"
+                + " FROM ord_fulfillment_unit WHERE store_order_no=? ORDER BY unit_ordinal", String.class, orderNo);
+    }
+
+    private String state(String orderNo) {
+        return jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, orderNo);
+    }
+
+    private OrdSubOrder paidOrder(String orderNo) {
+        return DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
+                Wrappers.<OrdSubOrder>lambdaQuery()
+                        .eq(OrdSubOrder::getStoreOrderNo, orderNo)));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private StoreSaleView create(Scope scope, String clientNo, String key, List<LineCmd> lines,
@@ -4234,6 +4368,10 @@ class StoreOrderMysqlTest {
             try (var hold = StoreOrderMysqlTest.class.getResourceAsStream("/db/n_trade/V7__pos_hold.sql")) {
                 jdbc.execute(new String(hold.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             }
+            // 待交付单元（TDD-付清后按商品种类交接 步骤 2）：同上，按设计 DDL 原样建
+            var unitDdl = Pattern.compile("CREATE TABLE `ord_fulfillment_unit` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
+                    .matcher(design);
+            if (unitDdl.find()) jdbc.execute(unitDdl.group());
             // 统一号码工具的计数器（22 号 D1，基础库的 sys_sequence；这里与交易表同库即可）
             jdbc.execute("CREATE TABLE sys_sequence(seq_name varchar(64) PRIMARY KEY, next_value bigint NOT NULL,"
                     + " updated_at timestamp DEFAULT CURRENT_TIMESTAMP)");
@@ -4275,10 +4413,12 @@ class StoreOrderMysqlTest {
                     + "tax_class VARCHAR(24),promotion_eligible TINYINT,version BIGINT NOT NULL DEFAULT 0,"
                     + "deleted TINYINT DEFAULT 0)");
             jdbc.update("INSERT INTO prd_goods(goods_no,entity_no,store_no,tenant_no) VALUES"
-                    + " ('G-A','E1','S1','MAIN'),('G-X','E1','S1','MAIN')");
+                    + " ('G-A','E1','S1','MAIN'),('G-X','E1','S1','MAIN'),"
+                    + "('G-S','E1','S1','MAIN'),('G-C','E1','S1','MAIN')");
             jdbc.update("INSERT INTO prd_sku(sku_no,goods_no,entity_no,market,tenant_no,tax_class,promotion_eligible,"
                     + "version) VALUES ('SKU-A','G-A','E1','CN','MAIN','STANDARD',1,1),"
-                    + " ('SKU-X','G-X','E1','CN','MAIN','OUT_OF_SCOPE',1,1)");
+                    + " ('SKU-X','G-X','E1','CN','MAIN','OUT_OF_SCOPE',1,1),"
+                    + "('SKU-S','G-S','E1','CN','MAIN','STANDARD',1,1),('SKU-C','G-C','E1','CN','MAIN','STANDARD',1,1)");
             return ds;
         }
 
@@ -4757,6 +4897,13 @@ class StoreOrderMysqlTest {
             return b;
         }
 
+        // 付清后按商品种类交接：付清时登记待交付
+        @Bean
+        OrderLineDelivery orderLineDelivery(ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
+                FulfillmentUnitMapper units) {
+            return new OrderLineDelivery(items, units);
+        }
+
         @Bean
         ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLineRefunds(
                 ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
@@ -4798,10 +4945,6 @@ class StoreOrderMysqlTest {
         }
 
         @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
-        /** 储值退回由会员营销覆盖，这里的单都不用储值付 */
-        @Bean ai.neargo.shop.spi.marketing.StoredValueReturnPort storedValueReturns() {
-            return mock(ai.neargo.shop.spi.marketing.StoredValueReturnPort.class);
-        }
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
 
         @Bean
@@ -4829,6 +4972,8 @@ class StoreOrderMysqlTest {
                     switch (no) {
                         case "SKU-A" -> out.put(no, snapshot(no, "G-A", "S1", "Test Tissue", 2500));
                         case "SKU-X" -> out.put(no, snapshot(no, "G-X", "S1", "Imported Tea", 600));
+                        case "SKU-S" -> out.put(no, snapshot(no, "G-S", "S1", "Wash", 300, GoodsTypes.SERVICE));
+                        case "SKU-C" -> out.put(no, snapshot(no, "G-C", "S1", "Ten Washes", 5000, GoodsTypes.CARD));
                         case "SKU-OTHER-STORE" -> out.put(no, snapshot(no, "G-O", "S9", "Elsewhere", 100));
                         default -> { }
                     }
@@ -5002,6 +5147,12 @@ class StoreOrderMysqlTest {
             return service;
         }
 
+        /** 储值付的那部分怎么退由会员营销库负责，另由 {@code StoredValueReturnMysqlTest} 测 */
+        @Bean
+        StoredValueReturnPort storedValueReturns() {
+            return mock(StoredValueReturnPort.class);
+        }
+
         @Bean
         FakeCollections payOrders() {
             return new FakeCollections();
@@ -5075,7 +5226,12 @@ class StoreOrderMysqlTest {
         }
 
         private static SkuSnapshot snapshot(String skuNo, String goodsNo, String storeNo, String title, long price) {
-            return new SkuSnapshot(skuNo, goodsNo, "E1", title, null, null, "RETAIL", null, price, 10, true,
+            return snapshot(skuNo, goodsNo, storeNo, title, price, GoodsTypes.NORMAL);
+        }
+
+        private static SkuSnapshot snapshot(String skuNo, String goodsNo, String storeNo, String title, long price,
+                String type) {
+            return new SkuSnapshot(skuNo, goodsNo, "E1", title, null, null, type, null, price, 10, true,
                     new ArrayList<>(), null, null, null, null, null, storeNo);
         }
     }
