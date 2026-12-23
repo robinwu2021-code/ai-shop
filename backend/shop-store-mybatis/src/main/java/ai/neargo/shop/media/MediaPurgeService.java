@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -40,13 +41,17 @@ public class MediaPurgeService {
     private final SysMediaPurgeBatchMapper batchMapper;
     private final MediaStore mediaStore;
     private final AuditLogPort auditLogPort;
+    /** 与 {@link MediaScanner} 同一个配置项：日志告警与真正拦住删除的必须是同一个阈值 */
+    private final double abnormalRatio;
 
     public MediaPurgeService(SysMediaAssetMapper assetMapper, SysMediaPurgeBatchMapper batchMapper,
-                             MediaStore mediaStore, AuditLogPort auditLogPort) {
+                             MediaStore mediaStore, AuditLogPort auditLogPort,
+                             @Value("${shop.media.scan.abnormal-ratio-alert:0.5}") double abnormalRatio) {
         this.assetMapper = assetMapper;
         this.batchMapper = batchMapper;
         this.mediaStore = mediaStore;
         this.auditLogPort = auditLogPort;
+        this.abnormalRatio = abnormalRatio;
     }
 
     /**
@@ -62,6 +67,11 @@ public class MediaPurgeService {
      */
     public String submit(List<String> assetKeys, Filter filter, Integer expectedCount,
                          String operator, String operatorName) {
+        // 上一批还没跑完，或清单本身不可信（可回收占比异常）时不收新批次；页面上的按钮也是这两个条件
+        if (batchMapper.exists(Wrappers.<SysMediaPurgeBatch>lambdaQuery().in(SysMediaPurgeBatch::getStatus,
+                SysMediaPurgeBatch.QUEUED, SysMediaPurgeBatch.RUNNING)) || listUntrustworthy()) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
 
         List<SysMediaAsset> targets = resolve(assetKeys, filter, expectedCount);
         if (targets.isEmpty()) {
@@ -101,6 +111,20 @@ public class MediaPurgeService {
         log.info("图片回收批次已提交 {}：{} 张，{} 字节，发起人 {}",
                 batchNo, targets.size(), batch.getTotalBytes(), operator);
         return batchNo;
+    }
+
+    /** 可回收占比超过阈值：多半是有图片列没登记进引用清单，在用的图会被误删。 */
+    boolean abnormal(long reclaimable, long total) {
+        return reclaimable > abnormalRatio * total;
+    }
+
+    private boolean listUntrustworthy() {
+        long reclaimable = count(SysMediaAsset.RECLAIMABLE);
+        return abnormal(reclaimable, reclaimable + count(SysMediaAsset.ACTIVE));
+    }
+
+    private long count(String status) {
+        return assetMapper.selectCount(Wrappers.<SysMediaAsset>lambdaQuery().eq(SysMediaAsset::getStatus, status));
     }
 
     /** 把 {@code QUEUED} 与上一轮没跑完的 {@code RUNNING} 都捡起来跑。 */

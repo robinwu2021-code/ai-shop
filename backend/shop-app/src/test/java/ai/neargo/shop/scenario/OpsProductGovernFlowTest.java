@@ -174,6 +174,8 @@ class OpsProductGovernFlowTest {
                 .isEqualTo(ai.neargo.shop.common.ErrorCode.PRESALE_CUTOFF_AFTER_ARRIVAL.code());
         // 负额度会让 sold_count + qty <= presale_quota 恒不成立：「开了预售反而更买不了」
         assertThat(presaleCode(ops, skuNo, "{\"presaleQuota\":-1}")).isEqualTo(10400);
+        // 漏传额度不能当成 0：那等于悄悄关掉预售
+        assertThat(presaleCode(ops, skuNo, "{\"cutoffAt\":\"" + iso(2) + "\"}")).isEqualTo(10400);
         /*
          * 边界相等也不行（截单那一刻货正好到，仍然没有采购冗余）。
          *

@@ -810,6 +810,10 @@ class OpsPermConfigFlowTest {
                     .as("**这是换源带来的新能力**：在判权读硬编码的时候，"
                             + "自定义角色只能改菜单，而菜单能看、接口 403 是最坏的一种")
                     .contains("order:order:read");
+
+            // 漏传功能点不能当成「清空」：拒掉，已有的授权一条不少
+            call("/ops/perm/role/points", admin, "{\"roleCode\":\"" + code + "\"}", 10400);
+            assertThat(permsOf(opsLogin("techops", "techops123"))).contains("order:order:read");
         } finally {
             String staffNo = staffNoOf(admin, "techops");
             mvc().perform(post("/ops/staff/roles")
