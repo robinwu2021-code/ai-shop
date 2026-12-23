@@ -7,12 +7,13 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** 付清后发次卡，退款后收次卡。事件只当触发，发几张、收几张按订单现状算。 */
+/** 付清后发次卡，退款后收次卡，没付款就取消的放开名额。事件只当触发，发几张、收几张按订单现状算。 */
 @Component
 public class TimesCardOrderConsumer extends PayloadOutboxConsumer {
 
     private static final String AFTER_SALE_REFUNDED = "AFTER_SALE_REFUNDED";
-    private static final Set<String> TYPES = Set.of("STORE_ORDER_PAID", "STORE_ORDER_REFUNDED", AFTER_SALE_REFUNDED);
+    private static final Set<String> TYPES = Set.of("STORE_ORDER_PAID", "STORE_ORDER_CANCELLED",
+            "STORE_ORDER_REFUNDED", AFTER_SALE_REFUNDED);
 
     private final TimesCardSaleService cards;
     private final ObjectMapper json;

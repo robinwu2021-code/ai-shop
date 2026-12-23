@@ -5,8 +5,6 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardSaveCmd;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardVO;
-import ai.neargo.shop.promotion.service.CouponRedeemService;
-import ai.neargo.shop.promotion.service.CouponRedeemService.RedeemResult;
 import ai.neargo.shop.promotion.service.TimesCardTemplateService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -21,17 +19,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 次卡的定义，和扣错次数后的撤销。查卡、扣次与兑换券同一个入口：{@link BizCouponController}。 */
+/** 次卡的定义。查卡、扣次与兑换券同一个入口：{@link BizCouponController}。 */
 @Profile("api")
 @RestController
 public class BizTimesCardController {
 
     private final TimesCardTemplateService cards;
-    private final CouponRedeemService redeems;
 
-    public BizTimesCardController(TimesCardTemplateService cards, CouponRedeemService redeems) {
+    public BizTimesCardController(TimesCardTemplateService cards) {
         this.cards = cards;
-        this.redeems = redeems;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
@@ -66,21 +62,10 @@ public class BizTimesCardController {
         return cards.setStatus(BizContext.requireMerchantNo(), req.cardNo(), req.status());
     }
 
-    /** 扣错了：撤销这一次，次数退回卡里。只能在扣次的那家店撤 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
-    @PostMapping("/biz/times-card/usage/cancel")
-    public RedeemResult cancelUsage(@RequestBody @Valid UsageReq req) {
-        return redeems.cancel(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), req.usageNo(),
-                SecurityUtils.currentUserNo());
-    }
-
     public record UpdateReq(@NotBlank String cardNo, @NotNull @Valid TimesCardSaveCmd card) {
     }
 
     public record StatusReq(@NotBlank String cardNo,
                             @NotBlank @Pattern(regexp = "ACTIVE|PAUSED|ENDED") String status) {
-    }
-
-    public record UsageReq(@NotBlank String usageNo) {
     }
 }

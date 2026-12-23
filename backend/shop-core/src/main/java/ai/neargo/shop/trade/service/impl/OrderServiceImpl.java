@@ -2059,6 +2059,12 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
+        // 次卡先占名额再收钱：卖完了、超过每人限购的在这里拒绝，整单回滚
+        if (timesCards != null && split.items.stream()
+                .anyMatch(l -> TimesCardSalePort.GOODS_TYPE.equals(l.snapshot.categoryType()))) {
+            subOrderNos.forEach(timesCards::hold);
+        }
+
         // 清掉已下单的购物车行
         cartMapper.delete(
                 Wrappers.<OrdCartItem>lambdaQuery()

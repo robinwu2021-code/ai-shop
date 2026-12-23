@@ -660,6 +660,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
                 buyer(cmd.buyer()));
+        // 次卡先占名额再收钱：卖完了、超过每人限购的在这里拒绝；建单没成会自动放开
+        if (timesCards != null && plan.lines().stream()
+                .anyMatch(l -> TimesCardSalePort.GOODS_TYPE.equals(l.getCategoryType()))) {
+            timesCards.hold(subNo.value());
+        }
         // 最后一步才锁：前面任何一步失败都不用放锁。行业单不锁：菜的库存在加菜时已由行业的库存生命周期处理
         // 离线单也不锁：货已经拿走，收银机另报线下卖出扣库存
         if (!industry(cmd) && offline == null && lockStock(subNo.value(), scope.storeNo(), plan.lines())) locked.set(subNo.value());

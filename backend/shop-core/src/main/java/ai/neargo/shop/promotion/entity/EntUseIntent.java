@@ -15,8 +15,6 @@ public class EntUseIntent extends BaseEntity {
     public static final String ORDER = "ORDER";
     /** 店员当面核销，没有业务单 */
     public static final String EXCHANGE = "EXCHANGE";
-    /** 行业的服务单 */
-    public static final String SERVICE = "SERVICE";
     public static final String HELD = "HELD";
     public static final String COMMITTED = "COMMITTED";
     public static final String RELEASED = "RELEASED";

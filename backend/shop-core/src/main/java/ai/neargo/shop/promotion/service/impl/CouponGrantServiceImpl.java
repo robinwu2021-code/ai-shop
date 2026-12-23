@@ -16,6 +16,7 @@ import ai.neargo.shop.promotion.entity.EntLedger;
 import ai.neargo.shop.promotion.entity.EntTemplate;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityBudget;
+import ai.neargo.shop.promotion.entity.PmtActivityReservation;
 import ai.neargo.shop.promotion.entity.PmtActivityScope;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.mapper.EntGrantMapper;
@@ -25,6 +26,7 @@ import ai.neargo.shop.promotion.mapper.EntLedgerMapper;
 import ai.neargo.shop.promotion.mapper.EntTemplateMapper;
 import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
+import ai.neargo.shop.promotion.mapper.PmtActivityReservationMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
 import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.CouponGrantService;
@@ -51,6 +53,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -66,6 +69,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     private static final Logger log = LoggerFactory.getLogger(CouponGrantServiceImpl.class);
     private static final String TENANT = "MAIN";
     private static final String SYSTEM = "PMT";
+    /** 占名额多久没收尾就去问订单 */
+    private static final int HOLD_MINUTES = 30;
     /** 去掉 0/O/1/I/L：店员照着顾客屏幕手输，这几个分不清 */
     private static final String CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -73,6 +78,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     private final EntTemplateMapper templates;
     private final PmtActivityBudgetMapper quotas;
     private final PmtActivityScopeMapper scopes;
+    private final PmtActivityReservationMapper reservations;
     private final EntIssueBatchMapper batches;
     private final EntGrantMapper grants;
     private final EntInstanceMapper instances;
@@ -83,15 +89,19 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
     private final TransactionTemplate memberTx;
+    /** 订单事务结束后放开名额用：那时外层事务已经完了，要自己开一个 */
+    private final TransactionTemplate ownTx;
 
     public CouponGrantServiceImpl(EntTemplateMapper templates, PmtActivityBudgetMapper quotas,
-            PmtActivityScopeMapper scopes, EntIssueBatchMapper batches, EntGrantMapper grants,
+            PmtActivityScopeMapper scopes, PmtActivityReservationMapper reservations,
+            EntIssueBatchMapper batches, EntGrantMapper grants,
             EntInstanceMapper instances, EntLedgerMapper ledger, EntUsageMapper usages, MemberQueryPort members,
             CoreMarketingDocumentNumbers documentNumbers, StoreOwnershipWritePort ownership, ObjectMapper json,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.templates = templates;
         this.quotas = quotas;
         this.scopes = scopes;
+        this.reservations = reservations;
         this.batches = batches;
         this.grants = grants;
         this.instances = instances;
@@ -102,6 +112,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         this.ownership = ownership;
         this.json = json;
         this.memberTx = new TransactionTemplate(memberTx);
+        this.ownTx = new TransactionTemplate(memberTx);
+        this.ownTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     // ---- 顾客自领 ----
@@ -209,9 +221,94 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     // ---- 卖出去的次卡 ----
 
     @Override
+    public void holdSold(List<SoldCards> lines) {
+        DataScopeContext.executeWithoutScope(() -> memberTx.execute(tx -> {
+            // 一单买几种卡时按同一个顺序锁，两单不会互相等
+            lines.stream().sorted(Comparator.comparing(SoldCards::skuNo)).forEach(line -> {
+                EntTemplate t = templates.cardSoldBy(TENANT, line.entityNo(), line.skuNo(), line.orderedAt());
+                if (t != null) {
+                    holdLocked(line, t);
+                }
+            });
+            return null;
+        }));
+    }
+
+    private void holdLocked(SoldCards line, EntTemplate t) {
+        PmtActivityBudget quota = lock(t.getTemplateNo());
+        PmtActivityBudget mine = usersOf(t.getTemplateNo(), List.of(line.userNo())).get(line.userNo());
+        if (left(quota) < line.owed()) {
+            throw BizException.of(ErrorCode.TIMES_CARD_SOLD_OUT);
+        }
+        long taken = mine == null ? 0L : mine.getQuotaHeld() + mine.getQuotaUsed();
+        if (quota.getPerUserLimit() != null && taken + line.owed() > quota.getPerUserLimit()) {
+            throw BizException.of(ErrorCode.TIMES_CARD_USER_LIMIT);
+        }
+        if (mine == null) {
+            mine = PmtActivityBudget.forTemplateUser(t.getTemplateNo(), line.userNo());
+            mine.setTenantNo(TENANT);
+            changed(quotas.insert(mine));
+        }
+        changed(quotas.addHeld(mine.getId(), line.owed()));
+        changed(quotas.addHeld(quota.getId(), line.owed()));
+
+        String key = saleKey(line.orderNo(), line.lineNo());
+        PmtActivityReservation hold = new PmtActivityReservation();
+        hold.setTenantNo(TENANT);
+        hold.setReservationNo(BizKey.next(BizKey.PROMO_RESERVATION));
+        hold.setReservationType(PmtActivityReservation.ENT_SALE);
+        hold.setSourceType(EntGrant.ORDER);
+        hold.setSourceNo(line.orderNo());
+        hold.setSourceSnapshot(json.writeValueAsString(Map.of("lineNo", line.lineNo())));
+        hold.setSourceKey(key);
+        hold.setPayloadHash(key);
+        hold.setTemplateNo(t.getTemplateNo());
+        hold.setTemplateVersionNo(t.getVersionNo());
+        hold.setQuotaNo(quota.getQuotaNo());
+        hold.setUserNo(line.userNo());
+        hold.setEntityNo(line.entityNo());
+        hold.setStoreNo(line.storeNo());
+        hold.setCurrency(t.getCurrency());
+        hold.setQuotaUnits(line.owed());
+        hold.setBudgetMinor(0L);
+        hold.setStatus(PmtActivityReservation.RESERVED);
+        hold.setPermitSnapshot("{}");
+        hold.setDeadline(now().plusMinutes(HOLD_MINUTES));
+        changed(reservations.insert(hold));
+    }
+
+    @Override
+    public void releaseSold(String orderNo, String lineNo) {
+        DataScopeContext.executeWithoutScope(() -> {
+            PmtActivityReservation hold = reservations.findCard(TENANT, saleKey(orderNo, lineNo));
+            return hold == null ? null : ownTx.execute(tx -> {
+                settleHold(lock(hold.getTemplateNo()), hold, null);
+                return null;
+            });
+        });
+    }
+
+    /**
+     * 占的名额收尾，总量行已锁住。
+     *
+     * @param grantNo 转给这次发放；空 = 放开
+     */
+    private void settleHold(PmtActivityBudget quota, PmtActivityReservation hold, String grantNo) {
+        if (hold == null || reservations.moveCard(TENANT, hold.getSourceKey(),
+                grantNo == null ? PmtActivityReservation.RELEASED : PmtActivityReservation.MOVED, grantNo) == 0) {
+            return;
+        }
+        changed(quotas.addHeld(quota.getId(), -hold.getQuotaUnits()));
+        changed(quotas.addHeld(usersOf(hold.getTemplateNo(), List.of(hold.getUserNo())).get(hold.getUserNo()).getId(),
+                -hold.getQuotaUnits()));
+    }
+
+    @Override
     public void syncSold(SoldCards sold) {
         DataScopeContext.executeWithoutScope(() -> {
-            EntTemplate t = templates.cardSoldBy(TENANT, sold.entityNo(), sold.skuNo(), sold.orderedAt());
+            PmtActivityReservation hold = reservations.findCard(TENANT, saleKey(sold.orderNo(), sold.lineNo()));
+            EntTemplate t = hold != null ? templates.version(TENANT, hold.getTemplateVersionNo())
+                    : templates.cardSoldBy(TENANT, sold.entityNo(), sold.skuNo(), sold.orderedAt());
             if (t == null) {
                 return null;    // 没绑次卡的规格：只卖货，不发卡
             }
@@ -219,19 +316,21 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                     () -> {
                         lockOwner(sold.entityNo());
                         return memberTx.execute(tx -> {
-                            syncLocked(sold, t);
+                            syncLocked(sold, t, hold);
                             return null;
                         });
                     });
         });
     }
 
-    private void syncLocked(SoldCards sold, EntTemplate t) {
+    private void syncLocked(SoldCards sold, EntTemplate t, PmtActivityReservation hold) {
         PmtActivityBudget quota = lock(t.getTemplateNo());
         String grantNo = soldGrantNo(sold.orderNo(), sold.lineNo());
         if (!grants.exists(Wrappers.<EntGrant>lambdaQuery().eq(EntGrant::getTenantNo, TENANT)
                 .eq(EntGrant::getGrantNo, grantNo))) {
+            settleHold(quota, hold, sold.owed() > 0 ? grantNo : null);
             if (sold.owed() > 0) {
+                // 钱已经收了，这里不再判上限：上限在下单占名额时判
                 spend(quota, sold.owed(), 0L);
                 EntGrant grant = grant(grantNo, EntGrant.ORDER, sold.orderNo(), null, t, sold.userNo(), null, now());
                 grant.setGrantType(EntGrant.PAID_CARD);
@@ -242,15 +341,12 @@ public class CouponGrantServiceImpl implements CouponGrantService {
             }
             return;
         }
-        // 先收没用过的
+        // 先收没用过的。名额不退：上限管的是一共发过多少张
         List<EntInstance> live = instances.lockGranted(TENANT, grantNo).stream()
                 .filter(i -> !EntInstance.REVOKED.equals(i.getStatus()))
                 .sorted(Comparator.comparing(EntInstance::unused).reversed()).toList();
         int surplus = Math.max(0, live.size() - sold.owed());
         live.stream().limit(surplus).forEach(i -> revoke(i, sold.orderNo()));
-        if (surplus > 0) {
-            changed(quotas.addUsed(quota.getId(), -surplus, 0L));
-        }
     }
 
     @Override
@@ -260,8 +356,11 @@ public class CouponGrantServiceImpl implements CouponGrantService {
 
     /** 发放号由订单行算出，同一行只发得出一次 */
     static String soldGrantNo(String orderNo, String lineNo) {
-        return BizKey.PROMO_GRANT + ActivityCommandDeduplicator.hash(orderNo + "|" + lineNo)
-                .substring(0, 32 - BizKey.PROMO_GRANT.length());
+        return BizKey.PROMO_GRANT + saleKey(orderNo, lineNo).substring(0, 32 - BizKey.PROMO_GRANT.length());
+    }
+
+    private static String saleKey(String orderNo, String lineNo) {
+        return ActivityCommandDeduplicator.hash(orderNo + "|" + lineNo);
     }
 
     private void revoke(EntInstance i, String orderNo) {
