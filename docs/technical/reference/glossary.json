@@ -46465,6 +46465,34 @@
         "module": "shop-core"
       },
       {
+        "host": "Status",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "LineKind",
+        "name": "GOODS",
+        "value": "GOODS",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "LineKind",
+        "name": "FREIGHT",
+        "value": "FREIGHT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Owner",
+        "name": "MERCHANT",
+        "value": "MERCHANT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "PriceQuoteStatus",
         "name": "ACTIVE",
         "value": "ACTIVE",
@@ -50407,6 +50435,16 @@
         "module": "print"
       },
       {
+        "name": "OnlinePricing",
+        "values": [
+          "LEGACY",
+          "COMPARE",
+          "UNIFIED"
+        ],
+        "zh": "线上下单的优惠怎么算：shop.trade.online-pricing（TDD-试算与报价统一 §6.8）",
+        "module": "shop-core"
+      },
+      {
         "name": "OrderBy",
         "values": [
           "QTY",
@@ -50813,6 +50851,16 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "PricingUse",
+        "values": [
+          "PREVIEW",
+          "POINTS",
+          "CREATE"
+        ],
+        "zh": "算出来给谁用：选项只有预览要，赠品只有建单要",
+        "module": "shop-core"
       },
       {
         "name": "PrintArtifactKind",

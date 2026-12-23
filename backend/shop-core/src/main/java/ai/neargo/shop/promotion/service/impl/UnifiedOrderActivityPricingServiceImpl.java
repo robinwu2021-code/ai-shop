@@ -105,13 +105,19 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
     /** Returns true for unified activities, including rejected unified requests (which throw). */
     @Transactional(value="transactionManager", propagation=Propagation.MANDATORY)
     public boolean commit(String userNo, String orderNo, CampaignPort.AppliedActivity selected) {
-        return commit(userNo, orderNo, selected, null) != null;
+        return commit(userNo, orderNo, selected, null, 1) != null;
     }
 
     @Override
     @Transactional(value="transactionManager", propagation=Propagation.MANDATORY)
     public String commitPos(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String currency) {
-        return commit(userNo, orderNo, selected, currency);
+        return commit(userNo, orderNo, selected, currency, cashSteps.of(currency));
+    }
+
+    @Override
+    @Transactional(value="transactionManager", propagation=Propagation.MANDATORY)
+    public String commitOnline(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String currency) {
+        return commit(userNo, orderNo, selected, null, cashSteps.of(currency));
     }
 
     @Override
@@ -140,7 +146,8 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
         return new PosQuote(0, ActivityRefusal.of(reason));
     }
 
-    private String commit(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String posCurrency) {
+    /** @param posCurrency 柜台收款的币种；线上为空，不核对币种标签 */
+    private String commit(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String posCurrency, long step) {
         return DataScopeContext.executeWithoutScope(() -> {
             var preflight = head(selected.activityNo(), false);
             if (preflight == null || preflight.getDraftSnapshot() == null) return null;
@@ -159,8 +166,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
             if (sub==null || !"WAIT_PAY".equals(sub.status()) || (posCurrency == null ? !Objects.equals(userNo,sub.userNo()) : userNo == null)) unavailable();
             var group=new CampaignPort.MerchantAmount(selected.merchantNo(),
                     sub.goodsAmountMinor(),sub.goodsQuantity(),selected.storeNo());
-            long off=posCurrency==null ? discount(snapshot.definition(),group,Instant.now(),null)
-                    : posDiscount(snapshot.definition(),group,posCurrency);
+            long off=CashStepPolicy.floor(discount(snapshot.definition(),group,Instant.now(),posCurrency),step);
             if (off<=0 || off!=selected.amountMinor() || !audienceMatches) unavailable();
             // Capacity is taken in the member-marketing library under its own transaction and ledger (ActivityOrderQuota);
             // it rolls back with the order when they share a transaction, and is released by completion otherwise.
@@ -229,7 +235,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
         var owner=brandOwners==null?null:brandOwners.getIfAvailable();return owner!=null&&owner.participates(head,entity,store);
     }
 
-    /** 柜台的减额向下取到币种的步长（台币整元，TDD-试算与报价统一 §3.1）；线上下单还没有换过来 */
+    /** 柜台的减额向下取到币种的步长（台币整元，TDD-试算与报价统一 §3.1）；线上在 {@link #commitOnline} 里取 */
     private long posDiscount(UnifiedActivityDefinition d, CampaignPort.MerchantAmount group, String currency) {
         return CashStepPolicy.floor(discount(d, group, Instant.now(), currency), cashSteps.of(currency));
     }

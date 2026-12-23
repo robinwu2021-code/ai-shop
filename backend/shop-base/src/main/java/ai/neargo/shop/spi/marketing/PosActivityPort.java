@@ -60,4 +60,38 @@ public interface PosActivityPort {
     default List<String> limitedPrices(String tenant, String entity, String store) {
         return List.of();
     }
+
+    // ------------------------------------------------------------------ 线上下单（TDD-试算与报价统一 §6.8）
+
+    /** 谁在哪家店买、按什么币种算 */
+    record Shopper(String tenantNo, String entityNo, String storeNo, String userNo, String currency) {}
+
+    /**
+     * 线上能用的一个活动。买赠的赠品另加在单上，所以 {@code offer.amountMinor} 是赠品值多少，不从应付里减。
+     *
+     * @param platformMinor 减额里平台出的部分；商家活动为 0
+     * @param enrollmentNo  平台活动的报名号，其余为空
+     * @param gifts         每行送几件，与行同序；不是买赠为空
+     */
+    record OnlineOffer(Offer offer, long platformMinor, String enrollmentNo, List<Integer> gifts) {}
+
+    /**
+     * 这家店此刻对这些行能用的全部活动，只读。与 {@link #evaluate} 的差别：买 N 送 M 的 N 件都是付钱的；收平台活动；
+     * 新模型活动不核对币种标签（2026-12-22 之前发布的一律标成 CNY），减额照样取到下单币种的步长。
+     *
+     * @param lines 让出的行件数为 0
+     */
+    default List<OnlineOffer> onlineOffers(Shopper shopper, List<Line> lines) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * 线上占一个活动：重算一遍，与 {@code expectedMinor} 对不上或名额不够就整单拒绝。
+     *
+     * @param payGroupNo 使用记录按它找，取消时按它放回
+     */
+    default Use applyOnline(Shopper shopper, String payGroupNo, String storeOrderNo, String activityNo, long expectedMinor,
+            List<Line> lines) {
+        throw new UnsupportedOperationException();
+    }
 }

@@ -39,11 +39,13 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     private final PosActivityPort activities;
     private final CouponPort coupons;
     private final CashSteps cashSteps;
+    private final CheckoutBenefits online;
 
     public OrderBenefitPortImpl(PosActivityPort activities, CouponPort coupons, CashSteps cashSteps) {
         this.activities = activities;
         this.coupons = coupons;
         this.cashSteps = cashSteps;
+        this.online = new CheckoutBenefits(activities, coupons, cashSteps);
     }
 
     // ------------------------------------------------------------------ 试算
@@ -254,7 +256,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
      * 券摊到行：先摊剩下要付的，行金额减它就是券的份额。只用券的单因此与零售摊的行实付一分不差；
      * 直接摊券的话，两次各自补余数，会差一个步长。
      */
-    private static long[] couponShares(long off, long base, long[] left, long step) {
+    static long[] couponShares(long off, long base, long[] left, long step) {
         long[] due = ProportionalShares.allocate(base - off, left, step);
         long[] shares = new long[left.length];
         for (int i = 0; i < shares.length; i++) shares[i] = left[i] - due[i];
@@ -331,25 +333,43 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         coupons.release(storeOrderNo);
     }
 
+    // ------------------------------------------------------------------ 线上下单
+
+    @Override
+    public CheckoutResult evaluateCheckout(Checkout checkout) {
+        return online.evaluate(checkout);
+    }
+
+    @Override
+    public List<List<Occupied>> occupyCheckout(String payGroupNo, List<String> storeOrderNos, Checkout checkout,
+            CheckoutResult result) {
+        return online.occupy(payGroupNo, storeOrderNos, checkout, result);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** 一行至多一个活动，减额不超过行金额 */
-    private static boolean fits(long[] shares, long[] off, long[] left) {
+    static boolean fits(long[] shares, long[] off, long[] left) {
         for (int i = 0; i < shares.length; i++) {
             if (shares[i] != 0 && (off[i] != 0 || shares[i] > left[i])) return false;
         }
         return true;
     }
 
-    private static void subtract(long[] shares, long[] off, long[] left) {
+    static void subtract(long[] shares, long[] off, long[] left) {
         for (int i = 0; i < shares.length; i++) {
             off[i] += shares[i];
             left[i] -= shares[i];
         }
     }
 
-    private static List<Long> boxed(long[] values) {
+    static List<Long> boxed(long[] values) {
         return LongStream.of(values).boxed().toList();
+    }
+
+    /** 线上用：只有错误码，不带原因（TDD-试算与报价统一 §6.8） */
+    static BizException unavailable() {
+        return BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
     }
 
     private static BizException unavailable(Pick pick, Reason reason) {

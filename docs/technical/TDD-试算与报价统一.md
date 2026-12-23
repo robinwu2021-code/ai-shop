@@ -1,6 +1,6 @@
 # TDD-试算与报价统一
 
-状态：第 1 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.1）；第 2 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.3）；第 3 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.4）；第 4 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.5）；第 6 步里开票把折扣归到课税别这一处提前做了（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.6）；第 6 步的税、行业试算的步长、费用行进发票已实现，柜台费用与柜台改价限额只做了判定与设计（2026-12-23 已合入 v2，没有上线，见 §6.9）；第 5、7 步是草稿，没有改代码。§9 的口径 2026-12-23 都已定（Q10 已实现，见 §6.7）；只剩点数抵扣怎么开票要问会计师
+状态：第 1 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.1）；第 2 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.3）；第 3 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.4）；第 4 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.5）；第 6 步里开票把折扣归到课税别这一处提前做了（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.6）；第 6 步的税、行业试算的步长、费用行进发票已实现，柜台费用与柜台改价限额只做了判定与设计（2026-12-23 已合入 v2，没有上线，见 §6.9）；第 5 步已实现，开关默认 `LEGACY`（没有上线；带库的测试没跑，见 §6.8）；第 6 步的其余部分与第 7 步是草稿，没有改代码。§9 的口径 2026-12-23 都已定（Q10 已实现，见 §6.7）；只剩点数抵扣怎么开票要问会计师
 档位：1（第 1–3 步不动端点与库表；第 5 步给线上下单加两个可空字段；第 7 步动库表，开工前另出迁移方案）
 关联：[零售-任务清单](零售-任务清单.md) G30、G17、G29、T2.2、T3.19；[泛零售-领域对象-订单域](泛零售-领域对象-订单域.md) 差距 D45、D46，对象 GO-O03 到 GO-O08；[TDD-零售柜台服务端算价](TDD-零售柜台服务端算价.md)；[TDD-行业结账用活动和券](TDD-行业结账用活动和券.md)；[TDD-挂单认领按报价建单](TDD-挂单认领按报价建单.md)
 创建：2026-12-23 · 基线 v2@f537b4f129 · 分支 `claude/retail-c8-quote-design-ab6ff0`
@@ -97,7 +97,7 @@
 
 都是读代码得到的，没有跑过。行业门店单与柜台走同一段算法，除了表里注明的，还有一处不同：行金额由行业给。餐饮的行金额是点单时定的；美业送的是预约价（`bookingSnapshot`），特价也在里面，与柜台是同一个问题。
 
-**第 2 到 5 条在第 4 步已经消失**（§6.5），表里留着原来的样子，好对照。没有报价的单例外，见 §6.5「还没换过来的」。
+**第 2 到 5 条在第 4 步已经消失**（§6.5）。**第 6、7、8、10、11、15、16 条，线上开关切到 `UNIFIED` 后消失**（§6.8），默认的 `LEGACY` 下还是表里这样。表里留着原来的样子，好对照。没有报价的单例外，见 §6.5「还没换过来的」。
 
 | # | 情形 | 线上 | 柜台 |
 |---|---|---|---|
@@ -423,7 +423,7 @@ interface OrderBenefitPort {
 | **2**（已实现） | 进位与分摊统一到步长；应收取整到步长。只含柜台与行业门店单 | 新增 `CashSteps`；`StoreOrderBenefitPricing`、`CounterQuoteServiceImpl#manual`、`IndustryBenefitOrderServiceImpl#manual`、`ActivityPricingServiceImpl#posEvaluate`、`UnifiedOrderActivityPricingServiceImpl`、`LineShares`（加步长参数）、`PosSaleQuote`、`StoreOrderServiceImpl`（摊到行的三处）。`CouponCalculation` 没有改，见 §6.3 | 不要 | 无 | 1 |
 | **3**（已实现） | 会员营销出 `OrderBenefitPort`，先接柜台口径；柜台与行业门店单换过去 | 新增 `OrderBenefitPort`、`OrderBenefitPortImpl`、`ProportionalShares`；`BenefitCart` 搬到会员营销；`StoreOrderBenefitPricing` 只剩拼装；`StoreOrderServiceImpl` 的占用与取消、`PosSaleQuote`、`CounterQuoteCoupons`、`StoreOrderBenefitReturnConsumer`；`ActivityPricingServiceImpl` 试算时带出规则版本 | 不要 | 无 | 2 |
 | **4**（已实现） | 报价从标价开始，特价归第 2 步；柜台特价开始记活动、扣名额 | `CounterQuoteServiceImpl`、`IndustryBenefitOrderServiceImpl`、`StoreOrderBenefitPricing`、`StoreOrderServiceImpl`（比价与占用各一处）、`OrderBenefitPortImpl`、`BenefitCart`、`ActivityPricingServiceImpl`、`SkuSnapshot#listPrice` | 不要 | 无 | 3、G17 |
-| 5 | 线上换到同一个入口；建单落报价；加金额摘要 | `OrderServiceImpl` 的 `discountsOf`、`offersOf`、`giftQtyOf`、`repriced`、`withFreight`、`doCreate` | **要**：`shop.trade.online-pricing` = `LEGACY`、`COMPARE`、`UNIFIED` | 无 | 4 |
+| **5**（已实现，开关默认 `LEGACY`） | 线上换到同一个入口；建单落报价；加金额摘要 | `OrderServiceImpl`（入口 `benefitsOf`，旧的三个方法留着）；新增 `OnlinePricing`、`OnlinePrice`、`OnlineSaleQuote`、`CheckoutBenefits`；`OrderBenefitPort`、`PosActivityPort` 各加线上用的两个方法；`PosActivitySaleMapper` | **要**：`shop.trade.online-pricing` = `LEGACY`、`COMPARE`、`UNIFIED` | 无 | 4 |
 | 6（一部分已实现，§6.9） | 行业试算、人工改价审批接进来；柜台按门店配置算费用；台湾门店的税按 §3.5 | `PricingCheckoutServiceImpl#calculate`、`PricingManualPlanCompiler`、`PriceQuoteServiceImpl`；`TaxEngine`、`TaxSettingDefinition` 的调用方、`SubOrderInvoiceSourcePortImpl` | **要**：按门店，配了计价才算费用与税（现有的 `configured`） | 无 | 4；§8 的 S8 |
 | 7 | 计价定义并表；报价表去掉没位置的列 | `PricingTemplateServiceImpl`、`PricingRuntimeConfigServiceImpl`、费用规则、运费模板、改价限额 | 读写切换期要 | **有**，另出方案 | 6；§8 核对完 |
 
@@ -489,14 +489,14 @@ interface OrderBenefitPort {
 | 2（已做） | `PosSaleQuote#record` 里把券摊到行的那一次 `LineShares.allocate` 也要传步长；打开 `taiwanDiscountsLandOnWholeDollars` |
 | 3（已做） | `OrderBenefitPort` 直接给出每行的券额，`PosSaleQuote#record` 不再从实付倒推；券的取整从 `StoreOrderBenefitPricing#coupon` 搬进营销（§6.3） |
 | 4（已做） | 特价成为一条活动分摊；打开 `aFlashPriceShowsUpAsAnActivity` |
-| 5 | 线上报价用新的引擎值时，加进 `PosActivitySaleMapper.SALE_ENGINES`，否则付清与活动效果读不到 |
+| 5（已做） | 线上报价用新的引擎值 `ONLINE_SALE`，已加进 `PosActivitySaleMapper.SALE_ENGINES`；活动效果仍读不到，原因见 §6.8 |
 | 7 | 会员号从 `facts_snapshot` 换成列时，`recordFacts` 与 `JSON_SET` 那条一起改。行现在到建单才写；去掉 `result_snapshot` 里的行，要先改成试算时就写行 |
 
 **第 2 步做完后，后面几步要跟着改的**
 
 | 步 | 跟着改什么 |
 |---|---|
-| 5 | 线上换过来时，`ActivityPricingServiceImpl` 的 `candidates`、`UnifiedOrderActivityPricingServiceImpl` 的线上分支、`CouponUseServiceImpl#quote`、`OrderServiceImpl` 里摊到行的那一次都要按步长 |
+| 5（已做，走的是新方法，旧方法没有改） | 线上换过来时，`ActivityPricingServiceImpl` 的 `candidates`、`UnifiedOrderActivityPricingServiceImpl` 的线上分支、`CouponUseServiceImpl#quote`、`OrderServiceImpl` 里摊到行的那一次都要按步长 |
 | 6 | 费用与税按 §3.5 取到元；行业试算换到同一个入口后，`PricingManualPlanCompiler` 的减额也按步长。开票摊折扣已提前做（§6.6），费用行进发票仍在这一步 |
 | 7 | 「取整」现在并在人工优惠里（§6.3）；报价头有了取整那一列后分出来 |
 
@@ -761,6 +761,122 @@ interface OrderBenefitPort {
 已有用例的期望值一个没改。`OrderBenefitPortTest` 里原来用「不是标价」代表改过价的那一行，改成标上 `repriced`，期望值不变。
 
 **回退**：还原提交。没有库表与接口的变化。
+
+### 6.8 第 5 步：线上单换到同一个入口（已实现，默认不启用）
+
+**开关** `shop.trade.online-pricing`（环境变量 `SHOP_TRADE_ONLINE_PRICING`），取值见 `OnlinePricing`，大写，写错值启动失败。启动时读一次，改了要重启。
+
+| 取值 | 顾客付多少 | 另外做什么 |
+|---|---|---|
+| `LEGACY`（默认） | 旧算法 | 无 |
+| `COMPARE` | 旧算法 | 建单时用统一入口再算一遍，差异写日志 |
+| `UNIFIED` | 统一入口 | 落一套报价 |
+
+回退就是拨回 `LEGACY` 重启。已建的单不受影响：占用两边记在同一本账上，取消、退款都按付款组号放回，不看当时用的哪种算法。
+
+**一处入口。** 预览、积分试算、建单都从 `OrderServiceImpl#benefitsOf` 取优惠，由它按开关分流。`OnlinePricingEntryTest` 守着：旧算法的三个方法只有它能到，会员营销的算价与占用在线上单里各只有一处在问。旧方法留到切换稳定之后再删，`OrderBenefitPortGuardTest` 的存量例外没有增加。
+
+**`UNIFIED` 怎么算**
+
+1. 行价从标价开始，团价的行除外。免邮门槛按标价的商品额判（§3.1 第 7 步）。
+2. 整车一次交给 `OrderBenefitPort#evaluateCheckout`：每店先单品优惠（每行至多一项，特价与买赠取更值的，一样多取特价），再整单活动至多一项（没减过的行），最后全车一张券。团价的行不参加前两步，只参加券。
+3. 渠道差别是参数：整单活动可点名、可不用、不说就取最多；线下付款的单不带平台活动；赠品另加一行，不从应付里减。端口里没有渠道名。
+4. 券先按店、再按行摊，平台与商家各出多少也按步长分。
+5. 占用在建单的事务里做（`occupyCheckout`），占不到就拒单。
+6. 积分抵扣在应收之后，按各行实付算（Q11），做法没变。
+
+**`COMPARE` 记什么。** 日志，不建表：
+
+```
+[online-pricing] order=… store=S1 sku=null what=payable legacy=8117 unified=9450
+[online-pricing] order=… store=S1 sku=null what=orderActivity legacy=CUT=1333 unified=-
+[online-pricing] order=… store=S1 sku=A what=paid legacy=4209 unified=4900
+```
+
+- 每条说清哪家店、哪一行、哪一项、旧值新值，活动带活动号。两边一样就不写。
+- 统一入口拒了的单写 `refused=错误码`；自己出错写异常名并带堆栈。都不影响下单：比对时挂起下单的事务。
+- 只比建单，不比预览：预览一车会来很多次。
+- 商品额从特价换成标价不算差异，顾客付的一样。
+
+**核对顾客看到的价（Q5）**
+
+| 接口 | 字段 | 说明 |
+|---|---|---|
+| `POST /mp/order/preview` 返回 | `priceDigest`，可空 | 64 位十六进制，内容不透明。只有预览给，订单详情、列表里没有这个键 |
+| `POST /mp/order` 请求 | `priceDigest`，可空 | 原样带回。对不上回 20002 `PRICE_CHANGED`，什么都没写；端上重新预览 |
+
+- 三种开关下都生效。不带就不核，旧端不变。
+- 摘要只含顾客看得到的钱：币种、每店的商品额、运费、优惠、每行件数与实付。赠品缺货、活动换了但钱没变，不算价变了。
+- 不带摘要的请求，防重指纹与加字段之前相同，换包前后的重试认得出是同一单。
+- 切换开关那一刻，手里的摘要可能因商品额口径不同对不上，重新预览一次即可。
+- **`openapi.yaml` 还没有这两个字段**：它由 `c-app` 的类型生成，这一步不改前端。前端接的时候在 `c-app` 的契约里加上再生成。
+
+**建单落的报价**（只在 `UNIFIED`；一张门店订单一套，与订单同一个事务，直接是已用状态，不加列）
+
+| 位置 | 值 |
+|---|---|
+| 头 | 引擎 `ONLINE_SALE`，已加进 `SALE_ENGINES`；`fee_minor` 是运费；`economics_hash` 是金额摘要，同一次提交的几张单相同；`retained_ref` 是付款组号；不记会员号 |
+| 行 | 付钱的货每行一条；有运费另加一条 `FREIGHT`；赠品不写，它没有钱 |
+| 分摊 | 每项优惠摊到它减过的行。平台与商家都出钱的活动记成两条，`owner` 分别是 `PLATFORM`、`MERCHANT` |
+| 分摊的状态 | 建单 `APPLIED`，付清 `COMMITTED`，取消 `CANCELLED`。按订单上的报价号找，走索引 |
+
+**`UNIFIED` 与 `LEGACY` 金额不同的情形**
+
+「例」是人民币，注明台币的除外；例子取自 `OnlineCheckoutLegacyPricingTest` 与 `OnlineCheckoutUnifiedPricingTest`，同一车两边各钉一个数。商品：A 标价 29.90、特价 24.50，B 45.50，C 12.00。
+
+| # | 情形 | `LEGACY` 应付 | `UNIFIED` 应付 | 依据 |
+|---|---|---|---|---|
+| 1 | A 特价买 2 件加 B，满 100 减 13.33 | 81.17 | 94.50：没减过的只有 B，45.50 不到门槛 | Q2、Q3，§2.4 第 6、7 条 |
+| 2 | C 买 6 送 3 加 B，同一满减 | 104.17 | 117.50：同上 | 同上 |
+| 3 | 满减该减 13.33，预算剩 5.00 | 100.30 | 105.30 | Q4，§2.4 第 8 条 |
+| 4 | 台币 105 元，减 13.33 元 | 91.67 | 92.00 | Q1，§2.4 第 15 条 |
+| 5 | 台币 95 折券，两家店 75 与 33 元 | 减 5.40，分 3.75、1.65 | 减 5.00，分 3.00、2.00 | 同上，§3.1 摊到行 |
+| 6 | 台币平台券减 10 元，三家店 30、33、64 元 | 分 2.36、2.60、5.04 | 分 2.00、3.00、5.00；合计不变 | 同上 |
+| 7 | A 特价买 2 件加 B，满 100 免邮 | 94.50 + 运费 8.00 = 102.50 | 94.50：标价 105.30 够免邮 | §3.1 第 7 步 |
+| 8 | 特价、平台活动、门店活动、券一起用 | 211.77 | 211.77，但各行实付不同，按商品退款的数会变 | §2.4 第 11 条 |
+| 9 | 台币 30 元，用 0.60 元的券 | 29.40 | 拒，`COUPON_NOT_APPLICABLE`：按步长减到 0。减 0 的券旧的当没用，新的一律拒 | Q1、§2.4 第 10 条 |
+| 10 | 同一件货既有特价又有买赠 | 两样都给 | 取更值的一项：C 特价 11.00、买 2 送 1，买 2 件付 24.00 得 3 件；旧的付 22.00 得 3 件 | §3.1 第 2 步 |
+| 11 | 客服替顾客下单，活动限会员 | 按客服判 | 按顾客判 | §2.4 第 16 条、§3.3 |
+
+下面几条是规则的推论，设计原来没有单独写，没有各钉一个数：
+
+- **团价的行不参加满减、买赠**，旧的参加。依据是每行至多一项单品优惠，团价算一项。
+- **新模型的整单活动**（有发布版本的那种）只认整单商品额，占用时按整张子单重算。店里有行已被特价、买赠减过或是团价时，它整个用不上。
+- **满减限商品或分类时**，只按范围里的货算门槛与减额；旧的按整店算。
+- **只在某家店做的特价**，别的店不给；旧的取价时不分店。
+- **活动名额在建单那一刻被抢完**：拒单；旧的照减，记成超发。
+- **按星期、时段的活动**按门店所在市场的时区判；旧的按平台业务日历的时区。
+- **赠品缺货**不送，应付不重算：已经让给买赠的行不会转去满减。
+
+应付不变、显示会变的：商品额是标价、优惠额含特价，特价出现在优惠明细里。下单页「还能省」的建议额也含特价。
+
+**点名的活动用不上**：回 40035，不带原因。柜台那条路带的 `data`（为什么用不上、差多少）线上没有接：线上是一次问回整车能用的活动，落选的不逐个问为什么；买赠「差几件」按柜台的件数算，含赠品，线上不含。要带另做。
+
+**与 Q10（§6.7）无关**：线上没有店员改价，行都不标 `repriced`。
+
+**没有做、没有修的**
+
+- §3.1 第 8 步取整：标价本身带零头的台币线上单仍带零头。
+- **订单上的币种标签没有动**：没开收单 v2 时一律记 `CNY`。统一入口的步长按门店所在市场取，不看这个标签；但报价头的币种跟着订单，台湾门店会记成 `CNY`。
+- 没有所属市场的主体在 `UNIFIED` 下拒单（`PRICING_OWNER_UNSUPPORTED`）；`COMPARE` 会记成 `refused`，切换前先看有没有。
+- 活动效果统计读不到线上单：那条查询限门店订单，且要报价里有「付清时是不是会员」这件事实，线上单没有。要不要统计、按什么口径，要另定。
+- 会员价（Q9）没有接。
+
+**验证**
+
+| 验什么 | 用例 | 跑了没有 |
+|---|---|---|
+| 默认开关下十九种单、两种币的金额，与改代码之前钉的一样 | `OnlineCheckoutLegacyPricingTest` | 过 |
+| `UNIFIED` 的同一批单；随机三百张：各行实付加运费等于应付、都在步长上、照建议选减的就是建议说的 | `OnlineCheckoutUnifiedPricingTest` | 过 |
+| 摘要：三种开关下预览与建单一致，价变了拒且什么都没写，不带不核 | 同上 | 过 |
+| `COMPARE` 建的单与 `LEGACY` 相同，新算法拒单或出错不影响下单 | `OnlineCheckoutComparePricingTest` | 过 |
+| 报价的头、行、分摊对得上订单，付清、取消各改一次 | `OnlineSaleQuoteTest`（内存库） | 过 |
+| 不带摘要的防重指纹不变 | `OrderCreateRequestHasherTest` | 过 |
+| 算优惠只有一处；算价的类不写币种与 100 | `OnlinePricingEntryTest`、`CashStepGuardTest` | 过 |
+| 柜台与行业门店单一分不变 | `StoreOrderOneQuoteTest`、`StoreSalePlacementTest`、`CounterQuoteServiceTest`、`IndustryBenefitOrderServiceTest` | 过，期望值没有改 |
+| 在 MySQL 上建单、并发抢名额、比对时挂起事务 | 无 | **没跑** |
+
+**切换前要做的**：先开 `COMPARE`，日志里的差异都能归到上面两张表再切。
 
 ### 6.9 第 6 步：税、费用、人工改价（一部分已实现）
 

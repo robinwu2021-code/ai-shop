@@ -22,25 +22,51 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     record Quote(String tenant, String quoteNo, String orderNo, String subNo, String entity, String store,
                  String industry, String userNo, String memberNo, int schemaVersion, String currency, long goods,
                  long activity, long coupon, long manual, long receivable) {}
+
+    /** 线上单的报价头；{@code economicsHash} 是顾客看到的价的摘要 */
+    record OnlineQuote(String tenant, String quoteNo, String payGroupNo, String subNo, String entity, String store,
+                       String industry, String userNo, String currency, long goods, long activity, long coupon,
+                       long freight, long receivable, String economicsHash) {}
+
+    /** @param kind 见 {@link PriceQuoteAllocationCodes.LineKind} */
     record QuoteLine(String tenant, String quoteNo, String quoteLineNo, String sourceLineNo, String pricingUnitRef,
                      int sort, String goodsNo, String skuNo, String title, String taxClass, int qty, long unitPrice,
-                     long goods, long activity, long coupon, long manual, long paid) {}
+                     long goods, long activity, long coupon, long manual, long paid, String kind, long fee) {
+        public QuoteLine(String tenant, String quoteNo, String quoteLineNo, String sourceLineNo, String pricingUnitRef,
+                         int sort, String goodsNo, String skuNo, String title, String taxClass, int qty, long unitPrice,
+                         long goods, long activity, long coupon, long manual, long paid) {
+            this(tenant, quoteNo, quoteLineNo, sourceLineNo, pricingUnitRef, sort, goodsNo, skuNo, title, taxClass, qty,
+                    unitPrice, goods, activity, coupon, manual, paid, PriceQuoteAllocationCodes.LineKind.GOODS, 0);
+        }
+    }
 
     /**
      * @param kind       见 {@link PriceQuoteAllocationCodes.Kind}
      * @param status     占用状态；没有可占用的为空
      * @param benefitRef 活动号、券号；人工优惠为空
+     * @param owner      谁出钱；门店订单都是商家
      */
     record Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                       String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                       String version, String originalVersion, long basis, long discount, String currency,
-                      String userNo) {}
+                      String userNo, String owner) {
+        public Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
+                          String subNo, String kind, String status, int step, String applyNo, String benefitRef,
+                          String version, String originalVersion, long basis, long discount, String currency,
+                          String userNo) {
+            this(tenant, allocationNo, quoteNo, quoteLineNo, orderNo, subNo, kind, status, step, applyNo, benefitRef,
+                    version, originalVersion, basis, discount, currency, userNo, PriceQuoteAllocationCodes.Owner.MERCHANT);
+        }
+    }
 
     /** 没带报价号、却带活动事实的旧建单自己补写的那种报价 */
     String FACTS_ENGINE = "POS_SALE_FACTS";
 
-    /** 门店订单会指向的报价：旧建单（以及合成一套之前建的所有单）补写的那种，或收银员确认的那张 */
-    String SALE_ENGINES = "('" + FACTS_ENGINE + "','" + CounterQuoteService.ENGINE + "')";
+    /** 线上建单时落的（TDD-试算与报价统一 §6.8） */
+    String ONLINE_ENGINE = "ONLINE_SALE";
+
+    /** 门店订单会指向的报价：旧建单（以及合成一套之前建的所有单）补写的那种，收银员确认的那张，或线上建单落的那种 */
+    String SALE_ENGINES = "('" + FACTS_ENGINE + "','" + CounterQuoteService.ENGINE + "','" + ONLINE_ENGINE + "')";
 
     /** 付清时 {@code JSON_SET} 往里加会员身份：原值为空时加不进去，结果还是空，也不报错 */
     String FACTS_SNAPSHOT = "JSON_OBJECT('memberNo',#{memberNo},'taxCalculated',FALSE)";
@@ -55,6 +81,35 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
           ,#{schemaVersion},#{goods},#{activity},#{coupon},#{manual},#{receivable},#{receivable},'CONSUMED',#{orderNo})
         """)
     int insertQuote(Quote quote);
+
+    /** 不记下单端：线上下单那一层只知道支付场景。会员号也不记，线上单没有「付清时是不是会员」这件事实 */
+    @Insert("""
+        INSERT INTO ord_price_quote(tenant_no,quote_no,entity_no,store_no,subject_no,industry_code,source_system,
+          source_type,source_no,quote_phase,currency,engine_spec_version,economics_hash,facts_snapshot,schema_version,
+          goods_minor,activity_discount_minor,coupon_discount_minor,fee_minor,receivable_minor,
+          remaining_due_minor,status,retained_ref)
+        VALUES (#{tenant},#{quoteNo},#{entity},#{store},#{userNo},#{industry},'SELF','SUB_ORDER',#{subNo},
+          'CHECKOUT',#{currency},'""" + ONLINE_ENGINE + "'," + """
+          #{economicsHash},JSON_OBJECT('taxCalculated',FALSE),1,#{goods},#{activity},#{coupon},#{freight},#{receivable},
+          #{receivable},'CONSUMED',#{payGroupNo})
+        """)
+    int insertOnlineQuote(OnlineQuote quote);
+
+    @Update("""
+        UPDATE ord_store_order SET quote_no=#{quoteNo}
+        WHERE tenant_no=#{tenant} AND store_order_no=#{subNo} AND pay_group_no=#{payGroupNo}
+        AND admission_kind='LEGACY_FUNDED' AND quote_no IS NULL AND deleted=0
+        """)
+    int linkOnlineQuote(String tenant, String subNo, String payGroupNo, String quoteNo);
+
+    /** 线上单付清或取消：按报价号找，没有报价的单（旧算法建的）碰不到任何行 */
+    @Update("""
+        UPDATE ord_price_quote_allocation SET status=#{status},decided_at=CURRENT_TIMESTAMP(3),version=version+1
+        WHERE tenant_no=#{tenant} AND quote_no=(SELECT s.quote_no FROM ord_store_order s
+          WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND s.deleted=0)
+        AND deleted=0 AND status="""
+        + PriceQuoteAllocationCodes.Sql.APPLIED)
+    int decideOnlineAllocations(String tenant, String subNo, String status);
 
     /** 收银员确认的那张报价成了订单的报价：补上付清、活动效果要读的会员号 */
     @Update("UPDATE ord_price_quote SET facts_snapshot=" + FACTS_SNAPSHOT + ",version=version+1"
@@ -81,8 +136,8 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
           points_discount_minor,waiver_minor,fee_minor,net_minor,tax_minor,receivable_minor,consideration_offset_minor,
           invoice_base_minor,tax_class,eligibility_snapshot,source_snapshot,sort_order)
         VALUES (#{tenant},#{quoteNo},#{quoteLineNo},#{sourceLineNo},#{pricingUnitRef},#{sourceLineNo},
-          #{goodsNo},#{skuNo},'GOODS',0,#{qty},#{qty},#{unitPrice},#{goods},0,#{activity},#{coupon},#{manual},
-          0,0,0,0,0,#{paid},0,0,COALESCE(#{taxClass},'UNKNOWN'),
+          #{goodsNo},#{skuNo},#{kind},0,#{qty},#{qty},#{unitPrice},#{goods},0,#{activity},#{coupon},#{manual},
+          0,0,#{fee},0,0,#{paid},0,0,COALESCE(#{taxClass},'UNKNOWN'),
           JSON_OBJECT('activityDiscountMinor',#{activity}),JSON_OBJECT('title',#{title},'taxCalculated',FALSE),#{sort})
         """)
     int insertQuoteLine(QuoteLine line);
@@ -91,7 +146,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         INSERT INTO ord_price_quote_allocation(tenant_no,allocation_no,quote_no,quote_line_no,allocation_kind,stage,
           step_order,benefit_ref,owner,application_ref,rule_version,basis_minor,amount_minor,evidence_snapshot,
           pay_group_no,store_order_no,currency,status,user_no)
-        VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},#{kind},'DISCOUNT',#{step},#{benefitRef},'MERCHANT',
+        VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},#{kind},'DISCOUNT',#{step},#{benefitRef},#{owner},
           #{applyNo},#{version},#{basis},#{discount},
           CASE WHEN #{originalVersion} IS NULL THEN NULL ELSE JSON_OBJECT('activityVersion',#{originalVersion}) END,
           NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},#{status},#{userNo})

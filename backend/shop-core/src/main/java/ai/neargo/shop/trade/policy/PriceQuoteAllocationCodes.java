@@ -18,8 +18,24 @@ public final class PriceQuoteAllocationCodes {
     public static final class Status {
         public static final String APPLIED = "APPLIED";
         public static final String COMMITTED = "COMMITTED";
+        public static final String CANCELLED = "CANCELLED";
 
         private Status() {}
+    }
+
+    /** {@code ord_price_quote_line.line_kind} */
+    public static final class LineKind {
+        public static final String GOODS = "GOODS";
+        public static final String FREIGHT = "FREIGHT";
+
+        private LineKind() {}
+    }
+
+    /** {@code owner}：这笔优惠谁出钱 */
+    public static final class Owner {
+        public static final String MERCHANT = "MERCHANT";
+
+        private Owner() {}
     }
 
     /** 上面取值带单引号的写法 */

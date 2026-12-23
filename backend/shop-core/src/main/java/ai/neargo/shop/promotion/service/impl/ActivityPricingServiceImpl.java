@@ -25,6 +25,8 @@ import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Offer;
+import ai.neargo.shop.spi.marketing.PosActivityPort.OnlineOffer;
+import ai.neargo.shop.spi.marketing.PosActivityPort.Shopper;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Use;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -120,9 +122,19 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      */
     private PosJudged posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
             List<Line> lines) {
-        String activityNo = head.getActivityNo();
-        var market = posMarkets.find(posMerchants.marketOf(entity)).filter(m -> m.enabled() && currency.equals(m.currency()))
+        return posEvaluate(head, entity, store, userNo, currency, lines, false);
+    }
+
+    private MarketPort.MarketBrief market(String entity, String currency) {
+        return posMarkets.find(posMerchants.marketOf(entity)).filter(m -> m.enabled() && currency.equals(m.currency()))
                 .orElse(null);
+    }
+
+    /** @param giftsApart 赠品另加：件数是付钱的件数（线上）。为假时赠品算在件数里（柜台） */
+    private PosJudged posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
+            List<Line> lines, boolean giftsApart) {
+        String activityNo = head.getActivityNo();
+        var market = market(entity, currency);
         if (market == null) return PosJudged.refused(Reason.UNKNOWN);
         long step = CashStepPolicy.step(currency, market.currencyScale());
         var audience = scopes.audience(List.of(activityNo));
@@ -160,8 +172,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                         ? Math.multiplyExact(CashStepPolicy.floor(Math.max(0L,l.unitPriceMinor()-nz(head.getBenefitAmountMinor())),step),l.quantity()) : 0;
                 case "GIFT" -> "QTY".equals(head.getTriggerType()) && (head.getBenefitRef()==null || head.getBenefitRef().equals(l.goodsNo()))
                         && nz(head.getTriggerQty()) > 0 && nz(head.getBenefitQty()) > 0
-                        ? Math.multiplyExact(CashStepPolicy.floor(l.unitPriceMinor(),step), (long)(l.quantity() /
-                                (head.getTriggerQty() + head.getBenefitQty())) * head.getBenefitQty()) : 0;
+                        ? Math.multiplyExact(CashStepPolicy.floor(l.unitPriceMinor(),step), (long) giftQty(head, l.quantity(), giftsApart)) : 0;
                 default -> amount;
             };
         }
@@ -211,6 +222,136 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         int missing = head.getTriggerQty() + head.getBenefitQty() - most.getAsInt();
         return missing > 0 ? ActivityRefusal.quantityShort(missing) : null;
     }
+
+    /** 买 N 送 M 送几件 */
+    private static int giftQty(PmtActivity head, int quantity, boolean giftsApart) {
+        int buy = head.getTriggerQty(), free = head.getBenefitQty();
+        return Math.multiplyExact(quantity / (giftsApart ? buy : buy + free), free);
+    }
+
+    // ------------------------------------------------------------------ 线上下单（TDD-试算与报价统一 §6.8）
+
+    /** 绕开数据域：下单的会话是买家，活动按商家登记，不绕就一个都查不到（见 {@link #live}） */
+    @Override
+    public List<OnlineOffer> onlineOffers(Shopper shopper, List<Line> lines) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            var out = new ArrayList<OnlineOffer>();
+            for (var head : runningHeads(shopper.tenantNo(), shopper.entityNo(), shopper.storeNo())) {
+                if (head.getDraftSnapshot() != null) continue;
+                var eval = onlineEvaluate(head, shopper, lines);
+                if (eval != null && eval.off() > 0) out.add(merchantOffer(head, eval, shopper, lines));
+            }
+            var market = market(shopper.entityNo(), shopper.currency());
+            if (market == null) return out;
+            long step = CashStepPolicy.step(shopper.currency(), market.currencyScale());
+            var group = group(shopper, lines);
+            for (var hit : platformHits(group, System.currentTimeMillis())) {
+                var offer = platformOffer(hit, step, lines);
+                if (offer != null) out.add(offer);
+            }
+            // 新模型的整单活动按整单商品额算，有行让出就用不上（占用时按整张子单重算，见 UnifiedOrderActivityPricingServiceImpl）
+            if (unifiedOrders != null && lines.stream().allMatch(l -> l.quantity() > 0)) {
+                for (var hit : unifiedOrders.candidates(shopper.userNo(), List.of(group))) {
+                    long off = CashStepPolicy.floor(hit.amountMinor(), step);
+                    if (off > 0) out.add(new OnlineOffer(new Offer(hit.activityNo(), hit.name(), off, amounts(lines), true),
+                            0, null, List.of()));
+                }
+            }
+            return out;
+        });
+    }
+
+    @Override
+    @Transactional(value="transactionManager", propagation=Propagation.MANDATORY)
+    public Use applyOnline(Shopper shopper, String payGroupNo, String storeOrderNo, String activityNo, long expectedMinor,
+            List<Line> lines) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+                    .eq(PmtActivity::getTenantNo, shopper.tenantNo()).eq(PmtActivity::getActivityNo, activityNo)
+                    .last("FOR UPDATE"));
+            if (head == null || expectedMinor <= 0 || head.getArchivedAt() != null) throw posUnavailable();
+            if (head.getDraftSnapshot() != null) {
+                String usageNo = unifiedOrders.commitOnline(shopper.userNo(), payGroupNo, new CampaignPort.AppliedActivity(
+                        activityNo, shopper.entityNo(), expectedMinor, 1, 0L, null, head.getName()).atStore(shopper.storeNo()),
+                        shopper.currency());
+                if (usageNo == null) throw posUnavailable();
+                return new Use(usageNo, head.getCurrentVersionNo(), amounts(lines), true);
+            }
+            return PmtActivity.OWNER_PLATFORM.equals(head.getOwner())
+                    ? applyPlatform(head, shopper, payGroupNo, storeOrderNo, expectedMinor, lines)
+                    : applyMerchant(head, shopper, payGroupNo, storeOrderNo, expectedMinor, lines);
+        });
+    }
+
+    private Use applyMerchant(PmtActivity head, Shopper shopper, String payGroupNo, String storeOrderNo, long expectedMinor,
+            List<Line> lines) {
+        var eval = onlineEvaluate(head, shopper, lines);
+        if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
+        String snapshot = ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency());
+        String version = ActivityCommandDeduplicator.hash(snapshot);
+        // 送的东西不是减的钱，记 0；占的预算照实记
+        long amount = PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType()) ? 0 : eval.off();
+        var taken = quota.reserve(new Request(Counter.MERCHANT, shopper.tenantNo(), head.getActivityNo(), version,
+                head.getName(), null, shopper.userNo(), payGroupNo, storeOrderNo, shopper.entityNo(), shopper.storeNo(),
+                shopper.currency(), 1, amount, 0L, eval.off(), PmtCoupon.REDEEM_ORDER, snapshot, true));
+        return new Use(taken.usageNo(), version, eval.weights(), !eval.itemOffer());
+    }
+
+    private Use applyPlatform(PmtActivity head, Shopper shopper, String payGroupNo, String storeOrderNo, long expectedMinor,
+            List<Line> lines) {
+        var market = market(shopper.entityNo(), shopper.currency());
+        if (market == null) throw posUnavailable();
+        long step = CashStepPolicy.step(shopper.currency(), market.currencyScale());
+        var hit = platformHits(group(shopper, lines), System.currentTimeMillis()).stream()
+                .filter(h -> head.getActivityNo().equals(h.activity().getActivityNo())).map(h -> platformOffer(h, step, lines))
+                .filter(java.util.Objects::nonNull).findFirst().orElseThrow(ActivityPricingServiceImpl::posUnavailable);
+        if (hit.offer().amountMinor() != expectedMinor) throw posUnavailable();
+        var taken = quota.reserve(new Request(Counter.PLATFORM, shopper.tenantNo(), head.getActivityNo(), null, head.getName(),
+                hit.enrollmentNo(), shopper.userNo(), payGroupNo, storeOrderNo, shopper.entityNo(), shopper.storeNo(),
+                shopper.currency(), 1, expectedMinor, hit.platformMinor(), hit.platformMinor(), PmtCoupon.REDEEM_ORDER,
+                null, true));
+        return new Use(taken.usageNo(), null, hit.offer().weights(), true);
+    }
+
+    /** 用不上返回 null，不带原因：原因里「差几件」是按柜台的件数（含赠品）算的 */
+    private PosEval onlineEvaluate(PmtActivity head, Shopper shopper, List<Line> lines) {
+        return posEvaluate(head, shopper.entityNo(), shopper.storeNo(), shopper.userNo(), shopper.currency(), lines, true).eval();
+    }
+
+    private OnlineOffer merchantOffer(PmtActivity head, PosEval eval, Shopper shopper, List<Line> lines) {
+        var gifts = new ArrayList<Integer>();
+        if (PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType())) {
+            for (int i = 0; i < lines.size(); i++) {
+                gifts.add(eval.weights()[i] > 0 ? giftQty(head, lines.get(i).quantity(), true) : 0);
+            }
+        }
+        return new OnlineOffer(new Offer(head.getActivityNo(), head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
+                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency())),
+                limitedPrice(head)), 0, null, gifts);
+    }
+
+    /** 平台活动：减额取到步长；平台出的那份也取到步长，零头归商家。减 0 返回空 */
+    private static OnlineOffer platformOffer(PlatformHit hit, long step, List<Line> lines) {
+        long off = CashStepPolicy.floor(hit.off(), step);
+        if (off <= 0) return null;
+        long[] weights = lines.stream().mapToLong(l -> hit.goods().contains(l.goodsNo())
+                ? Math.multiplyExact(l.unitPriceMinor(), l.quantity()) : 0).toArray();
+        return new OnlineOffer(new Offer(hit.activity().getActivityNo(), hit.activity().getName(), off, weights, true),
+                CashStepPolicy.floor(platformShare(hit.activity(), off), step), hit.enrollmentNo(), List.of());
+    }
+
+    private static CampaignPort.MerchantAmount group(Shopper shopper, List<Line> lines) {
+        var goods = lines.stream().filter(l -> l.quantity() > 0).map(l -> new CampaignPort.GoodsLine(l.goodsNo(),
+                Math.multiplyExact(l.unitPriceMinor(), l.quantity()), l.quantity())).toList();
+        return new CampaignPort.MerchantAmount(shopper.entityNo(), goods.stream().mapToLong(CampaignPort.GoodsLine::amount).sum(),
+                goods.stream().mapToInt(CampaignPort.GoodsLine::qty).sum(), shopper.storeNo(), goods, false);
+    }
+
+    private static long[] amounts(List<Line> lines) {
+        return lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), l.quantity())).toArray();
+    }
+
+    // ------------------------------------------------------------------ 柜台试算
 
     @Override
     public Offer evaluate(String tenant, String entity, String store,
@@ -586,8 +727,13 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      *
      * @param off           买家这一单少付多少（按报名货的小计封顶）
      * @param platformMinor 其中平台出的部分 = off × 出资比例（向下取整，零头归商家）
+     * @param goods         报名的货
      */
-    private record PlatformHit(PmtActivity activity, String enrollmentNo, long off, long platformMinor) {
+    private record PlatformHit(PmtActivity activity, String enrollmentNo, long off, long platformMinor, Set<String> goods) {
+    }
+
+    private static long platformShare(PmtActivity a, long off) {
+        return off * nz(a.getPlatformShareBp()) / 10_000;
     }
 
     /**
@@ -637,8 +783,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 continue;
             }
             long off = Math.min(nz(a.getBenefitAmountMinor()), amount);
-            int bp = a.getPlatformShareBp() == null ? 0 : a.getPlatformShareBp();
-            out.add(new PlatformHit(a, e.getEnrollmentNo(), off, off * bp / 10_000));
+            out.add(new PlatformHit(a, e.getEnrollmentNo(), off, platformShare(a, off), goods));
         }
         return out;
     }
