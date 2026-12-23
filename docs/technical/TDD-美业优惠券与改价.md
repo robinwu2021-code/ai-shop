@@ -1,6 +1,6 @@
 # TDD-美业优惠、券与改价
 
-状态：方案，待用户批准，没有写代码
+状态：用户已批准（2026-12-23），§2.9 第 0–3 步代码已写好，在分支 `claude/beauty-benefit-design-e466d5` 与 Pocket `claude/beauty-checkout-benefit`；没有合并、推送、换包，没有上真机
 档位：1（加一个端点、送审加两个字段、零售端口加一个字段；不动库表）
 关联：[美业-任务清单](美业-任务清单.md) 2.21、3.25 · [审查单-行业履约与定价五张表](审查单-交易库-行业履约与定价五张表-2026-12-23.md) · [TDD-行业结账用活动和券](TDD-行业结账用活动和券.md) · [TDD-试算与报价统一](TDD-试算与报价统一.md)（下称 G30）
 创建：2026-12-23 · 核对基线：ai-shop `60f6029c1e`、Pocket main `237eefa9`、.81 现包 `7e271b7e8`
@@ -20,7 +20,7 @@
 | AC2 | 收款前看到每项减多少、应收多少 | 新端点 `POST /biz/x/beauty/service-submission/quote` → `IndustryStoreOrderPort.quote` |
 | AC3 | 顾客确认的应收变了就不建单 | 送审带 `expectedTotalMinor`，沿用零售的 `PRICE_CHANGED` |
 | AC4 | 有权限的店员能改价，必须写原因，事后查得到 | 送审带 `manual`；权限 `biz:order:reprice`；`BeautyAudit` 加一个动作 |
-| AC5 | 美业不另算优惠 | 改价的金额换算也在零售；插件里加约束测试 |
+| AC5 | 美业不另算优惠 | 改价的金额换算也在零售；插件只有一处把选择交给零售 |
 | AC6 | 名额用完、券失效、加项减项后重算 | §2.4，都落到「被拒 → 重新试算」 |
 | AC7 | 退款时券和名额怎么还 | 沿用零售，不加代码 |
 | AC8 | 按门店开关，没开的门店不变 | `ind_store_policy.capabilities` 加能力码，§2.6 |
@@ -118,6 +118,7 @@
 | `goodsMinor` | 优惠前合计，服务加商品 |
 | `discounts[]` | `kind`（`ACTIVITY` / `COUPON` / `MANUAL`）、`refNo`、`name`、`amountMinor` |
 | `totalMinor` | 应收，送审时原样带回 |
+| `benefitEnabled` | 门店开没开这个能力，页面据此显示优惠与改价 |
 
 **送审** `POST /biz/x/beauty/service-submission/create` 的 `source` 加两个可空字段 `expectedTotalMinor` 和 `manual`：
 
@@ -132,7 +133,7 @@
 
 接口字段沿用零售端口的 `…Minor`；以 `_amount` 结尾的规则管的是库表列，本方案不加列。
 
-**端口** `IndustryStoreOrderPort.CreateCommand` 末尾加可空 `manual`（同上四项）。比例换算复用柜台报价的同一段算法。与 `discountMinor` 同时给就拒绝。`Benefit.expectedTotalMinor` 已有，直接用。只改价、没选活动和券时，传 `activityMode=NONE`，这样也会核对应收。餐饮继续用 `discountMinor`，不变。
+**端口** `IndustryStoreOrderPort.Benefit` 末尾加可空 `manual`（同上四项）。放在 `Benefit` 里而不是 `CreateCommand` 里：两处入口（试算、建单）本来就都带它，端口实现不用改。比例换算复用柜台报价的同一段算法。与 `discountMinor` 同时给就拒绝。`Benefit.expectedTotalMinor` 已有，直接用。只改价、没选活动和券时，传 `activityMode=NONE`，这样也会核对应收。餐饮继续用 `discountMinor`，不变。
 
 **错误码**（全部沿用，不新增）
 
@@ -145,6 +146,8 @@
 | `BIZ_ROLE_FORBIDDEN` | 没有改价权限 | 不显示改价入口 |
 | `CHECKOUT_UNSUPPORTED_SELECTION` | 门店没开这个开关 | 不显示优惠与改价 |
 | `CONFLICT` | 工单改过 | 重读工单 |
+
+**账单** `GET /biz/x/beauty/work-order/bill` 的来源加可空 `discountMinor`，B03 用它显示优惠。
 
 **库表、迁移、权限码、配置项**：无。**词条**：无，动作的中文名写在 `BeautyAudit` 里。
 
@@ -188,7 +191,7 @@
 
 | 页面 | 改什么 |
 |---|---|
-| B05 | 选择变动后调试算，显示优惠前合计、每项减额、应收；「結帳並收款」带上应收。试算没回来或失败时不能结账 |
+| B05 | 选择变动后调试算，显示优惠前合计、每项减额、应收；「結帳並收款」带上应收。选了优惠或改价时，试算没回来或失败就不能结账；什么都没选的不受影响，照旧由送审核对门店价 |
 | B05 | 有改价权限的显示「改價」：减金额或打折、必填原因 |
 | B05 | 门店订单已建好但没付时，提供「取消後重新結帳」 |
 | B05、B03 | 删掉本机算的「金卡 95 折」，B03 用后端返回的优惠 |
@@ -228,18 +231,21 @@
 
 开发期只跑基本单元测试；标「集成」的等全部做完再统一跑。
 
-| AC | 场景 | 测试（拟） |
-|---|---|---|
-| AC1 | 带活动、券送审 | 已有 `StoreSaleBenefitIT`（集成，写了没跑）、`SubmitServicesBenefitTest` |
-| AC2 | 试算逐项减额；不写库、不推进工单版本 | `ServiceSubmissionQuoteTest`、`ServiceSubmissionQuoteIT`（集成） |
-| AC3 | 应收变了拒绝，任务仍未结，换键能再送；带优惠没带应收被拒 | `SubmitServicesReqTest`、`StoreSaleBenefitIT` 加例 |
-| AC4 | 没权限、没原因、比例越界都拒；审计一条，重放不多记 | `CheckoutRepriceTest`、`StoreSaleBenefitIT` 加例 |
-| AC5 | 端口比例改价与柜台报价结果一致；插件不算优惠 | `IndustryBenefitOrderServiceTest` 加例；美业架构测试加一条 |
-| AC6 | 最后一份名额被抢、券被占、加项后重算 | `IndustryBenefitOrderScenarioTest`（集成，已有大部分） |
-| AC7 | 只退一项不退券，整单退完退券 | 同上 |
-| AC8 | 没开关时带优惠被拒、不带照旧；旧请求摘要不变 | `CheckoutSwitchTest` |
-| — | 减到 0 元被拒，券和改价各一例 | `IndustryBenefitOrderServiceTest` 加例 |
-| — | 没有定价配置表时送审按门店价走（第 0 步） | `AbsentTablesTest` 加例 |
+| AC | 场景 | 测试 | 结果 |
+|---|---|---|---|
+| AC1 | 带活动、券送审 | `StoreSaleBenefitIT`、`SubmitServicesBenefitTest` | 通过 |
+| AC2 | 试算逐项减额；不写库；与建单的行和选择是同一份 | `StoreSaleBenefitIT.quoteAsksRetailAndWritesNothing` | 通过 |
+| AC3 | 带优惠没带应收被拒；被拒后能换键再送 | `StoreSaleBenefitIT` | 通过。应收变了由零售拒绝，用例在 `IndustryBenefitOrderServiceTest` |
+| AC4 | 没权限、没原因、比例越界都拒；审计一条 | `CheckoutBenefitsTest`、`StoreSaleBenefitIT`、`IndustryBenefitOrderServiceTest` | 通过。重放后审计仍是一条，没有单独断言 |
+| AC5 | 端口与柜台用同一段换算 | `IndustryBenefitOrderServiceTest`、`CounterQuoteServiceTest` | 通过。没有另加架构测试 |
+| AC6 | 最后一份名额被抢、券被占、加项后重算 | `IndustryBenefitOrderScenarioTest` | **没跑**，等统一完整测试 |
+| AC7 | 只退一项不退券，整单退完退券 | 同上 | **没跑** |
+| AC8 | 没开关时带优惠被拒、不带照旧；旧请求 JSON 不变；能力不带就不改 | `CheckoutBenefitsTest`、`SubmitServicesBenefitTest`、`BeautyPolicyPublicationIT` | 通过 |
+| — | 减到 0 元被拒，券和改价各一例；没用优惠的 0 元单照旧 | `IndustryBenefitOrderServiceTest` | 通过 |
+| — | 没有定价配置表时送审按门店价走（第 0 步） | `AbsentTablesTest` | 通过 |
+| — | Pocket：试算、改价、取消重结、开关、本机不再打折 | `BeautyControllersTest`、`RemoteBeautyTest`、`BeautyRulesTest` | 通过 |
+
+标 IT 的用例连的是本机 MySQL 临时库，用完即删。
 
 ## §7 要用户定的
 
