@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.projection;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Batch;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Share;
@@ -50,6 +51,7 @@ class StoreOrderProjectionTest {
     @Autowired private OrderPageQueryService pages;
     @Autowired private MerchantOrderService merchantOrders;
     @Autowired private DineBatchPayStates dineBatches;
+    @Autowired private JobSupport jobs;
     @Autowired @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) private PlatformTransactionManager trade;
     @MockitoBean private IndustryBatchCollectionPort food;
 
@@ -233,6 +235,29 @@ class StoreOrderProjectionTest {
         }
         assertThat(labels(writtenOff)).containsExactly("整桌已作废，未收");
         assertThat(labels(returned)).containsExactly("菜已全退，没有应收");
+    }
+
+    @Test
+    @DisplayName("★★ 7 天前的旧点菜单默认只统计不改，任务结果里说清几张；开了开关才真改")
+    void oldOrdersAreOnlyCountedUntilAllowed() {
+        String old = newBatch();
+        jdbc.update("UPDATE ord_store_order SET created_at=? WHERE store_order_no=?", LocalDateTime.now().minusDays(8), old);
+        shares.put(batchNo(old), List.of(share(Status.SETTLED, bill(old, "COMPLETED"), 1000)));
+
+        assertThat(cycle(false)).contains("旧点菜单该标已付 1 张").contains("只统计没有改");
+        assertThat(row(old).get("PAY_STATE")).isEqualTo("UNPAID");
+        assertThat(cycle(true)).contains("补标已付 1 张");
+        assertThat(row(old).get("PAY_STATE")).isEqualTo("PAID");
+    }
+
+    /** 从头扫一遍，回最后一轮的结果 */
+    private String cycle(boolean fixOld) {
+        var job = new StoreOrderProjectionJob(mapper, jobs, dineBatches, fixOld);
+        String all = "";
+        int rounds = jdbc.queryForObject("SELECT COUNT(*) FROM ord_store_order WHERE order_kind='DINE_BATCH'",
+                Integer.class) / IndustryBatchCollectionPort.MAX_BATCHES + 1;
+        for (int n = 0; n < rounds; n++) all += job.run(null).detail();
+        return all;
     }
 
     private DineBatchPayStates.Sweep sweep(long after, boolean fixOld) {
