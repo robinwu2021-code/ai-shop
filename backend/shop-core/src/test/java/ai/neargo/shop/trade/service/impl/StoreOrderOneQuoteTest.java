@@ -157,7 +157,8 @@ class StoreOrderOneQuoteTest {
                 List.of(new CouponPort.MerchantDiscount("E1", 700, "S1")), "七元券"));
         var row = new PosHoldMapper.Row(HOLD, "digest", "TWD", 9900, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2400},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
-                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1);
+                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
+                0, 0L);
         when(holds.lock(any(), eq(HOLD))).thenReturn(row);
         when(holds.find(any(), eq(HOLD))).thenReturn(row);
         when(holds.ordered(any(), any(), any(), any())).thenReturn(1);
