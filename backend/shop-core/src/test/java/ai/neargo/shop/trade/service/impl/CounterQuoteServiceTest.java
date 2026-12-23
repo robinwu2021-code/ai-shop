@@ -22,12 +22,14 @@ import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.service.CounterQuoteService;
+import ai.neargo.shop.trade.service.CounterQuoteService.HoldCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.LineCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.ManualCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.OrderCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.OrderLine;
 import ai.neargo.shop.trade.service.CounterQuoteService.QuoteCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.QuoteView;
+import ai.neargo.shop.trade.service.PosHoldService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
@@ -60,6 +62,7 @@ class CounterQuoteServiceTest {
     private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
     private final StoreOrderService orders = mock(StoreOrderService.class);
+    private final PosHoldService holds = mock(PosHoldService.class);
     private final PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
     private final Map<String, Long> prices = new HashMap<>(Map.of("SKU-A", 2500L, "SKU-X", 600L));
     private CounterQuoteService service;
@@ -67,7 +70,7 @@ class CounterQuoteServiceTest {
 
     @BeforeEach
     void wire() {
-        service = new CounterQuoteServiceImpl(quotes, goods, activities, members, coupons, orders,
+        service = new CounterQuoteServiceImpl(quotes, goods, activities, members, coupons, orders, holds,
                 JsonMapper.builder().build(), tx, 300);
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
@@ -295,5 +298,34 @@ class CounterQuoteServiceTest {
         verify(orders).get(CASHIER, "OS-1");
         verify(orders, never()).create(any(), any());
         assertThat(service.get(CASHIER, quote.quoteNo()).storeOrderNo()).isEqualTo("OS-1");
+    }
+
+    @Test
+    void holdQuoteTakesTheHeldLinesAndOrdersThroughTheHold() {
+        var claim = new PosHoldService.Claim("H1", "hash");
+        when(holds.claimed(new PosHoldService.Counter("E1", "S1", "U1"), "H1", "token", "TWD")).thenReturn(
+                new PosHoldService.Claimed(claim, List.of(new PosHoldService.Line("SKU-A", "舊名", 2, 2400))));
+        var quote = service.create(CASHIER, new QuoteCmd("C-1", "TWD", null, null, "NONE", null, null, null,
+                new HoldCmd("H1", "token")));
+        assertThat(quote.totals().receivableMinor()).isEqualTo(5000);
+        var line = new OrderLine("SKU", "SKU-A", 2, 2500);
+
+        // 「保留原单，另开新单」不会来自挂单
+        assertCode(ErrorCode.BAD_REQUEST, () -> service.createOrder(CASHIER, new OrderCmd("K", quote.quoteNo(),
+                quote.confirmationDigest(), "C-1", List.of(line), null, null, "OS-OLD", null)));
+        service.createOrder(CASHIER, order(quote, "C-1", line));
+        verify(holds).order(eq(CASHIER), eq(claim), any(CreateCmd.class));
+        verify(orders, never()).create(any(), any());
+    }
+
+    @Test
+    void quoteStoredBeforeHoldsExistedStillReads() {
+        var quote = service.create(CASHIER, cart(null, "NONE", null, null, null, sku("SKU-A", 1)));
+        saved.setResultSnapshot(saved.getResultSnapshot().replace(",\"hold\":null", "")
+                .replace(",\"heldUnitPriceMinor\":null", ""));
+        assertThat(saved.getResultSnapshot()).doesNotContain("hold").doesNotContain("held");
+        var read = service.get(CASHIER, quote.quoteNo());
+        assertThat(read.lines()).isEqualTo(quote.lines());
+        assertThat(read.holdNo()).isNull();
     }
 }
