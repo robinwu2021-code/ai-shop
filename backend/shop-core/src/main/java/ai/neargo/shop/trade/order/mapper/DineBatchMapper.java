@@ -94,7 +94,7 @@ public interface DineBatchMapper extends TradeSqlMapper {
      */
     @Select("""
             <script>
-            SELECT DISTINCT c.pay_no FROM ord_create_intent c JOIN ord_item i ON i.source_batch_no = c.idem_key
+            SELECT c.pay_no FROM ord_create_intent c JOIN ord_item i ON i.source_batch_no = c.idem_key
              WHERE c.pay_no IN <foreach collection="payGroupNos" item="no" open="(" separator="," close=")">#{no}</foreach>
                AND i.store_order_no IN <foreach collection="billNos" item="no" open="(" separator="," close=")">#{no}</foreach>
             <if test="currentRead">FOR UPDATE</if>

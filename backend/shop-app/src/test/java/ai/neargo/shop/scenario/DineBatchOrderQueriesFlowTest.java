@@ -75,7 +75,7 @@ class DineBatchOrderQueriesFlowTest {
     /** 测试库的老迁移链还留着「到店单不得带买家」，正式交易库（V1__trade_baseline）没有这条 */
     @BeforeEach
     void billsMayCarryTheirBuyer() {
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.table_constraints WHERE table_schema IN (DATABASE(),'PUBLIC')"
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.table_constraints WHERE LOWER(table_schema) IN (LOWER(DATABASE()),'public')"
                 + " AND LOWER(constraint_name)='ck_counter_sub_party'", Integer.class) > 0)
             jdbc.execute("ALTER TABLE ord_store_order DROP CONSTRAINT ck_counter_sub_party");
     }
