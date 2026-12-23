@@ -10,6 +10,7 @@
   - 门店订单按 `checkout_at`、线上按 `created_at` 倒序，再按 `id`；条件都在 `ord_store_order` 的投影列上，对应 D4 的 I1–I3。
   - 行：订单号、门店订单号、合并支付单号、渠道、行业、状态、`payState`、`progress`、`paySummary`、履约方式、应付、已退、币种、商品摘要（第一件商品名和件数合计）、卡号末四码（终端收款的 `card_masked`）、结帐 / 下单 / 付款时间。
   - 商品摘要和卡号末四码按本页单号批量查，没有逐行查。
+  - 2026-12-23 加 `paymentMethods`：收款方式数组，分得出外接刷卡机与收款终端；`paySummary` 不变。见 [TDD-线下非现金收款的退款](./TDD-线下非现金收款的退款.md) §2.1，契约 [order-page.openapi.json](../api/order-page.openapi.json)。
 - `/biz/order/summary`：同一组条件（不含游标、不含本维度自身的筛选），门店订单按 `pay_state`、线上按 `progress` 分组计数。权限 `ORDER_VIEW`，已登记进 `BizEndpointPermTest`；路由已被 `/biz/order(?:/.*)?` 覆盖。
 - 顺带修了两处：
   - **零售建单写 `checkout_at`**：以前只有 D2 脚本回填过存量，新单是空的，门店订单列表会漏掉。
