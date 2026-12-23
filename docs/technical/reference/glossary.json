@@ -60598,7 +60598,7 @@
       "name": "COLLECTABLE",
       "type": "String",
       "value": "\"(admission_kind = 'STORE_SALE' OR (admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))\"",
-      "zh": "SQL 片段：零售自己的门店订单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，只供历史单读取与退款）。",
+      "zh": "SQL 片段：零售自己的门店订单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，收到结清为止）。",
       "module": "shop-core"
     },
     {
@@ -60614,7 +60614,15 @@
       "name": "ATTACHABLE",
       "type": "String",
       "value": "\"(\" + COLLECTABLE + \" OR \" + INDUSTRY_PREPAY + \")\"",
-      "zh": "到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单，加旧人工收款单 —— 停收之前出的码还可能到账，钱不能丢",
+      "zh": "到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单、旧人工收款单",
+      "module": "shop-core"
+    },
+    {
+      "host": "StoreOrderGate",
+      "name": "COUNTER_KNOWN",
+      "type": "String",
+      "value": "\"(\" + ATTACHABLE + \" OR admission_kind = '\" + StoreOrderValues.Admission.MANUAL_OFFLINE + \"')\"",
+      "zh": "更早的旧柜台单（合并支付单 WAIT_OFFLINE_PAY 起步）也认出来：它不能收款，入口要明确拒绝，不能当成不认识的单号把钱记成无主的",
       "module": "shop-core"
     },
     {
