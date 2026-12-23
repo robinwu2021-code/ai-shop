@@ -2,13 +2,18 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.food.service.FoodMaintenanceService;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.Map;
 
 /** 先吃后付：每批的点菜单随上菜完成，结帐单付清即完成（TDD-餐饮先付换桌与完成 §1） */
 class FoodPostpayCompletionNativeIT extends FoodPayFlowNativeSupport {
+    @Autowired FoodMaintenanceService maintenance;
+
     @Override String payPolicy() { return "POSTPAY"; }
 
     @BeforeEach
@@ -23,6 +28,16 @@ class FoodPostpayCompletionNativeIT extends FoodPayFlowNativeSupport {
         assertThat(retailOrder(batch)).isEqualTo("COMPLETED");
 
         assertThat(payBill(seated)).isEqualTo("COMPLETED");
+
+        // 付清后桌子由补做扫描转待清：操作记录看得出是系统放台，不是店员清台
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
+                .isEqualTo("CLOSED");
+        maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
+        var records = host.post("/biz/x/food/table/record/list", Map.of("checkNo", seated.check(), "size", 100), staff,
+                host.key()).path("records").valueStream().toList();
+        assertThat(records).extracting(row -> row.path("action").asString())
+                .containsOnlyOnce("TABLE_RELEASED", "PAID").doesNotContain("CLEAR", "CHECK_SERVICE_RELEASE");
+        assertThat(records.getFirst().path("actorKind").asString()).as(records.toString()).isEqualTo("SYSTEM");
     }
 
     /** 没付款前退一道：应收减掉，剩下的上完点菜单照样完成 */

@@ -71,9 +71,23 @@
 
 主要动作码：`OPEN_CHECK`、`SEATED`（先付入座）、`TRANSFER`、`COMBINE_TABLES`、`CHECK_LINE_MOVE`、`CHECK_BATCH_MOVE`、
 `PLACE_ORDER`、后厨事件原码（`START`、`READY`、`SERVE` 等）、`RETURN_REQUEST`、`RETURN_APPROVE` 与其他 `RETURN_*`、
-`CHECKOUT_START`、`CHECKOUT_CANCEL`、`PAID`、`CLEAR`（清台）、`CHECK_SERVICE_RELEASE`（放台）、
+`CHECKOUT_START`、`CHECKOUT_CANCEL`、`PAID`、放台与清台（见下表）、
 `CANCEL`（放台后作废帐单）、`RELEASE_UNPAID`（后付外带没收款先交餐）、`CANCEL_UNPAID`（后付外带作废）。
-`CANCEL`、`RELEASE_UNPAID`、`CANCEL_UNPAID` 三行的 `amountMinor` 是当时没收的金额；放台那行只有原因，没有金额。
+`CANCEL`、`RELEASE_UNPAID`、`CANCEL_UNPAID` 三行的 `amountMinor` 是当时没收的金额。
+
+**放台与清台**：放台是客人离开、占桌结束，桌子转待清；清台是店员收拾好，待清转空桌。
+
+| 动作码 | 意思 | 谁做的 | 原因 | 来源 |
+|---|---|---|---|---|
+| `CLEAR` | 放台：没点菜或已全退、不欠钱，帐单随之作废。并桌只退其中几张桌也是它 | 店员 | 有 | `check/clear` 的操作日志 |
+| `CHECK_SERVICE_RELEASE` | 放台：帐还没结，帐单留着，之后要么 `PAID`、要么 `CANCEL` | 店员 | 有 | `releaseService` 的操作日志 |
+| `TABLE_RELEASED` | 放台：付清后，或先付桌用餐到时 | 系统 | 没有 | 没有操作日志，取占用历史的结束时间 |
+| `CLEAN_TABLE` | 清台：待清转空桌。先付客人提早离开时店员直接清台，只有这一笔 | 店员 | 没有 | 操作日志（TABLE），按桌与时间对上 |
+
+- `CLEAR` 与 `CHECK_SERVICE_RELEASE` 不会同时写：放台后服务状态不再是开着，`check/clear` 会拒绝；反过来帐单已作废，也不能再放台。
+- 没结帐放台时没有记欠多少，所以那行没有金额；当时没结看动作码，最后没收多少看 `CANCEL`。
+- 付清到转待清由维护任务补做，`TABLE_RELEASED` 会比 `PAID` 晚一会儿。
+- 清台按桌记，不带单号。并桌每张桌各一笔，`fromTable` 是那张桌。
 
 **次序**：时间倒序，同一时刻按 `recordNo` 倒序，次序固定。翻页途中有新记录插到最前时，后一页可能重出看过的行，客户端按 `recordNo` 去重。
 
@@ -114,9 +128,10 @@
 操作记录：
 
 - `TableRecordsTest`（H2，固定台北时区）：每种来源至少一条并逐条核对时刻；移菜两次后跟到第三桌；整批移、并桌的前后桌；
-  同一时刻翻页不重不漏；二选一与主体、门店隔离；先付换桌；后付外带。
+  同一时刻翻页不重不漏；二选一与主体、门店隔离；先付换桌；后付外带；放台与清台分开、不混进下一桌。
 - `TableConfigurationApiTest`、`InternalTableConfigurationApiTest`：权限、参数上限、姓名、独立部署的内部接口。
-- 真 MySQL 单库整链：`FoodPostpayFlowNativeIT` 拆桌一条、`FoodPrepayTableTransferNativeIT` 换桌一条。
+- 真 MySQL 单库整链：`FoodPostpayFlowNativeIT` 拆桌、没结帐放台后作废各一条，`FoodPostpayCompletionNativeIT` 付清后系统放台一条，
+  `FoodPrepayTableTransferNativeIT` 换桌后两张桌各清台一条。
 - 没验：三库分开、餐饮独立部署整链、Pocket 页面。
 
 提醒：

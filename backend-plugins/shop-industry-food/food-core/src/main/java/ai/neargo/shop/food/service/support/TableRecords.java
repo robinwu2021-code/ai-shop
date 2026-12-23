@@ -180,6 +180,10 @@ public final class TableRecords {
                     .eq(FnbGuestSession::getCheckNo, number)));
             checkReceipts(receipts, attached);
             moved(attached);
+            if ("CLOSED".equals(check.getStatus()) && check.getClosedAt() != null)
+                released(seats(number).stream().filter(s -> "CLEARED".equals(s.getEndReason())
+                        && !s.getEndedAt().isBefore(check.getClosedAt())).toList());
+            cleaned(seats(number));
             cart(carts);
             served();
             settlements(List.of(DiningPostpayCheckout.QUOTE_PREFIX + number), List.of(), utc(check.getClosedAt()));
@@ -272,6 +276,8 @@ public final class TableRecords {
         /** 坐下与每次换桌：从现在这段占用往回找。 */
         private void seated(FnbTableOccupancy seat) {
             var earliest = seat;
+            if ("EXPIRED".equals(seat.getEndReason())) released(List.of(seat));
+            cleaned(List.of(seat));
             var seen = new HashSet<String>();
             while (seen.add(earliest.getOccupancyNo())) {
                 String number = earliest.getOccupancyNo();
@@ -288,6 +294,7 @@ public final class TableRecords {
                         .eq(FnbTableOccupancy::getEntityNo, entity)
                         .eq(FnbTableOccupancy::getOccupancyNo, move.fromOccupancyNo()));
                 if (before == null) break;
+                cleaned(List.of(before));
                 earliest = before;
             }
             add("SEAT:" + earliest.getOccupancyNo(), "SEATED", utc(earliest.getStartedAt()), SYSTEM, null, null, null,
@@ -367,6 +374,33 @@ public final class TableRecords {
         }
 
         // ---- 两种桌共用 ----
+
+        /** 付清或用餐到时，系统把桌转成待清：没有操作记录，从占用历史看。店员自己放台的在帐单的操作记录里。 */
+        private void released(List<FnbTableOccupancy> stays) {
+            if (stays.isEmpty()) return;
+            var last = stays.stream().max(Comparator.comparing(FnbTableOccupancy::getEndedAt)).orElseThrow();
+            add("LEFT:" + last.getOccupancyNo(), "TABLE_RELEASED", utc(last.getEndedAt()), SYSTEM, null, null, null,
+                    null, null, null, code(stays.stream().map(FnbTableOccupancy::getTableNo).toList()), null);
+        }
+
+        /** 店员确认清台：记在桌上、不带单号，取每张桌腾出来之后的第一次。待清的桌不清台坐不了下一桌，不会认错。 */
+        private void cleaned(List<FnbTableOccupancy> stays) {
+            for (var stay : stays) {
+                if (stay.getEndedAt() == null || "COMPENSATED".equals(stay.getEndReason())) continue;
+                var row = orders.receipts().selectOne(Wrappers.<FnbOperationReceipt>lambdaQuery()
+                        .eq(FnbOperationReceipt::getEntityNo, entity)
+                        .eq(FnbOperationReceipt::getStoreNo, store)
+                        .eq(FnbOperationReceipt::getObjectType, "TABLE")
+                        .eq(FnbOperationReceipt::getObjectNo, stay.getTableNo())
+                        .eq(FnbOperationReceipt::getAction, "CLEAN_TABLE")
+                        // 先付客人提早离开时，占用结束与清台在同一个事务，差几毫秒
+                        .ge(FnbOperationReceipt::getCreatedAt, RowTimes.local(utc(stay.getEndedAt()).minusSeconds(1)))
+                        .orderByAsc(FnbOperationReceipt::getCreatedAt)
+                        .orderByAsc(FnbOperationReceipt::getId)
+                        .last("LIMIT 1"));
+                if (row != null) receipt(row, false, null, code(List.of(stay.getTableNo())), null);
+            }
+        }
 
         private void served() {
             if (mine.isEmpty()) return;

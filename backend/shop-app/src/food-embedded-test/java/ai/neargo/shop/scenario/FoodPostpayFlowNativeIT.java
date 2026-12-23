@@ -128,6 +128,10 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         var cancelled = host.post("/biz/x/food/check/cancel", cancelBody(seated.check(), true), staff, host.key());
         assertThat(cancelled.path("unpaidMinor").asLong()).isEqualTo(dishPrice());
         assertThat(checkStatus(seated.check())).isEqualTo("VOIDED");
+        assertThat(host.post("/biz/x/food/table/record/list", Map.of("checkNo", seated.check(), "size", 100), staff,
+                host.key()).path("records").valueStream().map(row -> row.path("action").asString()).toList())
+                .as("没付清放台只有一笔").containsOnlyOnce("CHECK_SERVICE_RELEASE", "CANCEL")
+                .doesNotContain("CLEAR", "TABLE_RELEASED");
         var actions = host.post("/biz/x/food/check/action/list", Map.of("checkNo", seated.check()), staff, host.key());
         assertThat(actions.path("records").valueStream().map(row -> row.path("unpaidMinor").asLong()).toList())
                 .as(actions.toString()).contains(dishPrice());

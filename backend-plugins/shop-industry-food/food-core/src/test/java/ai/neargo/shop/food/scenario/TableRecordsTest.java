@@ -382,6 +382,48 @@ class TableRecordsTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 付清后桌子由系统放台、店员再清台；下一桌客人的清台不算进来，没付清就关掉的只有店员那一笔。 */
+    @Test void leavingAndCleaningAreSeparateRows() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.stay("OC1B", "T2", "CHECK", null, "C1", 0, null);
+            c.sql().update("UPDATE fnb_check SET status='CLOSED',closed_at=? WHERE check_no='C1'", utc(5));
+            c.sql().update("UPDATE fnb_table_occupancy SET ended_at=?,end_reason='CLEARED' WHERE check_no='C1'", utc(6));
+            c.receipt("K0", "TABLE", "T1", "CLEAN_TABLE", "U9", null, local(-5));
+            c.receipt("K1", "TABLE", "T1", "CLEAN_TABLE", "U3", null, local(8));
+            c.receipt("K2", "TABLE", "T1", "CLEAN_TABLE", "U9", null, local(60));
+            assertThat(c.check("C1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
+                    TableRecordVO::actorKind, TableRecordVO::actorNo, TableRecordVO::fromTable).containsExactly(
+                    tuple("CLEAN_TABLE", at(8), "STAFF", "U3", "1"),
+                    tuple("TABLE_RELEASED", at(6), "SYSTEM", null, "1+2"));
+
+            c.check("C2", "T3", 0);
+            c.sql().update("UPDATE fnb_check SET status='VOIDED',closed_at=? WHERE check_no='C2'", utc(5));
+            c.sql().update("UPDATE fnb_table_occupancy SET ended_at=?,end_reason='CLEARED' WHERE check_no='C2'", utc(5));
+            c.receipt("K3", "CHECK", "C2", "CLEAR", "U1", "没点菜", local(5));
+            assertThat(c.check("C2")).extracting(TableRecordVO::action).containsExactly("CLEAR");
+        });
+    }
+
+    /** 先付桌用餐到时由系统放台；店员趁客人提早离开直接清台的，只有清台一笔。 */
+    @Test void prepaidLeavingIsSystemWhenExpiredAndOneRowWhenCleanedEarly() {
+        run(c -> {
+            c.order("B1", null, "PREPAY", "T1", 1, "L1");
+            c.stay("P1", "T1", "PREPAY", "B1", null, 2, 50);
+            c.sql().update("UPDATE fnb_table_occupancy SET end_reason='EXPIRED' WHERE occupancy_no='P1'");
+            c.receipt("K1", "TABLE", "T1", "CLEAN_TABLE", "U3", null, local(55));
+            assertThat(c.batch("B1")).extracting(TableRecordVO::action, TableRecordVO::actorKind).startsWith(
+                    tuple("CLEAN_TABLE", "STAFF"), tuple("TABLE_RELEASED", "SYSTEM"));
+
+            c.order("B2", null, "PREPAY", "T2", 1, "L2");
+            c.stay("P2", "T2", "PREPAY", "B2", null, 2, 20);
+            c.sql().update("UPDATE fnb_table_occupancy SET end_reason='CLEARED' WHERE occupancy_no='P2'");
+            c.receipt("K2", "TABLE", "T2", "CLEAN_TABLE", "U3", null, local(20));
+            assertThat(c.batch("B2")).extracting(TableRecordVO::action)
+                    .containsExactlyInAnyOrder("CLEAN_TABLE", "SEATED", "PAID", "PLACE_ORDER");
+        });
+    }
+
     private static TableRecordVO named(List<TableRecordVO> rows, String action) {
         return rows.stream().filter(r -> action.equals(r.action())).findFirst().orElseThrow();
     }
