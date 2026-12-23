@@ -89,8 +89,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     /** 门店的收款方案：PREPAY 或 POSTPAY */
     abstract String payPolicy();
 
-    /** 菜价（分）；台币两位小数，缺省沿用种子里的 49.80 */
-    long dishPriceMinor() { return 4980; }
+    /** 台币只收整元，菜价也用整元 */
+    long dishPriceMinor() { return 5000; }
 
     /** 餐牌另设的价（分）；空 = 餐牌没设，用商品价 */
     Long menuPriceMinor() { return null; }
@@ -277,6 +277,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
             version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sessionNo", sessionNo,
                     "sourceLineRef", ref, "version", version, "line", line(ref)), buyer, access)
                     .path("version").asLong();
+        clearOfQuoteCutoff();
         var quote = mp("/mp/x/food/stores/" + STORE + "/quotes?sessionNo=" + sessionNo,
                 Map.of("cartNo", cartNo, "version", version), buyer, access);
         var placed = mp("/mp/x/food/batch/place", Map.of("storeNo", STORE, "sessionNo", sessionNo,
@@ -460,6 +461,48 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         }
         assertThat(host.post(approve, approval, staff, key)).as("重放不再退一次").isEqualTo(result);
         return result;
+    }
+
+    void act(String task, String step) throws Exception {
+        host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task), "qty", 1,
+                "reason", "native " + step), staff, host.key());
+    }
+
+    /** 传菜打包后交给客人，当场回报零售 */
+    void serve(String batch, String... dishes) throws Exception {
+        for (String dish : dishes)
+            for (String task : sql.queryForList("SELECT task_no FROM " + ind("fnb_kitchen_task")
+                    + " WHERE food_line_no=? AND task_role='PACK'", String.class, dish)) {
+                act(task, "start");
+                act(task, "ready");
+            }
+        var handed = host.post("/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "DINE_IN", "lines",
+                Arrays.stream(dishes).map(dish -> Map.of("foodLineNo", dish, "qty", 1)).toList(),
+                "reason", "native serve"), staff, host.key());
+        assertThat(handed.path("deliveryPending").asBoolean()).as(handed.toString()).isFalse();
+    }
+
+    /** 店员申请并批准退这一道，厨房停做、不再上桌 */
+    JsonNode stopAndReturn(String batch, String dish) throws Exception {
+        return approve(host.post("/biz/x/food/batches/" + batch + "/business-returns", Map.of("batchVersion",
+                batchVersion(batch), "lines", List.of(Map.of("foodLineNo", dish, "qty", 1)), "reason",
+                "native return"), staff, host.key()));
+    }
+
+    /** 批准退菜；要厨房先停做的，停了再批一次 */
+    JsonNode approve(JsonNode applied) throws Exception {
+        String number = applied.path("returnNo").asString();
+        var approval = Map.of("version", applied.path("version").asLong(), "reason", "native approve");
+        String path = "/biz/x/food/business-returns/" + number + ":approve";
+        String key = host.key();
+        var result = host.post(path, approval, staff, key);
+        if (!result.path("pending").asBoolean()) return result;
+        var kitchen = host.ok("GET", "/biz/x/food/return/kitchen?returnNo=" + number, null, staff);
+        host.post("/biz/x/food/returns/" + number + "/kitchen", Map.of("version", kitchen.path("version").asLong(),
+                "decisions", kitchen.path("items").valueStream().map(item -> Map.of("returnItemNo",
+                        item.path("returnItemNo").asString(), "disposition", "CANCEL")).toList(),
+                "reason", "native stop"), staff, host.key());
+        return host.post(path, approval, staff, key);
     }
 
     List<String> guestMenus(String sessionNo, String access, Buyer buyer) throws Exception {

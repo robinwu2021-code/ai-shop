@@ -93,7 +93,7 @@ VERBS = {
     'describe', 'geocode', 'probe', 'test', 'dry-run',
     # 交易、收款、库存
     'pay', 'refund', 'issue', 'reissue', 'redeem', 'correct', 'return', 'allocate', 'adjust',
-    'receive', 'ship', 'deliver', 'arrive', 'post', 'complete', 'consume', 'reverse', 'clean',
+    'receive', 'ship', 'deliver', 'arrive', 'post', 'complete', 'consume', 'reverse', 'clean', 'transfer',
     # 发票与打印
     'print', 'resend', 'retransmit', 'reprint', 'rotate', 'download', 'seal',
     # 文件

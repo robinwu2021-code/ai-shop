@@ -1,0 +1,554 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "收银台读商品与挂单",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-收银读端补字段与小修.md（返回字段）、docs/technical/TDD-挂单认领按报价建单.md（挂单流程）。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。只登记这几个接口里收银机要用的部分，旧的现金入口 /biz/register/hold-payments 不再给新接入方用。"
+  },
+  "paths": {
+    "/biz/register/products": {
+      "get": {
+        "summary": "本店在售商品，只带卖货要用的字段",
+        "x-permission": "本店成员即可",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            },
+            "description": "从 1 开始"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50
+            },
+            "description": "最多 50"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "一页商品",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "records",
+                    "total",
+                    "page",
+                    "size"
+                  ],
+                  "properties": {
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RegisterProduct"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/goods": {
+      "get": {
+        "summary": "商家商品列表。这里只登记 skus[].barcodes 这一处新增，其余字段见 GoodsVO",
+        "x-permission": "biz:goods",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店；不带时 skus[].barcodes 为空"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "一页商品",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "records",
+                    "total",
+                    "page",
+                    "size"
+                  ],
+                  "properties": {
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "skus": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "barcodes": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/Barcode"
+                                  },
+                                  "description": "全部在用的条码与各自的包装数量，主码在前；没有码是空列表。与 /biz/sku-identity/lookup 认得的条码一致",
+                                  "nullable": true
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/register/holds": {
+      "get": {
+        "summary": "本店没过期、还能取的挂单，以及我自己认领着的",
+        "x-permission": "按接口登记的功能点判，且要选定门店",
+        "responses": {
+          "200": {
+            "description": "最多 100 张",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Hold"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "挂单，15 分钟内有效",
+        "x-permission": "按接口登记的功能点判，且要选定门店",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Park"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "挂单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/register/hold-claims": {
+      "post": {
+        "summary": "认领，租约 3 分钟；同一个令牌再调一次是取回同一次认领，不延长",
+        "x-permission": "按接口登记的功能点判，且要选定门店",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Claim"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "认领到的挂单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            }
+          }
+        },
+        "description": "认领对不上回 10409，data 见 HoldRefusal。"
+      }
+    },
+    "/biz/register/hold-releases": {
+      "post": {
+        "summary": "放回待取",
+        "x-permission": "按接口登记的功能点判，且要选定门店",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Claim"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "无内容"
+          }
+        },
+        "description": "认领对不上回 10409，data 见 HoldRefusal。"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Barcode": {
+        "type": "object",
+        "required": [
+          "barcode",
+          "packLevel",
+          "packQty",
+          "primary"
+        ],
+        "properties": {
+          "barcode": {
+            "type": "string",
+            "description": "条码"
+          },
+          "barcodeType": {
+            "type": "string",
+            "description": "码制，没填过为空",
+            "enum": [
+              "EAN13",
+              "UPC",
+              "ITF14",
+              "STORE",
+              "PLU"
+            ],
+            "nullable": true
+          },
+          "packLevel": {
+            "type": "string",
+            "description": "包装层级",
+            "enum": [
+              "UNIT",
+              "INNER",
+              "CASE"
+            ]
+          },
+          "packQty": {
+            "type": "number",
+            "description": "一个此码代表几个 SKU 计量单位；单品码、货号、SKU 编号都是 1"
+          },
+          "primary": {
+            "type": "boolean",
+            "description": "是否主码"
+          }
+        }
+      },
+      "RegisterProduct": {
+        "type": "object",
+        "required": [
+          "goodsNo",
+          "title",
+          "skus"
+        ],
+        "properties": {
+          "goodsNo": {
+            "type": "string",
+            "description": "商品编号"
+          },
+          "title": {
+            "type": "string",
+            "description": "商品名"
+          },
+          "cover": {
+            "type": "string",
+            "nullable": true,
+            "description": "封面"
+          },
+          "type": {
+            "type": "string",
+            "description": "商品类型：实物、服务等"
+          },
+          "weighed": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "是否称重商品；空 = 没填过，按计件处理"
+          },
+          "skus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterSku"
+            }
+          }
+        }
+      },
+      "RegisterSku": {
+        "type": "object",
+        "required": [
+          "skuNo",
+          "optionValues",
+          "price",
+          "stock",
+          "salePaused",
+          "barcodes"
+        ],
+        "properties": {
+          "skuNo": {
+            "type": "string",
+            "description": "SKU 编号"
+          },
+          "optionValues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "规格取值"
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "description": "主码"
+          },
+          "price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "一个 saleUnit 在本店的目录价（最小货币单位）"
+          },
+          "stock": {
+            "type": "integer",
+            "format": "int32",
+            "description": "本店可售数"
+          },
+          "salePaused": {
+            "type": "boolean",
+            "description": "本店临时停售中；商品仍在架，下单回 20038"
+          },
+          "saleLimitLeft": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "description": "本店今天的限量还剩几件，卖超了也是 0；没设限量为空。不够时下单回 20039"
+          },
+          "saleUnit": {
+            "type": "string",
+            "nullable": true,
+            "description": "计价单位，如 件、斤；不要假定是公斤"
+          },
+          "barcodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Barcode"
+            },
+            "description": "全部在用的条码与各自的包装数量，主码在前；没有码是空列表。与 /biz/sku-identity/lookup 认得的条码一致"
+          }
+        }
+      },
+      "Park": {
+        "type": "object",
+        "required": [
+          "currency",
+          "items"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "pattern": "[A-Z]{3}"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "skuNo",
+                "quantity",
+                "unitPriceMinor"
+              ],
+              "properties": {
+                "skuNo": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9999
+                },
+                "unitPriceMinor": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      "Claim": {
+        "type": "object",
+        "required": [
+          "holdNo",
+          "token"
+        ],
+        "properties": {
+          "holdNo": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "token": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 100,
+            "description": "端上生成，一次认领用一个"
+          }
+        }
+      },
+      "Hold": {
+        "type": "object",
+        "required": [
+          "holdNo",
+          "currency",
+          "amountMinor",
+          "lines",
+          "status",
+          "expiresAt"
+        ],
+        "properties": {
+          "holdNo": {
+            "type": "string",
+            "description": "挂单号"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "skuNo": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "unitPriceMinor": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "挂单时的单价"
+                }
+              }
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLAIMED",
+              "ORDERED",
+              "PAID"
+            ],
+            "description": "OPEN 待取、CLAIMED 已认领、ORDERED 已建单、PAID 已收款"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "整张挂单的失效时刻，UTC"
+          },
+          "leaseExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "当前认领的租约到期时刻，UTC；待取时为空"
+          }
+        }
+      },
+      "HoldRefusal": {
+        "type": "object",
+        "description": "10409 的 data。币别或金额不符、幂等键换了内容这类冲突不带 reason",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "SETTLED",
+              "HOLD_EXPIRED",
+              "TAKEN",
+              "LEASE_EXPIRED"
+            ],
+            "description": "SETTLED 已建单或已收款，刷新清单；HOLD_EXPIRED 整张过了时限，请重新挂；TAKEN 此刻有另一次有效认领，等它放回或到期；LEASE_EXPIRED 这次认领已不算数，用同一个令牌再认领一次"
+          }
+        }
+      }
+    }
+  }
+}

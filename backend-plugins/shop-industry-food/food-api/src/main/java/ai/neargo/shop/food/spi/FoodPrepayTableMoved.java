@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * 先付桌换了桌（没有预点单，后付换台走 {@code FOOD_CHECK_CHANGED}）。后厨据此打换台单，原桌与新桌的顾客、店员端刷新。
- * 换桌本身还没做，目前没有发布方；做的时候由它在同一事务里发这一条。
+ * 与批次改桌在同一事务里发；换桌期间漏在原桌的单补移时再发一条，{@code transferNo} 另取。
  */
 public record FoodPrepayTableMoved(String entityNo, String storeNo, String transferNo, List<String> batchNos,
         String fromTableNo, String toTableNo) implements DomainEvent {

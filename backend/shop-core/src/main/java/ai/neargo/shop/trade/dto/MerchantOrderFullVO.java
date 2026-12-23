@@ -11,14 +11,17 @@ import java.util.List;
  *
  * @param currency 主单币种（OrderVO.amount.currency 同步改为取它，不再写死 CNY）
  * @param remark   顾客下单时的备注
+ * @param storeRemark 店内备注，只给商家看；没写过为空
  * @param payments 这单的付款，一条一笔：线上（渠道、渠道交易号）或线下（确认人）
  * @param operations 状态流水，按时间正序
  * @param invoice  顾客申请过发票才有
  * @param deliveries 每行服务做了几份，没有登记过的给空数组
+ * @param paymentExceptions 多收的付款，只供显示，不算进上面的金额；没有的给空数组
  */
-public record MerchantOrderFullVO(OrderVO order, String currency, String remark, Customer customer, Source source,
+public record MerchantOrderFullVO(OrderVO order, String currency, String remark, String storeRemark,
+                                  Customer customer, Source source,
                                   List<Payment> payments, List<Operation> operations, Invoice invoice,
-                                  List<ServiceDeliveryVO> deliveries) {
+                                  List<ServiceDeliveryVO> deliveries, List<PaymentExceptionVO> paymentExceptions) {
 
     /** @param phone 口径同 OrderVO.receiver：自送 / 快递给全号，其余后四位 */
     public record Customer(String nickname, String receiverName, String phone, String salutation) {
@@ -32,7 +35,7 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
      * @param kind          ONLINE / OFFLINE
      * @param payDocumentNo 主单号（支付根）；线上单在「收款」里可用 channelTradeNo 搜到对应支付订单
      * @param confirmedBy   线下收款的确认人
-     * @param paymentMethod 实际付款工具，CARD 本身不能区分实体刷卡和线上信用卡
+     * @param paymentMethod 实际付款工具；线上单当面收的是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，旧入口确认的为空。CARD 本身不能区分实体刷卡和线上信用卡
      * @param payEntry 原始受理入口，旧单可空
      * @param refundRoute 退款路径 CASH / ORIGINAL / TERMINAL，是否可退仍以退款预览为准
      */

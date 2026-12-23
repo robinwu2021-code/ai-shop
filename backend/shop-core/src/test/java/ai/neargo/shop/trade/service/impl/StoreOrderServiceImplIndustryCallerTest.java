@@ -103,6 +103,7 @@ class StoreOrderServiceImplIndustryCallerTest {
                 ownership, numbers, none(InvoicePort.class), tx, settlements);
         ReflectionTestUtils.setField(service, "posMembers", members);
         ReflectionTestUtils.setField(service, "stock", stock);
+        ReflectionTestUtils.setField(service, "cashSteps", ai.neargo.shop.CashStepsFixture.taiwan());
         ReflectionTestUtils.setField(service, "saleRestrictions", restrictions);
         ReflectionTestUtils.setField(service, "lineDelivery", mock(OrderLineDelivery.class));
         ReflectionTestUtils.setField(service, "posActivities", mock(PosActivityPort.class));

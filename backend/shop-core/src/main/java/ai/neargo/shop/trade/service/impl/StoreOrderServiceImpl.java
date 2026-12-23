@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -150,6 +151,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @Autowired private ObjectProvider<OfflineTableBillPort> tableBills;
 
     @Autowired private OrderLineDelivery lineDelivery;
+    /** 实付、活动摊到行都落在这个币种的步长上，与报价同一摊法（TDD-试算与报价统一 §3.1） */
+    @Autowired private CashSteps cashSteps;
 
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
@@ -188,20 +191,33 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @Override
     public <T> T withHeldSale(Scope scope, CreateCmd cmd,
             java.util.function.Function<Supplier<StoreSaleView>, T> checkout) {
-        if (storeDirectory != null) {
+        return placeSale(scope, cmd, write -> checkout.apply(() -> get(scope, write.get())));
+    }
+
+    /**
+     * 门店销售单只有这一条路建成（TDD-建单收成一处 §5）：柜台、挂单、离线补传、行业结帐都经这里，各自认重放的办法留在外面。
+     *
+     * @param inTransaction 在建单的交易事务里跑，拿到的是「写单并回订单号」；挂单在写之前锁自己的行，写完标成已建单
+     */
+    private <T> T placeSale(Scope scope, CreateCmd cmd, java.util.function.Function<Supplier<String>, T> inTransaction) {
+        // 停用 / 停业 / 下线 / 套餐只读的店不开新单（TDD-门店状态三维拆分 AC8）；离线单货已经拿走，照收
+        if (storeDirectory != null && cmd.source().offline() == null) {
             storeDirectory.state(scope.storeNo())
                     .ifPresent(ai.neargo.shop.spi.user.StoreAvailability::requireAcceptingOrders);
         }
+        // D2：原单必须是本店的门店销售单（号码不是凭证，按门店归属校验）；旧单号、新单号都认
+        String replaces = cmd.replacesStoreOrderNo() == null ? null
+                : unscoped(() -> requireOrder(scope, cmd.replacesStoreOrderNo())).getStoreOrderNo();
         var plan = plan(scope, cmd);
         var keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
         var locked = new java.util.concurrent.atomic.AtomicReference<String>();
         try {
+            // 订单改造 K3：单店零售单不再建合并支付单，只取门店订单号
             return unscoped(() -> numbers.withReservation(Map.of(DocumentType.TRADE_SUBORDER, 1),
                     () -> ownership.withStoreLock(TENANT, scope.entityNo(), scope.storeNo(),
-                            () -> writes.execute(tx -> checkout.apply(() -> {
-                                String orderNo = insert(scope, cmd, keyHash, null, plan, locked);
-                                return get(scope, orderNo);
-                            })))));
+                            () -> writes.execute(tx -> inTransaction.apply(
+                                    () -> insert(scope, cmd, keyHash, replaces, plan, locked))))));
         } catch (RuntimeException failure) {
             releaseAbandoned(locked.get());
             throw failure;
@@ -294,35 +310,14 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (prior != null) return view(scope, prior);
         var reused = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash).last("LIMIT 1")));
         if (reused != null) throw BizException.of(ErrorCode.CONFLICT);
-        // 停用 / 停业 / 下线 / 套餐只读的店不开新单（TDD-门店状态三维拆分 AC8）；重放（上面两条）照常回原单
-        boolean offline = cmd.source().offline() != null;
-        if (storeDirectory != null && !offline) {
-            storeDirectory.state(scope.storeNo())
-                    .ifPresent(ai.neargo.shop.spi.user.StoreAvailability::requireAcceptingOrders);
-        }
-
-        // D2：原单必须是本店的门店销售单（号码不是凭证，按门店归属校验）；旧单号、新单号都认
-        String replaces = cmd.replacesStoreOrderNo() == null ? null
-                : unscoped(() -> requireOrder(scope, cmd.replacesStoreOrderNo())).getStoreOrderNo();
-        var plan = plan(scope, cmd);
         String orderNo;
-        // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
-        var locked = new java.util.concurrent.atomic.AtomicReference<String>();
         try {
-            // 订单改造 K3：单店零售单不再建合并支付单，只取门店订单号
-            orderNo = unscoped(() -> numbers.withReservation(
-                    Map.of(DocumentType.TRADE_SUBORDER, 1),
-                    () -> ownership.withStoreLock(TENANT, scope.entityNo(), scope.storeNo(),
-                            () -> writes.execute(tx -> insert(scope, cmd, keyHash, replaces, plan, locked)))));
+            orderNo = placeSale(scope, cmd, Supplier::get);
         } catch (DuplicateKeyException race) {
-            releaseAbandoned(locked.get());
             // 同一 clientOrderNo 并发双写：唯一键兜住，输的一路读回赢家那单
             var winner = unscoped(() -> byClientNo(scope, cmd.clientOrderNo()));
             if (winner == null) throw race;
             return view(scope, winner);
-        } catch (RuntimeException failure) {
-            releaseAbandoned(locked.get());
-            throw failure;
         }
         return get(scope, orderNo);
     }
@@ -524,7 +519,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         for (var adjustment : cmd.adjustments()) discountMinor = Math.subtractExact(discountMinor, adjustment.amountMinor());
         long total = goodsMinor - discountMinor;
         if (total < 0) throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
-        long[] shares = LineShares.allocate(total, lines.stream().mapToLong(OrdItem::getAmount).toArray());
+        long[] shares = LineShares.allocate(total, lines.stream().mapToLong(OrdItem::getAmount).toArray(),
+                cashSteps.of(cmd.currency()));
         for (int i = 0; i < lines.size(); i++) lines.get(i).setPaidShareMinor(shares[i]);
         return new Plan(lines, goodsMinor, discountMinor, total);
     }
@@ -616,6 +612,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var cart = new BenefitCart(plan.lines().stream().map(l -> new BenefitCart.Item(l.getGoodsNo(),
                 l.getCategoryNo(), l.getQty(), l.getAmount())).toList());
         long[] activityTotals = new long[plan.lines().size()];
+        long cashStep = cashSteps.of(cmd.currency());
         var itemOffers = selected.size()<2 ? java.util.Set.<String>of() :
                 posActivities.itemOffers(TENANT, selected.stream().map(AdjustmentCmd::activityNo).toList());
         var executionOrder=selected.stream().sorted(java.util.Comparator.comparing(a -> !itemOffers.contains(a.activityNo()))).toList();
@@ -630,7 +627,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             if (use.orderOffer() && hasOrderOffer) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
             hasOrderOffer |= use.orderOffer();
             long[] weights = cart.weights(use.weights());
-            var shares = LineShares.allocate(amount, weights);
+            var shares = LineShares.allocate(amount, weights, cashStep);
             for (int i=0; i<shares.length; i++) {
                 if (shares[i] == 0) continue;
                 var item = plan.lines().get(i);
@@ -644,7 +641,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (!selected.isEmpty()) {
             long[] remaining = new long[plan.lines().size()];
             for (int i=0;i<remaining.length;i++) remaining[i]=plan.lines().get(i).getAmount()-activityTotals[i];
-            long[] paid = LineShares.allocate(plan.totalMinor(), remaining);
+            long[] paid = LineShares.allocate(plan.totalMinor(), remaining, cashStep);
             for (int i = 0; i < paid.length; i++) {
                 var item = plan.lines().get(i);
                 item.setPaidShareMinor(paid[i]);
@@ -672,7 +669,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         }
         if (cmd.activityFactsVersion() != null) {
             PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(),
-                    canonicalShares, activityTotals, couponMinor);
+                    canonicalShares, activityTotals, couponMinor, quoted, cashStep);
         }
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),

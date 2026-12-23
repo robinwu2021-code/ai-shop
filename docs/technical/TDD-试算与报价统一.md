@@ -1,6 +1,6 @@
 # TDD-试算与报价统一
 
-状态：草稿。只出设计，没有改代码、没有加迁移；§9 的 Q1、Q6、Q7 已定，费用与税按台湾规定（§3.5），还有九项待用户定
+状态：第 1 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.1）；第 2 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.3）；第 3 到 7 步是草稿，没有改代码。§9 的 Q1、Q6、Q7 已定，费用与税按台湾规定（§3.5），还有九项待用户定
 档位：1（第 1–3 步不动端点与库表；第 5 步给线上下单加两个可空字段；第 7 步动库表，开工前另出迁移方案）
 关联：[零售-任务清单](零售-任务清单.md) G30、G17、G29、T2.2、T3.19；[泛零售-领域对象-订单域](泛零售-领域对象-订单域.md) 差距 D45、D46，对象 GO-O03 到 GO-O08；[TDD-零售柜台服务端算价](TDD-零售柜台服务端算价.md)；[TDD-行业结账用活动和券](TDD-行业结账用活动和券.md)；[TDD-挂单认领按报价建单](TDD-挂单认领按报价建单.md)
 创建：2026-12-23 · 基线 v2@f537b4f129 · 分支 `claude/retail-c8-quote-design-ab6ff0`
@@ -11,7 +11,7 @@
 
 1. **不是三套，是四段代码。** 行业有两条：行业门店单（与柜台共用一段算法，能用活动和券）和行业试算（只算费用和税，带券就拒）。真正的分歧在会员营销那一侧：线上与柜台各有一套活动算法。
 2. **先后定为十步**：标价 → 改价 → 单品优惠 → 整单活动 → 券 → 整单人工优惠 → 费用 → 配送费 → 取整 → 税。第 2 到 4 步由会员营销一次算完，零售不自己算。积分、储值是付款方式，不在报价里。台湾门店的费用与税按当地规定：标价含税，费用一起计税，税按整张单算到元（§3.5）。
-3. **一张门店订单只有一套报价**，头、行、分摊都写。现在每张柜台报价单会写两套。线上建单时也落一套，预览不落。
+3. **一张门店订单只有一套报价**，头、行、分摊都写。柜台与行业门店单以前每张写两套，第 1 步起只有一套。线上建单时也落一套，预览不落。
 4. **计价定义以 `ord_pricing_definition` 为准**，`ord_pricing_template` 那一组并进去。先改它的唯一键，现在的键存不下同一定义的第二版。
 5. **分七步。** 第 1 步只把柜台与行业门店单的两套报价合成一套，金额一分不变，不加开关、不加迁移，改三个类。**第 1 步合入后 G29 就能开工**；把线上建单并进去要等第 5 步。
 
@@ -77,6 +77,8 @@
 
 ### 2.3 写了两套报价
 
+> 这一节是第 1 步之前的样子。第 1 步起不再写右边那张；以前建的单不迁，两套都留着，读的地方新旧都认（§6.1）。
+
 `StoreOrderServiceImpl#insert` 在建单事务里先把那张报价标成已用（`CONSUMED`），接着只要命令带了 `activityFactsVersion` 就调 `PosSaleQuote#record`，再插一张新的头、行、分摊，并把订单的 `quote_no` 指向新的这张。按报价建单的命令一律带这个值（`StoreOrderBenefitPricing.FACTS_VERSION`），不管用没用活动。
 
 于是一张柜台单或行业门店单有两张报价：
@@ -114,7 +116,7 @@
 | 15 | 台币打 95 折，NT$99 | 折扣向下取到分 | NT$94.05。单建得成，**收款时被拒**：现金、刷卡、扫码都要求台币整元 |
 | 16 | 客服替顾客下单 | 券按顾客判，活动按登录的客服判（`CampaignPortRouter#candidates`） | 都按会员判 |
 
-第 2、5、15 条是缺陷，不只是口径不同。第 15 条的整元检查散在 `StoreOrderCollectionService`、`StoreTerminalPaymentServiceImpl`、`AcquiringPaymentInitiationPort` 等处，都写死 `TWD` 与 100；报价这一头没有检查。
+第 2、5、15 条是缺陷，不只是口径不同。第 2、15 条已用单元测试复现，用例在 `CounterQuoteServiceTest`：`aFlashPriceShowsUpAsAnActivity`（优惠明细是空的）还停用着，第 4 步打开；`taiwanDiscountsLandOnWholeDollars`（当时应收 9405 分）第 2 步已打开，现在应收 9500 分。第 5 条只读过代码。第 15 条的整元检查散在 `StoreOrderCollectionService`、`StoreTerminalPaymentServiceImpl`、`AcquiringPaymentInitiationPort` 等处，都写死 `TWD` 与 100；报价这一头没有检查；第 2 步起报价给出的应收就是整元，那几处检查没有动。
 
 ### 2.5 与现有文档不一致的地方
 
@@ -136,12 +138,12 @@
 
 ### 3.1 每一步
 
-「步长」是一个币种实际收得到的最小金额，用现成的 `CashStepPolicy#step`：台币库里两位小数、步长 100（一元）；没登记的币种步长 1。
+「步长」是一个币种实际收得到的最小金额，用现成的 `CashStepPolicy#step`：台币库里两位小数、步长 100（一元）；没登记的币种步长 1。算价手里只有币种时问 `CashSteps#of`，它从市场配置（`MarketPort`）取小数位再问 `CashStepPolicy`。`CashStepGuardTest` 守着：算价的类里不许自己判币种、不许自己写 100。
 
 | 步 | 谁算 | 输入 | 输出 | 进位 |
 |---|---|---|---|---|
 | 0 标价 | 商品，取价端口 | 门店、SKU | 每行标价 | 不进位。标价本身带零头的照算，由第 8 步兜底 |
-| 1 改价 | 零售 | 标价、店员填的单价 | 每行成交单价 = 标价 ± 改价 | 单价须在步长上，否则拒 |
+| 1 改价 | 零售 | 标价、店员填的单价 | 每行成交单价 = 标价 ± 改价 | 单价须在步长上，否则拒（**没做**：现在照收，零头由第 8 步兜底） |
 | 2 单品优惠 | 会员营销 | 行、顾客、门店、时刻 | 每行至多一项：特价、买赠、会员价、团价 | 每件减额落到步长 |
 | 3 整单活动 | 会员营销 | 第 2 步没减过的行 | 每店至多一项：满减、组合 | 减额落到步长 |
 | 4 券 | 会员营销 | 第 3 步后的金额 | 至多一张券的减额 | 减额落到步长 |
@@ -153,9 +155,16 @@
 
 第 8 步正常是 0。它兜两种情形：标价本身带零头，或称重商品单价乘重量出零头。留着它，是为了让应收不论怎么来都收得到。它只往下取，不会让顾客多付。取整排在税前面，因为税要从实际收的钱里算，发票总额也是这个数。
 
-**减额一律向下取到步长**（用户 2026-12-23 定）：单品优惠、整单活动、券、整单人工优惠都是。例子：NT$99 打 95 折，该减 4.95 元，减 4 元，付 95 元。现在只有券是向下取，人工按比例的优惠是把应付四舍五入，第 2 步要改过来：先算减额，再向下取。费用与税不是优惠，不走这一条，见 §3.5。
+**减额一律向下取到步长**（用户 2026-12-23 定）：单品优惠、整单活动、券、整单人工优惠都是。例子：NT$99 打 95 折，该减 4.95 元，减 4 元，付 95 元。人工按比例的优惠以前是把应付四舍五入，第 2 步起先算减额、再向下取。**有角分的币种没有跟着改**，人工按比例仍是应付四舍五入到分：那一步要求它们的金额一分不变。费用与税不是优惠，不走这一条，见 §3.5。
 
-**摊到行**：一项减额按参加它的行金额摊，用 `LineShares` 的最大余数法，单位是步长不是分。各行之和等于这一项的减额；标价没有零头的单，按商品退款时台币不会退出零头。券现在的摊法（`CouponCalculation#allocate`，逐行四舍五入、差额补给最大的一行）换掉。
+**摊到行**：一项减额按参加它的行金额摊，用 `LineShares` 的最大余数法，单位是步长不是分。各行之和等于这一项的减额；标价没有零头的单，按商品退款时台币不会退出零头。券原来的摊法（`CouponCalculation#allocate`，逐行四舍五入、差额补给最大的一行）是跨商家摊平台券用的，柜台不走它，线上换过来时（第 5 步）再换掉。
+
+**余数给谁**：
+
+1. 每行先按比例算，向下取到步长。
+2. 剩下的按小数部分从大到小补，每行补一个步长；一样大的给前面的行。
+3. 任何一行不超过它自己的金额。补一个步长会超过的，跳过，给下一行。
+4. 行金额本身带零头（标价 NT$30.50）、整步长摊不完时，剩下那一点按同样的次序补到还有余地的行。合计一分不差，只有这种单的某一行会带零头。
 
 ### 3.2 渠道的差别是参数
 
@@ -288,7 +297,7 @@ G17 与本设计互不阻塞：G17 只动取哪个价，第 4 步才动谁来减
 | 基数与金额 | 基数是这一步的输入 |
 | 占用状态 | 活动与券：已占、已核销、已放回 |
 
-柜台现在只有活动进分摊；券、人工优惠要补上。行业试算的费用现在另记 `ord_pricing_fee_application`，按旧表新表对照并进来。
+柜台的活动、券、人工优惠都进分摊（第 1 步补上了后两种）。行业试算的费用现在另记 `ord_pricing_fee_application`，按旧表新表对照并进来。
 
 ### 4.5 线上要不要落报价
 
@@ -387,8 +396,8 @@ interface OrderBenefitPort {
 
 | 步 | 做什么 | 改哪些类 | 开关 | 迁移 | 前置 |
 |---|---|---|---|---|---|
-| **1** | 柜台与行业门店单一张单一套报价 | `StoreOrderServiceImpl#insert`、`PosSaleQuote`、`PosActivitySaleMapper` | 不要 | 无 | 无 |
-| 2 | 进位与分摊统一到步长；应收取整到步长 | `StoreOrderBenefitPricing`、`CounterQuoteServiceImpl#manual`、`CouponCalculation`、`ActivityPricingServiceImpl#posEvaluate`、`LineShares`（加步长参数） | 不要 | 无 | 1 |
+| **1**（已实现） | 柜台与行业门店单一张单一套报价 | `StoreOrderServiceImpl#insert`、`PosSaleQuote`、`PosActivitySaleMapper`、新增 `PriceQuoteAllocationCodes` | 不要 | 无 | 无 |
+| **2**（已实现） | 进位与分摊统一到步长；应收取整到步长。只含柜台与行业门店单 | 新增 `CashSteps`；`StoreOrderBenefitPricing`、`CounterQuoteServiceImpl#manual`、`IndustryBenefitOrderServiceImpl#manual`、`ActivityPricingServiceImpl#posEvaluate`、`UnifiedOrderActivityPricingServiceImpl`、`LineShares`（加步长参数）、`PosSaleQuote`、`StoreOrderServiceImpl`（摊到行的三处）。`CouponCalculation` 没有改，见 §6.3 | 不要 | 无 | 1 |
 | 3 | 会员营销出 `OrderBenefitPort`，先接柜台口径；柜台与行业门店单换过去 | 新端口与实现；`StoreOrderBenefitPricing` 只剩拼装；`StoreOrderServiceImpl#insert` 的占用 | 不要 | 无 | 2 |
 | 4 | 报价从标价开始，特价归第 2 步；柜台特价开始记活动、扣名额 | `CounterQuoteServiceImpl`、`IndustryBenefitOrderServiceImpl`、`OrderBenefitPort` 的实现 | 不要 | 无 | 3、G17 |
 | 5 | 线上换到同一个入口；建单落报价；加金额摘要 | `OrderServiceImpl` 的 `discountsOf`、`offersOf`、`giftQtyOf`、`repriced`、`withFreight`、`doCreate` | **要**：`shop.trade.online-pricing` = `LEGACY`、`COMPARE`、`UNIFIED` | 无 | 4；口径 Q2 到 Q5 |
@@ -403,32 +412,41 @@ interface OrderBenefitPort {
 
 第 5 与第 6 步互不依赖，先后可换。
 
-### 6.1 第 1 步：一张单一套报价
+### 6.1 第 1 步：一张单一套报价（已实现）
 
-**改什么**
+**做成的样子**
 
-1. `StoreOrderServiceImpl#insert`：命令带着报价号时，不再插新的头，把行与分摊写到那张报价下面。
-2. `PosSaleQuote#record` 分成两段：写头（只给没带报价号、却带活动事实的旧建单用）、写行与分摊（两种都用）。
-3. 标成已用的那条更新里，同时写 `facts_snapshot`（会员号）。**这一句漏不得**：付清时用 `JSON_SET` 往里加会员身份，原值为空时结果还是空，活动效果会少算，而且不报错。
-4. `linkQuote` 把订单的 `quote_no` 指向确认的那张。
-5. `PosActivitySaleMapper` 的 `POS_QUOTE_JOIN` 与 `recordCanonicalMembership`：现在限定 `source_type='SUB_ORDER'`、`source_no` 是订单号、引擎是 `POS_SALE_FACTS`。改成按订单的 `quote_no` 与 `retained_ref` 认，引擎收两个值。旧数据照样读得到。
-6. 分摊补上券与人工优惠各一条，`allocation_kind` 用已有的取值 `COUPON`、`MANUAL`，写成常量。读的地方都按 `ACTIVITY` 过滤，不受影响。
+1. `StoreOrderServiceImpl#insert` 只多传一个参数：这张单是按哪张报价建的。
+2. `PosSaleQuote#record`：带报价号的，行与分摊写在收银员确认的那张下面，不插新头；没带报价号、却带活动事实的旧建单，照旧自己插一张头。订单的 `quote_no` 因此指向确认的那张。
+3. 确认的那张补写 `facts_snapshot`（会员号）。**这一句漏不得**：付清时用 `JSON_SET` 往里加会员身份，原值为空时结果还是空，活动效果会少算，而且不报错。它是 `record` 里单独的一条更新，要求恰好改到一行；没有并进「标成已用」那条，免得 `insert` 与映射器各写一遍快照的形状。
+4. 读的一侧按订单自己的 `quote_no` 认，引擎收 `POS_SALE_FACTS` 与 `COUNTER_QUOTE_V1` 两个值。付清时记会员身份（`recordCanonicalMembership`）也必须带订单的 `quote_no`：只按 `retained_ref` 认，以前建的单会命中两张，付款会被「恰好一行」的检查挡下。
+5. 分摊补上券与人工优惠。步序是活动、券、人工优惠；券的 `benefit_ref` 与 `application_ref` 都是券号，状态与活动一起走（已预占 → 已核销或已取消）；人工优惠没有可占用的东西，状态与引用为空。取值在 `PriceQuoteAllocationCodes`。
+6. 报价行上券与人工优惠分成两列。以前券那一列恒为 0，两项合在人工优惠里。每行的券额按「活动之后减掉的那部分」摊出来，余数归人工优惠：订单行只存实付，分不出这两项。
 
-**不改什么**：金额、对外接口、旧建单接口、线上、行业试算。
+**没改**：金额、对外接口、库表、旧建单接口、线上、行业试算。以前建的单不迁不改。
 
-**行为差别**：订单的 `quote_no` 从补的那张变成确认的那张。读它的地方已逐个看过：`PaymentPortImpl`、`OrderPlacementPortImpl` 只从报价取币种，两张相同；开票按行业来源绑定找，不看这里。
+**读订单 `quote_no` 的地方**（逐个读过代码）
 
-**怎么验证**（开发中只跑单元测试，带库的留到统一测试）
+| 哪里 | 读什么 | 换成确认的那张后 |
+|---|---|---|
+| `PaymentPortImpl`、`OrderPlacementPortImpl` | 币种 | 够用，两张相同 |
+| `PosActivitySaleMapper`：付清、取消、活动效果 | 会员号、会员身份、活动分摊 | 够用，新旧都认，有测试 |
+| 小票、订单详情、按商品退款 | 不读报价；退款按订单行的实付 | 不受影响 |
+| 开票 `SubOrderInvoiceSourcePortImpl` | 按行业来源绑定的报价号找 | 不受影响 |
+| `CounterQuoteCoupons`、`IndustryBenefitOrderServiceImpl#placed`、`CounterQuoteServiceImpl` | 按 `COUNTER` 与 `retained_ref`、`source_no` 找 | 不受影响 |
 
-| 验什么 | 用例 |
-|---|---|
-| 按报价建单后，这张单只有一张报价头，行数等于订单行数 | `PosSaleCanonicalMysqlTest` 加一条；`StoreOrderMysqlTest` 加一条 |
-| 付清后会员身份与活动分摊写得进去 | `PosActivityEffectServiceTest` 加「按报价建单」的数据 |
-| 旧的两套报价数据照样读得出 | 同上，保留现有数据 |
-| 旧建单带活动仍写一套 | 现有用例不改 |
-| 各行分摊之和等于头上的各项优惠 | `PosSaleQuote` 的单元测试 |
+**验证**
 
-**回退**：还原提交即可，建单、收款不会报错。代价在活动效果统计：新写法建的单，旧代码读不到它们的活动分摊；其中在回退期间付清的，会员身份与「已核销」没有记上，重新上线后也要另补。
+| 验什么 | 用例 | 跑了没有 |
+|---|---|---|
+| 金额一分不变：11 种单（无优惠、整单活动、单品加整单活动、券、人工优惠、会员、改价与手输金额、全都有、挂单认领、餐饮、美业），改前的数取自 `v2@4a874fabbd` | `StoreOrderOneQuoteTest` | 过 |
+| 只有一张头、订单指向它、行数相等、各行之和等于头 | 同上 | 过 |
+| 付清记会员身份、活动效果算得到；两套报价的旧单照样付清、同数；取消放回活动与券；旧建单仍自己写一套 | 同上 | 过 |
+| 同样的 SQL 在 MySQL 上 | `StoreOrderMysqlTest`、`PosSaleCanonicalMysqlTest` | **没跑**，留到统一测试 |
+
+`StoreOrderOneQuoteTest` 用内存库、真的试算与报价 SQL；活动、券、商品、会员是替身。
+
+**回退**：还原提交即可，建单不会报错。两处代价都在换包后建的单上：旧代码读不到它们的活动分摊，活动效果会少算；在回退期间付清的，会员身份与「已核销」没有记上，重新上线后要另补。
 
 ### 6.2 第 2 到 7 步怎么验证与回退
 
@@ -441,7 +459,67 @@ interface OrderBenefitPort {
 | 6 | 行业试算原有用例：台币算税的几条按 §3.5 改预期，其余不改，全过；加活动与券的用例；§3.5 的例子，报价的税额与发票的税额相等；带服务费的单开得出票 | 门店停用计价配置即退回原样 |
 | 7 | 随迁移方案定 | 随迁移方案定 |
 
+**第 1 步做完后，后面几步要跟着改的**
+
+| 步 | 跟着改什么 |
+|---|---|
+| 2（已做） | `PosSaleQuote#record` 里把券摊到行的那一次 `LineShares.allocate` 也要传步长；打开 `taiwanDiscountsLandOnWholeDollars` |
+| 3 | `OrderBenefitPort` 直接给出每行的券额，`PosSaleQuote#record` 不再从实付倒推；券的取整从 `StoreOrderBenefitPricing#coupon` 搬进营销（§6.3） |
+| 4 | 特价成为一条活动分摊；打开 `aFlashPriceShowsUpAsAnActivity` |
+| 5 | 线上报价用新的引擎值时，加进 `PosActivitySaleMapper.SALE_ENGINES`，否则付清与活动效果读不到 |
+| 7 | 会员号从 `facts_snapshot` 换成列时，`recordFacts` 与 `JSON_SET` 那条一起改。行现在到建单才写；去掉 `result_snapshot` 里的行，要先改成试算时就写行 |
+
+**第 2 步做完后，后面几步要跟着改的**
+
+| 步 | 跟着改什么 |
+|---|---|
+| 5 | 线上换过来时，`ActivityPricingServiceImpl` 的 `candidates`、`UnifiedOrderActivityPricingServiceImpl` 的线上分支、`CouponUseServiceImpl#quote`、`OrderServiceImpl` 里摊到行的那一次都要按步长 |
+| 6 | 费用与税按 §3.5 取到元；行业试算换到同一个入口后，`PricingManualPlanCompiler` 的减额也按步长 |
+| 7 | 「取整」现在并在人工优惠里（§6.3）；报价头有了取整那一列后分出来 |
+
 **第 7 步的数据方案（只写不执行）**：主库各版本表按「一版一行」写进 `ord_pricing_definition`，`definition_kind` 区分，范围取自原表的商家与门店，`content` 放原来的正文；报价上记的版本号保持原值，历史报价才对得上。写入前先改唯一键。代码先双写、按定义号核对两边、再切读，最后删旧表。旧表有没有数据要先看 §8 的 S5：没有就直接切，不迁。
+
+### 6.3 第 2 步：进位与分摊统一到步长（已实现）
+
+**做成的样子**
+
+1. 步长只在 `CashStepPolicy` 登记，`CashSteps#of(币种)` 是算价唯一问它的地方，小数位取自市场配置。会员营销的 `posEvaluate` 手里本来就有市场，直接问 `CashStepPolicy`。
+2. 活动在会员营销那一侧取：建单扣量时要拿同一个数比对，两边必须是同一段算法。特价、买赠逐件取，满减、折扣、组合取合计。端口签名没有变。新模型的整单活动（`UnifiedOrderActivityPricingServiceImpl`）同样处理。
+3. **券在零售这一侧取**，没有改 `CouponCalculation`。算券的 `CouponUseServiceImpl#quote` 线上与柜台共用，端口不带币种与渠道，在里面取会连线上的价一起改。取完不足一元的券当用不上，回 `COUPON_NOT_APPLICABLE`。
+4. 整单人工优惠与行业自己的整单优惠逐项取。店员填减 1.77 元，减 1 元。
+5. 应收再取一次整（第 8 步）。去掉的零头记成一项优惠，名字叫「取整」，种类仍是人工优惠：`discounts[].kind` 的取值不变（§5.4）。只有标价或改过的单价带零头时才出现。
+6. 摊到行按 §3.1 的规则。试算、订单行实付、报价的活动与券分摊用同一个方法、同一个步长，三层对得上。
+
+**没改**：线上下单、行业试算、费用与税、`CouponCalculation`、对外接口、库表。存量未付单不迁不改。
+
+**现在还会算出台币零头的地方**（读代码得到）
+
+| 哪里 | 为什么 | 哪一步 |
+|---|---|---|
+| 线上下单：活动、折扣券、平台活动、摊到行 | 与柜台不是同一段算法 | 第 5 步 |
+| 行业试算：税、按比例的费用、人工改价 | 都算到分 | 第 6 步 |
+| 餐饮后付没选优惠：按批次应收直接建单 | 应收由行业给，不经过这段试算 | 第 6 步 |
+| 旧建单接口（端上带优惠金额）、离线补传 | 金额由端上给，合计照收。行上整元摊不完的零头落在一行 | 随旧接口下线 |
+| 门店单开票把折扣摊到课税别（`SubOrderInvoiceSourcePortImpl`） | 摊到分；`TwEguiRegime#dollars` 遇到带角分的明细会拒。一张单里同时有应税与免税或零税率商品、又有优惠时才碰得到 | 第 6 步 |
+
+旧建单接口还有一处变化：端上带来的台币活动金额若有零头，现在与服务端重算的数不等，会被拒。
+
+**验证**
+
+| 验什么 | 用例 | 跑了没有 |
+|---|---|---|
+| 有角分的币种一分不变：11 种单。先把用例的币种换成人民币，在没改的代码上跑通，再改 | `StoreOrderOneQuoteTest`、`CounterQuoteServiceTest` | 过 |
+| 台币同样 11 种单：每项优惠、应收、每行实付都是整元，报价三层对得上 | `StoreOrderOneQuoteTest` | 过 |
+| 台币 95 折、满减、券、叠加、不足一元的券、标价带零头 | `CounterQuoteServiceTest` | 过 |
+| 台币按行退，三行分三次退完等于实付 | `StoreOrderOneQuoteTest` | 过 |
+| 活动逐类取整；试算与建单扣量是同一个数；线上不变 | `PosActivityCashStepTest` | 过 |
+| 分摊：随机一千组，合计相等、不超行金额、落在步长上 | `LineSharesTest` | 过 |
+| 步长只在一处定义 | `CashStepsTest`、`CashStepGuardTest` | 过 |
+| 同样的单在 MySQL 上 | `StoreOrderMysqlTest`、`PosSaleCanonicalMysqlTest` | **没跑**，只确认能编译 |
+
+`CashStepGuardTest` 里列着收款与退款侧八处自己写死的 `TWD` 与 100，只减不增。
+
+**回退**：还原提交。报价 5 分钟过期，已建的单不受影响。
 
 ## 7 风险与过渡
 
@@ -449,14 +527,14 @@ interface OrderBenefitPort {
 |---|---|---|
 | 换包时手里还有没用掉的报价 | 第 2、4 步后，活动重算的数与报价里的不等，建单被拒 | 报价 5 分钟过期；拒了 Pocket 会重新试算，收银员看到新金额 |
 | 已认领的挂单 | 同上。挂单不受影响：建单失败会回到已认领 | 不用处理。挂单 15 分钟失效 |
-| 未付的门店订单 | 不受影响：应收在建单时已定 | 台币带零头的存量未付单收不了款，用 S4 找出来，取消重开 |
+| 未付的门店订单 | 不受影响：应收在建单时已定 | 台币带零头的存量未付单收不了款，用 S4 第二句找出来，取消重开 |
 | 餐饮已冻结的结帐单 | 冻结里带着应收，重算不等就回 `PRICE_CHANGED`，桌台退回用餐中 | 避开营业高峰换包；店员重新点结帐 |
 | 历史订单的行实付 | 线上旧单按平摊、新单按各行实际优惠 | 不回填。退款读订单行上存的数，各按各的 |
 | 柜台特价开始扣名额（第 4 步） | 以前没扣，名额会比商家预期用得快 | 上线前告诉商家；存量不补扣 |
 | 线上切换后优惠额变化（第 5 步） | 顾客看到的价不同 | 先 `COMPARE` 一段时间，差异按 §2.4 逐条归因 |
 | 台湾门店现有的税设置是「未税」或税率不是 5%（第 6 步） | 换包后算税被拒，报不了价 | 换包前用 S8 找出来，请商家改成含税 5% 再换 |
 | 分摊行变多 | 每单多几行 | 一单的行数乘以优惠项数，量不大；`idx_ord_price_quote_benefit` 已有 |
-| 与 G17、G29、G33 改同一批文件 | 冲突 | 第 1 步只碰 `StoreOrderServiceImpl#insert` 中间一段；G17 不碰它，G33 碰的是退款 |
+| 与 G17、G29、G33 改同一批文件 | 冲突 | 第 1 步只改了 `StoreOrderServiceImpl#insert` 里的一行；G17 不碰它，G33 碰的是退款 |
 
 ## 8 要到现场只读核对的
 
@@ -501,6 +579,16 @@ SELECT caller, admission_kind, status, COUNT(*) AS n, MIN(created_at) AS first_a
 FROM ord_store_order
 WHERE currency = 'TWD' AND pay_amount % 100 <> 0 AND deleted = 0
 GROUP BY caller, admission_kind, status;
+```
+
+第一句只看有没有、是哪一类。要取消重开，用第二句列出单号（列名已对过门店交易库基线）：
+
+```sql
+SELECT entity_no, store_no, store_order_no, client_order_no, caller, admission_kind,
+       goods_amount, discount_amount, pay_amount, created_at
+FROM ord_store_order
+WHERE currency = 'TWD' AND pay_amount % 100 <> 0 AND status = 'WAIT_PAY' AND deleted = 0
+ORDER BY entity_no, store_no, created_at;
 ```
 
 **S5 计价那一组表在哪个库、有没有数据**（主库与门店交易库各跑一次；先跑第一句，表在才跑第二句）
@@ -559,7 +647,7 @@ WHERE setting_key = 'pricing.tax.default' OR setting_key LIKE 'pricing.tax.merch
 | Q11 | 积分算优惠还是付款 | 付款，排在应收之后 | 积分归支付库；线上现在就是先定应收、再抵扣。积分抵扣开票时扣不扣销售额，没查到适用店家的规定，要另问会计师 | 第 5 步 |
 | Q12 | 平台活动、平台券柜台收不收 | 先不收 | 收了要有平台补给商家的结算，柜台没有这条 | 不卡 |
 
-Q2 到 Q4 会改变商家与顾客看到的金额，建议先定。它们卡第 5 步，第 1、2 步现在就能做。
+Q2 到 Q4 会改变商家与顾客看到的金额，建议先定。它们卡第 5 步，不卡第 3、4 步。
 
 ## 10 哪些核对过、哪些是推断
 
@@ -571,7 +659,8 @@ Q2 到 Q4 会改变商家与顾客看到的金额，建议先定。它们卡第 
 
 - 计价那组表在现场的主库里是否存在、有没有数据（S5）。
 - `PriceQuoteServiceImpl#persist` 的锁落在另一个库上，从 Mapper 扫描规则推出。
-- §2.4 没有跑过。金额例子是按代码手算的。
+- §6.3「现在还会算出台币零头的地方」是读代码得到的，没有逐条跑。
+- §2.4 只有第 2、15 条跑过，其余的金额例子是按代码手算的。
 - 第 5 步要改的方法是按现在的结构列的，`OrderServiceImpl` 有 4900 多行，开工时要再看一遍。
 
 **没有看**：旧离线补传单按端上金额建单，不经过试算，本设计不改它；渠道来单的金额由外部平台定，也不改。

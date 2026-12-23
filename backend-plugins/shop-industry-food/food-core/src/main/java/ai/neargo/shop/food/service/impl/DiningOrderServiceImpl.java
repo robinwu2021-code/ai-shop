@@ -11,6 +11,7 @@ import ai.neargo.shop.food.policy.UnbilledBatchPolicy;
 import ai.neargo.shop.food.policy.DishNames;
 import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.BusinessReturnService;
+import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.spi.DiningOrderPlaced;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -1872,7 +1873,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 core == null ? null : core.currency(),
                 core == null ? null : core.actualReceivableMinor(),
                 batch.getVersion(),
-                ordered.tableNo(),
+                PrepayDiningBatches.tableOf(batch),
                 items == null ? ordered.items() : items,
                 null, null, null, null, ordered.partyName());
     }

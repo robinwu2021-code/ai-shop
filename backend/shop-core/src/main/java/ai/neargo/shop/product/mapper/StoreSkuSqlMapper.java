@@ -14,11 +14,11 @@ import org.apache.ibatis.annotations.Update;
  */
 public interface StoreSkuSqlMapper extends ProductTableMapper<PrdStoreSku> {
 
-    /** 复活一条已取消、没有库存也没有锁定量的门店价行；返回 1 表示复活成功 */
+    /** 复活一条已取消、没有库存也没有锁定量的门店价行，只写价，不碰数量；返回 1 表示复活成功 */
     @Update("""
             UPDATE prd_store_sku
                SET deleted=0, price=#{row.price}, origin_price=#{row.originPrice}, on_sale=NULL,
-                   sellable_qty=#{row.sellableQty}, locked_qty=0, version=version+1, updated_at=CURRENT_TIMESTAMP
+                   version=version+1, updated_at=CURRENT_TIMESTAMP
              WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
                AND sku_no=#{row.skuNo} AND market=#{row.market} AND deleted=1
                AND sellable_qty IS NULL AND COALESCE(locked_qty, 0)=0
@@ -29,6 +29,14 @@ public interface StoreSkuSqlMapper extends ProductTableMapper<PrdStoreSku> {
     @Select("SELECT * FROM prd_store_sku WHERE tenant_no='MAIN' AND sku_no=#{skuNo} AND sellable_qty IS NOT NULL"
             + " AND deleted = 0 ORDER BY id FOR UPDATE")
     List<PrdStoreSku> lockSkuStoresCurrent(@Param("skuNo") String skuNo);
+
+    /** 在已有的行上开库存：只设过门店价的行从 0 开始；返回 0 表示没有行，或者已经有库存 */
+    @Update("""
+            UPDATE prd_store_sku SET sellable_qty = 0, locked_qty = COALESCE(locked_qty, 0), version = version + 1
+            WHERE store_no = #{storeNo} AND sku_no = #{skuNo} AND market = #{market} AND deleted = 0
+              AND sellable_qty IS NULL
+            """)
+    int startStock(@Param("storeNo") String storeNo, @Param("skuNo") String skuNo, @Param("market") String market);
 
     // ---- 主体池库存（store_no 为空串）：条件写在 WHERE 里、靠影响行数判断，绝不先查后改 ----
 

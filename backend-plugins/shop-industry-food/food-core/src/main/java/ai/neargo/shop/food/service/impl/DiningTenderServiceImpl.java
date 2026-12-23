@@ -36,6 +36,6 @@ public class DiningTenderServiceImpl implements DiningTenderService {
                     actual.status(), actual.currency(), batch.dueMinor()));
         }
         boolean allPaid = !lines.isEmpty() && lines.stream().allMatch(line -> "PAID".equals(line.status()));
-        return new CheckTenderVO(checkNo, currency, due, paid, allPaid, lines);
+        return new CheckTenderVO(checkNo, currency, postpay.collectable(due, currency), paid, allPaid, lines);
     }
 }

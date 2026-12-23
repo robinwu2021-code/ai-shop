@@ -12,6 +12,8 @@ import ai.neargo.shop.food.service.impl.OrderExceptionServiceImpl;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.DirectRefundEventConsumer;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.PrepayBatchTables;
+import ai.neargo.shop.food.service.support.PrepayTableTransfer;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.common.ErrorCode;
@@ -21,6 +23,7 @@ import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.service.impl.CatalogCurrencyServiceImpl;
@@ -560,10 +563,14 @@ public class FoodAutoConfiguration {
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
             OrderComponentMapper components, ReturnMapper returns, ReturnItemMapper returnItems,
-            PickupReceipts pickups) {
+            PickupReceipts pickups,
+            ObjectProvider<CashSteps> cashSteps) {
+        var steps = cashSteps.getIfAvailable();
         return new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
                 roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager)
-                .withOrderManager(orderManager).withEvents(publisher.getIfAvailable()).withReturns(components, returns, returnItems)
+                .withOrderManager(orderManager).withEvents(publisher.getIfAvailable())
+                .withReturns(components, returns, returnItems)
+                .withCashStep(steps == null ? currency -> 1 : steps::of)
                 .withPickups(pickups);
     }
 
@@ -723,9 +730,24 @@ public class FoodAutoConfiguration {
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(PrepayTableOccupancy.class)
     PrepayTableOccupancy prepayTableOccupancy(OrderBatchMapper batches, StoreOperationService policies,
-            TableOccupancyOperations tables, ObjectProvider<PrepayTableCarts> carts) {
+            TableOccupancyOperations tables, ObjectProvider<PrepayTableCarts> carts,
+            ObjectProvider<PrepayTableTransfer> transfers) {
         return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC())
-                .withOccupancies(() -> tables), tables, carts::getIfAvailable);
+                .withOccupancies(() -> tables), tables, carts::getIfAvailable)
+                .withTransfers(transfers::getIfAvailable);
+    }
+
+    /** 先付桌换到空桌（TDD-餐饮先付换桌与完成 §2）。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    PrepayTableTransfer prepayTableTransfer(TableOccupancyOperations tables,
+            ObjectProvider<DiningSessionService> sessions, ObjectProvider<CheckCartService> carts,
+            OrderBatchMapper batches, OrderExceptionMapper exceptions, StoreOperationService policies,
+            @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new PrepayTableTransfer(tables, sessions::getObject, carts::getObject,
+                new PrepayDiningBatches(batches, policies, Clock.systemUTC()).withOccupancies(() -> tables),
+                new PrepayBatchTables(batches, exceptions, publisher, manager));
     }
 
     @Bean

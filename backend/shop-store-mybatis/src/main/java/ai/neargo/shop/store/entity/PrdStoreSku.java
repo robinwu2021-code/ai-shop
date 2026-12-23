@@ -1,6 +1,8 @@
 package ai.neargo.shop.store.entity;
 
 import ai.neargo.shop.common.BaseEntity;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
@@ -36,9 +38,11 @@ public class PrdStoreSku extends BaseEntity {
     /** 这家店是否在售该 SKU：1 在售 / 0 停售 */
     private Integer onSale;
 
-    /** 这家店的常规可售量；空表示按可售量规则从库存库换算 */
+    /** 这家店的常规可售量；空表示按可售量规则从库存库换算（只由库存端口写，整行更新不回写） */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private Integer sellableQty;
 
-    /** 已被下单锁住、未支付的量 */
+    /** 已被下单锁住、未支付的量（只由库存端口写，整行更新不回写） */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private Integer lockedQty;
 }

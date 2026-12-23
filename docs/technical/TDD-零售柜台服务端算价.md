@@ -264,8 +264,8 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 ### 2.9 库表与配置
 
 - 库表：不加表、不加列、**没有迁移**。V9 不占用。
-- 柜台报价只写 `ord_price_quote` 头表一行：来源、有效期、状态、`retained_ref`、商品额与活动 / 券 / 人工三项优惠、应收；行、优惠明细、没用上的活动放在 `result_snapshot`（JSON），看报价与建单都读它。不写 `_line`、`_allocation`。
-- 建单时现有主干照旧再留一份 `source_type='SUB_ORDER'`、`engine_spec_version='POS_SALE_FACTS'` 的事实报价（带行与活动分摊，订单的 `quote_no` 指向它）。取消、活动成效报表、退款分摊都认这一份，所以不动；这一份的头上多记了 `coupon_discount_minor`。一张按报价建的单因此有两行报价：柜台报价（`retained_ref` = 门店订单号）是「当时怎么算的」，事实报价是「订单上落了什么」。
+- 柜台报价只写 `ord_price_quote` 头表一行：来源、有效期、状态、`retained_ref`、商品额与活动 / 券 / 人工三项优惠、应收；行、优惠明细、没用上的活动放在 `result_snapshot`（JSON），看报价与建单都读它。试算时不写 `_line`、`_allocation`，建单时才写。
+- 建单时把行与每笔优惠写在柜台报价下面，订单的 `quote_no` 指向它：一张单一套报价（2026-12-23 起，[TDD-试算与报价统一](TDD-试算与报价统一.md) §6.1）。在那之前建的单有两张：柜台报价之外，另有一张 `source_type='SUB_ORDER'`、`engine_spec_version='POS_SALE_FACTS'` 的，订单指向后者；不迁，读的地方两种都认。
 - 配置项：`shop.retail.counter.client-discount`（`ALLOW` / `DENY`，默认 `ALLOW`）；`shop.retail.counter.quote-ttl-seconds`（默认 300）。
 - 权限码：不加。三个新端点登记到门店订单建单的同一个功能点。
 - i18n：不加错误码。

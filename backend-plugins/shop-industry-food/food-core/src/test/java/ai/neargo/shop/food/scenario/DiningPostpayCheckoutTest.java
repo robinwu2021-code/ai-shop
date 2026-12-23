@@ -872,6 +872,40 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 台币收不了角分：拆到两桌的费用按整元分，合计仍等于应收；整桌带零头时减掉零头，各处看到的是同一个数 */
+    @Test void taiwanBillsLandOnWholeDollars() {
+        run(c -> {
+            c.service().withCashStep(currency -> 100);
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            doReturn(result("O1", "S1", "WAIT_PAY", 3100, null,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            doReturn(result("O2", "S2", "WAIT_PAY", 1500, null, List.of(allocation("L3", 1, 1500)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O2"));
+            bothDue(c, 3500, 1100);
+        });
+        run(c -> {
+            c.service().withCashStep(currency -> 100);
+            doReturn(result("O2", "S2", "WAIT_PAY", 1550, null, List.of(allocation("L3", 1, 1500)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O2"));
+            assertThat(new DiningTenderServiceImpl(c.service()).staffTender("E", "A", "STAFF", "C1").dueMinor())
+                    .isEqualTo(4500);
+            var bill = c.service().bill("E", "A", "C1", goods -> Map.of());
+            assertThat(bill.payableMinor()).isEqualTo(4500);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a").dueMinor()).isEqualTo(4500);
+        });
+    }
+
+    private static void bothDue(Context c, long first, long second) {
+        for (var check : Map.of("C1", first, "C2", second).entrySet()) {
+            assertThat(c.service().bill("E", "A", check.getKey(), goods -> Map.of()).payableMinor())
+                    .isEqualTo(check.getValue());
+            assertThat(c.service().checkout("E", "A", "STAFF", check.getKey(), "k" + check.getKey()).dueMinor())
+                    .isEqualTo(check.getValue());
+        }
+    }
+
     /** 一桌付清后另一桌又退了菜：剩下多少收多少，两桌合计仍等于这批的应收 */
     @Test void theSecondTablePaysWhatIsLeftAfterTheFirstPaid() {
         run(c -> {
@@ -1151,6 +1185,15 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).total()).isZero();
             assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE action='COLLECTED'",
                     Integer.class)).isEqualTo(1);
+        });
+    }
+
+    /** 台币收不了角分：待收清单显示的，要和结帐时收的一样 */
+    @Test void whatIsOwedIsRoundedTheSameWayAsTheBill() {
+        takeaway(t -> {
+            t.service().withCashStep(currency -> 700);
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records().getFirst().dueMinor()).isEqualTo(2800);
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null).dueMinor()).isEqualTo(2800);
         });
     }
 

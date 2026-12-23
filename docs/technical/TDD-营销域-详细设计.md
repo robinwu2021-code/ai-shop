@@ -94,7 +94,7 @@
 | A4 | CUTOFF：截单时刻合法、利益只能 PRICE、不支持 RECURRING；参数为正 | `BAD_REQUEST` | — |
 | A5 | CUTOFF 的商品不能在 SKU 预售中 | `GOODS_IN_PRESALE` | AC-11 |
 | A6 | 进行中只能改结束时间与上限（`endAt` · `quota` · `budgetMinor` · `periodQuota`） | `ACTIVITY_RULE_LOCKED` | AC-4 |
-| A7 | 已结束的不能改、不能复活 | `ACTIVITY_ENDED_IMMUTABLE` | — |
+| A7 | 已结束的不能改、不能复活；因到量或预算用完结束的，之后订单取消或整单退款退回了名额也不恢复（2026-12-23 用户确认） | `ACTIVITY_ENDED_IMMUTABLE` | — |
 | A8 | 集单 / 拼团参数只在对应触发下落库，其余玩法一律清空 | —（写入时清） | — |
 
 **领域行为**：`isActiveAt(now, zone)`（排期判断唯一一处）· `hasQuotaLeft()` · `consume(amount)`（占量 / 占预算，与订单同事务）· `end(reason)`。

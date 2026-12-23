@@ -930,7 +930,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                 ai.neargo.shop.store.entity.PrdGoods row = g;
                 // 行业档案由行业自己定向更新，不随整行写回
                 row.setIndustryExt(null);
-                DataScopeContext.executeWithoutScope(() -> goodsMapper.updateById(row));
+                written(DataScopeContext.executeWithoutScope(() -> goodsMapper.updateById(row)));
             }
         }
     }
@@ -962,10 +962,17 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             List<String> next = nos.stream()
                     .map(x -> x != null && olds.contains(x) ? into : x).toList();
             sku.setOptionValueNos(writeAliases(next));
-            DataScopeContext.executeWithoutScope(() -> skuMapper.updateById(sku));
+            written(DataScopeContext.executeWithoutScope(() -> skuMapper.updateById(sku)));
             n++;
         }
         return n;
+    }
+
+    /** 读出来之后被别人改过：整次合并退回，不能旧编号已停用、还有商品指着它 */
+    private static void written(int rows) {
+        if (rows != 1) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
     }
 
     @Override

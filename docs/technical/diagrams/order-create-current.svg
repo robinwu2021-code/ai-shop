@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+  <title>现状：四套建单，共用的只有写入点</title>
+  <desc>柜台与行业门店单走 StoreOrderServiceImpl，线上走 OrderServiceImpl，按试算报价开单走 IndustryOrderServiceImpl，渠道来单走 IndustryChannelOrderServiceImpl。四条各自排先后，占限量、占优惠、锁库存的次序都不同，最后都经 StoreOrderWriter 写同一张表。</desc>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
+  <rect width="1120" height="640" fill="#ffffff"/>
+  <text x="24" y="34" font-size="17" fill="#0f172a" font-weight="600">现状：四套建单，共用的只有写入点</text>
+  <rect x="24" y="60" width="244" height="84" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.4"/>
+  <text x="146.0" y="88.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">柜台、行业门店单</text>
+  <text x="146.0" y="107.0" font-size="12" fill="#475569" text-anchor="middle">StoreOrderServiceImpl</text>
+  <text x="146.0" y="126.0" font-size="12" fill="#475569" text-anchor="middle">create、withHeldSale</text>
+  <path d="M146,144 L146,172" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="24" y="172" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="146.0" y="200.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">写订单与行</text>
+  <path d="M146,218 L146,238" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="24" y="238" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="146.0" y="266.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">活动 → 券</text>
+  <path d="M146,284 L146,304" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="24" y="304" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="146.0" y="332.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">消费报价 → 次卡</text>
+  <path d="M146,350 L146,370" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="24" y="370" width="244" height="46" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4"/>
+  <text x="146.0" y="398.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">限量</text>
+  <path d="M146,416 L146,436" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="24" y="436" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="146.0" y="464.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">锁库存</text>
+  <rect x="300" y="60" width="244" height="84" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
+  <text x="422.0" y="88.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">线上</text>
+  <text x="422.0" y="107.0" font-size="12" fill="#475569" text-anchor="middle">OrderServiceImpl</text>
+  <text x="422.0" y="126.0" font-size="12" fill="#475569" text-anchor="middle">createFor → doCreate</text>
+  <path d="M422,144 L422,172" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="300" y="172" width="244" height="46" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4"/>
+  <text x="422.0" y="200.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">限量</text>
+  <path d="M422,218 L422,238" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="300" y="238" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="422.0" y="266.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">锁库存（缺货去赠品）</text>
+  <path d="M422,284 L422,304" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="300" y="304" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="422.0" y="332.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">写支付组、订单与行</text>
+  <path d="M422,350 L422,370" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="300" y="370" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="422.0" y="398.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">次卡 → 券</text>
+  <path d="M422,416 L422,436" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="300" y="436" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="422.0" y="464.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">活动</text>
+  <rect x="576" y="60" width="244" height="84" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="698.0" y="88.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">按试算报价开单</text>
+  <text x="698.0" y="107.0" font-size="12" fill="#475569" text-anchor="middle">IndustryOrderServiceImpl</text>
+  <text x="698.0" y="126.0" font-size="12" fill="#475569" text-anchor="middle">placeOriginal → persist</text>
+  <path d="M698,144 L698,172" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="576" y="172" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="698.0" y="200.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">先提交意图与来源</text>
+  <path d="M698,218 L698,238" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="576" y="238" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="698.0" y="266.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">锁库存（独立事务）</text>
+  <path d="M698,284 L698,304" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="576" y="304" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="698.0" y="332.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">写支付组、订单与行</text>
+  <path d="M698,350 L698,370" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="576" y="370" width="244" height="46" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4"/>
+  <text x="698.0" y="398.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">限量</text>
+  <path d="M698,416 L698,436" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="576" y="436" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="698.0" y="464.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">消费报价</text>
+  <rect x="852" y="60" width="244" height="84" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="974.0" y="88.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">渠道来单</text>
+  <text x="974.0" y="107.0" font-size="12" fill="#475569" text-anchor="middle">IndustryChannelOrder</text>
+  <text x="974.0" y="126.0" font-size="12" fill="#475569" text-anchor="middle">ServiceImpl → Committer</text>
+  <path d="M974,144 L974,172" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="852" y="172" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="974.0" y="200.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">查停售与限量</text>
+  <path d="M974,218 L974,238" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="852" y="238" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="974.0" y="266.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">接受库存（独立事务）</text>
+  <path d="M974,284 L974,304" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="852" y="304" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="974.0" y="332.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">写支付组、订单与行</text>
+  <path d="M974,350 L974,370" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="852" y="370" width="244" height="46" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4"/>
+  <text x="974.0" y="398.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">限量（只计数）</text>
+  <path d="M974,416 L974,436" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="852" y="436" width="244" height="46" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text x="974.0" y="464.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">登记待交付</text>
+  <rect x="24" y="530" width="1072" height="50" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.4"/>
+  <text x="560.0" y="560.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">四条的「写订单」那一格都经 StoreOrderWriter.insert，写同一张 ord_store_order</text>
+  <text x="24" y="612" font-size="12" fill="#475569" text-anchor="start">红框：登记限量的位置，四条各不相同。取号、门店归属锁在四条里都有，各写各的，图里没画。</text>
+</svg>

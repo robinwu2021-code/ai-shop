@@ -62,7 +62,7 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
             "<script>SELECT b.batch_no,b.store_no,b.check_no AS original_check_no,b.status,b.source"
                 + " AS order_source,b.business_date,b.fulfillment,b.pay_mode,b.quote_ref AS"
                 + " quote_no,b.quote_hash,b.created_at,b.accepted_at,b.scheduled_at,b.version,"
-                + "b.frozen_request,CASE"
+                + "b.frozen_request,b.table_no,CASE"
                 + " WHEN EXISTS ("
                     + ANY_MEMBERSHIP
                     + ") OR EXISTS (SELECT 1 FROM fnb_check_line_membership lm WHERE"
@@ -122,7 +122,7 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
     long countMine(@Param("buyer") String buyer);
 
     @Select(
-            "SELECT b.batch_no,b.store_no,b.fulfillment,b.status,b.created_at,b.frozen_request,"
+            "SELECT b.batch_no,b.store_no,b.fulfillment,b.status,b.created_at,b.frozen_request,b.table_no,"
                     + "(SELECT MAX(k.payment_root_no) FROM fnb_core_order_binding k WHERE"
                     + " k.tenant_no=b.tenant_no AND k.entity_no=b.entity_no AND k.batch_no=b.batch_no"
                     + " AND k.deleted=0) AS order_no"
@@ -137,6 +137,7 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
             String status,
             LocalDateTime createdAt,
             String frozenRequest,
+            String tableNo,
             String orderNo) {}
 
     record SourceRow(
@@ -155,6 +156,7 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
             LocalDateTime scheduledAt,
             long version,
             String frozenRequest,
+            String tableNo,
             boolean membershipAuthoritative) {}
 
     record MembershipRow(String batchNo, String checkNo) {}

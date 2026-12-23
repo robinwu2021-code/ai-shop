@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
@@ -65,6 +66,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 
 /**
@@ -165,6 +167,19 @@ public class DiningPostpayCheckout {
     public DiningPostpayCheckout withPickups(PickupReceipts pickups) {
         this.pickups = pickups;
         return this;
+    }
+
+    /** 币种 → 收得到的最小一笔（台币一元）；没装配时不限 */
+    private ToLongFunction<String> cashStep = currency -> 1;
+
+    public DiningPostpayCheckout withCashStep(ToLongFunction<String> cashStep) {
+        this.cashStep = cashStep;
+        return this;
+    }
+
+    /** 这么多钱实际收多少：向下取到步长，与零售的应收同一规矩（TDD-试算与报价统一 §3.1）。 */
+    public long collectable(long dueMinor, String currency) {
+        return currency == null ? dueMinor : CashStepPolicy.floor(dueMinor, cashStep.applyAsLong(currency));
     }
 
     /** 装上后，没有零售订单的后付堂食批次也能结帐（应收从批次行算，扣已核准的退菜）。不装时遇到这种批次就拒绝。 */
@@ -351,7 +366,8 @@ public class DiningPostpayCheckout {
         boolean collected = "SETTLED".equals(status) || "PAID".equals(actual.status());
         boolean writtenOff = sql(() -> pickups.writtenOff(batch));
         long due = collected || writtenOff || "CANCELLED".equals(actual.status()) ? 0
-                : checkout != null ? checkout.getDueAmount() : receivable(actual);
+                : checkout != null ? checkout.getDueAmount()
+                : collectable(receivable(actual), actual.currency());
         return new PickupDue(collected, writtenOff, due, actual.currency(),
                 "COMPLETED".equals(actual.fulfillmentStatus()), actual.orderNo(), actual.subOrderNo(),
                 checkout == null || collected ? null : checkout.getSettlementNo());
@@ -566,7 +582,7 @@ public class DiningPostpayCheckout {
             currency = unit;
             owed = Math.addExact(owed, amount);
         }
-        return new Outstanding(source.facts(), owed, currency);
+        return new Outstanding(source.facts(), collectable(owed, currency), currency);
     }
 
     /** 现在的批次、退菜状态摘要；只读餐饮自己的表，可以在锁住帐单的事务里调。 */
@@ -725,7 +741,9 @@ public class DiningPostpayCheckout {
                 fee = Math.addExact(fee, share.diffMinor());
             } else discount = Math.addExact(discount, -share.diffMinor());
         }
-        return new Receivables(currency, due, discount, fee, parts, out);
+        // 台币收不了角分：零头当整单优惠减掉；各批的应收（parts）不动
+        long payable = collectable(due, currency);
+        return new Receivables(currency, payable, Math.addExact(discount, due - payable), fee, parts, out);
     }
 
     /**
@@ -830,12 +848,14 @@ public class DiningPostpayCheckout {
             long whole = root.owns(first(root.batch())) ? diff : 0;
             return new Share(whole, whole, List.of());
         }
-        long seen = 0, given = 0, mine = 0, own = 0;
+        long seen = 0, given = 0, mine = 0, own = 0, step = cashStep.applyAsLong(actual.currency());
         for (var dish : dishes) {
             seen = Math.addExact(seen, dish.line().amountMinor());
             // 先乘后除，累计取整：每行分到累计数的差，最后一行正好分完
             long upTo = diff == 0 ? 0 : BigDecimal.valueOf(diff).multiply(BigDecimal.valueOf(seen))
                     .divide(BigDecimal.valueOf(listed), 0, RoundingMode.DOWN).longValueExact();
+            // 分到各桌的也要收得到；最后一道菜拿剩下的，零头不会丢
+            if (seen != listed) upTo -= upTo % step;
             if (root.owns(dish.foodLineNo())) {
                 mine = Math.addExact(mine, upTo - given);
                 own = Math.addExact(own, dish.line().amountMinor());

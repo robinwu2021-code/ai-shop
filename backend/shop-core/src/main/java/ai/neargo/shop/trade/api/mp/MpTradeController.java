@@ -4,11 +4,13 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.trade.dto.AfterSaleVO;
 import ai.neargo.shop.trade.dto.CartItemVO;
 import ai.neargo.shop.trade.dto.OrderVO;
+import ai.neargo.shop.trade.policy.CancelReasons;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import ai.neargo.shop.trade.service.CartService;
 import ai.neargo.shop.trade.service.OrderService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -174,7 +176,7 @@ public class MpTradeController {
     }
 
     @PostMapping("/mp/order/{orderNo}/cancel")
-    public OrderVO cancel(@PathVariable String orderNo, @RequestBody(required = false) CancelReq req) {
+    public OrderVO cancel(@PathVariable String orderNo, @RequestBody(required = false) @Valid CancelReq req) {
         return orderService.cancel(orderNo, req == null ? null : req.reason());
     }
 
@@ -252,7 +254,7 @@ public class MpTradeController {
     public record CartRemoveReq(List<String> skuNos) {
     }
 
-    public record CancelReq(String reason) {
+    public record CancelReq(@Size(max = CancelReasons.MAX) String reason) {
     }
 
     /**

@@ -12,6 +12,7 @@ import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
+import ai.neargo.shop.trade.dto.PaymentExceptionVO;
 import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
@@ -24,6 +25,7 @@ import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.service.OrderService;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.impl.MerchantOrderServiceImpl;
@@ -40,12 +42,15 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/** 商家端与运营端的四个订单详情没有共用的组装处，逐个守住都带出服务进度。 */
+/** 商家端与运营端的四个订单详情没有共用的组装处，逐个守住都带出服务进度；完整详情与两个运营详情还带出多收的付款。 */
 class OrderDetailProgressTest {
 
     private final List<ServiceDeliveryVO> progress = List.of(
             new ServiceDeliveryVO("LN1", "WASH", "洗护", null, 2, 1, List.of()));
     private final OrderLineDelivery delivery = mock(OrderLineDelivery.class);
+    private final List<PaymentExceptionVO> extra = List.of(
+            new PaymentExceptionVO(700, "TWD", "LATE", null, null, 1L, null));
+    private final PaymentExceptionNotices exceptions = mock(PaymentExceptionNotices.class);
     private final OrdSubOrder order = new OrdSubOrder();
 
     @BeforeEach
@@ -60,6 +65,8 @@ class OrderDetailProgressTest {
         order.setPayAmount(100L);
         order.setCreatedAt(LocalDateTime.of(2026, 12, 23, 10, 0));
         when(delivery.progressOf(same(order))).thenReturn(progress);
+        when(exceptions.ofStore(same(order))).thenReturn(extra);
+        when(exceptions.ofScope(same(order))).thenReturn(extra);
     }
 
     @Test
@@ -80,13 +87,18 @@ class OrderDetailProgressTest {
     @ValueSource(strings = {Admission.STORE_SALE, Admission.LEGACY_FUNDED})
     void merchantFullDetail(String admission) {
         order.setAdmissionKind(admission);
-        assertSame(progress, merchantOrders().full("E1", "S1", "OS1").deliveries());
+        var detail = merchantOrders().full("E1", "S1", "OS1");
+        assertSame(progress, detail.deliveries());
+        assertSame(extra, detail.paymentExceptions());
     }
 
     @Test
     void opsOrderDetailCarriesItAndRowsDoNot() {
         var service = merchantOrders();
-        assertSame(progress, service.opsDetail("OS1").deliveries());
+        var detail = service.opsDetail("OS1");
+        assertSame(progress, detail.deliveries());
+        assertSame(extra, detail.paymentExceptions());
+        assertEquals(100, detail.payAmount(), "多收的不算进订单金额");
         assertNull(service.siblings("OD1").getFirst().deliveries(), "列表不查，不给空数组，免得被当成没有服务");
     }
 
@@ -96,9 +108,11 @@ class OrderDetailProgressTest {
         when(subs.selectOne(any())).thenReturn(order);
         var service = new OrderPageQueryServiceImpl(subs, mock(TradeMappers.OrderItemMapper.class),
                 mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class), mock(OpsStoreOrderMapper.class),
-                mock(ai.neargo.shop.trade.support.StoreCalendars.class), delivery);
+                mock(ai.neargo.shop.trade.support.StoreCalendars.class), delivery, exceptions);
 
-        assertSame(progress, service.opsDetail("OS1").deliveries());
+        var detail = service.opsDetail("OS1");
+        assertSame(progress, detail.deliveries());
+        assertSame(extra, detail.paymentExceptions());
     }
 
     private MerchantOrderServiceImpl merchantOrders() {
@@ -110,6 +124,7 @@ class OrderDetailProgressTest {
         service.setStoreSaleDetail(new StoreSaleDetail(mock(OfflinePaymentMapper.class),
                 new StaticListableBeanFactory().getBeanProvider(InvoicePort.class)));
         service.setLineDelivery(delivery);
+        service.setPaymentExceptions(exceptions);
         return service;
     }
 }

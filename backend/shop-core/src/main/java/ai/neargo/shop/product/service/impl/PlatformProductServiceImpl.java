@@ -185,7 +185,10 @@ public class PlatformProductServiceImpl implements PlatformProductService {
                 // 「截单必须早于到货」下一次就形同虚设
                 row.setArriveAt(arrive);
             }
-            DataScopeContext.executeWithoutScope(() -> skuMapper.updateById(row));
+            // 每卖一件也会动这一行的版本：读出来之后被改过就整个退回，不能让运营以为存上了
+            if (DataScopeContext.executeWithoutScope(() -> skuMapper.updateById(row)) != 1) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
         }
         return toVOs(rowsOf(skuNo).stream().filter(r -> homeMarket.equals(r.getMarket())).toList()).get(0);
     }

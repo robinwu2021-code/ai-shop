@@ -1,6 +1,7 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -143,7 +144,7 @@ class IndustryBenefitOrderScenarioTest {
     @Test
     @DisplayName("取消后加了菜重新结：按新金额重算，券和名额占到新单上")
     void changedTableIsPricedAgain() throws Exception {
-        String activity = activity(200L, 1);
+        String activity = activity(200L, 5);
         String token = TestLogin.consumer(mvc, json, otp, "13000330002");
         String held = coupon(token);
         String memberNo = memberOf("13000330002");
@@ -155,6 +156,25 @@ class IndustryBenefitOrderScenarioTest {
         assertThat(second.totalMinor()).isEqualTo(7_300);
         assertThat(used(activity)).containsExactly(1L, 200L);
         assertThat(status(token, held)).isEqualTo("USED");
+    }
+
+    @Test
+    @DisplayName("最后一份名额的单取消：名额退回，但活动已因用完结束，不恢复；再点名这个活动被拒、不留单")
+    void cancellingTheLastSlotDoesNotReopenTheActivity() {
+        String activity = activity(200L, 1);
+        var benefit = new Benefit(null, List.of(activity), null, null);
+        cancel(industry.create(food(key(), 6_000, null, benefit)).storeOrderNo());
+        assertThat(used(activity)).containsExactly(0L, 0L);
+        assertThat(member.queryForMap("SELECT status, ended_reason FROM pmt_activity WHERE activity_no=?", activity))
+                .containsEntry("status", PmtActivity.ENDED).containsEntry("ended_reason", PmtActivity.ENDED_QUOTA);
+
+        String again = key();
+        assertThatThrownBy(() -> industry.create(food(again, 8_000, null, benefit)))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE));
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no=?", Long.class, again))
+                .isZero();
+        assertThat(industry.create(food(key(), 8_000, null, null)).totalMinor()).as("不带活动照常结").isEqualTo(8_000);
     }
 
     @Test
