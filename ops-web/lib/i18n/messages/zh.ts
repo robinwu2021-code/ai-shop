@@ -316,6 +316,12 @@ export const zh = {
     reveal: "显示",
     hide: "隐藏",
     submitFailed: "提交失败：{msg}",
+    outcomeUnknown: "结果还没确认，表单已锁定。请先查询原记录。",
+    outcomeAbsent: "没有查到这笔已生效。可以用原来的内容原样重试。",
+    outcomeLookup: "查询原记录",
+    outcomeRetry: "原样重试",
+    outcomeDone: "原记录已生效",
+    lookupFailed: "查询失败：{msg}",
   },
   payKit: {
     approvalRequired: "这项修改需要审批，提交后由审核人在「审核待办」处理",

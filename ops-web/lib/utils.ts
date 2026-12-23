@@ -45,6 +45,16 @@ export function money(minorAmount: number, currency = DEFAULT_CURRENCY) {
   return new Intl.NumberFormat(localeTag(), { style: "currency", currency }).format((minorAmount ?? 0) / MINOR_UNIT);
 }
 
+/** 表单里按元填的金额 → 分。填的不是「非负、最多两位小数」就给 null，由调用方拦住提交。 */
+export function yuanToMinor(input: string): number | null {
+  return /^\d+(\.\d{1,2})?$/.test(input.trim()) ? Math.round(Number(input) * MINOR_UNIT) : null;
+}
+
+/** 毫秒 → `datetime-local` 输入框的值（本地时区，精确到分）。 */
+export function toDatetimeLocal(ms: number) {
+  return new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
 /**
  * 时间展示（UTC → 按 locale 简写）。
  *

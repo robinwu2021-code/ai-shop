@@ -265,9 +265,8 @@ public class PermConfigServiceImpl implements PermConfigService {
         if (!Boolean.FALSE.equals(r.getBuiltin())) {
             throw BizException.of(ErrorCode.PERM_BUILTIN_ROLE_READONLY, roleCode);
         }
-        List<String> codes = pointCodes == null ? List.of() : pointCodes;
         // 功能点必须存在 —— 写进一个不存在的码，那条授权永远不生效且查不出来
-        for (String pc : codes) {
+        for (String pc : pointCodes) {
             if (pointMapper.selectCount(Wrappers.<SysFunctionPoint>lambdaQuery()
                     .eq(SysFunctionPoint::getPointCode, pc)) == 0) {
                 throw BizException.of(ErrorCode.NOT_FOUND);
@@ -278,7 +277,7 @@ public class PermConfigServiceImpl implements PermConfigService {
                 .stream().map(SysRolePoint::getPointCode).toList();
         rolePointMapper.delete(Wrappers.<SysRolePoint>lambdaQuery()
                 .eq(SysRolePoint::getRoleCode, roleCode).eq(SysRolePoint::getEndCode, OPS));
-        for (String pc : codes) {
+        for (String pc : pointCodes) {
             SysRolePoint rp = new SysRolePoint();
             rp.setRoleCode(roleCode);
             rp.setPointCode(pc);
@@ -303,10 +302,10 @@ public class PermConfigServiceImpl implements PermConfigService {
          */
         resolver.invalidate();
         auditLogPort.record("PERM_ROLE_POINTS", roleCode,
-                codes.size() + " 个功能点（判权现算，未踢会话）", true,
+                pointCodes.size() + " 个功能点（判权现算，未踢会话）", true,
                 objectMapper.writeValueAsString(Map.of("pointCodes", before)),
-                objectMapper.writeValueAsString(Map.of("pointCodes", codes)));
-        return new RoleVO(roleCode, r.getName(), OPS, false, codes.size(),
+                objectMapper.writeValueAsString(Map.of("pointCodes", pointCodes)));
+        return new RoleVO(roleCode, r.getName(), OPS, false, pointCodes.size(),
                 memberMapper.selectCount(Wrappers.<SysRoleMember>lambdaQuery()
                         .eq(SysRoleMember::getEndCode, OPS)
                         .eq(SysRoleMember::getRoleCode, roleCode)).intValue());

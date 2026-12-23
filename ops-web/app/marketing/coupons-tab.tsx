@@ -88,7 +88,7 @@ export function CouponsTab({ c, canEdit, canIssue }: { c: MarketingCopy; canEdit
       cell: (r) => (
         <button
           type="button"
-          disabled={!canEdit}
+          disabled={!canEdit || !!r.archivedAt}
           title={c.budgetTitle}
           className="focus-ring flex w-full items-center gap-2 rounded-field px-1 transition-colors hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent"
           onClick={() => setAction({ kind: "budget", coupon: r })}
@@ -110,8 +110,9 @@ export function CouponsTab({ c, canEdit, canIssue }: { c: MarketingCopy; canEdit
       cell: (x) => {
         // 行内只留「这个状态下最常按的那一个」（DRAFT→启用 / ACTIVE→发券 / PAUSED→恢复），
         // 其余收进「更多」——行内动作 ≤2 个是本站表格操作列的约定（见 components/README.md）。
+        // 已归档的一个都不给：要先恢复，才能再启用或发出去
         const primary =
-          x.status === "DRAFT" ? (canEdit &&
+          x.archivedAt ? null : x.status === "DRAFT" ? (canEdit &&
             <Button size="sm" variant="outline" onClick={() => askStatus(x, "ACTIVE")}>{c.btnActivate}</Button>
           ) : x.status === "ACTIVE" ? (canIssue &&
             <Button size="sm" onClick={() => setAction({ kind: "issue", coupon: x })}>{c.btnIssue}</Button>

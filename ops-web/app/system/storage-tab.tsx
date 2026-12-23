@@ -135,6 +135,15 @@ export function StorageTab({ c, canPurge }: { c: SystemCopy; canPurge: boolean }
     },
   });
 
+  /** 全部筛选结果的回收：张数与体积都向后端现问，确认框里不能写「共 0 MB」 */
+  const purgeAll = useMutation({
+    mutationFn: () => api.previewMediaPurge(query),
+    onSuccess: (p) => void askAndPurge(p.count, p.bytes, { expectedCount: p.count }),
+  });
+  const o = overview.data;
+  /** 勾选回收与全部回收共用一个条件。概览或批次还没读到时也不许点 —— 那时不知道有没有异常 */
+  const purgeBlocked = !o || o.abnormal || !batches.data || running != null || purge.isPending;
+
   const rows = list.data?.records ?? [];
   const selectedBytes = rows.filter((r) => selected.includes(r.assetKey))
     .reduce((a, r) => a + r.bytes, 0);
@@ -289,7 +298,6 @@ export function StorageTab({ c, canPurge }: { c: SystemCopy; canPurge: boolean }
     },
   ];
 
-  const o = overview.data;
 
   return (
     <div>
@@ -344,17 +352,14 @@ export function StorageTab({ c, canPurge }: { c: SystemCopy; canPurge: boolean }
                   {fill(c.stSelected, { n: selected.length, bytes: mb(selectedBytes) })}
                 </span>
                 <Button
-                  variant="outline" size="sm"
+                  variant="destructive" size="sm" disabled={purgeBlocked} loading={purgeAll.isPending}
                   // 跨页全选：走筛选条件 + 预期数量，服务端比对不一致就整批拒绝
-                  onClick={() => {
-                    const total = list.data?.total ?? 0;
-                    void askAndPurge(total, 0, { expectedCount: total });
-                  }}
+                  onClick={() => purgeAll.mutate()}
                 >
                   {c.stSelectAllFiltered}
                 </Button>
                 <Button
-                  variant="destructive" size="sm" disabled={o?.abnormal || purge.isPending || running != null}
+                  variant="destructive" size="sm" disabled={purgeBlocked}
                   onClick={() => void askAndPurge(selected.length, selectedBytes, { assetKeys: selected })}
                 >
                   {c.stPurge}

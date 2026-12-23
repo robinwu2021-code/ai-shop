@@ -67,9 +67,9 @@
 | `Timeline` | `ui/timeline.tsx` | 审计时间线（时间 + 操作人 + 前后值 + 说明） |
 | `Toaster` | `ui/toaster.tsx` | |
 | `ListPage` | `ui/list-page.tsx` | **列表页骨架**：标题 + 说明 + `Toolbar`（筛选、页面级操作、「我的草稿」）+ `PagedTable` + 操作列 + 抽屉/弹框挂载点。页面只写列、筛选与 `ActionSpec`。支付中心起步，见 TDD-支付中心运营页面 |
-| `ActionSpec` / `useActionHost` / `RowActionButtons` / `validateActions` | `ui/action-host.tsx` | 操作的声明与承载。载体只有 drawer / dialog（填理由）/ confirm 三种；**抽屉只有一个槽位**（再开是替换，`switchTo` 可返回），弹框可叠在抽屉上；打开的抽屉同步到 `?action=&id=`。判权函数由业务层传入 |
+| `ActionSpec` / `useActionHost` / `RowActionButtons` / `validateActions` | `ui/action-host.tsx` | 操作的声明与承载。载体只有 drawer / dialog（填理由）/ confirm 三种；**抽屉只有一个槽位**（再开是替换，`switchTo` 可返回），弹框可叠在抽屉上；打开的抽屉同步到 `?action=&id=`。做完动作或返回详情后，抽屉里的 `row` 换成最新一行（`rows` / `syncUrl.resolve`），底栏按钮与版本号随之更新。判权函数由业务层传入 |
 | `DetailBody` / `DetailActions` | `ui/detail-drawer.tsx` | 只读详情（抽屉内容）+ 底栏操作按钮（按 `ctx.available()` 过滤）。详情里不放表单控件 |
-| `ActionForm` | `ui/action-form.tsx` | 单一任务的编辑面板（抽屉内容）：`FormDrawer inDrawer` + 本地草稿 + 提交态。`FieldDef.sensitive` 的字段不进草稿 |
+| `ActionForm` | `ui/action-form.tsx` | 单一任务的编辑面板（抽屉内容）：`FormDrawer inDrawer` + 本地草稿 + 提交态。`FieldDef.sensitive` 的字段不进草稿。提交中关不掉；资金命令传 `recovery`，结果未明时锁住，先查原记录再决定重试 |
 | `DraftNotice` | `ui/draft-notice.tsx` | 草稿提示：已恢复（可放弃）/ 基于旧版本（冲突）/ 浏览器存不了 |
 | `MaskedValue` / `maskValue` | `ui/masked-value.tsx` | 敏感值掩码（露后 4 位），有权可「显示」并回调记审计 |
 
@@ -87,7 +87,7 @@
 | `ShowArchivedToggle` / `ArchiveActions` / `ArchivedAt` / `archivedRowClass` / `archiveConfirm` | `archive.tsx` | G1 软删除的页面侧统一件 |
 | `Providers` | `providers.tsx` | React Query / 主题 / toast 的挂载点 |
 | `CashRefundsSection` | `offline/cash-refunds.tsx` | 两套线下购买订单共用的异常实收退款、原动作恢复与银行对账解除占用；资金状态以服务器核验为准 |
-| `FinancialLockContext` / `useFinancialLock` | `offline/financial-lock.tsx` | 未完成资金命令的抽屉关闭与浏览器离开保护；原始敏感意图仅留在挂载期间内存 |
+| `FinancialLockContext` / `useFinancialLock` | `lib/financial-lock.ts`（`offline/financial-lock.tsx` 转出） | 未完成资金命令的抽屉关闭与浏览器离开保护；原始敏感意图仅留在挂载期间内存 |
 | `AppShell` | `layout/app-shell.tsx` | 外壳：Rail + 顶栏 + 内容区 |
 | `Rail` | `layout/rail.tsx` | L1 图标栏（18 个业务域） |
 | `SecondaryNav` | `layout/secondary-nav.tsx` | L2 分组 + L3 子功能（含待建灰显与分期徽章）；可由顶栏开关收起 |

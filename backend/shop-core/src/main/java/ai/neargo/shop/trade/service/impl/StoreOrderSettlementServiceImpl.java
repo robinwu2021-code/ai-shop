@@ -379,7 +379,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                                           java.time.LocalDateTime refundedAt, String operator) {
         var row = unscoped(() -> offlinePayments.collectionRow(payOrderNo));
         if (row == null) return false;
-        if (isReturn(row, payOrderNo, refundMinor)) {
+        if (isReturn(row, payOrderNo, refundNo, refundMinor)) {
             recordReturn(row, payOrderNo, refundNo, refundMinor, refundedAt, operator);
             return true;
         }
@@ -409,13 +409,18 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
      * near-pay 只告诉我们退了多少，是退订单还是退回异常款要自己分：晚到、重复的整笔都不属于订单，一定是退回；
      * 多收的那笔有一部分属于订单，正好等于超出额、且没有订单退款正在退它，才是退回。
      */
-    private boolean isReturn(java.util.Map<String, Object> row, String payOrderNo, long refundMinor) {
+    private boolean isReturn(java.util.Map<String, Object> row, String payOrderNo, String refundNo, long refundMinor) {
+        String recordNo = (String) col(row, "record_no");
+        // 退回判过失败、后来又成功的那一笔（near-pay 改判）：一定是退回，即使已由新的退款号退回过
+        if (unscoped(() -> offlinePayments.countFailedReturn(recordNo, refundNo)) > 0) return true;
+        // 订单退款判过失败、后来又成功的同理一定是订单退款，即使金额正好等于多收的部分
+        if (unscoped(() -> refundPlans.countRefund(recordNo, refundNo)) > 0) return false;
         String reason = (String) col(row, "exception_reason");
         if (AbnormalReason.LATE.equals(reason) || AbnormalReason.DUPLICATE.equals(reason)) return true;
         if (!AbnormalReason.AMOUNT_MISMATCH.equals(reason)) return false;
         return unscoped(() -> offlinePayments.abnormalPayments(null, null, payOrderNo, false, 1)).stream()
                 .anyMatch(p -> p.returnMinor() == refundMinor)
-                && unscoped(() -> refundPlans.inFlight((String) col(row, "record_no"))) == 0;
+                && unscoped(() -> refundPlans.inFlight(recordNo)) == 0;
     }
 
     @Autowired
@@ -435,6 +440,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), Source.STORE_COLLECT, refundNo)) > 0) {
                 return null;
             }
+            if (returnedByAnother(row, payOrderNo, refundNo, refundMinor, refundedAt)) return null;
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
                     BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
                     Source.STORE_COLLECT, null, (String) col(row, "pay_channel"), refundNo,
@@ -444,6 +450,29 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     col(row, "exception_reason"), refundNo, refundMinor);
             return null;
         });
+    }
+
+    /** 已由另一个退款号退回过：钱又退了一次（判失败的旧号后来成功）。不记第二行、不自动冲正，在原付款行留一条待人工 */
+    private boolean returnedByAnother(java.util.Map<String, Object> row, String payOrderNo, String refundNo,
+                                      long refundMinor, java.time.LocalDateTime refundedAt) {
+        String recordNo = (String) col(row, "record_no");
+        if (unscoped(() -> offlinePayments.countReturn(recordNo)) == 0) return false;
+        if (unscoped(() -> offlinePayments.recordLateReturn(recordNo, refundNo, refundMinor, String.valueOf(refundedAt))) > 0) {
+            log.error("[store-order] 需人工核对：{} 异常收款 {} 已退回过，又收到退款 {} 成功 {}，可能退了两次",
+                    col(row, "store_order_no"), payOrderNo, refundNo, refundMinor);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean recordOnlineRefund(String payOrderNo, String refundNo, long refundMinor,
+                                      java.time.LocalDateTime refundedAt, String operator) {
+        if (recordLateOnlineReturn(payOrderNo, refundNo, refundMinor, refundedAt, operator)) return true;
+        var leg = unscoped(() -> refundPlans.onlineLeg(payOrderNo, refundNo));
+        if (leg == null) return false;
+        recordOrderRefund(new OrderRefund(leg.storeOrderNo(), Source.ONLINE, null, payOrderNo, leg.payChannel(), refundNo,
+                leg.sourceNo(), refundMinor, RefundKind.REFUND, refundedAt, operator));
+        return true;
     }
 
     @Override
@@ -479,6 +508,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), Source.ONLINE, refundNo)) > 0) {
                 return true;
             }
+            if (returnedByAnother(row, payOrderNo, refundNo, refundMinor, refundedAt)) return true;
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
                     BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
                     Source.ONLINE, null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),

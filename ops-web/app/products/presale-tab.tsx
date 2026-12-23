@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { usePaging } from "@/lib/use-paging";
-import { fmtTime } from "@/lib/utils";
+import { fmtTime, toDatetimeLocal } from "@/lib/utils";
 import type { Sku } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,15 +87,21 @@ export function PresaleTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean }
   );
 }
 
+const local = (at?: string) => (at ? toDatetimeLocal(Date.parse(at)) : "");
+const iso = (v: string) => (v ? new Date(v).toISOString() : undefined);
+
 function PresaleDialog({ c, sku, onClose }: { c: ProductsCopy; sku: Sku; onClose: () => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({
-    quota: String(sku.presaleQuota), cutoffAt: sku.cutoffAt ?? "", arriveAt: sku.arriveAt ?? "",
+    quota: String(sku.presaleQuota), cutoffAt: local(sku.cutoffAt), arriveAt: local(sku.arriveAt),
   });
+  const quota = /^\d+$/.test(form.quota.trim()) ? Number(form.quota) : null;
+  // 额度填 0 是明确关掉预售，那时不需要截单时间；清空则什么都不是，不让存
+  const ready = quota === 0 || (quota !== null && !!form.cutoffAt);
   const save = useMutation({
     // arriveAt 传空 = 不改（后端语义）——「不改」与「清空」必须分开：
     // 只改额度的那次提交若把它抹掉，「截单必须早于到货」这条校验从此形同虚设
-    mutationFn: () => api.setSkuPresale(sku.skuNo, Number(form.quota), form.cutoffAt, form.arriveAt || undefined),
+    mutationFn: () => api.setSkuPresale(sku.skuNo, Number(form.quota), iso(form.cutoffAt) ?? "", iso(form.arriveAt)),
     onSuccess: () => {
       for (const key of ["skus", "goods-pool", "oversell", "categories"]) qc.invalidateQueries({ queryKey: [key] });
       notify.success(c.toastPresaleSaved);
@@ -104,16 +110,16 @@ function PresaleDialog({ c, sku, onClose }: { c: ProductsCopy; sku: Sku; onClose
   });
   return (
     <FormDialog open title={c.presaleTitle} desc={`${sku.title.zh} · ${sku.skuNo}`} onClose={onClose}
-      submitText={c.save} submitting={save.isPending} onSubmit={() => save.mutate()}>
+      submitText={c.save} submitting={save.isPending} disabled={!ready} onSubmit={() => save.mutate()}>
       <div className="space-y-1">
         <Label htmlFor="ps-quota" required>{c.fieldQuota}</Label>
-        <Input id="ps-quota" className="w-full" value={form.quota}
+        <Input id="ps-quota" inputMode="numeric" className="w-full" value={form.quota}
           onChange={(e) => setForm((p) => ({ ...p, quota: e.target.value }))} />
         <p className="txt-caption text-muted-foreground">{c.quotaHint}</p>
       </div>
       <div className="space-y-1">
-        <Label htmlFor="ps-cutoff" required>{c.fieldCutoff}</Label>
-        <Input id="ps-cutoff" className="w-full" value={form.cutoffAt}
+        <Label htmlFor="ps-cutoff" required={quota !== 0}>{c.fieldCutoff}</Label>
+        <Input id="ps-cutoff" type="datetime-local" className="w-full" value={form.cutoffAt}
           onChange={(e) => setForm((p) => ({ ...p, cutoffAt: e.target.value }))} />
         <p className="txt-caption text-muted-foreground">{c.cutoffHint}</p>
       </div>
@@ -121,7 +127,7 @@ function PresaleDialog({ c, sku, onClose }: { c: ProductsCopy; sku: Sku; onClose
           而「截单必须早于到货」这条校验也就永远校验不到东西 */}
       <div className="space-y-1">
         <Label htmlFor="ps-arrive">{c.fieldArrive}</Label>
-        <Input id="ps-arrive" className="w-full" value={form.arriveAt}
+        <Input id="ps-arrive" type="datetime-local" className="w-full" value={form.arriveAt}
           onChange={(e) => setForm((p) => ({ ...p, arriveAt: e.target.value }))} />
         <p className="txt-caption text-muted-foreground">{c.arriveHint}</p>
       </div>
