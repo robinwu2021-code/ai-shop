@@ -60,26 +60,19 @@ public class RefundResourceServiceImpl implements RefundResourceService {
     public void recover(String no) {
         // This short source transaction commits before the owner-local restore transaction begins.
         var source = RefundExecutionStore.requireFunded(executions.currentSource(no));
-        if (source == null) {
+        if (source == null || !OrdRefundExecution.SUCCEEDED.equals(source.getStatus())
+                || OrdRefundExecution.DONE.equals(source.getResourceStatus())) {
             return;
         }
         try {
-            Boolean restored =
-                    independent.execute(
-                            tx -> {
-                                OrdRefundExecution current = source;
-                                if (current == null
-                                        || !OrdRefundExecution.SUCCEEDED.equals(current.getStatus())
-                                        || OrdRefundExecution.DONE.equals(
-                                                current.getResourceStatus())) {
-                                    return null;
-                                }
-                                return restore(current);
-                            });
-            if (restored != null) {
-                executions.resources(no, restored ? OrdRefundExecution.DONE : OrdRefundExecution.PENDING,
-                        restored ? null : "STOCK_RESTORE_PENDING");
-            }
+            independent.executeWithoutResult(tx -> {
+                boolean restored = restore(source);
+                // 归还与「已收尾」同一个事务提交；别的线程已经收尾就撤回这次归还
+                if (!executions.settleResources(no, restored ? OrdRefundExecution.DONE : OrdRefundExecution.PENDING,
+                        restored ? null : "STOCK_RESTORE_PENDING")) {
+                    tx.setRollbackOnly();
+                }
+            });
         } catch (RuntimeException failure) {
             executions.resources(no, OrdRefundExecution.PENDING,
                     failure instanceof IllegalStateException ? failure.getMessage() : "RESOURCE_RECOVERY_FAILED");
@@ -105,7 +98,7 @@ public class RefundResourceServiceImpl implements RefundResourceService {
                 else stock.releaseAllocatedTo(child.getStoreOrderNo(), child.getPayGroupNo(), plan.allocationReleaseTargets());
                 restored = true;
             } else {
-                restored = stock.restoreOriginal(row.getExecutionNo(), row.getOrderNo(), items)
+                restored = stock.restoreOriginal(row.getExecutionNo(), row.getOrderNo(), row.getSubOrderNo(), items)
                         == StockPort.RestoreResult.COMPLETED;
             }
         }

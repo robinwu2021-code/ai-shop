@@ -36,8 +36,8 @@ class RefundResourceFrozenAllocationTest {
             var service=new RefundResourceServiceImpl(store,stock,children,coupons,switches,json,"INVENTORY",manager);
             service.recover("RF1");
             verify(stock).releaseAllocatedTo("S1","O1",List.of(target));
-            verify(stock,never()).restoreOriginal(anyString(),anyString(),anyList());
-            verify(store).resources("RF1","DONE",null);
+            verify(stock,never()).restoreOriginal(anyString(),anyString(),anyString(),anyList());
+            verify(store).settleResources("RF1","DONE",null);
         }
     }
 }
