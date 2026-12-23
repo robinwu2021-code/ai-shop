@@ -80,6 +80,7 @@ import ai.neargo.shop.trade.service.impl.IndustryOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.OrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.PriceQuoteServiceImpl;
 import ai.neargo.shop.trade.service.impl.PricingCheckoutServiceImpl;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
