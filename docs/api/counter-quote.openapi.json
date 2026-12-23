@@ -351,7 +351,7 @@
         },
         "responses": {
           "200": {
-            "description": "StoreSaleView{storeOrderNo,clientOrderNo,status,currency,totalMinor,paidMinor,refundedMinor,invoiceTiming,lines[],invoiceReadiness,refunds[],orderKind,remark}"
+            "description": "StoreSaleView{storeOrderNo,clientOrderNo,status,currency,totalMinor,paidMinor,refundedMinor,invoiceTiming,lines[],invoiceReadiness,refunds[],orderKind,remark,deliveries[]}"
           }
         },
         "description": "来自挂单的报价：同一事务把挂单标成已建单，一张挂单只成一张单；认领已失效回 10409，不收 replacesStoreOrderNo。"

@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper;
@@ -60,14 +61,16 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
     private final TerminalPaymentMapper attempts;
     private final StoreOrderRefundMapper refunds;
     private final OpsStoreOrderMapper details;
+    private final OrderLineDelivery lineDelivery;
 
     public OrderPageQueryServiceImpl(SubOrderMapper subOrders, OrderItemMapper items, TerminalPaymentMapper attempts,
-            StoreOrderRefundMapper refunds, OpsStoreOrderMapper details) {
+            StoreOrderRefundMapper refunds, OpsStoreOrderMapper details, OrderLineDelivery lineDelivery) {
         this.subOrders = subOrders;
         this.items = items;
         this.attempts = attempts;
         this.refunds = refunds;
         this.details = details;
+        this.lineDelivery = lineDelivery;
     }
 
     @Override
@@ -160,7 +163,8 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
                         str(m, "refund_no"), str(m, "operator_no"), str(m, "approver_no"), str(m, "fail_code"),
                         at(m, "created_at"), at(m, "settled_at"))).toList(),
                 details.timeline(no).stream().map(m -> new OpsEvent(str(m, "event"), str(m, "from_status"), str(m, "status"),
-                        str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"))).toList()));
+                        str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"))).toList(),
+                lineDelivery.progressOf(order)));
     }
 
     private List<OpsRow> opsRows(List<OrdSubOrder> subs) {

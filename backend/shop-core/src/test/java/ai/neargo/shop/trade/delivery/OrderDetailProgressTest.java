@@ -1,0 +1,115 @@
+package ai.neargo.shop.trade.delivery;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.spi.invoice.InvoicePort;
+import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
+import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.user.UserQueryPort;
+import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
+import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper;
+import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.trade.order.StoreOrderValues.Admission;
+import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
+import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
+import ai.neargo.shop.trade.order.mapper.PaymentMapper;
+import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.service.OrderService;
+import ai.neargo.shop.trade.service.StoreOrderService.Scope;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.impl.MerchantOrderServiceImpl;
+import ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl;
+import ai.neargo.shop.trade.service.impl.StoreOrderServiceImpl;
+import ai.neargo.shop.trade.service.impl.StoreSaleDetail;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+
+/** 商家端与运营端的四个订单详情没有共用的组装处，逐个守住都带出服务进度。 */
+class OrderDetailProgressTest {
+
+    private final List<ServiceDeliveryVO> progress = List.of(
+            new ServiceDeliveryVO("LN1", "WASH", "洗护", null, 2, 1, List.of()));
+    private final OrderLineDelivery delivery = mock(OrderLineDelivery.class);
+    private final OrdSubOrder order = new OrdSubOrder();
+
+    @BeforeEach
+    void order() {
+        order.setTenantNo("MAIN");
+        order.setStoreOrderNo("OS1");
+        order.setEntityNo("E1");
+        order.setStoreNo("S1");
+        order.setStatus(OrdSubOrder.COMPLETED);
+        order.setAdmissionKind(Admission.STORE_SALE);
+        order.setCurrency("TWD");
+        order.setPayAmount(100L);
+        order.setCreatedAt(LocalDateTime.of(2026, 12, 23, 10, 0));
+        when(delivery.progressOf(same(order))).thenReturn(progress);
+    }
+
+    @Test
+    void storeOrderDetail() {
+        var subs = mock(TradeMappers.SubOrderMapper.class);
+        when(subs.selectOne(any())).thenReturn(order);
+        var service = new StoreOrderServiceImpl(mock(TradeMappers.OrderMapper.class), subs,
+                mock(TradeMappers.OrderItemMapper.class), null, mock(GoodsQueryPort.class),
+                mock(GoodsPricingPolicyPort.class), null, mock(DocumentNumberCoordinator.class),
+                new StaticListableBeanFactory().getBeanProvider(InvoicePort.class),
+                mock(PlatformTransactionManager.class), mock(StoreOrderSettlementService.class));
+        ReflectionTestUtils.setField(service, "lineDelivery", delivery);
+
+        assertSame(progress, service.get(new Scope("E1", "S1", "OP1", false, false), "OS1").deliveries());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {Admission.STORE_SALE, Admission.LEGACY_FUNDED})
+    void merchantFullDetail(String admission) {
+        order.setAdmissionKind(admission);
+        assertSame(progress, merchantOrders().full("E1", "S1", "OS1").deliveries());
+    }
+
+    @Test
+    void opsOrderDetailCarriesItAndRowsDoNot() {
+        var service = merchantOrders();
+        assertSame(progress, service.opsDetail("OS1").deliveries());
+        assertNull(service.siblings("OD1").getFirst().deliveries(), "列表不查，不给空数组，免得被当成没有服务");
+    }
+
+    @Test
+    void opsStoreOrderDetail() {
+        var subs = mock(TradeMappers.SubOrderMapper.class);
+        when(subs.selectOne(any())).thenReturn(order);
+        var service = new OrderPageQueryServiceImpl(subs, mock(TradeMappers.OrderItemMapper.class),
+                mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class), mock(OpsStoreOrderMapper.class),
+                delivery);
+
+        assertSame(progress, service.opsDetail("OS1").deliveries());
+    }
+
+    private MerchantOrderServiceImpl merchantOrders() {
+        var subs = mock(StoreOrderMapper.class);
+        when(subs.selectOne(any())).thenReturn(order);
+        when(subs.selectList(any())).thenReturn(List.of(order));
+        var service = new MerchantOrderServiceImpl(subs, mock(OrderItemMapper.class), mock(PaymentMapper.class),
+                mock(OrderService.class), mock(OrderStatusLogMapper.class), mock(UserQueryPort.class), null, null);
+        service.setStoreSaleDetail(new StoreSaleDetail(mock(OfflinePaymentMapper.class),
+                new StaticListableBeanFactory().getBeanProvider(InvoicePort.class)));
+        service.setLineDelivery(delivery);
+        return service;
+    }
+}

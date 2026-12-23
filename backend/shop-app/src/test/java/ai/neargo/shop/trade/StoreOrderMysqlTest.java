@@ -5049,8 +5049,9 @@ class StoreOrderMysqlTest {
         ai.neargo.shop.trade.service.OrderPageQueryService storeOrderQueries(SubOrderMapper subs,
                 ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper items, TerminalPaymentMapper attempts,
                 ai.neargo.shop.trade.mapper.StoreOrderRefundMapper refundPlans,
-                ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details) {
-            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans, details);
+                ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details, OrderLineDelivery lineDelivery) {
+            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans, details,
+                    lineDelivery);
         }
 
         @Bean

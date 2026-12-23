@@ -100,6 +100,7 @@ class StoreOrderServiceImplIndustryCallerTest {
                 ownership, numbers, none(InvoicePort.class), tx, settlements);
         ReflectionTestUtils.setField(service, "posMembers", members);
         ReflectionTestUtils.setField(service, "stock", stock);
+        ReflectionTestUtils.setField(service, "lineDelivery", mock(OrderLineDelivery.class));
         ReflectionTestUtils.setField(service, "posActivities", mock(PosActivityPort.class));
         ReflectionTestUtils.setField(service, "posFacts", mock(PosActivitySaleMapper.class));
         when(numbers.withReservation(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());

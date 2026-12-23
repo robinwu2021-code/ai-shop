@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.store.entity.OrdFulfillmentUnit;
 import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
+import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
@@ -14,6 +15,7 @@ import ai.neargo.shop.trade.support.DerivedNumbers;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -109,6 +111,25 @@ public class OrderLineDelivery {
                     OrdItem::getStoreOrderNo, Collectors.mapping(l -> now(byNo.get(l.getStoreOrderNo()), l,
                             registered.get(l.getLineNo())), Collectors.toList())));
         });
+    }
+
+    /** 订单详情要看的：每行服务共几份、做了几份、各份到哪一步。没登记过的给空列表 */
+    public List<ServiceDeliveryVO> progressOf(OrdSubOrder order) {
+        return services(List.of(order)).getOrDefault(order.getStoreOrderNo(), List.of()).stream()
+                .map(OrderLineDelivery::progress).toList();
+    }
+
+    private static ServiceDeliveryVO progress(ServiceLine line) {
+        int done = line.shares().stream().filter(s -> s.state() == DeliveryUnitState.DONE)
+                .mapToInt(s -> s.unit().getQuantity()).sum();
+        return new ServiceDeliveryVO(line.item().getLineNo(), line.item().getSkuNo(), line.item().getTitle(),
+                line.item().getSpec(), line.due(), done, line.shares().stream().map(s -> new ServiceDeliveryVO.Unit(
+                        s.unit().getUnitNo(), s.unit().getUnitOrdinal(), s.state().name(), s.unit().getWorkOrderNo(),
+                        millis(s.unit().getStartedAt()), millis(s.unit().getFinishedAt()))).toList());
+    }
+
+    private static Long millis(LocalDateTime at) {
+        return at == null ? null : at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
     }
 
     private static ServiceLine now(OrdSubOrder order, OrdItem line, List<OrdFulfillmentUnit> units) {
