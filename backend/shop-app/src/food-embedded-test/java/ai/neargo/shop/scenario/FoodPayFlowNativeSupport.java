@@ -182,6 +182,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         for (String ref : List.of("A", "B"))
             version = host.post("/biz/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
                     "version", version, "line", line(ref)), staff, host.key()).path("version").asLong();
+        clearOfQuoteCutoff();
         var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes",
                 Map.of("cartNo", cartNo, "version", version), staff, host.key());
         var body = new HashMap<String, Object>(Map.of("storeNo", STORE, "cartNo", cartNo, "version", version,
@@ -189,6 +190,15 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()));
         body.putAll(place);
         return host.post("/biz/x/food/batch/place", body, staff, host.key());
+    }
+
+    /**
+     * 报价跟着零售的计价凭证到期，凭证按整 5 分钟一格发：快到点时拿的报价只剩几秒，下单会回 10409。
+     * 这里测的是下单整链，不是报价过期，所以剩不到 20 秒就等到下一格再报价。
+     */
+    private static void clearOfQuoteCutoff() throws InterruptedException {
+        long left = 300 - Math.floorMod(Instant.now().getEpochSecond(), 300);
+        if (left < 20) Thread.sleep((left + 1) * 1000);
     }
 
     /** 店员出桌码，顾客扫码开会话 */
@@ -242,6 +252,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         for (String ref : List.of("A", "B"))
             version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
                     "version", version, "line", line(ref)), buyer, null).path("version").asLong();
+        clearOfQuoteCutoff();
         var quote = mp("/mp/x/food/stores/" + STORE + "/quotes", Map.of("cartNo", cartNo, "version", version),
                 buyer, null);
         String digest = quote.path("confirmationDigest").asString();
@@ -310,7 +321,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     void acceptPaid(String batch, String storeOrder) throws Exception {
         assertThat(storeOrderStatus(storeOrder)).isEqualTo("WAIT_FULFILL");
         // 门店订单已付不落发件箱：提交后由后台线程当场通知餐饮，不用投递，等它一下
-        assertThat(await("ACCEPTED", "SELECT status FROM fnb_order_batch WHERE batch_no=?", batch))
+        assertThat(await("ACCEPTED", "SELECT status FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", batch))
                 .isEqualTo("ACCEPTED");
         String root = sql.queryForObject("SELECT pay_group_no FROM ord_store_order WHERE store_order_no=?",
                 String.class, storeOrder);
@@ -333,7 +344,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     void cook(String dish, String batch) throws Exception {
         String task = sql.queryForObject("SELECT MIN(t.task_no) FROM " + ind("fnb_kitchen_task") + " t JOIN "
-                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no JOIN fnb_order_line l"
+                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no JOIN " + ind("fnb_order_line") + " l"
                 + " ON l.food_line_no=t.food_line_no WHERE k.batch_no=? AND k.kind='MAKE'"
                 + " AND t.task_role='MAKE' AND l.food_line_no=?",
                 String.class, batch, dish);
@@ -421,12 +432,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     }
 
     List<String> foodLines(String batch) {
-        return sql.queryForList("SELECT food_line_no FROM fnb_order_line WHERE batch_no=? ORDER BY id",
+        return sql.queryForList("SELECT food_line_no FROM " + ind("fnb_order_line") + " WHERE batch_no=? ORDER BY id",
                 String.class, batch);
     }
 
     long batchVersion(String batch) {
-        return sql.queryForObject("SELECT version FROM fnb_order_batch WHERE batch_no=?", Long.class, batch);
+        return sql.queryForObject("SELECT version FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", Long.class, batch);
     }
 
     String storeOrderStatus(String storeOrder) {

@@ -27,7 +27,6 @@ import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
-import ai.neargo.shop.food.entity.FnbOrderModifier;
 import ai.neargo.shop.food.entity.FnbStation;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -166,7 +165,6 @@ public final class FoodMappers {
     }
     public interface CoreLineAllocationMapper extends IndustryTableMapper<FnbCoreLineAllocation> { }
     public interface OrderComponentMapper extends IndustryTableMapper<FnbOrderComponent> { }
-    public interface OrderModifierMapper extends BaseMapper<FnbOrderModifier> { }
 
     public interface CheckCartItemMapper extends IndustryTableMapper<FnbCheckCartItem> {
         @Select("SELECT * FROM fnb_check_cart_item WHERE entity_no=#{entity} AND cart_no=#{cart} "

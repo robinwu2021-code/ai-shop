@@ -74,7 +74,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         for (var place : List.<Map<String, Object>>of(Map.of("tableNo", tableNo), Map.of())) {
             var placed = staffPlace(Map.of(), place);
             String batch = placed.path("batchNo").asString();
-            assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_order_batch WHERE batch_no=?"
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_order_batch") + " WHERE batch_no=?"
                     + " AND buyer_no IS NULL AND party_no IS NOT NULL", Long.class, batch)).isOne();
             assertThat(dishesInKitchen(batch)).as("没付款不进厨房").isZero();
             String storeOrder = placed.path("subOrderNo").asString();
@@ -101,7 +101,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         acceptPaid(batch, storeOrder);
 
         var past = LocalDateTime.now(ZoneOffset.UTC).minusHours(2);
-        sql.update("UPDATE fnb_order_batch SET accepted_at=? WHERE batch_no=?", past, batch);
+        sql.update("UPDATE " + ind("fnb_order_batch") + " SET accepted_at=? WHERE batch_no=?", past, batch);
         sql.update("UPDATE " + ind("fnb_table_occupancy") + " SET started_at=? WHERE table_no=?",
                 past.minusMinutes(5), tableNo);
         maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
@@ -164,7 +164,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
                 + " k ON k.ticket_no=t.ticket_no WHERE k.batch_no" + batches + " ORDER BY t.task_no");
         assertThat(tasks).isNotEmpty();
         return List.of(tasks,
-                sql.queryForList("SELECT batch_no,status,frozen_request FROM fnb_order_batch WHERE batch_no" + batches
+                sql.queryForList("SELECT batch_no,status,frozen_request FROM " + ind("fnb_order_batch") + " WHERE batch_no" + batches
                         + " ORDER BY batch_no"),
                 sql.queryForList("SELECT o.store_order_no,o.status,g.status pay,g.pay_deadline_at FROM ord_store_order o"
                         + " JOIN ord_pay_group g ON g.pay_group_no=o.pay_group_no WHERE o.store_order_no" + orders
@@ -301,12 +301,12 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .isEqualTo("BUSINESS_REQUESTED");
 
         String sessionNo = session.path("sessionNo").asString();
-        sql.update("UPDATE fnb_guest_session"
+        sql.update("UPDATE " + ind("fnb_guest_session")
                 + " SET expires_at=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE) WHERE session_no=?", sessionNo);
         mp("/mp/x/food/batch/get", Map.of("batchNo", batch, "sessionNo", sessionNo), buyer,
                 session.path("accessToken").asString());
         assertThat(sql.queryForObject("SELECT TIMESTAMPDIFF(MINUTE,UTC_TIMESTAMP(3),expires_at)"
-                + " FROM fnb_guest_session WHERE session_no=?", Long.class, sessionNo))
+                + " FROM " + ind("fnb_guest_session") + " WHERE session_no=?", Long.class, sessionNo))
                 .as("快到期的会话用着就续").isGreaterThan(20);
     }
 

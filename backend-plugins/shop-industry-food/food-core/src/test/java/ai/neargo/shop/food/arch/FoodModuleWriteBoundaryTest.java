@@ -262,10 +262,9 @@ class FoodModuleWriteBoundaryTest {
         module(modules, "TABLE", "fnb_table", "fnb_table_area", "fnb_table_occupancy", "fnb_table_operation");
         module(modules, "CHECK", "fnb_check", "fnb_seat", "fnb_check_freeze", "fnb_check_batch_membership",
                 "fnb_check_line_membership");
-        module(modules, "ENTRY", "fnb_guest_session", "fnb_table_token", "fnb_dining_device",
-                "fnb_identity_authorization", "fnb_identity_operation");
+        module(modules, "ENTRY", "fnb_guest_session", "fnb_table_token");
         module(modules, "CART", "fnb_check_cart", "fnb_check_cart_item", "fnb_cart_delivery");
-        module(modules, "ORDER", "fnb_order_batch", "fnb_order_line", "fnb_order_modifier", "fnb_order_component",
+        module(modules, "ORDER", "fnb_order_batch", "fnb_order_line", "fnb_order_component",
                 "fnb_core_order_binding", "fnb_core_line_allocation", "fnb_channel_order_source",
                 "fnb_channel_import_guard", "fnb_channel_party");
         module(modules, "KITCHEN", "fnb_kitchen_task", "fnb_kitchen_ticket", "fnb_kitchen_event", "fnb_course",

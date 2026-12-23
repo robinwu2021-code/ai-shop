@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeSpec;
+import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
@@ -617,7 +618,6 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     postpay || staff ? kitchen : null,
                                                     postpay || staff ? publisher : null,
                                                     null,
-                                                    null,
                                                     sql.getMapper(OperationReceiptMapper.class))
                                                     .withIdentities(() -> identities);
                             test.accept(
@@ -1198,6 +1198,9 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(db.queryForObject("SELECT COUNT(*) FROM core_owner_document_fixture", Long.class)).isEqualTo(2);
             assertThat(db.queryForObject("SELECT COUNT(*) FROM food_acceptance_outbox_fixture", Long.class)).isEqualTo(2);
             assertThat(db.queryForObject("SELECT source_line_ref FROM fnb_order_line WHERE batch_no=?", String.class, second.batchNo())).isEqualTo("SRC2");
+            // 行上记下报价里的钱：单价、应收、币种
+            assertThat(db.queryForMap("SELECT unit_amount,receivable_amount,currency FROM fnb_order_line WHERE batch_no=?",
+                    second.batchNo()).values()).containsExactly(505L, 1010L, "CNY");
             assertThat(db.queryForObject("SELECT frozen_request FROM fnb_order_batch WHERE batch_no=?", String.class, second.batchNo())).isNotEqualTo(firstBatch.get("frozen_request"));
             assertThat(db.queryForList("SELECT status FROM fnb_check_cart ORDER BY cart_no", String.class)).containsExactly("CLOSED", "CLOSED");
             assertThat(c.service.staffGet("E", "A", "STAFF", first.batchNo()).orderNo()).isEqualTo(first.orderNo());
@@ -2122,6 +2125,34 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    @Test
+    void cancelStillFreesTheTableWhenTheRetailEventVoidsTheBatchFirst() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(false, true, c -> {
+            var db = c.fixture.sql();
+            db.update("UPDATE fnb_check_cart SET fulfillment='DINE_IN'");
+            var tables = mock(PrepayTableOccupancy.class);
+            when(c.carts.activeTable("E", "A", "T9")).thenReturn(true);
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffPrepay("T9"), "SR-1");
+            ((DiningOrderServiceImpl) c.service).withPrepayTables(() -> tables);
+            var receipt = c.receipt().get();
+            when(c.core.cancelUnpaidForStore(any(), anyString(), anyString(), anyString())).thenAnswer(call -> {
+                // 取消事件在另一条线程先处理完批次，桌还没放
+                db.update("UPDATE fnb_order_batch SET status='CANCELLED',version=version+1");
+                return new IndustryOrderPort.Result(receipt.orderNo(), receipt.subOrderNo(), receipt.quoteNo(),
+                        "CANCELLED", receipt.currency(), receipt.payAmountMinor(), receipt.sourceVersion(),
+                        receipt.inventoryLifecycleVersion(), receipt.allocations());
+            });
+            long version = db.queryForObject("SELECT version FROM fnb_order_batch", Long.class);
+
+            var cancelled = c.service.staffCancel("E", "A", "STAFF", placed.batchNo(),
+                    new CancelDiningOrderReq(version, "guest left"), "SR-CANCEL");
+
+            assertThat(cancelled.status()).isEqualTo("CANCELLED");
+            verify(tables).afterBatchChanged(eq("E"), eq("A"), anyString());
+        });
+    }
+
     /** 整条链要的结帐模块与恢复作业：同一个库、同一个零售替身，真实实现（TDD-餐饮先付堂食 第 6 步）。 */
     private record Chain(DiningCheckoutServiceImpl checkout, DiningTransactionRecoveryServiceImpl recovery) {}
 
@@ -2193,6 +2224,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             var placed = c.service().staffPlace("E", "A", "STAFF", staffPrepay("T9"), "CHAIN-STAFF-1");
             assertThat(placed.status()).isEqualTo("BOUND");
             assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("SUBMITTING");
+            assertThat(db.queryForObject("SELECT table_no FROM fnb_order_batch", String.class)).isEqualTo("T9");
             // 顾客顺手扫了码、开了结帐单但没付
             db.update("INSERT INTO fnb_settlement(entity_no,settlement_no,store_no,status,core_cashier_ref)"
                     + " VALUES('E','SET1','A','FROZEN','ORDER')");

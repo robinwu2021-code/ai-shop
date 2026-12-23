@@ -697,7 +697,7 @@ final class FoodComplexDishNativeScenario {
                     .isEqualTo(price);
             String date =
                     f.sql.queryForObject(
-                                    "SELECT business_date FROM fnb_order_batch WHERE batch_no=?",
+                                    "SELECT business_date FROM " + FoodEmbeddedStartupIT.ind("fnb_order_batch") + " WHERE batch_no=?",
                                     java.time.LocalDate.class,
                                     batchNo)
                             .toString();
@@ -716,8 +716,8 @@ final class FoodComplexDishNativeScenario {
                     f.sql.queryForList(
                             "SELECT t.task_no,t.station_no,t.qty,COALESCE(c.sku_no,l.sku_no) AS"
                                 + " sku_no FROM " + FoodEmbeddedStartupIT.ind("fnb_kitchen_task") + " t JOIN " + FoodEmbeddedStartupIT.ind("fnb_kitchen_ticket") + " k ON"
-                                + " k.ticket_no=t.ticket_no JOIN fnb_order_line l ON"
-                                + " l.food_line_no=t.food_line_no LEFT JOIN fnb_order_component c"
+                                + " k.ticket_no=t.ticket_no JOIN " + FoodEmbeddedStartupIT.ind("fnb_order_line") + " l ON"
+                                + " l.food_line_no=t.food_line_no LEFT JOIN " + FoodEmbeddedStartupIT.ind("fnb_order_component") + " c"
                                 + " ON c.component_no=t.component_no WHERE k.batch_no=? AND"
                                 + " k.kind='MAKE' ORDER BY t.task_no",
                             batchNo);
@@ -892,7 +892,7 @@ final class FoodComplexDishNativeScenario {
                             location);
             String foodLine =
                     f.sql.queryForObject(
-                            "SELECT food_line_no FROM fnb_order_line WHERE batch_no=?",
+                            "SELECT food_line_no FROM " + FoodEmbeddedStartupIT.ind("fnb_order_line") + " WHERE batch_no=?",
                             String.class,
                             batchNo);
             var quantities = List.of(Map.of("foodLineNo", foodLine, "qty", line.get("qty")));
@@ -914,7 +914,7 @@ final class FoodComplexDishNativeScenario {
                             Map.of(
                                     "batchVersion",
                                     f.sql.queryForObject(
-                                            "SELECT version FROM fnb_order_batch WHERE batch_no=?",
+                                            "SELECT version FROM " + FoodEmbeddedStartupIT.ind("fnb_order_batch") + " WHERE batch_no=?",
                                             Long.class,
                                             batchNo),
                                     "lines",

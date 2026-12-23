@@ -51,13 +51,13 @@ class DiningReturnServiceTest extends FoodWriteGuardFixture {
             String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                     + "created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),"
                     + "version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-            f.sql().execute("CREATE TABLE fnb_order_batch (" + common + "batch_no VARCHAR(32),store_no VARCHAR(32),"
+            f.sql().execute("CREATE TABLE fnb_order_batch (" + common + "table_no VARCHAR(32),batch_no VARCHAR(32),store_no VARCHAR(32),"
                     + "check_no VARCHAR(32),request_key VARCHAR(64),request_hash VARCHAR(64),source VARCHAR(32),buyer_no VARCHAR(32),party_no VARCHAR(32),"
                     + "operator_no VARCHAR(32),status VARCHAR(24),frozen_request TEXT,accepted_at DATETIME(3),cart_no VARCHAR(32),"
                     + "cart_version BIGINT,quote_ref VARCHAR(32),quote_hash VARCHAR(64),business_date DATE,policy_no VARCHAR(32),"
                     + "fulfillment VARCHAR(32),pay_mode VARCHAR(16),scheduled_at DATETIME(3),actor_realm VARCHAR(32),"
                     + "payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3))");
-            f.sql().execute("CREATE TABLE fnb_order_line (" + common + "food_line_no VARCHAR(32),batch_no VARCHAR(32),"
+            f.sql().execute("CREATE TABLE fnb_order_line (" + common + "unit_amount BIGINT,receivable_amount BIGINT,currency VARCHAR(8),food_line_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "goods_no VARCHAR(32),sku_no VARCHAR(32),qty DECIMAL(18,6),seat_no VARCHAR(32),course_no VARCHAR(32),"
                     + "selection_version BIGINT,display_snapshot TEXT,source_line_ref VARCHAR(32),config_revision_nos TEXT,unit VARCHAR(16))");
             f.sql().execute("CREATE TABLE fnb_core_order_binding (" + common + "binding_no VARCHAR(32),batch_no VARCHAR(32),"
