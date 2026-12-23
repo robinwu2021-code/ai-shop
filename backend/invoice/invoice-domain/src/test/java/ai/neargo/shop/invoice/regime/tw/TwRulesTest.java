@@ -125,6 +125,25 @@ class TwRulesTest {
         assertEquals(ErrorCode.INVOICE_SOURCE_NOT_READY, negative.errorCode());
     }
 
+    /** 应税 90 元特价 80，加免税 25 元：优惠 10 元摊到两个课税别，带角分的拒，整元的开得出（TDD-试算与报价统一 §6.6） */
+    @Test
+    void discountAcrossTaxTypesMustComeInWholeDollars() {
+        var regime = new TwEguiRegime();
+        var b2b = new Buyer("22099131", null, null, null, null);
+        var goods = List.of(line(9_000, TAXABLE), line(2_500, EXEMPT));
+        for (var buyer : List.of(Buyer.consumer(), b2b)) {
+            var cents = assertThrows(BizException.class, () -> regime.amounts(
+                    List.of(goods.get(0), goods.get(1), line(-783, TAXABLE), line(-217, EXEMPT)), buyer));
+            assertEquals(ErrorCode.INVOICE_SOURCE_NOT_READY, cents.errorCode());
+        }
+        var amounts = regime.amounts(
+                List.of(goods.get(0), goods.get(1), line(-800, TAXABLE), line(-200, EXEMPT)), b2b);
+        assertEquals(7_800, amounts.salesMinor());
+        assertEquals(400, amounts.taxMinor());
+        assertEquals(2_300, amounts.freeTaxSalesMinor());
+        assertEquals(10_500, amounts.totalMinor());
+    }
+
     @Test
     void allowanceTaxFollowsTheTaxableShareOfTheInvoice() {
         var regime = new TwEguiRegime();
