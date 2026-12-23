@@ -17,7 +17,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
@@ -63,7 +63,7 @@ class CounterQuoteServiceTest {
     private final PriceQuoteMapper quotes = mock(PriceQuoteMapper.class);
     private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
     private final SaleRestrictionPort restrictions = mock(SaleRestrictionPort.class);
-    private final PosActivityPort activities = mock(PosActivityPort.class);
+    private final OrderActivityService activities = mock(OrderActivityService.class);
     private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
     private final StoreOrderService orders = mock(StoreOrderService.class);
@@ -126,13 +126,13 @@ class CounterQuoteServiceTest {
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1", "A2"));
         // A1 单品活动只减 SKU-A；A2 整单活动只在没被 A1 减过的行上算
         when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("USER-1"), eq("CNY"), eq("A1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("A1", "第二件折", 1000, new long[] {1000, 0}, false));
+                .thenReturn(new OrderActivityService.Offer("A1", "第二件折", 1000, new long[] {1000, 0}, false));
         when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("USER-1"), eq("CNY"), eq("A2"), anyList()))
                 .thenAnswer(a -> {
-                    List<PosActivityPort.Line> seen = a.getArgument(6);
+                    List<OrderActivityService.Line> seen = a.getArgument(6);
                     boolean yielded = seen.get(0).quantity() == 0;
-                    return yielded ? new PosActivityPort.Offer("A2", "滿額折", 60, new long[] {0, 600}, true)
-                            : new PosActivityPort.Offer("A2", "滿額折", 560, new long[] {5000, 600}, true);
+                    return yielded ? new OrderActivityService.Offer("A2", "滿額折", 60, new long[] {0, 600}, true)
+                            : new OrderActivityService.Offer("A2", "滿額折", 560, new long[] {5000, 600}, true);
                 });
         var bases = ArgumentCaptor.forClass(List.class);
         when(coupons.allocate(eq("USER-1"), eq("CP-1"), bases.capture())).thenReturn(new CouponPort.Allocation(
@@ -185,9 +185,9 @@ class CounterQuoteServiceTest {
     void autoModeTakesTheBestOrderOfferAndListsTheOnesItLeftOut() {
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1", "A2", "A3"));
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("A1", "滿千折一百", 100, new long[] {2500}, true));
+                .thenReturn(new OrderActivityService.Offer("A1", "滿千折一百", 100, new long[] {2500}, true));
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A2"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("A2", "滿千折三百", 300, new long[] {2500}, true));
+                .thenReturn(new OrderActivityService.Offer("A2", "滿千折三百", 300, new long[] {2500}, true));
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A3"), anyList())).thenReturn(null);
 
         var quote = service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-A", 1)));
@@ -229,7 +229,7 @@ class CounterQuoteServiceTest {
     @Test
     void quotedOrderCarriesTheServerSideDiscountsAndCouponToTheOrderTrunk() {
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("A1", "滿額折", 300, new long[] {5000}, true));
+                .thenReturn(new OrderActivityService.Offer("A1", "滿額折", 300, new long[] {5000}, true));
         when(coupons.allocate(any(), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
                 200, true, List.of(new CouponPort.MerchantDiscount("E1", 200, "S1")), "兩百券"));
         var quote = service.create(MANAGER, cart("M1", "EXPLICIT", List.of("A1"), "CP-1",
@@ -390,7 +390,7 @@ class CounterQuoteServiceTest {
         prices.put("SKU-A", 999L);
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1"));
         when(activities.evaluate(any(), any(), any(), any(), eq("CNY"), eq("A1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("A1", "滿額折", 333, new long[] {999, 600}, true));
+                .thenReturn(new OrderActivityService.Offer("A1", "滿額折", 333, new long[] {999, 600}, true));
         when(coupons.allocate(any(), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
                 155, true, List.of(new CouponPort.MerchantDiscount("E1", 155, "S1")), "九折券"));
 
@@ -428,7 +428,7 @@ class CounterQuoteServiceTest {
         prices.put("SKU-X", 5500L);
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1"));
         when(activities.evaluate(any(), any(), any(), any(), eq("TWD"), eq("A1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("A1", "滿額折", 1000, new long[] {19800, 5500}, true));
+                .thenReturn(new OrderActivityService.Offer("A1", "滿額折", 1000, new long[] {19800, 5500}, true));
         // 九五折券按 243 元算，营销给的是减 12.15 元
         when(coupons.allocate(any(), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
                 1215, true, List.of(new CouponPort.MerchantDiscount("E1", 1215, "S1")), "九五折券"));
@@ -485,10 +485,10 @@ class CounterQuoteServiceTest {
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
         when(activities.limitedPrices("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("FLASH-1"), anyList())).thenAnswer(a -> {
-            long[] off = a.<List<PosActivityPort.Line>>getArgument(6).stream()
+            long[] off = a.<List<OrderActivityService.Line>>getArgument(6).stream()
                     .mapToLong(l -> "G-SKU-A".equals(l.goodsNo()) ? perPiece * l.quantity() : 0).toArray();
             long sum = java.util.Arrays.stream(off).sum();
-            return sum == 0 ? null : new PosActivityPort.Offer("FLASH-1", "限時特價", sum, off, false, "V", true);
+            return sum == 0 ? null : new OrderActivityService.Offer("FLASH-1", "限時特價", sum, off, false, "V", true);
         });
     }
 
@@ -533,9 +533,9 @@ class CounterQuoteServiceTest {
         flashTakes(500);
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("CUT-1", "FLASH-1"));
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("CUT-1"), anyList())).thenAnswer(a -> {
-            long[] base = a.<List<PosActivityPort.Line>>getArgument(6).stream()
+            long[] base = a.<List<OrderActivityService.Line>>getArgument(6).stream()
                     .mapToLong(l -> l.quantity() * l.unitPriceMinor()).toArray();
-            return new PosActivityPort.Offer("CUT-1", "滿額折", 300, base, true);
+            return new OrderActivityService.Offer("CUT-1", "滿額折", 300, base, true);
         });
         var quote = service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-A", 1), sku("SKU-X", 2)));
         assertThat(discounts(quote)).containsExactly("FLASH-1:500", "CUT-1:300");
@@ -601,16 +601,16 @@ class CounterQuoteServiceTest {
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("CUT-1", "FLASH-1"));
         when(activities.limitedPrices("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("FLASH-1"), anyList())).thenAnswer(a -> {
-            long[] off = a.<List<PosActivityPort.Line>>getArgument(6).stream().mapToLong(l -> "G-SKU-A".equals(l.goodsNo())
+            long[] off = a.<List<OrderActivityService.Line>>getArgument(6).stream().mapToLong(l -> "G-SKU-A".equals(l.goodsNo())
                     ? Math.max(0, l.unitPriceMinor() - 9_000) * l.quantity() : 0).toArray();
             long sum = java.util.Arrays.stream(off).sum();
-            return sum == 0 ? null : new PosActivityPort.Offer("FLASH-1", "限時特價", sum, off, false, "V", true);
+            return sum == 0 ? null : new OrderActivityService.Offer("FLASH-1", "限時特價", sum, off, false, "V", true);
         });
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("CUT-1"), anyList())).thenAnswer(a -> {
-            long[] base = a.<List<PosActivityPort.Line>>getArgument(6).stream()
+            long[] base = a.<List<OrderActivityService.Line>>getArgument(6).stream()
                     .mapToLong(l -> l.quantity() * l.unitPriceMinor()).toArray();
             return java.util.Arrays.stream(base).sum() < 9_000 ? null
-                    : new PosActivityPort.Offer("CUT-1", "滿額折", 1_000, base, true);
+                    : new OrderActivityService.Offer("CUT-1", "滿額折", 1_000, base, true);
         });
     }
 

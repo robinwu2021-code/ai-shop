@@ -12,6 +12,9 @@ import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.ProportionalShares;
+import ai.neargo.shop.promotion.service.OrderActivityService;
+import ai.neargo.shop.promotion.service.OrderActivityService.OnlineOffer;
+import ai.neargo.shop.promotion.service.OrderActivityService.Shopper;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Applied;
@@ -28,9 +31,6 @@ import ai.neargo.shop.spi.marketing.OrderBenefitPort.Option;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.StoreCart;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.StoreResult;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Suggestion;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort.OnlineOffer;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Shopper;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -49,12 +49,12 @@ final class CheckoutBenefits {
     /** 组合超过这么多就只看「每家店都取减得最多的」：预览要快 */
     private static final int MAX_COMBINATIONS = 200;
 
-    private final PosActivityPort activities;
+    private final OrderActivityService activities;
     private final CouponPort coupons;
     private final CashSteps cashSteps;
     private final MemberQueryPort members;
 
-    CheckoutBenefits(PosActivityPort activities, CouponPort coupons, CashSteps cashSteps, MemberQueryPort members) {
+    CheckoutBenefits(OrderActivityService activities, CouponPort coupons, CashSteps cashSteps, MemberQueryPort members) {
         this.activities = activities;
         this.coupons = coupons;
         this.cashSteps = cashSteps;
@@ -237,12 +237,12 @@ final class CheckoutBenefits {
     }
 
     /** 线上的行金额是单价乘件数，除得尽；让出的行件数记 0 */
-    private static List<PosActivityPort.Line> lines(Cart cart, List<Integer> shown) {
+    private static List<OrderActivityService.Line> lines(Cart cart, List<Integer> shown) {
         return IntStream.range(0, cart.lines().size()).mapToObj(i -> {
             var l = cart.lines().get(i);
             if (l.amountMinor() % l.quantity() != 0) throw new IllegalArgumentException("Line amount is not price times quantity");
-            return shown.contains(i) ? new PosActivityPort.Line(l.goodsNo(), l.categoryNo(), l.quantity(),
-                    l.amountMinor() / l.quantity()) : new PosActivityPort.Line("", null, 0, 0);
+            return shown.contains(i) ? new OrderActivityService.Line(l.goodsNo(), l.categoryNo(), l.quantity(),
+                    l.amountMinor() / l.quantity()) : new OrderActivityService.Line("", null, 0, 0);
         }).toList();
     }
 

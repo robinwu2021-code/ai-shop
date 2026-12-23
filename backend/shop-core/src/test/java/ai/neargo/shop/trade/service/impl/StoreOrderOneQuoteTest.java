@@ -27,7 +27,7 @@ import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Kind;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
@@ -228,7 +228,7 @@ class StoreOrderOneQuoteTest {
     }
 
     /** ITEM-10 只减 SKU-A 一成；ORDER-13 整单减 13.33 元；台币都取到整元，与营销那边一样。与建单同一段算法：占用时金额对不上就不给用 */
-    private static final class Activities implements PosActivityPort {
+    private static final class Activities implements OrderActivityService {
         final List<String> running = new ArrayList<>();
         final List<String> cancelled = new ArrayList<>();
         /** 限时特价还剩几份：一单占一份，取消加回；-1 = 没有这个活动 */
@@ -277,7 +277,7 @@ class StoreOrderOneQuoteTest {
         }
 
         @Override
-        public void cancel(String orderNo) {
+        public void release(String orderNo) {
             beforeCancel.run();
             cancelled.add(orderNo);
             if (flashUsedBy.remove(orderNo)) flashLeft++;

@@ -46,6 +46,7 @@ import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.dto.AfterSaleVO;
 import ai.neargo.shop.trade.dto.OpsAfterSaleVO;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.StockPort;
@@ -163,15 +164,23 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     private final ai.neargo.shop.trade.order.transition.TradeStatusWriter statusWriter;
     /** 一张订单同时只有一张进行中售后（V406 库内 CAS 占位） */
     private final ai.neargo.shop.trade.order.aftersale.AfterSaleSlots slots;
-    /**
-     * 整单退款时把券退回券包（执行计划 B6）。
-     * **setter 注入**：切片测试里没有它时，退款其余行为一字不差。
-     */
+    /** 查这一单用过哪张券。退回走 {@link #benefits} */
     private ai.neargo.shop.spi.marketing.CouponPort couponPort;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setCouponPort(ai.neargo.shop.spi.marketing.CouponPort couponPort) {
         this.couponPort = couponPort;
+    }
+
+    /**
+     * 整单退款时把券退回券包（执行计划 B6）。
+     * **setter 注入**：切片测试里没有它时，退款其余行为一字不差。
+     */
+    private OrderBenefitPort benefits;
+
+    @Autowired(required = false)
+    public void setBenefits(OrderBenefitPort benefits) {
+        this.benefits = benefits;
     }
 
     /** 退券 / 退积分 / 收回赠送积分各一个开关（运营端功能开关，默认开） */
@@ -1062,8 +1071,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (!whole) {
             return;
         }
-        if (couponPort != null && on(FLAG_RETURN_COUPON)) {
-            couponPort.release(sub.getPayGroupNo());
+        if (benefits != null && on(FLAG_RETURN_COUPON)) {
+            benefits.releaseCoupon(sub.getPayGroupNo());
         }
 
     }
