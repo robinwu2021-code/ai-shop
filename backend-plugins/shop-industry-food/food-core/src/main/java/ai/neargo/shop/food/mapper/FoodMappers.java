@@ -198,13 +198,13 @@ public final class FoodMappers {
         int replaceDraftRows(@Param("entity") String entity, @Param("recipe") String recipe);
     }
 
-    public interface BundleMapper extends BaseMapper<FnbBundle> { }
-    public interface BundleGroupMapper extends BaseMapper<FnbBundleGroup> {
+    public interface BundleMapper extends TradeTableMapper<FnbBundle> { }
+    public interface BundleGroupMapper extends TradeTableMapper<FnbBundleGroup> {
         // Only the locked mutable definition is replaceable; never a frozen publication.
         @Delete("DELETE FROM fnb_bundle_group WHERE entity_no=#{entity} AND bundle_sku_no=#{sku}")
         int replaceDraftRows(@Param("entity") String entity, @Param("sku") String sku);
     }
-    public interface BundleChoiceMapper extends BaseMapper<FnbBundleChoice> {
+    public interface BundleChoiceMapper extends TradeTableMapper<FnbBundleChoice> {
         @Delete("DELETE FROM fnb_bundle_choice WHERE entity_no=#{entity} AND group_no IN "
                 + "(SELECT group_no FROM fnb_bundle_group WHERE entity_no=#{entity} AND bundle_sku_no=#{sku})")
         int replaceDraftRows(@Param("entity") String entity, @Param("sku") String sku);
@@ -250,8 +250,8 @@ public final class FoodMappers {
         int append(FnbConfigRevision row);
     }
 
-    public interface ModifierMapper extends BaseMapper<FnbModifier> { }
-    public interface ModifierComponentMapper extends BaseMapper<FnbModifierComponent> {
+    public interface ModifierMapper extends TradeTableMapper<FnbModifier> { }
+    public interface ModifierComponentMapper extends TradeTableMapper<FnbModifierComponent> {
         // Replace only the editable composition, never a published revision or transaction fact.
         @Delete("DELETE FROM fnb_modifier_component WHERE entity_no=#{entity} AND combo_no=#{combo}")
         int replaceDraftRows(@Param("entity") String entity, @Param("combo") String combo);
