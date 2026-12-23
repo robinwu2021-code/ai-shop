@@ -278,7 +278,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             return;
         }
         merchants.payStoreOf(request.stores().get(0).route().storeNo()).ifPresent(s -> port.createPayment(
-                new PaymentPort.InternalCreatePaymentCmd(PaymentPort.FOOD_CHECK, request.orderNo(), request.orderNo(),
+                new PaymentPort.InternalCreatePaymentCmd(PaymentPort.legacyBizType(true), request.orderNo(), request.orderNo(),
                         s.storeId(), s.storeName(), s.entityName(), s.market(), request.amountMinor(),
                         request.currency(), request.subject(), System.currentTimeMillis() + 15 * 60_000L,
                         s.fundsPath())));

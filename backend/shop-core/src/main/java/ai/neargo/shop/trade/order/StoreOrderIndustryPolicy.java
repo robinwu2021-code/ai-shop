@@ -18,9 +18,10 @@ import java.util.Set;
  * @param pricing             行价来源
  * @param deliveredAtCheckout 付清即交付（订单直接落 {@code COMPLETED}）
  * @param retailGoods         单里的实物是本店的零售商品，库存由核心锁、扣、还；否则整张单的库存都归行业
+ * @param prepayRefundable    先付单不论什么履约方式都能走门店统一退款；否则只有到店服务的能，其余走行业售后
  */
 public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing, boolean deliveredAtCheckout,
-        boolean retailGoods) {
+        boolean retailGoods, boolean prepayRefundable) {
 
     /** 行价来源 */
     public enum Pricing {
@@ -31,12 +32,19 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
     }
 
     private static final Map<String, StoreOrderIndustryPolicy> BY_CALLER = Map.of(
-            Caller.FOOD, new StoreOrderIndustryPolicy(Set.of(Fulfillments.DINE_IN), Pricing.INDUSTRY_QUOTE, true, false),
-            Caller.BEAUTY, new StoreOrderIndustryPolicy(Set.of(Fulfillments.STORE_VERIFY), Pricing.STORE_PRICE, true, true));
+            Caller.FOOD, new StoreOrderIndustryPolicy(Set.of(Fulfillments.DINE_IN), Pricing.INDUSTRY_QUOTE, true, false,
+                    true),
+            Caller.BEAUTY, new StoreOrderIndustryPolicy(Set.of(Fulfillments.STORE_VERIFY), Pricing.STORE_PRICE, true, true,
+                    false));
 
     /** 表里的行业，顺序固定（拼进 SQL 条件用） */
     public static java.util.List<String> callers() {
         return BY_CALLER.keySet().stream().sorted().toList();
+    }
+
+    /** 先付单一律能走门店统一退款的行业，顺序固定（拼进 SQL 条件用） */
+    public static java.util.List<String> prepayRefundableCallers() {
+        return callers().stream().filter(caller -> BY_CALLER.get(caller).prepayRefundable()).toList();
     }
 
     /** 行业的策略；零售（及表外的 caller）为空 */

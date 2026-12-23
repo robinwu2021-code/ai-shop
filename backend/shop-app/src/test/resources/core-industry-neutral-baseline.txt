@@ -1,9 +1,10 @@
 backend/shop-core/src/main/java/ai/neargo/shop/product/port/GoodsSnapshotSources.java 4  # 搬插件 · 美业 API 对齐（美业商品快照源由插件注册）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/order/StoreOrderIndustryPolicy.java 2  # 行业策略表 · TDD-美业结账改走零售门店订单（门店订单按行业定履约、定价、交付）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/order/StoreOrderValues.java 6  # 保留 · 门店订单 caller 列的取值域（建单时校验）；行业改由来源声明登记（IndustrySourceDeclaration）后连同行业策略表一起搬走
 backend/shop-core/src/main/java/ai/neargo/shop/trade/order/service/query/MybatisStoreOrderReadStore.java 4  # 通用化 · 交易域对齐（父子单 caller 一致改成参数）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/port/IndustryOrderPortImpl.java 2  # 通用化 · 交易域对齐 T1/T6（堂食 = 到店单 + 子订单）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/port/IndustryReportFactsPortAdapter.java 1  # 通用化 · 餐饮（sourceSystem 与开关改参数）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/service/IndustryOrderService.java 1  # 通用化 · 交易域对齐 T1/T6
-backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryCheckoutServiceImpl.java 1  # 通用化 · 交易域对齐 T2（支付业务类型由调用方传）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryOrderServiceImpl.java 1  # 通用化 · 交易域对齐 T1/T6
-backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OrderServiceImpl.java 3  # 通用化 · 美业 API 对齐 R2c
+backend/shop-core/src/main/resources/db/n_trade/V1__trade_baseline.sql 53  # 冻结 · 已执行的 Flyway 脚本不能改；行业词只在索引名和列注释里，改索引名要另写迁移，现在没有必要
+backend/shop-core/src/main/resources/db/n_trade/V4__order_kind_required.sql 1  # 冻结 · 已执行的 Flyway 脚本不能改；一次性回填旧单类型的条件，之后不再跑

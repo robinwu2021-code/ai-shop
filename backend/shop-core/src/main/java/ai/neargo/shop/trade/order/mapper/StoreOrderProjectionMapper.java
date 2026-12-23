@@ -27,7 +27,8 @@ public interface StoreOrderProjectionMapper extends TradeSqlMapper {
             + " (SELECT g2.pay_group_no FROM ord_pay_group g2 WHERE g2.updated_at >= #{since}))")
     int refreshChangedSince(@Param("since") LocalDateTime since);
 
-    @Select("SELECT COUNT(*) > 0 FROM ord_store_order WHERE store_order_no = #{no} AND caller = 'FOOD'"
+    /** 付过钱的堂食结帐单：履约方式就认得出来，不用看是哪个行业建的 */
+    @Select("SELECT COUNT(*) > 0 FROM ord_store_order WHERE store_order_no = #{no}"
             + " AND order_kind = 'NORMAL' AND fulfillment = 'DINE_IN' AND pay_state IN ('PAID','PARTIAL_REFUNDED','REFUNDED')")
     boolean isPaidDineBill(@Param("no") String storeOrderNo);
 
