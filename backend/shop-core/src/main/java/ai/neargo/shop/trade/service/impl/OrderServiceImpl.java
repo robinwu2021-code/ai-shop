@@ -2591,7 +2591,7 @@ public class OrderServiceImpl implements OrderService {
         var subs = subOrders(order.getPayGroupNo());
         long[] shares = shares(order.getPayAmount(), subs.stream()
                 .mapToLong(s -> s.getPayAmount() == null ? 0 : s.getPayAmount()).toArray());
-        var at = java.time.LocalDateTime.now();
+        var at = ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(java.time.Instant.now());
         for (int i = 0; i < subs.size(); i++) {
             var sub = subs.get(i);
             if (shares[i] <= 0) continue;
@@ -4031,8 +4031,7 @@ public class OrderServiceImpl implements OrderService {
                                             .eq(OrdOrder::getPayGroupNo, orderNo));
                     customerAccess.requireReadable(parent, scope);
                     var children = subOrders(parent.getPayGroupNo());
-                    if (children.isEmpty()
-                            || "GUEST".equals(parent.getCustomerKind()) && children.size() != 1) {
+                    if (children.isEmpty()) {
                         throw BizException.of(ErrorCode.NOT_FOUND);
                     }
                     for (var child : children) {

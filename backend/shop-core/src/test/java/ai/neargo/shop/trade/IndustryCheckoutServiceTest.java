@@ -39,7 +39,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
-import ai.neargo.shop.trade.payment.OnlinePaymentService;
+import ai.neargo.shop.trade.payment.impl.OnlinePaymentServiceImpl;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.impl.IndustryCheckoutServiceImpl;
@@ -401,7 +401,7 @@ class IndustryCheckoutServiceTest {
         @SuppressWarnings("unchecked") ObjectProvider<MerchantQueryPort> merchantProvider = mock(ObjectProvider.class);
         when(merchantProvider.getIfAvailable()).thenReturn(merchants);
         ReflectionTestUtils.setField(service, "paymentPorts", ports);
-        ReflectionTestUtils.setField(service, "onlinePayments", new OnlinePaymentService(ports, merchantProvider, false));
+        ReflectionTestUtils.setField(service, "onlinePayments", new OnlinePaymentServiceImpl(ports, merchantProvider, false));
         when(ledger.open(any())).thenReturn(attempt("PENDING", 210, "CNY"));
         when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, attempt("PENDING", 210, "CNY")));
         var initiation = mock(OrdinaryPaymentInitiationPort.class);

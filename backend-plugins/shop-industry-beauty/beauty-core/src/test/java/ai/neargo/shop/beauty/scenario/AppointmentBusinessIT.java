@@ -32,7 +32,6 @@ import ai.neargo.shop.beauty.service.impl.AppointmentRecovery;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
@@ -68,7 +67,6 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
     private final ObjectMapper json = new ObjectMapper();
     private boolean allowed = true;
     private boolean customerAllowed = true;
-    private boolean guestClaimed;
     private String revokedActor;
     private boolean failSettle;
     private long quotePrice = 1000;
@@ -162,10 +160,9 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     .containsEntry("status", "CONFIRMED").containsEntry("action", "CREATE")
                     .containsEntry("change_no", result.operationNo());
             assertThat(count("SELECT COALESCE(SUM(held_qty),0) FROM rsv_resource_bucket")).isZero();
-            assertThat(sql.queryForMap("SELECT appointment_kind, party_size FROM bty_appointment"))
-                    .containsEntry("appointment_kind", "SERVICE").containsEntry("party_size", 1);
-            assertThat(sql.queryForList("SELECT CONCAT(item_kind,'/',status) FROM bty_appointment_item", String.class))
-                    .containsExactly("SERVICE/CONFIRMED", "SERVICE/CONFIRMED");
+            assertThat(sql.queryForObject("SELECT party_size FROM bty_appointment", Integer.class)).isEqualTo(1);
+            assertThat(sql.queryForList("SELECT status FROM bty_appointment_item", String.class))
+                    .containsExactly("CONFIRMED", "CONFIRMED");
             // 同一预览不能被另一个请求键再用一次
             assertThatThrownBy(() -> service.createMyAppointment("USR1",
                     new CreateMyAppointmentReq(p.previewNo(), List.of(), null), "REUSE"))
@@ -615,15 +612,8 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
 
     @Test
     void explicitOwnerGuestIdentitySurvivesCreationAndClaimedGuestMapsToUser() {
-        var guestOwner = org.mockito.Mockito.mock(GuestRegistrationPort.class);
-        org.mockito.Mockito.when(guestOwner.get(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyString())).thenAnswer(invocation -> {
-            outside(); String guest = invocation.getArgument(1);
-            if (!"GUE1".equals(guest)) { throw BizException.of(ErrorCode.NOT_FOUND); }
-            return new GuestRegistrationPort.GuestFact(guest, guestClaimed ? "CLAIMED" : "REGISTERED",
-                    guestClaimed ? "USR1" : null, guestClaimed ? 2 : 1);
-        });
-        business().withBean(GuestRegistrationPort.class, () -> guestOwner).run(context -> {
+        business().run(context -> {
+            guest("GUE1");
             var service = context.getBean(AppointmentService.class);
             login(LoginUser.merchant("M1", "staff"));
             var request = new PreviewAppointmentReq("S", null, List.of(new AppointmentItemReq("SKU", 1)),
@@ -637,7 +627,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             assertThat(sql.queryForObject("SELECT guest_ref FROM bty_appointment WHERE appointment_no=?",
                     String.class, created.appointmentNo())).isEqualTo("GUE1");
             var beforeClaim = service.previewAppointment("E", "S", "M1", request);
-            guestClaimed = true;
+            claimed("GUE1", "USR1");
             assertThatThrownBy(() -> service.createAppointment("E", "S", "M1",
                     new CreateAppointmentReq(beforeClaim.previewNo(), null, List.of(), null, "GUE1"), "changed"))
                     .isInstanceOf(BizException.class);
@@ -651,12 +641,8 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
 
     @Test
     void guestCreationReplaysOriginalOperationAfterClaim() {
-        var guests = org.mockito.Mockito.mock(GuestRegistrationPort.class);
-        org.mockito.Mockito.when(guests.get(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.eq("GUE1"))).thenAnswer(invocation ->
-                new GuestRegistrationPort.GuestFact("GUE1", guestClaimed ? "CLAIMED" : "REGISTERED",
-                        guestClaimed ? "USR1" : null, guestClaimed ? 2 : 1));
-        business().withBean(GuestRegistrationPort.class, () -> guests).run(context -> {
+        business().run(context -> {
+            guest("GUE1");
             var service = context.getBean(AppointmentService.class);
             login(LoginUser.merchant("M1", "staff"));
             var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
@@ -664,7 +650,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             var request = new CreateAppointmentReq(preview.previewNo(), null, List.of(), null, "GUE1");
             var original = service.createAppointment("E", "S", "M1", request, "ORIGINAL");
             assertThat(original.operationState()).isEqualTo("SUCCEEDED");
-            guestClaimed = true;
+            claimed("GUE1", "USR1");
             var replay = assertDoesNotThrow(() -> service.createAppointment("E", "S", "M1", request, "ORIGINAL"));
             assertThat(replay.appointmentNo()).isEqualTo(original.appointmentNo());
             assertThat(replay.operationNo()).isEqualTo(original.operationNo());

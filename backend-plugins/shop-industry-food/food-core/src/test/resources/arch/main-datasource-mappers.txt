@@ -4,7 +4,3 @@ DiningChannelMappers.java#ChannelImportGuardMapper
 DiningChannelMappers.java#ChannelOrderSourceMapper
 DiningChannelMappers.java#ChannelPartyMapper
 DiningDeliveryMapper.java#DiningDeliveryMapper
-FoodMappers.java#ActionLogMapper
-FoodMappers.java#RecipeAdjustmentMapper
-FoodMappers.java#RecipeLineMapper
-FoodMappers.java#RecipeMapper

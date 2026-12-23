@@ -31,7 +31,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * 美业的行业表建在按 {@code db/n_industry} V1、V2 新建的行业库上（TDD-美业域迁移新库 B-1）：
+ * 美业的行业表建在按 {@code db/n_industry} 新建的行业库上（TDD-美业域迁移新库 B-1）：
  * 行业句柄下的每个 Mapper 都登记在 {@link BeautyIndustryTables}，并能按实体全字段在新库上查询。
  * 需要本机 MySQL（{@code -Dbeauty.test.admin-url=jdbc:mysql://127.0.0.1:3306/mysql?...}）。
  */
@@ -58,8 +58,7 @@ public class BeautyIndustryDatabaseIT {
         source.setUser("root");
         source.setPassword(admin.getPassword());
         industry = new JdbcTemplate(source);
-        for (String script : List.of("db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
-            for (String statement : statements(script)) industry.execute(statement);
+        for (String statement : statements("db/n_industry/V1__industry_design.sql")) industry.execute(statement);
     }
 
     @AfterEach
@@ -91,11 +90,9 @@ public class BeautyIndustryDatabaseIT {
             }
         });
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        // 设计稿去掉的触发器由 V2 补回；库存意向搬来后带着它的两个触发器（§2.6 第 11 项）
-        assertEquals(List.of("trg_bsef_immutable", "trg_bsef_no_delete", "trg_bsesi_immutable", "trg_bsesi_no_delete",
-                        "trg_bty_source_observation_domain_guard"),
-                industry.queryForList("SELECT trigger_name FROM information_schema.triggers WHERE trigger_schema=DATABASE()"
-                        + " ORDER BY trigger_name", String.class));
+        // 带触发器的三张旧表已删（TDD-美业库表第二批）
+        assertEquals(List.of(), industry.queryForList("SELECT trigger_name FROM information_schema.triggers"
+                + " WHERE trigger_schema=DATABASE()", String.class));
     }
 
     private static Class<?> entity(Class<?> mapper) {

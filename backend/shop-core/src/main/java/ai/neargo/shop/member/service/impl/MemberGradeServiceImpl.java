@@ -4,7 +4,6 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.member.config.MemberGuestCrypto;
 import ai.neargo.shop.member.dto.MemberVOs.GradeRuleVO;
 import ai.neargo.shop.member.dto.MemberVOs.GradeThreshold;
 import ai.neargo.shop.member.entity.MbrLevelRule;
@@ -107,7 +106,7 @@ public class MemberGradeServiceImpl implements MemberGradeService {
     private MbrLevelRule insert(String tenantNo, String entityNo, Basis basis, List<GradeThreshold> tiers,
                                 String operatorNo, LocalDateTime from) {
         // 规则号由主体推出、版本号带序号：两个人同时第一次发布时没有行可锁，靠唯一键挡住后到的
-        String ruleNo = "GR" + MemberGuestCrypto.hash(tenantNo, entityNo).substring(0, 20);
+        String ruleNo = LevelRuleNo.of(tenantNo, entityNo);
         long seq = rules.selectCount(Wrappers.<MbrLevelRule>lambdaQuery()
                 .eq(MbrLevelRule::getTenantNo, tenantNo).eq(MbrLevelRule::getRuleNo, ruleNo)) + 1;
         MbrLevelRule rule = new MbrLevelRule();

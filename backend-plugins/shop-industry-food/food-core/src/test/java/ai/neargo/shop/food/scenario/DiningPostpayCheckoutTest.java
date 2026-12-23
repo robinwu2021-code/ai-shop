@@ -68,7 +68,9 @@ import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.TimeZone;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -904,6 +906,27 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k3", rate(8000), null)))
                     .as("换折扣要先取消收款").isEqualTo(ErrorCode.CONFLICT);
         });
+    }
+
+    /** 折扣挂在帐单上，时间与帐单的其他操作记录一样是本机时间；减了多少存成整桌记录认的字段 */
+    @Test void aDiscountIsLoggedAtTheLocalTimeOtherCheckActionsUse() {
+        var zone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Taipei"));
+        try {
+            run(c -> {
+                discounts(c);
+                var before = LocalDateTime.now().minusMinutes(1);
+                c.service().checkout("E", "A", "STAFF", "C1", "k1", off(450), null);
+                var log = c.f().sql().queryForMap("SELECT CAST(created_at AS VARCHAR) AS at,result_json"
+                        + " FROM fnb_operation_receipt");
+                assertThat(LocalDateTime.parse(String.valueOf(log.get("AT")).replace(' ', 'T')))
+                        .isBetween(before, LocalDateTime.now().plusMinutes(1));
+                assertThat(String.valueOf(log.get("RESULT_JSON"))).contains("\"discountMinor\":450",
+                        "\"currency\":\"CNY\"");
+            });
+        } finally {
+            TimeZone.setDefault(zone);
+        }
     }
 
     /** 台币的减额向下取到整元，与零售柜台一样 */

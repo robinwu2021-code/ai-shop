@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.refund.service;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -25,14 +26,17 @@ public class AfterSaleRequestPlanner {
     private final ApprovedAmountAllocator allocator;
     private final AfterSaleWindowPolicy window;
     private final AfterSaleLineStore lines;
+    private final CashSteps cashSteps;
 
     public AfterSaleRequestPlanner(RefundableQuery query, RefundPlanner planner, ApprovedAmountAllocator allocator,
-                                   AfterSaleWindowPolicy window, AfterSaleLineStore lines) {
+                                   AfterSaleWindowPolicy window, AfterSaleLineStore lines,
+                                   CashSteps cashSteps) {
         this.query = query;
         this.planner = planner;
         this.allocator = allocator;
         this.window = window;
         this.lines = lines;
+        this.cashSteps = cashSteps;
     }
 
     /**
@@ -66,7 +70,7 @@ public class AfterSaleRequestPlanner {
     public RefundPlan planOriginal(OrdSubOrder sub, List<OrdItem> original, List<RefundLine> items,
             Long amount, String reasonCode, long now) {
         if (!window.isOpen(sub.getCompletedAt(), reasonCode, now)) throw BizException.of(ErrorCode.AFTERSALE_WINDOW_CLOSED);
-        RefundPlan plan = BasicRefundPolicy.select(sub, original, items, amount);
+        RefundPlan plan = BasicRefundPolicy.select(sub, original, items, amount, cashSteps.of(sub.getCurrency()));
         if ((plan.totalMinor() != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0))
                 && !query.view(sub).partialSupported()) throw BizException.of(ErrorCode.AFTERSALE_CHANNEL_PARTIAL_UNSUPPORTED);
         return plan;

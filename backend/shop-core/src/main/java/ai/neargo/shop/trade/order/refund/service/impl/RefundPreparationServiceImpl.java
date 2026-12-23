@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.order.refund.service.impl;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.settle.SettlePort;
@@ -54,6 +55,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
     private final RefundExecutionStore store;
     private final SettlePort settle;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
     private final ai.neargo.shop.trade.order.refund.service.RefundObligationService obligations;
     private final ai.neargo.shop.spi.platform.PlatformSwitchPort flags;
     private final boolean closureEnabled;
@@ -62,7 +64,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
 
     public RefundPreparationServiceImpl(AfterSaleMapper afterSales, StatusCasMapper locks, PaymentMapper payments,
             CreateIntentMapper intents, RefundableQuery query, RefundExecutionStore store, AfterSaleLineStore afterSaleLines, RefundFinancialOwnerService financialOwner, OriginalRefundEvidenceService originalEvidence,
-            SettlePort settle, ObjectMapper json, StoreOrderMapper children,
+            SettlePort settle, ObjectMapper json, CashSteps cashSteps, StoreOrderMapper children,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             ai.neargo.shop.trade.order.refund.service.RefundObligationService obligations,
             ai.neargo.shop.spi.platform.PlatformSwitchPort flags,
@@ -79,6 +81,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
         this.store = store;
         this.settle = settle;
         this.json = json;
+        this.cashSteps = cashSteps;
         this.children=children;
         this.transactions=new TransactionTemplate(manager);
         this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -130,7 +133,8 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
         }
         List<OrdItem> items = query.lockItems(child);
         var saved = afterSaleLines.lines(as.getAfterSaleNo());
-        RefundPlan plan = BasicRefundPolicy.select(child, items, saved.isEmpty() ? null : saved, null);
+        RefundPlan plan = BasicRefundPolicy.select(child, items, saved.isEmpty() ? null : saved, null,
+                cashSteps.of(child.getCurrency()));
         if (!saved.isEmpty() && !plan.lines().equals(saved)) throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
         long approved = as.getApprovedMinor() == null ? as.getRefundMinor() : as.getApprovedMinor();
         if (approved != plan.totalMinor() || OrdAfterSale.EXCHANGE.equals(as.getType())

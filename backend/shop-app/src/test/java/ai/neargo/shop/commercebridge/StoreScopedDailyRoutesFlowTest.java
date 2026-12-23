@@ -310,6 +310,16 @@ class StoreScopedDailyRoutesFlowTest {
     }
 
     @Test
+    @DisplayName("★★★ 资金页六个接口在新模型门店上能进门店；支付服务不在时回 10505，不是 0")
+    void selectedStoreOpensFundsRoutes() throws Exception {
+        String[] o = newModelOwner("15965020190");
+        for (String path : new String[] {"overview", "daily", "payouts", "reconcile", "rates", "accounts"}) {
+            JsonNode r = call(o[0], o[1], "/biz/funds/" + path);
+            assertEquals(10505, r.path("code").asInt(), path + " → " + r);
+        }
+    }
+
+    @Test
     @DisplayName("★★★ App 外收款记录（/biz/payment/offline-records*）在新模型门店上能进门店：记一笔、列表、汇总都是 0，不是 70006")
     void new_model_store_member_reaches_offline_records() throws Exception {
         String[] o = newModelOwner("15965020117");

@@ -38,6 +38,15 @@ public final class ReceptionSteps {
         return op;
     }
 
+    /**
+     * 一步做完的受理：{@code op} 已是终态，与 {@code work}（同在行业库）一个事务落库，没有中间状态。
+     * 先插接待操作：同一个请求并发时，输的一方在做业务之前就被唯一键拦下。
+     */
+    public void insertCompleted(BtyReceptionOperation op, Runnable tradeGuard, Runnable work) {
+        if (tradeGuard != null) db.tx(() -> { tradeGuard.run(); return null; });
+        db.industryTx(() -> { rows.insert(op); work.run(); return null; });
+    }
+
     /** 只改接待操作：在一个事务里锁住这一行再交给 {@code change}；{@code change} 里用 {@link #save} 写回。 */
     public <R> R update(BtyReceptionOperation observed, Function<BtyReceptionOperation, R> change) {
         return db.industryTx(() -> change.apply(lock(observed)));

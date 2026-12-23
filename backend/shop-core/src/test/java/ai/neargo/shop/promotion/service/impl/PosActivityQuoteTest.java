@@ -81,8 +81,9 @@ class PosActivityQuoteTest {
         assertThat(offer.name()).isEqualTo("第二件六折");
         assertThat(service.evaluate("MAIN","E1","S2",null,"TWD","A1",cart)).isNull();
         verifyNoInteractions(quota);
-        // 试算给的金额，建单原样带去扣量就能过
-        assertThat(service.apply("MAIN","E1","S1","O1","SO1",null,"TWD","A1",offer.amountMinor(),cart).weights())
-                .containsExactly(offer.weights());
+        // 试算给的金额，建单原样带去扣量就能过；规则没变，两边说的是同一版
+        var use=service.apply("MAIN","E1","S1","O1","SO1",null,"TWD","A1",offer.amountMinor(),cart);
+        assertThat(use.weights()).containsExactly(offer.weights());
+        assertThat(offer.versionNo()).isEqualTo(use.versionNo());
     }
 }

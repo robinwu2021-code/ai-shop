@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund;
 
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.AfterSaleItemMapper;
@@ -58,8 +59,9 @@ public class RefundDomainBeans {
     @Bean
     public AfterSaleRequestPlanner afterSaleRequestPlanner(RefundableQuery query, RefundPlanner planner,
                                                            ApprovedAmountAllocator allocator,
-                                                           AfterSaleWindowPolicy window, AfterSaleLineStore lines) {
-        return new AfterSaleRequestPlanner(query, planner, allocator, window, lines);
+                                                           AfterSaleWindowPolicy window, AfterSaleLineStore lines,
+                                                           CashSteps cashSteps) {
+        return new AfterSaleRequestPlanner(query, planner, allocator, window, lines, cashSteps);
     }
 
     @Bean

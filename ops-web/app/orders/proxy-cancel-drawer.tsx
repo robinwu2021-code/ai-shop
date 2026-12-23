@@ -84,7 +84,7 @@ export function ProxyCancelDrawer({ order, session, c, onClose, onCancelled }: {
         </DrawerSection>
         <DrawerSection title={c.secCancel}>
           <Field label={c.fieldCancelReason}>
-            <Textarea value={reason} onChange={setReason} placeholder={c.cancelReasonPlaceholder} rows={3} />
+            <Textarea value={reason} onChange={setReason} placeholder={c.cancelReasonPlaceholder} rows={3} maxLength={50} />
           </Field>
           {allowed && <p className="txt-caption text-muted-foreground">{c.cancelUnpaidHint}</p>}
         </DrawerSection>

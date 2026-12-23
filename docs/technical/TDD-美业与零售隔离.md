@@ -30,7 +30,7 @@
 | 试算、会员价、券、改价、免单 | 零售 | `PricingCheckoutPort` 试算、`IndustryOrderPort` 按试算单建单；美业登记 `PricingSourceFactsPort`（带 `PricingSourceRef`、`PricingSourceFacts`、`IndustrySourceDeclaration`） | 美业侧已接（[TDD](TDD-美业接零售试算与记履约.md)）；零售侧收款、退款放开在 E1；会员价零售还没有 |
 | 记履约（服务已完成） | 零售 | `IndustryFulfillmentPort` | 美业侧已接，只对走试算建的单记 |
 | 库存、耗料 | 零售 / 进销存 | 与餐饮共用 `InventoryReservationPort` | 旧接口 `ExecutionStockRetentionPort` 随旧路停用；新接法待用户定 |
-| 会员、顾客、人员、门店 | 平台 / 会员 | `CustomerIdentityPort`、`GuestRegistrationPort`、`Personnel*Port`、`StoreDirectoryPort` | 符合 |
+| 会员、顾客、人员、门店 | 平台 / 会员 | `CustomerIdentityPort`、`Personnel*Port`、`StoreDirectoryPort` | 符合 |
 | 发票、小票、日报 | 零售 | 跟着门店订单走，美业不另做 | 符合 |
 
 ### 1.2 后端代码：已经干净的和还混着的

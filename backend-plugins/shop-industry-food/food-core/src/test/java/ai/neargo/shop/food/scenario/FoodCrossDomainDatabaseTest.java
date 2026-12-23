@@ -9,6 +9,7 @@ import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodIndustryTables;
+import ai.neargo.shop.food.dto.TableCommands.RecordList;
 import ai.neargo.shop.food.dto.ClearCheckReq;
 import ai.neargo.shop.food.dto.CombineTablesReq;
 import ai.neargo.shop.food.dto.CreatePolicyReq;
@@ -22,11 +23,17 @@ import ai.neargo.shop.food.dto.TransferCheckReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.ClaimReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.CreateReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.SlotVO;
+import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.service.CheckService;
+import ai.neargo.shop.food.service.ConfigRevisionService;
+import ai.neargo.shop.food.service.RecipeService;
 import ai.neargo.shop.food.service.ServiceSlotService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.impl.CheckServiceImpl;
+import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
+import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
@@ -103,7 +110,8 @@ class FoodCrossDomainDatabaseTest {
                         new ClassPathResource("db/n_industry/V3__order_tables.sql"),
                         new ClassPathResource("db/n_industry/V4__order_exception.sql"),
                         new ClassPathResource("db/n_industry/V5__order_batch_stock.sql"),
-                        new ClassPathResource("db/n_industry/V6__day_close.sql"))
+                        new ClassPathResource("db/n_industry/V6__day_close.sql"),
+                        new ClassPathResource("db/n_industry/V7__recipe.sql"))
                 .execute(industrySource);
         ind = new JdbcTemplate(industrySource);
         // 主库不留同名表：有谁还从主库读写点餐表，这里就会报缺表。
@@ -220,6 +228,23 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
+    /** 操作记录写在行业库，整桌记录接口从那里读；主库没有这张表。 */
+    @Test
+    void tableRecordsReadTheReceiptsWrittenToTheIndustryDatabase() {
+        runner().run(c -> {
+            var s = store(c);
+            var before = Instant.now().minusSeconds(5);
+            var check = s.checks().openCheck("E", "A", "actor", s.open(s.table("T1"), 2), "open").check();
+            assertThat(tableExists(primary, "fnb_operation_receipt")).isFalse();
+            assertThat(s.tables().listRecords("E", "A", new RecordList(check.checkNo(), null, null, 1, 20)).records())
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.action()).isEqualTo("OPEN_CHECK");
+                        assertThat(row.actorNo()).isEqualTo("actor");
+                        assertThat(row.occurredAt()).isBetween(before, Instant.now().plusSeconds(5));
+                    });
+        });
+    }
+
     /** 预点单写不进去：先提交的占台被补偿结束，桌台复原；修好后同一请求重放能开成。 */
     @Test
     void openingEndsTheOccupancyWhenTheCheckStepFails() {
@@ -279,6 +304,47 @@ class FoodCrossDomainDatabaseTest {
             assertThat(turnover(t2.tableNo())).isNotEqualTo("IN_USE");
             assertThat(s.impl().recoverClosings(100)).isZero();
         });
+    }
+
+    /** 配方草稿、发布修订、操作记录同在行业库：发布中途失败整笔退回，同一请求重试能做成；主库没有这几张表。 */
+    @Test
+    void publishingARecipeIsOneIndustryTransaction() {
+        var goods = org.mockito.Mockito.mock(GoodsCatalogQueryPort.class);
+        org.mockito.Mockito.when(goods.getSku("E", "A", "TEA")).thenReturn(
+                new GoodsCatalogQueryPort.SkuIdentityFact("TEA", "G", "E", "A", 0));
+        MaterialCatalogQueryPort materials = (entity, ids) -> List.of(new MaterialCatalogQueryPort.MaterialFact(
+                "MILK", entity, "牛奶", "KG", 1, "OWN", "BASE_ONLY", "INTEGER_ONLY",
+                MaterialCatalogFacts.definitionHash("MILK", entity, "牛奶", "KG", 1, "OWN")));
+        runner().withBean(GoodsCatalogQueryPort.class, () -> goods)
+                .withBean(MaterialCatalogQueryPort.class, () -> materials)
+                .withPropertyValues("shop.food.recipe-publication-enabled=true").run(c -> {
+            store(c);
+            for (String table : List.of("fnb_recipe", "fnb_recipe_line", "fnb_recipe_adjustment", "fnb_action_log",
+                    "fnb_operation_receipt")) assertThat(tableExists(primary, table)).as(table).isFalse();
+            var recipes = c.getBean(RecipeService.class);
+            String recipe = recipes.createRecipe("E", "A", "actor", RecipeServiceTest.create("TEA", "DEFAULT"),
+                    "create").recipe().recipeNo();
+            recipes.replaceDefinition("E", "A", recipe, "actor", RecipeServiceTest.definition(0,
+                    RecipeServiceTest.line(null, "MILK", "0.1", "KG")), "define");
+            var publications = c.getBean(ConfigRevisionService.class);
+            var request = new PublishConfigReq(1L, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)
+                    .truncatedTo(java.time.temporal.ChronoUnit.SECONDS), null);
+            failCheckStep("fnb_operation_receipt", "INSERT");
+            assertThatThrownBy(() -> publications.publishRecipe("E", "A", recipe, "actor", request, "publish"));
+            healCheckStep();
+            assertThat(recipes.getRecipe("E", "A", recipe).recipe().status()).isEqualTo("DRAFT");
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM ind_config_revision WHERE config_kind='RECIPE'",
+                    Long.class)).isZero();
+            publications.publishRecipe("E", "A", recipe, "actor", request, "publish");
+            assertThat(recipes.getRecipe("E", "A", recipe).recipe().status()).isEqualTo("ACTIVE");
+            assertThat(actions("RECIPE")).containsExactly("CREATE_RECIPE", "REPLACE_RECIPE_DEFINITION",
+                    "PUBLISH_RECIPE");
+        });
+    }
+
+    private List<String> actions(String objectType) {
+        return ind.queryForList("SELECT action FROM fnb_operation_receipt WHERE object_type=? ORDER BY id",
+                String.class, objectType);
     }
 
     /** 正常的全部清台：预点单作废，占台结束。 */

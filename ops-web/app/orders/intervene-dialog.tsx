@@ -48,7 +48,7 @@ export function InterveneDialog({ c, exception, onClose, onDone }: {
       <div className="space-y-1">
         <Label htmlFor="ex-remark" required>{c.fieldRemark}</Label>
         <Textarea id="ex-remark" value={form.remark} onChange={(v) => setForm((p) => ({ ...p, remark: v }))}
-          placeholder={c.remarkPlaceholder} rows={3} />
+          placeholder={c.remarkPlaceholder} rows={3} maxLength={35} />
       </div>
     </FormDialog>
   );

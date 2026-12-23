@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -16,7 +17,6 @@ import ai.neargo.shop.food.dto.ReplaceMenuCompositionReq;
 import ai.neargo.shop.spi.product.CatalogPriceSourcePort.Market;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import ai.neargo.shop.food.dto.UpdateMenuReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeSpec;
@@ -81,7 +81,7 @@ class MenuServiceTest extends FoodWriteGuardFixture {
                 }
             };
             var service = new MenuServiceImpl(menus, template.getMapper(StorePolicyMapper.class),
-                    c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class), (event, options) -> {
+                    c.getBean(ConfigReceipts.class), c.getBean(RequestIdempotencyPort.class), (event, options) -> {
                         var receipt = outbox.publish(event, options);
                         if (fail.get()) throw new IllegalStateException("after-menu-outbox");
                         return receipt;
@@ -109,7 +109,7 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             var menus = ProductTables.menus(t, c.getBean(ObjectMapper.class));
             var source = new CatalogCurrencyBusinessTest.Sources();
             var service = new MenuServiceImpl(menus,
-                    t.getMapper(StorePolicyMapper.class), c.getBean(ActionLogMapper.class),
+                    t.getMapper(StorePolicyMapper.class), c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class), c.getBean("foodOutboxPublisher", OutboxPublisher.class),
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class),
                     Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC),
@@ -123,7 +123,7 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             var request = new ReplaceMenuCompositionReq("COMPOSITION", 0L,
                     List.of(new MenuCategoryInput(null, "Drinks", 0, List.of(item))));
             var first = service.replaceComposition("E", "A", number, "actor", request, "foreign-definition");
-            var tables = List.of("prd_catalog_item", "fnb_action_log", "sys_outbox", "sys_idempotent");
+            var tables = List.of("prd_catalog_item", "fnb_operation_receipt", "sys_outbox", "sys_idempotent");
             var counts = tables.stream().map(table -> m.fixture().sql()
                     .queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).toList();
             if (offline) source.offline = true;
@@ -186,7 +186,7 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             assertThat(changed.configVersion()).isEqualTo(1); assertThat(changed.status()).isEqualTo("DRAFT");
             assertThat(s.getMenu("E", "A", id).config()).isEqualTo(changed);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isZero();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(2);
         });
     }
     @Test void replaysBeforePolicyChangesAndRejectsCasAndKeyMutation() {
@@ -219,7 +219,7 @@ class MenuServiceTest extends FoodWriteGuardFixture {
             m.fail().set(true);
             assertThatThrownBy(() -> m.service().createMenu("E", "A", "actor", input("早餐"), "create"))
                     .isInstanceOf(IllegalStateException.class);
-            for (String table : List.of("prd_store_catalog", "fnb_action_log", "sys_outbox",
+            for (String table : List.of("prd_store_catalog", "fnb_operation_receipt", "sys_outbox",
                     "sys_idempotent")) {
                 assertThat(m.fixture().sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
             }

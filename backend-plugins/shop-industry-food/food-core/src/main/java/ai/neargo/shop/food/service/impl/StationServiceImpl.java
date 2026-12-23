@@ -17,9 +17,9 @@ import ai.neargo.shop.food.dto.StationContracts.StationRouteInput;
 import ai.neargo.shop.food.dto.StationContracts.StationRoutesVO;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
 import ai.neargo.shop.food.dto.StationContracts.UpdateStationReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.entity.FnbStation;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
@@ -57,7 +57,7 @@ public class StationServiceImpl implements StationService {
     private static final int BATCH = 256;
     private final StationMapper heads;
     private final StationRoutePort routes;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final GoodsCatalogQueryPort catalog;
@@ -67,7 +67,7 @@ public class StationServiceImpl implements StationService {
     private DishProfiles dishes;
     private Supplier<InventoryProductPort> skus = () -> null;
 
-    public StationServiceImpl(StationMapper heads, StationRoutePort routes, ActionLogMapper actions,
+    public StationServiceImpl(StationMapper heads, StationRoutePort routes, ConfigReceipts actions,
             RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, PlatformTransactionManager productManager,
             GoodsCatalogQueryPort catalog) {
@@ -152,7 +152,7 @@ public class StationServiceImpl implements StationService {
                 || !sku.equals(fact.skuNo()) || fact.goodsNo()==null || fact.goodsNo().isBlank() || fact.version()<0) {
             throw new IllegalStateException("Invalid original SKU identity");
         }
-        // 工位在行业库、路由在商品库：持有门店锁期间只有商品库在写，路由与审计同成同败
+        // 工位与操作记录在行业库、路由在商品库：路由先提交，记录随外层行业事务提交；路由没写成时两边都回滚
         return command(key,scope,actor,hash,OperationVO.class,() -> {
             lockStore(entity,store);
             return product.execute(tx -> replace(entity,store,fact.goodsNo(),sku,actor,req,key));
@@ -309,13 +309,13 @@ public class StationServiceImpl implements StationService {
     }
     private String record(String entity,String store,String actor,String key,String action,String number,
             long version,Object before,Object after) {
-        var audit=new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("STATION"); audit.setObjectNo(number);
+        var audit=new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("STATION"); audit.setObjectNo(number);
         audit.setAction(action); audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action,entity,store),key));
-        if(before!=null) audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.insert(audit);
-        return audit.getActionNo();
+        if(before!=null) audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.record(audit);
+        return audit.getOperationNo();
     }
     public static ReplaceStationRoutesReq normalize(ReplaceStationRoutesReq req) {
         if(req==null || req.routes()==null || req.routes().size()>100) bad(); version(req.version());

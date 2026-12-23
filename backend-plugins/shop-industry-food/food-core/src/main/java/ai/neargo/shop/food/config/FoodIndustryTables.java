@@ -72,7 +72,11 @@ public final class FoodIndustryTables {
                     "fnb_check_batch_membership",
                     "fnb_check_line_membership",
                     "fnb_check_freeze",
-                    "fnb_operation_receipt");
+                    "fnb_operation_receipt",
+                    // 配方草稿（TDD-餐饮点餐表换行业库 §10）
+                    "fnb_recipe",
+                    "fnb_recipe_line",
+                    "fnb_recipe_adjustment");
 
     /** 已改名的旧表 → 行业库新表。主库里可能还留着旧表（私有迁移建的），校验器不再要求、也不当作未知表。 */
     public static final java.util.Map<String, String> RENAMED =
@@ -85,8 +89,9 @@ public final class FoodIndustryTables {
             "fnb_scheduled_dispatch", "fnb_service_handover", "fnb_service_handover_item",
             "fnb_service_responsibility", "fnb_service_event",
             "fnb_station_runtime", "fnb_kds_event", "fnb_kds_cursor",
-            // 代客授权并进会话，点餐设备并进 ind_store_device，三张防重表并进 fnb_operation_receipt
-            "fnb_identity_authorization", "fnb_identity_operation", "fnb_dining_device", "fnb_business_command");
+            // 代客授权并进会话，点餐设备并进 ind_store_device，防重与操作记录并进 fnb_operation_receipt
+            "fnb_identity_authorization", "fnb_identity_operation", "fnb_dining_device", "fnb_business_command",
+            "fnb_action_log");
 
     /**
      * 直接退役的旧表（交易库 n_trade_full 对齐方案 F-1，2026-11-29）：私有迁移建过，生产与测试代码都不读写。

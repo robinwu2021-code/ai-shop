@@ -8,8 +8,8 @@ import ai.neargo.shop.food.dto.ConfigRevisionContentVO;
 import ai.neargo.shop.food.dto.ConfigRevisionVO;
 import ai.neargo.shop.food.dto.MenuSourceContracts;
 import ai.neargo.shop.food.dto.MenuWithdrawalSourceContracts;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.MenuDrafts;
@@ -37,7 +37,7 @@ import java.util.Set;
 public final class MenuWithdrawalSourceServiceImpl implements MenuWithdrawalSourceService {
     private final MenuDrafts menus;
     private final ConfigRevisionMapper revisions;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final ObjectMapper json;
     private final TransactionTemplate read;
     private final Clock clock;
@@ -45,7 +45,7 @@ public final class MenuWithdrawalSourceServiceImpl implements MenuWithdrawalSour
     public MenuWithdrawalSourceServiceImpl(
             StoreMenuPort menus,
             ConfigRevisionMapper revisions,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             ObjectMapper json,
             PlatformTransactionManager manager,
             Clock clock) {
@@ -146,23 +146,24 @@ public final class MenuWithdrawalSourceServiceImpl implements MenuWithdrawalSour
                     String after = FoodCommandFingerprint.hash(json.writeValueAsString(view));
                     var found =
                             actions.selectList(
-                                    Wrappers.<FnbActionLog>lambdaQuery()
-                                            .eq(FnbActionLog::getEntityNo, q.entityNo())
-                                            .eq(FnbActionLog::getStoreNo, q.storeNo())
-                                            .eq(FnbActionLog::getObjectType, "MENU")
-                                            .eq(FnbActionLog::getObjectNo, q.menuNo())
-                                            .eq(FnbActionLog::getAction, "DISABLE_MENU")
-                                            .eq(FnbActionLog::getAfterRef, after)
-                                            .orderByDesc(FnbActionLog::getId)
-                                            .last("LIMIT 2"));
-                    require(found.size() == 1 && found.getFirst().getCreatedAt() != null);
+                                    Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                            .eq(FnbOperationReceipt::getEntityNo, q.entityNo())
+                                            .eq(FnbOperationReceipt::getStoreNo, q.storeNo())
+                                            .eq(FnbOperationReceipt::getObjectType, "MENU")
+                                            .eq(FnbOperationReceipt::getObjectNo, q.menuNo())
+                                            .eq(FnbOperationReceipt::getAction, "DISABLE_MENU")
+                                            .eq(FnbOperationReceipt::getResultHash, after)
+                                            .orderByDesc(FnbOperationReceipt::getId)
+                                            .last("LIMIT 1"));
+                    // 内容摘要含版本号，真正做成的停用只有一条；更早的同摘要记录是中断后没做成的那次
+                    require(!found.isEmpty() && found.getFirst().getCreatedAt() != null);
                     var action = found.getFirst();
                     var data =
                             new MenuWithdrawalSourceContracts.Data(
                                     q,
                                     head.version(),
                                     publication.getContentHash(),
-                                    action.getActionNo(),
+                                    action.getOperationNo(),
                                     after,
                                     RowTimes.instant(action.getCreatedAt()));
                     var now = clock.instant();

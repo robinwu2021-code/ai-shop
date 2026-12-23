@@ -190,10 +190,9 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             // 「＋收款」（BIZ_COLLECT）带订单号挂进子单的同样落帐（TDD-扫码付款与退款统一 AS-2）；没挂单的找不到收款行
             String bizType = fact.path("bizType").asString();
             if (settlements != null) {
-                java.time.LocalDateTime at = fact.path("refundedAt").isNumber()
-                        ? java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(fact.path("refundedAt").asLong()),
-                                java.time.ZoneId.systemDefault())
-                        : java.time.LocalDateTime.now();
+                var at = ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(
+                        fact.path("refundedAt").isNumber() ? fact.path("refundedAt").asLong() : null,
+                        java.time.Clock.systemUTC());
                 String operator = text(fact, "operator");
                 boolean recorded = STORE_ORDER.equals(bizType) || BIZ_COLLECT.equals(bizType)
                         ? settlements.recordCollectionRefund(payOrderNo, refundNo, refund, at, operator)

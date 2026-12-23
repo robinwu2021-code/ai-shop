@@ -28,6 +28,7 @@
 | `64-member-scope-expand.sql` | `n_member` | `mbr_member` 现有行标成主体范围（`scope_type=ENTITY`、`scope_no=entity_no`），`scope_type` 改成非空默认 `ENTITY`（TDD-会员模型合并-范围会员并入 第一期） | 是 | **.61 已执行（2026-12-22 12:30Z，备份 .61 `~/backup/member-usage-ledger-20261222/before-64-65.sql`）**。要在发第一期代码之前执行，含改表语句，需 root；先发代码会员名单会变空 |
 | `65-member-usage-ledger.sql` | `n_member` | `ent_usage` 加唯一键和订单索引，20 张表的 `tenant_no` 默认 `MAIN`（TDD-会员营销通用能力-第三批） | 否（键已存在会报错） | **.61 已执行（2026-12-22 12:30Z，备份同上），不要重跑** |
 | `67-ops-pay-restriction-dispute-perms.sql` | `n_base` | nearpay 收款限制、争议案件的 4 个权限码和 2 个菜单功能点，停用已撤下页面的功能点；等同迁移 V784（TDD-支付运营端经网关转发与权限下沉 §11） | 是 | **未执行，要用户批准**；先看脚本第 0 步三项结果并留底；不给角色授权，执行后在角色页勾选 |
+| `68-ops-pay-funds-settlement-perms.sql` | `n_base` | nearpay 资金结算六页的 3 个权限码和 5 个菜单功能点，恢复「结算记录」菜单，停用旧「资金流水」菜单；等同迁移 V785（TDD-支付运营端经网关转发与权限下沉 §12） | 是 | **未执行，要用户批准**；先看脚本第 0 步三项结果并留底；不给角色授权，执行后在角色页勾选 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 
@@ -1040,3 +1041,14 @@ Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14
 启动日志里两处要知道的：`shop.ship.track-key` 没配，看件令牌停用；`CounterCampaignFence` 核对不过，这项能力关闭，但主代码里没有调用方，不影响结账，旧包有没有这条没查到。
 
 **没有验证**：登录后的流程一条都没走过，要在真机上走（任务清单 1.9）。
+
+## .81 换 `7e271b7e8-submitfix`（2026-12-23，**已换**）
+
+只为修「每次美业送审都读 `ord_store_pricing_config`，主库 `n_base` 没有这张表」。
+
+- **包**：`7e271b7e8` 加一处修复（分支 `claude/beauty81-submit-hotfix` 的 `af15cd2f0b`，内容同 v2 线上的 `09388ba4ac`）。sha256 `9305b23d58f7ef47a38bd843d3ce30a42013a6bd4a84e79f3a19837f5cd703d5`。与现包逐类比对，只有 `AbsentTables.class` 不同。不含试算、改价等其他改动。
+- **库**：没有脚本。
+- **执行**（用户批准「先换这一处」）：`swap.sh 7e271b7e8-submitfix 9305b23d… 7e271b7e8-beauty`，11:55:52–11:56:51 UTC 重启，中断约一分钟，没有触发自动退回。
+- **冒烟**：health UP；零售与美业公开读 200；`/biz/**`、`/ops/**` 未登录 401；日志没有缺表缺列。
+- **没有验证**：登录后真的送审一笔。第一次送审时日志应出现 `[absent-table] 库 n_base 没有表 ord_store_pricing_config`，这是正常提示，说明修复起了作用。
+- **退回**：把 .81 `~/backup/ai-shop-v2-beauty-before-7e271b7e8-submitfix-20261223T115551Z` 里的 `run.sh`、`release-ref` 拷回 `/data0/app/ai-shop-v2-beauty`，再 `run.sh restart`。库不用动。

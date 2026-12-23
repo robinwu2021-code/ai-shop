@@ -67,26 +67,10 @@ class StoreSalePersistenceIT extends BeautyExecutionFixture {
             assertThat(advance(context, TradeState.PAID, TradeState.CANCELLED, null, null, null)).isZero();
             assertThat(advance(context, TradeState.PAID, TradeState.REFUNDED, null, null, null)).isOne();
             assertThat(state()).isEqualTo(TradeState.REFUNDED);
-            assertThat(sql.queryForObject("SELECT trade_paid_minor FROM bty_service_submission", Long.class))
-                    .isEqualTo(100L);
-            // 改名期间新旧两列都写
             assertThat(sql.queryForObject("SELECT trade_paid_amount FROM bty_service_submission", Long.class))
                     .isEqualTo(100L);
             assertThat(sql.queryForObject("SELECT status FROM bty_service_submission", String.class))
                     .isEqualTo("BOUND");
-        });
-    }
-
-    /** 旧包只写了旧列的行：下一次观察不带金额，也把新列补成一样。 */
-    @Test
-    void observingAnOldRowFillsTheRenamedColumn() {
-        tradeRow("SALE", Action.STORE_SALE, TradeState.PAID, "SO1", null);
-        sql.update("UPDATE bty_service_submission SET trade_paid_minor=70, trade_paid_amount=NULL");
-        runner().run(context -> {
-            assertThat(industryTx(context, () -> call(context, "ServiceSubmissionMapper", "observeTrade", "E", "SALE",
-                    TradeState.PAID, null, T0.plusMinutes(2), "ACTOR"))).isEqualTo(1);
-            assertThat(sql.queryForMap("SELECT trade_paid_minor, trade_paid_amount FROM bty_service_submission"))
-                    .containsEntry("trade_paid_minor", 70L).containsEntry("trade_paid_amount", 70L);
         });
     }
 
@@ -139,7 +123,7 @@ class StoreSalePersistenceIT extends BeautyExecutionFixture {
     }
 
     @Test
-    void storeSaleGuardAndBindingKeepManualAndCustomerColumnsEmpty() {
+    void storeSaleGuardAndBindingAcceptOnlyStoreOrders() {
         runner().run(context -> {
             var guards = context.getBean(BeautyMappers.SourceAllocationGuardMapper.class);
             var bindings = context.getBean(BeautyMappers.TradeBindingMapper.class);
@@ -154,14 +138,14 @@ class StoreSalePersistenceIT extends BeautyExecutionFixture {
             assertThat(sql.queryForObject("SELECT admission_kind FROM bty_trade_binding", String.class))
                     .isEqualTo("STORE_SALE");
         });
-        // 库表约束：STORE_SALE 不带顾客与来源摘要，来源只能是门店订单
-        assertThatThrownBy(() -> sql.update("UPDATE bty_trade_binding SET buyer_no='U1'"))
+        // 库表约束：准入只有零售门店订单，来源只能是门店订单
+        assertThatThrownBy(() -> sql.update("UPDATE bty_trade_binding SET admission_kind='MANUAL_OFFLINE'"))
                 .hasMessageContaining("Check constraint");
-        assertThatThrownBy(() -> sql.update("UPDATE bty_trade_binding SET source_snapshot_hash=?", "h".repeat(64)))
+        assertThatThrownBy(() -> sql.update("UPDATE bty_trade_binding SET source_kind='SERVICE_USE'"))
                 .hasMessageContaining("Check constraint");
         assertThatThrownBy(() -> sql.update("UPDATE bty_source_allocation_guard SET source_kind='SERVICE_USE'"))
                 .hasMessageContaining("Check constraint");
-        assertThatThrownBy(() -> sql.update("UPDATE bty_source_allocation_guard SET manual_source_revision=1"))
+        assertThatThrownBy(() -> sql.update("UPDATE bty_source_allocation_guard SET admission_kind='LEGACY_FUNDED'"))
                 .hasMessageContaining("Check constraint");
     }
 

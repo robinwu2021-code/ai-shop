@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -13,7 +14,7 @@ import ai.neargo.shop.food.dto.BundleGroupInput;
 import ai.neargo.shop.food.dto.CreateBundleReq;
 import ai.neargo.shop.food.dto.ListBundlesQuery;
 import ai.neargo.shop.food.dto.ReplaceBundleDefinitionReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
@@ -80,7 +81,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
         run((c, f) -> {
             var source = new CatalogCurrencyBusinessTest.Sources();
             var service = new BundleServiceImpl(c.getBean(BundleMapper.class), c.getBean(BundleGroupMapper.class),
-                    c.getBean(BundleChoiceMapper.class), c.getBean(ActionLogMapper.class),
+                    c.getBean(BundleChoiceMapper.class), c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class), c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
                     source.currencies);
             service.createBundle("E", "A", "actor", new CreateBundleReq("MEAL"), "foreign-create");
@@ -113,7 +114,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
                             choice("C2", "G1", "DRINK", "ADD_SKU", "0", "1", "0")));
             s.replaceDefinition("E", "A", "MEAL", "actor", req, "selectable");
             assertThat(s.getBundle("E", "A", "MEAL").config().data().choices()).hasSize(2);
-            for (String t : List.of("sys_idempotent", "fnb_action_log")) {
+            for (String t : List.of("sys_idempotent", "fnb_operation_receipt")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + t, Integer.class)).as(t).isEqualTo(3);
             }
         });
@@ -205,7 +206,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
             var v=s.getBundle("E","A","MEAL").config();
             assertThat(v.version()).isEqualTo(1); assertThat(v.data().configVersion()).isEqualTo(1);
             assertThat(v.data().choices()).hasSize(1);
-            for (String t:List.of("sys_idempotent","fnb_action_log"))
+            for (String t:List.of("sys_idempotent","fnb_operation_receipt"))
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM "+t,Integer.class)).as(t).isEqualTo(2);
             assertThatThrownBy(() -> f.tx().execute(tx -> s.createBundle("E","A","actor",new CreateBundleReq("X"),"x")))
                     .isInstanceOf(IllegalStateException.class);
@@ -263,7 +264,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
             var b=new MapperFactoryBean<>(BundleChoiceMapper.class); b.setSqlSessionTemplate(t); return b;
         }
         @Bean BundleService bundleService(BundleMapper heads,BundleGroupMapper groups,BundleChoiceMapper choices,
-                ActionLogMapper actions, RequestIdempotencyPort idem,
+                OperationReceiptMapper actions, RequestIdempotencyPort idem,
                 ObjectMapper json,PlatformTransactionManager manager,State state) {
             var catalog=mock(GoodsCatalogQueryPort.class);
             when(catalog.getSku(anyString(),anyString(),anyString())).thenAnswer(i -> {
@@ -275,7 +276,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
                         "FOREIGN".equals(sku)?"OTHER":i.getArgument(0),
                         "WRONG_STORE".equals(sku)?"OTHER":i.getArgument(1),0);
             });
-            ActionLogMapper checked=FoodAuditFault.failAfterInsert(actions,state.fail::get,"after-bundle-audit");
+            var checked = new ConfigReceipts(FoodAuditFault.failAfterInsert(actions,state.fail::get,"after-bundle-audit"), manager);
             PlatformTransactionManager synchronizedStart = new PlatformTransactionManager() {
                 @Override public TransactionStatus getTransaction(TransactionDefinition definition) {
                     if (state.start != null

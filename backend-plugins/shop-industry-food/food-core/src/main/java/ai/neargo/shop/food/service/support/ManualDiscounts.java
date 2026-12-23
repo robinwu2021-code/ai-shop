@@ -79,7 +79,9 @@ public class ManualDiscounts {
         var promotion = frozen.promotion();
         var manual = promotion.chosen().manual();
         var row = new FnbOperationReceipt();
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        // 帐单的操作记录都是本机时间，外带批次的是 UTC（TDD-餐饮整桌操作记录与取消结帐提醒 §1）：混着写，读出来会差几小时
+        var now = batchNo == null ? RowTimes.local(clock.instant())
+                : LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         row.setTenantNo("MAIN");
         row.setVersion(0L);
         row.setDeleted(0);

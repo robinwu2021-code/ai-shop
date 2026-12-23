@@ -12,7 +12,7 @@ auth.automation.AutomationTicketVerifier	Component	shop-gateway	基座	237				T8
 auth.store.DbAccountSessionVerifier	Component	shop-base-auth	基座	93	CompositeIdentityLoader FreshAccountReadDataSource SessionDao				
 auth.store.DbTokenStore	Component	shop-base-auth	基座	382	AuthCache IdentityLoader LoginLogWriter SessionDao			T8	
 beauty.booking.policy.RsvPlatformJoin	Component	shop-industry-beauty/beauty-core	美业	237	StaffEmploymentFactsPort		mch_personnel,mch_personnel_store	T8	
-beauty.booking.service.BeautyBookingService	Component	shop-industry-beauty/beauty-core	美业	1332	RsvPlatformJoin			T8	
+beauty.booking.service.impl.BeautyBookingServiceImpl	Component	shop-industry-beauty/beauty-core	美业	1332	RsvPlatformJoin			T8	
 beauty.client.RemoteAppointmentAvailabilityService	PortImpl	shop-industry-beauty/beauty-channel	美业	31	BeautyBookingInternalApi				
 beauty.client.RemoteAppointmentService	PortImpl	shop-industry-beauty/beauty-channel	美业	202	BeautyBookingInternalApi BeautyReceptionInternalApi InternalBindings			T8	
 beauty.client.RemoteGuestRegistrationService	PortImpl	shop-industry-beauty/beauty-channel	美业	64	BeautyReceptionInternalApi InternalBindings				

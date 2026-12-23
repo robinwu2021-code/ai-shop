@@ -1241,8 +1241,9 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isEqualTo(target);
     }
 
+    /** 空购物车不挡取消开台（TDD-餐饮关台放台作废与改人数 AC2）；车里有菜仍然挡，见 CheckClosingTest */
     @Test
-    void anOpenCartStillBlocksEmptyPostpayClearAndKeepsItsOccupancy() throws Exception {
+    void anEmptyCartDoesNotBlockClearingATableWithoutOrders() throws Exception {
         String token = token();
         var table = table(token);
         var opened =
@@ -1264,19 +1265,19 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                 "version",
                                 checkVersion(check),
                                 "reason",
-                                "must not clear open draft",
+                                "guest left before ordering",
                                 "occupancyNos",
                                 List.of(occupancy)),
                         token,
                         key());
-        assertThat(r.path("code").asInt()).isEqualTo(10409);
+        assertThat(r.path("code").asInt()).as(r.toString()).isZero();
         assertThat(
                         sql.queryForObject(
                                 "SELECT COUNT(*) FROM " + ind("fnb_table_occupancy") + " WHERE occupancy_no=? AND"
                                         + " ended_at IS NULL",
                                 Integer.class,
                                 occupancy))
-                .isEqualTo(1);
+                .isZero();
     }
 
     String recipe(String token, String sku) throws Exception {

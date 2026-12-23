@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -13,7 +14,6 @@ import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
 import ai.neargo.shop.food.dto.ListConfigRevisionsQuery;
 import ai.neargo.shop.food.dto.PublishConfigReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
@@ -90,7 +90,7 @@ class RecipePublicationServiceTest {
             };
             var publisher = new ConfigRevisionServiceImpl(template.getMapper(ConfigRevisionMapper.class),
                     template.getMapper(ModifierMapper.class), template.getMapper(ModifierComponentMapper.class),
-                    c.getBean(OptionSpecPort.class), c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class), checked,
+                    c.getBean(OptionSpecPort.class), c.getBean(ConfigReceipts.class), c.getBean(RequestIdempotencyPort.class), checked,
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), goods,
                     new OptionGroupServiceTest.Sources(), Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), null,
                     new RecipePublicationSource(c.getBean(RecipeMapper.class), c.getBean(RecipeLineMapper.class),
@@ -181,7 +181,7 @@ class RecipePublicationServiceTest {
             assertThatThrownBy(() -> t.publications().publishRecipe("E", "A", t.recipe(), "actor", req(1), "p"))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(t.drafts().getRecipe("E", "A", t.recipe()).recipe().version()).isEqualTo(1);
-            for (String table : List.of("sys_idempotent", "fnb_action_log")) {
+            for (String table : List.of("sys_idempotent", "fnb_operation_receipt")) {
                 assertThat(t.f().sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
             }
             // 草稿写不再发事件（cf7eea13b 删了只存档的 *_CHANGED），失败的发布也已回滚：发件箱一条都没有

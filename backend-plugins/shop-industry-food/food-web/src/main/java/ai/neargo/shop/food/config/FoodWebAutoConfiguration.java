@@ -658,8 +658,8 @@ public class FoodWebAutoConfiguration {
     @ConditionalOnMissingBean(BizTableController.class)
     BizTableController tableController(
             TableService service, StoreDirectoryPort stores, FoodRequestScopeValidator scope,
-            ObjectProvider<FoodTableViewService> views) {
-        return new BizTableController(service, stores, scope, views);
+            ObjectProvider<FoodTableViewService> views, FoodStaffNames names) {
+        return new BizTableController(service, stores, scope, views, names);
     }
 
     @Bean

@@ -2,7 +2,8 @@
  * 营销域：券（{@code ent_*}）、活动与优惠使用记录（{@code pmt_*}）、归因与邀请（{@code mkt_attribution*}）、
  * 拼团（{@code pmt_group}、{@code pmt_group_member}），都在会员营销库。
  *
- * <p>下单用券只有一个入口：{@code CouponPort} → {@code CouponUseService}。
+ * <p>柜台单与行业门店单的优惠走 {@code OrderBenefitPort}：单品活动、整单活动、券一次算完，先后与取舍都在这个域里。
+ * 线上下单还是 {@code CampaignPort} 加 {@code CouponPort}。一张券减多少都由 {@code CouponUseService} 算。
  *
  * <p><b>依赖方向</b>：promotion → member（问「他是不是熟客、在不在这个人群里」），
  * member 不问 promotion。跨域一律走 {@code ai.neargo.shop.spi.*} 的 Port。

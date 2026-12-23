@@ -86,7 +86,7 @@
 宿主·耗材保留	inv_owner	n_inventory	n_inventory	n_inventory.inv_owner	保留	✅ 设计表，.61 已建
 宿主·耗材保留	inv_refund_restore	—（在 ai_shop_ume_inv）	—	inv_document_line	并入	✗ 只在独立旧库
 宿主·耗材保留	inv_return_receipt	—（在 ai_shop_ume_inv）	—	inv_document_line	并入	✗ 只在独立旧库
-宿主·顾客与登记	mbr_guest_registration	n_member	n_member	n_member.mbr_guest_registration	保留	✅ 设计表，.61 已建
+宿主·顾客与登记	ind_guest_registration	n_member	n_industry	n_industry.ind_guest_registration	改归属	代码已改，.61 待执行 V11 与搬数据
 宿主·顾客与登记	mbr_identity_ticket	—	—	平台基础库 auth_ticket	并入	✗ 只在旧库 ai_shop_ume
 宿主·顾客与登记	mbr_member	n_member	n_member	n_member.mbr_member	保留	✅ 设计表，.61 已建
 宿主·顾客与登记	mbr_store_profile	n_member	n_member	n_member.mbr_store_profile	保留	✅ 设计表，.61 已建

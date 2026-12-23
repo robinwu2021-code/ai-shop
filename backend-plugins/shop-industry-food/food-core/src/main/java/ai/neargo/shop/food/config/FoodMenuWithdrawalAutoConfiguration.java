@@ -1,7 +1,7 @@
 package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.service.MenuWithdrawalSourceService;
 import ai.neargo.shop.food.service.impl.MenuWithdrawalSourceServiceImpl;
@@ -27,13 +27,13 @@ public class FoodMenuWithdrawalAutoConfiguration {
     @ConditionalOnBean({
         ProductPorts.class,
         ConfigRevisionMapper.class,
-        ActionLogMapper.class,
+        OperationReceiptMapper.class,
         ObjectMapper.class
     })
     MenuWithdrawalSourceService menuWithdrawalSourceService(
             ProductPorts ports,
             ConfigRevisionMapper revisions,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             ObjectMapper json,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager) {
         return new MenuWithdrawalSourceServiceImpl(

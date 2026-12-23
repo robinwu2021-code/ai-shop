@@ -2,7 +2,9 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import ai.neargo.shop.auth.PermChecker;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.api.biz.BizTableAreaController;
@@ -125,6 +127,7 @@ class RemoteTableServiceTest {
                     .withConfiguration(AutoConfigurations.of(
                             JacksonAutoConfiguration.class,FoodWebAutoConfiguration.class))
                     .withBean(InternalHttp.class, () -> http)
+                    .withBean(PermChecker.class, () -> mock(PermChecker.class))
                     .withUserConfiguration(FoodPolicyApiTest.PolicyHost.class)
                     .withPropertyValues("shop.food.enabled=true", "spring.profiles.active=api",
                             "shop.food.deployment=standalone").run(c -> {

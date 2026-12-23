@@ -151,8 +151,8 @@ module,usage,database_cn,database,table,name_cn
 门店目录与可售,还用到,库存库,n_inventory,inv_stock_balance,库存余额
 收银与下单,主用,门店交易库,n_trade,ord_cart,购物车
 收银与下单,主用,门店交易库,n_trade,ord_cart_item,购物车行
-收银与下单,主用,门店交易库,n_trade,ord_order,支付单
-收银与下单,主用,门店交易库,n_trade,ord_sub_order,商家订单
+收银与下单,主用,门店交易库,n_trade,ord_pay_group,支付单
+收银与下单,主用,门店交易库,n_trade,ord_store_order,商家订单
 收银与下单,主用,门店交易库,n_trade,ord_item,订单行
 收银与下单,主用,门店交易库,n_trade,ord_item_component,订单行组成
 收银与下单,主用,门店交易库,n_trade,ord_offline_draft,离线草稿单
@@ -189,8 +189,8 @@ module,usage,database_cn,database,table,name_cn
 订单与售后,主用,门店交易库,n_trade,ord_after_sale_item,售后行
 订单与售后,主用,门店交易库,n_trade,ord_refund_obligation,退款义务
 订单与售后,还用到,基础能力库,n_common,sys_approval,轻量审批
-订单与售后,还用到,门店交易库,n_trade,ord_order,支付单
-订单与售后,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+订单与售后,还用到,门店交易库,n_trade,ord_pay_group,支付单
+订单与售后,还用到,门店交易库,n_trade,ord_store_order,商家订单
 订单与售后,还用到,门店交易库,n_trade,ord_item,订单行
 订单与售后,还用到,门店交易库,n_trade,ord_payment,订单收款记录
 订单与售后,还用到,会员营销库,n_member,ent_ledger,卡券流水
@@ -207,7 +207,7 @@ module,usage,database_cn,database,table,name_cn
 线上订单与履约,主用,平台服务库,n_service,lgs_waybill_node,运单轨迹
 线上订单与履约,还用到,平台基础库,n_base,mch_store_fulfillment,门店履约方式
 线上订单与履约,还用到,平台基础库,n_base,mch_store_service_area,门店服务范围
-线上订单与履约,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+线上订单与履约,还用到,门店交易库,n_trade,ord_store_order,商家订单
 线上订单与履约,还用到,门店交易库,n_trade,ord_item,订单行
 线上订单与履约,还用到,门店交易库,n_trade,cmt_pickup_point,自提点
 线上订单与履约,还用到,平台服务库,n_service,notify_message,一条通知
@@ -235,7 +235,7 @@ module,usage,database_cn,database,table,name_cn
 餐饮堂食,还用到,门店交易库,n_trade,prd_store_catalog,门店目录
 餐饮堂食,还用到,门店交易库,n_trade,prd_catalog_item,目录条目
 餐饮堂食,还用到,门店交易库,n_trade,prd_sales_quota,限量与估清
-餐饮堂食,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+餐饮堂食,还用到,门店交易库,n_trade,ord_store_order,商家订单
 餐饮堂食,还用到,门店交易库,n_trade,ord_item,订单行
 餐饮堂食,还用到,行业库,n_industry,bty_appointment,预约单
 餐饮堂食,还用到,门店交易库,n_trade,ord_split_plan,分摊方案
@@ -258,7 +258,7 @@ module,usage,database_cn,database,table,name_cn
 预约与服务,主用,行业库,n_industry,bty_service_step,服务步骤
 预约与服务,还用到,平台基础库,n_base,mch_personnel,业务人员
 预约与服务,还用到,门店交易库,n_trade,prd_goods,商品
-预约与服务,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+预约与服务,还用到,门店交易库,n_trade,ord_store_order,商家订单
 预约与服务,还用到,门店交易库,n_trade,ord_visit,到店单
 预约与服务,还用到,行业库,n_industry,ind_store_policy,门店的行业经营策略
 预约与服务,还用到,会员营销库,n_member,mbr_customer_profile,顾客档案
@@ -275,14 +275,14 @@ module,usage,database_cn,database,table,name_cn
 外卖与团购渠道,还用到,门店交易库,n_trade,prd_store_catalog,门店目录
 外卖与团购渠道,还用到,门店交易库,n_trade,prd_catalog_item_sku,目录条目的 SKU
 外卖与团购渠道,还用到,门店交易库,n_trade,prd_sales_quota,限量与估清
-外卖与团购渠道,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+外卖与团购渠道,还用到,门店交易库,n_trade,ord_store_order,商家订单
 外卖与团购渠道,还用到,门店交易库,n_trade,ord_after_sale,售后单
 外卖与团购渠道,还用到,门店交易库,n_trade,ord_fulfillment,履约单
 外卖与团购渠道,还用到,账务结算库,n_settle,stl_settlement,结算单
 社区团购,主用,门店交易库,n_trade,cmt_arrival_batch,到货批次
 社区团购,主用,门店交易库,n_trade,cmt_period,团购周期
 社区团购,主用,门店交易库,n_trade,cmt_pickup_point,自提点
-社区团购,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+社区团购,还用到,门店交易库,n_trade,ord_store_order,商家订单
 社区团购,还用到,门店交易库,n_trade,ord_fulfillment,履约单
 社区团购,还用到,会员营销库,n_member,pmt_group,团
 社区团购,还用到,会员营销库,n_member,pmt_group_member,团成员
@@ -300,7 +300,7 @@ module,usage,database_cn,database,table,name_cn
 会员,主用,会员营销库,n_member,mbr_customer_profile,顾客档案
 会员,主用,会员营销库,n_member,mbr_level_rule,会员等级规则
 会员,主用,会员营销库,n_member,mbr_organization,单位客户
-会员,主用,会员营销库,n_member,mbr_guest_registration,访客登记
+美业,主用,行业库,n_industry,ind_guest_registration,散客登记
 会员,主用,会员营销库,n_member,mbr_tag,标签
 会员,主用,会员营销库,n_member,mbr_member_tag,会员标签
 会员,主用,会员营销库,n_member,mbr_segment,分群
@@ -310,7 +310,7 @@ module,usage,database_cn,database,table,name_cn
 会员,还用到,平台基础库,n_base,mch_store_setting,门店设置
 会员,还用到,平台基础库,n_base,usr_person,平台人档
 会员,还用到,平台基础库,n_base,usr_account,消费者账号
-会员,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+会员,还用到,门店交易库,n_trade,ord_store_order,商家订单
 会员,还用到,会员营销库,n_member,ent_instance,持有的卡券
 会员,还用到,账务结算库,n_settle,pts_position,积分头寸
 活动与营销,主用,会员营销库,n_member,pmt_activity,活动
@@ -362,7 +362,7 @@ module,usage,database_cn,database,table,name_cn
 评价与内容,主用,会员营销库,n_member,rvw_appeal,评价申诉
 评价与内容,主用,会员营销库,n_member,cnt_content,内容
 评价与内容,还用到,平台基础库,n_base,usr_account,消费者账号
-评价与内容,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+评价与内容,还用到,门店交易库,n_trade,ord_store_order,商家订单
 评价与内容,还用到,平台服务库,n_service,risk_event,风险事件
 评价与内容,还用到,平台服务库,n_service,risk_banned_word,禁售词
 积分,主用,账务结算库,n_settle,pts_point_type,积分类型
@@ -371,7 +371,7 @@ module,usage,database_cn,database,table,name_cn
 积分,主用,账务结算库,n_settle,pts_fund_evidence,资金证据
 积分,主用,账务结算库,n_settle,pts_funds_authority,渠道资金授权
 积分,还用到,平台基础库,n_base,agr_agreement_consent,同意记录
-积分,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+积分,还用到,门店交易库,n_trade,ord_store_order,商家订单
 积分,还用到,会员营销库,n_member,mbr_member,会员
 积分,还用到,会员营销库,n_member,mbr_level_rule,会员等级规则
 积分,还用到,账务结算库,n_settle,led_account,账户
@@ -513,7 +513,7 @@ module,usage,database_cn,database,table,name_cn
 发票,还用到,平台基础库,n_base,mch_store_setting,门店设置
 发票,还用到,基础能力库,n_common,sys_approval,轻量审批
 发票,还用到,密钥库,n_secret,sec_key,密钥
-发票,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+发票,还用到,门店交易库,n_trade,ord_store_order,商家订单
 发票,还用到,门店交易库,n_trade,ord_payment,订单收款记录
 发票,还用到,平台服务库,n_service,notify_message,一条通知
 打印,主用,平台服务库,n_service,prn_printer,打印机
@@ -531,7 +531,7 @@ module,usage,database_cn,database,table,name_cn
 打印,还用到,基础能力库,n_common,sys_audit_log,统一审计
 打印,还用到,任务库,n_job,job_cursor,任务游标
 打印,还用到,密钥库,n_secret,sec_key,密钥
-打印,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+打印,还用到,门店交易库,n_trade,ord_store_order,商家订单
 打印,还用到,门店交易库,n_trade,biz_print_fact,打印事实
 打印,还用到,行业库,n_industry,fnb_kitchen_ticket,出品单
 通知,主用,平台服务库,n_service,notify_channel,触达渠道
@@ -574,7 +574,7 @@ module,usage,database_cn,database,table,name_cn
 报表,主用,报表库,n_report,rpt_source_checkpoint,摄入位点
 报表,还用到,平台基础库,n_base,mch_store,门店
 报表,还用到,基础能力库,n_common,sys_outbox,事件
-报表,还用到,门店交易库,n_trade,ord_sub_order,商家订单
+报表,还用到,门店交易库,n_trade,ord_store_order,商家订单
 报表,还用到,门店交易库,n_trade,ord_payment,订单收款记录
 报表,还用到,支付库,n_pay,pay_order,支付订单
 运营后台,主用,平台基础库,n_base,ops_staff,运营账号

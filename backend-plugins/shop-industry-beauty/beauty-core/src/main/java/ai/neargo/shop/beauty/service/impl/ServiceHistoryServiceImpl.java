@@ -1,6 +1,5 @@
 package ai.neargo.shop.beauty.service.impl;
 
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.ServiceHistoryVO;
 import ai.neargo.shop.beauty.entity.BtyServiceParticipation;
@@ -11,18 +10,16 @@ import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.service.ServiceHistoryService;
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.spi.security.DelegatedIdentity;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
-import org.springframework.beans.factory.ObjectProvider;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -41,7 +38,7 @@ public final class ServiceHistoryServiceImpl implements ServiceHistoryService {
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final ReceptionIdentity identities;
-    private final ObjectProvider<GuestRegistrationPort> guests;
+    private final GuestRegistrationStore guests;
     private final BeautyMappers.WorkOrderMapper orders;
     private final BeautyMappers.ServiceTaskMapper tasks;
     private final BeautyMappers.ServiceParticipationMapper participations;
@@ -49,7 +46,7 @@ public final class ServiceHistoryServiceImpl implements ServiceHistoryService {
     private final StoreSaleCheckout checkout;
 
     public ServiceHistoryServiceImpl(AppointmentPersistence db, AppointmentAccess access,
-            ReceptionIdentity identities, ObjectProvider<GuestRegistrationPort> guests,
+            ReceptionIdentity identities, GuestRegistrationStore guests,
             BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
             BeautyMappers.ServiceParticipationMapper participations,
             BeautyMappers.ServiceSubmissionMapper submissions, StoreSaleCheckout checkout) {
@@ -90,14 +87,12 @@ public final class ServiceHistoryServiceImpl implements ServiceHistoryService {
     @Override
     public PageData<ServiceHistoryVO> mine(String user, int page, int size) {
         access.consumer(user);
-        var current = SecurityUtils.requireUser();
-        var claims = guests.getObject().currentClaims(new GuestRegistrationPort.ConsumerScope(current.tenantNo(),
-                new DelegatedIdentity(current.tenantNo(), current.realm().name(), current.subjectKind().name(), user)));
+        var claims = guests.claimedBy(user);
         var query = visible().and(any -> {
             any.nested(own -> own.eq(BtyWorkOrder::getIdentityKind, USER).eq(BtyWorkOrder::getIdentityRef, user));
             claims.forEach(claim -> any.or().nested(guest -> guest.eq(BtyWorkOrder::getIdentityKind, GUEST)
-                    .eq(BtyWorkOrder::getEntityNo, claim.entityNo()).eq(BtyWorkOrder::getStoreNo, claim.storeNo())
-                    .eq(BtyWorkOrder::getIdentityRef, claim.guestNo())));
+                    .eq(BtyWorkOrder::getEntityNo, claim.getEntityNo()).eq(BtyWorkOrder::getStoreNo, claim.getStoreNo())
+                    .eq(BtyWorkOrder::getIdentityRef, claim.getGuestNo())));
         });
         return page(query, page, size, true, false);
     }
@@ -184,7 +179,7 @@ public final class ServiceHistoryServiceImpl implements ServiceHistoryService {
 
     private static ServiceHistoryVO.Order order(BtyServiceSubmission trade, IndustryStoreOrderPort.View order) {
         return order == null
-                ? new ServiceHistoryVO.Order(trade.getStoreOrderNo(), null, null, null, trade.getTradePaidMinor(), null)
+                ? new ServiceHistoryVO.Order(trade.getStoreOrderNo(), null, null, null, trade.getTradePaidAmount(), null)
                 : new ServiceHistoryVO.Order(order.storeOrderNo(), order.status(), order.currency(),
                         order.totalMinor(), order.paidMinor(), order.refundedMinor());
     }

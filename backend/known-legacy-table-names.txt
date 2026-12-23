@@ -3,17 +3,15 @@
 # 2026-12-03 起步 606 个；盲区：表名写成常量再拼进 SQL 的、来自配置的扫不到（见 DesignTableNameTest 类注释）。
 # 2026-12-22 加 4 行（ord_cash_shift、ord_cash_entry、ord_cash_count、ord_day_close）：不是旧表，是模块迁移 V8 新建、设计库还没补的；设计表清单补上后删（TDD-班次钱箱日结上服务端 §2.8）。
 # 2026-12-23 加 1 行（ord_payment_exception_notice）：同上，模块迁移 V19 新建（TDD-多收付款通知接收 §4.1）。
+# 2026-12-23 加 1 行（ord_pos_hold）：同上，云端挂单表，模块迁移 V7 新建；和四张班次表一起补进设计表清单（ddl-target/README.md）。
 approval_link
 batch_no
 bty_arrival_challenge
 bty_guest_claim_receipt
 bty_reception_operation
-bty_service_execution_fence
-bty_service_execution_stock_intent
 bty_service_submission
 bty_service_task
 bty_source_allocation_guard
-bty_source_observation
 bty_trade_binding
 bty_work_order
 cim_account
@@ -63,7 +61,6 @@ cnt_ranking
 commerce_event_inbox
 commerce_expiry_notice
 commerce_outbox
-fnb_action_log
 fnb_bundle
 fnb_bundle_choice
 fnb_bundle_group
@@ -325,6 +322,7 @@ ord_points_refund_retry
 ord_points_source_counter
 ord_points_source_fact
 ord_points_work_cursor
+ord_pos_hold
 ord_pricing_fee_advice
 ord_pricing_fee_application
 ord_pricing_fee_reconciliation

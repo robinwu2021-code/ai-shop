@@ -15,12 +15,14 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Discount;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Manual;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
@@ -58,7 +60,8 @@ class IndustryBenefitOrderServiceTest {
 
     @BeforeEach
     void wire() {
-        service = new IndustryBenefitOrderServiceImpl(quotes, goods, activities, members, coupons, orders, ownership,
+        service = new IndustryBenefitOrderServiceImpl(quotes, goods,
+                new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan()), members, orders, ownership,
                 JsonMapper.builder().build(), CashStepsFixture.taiwan(), 300);
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of());
         when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
@@ -136,6 +139,40 @@ class IndustryBenefitOrderServiceTest {
         verify(orders, never()).create(any(), any());
     }
 
+    /** 店员改价排在活动和券之后，按比例算在剩下的金额上，原因就是这笔优惠的名字 */
+    @Test
+    void repriceComesLastAndKeepsItsReason() {
+        var percent = new Benefit(null, List.of("A1"), "CP-1", null, new Manual("PERCENT", null, 9000, "熟客"));
+        var quote = service.quote(SCOPE, table(0), percent);
+        // 2500 打九折减 250，台币取整元减 200
+        assertThat(quote.discounts().getLast()).isEqualTo(new Discount("MANUAL", null, "熟客", 200));
+        assertThat(quote.totalMinor()).isEqualTo(2300);
+        var amount = service.quote(SCOPE, table(0), new Benefit("NONE", null, null, 2500L,
+                new Manual("AMOUNT", 500L, null, "补偿")));
+        assertThat(amount.totalMinor()).isEqualTo(2500);
+        assertCode(ErrorCode.BAD_REQUEST, () -> service.quote(SCOPE, table(100), percent));
+    }
+
+    /** 门店订单没有 0 元结清的入口：改价、券减到 0 都拒绝；行业自己退光的（没用优惠）照旧 */
+    @Test
+    void benefitsMayNotBringTheTotalToZero() {
+        assertCode(ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> service.create(SCOPE, table(0),
+                new Benefit("NONE", null, null, 0L, new Manual("AMOUNT", 3000L, null, "招待"))));
+        when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
+                3000, true, List.of(new CouponPort.MerchantDiscount("E1", 3000, "S1")), "全额券"));
+        assertCode(ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> service.quote(SCOPE, table(0),
+                new Benefit(null, null, "CP-1", null)));
+        assertThat(service.quote(SCOPE, table(3000), new Benefit("NONE", null, null, null)).totalMinor()).isZero();
+        verify(orders, never()).create(any(), any());
+    }
+
+    @Test
+    void repriceNeedsAReasonAndOneWayOfCounting() {
+        assertCode(ErrorCode.BAD_REQUEST, () -> new Manual("AMOUNT", 100L, null, " "));
+        assertCode(ErrorCode.BAD_REQUEST, () -> new Manual("AMOUNT", 100L, 9000, "熟客"));
+        assertCode(ErrorCode.BAD_REQUEST, () -> new Manual("PERCENT", null, 10_000, "熟客"));
+    }
+
     /** 再送同一单号：券已经被这一单占着，重新算一定用不上，所以直接回原单 */
     @Test
     void replayReturnsTheOrderWithoutPricingAgain() {
@@ -161,5 +198,37 @@ class IndustryBenefitOrderServiceTest {
         row.setStatus(PriceQuoteStatus.CONSUMED);
         row.setRetainedRef("SO-1");
         return row;
+    }
+
+    /** 美业送来的行金额是现价（特价）× 件数：换回标价，特价由会员营销减，应收不变；没选活动也一样 */
+    @Test
+    void aBeautyOrderStartsFromTheListPriceToo() {
+        when(goods.bookingSnapshot("E1", "S1", "SKU-A")).thenReturn(new GoodsQueryPort.SkuSnapshot("SKU-A", "G-A", "E1",
+                "護理", null, null, "SERVICE", "C1", 2000, 10, true, List.of(), null, null, null, null, null, "S1",
+                "FLASH-1", 500));
+        when(activities.limitedPrices("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
+        when(activities.evaluate(any(), any(), any(), eq("USER-1"), any(), eq("FLASH-1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("FLASH-1", "限時特價", 1000, new long[] {1000}, false, "V", true));
+        var order = new CreateCmd("S-1", "S-1", null, "TWD", List.of(new LineCmd("SKU", "SKU-A", 2, 2000L, null, null,
+                null, "B1", 4000L)), List.of(), null, null, null, "M1", null,
+                new Source("BEAUTY", "STORE_VERIFY", null, null, null), null);
+
+        assertThat(service.quote(SCOPE, order, new Benefit("NONE", null, null, null)).discounts())
+                .containsExactly(new Discount("ACTIVITY", "FLASH-1", "限時特價", 1000));
+        service.create(SCOPE, order, new Benefit("NONE", null, null, 4000L));
+        var sent = ArgumentCaptor.forClass(CreateCmd.class);
+        verify(orders).create(eq(SCOPE), sent.capture());
+        var line = sent.getValue().lines().getFirst();
+        assertThat(List.of(line.unitPriceMinor(), line.amountMinor())).containsExactly(2500L, 5000L);
+        assertThat(line.sourceBatchNo()).isEqualTo("B1");
+        assertThat(sent.getValue().adjustments()).containsExactly(new AdjustmentCmd("ACTIVITY", "限時特價", -1000, "FLASH-1"));
+        assertThat(sent.getValue().quoted().itemLines()).isEqualTo(Map.of("FLASH-1", List.of(0)));
+    }
+
+    /** 餐饮的行金额是点单时定的，不换、也不自动带特价 */
+    @Test
+    void aTableIsPricedByTheRestaurant() {
+        assertThat(service.quote(SCOPE, table(0), new Benefit("NONE", null, null, null)).totalMinor()).isEqualTo(3000);
+        verifyNoInteractions(activities);
     }
 }

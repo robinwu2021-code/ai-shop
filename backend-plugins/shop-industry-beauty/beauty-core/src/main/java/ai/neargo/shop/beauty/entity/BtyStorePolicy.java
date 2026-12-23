@@ -5,8 +5,10 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 美业门店政策头，存在行业共用表 {@code ind_store_policy}（与餐饮同表，每店每行业一行；TDD-美业域迁移新库 B-2）。
@@ -38,6 +40,12 @@ public class BtyStorePolicy extends BaseEntity {
     private String currentPolicyVersionNo;
     /** ACTIVE或INACTIVE。 */
     private String status;
+    /** 门店开的能力码，JSON 数组；空 = 都没开。 */
+    private String capabilities;
+
+    public Set<String> capabilitySet(ObjectMapper json) {
+        return capabilities == null ? Set.of() : Set.of(json.readValue(capabilities, String[].class));
+    }
 
     /** 只看美业的行。 */
     public static LambdaQueryWrapper<BtyStorePolicy> beautyQuery() {

@@ -207,41 +207,6 @@ class StoreSaleBillIT extends SourceFixture {
         });
     }
 
-    /** 换装前绑在旧准入上的任务：不当来源、不算未结，账单与追踪因此不完整，也不给合计。 */
-    @Test
-    void legacyBindingKeepsTheBillIncomplete() {
-        business().run(context -> {
-            var root = open(context, 2, "OPEN");
-            String legacy = sale(context, root, "LEGACY", root.taskNos().getFirst());
-            String order = sale(context, root, "SALE", root.taskNos().getLast());
-            pay(order);
-            sql.update("UPDATE bty_trade_binding SET source_kind='SERVICE_USE', admission_kind='MANUAL_OFFLINE',"
-                    + " customer_kind='USER', buyer_no='M1', manual_source_revision=1,"
-                    + " manual_source_hash=REPEAT('a',64) WHERE source_no=?", legacy);
-            sql.update("UPDATE bty_service_submission SET action='SUBMIT_SOURCE', trade_state=NULL,"
-                    + " store_order_no=NULL WHERE store_order_no=?", legacy);
-
-            var bill = context.getBean(WorkOrderBillService.class).getBill("E", "S", "A", root.workOrderNo());
-            assertThat(bill.sources()).singleElement().extracting(SourceBillVO::storeOrderNo).isEqualTo(order);
-            assertThat(bill.complete()).isFalse();
-            assertThat(bill.blockingReasons()).contains("SOURCE_INCOMPLETE").doesNotContain("UNBOUND_TASKS");
-            assertThat(bill.currencies()).singleElement().satisfies(total -> {
-                assertThat(total.complete()).isFalse();
-                assertThat(total.dueMinor()).isNull();
-            });
-
-            var detail = context.getBean(WorkOrderService.class).getWorkOrder("E", "S", "A", root.workOrderNo());
-            assertThat(detail.tasks()).extracting(task -> task.sourceState())
-                    .containsExactlyInAnyOrder("UNKNOWN", "BOUND_OBSERVED");
-            // 追踪：按门店订单号找回工单，只列零售门店订单送审
-            var trace = context.getBean(WorkOrderBillService.class).getTrace("E", "S", "A", order);
-            assertThat(trace.workOrderNo()).isEqualTo(root.workOrderNo());
-            assertThat(trace.submissions()).singleElement()
-                    .satisfies(s -> assertThat(s.storeOrder().status()).isEqualTo(View.PAID));
-            assertThat(trace.complete()).isFalse();
-        });
-    }
-
     @Test
     void traceResolvesTaskSubmissionAndStoreOrder() {
         business().run(context -> {

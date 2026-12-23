@@ -27,8 +27,10 @@ import java.util.Set;
 public final class ProductionMarks {
     public static final String OBJECT = "PRODUCTION";
     public static final String ACTION = "CONSUME";
+    /** 库存服务答复这次不用扣料。 */
+    public static final String NOT_REQUIRED = "NOT_REQUIRED";
     /** 库存服务已给出最后结果。 */
-    public static final Set<String> SETTLED = Set.of("CONFIRMED", "REVERSED", "DISPOSED", "NOT_REQUIRED");
+    public static final Set<String> SETTLED = Set.of("CONFIRMED", "REVERSED", "DISPOSED", NOT_REQUIRED);
 
     /** 冲回意图；命令本身由事件重新推出，不存。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.order.aftersale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.refund.model.RefundLine;
@@ -45,8 +46,9 @@ class AfterSaleWholeDollarTest {
     }
 
     private long refundOne() {
-        var plan = BasicRefundPolicy.select(order, List.of(item), List.of(new RefundLine(7, 1, 0)), null);
-        long cash = BasicRefundPolicy.payable(order, List.of(item), plan);
+        long step = CashStepsFixture.taiwan().of(order.getCurrency());
+        var plan = BasicRefundPolicy.select(order, List.of(item), List.of(new RefundLine(7, 1, 0)), null, step);
+        long cash = BasicRefundPolicy.payable(order, List.of(item), plan, step);
         item.setRefundedQty(item.getRefundedQty() + 1);
         item.setRefundedMinor(item.getRefundedMinor() + plan.goodsMinor());
         order.setRefundedMinor(order.getRefundedMinor() + cash);

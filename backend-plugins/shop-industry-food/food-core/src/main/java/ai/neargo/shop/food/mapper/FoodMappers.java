@@ -33,7 +33,6 @@ import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
-import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbReturnAction;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
@@ -206,7 +205,7 @@ public final class FoodMappers {
                 @Param("actor") String actor, @Param("at") LocalDateTime at);
     }
 
-    public interface RecipeAdjustmentMapper extends BaseMapper<FnbRecipeAdjustment> {
+    public interface RecipeAdjustmentMapper extends IndustryTableMapper<FnbRecipeAdjustment> {
         @Delete("DELETE FROM fnb_recipe_adjustment WHERE entity_no=#{entity} AND recipe_no=#{recipe}")
         int replaceDraftRows(@Param("entity") String entity, @Param("recipe") String recipe);
     }
@@ -217,8 +216,8 @@ public final class FoodMappers {
 
 
 
-    public interface RecipeMapper extends BaseMapper<FnbRecipe> { }
-    public interface RecipeLineMapper extends BaseMapper<FnbRecipeLine> {
+    public interface RecipeMapper extends IndustryTableMapper<FnbRecipe> { }
+    public interface RecipeLineMapper extends IndustryTableMapper<FnbRecipeLine> {
         @Delete("DELETE FROM fnb_recipe_line WHERE entity_no=#{entity} AND recipe_no=#{recipe}")
         int replaceDraftRows(@Param("entity") String entity, @Param("recipe") String recipe);
     }
@@ -362,6 +361,27 @@ public final class FoodMappers {
         String CHECKS="<foreach collection='checks' item='no' open='(' separator=',' close=')'>#{no}</foreach>";
         record CheckLine(String checkNo,String batchNo,String foodLineNo) { }
 
+        String ATTACHED="SELECT operation_no,check_no,batch_no,NULL AS food_line_no,attached_at,created_by FROM"
+                +" fnb_check_batch_membership WHERE entity_no=#{entity} AND deleted=0 AND ";
+        String ATTACHED_LINES=" UNION ALL SELECT operation_no,check_no,batch_no,food_line_no,attached_at,created_by FROM"
+                +" fnb_check_line_membership WHERE entity_no=#{entity} AND deleted=0 AND ";
+
+        /** 移进这张帐单、以及这些批次和菜历次移动的归属记录（移走了的也算）；整批移动的菜号为空。时间是 UTC。 */
+        @Select("<script>"+ATTACHED+"(check_no=#{check}<if test='batches.size()>0'> OR batch_no IN <foreach"
+                +" collection='batches' item='no' open='(' separator=',' close=')'>#{no}</foreach></if>)"+ATTACHED_LINES
+                +"(check_no=#{check}<if test='lines.size()>0'> OR food_line_no IN <foreach collection='lines' item='no'"
+                +" open='(' separator=',' close=')'>#{no}</foreach></if>)</script>")
+        List<Attachment> attachments(@Param("entity") String entity,@Param("check") String check,
+                @Param("batches") java.util.Collection<String> batches,@Param("lines") java.util.Collection<String> lines);
+
+        /** 这几次移动各移了什么。 */
+        @Select("<script>"+ATTACHED+"operation_no IN "+OPERATIONS+ATTACHED_LINES+"operation_no IN "+OPERATIONS+"</script>")
+        List<Attachment> attachmentsOf(@Param("entity") String entity,
+                @Param("operations") java.util.Collection<String> operations);
+        String OPERATIONS="<foreach collection='operations' item='no' open='(' separator=',' close=')'>#{no}</foreach>";
+        record Attachment(String operationNo,String checkNo,String batchNo,String foodLineNo,LocalDateTime attachedAt,
+                String createdBy) { }
+
         @Select(
                 "SELECT membership_no AS membershipNo,check_no AS checkNo,batch_no AS"
                         + " batchNo,version,attached_at AS attachedAt,operation_no AS operationNo FROM"
@@ -419,11 +439,17 @@ public final class FoodMappers {
 
     public interface ReservationMapper extends IndustryTableMapper<FnbReservation> { }
 
-    public interface ActionLogMapper extends BaseMapper<FnbActionLog> {
-    }
-
     /** 操作防重与留痕：和业务写在同一个行业事务。 */
     public interface OperationReceiptMapper extends IndustryTableMapper<FnbOperationReceipt> {
+        /** 只删配置命令没做成的记录：先写的记录在业务回滚后撤掉，或同一请求重试时换掉。 */
+        @Delete("DELETE FROM fnb_operation_receipt WHERE operation_no=#{operation}")
+        int discard(@Param("operation") String operation);
+
+        @Delete("DELETE FROM fnb_operation_receipt WHERE entity_no=#{entityNo} AND store_no=#{storeNo} "
+                + "AND object_type=#{objectType} AND object_no=#{objectNo} AND action=#{action} "
+                + "AND request_no=#{requestNo}")
+        int discardRequest(FnbOperationReceipt request);
+
         /** 出品扣料标记按营业日、状态、料号筛；状态与料号在 result_json 里（ProductionMarks 写的原文）。 */
         String PRODUCTION = " FROM fnb_operation_receipt h "
                 + "JOIN fnb_kitchen_event e ON e.tenant_no=h.tenant_no AND e.entity_no=h.entity_no AND e.event_no=h.object_no "

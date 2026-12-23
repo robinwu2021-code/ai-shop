@@ -87,10 +87,19 @@ class FoodPrepayTableTransferNativeIT extends FoodPayFlowNativeSupport {
         assertThat(clean(party.table())).isEqualTo("IDLE");
         maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
         assertThat(turnover(party.table())).as("原桌清台后不会又被占上").isEqualTo("IDLE");
+        var records = host.post("/biz/x/food/table/record/list", Map.of("batchNo", party.batch(), "size", 100), staff,
+                host.key()).path("records").valueStream().toList();
+        assertThat(records).extracting(row -> row.path("action").asString())
+                .contains("PLACE_ORDER", "PAID", "SEATED", "SERVE").containsOnlyOnce("TRANSFER");
+        assertThat(records).allSatisfy(row -> assertThat(Instant.parse(row.path("occurredAt").asString()))
+                .as(row.toString()).isBetween(Instant.now().minusSeconds(1800), Instant.now().plusSeconds(60)));
         assertThat(turnover(to)).isEqualTo("IN_USE");
         assertThat(clean(to)).isEqualTo("IDLE");
         maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
         assertThat(turnover(to)).isEqualTo("IDLE");
+        assertThat(host.post("/biz/x/food/table/record/list", Map.of("batchNo", party.batch(), "size", 100), staff,
+                host.key()).path("records").valueStream().map(row -> row.path("action").asString()).toList())
+                .as("原桌、新桌各清一次").filteredOn("CLEAN_TABLE"::equals).hasSize(2);
     }
 
     /** 换到刚走了一桌客人的桌：上一桌的离开不算在换过来的单头上；还能再换回去 */

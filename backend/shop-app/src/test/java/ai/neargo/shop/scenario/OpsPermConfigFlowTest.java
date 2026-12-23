@@ -98,9 +98,16 @@ class OpsPermConfigFlowTest {
                 "ACT__PAY_DISPUTE_VIEW", "ACT__PAY_DISPUTE_MANAGE",
                 "OPS_FINANCE__PAYCENTER_RESTRICTIONS", "OPS_FINANCE__PAYCENTER_DISPUTES");
         assertThat(all).containsAll(unassignedPayRisk);
+        // V785：near-pay 资金结算六页同样只登记不授权
+        Set<String> unassignedPayFunds = Set.of("ACT__PAY_FUNDS_VIEW", "ACT__PAY_SETTLE_RULE_VIEW",
+                "ACT__PAY_SETTLEMENT_MANAGE", "OPS_FINANCE__PAYCENTER_FUND_SUMMARY",
+                "OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS", "OPS_FINANCE__PAYCENTER_FUND_LEDGER",
+                "OPS_FINANCE__PAYCENTER_CLEARING_DETAILS", "OPS_FINANCE__PAYCENTER_SETTLEMENT_RULES");
+        assertThat(all).containsAll(unassignedPayFunds);
         Set<String> expected = new HashSet<>(all);
         expected.removeAll(unassignedPricing);
         expected.removeAll(unassignedPayRisk);
+        expected.removeAll(unassignedPayFunds);
         String body = mvc().perform(get("/ops/perm/role/points").param("roleCode", "SUPER_ADMIN")
                         .header("Authorization", "Bearer " + admin))
                 .andReturn().getResponse().getContentAsString();

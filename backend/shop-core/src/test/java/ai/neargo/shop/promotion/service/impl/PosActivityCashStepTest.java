@@ -11,6 +11,7 @@ import ai.neargo.shop.promotion.config.PromotionFeatureProperties;
 import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityBudget;
+import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.entity.PmtActivityRule;
 import ai.neargo.shop.promotion.entity.PmtActivityVersion;
 import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
@@ -110,6 +111,7 @@ class PosActivityCashStepTest {
     @Test
     void itemOffersAreWholeDollarsPerPiece() {
         var price = activity(PmtActivity.TRIGGER_GOODS, PmtActivity.BENEFIT_PRICE, 8875L);
+        when(scopes.goods(any())).thenReturn(List.of(named("G1"), named("G2")));
         assertThat(offer(price, "CNY", new Line("G1", "C1", 3, 9000), new Line("G2", "C1", 1, 9075)).weights())
                 .containsExactly(375, 200);
         var taiwan = offer(price, "TWD", new Line("G1", "C1", 3, 9000), new Line("G2", "C1", 1, 9075));
@@ -156,6 +158,13 @@ class PosActivityCashStepTest {
         assertThat(off).isEqualTo(1000);
         assertThat(unified.commitPos("U1", "SO1", applied(off), "TWD")).isEqualTo("USE1");
         assertThat(unified.commit("U1", "O1", applied(1050))).isTrue();
+    }
+
+    private static PmtActivityGoods named(String goodsNo) {
+        var goods = new PmtActivityGoods();
+        goods.setScopeType(PmtActivityGoods.GOODS);
+        goods.setRefNo(goodsNo);
+        return goods;
     }
 
     private static CampaignPort.AppliedActivity applied(long off) {

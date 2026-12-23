@@ -24,11 +24,13 @@ import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Offer;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Use;
+import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import org.springframework.transaction.annotation.Propagation;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,7 +43,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 
 @Service
@@ -78,18 +82,22 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         }
         var eval = posEvaluate(head, entity, store, userNo, currency, lines);
         if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
-        var market = eval.market(); var audience = eval.audience(); var goodsScopes = eval.goodsScopes();
-        var rules = eval.rules(); long[] weights = eval.weights(); long off = eval.off(); boolean itemOffer = eval.itemOffer();
-        String snapshot = snapshotJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
-                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
-                currency,goodsScopes.stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),rules,
-                head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),market.timeZone(),
-                entity,head.getStoreNo(),head.getQuota(),head.getBudgetMinor(),
-                audience.stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
+        long[] weights = eval.weights(); long off = eval.off(); boolean itemOffer = eval.itemOffer();
+        String snapshot = ruleSnapshot(head, eval, entity, currency);
         String version = ActivityCommandDeduplicator.hash(snapshot);
         var taken = quota.reserve(new Request(Counter.MERCHANT, tenant, activityNo, version, head.getName(), null, userNo,
                 orderNo, subOrderNo, entity, store, currency, 1, off, 0L, off, EntUsage.POS_ORDER, snapshot, true));
         return new Use(taken.usageNo(), version, weights, !itemOffer);
+    }
+
+    /** 这一刻的规则全文；它的摘要就是老模型活动的版本号，试算与占用都从这里取 */
+    private String ruleSnapshot(PmtActivity head, PosEval eval, String entity, String currency) {
+        return snapshotJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
+                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
+                currency,eval.goodsScopes().stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),eval.rules(),
+                head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),eval.market().timeZone(),
+                entity,head.getStoreNo(),head.getQuota(),head.getBudgetMinor(),
+                eval.audience().stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
     }
 
     private static BizException posUnavailable() { return BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE); }
@@ -123,6 +131,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         var goods = new ArrayList<CampaignPort.GoodsLine>();
         boolean itemOffer = PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType())
                 || PmtActivity.BENEFIT_PRICE.equals(head.getBenefitType());
+        var priced = limitedPrice(head) ? pricedGoods(goodsScopes, lines) : Set.<String>of();
         for (int i = 0; i < lines.size(); i++) {
             var l = lines.get(i);
             if (l.goodsNo().isEmpty() || !goodsScopes.isEmpty() && goodsScopes.stream().noneMatch(s ->
@@ -134,7 +143,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             long amount = Math.multiplyExact(l.unitPriceMinor(), l.quantity());
             goods.add(new CampaignPort.GoodsLine(l.goodsNo(), amount, l.quantity()));
             weights[i] = switch (head.getBenefitType()) {
-                case "PRICE" -> "GOODS".equals(head.getTriggerType())
+                case "PRICE" -> priced.contains(l.goodsNo())
                         ? Math.multiplyExact(CashStepPolicy.floor(Math.max(0L,l.unitPriceMinor()-nz(head.getBenefitAmountMinor())),step),l.quantity()) : 0;
                 case "GIFT" -> "QTY".equals(head.getTriggerType()) && (head.getBenefitRef()==null || head.getBenefitRef().equals(l.goodsNo()))
                         && nz(head.getTriggerQty()) > 0 && nz(head.getBenefitQty()) > 0
@@ -171,20 +180,66 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             long off = unifiedOrders.quotePos(userNo, activityNo, new CampaignPort.MerchantAmount(entity,
                     java.util.Arrays.stream(amounts).sum(), lines.stream().mapToInt(Line::quantity).sum(), store), currency);
             return off <= 0 ? null : new Offer(activityNo, head.getName(),
-                    off, amounts, true);
+                    off, amounts, true, head.getCurrentVersionNo());
         }
         var eval = posEvaluate(head, entity, store, userNo, currency, lines);
         return eval == null || eval.off() <= 0 ? null : new Offer(
-                activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer());
+                activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
+                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, entity, currency)), limitedPrice(head));
     }
 
     @Override
     public List<String> running(String tenant, String entity, String store) {
+        return runningHeads(tenant, entity, store).stream().map(PmtActivity::getActivityNo).toList();
+    }
+
+    @Override
+    public List<String> limitedPrices(String tenant, String entity, String store) {
+        return runningHeads(tenant, entity, store).stream().filter(ActivityPricingServiceImpl::limitedPrice)
+                .map(PmtActivity::getActivityNo).toList();
+    }
+
+    private List<PmtActivity> runningHeads(String tenant, String entity, String store) {
         return activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery().eq(PmtActivity::getTenantNo, tenant)
                 .eq(PmtActivity::getEntityNo, entity).eq(PmtActivity::getStatus, PmtActivity.RUNNING)
                 .isNull(PmtActivity::getArchivedAt)
                 .and(w -> w.isNull(PmtActivity::getStoreNo).or().eq(PmtActivity::getStoreNo, store))
-                .orderByAsc(PmtActivity::getActivityNo)).stream().map(PmtActivity::getActivityNo).toList();
+                .orderByAsc(PmtActivity::getActivityNo));
+    }
+
+    /**
+     * 是不是限时特价。线上取价与柜台单品优惠都问这里，同一个活动两边才认得一样。
+     *
+     * <p>★ <b>团购的成团价不是限时特价</b>（2026-09-18）：两者的优惠都是 {@code BENEFIT_PRICE}，只有触发分得开。
+     * 不判触发的话，商家建一个团购活动会让所有人按成团价买到，而价照样算得出、订单照样成，对账时才看得出每一单都少收了钱。
+     * 成团价只在团里生效，由开团那条链（pmt_group）自己算。
+     */
+    private static boolean limitedPrice(PmtActivity a) {
+        return PmtActivity.BENEFIT_PRICE.equals(a.getBenefitType()) && a.getDraftSnapshot() == null
+                && !PmtActivity.TRIGGER_GROUP.equals(a.getTriggerType());
+    }
+
+    /**
+     * 这一车里哪些货按特价卖，与线上取价同一口径：只认点了名的货；多规格商品不给——特价一件商品只有一个价，
+     * 大小规格会被拉成同一个价。
+     */
+    private Set<String> pricedGoods(List<PmtActivityGoods> goodsScopes, List<Line> lines) {
+        var inCart = lines.stream().map(Line::goodsNo).collect(Collectors.toSet());
+        var named = goodsScopes.stream().filter(s -> PmtActivityGoods.GOODS.equals(s.getScopeType()))
+                .map(PmtActivityGoods::getRefNo).filter(inCart::contains)
+                .collect(Collectors.toCollection(HashSet::new));
+        if (named.isEmpty() || products == null) return named;
+        var specs = products.getObject().skuCounts(named);
+        named.removeIf(no -> specs.getOrDefault(no, 1) > 1);
+        return named;
+    }
+
+    /** 商品有几个规格。用到时才取：商品取价要问会员营销，两边直接注入会成环。setter 注入：切片测试里没有它时不过滤 */
+    private ObjectProvider<GoodsQueryPort> products;
+
+    @Autowired
+    public void setProducts(ObjectProvider<GoodsQueryPort> products) {
+        this.products = products;
     }
 
     @Autowired
@@ -571,21 +626,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         Map<String, PmtActivity> out = new HashMap<>();
         Map<String, Boolean> owned = new HashMap<>();
         for (PmtActivity a : liveByGoods(goodsNos, PmtActivity.BENEFIT_PRICE)) {
-            /*
-             * ★ **团购的成团价不是限时特价**（2026-09-18）。
-             *
-             * 两者的优惠都是 `BENEFIT_PRICE`，只有触发分得开。不判触发的话，
-             * 商家建一个团购活动会让**所有人**按成团价买到 ——
-             * 不用凑人数、不用进团，团购这件事整个失去意义。
-             *
-             * <b>而它一个字都不报</b>：价照样算得出来，订单照样成，
-             * 只有对账时才看得出每一单都少收了钱。
-             * 2026-09-18 被 groupPriceMustBeatOriginPrice 撞出来 ——
-             * 那条用例里商品原价与成团价一路相等，正是这条在悄悄改价。
-             *
-             * 成团价只在**团里**生效，由开团那条链（pmt_group）自己算。
-             */
-            if (PmtActivity.TRIGGER_GROUP.equals(a.getTriggerType())) {
+            if (!limitedPrice(a)) {
                 continue;
             }
             if (!audienceHits(a, a.getEntityNo(), userNo)) {

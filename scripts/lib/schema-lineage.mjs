@@ -571,7 +571,7 @@ export const NAME_COLLISIONS = {
   "rule_version_no": "V652 品牌费用规则版本由 pmt_brand_cost_rule 持有；快照须同时匹配 tenant/management/brand/issuer_entity，不能跨品牌套用规则。",
   "expense_entity_no": "V652 品牌费用账单及事实的费用承担主体引用 tenant 内 mch_entity.entity_no；不是发行主体的别名。",
   "buyer_no": "结算、人工服务及行业订单来源的 USER 买家引用 tenant 内 usr_account.user_no；mch_plan_purchase 按 buyer_kind 解释，不能无条件连用户账号。",
-  "guest_no": "访客根由mbr_guest_registration持有；已审计订单/结算/手工服务来源仅按tenant/entity/store引用本店登记，访客号本身不能授予认领权。",
+  "guest_no": "访客根由行业库ind_guest_registration持有（旧表mbr_guest_registration待删）；已审计订单/结算/手工服务来源仅按tenant/entity/store引用本店登记，访客号本身不能授予认领权。",
   "confirmation_operation_no": "库存原锁与执行retention保存确认操作协议标识；一个操作可覆盖多条原锁，原始行及确认hash仍须核验，不存在可按单列连接的确认操作主表。",
   "owner_user_no": "mch_entity是历史创建者审计值，不能替代mch_account真实成员授权；门店认领保存原所有人作用域。mch_operating_entity明确保存tenant内真实USR所有人，仅该来源登记usr_account引用。",
   "preparation_no": "积分退款准备行与渠道导入准备属于独立流程；渠道导入只按tenant/entity/store/admission引用ord_channel_preparation，不能连接积分退款行。",

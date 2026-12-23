@@ -70,6 +70,7 @@ import java.util.concurrent.atomic.AtomicReference;
 abstract class StoreSaleFixture extends SourceFixture {
     final Map<String, View> retail = new ConcurrentHashMap<>();
     final List<IndustryStoreOrderPort.CreateCommand> creates = new CopyOnWriteArrayList<>();
+    final List<IndustryStoreOrderPort.CreateCommand> quotes = new CopyOnWriteArrayList<>();
     final AtomicInteger numbers = new AtomicInteger();
     final List<String> cancels = new CopyOnWriteArrayList<>();
     RuntimeException rejectWith;
@@ -219,6 +220,21 @@ abstract class StoreSaleFixture extends SourceFixture {
                         "SO" + numbers.incrementAndGet(), client, View.AWAITING_PAYMENT, command.currency(), total, 0));
                 if (loseResponse) throw new UncheckedIOException(new IOException("controlled lost create response"));
                 return view;
+            }
+
+            /** 整单减 100 的活动；改价按金额再减。 */
+            @Override
+            public Quote quote(CreateCommand command) {
+                outside();
+                quotes.add(command);
+                long goods = command.lines().stream().mapToLong(Line::amountMinor).sum();
+                var discounts = new java.util.ArrayList<Discount>();
+                if (command.benefit() != null && !Benefit.NONE.equals(command.benefit().activityMode()))
+                    discounts.add(new Discount("ACTIVITY", "A1", "滿減", 100));
+                if (command.benefit() != null && command.benefit().manual() != null)
+                    discounts.add(new Discount("MANUAL", null, command.benefit().manual().reason(),
+                            command.benefit().manual().amountMinor()));
+                return new Quote(goods, goods - discounts.stream().mapToLong(Discount::amountMinor).sum(), discounts);
             }
 
             @Override

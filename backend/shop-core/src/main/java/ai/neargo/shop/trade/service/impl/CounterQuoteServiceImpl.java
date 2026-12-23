@@ -8,8 +8,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
@@ -46,7 +45,7 @@ import tools.jackson.databind.ObjectMapper;
  * 柜台试算与带报价号建单（TDD-零售柜台服务端算价 §2）。
  *
  * <p>优惠怎么算在 {@link StoreOrderBenefitPricing}（行业结账共用）：活动 → 券 → 人工，摊法与建单主干相同，
- * 所以报价上的每行应付就是建单后订单行上的实付分摊。这里管门店现价、改价权限和报价的存取。
+ * 所以报价上的每行应付就是建单后订单行上的实付分摊。这里管标价、改价权限和报价的存取。
  *
  * <p>建单不另写一条链：把库里的报价翻成 {@link CreateCmd} 交给 {@link StoreOrderService#create}，活动由它按报价金额
  * 重算扣量、券由它占用、报价由它在同一事务里标成已用。
@@ -65,14 +64,14 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
     private final TransactionTemplate writes;
     private final long ttlSeconds;
 
-    public CounterQuoteServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, PosActivityPort activities,
-            PosSaleMemberPort members, CouponPort coupons, StoreOrderService orders, PosHoldService holds,
+    public CounterQuoteServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, OrderBenefitPort benefits,
+            PosSaleMemberPort members, StoreOrderService orders, PosHoldService holds,
             ObjectMapper json, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Value("${shop.retail.counter.quote-ttl-seconds:300}") long ttlSeconds) {
         this.quotes = quotes;
         this.goods = goods;
-        this.pricing = new StoreOrderBenefitPricing(activities, coupons, cashSteps);
+        this.pricing = new StoreOrderBenefitPricing(benefits, cashSteps);
         this.members = members;
         this.orders = orders;
         this.holds = holds;
@@ -96,26 +95,30 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             long[] unit = new long[n];
             long[] amounts = new long[n];
             var skus = new SkuSnapshot[n];
-            var cart = new ArrayList<BenefitCart.Item>(n);
+            var tagged = new boolean[n];
+            var cart = new ArrayList<OrderBenefitPort.Line>(n);
             for (int i = 0; i < n; i++) {
                 var line = sent.get(i);
                 if (OrdItem.LINE_SKU.equals(line.kind())) {
                     var sku = skus[i] = snapshots.get(line.skuNo());
                     if (!StoreOrderServiceImpl.sellsHere(scope, sku)) throw BizException.of(ErrorCode.NOT_FOUND);
-                    unit[i] = line.unitPriceMinor() == null ? sku.price() : line.unitPriceMinor();
-                    if (unit[i] != sku.price() && !scope.mayReprice())
+                    // 从标价开始，限时特价由会员营销减；端上送来的是特价后的价，也是没改过价
+                    tagged[i] = line.unitPriceMinor() == null || line.unitPriceMinor() == sku.price()
+                            || line.unitPriceMinor() == sku.listPrice();
+                    unit[i] = tagged[i] ? sku.listPrice() : line.unitPriceMinor();
+                    if (!tagged[i] && !scope.mayReprice())
                         throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
                 } else {
                     unit[i] = line.unitPriceMinor();
                 }
                 amounts[i] = Math.multiplyExact(unit[i], (long) line.quantity());
-                // 与建单主干拼给活动的购物车同形：自订行货号为空串，不参与任何活动
-                cart.add(new BenefitCart.Item(skus[i] == null ? "" : skus[i].goodsNo(),
-                        skus[i] == null ? null : skus[i].categoryNo(), line.quantity(), amounts[i]));
+                // 与建单主干交给营销的行同形：自订行货号为空串，不参与任何活动
+                cart.add(new OrderBenefitPort.Line(skus[i] == null ? "" : skus[i].goodsNo(),
+                        skus[i] == null ? null : skus[i].categoryNo(), line.quantity(), amounts[i], tagged[i]));
             }
             String userNo = cmd.memberNo() == null ? null
                     : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
-            var priced = pricing.price(scope, userNo, cmd.currency(), new BenefitCart(cart),
+            var priced = pricing.price(scope, userNo, cmd.currency(), cart,
                     new StoreOrderBenefitPricing.Choice(cmd.activityMode(), cmd.activityNos(), cmd.couponNo()),
                     (base, step) -> manual(scope, cmd.manual(), base, step));
             long[] payable = priced.payable();
@@ -123,12 +126,12 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             for (int i = 0; i < n; i++) {
                 var line = sent.get(i);
                 lines.add(new LineView(i + 1, line.kind(), line.skuNo(), skus[i] == null ? line.name() : skus[i].title(),
-                        line.quantity(), skus[i] == null ? null : skus[i].price(), unit[i], amounts[i],
+                        line.quantity(), skus[i] == null ? null : skus[i].listPrice(), unit[i], amounts[i],
                         amounts[i] - payable[i], payable[i], line.taxType(), line.storeItemNo(),
-                        held == null ? null : held.lines().get(i).unitPriceMinor()));
+                        held == null ? null : heldPrice(held.lines().get(i).unitPriceMinor(), skus[i])));
             }
             var body = new Body(cmd.memberNo(), lines, priced.discounts(), priced.unavailable(),
-                    held == null ? null : held.claim());
+                    held == null ? null : held.claim(), priced.itemLines());
             String snapshot = json.writeValueAsString(body);
 
             var row = StoreOrderBenefitPricing.row(scope, StoreOrderValues.Caller.RETAIL, userNo, cmd.clientOrderNo(),
@@ -145,23 +148,23 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
         });
     }
 
+    /** 挂单记的是当时的成交价。它就是现在的特价时按标价给：价没有变，不能让收银员看到「挂单后改过价」 */
+    private static long heldPrice(long unitPriceMinor, SkuSnapshot sku) {
+        return unitPriceMinor == sku.price() ? sku.listPrice() : unitPriceMinor;
+    }
+
     private PosHoldService.Claimed held(Scope scope, QuoteCmd cmd) {
         return cmd.hold() == null ? null : holds.claimed(
                 new Counter(scope.entityNo(), scope.storeNo(), scope.operatorNo()), cmd.hold().holdNo(),
                 cmd.hold().token(), cmd.currency());
     }
 
-    /**
-     * 整单人工优惠：在活动与券之后的金额上算。按比例时算的是减额，零头不减（台币再取到整元）；
-     * 有角分的币种仍是应付四舍五入到分。
-     */
+    /** 整单人工优惠：在活动与券之后的金额上算。 */
     private static List<DiscountView> manual(Scope scope, ManualCmd manual, long base, long step) {
         if (manual == null) return List.of();
         if (!scope.mayReprice()) throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
-        long off = !MANUAL_PERCENT.equals(manual.kind()) ? manual.amountMinor()
-                : step == 1 ? base - (Math.multiplyExact(base, (long) manual.payableRateBp()) + 5_000) / 10_000
-                : Math.multiplyExact(base, 10_000L - manual.payableRateBp()) / 10_000;
-        return List.of(new DiscountView(DISCOUNT_MANUAL, null, manual.reason(), off));
+        return List.of(StoreOrderBenefitPricing.reprice(manual.kind(), manual.amountMinor(), manual.payableRateBp(),
+                manual.reason(), base, step));
     }
 
     // ------------------------------------------------------------------ 看报价
@@ -204,13 +207,13 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                         .equals(cmd.confirmationDigest())) throw BizException.of(ErrorCode.CHECKOUT_QUOTE_STALE);
         var body = json.readValue(row.getResultSnapshot(), Body.class);
         if (!sameLines(body.lines(), cmd.lines())) throw BizException.of(ErrorCode.CHECKOUT_QUOTE_STALE);
-        // 报价之后门店改了价：不按旧价卖，也不悄悄换成新价，让收银员重新试算
+        // 报价之后门店改了标价：不按旧价卖，也不悄悄换成新价，让收银员重新试算。特价变没变由占名额那一步认
         var snapshots = unscoped(() -> snapshots(scope, body.lines().stream()
                 .filter(l -> OrdItem.LINE_SKU.equals(l.kind())).map(LineView::skuNo).distinct().toList()));
         for (var line : body.lines()) {
             if (!OrdItem.LINE_SKU.equals(line.kind())) continue;
             var sku = snapshots.get(line.skuNo());
-            if (!StoreOrderServiceImpl.sellsHere(scope, sku) || sku.price() != line.listPriceMinor())
+            if (!StoreOrderServiceImpl.sellsHere(scope, sku) || sku.listPrice() != line.listPriceMinor())
                 throw BizException.of(ErrorCode.PRICE_CHANGED);
         }
         // 挂单是第一次建单，不会是「保留原单，另开新单」的那张新单
@@ -221,7 +224,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                 StoreOrderBenefitPricing.adjustments(body.discounts()), cmd.buyer(), cmd.invoiceTiming(),
                 StoreOrderBenefitPricing.FACTS_VERSION, body.memberNo(),
                 cmd.replacesStoreOrderNo(), StoreOrderService.Source.RETAIL, cmd.remark(),
-                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), body.discounts()));
+                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), body.discounts(), body.itemLines()));
         return body.hold() == null ? orders.create(scope, order) : holds.order(scope, body.hold(), order);
     }
 

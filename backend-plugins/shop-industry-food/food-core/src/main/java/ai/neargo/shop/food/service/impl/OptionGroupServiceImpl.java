@@ -28,8 +28,8 @@ import ai.neargo.shop.food.dto.CreateOptionGroupResultVO;
 import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
 import ai.neargo.shop.food.dto.OptionGroupConfigVO;
 import ai.neargo.shop.food.dto.OptionGroupResultVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.OptionGroupService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -53,13 +53,13 @@ public class OptionGroupServiceImpl implements OptionGroupService {
     private final GoodsCatalogQueryPort catalog;
     private final SpecValueCatalogQueryPort specs;
     private final OptionSpecPort options;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idempotency;
     private final ObjectMapper json;
     private final TransactionTemplate writeTransaction;
     private final TransactionTemplate readTransaction;
 
-    public OptionGroupServiceImpl(OptionSpecPort options, ActionLogMapper actions,
+    public OptionGroupServiceImpl(OptionSpecPort options, ConfigReceipts actions,
             RequestIdempotencyPort idempotency, ObjectMapper json,
             PlatformTransactionManager manager, DishProfiles dishes, ModifierMapper modifiers,
             GoodsCatalogQueryPort catalog, SpecValueCatalogQueryPort specs) {
@@ -68,7 +68,7 @@ public class OptionGroupServiceImpl implements OptionGroupService {
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public OptionGroupServiceImpl(OptionSpecPort options, ActionLogMapper actions,
+    public OptionGroupServiceImpl(OptionSpecPort options, ConfigReceipts actions,
             RequestIdempotencyPort idempotency, ObjectMapper json,
             PlatformTransactionManager manager, DishProfiles dishes, ModifierMapper modifiers,
             GoodsCatalogQueryPort catalog, SpecValueCatalogQueryPort specs,
@@ -206,19 +206,19 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         }
         var saved = options.group(entity, group, false);
         var after = views(entity, List.of(saved)).getFirst();
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("OPTION_GROUP");
         audit.setObjectNo(group);
         audit.setAction("REPLACE_OPTION_ITEMS");
         audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope("REPLACE_OPTION_ITEMS", entity, store), key));
-        audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
-        actions.insert(audit);
+        audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
+        actions.record(audit);
         return new OptionGroupMutationVO(group, saved.version());
     }
 
@@ -298,20 +298,20 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         String entity = next.entityNo();
         if (!options.updateGroup(next)) throw BizException.of(ErrorCode.CONFLICT);
         var saved = options.group(entity, next.groupNo(), false);
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("OPTION_GROUP");
         audit.setObjectNo(next.groupNo());
         audit.setAction(action);
         audit.setOperatorNo(actor);
         audit.setReason(reason);
         audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action, entity, store), key));
-        audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(
+        audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(
                 views(entity, List.of(saved)).getFirst())));
-        actions.insert(audit);
+        actions.record(audit);
         return new OptionGroupMutationVO(next.groupNo(), saved.version());
     }
 
@@ -365,18 +365,18 @@ public class OptionGroupServiceImpl implements OptionGroupService {
                 "DRAFT", "{}", null, 0);
         options.insertGroup(row);
         var after = views(entity, List.of(row)).getFirst();
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("OPTION_GROUP");
         audit.setObjectNo(row.groupNo());
         audit.setAction("CREATE_OPTION_GROUP");
         audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope("CREATE_OPTION_GROUP", entity, store), key));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
-        actions.insert(audit);
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
+        actions.record(audit);
         return new CreateOptionGroupResultVO(row.groupNo(), row.version(), row.status());
     }
 

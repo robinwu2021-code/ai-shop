@@ -281,8 +281,9 @@ ADR：[ADR-053](./ADR/ADR-053-商户App统一登录先验证后选身份.md) · 
 | 项 | 内容 |
 |---|---|
 | 会话 | USR（MCH 回 10403） |
-| 响应 | `{allowed, verifyBy: PHONE\|EMAIL, verifyTarget, verifyTargetMasked, blockers: [{code, count, storeNos[]}], staffMemberships}` |
+| 响应 | `{allowed, verifyBy: PHONE\|EMAIL, verifyTarget, verifyTargetMasked, blockers: [{code, count, storeNos[], message}], staffMemberships}` |
 | blockers.code | `OPEN_ORDERS`（名下门店有进行中的订单或售后）· `ACTIVE_STORES`（名下门店未处理，**判据待 D14 定**）· `PENDING_PAYOUT`（收款账户有待拨款项）· `PAID_PLAN_ACTIVE`（门店方案有未到期的付费期间）· `BUYER_OPEN_ORDERS`（本人作为买家有在途单，即 C 端已有的 70028 那一条）——与 App 的四条文案一一对应，多出的最后一条来自 C 端既有闸 |
+| 2026-12-23 修订 | 收款部分改问 near-pay 的未结事实接口，`PENDING_PAYOUT` 拆成多个原因，另加 `message`，见「注销前查支付未结」一节 |
 | 规则 | `verifyBy` = 本节开头的共用判定；`verifyTarget` 为该地址的**完整值**（E.164 手机号 / 归一化邮箱，App 直接拿去调发码端点），`verifyTargetMasked` 供界面显示（`Masks#phone` / `Masks.email`）。`verifyBy` 为 null 时 `allowed=false`、`verifyTarget=null`，App 引导联系客服。`staffMemberships`：本人在别家主体的在职员工行数，注销时如何处理见 D8。 |
 | 后端现状 | `OpenOrderPort#hasOpenOrders(userNo)` 只按**买家**判；按商户 / 门店判「在途单、待拨款、未到期方案」的只读口子**后端没有**，要在订单、资金、方案三个域各补一个只读查询，经 `spi` 端口给 `MerchantDeregisterPrecheck` 用（端口名实施时定）。门店「转让」**后端没有**（没找到任何转让接口）；门店停用有 `POST /biz/store/{storeNo}/status`，但**默认店不能停用**（`StoreAdminServiceImpl#setStatus`）——所以 `ACTIVE_STORES` 不能按「有未停用门店」判，否则有店的人永远注销不了，见 D14 |
 | 评审修订 | `verifyTarget` 改完整值 + `verifyTargetMasked`（R8）；`ACTIVE_STORES` 判据挂 D14（R9） |
@@ -736,3 +737,32 @@ B02事务失败补充：DB来源会话撤销仍与票据/新会话同事务；Me
 Review 修正（2026-11-16）：换手机时同主体任一状态的行占用新号即 10409（唯一键含停用行），同主体两行同时迁移也 10409；人档冲突统一回 10409；注销与换号只处理未关联账号或关联本人的员工行；吊销其他会话失败只记日志；柜台报价 `canAccept` 同时要求报价未过期。新增用例 `#phoneChangeIntoDisabledStaffPhoneIsConflict`、`#staffRowsFollowPhoneChange`、`#ownerDeregistrationFreezesStoresAndSparesOthers`、`#staffSessionIsReadOnly`，已通过本地 H2 验证。
 
 仍未覆盖：`PENDING_PAYOUT` / `PAID_PLAN_ACTIVE` 拦截的正向用例（H2 无商城表）；吊销原因仍用 `DISABLED`；被并入线索档上的会员关系不搬迁。
+
+## 注销前查支付未结（2026-12-23）
+
+原来 `PENDING_PAYOUT` 直接查支付旧库的 `stl_bill`。支付独立部署后本仓库没有装配 `payDataSource`，查不到时按 0 处理，等于没有检查。现改为调 near-pay `POST /internal/pay/v1/settle/unsettled-facts`（near-pay `docs/api/资金与销户查询接口-2026-12-23.md` §3），实现在 `MerchantPayUnsettledChecks`。
+
+**放行条件：名下每个主体都满足下面之一，否则不能注销。**
+
+1. near-pay 回 `FOUND` 且 `canClose=true`。
+2. near-pay 回 `NOT_FOUND`，并且本系统也没有它用过支付的记录：没有提交过开通申请（`mch_pay_service_application`），没有带支付单号的收款（`ord_payment`），也没有发起过终端收款（`ord_terminal_payment`）。
+
+| code | 什么时候 | near-pay 的原因码 |
+|---|---|---|
+| `PAYMENT_IN_PROGRESS` | 有收款还没结果 | 同名 |
+| `REFUND_IN_PROGRESS` | 有退款没完成 | 同名 |
+| `PLATFORM_FEE_DUE` | 平台费没结清 | `RECEIVABLE_OPEN` `PLATFORM_FEE_UNBILLED` |
+| `PENDING_PAYOUT` | 收款还没结给商家 | `ITEM_UNSETTLED` `BILL_UNPAID` `PAYOUT_IN_FLIGHT` `PAYABLE_BALANCE` `PAYMENT_NOT_CLEARED` `REFUND_NOT_CLEARED` |
+| `SETTLE_DIFFERENCE` | 对账差异没处理完 | `DIFFERENCE_OPEN` |
+| `PAY_UNSETTLED` | near-pay 说不能注销，原因本系统不认识或没给 | 其他 |
+| `PAY_ACCOUNT_UNVERIFIED` | 本系统有支付记录，near-pay 却没有这个商家 | — |
+| `PAY_CHECK_UNAVAILABLE` | 调用失败、超时、被拒绝，或返回缺主体、缺 `canClose`、前后矛盾 | — |
+
+- 几个原因码并成一条时，`count` 取其中最大的，因为它们会数到同一笔钱。金额不返回。
+- `message` 是给商家看的一句话，按请求语言，三语在 `deregister.blocker.*`。App 不认识 `code` 时显示它即可。
+- `notices` 只记在 near-pay，不拦，也不给商家看。
+- 一次最多问 100 个主体，多了分批；有一批没查到，整体不放行。
+
+**上线顺序：先 near-pay，后 ai-shop。** 反过来时接口还不存在，所有店主都会被 `PAY_CHECK_UNAVAILABLE` 拦住。
+
+测试：`MerchantPayUnsettledChecksTest`、`BizAccountFlowTest#usedPayButUnknownToNearPayBlocks`。没有连真实 near-pay 联调。

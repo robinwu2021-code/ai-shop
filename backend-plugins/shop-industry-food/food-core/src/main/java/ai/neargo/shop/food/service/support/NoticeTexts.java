@@ -20,6 +20,8 @@ public final class NoticeTexts {
             "CUSTOMER_CALL:SERVICE", new Text("{tableLabel} 桌呼叫服务员", "{tableLabel} 桌呼叫服務員"),
             "CUSTOMER_CALL:URGE", new Text("{tableLabel} 桌催菜", "{tableLabel} 桌催菜"),
             "CUSTOMER_CALL:BILL", new Text("{tableLabel} 桌请求结账", "{tableLabel} 桌請求結帳"),
+            "DINING_SETTLEMENT_CHANGED:CANCELLED",
+                    new Text("{tableLabel} 桌结帐已取消，帐单重新打开", "{tableLabel} 桌結帳已取消，帳單重新打開"),
             "DINING_ORDER_CHANGED:RETURN_REQUEST",
                     new Text("{tableLabel} 桌申请退菜，请处理", "{tableLabel} 桌申請退菜，請處理"),
             "DINING_SERVICE_EVENT:READY", new Text("{tableLabel} 桌有菜做好，请上菜", "{tableLabel} 桌有菜做好，請上菜"),

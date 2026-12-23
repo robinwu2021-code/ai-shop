@@ -454,7 +454,7 @@ V739 用的 `UNIMPLEMENTED` 端上不认，只在菜单里看不到，角色页�
 
 ### 11.3 与 near-pay 对不上、本次没改的
 
-- 目录里有、接口没有，本仓库也没登记：`pay:alert-event:escalate`、`pay:settlement:manage`。没有接口就不登记，等接口上线再补。
+- 目录里有、接口没有，本仓库也没登记：`pay:alert-event:escalate`、`pay:settlement:manage`。没有接口就不登记，等接口上线再补（后者已在 §12 补上）。
 - 接口在用、near-pay 自己的目录漏了：`pay:outbox:view`、`pay:outbox:retry`、`pay:refund-review:view`、`pay:refund-review:approve`、`pay:refund-rule:view`、`pay:refund-rule:manage`、`pay:terminal:register`。本仓库已登记，要 near-pay 补目录。
 - 审批人码副本这次一起同步，near-pay 已不再用 `pay:credential:approve`、`pay:fee-plan:approve`、`pay:withdrawal:review` 派待办，也没有接口在判。功能点还在、角色仍能勾，待定是否停用。`pay:refund:review` 本仓库自己的接口在用，保留。
 - 目录里有、当前接口没用到，本仓库已登记且仍能勾的还有告警、接入应用、凭据、费率、资金、结算、出款、提现、渠道调用这几组，near-pay 接口上线前勾了不生效。
@@ -470,3 +470,29 @@ V739 用的 `UNIMPLEMENTED` 端上不认，只在菜单里看不到，角色页�
   - `everyRegisteredPointHasAnEndpointOrNativePaymentPage`：没有接口的码 113 → 112，停用去掉 4 个，同步审批人码副本后多出 11.3 说的 3 个。
   - `superAdminHasEveryPoint`：前后都只缺 `ACT__IAM_TEMPLATE_EDIT`、`ACT__IAM_TEMPLATE_PUBLISH`、`OPS_IAM__TAB_TEMPLATES`。
 - ops-web 相关 123 项全部通过，类型检查通过。
+
+## §12 资金结算六页的权限与菜单（V785，2026-12-23）
+
+near-pay 结算一期在运营端开了「资金结算」六页。权限仍在 near-pay 内判，这里只登记，让角色能勾。
+
+| near-pay 页面 | 路径 | 权限码 | ai-shop 菜单功能点 | 处理 |
+|---|---|---|---|---|
+| FI01 资金概览 | `/finance/summary` | `pay:funds:view` | `PAYCENTER_FUND_SUMMARY` | 新增 |
+| FI02 资金账户 | `/finance/accounts` | `pay:funds:view` | `PAYCENTER_FUND_ACCOUNTS` | 新增 |
+| FI03 资金流水 | `/finance/ledger-entries` | `pay:funds:view` | `PAYCENTER_FUND_LEDGER` | 新增；旧 `PAYCENTER_LEDGER_ENTRIES` 停用 |
+| FI04 清分明细 | `/finance/clearing-details` | `pay:funds:view` | `PAYCENTER_CLEARING_DETAILS` | 新增 |
+| FI05 结算规则 | `/finance/settlement-rules` | `pay:settle-rule:view` | `PAYCENTER_SETTLEMENT_RULES` | 新增 |
+| FI06 结算记录 | `/finance/settlements` | `pay:settlement:view` | `PAYCENTER_SETTLEMENTS` | V739 停过，恢复；码不变 |
+
+- 操作功能点新增 3 个：`ACT__PAY_FUNDS_VIEW`、`ACT__PAY_SETTLE_RULE_VIEW`、`ACT__PAY_SETTLEMENT_MANAGE`（作废结算单、应收收回与核销、标记异常）。`pay:settlement:view` 由「结算记录」菜单承载：V685 先建了菜单，V686 按「已有这个码就跳过」没有再建操作点，所以恢复这个菜单才勾得到它。
+- 菜单功能点只用来授权，本仓库支付中心没有对应页签，与 §11.2 相同。
+- 旧「资金流水」挂的是 `pay:fund-account:view`，near-pay 已没有接口用它。不直接给它换码：换了会让已持有它的角色不经勾选就多出整组资金查询权限。
+- 不给任何角色授权。超管走通配，不受影响。
+
+上线：.61 `n_base` 执行 `deploy/ume/v2-166-release/68-ops-pay-funds-settlement-perms.sql`（须用户批准），再在角色页勾选。没执行之前，只有超管能打开这六页。
+
+测试结果（2026-12-23）：
+
+- 本机独立 MySQL 9.7：V785 与 68 号脚本各执行两遍，第二遍无变化，两边结果一致；功能点 459 → 467，角色授权 690 条不变。
+- 后端相关测试只剩干净 v2（`2d7e71ee7d`）上同样失败的 2 项：`everyRegisteredPointHasAnEndpointOrNativePaymentPage`（没有接口的码少了 `pay:fund-account:view`、`pay:settlement:view` 两个）、`superAdminHasEveryPoint`（前后缺的都是那 3 个模板功能点）。
+- ops-web `lib` 下 1486 项全部通过。

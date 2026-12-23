@@ -40,6 +40,12 @@ public final class ServiceSubmissionAccess {
         return user;
     }
 
+    /** 改价要零售的「收銀時改成交價」；没有时与零售柜台回同一个错误码。必须在事务外调用。 */
+    public void requireReprice(String entity, String store, String actor) {
+        if (!appointments.can(entity, store, actor, BizPerms.ORDER_REPRICE))
+            throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN);
+    }
+
     /** 柜台顾客换成订单买家：会员换成 userNo，临客凭登记凭证核实（已认领的也换成 userNo）。必须在事务外调用。 */
     public ReceptionIdentity.VerifiedIdentity customer(String entity, String store, CounterCustomerRef customer) {
         return CounterCustomerRef.USER.equals(customer.kind())

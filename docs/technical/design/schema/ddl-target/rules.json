@@ -90,7 +90,6 @@
       "ord_store_order.discount_platform": "discount_platform_amount",
       "ord_store_order.discount_merchant": "discount_merchant_amount",
       "ord_item.price": "price_amount",
-      "rfq_request.locked_price": "locked_price_amount",
       "ent_ledger.principal_delta": "principal_delta_amount",
       "ent_ledger.bonus_delta": "bonus_delta_amount"
     }

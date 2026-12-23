@@ -124,7 +124,7 @@ public class BtyServiceSubmission extends BaseEntity {
     /** 交易进度（{@link TradeState}）；开单草稿为空。 */
     private String tradeState;
     /** 零售已收（观察值，最小货币单位）。 */
-    private Long tradePaidMinor;
+    private Long tradePaidAmount;
     /** 最近一次观察零售订单的时刻。 */
     private LocalDateTime tradeObservedAt;
     /** 预约号（{@link Action#APPOINTMENT_PREPAY}）。 */

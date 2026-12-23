@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.dto;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Manual;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -102,6 +103,8 @@ public record SubmitServicesReq(
      * @param lines 同上
      * @param quote 改价、免单后零售给的试算单；不带就由美业自己试算（TDD-美业接零售试算与记履约 §2.1）
      * @param benefit 用哪些活动、哪张券（TDD-行业结账用活动和券 §2.4）；不带就按门店现价。带券要是会员
+     * @param manual 店员改价，排在活动和券之后（TDD-美业优惠券与改价 §2.3）
+     * @param expectedTotalMinor 顾客看过的应收；算出来不一样就不建单
      */
     public record SourceSelection(
             String mode,
@@ -109,7 +112,9 @@ public record SubmitServicesReq(
             List<Object> lines,
             CounterCustomerRef counterCustomer,
             @JsonInclude(JsonInclude.Include.NON_NULL) QuoteRef quote,
-            @JsonInclude(JsonInclude.Include.NON_NULL) BenefitChoice benefit) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) BenefitChoice benefit,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Reprice manual,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long expectedTotalMinor) {
         public static final String STORE_SALE = "STORE_SALE";
 
         public SourceSelection {
@@ -120,7 +125,23 @@ public record SubmitServicesReq(
                             && (lines == null || lines.isEmpty())
                             && (benefit == null
                                     || benefit.couponNo() == null
-                                    || CounterCustomerRef.USER.equals(counterCustomer.kind())));
+                                    || CounterCustomerRef.USER.equals(counterCustomer.kind()))
+                            && (expectedTotalMinor == null || expectedTotalMinor >= 0));
+        }
+
+        public SourceSelection(
+                String mode,
+                Map<String, String> activityChoices,
+                List<Object> lines,
+                CounterCustomerRef counterCustomer,
+                QuoteRef quote,
+                BenefitChoice benefit) {
+            this(mode, activityChoices, lines, counterCustomer, quote, benefit, null, null);
+        }
+
+        /** 选了活动、券或改价。 */
+        public boolean discounted() {
+            return benefit != null || manual != null;
         }
 
         public SourceSelection(
@@ -172,6 +193,23 @@ public record SubmitServicesReq(
             if (couponNo != null) {
                 reference(couponNo, 32);
             }
+        }
+
+        @JsonAnySetter
+        public void unknown(String field, Object value) {
+            throw invalid();
+        }
+    }
+
+    /** 店员改价：减多少、原因，形状由零售端口的 {@link Manual} 校验；换算归零售。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Reprice(String kind, Long amountMinor, Integer payableRateBp, String reason) {
+        public Reprice {
+            new Manual(kind, amountMinor, payableRateBp, reason);
+        }
+
+        public Manual toRetail() {
+            return new Manual(kind, amountMinor, payableRateBp, reason);
         }
 
         @JsonAnySetter

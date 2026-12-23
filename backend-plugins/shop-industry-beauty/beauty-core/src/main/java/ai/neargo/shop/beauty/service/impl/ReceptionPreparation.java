@@ -67,6 +67,28 @@ public final class ReceptionPreparation {
         }
         return op;
     }
+    /**
+     * 登记散客：接待操作与登记行一起落成。同一个请求已经登记过时返回原来那次（内容不同报冲突），不再执行 {@code work}。
+     */
+    public BtyReceptionOperation completeRegistration(String entity, String store, String actor, String key,
+            String hash, RegistrationResult result, Runnable work) {
+        var user = SecurityUtils.requireUser();
+        var op = new BtyReceptionOperation();
+        op.setEntityNo(entity); op.setStoreNo(store); op.setOperationNo(BizKey.next("BTRO"));
+        op.setActorNo(actor); op.setActorRealm(user.realm().name()); op.setActorKind(user.subjectKind().name());
+        op.setEndpoint(REGISTER_ENDPOINT); op.setAction(BtyReceptionOperation.REGISTER_GUEST);
+        op.setKeyHash(IdempotencyScope.requestHash(IdempotencyScope.requireKey(key))); op.setRequestHash(hash);
+        op.setPhase(BtyReceptionOperation.SUCCEEDED);
+        op.setFrozenPayload(db.json.writeValueAsString(new RegistrationPayload(1, result.guestNo())));
+        op.setResult(db.json.writeValueAsString(result));
+        try { steps.insertCompleted(op, ownershipGuard(user.tenantNo(), entity, store), work); }
+        catch (DuplicateKeyException raced) {
+            var winner = find(entity, store, actor, REGISTER_ENDPOINT, key, hash);
+            if (winner == null) { throw raced; }
+            return winner;
+        }
+        return op;
+    }
     public BtyReceptionOperation find(String entity, String store, String actor, String endpoint,
             String key, String hash) {
         var user = SecurityUtils.requireUser();
@@ -229,5 +251,10 @@ public final class ReceptionPreparation {
                 user.realm().name(), user.subjectKind().name(), user.userNo(), endpoint,
                 IdempotencyScope.requestHash(IdempotencyScope.requireKey(key)));
     }
+    static final String REGISTER_ENDPOINT = "BAPI-031";
+    /** 不放联系方式和称呼。 */
+    record RegistrationPayload(int schemaVersion, String guestNo) { }
+    /** 令牌只存密文，供同一请求重发时返回原令牌。 */
+    public record RegistrationResult(String guestNo, String tokenCipher) { }
     public record ClaimPayload(int schemaVersion, String guestNo, String targetUserNo) { }
 }

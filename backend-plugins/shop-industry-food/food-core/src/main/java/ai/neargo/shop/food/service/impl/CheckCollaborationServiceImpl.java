@@ -57,6 +57,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -708,6 +709,8 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
         return ((Number) rows.getFirst().get("version")).longValue();
     }
 
+    private static final Set<String> MOVES = Set.of("CHECK_BATCH_MOVE", "CHECK_LINE_MOVE");
+
     private void audit(
             String e,
             String s,
@@ -721,7 +724,8 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
         mapper.checkCollaborationInsertActionLog(
                 e,
                 s,
-                BizKey.next("FCAC"),
+                // 移菜、移批次记归属表同一个操作号，查得出移到了哪张单；冻结与解冻共用一个号，另取
+                MOVES.contains(action) ? no : BizKey.next("FCAC"),
                 object,
                 action,
                 actor,
