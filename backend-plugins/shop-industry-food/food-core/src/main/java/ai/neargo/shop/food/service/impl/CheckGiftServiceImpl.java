@@ -12,7 +12,6 @@ import ai.neargo.shop.food.dto.CheckGiftContracts.Item;
 import ai.neargo.shop.food.dto.CheckGiftContracts.ListReq;
 import ai.neargo.shop.food.dto.CheckGiftContracts.RevokeReq;
 import ai.neargo.shop.food.entity.FnbLineGift;
-import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
@@ -20,6 +19,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.CheckGiftService;
 import ai.neargo.shop.food.service.support.BusinessCommandJournal;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
+import ai.neargo.shop.food.service.support.CheckOperationLog;
 import ai.neargo.shop.food.service.support.CheckOperationRules;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
@@ -67,7 +67,7 @@ public class CheckGiftServiceImpl implements CheckGiftService {
     private final DiningPostpayCheckout checkout;
     private final LinePortions portions;
     private final LineGiftMapper gifts;
-    private final OperationReceiptMapper receipts;
+    private final CheckOperationLog log;
     private final FoodBusinessOperationsMapper mapper;
     private final CheckBusinessGuardService guard;
     private final BusinessCommandJournal journal;
@@ -86,7 +86,7 @@ public class CheckGiftServiceImpl implements CheckGiftService {
         this.checkout = checkout;
         this.portions = portions;
         this.gifts = gifts;
-        this.receipts = receipts;
+        this.log = new CheckOperationLog(receipts, json, clock);
         this.mapper = mapper;
         this.guard = guard;
         this.journal = new BusinessCommandJournal(mapper, json);
@@ -273,28 +273,10 @@ public class CheckGiftServiceImpl implements CheckGiftService {
         if (mapper.checkCollaborationUpdateCheck3(actor, entity, store, checkNo, version) != 1)
             throw BizException.of(ErrorCode.CONFLICT);
         guard.invalidateShares(entity, store, checkNo, actor, reason);
-        var log = new FnbOperationReceipt();
-        log.setTenantNo("MAIN");
-        log.setVersion(0L);
-        log.setDeleted(0);
-        log.setCreatedBy(actor);
-        log.setUpdatedBy(actor);
-        log.setCreatedAt(RowTimes.local(clock.instant()));
-        log.setUpdatedAt(log.getCreatedAt());
-        log.setEntityNo(entity);
-        log.setStoreNo(store);
-        log.setOperationNo(operation);
-        log.setObjectType("CHECK");
-        log.setObjectNo(checkNo);
-        log.setAction(action);
-        log.setRequestNo(FoodCommandFingerprint.hash(key));
-        log.setOperatorNo(actor);
-        log.setReason(reason);
-        log.setResultJson(json.writeValueAsString(new Logged(
+        log.write(entity, store, actor, checkNo, action, operation, reason, key, new Logged(
                 rows.stream().mapToLong(FnbLineGift::getGiftAmount).sum(), rows.getFirst().getCurrency(),
                 approval == null ? null : approval.approverNo(), approval == null ? null : grantNo,
-                rows.stream().map(r -> new Dish(r.getFoodLineNo(), plain(r.getQty()))).toList())));
-        receipts.insert(log);
+                rows.stream().map(r -> new Dish(r.getFoodLineNo(), plain(r.getQty()))).toList()));
         events.publish(entity, store, checkNo, action, operation, reason);
         return new GiftResultVO(operation, checkNo, version + 1,
                 rows.stream().map(r -> view(r, names.get(r.getFoodLineNo()), null)).toList());

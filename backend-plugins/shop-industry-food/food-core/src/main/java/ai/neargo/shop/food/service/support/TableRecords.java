@@ -5,6 +5,7 @@ import static ai.neargo.shop.food.dto.TableRecordVO.STAFF;
 import static ai.neargo.shop.food.dto.TableRecordVO.SYSTEM;
 
 import ai.neargo.shop.food.service.impl.CheckGiftServiceImpl;
+import ai.neargo.shop.food.service.impl.CheckRegroupServiceImpl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -83,6 +84,8 @@ public final class TableRecords {
     private static final Duration LONGEST = Duration.ofDays(1);
     private static final Set<String> MOVES = Set.of("CHECK_BATCH_MOVE", "CHECK_LINE_MOVE");
     private static final Set<String> GIFTS = Set.of(CheckGiftServiceImpl.GIFT, CheckGiftServiceImpl.REVOKE);
+    /** 合并：两张帐单各有一条，明细里写着哪桌并到哪桌、有哪些菜。 */
+    private static final Set<String> REGROUPS = Set.of(CheckRegroupServiceImpl.MERGE);
     private static final Set<String> TABLE_MOVES = Set.of("TRANSFER", "COMBINE_TABLES");
     /** 记了没收多少钱的：作废已放台的帐单，后付外带没收款先交餐、作废。 */
     private static final Set<String> UNPAID = Set.of("CANCEL", PickupReceipts.RELEASE, PickupReceipts.CANCEL);
@@ -172,7 +175,11 @@ public final class TableRecords {
             receipts.stream().filter(r -> MOVES.contains(r.getAction())).map(FnbOperationReceipt::getOperationNo)
                     .forEach(moves::add);
             if (!moves.isEmpty()) attached = orders.checks().attachmentsOf(entity, moves);
-            load(Stream.concat(mine.keySet().stream(), attached.stream().map(Attachment::batchNo)).toList());
+            var regrouped = receipts.stream().filter(r -> REGROUPS.contains(r.getAction()))
+                    .flatMap(r -> tree(r.getResultJson()).path("items").valueStream())
+                    .map(item -> item.path("batchNo").asString());
+            load(Stream.of(mine.keySet().stream(), attached.stream().map(Attachment::batchNo), regrouped)
+                    .flatMap(s -> s).toList());
             var carts = orders.carts().selectList(Wrappers.<FnbCheckCart>lambdaQuery()
                     .eq(FnbCheckCart::getEntityNo, entity)
                     .eq(FnbCheckCart::getStoreNo, store)
@@ -320,9 +327,23 @@ public final class TableRecords {
             for (var row : receipts) {
                 // 移菜由归属表那一侧出，带得出移到哪；对不上归属表的才照记录出
                 if (MOVES.contains(row.getAction()) && known.contains(row.getOperationNo())) continue;
+                if (REGROUPS.contains(row.getAction())) {
+                    regrouped(row);
+                    continue;
+                }
                 var moved = TABLE_MOVES.contains(row.getAction()) ? tables.get(row.getOperationNo()) : null;
                 receipt(row, false, null, moved == null ? null : moved.from(), moved == null ? null : moved.to());
             }
+        }
+
+        /** 合并：两桌看到的是同一次操作，编号也一样。 */
+        private void regrouped(FnbOperationReceipt row) {
+            var detail = tree(row.getResultJson());
+            String source = detail.path("sourceCheckNo").asString(), target = detail.path("targetCheckNo").asString();
+            var at = local(row.getCreatedAt());
+            add("OP:" + detail.path("operationNo").asString(), row.getAction(), at, kind(row.getOperatorNo()),
+                    row.getOperatorNo(), row.getReason(), items(given(row)), null, null,
+                    source.equals(checkNo) ? null : source, tablesAt(source, at), tablesAt(target, at));
         }
 
         private record Moved(String from, String to) {
@@ -365,6 +386,12 @@ public final class TableRecords {
             for (var group : attached.stream().collect(Collectors.groupingBy(Attachment::operationNo)).values()) {
                 var first = group.getFirst();
                 var receipt = receipts.get(first.operationNo());
+                // 并桌：这桌自己有一条的已经列了；再移到第三桌的菜从这里带出来
+                if (receipt != null && REGROUPS.contains(receipt.getAction())) {
+                    sources.add(receipt.getObjectNo());
+                    regrouped(receipt);
+                    continue;
+                }
                 String source = receipt == null ? null : receipt.getObjectNo();
                 if (source != null && !source.equals(checkNo)) sources.add(source);
                 var at = utc(first.attachedAt());
@@ -383,7 +410,7 @@ public final class TableRecords {
                                 tablesAt(row.getObjectNo(), local(row.getCreatedAt())), null);
         }
 
-        /** 赠菜记录里的菜与份数 */
+        /** 赠菜、合并记录里的菜与份数 */
         private Map<String, BigDecimal> given(FnbOperationReceipt row) {
             var result = new LinkedHashMap<String, BigDecimal>();
             for (var item : tree(row.getResultJson()).path("items"))
@@ -619,6 +646,12 @@ public final class TableRecords {
             return result.isEmpty() ? null : result;
         }
 
+        /** 记录里写着的菜与份数。 */
+        private List<Item> items(Map<String, BigDecimal> given) {
+            return given.entrySet().stream().filter(g -> lines.containsKey(g.getKey()))
+                    .map(g -> new Item(title(lines.get(g.getKey())), g.getValue())).toList();
+        }
+
         private String title(FnbOrderLine line) {
             return titles.getOrDefault(line.getBatchNo(), Map.of()).get(line.getSourceLineRef());
         }
@@ -672,9 +705,7 @@ public final class TableRecords {
                     : ManualDiscounts.ACTION.equals(row.getAction()) ? "discountMinor" : null;
             var result = amount == null ? null : tree(row.getResultJson());
             add("OP:" + row.getOperationNo(), row.getAction(), at, kind(row.getOperatorNo()), row.getOperatorNo(),
-                    row.getReason(), !gift ? null : given(row).entrySet().stream()
-                            .filter(g -> lines.containsKey(g.getKey()))
-                            .map(g -> new Item(title(lines.get(g.getKey())), g.getValue())).toList(),
+                    row.getReason(), gift ? items(given(row)) : null,
                     result == null ? null : result.path(amount).asLong(),
                     result == null ? null : text(result.path("currency")),
                     gift && !row.getObjectNo().equals(checkNo) ? row.getObjectNo() : origin(batch),

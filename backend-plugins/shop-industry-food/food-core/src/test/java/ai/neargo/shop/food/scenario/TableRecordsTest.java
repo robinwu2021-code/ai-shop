@@ -293,6 +293,40 @@ class TableRecordsTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 并桌：两桌各看到一次，写明哪桌并到哪桌、有哪些菜；菜的来历跟到留下那桌，再移到第三桌也带得出来 */
+    @Test void aMergeIsSeenFromBothTables() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.check("C2", "T2", 0);
+            c.check("C3", "T3", 0);
+            c.order("B1", "C2", "POSTPAY", null, 1, "L1", "L2");
+            c.insert("fnb_check_batch_membership", "membership_no,check_no,batch_no,operation_no,attached_at,created_by",
+                    "M1", "C1", "B1", "OP1", utc(3), "U2");
+            c.receipt("OP1", "CHECK", "C2", "CHECK_MERGE", "U2", "拼桌", local(3));
+            c.receipt("OP1T", "CHECK", "C1", "CHECK_MERGE", "U2", "拼桌", local(3));
+            c.sql().update("UPDATE fnb_operation_receipt SET result_json=? WHERE action='CHECK_MERGE'",
+                    "{\"operationNo\":\"OP1\",\"sourceCheckNo\":\"C2\",\"targetCheckNo\":\"C1\",\"items\":["
+                            + "{\"batchNo\":\"B1\",\"foodLineNo\":\"L1\",\"qty\":1},"
+                            + "{\"batchNo\":\"B1\",\"foodLineNo\":\"L2\",\"qty\":1}]}");
+            c.movedLine("OP2", "B1", "L1", "C3", true, 5);
+            c.receipt("OP2", "CHECK", "C1", "CHECK_LINE_MOVE", "U2", "再移", local(5));
+
+            assertThat(c.check("C1")).extracting(TableRecordVO::recordNo, TableRecordVO::action, TableRecordVO::fromCheckNo,
+                    TableRecordVO::fromTable, TableRecordVO::toTable).containsExactly(
+                    tuple("MOVE:OP2", "CHECK_LINE_MOVE", null, "1", "3"),
+                    tuple("OP:OP1", "CHECK_MERGE", "C2", "2", "1"),
+                    tuple("BATCH:B1", "PLACE_ORDER", "C2", "2", null));
+            assertThat(c.check("C2")).singleElement().satisfies(r -> {
+                assertThat(r.action()).isEqualTo("CHECK_MERGE");
+                assertThat(r.fromCheckNo()).isNull();
+                assertThat(r.reason()).isEqualTo("拼桌");
+                assertThat(r.items()).extracting(TableRecordVO.Item::name).containsExactly("菜L1", "菜L2");
+            });
+            assertThat(c.check("C3")).extracting(TableRecordVO::action)
+                    .containsExactly("CHECK_LINE_MOVE", "CHECK_MERGE", "PLACE_ORDER");
+        });
+    }
+
     /** 同一时刻的行次序固定，一页一页翻完不重不漏。 */
     @Test void pagesNeitherRepeatNorSkipRowsOfTheSameInstant() {
         run(c -> {

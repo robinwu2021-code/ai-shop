@@ -474,6 +474,23 @@ public class FoodBusinessOperationsMapper {
                 Long.class, args(roots, e, batchNo));
     }
 
+    /** 单行归属在这张帐单的菜，已受理的批次才算。改归属的都先锁帐单，这里不再锁行。 */
+    public List<FoodBusinessOperationRow> checkRegroupOwnedLines(String e, String store, String check) {
+        return rows(db.queryForList("SELECT lm.batch_no,lm.food_line_no,lm.source_seat_no,lm.qty,lm.unit"
+                + " FROM fnb_check_line_membership lm JOIN fnb_order_batch b ON b.entity_no=lm.entity_no"
+                + " AND b.batch_no=lm.batch_no AND b.deleted=0 AND b.status='ACCEPTED' WHERE lm.entity_no=?"
+                + " AND lm.store_no=? AND lm.check_no=? AND lm.active_line_no IS NOT NULL AND lm.deleted=0"
+                + " ORDER BY lm.food_line_no", e, store, check));
+    }
+
+    /** 整批归属在这张帐单（没移过的看下单那张）的已受理批次。 */
+    public List<String> checkRegroupOwnedBatches(String e, String store, String check) {
+        return db.queryForList("SELECT b.batch_no FROM fnb_order_batch b LEFT JOIN fnb_check_batch_membership bm"
+                + " ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
+                + " WHERE b.tenant_no='MAIN' AND b.entity_no=? AND b.store_no=? AND b.deleted=0 AND b.status='ACCEPTED'"
+                + " AND COALESCE(bm.check_no,b.check_no)=? ORDER BY b.batch_no", String.class, e, store, check);
+    }
+
     public int checkCollaborationUpdateCheckLineMembership(String actor, String e, String line) {
         return db.update(
                 "UPDATE fnb_check_line_membership SET"

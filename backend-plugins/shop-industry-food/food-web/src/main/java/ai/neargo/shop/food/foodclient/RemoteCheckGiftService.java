@@ -42,10 +42,10 @@ public class RemoteCheckGiftService implements CheckGiftService {
         return invoke(() -> api.list(new CheckGiftInternalApi.Query(entity, store, actor, query)));
     }
 
-    private static <T> T invoke(Supplier<T> call) {
+    static <T> T invoke(Supplier<T> call) {
         try {
             var result = ServiceCalls.call(ServiceName.FOOD, call);
-            if (result == null) throw new IllegalStateException("Invalid FOOD gift receipt");
+            if (result == null) throw new IllegalStateException("Invalid FOOD receipt");
             return result;
         } catch (ServiceCallException failure) {
             throw Arrays.stream(ErrorCode.values()).filter(c -> c.name().equals(failure.remoteErrorCode())).findFirst()

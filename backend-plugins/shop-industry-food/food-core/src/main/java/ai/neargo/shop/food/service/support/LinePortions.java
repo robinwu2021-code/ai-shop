@@ -201,6 +201,18 @@ public final class LinePortions {
                 .setSql("version=version+1")) != moved.size()) throw BizException.of(ErrorCode.CONFLICT);
     }
 
+    /** {@code from} 名下的份全部改归 {@code to}；赠送跟着走。没分过份的桌什么都不改 */
+    public void moveAll(String entity, String store, String from, String to, String actor) {
+        portions.update(null, Wrappers.<FnbOrderLinePortion>lambdaUpdate()
+                .eq(FnbOrderLinePortion::getEntityNo, entity)
+                .eq(FnbOrderLinePortion::getStoreNo, store)
+                .eq(FnbOrderLinePortion::getCheckNo, from)
+                .eq(FnbOrderLinePortion::getStatus, FnbOrderLinePortion.ACTIVE)
+                .set(FnbOrderLinePortion::getCheckNo, to)
+                .set(FnbOrderLinePortion::getUpdatedBy, actor)
+                .setSql("version=version+1"));
+    }
+
     /** 这张预点单现在有哪几份 */
     public List<String> heldBy(String entity, String store, String checkNo) {
         return portions.selectList(Wrappers.<FnbOrderLinePortion>lambdaQuery()

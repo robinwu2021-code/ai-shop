@@ -47,6 +47,11 @@ public class InternalCheckGiftController {
 
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Void> businessFailure(BizException failure) {
+        return refusal(failure);
+    }
+
+    /** 状态码与错误码名字，转发那侧照名字还原 */
+    static ResponseEntity<Void> refusal(BizException failure) {
         int status = switch (failure.errorCode()) {
             case BAD_REQUEST -> 400;
             case FORBIDDEN -> 403;

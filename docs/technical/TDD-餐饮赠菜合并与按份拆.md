@@ -27,7 +27,7 @@
 | G6 | 整桌全赠能结帐，日结不被它挡住 | `DiningPostpayCheckout#free` |
 | G7 | 日结列出这天赠了几份、免了多少；实收、已退不含赠菜 | `BusinessDayFacts` |
 | G8 | 厨房照常出单；看板、帐单、预结单看得出是赠送 | `check/line/list`、`TableBillVO`、预结单 |
-| M1 | 合并后应收等于两单之和，只结一次 | `CheckMergeServiceImpl` |
+| M1 | 合并后应收等于两单之和，只结一次 | `CheckRegroupServiceImpl` |
 | M2 | 正在结帐、收过钱、有退菜没定案的不能合 | 同上 |
 | M3 | 人数相加；空出的桌转待清；旧桌的扫码会话失效 | 同上 |
 | S1 | 3 份拆 1 份过去，两桌应收之和不变，零头归原桌 | `LinePortions#split` |
@@ -53,7 +53,7 @@
 | 7 | 整桌全赠时还能不能选活动、券、折扣 | 不能，没有应收可减 | 实现 |
 | 8 | 什么情况不能合并 | 有一桌正在结帐、收过钱、有退菜没定案、有单还没受理完；或有一桌是先付桌 | 任务 + 实现 |
 | 9 | 合并后的人数、优惠、桌 | 人数相加；优惠结帐时重选；旧桌回到待清 | 任务 |
-| 10 | 没送出的购物车 | 两桌的都清掉，同移单、移菜 | 实现 |
+| 10 | 合并时没送出的购物车 | 并走那桌的关掉；留下那桌的不动，客人选好的菜还在 | 实现 |
 | 11 | 按份拆的零头 | 归原桌 | 任务 |
 | 12 | 称重的菜能不能按份拆、按份赠 | 不能拆；要赠就整道赠 | 实现 |
 | 13 | 赠送的份能不能拆给别桌 | 不能，先撤销。整单合并、整道移菜时赠送跟着走 | 实现 |
@@ -208,8 +208,8 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | 新增 | `entity/FnbOrderLinePortion`、`FnbLineGift` 与 Mapper | MyBatis-Plus |
 | 新增 | `service/support/LinePortions` | 份的读取、建份、拆份；全部金额取整在这里 |
 | 新增 | `service/support/CheckOperationRules` | §1 的规则 |
-| 新增 | `service/CheckGiftService`、`CheckMergeService` 与实现 | 赠、撤、查；合并 |
-| 修改 | `CheckCollaborationServiceImpl` | 按份拆；移批、移菜带上份 |
+| 新增 | `service/CheckGiftService`、`CheckRegroupService` 与实现 | 赠、撤、查；合并、按份拆 |
+| 修改 | `CheckCollaborationServiceImpl` | 移批、移菜带上份 |
 | 修改 | `DiningPostpayCheckout`、`PaidBatchRefunds`、`UnbilledBatchReceivable` | 逐份应收、全赠、按份退 |
 | 修改 | `BusinessReturnServiceImpl`、`PaidReturnApproval` | 退菜认份 |
 | 修改 | 归属查询的 SQL | 加份这一层 |
@@ -241,6 +241,12 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | C1（赠菜） | `DiningPostpayCheckoutTest#aRepeatedOrOversizedGiftChangesNothing` | 过 |
 | C2（赠菜） | `TableRecordsTest#giftsNameTheDishesAndFollowThemToAnotherTable` | 过 |
 | 移桌 | `DiningPostpayCheckoutTest#aGiftFollowsItsDishToAnotherTable` | 过 |
+| M1 | `DiningPostpayCheckoutTest#twoTablesBecomeOneBill`、`#mergingTheOtherWayGivesTheSameBill` | 过 |
+| M2 | `DiningPostpayCheckoutTest#tablesInTheMiddleOfSomethingCannotBeMerged` | 过 |
+| M3 | `DiningPostpayCheckoutTest#twoTablesBecomeOneBill`（桌台、会话、购物车三步核对调用，桌台自己的放台另有原来的用例） | 过 |
+| C1（合并） | `DiningPostpayCheckoutTest#twoTablesBecomeOneBill`（重送）、`#anInterruptedMergeIsFinishedByResending`（中断后补做） | 过 |
+| C2（合并） | `TableRecordsTest#aMergeIsSeenFromBothTables` | 过 |
+| 权限、独立部署 | `CheckRegroupApiTest` | 过 |
 
 库表：V46 与脚本 13 在本机 MySQL 9.7.4 上建出来的结构逐字一致；零份、重复赠送、撤销缺人缺时间都被约束拒绝；空表能回退，有数据时回退会跳过。没有在共享库执行。
 
@@ -248,3 +254,6 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 
 - 分过份的帐单先不能建分帐方案（按人分摊），回 `FOOD_LINE_SPLIT`。分帐按整道菜的零售分摊额算，认不出赠掉、拆走的份。
 - 赠菜路径从 `check/gift` 改成 `check/gift/create`：网址规范要求最后一段是动作词。
+- 合并时留下那桌的购物车不清：它的预点单没换，车里的菜还能照送。原稿写两桌都清。
+- 合并后人数超过留下那桌的座位时，人数照加，占座数留着原来的。
+- 合并、按份拆放在同一个服务 `CheckRegroupService`，不进 `CheckCollaborationServiceImpl`。
