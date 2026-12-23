@@ -117,6 +117,7 @@ public final class FoodSchemaValidator {
                 current != null && "38".equals(current.getVersion().getVersion()),
                 "food migration version must be 38");
         var actual = columns(source);
+        expected.keySet().removeIf(table -> FoodIndustryTables.OPTIONAL.contains(table) && !actual.containsKey(table));
         if (separateIndustry) actual.keySet().removeAll(FoodIndustryTables.NAMES);
         var industryActual =
                 separateIndustry ? columns(industry, FoodIndustryTables.NAMES) : Map.<String, Set<String>>of();

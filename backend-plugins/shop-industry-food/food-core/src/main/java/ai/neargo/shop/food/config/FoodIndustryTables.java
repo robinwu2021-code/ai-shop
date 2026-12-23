@@ -98,6 +98,11 @@ public final class FoodIndustryTables {
                     "fnb_menu_item", "fnb_menu_item_sku", "fnb_menu_item_option_group", "fnb_menu_schedule",
                     "fnb_menu_exception", "fnb_sales_restriction", "fnb_sales_quota_claim");
 
+    /** 套餐、加料与渠道餐牌绑定：没开这些功能的部署可以没有表，有的话照常校验列。 */
+    public static final Set<String> OPTIONAL =
+            Set.of("fnb_bundle", "fnb_bundle_group", "fnb_bundle_choice", "fnb_modifier", "fnb_modifier_component",
+                    "fnb_menu_channel_binding");
+
     /** 主库里不再要求的旧表：改名的、合并掉的、并入商品模块的与直接退役的。 */
     public static Set<String> retired() {
         var all = new java.util.HashSet<String>(RENAMED.keySet());
