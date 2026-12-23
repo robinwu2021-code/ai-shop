@@ -23,6 +23,7 @@ import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
@@ -460,7 +461,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                     mark(id, PROCESSING, legKey, null);
                     settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
                             OrderPaymentCodes.Source.OFFLINE, CASH, null, null, legKey, source, amount,
-                            RefundKind.CASH, now(), scope.operatorNo()));
+                            RefundKind.CASH, OrderPaymentTimes.utc(clock.instant()), scope.operatorNo()));
                     mark(id, SUCCEEDED, legKey, null);
                 }
                 case STORED_VALUE -> returnStoredValue(sub, leg, legKey, scope.operatorNo());

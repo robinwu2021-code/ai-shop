@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.mapper;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CONFIRMED;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.PAY;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
+import static ai.neargo.shop.trade.payment.OrderPaymentTimes.STORED_UTC;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
 import java.util.List;
@@ -48,8 +49,8 @@ public interface OpsStoreOrderMapper extends TradeSqlMapper {
 
     @Select("SELECT record_no,purpose,source,method,pay_entry,amount_minor,currency,status,pay_order_no,pay_channel,"
             + " exception_reason,corrects_record_no,IF(purpose=" + REFUND + ",request_key,NULL) AS"
-            + " refund_no,note,recorded_by,received_at"
-            + " FROM ord_payment WHERE tenant_no='MAIN' AND store_order_no=#{no} AND deleted=0 ORDER BY id ")
+            + " refund_no,note,recorded_by,received_at,CASE WHEN " + STORED_UTC + " THEN 1 ELSE 0 END AS stored_utc"
+            + " FROM ord_payment p WHERE tenant_no='MAIN' AND store_order_no=#{no} AND deleted=0 ORDER BY id ")
     List<Map<String, Object>> payments(String no);
 
     /** 退款过程：终端执行的在终端退款表；现金、原路退的在退款义务表（刷卡那一笔已由终端退款行表示，不重复列） */

@@ -36,8 +36,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 /**
  * 同一批收款，写入与汇总的 JVM 不管在哪个时区，「门店今天」的汇总都一样（TDD-汇总切日不随时区变 AC1、AC2）。
  *
- * <p>JVM 时区显式传给日历，不改进程的默认时区。每一行按它真实的写入点决定存哪个时区的值：线下记账、冲正、储值充值存 UTC，
- * 其余（刷卡、扫码、线上、退款行、结帐时间、建行时间）存 JVM 时区。每种都放一笔当天的、一笔前一天 23 点多的，后者金额大得多，
+ * <p>JVM 时区显式传给日历，不改进程的默认时区。每一行按它真实的写入点决定存哪个时区的值：线下记账、冲正、储值充值、
+ * 现金退款存 UTC，其余（刷卡、扫码、线上、原路退、结帐时间、建行时间）存 JVM 时区。每种都放一笔当天的、一笔前一天 23 点多的，后者金额大得多，
  * 算进来一眼看得出。
  */
 class MoneySummaryDayBoundaryTest {
@@ -72,8 +72,8 @@ class MoneySummaryDayBoundaryTest {
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, 100_000, utc(YESTERDAY));
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -40, utc(EARLY));
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -40_000, utc(YESTERDAY));
-        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30, local(EARLY));
-        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30_000, local(YESTERDAY));
+        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30, utc(EARLY));
+        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30_000, utc(YESTERDAY));
         payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 500, local(EARLY));
         payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 700, local(LATE));
         payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 500_000, local(YESTERDAY));
@@ -130,8 +130,8 @@ class MoneySummaryDayBoundaryTest {
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -1, utc(YESTERDAY));
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -2, utc(EARLY));
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -4, utc(LATE));
-        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -10, local(YESTERDAY));
-        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -20, local(EARLY));
+        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -10, utc(YESTERDAY));
+        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -20, utc(EARLY));
         payment(Source.STORE_COLLECT, Purpose.REFUND, "CARD", null, -40, local(LATE));
         var day = LocalDate.of(2026, 12, 4);
 
