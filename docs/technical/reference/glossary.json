@@ -46348,9 +46348,16 @@
       },
       {
         "host": "PosHoldStatus",
+        "name": "ORDERED",
+        "value": "ORDERED",
+        "zh": "已建单：按报价建了门店订单，收没收钱看那张订单（TDD-挂单认领按报价建单）",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
         "name": "PAID",
         "value": "PAID",
-        "zh": "已收款：已建门店订单并记了现金",
+        "zh": "已收款：旧现金入口建了门店订单并记了现金",
         "module": "shop-core"
       },
       {

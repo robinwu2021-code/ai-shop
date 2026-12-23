@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -73,7 +74,14 @@ import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.mapper.PosHoldMapper;
+import ai.neargo.shop.trade.service.CounterQuoteService;
+import ai.neargo.shop.trade.service.CounterQuoteService.HoldCmd;
+import ai.neargo.shop.trade.service.CounterQuoteService.QuoteView;
 import ai.neargo.shop.trade.service.OfflineRecordService;
+import ai.neargo.shop.trade.service.PosHoldService;
+import ai.neargo.shop.trade.service.PosHoldService.Counter;
+import ai.neargo.shop.trade.service.PosHoldStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.BuyerCmd;
@@ -95,6 +103,7 @@ import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.service.impl.OfflineRecordServiceImpl;
+import ai.neargo.shop.trade.service.impl.PosHoldServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderSettlementServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreSaleDetail;
@@ -202,6 +211,7 @@ class StoreOrderMysqlTest {
     @Autowired ai.neargo.shop.trade.service.MoneySummaryService moneySummary;
     @Autowired SubOrderMapper subOrders;
     @Autowired ai.neargo.shop.trade.service.CounterQuoteService counter;
+    @Autowired PosHoldService holds;
     @Autowired FakeCoupons coupons;
     @Autowired tools.jackson.databind.ObjectMapper objectMapper;
 
@@ -1484,6 +1494,172 @@ class StoreOrderMysqlTest {
         var second = quotedOrder(again, "K-CP-2B");
         assertEquals(2300, second.totalMinor());
         assertEquals(second.storeOrderNo(), coupons.usedBy.get("CP-1"));
+    }
+
+    // ------------------------------------------------------------------ 挂单认领后按报价建单（TDD-挂单认领按报价建单）
+
+    static final Counter FLOOR = new Counter("E1", "S1", "U-FLOOR"), DESK = new Counter("E1", "S1", CLERK.operatorNo());
+
+    /** 店员挂一张 SKU-A × 2，收银员认领 */
+    private String parkAndClaim(String key) {
+        String no = holds.park(FLOOR, key, "TWD", List.of(new PosHoldService.Item("SKU-A", 2, 2500))).holdNo();
+        assertEquals(PosHoldStatus.CLAIMED, holds.claim(DESK, no, "TOKEN-" + key).status());
+        return no;
+    }
+
+    private QuoteView quoteHold(Scope scope, String clientNo, String holdNo, String token, String memberNo, String mode,
+            String couponNo) {
+        return counter.create(scope, new CounterQuoteService.QuoteCmd(clientNo, "TWD", null, memberNo, mode, null,
+                couponNo, null, new HoldCmd(holdNo, token)));
+    }
+
+    private QuoteView quoteHold(String clientNo, String holdNo, String token) {
+        return quoteHold(CLERK, clientNo, holdNo, token, null, "NONE", null);
+    }
+
+    private String holdState(String holdNo) {
+        return jdbc.queryForObject("SELECT CONCAT_WS('|',status,COALESCE(store_order_no,'-'),COALESCE(record_no,'-'))"
+                + " FROM ord_pos_hold WHERE hold_no=?", String.class, holdNo);
+    }
+
+    private long ordersOf(String clientNoPrefix) {
+        return count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no LIKE '" + clientNoPrefix + "%'");
+    }
+
+    @Test
+    void claimedHoldIsQuotedWithMemberActivityAndCouponThenPaidByCard() {
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("ACT-H1"));
+        when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("U-M1"), eq("TWD"), eq("ACT-H1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("ACT-H1", "滿額折", 300, new long[] {5000}, true));
+        when(activities.apply(eq("MAIN"), eq("E1"), eq("S1"), any(), any(), eq("U-M1"), eq("TWD"), eq("ACT-H1"),
+                eq(300L), anyList())).thenReturn(new PosActivityPort.Use("USE-H1", "AV-H1", new long[] {5000}, true));
+        coupons.amounts.put("CP-H1", 200L);
+        String no = parkAndClaim("HOLD-FLOW-0000001");
+
+        var quote = quoteHold(CLERK, "POS-HOLD-FLOW", no, "TOKEN-HOLD-FLOW-0000001", "M1", null, "CP-H1");
+        assertEquals(new CounterQuoteService.Totals(5000, 500, 4500), quote.totals());
+        assertEquals(no, quote.holdNo());
+        assertEquals(no, counter.get(CLERK, quote.quoteNo()).holdNo(), "读报价也认得出挂单");
+        assertEquals("CLAIMED|-|-", holdState(no), "试算不动挂单");
+
+        var order = quotedOrder(quote, "K-HOLD-FLOW");
+        assertEquals("AWAITING_PAYMENT", order.status());
+        assertEquals(4500, order.totalMinor());
+        assertEquals("ORDERED|" + order.storeOrderNo() + "|-", holdState(no));
+        assertEquals("CONSUMED|" + order.storeOrderNo(), quoteState(quote.quoteNo()));
+        assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-H1"));
+        assertEquals("U-M1", jdbc.queryForObject("SELECT user_no FROM ord_store_order WHERE store_order_no=?",
+                String.class, order.storeOrderNo()));
+        assertTrue(holds.list(DESK).stream().noneMatch(t -> t.holdNo().equals(no)));
+
+        var card = charge(order, "TP-HOLD-FLOW", null);
+        terminalPay.pay(card.attemptNo(), 4500);
+        assertEquals(Outcome.APPLIED, terminal.apply(card.attemptNo(), "EV-HOLD-FLOW"));
+        assertEquals("PAID", orders.get(CLERK, order.storeOrderNo()).status());
+        // 响应丢了重送：回原单
+        assertEquals(order.storeOrderNo(), quotedOrder(quote, "K-HOLD-FLOW").storeOrderNo());
+        assertEquals(1, ordersOf("POS-HOLD-FLOW"));
+    }
+
+    @Test
+    void aHoldIsRepricedAndTheQuoteShowsWhatItWasParkedAt() {
+        String no = parkAndClaim("HOLD-PRICE-000001");
+        // 挂单之后门店改过价：挂的时候是 2400，现在是 2500
+        jdbc.update("UPDATE ord_pos_hold SET amount_minor=4800, items=JSON_SET(items,'$[0].unitPriceMinor',2400)"
+                + " WHERE hold_no=?", no);
+
+        var line = quoteHold("POS-HOLD-PRICE", no, "TOKEN-HOLD-PRICE-000001").lines().getFirst();
+        assertEquals(List.of(2400L, 2500L, 2500L, 5000L), List.of(line.heldUnitPriceMinor(), line.listPriceMinor(),
+                line.unitPriceMinor(), line.amountMinor()));
+        var plain = counter.create(CLERK, quoteCmd("POS-HOLD-PLAIN", null, "NONE", null, quoteSku("SKU-A", 1)));
+        assertNull(plain.holdNo());
+        assertNull(plain.lines().getFirst().heldUnitPriceMinor());
+    }
+
+    @Test
+    void aHoldWhoseOrderFailsStaysClaimedAndCanGoBack() {
+        String no = parkAndClaim("HOLD-FAIL-0000001"), token = "TOKEN-HOLD-FAIL-0000001";
+        var quote = quoteHold("POS-HOLD-FAIL", no, token);
+        stock.shortSkus.add("SKU-A");
+        assertCode(ErrorCode.STOCK_SHORT_ITEMS, () -> quotedOrder(quote, "K-HOLD-FAIL"));
+        assertEquals("CLAIMED|-|-", holdState(no));
+        assertEquals("ACTIVE|-", quoteState(quote.quoteNo()));
+        assertEquals(0, ordersOf("POS-HOLD-FAIL"));
+
+        holds.release(DESK, no, token);
+        stock.shortSkus.clear();
+        assertCode(ErrorCode.CONFLICT, () -> quotedOrder(quote, "K-HOLD-FAIL"));
+        assertEquals(0, ordersOf("POS-HOLD-FAIL"));
+        // 同一个令牌再领回来，还没过期的报价照样能确认
+        holds.claim(DESK, no, token);
+        assertEquals("ORDERED|" + quotedOrder(quote, "K-HOLD-FAIL").storeOrderNo() + "|-", holdState(no));
+        assertCode(ErrorCode.CONFLICT, () -> holds.release(DESK, no, token));
+        assertCode(ErrorCode.CONFLICT, () -> holds.claim(DESK, no, token));
+    }
+
+    @Test
+    void concurrentConfirmsOfOneHoldMakeOneOrder() throws Exception {
+        for (int round = 0; round < 4; round++) {
+            String key = "HOLD-RACE-000000" + round, no = parkAndClaim(key), client = "POS-HOLD-RACE-" + round;
+            var one = quoteHold(client + "-A", no, "TOKEN-" + key);
+            var two = quoteHold(client + "-B", no, "TOKEN-" + key);
+            var outcomes = race(() -> quotedOrder(one, "K-" + client + "-A"), () -> quotedOrder(two, "K-" + client + "-B"));
+            assertEquals(1, outcomes.stream().filter(StoreSaleView.class::isInstance).count(), outcomes.toString());
+            assertEquals(1, outcomes.stream().filter(o -> o instanceof BizException e
+                    && e.errorCode() == ErrorCode.CONFLICT).count(), outcomes.toString());
+            assertEquals(1, ordersOf(client));
+
+            // 同一张报价同时送两次：两次都拿到同一张单
+            String again = "HOLD-TWIN-000000" + round, twin = parkAndClaim(again);
+            var quote = quoteHold("POS-HOLD-TWIN-" + round, twin, "TOKEN-" + again);
+            var same = race(() -> quotedOrder(quote, "K-TWIN"), () -> quotedOrder(quote, "K-TWIN"));
+            assertTrue(same.stream().allMatch(StoreSaleView.class::isInstance), same.toString());
+            assertEquals(1, same.stream().map(o -> ((StoreSaleView) o).storeOrderNo()).distinct().count());
+            assertEquals(1, ordersOf("POS-HOLD-TWIN-" + round));
+        }
+    }
+
+    @Test
+    void oldCashEntryAndTheQuoteCannotBothSellTheHold() throws Exception {
+        String no = parkAndClaim("HOLD-OLD-00000001"), token = "TOKEN-HOLD-OLD-00000001";
+        var quote = quoteHold("POS-HOLD-OLD", no, token);
+        var outcomes = race(() -> quotedOrder(quote, "K-HOLD-OLD"), () -> holds.pay(DESK, no, token, 5000, "TWD"));
+        assertEquals(1, outcomes.stream().filter(o -> o instanceof BizException e
+                && e.errorCode() == ErrorCode.CONFLICT).count(), outcomes.toString());
+        assertEquals(1, ordersOf("POS-HOLD-OLD") + ordersOf("POS-" + no));
+
+        // 旧入口自己照旧：建单、记现金、付清一次做完，重送回原收据
+        String cash = parkAndClaim("HOLD-CASH-0000001");
+        var receipt = holds.pay(DESK, cash, "TOKEN-HOLD-CASH-0000001", 5000, "TWD");
+        assertEquals("PAID|" + receipt.storeOrderNo() + "|" + receipt.recordNo(), holdState(cash));
+        assertEquals("PAID", orders.get(CLERK, receipt.storeOrderNo()).status());
+        assertEquals(receipt, holds.pay(DESK, cash, "TOKEN-HOLD-CASH-0000001", 5000, "TWD"));
+    }
+
+    @Test
+    void onlyTheCurrentClaimCanQuoteOrOrderAHold() {
+        String no = parkAndClaim("HOLD-LEASE-000001"), token = "TOKEN-HOLD-LEASE-000001";
+        assertCode(ErrorCode.CONFLICT, () -> quoteHold("POS-HOLD-LEASE", no, "TOKEN-SOMEONE-ELSE-1"));
+        assertCode(ErrorCode.CONFLICT, () -> quoteHold(MANAGER, "POS-HOLD-LEASE", no, token, null, "NONE", null));
+        assertCode(ErrorCode.NOT_FOUND, () -> quoteHold(new Scope("E1", "S9", "U1", false, false), "POS-HOLD-LEASE",
+                no, token, null, "NONE", null));
+        var quote = quoteHold("POS-HOLD-LEASE", no, token);
+
+        // 单号已经是另一张单：挂单没卖掉，不把那张单当成它的
+        create(CLERK, "POS-HOLD-TAKEN", "K-HOLD-TAKEN", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null);
+        var taken = quoteHold("POS-HOLD-TAKEN", no, token);
+        assertCode(ErrorCode.CONFLICT, () -> quotedOrder(taken, "K-HOLD-TAKEN-2"));
+        assertEquals("CLAIMED|-|-", holdState(no));
+
+        // 租约到了、被别人领走：手上的报价用不了
+        jdbc.update("UPDATE ord_pos_hold SET lease_end=NOW(3) - INTERVAL 1 SECOND WHERE hold_no=?", no);
+        assertCode(ErrorCode.CONFLICT, () -> quotedOrder(quote, "K-HOLD-LEASE"));
+        assertCode(ErrorCode.CONFLICT, () -> quoteHold("POS-HOLD-LEASE", no, token));
+        holds.claim(new Counter("E1", "S1", MANAGER.operatorNo()), no, "TOKEN-MANAGER-000001");
+        assertCode(ErrorCode.CONFLICT, () -> quotedOrder(quote, "K-HOLD-LEASE"));
+        assertEquals(0, ordersOf("POS-HOLD-LEASE"));
+        assertEquals("CLAIMED|-|-", holdState(no));
     }
 
     @Test
@@ -4054,6 +4230,10 @@ class StoreOrderMysqlTest {
             var obligationDdl = Pattern.compile("CREATE TABLE `ord_refund_obligation` \\(.*?\\n\\) ENGINE[^;]*",
                     Pattern.DOTALL).matcher(design);
             if (obligationDdl.find()) jdbc.execute(obligationDdl.group());
+            // 云端挂单表：模板库没有，按模块迁移原样建
+            try (var hold = StoreOrderMysqlTest.class.getResourceAsStream("/db/n_trade/V7__pos_hold.sql")) {
+                jdbc.execute(new String(hold.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            }
             // 统一号码工具的计数器（22 号 D1，基础库的 sys_sequence；这里与交易表同库即可）
             jdbc.execute("CREATE TABLE sys_sequence(seq_name varchar(64) PRIMARY KEY, next_value bigint NOT NULL,"
                     + " updated_at timestamp DEFAULT CURRENT_TIMESTAMP)");
@@ -4618,15 +4798,25 @@ class StoreOrderMysqlTest {
         }
 
         @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
+        /** 储值退回由会员营销覆盖，这里的单都不用储值付 */
+        @Bean ai.neargo.shop.spi.marketing.StoredValueReturnPort storedValueReturns() {
+            return mock(ai.neargo.shop.spi.marketing.StoredValueReturnPort.class);
+        }
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
 
         @Bean
         ai.neargo.shop.trade.service.CounterQuoteService counterQuotes(
                 ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper quotes, GoodsQueryPort goods,
                 PosActivityPort activities, PosSaleMemberPort members, FakeCoupons coupons, StoreOrderService orders,
-                tools.jackson.databind.ObjectMapper json, PlatformTransactionManager tx) {
+                PosHoldService holds, tools.jackson.databind.ObjectMapper json, PlatformTransactionManager tx) {
             return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, activities, members,
-                    coupons, orders, json, tx, 300);
+                    coupons, orders, holds, json, tx, 300);
+        }
+
+        @Bean
+        PosHoldService posHolds(PosHoldMapper holds, GoodsQueryPort goods, StoreOrderService orders,
+                OfflineRecordService records, tools.jackson.databind.ObjectMapper json) {
+            return new PosHoldServiceImpl(holds, goods, orders, records, json);
         }
 
         /** 商品快照替身：建单主干与柜台试算读同一份门店现价 */

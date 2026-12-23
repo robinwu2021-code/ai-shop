@@ -13,6 +13,7 @@ import ai.neargo.shop.trade.service.PosHoldStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -105,6 +106,45 @@ public class PosHoldServiceImpl implements PosHoldService {
     @Override
     public void release(Counter c, String no, String token) {
         if (holds.release(c, no, CheckoutDigests.hash(token)) != 1) throw BizException.of(ErrorCode.CONFLICT);
+    }
+
+    @Override
+    public Claimed claimed(Counter c, String no, String token, String currency) {
+        Row r = holds.find(c, no);
+        if (r == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        String hash = CheckoutDigests.hash(token);
+        checkLease(r.cashierNo(), r.claimHash(), c.actor(), hash, active(r));
+        if (!r.currency().equals(currency)) throw BizException.of(ErrorCode.CONFLICT);
+        return new Claimed(new Claim(no, hash), ticket(r).lines());
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.NEVER)
+    public StoreOrderService.StoreSaleView order(StoreOrderService.Scope scope, Claim claim,
+                                                 StoreOrderService.CreateCmd cmd) {
+        var c = new Counter(scope.entityNo(), scope.storeNo(), scope.operatorNo());
+        try {
+            return orders.withHeldSale(scope, cmd, create -> {
+                // 先锁挂单行：并发的确认、旧现金入口都在这里排队
+                Row current = lock(c, claim.holdNo());
+                boolean ordered = PosHoldStatus.ORDERED.equals(current.status());
+                checkLease(current.cashierNo(), current.claimHash(), c.actor(), claim.claimHash(),
+                        ordered || active(current));
+                if (ordered) {
+                    var made = orders.get(scope, current.storeOrderNo());
+                    if (!made.clientOrderNo().equals(cmd.clientOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
+                    return made;
+                }
+                var order = create.get();
+                if (holds.ordered(c, claim.holdNo(), claim.claimHash(), order.storeOrderNo()) != 1) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                return order;
+            });
+        } catch (DuplicateKeyException used) {
+            // 这个 clientOrderNo 已经是另一张单：挂单没卖掉，不能把那张单当成它的
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
     }
 
     @Override

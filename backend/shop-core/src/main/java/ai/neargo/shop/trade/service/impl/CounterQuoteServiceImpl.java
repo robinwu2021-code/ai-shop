@@ -19,6 +19,8 @@ import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.policy.QuoteConfirmationDigest;
 import ai.neargo.shop.trade.service.CounterQuoteService;
+import ai.neargo.shop.trade.service.PosHoldService;
+import ai.neargo.shop.trade.service.PosHoldService.Counter;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
@@ -57,12 +59,14 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
     private final StoreOrderBenefitPricing pricing;
     private final PosSaleMemberPort members;
     private final StoreOrderService orders;
+    private final PosHoldService holds;
     private final ObjectMapper json;
     private final TransactionTemplate writes;
     private final long ttlSeconds;
 
     public CounterQuoteServiceImpl(PriceQuoteMapper quotes, GoodsQueryPort goods, PosActivityPort activities,
-            PosSaleMemberPort members, CouponPort coupons, StoreOrderService orders, ObjectMapper json,
+            PosSaleMemberPort members, CouponPort coupons, StoreOrderService orders, PosHoldService holds,
+            ObjectMapper json,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Value("${shop.retail.counter.quote-ttl-seconds:300}") long ttlSeconds) {
         this.quotes = quotes;
@@ -70,6 +74,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
         this.pricing = new StoreOrderBenefitPricing(activities, coupons);
         this.members = members;
         this.orders = orders;
+        this.holds = holds;
         this.json = json;
         this.writes = new TransactionTemplate(manager);
         this.ttlSeconds = ttlSeconds;
@@ -80,15 +85,19 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
     @Override
     public QuoteView create(Scope scope, QuoteCmd cmd) {
         return unscoped(() -> {
-            int n = cmd.lines().size();
-            var snapshots = snapshots(scope, cmd.lines().stream().filter(l -> OrdItem.LINE_SKU.equals(l.kind()))
+            var held = held(scope, cmd);
+            // 挂单的行不带单价 = 按门店现价重算，不用挂单时的价
+            var sent = held == null ? cmd.lines() : held.lines().stream().map(l -> new LineCmd(OrdItem.LINE_SKU,
+                    l.skuNo(), l.quantity(), null, null, null, null)).toList();
+            int n = sent.size();
+            var snapshots = snapshots(scope, sent.stream().filter(l -> OrdItem.LINE_SKU.equals(l.kind()))
                     .map(LineCmd::skuNo).distinct().toList());
             long[] unit = new long[n];
             long[] amounts = new long[n];
             var skus = new SkuSnapshot[n];
             var cart = new ArrayList<BenefitCart.Item>(n);
             for (int i = 0; i < n; i++) {
-                var line = cmd.lines().get(i);
+                var line = sent.get(i);
                 if (OrdItem.LINE_SKU.equals(line.kind())) {
                     var sku = skus[i] = snapshots.get(line.skuNo());
                     if (!StoreOrderServiceImpl.sellsHere(scope, sku)) throw BizException.of(ErrorCode.NOT_FOUND);
@@ -111,12 +120,14 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             long[] payable = priced.payable();
             var lines = new ArrayList<LineView>(n);
             for (int i = 0; i < n; i++) {
-                var line = cmd.lines().get(i);
+                var line = sent.get(i);
                 lines.add(new LineView(i + 1, line.kind(), line.skuNo(), skus[i] == null ? line.name() : skus[i].title(),
                         line.quantity(), skus[i] == null ? null : skus[i].price(), unit[i], amounts[i],
-                        amounts[i] - payable[i], payable[i], line.taxType(), line.storeItemNo()));
+                        amounts[i] - payable[i], payable[i], line.taxType(), line.storeItemNo(),
+                        held == null ? null : held.lines().get(i).unitPriceMinor()));
             }
-            var body = new Body(cmd.memberNo(), lines, priced.discounts(), priced.unavailable());
+            var body = new Body(cmd.memberNo(), lines, priced.discounts(), priced.unavailable(),
+                    held == null ? null : held.claim());
             String snapshot = json.writeValueAsString(body);
 
             var row = StoreOrderBenefitPricing.row(scope, StoreOrderValues.Caller.RETAIL, userNo, cmd.clientOrderNo(),
@@ -131,6 +142,12 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             });
             return view(row, body);
         });
+    }
+
+    private PosHoldService.Claimed held(Scope scope, QuoteCmd cmd) {
+        return cmd.hold() == null ? null : holds.claimed(
+                new Counter(scope.entityNo(), scope.storeNo(), scope.operatorNo()), cmd.hold().holdNo(),
+                cmd.hold().token(), cmd.currency());
     }
 
     /** 整单人工优惠：在活动与券之后的金额上算；按比例时实付四舍五入到最小货币单位 */
@@ -169,7 +186,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                 QuoteConfirmationDigest.of(row.getQuoteNo(), row.getEconomicsHash(), row.getExpiresAt()),
                 row.getCurrency(), row.getSourceNo(), body.memberNo(), body.lines(), body.discounts(),
                 body.unavailable(), new Totals(row.getGoodsMinor(), discount, row.getReceivableMinor()),
-                row.getRetainedRef());
+                row.getRetainedRef(), body.hold() == null ? null : body.hold().holdNo());
     }
 
     // ------------------------------------------------------------------ 带报价号建单
@@ -194,13 +211,16 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             if (!StoreOrderServiceImpl.sellsHere(scope, sku) || sku.price() != line.listPriceMinor())
                 throw BizException.of(ErrorCode.PRICE_CHANGED);
         }
-        return orders.create(scope, new CreateCmd(cmd.idempotencyKey(), cmd.clientOrderNo(), CHANNEL,
+        // 挂单是第一次建单，不会是「保留原单，另开新单」的那张新单
+        if (body.hold() != null && cmd.replacesStoreOrderNo() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var order = new CreateCmd(cmd.idempotencyKey(), cmd.clientOrderNo(), CHANNEL,
                 row.getCurrency(), body.lines().stream().map(l -> new StoreOrderService.LineCmd(l.kind(), l.skuNo(),
                         l.quantity(), l.unitPriceMinor(), l.name(), l.taxType(), l.storeItemNo())).toList(),
                 StoreOrderBenefitPricing.adjustments(body.discounts()), cmd.buyer(), cmd.invoiceTiming(),
                 StoreOrderBenefitPricing.FACTS_VERSION, body.memberNo(),
                 cmd.replacesStoreOrderNo(), StoreOrderService.Source.RETAIL, cmd.remark(),
-                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), body.discounts())));
+                StoreOrderBenefitPricing.quoted(row.getQuoteNo(), body.discounts()));
+        return body.hold() == null ? orders.create(scope, order) : holds.order(scope, body.hold(), order);
     }
 
     /** 行数、顺序、种类、货号、件数、成交单价都要与报价一致 */
