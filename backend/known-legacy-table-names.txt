@@ -317,8 +317,6 @@ ord_manual_price_adjustment
 ord_manual_price_policy
 ord_manual_service_admission
 ord_manual_service_admission_action
-ord_offline_record
-ord_offline_record_event
 ord_payment_resolution
 ord_points_binding
 ord_points_command
@@ -351,7 +349,6 @@ ord_service_execution_unit
 ord_service_refund_recovery_owner
 ord_shipment
 ord_status_log
-ord_store_collection
 ord_store_pricing_config
 ord_store_pricing_revision
 payment_collection_receipt

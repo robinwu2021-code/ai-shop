@@ -31,6 +31,8 @@ class OrderPaymentCodesGateTest {
     private static final String WORDS = "CONFIRMED|CANCELLED|REVERSED|STORE_COLLECT|ONLINE|OFFLINE|PAY|DEPOSIT|REFUND"
             + "|VOID|RETURN|LATE|DUPLICATE|AMOUNT_MISMATCH";
     private static final Pattern IN_SQL = Pattern.compile("'(" + WORDS + ")'");
+    /** 线下记账对外的取值，表里没有；与表里取值的互换只在 OfflineReceiptCodes 里做一次 */
+    private static final Pattern SHOWN_IN_SQL = Pattern.compile("'(RECORDED|VOIDED|BANK_TRANSFER|EXTERNAL_POS)'");
     private static final Pattern IN_JAVA = Pattern.compile("\"(" + WORDS + ")\"");
     private static final Pattern TABLE = Pattern.compile("\\bord_payment\\b");
     private static final Pattern RECEIPT_CODE = Pattern.compile(
@@ -71,6 +73,16 @@ class OrderPaymentCodesGateTest {
             IN_SQL.matcher(code).results().map(MatchResult::group).distinct().forEach(w -> hits.add(name(p) + " " + w));
         }
         assertThat(hits).as("读写 ord_payment 的 SQL 里写了取值字面量，改用 OrderPaymentCodes.Sql").isEmpty();
+    }
+
+    @Test
+    void sqlDoesNotTranslateShownValues() throws IOException {
+        List<String> hits = new ArrayList<>();
+        for (Path p : mainSources()) {
+            String code = withoutComments(p);
+            if (TABLE.matcher(code).find() && SHOWN_IN_SQL.matcher(code).find()) hits.add(name(p));
+        }
+        assertThat(hits).as("SQL 里又翻译了线下记账的对外取值，改用 OfflineReceiptCodes").isEmpty();
     }
 
     @Test

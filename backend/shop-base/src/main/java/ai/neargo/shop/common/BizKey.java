@@ -41,7 +41,7 @@ public final class BizKey {
     public static final String AFTER_SALE = "AS";
     /** 购物车行（ord_cart_item.cart_item_no） */
     public static final String CART_ITEM = "CRT";
-    /** App 外收款记录（{@code ord_offline_record}）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到 */
+    /** App 外收款记录（{@code ord_payment} 的线下记账行）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到 */
     public static final String OFFLINE_RECORD = "OFR";
     /** 收银班次（{@code ord_cash_shift.shift_no}，TDD-班次钱箱日结上服务端） */
     public static final String CASH_SHIFT = "CSH";

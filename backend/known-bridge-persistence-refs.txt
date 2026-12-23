@@ -35,7 +35,6 @@ invoicebridge.InvoiceAutoIssueConsumer -> trade.entity.OrdOrder
 invoicebridge.InvoiceAutoIssueConsumer -> trade.entity.OrdSubOrder
 invoicebridge.InvoiceAutoIssueConsumer -> trade.mapper.TradeMappers$OrderMapper
 invoicebridge.InvoiceAutoIssueConsumer -> trade.mapper.TradeMappers$SubOrderMapper
-invoicebridge.port.OfflineRecordInvoiceSourcePortImpl -> trade.entity.OrdOfflineRecord
 invoicebridge.port.OfflineRecordInvoiceSourcePortImpl -> trade.mapper.OfflinePaymentMapper
 invoicebridge.port.PayOrderInvoiceSourcePortImpl -> trade.mapper.OfflinePaymentMapper
 invoicebridge.port.SubOrderInvoiceSourcePortImpl -> trade.entity.OrdIndustryOrderSource

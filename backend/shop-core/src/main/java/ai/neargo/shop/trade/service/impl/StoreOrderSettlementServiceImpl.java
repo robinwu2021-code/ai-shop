@@ -16,14 +16,14 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.entity.OrdItem;
-import ai.neargo.shop.trade.entity.OrdOfflineRecord;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.entity.OrdStoreCollection;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.payment.OfflineReceipt;
+import ai.neargo.shop.trade.payment.StoreCollection;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -143,7 +143,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     // ------------------------------------------------------------------ 现金记录
 
     @Override
-    public void afterOfflineRecorded(OrdOfflineRecord record, String shareNo, java.time.Instant receivedAt) {
+    public void afterOfflineRecorded(OfflineReceipt record, String shareNo, java.time.Instant receivedAt) {
         var sub = lockStoreSale(record.getEntityNo(), record.getStoreNo(), record.getOrderNo());
         var split = splits == null ? null : splits.getIfAvailable();
         if (shareNo != null && (sub == null || split == null)) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -187,7 +187,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     @Override
-    public void refundCash(OrdOfflineRecord record, String actorNo) {
+    public void refundCash(OfflineReceipt record, String actorNo) {
         var sub = lockStoreSale(record.getEntityNo(), record.getStoreNo(), record.getOrderNo());
         if (sub == null || !OrdSubOrder.COMPLETED.equals(sub.getStatus()) || sub.getRefundedMinor() != 0) {
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
@@ -239,8 +239,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             long existing = offlinePayments.countCollection(c.payOrderNo());
             if (existing > 0) return false;
-            var row = new OrdStoreCollection();
-            row.setTenantNo("MAIN");
+            var row = new StoreCollection();
             row.setPayOrderNo(c.payOrderNo());
             row.setOrderNo(sub.getPayGroupNo());
             row.setSubOrderNo(sub.getStoreOrderNo());
@@ -639,7 +638,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public long paidMinor(String entityNo, String storeNo, String subOrderNo, String currency) {
         return unscoped(() -> Math.addExact(sumOffline(entityNo, storeNo, subOrderNo, currency),
                 collectionsOf(subOrderNo).stream().filter(r -> currency.equals(r.getCurrency()))
-                        .mapToLong(OrdStoreCollection::getPaidMinor).sum()));
+                        .mapToLong(StoreCollection::getPaidMinor).sum()));
     }
 
     @Override
@@ -677,7 +676,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 sub.getStoreOrderNo(), currency));
         var collected = unscoped(() -> collectionsOf(sub.getStoreOrderNo())).stream()
                 .filter(r -> currency.equals(r.getCurrency())).toList();
-        long paid = Math.addExact(cash, collected.stream().mapToLong(OrdStoreCollection::getPaidMinor).sum());
+        long paid = Math.addExact(cash, collected.stream().mapToLong(StoreCollection::getPaidMinor).sum());
         if (paid < sub.getPayAmount()) return;
         String channel = channel(cash > 0, collected);
         String tenant = sub.getTenantNo();
@@ -759,7 +758,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     /** 小票上这笔收款的名称：刷卡的写卡组织与末四位（如 {@code VISA **** 3294}），其余同原来（通道名或「收款码」） */
-    public static String tenderLabel(OrdStoreCollection r) {
+    public static String tenderLabel(StoreCollection r) {
         if (r.getCardBrand() != null || r.getCardMasked() != null) {
             return ((r.getCardBrand() == null ? "CARD" : r.getCardBrand()) + " "
                     + (r.getCardMasked() == null ? "" : r.getCardMasked())).trim();
@@ -768,7 +767,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     /** 只有现金 → OFFLINE；只有一种收款通道 → 该通道；混合 → MIXED。列宽 16。 */
-    private static String channel(boolean cash, List<OrdStoreCollection> collected) {
+    private static String channel(boolean cash, List<StoreCollection> collected) {
         var channels = collected.stream().map(r -> r.getPayChannel() == null ? CHANNEL_COLLECT : r.getPayChannel())
                 .distinct().toList();
         if (channels.isEmpty()) return PayChannels.OFFLINE;
@@ -825,7 +824,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
     }
 
-    private List<OrdStoreCollection> collectionsOf(String subOrderNo) {
+    private List<StoreCollection> collectionsOf(String subOrderNo) {
         return offlinePayments.collections(subOrderNo);
     }
 

@@ -1,7 +1,6 @@
 package ai.neargo.shop.trade.mapper;
 
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.AMOUNT_MISMATCH;
-import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CANCELLED;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CONFIRMED;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.DUPLICATE;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.LATE;
@@ -14,8 +13,8 @@ import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.STORE_COLLECT;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
-import ai.neargo.shop.trade.entity.OrdOfflineRecord;
-import ai.neargo.shop.trade.entity.OrdStoreCollection;
+import ai.neargo.shop.trade.payment.OfflineReceipt;
+import ai.neargo.shop.trade.payment.StoreCollection;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import java.time.LocalDateTime;
@@ -119,11 +118,8 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     long abnormalDue(String no);
     String SCOPE = " source=" + OFFLINE + " AND offline_request_hash IS NOT NULL AND deleted=0 ";
     String PROJECTION = "SELECT id,tenant_no,entity_no,store_no,record_no,amount_minor,currency,"
-            + " CASE method WHEN 'TRANSFER' THEN 'BANK_TRANSFER' WHEN 'CARD' THEN 'EXTERNAL_POS'"
-            + " ELSE method END AS method,"
+            + " method AS stored_method,status AS stored_status,"
             + " store_order_no AS order_no,biz_no,note,received_at,corrected,recorded_by,"
-            + " CASE status WHEN " + CONFIRMED + " THEN 'RECORDED' WHEN " + CANCELLED + " THEN 'VOIDED'"
-            + " WHEN " + REVERSED + " THEN 'REFUNDED' ELSE status END AS status,"
             + " offline_request_hash AS request_hash,offline_history,version,created_at"
             + " FROM ord_payment WHERE ";
     String OWNED = " AND tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} ";
@@ -137,23 +133,21 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                       LocalDateTime start, LocalDateTime end);
 
     @Select(PROJECTION + SCOPE + OWNED + " AND request_key=#{key}")
-    OrdOfflineRecord findKey(String tenant, String entity, String store, String key);
+    OfflineReceipt findKey(String tenant, String entity, String store, String key);
 
     @Select(PROJECTION + SCOPE + OWNED + " AND record_no=#{no} FOR UPDATE")
-    OrdOfflineRecord lock(String tenant, String entity, String store, String no);
-
-    @Select("SELECT * FROM (" + PROJECTION + SCOPE + ") receipts ${ew.customSqlSegment}")
-    List<OrdOfflineRecord> list(@Param(Constants.WRAPPER) Wrapper<OrdOfflineRecord> filter);
+    OfflineReceipt lock(String tenant, String entity, String store, String no);
 
     /**
-     * 订单改造 Q3：条件直接加在 {@code ord_payment} 原列上（列名、取值都是表里的：{@code method='CASH'}），
-     * 走 I6 {@code idx_payment_store_method_time}。上面的 {@link #list} 套了一层改名，条件落在 CASE 表达式上用不上索引。
+     * 条件直接加在 {@code ord_payment} 原列上，列名与取值都是表里的（取值用 {@code OfflineReceiptCodes} 换），
+     * 按方式筛才走得上 I6 {@code idx_payment_store_method_time}（订单改造 Q3）。
      */
     @Select(PROJECTION + SCOPE + " AND ${ew.sqlSegment}")
-    List<OrdOfflineRecord> listRaw(@Param(Constants.WRAPPER) Wrapper<OrdOfflineRecord> filter);
+    List<OfflineReceipt> list(@Param(Constants.WRAPPER) Wrapper<OfflineReceipt> filter);
 
-    @Select("SELECT COUNT(*) FROM (" + PROJECTION + SCOPE + ") receipts ${ew.customSqlSegment}")
-    long count(@Param(Constants.WRAPPER) Wrapper<OrdOfflineRecord> filter);
+    /** 条件的写法同 {@link #list} */
+    @Select("SELECT COUNT(*) FROM ord_payment WHERE" + SCOPE + " AND ${ew.sqlSegment}")
+    long count(@Param(Constants.WRAPPER) Wrapper<OfflineReceipt> filter);
 
     @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE" + SCOPE + OWNED
             + " AND status=" + CONFIRMED + " AND received_at>=#{from} AND received_at<#{to}")
@@ -169,25 +163,21 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " request_key,offline_request_hash,offline_history,version,created_at)"
             + " VALUES(#{row.tenantNo},#{row.entityNo},#{row.storeNo},#{row.recordNo},#{row.amountMinor},"
             + "#{row.currency},"
-            + " CASE #{row.method} WHEN 'BANK_TRANSFER' THEN 'TRANSFER' WHEN 'EXTERNAL_POS' THEN 'CARD'"
-            + " ELSE #{row.method} END,"
+            + " #{row.storedMethod},"
             + " #{parentOrder},#{row.orderNo},CASE WHEN #{row.orderNo} IS NULL THEN NULL"
             + " ELSE 'SUB_ORDER' END,#{row.bizNo},#{row.note},"
             + " #{row.receivedAt}," + CONFIRMED + "," + OFFLINE + "," + PAY + ",0,#{row.recordedBy},#{key},"
             + "#{row.requestHash},"
             + " #{row.offlineHistory},#{row.version},#{row.createdAt}) ")
-    int insert(OrdOfflineRecord row, String parentOrder, String key);
+    int insert(OfflineReceipt row, String parentOrder, String key);
 
     @Update("UPDATE ord_payment SET amount_minor=#{row.amountMinor},"
-            + " method=CASE #{row.method} WHEN 'BANK_TRANSFER' THEN 'TRANSFER' WHEN 'EXTERNAL_POS' THEN 'CARD'"
-            + " ELSE #{row.method} END, received_at=#{row.receivedAt},"
-            + " status=CASE #{row.status} WHEN 'RECORDED' THEN " + CONFIRMED + " WHEN 'VOIDED' THEN " + CANCELLED
-            + " WHEN 'REFUNDED' THEN " + REVERSED + " ELSE #{row.status} END,"
+            + " method=#{row.storedMethod},received_at=#{row.receivedAt},status=#{row.storedStatus},"
             + " corrected=#{row.corrected},offline_history=#{row.offlineHistory},version=version+1"
             + " WHERE tenant_no=#{row.tenantNo} AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}"
             + " AND record_no=#{row.recordNo} AND version=#{row.version}"
             + " AND " + SCOPE)
-    int update(@Param("row") OrdOfflineRecord row);
+    int update(@Param("row") OfflineReceipt row);
 
     @Insert("INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,"
             + " pay_group_no,store_order_no,biz_type,biz_no,received_at,status,source,purpose,corrects_record_no,"
@@ -198,7 +188,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " FROM ord_payment WHERE tenant_no=#{row.tenantNo} AND entity_no=#{row.entityNo}"
             + " AND store_no=#{row.storeNo}"
             + " AND record_no=#{row.recordNo} AND status=" + REVERSED + " AND " + SCOPE)
-    int insertReversal(OrdOfflineRecord row, String no, LocalDateTime at, String actor);
+    int insertReversal(OfflineReceipt row, String no, LocalDateTime at, String actor);
 
     /**
      * 挂在子单上的收款（只算收进来的：{@code purpose='PAY'}，终端退款流水 {@code purpose='REFUND'} 不算）。
@@ -209,7 +199,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no"
             + " WHERE p.tenant_no='MAIN' AND p.store_order_no=#{sub} AND p.source=" + STORE_COLLECT
             + " AND p.purpose=" + PAY + " AND p.status=" + CONFIRMED + " AND p.deleted=0 ")
-    List<OrdStoreCollection> collections(String sub);
+    List<StoreCollection> collections(String sub);
 
     @Select("SELECT COUNT(*) FROM ord_payment"
             + " WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source=" + STORE_COLLECT + " AND deleted=0 ")
@@ -405,7 +395,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " #{row.orderNo},#{row.subOrderNo},'SUB_ORDER',"
             + "#{row.subOrderNo}," + STORE_COLLECT + "," + PAY + "," + CONFIRMED + ","
             + " #{row.payOrderNo},#{row.payChannel},#{row.method},#{row.payEntry},COALESCE(#{paidAt},NOW(3))) ")
-    int insertCollection(OrdStoreCollection row, String recordNo, LocalDateTime paidAt);
+    int insertCollection(StoreCollection row, String recordNo, LocalDateTime paidAt);
 
     /** 餐饮点餐 M9 步骤 6：收款只落在一个分帐份额上时，记下份额编号 */
     @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET split_share_no = #{shareNo} WHERE tenant_no='MAIN'"

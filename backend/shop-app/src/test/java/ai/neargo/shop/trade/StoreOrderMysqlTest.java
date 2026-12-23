@@ -1902,6 +1902,51 @@ class StoreOrderMysqlTest {
                 new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(external.subOrderNo(), 500L, "退一件", "OFFREF-0002")));
     }
 
+    /** G31 第 3 步：列表条件落在 ord_payment 原列与原值上；表里与对外两套取值都要对得上 */
+    @Test
+    void offlineReceiptFiltersMatchShownValuesOnRealColumns() {
+        String tag = "G31-" + UUID.randomUUID().toString().substring(0, 8);
+        var transfer = g31Record(tag, 200, "BANK_TRANSFER");
+        var external = g31Record(tag, 300, "EXTERNAL_POS");
+        var other = g31Record(tag, 400, "OTHER");
+        var sale = orders.importOffline(CLERK, offline(tag, Instant.now(), 100, offlineLine(null, "手輸", 1, 100, 0)));
+        var cashed = cash.record(cashScope(), new OfflineRecordService.RecordCmd(tag + "-CASH", 100, "TWD", "CASH",
+                sale.subOrderNo(), null, tag, null));
+        cash.refundCash(cashScope(), cashed.recordNo(), new OfflineRecordService.RefundCmd(100, "不要了", 1));
+        cash.voidRecord(cashScope(), external.recordNo(), new OfflineRecordService.VoidCmd("记错了", 1));
+        cash.correct(cashScope(), other.recordNo(), new OfflineRecordService.CorrectCmd(400, "TWD", "BANK_TRANSFER",
+                null, "改方式", 1));
+
+        assertEquals(List.of("CARD/CANCELLED", "CASH/REVERSED", "TRANSFER/CONFIRMED", "TRANSFER/CONFIRMED"),
+                jdbc.queryForList("SELECT CONCAT(method,'/',status) FROM ord_payment WHERE note=? ORDER BY 1",
+                        String.class, tag), "表里存自己的取值");
+        assertEquals(java.util.Set.of(transfer.recordNo(), other.recordNo()), g31Found(tag, List.of("BANK_TRANSFER"), null));
+        assertEquals(java.util.Set.of(external.recordNo(), cashed.recordNo()),
+                g31Found(tag, List.of("CASH", "EXTERNAL_POS"), null));
+        assertEquals(java.util.Set.of(external.recordNo()), g31Found(tag, null, List.of("VOIDED")));
+        assertEquals(java.util.Set.of(cashed.recordNo()), g31Found(tag, List.of("CASH"), List.of("REFUNDED")));
+        assertEquals(java.util.Set.of(), g31Found(tag, List.of("OTHER"), null));
+        var byOrder = cash.list(cashScope(), new OfflineRecordService.ListQuery(null, null, null, null, null,
+                sale.subOrderNo(), null, 50)).items();
+        assertEquals(List.of("CASH/REFUNDED"), byOrder.stream().map(r -> r.method() + "/" + r.status()).toList());
+        var corrected = cash.list(cashScope(), new OfflineRecordService.ListQuery(null, null, List.of("BANK_TRANSFER"),
+                List.of("RECORDED"), tag, null, null, 50)).items().stream()
+                .filter(r -> other.recordNo().equals(r.recordNo())).findFirst().orElseThrow();
+        assertEquals(List.of("OTHER", "BANK_TRANSFER"), List.of(corrected.history().getLast().fromMethod(),
+                corrected.history().getLast().toMethod()), "留痕记对外的取值，旧记录照样读得出");
+    }
+
+    private OfflineRecordService.OfflineRecordView g31Record(String tag, long amount, String method) {
+        return cash.record(cashScope(), new OfflineRecordService.RecordCmd(tag + "-" + method, amount, "TWD", method, null,
+                null, tag, null));
+    }
+
+    private java.util.Set<String> g31Found(String tag, List<String> methods, List<String> statuses) {
+        return cash.list(cashScope(), new OfflineRecordService.ListQuery(null, null, methods, statuses, tag, null, null, 50))
+                .items().stream().map(OfflineRecordService.OfflineRecordView::recordNo)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     // ------------------------------------------------------------------ 订单领域第 2 期：订单类型（TDD-统一订单-订单类型与快捷支付）
 
     private StoreSaleView createKind(String no, String kind, String remark, String memberNo, List<LineCmd> lines) {
