@@ -154,9 +154,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         this.idem=idem;this.areas=areas;
         this.tx=new TransactionTemplate(manager);tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
-    // 桌台在行业库，令牌与顾客会话归平台（ADR-068 修订二、处置提案）：不跨库锁桌台。
-    // 同一张桌的令牌轮换、撤销与开会话靠令牌行自身的行锁排队（撤销是带条件的更新，开会话锁令牌行）；
-    // 桌台只读一次比对版本与状态，版本号在本事务提交后再加（带原版本条件，可重复）。
+    // 桌台、令牌与会话同在行业库。先动桌台行再动令牌行；开会话只读桌台、锁令牌行。
     private final TableAreaMapper areas;
 
     private FnbTable tableAt(String entity,String store,String table,Long version,boolean active) {
@@ -175,26 +173,15 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         return row;
     }
 
-    /**
-     * 提交后给桌台加版本（带原版本条件；别人先加了就不再加）。返回本次命令给出的结果版本。
-     * 这一步失败只记日志：令牌与会话已在平台库提交，新码明文只在这次返回里；桌台版本只用于店员端的并发比对，
-     * 少加一次的后果是一个旧版本的请求能通过，不值得让已生效的轮换报失败。
-     */
-    private long bumpAfterCommit(FnbTable row,String actor) {
+    /** 换码、撤码与桌台加版本同一个事务：别人先改了桌台就整个退回，旧码不动。返回加过的版本。 */
+    private long bumpVersion(FnbTable row,String actor) {
         long expected=row.getVersion();
-        ai.neargo.shop.food.service.support.IndustryFollowUp.afterTradeCommit(() -> {
-            try {
-                tables.update(null,
-                        Wrappers.<FnbTable>lambdaUpdate().eq(FnbTable::getId,row.getId()).eq(FnbTable::getVersion,expected)
-                                .set(FnbTable::getVersion,expected+1).set(FnbTable::getUpdatedBy,actor)
-                                .set(FnbTable::getUpdatedAt,LocalDateTime.now()));
-            } catch(RuntimeException missed) {
-                LOG.warn("table {} version bump after credential change skipped",row.getTableNo(),missed);
-            }
-        });
+        if(tables.update(null,Wrappers.<FnbTable>lambdaUpdate().eq(FnbTable::getId,row.getId())
+                .eq(FnbTable::getVersion,expected).set(FnbTable::getVersion,expected+1)
+                .set(FnbTable::getUpdatedBy,actor).set(FnbTable::getUpdatedAt,LocalDateTime.now()))!=1)
+            throw BizException.of(ErrorCode.CONFLICT);
         return expected+1;
     }
-    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(DiningSessionServiceImpl.class);
 
     @Override public TableTokenVO rotateTableToken(String entity,String store,String table,String actor,
             RotateTableTokenReq req,String key) {
@@ -206,13 +193,13 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         command("ROTATE_TABLE_TOKEN",entity,store,actor,key,
                 FoodCommandFingerprint.hash(table,req.version().toString(),expiry.toString()), () -> {
                     var row=tableAt(entity,store,table,req.version(),true);
-                    var before=view(row);var now=now();
+                    var before=view(row);var now=now();long version=bumpVersion(row,actor);
                     revoke(entity,store,table,now,"ROTATED",actor);
                     String raw=randomToken("ft_");
                     var token=new FnbTableToken();token.setEntityNo(entity);token.setTokenNo(BizKey.next("FTOK"));
                     token.setTableNo(table);token.setTokenHash(hash(raw));token.setExpiresAt(local(expiry));token.setActiveSlot(1);
                     token.setVersion(0L);tokens.insert(token);
-                    long version=bumpAfterCommit(row,actor);String op=tableEvent(row,actor,"ROTATE_TABLE_TOKEN",null,before,key);
+                    String op=tableEvent(row,actor,"ROTATE_TABLE_TOKEN",null,before,key);
                     secret.set(raw);
                     return new OperationResultVO(new OperationVO(op,"SUCCEEDED",version,table));
                 });
@@ -225,7 +212,8 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         return command("REVOKE_TABLE_TOKEN",entity,store,actor,key,
                 FoodCommandFingerprint.hash(table,req.version().toString(),reason), () -> {
                     var row=tableAt(entity,store,table,req.version(),false);
-                    var before=view(row);revoke(entity,store,table,now(),reason,actor);long version=bumpAfterCommit(row,actor);
+                    var before=view(row);long version=bumpVersion(row,actor);
+                    revoke(entity,store,table,now(),reason,actor);
                     String op=tableEvent(row,actor,"REVOKE_TABLE_TOKEN",reason,before,key);
                     return new OperationResultVO(new OperationVO(op,"SUCCEEDED",version,table));
                 });

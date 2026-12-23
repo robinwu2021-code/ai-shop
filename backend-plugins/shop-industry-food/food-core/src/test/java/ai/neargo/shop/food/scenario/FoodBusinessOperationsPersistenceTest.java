@@ -10,6 +10,7 @@ import ai.neargo.shop.food.dto.BusinessOperationsContracts.DecisionReq;
 import ai.neargo.shop.food.dto.BusinessOperationsContracts.HandoverReq;
 import ai.neargo.shop.food.dto.BusinessOperationsContracts.Source;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.ClaimReq;
+import ai.neargo.shop.food.dto.ServiceSlotContracts.ClaimVO;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.CreateReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.SlotVO;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
@@ -19,6 +20,7 @@ import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.QueueService;
 import ai.neargo.shop.food.service.impl.BusinessOperationsServiceImpl;
 import ai.neargo.shop.food.service.impl.ServiceSlotServiceImpl;
+import ai.neargo.shop.food.service.support.IndustryFollowUp;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 
 import org.junit.jupiter.api.AfterEach;
@@ -28,6 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -218,6 +221,87 @@ public class FoodBusinessOperationsPersistenceTest {
                 .isZero();
         assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_service_slot", BigDecimal.class))
                 .isZero();
+    }
+
+    /** 调用方在别的库的事务里：预占先提交，它回滚后真的放掉。 */
+    @Test
+    void reservationIsReleasedAfterAnotherDatabaseRollsBack() {
+        var slot = slot();
+        var other = otherDatabase();
+        assertThatThrownBy(() -> other.executeWithoutResult(t -> {
+            reserve(slot, "CART-O");
+            assertThat(claims("CART-O", "RESERVED")).isOne();
+            throw new IllegalStateException("order failed");
+        })).hasMessage("order failed");
+        assertThat(claims("CART-O", "RELEASED")).isOne();
+        assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_service_slot", BigDecimal.class)).isZero();
+    }
+
+    @Test
+    void consumptionIsWrittenOnlyAfterAnotherDatabaseCommits() {
+        var slot = slot();
+        var claim = reserve(slot, "CART-O");
+        var other = otherDatabase();
+        other.executeWithoutResult(t -> {
+            consume(claim.claimNo());
+            assertThat(claims("CART-O", "RESERVED")).isOne();
+            t.setRollbackOnly();
+        });
+        assertThat(claims("CART-O", "RESERVED")).isOne();
+        other.executeWithoutResult(t -> consume(claim.claimNo()));
+        assertThat(claims("CART-O", "CONSUMED")).isOne();
+        assertThat(db.queryForObject("SELECT consumed_qty FROM fnb_service_slot", BigDecimal.class))
+                .isEqualByComparingTo(BigDecimal.ONE);
+    }
+
+    /** 调用方就在行业事务里（批次、购物车）：并进去，一起回滚、一起提交。 */
+    @Test
+    void consumptionJoinsTheIndustryTransactionOfTheCaller() {
+        var claim = reserve(slot(), "CART-I");
+        tx.executeWithoutResult(t -> {
+            consume(claim.claimNo());
+            assertThat(claims("CART-I", "CONSUMED")).isOne();
+            t.setRollbackOnly();
+        });
+        assertThat(claims("CART-I", "RESERVED")).isOne();
+        tx.executeWithoutResult(t -> consume(claim.claimNo()));
+        assertThat(claims("CART-I", "CONSUMED")).isOne();
+    }
+
+    /** 提交后的写入有自己的事务：中途失败不留半截，成功则真的提交。 */
+    @Test
+    void followUpAfterCommitIsAllOrNothing() {
+        var followUp = new IndustryFollowUp(tx.getTransactionManager());
+        var other = otherDatabase();
+        Runnable write = () -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            db.update("INSERT INTO fnb_close_adjustment (id) VALUES (1)");
+        };
+        assertThatThrownBy(() -> other.executeWithoutResult(t -> followUp.afterCallerCommit(() -> {
+            write.run();
+            throw new IllegalStateException("half way");
+        }))).hasMessage("half way");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_close_adjustment", Integer.class)).isZero();
+        other.executeWithoutResult(t -> followUp.afterCallerCommit(write));
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_close_adjustment", Integer.class)).isOne();
+    }
+
+    private static TransactionTemplate otherDatabase() {
+        return new TransactionTemplate(new DataSourceTransactionManager(new DriverManagerDataSource(
+                "jdbc:h2:mem:other_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "")));
+    }
+
+    private ClaimVO reserve(SlotVO slot, String source) {
+        return slots.reserve("E", "S", "A", new ClaimReq(slot.slotNo(), source, BigDecimal.ONE), "r-" + source);
+    }
+
+    private void consume(String claim) {
+        slots.transition("E", "S", "A", claim, 0, "CONSUME", "c-" + claim);
+    }
+
+    private int claims(String source, String status) {
+        return db.queryForObject("SELECT COUNT(*) FROM fnb_capacity_claim WHERE source_no=? AND status=?",
+                Integer.class, source, status);
     }
 
     @Test
