@@ -61,12 +61,16 @@
 
 ### 关账之后才收到的钱
 
-已关的那天读的是签好的快照，不再变。收到后，在下一次日结里另列 `lateCollected`，合计是 `money.lateCollectedMinor`，
+已关的那天读的是签好的快照，不再变。收到后，在**实际收到钱的那个营业日**另列 `lateCollected`（用户 2026-12-23 定），合计是 `money.lateCollectedMinor`，
 **不并进 `collectedMinor`**：它属于前几天的单。所以：
 
 - 各天的 `collectedMinor` 相加，不含补收；各天的 `lateCollectedMinor` 相加就是补收总额，每张单只列一次。
 - 与零售当天实收对账：餐饮当天实收 + 补收 = 零售按收款日算的实收（口径差别见 §4）。
 - 一桌坐过切日、走了才收的：后一天那几批已经算在后一天的实收里，补收只算前一天的部分。
+- 收到钱的那天已经关了，就记到之后第一个没关的营业日。所以没关账时看几天的报表，同一笔也只出现在一天，可以直接相加。
+- 比收到钱更早、还没关的那几天，仍列为未收：到那天结束时确实还没收到。它不用确认，也不挡关账。
+- 收到钱的时刻用餐饮自己记的：整桌是账单关闭时间，外带是「已收清」操作记录的时间；都没有时用结账单的更新时间（大约）。
+  付款与餐饮记下来之间通常只差几秒，正好跨过切日时间的可能差一天。外带直接付在原零售订单上的没有时刻，记到最早那个没关的日子。
 - 「上次日结」指同一币种最近签过的那天，从它的快照里找未收的单。中间有天没签、或日子没按顺序签，都不会漏，也不会列两次。
 
 ### 关账之后才退的钱
@@ -148,7 +152,7 @@
 | `RELEASED_UNPAID` | 放了台没收 | `AR`，在 `uncollected` | `TABLE` | 帐单号 |
 | `PICKUP_UNPAID` | 后付外带没收 | `AR`，在 `uncollected` | `ORDER` | 批次号 |
 | `LATE_REFUNDED` | 今天退的，原来那天已关账 | `REFUND`，在 `lateRefunded` | `RETURN`；订单中心直接退的是 `ORDER_EXCEPTION` | 退菜单号或异常编号 |
-| `LATE_COLLECTED` | 上次日结列为未收，后来收到了 | `AR`，在 `lateCollected` | 同原来那条 | 同原来那条 |
+| `LATE_COLLECTED` | 上次日结列为未收，这天收到了 | `AR`，在 `lateCollected` | 同原来那条 | 同原来那条 |
 
 只有 `SYNC` 能结转到下一天，要两个人；其余必须处理完。金额说不出时不返回 `amountMinor`，那张单不算进合计。
 
@@ -191,6 +195,7 @@
 | 先付从开台走到关账，含线上付、部分退款，收退与零售汇总相等 | `FoodPrepayFlowNativeIT#prepaidDayClosesAndAgreesWithRetail` | 单库通过；**三库分开是红的**，见下 |
 | 先吃后付从开台走到关账，含坏账作废，收退与零售汇总相等 | `FoodPostpayFlowNativeIT#postpaidDayClosesAndAgreesWithRetail`，单库与三库分开各一遍 | 通过 |
 | 没收的桌：不确认被拒、确认后关账、隔天收到另列补收，补收与零售当天实收相等 | `FoodPostpayFlowNativeIT#unpaidTableIsConfirmedAtCloseAndCollectedOnALaterDay`，单库与三库分开各一遍 | 通过 |
+| 补收记在收到钱的那天：中间那天没关时不重复、后来才关也不漏；那天已关的顺延 | `BusinessCloseEvidenceTest#lateMoneyIsListedOnlyOnTheDayItWasPaid`、`#lateMoneyOfAClosedDayGoesToTheNextOpenDay`（H2）；`FoodPostpayFlowNativeIT#unpaidTableIsConfirmedAtCloseAndCollectedOnALaterDay`（单库） | 通过 |
 | 关账后退款算退款当天：退菜退的、直接退的、原来那天没关的、坐过切日的桌 | `BusinessCloseEvidenceTest` 三条、`FoodPrepayFlowNativeIT#prepaidDayClosesAndAgreesWithRetail` | 通过 |
 | 后付外带没收：零售拒收、结账单当场取消时，列未收，确认后能关 | `FoodTakeawayPostpayNativeIT#checkoutWaitsForRetailToAcceptPickupOrders` | 通过 |
 | 结转两个人、没到切日签不了 | `FoodOperationalCloseNativeHttpIT`、`FoodNonPaymentNativeHttpIT#futureBusinessDayPreviewCannotBecomeAnEarlySignedClose` | 通过 |
