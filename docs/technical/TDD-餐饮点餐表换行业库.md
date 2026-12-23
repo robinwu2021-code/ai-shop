@@ -130,4 +130,4 @@
 - MySQL 分库：发布配方中途失败，草稿、修订、记录都退回，同一请求重试能做成（`FoodCrossDomainDatabaseTest`）。配方 3 张表按部署脚本的结构建。
 - 三库整链：启动时断言主库没有餐饮表，通过。先付红 4 条、后付红 1 条，另外两条链的必启任务各红 1 个，原因都是 §9 的第 1、2 件；日志里缺的只有零售表 `ord_industry_*`。
 - MySQL 三库分开：餐牌、选项、工位、套餐、加料发布到最后一步失败都能退回并重试成功；中断残留会被取消；套餐、加料编辑失败能退回（`FoodCrossDomainDatabaseTest`，25 个通过）。
-- food-server 的 8 个 `*PrimaryDatabaseTest` 已补上行业库表和商品表，全部通过。顺带修了独立服务的启动：`shop.food.business-close.enabled` 没开时，两个报表接口不再装配。
+- food-server 的 8 个 `*PrimaryDatabaseTest` 已补上行业库表，全部通过；商品端口在这里用内存替身（独立服务的类路径上不能有零售实现），真实读写由 food-core 的用例验证。顺带修了独立服务的启动：`shop.food.business-close.enabled` 没开时，两个报表接口不再装配。

@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -144,7 +145,7 @@ class FoodRecipePrimaryDatabaseTest {
         server.start();
         try {
             new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class, ProductTables.HostPorts.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
                     .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
@@ -235,9 +236,11 @@ class FoodRecipePrimaryDatabaseTest {
                         for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
                         }
-                        ProductTables.goods(sql, "E", "G");
-                        ProductTables.group(sql, "E", "SUGAR", "Sugar", 0, 1, "DRAFT");
-                        ProductTables.specItem(sql, "E", "SUGAR", "NO_SUGAR", "V1", 0);
+                        c.getBean(ProductPortStubs.Goods.class).add("E", "G");
+                        var options = c.getBean(ProductPortStubs.Options.class);
+                        options.seed(new OptionSpecPort.Group("E", "SUGAR", "Sugar", BigDecimal.ZERO, BigDecimal.ONE,
+                                "DRAFT", "{\"mutexSets\":[],\"requires\":[]}", null, 0), new OptionSpecPort.Item("SUGAR",
+                                "NO_SUGAR", "SPEC_VALUE", "V1", BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ZERO, 0));
                         var baseLine = view.lines().getFirst();
                         var adjustmentDefinition = new ReplaceRecipeDefinitionReq(1L, BigDecimal.ONE, "EA",
                                 List.of(new RecipeLineInput(baseLine.lineNo(), baseLine.itemRef(), baseLine.qty(),
@@ -258,7 +261,7 @@ class FoodRecipePrimaryDatabaseTest {
                         var revisions = http.client(ServiceName.FOOD, ConfigRevisionInternalApi.class,
                                 Duration.ofSeconds(5));
                         var now = OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-                        ProductTables.link(sql, "E", "G", "SUGAR", 0);
+                        options.link("E", new OptionSpecPort.Link("G", "SUGAR", 0));
                         revisions.publishOptionGroup(new ConfigRevisionInternalApi.Command("E", "A", "SUGAR",
                                 "operator", "group-publish", new PublishConfigReq(0L, now, null)));
                         var publish = new ConfigRevisionInternalApi.Command("E", "A", id, "operator", "publish",
@@ -280,7 +283,7 @@ class FoodRecipePrimaryDatabaseTest {
                                 "E", "B", publication.publication().revisionNo())))
                                 .isInstanceOfSatisfying(ServiceCallException.class,
                                         e -> assertThat(e.statusCode()).isEqualTo(404));
-                        menusOverHttp(http, sql, goodsUnavailable, id);
+                        menusOverHttp(http, sql, c.getBean(ProductPortStubs.Menus.class), goodsUnavailable, id);
                         stationsOverHttp(http, goodsUnavailable);
                         channelDraftOverHttp(http);
                         assertThat(bridgeFailure.get()).isNull();
@@ -288,7 +291,7 @@ class FoodRecipePrimaryDatabaseTest {
                         assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_pay_group", Integer.class)).isZero();
                     });
             new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class, ProductTables.HostPorts.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
                     .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
@@ -316,8 +319,8 @@ class FoodRecipePrimaryDatabaseTest {
         }
     }
 
-    private static void menusOverHttp(InternalHttp http, JdbcTemplate sql, AtomicBoolean unavailable,
-            String recipeNo) {
+    private static void menusOverHttp(InternalHttp http, JdbcTemplate sql, ProductPortStubs.Menus store,
+            AtomicBoolean unavailable, String recipeNo) {
         sql.update("INSERT INTO ind_store_policy(tenant_no,entity_no,policy_no,store_no,industry_code,timezone,"
                 + "cutover_minute,pay_policy,capabilities,status) VALUES('MAIN','E','MENU_POLICY','A','FNB',"
                 + "'Asia/Shanghai',240,'PREPAY','[]','ACTIVE')");
@@ -340,8 +343,8 @@ class FoodRecipePrimaryDatabaseTest {
         assertThatThrownBy(() -> api.getMenu(new MenuInternalApi.GetQuery("E", "B", id)))
                 .isInstanceOfSatisfying(ServiceCallException.class, failure -> assertThat(failure.statusCode())
                         .isEqualTo(404));
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM prd_store_catalog", Integer.class)).isEqualTo(1);
-        assertThat(sql.queryForObject("SELECT exclusive_group FROM prd_store_catalog", String.class)).isNull();
+        assertThat(store.activeMenuNos("E", "A")).containsExactly(id);
+        assertThat(store.menu("E", "A", id, false).exclusiveGroup()).isNull();
         var rules = new ReplaceMenuScheduleReq("SCHEDULE", 1L,
                 List.of(new WeekScheduleInput(1, "22:00", "02:00", 1)),
                 List.of(new ExceptionInput("2026-10-19", "CLOSED", null, null, 0)),
@@ -351,7 +354,8 @@ class FoodRecipePrimaryDatabaseTest {
         assertThat(api.replaceSchedule(command)).isEqualTo(scheduled);
         assertThat(scheduled.menu().version()).isEqualTo(2);
         assertThat(api.getMenu(new MenuInternalApi.GetQuery("E", "A", id)).schedule()).isEqualTo(scheduled.schedule());
-        assertThat(sql.queryForObject("SELECT end_day_offset FROM prd_catalog_schedule WHERE weekday IS NOT NULL", Integer.class)).isEqualTo(1);
+        assertThat(store.rules("E", id)).filteredOn(rule -> rule.weekday() != null)
+                .singleElement().extracting(rule -> rule.endDayOffset()).isEqualTo(1);
         assertThatThrownBy(() -> api.replaceSchedule(new MenuInternalApi.ScheduleCommand("E", "B", id,
                 "operator", "bad-store", rules))).isInstanceOfSatisfying(ServiceCallException.class,
                         failure -> assertThat(failure.statusCode()).isEqualTo(404));
@@ -359,7 +363,7 @@ class FoodRecipePrimaryDatabaseTest {
                 new ReplaceMenuScheduleReq("SCHEDULE", 2L, List.of(), List.of(), null, null)));
         assertThat(cleared.schedule().weekSchedules()).isEmpty();
         assertThat(api.replaceSchedule(command)).isEqualTo(scheduled);
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM prd_catalog_schedule", Integer.class)).isZero();
+        assertThat(store.rules("E", id)).isEmpty();
 
         var dishes = http.client(ServiceName.FOOD, DishInternalApi.class, Duration.ofSeconds(5));
         var dish = dishes.saveDish(new DishInternalApi.SaveCommand("E", "A", "G", "operator", "native-dish",
@@ -410,8 +414,7 @@ class FoodRecipePrimaryDatabaseTest {
         assertThat(snapshot.goodsFacts().getFirst().goodsNo()).isEqualTo("G");
         assertThat(new ObjectMapper().readTree(content.definitionSnapshot()).get("goodsFacts").get(0)
                 .has("price")).isFalse();
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM prd_store_catalog WHERE catalog_no=? "
-                + "AND published_at IS NOT NULL", Integer.class, id)).isPositive();
+        assertThat(store.releases()).hasSize(1);
         var draft = api.updateMenu(new MenuInternalApi.UpdateCommand("E", "A", id, "operator", "native-next-draft",
                 new UpdateMenuReq("Next draft", "TIME", "Asia/Shanghai", 20, null, 6L)));
         assertThat(draft.menu().version()).isEqualTo(7);

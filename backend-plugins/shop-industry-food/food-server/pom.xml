@@ -55,20 +55,6 @@
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
-        <!-- 独立服务自己不带商品模块；数据库测试用它的真实端口 -->
-        <dependency>
-            <groupId>ai.neargo.shop</groupId>
-            <artifactId>food-core</artifactId>
-            <version>${project.version}</version>
-            <type>test-jar</type>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>ai.neargo.shop</groupId>
-            <artifactId>shop-core</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
     <profiles>
         <profile>

@@ -15,7 +15,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 /**
- * 独立餐饮服务用的一次性 MySQL 库：宿主表与商品表加餐饮私有迁移，行业表换成 {@code db/n_industry} 的现行结构。
+ * 独立餐饮服务用的一次性 MySQL 库：宿主表加餐饮私有迁移，行业表换成 {@code db/n_industry} 的现行结构。
  * 独立服务只有一个数据源，所以都放在同一个库里；分库由 food-core 的跨库用例验证。
  */
 final class FoodServerDatabase implements AutoCloseable {
@@ -54,8 +54,6 @@ final class FoodServerDatabase implements AutoCloseable {
         var sql = new JdbcTemplate(source);
         Stream.concat(FoodIndustryTables.NAMES.stream(), FoodIndustryTables.retired().stream())
                 .forEach(table -> sql.execute("DROP TABLE IF EXISTS " + table));
-        sql.execute("DROP TABLE prd_goods");
-        ProductTables.create(sql);
         new ResourceDatabasePopulator(INDUSTRY.stream().map(name -> resource("db/n_industry/" + name))
                 .toArray(Resource[]::new)).execute(source);
         // 打印、通知的行业表不归启动校验管；单库时校验器会把它们当来历不明的表
