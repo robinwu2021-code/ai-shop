@@ -322,12 +322,22 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
 
     @Override
     public int unlockPlacement(String entity, String store, String number, String actor) {
+        return reopen(entity, store, number, actor, 0);
+    }
+
+    @Override
+    public int reopenPlacement(String entity, String store, String number, String actor) {
+        return reopen(entity, store, number, actor, 1);
+    }
+
+    private int reopen(String entity, String store, String number, String actor, int versions) {
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
         CartInputPolicy.key(number);
         return scoped(() -> carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
                 .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
                 .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getStatus, "SUBMITTING")
+                .setSql("version=version+" + versions)
                 .set(FnbCheckCart::getStatus, "OPEN").set(FnbCheckCart::getSubmitRequestKey, null)
                 .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
     }
@@ -431,7 +441,10 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                 OperationResultVO.class,
                                 () -> {
                                     var row = locked(entity, store, number, null);
-                                    editable(row, req.version());
+                                    // 端上手里是送单时的版本；车只因为那次作废才加了一，内容没变
+                                    boolean refused = row.getVersion() == req.version() + 1
+                                            && carts.voidedPlacementCount(entity, number, req.version()) != 0;
+                                    editable(row, refused ? row.getVersion() : req.version());
                                     advance(row, actor, "CLOSED");
                                     if (row.getScheduledAt() != null) {
                                         if (serviceSlots == null) conflict();

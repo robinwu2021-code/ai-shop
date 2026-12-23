@@ -142,7 +142,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
             // Original placement guards and historical buyer reads use these durable source/binding facts.
             f.sql().execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),store_no VARCHAR(32),cart_no VARCHAR(32),batch_no VARCHAR(32),"
-                    + "buyer_no VARCHAR(32),status VARCHAR(24),pay_mode VARCHAR(16),fulfillment VARCHAR(16),"
+                    + "buyer_no VARCHAR(32),status VARCHAR(24),pay_mode VARCHAR(16),fulfillment VARCHAR(16),cart_version BIGINT,"
                     + "deleted INT DEFAULT 0)");
             f.sql().execute("CREATE TABLE fnb_core_order_binding (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24),deleted INT DEFAULT 0)");
@@ -305,6 +305,25 @@ class CartServiceTest extends FoodWriteGuardFixture {
             t.service.lockForPlacement("E","A",cart,1L,"staff","place-4");
             assertThat(t.service.closePlaced("E","A",cart,"staff")).isOne();
             assertThat(t.service.closePlaced("E","A",cart,"staff")).isZero();
+            assertThat(status(t,cart)).isEqualTo("CLOSED");
+        });
+    }
+    /** 送去零售后作废的：版本加一才能再送；端上拿送单时的版本还归档得掉，中间改过就不行 */
+    @Test void refusedPlacementReopensUnderANewVersionThatTheSenderCanStillArchive() {
+        run(t -> {
+            String cart=cart(t);
+            t.service.lockForPlacement("E","A",cart,0L,"staff","place-1");
+            assertThatThrownBy(() -> t.service.archiveCart("E","A",cart,"staff",new CartVersionReq(0L),"early"))
+                    .isInstanceOf(BizException.class);
+            assertThat(t.service.reopenPlacement("E","A",cart,"SYSTEM")).isOne();
+            assertThat(t.service.reopenPlacement("E","A",cart,"SYSTEM")).isZero();
+            t.service.lockForPlacement("E","A",cart,1L,"staff","place-2");
+            t.service.unlockPlacement("E","A",cart,"SYSTEM");
+            assertThatThrownBy(() -> t.service.archiveCart("E","A",cart,"staff",new CartVersionReq(0L),"no-batch"))
+                    .isInstanceOf(BizException.class);
+            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,cart_no,batch_no,status,cart_version) "
+                    + "VALUES('E','A',?,'B1','FAILED',0)",cart);
+            t.service.archiveCart("E","A",cart,"staff",new CartVersionReq(0L),"after");
             assertThat(status(t,cart)).isEqualTo("CLOSED");
         });
     }
