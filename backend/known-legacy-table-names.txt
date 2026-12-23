@@ -2,6 +2,7 @@
 # 做法：改用设计表名（列不一定一致，逐表比对；过渡期可按配置切换，见 TDD-运营角色表名可配）；确属设计遗漏，先补设计再删这一行。
 # 2026-12-03 起步 606 个；盲区：表名写成常量再拼进 SQL 的、来自配置的扫不到（见 DesignTableNameTest 类注释）。
 # 2026-12-22 加 4 行（ord_cash_shift、ord_cash_entry、ord_cash_count、ord_day_close）：不是旧表，是模块迁移 V8 新建、设计库还没补的；设计表清单补上后删（TDD-班次钱箱日结上服务端 §2.8）。
+# 2026-12-23 加 1 行（ord_payment_exception_notice）：同上，模块迁移 V19 新建（TDD-多收付款通知接收 §4.1）。
 approval_link
 batch_no
 bty_arrival_challenge
@@ -309,6 +310,7 @@ ord_manual_price_adjustment
 ord_manual_price_policy
 ord_manual_service_admission
 ord_manual_service_admission_action
+ord_payment_exception_notice
 ord_payment_resolution
 ord_points_binding
 ord_points_command

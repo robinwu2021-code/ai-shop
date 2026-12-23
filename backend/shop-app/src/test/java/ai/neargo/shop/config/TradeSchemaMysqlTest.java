@@ -38,6 +38,7 @@ class TradeSchemaMysqlTest {
                 assertThat(count(root, fresh, table)).as("V8（零售 T2.4）：空库建出 " + table).isEqualTo(1);
             }
 
+            assertThat(count(root, fresh, "ord_payment_exception_notice")).as("V19（多收付款通知）").isEqualTo(1);
             assertThat(column(root, fresh, "prd_goods", "platform_suspended")).as("V10（零售 G07）").isEqualTo(1);
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
@@ -105,6 +106,8 @@ class TradeSchemaMysqlTest {
                     "rfq_quote_revision", "prd_topic", "prd_topic_goods"}) {
                 assertThat(shape(root, existing, table)).as(table).isNotEmpty().isEqualTo(shape(root, fresh, table));
             }
+            assertThat(shape(root, existing, "ord_payment_exception_notice")).as("V19：存量库也建出同一张表")
+                    .isNotEmpty().isEqualTo(shape(root, fresh, "ord_payment_exception_notice"));
             // V10 只加列、不补存量标记（按原因前缀补标记由人执行，见 TDD-上下架以门店层为准 §3）
             assertThat(old.queryForObject("SELECT platform_suspended FROM prd_goods", Integer.class)).isZero();
             // V13：每个 SKU 一行主码，两家店的同码商品都在；没填的、已退役的不进；换了唯一键，和空库建出来的一样
