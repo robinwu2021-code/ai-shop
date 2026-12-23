@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { yuanToMinor } from "@/lib/utils";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,8 +16,9 @@ export function DebtOffsetDialog({ c, entityNo, idempotencyKey, onClose, onDone 
 }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({ amount: "", reason: "" });
+  const minor = yuanToMinor(form.amount);
   const offset = useMutation({
-    mutationFn: () => api.offsetDebtByDeposit(entityNo, Number(form.amount) * 100, form.reason, idempotencyKey),
+    mutationFn: (amountMinor: number) => api.offsetDebtByDeposit(entityNo, amountMinor, form.reason, idempotencyKey),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["merchant-debt"] });
       notify.success(c.dbToastOffset);
@@ -26,7 +28,7 @@ export function DebtOffsetDialog({ c, entityNo, idempotencyKey, onClose, onDone 
   return (
     <FormDialog open title={c.dbOffsetTitle} desc={entityNo} onClose={onClose} danger
       submitText={c.dbOffsetSubmit} submitting={offset.isPending}
-      disabled={!Number(form.amount) || !form.reason.trim()} onSubmit={() => offset.mutate()}>
+      disabled={!minor || !form.reason.trim()} onSubmit={() => minor && offset.mutate(minor)}>
       {/*
         这段说明不能省：它是**人工而非自动**的理由。
         写清楚之后，下一个人才不会顺手把它接进自动追偿链路。

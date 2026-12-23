@@ -6,6 +6,8 @@
 // - 载体只有三种：drawer（查看、多字段编辑）、dialog（填理由的短弹框）、confirm（纯确认 / 强确认）。
 // - **抽屉只有一个槽位**：再开一个抽屉是替换，并记住上一个以便「返回」；绝不叠第二层。
 // - 弹框可以叠在抽屉上（确认、填理由），由 `useConfirm` 承载。
+// - 做完一个动作（或从子抽屉返回）后，抽屉里的对象换成最新一行，底栏按钮与版本号随之更新。
+// - 抽屉内容用 `useFinancialLock` 登记了「提交中 / 结果未明」时，抽屉关不掉。
 // - 打开的抽屉同步到地址栏 `?action=<key>&id=<编号>`，刷新还原、链接可分享。
 //
 // 判权函数由调用方传入（`allow`）：`ui/` 不认权限码的来源，业务层传 `useCan()`。
@@ -14,6 +16,7 @@ import { Drawer } from "./drawer";
 import { Button } from "./button";
 import { RowActions } from "./dropdown-menu";
 import { useConfirm, type ConfirmOptions } from "./confirm-dialog";
+import { FinancialLockContext } from "@/lib/financial-lock";
 
 export type ActionKind = "drawer" | "dialog" | "confirm";
 const KINDS: readonly ActionKind[] = ["drawer", "dialog", "confirm"];
@@ -66,7 +69,10 @@ export function validateActions<T>(specs: ActionSpec<T>[]): void {
   }
 }
 
-interface Slot<T> { key: string; row: T | null; from?: { key: string; row: T | null } }
+interface Slot<T> { key: string; row: T | null; from?: { key: string; row: T | null };
+  /** 刚做完动作：row 要跟上列表里（或 resolve 取回）的最新一行 */
+  follow?: boolean;
+}
 
 export interface UseActionHostOptions<T> {
   actions: ActionSpec<T>[];
@@ -74,6 +80,8 @@ export interface UseActionHostOptions<T> {
   getRowId?: (row: T) => string;
   /** 传了才与地址栏同步；resolve 用编号找回对象（可异步取详情）。 */
   syncUrl?: { resolve: (id: string) => T | null | Promise<T | null> };
+  /** 列表当前这一页的行；传了才能在动作做完后把抽屉里的旧行换新。 */
+  rows?: readonly T[];
 }
 
 export interface ActionHost<T> {
@@ -99,7 +107,7 @@ function writeUrl(key: string | null, id: string | null) {
   }
 }
 
-export function useActionHost<T>({ actions, allow, getRowId, syncUrl }: UseActionHostOptions<T>): ActionHost<T> {
+export function useActionHost<T>({ actions, allow, getRowId, syncUrl, rows }: UseActionHostOptions<T>): ActionHost<T> {
   if (process.env.NODE_ENV !== "production") validateActions(actions);
   const { confirm, dialog } = useConfirm();
   const [slot, setSlot] = React.useState<Slot<T> | null>(null);
@@ -118,8 +126,13 @@ export function useActionHost<T>({ actions, allow, getRowId, syncUrl }: UseActio
   }, [syncUrl, idOf]);
 
   const runDialog = React.useCallback((a: ActionSpec<T>, row: T | null) => {
-    void confirm({ ...a.confirm!(row), requireReason: a.kind === "dialog", action: (reason) => a.run!(row, reason) });
-  }, [confirm]);
+    void confirm({ ...a.confirm!(row), requireReason: a.kind === "dialog", action: async (reason) => {
+      await a.run!(row, reason);
+      const id = idOf(row);
+      // 只有抽屉里正开着同一个对象才要换新；从列表行直接做的动作，列表自己会刷新
+      if (id) setSlot((s) => (s && idOf(s.row) === id ? { ...s, follow: true } : s));
+    } });
+  }, [confirm, idOf]);
 
   const open = React.useCallback((key: string, row: T | null, from?: Slot<T>["from"]) => {
     const a = byKey.get(key);
@@ -129,6 +142,33 @@ export function useActionHost<T>({ actions, allow, getRowId, syncUrl }: UseActio
   }, [byKey, permitted, setDrawer, runDialog]);
 
   const close = React.useCallback(() => setDrawer(null), [setDrawer]);
+
+  // 换新行：先认列表里的同号行；它已离开当前筛选（处理完就不在「待处理」里）时用 resolve 取回；
+  // 都没有就关抽屉 —— 留着旧行等于留着已经不该再点的按钮。
+  const latest = React.useRef({ idOf, syncUrl, close });
+  latest.current = { idOf, syncUrl, close };
+  React.useEffect(() => {
+    if (!slot?.follow || !rows) return;
+    const id = latest.current.idOf(slot.row);
+    if (!id) return;
+    const listed = rows.find((r) => latest.current.idOf(r) === id);
+    if (listed) {
+      if (listed !== slot.row) setSlot({ ...slot, row: listed });
+      return;
+    }
+    let alive = true;
+    void Promise.resolve().then(() => latest.current.syncUrl?.resolve(id) ?? null).catch(() => null).then((row) => {
+      if (!alive) return;
+      if (row) setSlot({ ...slot, row, follow: false }); else latest.current.close();
+    });
+    return () => { alive = false; };
+  }, [slot, rows]);
+
+  // 抽屉里有没收尾的提交（useFinancialLock 登记）时不许关
+  const locks = React.useRef(new Set<string>());
+  const lock = React.useCallback((id: string, locked: boolean) => {
+    if (locked) locks.current.add(id); else locks.current.delete(id);
+  }, []);
 
   // 进页时按地址栏还原（只做一次）。无权、找不到对象都静默不开；操作还在加载（pending）就等下一轮。
   const restored = React.useRef(false);
@@ -154,7 +194,7 @@ export function useActionHost<T>({ actions, allow, getRowId, syncUrl }: UseActio
     close,
     open: (key) => open(key, slot.row),
     switchTo: (key) => open(key, slot.row, { key: slot.key, row: slot.row }),
-    back: slot.from ? () => setDrawer({ key: slot.from!.key, row: slot.from!.row }) : undefined,
+    back: slot.from ? () => setDrawer({ key: slot.from!.key, row: slot.from!.row, follow: true }) : undefined,
     available: () => available(slot.row),
   } : null;
 
@@ -165,11 +205,11 @@ export function useActionHost<T>({ actions, allow, getRowId, syncUrl }: UseActio
           // key 随操作与对象变：替换内容时整块重挂，表单状态不串
           key={`${slot!.key}:${idOf(slot!.row) ?? "new"}`}
           open
-          onOpenChange={(o) => { if (!o) close(); }}
+          onOpenChange={(o) => { if (!o && locks.current.size === 0) close(); }}
           title={spec.title?.(slot!.row) ?? spec.label}
           width={spec.width}
         >
-          {spec.render!(ctx)}
+          <FinancialLockContext.Provider value={lock}>{spec.render!(ctx)}</FinancialLockContext.Provider>
         </Drawer>
       )}
       {dialog}

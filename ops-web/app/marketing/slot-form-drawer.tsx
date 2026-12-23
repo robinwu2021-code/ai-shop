@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { MarketingCopy } from "./copy";
-import { toDatetimeLocal } from "./coupon-format";
+import { toDatetimeLocal } from "@/lib/utils";
 
 /**
  * 货号用**逗号分隔的文本**收，而不是一个选货器：

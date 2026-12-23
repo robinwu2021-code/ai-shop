@@ -98,14 +98,15 @@ export function DebtTab({ c, canExecute }: { c: FinanceCopy; canExecute: boolean
         <Notice>{c.dbPickFirst}</Notice>
       ) : (
         <>
-          <div className="rounded-card border border-[var(--card-border)] bg-card p-4">
+          {/* 没查到就不画余额：画成 0 元会被当成「这家不欠款」。失败由下面的表格报出来 */}
+          {debt.data && <div className="rounded-card border border-[var(--card-border)] bg-card p-4">
             <span className="txt-caption text-muted-foreground">{c.dbBalance}</span>
-            <p className="txt-display tabular-nums">{money(debt.data?.balanceMinor ?? 0)}</p>
-            {debt.data && debt.data.balanceMinor === 0 && (
+            <p className="txt-display tabular-nums">{money(debt.data.balanceMinor)}</p>
+            {debt.data.balanceMinor === 0 && (
               // 空态要说人话：绝大多数商家从没欠过，这是常态不是异常
               <p className="mt-1 txt-caption text-muted-foreground">{c.dbNoDebt}</p>
             )}
-          </div>
+          </div>}
 
           <DataTable
             columns={columns} rows={debt.data?.txns} rowKey={(t) => t.txnNo}

@@ -240,13 +240,13 @@ it("记保证金：失败后重开沿用同一个幂等键，换商家与下一�
   const record = async () => {
     await clickIn(c.adAddTxn, host);
     expect(submit().disabled).toBe(true);
-    await type(top().querySelector("#ad-amount")!, "2000");
+    await type(top().querySelector("#ad-amount")!, "19.99");
     await click(submit());
   };
   const key = (n: number) => s.deposit.mock.calls[n][0].requestNo;
   await mount(admission());
   await record();
-  expect(s.deposit).toHaveBeenCalledWith(expect.objectContaining({ merchantNo: "M1", txnType: "PAY", amountMinor: 2000, reason: undefined }));
+  expect(s.deposit).toHaveBeenCalledWith(expect.objectContaining({ merchantNo: "M1", txnType: "PAY", amountMinor: 1999, reason: undefined }));
   await click([...top().querySelectorAll("button")].filter((b) => b.textContent).at(-2)!); // 取消
   await mount(admission("M2")); await record();
   expect(key(1)).not.toBe(key(0));

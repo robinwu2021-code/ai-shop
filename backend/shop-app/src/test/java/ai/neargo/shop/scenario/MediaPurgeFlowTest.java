@@ -2,13 +2,16 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.media.MediaPurgeService;
 import ai.neargo.shop.media.MediaScanner;
+import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.MediaUsageService;
 import ai.neargo.shop.media.SysMediaAsset;
 import ai.neargo.shop.media.SysMediaAssetMapper;
 import ai.neargo.shop.media.SysMediaPurgeBatch;
 import ai.neargo.shop.media.SysMediaPurgeBatchMapper;
+import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.support.TestLogin;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.DisplayName;
@@ -65,6 +68,10 @@ class MediaPurgeFlowTest {
     private MediaUsageService usageService;
     @Autowired
     private MediaScanner scanner;
+    @Autowired
+    private MediaStore mediaStore;
+    @Autowired
+    private AuditLogPort auditLogPort;
 
     @Value("${shop.upload.dir}")
     private String uploadDir;
@@ -160,6 +167,35 @@ class MediaPurgeFlowTest {
         assertThat(purgeService.preview(filter).sample()).contains(key);
         purgeService.submit(List.of(key), null, null, "ST-TEST", "测试运营");
         assertThat(purgeService.preview(filter).sample()).doesNotContain(key);
+        // 跑完它：留一个排队中的批次，后面的用例就都提交不了
+        purgeService.runQueued();
+    }
+
+    @Test
+    @DisplayName("上一批还没跑完，或可回收占比异常 → 不收新批次，两种入参都一样")
+    void refusesWhileAnotherBatchRunsOrTheListIsAbnormal() throws Exception {
+        String first = reclaimableKey();
+        String second = reclaimableKey();
+        var filter = new MediaPurgeService.Filter(null, storeOf(second), false, null);
+
+        // 阈值 0：有一张可回收就算异常
+        var strict = new MediaPurgeService(assetMapper, batchMapper, mediaStore, auditLogPort, 0);
+        assertConflict(() -> strict.submit(List.of(second), null, null, "ST-TEST", "测试运营"));
+
+        purgeService.submit(List.of(first), null, null, "ST-TEST", "测试运营");
+        int count = purgeService.preview(filter).count();
+        assertConflict(() -> purgeService.submit(List.of(second), null, null, "ST-TEST", "测试运营"));
+        assertConflict(() -> purgeService.submit(null, filter, count, "ST-TEST", "测试运营"));
+        assertThat(row(second).getPurgeBatchNo()).isNull();
+
+        purgeService.runQueued();
+        assertThat(purgeService.submit(List.of(second), null, null, "ST-TEST", "测试运营")).isNotBlank();
+        purgeService.runQueued();
+    }
+
+    private static void assertConflict(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
     }
 
     @Test

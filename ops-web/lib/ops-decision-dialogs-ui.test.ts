@@ -39,9 +39,12 @@ import { AuditTab } from "@/app/contents/audit-tab";
 import { QuestionSection } from "@/app/contents/question-section";
 import { CONTENTS_COPY } from "@/app/contents/copy";
 import { EventTab } from "@/app/risk/event-tab";
+import { BlacklistAddDialog } from "@/app/risk/blacklist-add-dialog";
 import { BlacklistTab } from "@/app/risk/blacklist-tab";
 import { RuleTab } from "@/app/risk/rule-tab";
 import { RISK_COPY } from "@/app/risk/copy";
+import { StorageTab } from "@/app/system/storage-tab";
+import { SYSTEM_COPY } from "@/app/system/copy";
 
 const o = ORDERS_COPY.zh, a = AFTER_SALES_COPY.zh, f = FINANCE_COPY.zh;
 const r = REVIEWS_COPY.zh, m = CONTENTS_COPY.zh, k = RISK_COPY.zh;
@@ -255,7 +258,7 @@ describe("财务", () => {
     const attempt = async () => {
       await click(button(host, f.dbOffsetTitle));
       expect(button(top(), f.dbOffsetSubmit).disabled).toBe(true);
-      await type(field(0), "12"); await type(field(1), "超期未还");
+      await type(field(0), "19.99"); await type(field(1), "超期未还");
       await click(button(top(), f.dbOffsetSubmit));
     };
     state.fns.offsetDebtByDeposit = vi.fn().mockRejectedValueOnce(new Error("timeout")).mockResolvedValue({});
@@ -264,9 +267,18 @@ describe("财务", () => {
     await attempt();
     await attempt();
     const [first, second, third] = calls("offsetDebtByDeposit");
-    expect(first!.slice(0, 3)).toEqual(["E1", 1200, "超期未还"]);
+    expect(first!.slice(0, 3)).toEqual(["E1", 1999, "超期未还"]);
     expect(second![3]).toBe(first![3]);
     expect(third![3]).not.toBe(first![3]);
+  });
+  it("欠款查询失败：报错，不画成 0 元", async () => {
+    state.fns.merchantDebt = vi.fn().mockRejectedValue(new Error("库连不上"));
+    await render(h(DebtTab, { c: f, canExecute: true }));
+    await type(host.querySelector("input")!, "E1");
+    await act(async () => { await new Promise((res) => setTimeout(res, 500)); });
+    await tick();
+    expect(host.textContent).toContain("库连不上");
+    expect(host.textContent).not.toContain(f.dbBalance);
   });
 });
 
@@ -318,6 +330,19 @@ describe("内容", () => {
 });
 
 describe("风控", () => {
+  it("拉黑：默认到期日从今天起算，过去的时间不能提交，发出去的是 ISO", async () => {
+    await render(h(BlacklistAddDialog, { c: k, onClose: () => {}, onDone: () => {} }));
+    const until = top().querySelector<HTMLInputElement>("#bl-until")!;
+    expect(Date.parse(until.value)).toBeGreaterThan(Date.now() + 80 * 86_400_000);
+    await type(top().querySelector<HTMLInputElement>("#bl-subject")!, "U1");
+    await type(top().querySelector<HTMLTextAreaElement>("#bl-reason")!, "刷单");
+    const picked = until.value;
+    await type(until, "2020-01-01T00:00");
+    expect(button(top(), k.btnConfirmBlack).disabled).toBe(true);
+    await type(until, picked);
+    await click(button(top(), k.btnConfirmBlack));
+    expect(calls("addBlacklist")).toEqual([[{ subjectType: "USER", subject: "U1", reason: "刷单", until: new Date(picked).toISOString() }]]);
+  });
   it("确认风险与排除方向不能反，都要写依据", async () => {
     const event = { eventNo: "E1", type: "FAKE_ORDER", subjectType: "USER", subject: "U1", signals: ["同设备"], refs: [], status: "PENDING", createdAt: "2026-12-01T00:00:00Z" };
     state.data.listRiskEvents = page(event); state.data.decideRiskEvent = event;
@@ -365,4 +390,36 @@ it("订单介入：去向与说明都填了才能提交", async () => {
   await pick(to, next);
   await click(button(top(), o.actionIntervene));
   expect(calls("interveneOrder")).toEqual([[{ orderNo: "O1", to: next, remark: "商家已发货" }]]);
+});
+
+describe("存储回收", () => {
+  const c = SYSTEM_COPY.zh;
+  const open = async (abnormal: boolean, batches: unknown[]) => {
+    state.data = {
+      getMediaOverview: { totalBytes: 0, totalCount: 3, activeBytes: 0, activeCount: 1, reclaimableBytes: 0, reclaimableCount: 2, abnormal },
+      listMediaStoreUsage: [], listMediaBatches: batches, previewMediaPurge: { count: 7, bytes: 5 * 1024 * 1024, sample: [] },
+      listMediaReclaimable: page({ assetKey: "a.png", storeNo: "S1", bytes: 1024, bizType: "GOODS", thumbUrl: "/a.png" }),
+    };
+    state.fns = {}; client.clear();
+    await render(h(StorageTab, { key: `${abnormal}${batches.length}`, c, canPurge: true }));
+    await click([...host.querySelectorAll<HTMLElement>('button, [role="tab"]')].find((x) => x.textContent?.includes(c.stViewReclaimable))!);
+    await click(host.querySelector<HTMLElement>('tbody input[type="checkbox"], tbody [role="checkbox"]')!);
+  };
+  it("数据异常或有批次在跑时，勾选回收与全部回收都禁用", async () => {
+    for (const [abnormal, batches] of [[true, []], [false, [{ batchNo: "B1", status: "RUNNING", purgedCount: 0, totalCount: 1 }]]] as const) {
+      await open(abnormal, [...batches]);
+      expect(button(host, c.stSelectAllFiltered).disabled).toBe(true);
+      expect(button(host, c.stPurge).disabled).toBe(true);
+    }
+  });
+  it("全部回收：先问张数与体积，照抄张数才提交", async () => {
+    await open(false, []);
+    await click(button(host, c.stSelectAllFiltered));
+    expect(calls("purgeMedia")).toHaveLength(0);
+    expect(top().textContent).toContain("7");
+    expect(top().textContent).not.toMatch(/共 0(\.0+)? ?MB/);
+    await type(field(), "7");
+    await click([...top().querySelectorAll("button")].at(-1)!);
+    expect(calls("purgeMedia")[0]![0]).toMatchObject({ expectedCount: 7 });
+  });
 });
