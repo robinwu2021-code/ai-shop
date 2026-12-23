@@ -175,6 +175,28 @@ public final class PaidBatchRefunds {
         return bills.isEmpty() || bills.getFirst() == null ? null : settled(batch, bills.getFirst());
     }
 
+    /** 这张门店订单收的是这批里的哪几行；不是收这批的钱就回空。会调一次交易服务，不能在事务里 */
+    public Paid on(FnbOrderBatch batch, String storeOrderNo) {
+        if ("PREPAY".equals(batch.getPayMode())) {
+            var paid = prepaid(batch);
+            return paid == null || !storeOrderNo.equals(paid.storeOrderNo()) ? null : paid;
+        }
+        var bill = sql(() -> settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, batch.getEntityNo())
+                .eq(FnbSettlement::getStoreNo, batch.getStoreNo())
+                .eq(FnbSettlement::getCoreCashierRef, storeOrderNo)
+                .orderByDesc(FnbSettlement::getId).last("LIMIT 1")));
+        return bill == null ? null : settled(batch, bill);
+    }
+
+    /** 分过份的那一份还能退几件；没有这一份回零 */
+    public BigDecimal free(FnbOrderBatch batch, String portionNo) {
+        return portions == null ? BigDecimal.ZERO : portions.load(batch.getEntityNo(), List.of(batch.getBatchNo()))
+                .all().stream().filter(p -> p.portionNo().equals(portionNo)).findFirst()
+                .map(LinePortions.Portion::free).orElse(BigDecimal.ZERO);
+    }
+
     /** 这几道菜（分过份的看选中的份）各自已付清的结帐单，去重；还没付的记一个空。 */
     private List<FnbSettlement> bills(FnbOrderBatch batch, Collection<String> foodLineNos, List<Chosen> chosen) {
         var checks = new LinkedHashSet<String>();

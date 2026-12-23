@@ -183,7 +183,7 @@ public class ReservationPreorderDispatch {
         if (row.getSendAttempts() < REMIND_AFTER) return;
         exceptions.openForCheck(row.getEntityNo(), row.getStoreNo(), reservation(row).getCheckNo(),
                 OrderExceptionContracts.PREORDER_NOT_SENT, row.getPreorderNo(),
-                OrderExceptionRecords.Detail.refused(error), false,
+                OrderExceptionRecords.Detail.refused(error), OrderExceptionContracts.OPEN,
                 () -> !settled(row.getEntityNo(), row.getStoreNo(), row.getPreorderNo()));
     }
 

@@ -1090,7 +1090,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         void directRefund(String no, String batch, long amount, Instant at) {
             sql.update("INSERT INTO fnb_order_exception(entity_no,store_no,exception_no,kind,batch_no,status,detail_json,"
                     + "created_at) VALUES('E','S',?,'REFUNDED_ELSEWHERE',?,'HANDLED',?,?)", no, batch,
-                    json.writeValueAsString(OrderExceptionRecords.Detail.refund("SO-" + batch, amount, amount, "CNY")),
+                    json.writeValueAsString(OrderExceptionRecords.Detail.refund("SO-" + batch, amount, amount, "CNY", null)),
                     LocalDateTime.ofInstant(at, ZoneOffset.UTC));
         }
 

@@ -36,7 +36,7 @@ class DirectRefundEventConsumerTest {
         assertThat(consumer.afterCommitOnly()).isFalse();
         assertThat(consumer.supports("STORE_ORDER_REFUNDED")).isTrue();
         consumer.consume(refunded("FOOD"));
-        verify(service).recordRefund("E", "A", "SO", "RF", 1200, 1500, "CNY");
+        verify(service).recordRefund("E", "A", "SO", "RF", 1200, 1500, "CNY", "SRF");
         consumer.consume(refunded("RETAIL"));
         verifyNoMoreInteractions(service);
     }
@@ -52,7 +52,7 @@ class DirectRefundEventConsumerTest {
         when(provider.getObject()).thenReturn(service);
         var active = new ArrayList<Boolean>();
         doAnswer(call -> active.add(TransactionSynchronizationManager.isActualTransactionActive()))
-                .when(service).recordRefund(any(), any(), any(), any(), anyLong(), anyLong(), any());
+                .when(service).recordRefund(any(), any(), any(), any(), anyLong(), anyLong(), any(), any());
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             new DirectRefundEventConsumer(provider, managers(manager), json).consume(refunded("FOOD"));
             active.add(TransactionSynchronizationManager.isActualTransactionActive());
@@ -69,7 +69,7 @@ class DirectRefundEventConsumerTest {
 
     private SysOutbox refunded(String caller) {
         var payload = new StoreOrderRefunded("SO", "G", caller, "E", "A", "RF", 1200, 1500, false, "U", "CNY",
-                3600L, 1L);
+                3600L, 1L, "SRF", null);
         var event = new SysOutbox();
         event.setEventType(payload.eventType());
         event.setPayload(json.writeValueAsString(payload));

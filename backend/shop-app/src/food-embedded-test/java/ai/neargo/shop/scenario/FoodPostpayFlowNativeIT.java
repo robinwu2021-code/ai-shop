@@ -429,9 +429,9 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         long returned = refund.path("amountMinor").asLong();
         assertThat(returned).isPositive();
         var exceptions = context.getBean(OrderExceptionService.class);
-        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-OURS", returned, returned, "TWD");
+        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-OURS", returned, returned, "TWD", null);
         assertThat(refundExceptions(to.check())).isZero();
-        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-DIRECT", 100, returned + 100, "TWD");
+        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-DIRECT", 100, returned + 100, "TWD", null);
         assertThat(refundExceptions(to.check())).as("多退的那笔才要人核对").isEqualTo(1);
         assertThat(sql.queryForObject("SELECT table_no FROM " + ind("fnb_order_exception") + " WHERE check_no=?",
                 String.class, to.check())).as("后付的异常也带桌号").isEqualTo(sql.queryForObject("SELECT table_no FROM "

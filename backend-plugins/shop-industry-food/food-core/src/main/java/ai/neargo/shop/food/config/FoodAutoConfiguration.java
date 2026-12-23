@@ -79,6 +79,7 @@ import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.service.impl.DiningBatchQueryServiceImpl;
 import ai.neargo.shop.food.mapper.DiningBatchQueryMapper;
 import ai.neargo.shop.food.service.BusinessShareService;
+import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.impl.BusinessReturnServiceImpl;
 import ai.neargo.shop.food.service.impl.BusinessShareServiceImpl;
@@ -539,10 +540,12 @@ public class FoodAutoConfiguration {
     OrderExceptionService orderExceptionService(OrderExceptionMapper exceptions, OrderBatchMapper batches,
             OrderLineMapper lines, CoreOrderBindingMapper bindings, SettlementMapper settlements,
             SettlementItemMapper settlementItems, OrderExceptionRecords records, ObjectProvider<KitchenTaskService> kitchen,
-            ObjectProvider<BusinessReturnService> returns, ObjectProvider<ReservationPreorderDispatch> preorders) {
+            ObjectProvider<BusinessReturnService> returns, ObjectProvider<ReservationPreorderDispatch> preorders,
+            ObjectProvider<BusinessReturnApprovalService> approvals, ObjectProvider<IndustryStoreOrderPort> storeOrders) {
         return new OrderExceptionServiceImpl(exceptions, batches, lines, bindings, settlements, settlementItems,
                 records, kitchen::getObject, returns::getObject, Clock.systemUTC())
-                .withPreorders(preorders::getIfAvailable);
+                .withPreorders(preorders::getIfAvailable)
+                .withRefundedStops(approvals::getObject, storeOrders::getIfUnique);
     }
 
     @Bean
