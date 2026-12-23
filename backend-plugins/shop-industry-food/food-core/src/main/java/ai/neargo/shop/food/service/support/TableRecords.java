@@ -635,10 +635,12 @@ public final class TableRecords {
 
         private void receipt(FnbOperationReceipt row, boolean utc, FnbOrderBatch batch, String from, String to) {
             var at = utc ? utc(row.getCreatedAt()) : local(row.getCreatedAt());
-            var unpaid = UNPAID.contains(row.getAction()) ? tree(row.getResultJson()) : null;
+            String amount = UNPAID.contains(row.getAction()) ? "unpaidMinor"
+                    : ManualDiscounts.ACTION.equals(row.getAction()) ? "discountMinor" : null;
+            var result = amount == null ? null : tree(row.getResultJson());
             add("OP:" + row.getOperationNo(), row.getAction(), at, kind(row.getOperatorNo()), row.getOperatorNo(),
-                    row.getReason(), null, unpaid == null ? null : unpaid.path("unpaidMinor").asLong(),
-                    unpaid == null ? null : text(unpaid.path("currency")), origin(batch),
+                    row.getReason(), null, result == null ? null : result.path(amount).asLong(),
+                    result == null ? null : text(result.path("currency")), origin(batch),
                     from == null ? originTable(batch, at) : from, to);
         }
 

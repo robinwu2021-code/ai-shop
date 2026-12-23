@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
+import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
@@ -24,6 +25,7 @@ import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.support.TableRecords;
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -590,7 +592,7 @@ public class FoodAutoConfiguration {
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
             OrderComponentMapper components, ReturnMapper returns, ReturnItemMapper returnItems,
-            PickupReceipts pickups,
+            PickupReceipts pickups, OperationReceiptMapper receipts, ObjectProvider<ManagerGrantPort> grants,
             ObjectProvider<CashSteps> cashSteps) {
         var steps = cashSteps.getIfAvailable();
         return new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
@@ -598,7 +600,8 @@ public class FoodAutoConfiguration {
                 .withOrderManager(orderManager).withEvents(publisher.getIfAvailable())
                 .withReturns(components, returns, returnItems)
                 .withCashStep(steps == null ? currency -> 1 : steps::of)
-                .withPickups(pickups);
+                .withPickups(pickups)
+                .withManualDiscounts(new ManualDiscounts(grants::getIfUnique, receipts, json, Clock.systemUTC()));
     }
 
     @Bean

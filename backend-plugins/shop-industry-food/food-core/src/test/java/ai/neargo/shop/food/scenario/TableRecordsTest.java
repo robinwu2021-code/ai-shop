@@ -12,6 +12,7 @@ import ai.neargo.shop.food.entity.*;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.*;
 import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
+import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.support.TableRecords;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -357,6 +358,25 @@ class TableRecordsTest extends FoodWriteGuardFixture {
             assertThat(c.batch("B1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
                     TableRecordVO::actorNo).containsExactly(tuple("PAID", at(3), null),
                     tuple("CHECKOUT_START", at(2), "U1"), tuple("PLACE_ORDER", at(1), "U1"));
+        });
+    }
+
+    /** 结帐时的人工折扣：原因与减了多少都带；挂帐单的是本机时间，挂外带批次的是 UTC。 */
+    @Test void checkoutDiscountsCarryTheReasonAndHowMuchWasTakenOff() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.receipt("R1", "CHECK", "C1", ManualDiscounts.ACTION, "U1", "熟客", local(3));
+            c.order("B1", null, "POSTPAY", null, 1, "L1");
+            c.sql().update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no='B1'");
+            c.receipt("R2", "ORDER_BATCH", "B1", ManualDiscounts.ACTION, "U1", "等太久", utc(4));
+            c.sql().update("UPDATE fnb_operation_receipt SET result_json="
+                    + "'{\"discountMinor\":400,\"dueMinor\":4600,\"currency\":\"TWD\"}'");
+            assertThat(c.check("C1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
+                    TableRecordVO::reason, TableRecordVO::amountMinor, TableRecordVO::currency)
+                    .containsExactly(tuple("CHECKOUT_DISCOUNT", at(3), "熟客", 400L, "TWD"));
+            assertThat(c.batch("B1").getFirst()).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
+                    TableRecordVO::reason, TableRecordVO::amountMinor)
+                    .containsExactly("CHECKOUT_DISCOUNT", at(4), "等太久", 400L);
         });
     }
 

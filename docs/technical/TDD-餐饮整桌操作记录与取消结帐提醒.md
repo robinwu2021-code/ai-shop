@@ -74,6 +74,7 @@
 `CHECKOUT_START`、`CHECKOUT_CANCEL`、`PAID`、放台与清台（见下表）、
 `CANCEL`（放台后作废帐单）、`RELEASE_UNPAID`（后付外带没收款先交餐）、`CANCEL_UNPAID`（后付外带作废）。
 `CANCEL`、`RELEASE_UNPAID`、`CANCEL_UNPAID` 三行的 `amountMinor` 是当时没收的金额。
+`CHECKOUT_DISCOUNT`（结帐时的人工折扣）的 `amountMinor` 是减掉的金额，`reason` 是打折原因。
 
 **放台与清台**：放台是客人离开、占桌结束，桌子转待清；清台是店员收拾好，待清转空桌。
 

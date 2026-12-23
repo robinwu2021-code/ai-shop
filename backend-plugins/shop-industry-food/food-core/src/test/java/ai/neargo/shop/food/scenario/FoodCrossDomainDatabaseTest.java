@@ -9,6 +9,7 @@ import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodIndustryTables;
+import ai.neargo.shop.food.dto.TableCommands.RecordList;
 import ai.neargo.shop.food.dto.ClearCheckReq;
 import ai.neargo.shop.food.dto.CombineTablesReq;
 import ai.neargo.shop.food.dto.CreatePolicyReq;
@@ -224,6 +225,23 @@ class FoodCrossDomainDatabaseTest {
             assertThat(turnover(t.tableNo())).isEqualTo("IN_USE");
             assertThat(tableExists(primary, "fnb_table_occupancy")).isFalse();
             assertThat(tableExists(primary, "fnb_check")).isFalse();
+        });
+    }
+
+    /** 操作记录写在行业库，整桌记录接口从那里读；主库没有这张表。 */
+    @Test
+    void tableRecordsReadTheReceiptsWrittenToTheIndustryDatabase() {
+        runner().run(c -> {
+            var s = store(c);
+            var before = Instant.now().minusSeconds(5);
+            var check = s.checks().openCheck("E", "A", "actor", s.open(s.table("T1"), 2), "open").check();
+            assertThat(tableExists(primary, "fnb_operation_receipt")).isFalse();
+            assertThat(s.tables().listRecords("E", "A", new RecordList(check.checkNo(), null, null, 1, 20)).records())
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.action()).isEqualTo("OPEN_CHECK");
+                        assertThat(row.actorNo()).isEqualTo("actor");
+                        assertThat(row.occurredAt()).isBetween(before, Instant.now().plusSeconds(5));
+                    });
         });
     }
 
