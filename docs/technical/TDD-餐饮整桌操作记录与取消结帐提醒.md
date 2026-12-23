@@ -71,7 +71,9 @@
 
 主要动作码：`OPEN_CHECK`、`SEATED`（先付入座）、`TRANSFER`、`COMBINE_TABLES`、`CHECK_LINE_MOVE`、`CHECK_BATCH_MOVE`、
 `PLACE_ORDER`、后厨事件原码（`START`、`READY`、`SERVE` 等）、`RETURN_REQUEST`、`RETURN_APPROVE` 与其他 `RETURN_*`、
-`CHECKOUT_START`、`CHECKOUT_CANCEL`、`PAID`、`CLEAR`、`CANCEL`。
+`CHECKOUT_START`、`CHECKOUT_CANCEL`、`PAID`、`CLEAR`（清台）、`CHECK_SERVICE_RELEASE`（放台）、
+`CANCEL`（放台后作废帐单）、`RELEASE_UNPAID`（后付外带没收款先交餐）、`CANCEL_UNPAID`（后付外带作废）。
+`CANCEL`、`RELEASE_UNPAID`、`CANCEL_UNPAID` 三行的 `amountMinor` 是当时没收的金额；放台那行只有原因，没有金额。
 
 **次序**：时间倒序，同一时刻按 `recordNo` 倒序，次序固定。翻页途中有新记录插到最前时，后一页可能重出看过的行，客户端按 `recordNo` 去重。
 

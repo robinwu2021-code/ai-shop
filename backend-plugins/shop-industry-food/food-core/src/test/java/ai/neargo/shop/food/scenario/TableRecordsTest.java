@@ -360,6 +360,28 @@ class TableRecordsTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 放台后作废帐单、外带没收款先交餐后作废：原因与没收的金额都带。 */
+    @Test void writtenOffRowsCarryTheReasonAndTheUnpaidAmount() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.receipt("R1", "CHECK", "C1", "CHECK_SERVICE_RELEASE", "U1", "客人先走", local(1));
+            c.receipt("R2", "CHECK", "C1", "CANCEL", "U1", "追不到", local(2));
+            c.order("B1", null, "POSTPAY", null, 1, "L1");
+            c.sql().update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no='B1'");
+            c.receipt("R3", "ORDER_BATCH", "B1", "RELEASE_UNPAID", "U1", "熟客", utc(3));
+            c.receipt("R4", "ORDER_BATCH", "B1", "CANCEL_UNPAID", "U1", "没来付", utc(4));
+            c.sql().update("UPDATE fnb_operation_receipt SET result_json='{\"unpaidMinor\":5000,\"currency\":\"TWD\"}'"
+                    + " WHERE operation_no IN ('R2','R3','R4')");
+            assertThat(c.check("C1")).extracting(TableRecordVO::action, TableRecordVO::reason,
+                    TableRecordVO::amountMinor, TableRecordVO::currency).containsExactly(
+                    tuple("CANCEL", "追不到", 5000L, "TWD"), tuple("CHECK_SERVICE_RELEASE", "客人先走", null, null));
+            assertThat(c.batch("B1")).extracting(TableRecordVO::action, TableRecordVO::reason,
+                    TableRecordVO::amountMinor, TableRecordVO::currency).containsExactly(
+                    tuple("CANCEL_UNPAID", "没来付", 5000L, "TWD"), tuple("RELEASE_UNPAID", "熟客", 5000L, "TWD"),
+                    tuple("PLACE_ORDER", null, 5000L, "TWD"));
+        });
+    }
+
     private static TableRecordVO named(List<TableRecordVO> rows, String action) {
         return rows.stream().filter(r -> action.equals(r.action())).findFirst().orElseThrow();
     }

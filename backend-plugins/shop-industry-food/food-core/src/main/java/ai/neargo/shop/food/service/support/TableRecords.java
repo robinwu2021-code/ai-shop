@@ -81,6 +81,8 @@ public final class TableRecords {
     private static final Duration LONGEST = Duration.ofDays(1);
     private static final Set<String> MOVES = Set.of("CHECK_BATCH_MOVE", "CHECK_LINE_MOVE");
     private static final Set<String> TABLE_MOVES = Set.of("TRANSFER", "COMBINE_TABLES");
+    /** 记了没收多少钱的：作废已放台的帐单，后付外带没收款先交餐、作废。 */
+    private static final Set<String> UNPAID = Set.of("CANCEL", PickupReceipts.RELEASE, PickupReceipts.CANCEL);
     private static final Comparator<TableRecordVO> LATEST_FIRST =
             Comparator.comparing(TableRecordVO::occurredAt).thenComparing(TableRecordVO::recordNo).reversed();
 
@@ -599,8 +601,11 @@ public final class TableRecords {
 
         private void receipt(FnbOperationReceipt row, boolean utc, FnbOrderBatch batch, String from, String to) {
             var at = utc ? utc(row.getCreatedAt()) : local(row.getCreatedAt());
+            var unpaid = UNPAID.contains(row.getAction()) ? tree(row.getResultJson()) : null;
             add("OP:" + row.getOperationNo(), row.getAction(), at, kind(row.getOperatorNo()), row.getOperatorNo(),
-                    row.getReason(), null, null, null, origin(batch), from == null ? originTable(batch, at) : from, to);
+                    row.getReason(), null, unpaid == null ? null : unpaid.path("unpaidMinor").asLong(),
+                    unpaid == null ? null : text(unpaid.path("currency")), origin(batch),
+                    from == null ? originTable(batch, at) : from, to);
         }
 
         private String kind(String actor) {
