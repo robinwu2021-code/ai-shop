@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -9,9 +10,12 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.Closing;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CurrencyClose;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.entity.FnbBusinessDay;
@@ -50,7 +54,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
@@ -114,37 +120,40 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                 "OPEN_DAY",
                 date.toString(),
                 DayVO.class,
-                () -> {
-                    var existing =
-                            days.selectList(
-                                    Wrappers.<FnbBusinessDay>lambdaQuery()
-                                            .eq(FnbBusinessDay::getEntityNo, entity)
-                                            .eq(FnbBusinessDay::getStoreNo, store)
-                                            .eq(FnbBusinessDay::getBusinessDate, date)
-                                            .last("FOR UPDATE"));
-                    if (!existing.isEmpty()) return day(existing.getFirst());
-                    // Freeze policy already effective at the beginning of this local business day.
-                    // 门店策略在行业库：只读一次，不跨库加锁；建日的串行由上面锁住的营业日行保证。
-                    // 不保留策略历史（TDD §2.5）：按门店当前策略冻结本营业日的起止，营业日自己存着起止时间。
-                    var policy = policies.current(entity, store);
-                    if (policy == null) throw BizException.of(ErrorCode.NOT_FOUND);
-                    var bounds = boundaries(date, policy.getTimezone(), policy.getCutoverMinute());
-                    var row = new FnbBusinessDay();
-                    row.setEntityNo(entity);
-                    row.setStoreNo(store);
-                    row.setDayNo(BizKey.next("FDAY"));
-                    row.setBusinessDate(date);
-                    row.setPolicyNo(policy.getPolicyNo());
-                    row.setStartsAt(bounds.getFirst());
-                    row.setEndsAt(bounds.getLast());
-                    row.setStatus("OPEN");
-                    row.setCurrentCloseRefs("{}");
-                    row.setCreatedBy(actor);
-                    row.setUpdatedBy(actor);
-                    row.setVersion(0L);
-                    days.insert(row);
-                    return day(row);
-                });
+                () -> day(openDay(entity, store, actor, date)));
+    }
+
+    /** 这天的营业日，没有就按现在的门店策略建。要在行业库事务里调。 */
+    private FnbBusinessDay openDay(String entity, String store, String actor, LocalDate date) {
+        var existing =
+                days.selectList(
+                        Wrappers.<FnbBusinessDay>lambdaQuery()
+                                .eq(FnbBusinessDay::getEntityNo, entity)
+                                .eq(FnbBusinessDay::getStoreNo, store)
+                                .eq(FnbBusinessDay::getBusinessDate, date)
+                                .last("FOR UPDATE"));
+        if (!existing.isEmpty()) return existing.getFirst();
+        // Freeze policy already effective at the beginning of this local business day.
+        // 门店策略在行业库：只读一次，不跨库加锁；建日的串行由上面锁住的营业日行保证。
+        // 不保留策略历史（TDD §2.5）：按门店当前策略冻结本营业日的起止，营业日自己存着起止时间。
+        var policy = policies.current(entity, store);
+        if (policy == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        var bounds = boundaries(date, policy.getTimezone(), policy.getCutoverMinute());
+        var row = new FnbBusinessDay();
+        row.setEntityNo(entity);
+        row.setStoreNo(store);
+        row.setDayNo(BizKey.next("FDAY"));
+        row.setBusinessDate(date);
+        row.setPolicyNo(policy.getPolicyNo());
+        row.setStartsAt(bounds.getFirst());
+        row.setEndsAt(bounds.getLast());
+        row.setStatus("OPEN");
+        row.setCurrentCloseRefs("{}");
+        row.setCreatedBy(actor);
+        row.setUpdatedBy(actor);
+        row.setVersion(0L);
+        days.insert(row);
+        return row;
     }
 
     /** Uses local date arithmetic, preserving 23/25 hour days and the store's existing cutover. */
@@ -167,7 +176,36 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
     public ReportVO report(String entity, String store, String actor, PreviewReq req) {
         scope(entity, store, actor);
         validate(req);
-        return read(entity, store, actor, req);
+        // 签了的那天不再变，之后才收、才退的不改它
+        var opened = dayOf(entity, store, req.businessDate());
+        var done = opened == null ? null : transaction(() -> signed(opened, req.currency()));
+        var report = done == null ? facts.read(entity, store, actor, req, opened) : close(done).report();
+        return report.withClosing(closing(opened, report.currencies()));
+    }
+
+    /** 这天关到哪了：营业日状态，每个币种签了没有。 */
+    private Closing closing(FnbBusinessDay day, List<String> currencies) {
+        var signed = new HashMap<String, FnbCloseRun>();
+        if (day != null)
+            runs.selectList(
+                            Wrappers.<FnbCloseRun>lambdaQuery()
+                                    .eq(FnbCloseRun::getEntityNo, day.getEntityNo())
+                                    .eq(FnbCloseRun::getDayNo, day.getDayNo())
+                                    .eq(FnbCloseRun::getStatus, "SIGNED"))
+                    .forEach(run -> signed.put(run.getCurrency(), run));
+        var all = new TreeSet<>(currencies);
+        all.addAll(signed.keySet());
+        return new Closing(
+                day == null ? null : day.getStatus(),
+                all.stream()
+                        .map(
+                                currency -> {
+                                    var run = signed.get(currency);
+                                    return run == null
+                                            ? new CurrencyClose(currency, false, null, null)
+                                            : new CurrencyClose(currency, true, run.getCloseNo(), run.getSignedAt());
+                                })
+                        .toList());
     }
 
     private ReportVO read(String entity, String store, String actor, PreviewReq req) {
@@ -203,8 +241,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         json.writeValueAsString(req),
                         CloseVO.class);
         if (prior != null) return prior;
-        var opened = dayOf(entity, store, req.businessDate());
-        if (opened == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        var found = dayOf(entity, store, req.businessDate());
+        var opened = found != null ? found : transaction(() -> openDay(entity, store, actor, req.businessDate()));
         // 签过的不再变：再预览回原来那份，不产生新版本
         var done = transaction(() -> signed(opened, req.currency()));
         if (done != null) return close(done);
@@ -273,6 +311,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     metric(entity, actor, run, "REFUNDED", money.refundedMinor(), null);
                     metric(entity, actor, run, "UNCOLLECTED", money.uncollectedMinor(), null);
                     metric(entity, actor, run, "WRITTEN_OFF", money.writtenOffMinor(), null);
+                    metric(entity, actor, run, "LATE_COLLECTED", money.lateCollectedMinor(), null);
                     for (var issue : report.issues()) {
                         var row = new FnbCloseException();
                         row.setEntityNo(entity);
@@ -326,7 +365,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         CloseVO.class);
         if (prior != null) return prior;
         var original = transaction(() -> findRun(entity, store, req.closeNo()));
-        if (!req.snapshotHash().equals(original.getSnapshotHash())) conflict();
+        if (!req.snapshotHash().equals(original.getSnapshotHash())) throw BizException.of(ErrorCode.FOOD_DAY_CHANGED);
         var target = transaction(() -> findDayNo(entity, store, original.getDayNo()));
         var done = transaction(() -> signed(target, original.getCurrency()));
         if (done != null) return close(done);
@@ -358,11 +397,11 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     var concurrent = signed(day, run.getCurrency());
                     if (concurrent != null) return close(concurrent);
                     if (!"REVIEW".equals(run.getStatus())) conflict();
-                    if (day.getEndsAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))) conflict();
-                    if (actor.equals(run.getCreatedBy()))
-                        throw BizException.of(ErrorCode.FORBIDDEN);
+                    if (day.getEndsAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)))
+                        throw new BizDetailedException(ErrorCode.FOOD_DAY_NOT_ENDED, Map.of("endsAt", day.getEndsAt()));
                     var report = json.readValue(run.getSourceWatermark(), ReportVO.class);
-                    if (!report.sourceHash().equals(current.sourceHash())) conflict();
+                    if (!report.sourceHash().equals(current.sourceHash()))
+                        throw BizException.of(ErrorCode.FOOD_DAY_CHANGED);
                     // Local work carry never clears financial uncertainty or changes the frozen
                     // source snapshot.
                     var issues =
@@ -370,18 +409,21 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                     Wrappers.<FnbCloseException>lambdaQuery()
                                             .eq(FnbCloseException::getEntityNo, entity)
                                             .eq(FnbCloseException::getCloseNo, run.getCloseNo()));
-                    for (var issue : current.issues()) {
-                        if (!"SYNC".equals(issue.kind())
-                                || issues.stream()
-                                        .noneMatch(
-                                                row ->
-                                                        issue.kind().equals(row.getKind())
-                                                                && issue.sourceRef()
-                                                                        .equals(row.getSourceRef())
-                                                                && BusinessDayFacts.approvedCarry(row))) conflict();
-                    }
+                    var blocking =
+                            current.issues().stream()
+                                    .filter(issue -> !carried(issue, issues))
+                                    .toList();
+                    if (!blocking.isEmpty())
+                        throw new BizDetailedException(ErrorCode.FOOD_DAY_UNRESOLVED, Map.of("issues", blocking));
                     if (issues.stream().anyMatch(i -> !BusinessDayFacts.approvedCarry(i))) conflict();
-                    if (!current.uncollected().isEmpty()) conflict();
+                    // 这天的未收要签的人确认；更早的前几天已经确认过，只提示
+                    var unpaid =
+                            current.uncollected().stream()
+                                    .filter(i -> day.getBusinessDate().equals(i.businessDate()))
+                                    .toList();
+                    if (!unpaid.isEmpty() && !Boolean.TRUE.equals(req.acceptUncollected()))
+                        throw new BizDetailedException(
+                                ErrorCode.FOOD_DAY_UNCOLLECTED, Map.of("uncollected", unpaid));
                     var pointers = new TreeMap<String, String>();
                     json.readTree(day.getCurrentCloseRefs())
                             .properties()
@@ -514,6 +556,17 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     if (exceptions.updateById(row) != 1) conflict();
                     return exception(row);
                 });
+    }
+
+    /** 只有要跟进的事项能结转，而且要两个人都确认过 */
+    private static boolean carried(Issue issue, List<FnbCloseException> rows) {
+        return "SYNC".equals(issue.kind())
+                && rows.stream()
+                        .anyMatch(
+                                row ->
+                                        issue.kind().equals(row.getKind())
+                                                && issue.sourceRef().equals(row.getSourceRef())
+                                                && BusinessDayFacts.approvedCarry(row));
     }
 
     private FnbCloseRun lockSignDays(String entity, String store, String closeNo) {
@@ -802,10 +855,13 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                 r.getStatus(),
                 r.getSnapshotHash(),
                 r.getPreviousCloseNo(),
+                r.getCreatedBy(),
                 r.getSignedBy(),
                 r.getSignedAt(),
                 json.readValue(r.getSourceWatermark(), ReportVO.class),
-                r.getVersion());
+                r.getVersion(),
+                null,
+                null);
     }
 
     private void scope(String entity, String store, String actor) {

@@ -89,6 +89,12 @@ export function isPendingApproval(r: unknown): boolean {
   return o.status === "PENDING_APPROVAL" || o.statusAfter === "PENDING_APPROVAL";
 }
 
+/** 命令发出去了却没有明确答复（超时、断网、5xx、回包读不懂）：不能当成「没做成」，要先查原记录。 */
+export function outcomeUnknown(e: unknown): boolean {
+  const cause = e instanceof Error && e.cause !== undefined ? e.cause : e;
+  return !(cause instanceof PayOpsError) || cause.status === 0 || cause.status >= 500;
+}
+
 export function useRun(name: string) {
   const c = usePc();
   const refresh = useRefresh(name);
@@ -103,7 +109,7 @@ export function useRun(name: string) {
     } catch (e) {
       const msg = errorText(e, c);
       notify.error(msg);
-      throw new Error(msg);
+      throw new Error(msg, { cause: e });
     }
   }, [c, refresh]);
 }

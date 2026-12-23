@@ -1655,18 +1655,19 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         String token = token();
         policy(token);
         String date = LocalDate.now(ZoneOffset.UTC).plusDays(1).toString();
-        String openKey = key(), path = "/biz/x/food/business-days/" + date + ":open";
-        var day = post(path, Map.of(), token, openKey);
-        assertThat(post(path, Map.of(), token, openKey)).isEqualTo(day);
+        String openKey = key(), path = "/biz/x/food/business-day/open";
+        var openBody = Map.of("businessDate", date);
+        var day = post(path, openBody, token, openKey);
+        assertThat(post(path, openBody, token, openKey)).isEqualTo(day);
         String previewKey = key();
         var previewBody = Map.of("businessDate", date, "currency", "TWD");
-        var preview = post("/biz/x/food/closes:preview", previewBody, token, previewKey);
-        assertThat(post("/biz/x/food/closes:preview", previewBody, token, previewKey))
+        var preview = post("/biz/x/food/business-day/close/preview", previewBody, token, previewKey);
+        assertThat(post("/biz/x/food/business-day/close/preview", previewBody, token, previewKey))
                 .isEqualTo(preview);
         var denied =
                 request(
                         "POST",
-                        "/biz/x/food/closes:sign",
+                        "/biz/x/food/business-day/close/confirm",
                         Map.of(
                                 "closeNo",
                                 preview.path("closeNo").asString(),
@@ -1674,7 +1675,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                 preview.path("snapshotHash").asString()),
                         token,
                         key());
-        assertThat(denied.path("code").asInt()).isEqualTo(10409);
+        assertThat(denied.path("code").asInt()).isEqualTo(80120);
         assertThat(
                         sql.queryForObject(
                                 "SELECT signed_at FROM " + ind("fnb_close_run") + " WHERE close_no=?",

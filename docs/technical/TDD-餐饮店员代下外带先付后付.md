@@ -13,7 +13,7 @@
 | AC1 | 店员每张外带单选先付或后付，不看门店的堂食付法 | `staffPlace` 的付法判断按履约方式分开 |
 | AC2 | 堂食仍按门店付法；顾客自己下的自提仍一律先付 | 同上；顾客入口不改这条规则 |
 | AC3 | 散客外带也能后付 | 放开散客的那条拒绝；带称呼 |
-| AC4 | 后付外带能收款，收完进营业额，且只算一次 | 新接口 `batch/checkout`，另建一张收款单 |
+| AC4 | 后付外带能收款，收完进营业额，且只算一次 | 新接口 `batch/settlement/create`，另建一张收款单 |
 | AC5 | 没收款时默认不能取走 | `batch/verify-pickup` 先查收款 |
 | AC6 | 没收到钱的外带单能查、能作废，日结看得到 | `batch/unpaid-pickup/list`、`batch/unpaid-pickup/cancel` |
 
@@ -45,7 +45,7 @@
 - 后付外带受理后直接进厨房，和后付堂食一样；先付外带照旧，付清才进。
 
 ### 收款
-`POST /biz/x/food/batch/checkout`，权限同整桌结帐，要 `Idempotency-Key`
+`POST /biz/x/food/batch/settlement/create`，权限同整桌结帐，要 `Idempotency-Key`
 - 请求：`batchNo`、`version`。返回与整桌结帐相同：结帐单号、收款用的门店订单号、应收、优惠。
 - 做法与整桌结帐同一段：冻结这一批的应收（扣掉已退的）→ 建结帐单 → 另建一张门店收款单。范围从「一张预点单」换成「一个批次」。
 - 收款仍用现有的刷卡、扫码接口；服务员不能收现金，规则不变。
@@ -86,7 +86,7 @@
 |---|---|
 | 门店能不能关掉一种付法 | 不能，两种都一直可选，不加开关 |
 | 加菜 | 后付外带一单一结，不能往原单加菜；再点就再下一张 |
-| 会员、活动、券 | 收款那一步选，`batch/checkout` 收的字段与整桌结帐相同 |
+| 会员、活动、券 | 收款那一步选，`batch/settlement/create` 收的字段与整桌结帐相同 |
 | 打包 | 没收款可以打包，只有交餐会被拦 |
 | 取餐码 | 受理时零售就发，后付单一送厨就有 |
 | 收款前退菜、缺货 | 从应收里减，不产生退款；退光后应收为 0，不再列为待收 |
@@ -100,7 +100,7 @@
 |---|---|
 | `batch/place` | 外带的 `payMode` 由店员选；散客可带 `partyName` |
 | `batch/get`、列表 | 取餐码、称呼、是否收清、应收、是否已取走 |
-| `batch/checkout` | 见上 |
+| `batch/settlement/create` | 见上 |
 | `batch/verify-pickup` | `allowUnpaid`、`reason`；没收清回 80136，带 `dueMinor`、`currency` |
 | 未收外带列表、作废 | 见上 |
 
@@ -127,7 +127,7 @@
 
 | 接口 | 权限 | 请求 | 返回 |
 |---|---|---|---|
-| `/biz/x/food/batch/checkout` | 同整桌结帐，要 `Idempotency-Key` | `batchNo`、`version`，可带 `memberNo`、`activityMode`、`activityNos`、`couponNo` | 同整桌结帐，`batchNo` 有值、`checkNo` 为空 |
+| `/biz/x/food/batch/settlement/create` | 同整桌结帐，要 `Idempotency-Key` | `batchNo`、`version`，可带 `memberNo`、`activityMode`、`activityNos`、`couponNo` | 同整桌结帐，`batchNo` 有值、`checkNo` 为空 |
 | `/biz/x/food/batch/verify-pickup` | `biz:verify`，不变 | 多两个可空字段 `allowUnpaid`、`reason` | 不变 |
 | `/biz/x/food/batch/unpaid-pickup/list` | `biz:order:view` | 可空 `storeNo`、`page`、`size`（最多 50，默认 20） | 分页，见下 |
 | `/biz/x/food/batch/unpaid-pickup/cancel` | `biz:aftersale`，要 `Idempotency-Key` | `batchNo`、`version`、`reason`（必填，最多 255 字） | `batchNo`、`operationNo`、`unpaidMinor`、`currency` |

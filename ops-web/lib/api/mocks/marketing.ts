@@ -116,6 +116,7 @@ export const marketingMock: MarketingApi = {
     // 此前 mock 没有这条，于是「运营点暂停必然失败」在演示里完全看不出来
     if (!reason?.trim()) fail("请说明原因", "A reason is required");
     const c = findCoupon(couponNo);
+    if (c.archivedAt && status === "ACTIVE") fail("券已归档，请先恢复", "This coupon is archived — restore it first");
     db.assertTransition(COUPON_TRANSITIONS, c.status, status, "券模板", "Coupon template");
     c.status = status;
     return wait(c, 400);
@@ -123,6 +124,7 @@ export const marketingMock: MarketingApi = {
 
   setCouponBudget: async (couponNo, budget) => {
     const c = findCoupon(couponNo);
+    if (c.archivedAt) fail("券已归档，请先恢复", "This coupon is archived — restore it first");
     // 改到小于已发放金额，账面立刻"已超支"，财务对不上（P-7.1.3）
     if (budget < c.issuedAmount) {
       fail(`预算不能低于已发放金额（已发 ${(c.issuedAmount / 100).toFixed(2)} 元）`, `The budget cannot fall below what has already been issued (¥${(c.issuedAmount / 100).toFixed(2)})`);
@@ -133,7 +135,7 @@ export const marketingMock: MarketingApi = {
 
   issueCoupon: async ({ couponNo, target, targetDesc, count }) => {
     const c = findCoupon(couponNo);
-    if (c.status !== "ACTIVE") fail("只有启用中的券可以发放", "Only live coupons can be issued");
+    if (c.archivedAt || c.status !== "ACTIVE") fail("只有启用中的券可以发放", "Only live coupons can be issued");
     if (count < 1) fail("发放数量至少为 1", "Issue at least 1");
     const amount = unitAmount(c) * count;
     // 超预算直接拒绝。"先发了再说"意味着这笔钱已经花出去了，事后只能认。

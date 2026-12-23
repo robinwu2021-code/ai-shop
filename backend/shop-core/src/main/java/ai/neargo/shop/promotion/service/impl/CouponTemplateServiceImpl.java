@@ -110,6 +110,10 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 if (EntTemplate.DISABLED.equals(current.getStatus())) {
                     throw BizException.of(ErrorCode.BAD_REQUEST);
                 }
+                // 已归档的要先恢复才能启用；暂停与结束是止损，照放
+                if (current.getArchivedAt() != null && PmtCoupon.ACTIVE.equals(status)) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
                 EntTemplate change = change(current);
                 if (PmtCoupon.ENDED.equals(status)) {
                     change.setStatus(EntTemplate.DISABLED);
@@ -151,6 +155,9 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
             lockOwner(entityNo);
             return memberTx.execute(tx -> {
                 PmtActivityBudget quota = lockedQuota(couponNo);
+                if (require(entityNo, couponNo).getArchivedAt() != null) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
                 // 低于已发出的敞口等于造出一个「已经超支」，而发出去的券收不回来
                 if (budgetMinor < 0 || budgetMinor > 0 && budgetMinor < issuedExposure(quota)) {
                     throw BizException.of(budgetMinor < 0 ? ErrorCode.BAD_REQUEST : ErrorCode.CONFLICT);

@@ -18,7 +18,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import type { MarketingCopy } from "./copy";
-import { toDatetimeLocal } from "./coupon-format";
+import { toDatetimeLocal } from "@/lib/utils";
 
 /** 字段都是字符串——数值转换与校验留到提交那一刻，与 MemberTab 的 Form 同一套做法。 */
 interface Form {

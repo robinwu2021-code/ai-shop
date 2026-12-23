@@ -729,7 +729,6 @@ GET	/biz/x/food/bottle-custody/detail	/biz/x/food/bottle-custody/{custodyNo}
 GET	/biz/x/food/bottle-custody/movements	/biz/x/food/bottle-custody/{custodyNo}/movements
 POST	/biz/x/food/bottle-custody/withdrawals	/biz/x/food/bottle-custody/{custodyNo}/withdrawals
 POST	/biz/x/food/bundle/definition	/biz/x/food/bundles/{skuNo}/definition	PUT
-POST	/biz/x/food/business-day/open	/biz/x/food/business-days/{date}:open
 GET	/biz/x/food/business-return	/biz/x/food/business-returns/{returnNo}
 GET	/biz/x/food/business-return/approval	/biz/x/food/business-returns/{returnNo}/approval
 POST	/biz/x/food/business-return/link-replacement	/biz/x/food/business-returns/{returnNo}:link-replacement
@@ -742,10 +741,6 @@ GET	/biz/x/food/check/courses	/biz/x/food/checks/{checkNo}/courses
 POST	/biz/x/food/check/courses	/biz/x/food/checks/{checkNo}/courses
 GET	/biz/x/food/check/lines	/biz/x/food/checks/{checkNo}/lines
 GET	/biz/x/food/check/tender	/biz/x/food/checks/{checkNo}/tender
-GET	/biz/x/food/close	/biz/x/food/closes/{closeNo}
-POST	/biz/x/food/close/exception/approve-carry	/biz/x/food/closes/{closeNo}/exceptions/{exceptionNo}:approve-carry
-POST	/biz/x/food/close/exception/propose-carry	/biz/x/food/closes/{closeNo}/exceptions/{exceptionNo}:propose-carry
-GET	/biz/x/food/close/exceptions	/biz/x/food/closes/{closeNo}/exceptions
 POST	/biz/x/food/config-revision/republish	/biz/x/food/config-revisions/{revisionNo}:republish
 POST	/biz/x/food/course/act	/biz/x/food/courses/{courseNo}:act
 POST	/biz/x/food/course/fire	/biz/x/food/courses/{courseNo}:fire

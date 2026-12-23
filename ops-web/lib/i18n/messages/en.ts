@@ -320,6 +320,12 @@ export const en: Messages = {
     reveal: "Show",
     hide: "Hide",
     submitFailed: "Submit failed: {msg}",
+    outcomeUnknown: "The outcome is unknown, so this form is locked. Look up the original record first.",
+    outcomeAbsent: "The original record has not taken effect. You can retry the exact same request.",
+    outcomeLookup: "Look up original record",
+    outcomeRetry: "Retry same request",
+    outcomeDone: "The original request took effect",
+    lookupFailed: "Lookup failed: {msg}",
   },
   payKit: {
     approvalRequired: "This change needs approval. After you submit it, a reviewer handles it in Approvals",

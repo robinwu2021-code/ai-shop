@@ -56,7 +56,7 @@ export interface ListPageProps<T> {
 export function ListPage<T>(props: ListPageProps<T>) {
   const { t } = useI18n();
   const all = React.useMemo(() => [...props.actions, ...(props.pageActions ?? [])], [props.actions, props.pageActions]);
-  const host = useActionHost<T>({ actions: all, allow: props.allow, getRowId: props.rowKey, syncUrl: props.syncUrl });
+  const host = useActionHost<T>({ actions: all, allow: props.allow, getRowId: props.rowKey, syncUrl: props.syncUrl, rows: props.query.data?.records });
   const pageKeys = new Set((props.pageActions ?? []).map((a) => a.key));
   const pageButtons = host.available(null).filter((a) => pageKeys.has(a.key));
   const firstRowAction = props.actions[0]?.key;

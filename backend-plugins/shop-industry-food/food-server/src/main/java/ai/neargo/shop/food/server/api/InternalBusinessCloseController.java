@@ -80,6 +80,10 @@ public class InternalBusinessCloseController {
             case FORBIDDEN -> 403;
             case NOT_FOUND -> 404;
             case CONFLICT -> 409;
+            case FOOD_DAY_CHANGED -> 412;
+            case FOOD_DAY_UNRESOLVED -> 423;
+            case FOOD_DAY_NOT_ENDED -> 425;
+            case FOOD_DAY_UNCOLLECTED -> 428;
             default -> 500;
         };
         return ResponseEntity.status(status).build();

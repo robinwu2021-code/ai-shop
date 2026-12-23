@@ -5,6 +5,8 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.OpsSkuDetailVO;
 import ai.neargo.shop.product.service.PlatformProductService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -83,9 +85,9 @@ public class OpsSkuController {
      */
     @PostMapping("/ops/skus/{skuNo}/presale")
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_SKU_AUDIT + "')")
-    public OpsSkuDetailVO presale(@PathVariable String skuNo, @RequestBody PresaleReq req) {
+    public OpsSkuDetailVO presale(@PathVariable String skuNo, @Valid @RequestBody PresaleReq req) {
         var vo = platformProductService.setPresale(skuNo,
-                req.presaleQuota() == null ? 0 : req.presaleQuota(), req.cutoffAt(), req.arriveAt());
+                req.presaleQuota(), req.cutoffAt(), req.arriveAt());
         auditLogPort.record("SKU_PRESALE", skuNo,
                 "额度 " + vo.presaleQuota() + "，截单 " + (vo.cutoffAt() == null ? "不设" : vo.cutoffAt())
                         + (vo.soldCount() > vo.presaleQuota() ? "（已售 " + vo.soldCount() + "，已超卖）" : ""));
@@ -121,7 +123,8 @@ public class OpsSkuController {
      * @param arriveAt ISO 串。**空 = 不改**（保留原值）—— 与「清空到货时间」分开：
      *                 一次只改额度的提交若顺手清了它，「截单必须早于到货」下一次就形同虚设
      */
-    public record PresaleReq(Integer presaleQuota, String cutoffAt, String arriveAt) {
+    /** @param presaleQuota 必填。0 = 不做预售；漏传不能当成 0，那等于悄悄关掉预售 */
+    public record PresaleReq(@NotNull Integer presaleQuota, String cutoffAt, String arriveAt) {
     }
 
     /** @param reason 驳回**必填**。商家拿不到理由就只能反复重提，而每次重提都占一次审核人力 */

@@ -31601,6 +31601,12 @@
           "ar": null
         },
         {
+          "key": "actionKit.lookupFailed",
+          "zh-CN": "查询失败：{msg}",
+          "en": "Lookup failed: {msg}",
+          "ar": null
+        },
+        {
           "key": "actionKit.myDrafts",
           "zh-CN": "我的草稿",
           "en": "My drafts",
@@ -31622,6 +31628,36 @@
           "key": "actionKit.newRecord",
           "zh-CN": "新建",
           "en": "New",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeAbsent",
+          "zh-CN": "没有查到这笔已生效。可以用原来的内容原样重试。",
+          "en": "The original record has not taken effect. You can retry the exact same request.",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeDone",
+          "zh-CN": "原记录已生效",
+          "en": "The original request took effect",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeLookup",
+          "zh-CN": "查询原记录",
+          "en": "Look up original record",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeRetry",
+          "zh-CN": "原样重试",
+          "en": "Retry same request",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeUnknown",
+          "zh-CN": "结果还没确认，表单已锁定。请先查询原记录。",
+          "en": "The outcome is unknown, so this form is locked. Look up the original record first.",
           "ar": null
         },
         {
@@ -34369,6 +34405,30 @@
           "zh-CN": "门店寄件信息不全：请在店铺设置里填好门店地址，并确认店主账号绑定了手机号",
           "en": "Store sender details are incomplete: set the store address in shop settings and make sure the owner account has a phone number",
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
+        },
+        {
+          "key": "err.food.day_changed",
+          "zh-CN": "预览之后又有变动，请重新预览再签。",
+          "en": "Something changed after the preview. Preview again, then sign.",
+          "ar": "حدث تغيير بعد المعاينة. أعد المعاينة ثم وقّع."
+        },
+        {
+          "key": "err.food.day_not_ended",
+          "zh-CN": "这个营业日还没结束，过了切日时间才能关账。",
+          "en": "This business day has not ended yet. You can close it after the daily cutover time.",
+          "ar": "لم ينتهِ يوم العمل بعد. يمكنك إقفاله بعد وقت نهاية اليوم."
+        },
+        {
+          "key": "err.food.day_uncollected",
+          "zh-CN": "今天有客人走了还没收的钱，确认后才能关账。",
+          "en": "Some orders from this day are still unpaid. Confirm them before closing the day.",
+          "ar": "توجد طلبات من هذا اليوم لم تُدفع بعد. أكّدها قبل إقفال اليوم."
+        },
+        {
+          "key": "err.food.day_unresolved",
+          "zh-CN": "还有没处理完的事，处理完才能关账。",
+          "en": "Some items are still open. Finish them before closing the day.",
+          "ar": "لا تزال هناك أمور لم تُعالج. أكملها قبل إقفال اليوم."
         },
         {
           "key": "err.food.dish_station_missing",
@@ -46060,6 +46120,13 @@
         "module": "shop-core"
       },
       {
+        "host": "AbnormalReturns",
+        "name": "AUTO_REASON",
+        "value": "LATE_PAYMENT",
+        "zh": "自动退发给 near-pay 的原因",
+        "module": "shop-core"
+      },
+      {
         "host": "OfflineReceipt",
         "name": "RECORDED",
         "value": "RECORDED",
@@ -49413,6 +49480,10 @@
           "FOOD_TABLE_PAYING",
           "FOOD_TABLE_TARGET_ORDERING",
           "FOOD_TABLE_MOVING",
+          "FOOD_DAY_NOT_ENDED",
+          "FOOD_DAY_UNRESOLVED",
+          "FOOD_DAY_UNCOLLECTED",
+          "FOOD_DAY_CHANGED",
           "FOOD_DISH_STOCK_SHORT",
           "FOOD_DISH_STATION_MISSING",
           "FOOD_DISH_STOCK_UNREADY",
@@ -58874,6 +58945,38 @@
     },
     {
       "host": "Perms",
+      "name": "PAY_RESTRICTION_VIEW",
+      "type": "String",
+      "value": "\"pay:restriction:view\"",
+      "zh": "near-pay 风控：收款限制、争议案件（V784，不默认授予任何角色）",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_RESTRICTION_MANAGE",
+      "type": "String",
+      "value": "\"pay:restriction:manage\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_DISPUTE_VIEW",
+      "type": "String",
+      "value": "\"pay:dispute:view\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_DISPUTE_MANAGE",
+      "type": "String",
+      "value": "\"pay:dispute:manage\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
       "name": "PAY_MERCHANT_REPAIR",
       "type": "String",
       "value": "\"pay:merchant:repair\"",
@@ -60550,6 +60653,14 @@
       "type": "String",
       "value": "\"UPDATE ord_store_order s SET\" + \" currency = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END,\" + \" paid_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END,\" + \" pay_deadline_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END,\" + \" payable_sealed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END,\" + \" pay_scene = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END,\" + \" receipt_provenance = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END,\" + \" offline_confirmed_by = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END,\" + \" offline_confirmed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END,\" + \" client_order_no = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END,\" + \" invoice_timing = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END,\" + \" points_integrated = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,\" + \" pay_stage = CASE\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE'\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING'\" + \" ELSE 'NONE' END ELSE 'NONE' END,\" + \" pay_state = CASE\" + \" WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'\" + \" WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'\" + \" WHEN s.status = 'REFUNDED' THEN 'REFUNDED'\" + DINE_BATCH + \" WHEN s.refunded_minor = 0 THEN 'PAID'\" + \" WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,\" + \" progress = CASE\" + \" WHEN s.order_channel = 'STORE' THEN 'NONE'\" + \" WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED'\" + \" WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW'\" + \" WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER'\" + \" WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
       "zh": "编译期常量（注解里要用），所以整段写死。",
+      "module": "shop-core"
+    },
+    {
+      "host": "AbnormalReturns",
+      "name": "AUTO_OPERATOR",
+      "type": "String",
+      "value": "\"SYSTEM-RECON\"",
+      "zh": "自动退留在失败记录里的操作员。",
       "module": "shop-core"
     },
     {

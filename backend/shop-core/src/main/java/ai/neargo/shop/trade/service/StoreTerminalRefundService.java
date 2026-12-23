@@ -54,7 +54,11 @@ public interface StoreTerminalRefundService {
     /** 读一笔；{@code refresh} 时预建结果不明的重发预建（near-pay 按尝试号幂等），已预建的向 near-pay 回查 */
     RefundView get(Scope scope, String storeOrderNo, String refundAttemptNo, boolean refresh);
 
-    /** {@code REFUND_SUCCEEDED} 入账后按 near-pay 退款单号置 SUCCEEDED；已判 FAILED 的不改、记错误日志交人工；不是本表的退款单什么也不做 */
+    /**
+     * {@code REFUND_SUCCEEDED} 入账后按 near-pay 退款单号置 SUCCEEDED。已判 FAILED 的也改（near-pay 判失败后渠道确认已退会改判再推），
+     * fail_code 记 SUCCEEDED_AFTER_FAILURE；只有退回异常收款且同一笔已由另一笔退回退掉时不改，记 LATE_SUCCESS_NEEDS_REVIEW 交人工。
+     * 不是本表的退款单什么也不做
+     */
     void succeeded(String refundNo);
 
     /** 补偿：预建结果不明的重发预建；过了执行时限的回查，查不到就置 EXPIRED */

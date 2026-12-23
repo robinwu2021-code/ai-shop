@@ -27,6 +27,7 @@
 | `62-member-coupon-grant-expand.sql` | `n_member` | `ent_use_intent` 补七列、两个索引，`pmt_quota` 加一个索引（TDD-券迁移 P2～P4） | 否（列已存在会报错） | **.61 已执行，不要重跑**（12-17 09:08Z，见执行记录）；先于含 `ad7333993` 的包 |
 | `64-member-scope-expand.sql` | `n_member` | `mbr_member` 现有行标成主体范围（`scope_type=ENTITY`、`scope_no=entity_no`），`scope_type` 改成非空默认 `ENTITY`（TDD-会员模型合并-范围会员并入 第一期） | 是 | **.61 已执行（2026-12-22 12:30Z，备份 .61 `~/backup/member-usage-ledger-20261222/before-64-65.sql`）**。要在发第一期代码之前执行，含改表语句，需 root；先发代码会员名单会变空 |
 | `65-member-usage-ledger.sql` | `n_member` | `ent_usage` 加唯一键和订单索引，20 张表的 `tenant_no` 默认 `MAIN`（TDD-会员营销通用能力-第三批） | 否（键已存在会报错） | **.61 已执行（2026-12-22 12:30Z，备份同上），不要重跑** |
+| `67-ops-pay-restriction-dispute-perms.sql` | `n_base` | nearpay 收款限制、争议案件的 4 个权限码和 2 个菜单功能点，停用已撤下页面的功能点；等同迁移 V784（TDD-支付运营端经网关转发与权限下沉 §11） | 是 | **未执行，要用户批准**；先看脚本第 0 步三项结果并留底；不给角色授权，执行后在角色页勾选 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 
@@ -1007,3 +1008,35 @@ Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14
 5. 登录后的流程走任务清单 1.9 真机回归。
 
 **手工退回**：把备份目录里的 `run.sh`、`release-ref` 拷回去，再 `run.sh restart`。库改动只加表、加默认值、加规则，不用退。
+
+## .81 换 `7e271b7e8-beauty`（2026-12-23，**已换**，执行记录在本节末尾）
+
+取代上面 `bfa3dd746` 那次准备，那个包不再用。
+
+- **包**：`7e271b7e8d`（当时的 `origin/v2`，美业统一测试跑过；不含之后合入的零售第十拨），干净工作树，profile 与现包相同。sha256 `c81f0cc94be2c099fd3868b8489c87b4d86a78be8dd3fb5a93a5fd8a6095cea5`。
+- **库**：缺 27 份，跨 5 个库：`n_industry` 美业 V5–V7，`n_trade_full` V10–V14、V16–V19，`n_member` V2–V12，`n_base` V781、V782，`n_service` 通知场景与打印 V2。都由 [beauty81/db-7e271b7e8.sh](beauty81/db-7e271b7e8.sh) 按序执行：`check` → `backup` → `apply` → `verify`，遇错即停。
+  - `V780` 不用执行：它的索引 65 号脚本已建。
+  - `V783` 原文在现场会失败（`tenant_no` 没有默认值），用 [66-service-notice-scenes.sql](66-service-notice-scenes.sql) 代替。
+  - 收藏、集单求团、专题、到店访问的四份搬数脚本不用跑：旧表不存在或是空的。
+- **演练**：.61 五个库的结构导到本机 MySQL 9.7，27 份依次通过。.61 上只跑过 `check`，全部通过。
+- **本机试启动**：补齐脚本后的结构、现场的开关、假密钥，9 秒起好，health UP，没有缺表缺列。**没有带数据，没有登录测过。**
+- **静态核对**：新包相对现包，除报表、品牌分摊这些现场本来就没有的表，没有新增缺表缺列。
+- **门店经营类型**：唯一配了美业的门店 `ST2611247EB2YDAA8E` 是 `SERVICE`，换包后能用。
+- **执行脚本到换包之间**：旧包新增不了会员（`mbr_member.scope_no` 改成必填），所以脚本执行完要立刻换包。
+- **退回旧包**：`swap.sh` 120 秒没起来会自动退。退回后要在 `n_member` 执行 `ALTER TABLE mbr_member MODIFY COLUMN scope_no varchar(32) NULL;`，否则旧包新增不了会员；本机验证过。集单、求团的列名也改了，旧包读不了，现场这两样没有数据。
+- **影响**：两套旧运营端网页的「活动」页会 404，直到网页发新版。
+
+**步骤**：.61 `~/backup/release-7e271b7e8-20261223/` 里跑 `backup`（要看到各库都有含数据的表）、`apply`、`verify`；随即在 .81 跑 `bash swap.sh 7e271b7e8-beauty c81f0cc9… 76886f7ab-beauty`；再冒烟。
+
+**执行记录**（12-23，用户批准「执行并换包」）：
+
+| 时间（UTC） | 做了什么 | 结果 |
+|---|---|---|
+| 11:04 | .61 `check`、`backup` | 五个库都有含数据的表；备份在 `~/backup/release-7e271b7e8-20261223/` |
+| 11:05:07–11:05:14 | `apply` 27 份 | 全部成功；`verify` 通过，会员 5、门店订单 100、收款 71、工单 6，行数没少 |
+| 11:05:19–11:06:22 | `swap.sh` | 中断约一分钟，没有触发自动退回；旧包备份在 .81 `~/backup/ai-shop-v2-beauty-before-7e271b7e8-beauty-20261223T110519Z` |
+| 11:06 起 | 冒烟 | health UP；外网 `/shop-api-v2-beauty/mp/goods`、`/mp/x/beauty/store/get` 200；`/biz/**`、`/ops/**` 未登录 401；登录接口拒绝空请求；餐饮 404；日志没有缺表缺列 |
+
+启动日志里两处要知道的：`shop.ship.track-key` 没配，看件令牌停用；`CounterCampaignFence` 核对不过，这项能力关闭，但主代码里没有调用方，不影响结账，旧包有没有这条没查到。
+
+**没有验证**：登录后的流程一条都没走过，要在真机上走（任务清单 1.9）。
