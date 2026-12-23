@@ -1538,7 +1538,7 @@ class StoreOrderMysqlTest {
         markPaid(view);
         assertEquals("READY", orders.get(CLERK, view.storeOrderNo()).invoiceReadiness().state());
         var source = invoiceSource.load(new InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER", view.storeOrderNo());
-        assertEquals(List.of("Test Tissue|2500|TAXABLE", "外銷品|1000|ZERO", "折扣|-200|TAXABLE", "折扣|-133|ZERO"),
+        assertEquals(List.of("Test Tissue|2500|TAXABLE", "外銷品|1000|ZERO", "折扣|-233|TAXABLE", "折扣|-100|ZERO"),
                 source.lines().stream().map(l -> l.name() + "|" + l.amountMinor() + "|" + l.taxType()).toList());
         assertEquals(3167, source.totalMinor());
         assertEquals(source.totalMinor(), source.lines().stream().mapToLong(Line::amountMinor).sum());

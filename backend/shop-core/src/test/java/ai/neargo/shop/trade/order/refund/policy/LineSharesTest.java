@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund.policy;
 
+import ai.neargo.shop.common.ProportionalShares;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import org.junit.jupiter.api.DisplayName;
@@ -47,6 +48,16 @@ class LineSharesTest {
         assertThat(LineShares.allocate(4600L, new long[]{4222, 555}, 100)).containsExactly(4100L, 500L);
         assertThatThrownBy(() -> LineShares.allocate(200L, new long[]{100, 50}, 100))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("★★ 已经摊好的份额收到整元：合计不变，每份动不到一元；合计带零头的不动")
+    void existingSharesComeToWholeDollars() {
+        assertThat(ProportionalShares.toStep(new long[]{783, 217}, 100)).containsExactly(800L, 200L);
+        assertThat(ProportionalShares.toStep(new long[]{800, 0, 200}, 100)).containsExactly(800L, 0L, 200L);
+        assertThat(ProportionalShares.toStep(new long[]{250, 250}, 100)).containsExactly(300L, 200L);
+        assertThat(ProportionalShares.toStep(new long[]{238, 95}, 100)).containsExactly(238L, 95L);
+        assertThat(ProportionalShares.toStep(new long[]{783, 217}, 1)).containsExactly(783L, 217L);
     }
 
     @Test

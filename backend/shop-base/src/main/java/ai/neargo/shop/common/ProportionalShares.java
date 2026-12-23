@@ -79,6 +79,16 @@ public final class ProportionalShares {
         return out;
     }
 
+    /**
+     * 已经摊好的份额收到步长上，合计不变：先各自向下取，差的步长按小数部分从大到小补，每份动不到一个步长。
+     * 合计本身不在步长上的收不了，原样返回。
+     */
+    public static long[] toStep(long[] shares, long step) {
+        long total = Arrays.stream(shares).reduce(0L, Math::addExact);
+        if (step == 1 || total % step != 0) return shares.clone();
+        return Arrays.stream(allocate(total / step, shares)).map(units -> units * step).toArray();
+    }
+
     private static Integer[] byRemainder(long[] rem) {
         Integer[] order = new Integer[rem.length];
         Arrays.setAll(order, i -> i);

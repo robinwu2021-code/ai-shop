@@ -232,6 +232,91 @@ class SubOrderInvoiceSourcePortImplTest {
         assertEquals(ErrorCode.INVOICE_SOURCE_NOT_READY, e.errorCode());
     }
 
+    /** 减在哪一行就归哪一行的课税别：应税 1,000 特价 800，免税 1,000 没有减（TDD-试算与报价统一 §6.6） */
+    @Test
+    void discountGoesToTheTaxTypeOfTheLineItWasTakenFrom() {
+        for (String currency : List.of("TWD", "CNY")) {
+            assertEquals(List.of("品項1|100000|TAXABLE", "品項2|100000|EXEMPT", "折扣|-20000|TAXABLE"),
+                    shown(sale(currency, 20_000, 0, paid(goods("STANDARD", 100_000), 80_000),
+                            paid(goods("EXEMPT", 100_000), 100_000))));
+        }
+    }
+
+    /** 优惠与点数都有：两项各自的合计不变，每个课税别剩下的正好是行实付之和 */
+    @Test
+    void discountAndPointsLeaveEachTaxTypeWithWhatItsLinesWerePaid() {
+        for (String currency : List.of("TWD", "CNY")) {
+            var source = sale(currency, 2_000, 1_500, paid(goods("STANDARD", 9_000), 6_300),
+                    paid(goods("EXEMPT", 2_500), 1_700), paid(goods("STANDARD", 1_000), 1_000));
+            assertEquals(Map.of(Line.TAXABLE, 7_300L, Line.EXEMPT, 1_700L), netByType(source));
+            assertEquals(-2_000, sumOf(source, "折扣"));
+            assertEquals(-1_500, sumOf(source, "點數折抵"));
+        }
+    }
+
+    /** 线上单的行实付摊到分：台币按课税别收到整元，合计不变 */
+    @Test
+    void lineSharesInCentsAreBroughtToWholeDollarsPerTaxType() {
+        var source = sale("TWD", 1_000, 0, paid(goods("STANDARD", 9_000), 8_217), paid(goods("EXEMPT", 2_500), 2_283));
+        assertEquals(List.of("品項1|9000|TAXABLE", "品項2|2500|EXEMPT", "折扣|-800|TAXABLE", "折扣|-200|EXEMPT"),
+                shown(source));
+    }
+
+    /** 随机单，每行减多少随意：台币每行整元，每个课税别剩下的正好是行实付之和 */
+    @Test
+    void everyTaxTypeEndsAtWhatItsLinesWerePaid() {
+        var random = new Random(20261223);
+        for (int n = 0; n < 3_000; n++) {
+            String currency = n % 2 == 0 ? "TWD" : "CNY";
+            long unit = n % 2 == 0 ? 100 : 1;
+            var rows = new ArrayList<OrdItem>();
+            var expected = new HashMap<String, Long>();
+            long deducted = 0;
+            for (String taxClass : List.of("STANDARD", "EXEMPT", "ZERO_RATED", "STANDARD")) {
+                long amount = unit * random.nextInt(300);
+                long paid = unit * random.nextLong(amount / unit + 1);
+                deducted += amount - paid;
+                rows.add(paid(goods(taxClass, amount), paid));
+                expected.merge(switch (taxClass) {
+                    case "STANDARD" -> Line.TAXABLE;
+                    case "EXEMPT" -> Line.EXEMPT;
+                    default -> Line.ZERO;
+                }, paid, Long::sum);
+            }
+            long points = unit * random.nextLong(deducted / unit + 1);
+            var source = sale(currency, deducted - points, points, rows.toArray(OrdItem[]::new));
+            assertEquals(expected, netByType(source), shown(source).toString());
+            assertTrue(source.lines().stream().allMatch(l -> l.amountMinor() % unit == 0), shown(source).toString());
+        }
+    }
+
+    /** 没有行实付的旧单、行实付与优惠对不上的单：退回按金额比例 */
+    @Test
+    void withoutUsableLineSharesTheDiscountIsSplitByAmount() {
+        var expected = List.of("品項1|9000|TAXABLE", "品項2|2500|EXEMPT", "折扣|-800|TAXABLE", "折扣|-200|EXEMPT");
+        assertEquals(expected, shown(sale("TWD", 1_000, 0, paid(goods("STANDARD", 9_000), 0),
+                paid(goods("EXEMPT", 2_500), 0))));
+        assertEquals(expected, shown(sale("TWD", 1_000, 0, paid(goods("STANDARD", 9_000), 8_000),
+                paid(goods("EXEMPT", 2_500), 2_400))));
+        assertEquals(expected, shown(sale("TWD", 1_000, 0, paid(goods("STANDARD", 9_000), 7_900),
+                paid(goods("EXEMPT", 2_500), 2_600))), "有一个课税别的实付比金额还多");
+    }
+
+    private static Map<String, Long> netByType(InvoiceSource source) {
+        var out = new HashMap<String, Long>();
+        source.lines().forEach(l -> out.merge(l.taxType(), l.amountMinor(), Long::sum));
+        return out;
+    }
+
+    private static long sumOf(InvoiceSource source, String name) {
+        return source.lines().stream().filter(l -> name.equals(l.name())).mapToLong(Line::amountMinor).sum();
+    }
+
+    private static OrdItem paid(OrdItem item, long paidShareMinor) {
+        item.setPaidShareMinor(paidShareMinor);
+        return item;
+    }
+
     /** 门店零售单，没有运费与称重 */
     private InvoiceSource sale(String currency, long discount, long points, OrdItem... rows) {
         order.setCurrency(currency);
