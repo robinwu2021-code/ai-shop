@@ -317,6 +317,85 @@ class CheckClosingTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 放台后没结的帐单带放台前的桌、时间、原因、欠款；客人还在、已作废的都不带 */
+    @Test void aReleasedUnpaidCheckTellsWhereWhenWhyAndHowMuch() {
+        run(t -> {
+            t.billed("B1", "WAIT_PAY", 1500);
+            t.billed("B2", "WAIT_PAY", 700);
+            assertThat(shown(t)).isEqualTo(t.check());
+            var before = java.time.Instant.now().minusSeconds(1);
+            released(t, "RELEASED");
+            var row = shown(t);
+            // 拼桌的两张都给；早先换走的不给
+            assertThat(row.releasedTableNos()).hasSize(2).contains("T-JOINED").doesNotContain("T-OLD");
+            assertThat(row.releasedAt()).isBetween(before, java.time.Instant.now().plusSeconds(1));
+            assertThat(row.releaseReason()).isEqualTo("客人先走");
+            assertThat(row.owedMinor()).isEqualTo(2200);
+            assertThat(row.owedCurrency()).isEqualTo("CNY");
+            assertThat(row.tableNos()).isEmpty();
+            // 退菜没批完、零售问不到：说不清就不给，不能当成不欠
+            t.returned("R1", "B1", "BUSINESS_REQUESTED");
+            assertThat(shown(t).owedMinor()).isNull();
+            assertThat(shown(t).releaseReason()).isEqualTo("客人先走");
+            t.db().update("DELETE FROM fnb_return");
+            t.whileReadingRetail().set(() -> { throw new IllegalStateException("down"); });
+            assertThat(t.service().getCheck("E", "A", t.no()).check().owedMinor()).isNull();
+            t.cancel(true, "off");
+            assertThat(shown(t).releasedAt()).isNull();
+            assertThat(shown(t).owedMinor()).isNull();
+        });
+        // 放台后中断、由补做扫描结束的占用记成 CLEARED，桌号照样要有；全退光的欠 0
+        run(t -> {
+            t.billed("B1", "WAIT_PAY", 0);
+            released(t, "CLEARED");
+            assertThat(shown(t).releasedTableNos()).hasSize(2);
+            assertThat(shown(t).owedMinor()).isZero();
+        });
+    }
+
+    /** 几张帐单一起算，每张只算自己的；一张说不清不影响别张 */
+    @Test void severalReleasedChecksAreEachChargedTheirOwnDishes() {
+        run(t -> {
+            t.billed("B1", "WAIT_PAY", 1500);
+            t.db().update("INSERT INTO fnb_check(entity_no,store_no,check_no,business_date,status,service_state,pay_mode,party_size,"
+                    + "opened_at,version,deleted) SELECT entity_no,store_no,'C-OTHER',business_date,status,'RELEASED',pay_mode,party_size,"
+                    + "opened_at,0,0 FROM fnb_check");
+            t.db().update("INSERT INTO fnb_check(entity_no,store_no,check_no,business_date,status,service_state,pay_mode,party_size,"
+                    + "opened_at,version,deleted) SELECT entity_no,store_no,'C-UNCLEAR',business_date,status,'RELEASED',pay_mode,"
+                    + "party_size,opened_at,0,0 FROM fnb_check WHERE check_no='C-OTHER'");
+            t.billed("B2", "WAIT_PAY", 700);
+            t.db().update("UPDATE fnb_order_batch SET check_no='C-OTHER' WHERE batch_no='B2'");
+            t.batch("B3", "PLACING");
+            t.db().update("UPDATE fnb_order_batch SET check_no='C-UNCLEAR' WHERE batch_no='B3'");
+            t.release();
+            var owed = new java.util.HashMap<String, Long>();
+            t.service().listChecks("E", "A", null).records().forEach(c -> owed.put(c.checkNo(), c.owedMinor()));
+            assertThat(owed).containsEntry(t.no(), 1500L).containsEntry("C-OTHER", 700L).containsEntry("C-UNCLEAR", null);
+        });
+    }
+
+    /** 列表和单张给的要一样 */
+    private static CheckVO shown(Context t) {
+        var listed = t.service().listChecks("E", "A", null).records().getFirst();
+        assertThat(t.service().getCheck("E", "A", t.no()).check()).isEqualTo(listed);
+        return listed;
+    }
+
+    /** 放台留下的行：操作记录、结束了的占用（拼桌两张、早先换走的一张） */
+    private static void released(Context t, String endReason) {
+        t.release();
+        t.db().update("INSERT INTO fnb_operation_receipt(entity_no,store_no,operation_no,object_type,object_no,action,operator_no,"
+                + "reason,request_no,result_hash,created_at,deleted) VALUES('E','A','REL','CHECK',?,'CHECK_SERVICE_RELEASE','actor',"
+                + "'客人先走','rel','h',?,0)", t.no(), java.time.LocalDateTime.now());
+        var utc = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusSeconds(1);
+        t.db().update("UPDATE fnb_table_occupancy SET ended_at=?,end_reason=?", utc, endReason);
+        for (var past : Map.of("T-JOINED", endReason, "T-OLD", "MOVED").entrySet())
+            t.db().update("INSERT INTO fnb_table_occupancy(entity_no,occupancy_no,table_no,check_no,source_kind,source_no,seats,"
+                    + "started_at,ended_at,end_reason,sharing_mode,version,deleted) SELECT entity_no,?,?,check_no,source_kind,"
+                    + "source_no,seats,started_at,ended_at,?,sharing_mode,version,deleted FROM fnb_table_occupancy"
+                    + " WHERE table_no NOT IN ('T-JOINED','T-OLD')", "O" + past.getKey(), past.getKey(), past.getValue());
+    }
+
     /** 放台后不欠钱（没点过菜、全退光）：不用坏帐确认，欠款记 0。 */
     @Test void aReleasedCheckOwingNothingIsCancelledWithoutWriteOff() {
         for (boolean ordered : List.of(false, true)) run(t -> {

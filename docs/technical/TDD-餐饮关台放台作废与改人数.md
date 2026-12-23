@@ -4,7 +4,7 @@
 关联需求：餐饮任务清单 B1.1、B1.2、B1.3（T34）；场景 SF-05 第 5 步、SF-11 第 1–4 步
 创建：2026-12-23
 
-档位：1 · 依据：上列清单 · 产出：本文件（动了一个新接口、两个字段）
+档位：1 · 依据：上列清单 · 产出：本文件（动了一个新接口、几个字段）
 
 ## §0 需求 → 设计
 
@@ -17,6 +17,7 @@
 | AC5 | 放台后的帐单能作废，留原因、操作人；没收的金额一起记下来 | 新接口 `check/cancel` |
 | AC6 | 有欠款时必须明说「按坏帐作废」才作废；没有权限的人不能作废 | `writeOff`；`biz:aftersale` |
 | AC7 | 开台后、下单后都能改人数；有菜或购物车占着的座位不能删、不能改名 | `saveSeats` 不再看有没有单 |
+| AC8 | 放台后没结的帐单，能看到放台前的桌、放台时间、原因和现在欠多少 | `CheckVO` 加字段；`DiningPostpayCheckout#outstandings` |
 
 ## §1 对着代码核实的断点
 
@@ -42,6 +43,21 @@
 - 路径用 `cancel`：命名规则里作废的标准词是它，`void` 是禁用词
 
 **操作记录** `check/action/list` 每行多两个可空字段 `unpaidMinor`、`currency`，只有作废那一行有值。
+
+**帐单** `check/list`、`check/get` 的帐单多几个字段，只在已放台、还没结（`serviceState=RELEASED` 且 `status` 为 `OPEN`、`SETTLING`）时有，
+其他状态不出现：
+
+| 字段 | 说明 | 取自 |
+|---|---|---|
+| `releasedTableNos` | 放台前的桌，拼桌全给；早先换走的不算 | 占用历史 |
+| `releasedAt` | 放台时间 | 操作记录 `CHECK_SERVICE_RELEASE`，放过两次取第一次 |
+| `releaseReason` | 放台原因 | 同上 |
+| `owedMinor` | 现在欠多少，与结帐同一口径、已取整；0 是不欠 | `outstandings` |
+| `owedCurrency` | 币种；不欠时没有 | 同上 |
+
+`owedMinor` 没有，是现在说不清（退菜没批完、批次没落定、零售读不到），端上要显示「待核对」，不能当成不欠。
+正在收款的，是那张门店订单还没收的，优惠已算好。旧的 GET 路径也会带这几个字段。
+餐饮自己的表几张帐单一次查好；有零售订单的批次零售没有批量读，仍逐批问，零售不通时问到第一次失败就停。
 
 **库表**：不加列。欠款写在 `fnb_operation_receipt.result_json`，与帐单作废同一个事务。
 权限码、i18n、配置项：无新增。
@@ -97,6 +113,7 @@
 | AC5 | `CheckClosingTest#writingOffAReleasedCheckKeepsTheUnpaidAmount`、`#aReleasedCheckOwingNothingIsCancelledWithoutWriteOff` |
 | AC6 | 同上、`#writeOffNeverCoversMoneyTakenOrAnOpenReturn`、`CheckApiTest#cancellingACheckNeedsTheAftersalePermissionAndAReason` |
 | AC7 | `CheckServiceTest#listAndDetailAreScopedAndSeatsKeepStableIdentity`、`#tradeFactsAndDraftsBlockClearWithoutMutatingHistory` |
+| AC8 | `CheckClosingTest#aReleasedUnpaidCheckTellsWhereWhenWhyAndHowMuch`、`#severalReleasedChecksAreEachChargedTheirOwnDishes`、`FoodPostpayFlowNativeIT#releasedTableWithMoneyOwedIsWrittenOffWithTheAmount` |
 
 `CheckServiceTest`、`CheckClosingTest` 在 H2 和 MySQL 9.7 上都跑过。独立部署的转发见 `RemoteCheckServiceTest`、`InternalCheckApiTest`；
 独立部署时「退菜没批完」在商城侧只显示为普通冲突。

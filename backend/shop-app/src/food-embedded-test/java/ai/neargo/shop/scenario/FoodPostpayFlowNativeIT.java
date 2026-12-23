@@ -117,6 +117,11 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         host.post("/biz/x/food/business-operations/checkCollaboration/releaseService", Map.of("check", seated.check(),
                 "version", checkVersion(seated.check()), "reason", "native left"), staff, host.key());
         assertThat(endReason(seated.check())).isEqualTo("RELEASED");
+        var left = host.post("/biz/x/food/check/get", Map.of("checkNo", seated.check()), staff, host.key()).path("check");
+        assertThat(left.path("releasedTableNos").size()).isEqualTo(1);
+        assertThat(left.path("releasedAt").isMissingNode()).isFalse();
+        assertThat(left.path("releaseReason").asString()).isEqualTo("native left");
+        assertThat(left.path("owedMinor").asLong()).isEqualTo(dishPrice());
 
         refused("/biz/x/food/check/cancel", cancelBody(seated.check(), false));
         assertThat(checkStatus(seated.check())).as("没写明坏帐就不能作废").isEqualTo("OPEN");

@@ -122,6 +122,14 @@ public final class TableOccupancyOperations {
         return active;
     }
 
+    /** 这几张预点单占过的桌，在用的和结束了的都有。 */
+    public List<FnbTableOccupancy> histories(String entity, Collection<String> checkNos) {
+        return occupancies.selectList(Wrappers.<FnbTableOccupancy>lambdaQuery()
+                .eq(FnbTableOccupancy::getEntityNo, entity)
+                .in(FnbTableOccupancy::getCheckNo, checkNos)
+                .orderByAsc(FnbTableOccupancy::getOccupancyNo));
+    }
+
     /** 不做重复校验的原样读取：开台重放与补偿只关心「有没有」。 */
     public boolean occupied(String entity, String checkNo) {
         return !occupancies.activeForCheck(entity, checkNo).isEmpty();
