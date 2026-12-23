@@ -39,13 +39,14 @@ public interface OrderPageQueryService {
      * @param paySummary     旧字段：已入账收款的方式，库里的词，去重后用 {@code +} 连接；分不出外接刷卡机与终端刷卡
      * @param paymentMethods 已入账收款的方式，去重；取值与订单详情的 {@code paymentMethod} 相同（线下收款是
      *                       {@link OfflineReceiptCodes#METHODS}）。没收款、没记方式的给空数组
+     * @param refundedItemCount 已退几件，各行合计；按金额退、没选商品的不计
      */
     record Row(String orderNo, String storeOrderNo, String payGroupNo, String storeNo, String orderChannel,
                String caller, String status, String payState, String progress, String paySummary, String fulfillment,
                long payAmount, long refundedMinor, String currency, String itemSummary, int itemCount,
                String cardLast4, Long checkoutAt, long createdAt, Long paidAt,
                String orderKind, String remark, String operatorNo, String entry, String payOrderNo, String collectState,
-               String refundState, List<String> paymentMethods) { }
+               String refundState, List<String> paymentMethods, int refundedItemCount) { }
 
     record Page(List<Row> items, String nextCursor) { }
 

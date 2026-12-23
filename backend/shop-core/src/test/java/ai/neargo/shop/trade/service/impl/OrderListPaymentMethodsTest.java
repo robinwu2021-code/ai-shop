@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
+import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
@@ -37,6 +38,8 @@ class OrderListPaymentMethodsTest {
 
     private JdbcTemplate db;
     private SqlSession session;
+
+    private final TradeMappers.OrderItemMapper items = mock(TradeMappers.OrderItemMapper.class);
 
     @BeforeEach
     void open() {
@@ -117,7 +120,22 @@ class OrderListPaymentMethodsTest {
         assertThat(row(null)).returns(List.of(), Row::paymentMethods).returns(null, Row::paySummary);
     }
 
+    /** 列表没有逐行，只给整单已退几件（TDD-Pocket只读数据补充 AC1） */
+    @Test
+    void theRowCountsRefundedPieces() {
+        when(items.selectList(any())).thenReturn(List.of(line(3, 2), line(1, null)));
+        assertThat(row(null)).returns(4, Row::itemCount).returns(2, Row::refundedItemCount);
+    }
+
     // ------------------------------------------------------------------ 夹具
+
+    private static OrdItem line(int qty, Integer refunded) {
+        var item = new OrdItem();
+        item.setStoreOrderNo("SO1");
+        item.setQty(qty);
+        item.setRefundedQty(refunded);
+        return item;
+    }
 
     private void paid(String source, String method) {
         insert(source, method, Purpose.PAY, Status.CONFIRMED);
@@ -137,7 +155,7 @@ class OrderListPaymentMethodsTest {
         order.setCreatedAt(LocalDateTime.of(2026, 12, 23, 10, 0));
         var orders = mock(TradeMappers.SubOrderMapper.class);
         when(orders.selectList(any())).thenReturn(List.of(order));
-        var service = new OrderPageQueryServiceImpl(orders, mock(TradeMappers.OrderItemMapper.class),
+        var service = new OrderPageQueryServiceImpl(orders, items,
                 mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class),
                 session.getMapper(OpsStoreOrderMapper.class), mock(StoreCalendars.class),
                 mock(OrderLineDelivery.class), mock(PaymentExceptionNotices.class));
